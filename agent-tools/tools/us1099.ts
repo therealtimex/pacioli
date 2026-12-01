@@ -187,14 +187,17 @@ export const setParty1099: WriteTool = {
       try {
         await doc.sync();
       } catch (err) {
-        // The core's messages never name the TIN (payee1099.ts).
-        throw fieldError(
+        // Only the core's own payee messages (payee1099.ts, which never
+        // name the TIN) become field errors. Anything else is rethrown for
+        // toAgentToolError: a database error's message is the query, and
+        // returned or stored verbatim it would carry the TIN (agent-dev's
+        // r71 review); there it is logged and the caller gets a fixed
+        // message.
+        const field =
           err instanceof ValidationError &&
-            /^(tin|form1099|box1099|is1099Payee):/.test(err.message)
-            ? err.message.split(':')[0]
-            : 'party',
-          (err as Error).message
-        );
+          /^(tin|form1099|box1099|is1099Payee):/.exec(err.message)?.[1];
+        if (!field) throw err;
+        throw fieldError(field, (err as Error).message);
       }
       const record = await recordConfigAudit(fyo, {
         tool: 'set_party_1099',

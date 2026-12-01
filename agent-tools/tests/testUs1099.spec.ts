@@ -34,6 +34,8 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { getFyo } from 'server/core';
+import { DatabaseManager } from 'backend/database/manager';
+import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 import { withDbTransaction } from 'models/dbTransaction';
 import Observable from 'fyo/utils/observable';
 import { THRESHOLDS_1099 } from 'reports/us/form1099';
@@ -53,7 +55,10 @@ const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 const TIN_A = '987654321';
 const TIN_B = '876543210';
 /** Every form a full TIN could take in output. */
-const LEAKS = [TIN_A, TIN_B, '987-65-4321', '876-54-3210', '98-7654321', '87-6543210'];
+/** TINs given in calls a database error fails (lead r31). */
+const TIN_STUB = '111223333';
+const TIN_TRIGGER = '222334444';
+const LEAKS = [TIN_A, TIN_B, '987-65-4321', '876-54-3210', '98-7654321', '87-6543210', TIN_STUB, TIN_TRIGGER];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -536,6 +541,105 @@ test('the views: 1099-totals behind the approver token', async (t) => {
     t.equal(res.status, 200, `${route} answers`);
     seen.push(res.payload);
   }
+});
+
+/** Console output while `fn` runs, kept off the terminal. */
+async function captured(fn: () => Promise<unknown>): Promise<string[]> {
+  const lines: string[] = [];
+  const originals = { log: console.log, error: console.error, warn: console.warn, info: console.info };
+  for (const k of Object.keys(originals) as (keyof typeof originals)[]) {
+    console[k] = (...args: unknown[]) => {
+      lines.push(
+        args
+          .map((a) => (a instanceof Error ? `${a.name}: ${a.message}\n${a.stack ?? ''}` : typeof a === 'string' ? a : JSON.stringify(a)))
+          .join(' ')
+      );
+    };
+  }
+  try {
+    await fn();
+  } finally {
+    Object.assign(console, originals);
+  }
+  return lines;
+}
+
+/** The knex instance under fyo.db (as testDiscardDraft does). */
+async function knexOf(): Promise<Any> {
+  const proto = DatabaseManager.prototype;
+  const call = proto.call;
+  let manager: Any;
+  proto.call = function (this: Any, ...args: Any[]) {
+    manager = this;
+    return (call as Any).apply(this, args);
+  };
+  try {
+    await fyo.db.exists('Party', 'none');
+  } finally {
+    proto.call = call;
+  }
+  return manager.db.knex;
+}
+
+const callError = async (key: string) =>
+  String(((await fyo.db.getAllRaw('AgentToolCall', { fields: ['error'], filters: { name: key } })) as Any[])[0]?.error ?? '');
+const storedTin = async (party: string) =>
+  ((await fyo.db.getAllRaw('Party', { fields: ['tin'], filters: { name: party } })) as Any[])[0].tin ?? null;
+
+test('a database error saving the payee: a fixed message, no TIN (agent-dev r71, lead r31)', async (t) => {
+  // 1. As knex writes it by default: the query with its bound values.
+  const update = fyo.db.update.bind(fyo.db);
+  const key1 = 'us1099-db-stub-0001';
+  let e1: AgentToolError | undefined;
+  (fyo.db as Any).update = async (schemaName: string, ...rest: unknown[]) => {
+    if (schemaName === 'Party') {
+      throw Object.assign(
+        new Error(`update \`Party\` set \`tin\` = '${TIN_STUB}' where \`name\` = 'Plain Supplier' - SQLITE_BUSY: database is locked`),
+        { code: 'SQLITE_BUSY' }
+      );
+    }
+    return (update as Any)(schemaName, ...rest);
+  };
+  try {
+    await captured(async () => {
+      e1 = await fails('set_party_1099', { party: 'Plain Supplier', is1099Payee: true, form: 'NEC', box: '1a', tin: TIN_STUB }, key1);
+    });
+  } finally {
+    (fyo.db as Any).update = update;
+  }
+  t.deepEqual([e1?.code, e1?.message], ['EXECUTION_ERROR', DATABASE_ERROR_MESSAGE], 'EXECUTION_ERROR with the fixed message');
+  t.notOk(JSON.stringify({ m: e1?.message, d: e1?.details }).includes(TIN_STUB), 'the TIN is not in the answer');
+  t.notOk((await callError(key1)).includes(TIN_STUB), 'nor in AgentToolCall.error');
+  t.ok((await callError(key1)).includes('EXECUTION_ERROR'), 'which is the fixed error');
+  t.equal(await storedTin('Plain Supplier'), null, 'nothing saved');
+
+  // 2. A real query error (a trigger aborts the Party update): knex's
+  // message now keeps placeholders (compileSqlOnError: false), so the log
+  // has no TIN either.
+  const knex = await knexOf();
+  await knex.raw(
+    `CREATE TRIGGER zz_us1099_fail BEFORE UPDATE ON Party WHEN new.tin = '${TIN_TRIGGER}'
+     BEGIN SELECT RAISE(ABORT, 'payee save refused by a test trigger'); END`
+  );
+  const key2 = 'us1099-db-trigger-0001';
+  let e2: AgentToolError | undefined;
+  let log: string[] = [];
+  try {
+    log = await captured(async () => {
+      e2 = await fails('set_party_1099', { party: 'Plain Supplier', is1099Payee: true, form: 'NEC', box: '1a', tin: TIN_TRIGGER }, key2);
+    });
+  } finally {
+    await knex.raw('DROP TRIGGER zz_us1099_fail');
+  }
+  t.deepEqual([e2?.code, e2?.message], ['EXECUTION_ERROR', DATABASE_ERROR_MESSAGE], 'EXECUTION_ERROR with the fixed message');
+  t.notOk(JSON.stringify({ m: e2?.message, d: e2?.details }).includes(TIN_TRIGGER), 'the TIN is not in the answer');
+  t.notOk((await callError(key2)).includes(TIN_TRIGGER), 'nor in AgentToolCall.error');
+  const logged = log.join('\n');
+  t.ok(logged.includes('payee save refused by a test trigger'), 'the database error is logged');
+  t.ok(/update `Party` set .*`tin` = \?/.test(logged), 'with the query and its placeholders');
+  t.notOk(logged.includes(TIN_TRIGGER), 'and not the TIN');
+  t.comment(`logged: ${(logged.split('\n').find((l) => l.includes('test trigger')) ?? '').slice(0, 300)}`);
+  t.equal(await storedTin('Plain Supplier'), null, 'nothing saved');
 });
 
 test('no full TIN anywhere: every read tool, the log, the audit (lead r28)', async (t) => {
