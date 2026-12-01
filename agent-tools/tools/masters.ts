@@ -4,7 +4,12 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
-import { FieldIssue, fieldError, validationError } from '../errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  fieldError,
+  validationError,
+} from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
@@ -46,6 +51,14 @@ const partyInput = s.object({
         "The party's currency (ISO code, e.g. USD). Its invoices are in it; another than the company currency makes them foreign-currency invoices, which need exchangeRate. Default: the company currency.",
     })
   ),
+  paymentTermDays: s.optional(
+    s.int({
+      min: 0,
+      max: 3650,
+      description:
+        "#45: its payment terms in days: its invoices fall due on their date plus these. 0 or omitted: the company's default for the side (update_accounting_settings). Changing terms changes no existing draft.",
+    })
+  ),
   defaultAccount: s.optional(
     s.string({
       max: 200,
@@ -65,6 +78,8 @@ function serializeParty(doc: Doc) {
     email: (doc.email as string) || null,
     phone: (doc.phone as string) || null,
     taxId: (doc.taxId as string) || null,
+    // #45: 0 (stored for empty) is none.
+    paymentTermDays: Number(doc.paymentTermDays ?? 0) || null,
     ...(hasField(doc.fyo, 'Party', 'gstin')
       ? {
           gstType: (doc.gstType as string) || null,
@@ -154,6 +169,8 @@ export const createParty: WriteTool = {
     if (input.email) await doc.set('email', input.email);
     if (input.phone) await doc.set('phone', input.phone);
     if (input.taxId) await doc.set('taxId', input.taxId);
+    if (input.paymentTermDays)
+      await doc.set('paymentTermDays', input.paymentTermDays);
     if (gst.gstType) await doc.set('gstType', gst.gstType);
     if (gst.gstin) await doc.set('gstin', gst.gstin);
     if (input.currency) {
@@ -193,7 +210,88 @@ export const createParty: WriteTool = {
     await call.attach('Party', doc.name as string);
 
     const saved = await loadDoc(fyo, 'Party', doc.name as string, 'name');
-    return { result: serializeParty(saved), reference: { schemaName: 'Party', name: saved.name as string } };
+    return {
+      result: serializeParty(saved),
+      reference: { schemaName: 'Party', name: saved.name as string },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* update_party_payment_terms (#45)                                     */
+/* ------------------------------------------------------------------ */
+
+const partyTermsInput = s.object({
+  ...writeFields,
+  party: s.string({
+    max: 200,
+    description: 'The party (customer or supplier).',
+  }),
+  paymentTermDays: s.nullable(
+    s.int({ min: 0, max: 3650 }),
+    "Its payment terms in whole days (0-3650): its invoices fall due on their date plus these. 0 or null: none of its own, so the company's default for the side applies (update_accounting_settings)."
+  ),
+});
+
+export const updatePartyPaymentTerms: WriteTool = {
+  name: 'update_party_payment_terms',
+  kind: 'write',
+  description:
+    "#45: set a party's payment terms (Party.paymentTermDays, whole days 0-3650; 0 or null clears them, so the company's default applies). New drafts, and a draft whose date or party changes, take them; existing drafts and posted invoices keep their due date. Audited (SettingChanged).",
+  input: partyTermsInput,
+  async run(ctx, input: InferShape<typeof partyTermsInput.shape>, call) {
+    const { fyo } = ctx;
+    if (!(await fyo.db.exists('Party', input.party)))
+      throw new AgentToolError(
+        'NOT_FOUND',
+        `Party "${input.party}" does not exist`,
+        { field: 'party' }
+      );
+    const party = (await fyo.db.get('Party', input.party)) as Record<
+      string,
+      unknown
+    >;
+    const before = {
+      paymentTermDays: Number(party.paymentTermDays ?? 0) || null,
+    };
+    const after = { paymentTermDays: input.paymentTermDays || null };
+    if (before.paymentTermDays === after.paymentTermDays)
+      return {
+        result: {
+          party: input.party,
+          paymentTermDays: after.paymentTermDays,
+          changed: false,
+        },
+        reference: { schemaName: 'Party', name: input.party },
+      };
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc('Party', input.party, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync({ paymentTermDays: after.paymentTermDays ?? 0 });
+      await call.attach('Party', input.party);
+      return recordConfigAudit(fyo, {
+        tool: 'update_party_payment_terms',
+        kind: 'SettingChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: 'Party',
+        targetName: input.party,
+        before,
+        after,
+      });
+    });
+    return {
+      result: {
+        party: input.party,
+        paymentTermDays: after.paymentTermDays,
+        before: before.paymentTermDays,
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: 'Party', name: input.party },
+    };
   },
 };
 
@@ -884,6 +982,19 @@ const settingsInput = s.object({
         'Leaf Expense or Income account discounts post to (TT133 521 or a sub-account), by code or name.',
     })
   ),
+  // #45: the company's default payment terms, per side.
+  salesPaymentTermDays: s.optional(
+    s.nullable(
+      s.int({ min: 0, max: 3650 }),
+      '#45: sales invoices fall due their date plus these days when the customer has no terms of its own; 0 or null: none. Changes no existing draft.'
+    )
+  ),
+  purchasePaymentTermDays: s.optional(
+    s.nullable(
+      s.int({ min: 0, max: 3650 }),
+      '#45: purchase invoices fall due their date plus these days when the supplier has no terms of its own; 0 or null: none. Changes no existing draft.'
+    )
+  ),
   gstin: s.optional(
     s.nullable(
       s.string({ max: 15 }),
@@ -958,18 +1069,23 @@ const SWITCHES = [
   'enableCouponCode',
   'enableDiscounting',
 ] as const;
+const TERM_FIELDS = [
+  'salesPaymentTermDays',
+  'purchasePaymentTermDays',
+] as const;
 
 export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
     const given = [
       ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
+      ...TERM_FIELDS.filter((f) => input[f] !== undefined),
       ...(input.gstin !== undefined ? ['gstin'] : []),
     ];
     const india = hasField(fyo, 'AccountingSettings', 'gstin');
@@ -1014,6 +1130,12 @@ export const updateAccountingSettings: WriteTool = {
           (fyo.singles.AccountingSettings?.[f] as string | undefined) || null,
         ])
       ),
+      ...Object.fromEntries(
+        TERM_FIELDS.map((f) => [
+          f,
+          Number(fyo.singles.AccountingSettings?.[f] ?? 0) || null,
+        ])
+      ),
       ...(india
         ? {
             gstin:
@@ -1050,10 +1172,36 @@ export const updateAccountingSettings: WriteTool = {
         }
       }
     }
-    if (changed) await settings.sync();
+    for (const f of TERM_FIELDS) {
+      const value = input[f];
+      if (value === undefined) continue;
+      const days = value || null;
+      if ((before as Record<string, unknown>)[f] !== days) {
+        await settings.set(f, days ?? 0);
+        changed = true;
+      }
+    }
+    // #45: a change of settings is audited (SettingChanged), as the other
+    // settings tools are.
+    let auditRecord: string | null = null;
+    if (changed)
+      auditRecord = await withDbTransaction(fyo, async () => {
+        await settings.sync();
+        return recordConfigAudit(fyo, {
+          tool: 'update_accounting_settings',
+          kind: 'SettingChanged',
+          key: call.key,
+          agentId: input.agentId,
+          reason: input.reason,
+          targetType: 'AccountingSettings',
+          targetName: 'AccountingSettings',
+          before,
+          after: read(),
+        });
+      });
 
     return {
-      result: { before, after: read() },
+      result: { before, after: read(), auditRecord },
       reference: { schemaName: 'AccountingSettings', name: 'AccountingSettings' },
     };
   },
