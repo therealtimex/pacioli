@@ -136,6 +136,7 @@ import {
   pastCsvImports,
 } from './tools/csvImport';
 import { VarianceArgs, varianceInput } from './tools/budgets';
+import { ClaimsArgs, claimsInput } from './tools/expenseClaims';
 import { printPdf, statementPdf, tillReceiptPdf } from './tools/print';
 import { STATEMENT_LANGUAGES } from './print/statementPdf';
 import { RECEIPT_LANGUAGES } from './print/receipt';
@@ -219,6 +220,7 @@ export const VIEW_ROUTES = [
   'till-return-source',
   'budgets',
   'budget-variance',
+  'expense-claims',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -679,6 +681,12 @@ const ROUTES: Record<
     // #43: get_budget_variance (format csv: the CSV inside the JSON).
     const q = parse<VarianceArgs>(varianceInput, query);
     return read(fyo, 'get_budget_variance', q);
+  },
+
+  async 'expense-claims'(fyo, query) {
+    // #44: get_expense_claims (format csv: the CSV inside the JSON).
+    const q = parse<ClaimsArgs>(claimsInput, query);
+    return read(fyo, 'get_expense_claims', q);
   },
 
   async 'csv-imports'(fyo, query) {

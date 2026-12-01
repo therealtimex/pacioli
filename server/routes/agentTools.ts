@@ -46,5 +46,11 @@ export function register(router: Router) {
     (ctx) => respond(ctx, 'attach_source'),
     { maxBodyBytes: ATTACH_SOURCE_MAX_BODY }
   );
+  // #44: a claim may carry its receipts' files (10 MB decoded in all).
+  router.post(
+    '/api/agent-tools/create_draft_expense_claim',
+    (ctx) => respond(ctx, 'create_draft_expense_claim'),
+    { maxBodyBytes: ATTACH_SOURCE_MAX_BODY }
+  );
   router.post('/api/agent-tools/:tool', (ctx) => respond(ctx, ctx.params.tool));
 }

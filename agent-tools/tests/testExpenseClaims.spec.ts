@@ -1,0 +1,757 @@
+/**
+ * Employee expense claims (#44) on a synthetic TT133 company (VND):
+ * create_draft_employee_advance, create_draft_expense_claim,
+ * create_draft_advance_return, create_draft_reimbursement and
+ * get_expense_claims. Receipts that are VAT invoices come in a later round
+ * (lead tools-task r32).
+ *
+ * Every party, amount and file here is made up (shared rule 9). The drafts
+ * post through the spec's own approval path (request_batch_approval, a
+ * human decision, submit_batch).
+ */
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { PDFDocument } from 'pdf-lib';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { setSourcesDir, sourceFilesFor } from '../sources/store';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+const APPROVER_TOKEN = 'test-approver-token-expenseclaims-0123';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026, subAccounts: false });
+const sources = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-claims-'));
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let seq = 0;
+const read = async (tool: string, input: Record<string, unknown>) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+const write = (tool: string, input: Record<string, unknown>, key?: string) =>
+  read(tool, {
+    idempotencyKey: key ?? `claims-${tool}-${++seq}`,
+    agentId: 'claims-agent',
+    reason: 'expense claims test',
+    ...input,
+  });
+async function refusal(
+  tool: string,
+  input: Record<string, unknown>
+): Promise<AgentToolError> {
+  try {
+    await write(tool, input);
+  } catch (e) {
+    if (e instanceof AgentToolError) return e;
+    throw e;
+  }
+  throw new Error(`${tool}: expected a refusal`);
+}
+const fieldsOf = (e: AgentToolError) =>
+  ((e.details?.issues as Any[]) ?? [{ field: e.details?.field }]).map(
+    (i) => i.field as string
+  );
+
+async function post(docs: { schemaName: string; name: string }[]) {
+  const req = await write('request_batch_approval', { documents: docs });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (out.posted !== docs.length) throw new Error(JSON.stringify(out));
+}
+
+/** Debit − credit of the live ledger on an account (for a party). */
+async function ledger(account: string, party?: string): Promise<number> {
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['party', 'debit', 'credit'],
+    filters: { account, reverted: false },
+  })) as { party: string | null; debit: string; credit: string }[];
+  return rows
+    .filter((r) => party === undefined || r.party === party)
+    .reduce((a, r) => a + Number(r.debit) - Number(r.credit), 0);
+}
+
+/** [account, debit − credit, party] per line of a serialized entry. */
+function lines(je: Any) {
+  return je.accounts.map((r: Any) => [
+    r.account,
+    Number(r.debit) - Number(r.credit),
+    r.party ?? null,
+  ]);
+}
+
+/** create_draft_journal_entry returns the entry itself. */
+const jeDrafts = (out: Any) => [{ schemaName: 'JournalEntry', name: out.name }];
+
+/** [account, debit − credit, party] per line of a stored entry. */
+async function storedLines(name: string) {
+  const doc = await fyo.doc.getDoc('JournalEntry', name);
+  return (doc.accounts as Any[]).map((r) => [
+    r.account,
+    r.debit.float - r.credit.float,
+    r.party || null,
+  ]);
+}
+
+const EMP = 'NV001 An';
+const EMP2 = 'NV002 Bình';
+const EMP3 = 'NV003 Chi';
+let cash = '';
+let bank = '';
+let png: Buffer;
+let pdf: Buffer;
+const b64 = (b: Buffer) => b.toString('base64');
+
+test('setup: employees, a sources folder', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  setSourcesDir(sources);
+  cash = accountName('1111');
+  bank = accountName('1121');
+  for (const name of [EMP, EMP2, EMP3])
+    await write('create_party', { name, role: 'Supplier' });
+  png = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const doc = await PDFDocument.create();
+  doc.addPage([200, 200]).drawText('parking 300000');
+  pdf = Buffer.from(await doc.save());
+  t.pass('ok');
+});
+
+/* ------------------------------------------------------------------ */
+
+test('advance: Dr 141 (the employee) / Cr cash, then posted', async (t) => {
+  const out = await write('create_draft_employee_advance', {
+    employee: EMP,
+    date: '2026-07-01',
+    amount: '5000000',
+    bankAccount: '1111',
+    reference: 'TU-2026-07',
+  });
+  t.equal(out.journalEntry.entryType, 'Cash Entry', 'a Cash Entry');
+  t.deepEqual(
+    lines(out.journalEntry),
+    [
+      [accountName('141'), 5000000, EMP],
+      [cash, -5000000, null],
+    ],
+    'Dr 141 with the employee as party / Cr 1111'
+  );
+  await post(out.drafts);
+  t.equal(await ledger(accountName('141'), EMP), 5000000, '141 for NV001');
+
+  const missing = await refusal('create_draft_employee_advance', {
+    employee: 'NV999',
+    date: '2026-07-01',
+    amount: '1',
+    bankAccount: '1111',
+  });
+  t.deepEqual(
+    [missing.code, fieldsOf(missing)],
+    ['NOT_FOUND', ['employee']],
+    'an employee that is not a party'
+  );
+  const typed = await refusal('create_draft_employee_advance', {
+    employee: EMP,
+    date: '2026-07-01',
+    amount: '1',
+    bankAccount: '1111',
+    advanceAccount: '131',
+  });
+  t.match(
+    typed.message,
+    /Receivable account; the employee's advance goes on an untyped account/,
+    'a typed receivable is refused as the advance account'
+  );
+  const notBank = await refusal('create_draft_employee_advance', {
+    employee: EMP,
+    date: '2026-07-01',
+    amount: '1',
+    bankAccount: '6422',
+  });
+  t.deepEqual(fieldsOf(notBank), ['bankAccount'], 'an expense is not a bank');
+  const decimals = await refusal('create_draft_employee_advance', {
+    employee: EMP,
+    date: '2026-07-01',
+    amount: '100.5',
+    bankAccount: '1111',
+  });
+  t.deepEqual(fieldsOf(decimals), ['amount'], 'below the đồng');
+});
+
+/* ------------------------------------------------------------------ */
+
+const claim1 = () => ({
+  employee: EMP,
+  date: '2026-07-15',
+  reference: 'CP-2026-07',
+  receipts: [
+    {
+      date: '2026-07-03',
+      description: 'taxi to client',
+      expenseAccount: '6422',
+      amount: '1100000',
+      source: {
+        fileName: 'taxi.png',
+        mediaType: 'image/png',
+        contentBase64: b64(png),
+      },
+    },
+    {
+      date: '2026-07-04',
+      description: 'parking',
+      expenseAccount: '6422',
+      amount: '300000',
+      source: {
+        fileName: 'parking.pdf',
+        mediaType: 'application/pdf',
+        contentBase64: b64(pdf),
+      },
+    },
+    {
+      date: '2026-07-05',
+      description: 'meals with client',
+      expenseAccount: '6421',
+      amount: '450000',
+    },
+  ] as Any[],
+});
+let claim: Any;
+
+test('a claim: Dr each receipt / Cr the open advance', async (t) => {
+  claim = await write('create_draft_expense_claim', claim1());
+  t.equal(claim.state, 'awaiting approval');
+  t.deepEqual(
+    lines(claim.journalEntry),
+    [
+      [accountName('6422'), 1100000, null],
+      [accountName('6422'), 300000, null],
+      [accountName('6421'), 450000, null],
+      [accountName('141'), -1850000, EMP],
+    ],
+    'one line per receipt; the advance covers them all'
+  );
+  t.equal(claim.journalEntry.referenceNumber, 'CP-2026-07');
+  t.equal(
+    claim.journalEntry.userRemark,
+    'Expense claim CP-2026-07 (NV001 An): taxi to client; parking; meals with client',
+    "the remark: the claim, the employee and each receipt's description"
+  );
+  t.deepEqual(claim.settled, { advance: '1850000', payable: '0' });
+  t.deepEqual(
+    (await sourceFilesFor(fyo, 'JournalEntry', claim.journalEntry.name)).map(
+      (f) => f.fileName
+    ),
+    ['parking.pdf', 'taxi.png'],
+    "the receipts' files on the entry"
+  );
+  t.deepEqual(
+    claim.warnings.map((w: Any) => [w.code, w.receipt]),
+    [['SOURCE_MISSING', 2]],
+    'the receipt without a file is named'
+  );
+
+  // The log keeps the files as hash and size.
+  const [logged] = (await fyo.db.getAllRaw('AgentToolCall', {
+    fields: ['request'],
+    filters: { tool: 'create_draft_expense_claim' },
+  })) as { request: string }[];
+  t.notOk(
+    logged.request.includes(b64(pdf).slice(0, 60)),
+    'no file content in the log'
+  );
+  t.ok(logged.request.includes('"sha256"'), 'its hash instead');
+
+  const again = await write('create_draft_expense_claim', claim1());
+  t.deepEqual(
+    [again.duplicate, again.drafts],
+    [true, claim.drafts],
+    'the same claim again (another key): the same draft'
+  );
+  const other = claim1();
+  other.receipts[2].amount = '460000';
+  const conflict = await refusal('create_draft_expense_claim', other);
+  t.deepEqual(
+    [conflict.code, fieldsOf(conflict)],
+    ['CONFLICT', ['reference']],
+    'a different claim under the same reference'
+  );
+  const otherFile = claim1();
+  otherFile.receipts[0].source.contentBase64 = b64(
+    Buffer.concat([png, Buffer.from([0])])
+  );
+  t.equal(
+    (await refusal('create_draft_expense_claim', otherFile)).code,
+    'CONFLICT',
+    'another file for a receipt is another claim'
+  );
+
+  await post(claim.drafts);
+  t.equal(
+    await ledger(accountName('141'), EMP),
+    3150000,
+    '141: 5,000,000 − 1,850,000'
+  );
+  const view = await read('get_expense_claims', {
+    employee: EMP,
+    status: 'all',
+  });
+  const c = view.employees[0].claims[0];
+  t.deepEqual(
+    [view.employees[0].openAdvance, c.state, c.receipts, c.total, c.date],
+    ['3150000', 'posted', 3, '1850000', '2026-07-15'],
+    'the view: the open advance, the claim posted'
+  );
+});
+
+test('two draft claims cannot settle one advance twice; the payable takes the rest', async (t) => {
+  const plain = (reference: string, amount: string) => ({
+    employee: EMP,
+    date: '2026-07-20',
+    reference,
+    receipts: [
+      {
+        date: '2026-07-18',
+        description: 'hotel',
+        expenseAccount: '6422',
+        amount,
+      },
+    ],
+  });
+  const a = await write(
+    'create_draft_expense_claim',
+    plain('CP-2026-08', '2000000')
+  );
+  const b = await write(
+    'create_draft_expense_claim',
+    plain('CP-2026-09', '1500000')
+  );
+  t.deepEqual(
+    lines(a.journalEntry).slice(1),
+    [[accountName('141'), -2000000, EMP]],
+    'A: 2,000,000 from the advance'
+  );
+  t.deepEqual(
+    lines(b.journalEntry).slice(1),
+    [
+      [accountName('141'), -1150000, EMP],
+      [accountName('3388'), -350000, EMP],
+    ],
+    "B: the 1,150,000 left of the advance after A's draft, 350,000 owed on 3388"
+  );
+  const view = await read('get_expense_claims', { employee: EMP });
+  t.deepEqual(
+    [
+      view.employees[0].inDraft,
+      view.employees[0].claims.filter((c: Any) => c.state !== 'posted').length,
+    ],
+    [{ advance: '-3150000', owed: '350000' }, 2],
+    'the view shows what the drafts would do, and the two claims awaiting approval'
+  );
+  await post([...a.drafts, ...b.drafts]);
+  t.deepEqual(
+    [
+      await ledger(accountName('141'), EMP),
+      await ledger(accountName('3388'), EMP),
+    ],
+    [0, -350000],
+    'the advance used up; 350,000 owed'
+  );
+
+  const over = await refusal('create_draft_reimbursement', {
+    employee: EMP,
+    date: '2026-07-25',
+    bankAccount: '1121',
+    amount: '400000',
+  });
+  t.deepEqual(
+    [over.code, over.details?.owed],
+    ['BUSINESS_RULE_VIOLATION', '350000'],
+    'more than is owed: refused'
+  );
+  const pay = await write('create_draft_reimbursement', {
+    employee: EMP,
+    date: '2026-07-25',
+    bankAccount: '1121',
+  });
+  t.deepEqual(
+    lines(pay.journalEntry),
+    [
+      [accountName('3388'), 350000, EMP],
+      [bank, -350000, null],
+    ],
+    'the reimbursement: all that is owed, Dr 3388 (the employee) / Cr bank'
+  );
+  t.equal(pay.journalEntry.entryType, 'Bank Entry');
+  const second = await refusal('create_draft_reimbursement', {
+    employee: EMP,
+    date: '2026-07-25',
+    bankAccount: '1121',
+  });
+  t.equal(
+    second.code,
+    'BUSINESS_RULE_VIOLATION',
+    'nothing left once a draft pays it'
+  );
+  await post(pay.drafts);
+  t.equal(await ledger(accountName('3388'), EMP), 0, 'owed: 0');
+  const open = await read('get_expense_claims', {});
+  t.notOk(
+    open.employees.some((x: Any) => x.employee === EMP),
+    'NV001 is no longer open'
+  );
+});
+
+test('the remainder of an advance: back in cash, and through salary', async (t) => {
+  const adv = await write('create_draft_employee_advance', {
+    employee: EMP2,
+    date: '2026-07-02',
+    amount: '2000000',
+    bankAccount: '1121',
+  });
+  t.equal(
+    adv.journalEntry.entryType,
+    'Bank Entry',
+    'from the bank: a Bank Entry'
+  );
+  await post(adv.drafts);
+  const c = await write('create_draft_expense_claim', {
+    employee: EMP2,
+    date: '2026-07-10',
+    reference: 'CP-2026-10',
+    receipts: [
+      {
+        date: '2026-07-09',
+        description: 'printing',
+        expenseAccount: '6422',
+        amount: '500000',
+      },
+    ],
+  });
+  await post(c.drafts);
+
+  const tooMuch = await refusal('create_draft_advance_return', {
+    employee: EMP2,
+    date: '2026-07-11',
+    amount: '1600000',
+    how: 'cash',
+    account: '1111',
+  });
+  t.deepEqual(
+    [tooMuch.code, tooMuch.details?.openAdvance],
+    ['BUSINESS_RULE_VIOLATION', '1500000'],
+    'more than the open advance: refused'
+  );
+  const noAccount = await refusal('create_draft_advance_return', {
+    employee: EMP2,
+    date: '2026-07-11',
+    amount: '1',
+    how: 'bank',
+  });
+  t.deepEqual(
+    fieldsOf(noAccount),
+    ['account'],
+    'bank: the account is required'
+  );
+  const back = await write('create_draft_advance_return', {
+    employee: EMP2,
+    date: '2026-07-11',
+    amount: '1000000',
+    how: 'cash',
+    account: '1111',
+  });
+  t.deepEqual(
+    lines(back.journalEntry),
+    [
+      [cash, 1000000, null],
+      [accountName('141'), -1000000, EMP2],
+    ],
+    'cash: Dr 1111 / Cr 141 (the employee)'
+  );
+  t.equal(back.journalEntry.entryType, 'Cash Entry');
+  const sal = await write('create_draft_advance_return', {
+    employee: EMP2,
+    date: '2026-07-12',
+    amount: '500000',
+    how: 'salary',
+  });
+  t.deepEqual(
+    lines(sal.journalEntry),
+    [
+      [accountName('3341'), 500000, null],
+      [accountName('141'), -500000, EMP2],
+    ],
+    "salary: Dr the chart's 334 leaf (3341) / Cr 141, the employee on 141 only"
+  );
+  t.deepEqual(
+    sal.warnings.map((w: Any) => [w.code, w.amount, w.salaryAccount]),
+    [['REDUCE_NEXT_SALARY_PAYMENT', '500000', accountName('3341')]],
+    'the warning: pay 500,000 less in the next salary payment'
+  );
+  const none = await refusal('create_draft_advance_return', {
+    employee: EMP2,
+    date: '2026-07-12',
+    amount: '1',
+    how: 'cash',
+    account: '1111',
+  });
+  t.equal(
+    none.details?.openAdvance,
+    '0',
+    'the drafts already credit all of it'
+  );
+  const draftListed = await read('get_expense_claims', { employee: EMP2 });
+  t.deepEqual(
+    draftListed.employees[0].salaryDeductions.map((d: Any) => d.status),
+    ['Draft'],
+    'a draft deduction is listed too'
+  );
+  await post([...back.drafts, ...sal.drafts]);
+  t.equal(await ledger(accountName('141'), EMP2), 0, '141 for NV002: 0');
+
+  const listed = await read('get_expense_claims', { employee: EMP2 });
+  t.deepEqual(
+    listed.employees[0].salaryDeductions.map((d: Any) => [
+      d.code,
+      d.amount,
+      d.status,
+    ]),
+    [['REDUCE_NEXT_SALARY_PAYMENT', '500000', 'Submitted']],
+    'posted: listed until a salary payment is posted after it'
+  );
+  // A salary payment before it doesn't count; one after it does.
+  const early = await write('create_draft_journal_entry', {
+    date: '2026-07-05',
+    entryType: 'Bank Entry',
+    lines: [
+      { account: '3341', debit: '100000' },
+      { account: '1121', credit: '100000' },
+    ],
+  });
+  await post(jeDrafts(early));
+  t.equal(
+    (await read('get_expense_claims', { employee: EMP2 })).employees[0]
+      .salaryDeductions.length,
+    1,
+    'a salary payment dated before the deduction: still listed'
+  );
+  const payroll = await write('create_draft_journal_entry', {
+    date: '2026-07-31',
+    entryType: 'Bank Entry',
+    lines: [
+      { account: '3341', debit: '7000000' },
+      { account: '1121', credit: '7000000' },
+    ],
+  });
+  await post(jeDrafts(payroll));
+  const gone = await read('get_expense_claims', {
+    employee: EMP2,
+    status: 'all',
+  });
+  t.deepEqual(
+    gone.employees[0].salaryDeductions,
+    [],
+    'paid after it: no longer listed'
+  );
+});
+
+test('a bank-paid advance through create_draft_from_bank_line (lead r32)', async (t) => {
+  const csv = [
+    'Date,Description,Amount',
+    '2026-07-21,Tam ung NV003,-800000',
+  ].join('\r\n');
+  await write('import_bank_statement', {
+    account: '1121',
+    content: csv,
+    mapping: { date: 'Date', description: 'Description', amount: 'Amount' },
+  });
+  const [line] = (await fyo.db.getAllRaw('BankStatementLine', {
+    fields: ['name'],
+    filters: { status: 'Unreconciled' },
+  })) as { name: string }[];
+  const out = await write('create_draft_from_bank_line', {
+    line: line.name,
+    type: 'JournalEntry',
+    account: '141',
+    party: EMP3,
+  });
+  const je = { name: out.draft.name as string };
+  t.equal(out.draft.schemaName, 'JournalEntry');
+  t.deepEqual(
+    (await storedLines(je.name)).sort(),
+    [
+      [accountName('141'), 800000, EMP3],
+      [bank, -800000, null],
+    ].sort(),
+    'the bank line drafts Dr 141 (the employee) / Cr bank'
+  );
+  await post([{ schemaName: 'JournalEntry', name: je.name }]);
+  const view = await read('get_expense_claims', { employee: EMP3 });
+  t.equal(
+    view.employees[0].openAdvance,
+    '800000',
+    'the view reads it as an open advance'
+  );
+});
+
+test('refusals, by receipt and field; nothing created', async (t) => {
+  const before = await fyo.db.count('JournalEntry');
+  const e = await refusal('create_draft_expense_claim', {
+    employee: EMP,
+    date: '2026-07-15',
+    reference: 'CP-2026-99',
+    receipts: [
+      {
+        date: '2026-07-16',
+        description: 'card 4111111111111111',
+        expenseAccount: '1111',
+        amount: '10.5',
+      },
+      {
+        date: '2026-07-01',
+        description: 'lunch',
+        expenseAccount: '6422',
+        amount: '110000',
+        source: {
+          fileName: 'a.png',
+          mediaType: 'image/png',
+          contentBase64: b64(png),
+        },
+      },
+      {
+        date: '2026-07-01',
+        description: 'dinner',
+        expenseAccount: '6422',
+        amount: '120000',
+        source: {
+          fileName: 'a.png',
+          mediaType: 'image/png',
+          contentBase64: b64(png),
+        },
+      },
+      {
+        date: '2026-07-01',
+        description: 'page',
+        expenseAccount: '642',
+        amount: '1000',
+        source: {
+          fileName: 'b.png',
+          mediaType: 'text/html',
+          contentBase64: b64(Buffer.from('<html></html>')),
+        },
+      },
+    ],
+  });
+  t.equal(e.code, 'VALIDATION_ERROR');
+  t.deepEqual(
+    [...new Set(fieldsOf(e))].sort(),
+    [
+      'receipts[0].amount',
+      'receipts[0].date',
+      'receipts[0].description',
+      'receipts[0].expenseAccount',
+      'receipts[2].source.fileName',
+      'receipts[3].expenseAccount',
+      'receipts[3].source.mediaType',
+    ].sort(),
+    'each problem named by receipt and field (an asset account, decimals, the date, digits, the same file name, a group, HTML)'
+  );
+  const bad = await refusal('create_draft_expense_claim', {
+    employee: EMP,
+    date: '2026-07-15',
+    reference: 'CP 2026',
+    receipts: [
+      {
+        date: '2026-07-01',
+        description: 'x',
+        expenseAccount: '6422',
+        amount: '1',
+      },
+    ],
+  });
+  t.deepEqual(fieldsOf(bad), ['reference'], 'a reference with a space');
+  const vat = await refusal('create_draft_expense_claim', {
+    employee: EMP,
+    date: '2026-07-15',
+    reference: 'CP-2026-98',
+    receipts: [
+      {
+        date: '2026-07-01',
+        description: 'x',
+        expenseAccount: '6422',
+        amount: '1',
+        vatInvoice: { vendor: 'A', series: 'X', number: '1' },
+      },
+    ],
+  });
+  t.equal(vat.code, 'VALIDATION_ERROR', 'a VAT invoice is not taken yet');
+  t.equal(await fyo.db.count('JournalEntry'), before, 'nothing was created');
+});
+
+test('the view against an independent ledger sum, and its CSV', async (t) => {
+  const view = await read('get_expense_claims', {
+    status: 'all',
+    format: 'csv',
+  });
+  t.deepEqual(
+    view.employees.map((e: Any) => e.employee),
+    [EMP, EMP2, EMP3],
+    'every employee with a claim or an advance'
+  );
+  for (const e of view.employees as Any[]) {
+    t.equal(
+      Number(e.openAdvance),
+      await ledger(accountName('141'), e.employee),
+      `${e.employee}: 141`
+    );
+    t.equal(
+      Number(e.owed),
+      0 - (await ledger(accountName('3388'), e.employee)) || 0,
+      `${e.employee}: 3388`
+    );
+  }
+  t.equal(
+    view.csv.split('\n')[0],
+    'employee,openAdvance,owed,draftAdvance,draftOwed,claimsNotPosted,salaryDeductionPending',
+    'the CSV header'
+  );
+  t.equal(
+    view.csv.trim().split('\n').length,
+    view.employees.length + 1,
+    'a row per employee'
+  );
+  const asOf = await read('get_expense_claims', {
+    employee: EMP,
+    status: 'all',
+    asOf: '2026-07-10',
+  });
+  t.equal(
+    asOf.employees[0].openAdvance,
+    '5000000',
+    'asOf: before the claim posted'
+  );
+});
+
+test('close', (t) => {
+  setSourcesDir(null);
+  fs.rmSync(sources, { recursive: true, force: true });
+  t.notOk(fs.existsSync(sources), 'the sources folder is removed');
+  t.end();
+});
+
+closeTestFyo(fyo, __filename);

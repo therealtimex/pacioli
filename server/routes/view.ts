@@ -93,6 +93,7 @@ export function register(router: Router) {
   router.get('/api/view/csv-imports', respond('csv-imports'));
   router.get('/api/view/budgets', respond('budgets'));
   router.get('/api/view/budget-variance', respond('budget-variance'));
+  router.get('/api/view/expense-claims', respond('expense-claims'));
   router.get('/api/view/print/:schemaName/:name', respond('print'));
   router.get('/api/view/till-receipt/:invoice', respond('till-receipt'));
   router.get('/api/view/sources/:schemaName/:name', respond('sources'));
