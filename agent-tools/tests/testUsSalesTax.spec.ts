@@ -585,9 +585,37 @@ test('the exemption is kept on the invoice: no cascade, out of the hash', async 
     },
     APPROVER_TOKEN
   );
+  // A3: an open draft whose approval is still pending (core-dev-2's note 1,
+  // as #45 pinned due dates: the approval's projection must not re-copy).
+  D.A3 = await sale('Tax Exempt Buyer', '2026-08-07', [
+    ['Tax Gadget', 1, '10.00', null],
+  ]);
+  const h3 = await hash(D.A3);
+  const req3 = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: D.A3,
+  });
 
   // The customer loses the exemption.
   await setExempt('Tax Exempt Buyer', false, null);
+  const pending = await read('get_approval', { id: req3.approval.id });
+  const { loadProjected } = await import('../approvals');
+  const projected = await loadProjected(fyo, 'SalesInvoice', D.A3);
+  t.deepEqual(
+    [!!projected.customerTaxExempt, projected.exemptionCertificate ?? null],
+    [true, 'EX-CA-001'],
+    'the projection (what approvals and the gate see) keeps the copy'
+  );
+  t.deepEqual(
+    [
+      pending.effectiveStatus ?? pending.status,
+      pending.current,
+      await copy(D.A3),
+      await hash(D.A3),
+    ],
+    ['pending', true, [true, 'EX-CA-001'], h3],
+    "a pending approval on an open draft stays current when the customer's flag changes; the draft's copy does not change"
+  );
   const a2 = await fyo.doc.getDoc('SalesInvoice', D.A2, {
     skipDocumentCache: true,
   });
@@ -877,6 +905,117 @@ test('CSV columns pinned; the view', async (t) => {
     [view.status, (view.payload as Any).salesTax.ties],
     [200, true],
     'GET /api/view/sales-tax'
+  );
+});
+
+test('a used template: an empty jurisdiction may be filled in, not changed or cleared (lead r20)', async (t) => {
+  const tpl = async () =>
+    (
+      (await fyo.db.getAllRaw('TaxDetail', {
+        fields: ['jurisdiction', 'jurisdictionType'],
+        filters: { parent: 'Legacy 5' },
+      })) as Any[]
+    ).map((r) => [r.jurisdiction ?? null, r.jurisdictionType ?? null]);
+  const filled = await write('update_tax_template', {
+    template: 'Legacy 5',
+    details: [
+      { account: 'Old Tax Payable', rate: '5', jurisdiction: 'Old Town' },
+    ],
+  });
+  const history = (await fyo.db.getAllRaw('AuditRecord', {
+    fields: ['kind', 'before', 'after'],
+    filters: { targetType: 'Tax', targetName: 'Legacy 5' },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, string>[];
+  const last = history[history.length - 1];
+  t.deepEqual(
+    [
+      filled.changed,
+      await tpl(),
+      last.kind,
+      JSON.parse(last.before).details[0].jurisdiction ?? null,
+      JSON.parse(last.after).details[0].jurisdiction,
+    ],
+    [true, [['Old Town', null]], 'TaxTemplateChanged', null, 'Old Town'],
+    'used (S5 posted on it): the empty jurisdiction filled in by the tool, recorded before and after'
+  );
+  const july = await liability();
+  t.deepEqual(
+    [
+      july.jurisdictions
+        .filter((r) => r.account === 'Old Tax Payable')
+        .map((r) => [r.jurisdiction, r.taxableSales, r.salesTax]),
+      july.issues.filter((i) => i.code === 'JURISDICTION_MISSING').length,
+      july.accounts.find((a) => a.account === 'Old Tax Payable')!.ties,
+    ],
+    [[['Old Town', '40.00', '2.00']], 0, true],
+    'the unassigned tax now has its jurisdiction; nothing else moved'
+  );
+
+  // The type, by the model (the UI): also a fill.
+  const doc = await fyo.doc.getDoc('Tax', 'Legacy 5', {
+    skipDocumentCache: true,
+  });
+  await (doc.details as Any[])[0].set('jurisdictionType', 'City');
+  await doc.sync();
+  t.deepEqual(
+    await tpl(),
+    [['Old Town', 'City']],
+    'the empty type filled in on the model'
+  );
+
+  // Set: no longer changed or cleared, by the tool or the model.
+  const tool = async (
+    jurisdiction: string | null,
+    jurisdictionType: string | null
+  ) => {
+    const e = await fails('update_tax_template', {
+      template: 'Legacy 5',
+      details: [
+        {
+          account: 'Old Tax Payable',
+          rate: '5',
+          ...(jurisdiction ? { jurisdiction } : {}),
+          ...(jurisdictionType ? { jurisdictionType } : {}),
+        },
+      ],
+    });
+    return [e.code, e.details?.taxCode];
+  };
+  const model = async (field: string, value: string | null) => {
+    const d = await fyo.doc.getDoc('Tax', 'Legacy 5', {
+      skipDocumentCache: true,
+    });
+    await (d.details as Any[])[0].set(field, value);
+    try {
+      await d.sync();
+      return 'saved';
+    } catch (e) {
+      return (e as Any).code;
+    }
+  };
+  const refused = ['CONFLICT', 'TAX_TEMPLATE_IN_USE'];
+  t.deepEqual(
+    [
+      await tool('New Town', 'City'),
+      await tool(null, null),
+      await tool('Old Town', 'County'),
+      await model('jurisdiction', 'New Town'),
+      await model('jurisdiction', null),
+      await model('jurisdictionType', null),
+      await tpl(),
+    ],
+    [
+      refused,
+      refused,
+      refused,
+      'TAX_TEMPLATE_IN_USE',
+      'TAX_TEMPLATE_IN_USE',
+      'TAX_TEMPLATE_IN_USE',
+      [['Old Town', 'City']],
+    ],
+    'set to another, cleared, or the type changed: refused by the tool and by the core'
   );
 });
 

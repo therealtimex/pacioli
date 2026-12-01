@@ -15,7 +15,7 @@ export class TaxTemplateInUseError extends ValidationError {
 }
 
 /** What a template row charges: the fields frozen once a line names it. */
-function rowFields(withJurisdiction: boolean) {
+export function rowFields(withJurisdiction: boolean) {
   return [
     'account',
     'payment_account',
@@ -30,6 +30,42 @@ const norm = (field: string, v: unknown) =>
     : v === null || v === undefined || v === ''
     ? null
     : String(v);
+
+/** The fields an empty value of may be filled in on a used template. */
+const FILLABLE = ['jurisdiction', 'jurisdictionType'];
+
+/**
+ * How new rows differ from a template's stored rows, row by row in order:
+ * - 'same': nothing;
+ * - 'fill': only a jurisdiction or jurisdiction type that was empty is now
+ *   set (lead r20: how an existing US company fills in its old templates;
+ *   tax reported as unassigned gets its jurisdiction, and nothing reported
+ *   under one moves);
+ * - 'change': anything else (a row added or removed, an account, rate or
+ *   payment account changed, a jurisdiction set to another or cleared).
+ * Used by the core freeze below and by update_tax_template's early answer.
+ */
+export function taxRowChange(
+  stored: Record<string, unknown>[],
+  now: Record<string, unknown>[],
+  fields: string[]
+): 'same' | 'fill' | 'change' {
+  if (stored.length !== now.length) return 'change';
+  let filled = false;
+  for (let i = 0; i < stored.length; i++) {
+    for (const f of fields) {
+      const was = norm(f, stored[i][f]);
+      const is = norm(f, now[i][f]);
+      if (was === is) continue;
+      if (FILLABLE.includes(f) && was === null) {
+        filled = true;
+        continue;
+      }
+      return 'change';
+    }
+  }
+  return filled ? 'fill' : 'same';
+}
 
 export class Tax extends Doc {
   static getListViewSettings(): ListViewSettings {
@@ -47,6 +83,8 @@ export class Tax extends Doc {
    * ledger. So it is refused here, on every path (update_tax_template, which
    * answers first, the UI, a CSV import): TAX_TEMPLATE_IN_USE. The name and
    * other fields stay editable; for new rows, make a new template.
+   * One exception (lead r20): an empty jurisdiction or jurisdiction type may
+   * be filled in (taxRowChange 'fill'); one set cannot change or be cleared.
    */
   async validate() {
     await super.validate();
@@ -62,12 +100,7 @@ export class Tax extends Doc {
     const now = ((this.details ?? []) as Doc[]).map((d) =>
       Object.fromEntries(fields.map((f) => [f, d.get(f)]))
     );
-    const same =
-      stored.length === now.length &&
-      stored.every((r, i) =>
-        fields.every((f) => norm(f, r[f]) === norm(f, now[i][f]))
-      );
-    if (same) return;
+    if (taxRowChange(stored, now, fields) !== 'change') return;
 
     const documents = await documentsUsingTax(this.fyo, this.name);
     if (!documents) return;
@@ -76,7 +109,11 @@ export class Tax extends Doc {
         documents === 1 ? '' : 's'
       }: its rows (account, rate, payment account${
         fields.includes('jurisdiction') ? ', jurisdiction' : ''
-      }) cannot change, because posted invoices and their payments read them again. Make a new template with the new rows and use it from now on.`,
+      }) cannot change, because posted invoices and their payments read them again${
+        fields.includes('jurisdiction')
+          ? ' (an empty jurisdiction may only be filled in)'
+          : ''
+      }. Make a new template with the new rows and use it from now on.`,
       documents
     );
   }

@@ -1097,6 +1097,118 @@ test('#30: a US company names jurisdictions; history, early check and freeze com
       'TAX_TEMPLATE_IN_USE',
       'and by the core on the model (the UI), with the same rule: a draft counts'
     );
+
+    // Lead r20: on a used template, an empty jurisdiction (or type) may be
+    // filled in; one set cannot change or be cleared. Tool and core alike.
+    await usRun('create_tax_template', {
+      name: 'Blank 3',
+      details: [{ account: 'State Tax Payable', rate: '3' }],
+    });
+    await usRun('create_draft_sales_invoice', {
+      party: 'Taxtpl Customer',
+      date: '2026-07-02',
+      items: [
+        { item: 'Taxtpl Widget', quantity: 1, rate: '10.00', tax: 'Blank 3' },
+      ],
+    });
+    const rows = async () =>
+      (
+        (await us.db.getAllRaw('TaxDetail', {
+          fields: ['jurisdiction', 'jurisdictionType'],
+          filters: { parent: 'Blank 3' },
+        })) as Any[]
+      ).map((r) => [r.jurisdiction ?? null, r.jurisdictionType ?? null]);
+    const viaTool = async (
+      jurisdiction?: string,
+      jurisdictionType?: string,
+      rate = '3'
+    ) => {
+      try {
+        const out = await usRun('update_tax_template', {
+          template: 'Blank 3',
+          details: [
+            {
+              account: 'State Tax Payable',
+              rate,
+              ...(jurisdiction ? { jurisdiction } : {}),
+              ...(jurisdictionType ? { jurisdictionType } : {}),
+            },
+          ],
+        });
+        return out.changed ? 'changed' : 'same';
+      } catch (e) {
+        return (e as AgentToolError).details?.taxCode as string;
+      }
+    };
+    const viaModel = async (field: string, value: unknown) => {
+      const d = await us.doc.getDoc('Tax', 'Blank 3', {
+        skipDocumentCache: true,
+      });
+      await (d.details as Any[])[0].set(field, value);
+      try {
+        await d.sync();
+        return 'saved';
+      } catch (e) {
+        return (e as Any).code as string;
+      }
+    };
+    const fill = await viaTool('Arizona');
+    const fillHistory = (await us.db.getAllRaw('AuditRecord', {
+      fields: ['kind', 'before', 'after'],
+      filters: { targetType: 'Tax', targetName: 'Blank 3' },
+      orderBy: 'created',
+      order: 'asc',
+    })) as Record<string, string>[];
+    t.deepEqual(
+      [
+        fill,
+        await rows(),
+        fillHistory.map((h) => h.kind),
+        JSON.parse(fillHistory[1].before).details[0].jurisdiction ?? null,
+        JSON.parse(fillHistory[1].after).details[0].jurisdiction,
+      ],
+      [
+        'changed',
+        [['Arizona', null]],
+        ['TaxTemplateAdded', 'TaxTemplateChanged'],
+        null,
+        'Arizona',
+      ],
+      'used: empty -> set by the tool is allowed and recorded (TaxTemplateChanged, before and after)'
+    );
+    t.deepEqual(
+      [await viaModel('jurisdictionType', 'State'), await rows()],
+      ['saved', [['Arizona', 'State']]],
+      'used: the empty type filled in on the model (the UI)'
+    );
+    t.deepEqual(
+      [
+        await viaTool('Utah', 'State'),
+        await viaTool(),
+        await viaTool('Arizona', 'County'),
+        await viaTool('Arizona', 'State', '4'),
+        await viaModel('jurisdiction', 'Utah'),
+        await viaModel('jurisdiction', null),
+        await viaModel('jurisdictionType', 'County'),
+        await rows(),
+      ],
+      [
+        'TAX_TEMPLATE_IN_USE',
+        'TAX_TEMPLATE_IN_USE',
+        'TAX_TEMPLATE_IN_USE',
+        'TAX_TEMPLATE_IN_USE',
+        'TAX_TEMPLATE_IN_USE',
+        'TAX_TEMPLATE_IN_USE',
+        'TAX_TEMPLATE_IN_USE',
+        [['Arizona', 'State']],
+      ],
+      'used: set -> another, cleared, the type changed, or a fill with a new rate: refused by the tool and by the core'
+    );
+    t.equal(
+      await viaTool('Arizona', 'State'),
+      'same',
+      'the same rows again: no change'
+    );
   } finally {
     await us.close();
   }

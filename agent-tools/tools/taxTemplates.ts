@@ -25,6 +25,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { rowFields, taxRowChange } from 'models/baseModels/Tax/Tax';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
@@ -429,17 +430,19 @@ async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
   return out;
 }
 
-function sameRows(a: TaxRowOut[], b: RowResolved[]) {
-  return (
-    a.length === b.length &&
-    a.every(
-      (r, i) =>
-        r.account === b[i].account &&
-        r.paymentAccount === b[i].payment_account &&
-        r.rate === b[i].rate &&
-        (r.jurisdiction ?? null) === (b[i].jurisdiction ?? null) &&
-        (r.jurisdictionType ?? null) === (b[i].jurisdictionType ?? null)
-    )
+/** The core's comparison (Tax.ts taxRowChange): same, fill or change. */
+function rowChange(fyo: Fyo, a: TaxRowOut[], b: RowResolved[]) {
+  const stored = a.map((r) => ({
+    account: r.account,
+    payment_account: r.paymentAccount,
+    rate: r.rate,
+    jurisdiction: r.jurisdiction,
+    jurisdictionType: r.jurisdictionType,
+  }));
+  return taxRowChange(
+    stored,
+    b as unknown as Record<string, unknown>[],
+    rowFields(hasJurisdictions(fyo))
   );
 }
 
@@ -570,7 +573,7 @@ export const updateTaxTemplateTool: WriteTool = {
   name: 'update_tax_template',
   kind: 'write',
   description:
-    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. The Vietnam VAT templates are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
+    'Replace the rows of a tax template no document line has used yet (a recorded configuration change, no approval). A used template is frozen, because posted invoices and their payments read it again: refused with CONFLICT (taxCode TAX_TEMPLATE_IN_USE, field template) listing the documents; create a new template instead and, for drafts, change their lines with update_draft_invoice. One exception, for US companies: an empty jurisdiction or jurisdictionType on a row may be filled in on a used template (recorded like any change); one already set cannot change or be cleared. The Vietnam VAT templates are not changed here. The same rows again: changed false and no record. Same row rules as create_tax_template. Leaves an AuditRecord (TaxTemplateChanged) with before and after.',
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape> & Who, call) {
     const { fyo } = ctx;
@@ -595,13 +598,16 @@ export const updateTaxTemplateTool: WriteTool = {
       );
     }
     const rows = await resolveRows(fyo, input.details);
-    if (sameRows(before.details, rows)) {
+    const change = rowChange(fyo, before.details, rows);
+    if (change === 'same') {
       return {
         result: { ...before, changed: false, auditRecord: null },
         reference,
       };
     }
-    if (before.frozen) {
+    // A used template refuses new rows, except an empty jurisdiction (or
+    // type) filled in (lead r20), as the core does.
+    if (before.frozen && change === 'change') {
       const posted = before.usedBy.filter((u) => u.status !== 'draft');
       const drafts = before.usedBy.filter((u) => u.status === 'draft');
       throw new AgentToolError(
@@ -617,7 +623,7 @@ export const updateTaxTemplateTool: WriteTool = {
           .filter(Boolean)
           .join(', ')}${
           before.usedBy.length >= USED_BY_CAP ? ', and more' : ''
-        }). Posted invoices and their payments read their template again, so its rows cannot change; create a new template with create_tax_template and use it on new lines (update_draft_invoice for drafts).`,
+        }). Posted invoices and their payments read their template again, so its rows cannot change (an empty jurisdiction may only be filled in); create a new template with create_tax_template and use it on new lines (update_draft_invoice for drafts).`,
         {
           field: 'template',
           issues: [{ field: 'template', message: 'is in use' }],
