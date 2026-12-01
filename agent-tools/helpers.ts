@@ -202,6 +202,10 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     cancelled: Boolean(doc.cancelled),
     party: doc.party as string,
     date: dateToISO(doc.date),
+    // #45: when payment is due (null: none; it ages by date).
+    ...(doc.fieldMap?.dueDate
+      ? { dueDate: dateToISO(doc.dueDate) ?? null }
+      : {}),
     account: doc.account as string,
     ...(doc.schemaName === PURCHASE_INVOICE
       ? { payableAccount: doc.account as string }

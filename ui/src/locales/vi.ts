@@ -2061,5 +2061,18 @@ export default language({
     'budgets.lineChanged': '{before} → {after} cả năm',
     'budgets.monthsChanged.other': '({count} tháng thay đổi)',
     'budgets.more.other': 'thêm {count} tài khoản',
+    // r45: an account disabled after the approval (postsToDisabled).
+    'disabled.title': 'Ghi sổ sẽ dừng lại: có tài khoản đã ngừng sử dụng',
+    'disabled.item':
+      '{document} ghi vào {accounts}, tài khoản hiện đã ngừng sử dụng.',
+    'disabled.titlePending':
+      'Chưa thể phê duyệt: có tài khoản đã ngừng sử dụng',
+    'disabled.whatSingle':
+      'Nội dung đã duyệt không thay đổi, nên phê duyệt vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản (set_account_disabled) rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó phê duyệt hết hiệu lực.',
+    'disabled.whatBatch':
+      'Nội dung đã duyệt không thay đổi, nên phê duyệt lô vẫn còn hiệu lực. Hãy đề nghị agent mở lại tài khoản (set_account_disabled) rồi ghi sổ. Hoặc đề nghị agent hủy chứng từ nháp: khi đó cả lô hết hiệu lực, các chứng từ còn lại cần yêu cầu duyệt mới.',
+    'disabled.whatPending':
+      'Không thể phê duyệt khi tài khoản đang ngừng sử dụng. Hãy đề nghị agent mở lại tài khoản (set_account_disabled), hoặc sửa chứng từ nháp.',
+    'block.postsToDisabled': 'có chứng từ ghi vào tài khoản đã ngừng sử dụng',
   },
 });

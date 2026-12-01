@@ -20,7 +20,7 @@ Codes are TT133 codes. `xx` stands for the company's own sub-account (create it 
 2. **Collect the month's drafts and request one approval:** `request_batch_approval { documents }`. The approver sees the totals per account.
 3. **After approval, post with `submit_batch { batchId }`.**
 
-Put the voucher number in `referenceNumber`, so that each entry can be traced to its voucher. A line on 131 or 331 may name its `party` (the customer or supplier, by name or tax code); a party on any other account is refused. Common prefixes are `BL` (payroll), `BH` (insurance), `PC` (cash payment) and `KC` (closing).
+Put the voucher number in `referenceNumber`, so that each entry can be traced to its voucher. A line on 131 or 331 may name its `party` (the customer or supplier, by name or tax code); it counts in their outstanding. So may a line on an untyped asset or liability account such as 141 (an employee's advance) or 3388 (#44): any party, read per party in the ledger, in no outstanding, ageing or statement. A party on income, expense, equity or another typed account is refused. Common prefixes are `BL` (payroll), `BH` (insurance), `PC` (cash payment) and `KC` (closing).
 
 ## 1. Payroll (monthly, voucher BL)
 
