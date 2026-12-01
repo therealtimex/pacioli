@@ -11985,32 +11985,128 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
     reason: 'test only (synthetic, r34)',
   });
 
-  // 4. The wiring: shown outside the approved content.
-  const bd = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    /<ImportSourceNote\s+v-if="item\.importSource"/.test(bd) &&
-      bd.indexOf('<ImportSourceNote') < bd.indexOf('<DocumentContent'),
-    'the batch page: each item’s import source, outside its content (not in the toggle or the document)'
+  // 4. The wiring, on the pages mounted against the server (#58; was:
+  // their templates read as text): shown outside the approved content.
+  type N34 = import('./sfc').TestNode;
+  const ancestors34 = (n: N34) => {
+    const out: N34[] = [];
+    for (let p = n.parent; p; p = p.parent) out.push(p);
+    return out;
+  };
+  const below = (n: N34, id: string) =>
+    allNodes(n).filter((x) => x.props['data-test'] === id);
+  const bp34 = await mountApp('BatchDetail.vue', `/a/${req.batch.id}`, {
+    id: req.batch.id,
+  });
+  const items34 = () =>
+    (bp34.byTest('items')[0]?.children ?? []).filter((c) => c.tag === 'li');
+  // Every item opened: its content (what is signed) on the page too.
+  for (const li of items34()) {
+    const toggle = li.children.find((c) => c.tag === 'button');
+    await (toggle?.props.onClick as (e: unknown) => unknown)?.({});
+    await settle();
+  }
+  const order34 = allNodes(bp34.root);
+  t.deepEqual(
+    items34().map((li) => {
+      const note = below(li, 'import-source')[0];
+      const docNode = below(li, 'document')[0];
+      return [
+        li.props['data-name'],
+        note ? textOf(note).includes('A-') : null,
+        note
+          ? textOf(note).includes(
+              li.props['data-name'] === a7.name ? 'A-7' : 'A-8'
+            )
+          : null,
+        Boolean(docNode),
+        note ? ancestors34(note).some((a) => a.tag === 'button') : null,
+        note && docNode
+          ? ancestors34(note).includes(docNode) ||
+            ancestors34(docNode).includes(note)
+          : null,
+        note && docNode
+          ? order34.indexOf(note) < order34.indexOf(docNode)
+          : null,
+      ];
+    }),
+    [a7.name, a8.name].map((n) => [n, true, true, true, false, false, true]),
+    'the batch page: each item’s import source (A-7, A-8), outside its content and its toggle, before the content'
   );
-  const dp = read('ui/src/pages/DocumentPage.vue');
-  t.ok(
-    /<ImportSourceNote v-if="d\.importSource"/.test(dp) &&
-      dp.indexOf('<ImportSourceNote') >
-        dp.lastIndexOf('</Card>', dp.indexOf('<ImportSourceNote')),
+  bp34.unmount();
+  const dp34 = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${encodeURIComponent(a7.name)}`,
+    { schemaName: 'SalesInvoice', name: a7.name }
+  );
+  const note34 = dp34.byTest('import-source')[0];
+  const doc34 = dp34.byTest('document')[0];
+  const card34 =
+    note34 && doc34
+      ? [doc34, ...ancestors34(doc34)].find((a) => a.parent === note34.parent)
+      : undefined;
+  const dOrder = allNodes(dp34.root);
+  t.deepEqual(
+    [
+      note34 ? textOf(note34).includes('R34 Old sales') : null,
+      note34 ? textOf(note34).includes('A-7') : null,
+      Boolean(card34) && card34 !== doc34,
+      card34 && note34 ? dOrder.indexOf(card34) < dOrder.indexOf(note34) : null,
+    ],
+    [true, true, true, true],
     'the document page: below the document’s card, not in it'
   );
-  t.ok(
-    /path: '\/csv-imports', name: 'csv-imports'/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /to: '\/csv-imports', key: 'nav\.csvImports'/.test(
-        read('ui/src/components/NavBar.vue')
-      ) &&
-      !/api\.(till|createDraft)|import_csv'|POST/.test(
-        read('ui/src/pages/CsvImports.vue').replace(/\/\*[\s\S]*?\*\//g, '')
-      ),
-    'routed, in Lists; the page only reads'
+  dp34.unmount();
+  const used34: string[] = [];
+  const reading34 = new Proxy(api, {
+    get(target, prop: string) {
+      const f = (target as unknown as Record<string, unknown>)[prop];
+      return typeof f === 'function'
+        ? (...args: unknown[]) => {
+            used34.push(prop === 'view' ? `view ${String(args[1])}` : prop);
+            return (f as (...a: unknown[]) => unknown).apply(target, args);
+          }
+        : f;
+    },
+  });
+  const cp34 = await mountApp(
+    'CsvImports.vue',
+    '/csv-imports',
+    {},
+    {
+      'lib/useApi': {
+        api: reading34,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
+  const nav34 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: '/csv-imports' }
+  );
+  const link34 = allNodes(nav34.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/csv-imports'
+  );
+  t.deepEqual(
+    [
+      String(nav34.router.resolve('/csv-imports').name),
+      link34 && textOf(link34).trim(),
+      link34?.props['aria-current'],
+      textOf(cp34.root).includes('R34 Old sales'),
+      [...new Set(used34)],
+    ],
+    [
+      'csv-imports',
+      translate('en', 'nav.csvImports'),
+      'page',
+      true,
+      ['view csv-imports'],
+    ],
+    'routed, in Lists; the page only reads (the csv-imports view)'
+  );
+  nav34.unmount();
+  cp34.unmount();
   t.end();
 });
 
