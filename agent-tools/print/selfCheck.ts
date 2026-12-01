@@ -44,6 +44,7 @@ const MODEL: PrintModel = {
   status: 'draft',
   watermark: 'DRAFT',
   date: '2026-01-01',
+  dueDate: null,
   currency: 'VND',
   exchangeRate: null,
   company: { ...party, name: 'Công ty TNHH Mẫu Thử' },

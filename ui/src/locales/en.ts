@@ -237,6 +237,8 @@ export default language({
     'signedPosting.col.credit': 'Credit',
     'signedPosting.col.total': 'Total',
     'signedPosting.same': 'The draft still posts exactly this.',
+    'signedPosting.partyNote':
+      'The signed rows name the document’s party on each account.',
     'signedPosting.differsTitle': 'The draft now posts differently.',
     'signedPosting.differs':
       '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
