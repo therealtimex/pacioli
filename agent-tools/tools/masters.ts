@@ -8,6 +8,7 @@ import {
   AgentToolError,
   FieldIssue,
   fieldError,
+  toAgentToolError,
   validationError,
 } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
@@ -421,7 +422,7 @@ const itemInput = s.object({
     s.string({
       max: 100,
       description:
-        "#21: the item's barcode, as the till scans it (unique: another item's is refused).",
+        "#21: the item's barcode, as the till scans it: 8, 12, 13 or 14 digits (EAN-8, UPC-A, EAN-13, GTIN-14; refused otherwise on barcode), unique (another item's is refused).",
     })
   ),
   itemCode: s.optional(
@@ -606,7 +607,7 @@ export const createItem: WriteTool = {
     if (input.unit) await doc.set('unit', input.unit);
     if (input.barcode) {
       await assertBarcodeFree(fyo, input.barcode, input.name);
-      await doc.set('barcode', input.barcode);
+      await setBarcode(doc, input.barcode);
     }
     if (input.itemCode) {
       await assertItemCodeFits(fyo, input.itemCode, input.name);
@@ -651,7 +652,7 @@ const updateItemInput = s.object({
   barcode: s.optional(
     s.nullable(
       s.string({ max: 100 }),
-      "#21: the item's barcode as the till scans it (unique); null clears it."
+      "#21: the item's barcode as the till scans it: 8, 12, 13 or 14 digits, unique; null clears it."
     )
   ),
   itemCode: s.optional(
@@ -696,6 +697,23 @@ async function assertItemCodeFits(fyo: Fyo, itemCode: string, item: string) {
       'itemCode',
       `${itemCode} has ${itemCode.length} digits; the till's weight barcode reads ${digits}-digit item codes (POSSettings itemCodeDigits, set with set_till_settings weightBarcode)`
     );
+}
+
+/**
+ * lead r61: the core checks a barcode's form when it is set (8, 12, 13 or
+ * 14 digits) and refuses with no field; the same refusal, its code and
+ * words kept, on `barcode`.
+ */
+async function setBarcode(doc: Doc, value: string) {
+  try {
+    await doc.set('barcode', value);
+  } catch (err) {
+    const e = toAgentToolError(err);
+    throw new AgentToolError(e.code, e.message, {
+      ...(e.details ?? {}),
+      field: 'barcode',
+    });
+  }
 }
 
 /** #21: a barcode no other item has (the till's scan finds one item). */
@@ -871,7 +889,7 @@ export const updateItem: WriteTool = {
         if (input[side] !== undefined) await doc.set(side, after[side]);
       }
       if (input.barcode !== undefined)
-        await doc.set('barcode', input.barcode || '');
+        await setBarcode(doc, input.barcode || '');
       if (input.itemCode !== undefined)
         await doc.set('itemCode', input.itemCode || '');
       try {

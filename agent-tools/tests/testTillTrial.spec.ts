@@ -202,6 +202,41 @@ test('items with barcodes (unique); stock received', async (t) => {
     ['893000000002', null, '893000000002'],
     'update_item sets a barcode (audited)'
   );
+  // lead r61: the core takes 8, 12, 13 or 14 digits; a wrong form is
+  // refused on barcode, in the core's words.
+  const ean13 = await write('update_item', {
+    name: 'Trà Thử',
+    barcode: '8930000000017',
+  });
+  t.equal(ean13.item.barcode, '8930000000017', 'an EAN-13 barcode: taken');
+  await write('update_item', { name: 'Trà Thử', barcode: '893000000001' });
+  for (const [what, tool, input] of [
+    [
+      'create_item, 11 digits',
+      'create_item',
+      {
+        name: 'Mã Sai',
+        for: 'Sales',
+        itemType: 'Service',
+        incomeAccount: accountName('5111'),
+        expenseAccount: accountName('632'),
+        tax: null,
+        barcode: '89300000000',
+      },
+    ],
+    [
+      'update_item, letters',
+      'update_item',
+      { name: 'Chuối', barcode: 'ABC12345' },
+    ],
+  ] as [string, string, Record<string, unknown>][]) {
+    const bad = await fails(tool, input);
+    t.deepEqual(
+      [bad.details?.field, /8, 12, 13 or 14 digits/.test(bad.message)],
+      ['barcode', true],
+      `${what}: refused on barcode (${bad.code}: ${bad.message})`
+    );
+  }
   // lead r55 (verifier-2 r64 note 3): update_item's uniqueness, pinned.
   const updDup = await fails('update_item', {
     name: 'Chuối',
