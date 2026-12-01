@@ -375,15 +375,19 @@ export abstract class StockTransfer extends Transfer {
         )[0]
       : undefined;
     if (this.submitted && !this.cancelled && !Number(stored?.submitted ?? 0)) {
+      // orderQuantityProblems labels each problem with the document;
+      // #19's don't, so only they get the label (verifier-2 r53 note 2:
+      // the order refusal named the document twice).
+      const label = `${this.schemaName} ${this.name ?? ''}`;
       const problems = [
         ...(await orderQuantityProblems(this.fyo, [this])),
         // #19 in the core (lead r32): made from an invoice, within it.
-        ...(await transferPastInvoiceProblems(this.fyo, this)),
+        ...(await transferPastInvoiceProblems(this.fyo, this)).map(
+          (p) => `${label}: ${p}`
+        ),
       ];
       if (problems.length) {
-        throw new ValidationError(
-          `${this.schemaName} ${this.name ?? ''}: ${problems.join('; ')}`
-        );
+        throw new ValidationError(problems.join('; '));
       }
     }
   }

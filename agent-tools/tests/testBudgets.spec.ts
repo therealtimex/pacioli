@@ -14,7 +14,7 @@ import { Fyo } from 'fyo';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { getTestFyo } from 'tests/helpers';
 import { monthsOf, spread } from '../budgets/budgets';
 import { parseUnits } from '../decimal';
 import { AgentToolError } from '../errors';
@@ -869,8 +869,10 @@ const sign = (rootType: string) =>
     );
   });
 
+  // #54: closed here, not in a deferred cleanup test (see
+  // testAccountBudgetUsage), so the books-sound check sees the company.
   test('VN: closing', async () => {
-    closeTestFyo(fyo, `${__filename}-VN`);
+    await fyo.close();
   });
 }
 
@@ -1172,7 +1174,7 @@ const sign = (rootType: string) =>
   });
 
   test('r33: closing', async () => {
-    closeTestFyo(fyo, `${__filename}-groups`);
+    await fyo.close();
   });
 }
 
@@ -1312,7 +1314,7 @@ const sign = (rootType: string) =>
   });
 
   test('US: closing', async () => {
-    closeTestFyo(fyo, `${__filename}-US`);
+    await fyo.close();
   });
 }
 

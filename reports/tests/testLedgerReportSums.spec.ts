@@ -7,10 +7,17 @@ import { ModelNameEnum } from 'models/types';
 import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
 import { TrialBalance } from 'reports/TrialBalance/TrialBalance';
 import test from 'tape';
+import { exemptBooksRule } from 'tests/booksSound';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { calendarDateToLedgerDate } from 'utils/dates';
 
 const fyo = getTestFyo();
+// #54: unsound on purpose (lead r30 B).
+exemptBooksRule(
+  fyo,
+  'R1',
+  'negative rows written on purpose (a ledger migration): reports keep the stored sign'
+);
 setupTestFyo(fyo, __filename);
 
 const year = new Date().getFullYear();

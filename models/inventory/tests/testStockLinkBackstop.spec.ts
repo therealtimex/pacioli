@@ -262,9 +262,66 @@ test('#47 at posting, for a transfer too: a shipment made from an order, raised 
   t.match(
     await refusal(() => shp.submit()),
     new RegExp(
-      `order ${o.name!} line .* is for 3; 0 delivered before this, 5 more would make 5`
+      `^Shipment ${
+        made.name
+      }: order ${o.name!} line .* is for 3; 0 delivered before this, 5 more would make 5`
     ),
-    'past the order: refused by the core at posting'
+    'past the order: refused by the core at posting, the document named once (verifier-2 r53 note 2)'
+  );
+});
+
+test('verifier-2 r53 note 1: a shipment made from an invoice with another item added: refused', async (t) => {
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Hàng Khác',
+      rate: 50000,
+      for: 'Both',
+      trackItem: true,
+      incomeAccount: await byNumber('5111'),
+    })
+    .sync();
+  const stock = fyo.doc.getNewDoc('PurchaseReceipt', {
+    party: 'NCC Liên Kết',
+    date: day('2026-03-13'),
+  });
+  await stock.append('items', {
+    item: 'Hàng Khác',
+    location: 'Kho Liên Kết',
+    quantity: 5,
+    rate: 30000,
+  });
+  await stock.sync();
+  await stock.submit();
+  const sinv = await invoice(
+    'SalesInvoice',
+    'KH Liên Kết',
+    '2026-03-14',
+    1,
+    150000
+  );
+  const made = await draftStockTransferFromInvoice(fyo, {
+    invoiceType: 'SalesInvoice',
+    invoice: sinv.name!,
+    date: '2026-03-15',
+  });
+  const shp = await fyo.doc.getDoc('Shipment', made.name, {
+    skipDocumentCache: true,
+  });
+  await shp.append('items', {
+    item: 'Hàng Khác',
+    location: 'Kho Liên Kết',
+    quantity: 1,
+    rate: 50000,
+  });
+  await shp.sync();
+  t.match(
+    await refusal(() => shp.submit()),
+    new RegExp(
+      `^Shipment ${
+        made.name
+      }: Hàng Khác is not on ${sinv.name!}, which this document was made from`
+    ),
+    'an item the invoice does not have: refused by the core'
   );
 });
 
