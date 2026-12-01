@@ -512,6 +512,77 @@ test('get_1099_totals 2027: the January payment, and no IRS table', async (t) =>
   t.deepEqual(r.reportable, [], 'nobody reaches a threshold in 2027');
 });
 
+test('get_1099_totals 2028: journal entries, other parties offset (#62, lead r34)', async (t) => {
+  const liabilities = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountType'],
+    filters: { isGroup: false, rootType: 'Liability' },
+    orderBy: 'name',
+  })) as Any[];
+  const withholding = liabilities.find((a) => a.accountType !== 'Payable' && a.name !== payable)?.name as string;
+  t.ok(withholding, `a liability account for the withholding: ${withholding}`);
+  // verifier-2's case: a reclass between two suppliers beside a bank charge,
+  // and the same reclass back.
+  const reclass = await journal('2028-03-01', [
+    { account: payable, debit: '5000.00', party: 'Payee Alpha' },
+    { account: payable, credit: '5000.00', party: 'Plain Supplier' },
+    { account: expense, debit: '10.00' },
+    { account: 'Cash', credit: '10.00' },
+  ]);
+  const back = await journal('2028-03-02', [
+    { account: payable, debit: '5000.00', party: 'Plain Supplier' },
+    { account: payable, credit: '5000.00', party: 'Payee Alpha' },
+    { account: expense, debit: '10.00' },
+    { account: 'Cash', credit: '10.00' },
+  ]);
+  // A payment netted against another supplier.
+  const netted = await journal('2028-04-01', [
+    { account: payable, debit: '1000.00', party: 'Payee Beta' },
+    { account: 'Cash', credit: '600.00' },
+    { account: payable, credit: '400.00', party: 'Plain Supplier' },
+  ]);
+  // Withholding: a row without a party.
+  const withheld = await journal('2028-05-01', [
+    { account: payable, debit: '1000.00', party: 'Royalty Gamma' },
+    { account: 'Cash', credit: '760.00' },
+    { account: withholding, credit: '240.00' },
+  ]);
+  // Two payees paid in one entry, one supplier's 300 netted: shared 1,000 : 500.
+  const shared = await journal('2028-06-01', [
+    { account: payable, debit: '1000.00', party: 'Payee Alpha' },
+    { account: payable, debit: '500.00', party: 'Payee Beta' },
+    { account: 'Cash', credit: '1200.00' },
+    { account: payable, credit: '300.00', party: 'Plain Supplier' },
+  ]);
+
+  // Thresholds given for 2028 (no IRS table): Alpha's exactly at its total,
+  // Beta's one cent above, Gamma's exactly at its total.
+  const r = await totals({ year: 2028, thresholds: { 'NEC-1a': '800.00', 'MISC-1': '1000.01', 'MISC-2': '1000.00' } });
+  const docs = (party: string) =>
+    row(r, party).documents.map((d: Any) => [d.name, d.amount]);
+  t.deepEqual(docs('Payee Alpha'), [[shared, '800.00']], 'Alpha: the reclass and its reverse count nothing; 1,000 less its share of 300');
+  t.ok(![reclass, back].some((n) => JSON.stringify(r).includes(`"${n}"`)), 'the reclasses are listed nowhere');
+  t.deepEqual(
+    docs('Payee Beta'),
+    [[netted, '600.00'], [shared, '400.00']],
+    'Beta: the netted payment counts its net (1,000 − 400); 500 less its share of 300'
+  );
+  t.deepEqual(docs('Royalty Gamma'), [[withheld, '1000.00']], 'Gamma: withholding has no party, so the payment stays gross');
+  t.deepEqual(r.nonPayeesPaid, [], 'Plain Supplier: every row of it offset by a payee, so it was paid nothing');
+  t.deepEqual(
+    r.reportable.map((p: Any) => [p.party, p.total, p.threshold]),
+    [
+      ['Payee Alpha', '800.00', '800.00'],
+      ['Royalty Gamma', '1000.00', '1000.00'],
+    ],
+    'a total exactly at its threshold is reportable ("$2,000 or more")'
+  );
+  t.deepEqual(
+    r.belowThreshold.map((p: Any) => [p.party, p.total, p.threshold]),
+    [['Payee Beta', '1000.00', '1000.01']],
+    'one cent short is not'
+  );
+});
+
 test('the tools: registered, set_party_1099 names its secret', async (t) => {
   t.equal(AGENT_TOOLS.get_1099_totals.kind, 'read');
   t.equal(AGENT_TOOLS.set_party_1099.kind, 'write');
