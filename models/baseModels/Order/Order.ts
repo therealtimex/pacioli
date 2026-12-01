@@ -1,0 +1,204 @@
+/**
+ * Pacioli (#47, lead core2-task r15/r16/r28): sales and purchase orders.
+ *
+ * An order never posts (`Order` is not submittable). It is written as a
+ * draft, then moved through its status only by the actions in
+ * orderActions.ts (confirm, amend, close, cancel), each recorded as an
+ * AuditRecord. Once an order has left `draft`, a plain save is refused: its
+ * lines change only through `amendOrder`.
+ *
+ * Totals follow the invoice's rules (line amount = rate × quantity in the
+ * stock unit, rounded to the currency's minor unit; taxes per account, and
+ * per rate in Vietnam), so invoicing an order never re-prices it. Orders
+ * carry no discounts.
+ */
+import { DocValue } from 'fyo/core/types';
+import { Doc } from 'fyo/model/doc';
+import {
+  FormulaMap,
+  ListViewSettings,
+  ReadOnlyMap,
+  ValidationMap,
+} from 'fyo/model/types';
+import { ValidationError } from 'fyo/utils/errors';
+import { ModelNameEnum } from 'models/types';
+import { Money } from 'pesa';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
+import { Tax } from '../Tax/Tax';
+import type { TaxDetail } from '../Invoice/Invoice';
+import { TaxSummary } from '../TaxSummary/TaxSummary';
+import { isVietnamCompany, taxRowKey } from '../Invoice/vietnamInvoice';
+import type { OrderItem } from './OrderItem';
+
+export type OrderStatus = 'draft' | 'confirmed' | 'closed' | 'cancelled';
+
+/** Set by orderActions.ts while it writes; a plain save never has it. */
+const STATUS_PERMIT = Symbol('pacioli.orderStatusPermit');
+
+export function withOrderPermit<T>(order: Order, fn: () => Promise<T>) {
+  (order as unknown as Record<symbol, boolean>)[STATUS_PERMIT] = true;
+  return fn().finally(() => {
+    delete (order as unknown as Record<symbol, boolean>)[STATUS_PERMIT];
+  });
+}
+
+export abstract class Order extends Doc {
+  party?: string;
+  date?: Date | string;
+  expectedDate?: Date | string;
+  status?: OrderStatus;
+  statusReason?: string;
+  currency?: string;
+  exchangeRate?: number;
+  items?: OrderItem[];
+  netTotal?: Money;
+  taxes?: TaxSummary[];
+  grandTotal?: Money;
+  paymentTermDays?: number;
+  terms?: string;
+
+  _taxes: Record<string, Tax> = {};
+
+  get isSales() {
+    return this.schemaName === ModelNameEnum.SalesOrder;
+  }
+
+  /** The invoice an order makes: SalesInvoice or PurchaseInvoice. */
+  get invoiceSchemaName() {
+    return this.isSales
+      ? ModelNameEnum.SalesInvoice
+      : ModelNameEnum.PurchaseInvoice;
+  }
+
+  /** The stock transfer an order makes: Shipment or PurchaseReceipt. */
+  get transferSchemaName() {
+    return this.isSales
+      ? ModelNameEnum.Shipment
+      : ModelNameEnum.PurchaseReceipt;
+  }
+
+  get companyCurrency() {
+    return (this.fyo.singles.SystemSettings?.currency as string) ?? 'USD';
+  }
+
+  get hasStatusPermit() {
+    return !!(this as unknown as Record<symbol, boolean>)[STATUS_PERMIT];
+  }
+
+  /** Round half away from zero to the order currency's minor unit. */
+  roundToMinorUnit(amount: Money): Money {
+    const decimals = getCurrencyMinorUnit(
+      this.currency || this.companyCurrency
+    )?.decimals;
+    return decimals === undefined
+      ? amount
+      : roundHalfAwayFromZero(amount, decimals);
+  }
+
+  async getTax(tax: string) {
+    this._taxes[tax] ??= (await this.fyo.doc.getDoc('Tax', tax)) as Tax;
+    return this._taxes[tax];
+  }
+
+  /** The tax rows, keyed as an invoice keys them; rounded per row. */
+  async computeTaxes() {
+    const perRate = isVietnamCompany(this.fyo);
+    const rows = new Map<
+      string,
+      { account: string; rate: number; amount: Money }
+    >();
+    for (const item of this.items ?? []) {
+      if (!item.tax || !item.amount) {
+        continue;
+      }
+      const tax = await this.getTax(item.tax);
+      for (const d of (tax.details ?? []) as TaxDetail[]) {
+        const account = d.account;
+        const rate = d.rate;
+        const k = taxRowKey(perRate, account, rate);
+        const row = rows.get(k) ?? {
+          account,
+          rate,
+          amount: this.fyo.pesa(0),
+        };
+        row.amount = row.amount.add(item.amount.mul(rate / 100));
+        rows.set(k, row);
+      }
+    }
+    return [...rows.values()].map((r) => ({
+      ...r,
+      amount: this.roundToMinorUnit(r.amount),
+    }));
+  }
+
+  formulas: FormulaMap = {
+    currency: {
+      formula: () => this.currency || this.companyCurrency,
+    },
+    netTotal: {
+      formula: () => this.getSum('items', 'amount', false),
+      dependsOn: ['items'],
+    },
+    taxes: {
+      formula: async () => await this.computeTaxes(),
+      dependsOn: ['items'],
+    },
+    grandTotal: {
+      formula: async () =>
+        (await this.computeTaxes())
+          .map((t) => t.amount)
+          .reduce(
+            (a, b) => a.add(b),
+            this.getSum('items', 'amount', false) as Money
+          ),
+      dependsOn: ['items'],
+    },
+  };
+
+  validations: ValidationMap = {
+    exchangeRate: (value: DocValue) => {
+      if (value !== undefined && value !== null && Number(value) <= 0) {
+        throw new ValidationError(
+          this.fyo.t`An exchange rate must be above zero.`
+        );
+      }
+    },
+  };
+
+  readOnly: ReadOnlyMap = {
+    party: () => this.status !== undefined && this.status !== 'draft',
+  };
+
+  async validate() {
+    if (this.hasStatusPermit) {
+      return;
+    }
+    if (this.notInserted) {
+      if ((this.status ?? 'draft') !== 'draft') {
+        throw new ValidationError(
+          this.fyo
+            .t`A new order is a draft; its status changes only by confirming, amending, closing or cancelling it.`
+        );
+      }
+      return;
+    }
+    const stored = (await this.fyo.getValue(
+      this.schemaName,
+      this.name!,
+      'status'
+    )) as OrderStatus | undefined;
+    if (stored !== 'draft' || this.status !== 'draft') {
+      throw new ValidationError(
+        this.fyo.t`Order ${this.name!} is ${
+          stored ?? 'unknown'
+        }: it changes only by amending, closing or cancelling it.`
+      );
+    }
+  }
+
+  static getListViewSettings(): ListViewSettings {
+    return {
+      columns: ['name', 'party', 'date', 'status', 'grandTotal'],
+    };
+  }
+}
