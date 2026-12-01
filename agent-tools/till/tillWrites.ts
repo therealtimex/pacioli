@@ -85,6 +85,9 @@ export const TILL_CODES: Record<string, [string, number]> = {
   SALE_POSTED: ['SALE_POSTED', 409],
   RETURN_SOURCE_NOT_POSTED: ['RETURN_SOURCE_NOT_POSTED', 409],
   RETURN_EXCEEDS_SOLD: ['RETURN_EXCEEDS_SOLD', 409],
+  // Core's posting check (8220d3d2): a document of the session, or the
+  // closing entry's cash out, posts to a disabled account.
+  ACCOUNT_DISABLED: ['ACCOUNT_DISABLED', 409],
   // lead r47: the cash handed over (core-dev-2 r13, Payment.cashTendered).
   CASH_TENDERED_NOT_CASH: ['CASH_TENDERED_NOT_CASH', 400],
   CASH_TENDERED_SHORT: ['CASH_TENDERED_SHORT', 400],

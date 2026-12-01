@@ -13,6 +13,12 @@
       "required": true
     },
     {
+      "fieldname": "label",
+      "label": "Label",
+      "fieldtype": "Data",
+      "description": "Shown in statements, prints and pages in place of the name. The name stays the account's key in the ledger, documents and approvals. Empty: the name."
+    },
+    {
       "fieldname": "rootType",
       "label": "Root Type",
       "fieldtype": "Select",

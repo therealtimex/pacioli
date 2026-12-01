@@ -14,8 +14,10 @@
  *
  * Invoices posted with a snapshot keep their state, so they do not lock
  * the address (lead r11: "if the invoices already carry it, allow the
- * change"). LOCK_ONLY_WITHOUT_SNAPSHOT = false locks on every posted
- * invoice instead (lead r12 as first written).
+ * change"). This is the chosen rule (lead r14, option A): what an invoice
+ * carries is what the return reads, and a business can still move.
+ * LOCK_ONLY_WITHOUT_SNAPSHOT = false would lock on every posted invoice
+ * instead (option B, not chosen: a party could then never move).
  *
  * Only the place of supply counts: another address field, or a state that
  * is not an Indian state either way, changes nothing and is allowed.
