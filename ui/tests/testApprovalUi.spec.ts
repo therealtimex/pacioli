@@ -15849,6 +15849,155 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     ],
     'the till and closing pages: a till refusal in the till’s words with its code; another as the page usually says it'
   );
+  // A session opened for the rest, on the suite's till.
+  const tl = await import('../src/lib/till');
+  const till58 = (
+    await api.view<{ tills: import('../src/lib/till').Till[] }>(
+      APPROVER_TOKEN,
+      'tills'
+    )
+  ).tills[0];
+  const open58 = (
+    await api.till.open(APPROVER_TOKEN, {
+      idempotencyKey: tl.tillKey('open'),
+      openedBy: 'R58 Cashier',
+      // One of the smallest coin: closing counted at zero is then short,
+      // so the session has a batch to approve.
+      openingCount: tl.countBody(till58.denominations, {
+        [till58.denominations[till58.denominations.length - 1]]: '1',
+      }),
+    })
+  ).session.name;
+  const until58 = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const fire58 = (
+    n: import('./sfc').TestNode | undefined,
+    key: string,
+    e: unknown
+  ) => {
+    const h = n?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  // A scanner types the next code before this one is found (r25 probe;
+  // #58: on the mounted till page, was its source read as text): Enter
+  // empties the field at once; what is typed during the lookup stays.
+  const tp58 = await mountApp('Till.vue', '/till');
+  try {
+    const scan58 = () => tp58.where('id', 'till-scan')[0];
+    await until58(() => Boolean(scan58()));
+    fire58(scan58(), 'onInput', { target: { value: 'R33 Tea' } });
+    await settle(1);
+    fire58(scan58(), 'onKeydown', { key: 'Enter', preventDefault() {} });
+    await settle(1);
+    const atEnter = scan58()?.props.value;
+    fire58(scan58(), 'onInput', { target: { value: 'R44' } });
+    await until58(() => tp58.byTest('till-cart-line').length > 0);
+    await settle();
+    t.deepEqual(
+      [atEnter, tp58.byTest('till-cart-line').length, scan58()?.props.value],
+      ['', 1, 'R44'],
+      'the scan field is emptied at Enter, before the lookup; the found code leaves the next code typed alone'
+    );
+  } finally {
+    tp58.unmount();
+  }
+  // The closing page, mounted, closes and opens the batch's approval page;
+  // it never decides or posts (was: its source read as text). Counted at
+  // zero (short of the coin it opened with): checked, confirmed, closed.
+  const used58: string[] = [];
+  const recordAll = <T extends object>(o: T, at: string): T =>
+    new Proxy(o, {
+      get(target, prop: string) {
+        const v = (target as Record<string, unknown>)[prop];
+        if (prop === 'till' && v && typeof v === 'object')
+          return recordAll(v as object, 'till.');
+        return typeof v === 'function'
+          ? (...a: unknown[]) => {
+              used58.push(`${at}${prop}`);
+              return (v as (...x: unknown[]) => unknown).apply(target, a);
+            }
+          : v;
+      },
+    });
+  const cp58 = await mountApp(
+    'TillClose.vue',
+    `/till/close?session=${open58}`,
+    {},
+    {
+      'lib/useApi': {
+        api: recordAll(api, ''),
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await until58(() => cp58.byTest('till-close-form').length > 0);
+    void (
+      cp58.byTest('till-close-form')[0]?.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )?.({ preventDefault() {} });
+    await until58(() => cp58.byTest('till-close-send').length > 0);
+    await cp58.click('till-close-send');
+    void (
+      cp58.byTest('till-close-confirm-send')[0]?.props.onClick as (
+        e: unknown
+      ) => unknown
+    )?.({});
+    await until58(() => cp58.route().name === 'detail');
+    const to58 = cp58.route();
+    t.deepEqual(
+      [
+        to58.name,
+        /^APB-/.test(String(to58.params.id)),
+        used58.includes('till.closePreview'),
+        used58.includes('till.close'),
+        used58.filter((u) => /decide|postBatch|submit/i.test(u)),
+      ],
+      ['detail', true, true, true, []],
+      `the closing page: checked, then closed; it opens the approval (${String(
+        to58.params.id
+      )}), and never decides or posts (${[...new Set(used58)].join(', ')})`
+    );
+  } finally {
+    cp58.unmount();
+  }
+  // The routes and the nav's Till group (was: router.ts and NavBar read).
+  const nav58 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: '/till/sessions' }
+  );
+  const group58 = allNodes(nav58.root).find(
+    (n) => n.props['data-nav'] === 'nav.till'
+  );
+  const sub58 = nav58
+    .byTest('subnav')
+    .flatMap((n) => allNodes(n))
+    .filter((n) => n.tag === 'a')
+    .map((n) => n.props.href);
+  t.deepEqual(
+    [
+      group58?.props.href,
+      sub58,
+      [
+        '/till',
+        '/till/close',
+        '/till/sessions',
+        `/till/sessions/${open58}`,
+      ].map((r) => String(nav58.router.resolve(r).name)),
+    ],
+    [
+      '/till',
+      ['/till', '/till/close', '/till/sessions'],
+      ['till', 'till-close', 'till-sessions', 'till-session'],
+    ],
+    'the Till group in the nav, its pages under it; each till route'
+  );
+  nav58.unmount();
   if (!hadWindow25) delete g25.window;
   t.end();
 });
@@ -16521,19 +16670,9 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
 
   // #58: the approval page's stored till section, above the summary, is
   // checked on the mounted batch page ("ui r33 (#21)", step 9).
-  // The closing page never decides: it opens the batch's approval page.
-  const close = read('ui/src/pages/TillClose.vue').replace(
-    /\/\*[\s\S]*?\*\//g,
-    ''
-  );
-  t.notOk(
-    /api\.decide|DecidePanel|postBatch/.test(close),
-    'closing asks; it never decides or posts'
-  );
-  t.ok(
-    /name: 'detail', params: \{ id: out\.batch\.id \}/.test(close),
-    'it opens the approval'
-  );
+  // #58: that the closing page opens the approval and never decides or
+  // posts is checked on the mounted page ("ui #58 (#21): the till pages,
+  // mounted …").
 
   // Rendered: the section, stored and as a preview, in words.
   const sec = path.join(root, 'ui/src/components/till/TillSectionCard.vue');
@@ -16584,36 +16723,10 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
   t.notOk(stored.includes('till-section-problems'), 'it adds up: no warning');
   t.ok(!text.includes('Preview'), 'stored: not a preview');
 
-  // A scanner types the next code before this one is found (r25 probe):
-  // Enter takes the code and empties the field at once; lookups in order.
-  const till = read('ui/src/pages/Till.vue');
-  const enter = till.slice(till.indexOf('function onScanEnter()'));
-  t.ok(
-    enter.indexOf("scan.value = '';") > 0 &&
-      enter.indexOf("scan.value = '';") < enter.indexOf('scans = scans.then('),
-    'the scan field is emptied at Enter, before the lookup'
-  );
-  t.ok(
-    /add\(found\[0\], scanQuantity\(p\.weight, found\[0\]\.unit\), false\)/.test(
-      till
-    ),
-    'a found code leaves the field (the next code) alone'
-  );
+  // #58: the scan field at Enter (r25 probe) is checked on the mounted
+  // till page ("ui #58 (#21): the till pages, mounted …").
 
-  // Routes and the nav.
-  const router = read('ui/src/router.ts');
-  for (const r of [
-    "'/till'",
-    "'/till/close'",
-    "'/till/sessions'",
-    "'/till/sessions/:name'",
-  ])
-    t.ok(router.includes(`path: ${r}`), `route ${r}`);
-  t.ok(
-    /key: 'nav\.till', children: TILL/.test(
-      read('ui/src/components/NavBar.vue')
-    ),
-    'a Till group in the nav'
-  );
+  // #58: the routes and the nav's Till group: on the mounted nav ("ui #58
+  // (#21): the till pages, mounted …").
   t.end();
 });
