@@ -108,6 +108,11 @@ export class Tax extends Doc {
 
     const documents = await documentsUsingTax(this.fyo, this.name);
     if (!documents) return;
+    // Refused: drop this document from the cache. Invoices read their
+    // templates through it (Invoice.getTax), and the caller's edited copy
+    // would otherwise give the next invoice synced (a posted one, by a
+    // payment) the rows this refusal kept out.
+    this.fyo.doc.removeFromCache(this.schemaName, this.name);
     throw new TaxTemplateInUseError(
       `Tax template "${this.name}" is used on ${documents} document${
         documents === 1 ? '' : 's'

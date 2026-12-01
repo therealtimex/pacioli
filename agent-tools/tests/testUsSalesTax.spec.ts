@@ -757,6 +757,16 @@ test('a used template is frozen in the core', async (t) => {
     code = (e as Any).code;
   }
   t.equal(code, 'TAX_TEMPLATE_IN_USE', 'and its jurisdiction');
+  // The cached document edited and refused: not what invoices read next.
+  const cached = await fyo.doc.getDoc('Tax', 'NV 6.85');
+  await (cached.details as Any[])[0].set('rate', 9.99);
+  await cached.sync().catch(() => undefined);
+  const next = await fyo.doc.getDoc('Tax', 'NV 6.85');
+  t.deepEqual(
+    [next === cached, Number((next.details as Any[])[0].rate)],
+    [false, 6.85],
+    'a refused edit leaves the cache: the next reader gets the stored rows'
+  );
   const same = await fyo.doc.getDoc('Tax', 'NV 6.85', {
     skipDocumentCache: true,
   });
