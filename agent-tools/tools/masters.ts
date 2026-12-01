@@ -8,6 +8,7 @@ import {
   AgentToolError,
   FieldIssue,
   fieldError,
+  toAgentToolError,
   validationError,
 } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
@@ -514,7 +515,7 @@ const itemInput = s.object({
     s.string({
       max: 100,
       description:
-        "#21: the item's barcode, as the till scans it (unique: another item's is refused).",
+        "#21: the item's barcode, as the till scans it: 8, 12, 13 or 14 digits (EAN-8, UPC-A, EAN-13, GTIN-14; refused otherwise on barcode), unique (another item's is refused).",
     })
   ),
   itemCode: s.optional(
@@ -699,7 +700,7 @@ export const createItem: WriteTool = {
     if (input.unit) await doc.set('unit', input.unit);
     if (input.barcode) {
       await assertBarcodeFree(fyo, input.barcode, input.name);
-      await doc.set('barcode', input.barcode);
+      await setBarcode(doc, input.barcode);
     }
     if (input.itemCode) {
       await assertItemCodeFits(fyo, input.itemCode, input.name);
@@ -744,7 +745,7 @@ const updateItemInput = s.object({
   barcode: s.optional(
     s.nullable(
       s.string({ max: 100 }),
-      "#21: the item's barcode as the till scans it (unique); null clears it."
+      "#21: the item's barcode as the till scans it: 8, 12, 13 or 14 digits, unique; null clears it."
     )
   ),
   itemCode: s.optional(
@@ -772,16 +773,7 @@ type ItemField = typeof ITEM_FIELDS[number];
  * barcode could ever name it.
  */
 async function assertItemCodeFits(fyo: Fyo, itemCode: string, item: string) {
-  const rows = (await fyo.db.getAllRaw('Item', {
-    fields: ['name'],
-    filters: { itemCode },
-  })) as { name: string }[];
-  const other = rows.find((r) => r.name !== item);
-  if (other)
-    throw conflict(`item code ${itemCode} is item "${other.name}"'s`, {
-      field: 'itemCode',
-      item: other.name,
-    });
+  await assertScanFree(fyo, itemCode, item, 'itemCode');
   const pos = fyo.singles.POSSettings;
   const digits = Number(pos?.itemCodeDigits ?? 0);
   if (pos?.weightEnabledBarcode && digits > 0 && itemCode.length !== digits)
@@ -791,18 +783,57 @@ async function assertItemCodeFits(fyo: Fyo, itemCode: string, item: string) {
     );
 }
 
+/**
+ * lead r61: the core checks a barcode's form when it is set (8, 12, 13 or
+ * 14 digits) and refuses with no field; the same refusal, its code and
+ * words kept, on `barcode`.
+ */
+async function setBarcode(doc: Doc, value: string) {
+  try {
+    await doc.set('barcode', value);
+  } catch (err) {
+    const e = toAgentToolError(err);
+    throw new AgentToolError(e.code, e.message, {
+      ...(e.details ?? {}),
+      field: 'barcode',
+    });
+  }
+}
+
+/**
+ * #21, lead r63 (verifier-2 r67 note 2): one scan, one item. The till's
+ * scan matches an item's barcode or its item code, so a code (either kind)
+ * is refused when another item has it as either: CONFLICT naming that item,
+ * on the field given. The item's own codes are its own (re-sending them is
+ * no conflict).
+ */
+async function assertScanFree(
+  fyo: Fyo,
+  code: string,
+  item: string,
+  field: 'barcode' | 'itemCode'
+) {
+  for (const by of ['barcode', 'itemCode'] as const) {
+    const rows = (await fyo.db.getAllRaw('Item', {
+      fields: ['name'],
+      filters: { [by]: code },
+    })) as { name: string }[];
+    const other = rows.find((r) => r.name !== item);
+    if (other)
+      throw conflict(
+        `${field === 'barcode' ? 'barcode' : 'item code'} ${code} is item "${
+          other.name
+        }"'s ${
+          by === 'barcode' ? 'barcode' : 'item code'
+        }: the till's scan would find two items`,
+        { field, item: other.name, as: by }
+      );
+  }
+}
+
 /** #21: a barcode no other item has (the till's scan finds one item). */
 async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
-  const rows = (await fyo.db.getAllRaw('Item', {
-    fields: ['name'],
-    filters: { barcode },
-  })) as { name: string }[];
-  const other = rows.find((r) => r.name !== item);
-  if (other)
-    throw conflict(`barcode ${barcode} is item "${other.name}"'s`, {
-      field: 'barcode',
-      item: other.name,
-    });
+  await assertScanFree(fyo, barcode, item, 'barcode');
 }
 
 /** An account for an item's income or expense side, or why not. */
@@ -964,7 +995,7 @@ export const updateItem: WriteTool = {
         if (input[side] !== undefined) await doc.set(side, after[side]);
       }
       if (input.barcode !== undefined)
-        await doc.set('barcode', input.barcode || '');
+        await setBarcode(doc, input.barcode || '');
       if (input.itemCode !== undefined)
         await doc.set('itemCode', input.itemCode || '');
       try {

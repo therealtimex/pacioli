@@ -9,7 +9,7 @@
  */
 import { computed, ref } from 'vue';
 import type { ReturnSource, TillMethod } from '../../lib/till';
-import { isZero } from '../../lib/till';
+import { isZero, methodLabel, unitLabel } from '../../lib/till';
 import { toUnits } from '../../lib/money';
 import { t } from '../../lib/session';
 import { amt } from '../../lib/format';
@@ -170,14 +170,14 @@ defineExpose({
               <tr v-for="(l, i) in source.lines" :key="l.item" role="row">
                 <td role="cell">{{ l.itemName }}</td>
                 <td class="num" role="cell" :data-label="t('till.return.sold')">
-                  {{ l.sold }} {{ l.unit }}
+                  {{ l.sold }} {{ unitLabel(l.unit) }}
                 </td>
                 <td
                   class="num"
                   role="cell"
                   :data-label="t('till.return.returnable')"
                 >
-                  {{ l.returnable }} {{ l.unit }}
+                  {{ l.returnable }} {{ unitLabel(l.unit) }}
                 </td>
                 <td class="num" role="cell" :data-label="t('till.col.rate')">
                   {{ amt(l.rate, currency) }}
@@ -223,7 +223,7 @@ defineExpose({
               data-test="till-return-method"
             >
               <option v-for="m in methods" :key="m.name" :value="m.name">
-                {{ m.name }}
+                {{ methodLabel(m.name) }}
               </option>
             </Select>
           </div>

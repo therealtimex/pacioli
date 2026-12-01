@@ -15,6 +15,8 @@ export class Defaults extends Doc {
 
   // Number Series
   salesQuoteNumberSeries?: string;
+  salesOrderNumberSeries?: string;
+  purchaseOrderNumberSeries?: string;
   salesInvoiceNumberSeries?: string;
   purchaseInvoiceNumberSeries?: string;
   journalEntryNumberSeries?: string;
@@ -60,6 +62,12 @@ export class Defaults extends Doc {
     // Number Series
     salesQuoteNumberSeries: () => ({
       referenceType: ModelNameEnum.SalesQuote,
+    }),
+    salesOrderNumberSeries: () => ({
+      referenceType: ModelNameEnum.SalesOrder,
+    }),
+    purchaseOrderNumberSeries: () => ({
+      referenceType: ModelNameEnum.PurchaseOrder,
     }),
     salesInvoiceNumberSeries: () => ({
       referenceType: ModelNameEnum.SalesInvoice,
@@ -143,4 +151,6 @@ export const numberSeriesDefaultsMap: Record<
   [ModelNameEnum.Shipment]: 'shipmentNumberSeries',
   [ModelNameEnum.PurchaseReceipt]: 'purchaseReceiptNumberSeries',
   [ModelNameEnum.SalesQuote]: 'salesQuoteNumberSeries',
+  [ModelNameEnum.SalesOrder]: 'salesOrderNumberSeries',
+  [ModelNameEnum.PurchaseOrder]: 'purchaseOrderNumberSeries',
 };

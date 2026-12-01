@@ -347,6 +347,32 @@ export const setTillSettingsTool: WriteTool = {
       });
     if (input.weightBarcode && !/^\d+$/.test(input.weightBarcode.prefix))
       issues.push({ field: 'weightBarcode.prefix', message: 'digits only' });
+    // lead r63 (verifier-2 r67 note 3): weight barcodes on, or a new
+    // itemCodeDigits, while items carry an item code of another length:
+    // no weight scan could find them. Refused, naming them; fix them with
+    // update_item first.
+    if (input.weightBarcode) {
+      const digits = input.weightBarcode.itemCodeDigits;
+      const misfits = (
+        (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+          fields: ['name', 'itemCode'],
+          orderBy: 'name',
+          order: 'asc',
+        })) as { name: string; itemCode: string | null }[]
+      ).filter((r) => r.itemCode && r.itemCode.length !== digits);
+      if (misfits.length)
+        issues.push({
+          field: 'weightBarcode.itemCodeDigits',
+          message: `${
+            misfits.length
+          } item(s) have an item code that isn't ${digits} digits: ${misfits
+            .slice(0, 20)
+            .map((r) => `${r.name} (${String(r.itemCode)})`)
+            .join(', ')}${
+            misfits.length > 20 ? `, and ${misfits.length - 20} more` : ''
+          }. Change or clear them with update_item first.`,
+        });
+    }
     const accounts: Record<string, string> = {};
     for (const [field, types] of [
       ['cashAccount', ['Cash']],

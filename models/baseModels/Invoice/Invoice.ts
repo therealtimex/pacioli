@@ -86,6 +86,7 @@ import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
 import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
+import { orderQuantityProblems } from '../Order/orderChecks';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
 import {
   EXEMPTION_TRIGGERS,
@@ -155,6 +156,8 @@ export abstract class Invoice extends Transactional {
   discountAccount?: string | null;
   loyaltyExpenseAccount?: string | null;
   backReference?: string;
+  /** Pacioli (#47): the order this invoice bills, if any. */
+  order?: string;
   submitted?: boolean;
   cancelled?: boolean;
   makeAutoPayment?: boolean;
@@ -337,6 +340,18 @@ export abstract class Invoice extends Transactional {
       !(await this.isStoredAsSubmitted())
     ) {
       await this.validateReturnQuantities();
+    }
+    // Pacioli (#47): made from an order, it stays within the order's lines
+    // (net of posted returns), on every path that posts.
+    if (
+      this.submitted &&
+      !this.cancelled &&
+      !(await this.isStoredAsSubmitted())
+    ) {
+      const problems = await orderQuantityProblems(this.fyo, [this]);
+      if (problems.length) {
+        throw new ValidationError(problems.join('; '));
+      }
     }
   }
 
@@ -2655,6 +2670,9 @@ export abstract class Invoice extends Transactional {
       numberSeries,
       backReference: this.name,
       returnAgainst: linkedEntries ? linkedEntries.Shipment![0] : '',
+      // Pacioli (#47, lead r28): a transfer made from an invoice keeps its
+      // order, and each line its order line.
+      ...(this.order ? { order: this.order } : {}),
     };
 
     let location = this.autoStockTransferLocation;
@@ -2689,6 +2707,7 @@ export abstract class Invoice extends Transactional {
           description: row.description,
           hsnCode: row.hsnCode,
           isFreeItem,
+          ...(row.orderItem ? { orderItem: row.orderItem } : {}),
         });
         continue;
       }
@@ -2736,6 +2755,7 @@ export abstract class Invoice extends Transactional {
         batch,
         description,
         hsnCode,
+        ...(row.orderItem ? { orderItem: row.orderItem } : {}),
       });
     }
 

@@ -36,6 +36,7 @@ import { fetchEntered } from '../lib/useEntered';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import SignedPosting from '../components/SignedPosting.vue';
+import PostsToDisabled from '../components/PostsToDisabled.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -224,6 +225,10 @@ usePageTitle(() =>
         :lapsed="approval.lapsed"
         :refusals="approval.submitRefusals ?? []"
       />
+      <!-- r52 (agent-dev r59, master 4ca54636): the single approval's
+           postsToDisabled, as on a batch (r45): before Post or the
+           decision, by its effective state; Post stays. -->
+      <PostsToDisabled :record="approval" :items="approval.postsToDisabled" />
       <!-- r39: approved, never used: it authorises nothing now. -->
       <Alert v-if="unused" tone="info" data-test="unused">
         {{ t(unused.key, { document: unusedDoc, by: unused.by ?? '' }) }}
