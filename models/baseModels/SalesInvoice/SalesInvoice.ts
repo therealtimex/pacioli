@@ -18,7 +18,7 @@ import { Money } from 'pesa';
 import { Doc } from 'fyo/model/doc';
 import { isStoredSubmitted } from '../Invoice/addressSnapshot';
 import { assertLoyaltyRedemptionCovered } from 'models/helpers';
-import { toCalendarDate } from 'utils/dates';
+import { storedCalendarDate, toCalendarDate } from 'utils/dates';
 
 export class SalesInvoice extends Invoice {
   items?: SalesInvoiceItem[];
@@ -81,7 +81,10 @@ export class SalesInvoice extends Invoice {
     if (this.taxes) {
       for (const [j, tax] of this.taxes.entries()) {
         if (this.isReturn) {
-          await posting.debit(tax.account!, m(atRate(tax.amount!, fx?.taxes[j])));
+          await posting.debit(
+            tax.account!,
+            m(atRate(tax.amount!, fx?.taxes[j]))
+          );
           continue;
         }
         await posting.credit(tax.account!, atRate(tax.amount!, fx?.taxes[j]));
@@ -98,9 +101,15 @@ export class SalesInvoice extends Invoice {
         | undefined);
     if (discountAccount && discountAmount.isPositive()) {
       if (this.isReturn) {
-        await posting.credit(discountAccount, atRate(discountAmount, fx ? m(fx.discount) : undefined));
+        await posting.credit(
+          discountAccount,
+          atRate(discountAmount, fx ? m(fx.discount) : undefined)
+        );
       } else {
-        await posting.debit(discountAccount, atRate(discountAmount, fx ? m(fx.discount) : undefined));
+        await posting.debit(
+          discountAccount,
+          atRate(discountAmount, fx ? m(fx.discount) : undefined)
+        );
       }
     }
 
@@ -148,12 +157,19 @@ export class SalesInvoice extends Invoice {
         ModelNameEnum.LoyaltyProgram,
         this.loyaltyProgram
       )) as LoyaltyProgram;
-      const toDate = loyaltyProgramDoc?.toDate as Date;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-
-      if (toDate && new Date(toDate).getTime() < today.getTime()) {
-        return;
+      // Pacioli (#60, lead): the program's end is judged by the invoice's
+      // date, not today, and a redemption dated after it is refused
+      // (Frappe Books returned here, skipping the check below).
+      const toDate = storedCalendarDate(
+        loyaltyProgramDoc?.toDate as Date | string
+      );
+      const invoiceDate = storedCalendarDate(this.date as Date | string);
+      if (toDate && invoiceDate && invoiceDate > toDate) {
+        throw new ValidationError(
+          `Loyalty program ${
+            this.loyaltyProgram as string
+          } ended on ${toDate}; points are not redeemed on an invoice dated ${invoiceDate}`
+        );
       }
 
       if (!this?.grandTotal) {
