@@ -34,11 +34,11 @@ They are not a permanent matrix leg. Merge current master into the branch first 
 
 ```sh
 SHA=$(git rev-parse HEAD)
-tf run --team pacioli --role <role> --rev $SHA --arch arm64 --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-03-31T12:00:00+07:00 ./scripts/test.sh'
-tf run --team pacioli --role <role> --rev $SHA --arch arm64 --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-04-01T12:00:00+07:00 ./scripts/test.sh'
-tf run --team pacioli --role <role> --rev $SHA --arch arm64 --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2026-12-31T12:00:00+07:00 ./scripts/test.sh'
-tf run --team pacioli --role <role> --rev $SHA --arch arm64 --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-01-01T00:30:00+07:00 ./scripts/test.sh'
-tf run --team pacioli --role <role> --rev $SHA --arch arm64 --wait 240 --node 24.22.2 -- 'TZ=America/Los_Angeles PACIOLI_TEST_NOW=2026-12-31T23:30:00-08:00 ./scripts/test.sh'
+tf run --team pacioli --role <role> --rev $SHA --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-03-31T12:00:00+07:00 ./scripts/test.sh'
+tf run --team pacioli --role <role> --rev $SHA --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-04-01T12:00:00+07:00 ./scripts/test.sh'
+tf run --team pacioli --role <role> --rev $SHA --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2026-12-31T12:00:00+07:00 ./scripts/test.sh'
+tf run --team pacioli --role <role> --rev $SHA --wait 240 --node 24.22.2 -- 'TZ=Asia/Ho_Chi_Minh PACIOLI_TEST_NOW=2027-01-01T00:30:00+07:00 ./scripts/test.sh'
+tf run --team pacioli --role <role> --rev $SHA --wait 240 --node 24.22.2 -- 'TZ=America/Los_Angeles PACIOLI_TEST_NOW=2026-12-31T23:30:00-08:00 ./scripts/test.sh'
 ```
 
 | Clock | What it catches |
