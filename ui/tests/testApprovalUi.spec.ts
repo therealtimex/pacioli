@@ -293,7 +293,14 @@ const root = path.resolve(__dirname, '..', '..');
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-'));
 const uiDist = path.join(tmpDir, 'dist');
 const dbPath = path.join(tmpDir, 'ui.books.db');
-const newCompany = { companyName: 'UI Test Co', country: 'United States' };
+// #57: the company's year is stated. The spec's documents and periods are
+// in 2026, and a company set up without one takes the year of "today".
+const newCompany = {
+  companyName: 'UI Test Co',
+  country: 'United States',
+  fiscalYearStart: '2026-01-01',
+  fiscalYearEnd: '2026-12-31',
+};
 
 let server: RunningServer | undefined;
 let api = createApi();
