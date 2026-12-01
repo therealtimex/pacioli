@@ -12618,8 +12618,8 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
     b.ROOT_TYPES.filter((r) => roots.includes(r)),
     `sections in the view’s order: ${roots.join(', ')}`
   );
-  // The running figures: the page adds them (the view refuses
-  // `cumulative` in a query string); equal to the tool's own.
+  // The running figures (the page asks the view since lead r51): the
+  // lib's sums equal the tool's own.
   type BV = import('../src/lib/budgets').BudgetVariance;
   // A read tool takes its input alone (no agentId or reason).
   const readTool = async (name: string, input: Record<string, unknown>) => {
@@ -13077,6 +13077,449 @@ test('ui note 1 (lead r43): the signed rows say they name the document’s party
     [translate('en', 'signedPosting.partyNote')],
     ['The signed rows name the document’s party on each account.'],
     'the lead’s words'
+  );
+  t.end();
+});
+
+test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, the refusals in words; India only', async (t) => {
+  const g = await import('../src/lib/gst');
+  const views = await import('../src/lib/views');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. Pinned to core-dev's #24 source.
+  const register = read('reports/in/gstRegister.ts');
+  const union = register.slice(
+    register.indexOf('export interface GstIssue'),
+    register.indexOf(
+      'message: string;',
+      register.indexOf('export interface GstIssue')
+    )
+  );
+  t.deepEqual(
+    [...union.matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]),
+    [...g.GST_ISSUE_CODES],
+    'the register’s issue codes'
+  );
+  const returns = read('reports/in/gstReturns.ts');
+  const notFilled = returns.slice(
+    returns.indexOf('const NOT_FILLED'),
+    returns.indexOf('];', returns.indexOf('const NOT_FILLED'))
+  );
+  t.deepEqual(
+    [...notFilled.matchAll(/table: '([^']+)'/g)].map((m) => m[1]),
+    g.GSTR1_NOT_FILLED,
+    'the GSTR-1 tables Pacioli does not fill'
+  );
+  const viewSrc = read('agent-tools/viewHttp.ts');
+  const tableEnum = viewSrc.slice(
+    viewSrc.indexOf('const gstr1Query'),
+    viewSrc.indexOf('});', viewSrc.indexOf('const gstr1Query'))
+  );
+  t.deepEqual(
+    [...tableEnum.matchAll(/'(b2b|b2cl|b2cs|cdnr|cdnur|nil|hsn)'/g)].map(
+      (m) => m[1]
+    ),
+    [...g.GSTR1_TABLES],
+    'GSTR-1’s tables, as the view takes them'
+  );
+  // 2. The words, in each language.
+  const keys = Object.keys(TABLES.en).filter(
+    (k) =>
+      /^(gst|gstr1)\./.test(k) ||
+      ['nav.gst', 'forms.warningsTitle', 'forms.statement.gstr3b'].includes(k)
+  );
+  for (const lang of ['vi', 'pl'] as const)
+    t.deepEqual(
+      keys.filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: every GST word (${keys.length})`
+    );
+  t.deepEqual(
+    [
+      [...g.GST_ISSUE_CODES, 'GST_JOURNAL_ENTRIES'].filter(
+        (c) => !(g.gstIssueKey(c)! in TABLES.en)
+      ),
+      g.GSTR1_NOT_FILLED.filter((x) => !(g.notFilledKey(x)! in TABLES.en)),
+      g.GSTR1_TABLES.filter((x) => !(g.gstr1TableKey(x) in TABLES.en)),
+      g.gstIssueKey('SOMETHING_NEW'),
+      g.notFilledKey('99'),
+    ],
+    [[], [], [], null, null],
+    'each issue, table not filled and GSTR-1 table in words; another code keeps the server’s'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'gst.col.afterTax')),
+    ['After-tax adjustment', 'Điều chỉnh sau thuế', 'Korekta po podatku'],
+    'the “After-tax adjustment” column'
+  );
+  // 3. The helpers.
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  t.deepEqual(
+    [
+      g.supplyWords({ supply: 'taxable', rate: 18 }, en),
+      g.supplyWords({ supply: 'nil', rate: 0 }, en),
+      g.supplyWords({ supply: 'exempt', rate: 0 }, en),
+      g.supplyWords({ supply: 'nonGst', rate: 0 }, en),
+      [true, false, null].map((x) => g.stateKey(x)),
+      g.hsnText(
+        {
+          hsn: [
+            { hsnCode: '8471', unit: 'Unit', quantity: 2, taxableValue: '1' },
+            { hsnCode: '8471', unit: 'Box', quantity: 1, taxableValue: '1' },
+            { hsnCode: null, unit: null, quantity: 1, taxableValue: '1' },
+          ],
+        },
+        'no HSN'
+      ),
+      [g.isIndia('India'), g.isIndia('Vietnam'), g.isIndia(undefined)],
+      [
+        g.isGstForm('IN-GSTR-3B'),
+        g.isGstForm(g.GSTR1_ID),
+        g.isGstForm('IN-SCH3-BS'),
+        g.isGstForm('VN-B01a-DNN'),
+      ],
+    ],
+    [
+      '18%',
+      'Nil rated',
+      'Exempt',
+      'Non-GST',
+      ['gst.state.inter', 'gst.state.intra', 'gst.state.unknown'],
+      '8471, no HSN',
+      [true, false, false],
+      [true, true, false, false],
+    ],
+    'a category in words; inter/intra/unknown; HSN codes once each; India; the GST forms'
+  );
+  t.deepEqual(
+    [
+      g.gstRefusalKey('set_party_contact', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { coreCode: 'PLACE_OF_SUPPLY_LOCKED' },
+      }),
+      g.gstRefusalKey('set_party_gst', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('set_party_gst', {
+        code: 'VALIDATION_ERROR',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('create_party', {
+        code: 'BUSINESS_RULE_VIOLATION',
+        details: { field: 'gstin' },
+      }),
+      g.gstRefusalKey('set_party_gst', null),
+      views.actionError({
+        code: 'BUSINESS_RULE_VIOLATION',
+        error: 'gstin: posted',
+        details: {},
+      }),
+      views.actionError('a plain message'),
+      views.actionError(null),
+    ],
+    [
+      'gst.refusal.PLACE_OF_SUPPLY_LOCKED',
+      'gst.refusal.GSTIN_LOCKED',
+      null,
+      null,
+      null,
+      { code: 'BUSINESS_RULE_VIOLATION', message: 'gstin: posted' },
+      { code: null, message: 'a plain message' },
+      null,
+    ],
+    'the refusals in words: a place of supply locked (details.coreCode), set_party_gst’s GSTIN lock; a failed call’s code and words from either shape'
+  );
+  // 4. Wiring: India only.
+  const nav = read('ui/src/components/NavBar.vue');
+  const forms = read('ui/src/pages/StatutoryForms.vue');
+  const activity = read('ui/src/pages/Activity.vue');
+  t.ok(
+    /path: '\/gst', name: 'gst-register', component: GstRegister/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /\{ to: '\/gst', key: 'nav\.gst', india: true \}/.test(nav) &&
+      /!l\.india \|\| isIndia\(session\.companyView\?\.country\)/.test(nav) &&
+      /v-for="l in shown\(openGroup\.children \?\? \[\]\)"/.test(nav) &&
+      /india\.value \|\| !isGstForm\(f\.id\)/.test(forms) &&
+      /india\.value \? \[\.\.\.all, GSTR1\] : all/.test(forms) &&
+      /<Gstr1Tables v-if="isGstr1"/.test(forms) &&
+      /data-test="form-warnings"/.test(forms) &&
+      /:lang="localLang"/.test(forms) &&
+      (forms.match(/\.en !== [\w.]+\.local/g) ?? []).length === 3 &&
+      /gstRefusalKey\(/.test(activity) &&
+      !/\{\{ a\.error \}\}/.test(activity),
+    'the register in Reports and GSTR-1 in the forms, for India only; GSTR-3B’s warnings; the activity log’s refusals in words, not as JSON'
+  );
+  // 5. The suite's company is in the United States: the GST views refuse.
+  const refused: unknown[] = [];
+  for (const [view, q] of [
+    ['gst-register', { kind: 'sales', from: '2026-07-01', to: '2026-07-31' }],
+    ['gstr-1', { from: '2026-07-01', to: '2026-07-31' }],
+  ] as const)
+    try {
+      await api.view(APPROVER_TOKEN, view, q);
+      refused.push('answered');
+    } catch (err) {
+      refused.push((err as ApiError).code);
+    }
+  t.ok(
+    refused.every((x) => x !== 'answered'),
+    `a US company: the GST views refuse (${refused.join(', ')})`
+  );
+  t.end();
+});
+
+test('ui r50 (#45 tools): the statement and the overdue list by due date; the invoice page shows its due date', async (t) => {
+  const v = await import('../src/lib/view');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // An invoice due 2026-12-10, posted (the tools set the due date now).
+  const draft = await agentTool('create_draft_sales_invoice', {
+    idempotencyKey: key('r50-due'),
+    party: 'R30 Statement Customer',
+    date: '2026-11-20',
+    dueDate: '2026-12-10',
+    items: [{ item: 'R30 Advice', quantity: 1, rate: '25.00', tax: null }],
+  });
+  const batch = await agentTool('request_batch_approval', {
+    idempotencyKey: key('r50-batch'),
+    documents: [{ schemaName: 'SalesInvoice', name: draft.name }],
+  });
+  await api.decide(APPROVER_TOKEN, batch.batch.id, {
+    decision: 'approve',
+    approverId: 'R50 Owner',
+    reason: 'checked (synthetic, r50)',
+  });
+  const posted = await agentTool('submit_batch', {
+    idempotencyKey: key('r50-submit'),
+    batchId: batch.batch.id,
+  });
+  t.ok(posted.complete, `${draft.name} posted, due 2026-12-10`);
+  // The statement as at 2026-12-05: not yet due; the overdue list on
+  // 2026-12-20: 10 days past its due date.
+  const st = (
+    await api.view<{
+      partyStatement: import('../src/lib/statement').PartyStatementView;
+    }>(APPROVER_TOKEN, 'party-statement', {
+      party: 'R30 Statement Customer',
+      from: '2026-11-01',
+      to: '2026-12-05',
+    })
+  ).partyStatement;
+  const item = st.ageing.items.find((i) => i.name === draft.name);
+  const od = (
+    await api.view<{ overdue: import('../src/lib/statement').OverdueView }>(
+      APPROVER_TOKEN,
+      'overdue',
+      { asOf: '2026-12-20' }
+    )
+  ).overdue;
+  const odItem = od.parties
+    .flatMap((p) => p.items)
+    .find((i) => i.name === draft.name);
+  t.deepEqual(
+    [
+      item?.dueDate,
+      item?.bucket,
+      item?.daysOverdue,
+      odItem?.dueDate,
+      odItem?.daysOverdue,
+    ],
+    ['2026-12-10', 'notDue', 0, '2026-12-10', 10],
+    'aged by its due date: not due on 2026-12-05; 10 days overdue on 2026-12-20'
+  );
+  // The document view gives the due date: the invoice page shows it.
+  const doc = (
+    await api.view<{ document: Record<string, unknown> }>(
+      APPROVER_TOKEN,
+      `document/SalesInvoice/${draft.name}`
+    )
+  ).document;
+  t.deepEqual(
+    v
+      .documentView(doc as never, null)
+      .fields.find(([k]) => k === 'field.dueDate'),
+    ['field.dueDate', '2026-12-10'],
+    'the invoice page’s fields: Due 2026-12-10, from the document view'
+  );
+  // The pages: the due date beside each aged item; a not-due one says so;
+  // the overdue list's Due column; the help counts from the due date.
+  const statement = read('ui/src/pages/PartyStatement.vue');
+  t.ok(
+    /data-test="statement-aged-due"/.test(statement) &&
+      /it\.bucket === 'notDue'\s*\?\s*t\('statement\.notDueYet'\)/.test(
+        statement
+      ) &&
+      /data-test="overdue-due"/.test(read('ui/src/pages/Overdue.vue')),
+    'the statement’s aged items: their due date, "not due yet"; the overdue list: a Due column'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      ['statement.notDueYet', 'statement.dueOn', 'overdue.col.due'].filter(
+        (k) => !(k in TABLES[lang])
+      ),
+      [],
+      `${lang}: the words`
+    );
+  t.ok(
+    !/no due date yet|chưa có hạn thanh toán|nie mają jeszcze terminu/.test(
+      ['en', 'vi', 'pl']
+        .map((l) => translate(l as 'en', 'statement.ageingHelp'))
+        .join(' ')
+    ),
+    'the ageing help no longer says invoices have no due date'
+  );
+  t.ok(
+    (['en', 'vi', 'pl'] as const).every(
+      (l) =>
+        !/no due date yet|chưa có hạn thanh toán, nên|nie mają jeszcze terminu/.test(
+          translate(l, 'overdue.dueHelp')
+        )
+    ),
+    'nor the overdue list’s help'
+  );
+  t.end();
+});
+
+test('ui r51 (#43 follow-up): running figures from the view; a group’s own rows apart, not budgeted', async (t) => {
+  const b = await import('../src/lib/budgets');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  const page = read('ui/src/pages/Budgets.vue');
+  t.ok(
+    /cumulative: cumulative\.value \? 'true' : undefined/.test(page) &&
+      !/withRunning/.test(page) &&
+      /:key="rowKey\(r\)"/.test(page) &&
+      /data-test="budget-own-row"/.test(page) &&
+      /data-test="budget-not-budgeted"/.test(page) &&
+      /watch\(\[chosen, fromPeriod, toPeriod, account, cumulative\]/.test(page),
+    'the page asks the view for the running figures; rows keyed by account and postedOnGroup; the own row labelled, not budgeted'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      ['budgets.ownRow', 'budgets.notBudgeted'].filter(
+        (k) => !(k in TABLES[lang])
+      ),
+      [],
+      `${lang}: the words`
+    );
+  t.notEqual(
+    b.rowKey({ account: 'G' }),
+    b.rowKey({ account: 'G', postedOnGroup: true }),
+    'a group and its own row: two keys'
+  );
+
+  // On the suite's server: an account posted to, then made a group (as
+  // older books have them), with a budgeted child.
+  const fyo = getFyo();
+  const { dateToISO } = await import('agent-tools/money');
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const md = (dateToISO(stored?.value) ?? '2026-01-01').slice(5);
+  const fromDate = `${md <= '11-24' ? 2026 : 2025}-${md}`;
+  const end = new Date(`${fromDate}T00:00:00.000Z`);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const toDate = end.toISOString().slice(0, 10);
+  const [parent] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r51-old'),
+    name: 'R51 Old Group',
+    parentAccount: parent.name,
+    isGroup: false,
+  });
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-11-24',
+    userRemark: 'r51 posted before it became a group (synthetic)',
+    accounts: [
+      { account: 'R51 Old Group', debit: fyo.pesa(30), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(30) },
+    ],
+  });
+  await je.sync();
+  const batch = await requestBatch([je.name as string]);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'R51 Owner',
+    reason: 'checked (synthetic, r51)',
+  });
+  t.ok(
+    (
+      await agentTool('submit_batch', {
+        idempotencyKey: key('r51-submit'),
+        batchId: batch.id,
+      })
+    ).complete,
+    `${je.name} posted on R51 Old Group`
+  );
+  await fyo.db.update('Account', {
+    name: 'R51 Old Group',
+    isGroup: true,
+  } as never);
+  await agentTool('create_account', {
+    idempotencyKey: key('r51-child'),
+    name: 'R51 Child',
+    parentAccount: 'R51 Old Group',
+    isGroup: false,
+  });
+  await agentTool('set_budget', {
+    idempotencyKey: key('r51-budget'),
+    name: 'R51 Plan',
+    fromDate,
+    toDate,
+    lines: [{ account: 'R51 Child', period: '2026-11', amount: '100' }],
+  });
+  type BV = import('../src/lib/budgets').BudgetVariance;
+  const vary = async (q: Record<string, string>) =>
+    (await api.view(APPROVER_TOKEN, 'budget-variance', {
+      budget: 'R51 Plan',
+      account: 'R51 Old Group',
+      ...q,
+    })) as BV;
+  const plain = await vary({});
+  const rows = plain.rows.map((r) => [
+    r.account,
+    Boolean(r.isGroup),
+    Boolean(r.postedOnGroup),
+    r.total.budget,
+    r.total.actual,
+  ]);
+  t.deepEqual(
+    rows,
+    [
+      ['R51 Old Group', true, false, '100.00', '30.00'],
+      ['R51 Old Group', false, true, '0.00', '30.00'],
+      ['R51 Child', false, false, '100.00', '0.00'],
+    ],
+    'the group, its own row first under it (posted on the group, 30, budget 0), the child (budget 100): the group’s totals are both'
+  );
+  t.equal(
+    new Set(plain.rows.map((r) => b.rowKey(r))).size,
+    plain.rows.length,
+    'every row its own key'
+  );
+  // The running figures: the view's own (cumulative=true), and the same as
+  // the page's former sums (withRunning) as a cross-check.
+  const running = await vary({ cumulative: 'true' });
+  const pick = (x: BV) =>
+    x.rows.map((r) =>
+      r.periods.map((p) => [
+        p.cumulativeBudget,
+        p.cumulativeActual,
+        p.cumulativeVariance,
+      ])
+    );
+  t.deepEqual(
+    pick(running),
+    pick(b.withRunning(plain)),
+    'cumulative=true from the view = the running sums of its own month figures'
   );
   t.end();
 });
