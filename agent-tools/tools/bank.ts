@@ -619,7 +619,7 @@ const draftInput = s.object({
     s.string({
       max: 200,
       description:
-        'type Payment: the customer (money in) or supplier (money out); required. type JournalEntry: the party on the `account` line, when `account` is receivable or payable (131, 331): it then counts in the party\'s outstanding.',
+        'type Payment: the customer (money in) or supplier (money out); required. type JournalEntry: the party on the `account` line, when `account` is receivable or payable (131, 331): it then counts in the party\'s outstanding; or an untyped asset or liability leaf such as an employee advance (141) or 3388 (#44: any role, read per party in the ledger, in no outstanding).',
     })
   ),
   partyAccount: s.optional(
@@ -725,7 +725,7 @@ export const createDraftFromBankLineTool: WriteTool = {
   name: 'create_draft_from_bank_line',
   kind: 'write',
   description:
-    'For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account) for the line\'s date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT).',
+    'For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line\'s date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT).',
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
