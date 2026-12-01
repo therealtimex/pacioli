@@ -154,6 +154,7 @@ import {
 } from './sources/store';
 import { isStockSchema, serializeStockDocument } from './tools/stock';
 import { approvedSourceFile } from './sources/approved';
+import { BOX_KEYS } from 'reports/us/form1099';
 import { PRINTABLE, Printable } from './print/printModel';
 import {
   tillItemsView,
@@ -185,6 +186,7 @@ export const VIEW_ROUTES = [
   'gst-register',
   'gstr-1',
   'sales-tax',
+  '1099-totals',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -474,6 +476,15 @@ const gstr1Query = s.object({
   format: s.optional(s.enum(['json', 'csv'] as const)),
   table: s.optional(
     s.enum(['b2b', 'b2cl', 'b2cs', 'cdnr', 'cdnur', 'nil', 'hsn'] as const)
+  ),
+});
+// #31: US 1099 totals for a calendar year. Thresholds per box as
+// `t.NEC-1a=2000.00` (required for a year Pacioli has no IRS table for).
+const form1099Query = s.object({
+  year: s.string({ pattern: /^\d{4}$/, patternHint: 'a calendar year, e.g. 2026' }),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+  ...Object.fromEntries(
+    BOX_KEYS.map((k) => [`t.${k}`, s.optional(s.money({}))])
   ),
 });
 // #30: US sales tax by jurisdiction.
@@ -1257,6 +1268,27 @@ const ROUTES: Record<
           toDate: q.to,
           format: q.format,
           table: q.table,
+        })
+      ),
+    };
+  },
+
+  async '1099-totals'(fyo, query) {
+    const q = parse<Record<string, string | undefined>>(form1099Query, query);
+    const thresholds = Object.fromEntries(
+      BOX_KEYS.filter((k) => q[`t.${k}`] !== undefined).map((k) => [
+        k,
+        q[`t.${k}`],
+      ])
+    );
+    return {
+      form1099: await read(
+        fyo,
+        'get_1099_totals',
+        defined({
+          year: Number(q.year),
+          format: q.format,
+          thresholds: Object.keys(thresholds).length ? thresholds : undefined,
         })
       ),
     };
