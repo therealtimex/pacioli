@@ -21,7 +21,7 @@
  * - `POST api/till/sessions/:name/close`                closing entry + batch request;
  *                                                       again with the recorded count:
  *                                                       the batch requested again
- * - `GET  api/view/till-receipt/:invoice?cashTendered`  tools-dev's PDF (the sale's `receipt.pdf`)
+ * - `GET  api/view/till-receipt/:invoice`               tools-dev's PDF (the sale's `receipt.pdf`)
  *
  * All take the approver token: v1 tills are owner-run (lead's decision 3),
  * so whoever is at the till can approve. Nothing the till sends is kept
@@ -304,9 +304,10 @@ export interface PricedCart {
 /**
  * The till receipt's model (tools-dev's print_till_receipt, one source of
  * truth with its PDF): the draft's own number, the lines, taxes and totals
- * as the invoice holds them, the session's payments (cash as tendered when
- * the sale was sent with the cash handed over), and `pdf`, the link to its
- * PDF (`/api/view/till-receipt/<invoice>?cashTendered=…`).
+ * as the invoice holds them, the session's payments (cash as tendered,
+ * from the cash handed over that the sale stored on its cash payment), and
+ * `pdf`, the link to its PDF (`/api/view/till-receipt/<invoice>`, with no
+ * `cashTendered`: the receipt reads the stored value, lead r55).
  */
 export interface Receipt {
   pdf: string;
@@ -695,7 +696,10 @@ export function paymentsBody(
   return out;
 }
 
-/** The cash the customer handed over (for the change on the receipt). */
+/**
+ * The cash the customer handed over, sent with the sale: the route stores
+ * it on the sale's cash payment, and the receipt reads the change from there.
+ */
 export function cashTendered(
   paid: { method: string; amount: string }[],
   methods: TillMethod[]
@@ -909,7 +913,7 @@ export function canRequestAgain(
 
 /**
  * The receipt's PDF link as the sale's answer gives it
- * (`/api/view/till-receipt/<invoice>?cashTendered=…`), as a view request
+ * (`/api/view/till-receipt/<invoice>`), as a view request
  * (the token goes in the header, never in a URL); null for any other link.
  */
 export function receiptRequest(
