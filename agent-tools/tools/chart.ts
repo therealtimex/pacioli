@@ -25,6 +25,7 @@
  *   rename and a delete.
  * The read-only view is `/api/view/accounts` (viewHttp.ts).
  */
+import { accountNameProblem } from 'models/baseModels/Account/accountLabel';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -719,6 +720,13 @@ export const createAccountTool: WriteTool = {
         }
       );
     }
+    // #48 (lead r60, verifier-2 core2-verify r47 note 2): the core refuses a
+    // name that is another account's label, with no field; the same check,
+    // first, names the field. The core's words.
+    const labelled = await accountNameProblem(fyo, null, name);
+    if (labelled) {
+      throw fieldError('name', labelled, 'BUSINESS_RULE_VIOLATION');
+    }
     const parent = await findChartAccount(
       fyo,
       input.parentAccount,
@@ -883,6 +891,12 @@ export const renameAccountTool: WriteTool = {
           existing: await getAccount(fyo, newName),
         }
       );
+    }
+    // #48 (lead r60): a new name that is another account's label, on the
+    // field, in the core's words (its rename refuses it with no field).
+    const labelled = await accountNameProblem(fyo, account.name, newName);
+    if (labelled) {
+      throw fieldError('newName', labelled, 'BUSINESS_RULE_VIOLATION');
     }
     const newCode = codeOfAccountName(newName);
     if (account.accountNumber) {
