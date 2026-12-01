@@ -778,6 +778,14 @@ test("lead r67 (core-dev-2's code map): the approval UI's Post checks it too: an
       posted.payload.error
     )})`
   );
+  // lead r75: the early check answers first, in the tools' words and on a
+  // field, before the core's backstop (Invoice's own refusal) is reached.
+  t.ok(
+    /Nothing was posted: discard the invoice/.test(posted.payload.error ?? ''),
+    `the early check's words, not the core backstop's (${String(
+      posted.payload.error
+    )})`
+  );
   t.equal(
     (await documentView('PurchaseInvoice', bill.name)).status,
     'Draft',
