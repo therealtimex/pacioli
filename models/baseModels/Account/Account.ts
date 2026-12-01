@@ -11,6 +11,11 @@ import {
   FormulaMap,
 } from 'fyo/model/types';
 import { ModelNameEnum } from 'models/types';
+import {
+  accountLabelProblem,
+  accountNameProblem,
+  normaliseLabel,
+} from './accountLabel';
 import { QueryFilter } from 'utils/db/types';
 import { AccountRootType, AccountRootTypeEnum, AccountType } from './types';
 
@@ -59,6 +64,37 @@ export class Account extends Doc {
     await super.validate();
     await this.validateAccountNumber();
     await this.validateCurrencyChange();
+    // Pacioli (#48): a label never names another account, ignoring case,
+    // and (verifier-2 r45) a new account's name is never another's label.
+    const problem =
+      (await accountLabelProblem(
+        this.fyo,
+        this.name as string,
+        normaliseLabel(this.label)
+      )) ??
+      (this.notInserted && this.name
+        ? await accountNameProblem(this.fyo, null, this.name)
+        : null);
+    if (problem) {
+      throw new ValidationError(problem);
+    }
+  }
+
+  /** Pacioli (verifier-2 r45): a rename to another account's label is refused. */
+  async beforeRename(params?: unknown) {
+    const newName = (params as { newName?: string } | undefined)?.newName;
+    if (!newName) {
+      return;
+    }
+
+    const problem = await accountNameProblem(
+      this.fyo,
+      this.name as string,
+      newName
+    );
+    if (problem) {
+      throw new ValidationError(problem);
+    }
   }
 
   /**
@@ -112,6 +148,8 @@ export class Account extends Doc {
   }
 
   async beforeSync() {
+    // Pacioli (#48): stored trimmed and NFC-normalised, empty as none.
+    this.label = normaliseLabel(this.label);
     if (this.accountType || !this.parentAccount) {
       return;
     }

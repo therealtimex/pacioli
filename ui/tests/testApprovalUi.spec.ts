@@ -12208,6 +12208,759 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
   t.end();
 });
 
+test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the variance in words', async (t) => {
+  const b = await import('../src/lib/budgets');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. The lib, case by case.
+  const s = (name: string, fromDate: string, toDate: string) => ({
+    name,
+    fromDate,
+    toDate,
+    description: null,
+    lineCount: 1,
+    accountCount: 1,
+  });
+  const listed = [
+    s('Revised 2026', '2026-01-01', '2026-12-31'),
+    s('Plan 2027', '2027-01-01', '2027-12-31'),
+    s('Original 2026', '2026-01-01', '2026-12-31'),
+  ];
+  t.deepEqual(
+    b
+      .budgetsByYear(listed)
+      .map((y) => [y.fromDate, y.budgets.map((x) => x.name)]),
+    [
+      ['2027-01-01', ['Plan 2027']],
+      ['2026-01-01', ['Original 2026', 'Revised 2026']],
+    ],
+    'by fiscal year, the latest first, names in order'
+  );
+  t.deepEqual(
+    [
+      b.chosenBudget(listed, ''),
+      b.chosenBudget(listed, 'original 2026'),
+      b.chosenBudget([], ''),
+    ],
+    ['Plan 2027', 'original 2026', null],
+    'the page shows the one asked for (any case: the view finds it), else the latest year’s first'
+  );
+  t.deepEqual(
+    [
+      b.budgetMonths('2026-04-01', '2027-03-31').length,
+      b.budgetMonths('2026-04-01', '2027-03-31')[9],
+      b.monthEnd('2027-02'),
+      b.monthEnd('2028-02'),
+    ],
+    [12, '2027-01', '2027-02-28', '2028-02-29'],
+    'a fiscal year’s months across the new year; a month’s last day'
+  );
+  t.deepEqual(
+    [
+      b.varianceWords('70.00'),
+      b.varianceWords('-70.5'),
+      b.varianceWords('0.00'),
+    ],
+    [
+      { key: 'budgets.over', amount: '70.00' },
+      { key: 'budgets.under', amount: '70.50' },
+      { key: 'budgets.on', amount: '0.00' },
+    ],
+    'the variance as the view gives it (actual − budget): over, under, on budget'
+  );
+  const p = {
+    period: '2026-11',
+    budget: '100.00',
+    actual: '30.00',
+    variance: '-70.00',
+    cumulativeBudget: '150.00',
+    cumulativeActual: '30.00',
+    cumulativeVariance: '-120.00',
+  };
+  t.deepEqual(
+    [
+      b.cellOf(p, 'variance', false),
+      b.cellOf(p, 'actual', false),
+      b.cellOf(p, 'budget', true),
+      b.cellOf(p, 'variance', true),
+    ],
+    ['-70.00', '30.00', '150.00', '-120.00'],
+    'a month shows the figure chosen, or its running figure'
+  );
+  t.deepEqual(
+    [
+      b.isBalanceSheet('Asset'),
+      b.isBalanceSheet('Liability'),
+      b.isBalanceSheet('Equity'),
+      b.isBalanceSheet('Expense'),
+      b.isBalanceSheet('Income'),
+    ],
+    [true, true, true, false, false],
+    'balance sheet accounts (the movement, not the balance)'
+  );
+  const content = (
+    lines: [string, string, string][],
+    description: string | null = null,
+    toDate = '2026-12-31'
+  ) => ({
+    name: 'P',
+    fromDate: '2026-01-01',
+    toDate,
+    description,
+    lines: lines.map(([account, period, amount]) => ({
+      account,
+      period,
+      amount,
+    })),
+  });
+  t.deepEqual(
+    b.budgetChangeSummary({
+      before: content([
+        ['A', '2026-01', '10.00'],
+        ['A', '2026-02', '10.00'],
+        ['B', '2026-01', '5.00'],
+        ['C', '2026-03', '1.00'],
+      ]),
+      after: content(
+        [
+          ['A', '2026-01', '10.00'],
+          ['A', '2026-02', '12.00'],
+          ['C', '2026-03', '1.00'],
+          ['D', '2026-04', '7.00'],
+        ],
+        'new'
+      ),
+    }),
+    {
+      lines: [
+        { account: 'A', before: '20.00', after: '22.00', months: ['2026-02'] },
+        { account: 'B', before: '5.00', after: null, months: ['2026-01'] },
+        { account: 'D', before: null, after: '7.00', months: ['2026-04'] },
+      ],
+      dates: false,
+      description: true,
+    },
+    'a change per account: totals before and after, the months that moved; unchanged accounts left out'
+  );
+  t.equal(
+    b.budgetChangeSummary({
+      before: null,
+      after: content([['A', '2026-01', '1.00']]),
+    }).lines[0].before,
+    null,
+    'a budget created: every account added'
+  );
+  t.equal(
+    b.budgetCsvName({
+      budget: 'Kế hoạch 2026 / bản 2',
+      fromPeriod: '2026-01',
+      toPeriod: '2026-06',
+      account: '642',
+      cumulative: true,
+    }),
+    'budget-Kế-hoạch-2026-bản-2-2026-01-2026-06-642-cumulative.csv',
+    'the CSV’s file name'
+  );
+  // 2. The words, in each language.
+  const keys = Object.keys(TABLES.en).filter(
+    (k) => k.startsWith('budgets.') || k === 'nav.budgets'
+  );
+  t.ok(keys.length > 40, `${keys.length} keys`);
+  const base = (k: string) => k.replace(/\.(one|few|many|other)$/, '');
+  for (const lang of ['vi', 'pl'] as const)
+    t.deepEqual(
+      [...new Set(keys.map(base))].filter(
+        (k) => !(k in TABLES[lang]) && !(`${k}.other` in TABLES[lang])
+      ),
+      [],
+      `${lang}: every budgets word`
+    );
+  t.deepEqual(
+    b.ROOT_TYPES.map((r) => `budgets.root.${r}`).filter(
+      (k) => !['en', 'vi', 'pl'].every((l) => k in TABLES[l as 'en'])
+    ),
+    [],
+    'each root type named in en/vi/pl'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) =>
+      translate(l, 'budgets.over', { amount: '70' })
+    ),
+    ['over budget by 70', 'vượt ngân sách 70', 'ponad budżet o 70'],
+    'over budget in words'
+  );
+  // 3. Wiring: in Reports, read-only.
+  const page = read('ui/src/pages/Budgets.vue');
+  t.ok(
+    /path: '\/budgets', name: 'budgets', component: Budgets/.test(
+      read('ui/src/router.ts')
+    ) &&
+      /const REPORTS[\s\S]*?\{ to: '\/budgets', key: 'nav\.budgets' \}[\s\S]*?\];/.test(
+        read('ui/src/components/NavBar.vue')
+      ),
+    '#/budgets, in Reports'
+  );
+  t.ok(
+    !/api\.(post|decide|agentTool|send)|agent-tools|method: 'POST'/.test(
+      page.replace(/<template>[\s\S]*$/, '')
+    ) && (page.match(/api\.view</g) ?? []).length === 4,
+    'read-only: the page only reads views (budgets, budget-variance, its CSV)'
+  );
+  t.ok(
+    /data-test="budget-balance-sheet-note"/.test(page) &&
+      /data-test="budget-disabled"/.test(page) &&
+      /varianceWords\(r\.total\.variance\)/.test(page) &&
+      /cellOf\(p, figure, cumulative\)/.test(page) &&
+      /cardTotalsOnly = computed\(\(\) => shownMonths\.value\.length > 3\)/.test(
+        page
+      ) &&
+      /:class="\{ 'cell-none': cardTotalsOnly \}"/.test(page) &&
+      page.indexOf('data-test="budget-total-variance"') <
+        page.indexOf('v-for="p in r.periods"'),
+    'the balance sheet note, a disabled line marked, the variance in words, the figure chosen; the range totals first; on a phone, a long range as totals only'
+  );
+
+  // 4. On the suite's server.
+  const fyo = getFyo();
+  const { dateToISO } = await import('agent-tools/money');
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const md = (dateToISO(stored?.value) ?? '2026-01-01').slice(5);
+  const startYear = md <= '11-24' ? 2026 : 2025;
+  const fromDate = `${startYear}-${md}`;
+  const end = new Date(`${fromDate}T00:00:00.000Z`);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const toDate = end.toISOString().slice(0, 10);
+  const months = b.budgetMonths(fromDate, toDate);
+  const [group] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  for (const name of ['R38 Travel', 'R38 Closed Line'])
+    await agentTool('create_account', {
+      idempotencyKey: key(`r38-acc-${name.replace(/\s+/g, '-')}`),
+      name,
+      parentAccount: group.name,
+      isGroup: false,
+    });
+  const other = months.find((m) => m !== '2026-11')!;
+  await agentTool('set_budget', {
+    idempotencyKey: key('r38-set'),
+    name: 'R38 Plan',
+    fromDate,
+    toDate,
+    description: 'synthetic (r38)',
+    lines: [
+      { account: 'R38 Travel', period: '2026-11', amount: '100' },
+      { account: 'R38 Closed Line', period: other, amount: '50' },
+    ],
+  });
+  await agentTool('set_budget', {
+    idempotencyKey: key('r38-change'),
+    budget: 'r38 plan',
+    fromDate,
+    toDate,
+    description: 'synthetic (r38)',
+    lines: [
+      { account: 'R38 Travel', period: '2026-11', amount: '120' },
+      { account: 'R38 Closed Line', period: other, amount: '50' },
+    ],
+  });
+  await agentTool('set_account_disabled', {
+    idempotencyKey: key('r38-off'),
+    account: 'R38 Closed Line',
+    disabled: true,
+  });
+  // 30 spent on R38 Travel from Cash, posted through approval.
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-11-24',
+    userRemark: 'r38 travel (synthetic)',
+    accounts: [
+      { account: 'R38 Travel', debit: fyo.pesa(30), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(30) },
+    ],
+  });
+  await je.sync();
+  const batch = await requestBatch([je.name as string]);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'R38 Owner',
+    reason: 'checked (synthetic, r38)',
+  });
+  const posted = await agentTool('submit_batch', {
+    idempotencyKey: key('r38-submit'),
+    batchId: batch.id,
+  });
+  t.ok(posted.complete, `${je.name} posted`);
+
+  const all = (await api.view(APPROVER_TOKEN, 'budgets', {})) as {
+    budgets: import('../src/lib/budgets').BudgetSummary[];
+  };
+  const mine = all.budgets.find((x) => x.name === 'R38 Plan');
+  t.deepEqual(
+    mine && [mine.fromDate, mine.toDate, mine.lineCount, mine.accountCount],
+    [fromDate, toDate, 2, 2],
+    `listed: ${fromDate}..${toDate}, 2 lines, 2 accounts`
+  );
+  t.ok(
+    b
+      .budgetsByYear(all.budgets)
+      .some(
+        (y) =>
+          y.fromDate === fromDate &&
+          y.budgets.some((x) => x.name === 'R38 Plan')
+      ),
+    'under its fiscal year'
+  );
+  const one = (
+    (await api.view(APPROVER_TOKEN, 'budgets', { name: 'R38 PLAN' })) as {
+      budgets: import('../src/lib/budgets').BudgetDetail[];
+    }
+  ).budgets[0];
+  t.equal(one.name, 'R38 Plan', 'found whatever the case (b10bad36)');
+  const hist = one.history.map((h) => ({
+    kind: h.kind,
+    agentId: h.agentId,
+    reason: h.reason,
+    at: Boolean(h.at),
+    lines: b.budgetChangeSummary(h).lines,
+  }));
+  t.deepEqual(
+    hist.map((h) => [h.kind, h.agentId, h.reason, h.at]),
+    [
+      ['BudgetAdded', 'ui-test-agent', 'ui test', true],
+      ['BudgetChanged', 'ui-test-agent', 'ui test', true],
+    ],
+    'its history: created, then changed; who, why, when'
+  );
+  t.deepEqual(
+    hist[1].lines,
+    [
+      {
+        account: 'R38 Travel',
+        before: '100.00',
+        after: '120.00',
+        months: ['2026-11'],
+      },
+    ],
+    'the change in words: R38 Travel 100 → 120, one month'
+  );
+  const vary = async (q: Record<string, string>) =>
+    (await api.view(APPROVER_TOKEN, 'budget-variance', {
+      budget: 'R38 Plan',
+      ...q,
+    })) as import('../src/lib/budgets').BudgetVariance;
+  const v = await vary({});
+  const row = (name: string) => v.rows.find((r) => r.account === name);
+  const travel = row('R38 Travel')!;
+  const nov = travel.periods.find((x) => x.period === '2026-11')!;
+  t.deepEqual(
+    [
+      nov.budget,
+      nov.actual,
+      nov.variance,
+      b.varianceWords(travel.total.variance),
+    ],
+    ['120.00', '30.00', '-90.00', { key: 'budgets.under', amount: '90.00' }],
+    'R38 Travel in 2026-11: budget 120, actual 30, variance −90: under budget by 90'
+  );
+  t.deepEqual(
+    [
+      row('R38 Closed Line')?.disabled,
+      row('R38 Closed Line')?.total.budget,
+      row(group.name)?.isGroup,
+      row(group.name)?.total.budget,
+    ],
+    [true, '50.00', true, '170.00'],
+    'the disabled account’s line still shows, marked; its group sums both'
+  );
+  // Cash: the month's movement (its ledger's debits − credits), not its
+  // balance; other tests post to Cash in this month too.
+  const cash = row('Cash');
+  const cashLedger = (
+    (await api.view(APPROVER_TOKEN, 'ledger', {
+      account: 'Cash',
+      from: '2026-11-01',
+      to: '2026-11-30',
+    })) as {
+      ledger: {
+        totals: { debit: string; credit: string };
+        closingBalance: string;
+      };
+    }
+  ).ledger;
+  const units = (x: string) => BigInt(Math.round(Number(x) * 100));
+  const cashNov =
+    cash?.periods.find((x) => x.period === '2026-11')?.actual ?? '';
+  t.ok(
+    cash &&
+      b.isBalanceSheet(cash.rootType) &&
+      units(cashNov) ===
+        units(cashLedger.totals.debit) - units(cashLedger.totals.credit) &&
+      units(cashNov) !== units(cashLedger.closingBalance),
+    `Cash in 2026-11: ${cashNov}, the movement (debit ${cashLedger.totals.debit} − credit ${cashLedger.totals.credit}), not the balance ${cashLedger.closingBalance}: the page says so`
+  );
+  const roots = b.rowSections(v.rows).map((x) => x.rootType);
+  t.deepEqual(
+    roots,
+    b.ROOT_TYPES.filter((r) => roots.includes(r)),
+    `sections in the view’s order: ${roots.join(', ')}`
+  );
+  // The running figures: the page adds them (the view refuses
+  // `cumulative` in a query string); equal to the tool's own.
+  type BV = import('../src/lib/budgets').BudgetVariance;
+  // A read tool takes its input alone (no agentId or reason).
+  const readTool = async (name: string, input: Record<string, unknown>) => {
+    const res = await fetch(`${server!.url}/api/agent-tools/${name}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${AGENT_TOKEN}`,
+      },
+      body: JSON.stringify(input),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const json = (await res.json()) as any;
+    if (!json.success) throw new Error(`${name}: ${json.code} ${json.error}`);
+    return json.result as BV;
+  };
+  const tool = (await readTool('get_budget_variance', {
+    budget: 'R38 Plan',
+    cumulative: true,
+  })) as BV;
+  const pick = (x: BV) =>
+    x.rows.map((r) =>
+      r.periods.map((q) => [
+        q.cumulativeBudget,
+        q.cumulativeActual,
+        q.cumulativeVariance,
+      ])
+    );
+  t.deepEqual(
+    pick(b.withRunning(v)),
+    pick(tool),
+    `the running figures, ${tool.rows.length} rows × ${months.length} months: as get_budget_variance's cumulative`
+  );
+  const last = months[months.length - 1];
+  const sub = await vary({
+    account: group.name,
+    fromPeriod: '2026-11',
+    toPeriod: last,
+  });
+  const subTool = (await readTool('get_budget_variance', {
+    budget: 'R38 Plan',
+    account: group.name,
+    fromPeriod: '2026-11',
+    toPeriod: last,
+    cumulative: true,
+  })) as BV;
+  t.ok(
+    sub.rows.every((r) => !b.isBalanceSheet(r.rootType)) &&
+      sub.rows.some((r) => r.account === 'R38 Travel') &&
+      !sub.rows.some((r) => r.account === 'Cash') &&
+      sub.rows[0].periods[0].period === '2026-11' &&
+      JSON.stringify(pick(b.withRunning(sub))) ===
+        JSON.stringify(pick(subTool)),
+    'a group’s subtree from 2026-11, running from its first month'
+  );
+  const csv = (await vary({ format: 'csv' })).csv ?? '';
+  t.ok(
+    csv.startsWith(
+      'account,accountNumber,rootType,level,isGroup,disabled,period,budget,actual,variance'
+    ) && csv.includes('R38 Travel'),
+    'Download CSV: the view’s CSV'
+  );
+  t.end();
+});
+
+test('ui r45: a document that posts to an account disabled after the approval, named before Post (batch; single when it comes)', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. What the warning says, by state.
+  const items = [
+    { schemaName: 'JournalEntry', name: 'JV-1', accounts: ['A', 'B'] },
+  ];
+  const rec = (status: string, effectiveStatus: string, lapsed?: unknown) => ({
+    status,
+    effectiveStatus,
+    lapsed: (lapsed ?? null) as import('../src/lib/view').Lapse | null,
+  });
+  const say = (r: ReturnType<typeof rec>, batch = true, its = items) => {
+    const w = v.disabledWarning(r, its, batch);
+    return w ? `${w.title} ${w.key}` : null;
+  };
+  t.deepEqual(
+    [
+      say(rec('approved', 'approved')),
+      say(rec('approved', 'partly-posted')),
+      say(rec('approved', 'approved'), false),
+      say(rec('pending', 'pending')),
+      say(rec('pending', 'stale')),
+      // verifier-2 r48: a lapsed batch stays `approved`; it posts nothing.
+      say(rec('approved', 'lapsed')),
+      say(rec('approved', 'approved', { id: 'APB-1', kind: 'batch' })),
+      say(rec('approved', 'superseded')),
+      say(rec('approved', 'invalid')),
+      say(rec('approved', 'stale')),
+      say(rec('approved', 'unused'), false),
+      say(rec('approved', 'posted')),
+      say(rec('pending', 'invalid')),
+      say(rec('pending', 'superseded')),
+      say(rec('rejected', 'rejected')),
+      say(rec('approved', 'approved'), true, []),
+      v.disabledWarning(rec('approved', 'approved'), undefined, true),
+    ],
+    [
+      'disabled.title disabled.whatBatch',
+      'disabled.title disabled.whatBatch',
+      'disabled.title disabled.whatSingle',
+      'disabled.titlePending disabled.whatPending',
+      'disabled.titlePending disabled.whatPending',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ],
+    'by the effective state: approved or partly posted, “posting would stop… the approval holds”; pending, “can’t be approved”; lapsed (even stored as approved), superseded, invalid, stale, unused, posted or rejected: nothing'
+  );
+  const pendingBatch = {
+    status: 'pending',
+    integrity: { ok: true },
+    effectiveStatus: 'pending',
+    postsToDisabled: items,
+  } as unknown as import('../src/lib/view').Batch;
+  t.deepEqual(
+    [
+      v.batchApproveBlockers(pendingBatch).includes('block.postsToDisabled'),
+      v
+        .batchApproveBlockers({ ...pendingBatch, status: 'approved' })
+        .includes('block.postsToDisabled'),
+      v
+        .approvalApproveBlockers({
+          status: 'pending',
+          snapshotValid: true,
+          effectiveStatus: 'pending',
+          current: true,
+          postsToDisabled: items,
+        } as unknown as import('../src/lib/view').Approval)
+        .includes('block.postsToDisabled'),
+    ],
+    [true, false, true],
+    'Approve is not offered while a document posts to a disabled account (the server refuses it: ACCOUNT_DISABLED)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        'disabled.title',
+        'disabled.titlePending',
+        'disabled.item',
+        'disabled.whatSingle',
+        'disabled.whatBatch',
+        'disabled.whatPending',
+        'block.postsToDisabled',
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: the warning's words`
+    );
+  // 2. The page: before Post, kept fresh by the posting poll; Post stays.
+  const page = read('ui/src/pages/BatchDetail.vue');
+  t.ok(
+    /<PostsToDisabled\s+:record="batch"\s+:items="batch\.postsToDisabled"\s+batch\s*\/>/.test(
+      page
+    ) &&
+      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="own-post"') &&
+      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="posting"') &&
+      /postsToDisabled: fresh\.postsToDisabled/.test(page) &&
+      !/postsToDisabled/.test(
+        page.slice(
+          page.indexOf('const ownPost'),
+          page.indexOf('const postingOwn')
+        )
+      ),
+    'the batch detail: the warning above Post now and the posting notice; refreshed by the poll; Post not hidden by it'
+  );
+
+  // 3. On the suite's server: a batch approved, then its account disabled.
+  const fyo = getFyo();
+  const [group] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r45-acc'),
+    name: 'R45 Postage',
+    parentAccount: group.name,
+    isGroup: false,
+  });
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-11-26',
+    userRemark: 'r45 postage (synthetic)',
+    accounts: [
+      { account: 'R45 Postage', debit: fyo.pesa(12), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(12) },
+    ],
+  });
+  await je.sync();
+  const batch = await requestBatch([je.name as string]);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'R45 Owner',
+    reason: 'checked (synthetic, r45)',
+  });
+  // Disabled directly, as agent-dev's and core-dev's tests do
+  // (set_account_disabled refuses while a draft names the account).
+  const setDisabled = (disabled: boolean) =>
+    fyo.db.update('Account', { name: 'R45 Postage', disabled } as never);
+  await setDisabled(true);
+  const got = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
+  t.deepEqual(
+    [got.status, got.effectiveStatus, got.postsToDisabled],
+    [
+      'approved',
+      'approved',
+      [
+        {
+          schemaName: 'JournalEntry',
+          name: je.name,
+          accounts: ['R45 Postage'],
+        },
+      ],
+    ],
+    `${batch.id}: still approved (not stale), ${je.name} named with R45 Postage`
+  );
+  const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const text = (
+        await renderSfc(card, {
+          record: got,
+          items: got.postsToDisabled,
+          batch: true,
+        })
+      )
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      t.ok(
+        text.includes(translate(lang, 'disabled.title')) &&
+          text.includes(`${je.name} `) &&
+          text.includes('R45 Postage') &&
+          text.includes(translate(lang, 'disabled.whatBatch')),
+        `${lang}: "${text.slice(0, 110)}…"`
+      );
+    }
+    session.lang = 'en';
+    t.equal(
+      (
+        await renderSfc(card, {
+          record: { status: 'approved', effectiveStatus: 'approved' },
+          items: [],
+          batch: true,
+        })
+      ).replace(/<!--.*?-->/g, ''),
+      '',
+      'nothing when no document posts to one'
+    );
+  } finally {
+    session.lang = before;
+  }
+  const stopped = await agentTool('submit_batch', {
+    idempotencyKey: key('r45-submit'),
+    batchId: batch.id,
+  });
+  t.deepEqual(
+    [stopped.complete, stopped.stoppedAt?.code],
+    [false, 'ACCOUNT_DISABLED'],
+    'Post stops at it: ACCOUNT_DISABLED'
+  );
+  await setDisabled(false);
+  const again = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
+  t.equal(again.postsToDisabled, undefined, 'enabled again: the warning goes');
+  const posted = await agentTool('submit_batch', {
+    idempotencyKey: key('r45-submit-2'),
+    batchId: batch.id,
+  });
+  t.ok(posted.complete, `and it posts under the same approval (${batch.id})`);
+
+  // verifier-2 r48: a batch lapsed by a discard stays `approved`, and the
+  // server still names its other drafts; the warning must say nothing
+  // there (enabling the account would not let it post).
+  const draft = async (remark: string) => {
+    const d = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-26',
+      userRemark: remark,
+      accounts: [
+        { account: 'R45 Postage', debit: fyo.pesa(5), credit: fyo.pesa(0) },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(5) },
+      ],
+    });
+    await d.sync();
+    return d.name as string;
+  };
+  const [j1, j2] = [await draft('r45 lapse one'), await draft('r45 lapse two')];
+  const two = await requestBatch([j1, j2]);
+  await api.decide(APPROVER_TOKEN, two.id, {
+    decision: 'approve',
+    approverId: 'R45 Owner',
+    reason: 'checked (synthetic, r45 lapse)',
+  });
+  await setDisabled(true);
+  const stop2 = await agentTool('submit_batch', {
+    idempotencyKey: key('r45-submit-3'),
+    batchId: two.id,
+  });
+  await agentTool('discard_draft', {
+    idempotencyKey: key('r45-discard'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  const lapsedBatch = (await api.getBatchItems(APPROVER_TOKEN, two.id)).batch;
+  t.deepEqual(
+    [
+      stop2.stoppedAt?.code,
+      lapsedBatch.status,
+      lapsedBatch.effectiveStatus,
+      lapsedBatch.postsToDisabled?.map((x) => x.name),
+      v.disabledWarning(lapsedBatch, lapsedBatch.postsToDisabled, true),
+    ],
+    ['ACCOUNT_DISABLED', 'approved', 'lapsed', [j2], null],
+    `${two.id}: stopped, ${j1} discarded: lapsed (stored as approved), ${j2} still named by the server: no "approval still holds"`
+  );
+  t.equal(
+    (
+      await renderSfc(card, {
+        record: lapsedBatch,
+        items: lapsedBatch.postsToDisabled,
+        batch: true,
+      })
+    ).replace(/<!--.*?-->/g, ''),
+    '',
+    'the lapsed batch’s page: no disabled-account warning (its lapsed note says what to do)'
+  );
+  await setDisabled(false);
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

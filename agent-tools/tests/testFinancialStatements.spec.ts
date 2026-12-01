@@ -21,7 +21,7 @@
  *   trial balance's movement (or the ledger's live rows) for the same
  *   dates, and opening + debits − credits = closing; a cancelled invoice
  *   has no lines; the pages put together are the whole ledger.
- * - The CSV columns (pinned here).
+ * - The CSV columns (pinned here; #48 added `label` after `account`).
  *
  * All names and figures are made up (shared rule 9).
  */
@@ -879,7 +879,7 @@ for (const company of COMPANIES) {
     const plLines = (pl.csv as string).trimEnd().split('\n');
     t.equal(
       plLines[0],
-      'section,account,parentAccount,level,isGroup,2026-10,2026-11,2026-12,total',
+      'section,account,label,parentAccount,level,isGroup,2026-10,2026-11,2026-12,total',
       'P&L header: fixed columns, one per period, total'
     );
     t.equal(
@@ -889,7 +889,7 @@ for (const company of COMPANIES) {
     );
     t.equal(
       plLines.at(-1),
-      `netProfit,Net Profit,,,,${pl.netProfit.amounts.join(',')},${
+      `netProfit,Net Profit,Net Profit,,,,${pl.netProfit.amounts.join(',')},${
         pl.netProfit.total
       }`,
       'the last row is the net profit'
@@ -908,7 +908,7 @@ for (const company of COMPANIES) {
     );
     t.equal(
       bsLines[0],
-      'section,account,parentAccount,level,isGroup,balance',
+      'section,account,label,parentAccount,level,isGroup,balance',
       'pinned'
     );
     t.equal(
@@ -918,7 +918,7 @@ for (const company of COMPANIES) {
     );
     t.equal(
       bsLines.at(-1),
-      `total,Total Liability and Equity,,,,${bs.totalLiabilityAndEquity}`,
+      `total,Total Liability and Equity,Total Liability and Equity,,,,${bs.totalLiabilityAndEquity}`,
       'the last row'
     );
 
@@ -936,18 +936,18 @@ for (const company of COMPANIES) {
     );
     t.equal(
       glLines[0],
-      'date,account,party,referenceType,referenceName,remark,debit,credit,balance',
+      'date,account,label,party,referenceType,referenceName,remark,debit,credit,balance',
       'pinned'
     );
     t.equal(glLines.length, 3 + 3, 'header, opening, 3 lines, carried forward');
     t.equal(
       glLines[1],
-      `2026-10-01,Opening Balance,,,,,,,${gl.openingBalance}`,
+      `2026-10-01,Opening Balance,Opening Balance,,,,,,,${gl.openingBalance}`,
       'opening row'
     );
     t.equal(
       glLines.at(-1),
-      `2026-10-31,Carried Forward,,,,,,,${gl.carriedForward}`,
+      `2026-10-31,Carried Forward,Carried Forward,,,,,,,${gl.carriedForward}`,
       'carried forward row'
     );
   });
@@ -1074,12 +1074,12 @@ for (const company of COMPANIES) {
     const lines = (csv.csv as string).trimEnd().split('\n');
     t.equal(
       lines[0],
-      'section,account,parentAccount,level,isGroup,2026-11,total,2026-10,comparativeTotal',
+      'section,account,label,parentAccount,level,isGroup,2026-11,total,2026-10,comparativeTotal',
       'P&L CSV header with the comparison'
     );
     t.equal(
       lines.at(-1),
-      `netProfit,Net Profit,,,,${novOnly.netProfit.total},${novOnly.netProfit.total},${octOnly.netProfit.total},${octOnly.netProfit.total}`,
+      `netProfit,Net Profit,Net Profit,,,,${novOnly.netProfit.total},${novOnly.netProfit.total},${octOnly.netProfit.total},${octOnly.netProfit.total}`,
       'the net profit row, current then comparative'
     );
 
@@ -1194,12 +1194,12 @@ for (const company of COMPANIES) {
     const bsLines = (bsCsv.csv as string).trimEnd().split('\n');
     t.equal(
       bsLines[0],
-      'section,account,parentAccount,level,isGroup,balance,comparativeBalance',
+      'section,account,label,parentAccount,level,isGroup,balance,comparativeBalance',
       'balance sheet CSV header with the comparison'
     );
     t.equal(
       bsLines.at(-1),
-      `total,Total Liability and Equity,,,,${atDate.totalLiabilityAndEquity},${atPrior.totalLiabilityAndEquity}`,
+      `total,Total Liability and Equity,Total Liability and Equity,,,,${atDate.totalLiabilityAndEquity},${atPrior.totalLiabilityAndEquity}`,
       'its last row, current then comparative'
     );
     t.equal(bsLines.length, bsCsv.rowCount + 7, 'the same rows');

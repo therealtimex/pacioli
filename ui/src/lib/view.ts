@@ -123,6 +123,18 @@ export interface SubmitRefusal {
   message: string | null;
 }
 
+/**
+ * r45 (agent-dev r42, master 5dce90ba): an unposted document that posts to
+ * an account disabled since it was approved. Not stale (its content and
+ * posting are as approved), but Post would stop at it. A batch's detail
+ * gives it (pending or approved); a single approval's will too.
+ */
+export interface PostsToDisabled {
+  schemaName: string;
+  name: string;
+  accounts: string[];
+}
+
 export interface Batch {
   id: string;
   kind: 'batch';
@@ -149,6 +161,8 @@ export interface Batch {
   items?: BatchItem[];
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
+  /** r45: unposted items that post to an account disabled since. */
+  postsToDisabled?: PostsToDisabled[];
   /**
    * r29 (master 87daa889): a later batch replaced this one (a till session
    * asked for again); this one can no longer be decided.
@@ -185,6 +199,11 @@ export interface Approval {
   imbalance: Imbalance | null;
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
+  /**
+   * r45: the document posts to an account disabled since (agent-dev's next
+   * round gives it on a single approval's detail).
+   */
+  postsToDisabled?: PostsToDisabled[];
   /**
    * r36 (core-dev-2 r13, master d5c4621e): what it posts, per account and
    * party, signed with the decision (v4/v5); null for a cancel and for an
@@ -423,6 +442,44 @@ export function approvalImbalance(a: Approval): Imbalance | null {
 /* Deciding                                                            */
 /* ------------------------------------------------------------------ */
 
+/**
+ * r45: what the disabled-account warning says, by the approval's state:
+ * pending (approving is refused until the account is enabled) or approved
+ * (Post stops at it: enable it and post, the approval holds; or discard
+ * the draft, which lapses the approval, a batch whole).
+ *
+ * By the effective state, not the stored status (verifier-2 r48): a batch
+ * that lapsed by a discard stays `approved` while it posts nothing, so
+ * "the approval still holds… then post" would be untrue. Only an approval
+ * that can still post gets the approved words (approved, or a batch
+ * partly posted); a pending one that can still be decided gets the
+ * pending words; lapsed, superseded, invalid, stale, unused or posted:
+ * nothing. Nothing either when no item posts to a disabled account.
+ */
+const CAN_POST = new Set(['approved', 'partly-posted']);
+const CAN_DECIDE = new Set(['pending', 'stale']);
+export function disabledWarning(
+  r: { status: string; effectiveStatus?: string; lapsed?: Lapse | null },
+  items: PostsToDisabled[] | undefined,
+  batch: boolean
+): { title: string; key: string; items: PostsToDisabled[] } | null {
+  if (!items?.length || isLapsed(r)) return null;
+  const effective = r.effectiveStatus ?? r.status;
+  if (r.status === 'pending' && CAN_DECIDE.has(effective))
+    return {
+      title: 'disabled.titlePending',
+      key: 'disabled.whatPending',
+      items,
+    };
+  if (r.status === 'approved' && CAN_POST.has(effective))
+    return {
+      title: 'disabled.title',
+      key: batch ? 'disabled.whatBatch' : 'disabled.whatSingle',
+      items,
+    };
+  return null;
+}
+
 /** i18n keys of the reasons Approve is not offered (Reject stays possible). */
 export function batchApproveBlockers(batch: Batch): string[] {
   const out: string[] = [];
@@ -430,6 +487,9 @@ export function batchApproveBlockers(batch: Batch): string[] {
   if (batch.effectiveStatus === 'invalid' && batch.integrity?.ok)
     out.push('block.invalid');
   if (batch.notCurrent?.length) out.push('block.notCurrent');
+  // r45: approving is refused (ACCOUNT_DISABLED) while it posts to one.
+  if (batch.status === 'pending' && batch.postsToDisabled?.length)
+    out.push('block.postsToDisabled');
   if (unbalancedDocuments(batch).size) out.push('block.unbalancedDocs');
   return out;
 }
@@ -440,6 +500,8 @@ export function approvalApproveBlockers(a: Approval): string[] {
   if (a.effectiveStatus === 'invalid' && a.snapshotValid !== false)
     out.push('block.invalid');
   if (a.status === 'pending' && a.current === false) out.push('block.stale');
+  if (a.status === 'pending' && a.postsToDisabled?.length)
+    out.push('block.postsToDisabled');
   if (approvalImbalance(a)) out.push('block.unbalancedDoc');
   return out;
 }

@@ -3,6 +3,7 @@ import { Party as BaseParty } from 'models/baseModels/Party/Party';
 import { GSTType } from './types';
 import { PartyRole } from 'models/baseModels/Party/types';
 import { ModelNameEnum } from 'models/types';
+import { assertGstinFree } from './gstinLock';
 import { assertPlaceOfSupplyFree, partyStateOf } from './placeOfSupply';
 
 export class Party extends BaseParty {
@@ -25,14 +26,19 @@ export class Party extends BaseParty {
    * #24, lead r12: pointing the party at another address (or none), or a
    * GSTIN of another state where it has no address state, that gives it
    * another place of supply is refused while posted invoices read it
-   * (models/regionalModels/in/placeOfSupply.ts).
+   * (models/regionalModels/in/placeOfSupply.ts). Lead r14: so is a change of
+   * GSTIN while it has posted invoices (models/regionalModels/in/gstinLock.ts).
+   * Runs after beforeSync, so a GSTIN cleared by a change of GST type counts.
    */
   async validate() {
+    await super.validate();
     if (this.notInserted || !this.name) return;
     const stored = (await this.fyo.db.get(ModelNameEnum.Party, this.name, [
       'address',
       'gstin',
     ])) as { address?: unknown; gstin?: unknown };
+    // The broader rule first: any posted invoice locks the GSTIN.
+    await assertGstinFree(this.fyo, this.name, stored.gstin, this.gstin);
     const stateOf = async (address: unknown) =>
       typeof address === 'string' &&
       address &&
