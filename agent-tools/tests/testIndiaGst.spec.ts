@@ -29,7 +29,7 @@ import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { storedError, withUpdateBlocked } from './dbFailures';
+import { storedError, withSaveRefused, withUpdateBlocked } from './dbFailures';
 import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 import { handleViewRequest, ViewRoute } from '../viewHttp';
 import { Address as IndiaAddress } from 'models/regionalModels/in/Address';
@@ -935,6 +935,31 @@ test('set_party_gst: a GSTIN does not change under posted invoices', async (t) =
     (await bad({ gstType: 'Registered Regular' })).code,
     'VALIDATION_ERROR',
     'Registered Regular without a GSTIN: refused'
+  );
+});
+
+test('verifier-2 r71 note 2: the core refusing the save is still a field error on gstin', async (t) => {
+  let e: Any = null;
+  await withSaveRefused(
+    fyo,
+    'Party',
+    'a core refusal on save (test)',
+    async () => {
+      e = await fails('set_party_gst', {
+        party: 'Gst New Supplier',
+        gstin: gstin('33', 'AAACG0010D'),
+      });
+    }
+  );
+  t.deepEqual(
+    [e?.code, e?.details?.field, /a core refusal on save/.test(e?.message)],
+    ['VALIDATION_ERROR', 'gstin', true],
+    `a field error on gstin, in the core's words (${e?.message})`
+  );
+  t.equal(
+    (await fyo.getValue('Party', 'Gst New Supplier', 'gstin')) ?? null,
+    null,
+    'nothing saved'
   );
 });
 
