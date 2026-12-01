@@ -1,0 +1,24 @@
+{
+  "name": "TaxDetail",
+  "fields": [
+    {
+      "fieldname": "jurisdiction",
+      "label": "Jurisdiction",
+      "fieldtype": "Data",
+      "placeholder": "California",
+      "description": "The state, county, city or district this row's tax is owed to (sales tax by jurisdiction)."
+    },
+    {
+      "fieldname": "jurisdictionType",
+      "label": "Jurisdiction Type",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "State", "label": "State" },
+        { "value": "County", "label": "County" },
+        { "value": "City", "label": "City" },
+        { "value": "District", "label": "District" }
+      ]
+    }
+  ],
+  "tableFields": ["account", "payment_account", "rate", "jurisdiction"]
+}

@@ -347,6 +347,31 @@ function logCsvRequest(input: Record<string, unknown>) {
   };
 }
 
+/**
+ * A row's refusal, from the error its tool threw: each issue names the line
+ * and field, with the tool's code (unless VALIDATION_ERROR) and the core's
+ * own code (`details.coreCode`, e.g. PLACE_OF_SUPPLY_LOCKED, lead r22), so
+ * a core refusal shows in the row's result and the import is not aborted.
+ */
+export function rowIssues(err: unknown, line: number, type: string) {
+  const e = toAgentToolError(err);
+  const issues = (e.details?.issues as FieldIssue[] | undefined) ?? [
+    { field: (e.details?.field as string) ?? '', message: e.message },
+  ];
+  const coreCode = e.details?.coreCode as string | undefined;
+  return issues.map((i) => ({
+    field: i.field,
+    message: i.message.startsWith('line ')
+      ? i.message
+      : `line ${line}, ${i.field || type}: ${i.message.replace(
+          /^[\w.[\]]+: /,
+          ''
+        )}`,
+    ...(e.code !== 'VALIDATION_ERROR' ? { code: e.code } : {}),
+    ...(coreCode ? { coreCode } : {}),
+  }));
+}
+
 /** A call handle for a row run through another tool, inside this call. */
 function rowCall(key: string): CallHandle {
   return {
@@ -566,23 +591,10 @@ export const importCsvTool: WriteTool = {
               document,
             });
           } catch (err) {
-            const e = toAgentToolError(err);
-            const issues = (e.details?.issues as FieldIssue[] | undefined) ?? [
-              { field: (e.details?.field as string) ?? '', message: e.message },
-            ];
             report.push({
               ...at,
               status: 'refused',
-              issues: issues.map((i) => ({
-                field: i.field,
-                message: i.message.startsWith('line ')
-                  ? i.message
-                  : `line ${u.line}, ${i.field || type}: ${i.message.replace(
-                      /^[\w.[\]]+: /,
-                      ''
-                    )}`,
-                ...(e.code !== 'VALIDATION_ERROR' ? { code: e.code } : {}),
-              })),
+              issues: rowIssues(err, u.line, type),
             });
           }
         }

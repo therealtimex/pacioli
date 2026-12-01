@@ -32,6 +32,8 @@ const REPORTS: Link[] = [
   // r15: #32, #27, the country's own forms.
   { to: '/forms', key: 'nav.statutoryForms' },
   { to: '/vat', key: 'nav.vat' },
+  // #43: budgets against actuals.
+  { to: '/budgets', key: 'nav.budgets' },
 ];
 const LISTS: Link[] = [
   { to: '/quotes', key: 'nav.quotes' },
