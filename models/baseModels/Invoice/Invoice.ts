@@ -87,6 +87,7 @@ import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { orderQuantityProblems } from '../Order/orderChecks';
+import { invoiceSourceProblem } from 'models/inventory/stockLinkChecks';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
 import {
   EXEMPTION_TRIGGERS,
@@ -349,6 +350,12 @@ export abstract class Invoice extends Transactional {
       !(await this.isStoredAsSubmitted())
     ) {
       const problems = await orderQuantityProblems(this.fyo, [this]);
+      // #19 in the core (lead r32): made from a receipt or shipment, it
+      // posts only while that one is posted.
+      const source = await invoiceSourceProblem(this.fyo, this);
+      if (source) {
+        problems.push(`${this.schemaName} ${this.name ?? ''}: ${source}`);
+      }
       if (problems.length) {
         throw new ValidationError(problems.join('; '));
       }

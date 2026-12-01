@@ -12,7 +12,6 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import type { Order } from './Order';
 import { madeRows } from './orderProgress';
 
 const BILLING = new Set<string>([
@@ -39,6 +38,39 @@ type MadeDoc = {
   items?: { orderItem?: string; item?: string; quantity?: number }[];
 };
 
+type RawOrder = {
+  name: string;
+  party: string;
+  status: string;
+  items: { name: string; item: string; quantity: number }[];
+};
+
+/**
+ * The order's party, status and lines, from raw rows: loading the document
+ * (even skipping the cache) would put a new instance in the cache in place
+ * of one a caller holds.
+ */
+async function rawOrder(
+  fyo: Fyo,
+  schema: string,
+  name: string
+): Promise<RawOrder | null> {
+  const [head] = (await fyo.db.getAllRaw(schema, {
+    fields: ['name', 'party', 'status'],
+    filters: { name },
+  })) as { name: string; party: string; status: string }[];
+  if (!head) return null;
+  const items = (
+    (await fyo.db.getAllRaw(`${schema}Item`, {
+      fields: ['name', 'item', 'quantity', 'idx'],
+      filters: { parent: name },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as { name: string; item: string; quantity: unknown }[]
+  ).map((r) => ({ name: r.name, item: r.item, quantity: Number(r.quantity) }));
+  return { ...head, items };
+}
+
 /**
  * Problems, in words, for these documents posted in this order (each one
  * counting the ones before it). Documents not made from an order are
@@ -50,7 +82,7 @@ export async function orderQuantityProblems(
 ): Promise<string[]> {
   const problems: string[] = [];
   const walked = new Set(docs.map((d) => `${d.schemaName}|${d.name ?? ''}`));
-  const orders = new Map<string, Order | null>();
+  const orders = new Map<string, RawOrder | null>();
   // Per side and order line: the net posted outside this walk, then what
   // the walk adds.
   const used = new Map<string, number>();
@@ -76,14 +108,7 @@ export async function orderQuantityProblems(
       continue;
     }
     if (!orders.has(doc.order)) {
-      orders.set(
-        doc.order,
-        (await fyo.db.exists(orderSchema, doc.order))
-          ? ((await fyo.doc.getDoc(orderSchema, doc.order, {
-              skipDocumentCache: true,
-            })) as Order)
-          : null
-      );
+      orders.set(doc.order, await rawOrder(fyo, orderSchema, doc.order));
     }
     const order = orders.get(doc.order);
     if (!order) {
@@ -93,7 +118,7 @@ export async function orderQuantityProblems(
     const isReturn = !!doc.returnAgainst;
     if (!isReturn && order.status !== 'confirmed') {
       problems.push(
-        `${label}: order ${order.name!} is ${
+        `${label}: order ${order.name} is ${
           order.status ?? 'draft'
         }; only a confirmed order is fulfilled`
       );
@@ -104,19 +129,19 @@ export async function orderQuantityProblems(
     // without `orderItem`, or another party's invoice).
     if (doc.party !== order.party) {
       problems.push(
-        `${label}: it names order ${order.name!} of ${order.party!}, but its party is ${
-          doc.party ?? '(none)'
-        }`
+        `${label}: it names order ${order.name} of ${
+          order.party
+        }, but its party is ${doc.party ?? '(none)'}`
       );
       continue;
     }
-    const orderedItems = new Set((order.items ?? []).map((l) => l.item!));
+    const orderedItems = new Set((order.items ?? []).map((l) => l.item));
     const loose = (doc.items ?? []).filter(
       (l) => !l.orderItem && l.item && orderedItems.has(l.item)
     );
     if (loose.length) {
       problems.push(
-        `${label}: it names order ${order.name!}, but its line for ${loose
+        `${label}: it names order ${order.name}, but its line for ${loose
           .map((l) => l.item!)
           .join(', ')} names no line of that order`
       );
@@ -124,31 +149,29 @@ export async function orderQuantityProblems(
     }
     if (!lines.length) {
       problems.push(
-        `${label}: it names order ${order.name!}, but none of its lines names a line of that order`
+        `${label}: it names order ${order.name}, but none of its lines names a line of that order`
       );
       continue;
     }
-    const orderLines = new Map((order.items ?? []).map((l) => [l.name!, l]));
+    const orderLines = new Map((order.items ?? []).map((l) => [l.name, l]));
     for (const line of lines) {
       const ol = orderLines.get(line.orderItem!);
       if (!ol) {
         problems.push(
-          `${label}: ${line.orderItem!} is not a line of ${order.name!}`
+          `${label}: ${line.orderItem!} is not a line of ${order.name}`
         );
         continue;
       }
       if (line.item && ol.item && line.item !== ol.item) {
         problems.push(
-          `${label}: line ${ol.name!} of ${order.name!} is for ${
-            ol.item
-          }, not ${line.item}`
+          `${label}: line ${ol.name} of ${order.name} is for ${ol.item}, not ${line.item}`
         );
         continue;
       }
-      const k = `${side}|${ol.name!}`;
+      const k = `${side}|${ol.name}`;
       if (!used.has(k)) {
         const schema = doc.schemaName;
-        const posted = (await madeRows(fyo, schema, [ol.name!]))
+        const posted = (await madeRows(fyo, schema, [ol.name]))
           .filter(
             (r) =>
               r.submitted &&
@@ -165,7 +188,9 @@ export async function orderQuantityProblems(
       if (quantity > 0 && after > ordered + 1e-9) {
         const verb = side === 'billing' ? 'billed' : 'delivered';
         problems.push(
-          `${label}: order ${order.name!} line ${ol.name!} (${ol.item!}) is for ${ordered}; ${
+          `${label}: order ${order.name} line ${ol.name} (${
+            ol.item
+          }) is for ${ordered}; ${
             Math.round((after - quantity) * 1e9) / 1e9
           } ${verb} before this, ${quantity} more would make ${
             Math.round(after * 1e9) / 1e9

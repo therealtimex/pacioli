@@ -20,6 +20,7 @@ import { TargetField } from 'schemas/types';
 import { SerialNumber } from './SerialNumber';
 import { StockTransferItem } from './StockTransferItem';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
+import { transferPastInvoiceProblems } from './stockLinkChecks';
 import { Transfer } from './Transfer';
 import {
   canValidateSerialNumber,
@@ -346,17 +347,26 @@ export abstract class StockTransfer extends Transfer {
     await this._validateHasReturnDocs();
     // Pacioli (#47): made from an order, it stays within the order's lines
     // (net of posted returns), on every path that posts.
-    if (
-      this.submitted &&
-      !this.cancelled &&
-      !(
-        this.name &&
-        (await this.fyo.getValue(this.schemaName, this.name, 'submitted'))
-      )
-    ) {
-      const problems = await orderQuantityProblems(this.fyo, [this]);
+    // The stored row, not fyo.getValue: that reads the cached document, this
+    // very instance, already marked submitted, so the check never ran.
+    const stored = this.name
+      ? (
+          (await this.fyo.db.getAllRaw(this.schemaName, {
+            fields: ['submitted'],
+            filters: { name: this.name },
+          })) as { submitted?: unknown }[]
+        )[0]
+      : undefined;
+    if (this.submitted && !this.cancelled && !Number(stored?.submitted ?? 0)) {
+      const problems = [
+        ...(await orderQuantityProblems(this.fyo, [this])),
+        // #19 in the core (lead r32): made from an invoice, within it.
+        ...(await transferPastInvoiceProblems(this.fyo, this)),
+      ];
       if (problems.length) {
-        throw new ValidationError(problems.join('; '));
+        throw new ValidationError(
+          `${this.schemaName} ${this.name ?? ''}: ${problems.join('; ')}`
+        );
       }
     }
   }
