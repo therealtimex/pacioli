@@ -52,6 +52,8 @@ export abstract class InvoiceItem extends Doc {
   qty?: number;
   unitConversionFactor?: number;
   batch?: string;
+  /** Pacioli (#47): the order line this line fulfils, if any. */
+  orderItem?: string;
 
   tax?: string;
   stockNotTransferred?: number;

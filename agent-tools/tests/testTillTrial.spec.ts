@@ -15,7 +15,7 @@
  * - selling by weight: 1.25 kg of bananas, posted, the stock 1.25 less.
  */
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { aYearFromToday, getTestFyo, testToday } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
@@ -73,6 +73,32 @@ async function postAll(documents: { schemaName: string; name: string }[]) {
   if (!out.complete) throw new Error(JSON.stringify(out.stoppedAt));
 }
 const n: Record<string, string> = {};
+
+/**
+ * lead r59: a weight barcode split as the till page splits it (ui-dev's
+ * parseScan / scanQuantity in ui/src/lib/till.ts, pinned in their suite):
+ * prefix, item code, weight in grams; a kg item's quantity is grams / 1000.
+ * Not imported: that module loads the UI's session state into the shared
+ * test process, which breaks testApprovalUi's reload test when this spec
+ * runs first (the farm's full run).
+ */
+function splitWeightBarcode(
+  code: string,
+  w: { prefix: string; itemCodeDigits: number; weightDigits: number }
+) {
+  if (
+    !/^\d+$/.test(code) ||
+    code.length !== w.prefix.length + w.itemCodeDigits + w.weightDigits ||
+    !code.startsWith(w.prefix)
+  )
+    return { code, weight: null as string | null };
+  const from = w.prefix.length;
+  return {
+    code: code.slice(from, from + w.itemCodeDigits),
+    weight: String(BigInt(code.slice(from + w.itemCodeDigits))),
+  };
+}
+const kgOf = (grams: string) => String(Number(grams) / 1000);
 
 test('parties: 131 for a customer, 331 for a supplier, none for Both; update_party_account', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
@@ -176,6 +202,51 @@ test('items with barcodes (unique); stock received', async (t) => {
     ['893000000002', null, '893000000002'],
     'update_item sets a barcode (audited)'
   );
+  // lead r61: the core takes 8, 12, 13 or 14 digits; a wrong form is
+  // refused on barcode, in the core's words.
+  const ean13 = await write('update_item', {
+    name: 'Trà Thử',
+    barcode: '8930000000017',
+  });
+  t.equal(ean13.item.barcode, '8930000000017', 'an EAN-13 barcode: taken');
+  await write('update_item', { name: 'Trà Thử', barcode: '893000000001' });
+  for (const [what, tool, input] of [
+    [
+      'create_item, 11 digits',
+      'create_item',
+      {
+        name: 'Mã Sai',
+        for: 'Sales',
+        itemType: 'Service',
+        incomeAccount: accountName('5111'),
+        expenseAccount: accountName('632'),
+        tax: null,
+        barcode: '89300000000',
+      },
+    ],
+    [
+      'update_item, letters',
+      'update_item',
+      { name: 'Chuối', barcode: 'ABC12345' },
+    ],
+  ] as [string, string, Record<string, unknown>][]) {
+    const bad = await fails(tool, input);
+    t.deepEqual(
+      [bad.details?.field, /8, 12, 13 or 14 digits/.test(bad.message)],
+      ['barcode', true],
+      `${what}: refused on barcode (${bad.code}: ${bad.message})`
+    );
+  }
+  // lead r55 (verifier-2 r64 note 3): update_item's uniqueness, pinned.
+  const updDup = await fails('update_item', {
+    name: 'Chuối',
+    barcode: '893000000001',
+  });
+  t.deepEqual(
+    [updDup.code, updDup.details?.item],
+    ['CONFLICT', 'Trà Thử'],
+    "update_item: another item's barcode refused"
+  );
   const pr = await write('create_draft_purchase_receipt', {
     party: 'NCC Thử',
     date: '2026-11-01',
@@ -211,13 +282,14 @@ test('pricing, a coupon, loyalty with points earned', async (t) => {
     name: 'Thử 15',
     pricingRule: rule.name,
     validFrom: '2026-01-01',
-    validTo: '2026-12-31',
+    // #57: running today (a till sale is dated today), whatever today is.
+    validTo: aYearFromToday(),
     maximumUse: 5,
   });
   await write('create_loyalty_program', {
     name: 'Điểm Thử',
     fromDate: '2026-01-01',
-    toDate: '2026-12-31',
+    toDate: aYearFromToday(),
     tiers: [{ name: 'Bạc', pointsPerUnit: 0.01, minimumSpent: '0' }],
     pointValue: 1,
     expiryDays: 365,
@@ -439,7 +511,8 @@ test("cash tendered: stored on the cash payment; a split tender's change comes f
 test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
   const qty = async () =>
     (
-      await read('get_stock_balance', { asOf: '2026-12-31', item: 'Chuối' })
+      // #57: as of today, the till sale's date.
+      await read('get_stock_balance', { asOf: testToday(), item: 'Chuối' })
     ).rows.reduce((x: number, r: Any) => x + Number(r.quantity), 0);
   const before = await qty();
   const sale = await till([n.session, 'sales'], {
@@ -507,6 +580,279 @@ test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
   );
   const after = await qty();
   t.deepEqual([before, after], [10, 8.75], 'the stock 1.25 kg less: 10 → 8.75');
+});
+
+test('lead r59: itemCode set by the tools; a weight barcode scanned resolves to it, with its weight', async (t) => {
+  const tillView = async (route: string, query: Record<string, string>) =>
+    (
+      (await handleViewRequest(
+        { method: 'GET', route, params: {}, query, headers: auth } as Any,
+        { getFyo: () => fyo }
+      )) as { payload: Any }
+    ).payload;
+  const set = await write('update_item', { name: 'Chuối', itemCode: '12345' });
+  t.deepEqual(
+    [
+      set.item.itemCode,
+      set.before.itemCode,
+      set.after.itemCode,
+      Boolean(set.auditRecord),
+    ],
+    ['12345', null, '12345', true],
+    'update_item sets the item code (ItemChanged, before and after)'
+  );
+  // Split as the page splits it, with the till's settings from the view.
+  const weight = (await tillView('tills', {})).tills[0].weightBarcode;
+  const scan = splitWeightBarcode('211234501250', weight);
+  t.deepEqual(scan, { code: '12345', weight: '1250' }, '21 12345 01250 split');
+  const found = (await tillView('till-items', { barcode: scan.code })).items;
+  t.deepEqual(
+    [
+      found.map((i: Any) => i.item ?? i.name),
+      found[0]?.unit === 'Kg' ? kgOf(scan.weight!) : null,
+    ],
+    [['Chuối'], '1.25'],
+    'the scan finds Chuối, 1.25 kg'
+  );
+
+  const dup = await fails('create_item', {
+    name: 'Táo Thử',
+    for: 'Sales',
+    itemType: 'Product',
+    trackItem: true,
+    incomeAccount: accountName('5111'),
+    tax: null,
+    itemCode: '12345',
+  });
+  t.deepEqual(
+    [dup.code, dup.details?.item],
+    ['CONFLICT', 'Chuối'],
+    "create_item with another item's code: CONFLICT naming it"
+  );
+  const updDup = await fails('update_item', {
+    name: 'Trà Thử',
+    itemCode: '12345',
+  });
+  t.deepEqual(
+    [updDup.code, updDup.details?.item],
+    ['CONFLICT', 'Chuối'],
+    "update_item with another item's code: CONFLICT"
+  );
+  const short = await fails('update_item', {
+    name: 'Trà Thử',
+    itemCode: '123',
+  });
+  t.deepEqual(
+    [short.code, short.details?.field, /itemCodeDigits/.test(short.message)],
+    ['VALIDATION_ERROR', 'itemCode', true],
+    `3 digits where the barcode reads 5: refused, naming the setting (${String(
+      short.message
+    )})`
+  );
+  const letters = await fails('update_item', {
+    name: 'Trà Thử',
+    itemCode: '12a45',
+  });
+  t.deepEqual(
+    [
+      letters.code,
+      letters.details?.issues?.[0]?.field ?? letters.details?.field,
+    ],
+    ['VALIDATION_ERROR', 'itemCode'],
+    'not digits: refused'
+  );
+  const made = await write('create_item', {
+    name: 'Táo Thử',
+    for: 'Sales',
+    itemType: 'Product',
+    trackItem: true,
+    incomeAccount: accountName('5111'),
+    tax: null,
+    unit: 'Kg',
+    rate: '40000',
+    itemCode: '54321',
+  });
+  t.equal(made.itemCode, '54321', 'create_item takes an item code');
+
+  const cleared = await write('update_item', { name: 'Chuối', itemCode: null });
+  t.deepEqual(
+    [cleared.item.itemCode, cleared.before.itemCode, cleared.after.itemCode],
+    [null, '12345', null],
+    'null clears it (audited)'
+  );
+  t.deepEqual(
+    (await tillView('till-items', { barcode: '12345' })).items,
+    [],
+    'the scan finds nothing then'
+  );
+  await write('update_item', { name: 'Chuối', itemCode: '12345' });
+});
+
+test('lead r63 (verifier-2 r67 notes 1-3): own codes re-sent; one scan, one item; settings that would strand item codes are refused', async (t) => {
+  const own = await write('update_item', { name: 'Chuối', itemCode: '12345' });
+  t.equal(
+    own.item.itemCode,
+    '12345',
+    "re-sending an item's own itemCode: no conflict"
+  );
+  const ownBarcode = await write('update_item', {
+    name: 'Trà Thử',
+    barcode: '893000000001',
+  });
+  t.equal(ownBarcode.item.barcode, '893000000001', 'and its own barcode');
+
+  const codeIsBarcode = await fails('create_item', {
+    name: 'Mã Trùng',
+    for: 'Sales',
+    itemType: 'Product',
+    trackItem: true,
+    incomeAccount: accountName('5111'),
+    tax: null,
+    itemCode: '893000000001',
+  });
+  t.deepEqual(
+    [
+      codeIsBarcode.code,
+      codeIsBarcode.details?.field,
+      codeIsBarcode.details?.item,
+      codeIsBarcode.details?.as,
+    ],
+    ['CONFLICT', 'itemCode', 'Trà Thử', 'barcode'],
+    "an itemCode that is another item's barcode: CONFLICT naming it"
+  );
+  const barcodeIsCode = await fails('update_item', {
+    name: 'Trà Thử',
+    barcode: '54321',
+  });
+  t.deepEqual(
+    [
+      barcodeIsCode.code,
+      barcodeIsCode.details?.field,
+      barcodeIsCode.details?.item,
+      barcodeIsCode.details?.as,
+    ],
+    ['CONFLICT', 'barcode', 'Táo Thử', 'itemCode'],
+    "a barcode that is another item's itemCode: CONFLICT naming it"
+  );
+
+  const tillsView = async () =>
+    (
+      (await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'tills',
+          params: {},
+          query: {},
+          headers: auth,
+        } as Any,
+        { getFyo: () => fyo }
+      )) as { payload: Any }
+    ).payload.tills[0].weightBarcode;
+  const six = await fails('set_till_settings', {
+    till: 'Main till',
+    weightBarcode: { prefix: '21', itemCodeDigits: 6, weightDigits: 5 },
+  });
+  const issue = (six.details?.issues ?? []).find(
+    (i: Any) => i.field === 'weightBarcode.itemCodeDigits'
+  );
+  t.ok(
+    six.code === 'VALIDATION_ERROR' &&
+      /Chuối \(12345\)/.test(issue?.message ?? '') &&
+      /Táo Thử \(54321\)/.test(issue?.message ?? '') &&
+      /update_item/.test(issue?.message ?? ''),
+    `6-digit item codes while two items have 5: refused, naming them (${String(
+      issue?.message
+    )})`
+  );
+  t.deepEqual(
+    await tillsView(),
+    { prefix: '21', itemCodeDigits: 5, weightDigits: 5 },
+    'nothing saved'
+  );
+  const same = await write('set_till_settings', {
+    till: 'Main till',
+    weightBarcode: { prefix: '21', itemCodeDigits: 5, weightDigits: 5 },
+  });
+  t.ok(same, 'the same 5 digits: accepted');
+});
+
+test('lead r55: an open naming no till takes the only profile, and is refused with several', async (t) => {
+  const o = await till([], {
+    idempotencyKey: key(),
+    openedBy: 'Lan',
+    openingCount: [],
+  });
+  t.equal(o.status, 200, JSON.stringify(o.payload).slice(0, 200));
+  const row = (await fyo.db.get('TillSession', o.payload.session.name, [
+    'till',
+    'location',
+  ])) as Any;
+  t.deepEqual(
+    [row.till, row.location],
+    ['Main till', 'Quầy Thử'],
+    'no till named, one profile: opened on the Main till, with its location'
+  );
+  await write('set_till_settings', {
+    till: 'Quầy Hai',
+    customer: 'Khách Thử',
+    location: 'Quầy Thử',
+  });
+  const two = await till([], {
+    idempotencyKey: key(),
+    openedBy: 'Lan',
+    openingCount: [],
+  });
+  t.deepEqual(
+    [two.status, two.payload.code, two.payload.details?.tills],
+    [400, 'VALIDATION_ERROR', ['Main till', 'Quầy Hai']],
+    `two profiles, none named: refused, listing them (${String(
+      two.payload.error
+    )})`
+  );
+});
+
+test('lead r55: create_party with several receivable accounts and none named is refused, listing them', async (t) => {
+  const parent = (
+    (await fyo.db.get('Account', accountName('131'), ['parentAccount'])) as Any
+  ).parentAccount as string;
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Phải thu khác (thử)',
+      parentAccount: parent,
+      rootType: 'Asset',
+      accountType: 'Receivable',
+      isGroup: false,
+    })
+    .sync();
+  const err = await fails('create_party', {
+    name: 'Khách Ba',
+    role: 'Customer',
+  });
+  t.deepEqual(
+    [err.code, err.details?.field, [...(err.details?.accounts ?? [])].sort()],
+    [
+      'VALIDATION_ERROR',
+      'defaultAccount',
+      [accountName('131'), 'Phải thu khác (thử)'].sort(),
+    ],
+    `refused (${String(err.message)})`
+  );
+  t.notOk(await fyo.db.exists('Party', 'Khách Ba'), 'nothing saved');
+  const named = await write('create_party', {
+    name: 'Khách Ba',
+    role: 'Customer',
+    defaultAccount: 'Phải thu khác (thử)',
+  });
+  t.equal(named.defaultAccount, 'Phải thu khác (thử)', 'named: created');
+  const supplier = await write('create_party', {
+    name: 'NCC Ba',
+    role: 'Supplier',
+  });
+  t.equal(
+    supplier.defaultAccount,
+    accountName('331'),
+    'a supplier still gets the one payable'
+  );
 });
 
 test('cleanup', async () => {

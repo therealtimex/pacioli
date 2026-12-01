@@ -260,6 +260,32 @@ function countRows(v: unknown): CountRow[] {
   })) as unknown as CountRow[];
 }
 
+/**
+ * verifier-2 r64 note 1, lead r55: the till an open that names none opens.
+ * With no POS profile, the company's unnamed till (null). With one, that
+ * profile: once a profile exists, the unnamed till has no location and the
+ * tills view doesn't show it, so a session there could neither sell stock
+ * nor be closed from the page. With several, refused: name one.
+ */
+async function tillToOpen(fyo: Fyo, named: string | null) {
+  if (named) return named;
+  const profiles = (
+    (await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
+      fields: ['name'],
+      orderBy: 'name',
+      order: 'asc',
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  if (profiles.length <= 1) return profiles[0] ?? null;
+  throw new AgentToolError(
+    'VALIDATION_ERROR',
+    `till: there are ${profiles.length} tills (${profiles.join(
+      ', '
+    )}); name one`,
+    { field: 'till', tills: profiles }
+  );
+}
+
 export async function openSession(
   fyo: Fyo,
   body: Record<string, unknown>
@@ -270,9 +296,10 @@ export async function openSession(
     String(body.openedBy ?? ''),
     body,
     async (call) => {
+      const till = await tillToOpen(fyo, (body.till as string) || null);
       const opened = await withDbTransaction(fyo, () =>
         openTillSession(fyo, {
-          till: (body.till as string) || null,
+          till,
           cashier: String(body.openedBy ?? ''),
           openingCount: countRows(body.openingCount),
         })
@@ -637,11 +664,7 @@ export async function recordSale(
           );
         // The receipt in the same transaction: if it can't be made, nothing
         // is recorded.
-        const receipt = await receiptFor(
-          fyo,
-          String(inv.name),
-          given ?? undefined
-        );
+        const receipt = await receiptFor(fyo, String(inv.name));
         return { inv, shp, pays, receipt };
       });
       await call.attach(ModelNameEnum.SalesInvoice, out.inv.name as string);
@@ -679,20 +702,15 @@ export async function recordSale(
 
 /**
  * The receipt (lead r37): tools-dev's model (one source of truth with the
- * PDF), and the link the page prints, with the cash handed over (not
- * stored: a reprint without it shows no change).
+ * PDF), and the link the page prints. The cash handed over is stored on the
+ * sale's cash payment (lead r47, since 8a48ff36), and the receipt reads it
+ * from there, so the link carries no cashTendered and every reprint shows
+ * the stored change (lead r64; tools-dev's 52ba77b2).
  */
-async function receiptFor(fyo: Fyo, invoice: string, cashTendered?: string) {
-  const q = cashTendered
-    ? `?cashTendered=${encodeURIComponent(cashTendered)}`
-    : '';
+async function receiptFor(fyo: Fyo, invoice: string) {
   return {
-    pdf: `/api/view/till-receipt/${encodeURIComponent(invoice)}${q}`,
-    ...(await tillReceiptModel(
-      fyo,
-      invoice,
-      cashTendered ? { cashTendered } : {}
-    )),
+    pdf: `/api/view/till-receipt/${encodeURIComponent(invoice)}`,
+    ...(await tillReceiptModel(fyo, invoice)),
   };
 }
 

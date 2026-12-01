@@ -136,7 +136,13 @@ import {
   pastCsvImports,
 } from './tools/csvImport';
 import { VarianceArgs, varianceInput } from './tools/budgets';
-import { printPdf, statementPdf, tillReceiptPdf } from './tools/print';
+import { ClaimsArgs, claimsInput } from './tools/expenseClaims';
+import {
+  dataFontDirs,
+  printPdf,
+  statementPdf,
+  tillReceiptPdf,
+} from './tools/print';
 import { STATEMENT_LANGUAGES } from './print/statementPdf';
 import { RECEIPT_LANGUAGES } from './print/receipt';
 import {
@@ -198,6 +204,7 @@ export const VIEW_ROUTES = [
   'units',
   'leads',
   'lead',
+  'recurring',
   'pricing-rules',
   'coupon-codes',
   'loyalty-programs',
@@ -220,6 +227,7 @@ export const VIEW_ROUTES = [
   'till-return-source',
   'budgets',
   'budget-variance',
+  'expense-claims',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -511,6 +519,12 @@ const taxTemplatesQuery = s.object({
 const budgetsQuery = s.object({
   name: s.optional(s.string({ max: 60 })),
 });
+// #43: the variance's own input, with `cumulative` as it comes in a query
+// string (tools-task r33).
+const varianceQuery = s.object({
+  ...varianceInput.shape,
+  cumulative: s.optional(s.enum(['true', 'false'] as const)),
+});
 
 const csvImportsQuery = s.object({
   mapping: s.optional(s.string({ max: 60 })),
@@ -542,6 +556,11 @@ const programsQuery = s.object({
 const leadsQuery = s.object({
   status: s.optional(s.enum([...LEAD_STATUSES, 'Converted'] as const)),
   limit: s.optional(s.int({ min: 1, max: 500 })),
+});
+// #41: recurring templates.
+const recurringQuery = s.object({
+  asOf: s.optional(s.date('Due as at this date. Default today.')),
+  template: s.optional(s.string({ max: 140 })),
 });
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
@@ -642,7 +661,7 @@ const ROUTES: Record<
   },
 
   async print(fyo, query, params) {
-    parse(noQuery, query);
+    const q = parse<InferShape<typeof printQuery.shape>>(printQuery, query);
     const schemaName = params.schemaName ?? '';
     if (!(PRINTABLE as readonly string[]).includes(schemaName)) {
       throw fieldError(
@@ -654,7 +673,14 @@ const ROUTES: Record<
     }
     return {
       print: await serialized(() =>
-        printPdf(fyo, schemaName as Printable, params.name ?? '')
+        printPdf(
+          fyo,
+          schemaName as Printable,
+          params.name ?? '',
+          'name',
+          dataFontDirs(fyo),
+          q.language
+        )
       ),
     };
   },
@@ -686,8 +712,21 @@ const ROUTES: Record<
 
   async 'budget-variance'(fyo, query) {
     // #43: get_budget_variance (format csv: the CSV inside the JSON).
-    const q = parse<VarianceArgs>(varianceInput, query);
-    return read(fyo, 'get_budget_variance', q);
+    const { cumulative, ...q } = parse<InferShape<typeof varianceQuery.shape>>(
+      varianceQuery,
+      query
+    );
+    const args: VarianceArgs = {
+      ...q,
+      ...(cumulative ? { cumulative: cumulative === 'true' } : {}),
+    };
+    return read(fyo, 'get_budget_variance', args);
+  },
+
+  async 'expense-claims'(fyo, query) {
+    // #44: get_expense_claims (format csv: the CSV inside the JSON).
+    const q = parse<ClaimsArgs>(claimsInput, query);
+    return read(fyo, 'get_expense_claims', q);
   },
 
   async 'csv-imports'(fyo, query) {
@@ -827,6 +866,27 @@ const ROUTES: Record<
   async lead(fyo, query, params) {
     parse(noQuery, query);
     return { lead: await read(fyo, 'get_lead', { name: params.name ?? '' }) };
+  },
+
+  async recurring(fyo, query) {
+    const q = parse<InferShape<typeof recurringQuery.shape>>(
+      recurringQuery,
+      query
+    );
+    return q.template
+      ? {
+          recurring: await read(fyo, 'get_recurring_template', {
+            name: q.template,
+            ...(q.asOf ? { asOf: q.asOf } : {}),
+          }),
+        }
+      : {
+          recurring: await read(
+            fyo,
+            'list_recurring_templates',
+            q.asOf ? { asOf: q.asOf } : {}
+          ),
+        };
   },
 
   async quote(fyo, query, params) {
@@ -1484,6 +1544,9 @@ async function documentView(
       action: a.action,
       status: a.status,
       effectiveStatus: a.effectiveStatus,
+      // lead r51 item 5: why an approved one was never used ({ because,
+      // by, message }), when effectiveStatus is 'unused'.
+      unused: a.unused,
       current: a.current,
       requestedBy: a.requestedBy,
       requestedAt: a.requestedAt,
@@ -1733,6 +1796,11 @@ export async function handleSourceFileRequest(
 /* ------------------------------------------------------------------ */
 /* #45: a party's statement as a PDF (the bytes)                       */
 /* ------------------------------------------------------------------ */
+
+// #59: the A4 print's labels in en, vi or pl (default: the company's).
+const printQuery = s.object({
+  language: s.optional(s.enum(STATEMENT_LANGUAGES)),
+});
 
 const statementPdfQuery = s.object({
   party: s.string({ max: 200 }),

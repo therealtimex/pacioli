@@ -40,6 +40,8 @@ export class StockTransferItem extends TransferItem {
   hsnCode?: number;
 
   batch?: string;
+  /** Pacioli (#47): the order line this line fulfils, if any. */
+  orderItem?: string;
   serialNumber?: string;
 
   parentdoc?: StockTransfer;

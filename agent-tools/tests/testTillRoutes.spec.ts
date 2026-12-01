@@ -26,7 +26,7 @@ import { Doc } from 'fyo/model/doc';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { aYearFromToday, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
@@ -187,14 +187,15 @@ function harness(fyo: Fyo) {
       name: 'Quầy 15',
       pricingRule: coupon.name,
       validFrom: '2026-01-01',
-      validTo: '2026-12-31',
+      // #57: running today (a till sale is dated today), whatever today is.
+      validTo: aYearFromToday(),
       maximumUse: 3,
     });
     const lp = fyo.doc.getNewDoc('LoyaltyProgram', {
       name: 'Điểm Quầy',
       isEnabled: true,
       fromDate: day('2026-01-01'),
-      toDate: day('2026-12-31'),
+      toDate: day(aYearFromToday()),
       conversionFactor: 1,
       expenseAccount: accountName('6421'),
     });
@@ -383,10 +384,10 @@ function harness(fyo: Fyo) {
         '19000.00',
         '81000',
         '19000',
-        `/api/view/till-receipt/${a.payload.sale.invoice}?cashTendered=100000`,
+        `/api/view/till-receipt/${a.payload.sale.invoice}`,
         true,
       ],
-      'change 19,000; the receipt (tools-dev model, VND minor unit) and its PDF link with the cash handed over; a shipment for the stock line'
+      'change 19,000; the receipt (tools-dev model, VND minor unit) with the stored change, and its PDF link with no cashTendered (lead r64: the receipt reads the stored cash); a shipment for the stock line'
     );
     t.equal(
       (

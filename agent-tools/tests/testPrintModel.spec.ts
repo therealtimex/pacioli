@@ -15,6 +15,7 @@ import { AGENT_TOOLS } from '../registry';
 import { handleViewRequest } from '../viewHttp';
 import { createHash } from 'crypto';
 import fs from 'fs';
+import path from 'path';
 import { PDFDocument } from 'pdf-lib';
 import {
   BUNDLED_FONT_DIR,
@@ -619,7 +620,17 @@ test('Japanese text: refused without a font, printed with one', async (t) => {
     'names the fonts there that lack them'
   );
 
-  // A font that has them (macOS ships one; skipped elsewhere).
+  // A font that has them, on every machine (#55): the repo's own test font,
+  // box glyphs for exactly these characters (tests/fixtures/fonts).
+  const testFonts = path.resolve(__dirname, '../../tests/fixtures/fonts');
+  const own = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [testFonts]);
+  t.deepEqual(own.fonts, ['PacioliTestCJK.ttf'], 'the test font is taken');
+  t.ok(
+    own.print.party!.name === '見本商事' && own.bytes > 0,
+    'printed with it'
+  );
+
+  // And a real one where the machine has it (macOS ships one).
   const unicode = '/System/Library/Fonts/Supplemental';
   if (fs.existsSync(`${unicode}/Arial Unicode.ttf`)) {
     const p = await printPdf(fyo, 'SalesInvoice', d.name, 'name', [unicode]);
@@ -630,7 +641,7 @@ test('Japanese text: refused without a font, printed with one', async (t) => {
     );
     t.ok(p.print.party!.name === '見本商事' && p.bytes > 0, 'printed');
   } else {
-    t.skip('no CJK TrueType font on this machine');
+    t.skip("no macOS Arial Unicode here: the test font's case above ran");
   }
   t.end();
 });
@@ -680,6 +691,68 @@ test('decomposed text (NFD) prints composed (NFC)', async (t) => {
   t.notOk(
     out.texts.some((x) => x.includes(decomposed)),
     'never decomposed'
+  );
+});
+
+test('#45: an invoice with payment terms prints "Due" under its date; one without prints as before', async (t) => {
+  // Lead tools-task r21: Invoice.dueDate (core a307d281), from the party's
+  // or the company's payment terms.
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Print Terms Customer',
+      role: 'Customer',
+      paymentTermDays: 30,
+    })
+    .sync();
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si-due'),
+    ...who,
+    party: 'Print Terms Customer',
+    date: '2026-07-01',
+    items: [{ item: 'Print Widget', quantity: 1, rate: '10.00', tax: null }],
+  });
+  const { model, out } = await pdfTexts('SalesInvoice', d.name);
+  const texts = out.texts;
+  t.equal(model.dueDate, '2026-07-31', '30 days after 1 July');
+  const at = texts.indexOf('Date: 2026-07-01');
+  t.deepEqual(
+    texts.slice(at, at + 2),
+    ['Date: 2026-07-01', 'Due: 2026-07-31'],
+    'drawn right under the date'
+  );
+
+  // Without terms: no due date, nothing drawn, the facts as before.
+  const p = await pdfTexts('SalesInvoice', invoice);
+  const plain = { model: p.model, texts: p.out.texts };
+  t.equal(plain.model.dueDate, null, 'no terms: dueDate null');
+  t.notOk(
+    plain.texts.some((x) => /^Due: /.test(x)),
+    'no Due line'
+  );
+  const before = { ...plain.model } as Partial<typeof plain.model>;
+  delete before.dueDate;
+  const old = await getPdfEngine().render(before as Any, { fontDirs: [] });
+  t.deepEqual(
+    plain.texts,
+    old.texts,
+    'model-equal: the same drawn text as a model with no dueDate field'
+  );
+  t.deepEqual(
+    plain.texts.filter((x) =>
+      /^(Date|Due|Status|Currency|Returns|VAT invoice [a-z]+): /.test(x)
+    ),
+    [
+      `Date: ${plain.model.date}`,
+      `Status: ${
+        plain.model.status === 'submitted'
+          ? 'Posted'
+          : plain.model.status === 'draft'
+          ? 'Draft'
+          : 'Cancelled'
+      }`,
+      `Currency: ${plain.model.currency}`,
+    ],
+    'the facts, in order, unchanged'
   );
 });
 

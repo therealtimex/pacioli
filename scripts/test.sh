@@ -1,11 +1,53 @@
-TEST_PATH=$@
+#!/bin/sh
+# Runs the specs given (files or patterns), or every spec, under tape.
+#
+# #55 (lead tools-task r34):
+# - POSIX sh, by the shebang: the result doesn't depend on the caller's shell.
+# - The default pattern is quoted, so tape expands it with its own glob
+#   (`**` across folders). Unquoted, a shell expands `**` as `*` (one folder
+#   level) and would run only what that happens to match.
+# - The run prints how many spec files it found, and the default run fails
+#   below MIN_SPEC_FILES, so a pattern that silently matches fewer files
+#   (a moved folder, a shell expanding it) can't pass as a green run.
 
-if [ $# -eq 0 ]
-  then
-    TEST_PATH=./**/tests/**/*.spec.ts
+# The spec files when this was set (190 at 0d6eef23; 202 on master
+# a292600e with #57's testClock). Raise it when specs are added; lower it
+# only with the change that removes specs.
+MIN_SPEC_FILES=202
+
+if [ $# -eq 0 ]; then
+  set -- './**/tests/**/*.spec.ts'
+  default=1
+else
+  default=0
+fi
+
+# The files tape will load: each pattern by tape's own glob (its own copy,
+# so the count can't drift from what tape loads; verifier-2 r37 note 2),
+# each plain argument as itself if it exists.
+count=$(node -e '
+  const fs = require("fs");
+  // As tape itself resolves it, from its own folder.
+  const glob = require("module").createRequire(require.resolve("tape"))("glob");
+  let n = 0;
+  for (const a of process.argv.slice(1))
+    n += glob.hasMagic(a) ? glob.sync(a).length : fs.existsSync(a) ? 1 : 0;
+  process.stdout.write(String(n));
+' "$@") || exit 1
+echo "scripts/test.sh: $count spec file(s)"
+if [ "$count" -eq 0 ]; then
+  echo "scripts/test.sh: no spec file matches: $*" >&2
+  exit 1
+fi
+if [ "$default" -eq 1 ] && [ "$count" -lt "$MIN_SPEC_FILES" ]; then
+  echo "scripts/test.sh: $count spec files, fewer than the $MIN_SPEC_FILES expected" >&2
+  exit 1
 fi
 
 export IS_TEST=true
+# #55: each spec file runs as if alone in the tape process
+# (tests/harness/isolate.ts): env, umask, cwd and the repo's class methods
+# are put back around every file, and its temp folders removed.
 # Pacioli (lead core2-task r10 item 5; verifier-2 r33): the run fails when
 # tape (a failing test) or tap-spec fails. POSIX sh, as dash has no
 # pipefail: each side of the pipe writes its exit status to fd 3, which is
@@ -13,7 +55,7 @@ export IS_TEST=true
 exec 4>&1
 statuses=$(
   {
-    { ./scripts/runner.sh ./node_modules/.bin/tape $TEST_PATH 3>&- 4>&-; echo $? >&3; } |
+    { ./scripts/runner.sh ./node_modules/.bin/tape -r ./tests/harness/isolate.ts "$@" 3>&- 4>&-; echo $? >&3; } |
       ./node_modules/.bin/tap-spec 3>&- >&4 4>&-
     echo $? >&3
   } 3>&1

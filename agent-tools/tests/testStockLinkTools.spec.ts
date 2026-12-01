@@ -710,6 +710,81 @@ test('verifier-2 r50: a batch stops at an invoice whose receipt was cancelled', 
   );
 });
 
+test("lead r67 (core-dev-2's code map): the approval UI's Post checks it too: an invoice whose receipt was cancelled", async (t) => {
+  const ui = (
+    method: string,
+    route: { id?: string; action?: 'decide' | 'request' | 'post' },
+    body: unknown
+  ) =>
+    handleApprovalsRequest(
+      {
+        method,
+        ...route,
+        body,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      } as Any,
+      { getFyo: () => fyo }
+    ) as Promise<{ status: number; payload: Any }>;
+  const prec = await write('create_draft_purchase_receipt', {
+    party: 'Link Supplier',
+    date: '2026-03-24',
+    items: [{ item: 'Flange', quantity: 2, location: 'Dock', rate: '4.00' }],
+  });
+  await post('PurchaseReceipt', prec.name);
+  const bill = await write('draft_invoice_from_receipt', {
+    receipt: prec.name,
+  });
+  const req = await ui(
+    'POST',
+    { action: 'request' },
+    {
+      draftedBy: 'clerk-1',
+      reason: 'a UI draft',
+      schemaName: 'PurchaseInvoice',
+      name: bill.name,
+    }
+  );
+  t.equal(
+    req.status,
+    201,
+    `requested from the UI (${JSON.stringify(req.payload).slice(0, 120)})`
+  );
+  const id = req.payload.approval.id as string;
+  const decided = await ui(
+    'POST',
+    { id, action: 'decide' },
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    }
+  );
+  t.equal(decided.status, 200, 'approved by another person');
+  await cancel('PurchaseReceipt', prec.name);
+  const posted = await ui(
+    'POST',
+    { id, action: 'post' },
+    { postedBy: 'human-1' }
+  );
+  t.deepEqual(
+    [
+      posted.status,
+      posted.payload.code,
+      /which is cancelled/.test(posted.payload.error ?? ''),
+    ],
+    [422, 'BUSINESS_RULE_VIOLATION', true],
+    `the UI's Post: refused, as submit_document is (${posted.status} ${String(
+      posted.payload.error
+    )})`
+  );
+  t.equal(
+    (await documentView('PurchaseInvoice', bill.name)).status,
+    'Draft',
+    'nothing posted'
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
 });

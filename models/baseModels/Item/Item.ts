@@ -171,10 +171,14 @@ export class Item extends Doc {
   };
 
   validations: ValidationMap = {
+    // Pacioli (#21, lead r24): EAN-8, UPC-A, EAN-13 or GTIN-14, digits
+    // only (upstream took UPC-A's 12 only; goods in Vietnam carry EAN-13).
+    // The check digit isn't enforced, so existing items and a shop's own
+    // codes keep saving.
     barcode: (value: DocValue) => {
-      if (value && !(value as string).match(/^\d{12}$/)) {
+      if (value && !/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(value as string)) {
         throw new ValidationError(
-          this.fyo.t`Barcode must be exactly 12 digits.`
+          this.fyo.t`Barcode must be 8, 12, 13 or 14 digits.`
         );
       }
     },

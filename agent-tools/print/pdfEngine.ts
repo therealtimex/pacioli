@@ -19,6 +19,7 @@ import path from 'path';
 import { PDFDocument, PDFFont, PDFPage, degrees, rgb } from 'pdf-lib';
 import { AgentToolError } from '../errors';
 import { formatAmount, formatQuantity } from './numberFormat';
+import { PrintLanguage } from './language';
 import { PrintModel, PrintParty } from './printModel';
 
 export interface RenderOptions {
@@ -68,6 +69,252 @@ export function fontkitFont(file: string): FontkitFont | null {
   return coverage.get(file) ?? null;
 }
 
+/* ------------------------------------------------------------------ */
+/* #59: the labels, in the model's language                            */
+/* ------------------------------------------------------------------ */
+
+interface A4Labels {
+  titles: Record<string, string>;
+  date: string;
+  due: string;
+  status: string;
+  statuses: Record<PrintModel['status'], string>;
+  /** #47: an order's own status, its reason, dates and terms. */
+  orderStatuses: Record<NonNullable<PrintModel['order']>['status'], string>;
+  reason: string;
+  expected: string;
+  paymentTerms: string;
+  days: string;
+  currency: string;
+  /** The currency with a foreign document's rate. */
+  withRate: string;
+  returns: string;
+  vatSeries: string;
+  vatNumber: string;
+  vatDate: string;
+  from: string;
+  billTo: string;
+  supplier: string;
+  paidTo: string;
+  receivedFrom: string;
+  taxId: string;
+  email: string;
+  phone: string;
+  item: string;
+  qty: string;
+  rate: string;
+  amount: string;
+  tax: string;
+  /** A line entered in another unit: its stock figures under it. */
+  entered: string;
+  discount: string;
+  netTotal: string;
+  grandTotal: string;
+  outstanding: string;
+  method: string;
+  reference: string;
+  cleared: string;
+  settles: string;
+  terms: string;
+  watermarks: Record<'DRAFT' | 'CANCELLED', string>;
+}
+
+export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
+  en: {
+    titles: {
+      'Sales Invoice': 'Sales Invoice',
+      'Purchase Invoice': 'Purchase Invoice',
+      'Credit Note': 'Credit Note',
+      'Debit Note': 'Debit Note',
+      Payment: 'Payment',
+      Receipt: 'Receipt',
+      'Sales Order': 'Order Confirmation',
+      'Purchase Order': 'Purchase Order',
+    },
+    date: 'Date',
+    due: 'Due',
+    status: 'Status',
+    statuses: { submitted: 'Posted', draft: 'Draft', cancelled: 'Cancelled' },
+    orderStatuses: {
+      draft: 'Draft',
+      confirmed: 'Confirmed',
+      closed: 'Closed',
+      cancelled: 'Cancelled',
+    },
+    reason: 'Reason',
+    expected: 'Expected',
+    paymentTerms: 'Payment terms',
+    days: '{days} days',
+    currency: 'Currency',
+    withRate: '{currency} (rate {rate})',
+    returns: 'Returns',
+    vatSeries: 'VAT invoice series',
+    vatNumber: 'VAT invoice number',
+    vatDate: 'VAT invoice date',
+    from: 'From',
+    billTo: 'Bill to',
+    supplier: 'Supplier',
+    paidTo: 'Paid to',
+    receivedFrom: 'Received from',
+    taxId: 'Tax ID',
+    email: 'Email',
+    phone: 'Phone',
+    item: 'Item',
+    qty: 'Qty',
+    rate: 'Rate',
+    amount: 'Amount',
+    tax: 'Tax',
+    entered: '= {quantity} {unit} at {rate} (1 {entered} = {factor} {unit})',
+    discount: 'Discount {amount}',
+    netTotal: 'Net total',
+    grandTotal: 'Grand total ({currency})',
+    outstanding: 'Outstanding',
+    method: 'Method',
+    reference: 'Reference',
+    cleared: 'Cleared',
+    settles: 'Settles',
+    terms: 'Terms',
+    watermarks: { DRAFT: 'DRAFT', CANCELLED: 'CANCELLED' },
+  },
+  vi: {
+    titles: {
+      'Sales Invoice': 'Hóa đơn bán hàng',
+      'Purchase Invoice': 'Hóa đơn mua hàng',
+      'Credit Note': 'Hàng bán trả lại',
+      'Debit Note': 'Hàng mua trả lại',
+      Payment: 'Phiếu chi',
+      Receipt: 'Phiếu thu',
+      'Sales Order': 'Xác nhận đơn hàng',
+      'Purchase Order': 'Đơn đặt hàng',
+    },
+    date: 'Ngày',
+    due: 'Hạn thanh toán',
+    status: 'Trạng thái',
+    statuses: {
+      submitted: 'Đã ghi sổ',
+      draft: 'Nháp',
+      cancelled: 'Đã hủy',
+    },
+    orderStatuses: {
+      draft: 'Nháp',
+      confirmed: 'Đã xác nhận',
+      closed: 'Đã đóng',
+      cancelled: 'Đã hủy',
+    },
+    reason: 'Lý do',
+    expected: 'Ngày giao dự kiến',
+    paymentTerms: 'Thời hạn thanh toán',
+    days: '{days} ngày',
+    currency: 'Tiền tệ',
+    withRate: '{currency} (tỷ giá {rate})',
+    returns: 'Trả lại cho',
+    vatSeries: 'Ký hiệu hóa đơn',
+    vatNumber: 'Số hóa đơn',
+    vatDate: 'Ngày hóa đơn',
+    from: 'Đơn vị',
+    billTo: 'Khách hàng',
+    supplier: 'Nhà cung cấp',
+    paidTo: 'Người nhận',
+    receivedFrom: 'Người nộp',
+    taxId: 'MST',
+    email: 'Email',
+    phone: 'Điện thoại',
+    item: 'Hàng hóa, dịch vụ',
+    qty: 'SL',
+    rate: 'Đơn giá',
+    amount: 'Thành tiền',
+    tax: 'Thuế',
+    entered: '= {quantity} {unit} giá {rate} (1 {entered} = {factor} {unit})',
+    discount: 'Chiết khấu {amount}',
+    netTotal: 'Cộng tiền hàng',
+    grandTotal: 'Tổng cộng ({currency})',
+    outstanding: 'Còn lại',
+    method: 'Hình thức',
+    reference: 'Tham chiếu',
+    cleared: 'Ngày đối chiếu',
+    settles: 'Thanh toán cho',
+    terms: 'Điều khoản',
+    watermarks: { DRAFT: 'BẢN NHÁP', CANCELLED: 'ĐÃ HỦY' },
+  },
+  pl: {
+    titles: {
+      'Sales Invoice': 'Faktura sprzedaży',
+      'Purchase Invoice': 'Faktura zakupu',
+      'Credit Note': 'Korekta sprzedaży',
+      'Debit Note': 'Korekta zakupu',
+      Payment: 'Wypłata',
+      Receipt: 'Wpłata',
+      'Sales Order': 'Potwierdzenie zamówienia',
+      'Purchase Order': 'Zamówienie zakupu',
+    },
+    date: 'Data',
+    due: 'Termin płatności',
+    status: 'Status',
+    statuses: {
+      submitted: 'Zaksięgowany',
+      draft: 'Szkic',
+      cancelled: 'Anulowany',
+    },
+    orderStatuses: {
+      draft: 'Szkic',
+      confirmed: 'Potwierdzone',
+      closed: 'Zamknięte',
+      cancelled: 'Anulowane',
+    },
+    reason: 'Powód',
+    expected: 'Oczekiwana dostawa',
+    paymentTerms: 'Termin płatności',
+    days: '{days} dni',
+    currency: 'Waluta',
+    withRate: '{currency} (kurs {rate})',
+    returns: 'Korekta do',
+    vatSeries: 'Seria faktury VAT',
+    vatNumber: 'Numer faktury VAT',
+    vatDate: 'Data faktury VAT',
+    from: 'Od',
+    billTo: 'Nabywca',
+    supplier: 'Dostawca',
+    paidTo: 'Zapłacono dla',
+    receivedFrom: 'Otrzymano od',
+    taxId: 'NIP',
+    email: 'E-mail',
+    phone: 'Telefon',
+    item: 'Pozycja',
+    qty: 'Ilość',
+    rate: 'Cena',
+    amount: 'Wartość',
+    tax: 'Podatek',
+    entered: '= {quantity} {unit} po {rate} (1 {entered} = {factor} {unit})',
+    discount: 'Rabat {amount}',
+    netTotal: 'Razem netto',
+    grandTotal: 'Razem brutto ({currency})',
+    outstanding: 'Pozostało do zapłaty',
+    method: 'Metoda',
+    reference: 'Odniesienie',
+    cleared: 'Data rozliczenia',
+    settles: 'Rozlicza',
+    terms: 'Warunki',
+    watermarks: { DRAFT: 'SZKIC', CANCELLED: 'ANULOWANO' },
+  },
+};
+
+const fillIn = (template: string, values: Record<string, string>) =>
+  template.replace(/\{(\w+)\}/g, (_, k: string) => values[k] ?? '');
+
+/** The labels for a model (en for a model from before #59). */
+const labelsOf = (m: PrintModel) => A4_LABELS[m.language ?? 'en'];
+
+/** Every label string a print in this language may draw. */
+function labelTexts(t: A4Labels): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown) =>
+    typeof v === 'string'
+      ? out.push(v.replace(/\{\w+\}/g, ''))
+      : Object.values(v as object).forEach(walk);
+  walk(t);
+  return out;
+}
+
 /** All the strings a model prints, with where they come from. */
 function modelTexts(m: PrintModel): { text: string; field: string }[] {
   const out: { text: string; field: string }[] = [];
@@ -97,6 +344,8 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
   add(m.vatInvoice?.series, 'vatInvoice.series');
   add(m.vatInvoice?.number, 'vatInvoice.number');
   add(m.terms, 'terms');
+  // #59: the labels in its language, so a fallback font must have them too.
+  for (const text of labelTexts(labelsOf(m))) add(text, 'labels');
   return out;
 }
 
@@ -333,7 +582,8 @@ function partyBlock(
   heading: string,
   p: PrintParty,
   x: number,
-  width: number
+  width: number,
+  t: A4Labels
 ): number {
   const startY = l.y;
   l.text(heading, x, { size: 8, color: GREY });
@@ -349,9 +599,9 @@ function partyBlock(
     }
   }
   for (const [label, value] of [
-    ['Tax ID', p.taxId],
-    ['Email', p.email],
-    ['Phone', p.phone],
+    [t.taxId, p.taxId],
+    [t.email, p.email],
+    [t.phone, p.phone],
   ] as const) {
     if (!value) continue;
     l.text(`${label}: ${value}`, x, { color: GREY });
@@ -369,7 +619,14 @@ function draw(
   bold: PDFFont,
   coverage: FontkitFont
 ): Layout {
-  const l = new Layout(pdf, regular, bold, m.watermark, coverage);
+  const t = labelsOf(m);
+  const l = new Layout(
+    pdf,
+    regular,
+    bold,
+    m.watermark ? t.watermarks[m.watermark] : null,
+    coverage
+  );
   // Lead tools-task r7: amounts grouped in the company's convention, at the
   // document currency's minor unit; formatting only, never rounding.
   const money = (v: string) => formatAmount(v, m.numberStyle);
@@ -378,27 +635,45 @@ function draw(
   const half = (A4[0] - 2 * MARGIN) / 2 - 10;
 
   // Title and the document's own facts.
-  l.text(m.title, MARGIN, { size: 18, bold: true });
+  l.text(t.titles[m.title] ?? m.title, MARGIN, { size: 18, bold: true });
   l.text(m.name, right, { size: 12, bold: true, right: true });
   l.y -= 16;
   const facts: [string, string | null][] = [
-    ['Date', m.date],
+    [t.date, m.date],
+    // #45: under the date, only when the invoice has one.
+    [t.due, m.dueDate ?? null],
+    // #47: an order's expected date, its own status (a draft says only
+    // "Draft"), and why it was closed or cancelled.
+    [t.expected, m.order?.expectedDate ?? null],
     [
-      'Status',
-      m.status === 'submitted'
-        ? 'Posted'
-        : m.status === 'draft'
-        ? 'Draft'
-        : 'Cancelled',
+      t.status,
+      m.order ? t.orderStatuses[m.order.status] : t.statuses[m.status],
     ],
     [
-      'Currency',
-      m.exchangeRate ? `${m.currency} (rate ${m.exchangeRate})` : m.currency,
+      t.reason,
+      m.order && (m.order.status === 'closed' || m.order.status === 'cancelled')
+        ? m.order.statusReason
+        : null,
     ],
-    ['Returns', m.returnAgainst],
-    ['VAT invoice series', m.vatInvoice?.series ?? null],
-    ['VAT invoice number', m.vatInvoice?.number ?? null],
-    ['VAT invoice date', m.vatInvoice?.date ?? null],
+    [
+      t.currency,
+      m.exchangeRate
+        ? fillIn(t.withRate, {
+            currency: m.currency,
+            rate: String(m.exchangeRate),
+          })
+        : m.currency,
+    ],
+    [t.returns, m.returnAgainst],
+    [t.vatSeries, m.vatInvoice?.series ?? null],
+    [t.vatNumber, m.vatInvoice?.number ?? null],
+    [t.vatDate, m.vatInvoice?.date ?? null],
+    [
+      t.paymentTerms,
+      m.order?.paymentTermDays
+        ? fillIn(t.days, { days: String(m.order.paymentTermDays) })
+        : null,
+    ],
   ];
   for (const [label, value] of facts) {
     if (!value) continue;
@@ -411,14 +686,14 @@ function draw(
   const partyHeading =
     m.schemaName === 'Payment'
       ? m.payment?.paymentType === 'Pay'
-        ? 'Paid to'
-        : 'Received from'
-      : m.schemaName === 'PurchaseInvoice'
-      ? 'Supplier'
-      : 'Bill to';
-  const h1 = partyBlock(l, 'From', m.company, MARGIN, half);
+        ? t.paidTo
+        : t.receivedFrom
+      : m.schemaName === 'PurchaseInvoice' || m.schemaName === 'PurchaseOrder'
+      ? t.supplier
+      : t.billTo;
+  const h1 = partyBlock(l, t.from, m.company, MARGIN, half, t);
   const h2 = m.party
-    ? partyBlock(l, partyHeading, m.party, MARGIN + half + 20, half)
+    ? partyBlock(l, partyHeading, m.party, MARGIN + half + 20, half, t)
     : 0;
   l.y -= Math.max(h1, h2) + 10;
 
@@ -435,11 +710,11 @@ function draw(
       l.need(30);
       l.rule();
       l.y -= 12;
-      l.text('Item', cols.item, { bold: true });
-      l.text('Qty', cols.qty, { bold: true, right: true });
-      l.text('Rate', cols.rate, { bold: true, right: true });
-      l.text('Amount', cols.amount, { bold: true, right: true });
-      l.text('Tax', cols.tax, { bold: true });
+      l.text(t.item, cols.item, { bold: true });
+      l.text(t.qty, cols.qty, { bold: true, right: true });
+      l.text(t.rate, cols.rate, { bold: true, right: true });
+      l.text(t.amount, cols.amount, { bold: true, right: true });
+      l.text(t.tax, cols.tax, { bold: true });
       l.y -= 6;
       l.rule();
       l.y -= 12;
@@ -477,21 +752,27 @@ function draw(
       l.y = top - 11 * item.length;
       if (e) {
         l.text(
-          `= ${qty(line.quantity)} ${line.unit ?? ''} at ${money(
-            line.rate
-          )} (1 ${e.unit} = ${qty(e.conversionFactor)} ${
-            line.unit ?? ''
-          })`.replace(/ +/g, ' '),
+          fillIn(t.entered, {
+            quantity: qty(line.quantity),
+            unit: line.unit ?? '',
+            rate: money(line.rate),
+            entered: e.unit,
+            factor: qty(e.conversionFactor),
+          }).replace(/ +/g, ' '),
           cols.item,
           { color: GREY, size: 8 }
         );
         l.y -= 10;
       }
       if (line.discount) {
-        l.text(`Discount ${money(line.discount)}`, cols.item, {
-          color: GREY,
-          size: 8,
-        });
+        l.text(
+          fillIn(t.discount, { amount: money(line.discount) }),
+          cols.item,
+          {
+            color: GREY,
+            size: 8,
+          }
+        );
         l.y -= 10;
       }
       l.y -= 3;
@@ -501,19 +782,23 @@ function draw(
 
     // Totals: the document's own figures.
     const rows: [string, string, boolean][] = [
-      ['Net total', money(m.totals.netTotal), false],
+      [t.netTotal, money(m.totals.netTotal), false],
     ];
     for (const t of m.taxes)
       rows.push([`${t.account} ${t.rate}%`, money(t.amount), false]);
     if (m.totals.discount)
-      rows.push(['Discount', money(m.totals.discount), false]);
+      rows.push([
+        fillIn(t.discount, { amount: '' }).trim(),
+        money(m.totals.discount),
+        false,
+      ]);
     rows.push([
-      `Grand total (${m.currency})`,
+      fillIn(t.grandTotal, { currency: m.currency }),
       money(m.totals.grandTotal),
       true,
     ]);
     if (m.totals.outstanding !== null)
-      rows.push(['Outstanding', money(m.totals.outstanding), false]);
+      rows.push([t.outstanding, money(m.totals.outstanding), false]);
     for (const [label, value, strong] of rows) {
       l.need(14);
       l.text(label, cols.rate, { right: true, bold: strong });
@@ -527,20 +812,20 @@ function draw(
     l.rule();
     l.y -= 14;
     const rows: [string, string | null][] = [
-      ['Amount', `${money(m.payment.amount)} ${m.currency}`],
-      ['Method', m.payment.paymentMethod],
-      ['Reference', m.payment.referenceId],
-      ['Cleared', m.payment.clearanceDate],
+      [t.amount, `${money(m.payment.amount)} ${m.currency}`],
+      [t.method, m.payment.paymentMethod],
+      [t.reference, m.payment.referenceId],
+      [t.cleared, m.payment.clearanceDate],
     ];
     for (const [label, value] of rows) {
       if (!value) continue;
       l.text(label, MARGIN, { color: GREY });
-      l.text(value, MARGIN + 90, { bold: label === 'Amount' });
+      l.text(value, MARGIN + 90, { bold: label === t.amount });
       l.y -= 13;
     }
     if (m.payment.for.length) {
       l.y -= 4;
-      l.text('Settles', MARGIN, { color: GREY });
+      l.text(t.settles, MARGIN, { color: GREY });
       l.y -= 13;
       for (const f of m.payment.for) {
         l.need(13);
@@ -554,7 +839,7 @@ function draw(
   if (m.terms) {
     l.y -= 10;
     l.need(24);
-    l.text('Terms', MARGIN, { color: GREY });
+    l.text(t.terms, MARGIN, { color: GREY });
     l.y -= 12;
     for (const part of l.wrap(m.terms, 8, A4[0] - 2 * MARGIN)) {
       l.need(11);

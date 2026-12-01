@@ -34,6 +34,9 @@ import {
   plus,
   isZero,
   pricedAddsUp,
+  pricedPartShown,
+  methodLabel,
+  unitLabel,
   scanQuantity,
   sign,
   type CartIssue,
@@ -665,7 +668,7 @@ const canSell = computed(
                 {{ ' ' }}
                 <span class="tnum"
                   >{{ amt(r.rate, cur)
-                  }}{{ r.unit ? ` / ${r.unit}` : '' }}</span
+                  }}{{ r.unit ? ` / ${unitLabel(r.unit)}` : '' }}</span
                 >
                 {{ ' ' }}
                 <span
@@ -674,7 +677,7 @@ const canSell = computed(
                   >{{
                     t('till.scan.available', {
                       quantity: String(r.available),
-                      unit: r.unit ?? '',
+                      unit: unitLabel(r.unit),
                     })
                   }}</span
                 >
@@ -739,7 +742,7 @@ const canSell = computed(
                       >{{
                         t('till.scan.available', {
                           quantity: String(l.item.available),
-                          unit: l.item.unit ?? '',
+                          unit: unitLabel(l.item.unit),
                         })
                       }}</span
                     >
@@ -914,19 +917,34 @@ const canSell = computed(
               <!-- The parts only when they add up to the server's total
                    (pricedAddsUp); the total always. -->
               <template v-if="pricedAddsUp(priced)">
-                <div class="flex justify-between gap-4">
+                <div
+                  class="flex justify-between gap-4"
+                  data-test="till-priced-net"
+                >
                   <dt>{{ t('till.receipt.net') }}</dt>
                   <dd>{{ amt(priced.netTotal, cur) }}</dd>
                 </div>
-                <div class="flex justify-between gap-4">
+                <div
+                  v-if="pricedPartShown(priced.discountTotal)"
+                  class="flex justify-between gap-4"
+                  data-test="till-priced-discount"
+                >
                   <dt>{{ t('till.receipt.discount') }}</dt>
                   <dd>− {{ amt(priced.discountTotal, cur) }}</dd>
                 </div>
-                <div class="flex justify-between gap-4">
+                <div
+                  v-if="pricedPartShown(priced.taxTotal)"
+                  class="flex justify-between gap-4"
+                  data-test="till-priced-tax"
+                >
                   <dt>{{ t('till.receipt.tax') }}</dt>
                   <dd>{{ amt(priced.taxTotal, cur) }}</dd>
                 </div>
-                <div v-if="priced.loyalty" class="flex justify-between gap-4">
+                <div
+                  v-if="priced.loyalty"
+                  class="flex justify-between gap-4"
+                  data-test="till-priced-loyalty"
+                >
                   <dt>
                     {{
                       t('till.receipt.loyalty', {
@@ -983,7 +1001,9 @@ const canSell = computed(
                 class="flex flex-wrap items-end gap-2"
               >
                 <div class="space-y-1 grow">
-                  <Label :for="`till-pay-${i}`">{{ m.name }}</Label>
+                  <Label :for="`till-pay-${i}`">{{
+                    methodLabel(m.name)
+                  }}</Label>
                   <Input
                     :id="`till-pay-${i}`"
                     :model-value="paid[m.name] ?? ''"

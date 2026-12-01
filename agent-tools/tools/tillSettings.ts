@@ -62,13 +62,25 @@ export async function companyPartyAccount(
   fyo: Fyo,
   type: 'Receivable' | 'Payable'
 ): Promise<string | null> {
+  const own = await companyPartyAccounts(fyo, type);
+  return own.length === 1 ? own[0] : null;
+}
+
+/** The company's enabled leaf accounts of `type`, in its currency, by name. */
+export async function companyPartyAccounts(
+  fyo: Fyo,
+  type: 'Receivable' | 'Payable'
+): Promise<string[]> {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
     fields: ['name', 'currency'],
     filters: { accountType: type, isGroup: false, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
   })) as { name: string; currency?: string }[];
   const company = companyCurrency(fyo);
-  const own = rows.filter((r) => !r.currency || r.currency === company);
-  return own.length === 1 ? own[0].name : null;
+  return rows
+    .filter((r) => !r.currency || r.currency === company)
+    .map((r) => r.name);
 }
 
 /**
@@ -335,6 +347,32 @@ export const setTillSettingsTool: WriteTool = {
       });
     if (input.weightBarcode && !/^\d+$/.test(input.weightBarcode.prefix))
       issues.push({ field: 'weightBarcode.prefix', message: 'digits only' });
+    // lead r63 (verifier-2 r67 note 3): weight barcodes on, or a new
+    // itemCodeDigits, while items carry an item code of another length:
+    // no weight scan could find them. Refused, naming them; fix them with
+    // update_item first.
+    if (input.weightBarcode) {
+      const digits = input.weightBarcode.itemCodeDigits;
+      const misfits = (
+        (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+          fields: ['name', 'itemCode'],
+          orderBy: 'name',
+          order: 'asc',
+        })) as { name: string; itemCode: string | null }[]
+      ).filter((r) => r.itemCode && r.itemCode.length !== digits);
+      if (misfits.length)
+        issues.push({
+          field: 'weightBarcode.itemCodeDigits',
+          message: `${
+            misfits.length
+          } item(s) have an item code that isn't ${digits} digits: ${misfits
+            .slice(0, 20)
+            .map((r) => `${r.name} (${String(r.itemCode)})`)
+            .join(', ')}${
+            misfits.length > 20 ? `, and ${misfits.length - 20} more` : ''
+          }. Change or clear them with update_item first.`,
+        });
+    }
     const accounts: Record<string, string> = {};
     for (const [field, types] of [
       ['cashAccount', ['Cash']],

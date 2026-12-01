@@ -41,6 +41,7 @@ import {
 import {
   createItem,
   createParty,
+  updatePartyPaymentTerms,
   setPartyGst,
   updateAccountingSettings,
   updateItem,
@@ -95,7 +96,20 @@ import {
   importCsvTool,
   setCsvMappingTool,
 } from './tools/csvImport';
-import { setTillSettingsTool, updatePartyAccountTool } from './tools/tillSettings';
+import { EXPENSE_CLAIM_TOOLS } from './tools/expenseClaims';
+import {
+  setTillSettingsTool,
+  updatePartyAccountTool,
+} from './tools/tillSettings';
+import {
+  createRecurringTemplateTool,
+  draftDueRecurringTool,
+  getRecurringTemplateTool,
+  listRecurringTemplatesTool,
+  redraftRecurringPeriodTool,
+  setRecurringTemplateDisabledTool,
+  updateRecurringTemplateTool,
+} from './tools/recurring';
 import {
   getBudgetsTool,
   getBudgetVarianceTool,
@@ -369,10 +383,19 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setCsvMappingTool,
     getCsvMappingsTool,
     importCsvTool,
+    createRecurringTemplateTool,
+    updateRecurringTemplateTool,
+    setRecurringTemplateDisabledTool,
+    draftDueRecurringTool,
+    redraftRecurringPeriodTool,
+    listRecurringTemplatesTool,
+    getRecurringTemplateTool,
     setBudgetTool,
     getBudgetsTool,
     getBudgetVarianceTool,
+    ...EXPENSE_CLAIM_TOOLS,
     updatePartyAccountTool,
+    updatePartyPaymentTerms,
     setTillSettingsTool,
     createDraftClosingEntriesTool,
     getPeriodCloseCheckTool,
