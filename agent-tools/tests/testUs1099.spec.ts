@@ -178,18 +178,35 @@ test('setup: a US company, suppliers and their 2026 payments', async (t) => {
   D.s1 = await bill('Plain Supplier', '2026-05-01', '400.00');
   D.ps1 = await pay(D.s1, '2026-05-02', '400.00');
 
-  // The 5 July payment to Alpha, cancelled (its own approval).
-  const creq = await write('request_approval', { schemaName: 'Payment', name: D.pa3, action: 'cancel' });
-  await decideApproval(
-    fyo,
-    creq.approval.id,
-    { decision: 'approve', approverId: 'human-1', approverKind: 'human', reason: 'ok' },
-    APPROVER_TOKEN
-  );
-  await write('cancel_document', { schemaName: 'Payment', name: D.pa3 });
+  // A December 2025 payment to Alpha, cancelled now: its reversal rows are
+  // dated the cancel day, another year, so only the live-row filter keeps it
+  // out of 2025.
+  D.a0 = await bill('Payee Alpha', '2025-12-10', '600.00');
+  D.pa0 = await pay(D.a0, '2025-12-20', '600.00');
+
+  // The 5 July payment to Alpha, and the 2025 one, cancelled (their own approvals).
+  for (const name of [D.pa3, D.pa0]) {
+    const creq = await write('request_approval', { schemaName: 'Payment', name, action: 'cancel' });
+    await decideApproval(
+      fyo,
+      creq.approval.id,
+      { decision: 'approve', approverId: 'human-1', approverKind: 'human', reason: 'ok' },
+      APPROVER_TOKEN
+    );
+    await write('cancel_document', { schemaName: 'Payment', name });
+    t.ok(
+      Boolean(((await fyo.db.getAllRaw('Payment', { fields: ['cancelled'], filters: { name } })) as Any[])[0].cancelled),
+      `${name} is cancelled`
+    );
+  }
+  const reversal = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['date'],
+    filters: { referenceName: D.pa0, reverted: true },
+    orderBy: 'date',
+  })) as Any[];
   t.ok(
-    Boolean((await fyo.db.getAllRaw('Payment', { fields: ['cancelled'], filters: { name: D.pa3 } }) as Any[])[0].cancelled),
-    'the 5 July payment is cancelled'
+    reversal.some((e) => !String(e.date instanceof Date ? e.date.toISOString() : e.date).startsWith('2025')),
+    "the 2025 payment's reversal rows are dated the cancel day, not in 2025"
   );
 });
 
@@ -373,6 +390,17 @@ test('get_1099_totals 2026: payments by payment date, refunds netted, cancelled 
     ],
     'one row per payee, reportable first, the TIN as its last four'
   );
+});
+
+test('get_1099_totals 2025: a cancelled payment whose reversal is in another year', async (t) => {
+  const r = await totals({ year: 2025, thresholds: { 'NEC-1a': '2000.00', 'MISC-1': '2000.00', 'MISC-2': '10.00' } });
+  t.deepEqual(r.reportable, [], 'nobody reportable in 2025');
+  t.deepEqual(
+    [row(r, 'Payee Alpha').total, row(r, 'Payee Alpha').documents],
+    ['0.00', []],
+    "Alpha's December 2025 payment, cancelled in another year, is not counted"
+  );
+  t.deepEqual(r.nonPayeesPaid, []);
 });
 
 test('get_1099_totals 2027: the January payment, and no IRS table', async (t) => {
