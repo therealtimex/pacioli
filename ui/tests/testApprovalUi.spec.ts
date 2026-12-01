@@ -10610,31 +10610,156 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
   })();
   t.ok(bad && bad.status === 404, 'an unknown party: 404 (said on the page)');
 
-  // 4. Wiring.
-  const page = read('ui/src/pages/PartyStatement.vue');
-  t.ok(
-    /'party-statement'/.test(page) &&
-      /v-if="both"/.test(page) &&
-      /role\.data\.value === 'Both'/.test(page) &&
-      /<CsvButton/.test(page) &&
-      /statementProblems\(st\.data\.value\)/.test(page) &&
-      /thisMonth\(today\(\)\)/.test(page),
-    'the statement page: the view; the side switch for a party in both roles only; the CSV (no second renderer); its own checks; this month by default'
+  // 4. Wiring, on the pages mounted against the server (#58; was: their
+  // templates and the router read as text).
+  const R30 = 'R30 Statement Customer';
+  const stCalls: [string, Record<string, unknown>][] = [];
+  const stFake: Record<string, unknown> = {};
+  const stRecording = {
+    ...api,
+    view: (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      stCalls.push([name, { ...(q ?? {}) }]);
+      return name in stFake
+        ? Promise.resolve(stFake[name])
+        : api.view(tk, name, q);
+    },
+  };
+  const stMocks = {
+    'lib/useApi': {
+      api: stRecording,
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const { today: todayOf } = await import('../src/lib/format');
+  const month = st.thisMonth(todayOf());
+  const viewCalls = () =>
+    stCalls.filter(([n]) => n === 'party-statement').map(([, q]) => q);
+  // A customer only, no period asked: this month, no side, the CSV.
+  const p1 = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}`,
+    {},
+    stMocks
   );
-  t.ok(
-    /path: '\/statement',\s*name: 'party-statement'/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /path: '\/overdue', name: 'overdue'/.test(read('ui/src/router.ts')) &&
-      /to: '\/overdue', key: 'nav\.overdue', also: \['\/statement'\]/.test(
-        read('ui/src/components/NavBar.vue')
-      ) &&
-      /name: 'party-statement', query: \{ party: c!\.title \}/.test(
-        read('ui/src/pages/Contacts.vue')
-      ) &&
-      /statementTo\(p\.party\)/.test(read('ui/src/pages/Overdue.vue')),
-    'routed; Overdue in Lists; the statement linked from the party and from the overdue list'
+  t.deepEqual(
+    [
+      viewCalls(),
+      p1.byTest('statement-side').length,
+      p1.byTest('csv').length,
+      p1.byTest('statement-problems').length,
+    ],
+    [
+      [{ party: R30, from: month.from, to: month.to, side: undefined }],
+      0,
+      1,
+      0,
+    ],
+    'the statement page: the view for this month by default; no side switch for a customer only; the CSV button (the view’s CSV, no second renderer); no problem shown'
   );
+  p1.unmount();
+  // In both roles: the switch, and the receivable side asked.
+  stCalls.length = 0;
+  stFake.contacts = { contacts: { party: { role: 'Both' } } };
+  const p2 = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}&from=2026-03-01&to=2026-03-31`,
+    {},
+    stMocks
+  );
+  t.deepEqual(
+    [
+      p2.byTest('statement-side').length,
+      p2.where('data-side', 'payable').length,
+      viewCalls().map((q) => q.side),
+      p2.byTest('statement-line').length > 0,
+    ],
+    [1, 1, ['receivable'], true],
+    'a party in both roles: the side switch, the receivable side by default'
+  );
+  p2.unmount();
+  // A statement whose sums don't agree: the page's own check says so.
+  delete stFake.contacts;
+  stFake['party-statement'] = {
+    partyStatement: { ...view, closing: '351.00' },
+  };
+  const p3 = await mountApp(
+    'PartyStatement.vue',
+    `/statement?party=${encodeURIComponent(R30)}&from=2026-03-01&to=2026-03-31`,
+    {},
+    stMocks
+  );
+  const probText = p3
+    .byTest('statement-problems')
+    .map((n) => textOf(n))
+    .join(' ');
+  t.ok(
+    probText.includes(translate('en', 'statement.problem.closing')) &&
+      probText.includes(translate('en', 'statement.problem.ageing')),
+    'a closing that isn’t opening + lines, nor the ageing: said on the page'
+  );
+  p3.unmount();
+  delete stFake['party-statement'];
+  // Routed; Overdue in Lists, also open on a statement; the statement
+  // linked from the party's contact page and from the overdue list.
+  const nav30 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: `/statement?party=${encodeURIComponent(R30)}` }
+  );
+  const overdueLink = allNodes(nav30.root).find(
+    (n) => n.tag === 'a' && n.props.href === '/overdue'
+  );
+  const routeName = (to: string) => String(nav30.router.resolve(to).name);
+  t.deepEqual(
+    [
+      routeName('/statement'),
+      routeName('/overdue'),
+      overdueLink && textOf(overdueLink).trim(),
+      overdueLink?.props['aria-current'],
+    ],
+    ['party-statement', 'overdue', translate('en', 'nav.overdue'), 'page'],
+    'routed (/statement, /overdue); Overdue in Lists, the current one on a statement'
+  );
+  nav30.unmount();
+  const linkTo = (n: import('./sfc').TestNode | undefined) => {
+    const href = n?.props.href;
+    if (typeof href !== 'string') return null;
+    const u = new URL(href, 'http://x');
+    return [u.pathname, Object.fromEntries(u.searchParams)];
+  };
+  const c30 = await mountApp(
+    'Contacts.vue',
+    `/contacts?party=${encodeURIComponent(R30)}`,
+    {},
+    stMocks
+  );
+  const o30page = await mountApp(
+    'Overdue.vue',
+    '/overdue?asOf=2026-03-20',
+    {},
+    stMocks
+  );
+  t.deepEqual(
+    [
+      linkTo(c30.byTest('contact-statement')[0]),
+      linkTo(
+        o30page
+          .byTest('overdue-statement')
+          .find((n) => textOf(n).trim() === R30)
+      ),
+    ],
+    [
+      ['/statement', { party: R30 }],
+      ['/statement', { party: R30, from: '2026-03-01', to: '2026-03-20' }],
+    ],
+    'the statement linked from the party’s page, and from the overdue list (its month, to its date)'
+  );
+  c30.unmount();
+  o30page.unmount();
   t.end();
 });
 
