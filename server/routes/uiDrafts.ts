@@ -34,7 +34,7 @@ import {
 } from '../../agent-tools/errors';
 import { invokeAgentTool } from '../../agent-tools/invoke';
 import { companySetupPending, setupRequiredError } from '../companySetup';
-import { getFyo, isCoreReady } from '../core';
+import { companyFyo } from '../companies';
 import { RouteContext, Router, sendJson } from '../http';
 
 export const UI_DRAFT_TOOLS = {
@@ -97,13 +97,14 @@ function draftRoute(kind: UiDraftKind) {
     try {
       authorizeApprover(ctx.req.headers);
       if (companySetupPending()) throw setupRequiredError();
-      if (!isCoreReady())
+      const fyo = companyFyo();
+      if (!fyo)
         throw new AgentToolError(
           'SERVICE_UNAVAILABLE',
           'No company database is open yet'
         );
       const { input, draftedBy } = uiDraftInput(ctx.body);
-      const out = await invokeAgentTool(getFyo(), UI_DRAFT_TOOLS[kind], input);
+      const out = await invokeAgentTool(fyo, UI_DRAFT_TOOLS[kind], input);
       sendJson(ctx.res, 200, {
         success: true,
         kind,

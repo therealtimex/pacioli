@@ -4,11 +4,11 @@
  */
 import { handleTillRequest } from '../../agent-tools/till/tillHttp';
 import { fyoOrSetupRequired } from '../companySetup';
-import { getFyo, isCoreReady } from '../core';
+import { companyFyo } from '../companies';
 import { RouteContext, Router, sendJson } from '../http';
 
 const options = {
-  getFyo: () => fyoOrSetupRequired(() => (isCoreReady() ? getFyo() : null)),
+  getFyo: () => fyoOrSetupRequired(companyFyo),
 };
 
 async function respond(ctx: RouteContext, parts: string[]) {
