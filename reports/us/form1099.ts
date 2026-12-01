@@ -12,7 +12,8 @@
  *   upstream resets from the party's role.
  * - **Journal entries that pay the payee:** an entry with a live row on a
  *   Cash or Bank account counts its rows naming the payee, debits less
- *   credits, less what other parties' rows on the other side offset
+ *   credits, netted per party, less what the other parties' nets on the
+ *   other side offset
  *   (#62, `journalPartyAmounts`): a reclass to or from another supplier
  *   isn't a payment, and a payment netted against another supplier counts
  *   its net. Rows without a party (withholding) offset nothing, so it stays
@@ -173,21 +174,28 @@ function thresholdsFor(
 }
 
 /**
- * #62 (lead r34): what each party's rows in one journal entry come to, its
- * debits less credits, after the **other parties'** rows on the other side
- * offset them. Rows without a party (cash, bank, withholding, an expense)
- * offset nothing, so a payment with withholding stays gross.
+ * #62 (lead r34; verifier-2 r29): what each party's rows in one journal
+ * entry come to. Each party is netted first (its debits less its credits in
+ * the entry), then the parties' nets offset each other: the parties with a
+ * debit net are offset by those with a credit net, shared among them by
+ * their nets, and no party is offset past its own net (the other way round
+ * too). Rows without a party (cash, bank, withholding, an expense) offset
+ * nothing, so a payment with withholding stays gross.
+ *
+ * So the debit nets come to `pos × (1 − neg / pos)` and the credit nets to
+ * nothing when `pos ≥ neg` (and the other way round), where `pos` and `neg`
+ * are the sums of the debit and credit nets. In an entry of party rows and
+ * cash rows, the amounts add up to the cash paid out.
  *
  * - A reclass between two suppliers (Dr A 5,000 / Cr B 5,000) is 0 for both,
  *   whatever else the entry holds (a bank charge on the same entry).
  * - A payment netted against another supplier (Dr A 1,000 / Cr Bank 600 /
  *   Cr B 400): A 600.
  * - A refund (Dr Bank 300 / Cr A 300): A −300, nothing offsetting it.
- *
- * When several parties sit on one side, another party's amount is shared
- * among them by their amounts (Dr A 1,000, Dr C 500 / Cr Bank 1,200,
- * Cr B 300: A 800, C 400), so it is offset once, not once per party; and a
- * party is never offset past its own amount.
+ * - Two parties paid (Dr A 1,000, Dr C 500 / Cr Bank 1,200, Cr B 300):
+ *   A 800, C 400.
+ * - A party's own correction (Dr B 500 / Cr B 500) nets to nothing and
+ *   offsets no one.
  *
  * `rows` are the entry's party rows off the cash accounts.
  */
@@ -195,37 +203,27 @@ export function journalPartyAmounts(
   rows: { party: string; debit: Money; credit: Money }[],
   zero: Money
 ): Map<string, Money> {
-  const debits = new Map<string, Money>();
-  const credits = new Map<string, Money>();
+  const nets = new Map<string, Money>();
   for (const r of rows) {
-    debits.set(r.party, (debits.get(r.party) ?? zero).add(r.debit));
-    credits.set(r.party, (credits.get(r.party) ?? zero).add(r.credit));
+    nets.set(r.party, (nets.get(r.party) ?? zero).add(r.debit).sub(r.credit));
   }
-  // The part of the other side's other parties that offsets `party` on
-  // `own`'s side.
-  const offset = (
-    own: Map<string, Money>,
-    other: Map<string, Money>,
-    party: string
-  ): Money => {
-    const mine = own.get(party) ?? zero;
-    if (mine.isZero()) return zero;
-    let off = zero;
-    for (const [q, theirs] of other) {
-      if (q === party || theirs.isZero()) continue;
-      let base = zero;
-      for (const [r, amount] of own) if (r !== q) base = base.add(amount);
-      off = off.add(theirs.mul(mine.float).div(base.float));
-    }
-    return off.gt(mine) ? mine : off;
-  };
+  let pos = zero;
+  let neg = zero;
+  for (const net of nets.values()) {
+    if (net.isPositive()) pos = pos.add(net);
+    else if (net.isNegative()) neg = neg.sub(net);
+  }
+  // The side with the larger total keeps the part the other doesn't offset;
+  // the other side is offset in full.
   const out = new Map<string, Money>();
-  for (const party of debits.keys()) {
+  for (const [party, net] of nets) {
+    const mine = net.isPositive() ? pos : neg;
+    const theirs = net.isPositive() ? neg : pos;
     out.set(
       party,
-      (debits.get(party) as Money)
-        .sub(offset(debits, credits, party))
-        .sub((credits.get(party) as Money).sub(offset(credits, debits, party)))
+      net.isZero() || theirs.gte(mine)
+        ? zero
+        : net.sub(net.mul(theirs.float).div(mine.float))
     );
   }
   return out;
@@ -364,7 +362,7 @@ export async function getForm1099Totals(
       continue;
     }
     // A journal entry: its rows naming a party, off the cash accounts, each
-    // party's offset by the other parties' rows (#62).
+    // party netted, then offset by the other parties' nets (#62).
     const perParty = journalPartyAmounts(
       docRows
         .filter((r) => r.party && !cash.has(r.account))

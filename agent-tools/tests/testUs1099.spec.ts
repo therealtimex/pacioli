@@ -28,6 +28,7 @@ import { createHmac } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import type { Money } from 'pesa';
 import { resolveSetupWizardOptions } from 'server/core';
 import { startServer } from 'server/app';
 import setupInstance from 'setup/setupInstance';
@@ -38,7 +39,7 @@ import { DatabaseManager } from 'backend/database/manager';
 import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 import { withDbTransaction } from 'models/dbTransaction';
 import Observable from 'fyo/utils/observable';
-import { THRESHOLDS_1099 } from 'reports/us/form1099';
+import { journalPartyAmounts, THRESHOLDS_1099 } from 'reports/us/form1099';
 import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
@@ -580,6 +581,88 @@ test('get_1099_totals 2028: journal entries, other parties offset (#62, lead r34
     r.belowThreshold.map((p: Any) => [p.party, p.total, p.threshold]),
     [['Payee Beta', '1000.00', '1000.01']],
     'one cent short is not'
+  );
+});
+
+test('get_1099_totals 2029: a party\'s own correction offsets nobody (#62, verifier-2 r29)', async (t) => {
+  const paid = await journal('2029-02-01', [
+    { account: payable, debit: '1000.00', party: 'Payee Alpha' },
+    { account: 'Cash', credit: '1000.00' },
+    { account: payable, debit: '500.00', party: 'Payee Beta' },
+    { account: payable, credit: '500.00', party: 'Payee Beta' },
+  ]);
+  const r = await totals({ year: 2029, thresholds: { 'NEC-1a': '2000.00', 'MISC-1': '2000.00', 'MISC-2': '10.00' } });
+  t.deepEqual(
+    row(r, 'Payee Alpha').documents.map((d: Any) => [d.name, d.amount]),
+    [[paid, '1000.00']],
+    'Alpha: the 1,000 paid in cash, whole'
+  );
+  t.deepEqual(
+    [row(r, 'Payee Beta').total, row(r, 'Payee Beta').documents],
+    ['0.00', []],
+    'Beta: its rows net to nothing, so it was paid nothing and lists no document'
+  );
+  t.deepEqual(r.nonPayeesPaid, [], 'and no one else was paid');
+});
+
+test('journalPartyAmounts: the amounts add up to the cash paid out (#62, verifier-2 r29, 2,000 seeded entries)', async (t) => {
+  // mulberry32: the same entries on every run.
+  let seed = 0x1099;
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const cents = () => Math.floor(rand() * 500000) + 1;
+  const m = (c: number) => fyo.pesa((c / 100).toFixed(2));
+  const zero = fyo.pesa(0);
+  const bad: string[] = [];
+  let bothSides = 0;
+  for (let i = 0; i < 2000; i++) {
+    const parties = ['A', 'B', 'C', 'D'].slice(0, 2 + Math.floor(rand() * 3));
+    const rows: { party: string; debit: Money; credit: Money }[] = [];
+    const net = new Map<string, number>();
+    for (const party of parties) {
+      const side = rand();
+      const d = side < 0.7 ? cents() : 0;
+      const c = side >= 0.4 ? cents() : 0;
+      if (d && c) bothSides++;
+      if (d) rows.push({ party, debit: m(d), credit: zero });
+      if (c) rows.push({ party, debit: zero, credit: m(c) });
+      net.set(party, d - c);
+    }
+    // The cash row balances the entry: the cash paid out is the parties' net.
+    const cashOut = [...net.values()].reduce((a, b) => a + b, 0);
+    const out = journalPartyAmounts(rows, zero);
+    let sum = 0;
+    for (const [party, amount] of out) {
+      const a = Math.round(amount.float * 100);
+      const n = net.get(party) as number;
+      sum += a;
+      if (a !== 0 && Math.sign(a) !== Math.sign(n)) bad.push(`#${i} ${party}: ${a} against its net ${n}`);
+      if (Math.abs(a) > Math.abs(n)) bad.push(`#${i} ${party}: ${a} past its net ${n}`);
+    }
+    if (Math.abs(sum - cashOut) > parties.length) bad.push(`#${i}: the amounts ${sum} for cash ${cashOut}`);
+  }
+  t.ok(bothSides > 500, `${bothSides} parties with rows on both sides`);
+  t.deepEqual(bad.slice(0, 5), [], 'each entry: the amounts add up to the cash (a cent a party), none past or against its net');
+  // verifier-2's first counterexample, by hand.
+  const ex = journalPartyAmounts(
+    [
+      { party: 'A', debit: zero, credit: fyo.pesa('1044.75') },
+      { party: 'B', debit: fyo.pesa('4219.94'), credit: zero },
+      { party: 'B', debit: zero, credit: fyo.pesa('2351.94') },
+      { party: 'C', debit: fyo.pesa('1396.59'), credit: zero },
+    ],
+    zero
+  );
+  const total = [...ex.values()].reduce((a, b) => a.add(b), zero);
+  t.equal(total.round(2), '2219.84', 'the counterexample: 2,219.84 paid, 2,219.84 counted');
+  t.deepEqual(
+    [...ex].map(([p, a]) => [p, a.round(2)]),
+    [['A', '0.00'], ['B', '1270.19'], ['C', '949.65']],
+    'B and C share the 1,044.75 A offsets by their nets (1,868.00 and 1,396.59)'
   );
 });
 
