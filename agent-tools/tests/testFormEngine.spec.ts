@@ -565,7 +565,15 @@ test('a position form: signs, sides by party, statement figures, three columns',
   );
   t.deepEqual(
     out.leftOut,
-    [{ account: 'Suspense Clearing', column: 'current', balance: '50.00' }],
+    [
+      {
+        account: 'Suspense Clearing',
+        // #48: its label, else its name.
+        label: 'Suspense Clearing',
+        column: 'current',
+        balance: '50.00',
+      },
+    ],
     'and it is left out with its balance'
   );
   t.ok(
