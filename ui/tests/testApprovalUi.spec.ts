@@ -10683,7 +10683,8 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     'and of its lines'
   );
   t.ok(
-    /pdf: `\/api\/view\/till-receipt\/\$\{encodeURIComponent\(invoice\)\}\$\{q\}`/.test(
+    // agent-dev, lead r64: the link carries no cashTendered (stored).
+    /pdf: `\/api\/view\/till-receipt\/\$\{encodeURIComponent\(invoice\)\}`/.test(
       read('agent-tools/till/tillWrites.ts')
     ),
     'the sale’s receipt.pdf is the till-receipt view, which the page asks with the token'
@@ -11110,10 +11111,12 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     'the receipt model: the draft’s own number, cash as tendered (10.00), change 4.50, the coupon, the points; no VAT line in the US'
   );
   const req = till.receiptRequest(r.pdf);
+  // agent-dev, lead r64 (tools-dev's 52ba77b2): the receipt reads the cash
+  // handed over stored on the payment, so the link carries none.
   t.deepEqual(
-    req?.query,
-    { cashTendered: '10.00' },
-    `the PDF link carries the cash handed over (${r.pdf})`
+    req?.query ?? {},
+    {},
+    `the PDF link carries no cashTendered; the receipt reads the stored cash (${r.pdf})`
   );
   const printed = (
     await api.view<{ receipt: PrintResult & { receipt: Any } }>(
