@@ -185,6 +185,116 @@ export interface Approval {
   imbalance: Imbalance | null;
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
+  /**
+   * r36 (core-dev-2 r13, master d5c4621e): what it posts, per account and
+   * party, signed with the decision (v4/v5); null for a cancel and for an
+   * approval made before (v2/v3).
+   */
+  posting?: PostingLine[] | null;
+  /**
+   * The first line the draft now posts differently (the approval is then
+   * stale), with the amounts as the server words them; null when it posts
+   * the same, or when not checked (`postingChecked` false: lists, a
+   * document no longer a draft, no posting stored).
+   */
+  postsDifferently?: PostingDifference | null;
+  postingChecked?: boolean;
+  /**
+   * r39 (core-dev-2 r14, master a307d281): an approved approval never used,
+   * its document posted under another, cancelled, or discarded
+   * (`effectiveStatus: 'unused'`). It authorises nothing.
+   */
+  unused?: Unused | null;
+}
+
+export interface Unused {
+  because: 'posted' | 'cancelled' | 'discarded' | string;
+  /** The approval it went through instead, when it was a single one. */
+  by: string | null;
+  /** The server's sentence (English). */
+  message: string;
+}
+
+/** An unused approval's note in words: the key and its parameters. */
+export function unusedWords(
+  a: Pick<Approval, 'schemaName' | 'name' | 'unused' | 'documentStatus'>
+): {
+  key: string;
+  by: string | null;
+} | null {
+  const u = a.unused;
+  if (!u) return null;
+  if (u.because === 'discarded') return { key: 'unused.discarded', by: null };
+  if (u.because === 'cancelled')
+    return { key: u.by ? 'unused.cancelledBy' : 'unused.cancelled', by: u.by };
+  if (u.because === 'posted')
+    return {
+      key:
+        (u.by ? 'unused.postedBy' : 'unused.posted') +
+        (a.documentStatus === 'Cancelled' ? 'ThenCancelled' : ''),
+      by: u.by,
+    };
+  return null;
+}
+
+/**
+ * The list's tabs: "Approved" keeps live approvals only; an unused one
+ * (it authorises nothing) has its own tab, fetched as approved.
+ */
+export function rowsForFilter(rows: ListRow[], filter: string): ListRow[] {
+  if (filter === 'unused')
+    return rows.filter((r) => r.effectiveStatus === 'unused');
+  if (filter === 'approved')
+    return rows.filter((r) => r.effectiveStatus !== 'unused');
+  return rows;
+}
+
+/** A line of what an approval signed it posts. */
+export interface PostingLine {
+  account: string;
+  party: string | null;
+  debit: string;
+  credit: string;
+}
+
+export interface PostingDifference {
+  account: string;
+  party: string | null;
+  /** "Dr 1,000.00", "Cr …", or "nothing", as the server words it. */
+  approved: string;
+  now: string;
+}
+
+/**
+ * What the approval detail says about the signed posting:
+ * - `none`: a cancel (it reverses what posted), nothing to show;
+ * - `notRecorded`: an approval made before postings were signed;
+ * - `differs`: the draft now posts differently (stale: ask again);
+ * - `same`: checked, it still posts exactly this;
+ * - `signed`: shown, not checked now (posted, or no longer a draft).
+ */
+export function signedPostingState(
+  a: Pick<
+    Approval,
+    | 'action'
+    | 'posting'
+    | 'postsDifferently'
+    | 'postingChecked'
+    | 'posted'
+    | 'documentStatus'
+    | 'current'
+  >
+): 'none' | 'notRecorded' | 'differs' | 'same' | 'signed' {
+  if (a.action === 'cancel') return 'none';
+  if (!a.posting) return 'notRecorded';
+  if (a.postsDifferently) return 'differs';
+  // The server compares only a current, unposted draft's posting.
+  return a.postingChecked &&
+    !a.posted &&
+    a.current &&
+    a.documentStatus === 'Draft'
+    ? 'same'
+    : 'signed';
 }
 
 /* ------------------------------------------------------------------ */
@@ -643,6 +753,9 @@ export function documentView(
   let stockEntries: Record<string, unknown>[] = [];
 
   field('field.date', c.date);
+  // r39 (core-dev-2 r14): an invoice's due date, when it has one (it is
+  // part of the posting content, so what is approved).
+  field('field.dueDate', c.dueDate);
 
   if (schemaName === 'JournalEntry') {
     field('field.entryType', c.entryType);
@@ -1020,6 +1133,8 @@ export function postingNotice(r: {
   if (isLapsed(r)) return null;
   // r29: nor a superseded one (its replacement is the one to post).
   if (r.effectiveStatus === 'superseded') return null;
+  // r39: nor an unused one (its document posted or went another way).
+  if (r.effectiveStatus === 'unused') return null;
   if (r.posted >= r.documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',
