@@ -15,7 +15,18 @@ import * as setup from 'server/routes/setup';
 import * as ui from 'server/routes/ui';
 import test from 'tape';
 
-const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-setup-'));
+/**
+ * Every temp folder (or link) this spec makes, removed in close (verifier-2
+ * r31 note 2): links first, then folders.
+ */
+const made: string[] = [];
+function tempDir(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  made.push(dir);
+  return dir;
+}
+
+const scratch = tempDir('pacioli-setup-');
 const claimFile = path.join(scratch, 'approver.claimed');
 const uiDir = path.join(scratch, 'ui');
 fs.mkdirSync(uiDir);
@@ -350,14 +361,13 @@ test('setup: a dangling link as the marker counts as shown (r16 note 2)', async 
 });
 
 test('setup: ~/… also when HOME holds a symbolic link (r17 note 4)', (t) => {
-  const realHome = fs.realpathSync(
-    fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-home-'))
-  );
+  const realHome = fs.realpathSync(tempDir('pacioli-home-'));
   const linkHome = path.join(
     path.dirname(realHome),
     `${path.basename(realHome)}-link`
   );
   fs.symlinkSync(realHome, linkHome);
+  made.unshift(linkHome);
   // The data folder is resolved (the real path); HOME is the link.
   t.equal(
     setup.tildeHome(path.join(realHome, '.realtimex.ai', 'x'), linkHome),
@@ -388,6 +398,39 @@ test('setup: the data folder is given as ~/… (r16 note 3)', (t) => {
   t.end();
 });
 
+test('setup: a data folder under HOME is shown as ~/… wherever the temp folder is (r31 note 1)', async (t) => {
+  // A fake HOME holding the data folder, so the ~ display is pinned whether
+  // or not the system temp folder is under the real HOME.
+  const home = tempDir('pacioli-home-');
+  const dataDir = path.join(home, '.realtimex.ai', 'pacioli-data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  const savedHome = process.env.HOME;
+  const savedClaim = process.env.PACIOLI_SETUP_CLAIM_FILE;
+  try {
+    process.env.HOME = home;
+    process.env.PACIOLI_SETUP_CLAIM_FILE = path.join(
+      dataDir,
+      'approver.claimed'
+    );
+    t.equal(os.homedir(), home, 'HOME is the fake one');
+    const r = await request('GET', '/api/setup');
+    t.equal(r.status, 200);
+    t.deepEqual(
+      r.json(),
+      {
+        firstRun: 'pending',
+        shownAt: null,
+        dataDir: '~/.realtimex.ai/pacioli-data',
+      },
+      'the data folder as ~/…, never the full path'
+    );
+    t.notOk(r.body.includes(home), 'the full HOME path is not in the answer');
+  } finally {
+    restore('HOME', savedHome);
+    restore('PACIOLI_SETUP_CLAIM_FILE', savedClaim);
+  }
+});
+
 test('setup: no approver token, nothing claimed', async (t) => {
   fs.renameSync(claimFile, `${claimFile}.moved2`);
   delete process.env.PACIOLI_APPROVER_TOKEN;
@@ -403,5 +446,20 @@ test('setup: close', async (t) => {
   restore('PACIOLI_SETUP_CLAIM_FILE', saved.claim);
   restore('PACIOLI_APPROVER_TOKEN', saved.token);
   restore('PACIOLI_UI_DIR', saved.ui);
+  for (const p of made) {
+    fs.rmSync(p, { recursive: true, force: true });
+  }
+  t.deepEqual(
+    made.filter((p) => {
+      try {
+        fs.lstatSync(p);
+        return true;
+      } catch {
+        return false;
+      }
+    }),
+    [],
+    'every temp folder and link this spec made is gone'
+  );
   t.pass('closed');
 });
