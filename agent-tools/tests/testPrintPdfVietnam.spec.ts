@@ -8,6 +8,7 @@ import { PDFDocument } from 'pdf-lib';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
+import { handleViewRequest } from '../viewHttp';
 import { invokeAgentTool } from '../invoke';
 import { getPdfEngine } from '../print/pdfEngine';
 import { printModel } from '../print/printModel';
@@ -148,6 +149,148 @@ test('a posted Vietnamese invoice prints with the bundled font', async (t) => {
   const pdf = await PDFDocument.load(out.bytes);
   t.equal(pdf.getPageCount(), out.pages, 'a valid PDF with its pages');
   t.equal(pdf.getTitle(), `Sales Invoice ${d.name}`);
+  t.end();
+});
+
+test('#59: labels in the company language (vi), English or Polish when asked', async (t) => {
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Khách hàng Có Hạn',
+      role: 'Customer',
+      paymentTermDays: 30,
+      // TT133 has no "Debtors": its receivable is 131.
+      defaultAccount: (await getAccountByCode(fyo, '131'))!.name,
+    })
+    .sync();
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si59'),
+    ...who,
+    party: 'Khách hàng Có Hạn',
+    date: '2026-03-05',
+    items: [{ item: ITEM, quantity: 1, rate: '1000000', tax: null }],
+  });
+  const vi = await run('print_document', {
+    schemaName: 'SalesInvoice',
+    name: d.name,
+  });
+  const facts = (texts: string[], from: string) =>
+    texts.slice(texts.indexOf(from), texts.indexOf(from) + 4);
+  t.equal(vi.print.language, 'vi', "the company's language by default");
+  const viTexts = (await getPdfEngine().render(vi.print, { fontDirs: [] }))
+    .texts;
+  t.deepEqual(
+    facts(viTexts, 'Ngày: 2026-03-05'),
+    [
+      'Ngày: 2026-03-05',
+      'Hạn thanh toán: 2026-04-04',
+      'Trạng thái: Nháp',
+      'Tiền tệ: VND',
+    ],
+    'the facts in Vietnamese, the due date under the date'
+  );
+  for (const s of [
+    'Hóa đơn bán hàng',
+    'Đơn vị',
+    'Khách hàng',
+    'Hàng hóa, dịch vụ',
+    'SL',
+    'Đơn giá',
+    'Thành tiền',
+    'Cộng tiền hàng',
+    'Tổng cộng (VND)',
+    'BẢN NHÁP',
+  ])
+    t.ok(viTexts.includes(s), `vi: ${s}`);
+  t.notOk(
+    viTexts.some((x) => /^(Date|Due|Status|Currency): /.test(x)) ||
+      viTexts.includes('DRAFT') ||
+      viTexts.includes('Item'),
+    'no English label'
+  );
+
+  const en = await run('print_document', {
+    schemaName: 'SalesInvoice',
+    name: d.name,
+    language: 'en',
+  });
+  const enTexts = (await getPdfEngine().render(en.print, { fontDirs: [] }))
+    .texts;
+  t.deepEqual(
+    facts(enTexts, 'Date: 2026-03-05'),
+    ['Date: 2026-03-05', 'Due: 2026-04-04', 'Status: Draft', 'Currency: VND'],
+    'English when asked'
+  );
+  for (const s of [
+    'Sales Invoice',
+    'Bill to',
+    'Item',
+    'Grand total (VND)',
+    'DRAFT',
+  ])
+    t.ok(enTexts.includes(s), `en: ${s}`);
+
+  const pl = await run('print_document', {
+    schemaName: 'SalesInvoice',
+    name: d.name,
+    language: 'pl',
+  });
+  const plTexts = (await getPdfEngine().render(pl.print, { fontDirs: [] }))
+    .texts;
+  for (const s of [
+    'Faktura sprzedaży',
+    'Termin płatności: 2026-04-04',
+    'Nabywca',
+    'SZKIC',
+  ])
+    t.ok(plTexts.includes(s), `pl: ${s}`);
+
+  // A print without a due date: no due line, in either language.
+  const posted = (
+    (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name'],
+      filters: { submitted: true, party: PARTY },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  for (const language of ['vi', 'en'] as const) {
+    const out = await run('print_document', {
+      schemaName: 'SalesInvoice',
+      name: posted,
+      language,
+    });
+    const texts = (await getPdfEngine().render(out.print, { fontDirs: [] }))
+      .texts;
+    const first = language === 'vi' ? 'Ngày: 2026-03-02' : 'Date: 2026-03-02';
+    const at = texts.indexOf(first);
+    t.deepEqual(
+      texts.slice(at, at + 3),
+      language === 'vi'
+        ? ['Ngày: 2026-03-02', 'Trạng thái: Đã ghi sổ', 'Tiền tệ: VND']
+        : ['Date: 2026-03-02', 'Status: Posted', 'Currency: VND'],
+      `${language}: date, status, currency`
+    );
+    t.notOk(
+      texts.some((x) => /^(Due|Hạn thanh toán): /.test(x)),
+      `${language}: no due date, no due line`
+    );
+  }
+
+  // The view: ?language=en.
+  const view = await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'print' as never,
+      params: { schemaName: 'SalesInvoice', name: d.name },
+      query: { language: 'en' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  t.deepEqual(
+    [view.status, (view.payload as Any).print.print.language],
+    [200, 'en'],
+    'GET /api/view/print/…?language=en'
+  );
   t.end();
 });
 
