@@ -264,7 +264,7 @@ import {
   paymentTypeKey,
 } from '../src/lib/docTypes';
 import { titleHold } from '../src/lib/usePageTitle';
-import { ORDER_SCHEMAS, orderStateKey } from '../src/lib/orders';
+import { ORDER_SCHEMAS, orderStateKey, returnedOf } from '../src/lib/orders';
 import {
   Approval,
   Batch,
@@ -9972,16 +9972,8 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     null,
     'another: the page’s usual text'
   );
-  t.ok(
-    /handleError as baseError/.test(read('ui/src/pages/Till.vue')) &&
-      /const handleError = \(err: unknown\) => tillRefusalText\(err\) \?\? baseError\(err\)/.test(
-        read('ui/src/pages/Till.vue')
-      ) &&
-      /const handleError = \(err: unknown\) => tillRefusalText\(err\) \?\? baseError\(err\)/.test(
-        read('ui/src/pages/TillClose.vue')
-      ),
-    'the till and close pages say them'
-  );
+  // #58: that the till and closing pages say them is checked on the
+  // mounted pages ("ui #58 (#21): the till pages, mounted …").
   // 3. The weight barcode: the core's POSSettings fields, as the tills view
   // gives them.
   const pos = JSON.parse(
@@ -10119,28 +10111,9 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     null,
     'a superseded batch offers no posting'
   );
-  const detail = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    /v-if="batch\.supersededBy \|\| batch\.effectiveStatus === 'superseded'"[\s\S]{0,120}data-test="superseded"/.test(
-      detail
-    ) &&
-      /<DecidePanel\s+v-else-if=/.test(detail) &&
-      /batch\.notCurrent\?\.length &&\s*!batch\.supersededBy/.test(detail),
-    'the batch page: a superseded batch says so, links its replacement, offers no decision, and no longer says "ask the agent to request again"'
-  );
-  const sess = read('ui/src/pages/TillSession.vue');
-  t.ok(
-    /canRequestAgain\(s\.data\.value, batch\.data\.value \?\? null\)/.test(
-      sess
-    ) &&
-      /api\.till\.close\(token\(\), props\.name, body\)/.test(sess) &&
-      /closingCount: sess\?\.closingCount \?\? \[\]/.test(sess) &&
-      /cashOut: sess\?\.section\?\.cashOut \?\? null/.test(sess) &&
-      /data-test="till-session-request-again"/.test(sess) &&
-      /data-test="till-session-superseded"/.test(sess) &&
-      /<NotRecorded/.test(sess),
-    'the session page: ask again one click away (the close route again with the recorded count and cash-out, sent once, under its key), and a superseded batch said'
-  );
+  // #58: the batch page's superseded state and the session page's ask
+  // again are checked on the mounted pages, on the suite's server ("ui r33
+  // (#21)", step 11).
   t.end();
 });
 
@@ -11268,17 +11241,133 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       till.pricedAddsUp(full),
     `every part, and they add up: ${full.netTotal} − ${full.discountTotal} + ${full.taxTotal} − ${full.loyalty?.amount} (3 points) = ${full.grandTotal}`
   );
-  // The page: each part on its own line (a zero discount or tax left
-  // out), the total always.
-  const tillPage = read('ui/src/pages/Till.vue');
-  t.ok(
-    /v-if="pricedPartShown\(priced\.discountTotal\)"/.test(tillPage) &&
-      /v-if="pricedPartShown\(priced\.taxTotal\)"/.test(tillPage) &&
-      /data-test="till-priced-net"/.test(tillPage) &&
-      /data-test="till-priced-loyalty"/.test(tillPage) &&
-      [till.pricedPartShown('0.00'), till.pricedPartShown('0.72')].join() ===
-        'false,true',
-    'the breakdown: net, then the discount and tax when not zero, the points, the total'
+  // The page, mounted on this open session (#58; was: its template read
+  // as text): each part on its own line, a zero discount or tax left out,
+  // the total always; the parts only when they add up.
+  const g33 = globalThis as unknown as { window?: unknown };
+  const hadWindow33 = 'window' in g33;
+  if (!hadWindow33)
+    g33.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    };
+  const fire33 = (
+    n: import('./sfc').TestNode | undefined,
+    key: string,
+    e: unknown
+  ) => {
+    const h = n?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const until33 = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const priceOnPage = async (
+    codes: string[],
+    fields: Record<string, string>,
+    mocks: Record<string, Record<string, unknown>> = {}
+  ) => {
+    const page = await mountApp('Till.vue', '/till', {}, mocks);
+    const byId = (id: string) => page.where('id', id)[0];
+    await until33(() => Boolean(byId('till-scan')));
+    for (const code of codes) {
+      const lines = page.byTest('till-cart-line').length;
+      fire33(byId('till-scan'), 'onInput', { target: { value: code } });
+      await settle();
+      fire33(byId('till-scan'), 'onKeydown', {
+        key: 'Enter',
+        preventDefault() {},
+      });
+      await until33(() => page.byTest('till-cart-line').length > lines);
+    }
+    for (const [id, v] of Object.entries(fields)) {
+      fire33(byId(id), 'onInput', { target: { value: v } });
+      await settle();
+    }
+    await page.click('till-price');
+    await until33(() => page.byTest('till-priced').length > 0);
+    const shown = [
+      'till-priced-net',
+      'till-priced-discount',
+      'till-priced-tax',
+      'till-priced-loyalty',
+      'till-grand-total',
+    ].filter((id) => page.byTest(id).length > 0);
+    const total = page
+      .byTest('till-grand-total')
+      .map((n) => textOf(n).trim())
+      .join('');
+    page.unmount();
+    return { shown, total };
+  };
+  try {
+    const all33 = await priceOnPage(['R44 Juice', 'R44 Juice'], {
+      'till-customer': CUSTOMER,
+      'till-points': '3',
+    });
+    const plain33 = await priceOnPage(['R33 Tea'], {
+      'till-customer': CUSTOMER,
+    });
+    const off33 = await priceOnPage(
+      ['R44 Juice'],
+      { 'till-customer': CUSTOMER },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            till: {
+              ...api.till,
+              price: async (tk: string, name: string, body: unknown) => {
+                const out = await api.till.price(tk, name, body as never);
+                return {
+                  ...out,
+                  priced: { ...out.priced, netTotal: '999.00' },
+                };
+              },
+            },
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    const parts = (shown: string[]) =>
+      ['net', 'discount', 'tax', 'grand-total'].filter(
+        (p) => shown.includes(`till-priced-${p}`) || shown.includes(`till-${p}`)
+      );
+    t.deepEqual(
+      [
+        all33.shown,
+        parts(plain33.shown),
+        parts(off33.shown),
+        off33.shown.includes('till-priced-loyalty'),
+        Boolean(off33.total),
+      ],
+      [
+        [
+          'till-priced-net',
+          'till-priced-discount',
+          'till-priced-tax',
+          'till-priced-loyalty',
+          'till-grand-total',
+        ],
+        ['net', 'grand-total'],
+        ['grand-total'],
+        false,
+        true,
+      ],
+      `the till page: every part on its own line (two juices, 3 points: total ${all33.total}); a tea alone: net and total, no zero discount or tax line; parts that don't add up: the total only`
+    );
+  } finally {
+    if (!hadWindow33) delete g33.window;
+  }
+  t.deepEqual(
+    [till.pricedPartShown('0.00'), till.pricedPartShown('0.72')],
+    [false, true],
+    'a zero part is left out'
   );
   // The profile set_till_settings makes is "Main till": said in the
   // viewer's words, as the unnamed till is.
@@ -11327,9 +11416,6 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
         till.DEFAULT_METHODS.every((m) => patch.includes(`name: '${m}'`)),
         itemSchema.fields.find((f) => f.fieldname === 'unit')?.default,
         words,
-        /methodLabel|unitLabel/.test(
-          read('ui/src/components/till/TillSectionCard.vue')
-        ),
       ],
       [
         true,
@@ -11339,19 +11425,13 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
           ['Tiền mặt', 'Ngân hàng', 'Chuyển khoản', 'Card', 'cái', 'Kg'],
           ['Gotówka', 'Bank', 'Przelew', 'Card', 'szt.', 'Kg'],
         ],
-        false,
       ],
-      'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named; the approved till section as stored'
+      'the default payment methods (the core’s patch) and unit (Item’s default) in words; others as named (the approved till section as stored: on the mounted batch page, step 9)'
     );
   } finally {
     ses.lang = was;
   }
-  t.ok(
-    /<template v-if="pricedAddsUp\(priced\)">/.test(
-      read('ui/src/pages/Till.vue')
-    ),
-    'the till page shows the parts only when they add up'
-  );
+  // (The parts only when they add up: on the mounted page, above.)
   const paid = [
     { method: 'Bank', amount: '5' },
     { method: 'Cash', amount: '10' },
@@ -11622,6 +11702,47 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     [S, '-0.50', []],
     'the batch carries the stored till section; it adds up'
   );
+  // #58: the batch's page, mounted (was: BatchDetail and TillSectionCard
+  // read as text): the stored section above the summary, its methods as
+  // stored, in Vietnamese too (not the till's words for them).
+  const { session: ses33 } = await import('../src/lib/session');
+  const lang33 = ses33.lang;
+  ses33.lang = 'vi';
+  const bp33 = await mountApp('BatchDetail.vue', `/a/${batchId}`, {
+    id: batchId,
+  });
+  try {
+    const order33 = allNodes(bp33.root);
+    const card33 = bp33.byTest('till-section')[0];
+    const summary33 = bp33.byTest('summary')[0];
+    const methods33 = bp33
+      .byTest('till-section-methods')
+      .map((n) => textOf(n))
+      .join(' ');
+    const stored33 = (section?.byMethod ?? []).map((m) => m.method);
+    t.deepEqual(
+      [
+        Boolean(card33 && summary33),
+        card33 && summary33
+          ? order33.indexOf(card33) < order33.indexOf(summary33)
+          : null,
+        stored33.length > 0 && stored33.every((m) => methods33.includes(m)),
+        stored33.some((m) => till.methodLabel(m) !== m) &&
+          stored33.every(
+            (m) =>
+              till.methodLabel(m) === m ||
+              !methods33.includes(till.methodLabel(m))
+          ),
+      ],
+      [true, true, true, true],
+      `the batch page (vi): the stored till section above the summary; its methods as stored (${stored33.join(
+        ', '
+      )}), not in the till's words`
+    );
+  } finally {
+    bp33.unmount();
+    ses33.lang = lang33;
+  }
 
   // 10. A Delegate can't decide it; the Human approves; posted; the tie.
   const delegate = await refusal(
@@ -11713,16 +11834,117 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     [409, 'COUNT_RECORDED'],
     'asked again with another count: COUNT_RECORDED'
   );
-  const again = await api.till.close(APPROVER_TOKEN, two, {
-    idempotencyKey: till.tillKey('request'),
-    closingCount: s2.closingCount ?? [],
-    cashOut: s2.section?.cashOut ?? null,
-    closedBy: 'R33 Cashier',
-  });
+  // #58: asked again from the session page itself, mounted (was: its
+  // template read as text): one click sends the close route again with
+  // the recorded count and cash-out, under one key.
+  const closes33: Record<string, unknown>[] = [];
+  const asking33 = {
+    ...api,
+    till: {
+      ...api.till,
+      // The first send gets no answer (nothing reaches the server); Try
+      // again sends it, under the same key.
+      close: (tk: string, name: string, body: Record<string, unknown>) => {
+        closes33.push({ name, ...body });
+        return closes33.length === 1
+          ? Promise.reject(new ApiError(0, 'NETWORK', 'no answer (test)'))
+          : api.till.close(tk, name, body);
+      },
+    },
+  };
+  const sp33 = await mountApp(
+    'TillSession.vue',
+    `/till/sessions/${two}`,
+    { name: two },
+    {
+      'lib/useApi': {
+        api: asking33,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  let again: { batch?: { id: string } | null } = {};
+  try {
+    const offered33 = sp33.byTest('till-session-request-again').length;
+    // Not awaited: the page waits, blocked, until Try again answers.
+    void (
+      sp33.byTest('till-session-request-again')[0]?.props.onClick as (
+        e: unknown
+      ) => unknown
+    )?.({});
+    await settle();
+    const blocked33 = sp33.byTest('till-not-recorded').length;
+    void (
+      sp33.byTest('till-retry')[0]?.props.onClick as (e: unknown) => unknown
+    )?.({});
+    // The real close route answers: until the page names the new batch.
+    for (let i = 0; i < 100 && !sp33.byTest('till-session-asked').length; i++)
+      await new Promise((r) => setTimeout(r, 50));
+    const asked33 = sp33
+      .byTest('till-session-asked')
+      .map((n) => textOf(n))
+      .join(' ');
+    // The page names the new batch, linked: what the test decides next.
+    const askedId = asked33.match(/APB-\d+/)?.[0] ?? null;
+    again = { batch: askedId ? { id: askedId } : null };
+    t.deepEqual(
+      [
+        offered33,
+        blocked33,
+        closes33.length,
+        closes33[1]?.name,
+        JSON.stringify(closes33[1]?.closingCount),
+        closes33[1]?.cashOut ?? null,
+        typeof closes33[1]?.idempotencyKey === 'string' &&
+          closes33[0]?.idempotencyKey === closes33[1]?.idempotencyKey,
+        Boolean(askedId) && askedId !== c2.batch!.id,
+      ],
+      [
+        1,
+        1,
+        2,
+        two,
+        JSON.stringify(s2.closingCount ?? []),
+        s2.section?.cashOut ?? null,
+        true,
+        true,
+      ],
+      `the session page: ask again, one click: the close route again with the recorded count and cash-out; no answer blocks it ("Not recorded"); Try again sends it under the same key; the new batch named (${askedId})`
+    );
+  } finally {
+    sp33.unmount();
+  }
   t.ok(
     again.batch?.id && again.batch.id !== c2.batch!.id,
     `asked again as the session page does (the recorded count): ${again.batch?.id}`
   );
+  // The batch it replaced, mounted: superseded, its replacement linked, no
+  // decision offered and no "ask the agent to request again".
+  const old33 = await mountApp('BatchDetail.vue', `/a/${c2.batch!.id}`, {
+    id: c2.batch!.id,
+  });
+  try {
+    const sup33 = old33.byTest('superseded')[0];
+    t.deepEqual(
+      [
+        Boolean(sup33),
+        sup33
+          ? allNodes(sup33).some(
+              (n) => n.tag === 'a' && n.props.href === `/a/${again.batch?.id}`
+            )
+          : null,
+        old33.byTest('decide').length,
+        old33.byTest('not-current').length,
+      ],
+      [true, true, 0, 0],
+      `the replaced batch ${c2.batch!.id}: superseded, ${
+        again.batch?.id
+      } linked; no decision; not "ask the agent to request again"`
+    );
+  } finally {
+    old33.unmount();
+  }
   await api.decide(APPROVER_TOKEN, again.batch!.id, {
     decision: 'approve',
     approverId: 'R33 Owner',
@@ -15028,9 +15250,18 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   ).order;
   const p = orderView.progress.lines[0];
   t.deepEqual(
-    [orderView.status, p.ordered, p.billed, p.billingDrafts, p.toBill],
-    ['confirmed', 5, 2, 4, 3],
-    `${soName}: confirmed; 5 ordered, 2 billed (posted), 4 in drafts, 3 left to bill`
+    [
+      orderView.status,
+      p.ordered,
+      p.billed,
+      p.billingDrafts,
+      p.toBill,
+      p.deliveryTracked,
+      p.delivered,
+      p.toDeliver,
+    ],
+    ['confirmed', 5, 2, 4, 3, false, null, 0],
+    `${soName}: confirmed; 5 ordered, 2 billed (posted), 4 in drafts, 3 left to bill; a service line has no delivery side (core-dev-2, master 2076b1f9)`
   );
 
   // A purchase order's goods are received, not delivered: its own words.
@@ -15077,6 +15308,22 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
     `the list (sales, open): ${soName} with its state in words, 1 line to bill, linked; the draft purchase order not among the open ones`
   );
   list.unmount();
+  // A services-only order is to bill, not to deliver (lead r60).
+  const toDeliverList = await mountApp('Orders.vue', '/orders?show=toDeliver');
+  const toBillList = await mountApp('Orders.vue', '/orders?show=toBill');
+  t.deepEqual(
+    [
+      toDeliverList.where('data-order', soName).length,
+      toBillList.where('data-order', soName).length,
+      textOf(
+        within54(rowOf(toBillList, soName) ?? toBillList.root, 'order-left')
+      ).includes(translateCount('en', 'orders.left.toDeliver', 1)),
+    ],
+    [0, 1, false],
+    `${soName} (services only): under To bill, not under To deliver; no line to deliver`
+  );
+  toDeliverList.unmount();
+  toBillList.unmount();
   const pos = await mountApp('Orders.vue', '/orders?side=purchase&show=all');
   const poRow = rowOf(pos, poName);
   const posOpen = await mountApp('Orders.vue', '/orders?side=purchase');
@@ -15100,6 +15347,16 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   });
   const cell = (id: string) =>
     od.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0];
+  const dash54 = od.byTest('line-delivered')[0];
+  t.deepEqual(
+    [
+      dash54 && textOf(dash54).trim(),
+      dash54?.props['data-tracked'],
+      dash54?.children.find((c) => c.tag === 'span')?.props.title,
+    ],
+    ['—', 'false', translate('en', 'orders.notStock')],
+    `${soName}'s service line on the order page: "—" for delivery, titled why (the server's deliveryTracked false, not a stand-in)`
+  );
   const docs = od
     .byTest('order-document')
     .map((n) => [
@@ -15139,6 +15396,54 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
       ].sort(),
     ],
     `${soName}: Confirmed, its state; billed 2 with 4 in drafts; 3 left to bill; Print; never posts; the three invoices made from it with their states`
+  );
+  // Print on the page: the confirmation saved, its page count in words by
+  // the plural rules (lead r58: "1 page", not "1 pages").
+  const savedFrom54 = downloads.length;
+  await od.click('print-send');
+  const saved54 = downloads.slice(savedFrom54);
+  const note54 = od
+    .byTest('print-done')
+    .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+    .join('');
+  t.deepEqual(
+    [
+      saved54.length,
+      saved54[0] && isPdf(saved54[0][0] as Uint8Array),
+      saved54[0]?.[1],
+      note54,
+    ],
+    [
+      1,
+      true,
+      `${soName}.pdf`,
+      translateCount('en', 'print.saved', 1, { file: `${soName}.pdf` }),
+    ],
+    `${soName}: Print saves its PDF, "${note54}"`
+  );
+  t.deepEqual(
+    [
+      translateCount('en', 'print.saved', 1, { file: 'a.pdf' }),
+      translateCount('en', 'print.saved', 3, { file: 'a.pdf' }),
+      [1, 2, 5].map(
+        (n) =>
+          translateCount('pl', 'print.savedDraft', n, { file: 'a.pdf' }).split(
+            ','
+          )[0]
+      ),
+      translateCount('vi', 'print.saved', 2, { file: 'a.pdf' }).split('.')[0],
+    ],
+    [
+      'Saved a.pdf (1 page). Nothing is kept on the server.',
+      'Saved a.pdf (3 pages). Nothing is kept on the server.',
+      [
+        'Zapisano a.pdf (1 strona)',
+        'Zapisano a.pdf (2 strony)',
+        'Zapisano a.pdf (5 stron)',
+      ],
+      'Đã lưu a',
+    ],
+    'the page count by each language’s plural rules'
   );
   od.unmount();
   // r56: an order prints in every status, through the same print route.
@@ -15251,6 +15556,430 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
     `the activity log: the refused batch request in words, its code, and the line's issue (${issues[0]})`
   );
   activity.unmount();
+
+  // 7. A return on the line (verifier-2 r56 note 1): 1 of the 2 billed is
+  // credited and posted. Billed is net; what came back is said apart.
+  const cn = await agentTool('create_draft_credit_note', {
+    idempotencyKey: key('r54-cn'),
+    invoiceType: 'SalesInvoice',
+    invoice: inv1,
+    date: '2026-04-08',
+    lines: [{ item: 'R54 Fitting', quantity: 1 }],
+  });
+  const reqCn = await agentTool('request_approval', {
+    idempotencyKey: key('r54-cn-req'),
+    schemaName: 'SalesInvoice',
+    name: cn.name,
+  });
+  await api.decide(APPROVER_TOKEN, String(reqCn.approval.id), {
+    decision: 'approve',
+    approverId: 'Demo Approver',
+    reason: 'checked (synthetic, r54 return)',
+  });
+  await agentTool('submit_document', {
+    idempotencyKey: key('r54-cn-post'),
+    schemaName: 'SalesInvoice',
+    name: cn.name,
+  });
+  const after = (
+    await api.view<{ order: import('../src/lib/orders').OrderView }>(
+      APPROVER_TOKEN,
+      `order/${encodeURIComponent(soName)}`
+    )
+  ).order.progress.lines[0];
+  const od2 = await mountApp('OrderDetail.vue', `/orders/${soName}`, {
+    name: soName,
+  });
+  const cell2 = (id: string) =>
+    od2.byTest(id).map((n) => textOf(n).replace(/\s+/g, ' ').trim())[0];
+  // The service line has no delivery side (master 2076b1f9): what came
+  // back is what was credited, one number.
+  const returnedWant = '1';
+  t.deepEqual(
+    [
+      after.billed,
+      after.billingReturned,
+      after.deliveryTracked,
+      cell2('line-returned'),
+    ],
+    [1, 1, false, returnedWant],
+    `a credit note of 1: billed 1 net, 1 credited; the line says "${returnedWant}"`
+  );
+  od2.unmount();
+
+  // 8. A line with no delivery side: the service line above, on the
+  // server's view since core-dev-2's 2076b1f9 (lead r60; was a stand-in
+  // answer), and returnedOf by case.
+  const prog = (o: Partial<import('../src/lib/orders').OrderLineProgress>) =>
+    ({
+      orderItem: 'x',
+      item: 'x',
+      ordered: 5,
+      delivered: 3,
+      deliveryReturned: 0,
+      deliveryDrafts: 0,
+      billed: 3,
+      billingReturned: 0,
+      billingDrafts: 0,
+      toDeliver: 2,
+      toBill: 2,
+      ...o,
+    } as import('../src/lib/orders').OrderLineProgress);
+  t.deepEqual(
+    [
+      returnedOf(prog({})),
+      returnedOf(prog({ deliveryReturned: 2, billingReturned: 2 })),
+      returnedOf(prog({ deliveryReturned: 2, billingReturned: 1 })),
+      returnedOf(
+        prog({
+          deliveryTracked: false,
+          delivered: null,
+          deliveryReturned: null,
+          billingReturned: 1,
+        })
+      ),
+    ],
+    [null, { same: 2 }, { delivery: 2, billing: 1 }, { same: 1 }],
+    'returned: nothing; alike as one number; told apart when they differ; a line with no delivery side as credited'
+  );
+  t.end();
+});
+
+test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run said on each; "Not recorded" blocks until Try again', async (t) => {
+  // #58: each till page, mounted against the suite's server (was: its
+  // template read as text), says the till is owner-run. No browser here:
+  // the till's keys listen on `window`, a quiet stub, put back after.
+  const g25 = globalThis as unknown as { window?: unknown };
+  const hadWindow25 = 'window' in g25;
+  if (!hadWindow25)
+    g25.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    };
+  const sessions25 = (
+    await api.view<{ sessions: { name: string }[] }>(
+      APPROVER_TOKEN,
+      'till-sessions',
+      {}
+    )
+  ).sessions;
+  const ownerRun: [string, number][] = [];
+  for (const [page, at, props] of [
+    ['Till.vue', '/till', {}],
+    ['TillClose.vue', '/till/close', {}],
+    ['TillSessions.vue', '/till/sessions', {}],
+    [
+      'TillSession.vue',
+      `/till/sessions/${sessions25[0]?.name}`,
+      { name: sessions25[0]?.name },
+    ],
+  ] as const) {
+    const m = await mountApp(page, at, props);
+    ownerRun.push([page, m.byTest('till-owner-run').length]);
+    m.unmount();
+  }
+  t.deepEqual(
+    ownerRun,
+    [
+      ['Till.vue', 1],
+      ['TillClose.vue', 1],
+      ['TillSessions.vue', 1],
+      ['TillSession.vue', 1],
+    ],
+    `every till page says the till is owner-run (the session page: ${sessions25[0]?.name})`
+  );
+  // Not recorded, mounted (#58; was: the component and the pages read as
+  // text): the till's opening sent and no answer. The block is an explicit
+  // alertdialog (Esc and a click outside leave it), its only button Try
+  // again, which resends the same request under its key.
+  const tills25 = (
+    await api.view<{ tills: Record<string, unknown>[] }>(
+      APPROVER_TOKEN,
+      'tills'
+    )
+  ).tills;
+  const opens25: Record<string, unknown>[] = [];
+  const noAnswer = {
+    ...api,
+    view: async (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) =>
+      name === 'tills'
+        ? { tills: tills25.map((x) => ({ ...x, openSession: null })) }
+        : api.view(tk, name, q),
+    till: {
+      ...api.till,
+      open: async (_tk: string, body: Record<string, unknown>) => {
+        opens25.push(body);
+        throw new ApiError(0, 'NETWORK', 'no answer (test)');
+      },
+    },
+  };
+  const tp25 = await mountApp(
+    'Till.vue',
+    '/till',
+    {},
+    {
+      'lib/useApi': {
+        api: noAnswer,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    const form25 = tp25.byTest('till-open')[0];
+    // Not awaited: the opening waits, blocked, until Try again answers.
+    void (form25?.props.onSubmit as (e: unknown) => unknown)?.({
+      preventDefault() {},
+    });
+    await settle();
+    const box25 = tp25.byTest('till-not-recorded')[0];
+    const buttons25 = box25
+      ? allNodes(box25).filter((n) => n.tag === 'button')
+      : [];
+    const onKey25 = box25?.props.onKeydown as
+      | ((e: unknown) => unknown)
+      | undefined;
+    onKey25?.({ key: 'Escape', preventDefault() {} });
+    await settle();
+    const stays25 = tp25.byTest('till-not-recorded').length;
+    void (
+      tp25.byTest('till-retry')[0]?.props.onClick as (e: unknown) => unknown
+    )?.({});
+    await settle();
+    t.deepEqual(
+      [
+        box25?.props.role,
+        box25?.props['data-dismissal'],
+        buttons25.map((n) => n.props['data-test']),
+        stays25,
+        opens25.length,
+        opens25.length === 2 &&
+          opens25[0].idempotencyKey === opens25[1].idempotencyKey,
+      ],
+      ['alertdialog', 'explicit', ['till-retry'], 1, 2, true],
+      'the till’s opening with no answer: "Not recorded", an explicit alertdialog that Esc leaves; its only button, Try again, resends the same request under its key'
+    );
+  } finally {
+    tp25.unmount();
+  }
+  // r29's refusals in the till's words, on the till and closing pages
+  // (#58; was: their handleError read as text): a till code refused
+  // (SESSION_NOT_OPEN) says the till's words and the code, not the page's
+  // usual "CODE: message"; another refusal keeps the usual text.
+  const refusing = (code: string) => ({
+    ...api,
+    view: async (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) =>
+      name === 'tills' || name.startsWith('till-sessions/')
+        ? Promise.reject(new ApiError(409, code, 'refused (test)'))
+        : api.view(tk, name, q),
+  });
+  const usual = (e: unknown) =>
+    e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+  const said: string[][] = [];
+  for (const code of ['SESSION_NOT_OPEN', 'SOMETHING_ELSE'])
+    for (const [page, at] of [
+      ['Till.vue', '/till'],
+      ['TillClose.vue', `/till/close?session=${sessions25[0]?.name}`],
+    ] as const) {
+      const m = await mountApp(
+        page,
+        at,
+        {},
+        {
+          'lib/useApi': {
+            api: refusing(code),
+            token: () => APPROVER_TOKEN,
+            handleError: usual,
+          },
+        }
+      );
+      const text = textOf(m.root).replace(/\s+/g, ' ');
+      said.push([
+        page,
+        code,
+        String(
+          text.includes(
+            code === 'SESSION_NOT_OPEN'
+              ? `${translate(
+                  'en',
+                  'till.refusal.SESSION_NOT_OPEN'
+                )} (SESSION_NOT_OPEN)`
+              : 'SOMETHING_ELSE: refused (test)'
+          )
+        ),
+        String(text.includes(`${code}: refused (test)`)),
+      ]);
+      m.unmount();
+    }
+  t.deepEqual(
+    said,
+    [
+      ['Till.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
+      ['TillClose.vue', 'SESSION_NOT_OPEN', 'true', 'false'],
+      ['Till.vue', 'SOMETHING_ELSE', 'true', 'true'],
+      ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'true'],
+    ],
+    'the till and closing pages: a till refusal in the till’s words with its code; another as the page usually says it'
+  );
+  // A session opened for the rest, on the suite's till.
+  const tl = await import('../src/lib/till');
+  const till58 = (
+    await api.view<{ tills: import('../src/lib/till').Till[] }>(
+      APPROVER_TOKEN,
+      'tills'
+    )
+  ).tills[0];
+  const open58 = (
+    await api.till.open(APPROVER_TOKEN, {
+      idempotencyKey: tl.tillKey('open'),
+      openedBy: 'R58 Cashier',
+      // One of the smallest coin: closing counted at zero is then short,
+      // so the session has a batch to approve.
+      openingCount: tl.countBody(till58.denominations, {
+        [till58.denominations[till58.denominations.length - 1]]: '1',
+      }),
+    })
+  ).session.name;
+  const until58 = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const fire58 = (
+    n: import('./sfc').TestNode | undefined,
+    key: string,
+    e: unknown
+  ) => {
+    const h = n?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  // A scanner types the next code before this one is found (r25 probe;
+  // #58: on the mounted till page, was its source read as text): Enter
+  // empties the field at once; what is typed during the lookup stays.
+  const tp58 = await mountApp('Till.vue', '/till');
+  try {
+    const scan58 = () => tp58.where('id', 'till-scan')[0];
+    await until58(() => Boolean(scan58()));
+    fire58(scan58(), 'onInput', { target: { value: 'R33 Tea' } });
+    await settle(1);
+    fire58(scan58(), 'onKeydown', { key: 'Enter', preventDefault() {} });
+    await settle(1);
+    const atEnter = scan58()?.props.value;
+    fire58(scan58(), 'onInput', { target: { value: 'R44' } });
+    await until58(() => tp58.byTest('till-cart-line').length > 0);
+    await settle();
+    t.deepEqual(
+      [atEnter, tp58.byTest('till-cart-line').length, scan58()?.props.value],
+      ['', 1, 'R44'],
+      'the scan field is emptied at Enter, before the lookup; the found code leaves the next code typed alone'
+    );
+  } finally {
+    tp58.unmount();
+  }
+  // The closing page, mounted, closes and opens the batch's approval page;
+  // it never decides or posts (was: its source read as text). Counted at
+  // zero (short of the coin it opened with): checked, confirmed, closed.
+  const used58: string[] = [];
+  const recordAll = <T extends object>(o: T, at: string): T =>
+    new Proxy(o, {
+      get(target, prop: string) {
+        const v = (target as Record<string, unknown>)[prop];
+        if (prop === 'till' && v && typeof v === 'object')
+          return recordAll(v as object, 'till.');
+        return typeof v === 'function'
+          ? (...a: unknown[]) => {
+              used58.push(`${at}${prop}`);
+              return (v as (...x: unknown[]) => unknown).apply(target, a);
+            }
+          : v;
+      },
+    });
+  const cp58 = await mountApp(
+    'TillClose.vue',
+    `/till/close?session=${open58}`,
+    {},
+    {
+      'lib/useApi': {
+        api: recordAll(api, ''),
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await until58(() => cp58.byTest('till-close-form').length > 0);
+    void (
+      cp58.byTest('till-close-form')[0]?.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )?.({ preventDefault() {} });
+    await until58(() => cp58.byTest('till-close-send').length > 0);
+    await cp58.click('till-close-send');
+    void (
+      cp58.byTest('till-close-confirm-send')[0]?.props.onClick as (
+        e: unknown
+      ) => unknown
+    )?.({});
+    await until58(() => cp58.route().name === 'detail');
+    const to58 = cp58.route();
+    t.deepEqual(
+      [
+        to58.name,
+        /^APB-/.test(String(to58.params.id)),
+        used58.includes('till.closePreview'),
+        used58.includes('till.close'),
+        used58.filter((u) => /decide|postBatch|submit/i.test(u)),
+      ],
+      ['detail', true, true, true, []],
+      `the closing page: checked, then closed; it opens the approval (${String(
+        to58.params.id
+      )}), and never decides or posts (${[...new Set(used58)].join(', ')})`
+    );
+  } finally {
+    cp58.unmount();
+  }
+  // The routes and the nav's Till group (was: router.ts and NavBar read).
+  const nav58 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: '/till/sessions' }
+  );
+  const group58 = allNodes(nav58.root).find(
+    (n) => n.props['data-nav'] === 'nav.till'
+  );
+  const sub58 = nav58
+    .byTest('subnav')
+    .flatMap((n) => allNodes(n))
+    .filter((n) => n.tag === 'a')
+    .map((n) => n.props.href);
+  t.deepEqual(
+    [
+      group58?.props.href,
+      sub58,
+      [
+        '/till',
+        '/till/close',
+        '/till/sessions',
+        `/till/sessions/${open58}`,
+      ].map((r) => String(nav58.router.resolve(r).name)),
+    ],
+    [
+      '/till',
+      ['/till', '/till/close', '/till/sessions'],
+      ['till', 'till-close', 'till-sessions', 'till-session'],
+    ],
+    'the Till group in the nav, its pages under it; each till route'
+  );
+  nav58.unmount();
+  if (!hadWindow25) delete g25.window;
   t.end();
 });
 
@@ -15796,11 +16525,8 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
     'ui/src/pages/TillSessions.vue',
     'ui/src/pages/TillSession.vue',
   ];
-  for (const p of pages)
-    t.ok(
-      read(p).includes('<OwnerRunLine />'),
-      `${p} says the till is owner-run`
-    );
+  // #58: that each till page says so is checked on the mounted pages, on
+  // the suite's server ("ui #58 (#21): the till pages, mounted …").
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.ok(
       translate(lang, 'till.ownerRun').length > 10,
@@ -15920,41 +16646,14 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
       `${f}: no browser storage`
     );
 
-  // Not recorded: an explicit alertdialog that only Try again answers.
-  const nr = read('ui/src/components/till/NotRecorded.vue');
-  t.ok(
-    /dismissal="explicit"/.test(nr) && /role="alertdialog"/.test(nr),
-    'the "Not recorded" block can’t be dismissed by Esc or a click outside'
-  );
-  t.equal(
-    (nr.match(/<Button/g) ?? []).length,
-    1,
-    'its only button is Try again'
-  );
-  for (const p of ['ui/src/pages/Till.vue', 'ui/src/pages/TillClose.vue'])
-    t.ok(read(p).includes('<NotRecorded'), `${p} blocks on no answer`);
+  // #58: "Not recorded" is checked on the mounted till page ("ui #58
+  // (#21): the till pages, mounted …").
 
-  // The approval page shows a till batch's stored section, above the summary.
-  const bd = read('ui/src/pages/BatchDetail.vue');
-  t.ok(
-    bd.indexOf('<TillSectionCard') > 0 &&
-      bd.indexOf('<TillSectionCard') < bd.indexOf('data-test="summary"') &&
-      /tillSectionOf\(batch\.summary\)/.test(bd),
-    'the stored till section, above the batch summary'
-  );
-  // The closing page never decides: it opens the batch's approval page.
-  const close = read('ui/src/pages/TillClose.vue').replace(
-    /\/\*[\s\S]*?\*\//g,
-    ''
-  );
-  t.notOk(
-    /api\.decide|DecidePanel|postBatch/.test(close),
-    'closing asks; it never decides or posts'
-  );
-  t.ok(
-    /name: 'detail', params: \{ id: out\.batch\.id \}/.test(close),
-    'it opens the approval'
-  );
+  // #58: the approval page's stored till section, above the summary, is
+  // checked on the mounted batch page ("ui r33 (#21)", step 9).
+  // #58: that the closing page opens the approval and never decides or
+  // posts is checked on the mounted page ("ui #58 (#21): the till pages,
+  // mounted …").
 
   // Rendered: the section, stored and as a preview, in words.
   const sec = path.join(root, 'ui/src/components/till/TillSectionCard.vue');
@@ -16005,36 +16704,10 @@ test('ui r25 (#21): owner-run said on every till page; the receipt never a tax i
   t.notOk(stored.includes('till-section-problems'), 'it adds up: no warning');
   t.ok(!text.includes('Preview'), 'stored: not a preview');
 
-  // A scanner types the next code before this one is found (r25 probe):
-  // Enter takes the code and empties the field at once; lookups in order.
-  const till = read('ui/src/pages/Till.vue');
-  const enter = till.slice(till.indexOf('function onScanEnter()'));
-  t.ok(
-    enter.indexOf("scan.value = '';") > 0 &&
-      enter.indexOf("scan.value = '';") < enter.indexOf('scans = scans.then('),
-    'the scan field is emptied at Enter, before the lookup'
-  );
-  t.ok(
-    /add\(found\[0\], scanQuantity\(p\.weight, found\[0\]\.unit\), false\)/.test(
-      till
-    ),
-    'a found code leaves the field (the next code) alone'
-  );
+  // #58: the scan field at Enter (r25 probe) is checked on the mounted
+  // till page ("ui #58 (#21): the till pages, mounted …").
 
-  // Routes and the nav.
-  const router = read('ui/src/router.ts');
-  for (const r of [
-    "'/till'",
-    "'/till/close'",
-    "'/till/sessions'",
-    "'/till/sessions/:name'",
-  ])
-    t.ok(router.includes(`path: ${r}`), `route ${r}`);
-  t.ok(
-    /key: 'nav\.till', children: TILL/.test(
-      read('ui/src/components/NavBar.vue')
-    ),
-    'a Till group in the nav'
-  );
+  // #58: the routes and the nav's Till group: on the mounted nav ("ui #58
+  // (#21): the till pages, mounted …").
   t.end();
 });
