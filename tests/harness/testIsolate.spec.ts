@@ -1,0 +1,91 @@
+/**
+ * #55: tests/harness/isolate.ts keeps each spec file to itself in the one
+ * tape process. Two fixtures run in a child tape: the first changes env,
+ * umask, the working folder, a repo class's methods and temp folders, at
+ * load and in a test; the second checks it sees none of it. Without the
+ * harness the second fails, so the fixtures do detect the leaks.
+ */
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import test from 'tape';
+
+const root = path.resolve(__dirname, '..', '..');
+const fixtures = ['leaky', 'clean'].map((n) =>
+  path.join('tests', 'harness', 'fixtures', `${n}.fixture.ts`)
+);
+
+function runTape(withHarness: boolean) {
+  const u = process.umask(0o022);
+  process.umask(u);
+  // The control run (no harness) leaves its folders: give it its own.
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-isolate-'));
+  const out = spawnSync(
+    './scripts/runner.sh',
+    [
+      './node_modules/.bin/tape',
+      ...(withHarness ? ['-r', './tests/harness/isolate.ts'] : []),
+      ...fixtures,
+    ],
+    {
+      cwd: root,
+      env: {
+        ...process.env,
+        TMPDIR: tmp,
+        TMP: tmp,
+        TEMP: tmp,
+        PACIOLI_ISOLATE_UMASK: u.toString(8),
+      },
+      encoding: 'utf8',
+      timeout: 120_000,
+    }
+  );
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return { status: out.status, tap: `${out.stdout}${out.stderr}` };
+}
+
+test('isolate: the second file sees nothing the first one changed', (t) => {
+  const { status, tap } = runTape(true);
+  t.equal(status, 0, 'the fixtures pass');
+  t.match(tap, /# fail\s+0|# ok/, 'no failing assertion');
+  t.notOk(/^not ok/m.test(tap), 'no "not ok" line');
+  const leak = tap
+    .split('\n')
+    .find((l) => l.includes('isolate: tests/harness/fixtures/leaky'));
+  t.ok(leak, 'the leaky file is named');
+  for (const what of [
+    'env PACIOLI_ISOLATE_TEST',
+    'umask 77',
+    'cwd',
+    'patched tests/harness/fixtures/widget.ts Widget',
+    'temp pacioli-leaky-load-',
+    'pacioli-leaky-test-',
+  ])
+    t.ok(leak?.includes(what), `it left: ${what}`);
+  t.notOk(
+    leak?.includes('PACIOLI_ISOLATE_LOAD'),
+    'its own load-time env is setup, not a leak'
+  );
+  t.notOk(
+    tap.includes('isolate: tests/harness/fixtures/clean'),
+    'the clean file leaves nothing'
+  );
+  t.end();
+});
+
+test('isolate: without the harness the same fixtures fail (control)', (t) => {
+  const { status, tap } = runTape(false);
+  t.notEqual(status, 0, 'the run fails');
+  for (const what of [
+    'no load-time env',
+    'no test-time env',
+    'the umask',
+    'the working folder',
+    'the prototype',
+    'no static added',
+    'its temp folders removed',
+  ])
+    t.ok(new RegExp(`^not ok \\d+ ${what}$`, 'm').test(tap), `fails: ${what}`);
+  t.end();
+});
