@@ -192,14 +192,21 @@ export function textOf(n: TestNode): string {
   return n.kind === 'text' ? n.text : n.children.map(textOf).join('');
 }
 
-/** Mount a component (props in) into a plain-object tree; find and click by data-test. */
+/**
+ * Mount a component (props in) into a plain-object tree; find and click by
+ * data-test. `file` is a .vue file, or a component (e.g. a wrapper that
+ * changes a child's props after mounting).
+ */
 export function mountSfc(
-  file: string,
+  file: string | Component,
   props: Record<string, unknown>,
   mocks: Record<string, unknown> = {}
 ) {
   const root = node('element', 'root');
-  const app = testRenderer.createApp(loadSfc(file, mocks), props);
+  const app = testRenderer.createApp(
+    typeof file === 'string' ? loadSfc(file, mocks) : file,
+    props
+  );
   app.config.warnHandler = () => undefined;
   app.mount(root);
   const byTest = (id: string) =>
@@ -249,6 +256,12 @@ function appRoutes(): { path: string; name?: string }[] {
 const SRC = path.resolve(__dirname, '..', 'src');
 const pageMocks = new Map<string, Record<string, unknown>>();
 let loadPatched = false;
+/**
+ * Pages mounted and not yet unmounted: the mocks answer imports only then,
+ * so a module another spec file imports later gets the real one (verifier-2
+ * r54 note 2). The objects stay, for the pages that bound them.
+ */
+let mountsOpen = 0;
 function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
   for (const [rel, value] of Object.entries(mocks)) {
     const key = path.resolve(SRC, rel);
@@ -269,6 +282,7 @@ function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
   const original = M._load;
   M._load = function (request: string, parent: unknown, isMain: boolean) {
     if (
+      mountsOpen > 0 &&
       pageMocks.size &&
       (request.startsWith('.') || request.startsWith('/'))
     ) {
@@ -311,6 +325,7 @@ export async function mountPage(
   } = {}
 ) {
   installPageMocks(opts.mocks ?? {});
+  mountsOpen++;
   // No DOM in Node: what pages touch of `document` (the title, focus after
   // an action, the visibility poll) as a quiet stub.
   const g = globalThis as unknown as { document?: unknown; CSS?: unknown };
@@ -342,6 +357,7 @@ export async function mountPage(
   app.use(router);
   app.mount(root);
   await settle();
+  let unmounted = false;
   const all = () => allNodes(root);
   const byTest = (id: string) =>
     all().filter((n) => n.props['data-test'] === id);
@@ -391,6 +407,11 @@ export async function mountPage(
       await router.push(to);
       await settle();
     },
-    unmount: () => app.unmount(),
+    unmount: () => {
+      if (unmounted) return;
+      unmounted = true;
+      mountsOpen--;
+      app.unmount();
+    },
   };
 }
