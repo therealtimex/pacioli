@@ -107,6 +107,34 @@ test('two migrations of one name in one millisecond both run, with distinct runs
   );
 });
 
+test('the counter alone keeps two runs apart (lead r23, verifier-2 r44 note 1): Math.random fixed too', async (t) => {
+  const realRandom = Math.random;
+  Math.random = () => 0.5;
+  let runs: string[] = [];
+  try {
+    runs = await frozen(async () => {
+      const a = await runLedgerMigration(
+        fyo,
+        { name: 'pin-counter', reason: 'first', by: 'core-dev-2' },
+        async () => 'a'
+      );
+      const b = await runLedgerMigration(
+        fyo,
+        { name: 'pin-counter', reason: 'second', by: 'core-dev-2' },
+        async () => 'b'
+      );
+      return [a.run, b.run];
+    });
+  } finally {
+    Math.random = realRandom;
+  }
+  t.notEqual(
+    runs[0],
+    runs[1],
+    `same instant, same random tag, still distinct: ${runs.join(' / ')}`
+  );
+});
+
 test("two cancelled documents deleted back to back in one millisecond (tools-dev's case): both deleted, each with its rows and its own run", async (t) => {
   const a = await cancelledEntry(70);
   const b = await cancelledEntry(80);

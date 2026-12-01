@@ -87,6 +87,10 @@ import { PricingRuleItem } from '../PricingRuleItem/PricingRuleItem';
 import { assertNotSettledByJournalEntry } from '../JournalEntry/journalReference';
 import { getLinkedEntries } from 'fyo/utils/linkedEntries';
 import { addCalendarDays, paymentTermDaysFor } from './dueDate';
+import {
+  EXEMPTION_TRIGGERS,
+  taxExemptionFor,
+} from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
 
 export type TaxDetail = {
@@ -337,32 +341,46 @@ export abstract class Invoice extends Transactional {
   }
 
   /**
-   * Pacioli (verifier-2 r42 note 1): true when this saved draft's date,
-   * party, till session and return-against are what is stored, so setting
-   * them again is not an edit that recomputes the due date.
+   * Pacioli (verifier-2 r42 note 1, r43 note 1): whether this saved draft's
+   * date, party, till session and return-against are what is stored (so
+   * setting them again is not an edit that recomputes the due date), and the
+   * stored due date.
    */
-  async dueDateTriggersStored(): Promise<boolean> {
+  async dueDateTriggersStored(): Promise<{
+    unchanged: boolean;
+    dueDate: Date | null;
+  }> {
+    const none = { unchanged: false, dueDate: null };
     if (!this.name) {
-      return false;
+      return none;
     }
 
     const [row] = (await this.fyo.db.getAllRaw(this.schemaName, {
-      fields: ['date', 'party', 'tillSession', 'returnAgainst'],
+      fields: ['date', 'party', 'tillSession', 'returnAgainst', 'dueDate'],
       filters: { name: this.name },
     })) as Record<string, unknown>[];
     if (!row) {
-      return false;
+      return none;
     }
 
     const text = (v: unknown) =>
       v === null || v === undefined ? '' : String(v);
-    return (
-      calendarDateString(row.date) === calendarDateString(this.date) &&
-      text(row.party) === text(this.party) &&
-      text(row.tillSession) === text(this.tillSession) &&
-      text(row.returnAgainst) === text(this.returnAgainst)
-    );
+    return {
+      unchanged:
+        calendarDateString(row.date) === calendarDateString(this.date) &&
+        text(row.party) === text(this.party) &&
+        text(row.tillSession) === text(this.tillSession) &&
+        text(row.returnAgainst) === text(this.returnAgainst),
+      dueDate: row.dueDate ? addCalendarDays(row.dueDate, 0) : null,
+    };
   }
+
+  /**
+   * The due date the formula last computed on this instance (as
+   * `YYYY-MM-DD`, null for none); undefined until it computes one. A due
+   * date that differs from it was set by hand.
+   */
+  _computedDueDate?: string | null;
 
   /**
    * Pacioli (lead r13 item 3, #45): a due date is not before the invoice's
@@ -2039,24 +2057,34 @@ export abstract class Invoice extends Transactional {
         // update_draft_invoice re-sending party and date) has not edited
         // them. A saved draft recomputes only when one of them differs from
         // what is stored.
-        if (
-          edited &&
-          !this.notInserted &&
-          (await this.dueDateTriggersStored())
-        ) {
-          return undefined;
+        if (edited && !this.notInserted) {
+          const stored = await this.dueDateTriggersStored();
+          if (stored.unchanged) {
+            // verifier-2 r43 note 1: back to the stored date and party (set
+            // away and back in one session) is the stored due date, unless
+            // a due date was set by hand since the formula last computed.
+            const byHand =
+              this._computedDueDate === undefined ||
+              calendarDateString(this.dueDate) !== this._computedDueDate;
+            if (byHand) {
+              return undefined;
+            }
+            this._computedDueDate = calendarDateString(stored.dueDate);
+            return stored.dueDate;
+          }
         }
 
-        if (this.returnAgainst || this.isReturn || this.tillSession) {
-          return null;
+        let due: Date | null = null;
+        if (!(this.returnAgainst || this.isReturn || this.tillSession)) {
+          const days = await paymentTermDaysFor(
+            this.fyo,
+            this.schemaName,
+            this.party as string | undefined
+          );
+          due = days === null ? null : addCalendarDays(this.date, days);
         }
-
-        const days = await paymentTermDaysFor(
-          this.fyo,
-          this.schemaName,
-          this.party as string | undefined
-        );
-        return days === null ? null : addCalendarDays(this.date, days);
+        this._computedDueDate = calendarDateString(due);
+        return due;
       },
       dependsOn: ['date', 'party', 'tillSession', 'returnAgainst'],
     },
@@ -2073,6 +2101,20 @@ export abstract class Invoice extends Transactional {
     // Pacioli (#50): the addresses the invoice posts with (addressSnapshot.ts).
     partyAddressSnapshot: {
       formula: async () => await partyAddressSnapshotFormula(this),
+    },
+    // Pacioli (#30, lead r15): a US sales invoice keeps its customer's tax
+    // exemption as made, copied again only on a real change of customer
+    // (models/regionalModels/us/taxExemption.ts). The fields exist on US
+    // sales invoices only; elsewhere fyo does not run these.
+    customerTaxExempt: {
+      formula: async (fieldname?: string) =>
+        (await taxExemptionFor(this, fieldname))?.exempt,
+      dependsOn: EXEMPTION_TRIGGERS,
+    },
+    exemptionCertificate: {
+      formula: async (fieldname?: string) =>
+        (await taxExemptionFor(this, fieldname))?.certificate,
+      dependsOn: EXEMPTION_TRIGGERS,
     },
     companyAddressSnapshot: {
       formula: async () => await companyAddressSnapshotFormula(this),

@@ -745,6 +745,53 @@ test('set_party_gst: a GSTIN does not change under posted invoices', async (t) =
     'its GSTIN unchanged'
   );
 
+  // Lead r14: the core refuses it on every path (the UI saves the model).
+  const syncFails = async (change: (d: Any) => Promise<void>) => {
+    const doc = await fyo.doc.getDoc('Party', 'Gst Buyer Local', {
+      skipDocumentCache: true,
+    });
+    await change(doc);
+    try {
+      await doc.sync();
+    } catch (err) {
+      return err as Any;
+    }
+    throw new Error('Party.sync did not fail');
+  };
+  const viaModel = await syncFails((d) =>
+    d.set('gstin', gstin('29', 'AAACG0009Z'))
+  );
+  t.deepEqual(
+    [
+      viaModel.code,
+      viaModel.invoices?.sales + viaModel.invoices?.purchase,
+      viaModel.message.includes(`has ${buyer} posted`),
+      /create a new party/.test(viaModel.message),
+    ],
+    ['GSTIN_LOCKED', buyer, true, true],
+    'on the model: a new GSTIN refused, GSTIN_LOCKED with the count'
+  );
+  const viaType = await syncFails((d) => d.set('gstType', 'Unregistered'));
+  t.deepEqual(
+    [viaType.code, /to none/.test(viaType.message)],
+    ['GSTIN_LOCKED', true],
+    'on the model: Unregistered (beforeSync clears the GSTIN) refused too'
+  );
+  t.deepEqual(
+    [
+      (await fyo.db.get('Party', 'Gst Buyer Local')).gstin,
+      (await fyo.db.get('Party', 'Gst Buyer Local')).gstType,
+    ],
+    [gstin('29', 'BBBCG0002B'), 'Registered Regular'],
+    'the party unchanged'
+  );
+  const other = await fyo.doc.getDoc('Party', 'Gst Buyer Local', {
+    skipDocumentCache: true,
+  });
+  await other.set('email', 'gst-buyer-local@example.com');
+  await other.sync();
+  t.pass('another field of the party, the same GSTIN: saved');
+
   // Unregistered <-> Consumer: no GSTIN either way, nothing moves.
   t.ok(
     (await posted('Gst Retail Local')) > 0,
@@ -1202,6 +1249,16 @@ test('verifier-2 r18: the taxable value is what the tax was charged on', async (
       .sort(),
     [redeem, disc].sort(),
     'both named in issues'
+  );
+  // verifier-2 r19 note 2: the register's total carries the adjustments.
+  const rowsAdjustment = reg.rows.reduce(
+    (a: number, r: Any) => a + n(r.afterTaxAdjustment),
+    0
+  );
+  t.deepEqual(
+    [reg.total.afterTaxAdjustment, Math.round(rowsAdjustment * 100) / 100],
+    ['-250.00', -250],
+    "the total's after-tax adjustment: -250.00, the rows' sum"
   );
 
   // Every taxable row, July to October: its tax is its rate × its value.

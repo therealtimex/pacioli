@@ -13,6 +13,7 @@ import { companyCurrency } from '../helpers';
 import { addDays, moneyToString } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
+import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 
 const input = s.object({
   fromDate: s.date('First day of the period (inclusive).'),
@@ -236,6 +237,8 @@ export const getTrialBalance: ReadTool = {
         .map((rt) => [rt, toStrings(total(rows.filter((r) => r.rootType === rt)))])
     );
 
+    // #48: each row shows the account's label (else its name), the key kept.
+    const labels = await accountLabels(fyo);
     return {
       fromDate: args.fromDate,
       toDate: args.toDate,
@@ -243,6 +246,7 @@ export const getTrialBalance: ReadTool = {
       source: 'reports/TrialBalance (entry selection, date buckets, account map); exact pesa sums',
       accounts: rows.map((r) => ({
         account: r.account,
+        label: labelOf(labels, r.account),
         ...(args.byParty ? { party: r.party ?? null } : {}),
         accountNumber: r.accountNumber,
         rootType: r.rootType,

@@ -4,7 +4,12 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
-import { FieldIssue, fieldError, validationError } from '../errors';
+import {
+  AgentToolError,
+  FieldIssue,
+  fieldError,
+  validationError,
+} from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
@@ -12,10 +17,11 @@ import { moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
-import { checkPartyAccount, companyPartyAccount } from './tillSettings';
+import { checkPartyAccount, companyPartyAccounts } from './tillSettings';
 import { withDbTransaction } from 'models/dbTransaction';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { gstinProblem } from 'models/regionalModels/in/gstin';
+import { postedInvoicesOf } from 'models/regionalModels/in/gstinLock';
 
 const partyInput = s.object({
   ...writeFields,
@@ -45,11 +51,19 @@ const partyInput = s.object({
         "The party's currency (ISO code, e.g. USD). Its invoices are in it; another than the company currency makes them foreign-currency invoices, which need exchangeRate. Default: the company currency.",
     })
   ),
+  paymentTermDays: s.optional(
+    s.int({
+      min: 0,
+      max: 3650,
+      description:
+        "#45: its payment terms in days: its invoices fall due on their date plus these. 0 or omitted: the company's default for the side (update_accounting_settings). Changing terms changes no existing draft.",
+    })
+  ),
   defaultAccount: s.optional(
     s.string({
       max: 200,
       description:
-        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in its currency. Default: the company's own for the role (its one enabled Receivable or Payable account); change it later with update_party_account.",
+        "#21: its receivable (customer) or payable (supplier) account, a leaf of that type in its currency. Default: the company's own for the role (its one enabled Receivable or Payable account); when it has several, name one here (refused otherwise, listing them); change it later with update_party_account.",
     })
   ),
 });
@@ -64,6 +78,8 @@ function serializeParty(doc: Doc) {
     email: (doc.email as string) || null,
     phone: (doc.phone as string) || null,
     taxId: (doc.taxId as string) || null,
+    // #45: 0 (stored for empty) is none.
+    paymentTermDays: Number(doc.paymentTermDays ?? 0) || null,
     ...(hasField(doc.fyo, 'Party', 'gstin')
       ? {
           gstType: (doc.gstType as string) || null,
@@ -153,6 +169,8 @@ export const createParty: WriteTool = {
     if (input.email) await doc.set('email', input.email);
     if (input.phone) await doc.set('phone', input.phone);
     if (input.taxId) await doc.set('taxId', input.taxId);
+    if (input.paymentTermDays)
+      await doc.set('paymentTermDays', input.paymentTermDays);
     if (gst.gstType) await doc.set('gstType', gst.gstType);
     if (gst.gstin) await doc.set('gstin', gst.gstin);
     if (input.currency) {
@@ -180,19 +198,113 @@ export const createParty: WriteTool = {
           'defaultAccount'
         )
       );
-    } else if (!doc.defaultAccount && input.role !== 'Both') {
-      const own = await companyPartyAccount(
-        fyo,
-        input.role === 'Customer' ? 'Receivable' : 'Payable'
-      );
-      if (own && (!doc.currency || doc.currency === companyCurrency(fyo)))
-        await doc.set('defaultAccount', own);
+    } else if (
+      !doc.defaultAccount &&
+      input.role !== 'Both' &&
+      (!doc.currency || doc.currency === companyCurrency(fyo))
+    ) {
+      const type = input.role === 'Customer' ? 'Receivable' : 'Payable';
+      const own = await companyPartyAccounts(fyo, type);
+      if (own.length === 1) await doc.set('defaultAccount', own[0]);
+      // verifier-2 r64 note 2, lead r55: a party always has an account; with
+      // several of the type, which one is the caller's to say.
+      else if (own.length > 1)
+        throw new AgentToolError(
+          'VALIDATION_ERROR',
+          `defaultAccount: the company has ${
+            own.length
+          } ${type.toLowerCase()} accounts (${own.join(
+            ', '
+          )}); name the party's with defaultAccount`,
+          { field: 'defaultAccount', accounts: own }
+        );
     }
     await doc.sync();
     await call.attach('Party', doc.name as string);
 
     const saved = await loadDoc(fyo, 'Party', doc.name as string, 'name');
-    return { result: serializeParty(saved), reference: { schemaName: 'Party', name: saved.name as string } };
+    return {
+      result: serializeParty(saved),
+      reference: { schemaName: 'Party', name: saved.name as string },
+    };
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* update_party_payment_terms (#45)                                     */
+/* ------------------------------------------------------------------ */
+
+const partyTermsInput = s.object({
+  ...writeFields,
+  party: s.string({
+    max: 200,
+    description: 'The party (customer or supplier).',
+  }),
+  paymentTermDays: s.nullable(
+    s.int({ min: 0, max: 3650 }),
+    "Its payment terms in whole days (0-3650): its invoices fall due on their date plus these. 0 or null: none of its own, so the company's default for the side applies (update_accounting_settings)."
+  ),
+});
+
+export const updatePartyPaymentTerms: WriteTool = {
+  name: 'update_party_payment_terms',
+  kind: 'write',
+  description:
+    "#45: set a party's payment terms (Party.paymentTermDays, whole days 0-3650; 0 or null clears them, so the company's default applies). New drafts, and a draft whose date or party changes, take them; existing drafts and posted invoices keep their due date. Audited (SettingChanged).",
+  input: partyTermsInput,
+  async run(ctx, input: InferShape<typeof partyTermsInput.shape>, call) {
+    const { fyo } = ctx;
+    if (!(await fyo.db.exists('Party', input.party)))
+      throw new AgentToolError(
+        'NOT_FOUND',
+        `Party "${input.party}" does not exist`,
+        { field: 'party' }
+      );
+    const party = (await fyo.db.get('Party', input.party)) as Record<
+      string,
+      unknown
+    >;
+    const before = {
+      paymentTermDays: Number(party.paymentTermDays ?? 0) || null,
+    };
+    const after = { paymentTermDays: input.paymentTermDays || null };
+    if (before.paymentTermDays === after.paymentTermDays)
+      return {
+        result: {
+          party: input.party,
+          paymentTermDays: after.paymentTermDays,
+          changed: false,
+        },
+        reference: { schemaName: 'Party', name: input.party },
+      };
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc('Party', input.party, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync({ paymentTermDays: after.paymentTermDays ?? 0 });
+      await call.attach('Party', input.party);
+      return recordConfigAudit(fyo, {
+        tool: 'update_party_payment_terms',
+        kind: 'SettingChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: 'Party',
+        targetName: input.party,
+        before,
+        after,
+      });
+    });
+    return {
+      result: {
+        party: input.party,
+        paymentTermDays: after.paymentTermDays,
+        before: before.paymentTermDays,
+        changed: true,
+        auditRecord,
+      },
+      reference: { schemaName: 'Party', name: input.party },
+    };
   },
 };
 
@@ -222,27 +334,15 @@ type PartyGst = { gstin: string | null; gstType: string | null };
  * The posted (submitted, not cancelled) sales and purchase invoices, credit
  * and debit notes of a party.
  */
-async function postedInvoiceCount(fyo: Fyo, party: string) {
-  const count = async (schemaName: string) =>
-    (
-      await fyo.db.getAllRaw(schemaName, {
-        fields: ['name'],
-        filters: { party, submitted: true, cancelled: false },
-      })
-    ).length;
-  return {
-    sales: await count('SalesInvoice'),
-    purchase: await count('PurchaseInvoice'),
-  };
-}
-
 /**
  * India (#24, lead r11): a party's GST registration after it was created.
  * The GST register (and GSTR-1's B2B / B2C split) reads a party's GSTIN as
  * it is when the return is run: invoices do not store it. So a change of
  * GSTIN is refused while the party has posted invoices, which would move
  * between B2B and B2C in a past return; a change between Unregistered and
- * Consumer (no GSTIN either way) moves nothing and is allowed. Master
+ * Consumer (no GSTIN either way) moves nothing and is allowed. The core
+ * refuses the same (India Party.validate, GSTIN_LOCKED, lead r14) on every
+ * path; this answers first, with the field and the count. Master
  * data: no approval; an AuditRecord (PartyGstChanged) with before and
  * after, in the same transaction.
  */
@@ -332,7 +432,7 @@ export const setPartyGst: WriteTool = {
       };
     }
     if (after.gstin !== before.gstin) {
-      const n = await postedInvoiceCount(fyo, input.party);
+      const n = await postedInvoicesOf(fyo, input.party);
       const total = n.sales + n.purchase;
       if (total > 0) {
         throw fieldError(
@@ -417,6 +517,15 @@ const itemInput = s.object({
         "#21: the item's barcode, as the till scans it (unique: another item's is refused).",
     })
   ),
+  itemCode: s.optional(
+    s.string({
+      max: 20,
+      pattern: /^\d+$/,
+      patternHint: 'digits only',
+      description:
+        "#21: the item's code in the till's weight barcodes (e.g. 21 12345 01250: prefix 21, item code 12345, weight 1.250 kg): digits only, unique among items, and as many digits as the till's weight barcode reads (set_till_settings weightBarcode.itemCodeDigits) when weight barcodes are on.",
+    })
+  ),
   description: s.optional(s.string({ max: 2000 })),
   hsnCode: s.optional(
     s.string({ max: 20, description: 'HSN/SAC code (India).' })
@@ -467,6 +576,7 @@ function serializeItem(doc: Doc) {
     rate: doc.rate ? moneyToString(doc.rate) : null,
     unit: (doc.unit as string) || null,
     barcode: (doc.barcode as string) || null,
+    itemCode: (doc.itemCode as string) || null,
     description: (doc.description as string) || null,
     hsnCode: doc.hsnCode ? String(doc.hsnCode) : null,
     trackItem: Boolean(doc.trackItem),
@@ -479,7 +589,7 @@ export const createItem: WriteTool = {
   name: 'create_item',
   kind: 'write',
   description:
-    'Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18). Refuses if the name exists (CONFLICT).',
+    'Create an item or service with explicit income and expense accounts and default tax template; trackItem makes a Product a stock item (#18); #21: barcode and itemCode (the code in the till\'s weight barcodes), each unique. Refuses if the name exists (CONFLICT).',
   input: itemInput,
   async run(ctx, input: InferShape<typeof itemInput.shape>, call) {
     const { fyo } = ctx;
@@ -591,6 +701,10 @@ export const createItem: WriteTool = {
       await assertBarcodeFree(fyo, input.barcode, input.name);
       await doc.set('barcode', input.barcode);
     }
+    if (input.itemCode) {
+      await assertItemCodeFits(fyo, input.itemCode, input.name);
+      await doc.set('itemCode', input.itemCode);
+    }
     if (input.description) await doc.set('description', input.description);
     if (input.hsnCode) await doc.set('hsnCode', input.hsnCode);
     await doc.sync();
@@ -633,6 +747,12 @@ const updateItemInput = s.object({
       "#21: the item's barcode as the till scans it (unique); null clears it."
     )
   ),
+  itemCode: s.optional(
+    s.nullable(
+      s.string({ max: 20, pattern: /^\d+$/, patternHint: 'digits only' }),
+      "#21: the item's code in the till's weight barcodes (e.g. 21 12345 01250: prefix 21, item code 12345, weight 1.250 kg): digits only, unique among items, and as many digits as the till's weight barcode reads (set_till_settings weightBarcode.itemCodeDigits) when weight barcodes are on. null clears it."
+    )
+  ),
 });
 
 const ITEM_FIELDS = [
@@ -641,8 +761,35 @@ const ITEM_FIELDS = [
   'incomeAccount',
   'expenseAccount',
   'barcode',
+  'itemCode',
 ] as const;
 type ItemField = typeof ITEM_FIELDS[number];
+
+/**
+ * #21, lead r59: an item code for the till's weight barcodes: no other item
+ * has it (the scan finds one item), and when weight barcodes are on, it has
+ * the digits the barcode reads (POSSettings.itemCodeDigits), or no weight
+ * barcode could ever name it.
+ */
+async function assertItemCodeFits(fyo: Fyo, itemCode: string, item: string) {
+  const rows = (await fyo.db.getAllRaw('Item', {
+    fields: ['name'],
+    filters: { itemCode },
+  })) as { name: string }[];
+  const other = rows.find((r) => r.name !== item);
+  if (other)
+    throw conflict(`item code ${itemCode} is item "${other.name}"'s`, {
+      field: 'itemCode',
+      item: other.name,
+    });
+  const pos = fyo.singles.POSSettings;
+  const digits = Number(pos?.itemCodeDigits ?? 0);
+  if (pos?.weightEnabledBarcode && digits > 0 && itemCode.length !== digits)
+    throw fieldError(
+      'itemCode',
+      `${itemCode} has ${itemCode.length} digits; the till's weight barcode reads ${digits}-digit item codes (POSSettings itemCodeDigits, set with set_till_settings weightBarcode)`
+    );
+}
 
 /** #21: a barcode no other item has (the till's scan finds one item). */
 async function assertBarcodeFree(fyo: Fyo, barcode: string, item: string) {
@@ -732,7 +879,7 @@ export const updateItem: WriteTool = {
   name: 'update_item',
   kind: 'write',
   description:
-    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
+    "Change an item's rate (its own price: a pricing rule's amount limits are judged on it when there's no price list), description, incomeAccount or expenseAccount (by code or name; a leaf, never a group; a stock item's expense side is its Stock Received But Not Billed account), barcode or itemCode (#21, the till's; each unique, null clears it; an itemCode has the digits the till's weight barcode reads); nothing else. Give at least one; a null description clears it, a rate of \"0.00\" is none, never negative (the core's rule). Master data: no approval; leaves an AuditRecord (ItemChanged) with before and after. Existing drafts keep their lines' accounts. Returns the item, before, after and the auditRecord.",
   input: updateItemInput,
   async run(ctx, input: InferShape<typeof updateItemInput.shape>, call) {
     const { fyo } = ctx;
@@ -743,6 +890,7 @@ export const updateItem: WriteTool = {
       incomeAccount: (d.incomeAccount as string) || null,
       expenseAccount: (d.expenseAccount as string) || null,
       barcode: (d.barcode as string) || null,
+      itemCode: (d.itemCode as string) || null,
     });
     const before = current(doc);
     if (
@@ -776,6 +924,11 @@ export const updateItem: WriteTool = {
       if (input.barcode)
         await assertBarcodeFree(fyo, input.barcode, input.name);
       after.barcode = input.barcode || null;
+    }
+    if (input.itemCode !== undefined) {
+      if (input.itemCode)
+        await assertItemCodeFits(fyo, input.itemCode, input.name);
+      after.itemCode = input.itemCode || null;
     }
     for (const side of ['incomeAccount', 'expenseAccount'] as const) {
       const ref = input[side];
@@ -812,6 +965,8 @@ export const updateItem: WriteTool = {
       }
       if (input.barcode !== undefined)
         await doc.set('barcode', input.barcode || '');
+      if (input.itemCode !== undefined)
+        await doc.set('itemCode', input.itemCode || '');
       try {
         await doc.sync();
       } catch (err) {
@@ -895,6 +1050,19 @@ const settingsInput = s.object({
         'Leaf Expense or Income account discounts post to (TT133 521 or a sub-account), by code or name.',
     })
   ),
+  // #45: the company's default payment terms, per side.
+  salesPaymentTermDays: s.optional(
+    s.nullable(
+      s.int({ min: 0, max: 3650 }),
+      '#45: sales invoices fall due their date plus these days when the customer has no terms of its own; 0 or null: none. Changes no existing draft.'
+    )
+  ),
+  purchasePaymentTermDays: s.optional(
+    s.nullable(
+      s.int({ min: 0, max: 3650 }),
+      '#45: purchase invoices fall due their date plus these days when the supplier has no terms of its own; 0 or null: none. Changes no existing draft.'
+    )
+  ),
   gstin: s.optional(
     s.nullable(
       s.string({ max: 15 }),
@@ -969,18 +1137,23 @@ const SWITCHES = [
   'enableCouponCode',
   'enableDiscounting',
 ] as const;
+const TERM_FIELDS = [
+  'salesPaymentTermDays',
+  'purchasePaymentTermDays',
+] as const;
 
 export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). Give at least one. Returns the before and after values. Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
     const given = [
       ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
+      ...TERM_FIELDS.filter((f) => input[f] !== undefined),
       ...(input.gstin !== undefined ? ['gstin'] : []),
     ];
     const india = hasField(fyo, 'AccountingSettings', 'gstin');
@@ -1025,6 +1198,12 @@ export const updateAccountingSettings: WriteTool = {
           (fyo.singles.AccountingSettings?.[f] as string | undefined) || null,
         ])
       ),
+      ...Object.fromEntries(
+        TERM_FIELDS.map((f) => [
+          f,
+          Number(fyo.singles.AccountingSettings?.[f] ?? 0) || null,
+        ])
+      ),
       ...(india
         ? {
             gstin:
@@ -1061,10 +1240,36 @@ export const updateAccountingSettings: WriteTool = {
         }
       }
     }
-    if (changed) await settings.sync();
+    for (const f of TERM_FIELDS) {
+      const value = input[f];
+      if (value === undefined) continue;
+      const days = value || null;
+      if ((before as Record<string, unknown>)[f] !== days) {
+        await settings.set(f, days ?? 0);
+        changed = true;
+      }
+    }
+    // #45: a change of settings is audited (SettingChanged), as the other
+    // settings tools are.
+    let auditRecord: string | null = null;
+    if (changed)
+      auditRecord = await withDbTransaction(fyo, async () => {
+        await settings.sync();
+        return recordConfigAudit(fyo, {
+          tool: 'update_accounting_settings',
+          kind: 'SettingChanged',
+          key: call.key,
+          agentId: input.agentId,
+          reason: input.reason,
+          targetType: 'AccountingSettings',
+          targetName: 'AccountingSettings',
+          before,
+          after: read(),
+        });
+      });
 
     return {
-      result: { before, after: read() },
+      result: { before, after: read(), auditRecord },
       reference: { schemaName: 'AccountingSettings', name: 'AccountingSettings' },
     };
   },

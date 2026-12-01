@@ -12678,6 +12678,402 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
   t.end();
 });
 
+test('ui r45: a document that posts to an account disabled after the approval, named before Post (batch; single when it comes)', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  // 1. What the warning says, by state.
+  const items = [
+    { schemaName: 'JournalEntry', name: 'JV-1', accounts: ['A', 'B'] },
+  ];
+  const rec = (status: string, effectiveStatus: string, lapsed?: unknown) => ({
+    status,
+    effectiveStatus,
+    lapsed: (lapsed ?? null) as import('../src/lib/view').Lapse | null,
+  });
+  const say = (r: ReturnType<typeof rec>, batch = true, its = items) => {
+    const w = v.disabledWarning(r, its, batch);
+    return w ? `${w.title} ${w.key}` : null;
+  };
+  t.deepEqual(
+    [
+      say(rec('approved', 'approved')),
+      say(rec('approved', 'partly-posted')),
+      say(rec('approved', 'approved'), false),
+      say(rec('pending', 'pending')),
+      say(rec('pending', 'stale')),
+      // verifier-2 r48: a lapsed batch stays `approved`; it posts nothing.
+      say(rec('approved', 'lapsed')),
+      say(rec('approved', 'approved', { id: 'APB-1', kind: 'batch' })),
+      say(rec('approved', 'superseded')),
+      say(rec('approved', 'invalid')),
+      say(rec('approved', 'stale')),
+      say(rec('approved', 'unused'), false),
+      say(rec('approved', 'posted')),
+      say(rec('pending', 'invalid')),
+      say(rec('pending', 'superseded')),
+      say(rec('rejected', 'rejected')),
+      say(rec('approved', 'approved'), true, []),
+      v.disabledWarning(rec('approved', 'approved'), undefined, true),
+    ],
+    [
+      'disabled.title disabled.whatBatch',
+      'disabled.title disabled.whatBatch',
+      'disabled.title disabled.whatSingle',
+      'disabled.titlePending disabled.whatPending',
+      'disabled.titlePending disabled.whatPending',
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ],
+    'by the effective state: approved or partly posted, “posting would stop… the approval holds”; pending, “can’t be approved”; lapsed (even stored as approved), superseded, invalid, stale, unused, posted or rejected: nothing'
+  );
+  const pendingBatch = {
+    status: 'pending',
+    integrity: { ok: true },
+    effectiveStatus: 'pending',
+    postsToDisabled: items,
+  } as unknown as import('../src/lib/view').Batch;
+  t.deepEqual(
+    [
+      v.batchApproveBlockers(pendingBatch).includes('block.postsToDisabled'),
+      v
+        .batchApproveBlockers({ ...pendingBatch, status: 'approved' })
+        .includes('block.postsToDisabled'),
+      v
+        .approvalApproveBlockers({
+          status: 'pending',
+          snapshotValid: true,
+          effectiveStatus: 'pending',
+          current: true,
+          postsToDisabled: items,
+        } as unknown as import('../src/lib/view').Approval)
+        .includes('block.postsToDisabled'),
+    ],
+    [true, false, true],
+    'Approve is not offered while a document posts to a disabled account (the server refuses it: ACCOUNT_DISABLED)'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        'disabled.title',
+        'disabled.titlePending',
+        'disabled.item',
+        'disabled.whatSingle',
+        'disabled.whatBatch',
+        'disabled.whatPending',
+        'block.postsToDisabled',
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: the warning's words`
+    );
+  // 2. The page: before Post, kept fresh by the posting poll; Post stays.
+  const page = read('ui/src/pages/BatchDetail.vue');
+  t.ok(
+    /<PostsToDisabled\s+:record="batch"\s+:items="batch\.postsToDisabled"\s+batch\s*\/>/.test(
+      page
+    ) &&
+      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="own-post"') &&
+      page.indexOf('<PostsToDisabled') < page.indexOf('data-test="posting"') &&
+      /postsToDisabled: fresh\.postsToDisabled/.test(page) &&
+      !/postsToDisabled/.test(
+        page.slice(
+          page.indexOf('const ownPost'),
+          page.indexOf('const postingOwn')
+        )
+      ),
+    'the batch detail: the warning above Post now and the posting notice; refreshed by the poll; Post not hidden by it'
+  );
+
+  // 3. On the suite's server: a batch approved, then its account disabled.
+  const fyo = getFyo();
+  const [group] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('r45-acc'),
+    name: 'R45 Postage',
+    parentAccount: group.name,
+    isGroup: false,
+  });
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-11-26',
+    userRemark: 'r45 postage (synthetic)',
+    accounts: [
+      { account: 'R45 Postage', debit: fyo.pesa(12), credit: fyo.pesa(0) },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(12) },
+    ],
+  });
+  await je.sync();
+  const batch = await requestBatch([je.name as string]);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'R45 Owner',
+    reason: 'checked (synthetic, r45)',
+  });
+  // Disabled directly, as agent-dev's and core-dev's tests do
+  // (set_account_disabled refuses while a draft names the account).
+  const setDisabled = (disabled: boolean) =>
+    fyo.db.update('Account', { name: 'R45 Postage', disabled } as never);
+  await setDisabled(true);
+  const got = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
+  t.deepEqual(
+    [got.status, got.effectiveStatus, got.postsToDisabled],
+    [
+      'approved',
+      'approved',
+      [
+        {
+          schemaName: 'JournalEntry',
+          name: je.name,
+          accounts: ['R45 Postage'],
+        },
+      ],
+    ],
+    `${batch.id}: still approved (not stale), ${je.name} named with R45 Postage`
+  );
+  const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const text = (
+        await renderSfc(card, {
+          record: got,
+          items: got.postsToDisabled,
+          batch: true,
+        })
+      )
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      t.ok(
+        text.includes(translate(lang, 'disabled.title')) &&
+          text.includes(`${je.name} `) &&
+          text.includes('R45 Postage') &&
+          text.includes(translate(lang, 'disabled.whatBatch')),
+        `${lang}: "${text.slice(0, 110)}…"`
+      );
+    }
+    session.lang = 'en';
+    t.equal(
+      (
+        await renderSfc(card, {
+          record: { status: 'approved', effectiveStatus: 'approved' },
+          items: [],
+          batch: true,
+        })
+      ).replace(/<!--.*?-->/g, ''),
+      '',
+      'nothing when no document posts to one'
+    );
+  } finally {
+    session.lang = before;
+  }
+  const stopped = await agentTool('submit_batch', {
+    idempotencyKey: key('r45-submit'),
+    batchId: batch.id,
+  });
+  t.deepEqual(
+    [stopped.complete, stopped.stoppedAt?.code],
+    [false, 'ACCOUNT_DISABLED'],
+    'Post stops at it: ACCOUNT_DISABLED'
+  );
+  await setDisabled(false);
+  const again = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
+  t.equal(again.postsToDisabled, undefined, 'enabled again: the warning goes');
+  const posted = await agentTool('submit_batch', {
+    idempotencyKey: key('r45-submit-2'),
+    batchId: batch.id,
+  });
+  t.ok(posted.complete, `and it posts under the same approval (${batch.id})`);
+
+  // verifier-2 r48: a batch lapsed by a discard stays `approved`, and the
+  // server still names its other drafts; the warning must say nothing
+  // there (enabling the account would not let it post).
+  const draft = async (remark: string) => {
+    const d = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-26',
+      userRemark: remark,
+      accounts: [
+        { account: 'R45 Postage', debit: fyo.pesa(5), credit: fyo.pesa(0) },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(5) },
+      ],
+    });
+    await d.sync();
+    return d.name as string;
+  };
+  const [j1, j2] = [await draft('r45 lapse one'), await draft('r45 lapse two')];
+  const two = await requestBatch([j1, j2]);
+  await api.decide(APPROVER_TOKEN, two.id, {
+    decision: 'approve',
+    approverId: 'R45 Owner',
+    reason: 'checked (synthetic, r45 lapse)',
+  });
+  await setDisabled(true);
+  const stop2 = await agentTool('submit_batch', {
+    idempotencyKey: key('r45-submit-3'),
+    batchId: two.id,
+  });
+  await agentTool('discard_draft', {
+    idempotencyKey: key('r45-discard'),
+    schemaName: 'JournalEntry',
+    name: j1,
+  });
+  const lapsedBatch = (await api.getBatchItems(APPROVER_TOKEN, two.id)).batch;
+  t.deepEqual(
+    [
+      stop2.stoppedAt?.code,
+      lapsedBatch.status,
+      lapsedBatch.effectiveStatus,
+      lapsedBatch.postsToDisabled?.map((x) => x.name),
+      v.disabledWarning(lapsedBatch, lapsedBatch.postsToDisabled, true),
+    ],
+    ['ACCOUNT_DISABLED', 'approved', 'lapsed', [j2], null],
+    `${two.id}: stopped, ${j1} discarded: lapsed (stored as approved), ${j2} still named by the server: no "approval still holds"`
+  );
+  t.equal(
+    (
+      await renderSfc(card, {
+        record: lapsedBatch,
+        items: lapsedBatch.postsToDisabled,
+        batch: true,
+      })
+    ).replace(/<!--.*?-->/g, ''),
+    '',
+    'the lapsed batch’s page: no disabled-account warning (its lapsed note says what to do)'
+  );
+  await setDisabled(false);
+  t.end();
+});
+
+test('ui note 1 (lead r43): the signed rows say they name the document’s party on each account', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const approval = (party: string | null) => ({
+    approval: {
+      id: 'APR-1',
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1',
+      action: 'submit',
+      status: 'approved',
+      effectiveStatus: 'approved',
+      current: true,
+      documentStatus: 'Draft',
+      posted: null,
+      postingChecked: false,
+      postsDifferently: null,
+      posting: [
+        {
+          account: '131 - Phải thu của khách hàng',
+          party,
+          debit: '100.00',
+          credit: '0.00',
+        },
+        {
+          account: '5111 - Doanh thu bán hàng hóa',
+          party,
+          debit: '0.00',
+          credit: '100.00',
+        },
+      ],
+    },
+  });
+  const plain = (h: string) => h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const html = await renderSfc(file, approval('Khách Quầy (mẫu)'));
+      t.ok(
+        /data-test="signed-posting-party-note"/.test(html) &&
+          plain(html).includes(translate(lang, 'signedPosting.partyNote')),
+        `${lang}: "${translate(lang, 'signedPosting.partyNote')}"`
+      );
+    }
+    session.lang = 'en';
+    t.notOk(
+      /signed-posting-party-note/.test(await renderSfc(file, approval(null))),
+      'no party on any row: no line'
+    );
+  } finally {
+    session.lang = before;
+  }
+  // verifier-2 r49: only a one-party document whose every row names that
+  // party; a journal entry has no document party (it signs a party on its
+  // party lines only).
+  const { signedPartyNote } = await import('../src/lib/view');
+  const rows = (...parties: (string | null)[]) =>
+    parties.map((party) => ({ party }));
+  t.deepEqual(
+    [
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: rows('A', 'A') }),
+      signedPartyNote({ schemaName: 'Payment', posting: rows('A', 'A', 'A') }),
+      signedPartyNote({
+        schemaName: 'PurchaseInvoice',
+        posting: rows('S', 'S'),
+      }),
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: rows('A', null) }),
+      signedPartyNote({ schemaName: 'Payment', posting: rows('A', 'B') }),
+      signedPartyNote({ schemaName: 'JournalEntry', posting: rows(null, 'A') }),
+      signedPartyNote({ schemaName: 'JournalEntry', posting: rows('A', 'B') }),
+      signedPartyNote({ schemaName: 'JournalEntry', posting: rows('A', 'A') }),
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: [] }),
+      signedPartyNote({ schemaName: 'SalesInvoice', posting: null }),
+    ],
+    [true, true, true, false, false, false, false, false, false, false],
+    'the line: an invoice or payment whose every signed row names its one party; never a journal entry (one party line, two parties, or all one), nor rows with none or two'
+  );
+  session.lang = 'en';
+  const je = await renderSfc(file, {
+    approval: {
+      ...approval('Khách Quầy (mẫu)').approval,
+      schemaName: 'JournalEntry',
+      name: 'JV-1',
+      posting: [
+        {
+          account: '1111 - Tiền Việt Nam',
+          party: null,
+          debit: '0.00',
+          credit: '100.00',
+        },
+        {
+          account: '131 - Phải thu của khách hàng',
+          party: 'V2 Khách A',
+          debit: '100.00',
+          credit: '0.00',
+        },
+      ],
+    },
+  });
+  t.ok(
+    /data-test="signed-posting-line"/.test(je) &&
+      !/signed-posting-party-note/.test(je),
+    'a journal entry with a party line: its signed rows, no line'
+  );
+  session.lang = before;
+  t.deepEqual(
+    [translate('en', 'signedPosting.partyNote')],
+    ['The signed rows name the document’s party on each account.'],
+    'the lead’s words'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

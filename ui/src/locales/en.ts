@@ -237,6 +237,8 @@ export default language({
     'signedPosting.col.credit': 'Credit',
     'signedPosting.col.total': 'Total',
     'signedPosting.same': 'The draft still posts exactly this.',
+    'signedPosting.partyNote':
+      'The signed rows name the document’s party on each account.',
     'signedPosting.differsTitle': 'The draft now posts differently.',
     'signedPosting.differs':
       '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
@@ -2098,5 +2100,16 @@ export default language({
     'budgets.monthsChanged.other': '({count} months changed)',
     'budgets.more.one': '{count} more account',
     'budgets.more.other': '{count} more accounts',
+    // r45: an account disabled after the approval (postsToDisabled).
+    'disabled.title': 'Posting would stop: an account is disabled',
+    'disabled.item': '{document} posts to {accounts}, now disabled.',
+    'disabled.titlePending': 'It can’t be approved: an account is disabled',
+    'disabled.whatSingle':
+      'Nothing approved has changed, so the approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the approval then lapses.',
+    'disabled.whatBatch':
+      'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
+    'disabled.whatPending':
+      'Approving is refused while the account is disabled. Ask the agent to enable it again (set_account_disabled), or to change the draft.',
+    'block.postsToDisabled': 'a document posts to a disabled account',
   },
 });

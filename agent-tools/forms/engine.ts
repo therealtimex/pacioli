@@ -39,6 +39,7 @@ import {
 } from '../tools/statements';
 import { getGstr3bFigures } from 'reports/in/gstReturns';
 import { getTrialBalance } from '../tools/trialBalance';
+import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 import { ToolContext } from '../types';
 import {
   ChartAccount,
@@ -133,6 +134,8 @@ export async function columnSpans(
 
 interface TbRow {
   account: string;
+  /** #48: the account's label, else its name. */
+  label?: string;
   party?: string | null;
   accountNumber: string | null;
   rootType: string;
@@ -338,6 +341,8 @@ export async function evaluateForm(
             parts.push({
               account: r.account,
               accountNumber: r.accountNumber,
+              // #48: the label describes; the number stays the form's key.
+              label: r.label ?? r.account,
               ...(mappedAs !== r.accountNumber ? { mappedAs } : {}),
               ...(term.byParty ? { party: r.party ?? null } : {}),
               amount: moneyToString(v),
@@ -392,9 +397,22 @@ export async function evaluateForm(
     lineage: lineages.get(String(a.name)),
   }));
   const coverage: Coverage = coverageOf(def, chartAccounts);
+  // #48: each account listed with its label (the number stays the key).
+  const labels = await accountLabels(ctx.fyo);
+  for (const list of [
+    coverage.unmapped,
+    coverage.overlapping,
+    coverage.oneSided,
+  ] as { account: string; label?: string }[][]) {
+    for (const a of list) a.label = labelOf(labels, a.account);
+  }
   const unmappedNames = new Set(coverage.unmapped.map((u) => u.account));
-  const leftOut: { account: string; column: FormColumn; balance: string }[] =
-    [];
+  const leftOut: {
+    account: string;
+    label: string;
+    column: FormColumn;
+    balance: string;
+  }[] = [];
   for (const span of spans) {
     for (const r of await trialBalance(span, false)) {
       if (!unmappedNames.has(r.account)) continue;
@@ -405,6 +423,7 @@ export async function evaluateForm(
       if (!net.isZero()) {
         leftOut.push({
           account: r.account,
+          label: r.label ?? r.account,
           column: span.key,
           balance: moneyToString(net),
         });

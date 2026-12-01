@@ -61,6 +61,7 @@ import {
   PlCompare,
 } from './statements';
 import { csvLine } from './vnReports';
+import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 
 export const CASH_FLOW_CSV_COLUMNS = [
   'section',
@@ -113,7 +114,11 @@ function comparisonOf(
 }
 
 /** How each balance-sheet account is classified, for the report's basis. */
-function basisAccounts(c: Classification, statement: 'cashFlow' | 'equity') {
+function basisAccounts(
+  c: Classification,
+  statement: 'cashFlow' | 'equity',
+  labels: Map<string, string>
+) {
   return [...c.accounts.values()]
     .filter(
       (a) =>
@@ -127,6 +132,7 @@ function basisAccounts(c: Classification, statement: 'cashFlow' | 'equity') {
       statement === 'cashFlow'
         ? {
             account: a.account,
+            label: labelOf(labels, a.account),
             rootType: a.rootType,
             accountType: a.accountType,
             accountNumber: a.accountNumber,
@@ -137,6 +143,7 @@ function basisAccounts(c: Classification, statement: 'cashFlow' | 'equity') {
           }
         : {
             account: a.account,
+            label: labelOf(labels, a.account),
             rootType: a.rootType,
             accountType: a.accountType,
             accountNumber: a.accountNumber,
@@ -199,7 +206,9 @@ export const getCashFlowStatementTool: ReadTool = {
       );
     }
     const data = await cashFlowData(fyo, [...comp, ...main]);
-    const out = cashFlowResult(fyo, data, main.length, comp.length);
+    // #48: account rows show the label (else the name), the key kept.
+    const labels = await accountLabels(fyo);
+    const out = cashFlowResult(fyo, data, main.length, comp.length, labels);
     const label = (p: Span) =>
       periodOf({
         fromDate: day(p.fromDate),
@@ -222,8 +231,8 @@ export const getCashFlowStatementTool: ReadTool = {
     const basis = {
       chart: data.classification.chart,
       cashAccounts: data.cashAccounts,
-      accounts: basisAccounts(data.classification, 'cashFlow'),
-      unclassified: basisAccounts(data.classification, 'cashFlow')
+      accounts: basisAccounts(data.classification, 'cashFlow', labels),
+      unclassified: basisAccounts(data.classification, 'cashFlow', labels)
         .filter((a) => a.section === null)
         .map((a) => a.account),
       settings: data.classification.settings.filter(
@@ -361,7 +370,8 @@ function cashFlowResult(
   fyo: Fyo,
   data: CashFlowData,
   mainCount: number,
-  compCount: number
+  compCount: number,
+  labels: Map<string, string>
 ) {
   const zero = fyo.pesa(0);
   const sum = (v: Money[]) => v.reduce((a, b) => a.add(b), zero);
@@ -403,6 +413,7 @@ function cashFlowResult(
     ...flow(l.amounts),
     accounts: l.accounts.map((a) => ({
       account: a.account,
+      label: labelOf(labels, a.account),
       ...flow(a.amounts),
     })),
   });
@@ -450,6 +461,7 @@ function cashFlowResult(
     unclassified: {
       accounts: data.unclassified.map((a) => ({
         account: a.account,
+        label: labelOf(labels, a.account),
         ...flow(a.amounts),
       })),
       total: flow(unclassifiedTotal),
@@ -479,7 +491,7 @@ const ceInput = s.object({
   format,
 });
 
-function equityPeriodOut(p: EquityPeriodData) {
+function equityPeriodOut(p: EquityPeriodData, labels: Map<string, string>) {
   const cols = p.columns;
   const total = (r: Record<Column, Money>) =>
     cols.reduce((a, c) => a.add(r[c]), p.table.opening[cols[0]].mul(0));
@@ -494,6 +506,7 @@ function equityPeriodOut(p: EquityPeriodData) {
     })),
     accounts: p.accounts.map((a) => ({
       account: a.account,
+      label: labelOf(labels, a.account),
       rootType: a.rootType,
       component: a.component,
       movement: a.movement,
@@ -518,9 +531,11 @@ export const getChangesInEquityTool: ReadTool = {
       ...(cmp ? [cmp] : []),
     ];
     const { classification, periods } = await changesInEquityData(fyo, spans);
-    const current = equityPeriodOut(periods[0]);
+    // #48: account rows show the label (else the name), the key kept.
+    const labels = await accountLabels(fyo);
+    const current = equityPeriodOut(periods[0], labels);
     const comparative = cmp
-      ? { compare: args.compare!, ...equityPeriodOut(periods[1]) }
+      ? { compare: args.compare!, ...equityPeriodOut(periods[1], labels) }
       : null;
     const columns = periods[0].columns.map((c) => ({
       key: c,
@@ -536,7 +551,7 @@ export const getChangesInEquityTool: ReadTool = {
     };
     const basis = {
       chart: classification.chart,
-      accounts: basisAccounts(classification, 'equity'),
+      accounts: basisAccounts(classification, 'equity', labels),
       settings: classification.settings.filter((x) => x.statement === 'equity'),
     };
     if (args.format !== 'csv') {

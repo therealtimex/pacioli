@@ -347,6 +347,34 @@ test('verifier-2 r42 note 1: update_draft_invoice re-sending the same party and 
   ).delete();
 });
 
+test('verifier-2 r43 note 1: a date set away and back in one session is the stored due date; a due date set by hand in between is kept', async (t) => {
+  const g = await sale('Khách Ba Mươi', '2026-05-04');
+  t.equal(await stored(g), '2026-06-03', 'saved: 05-04, due 06-03 (30 days)');
+  const doc = await fyo.doc.getDoc('SalesInvoice', g.name!, {
+    skipDocumentCache: true,
+  });
+  await doc.set('date', day('2026-05-10'));
+  t.equal(due(doc), '2026-06-09', 'date to 05-10: 06-09');
+  await doc.set('date', day('2026-05-04'));
+  t.equal(due(doc), '2026-06-03', 'back to 05-04: the stored 06-03');
+  await doc.sync();
+  t.deepEqual(
+    [toCalendarDate(doc.date as Date), await stored(doc)],
+    ['2026-05-04', '2026-06-03'],
+    'saved as 05-04, due 06-03: 30 days, as the terms say'
+  );
+  await doc.set('dueDate', day('2026-07-15'));
+  await doc.set('date', day('2026-05-04'));
+  t.equal(
+    due(doc),
+    '2026-07-15',
+    'a due date set by hand, then the same date set again: the hand-set 07-15 is kept'
+  );
+  await doc.sync();
+  t.equal(await stored(doc), '2026-07-15', 'and saved');
+  await doc.delete();
+});
+
 test('posted invoices: no due date, the content hash unchanged; a payment re-syncing one after terms are set leaves it empty; a return has none', async (t) => {
   const inv = await sale('Khách Thường', '2026-05-07');
   const hashBefore = approvalHash(inv, 'submit');
