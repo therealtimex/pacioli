@@ -26,6 +26,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import { assertPostingAuthorised, PostingAction } from './gate';
+import { uniqueRunStamp } from 'models/auditRun';
 
 export class LedgerWriteRefusedError extends ValidationError {
   code = 'LEDGER_WRITE_REFUSED';
@@ -179,7 +180,9 @@ export async function runLedgerMigration<T>(
     );
   }
 
-  const run = `ledgerMigration:${name}@${new Date().toISOString()}`;
+  // Pacioli (lead r18): unique per call, also within one millisecond
+  // (models/auditRun.ts); `ledgerMigration:<name>@<ISO time>` still leads.
+  const run = `ledgerMigration:${name}@${uniqueRunStamp()}`;
   let seq = 0;
   const audit = async (
     kind: string,

@@ -104,6 +104,23 @@ export default language({
     'status.partly-posted': 'Partly posted',
     'status.stale': 'Changed since request',
     // r27: lapsed (lead's discard rule, master c7f83aff).
+    // r39: unused approvals; an invoice's due date.
+    'status.unused': 'Not used',
+    'filter.unused': 'Not used',
+    'unused.posted': 'Not used: {document} was posted under another approval.',
+    'unused.postedBy': 'Not used: {document} was posted under approval {by}.',
+    'unused.postedThenCancelled':
+      'Not used: {document} was posted under another approval, and has since been cancelled.',
+    'unused.postedByThenCancelled':
+      'Not used: {document} was posted under approval {by}, and has since been cancelled.',
+    'unused.cancelled':
+      'Not used: {document} was cancelled under another approval.',
+    'unused.cancelledBy':
+      'Not used: {document} was cancelled under approval {by}.',
+    'unused.discarded': 'Not used: {document} was discarded.',
+    'unused.open': 'Open {id}',
+    'unused.nothing': 'This approval authorises nothing now.',
+    'field.dueDate': 'Due',
     'status.lapsed': 'Lapsed',
     'lapsed.title':
       'This approval cannot post: its draft was discarded after its submit was refused.',
@@ -208,6 +225,23 @@ export default language({
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Overdue',
     'contacts.statement': 'Statement',
+    // r36: what a single approval signed it posts.
+    'signedPosting.title': 'What this approval posts',
+    'signedPosting.help':
+      'Signed with the decision: the ledger rows the approver approves. The draft posts exactly these, or not at all.',
+    'signedPosting.col.account': 'Account',
+    'signedPosting.col.party': 'Party',
+    'signedPosting.col.debit': 'Debit',
+    'signedPosting.col.credit': 'Credit',
+    'signedPosting.col.total': 'Total',
+    'signedPosting.same': 'The draft still posts exactly this.',
+    'signedPosting.differsTitle': 'The draft now posts differently.',
+    'signedPosting.differs':
+      '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.nothing': 'nothing',
+    'signedPosting.accountParty': '{account} ({party})',
+    'signedPosting.notRecorded':
+      'Not recorded: approvals made before 2026-12 signed the document, not what it posts.',
     'statement.title': 'Statement',
     'statement.pdf.view': 'View PDF',
     'statement.pdf.hide': 'Hide PDF',
