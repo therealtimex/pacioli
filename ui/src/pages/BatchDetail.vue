@@ -43,6 +43,7 @@ import SettlesList from '../components/SettlesList.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
+import PostsToDisabled from '../components/PostsToDisabled.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { tillSectionOf } from '../lib/till';
 
@@ -258,6 +259,8 @@ async function checkPosting() {
       decision: fresh.decision,
       lapsed: fresh.lapsed,
       submitRefusals: fresh.submitRefusals,
+      // r45: an account enabled again (or disabled) since the page opened.
+      postsToDisabled: fresh.postsToDisabled,
       items: batch.value.items?.map((i) => ({
         ...i,
         posted: posted.get(i.position) ?? i.posted,
@@ -346,6 +349,13 @@ const typeName = (
       <LapsedNote
         :lapsed="batch.lapsed"
         :refusals="batch.submitRefusals ?? []"
+        batch
+      />
+      <!-- r45: before Post (or the decision), what posts to a disabled
+           account; Post stays: enabling it lets it post. -->
+      <PostsToDisabled
+        :status="batch.status"
+        :items="batch.postsToDisabled"
         batch
       />
 

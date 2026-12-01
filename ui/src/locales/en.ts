@@ -2038,5 +2038,16 @@ export default language({
       'This session has posted: its closing entry is in the books.',
     'batch.superseded':
       'A newer request replaced this batch, so it can no longer be decided. Decide the newer one:',
+    // r45: an account disabled after the approval (postsToDisabled).
+    'disabled.title': 'Posting would stop: an account is disabled',
+    'disabled.item':
+      '{document} posts to {accounts}, disabled after the approval.',
+    'disabled.whatSingle':
+      'Nothing approved has changed, so the approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the approval then lapses.',
+    'disabled.whatBatch':
+      'Nothing approved has changed, so the batch’s approval still holds. Ask the agent to enable the account again (set_account_disabled), then post. Or ask it to discard the draft: the whole batch then lapses, and its other documents need a new request.',
+    'disabled.whatPending':
+      'Approving is refused while the account is disabled. Ask the agent to enable it again (set_account_disabled), or to change the draft.',
+    'block.postsToDisabled': 'a document posts to a disabled account',
   },
 });
