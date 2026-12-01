@@ -39,6 +39,8 @@ import { SALES_TAX_CSV_COLUMNS } from '../tools/salesTax';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { principalKey } from '../selfApproval';
+import { jurisdictionKey } from 'regional/us/jurisdiction';
 
 const APPROVER_TOKEN = 'test-approver-token-ustax-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -1017,6 +1019,128 @@ test('a used template: an empty jurisdiction may be filled in, not changed or cl
     ],
     'set to another, cleared, or the type changed: refused by the tool and by the core'
   );
+});
+
+test('one jurisdiction, one spelling: stored as first spelled, reported in one row (tools-dev #30 review)', async (t) => {
+  const samples = [
+    'California',
+    '  california ',
+    'CALIFORNIA',
+    'Ｃａｌｉｆｏｒｎｉａ',
+    'Cali​fornia',
+    'São  Paulo',
+    'Los\tAngeles  County',
+  ];
+  t.deepEqual(
+    samples.map(jurisdictionKey),
+    samples.map(principalKey),
+    'the fold is principalKey (party and budget names)'
+  );
+
+  const made = await write('create_tax_template', {
+    name: 'CA 6 again',
+    details: [
+      {
+        account: 'CA Sales Tax Payable',
+        rate: '6',
+        jurisdiction: '  california ',
+        jurisdictionType: 'State',
+      },
+    ],
+  });
+  t.equal(
+    made.details[0].jurisdiction,
+    'California',
+    '"  california " on a second template is stored as "California"'
+  );
+  const nfd = await write('create_tax_template', {
+    name: 'Unused 3',
+    details: [
+      {
+        account: 'City Tax Payable',
+        rate: '1',
+        jurisdiction: 'São   Tome',
+        jurisdictionType: 'City',
+      },
+    ],
+  });
+  t.equal(
+    nfd.details[0].jurisdiction,
+    'São Tome',
+    'a new one: composed (NFC), spaces collapsed'
+  );
+
+  // A row written around the tool, spelled "california ".
+  await write('create_tax_template', {
+    name: 'CA 6 raw',
+    details: [{ account: 'CA Sales Tax Payable', rate: '6' }],
+  });
+  const raw = (
+    (await fyo.db.getAllRaw('TaxDetail', {
+      fields: ['name'],
+      filters: { parent: 'CA 6 raw' },
+    })) as Any[]
+  )[0];
+  await fyo.db.update('TaxDetail', {
+    name: raw.name,
+    jurisdiction: 'california ',
+    jurisdictionType: 'State',
+  });
+  fyo.doc.removeFromCache('Tax', 'CA 6 raw');
+
+  D.A4 = await sale('Tax Customer CA', '2026-08-20', [
+    ['Tax Widget', 1, '50.00', 'CA 6 again'],
+  ]);
+  D.A5 = await sale('Tax Customer CA', '2026-08-21', [
+    ['Tax Widget', 1, '10.00', 'CA 6 raw'],
+  ]);
+  await post([S(D.A4), S(D.A5)]);
+  const aug = await liability(AUGUST);
+  t.deepEqual(
+    aug.jurisdictions
+      .filter((r) => r.account === 'CA Sales Tax Payable')
+      .map((r) => [r.jurisdiction, r.taxableSales, r.salesTax, r.invoices]),
+    [['California', '160.00', '9.60', 3]],
+    'August: A1 (CA LA 8.5), A4 ("california" stored as California) and A5 (raw "california ") in one California row'
+  );
+  t.equal(
+    aug.accounts.find((a) => a.account === 'CA Sales Tax Payable')!.ties,
+    true,
+    'and it ties to the ledger'
+  );
+
+  // A re-spelling of the same jurisdiction is not a change on a used template.
+  const respelt = await write('update_tax_template', {
+    template: 'NV 6.85',
+    details: [
+      {
+        account: 'NV Sales Tax Payable',
+        rate: '6.85',
+        jurisdiction: 'NEVADA ',
+        jurisdictionType: 'State',
+      },
+    ],
+  });
+  const nv = await fyo.doc.getDoc('Tax', 'NV 6.85', {
+    skipDocumentCache: true,
+  });
+  await (nv.details as Any[])[0].set('jurisdiction', 'nevada');
+  let code = 'saved';
+  try {
+    await nv.sync();
+  } catch (e) {
+    code = (e as Any).code;
+  }
+  t.deepEqual(
+    [respelt.changed, code],
+    [false, 'saved'],
+    'used: "NEVADA " by the tool is no change; "nevada" on the model is not refused'
+  );
+  const back = await fyo.doc.getDoc('Tax', 'NV 6.85', {
+    skipDocumentCache: true,
+  });
+  await (back.details as Any[])[0].set('jurisdiction', 'Nevada');
+  await back.sync();
 });
 
 test('refused: a bad period; jurisdictions outside the US', async (t) => {

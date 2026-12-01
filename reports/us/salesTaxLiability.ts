@@ -45,7 +45,13 @@ import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { hasJurisdictions, JurisdictionType } from 'regional/us/jurisdiction';
+import {
+  cleanJurisdiction,
+  hasJurisdictions,
+  jurisdictionKey,
+  jurisdictionSpellings,
+  JurisdictionType,
+} from 'regional/us/jurisdiction';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { isCalendarDateString } from 'utils/dates';
 
@@ -253,6 +259,7 @@ export async function getSalesTaxLiability(
   const issues: SalesTaxIssue[] = [];
   const accounts = new Set<string>();
 
+  const spellings = await jurisdictionSpellings(fyo);
   // Every account a jurisdiction row names is reported, used or not.
   for (const r of (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
     fields: ['account', 'jurisdiction'],
@@ -286,12 +293,17 @@ export async function getSalesTaxLiability(
       for (const detail of details) {
         const taxItem = taxItems[next++];
         const account = String(detail.account);
-        const jurisdiction =
-          (detail.jurisdiction as string | undefined) || null;
+        // Grouped by the folded key and shown as first stored (tools-dev's
+        // #30 review), so "california " written around the tool still
+        // lands in California's row.
+        const cleaned = cleanJurisdiction(detail.jurisdiction);
+        const jurisdiction = cleaned
+          ? spellings.get(jurisdictionKey(cleaned)) ?? cleaned
+          : null;
         const jurisdictionType =
           (detail.jurisdictionType as JurisdictionType | undefined) || null;
         const rate = Number(detail.rate ?? 0);
-        const key = `${jurisdiction ?? ''}|${
+        const key = `${jurisdictionKey(jurisdiction)}|${
           jurisdictionType ?? ''
         }|${account}|${rate}`;
         const list = shares.get(account) ?? [];

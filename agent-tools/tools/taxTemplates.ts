@@ -30,7 +30,10 @@ import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { parseVatTemplateName } from 'regional/vn';
 import {
+  cleanJurisdiction,
   hasJurisdictions,
+  jurisdictionKey,
+  jurisdictionSpellings,
   JURISDICTION_TYPES,
   JurisdictionType,
 } from 'regional/us/jurisdiction';
@@ -378,9 +381,21 @@ async function checkAccount(
 async function resolveRows(fyo: Fyo, rows: RowIn[]): Promise<RowResolved[]> {
   const out: RowResolved[] = [];
   const withJurisdiction = hasJurisdictions(fyo);
+  // tools-dev's #30 review: one jurisdiction, one spelling. Cleaned (NFC,
+  // trimmed, spaces collapsed); one matching a jurisdiction already on a
+  // template by its folded key is stored as that one is spelled.
+  const spellings = withJurisdiction
+    ? await jurisdictionSpellings(fyo)
+    : new Map<string, string>();
   for (const [i, row] of rows.entries()) {
     const path = `details[${i}]`;
-    const jurisdiction = row.jurisdiction?.trim() || null;
+    const cleaned = cleanJurisdiction(row.jurisdiction);
+    const jurisdiction = cleaned
+      ? spellings.get(jurisdictionKey(cleaned)) ?? cleaned
+      : null;
+    if (jurisdiction && withJurisdiction) {
+      spellings.set(jurisdictionKey(jurisdiction), jurisdiction);
+    }
     const jurisdictionType = row.jurisdictionType ?? null;
     if (!withJurisdiction && (jurisdiction || jurisdictionType)) {
       throw fieldError(

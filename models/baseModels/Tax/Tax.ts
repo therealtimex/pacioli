@@ -2,7 +2,7 @@ import { Doc } from 'fyo/model/doc';
 import { ListViewSettings } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
-import { hasJurisdictions } from 'regional/us/jurisdiction';
+import { hasJurisdictions, jurisdictionKey } from 'regional/us/jurisdiction';
 
 export const TAX_TEMPLATE_IN_USE = 'TAX_TEMPLATE_IN_USE';
 
@@ -25,7 +25,9 @@ export function rowFields(withJurisdiction: boolean) {
 }
 
 const norm = (field: string, v: unknown) =>
-  field === 'rate'
+  field === 'jurisdiction'
+    ? jurisdictionKey(v) || null
+    : field === 'rate'
     ? Number(v ?? 0)
     : v === null || v === undefined || v === ''
     ? null
@@ -43,6 +45,8 @@ const FILLABLE = ['jurisdiction', 'jurisdictionType'];
  *   under one moves);
  * - 'change': anything else (a row added or removed, an account, rate or
  *   payment account changed, a jurisdiction set to another or cleared).
+ * A jurisdiction compares by its folded key (jurisdictionKey), so a
+ * re-spelling of the same one ("california ") is not a change.
  * Used by the core freeze below and by update_tax_template's early answer.
  */
 export function taxRowChange(
