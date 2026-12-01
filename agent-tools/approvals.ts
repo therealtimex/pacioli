@@ -46,6 +46,7 @@ import {
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
+import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import {
   PostingDifference,
   PostingLine,
@@ -777,6 +778,31 @@ export function journalImbalance(
   };
 }
 
+
+/**
+ * Pacioli (#47, lead r16 item 5): documents made from an order, posted in
+ * this order, stay within the order's lines (net of posted returns, each
+ * counting the ones before it); refused before anyone approves. Posting
+ * checks the same (Invoice / StockTransfer validate).
+ */
+export async function assertWithinOrders(
+  fyo: Fyo,
+  docs: Doc[],
+  field: string
+): Promise<void> {
+  const issues = await orderQuantityProblems(
+    fyo,
+    docs as unknown as Parameters<typeof orderQuantityProblems>[1]
+  );
+  if (issues.length) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `${issues.join('; ')}. Nothing was requested.`,
+      { field, reason: 'ORDER_QUANTITY_REFUSED', issues }
+    );
+  }
+}
+
 /** Throws unless the content would post balanced (see journalImbalance). */
 export function assertPostsBalanced(
   content: Record<string, unknown>,
@@ -861,6 +887,9 @@ export async function requestApproval(
   await assertPeriodOpenFor(fyo, content);
   if (action === 'submit') await assertAccountsEnabledFor(doc);
   if (action === 'submit') assertPostsBalanced(content, 'name');
+  // Pacioli (#47, lead r16 item 5): a document made from an order stays
+  // within the order's lines; refused here, before anyone approves.
+  if (action === 'submit') await assertWithinOrders(fyo, [doc], 'name');
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
