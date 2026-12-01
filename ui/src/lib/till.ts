@@ -798,6 +798,7 @@ export function tillSectionOf(summary: unknown): TillSection | null {
  * pinned in the suite against that list), in words. Another code: as given.
  */
 export const TILL_REFUSAL_CODES = [
+  'ACCOUNT_DISABLED',
   'BATCH_APPROVED',
   'CASHIER_REQUIRED',
   'CASH_ACCOUNT_IS_GROUP',
@@ -834,6 +835,7 @@ export const TILL_REFUSAL_CODES = [
 ] as const;
 /** Codes whose server message names the particulars, shown with the words. */
 export const TILL_REFUSAL_DETAIL: readonly string[] = [
+  'ACCOUNT_DISABLED',
   'DIFFERENCE_CHANGED',
   'OVER_SHORT_MISMATCH',
   'PAYMENT_MISMATCH',
