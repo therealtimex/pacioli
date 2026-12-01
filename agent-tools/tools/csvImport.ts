@@ -321,6 +321,7 @@ const importInput = s.object({
     description: 'The saved mapping to read the file with.',
   }),
   content: s.string({
+    compose: false,
     max: MAX_CSV_CHARS,
     description:
       'The CSV text, header first. Columns the mapping does not read are ignored (named in the result, never kept). Convert an .xlsx with `yarn xlsx:csv`.',
