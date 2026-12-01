@@ -15,6 +15,71 @@
       "fieldtype": "Data",
       "section": "Billing",
       "description": "The exemption certificate's number, kept with the customer's invoices."
+    },
+    {
+      "fieldname": "is1099Payee",
+      "label": "1099 Payee",
+      "fieldtype": "Check",
+      "default": false,
+      "section": "1099",
+      "description": "A supplier the company reports on Form 1099-NEC or 1099-MISC when its payments in a calendar year reach the box's threshold (#31)."
+    },
+    {
+      "fieldname": "form1099",
+      "label": "1099 Form",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "NEC",
+          "label": "1099-NEC"
+        },
+        {
+          "value": "MISC",
+          "label": "1099-MISC"
+        }
+      ],
+      "section": "1099",
+      "description": "The form its payments go on."
+    },
+    {
+      "fieldname": "box1099",
+      "label": "1099 Box",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "1a",
+          "label": "NEC 1a Nonemployee compensation"
+        },
+        {
+          "value": "1",
+          "label": "MISC 1 Rents"
+        },
+        {
+          "value": "2",
+          "label": "MISC 2 Royalties"
+        },
+        {
+          "value": "3",
+          "label": "MISC 3 Other income"
+        },
+        {
+          "value": "6",
+          "label": "MISC 6 Medical and health care payments"
+        },
+        {
+          "value": "10",
+          "label": "MISC 10 Gross proceeds paid to an attorney"
+        }
+      ],
+      "section": "1099",
+      "description": "The box on its form (IRS instructions for Forms 1099-MISC and 1099-NEC, revision 12/2026): NEC 1a; MISC 1, 2, 3, 6 or 10."
+    },
+    {
+      "fieldname": "tin",
+      "label": "Taxpayer Identification Number",
+      "fieldtype": "Data",
+      "section": "1099",
+      "description": "The payee's TIN (SSN, EIN or ITIN), 9 digits. Kept apart from Tax ID, which prints on documents: agents, views and the tool-call log only ever see its last four."
     }
   ]
 }

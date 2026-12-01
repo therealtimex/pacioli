@@ -38,12 +38,17 @@ if (pin && !globalThis.__pacioliTestClock) {
 
   // `<pin>|<offset>`: an inherited offset counts only for the same pin, so
   // a stale one (another pin's, or a bare number exported by hand) can't
-  // silently run the clock somewhere else (verifier-2 r23 note 1).
+  // silently run the clock somewhere else (verifier-2 r23 note 1). The part
+  // after the bar must be a number as written: `Number('')` is 0, so an empty
+  // one would run at the real time (verifier-2 r26 note 1).
   const inherited = process.env.PACIOLI_TEST_CLOCK_OFFSET ?? '';
   const bar = inherited.lastIndexOf('|');
+  const given = inherited.slice(bar + 1);
   let offset =
-    bar > 0 && inherited.slice(0, bar) === pin
-      ? Number(inherited.slice(bar + 1))
+    bar > 0 &&
+    inherited.slice(0, bar) === pin &&
+    /^-?\d+(\.\d+)?$/.test(given)
+      ? Number(given)
       : NaN;
   if (!Number.isFinite(offset)) {
     offset = target - RealDate.now();
