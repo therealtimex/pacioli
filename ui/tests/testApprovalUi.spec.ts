@@ -13531,27 +13531,224 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
     ],
     'the refusals in words: a place of supply locked (details.coreCode), set_party_gst’s GSTIN lock; a failed call’s code and words from either shape'
   );
-  // 4. Wiring: India only.
-  const nav = read('ui/src/components/NavBar.vue');
-  const forms = read('ui/src/pages/StatutoryForms.vue');
-  const activity = read('ui/src/pages/Activity.vue');
-  t.ok(
-    /path: '\/gst', name: 'gst-register', component: GstRegister/.test(
-      read('ui/src/router.ts')
-    ) &&
-      /\{ to: '\/gst', key: 'nav\.gst', india: true \}/.test(nav) &&
-      /!l\.india \|\| isIndia\(session\.companyView\?\.country\)/.test(nav) &&
-      /v-for="l in shown\(openGroup\.children \?\? \[\]\)"/.test(nav) &&
-      /india\.value \|\| !isGstForm\(f\.id\)/.test(forms) &&
-      /india\.value \? \[\.\.\.all, GSTR1\] : all/.test(forms) &&
-      /<Gstr1Tables v-if="isGstr1"/.test(forms) &&
-      /data-test="form-warnings"/.test(forms) &&
-      /:lang="localLang"/.test(forms) &&
-      (forms.match(/\.en !== [\w.]+\.local/g) ?? []).length === 3 &&
-      /gstRefusalKey\(/.test(activity) &&
-      !/\{\{ a\.error \}\}/.test(activity),
-    'the register in Reports and GSTR-1 in the forms, for India only; GSTR-3B’s warnings; the activity log’s refusals in words, not as JSON'
+  // 4. #58: the pages mounted (was: their templates read as text). India
+  // only: the nav's GST register, the GST forms and GSTR-1; GSTR-3B's
+  // warnings; the activity log's refusal in words.
+  const { session: ses } = await import('../src/lib/session');
+  const wasView = ses.companyView;
+  try {
+    const navFor = async (country: string) => {
+      ses.companyView = {
+        ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+        country,
+      } as never;
+      const n = await mountPage(
+        path.join(root, 'ui/src/components/NavBar.vue'),
+        { route: '/tb' }
+      );
+      const has = allNodes(n.root).some(
+        (x) => x.tag === 'a' && x.props.href === '/gst'
+      );
+      n.unmount();
+      return has;
+    };
+    const formsFor = async (country: string) => {
+      ses.companyView = {
+        ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+        country,
+      } as never;
+      const f = await mountApp('StatutoryForms.vue', '/forms');
+      const ids = allNodes(f.root)
+        .filter((x) => x.tag === 'option')
+        .map((x) => String(x.props.value));
+      f.unmount();
+      return ids.filter((x) => /^IN-GSTR-/.test(x));
+    };
+    t.deepEqual(
+      [
+        await navFor('India'),
+        await navFor('United States'),
+        await formsFor('India'),
+        await formsFor('United States'),
+      ],
+      [true, false, ['IN-GSTR-3B', g.GSTR1_ID], []],
+      'India: the GST register in Reports, GSTR-3B and GSTR-1 in the forms; another country: neither'
+    );
+    ses.companyView = {
+      ...(wasView ?? { companyName: 'x', currency: 'USD' }),
+      country: 'India',
+    } as never;
+    const gstr1Page = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=IN-GSTR-1&from=2026-07-01&to=2026-07-31'
+    );
+    t.deepEqual(
+      [
+        gstr1Page.byTest('gstr1').length,
+        gstr1Page.byTest('form-preview').length,
+      ],
+      [1, 0],
+      'GSTR-1 chosen: its own tables (Gstr1Tables), not a form of the engine'
+    );
+    gstr1Page.unmount();
+    // GSTR-3B as an India server gives it (the shape of my r40 shop's).
+    const same = (x: string) => ({ local: x, en: x });
+    const form3b = {
+      form: {
+        id: 'IN-GSTR-3B',
+        country: 'India',
+        name: same('GSTR-3B'),
+        basis: 'CGST Rules',
+        kind: 'period',
+        status: 'final',
+        statusNote: null,
+      },
+      currency: 'INR',
+      columns: [
+        {
+          key: 'current',
+          label: same('Tax period'),
+          fromDate: '2026-07-01',
+          toDate: '2026-07-31',
+        },
+      ],
+      lines: [
+        {
+          code: '3.1.a.tv',
+          label: same('(a) Outward taxable supplies'),
+          level: 1,
+          note: null,
+          source: { kind: 'none', reason: 'x' },
+          amounts: { current: '100.00' },
+          trace: [],
+        },
+      ],
+      checks: [],
+      coverage: { unmapped: [], overlapping: [], oneSided: [] },
+      leftOut: [],
+      warnings: [
+        {
+          column: 'current',
+          statement: 'gstr3b',
+          code: 'GST_JOURNAL_ENTRIES',
+          message: 'm',
+          journalEntries: ['JV-1001'],
+          count: 1,
+          debit: '500.00',
+          credit: '0.00',
+        },
+        {
+          column: 'current',
+          statement: 'gstr3b',
+          code: 'PLACE_OF_SUPPLY_UNKNOWN',
+          message: 'm',
+          invoice: 'SINV-1006',
+        },
+      ],
+    };
+    const viewWith = (name: string, payload: unknown) => ({
+      ...api,
+      view: (tk: string, n: string, q?: Record<string, string | undefined>) =>
+        n === name ? Promise.resolve(payload) : api.view(tk, n, q),
+    });
+    const f3 = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=IN-GSTR-3B&from=2026-07-01&to=2026-07-31',
+      {},
+      {
+        'lib/useApi': {
+          api: viewWith('statutory-form', { statutoryForm: form3b }),
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    const entry = f3.one('form-warning-entry');
+    t.deepEqual(
+      [
+        f3
+          .text('form-warnings')
+          .startsWith(translate('en', 'forms.warningsTitle')),
+        f3
+          .text('form-warnings')
+          .includes(translate('en', 'gst.issue.PLACE_OF_SUPPLY_UNKNOWN')),
+        entry ? String(entry.props.href) : null,
+        ['(a) Outward taxable supplies', 'Tax period', 'GSTR-3B'].map(
+          (x) =>
+            allNodes(f3.root).filter(
+              (n) => n.kind === 'text' && n.text.trim() === x
+            ).length
+        ),
+        allNodes(f3.root).some(
+          (x) =>
+            x.tag === 'h2' &&
+            x.props.lang === 'en' &&
+            textOf(x).trim() === 'GSTR-3B'
+        ),
+      ],
+      [true, true, '/doc/JournalEntry/JV-1001', [1, 1, 1], true],
+      'GSTR-3B: its warnings in words, the journal entry linked; its English name and labels not said twice (only the heading, in English)'
+    );
+    f3.unmount();
+  } finally {
+    ses.companyView = wasView;
+  }
+  const failed = {
+    count: 1,
+    nextBefore: null,
+    actions: [
+      {
+        idempotencyKey: 'r40-gst-refused',
+        tool: 'set_party_gst',
+        status: 'failed',
+        agentId: 'agent',
+        reason: 'r40 (synthetic)',
+        error: {
+          code: 'BUSINESS_RULE_VIOLATION',
+          error: 'gstin: the party has posted invoices',
+          details: { field: 'gstin' },
+        },
+        referenceType: null,
+        referenceName: null,
+        attempts: 1,
+        created: '2026-07-20T00:00:00.000Z',
+        completedAt: null,
+      },
+    ],
+  };
+  const act = await mountApp(
+    'Activity.vue',
+    '/activity',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n === 'agent-actions'
+              ? Promise.resolve(failed)
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
+  t.ok(
+    act
+      .text('activity-error')
+      .includes(translate('en', 'gst.refusal.GSTIN_LOCKED')) &&
+      act.text('activity-error').includes('BUSINESS_RULE_VIOLATION') &&
+      !act.text('activity-error').includes('{"'),
+    `the activity log: set_party_gst's refusal in words, its code, no JSON ("${act
+      .text('activity-error')
+      .slice(0, 60)}…")`
+  );
+  act.unmount();
   // 5. The suite's company is in the United States: the GST views refuse.
   const refused: unknown[] = [];
   for (const [view, q] of [
