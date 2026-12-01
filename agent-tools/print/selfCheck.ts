@@ -72,6 +72,7 @@ const MODEL: PrintModel = {
   },
   vatInvoice: null,
   returnAgainst: null,
+  order: null,
   payment: null,
   terms: null,
   contentHash: 'self-check',

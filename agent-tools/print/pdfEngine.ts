@@ -79,6 +79,12 @@ interface A4Labels {
   due: string;
   status: string;
   statuses: Record<PrintModel['status'], string>;
+  /** #47: an order's own status, its reason, dates and terms. */
+  orderStatuses: Record<NonNullable<PrintModel['order']>['status'], string>;
+  reason: string;
+  expected: string;
+  paymentTerms: string;
+  days: string;
   currency: string;
   /** The currency with a foreign document's rate. */
   withRate: string;
@@ -122,11 +128,23 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       'Debit Note': 'Debit Note',
       Payment: 'Payment',
       Receipt: 'Receipt',
+      'Sales Order': 'Order Confirmation',
+      'Purchase Order': 'Purchase Order',
     },
     date: 'Date',
     due: 'Due',
     status: 'Status',
     statuses: { submitted: 'Posted', draft: 'Draft', cancelled: 'Cancelled' },
+    orderStatuses: {
+      draft: 'Draft',
+      confirmed: 'Confirmed',
+      closed: 'Closed',
+      cancelled: 'Cancelled',
+    },
+    reason: 'Reason',
+    expected: 'Expected',
+    paymentTerms: 'Payment terms',
+    days: '{days} days',
     currency: 'Currency',
     withRate: '{currency} (rate {rate})',
     returns: 'Returns',
@@ -166,6 +184,8 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       'Debit Note': 'Hàng mua trả lại',
       Payment: 'Phiếu chi',
       Receipt: 'Phiếu thu',
+      'Sales Order': 'Xác nhận đơn hàng',
+      'Purchase Order': 'Đơn đặt hàng',
     },
     date: 'Ngày',
     due: 'Hạn thanh toán',
@@ -175,6 +195,16 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       draft: 'Nháp',
       cancelled: 'Đã hủy',
     },
+    orderStatuses: {
+      draft: 'Nháp',
+      confirmed: 'Đã xác nhận',
+      closed: 'Đã đóng',
+      cancelled: 'Đã hủy',
+    },
+    reason: 'Lý do',
+    expected: 'Ngày giao dự kiến',
+    paymentTerms: 'Thời hạn thanh toán',
+    days: '{days} ngày',
     currency: 'Tiền tệ',
     withRate: '{currency} (tỷ giá {rate})',
     returns: 'Trả lại cho',
@@ -214,6 +244,8 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       'Debit Note': 'Korekta zakupu',
       Payment: 'Wypłata',
       Receipt: 'Wpłata',
+      'Sales Order': 'Potwierdzenie zamówienia',
+      'Purchase Order': 'Zamówienie zakupu',
     },
     date: 'Data',
     due: 'Termin płatności',
@@ -223,6 +255,16 @@ export const A4_LABELS: Record<PrintLanguage, A4Labels> = {
       draft: 'Szkic',
       cancelled: 'Anulowany',
     },
+    orderStatuses: {
+      draft: 'Szkic',
+      confirmed: 'Potwierdzone',
+      closed: 'Zamknięte',
+      cancelled: 'Anulowane',
+    },
+    reason: 'Powód',
+    expected: 'Oczekiwana dostawa',
+    paymentTerms: 'Termin płatności',
+    days: '{days} dni',
     currency: 'Waluta',
     withRate: '{currency} (kurs {rate})',
     returns: 'Korekta do',
@@ -600,7 +642,19 @@ function draw(
     [t.date, m.date],
     // #45: under the date, only when the invoice has one.
     [t.due, m.dueDate ?? null],
-    [t.status, t.statuses[m.status]],
+    // #47: an order's expected date, its own status (a draft says only
+    // "Draft"), and why it was closed or cancelled.
+    [t.expected, m.order?.expectedDate ?? null],
+    [
+      t.status,
+      m.order ? t.orderStatuses[m.order.status] : t.statuses[m.status],
+    ],
+    [
+      t.reason,
+      m.order && (m.order.status === 'closed' || m.order.status === 'cancelled')
+        ? m.order.statusReason
+        : null,
+    ],
     [
       t.currency,
       m.exchangeRate
@@ -614,6 +668,12 @@ function draw(
     [t.vatSeries, m.vatInvoice?.series ?? null],
     [t.vatNumber, m.vatInvoice?.number ?? null],
     [t.vatDate, m.vatInvoice?.date ?? null],
+    [
+      t.paymentTerms,
+      m.order?.paymentTermDays
+        ? fillIn(t.days, { days: String(m.order.paymentTermDays) })
+        : null,
+    ],
   ];
   for (const [label, value] of facts) {
     if (!value) continue;
@@ -628,7 +688,7 @@ function draw(
       ? m.payment?.paymentType === 'Pay'
         ? t.paidTo
         : t.receivedFrom
-      : m.schemaName === 'PurchaseInvoice'
+      : m.schemaName === 'PurchaseInvoice' || m.schemaName === 'PurchaseOrder'
       ? t.supplier
       : t.billTo;
   const h1 = partyBlock(l, t.from, m.company, MARGIN, half, t);

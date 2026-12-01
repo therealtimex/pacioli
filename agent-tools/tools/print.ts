@@ -39,7 +39,10 @@ import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 
 const input = s.object({
-  schemaName: s.enum(PRINTABLE, 'SalesInvoice, PurchaseInvoice or Payment.'),
+  schemaName: s.enum(
+    PRINTABLE,
+    'SalesInvoice, PurchaseInvoice, Payment, SalesOrder (printed as an order confirmation) or PurchaseOrder.'
+  ),
   name: s.string({ max: 200, description: 'The document name.' }),
   language: s.optional(
     s.enum(
