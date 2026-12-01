@@ -160,7 +160,8 @@
         {
           "value": "RecurringTemplateChanged",
           "label": "Recurring Template Changed"
-        }
+        },
+        { "value": "Party1099Changed", "label": "Party 1099 Changed" }
       ]
     },
     {

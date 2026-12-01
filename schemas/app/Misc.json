@@ -14,6 +14,14 @@
       "label": "Use Full Width",
       "fieldtype": "Check",
       "default": false
+    },
+    {
+      "fieldname": "redactionKey",
+      "label": "Redaction Key",
+      "fieldtype": "Data",
+      "hidden": true,
+      "readOnly": true,
+      "description": "A random key made once per company: the tool-call log hashes a secret input (a 1099 payee's TIN, #31) as an HMAC with it, so the stored hash can't be reversed by trying every number. Never returned."
     }
   ]
 }
