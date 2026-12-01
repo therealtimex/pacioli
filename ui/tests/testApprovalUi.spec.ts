@@ -14383,6 +14383,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     await browser.close();
     if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
     else process.env.PACIOLI_UI_DIR = wasDir;
+    // The build is this test's own (#55's isolate names what a file leaves).
+    fs.rmSync(out, { recursive: true, force: true });
   }
   t.end();
 });
