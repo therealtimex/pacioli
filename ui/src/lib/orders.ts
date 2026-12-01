@@ -73,9 +73,14 @@ export interface OrderLineProgress {
   orderItem: string;
   item: string;
   ordered: number;
-  delivered: number;
-  deliveryReturned: number;
-  deliveryDrafts: number;
+  /**
+   * Null for a line with no delivery side (lead r58: an item that isn't
+   * stock-tracked; `deliveryTracked` false, `toDeliver` 0).
+   */
+  delivered: number | null;
+  deliveryTracked?: boolean;
+  deliveryReturned: number | null;
+  deliveryDrafts: number | null;
   billed: number;
   billingReturned: number;
   billingDrafts: number;
@@ -188,17 +193,27 @@ export function orderOf(content: unknown): string | null {
 }
 
 /**
+ * Whether a line has a delivery side: not when the server says
+ * `deliveryTracked: false` or gives `delivered` as null (lead r58: an item
+ * that isn't stock-tracked is only billed).
+ */
+export const deliveryTracked = (p: OrderLineProgress): boolean =>
+  p.deliveryTracked !== false && p.delivered !== null;
+
+/**
  * What came back on a line: delivered and billed are already net of posted
  * returns, so this is said apart. One number when goods and bills came
- * back alike, both when they differ; null when nothing came back.
+ * back alike (or the line has no delivery side: what was credited), both
+ * when they differ; null when nothing came back.
  */
 export function returnedOf(
   p: OrderLineProgress
 ): { same: number } | { delivery: number; billing: number } | null {
-  if (!p.deliveryReturned && !p.billingReturned) return null;
-  return p.deliveryReturned === p.billingReturned
-    ? { same: p.deliveryReturned }
-    : { delivery: p.deliveryReturned, billing: p.billingReturned };
+  const billing = p.billingReturned ?? 0;
+  if (!deliveryTracked(p)) return billing ? { same: billing } : null;
+  const delivery = p.deliveryReturned ?? 0;
+  if (!delivery && !billing) return null;
+  return delivery === billing ? { same: delivery } : { delivery, billing };
 }
 
 /**

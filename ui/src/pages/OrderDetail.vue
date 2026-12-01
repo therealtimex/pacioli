@@ -13,6 +13,7 @@ import { computed, onMounted, watch } from 'vue';
 import {
   orderStateKey,
   orderStatusKey,
+  deliveryTracked,
   returnedOf,
   sideOf,
   type OrderLineProgress,
@@ -284,18 +285,35 @@ const madeStatus = (s: string) =>
                     : t('orders.col.delivered')
                 "
                 data-test="line-delivered"
+                :data-tracked="
+                  progress.get(l.orderItem) &&
+                  !deliveryTracked(progress.get(l.orderItem)!)
+                    ? 'false'
+                    : undefined
+                "
               >
-                {{ num(progress.get(l.orderItem)?.delivered ?? 0) }}
                 <span
-                  v-if="progress.get(l.orderItem)?.deliveryDrafts"
-                  class="block text-xs text-text-muted"
-                  data-test="line-delivery-drafts"
-                  >{{
-                    t('orders.inDrafts', {
-                      quantity: num(progress.get(l.orderItem)!.deliveryDrafts),
-                    })
-                  }}</span
+                  v-if="
+                    progress.get(l.orderItem) &&
+                    !deliveryTracked(progress.get(l.orderItem)!)
+                  "
+                  :title="t('orders.notStock')"
+                  :aria-label="t('orders.notStock')"
+                  >—</span
                 >
+                <template v-else>
+                  {{ num(progress.get(l.orderItem)?.delivered ?? 0) }}
+                  <span
+                    v-if="progress.get(l.orderItem)?.deliveryDrafts"
+                    class="block text-xs text-text-muted"
+                    data-test="line-delivery-drafts"
+                    >{{
+                      t('orders.inDrafts', {
+                        quantity: num(progress.get(l.orderItem)!.deliveryDrafts),
+                      })
+                    }}</span
+                  >
+                </template>
               </td>
               <td
                 class="num"
