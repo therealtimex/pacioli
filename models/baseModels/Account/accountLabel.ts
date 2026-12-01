@@ -29,7 +29,19 @@ export function normaliseLabel(value: unknown): string | null {
   return s ? s : null;
 }
 
-const fold = (s: string) => s.normalize('NFC').trim().toLocaleLowerCase();
+/**
+ * The comparison key: the same fold as budget names and principals
+ * (agent-tools/selfApproval.ts principalKey: NFKC, format characters
+ * dropped, spaces collapsed, lower case), so it doesn't follow the server's
+ * locale (verifier-2 r45 note 1).
+ */
+const fold = (s: string) =>
+  s
+    .normalize('NFKC')
+    .replace(/\p{Cf}/gu, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 
 /**
  * Why `label` can't be `account`'s label (another account's name or label,
@@ -52,6 +64,29 @@ export async function accountLabelProblem(
     }
     if (r.label && fold(r.label) === key) {
       return `label "${label}" is already the label of account "${r.name}".`;
+    }
+  }
+  return null;
+}
+
+/**
+ * The other side (verifier-2 r45): why `name` can't be an account's name
+ * (new, or renamed to it): it equals, ignoring case, another account's
+ * label. `self` is the account itself (its own label may equal its name).
+ */
+export async function accountNameProblem(
+  fyo: Fyo,
+  self: string | null,
+  name: string
+): Promise<string | null> {
+  const key = fold(name);
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+    fields: ['name', 'label'],
+  })) as { name: string; label: string | null }[];
+  for (const r of rows) {
+    if (r.name === self || !r.label) continue;
+    if (fold(r.label) === key) {
+      return `name "${name}" is the label of account "${r.name}"; an account can't be named as another account is labelled.`;
     }
   }
   return null;

@@ -16,7 +16,7 @@ import {
   relabelAccount,
 } from 'models/baseModels/Account/accountLabel';
 import test from 'tape';
-import { getTestFyo } from 'tests/helpers';
+import { getTestFyo, setupTestFyo } from 'tests/helpers';
 import { approvalHash, decideApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -400,6 +400,110 @@ test('the statements, the trial balance, the cash flow basis and the form trace 
   }
 });
 
+test("verifier-2 r45: a new account can't be named as another account is labelled (VN, the model)", async (t) => {
+  const groups = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: true, rootType: 'Income' },
+  })) as Any[];
+  const err = await refused(() =>
+    fyo.doc
+      .getNewDoc('Account', {
+        name: 'DOANH THU TƯ VẤN',
+        rootType: 'Income',
+        parentAccount: groups[0].name,
+        isGroup: false,
+      })
+      .sync()
+  );
+  t.ok(
+    err.message.includes(`is the label of account "${revenue}"`),
+    `refused on the model: ${err.message}`
+  );
+});
+
 test('cleanup', async () => {
   await fyo.close();
+});
+
+// verifier-2 r45: a plain-name chart (the test company, India), through the
+// tools: create_account and rename_account can't take another's label.
+const plain = getTestFyo();
+setupTestFyo(plain, `${__filename}-plain`);
+const plainWrite = async (tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(plain, tool, {
+      idempotencyKey: `label-plain-${tool}-${++seq}`,
+      agentId: 'label-agent',
+      reason: 'label test',
+      ...input,
+    })
+  ).result as Any;
+const plainRefused = async (fn: () => Promise<unknown>) => {
+  try {
+    await fn();
+  } catch (err) {
+    return `${String((err as Any).code ?? '')} ${(err as Error).message}`;
+  }
+  return 'not refused';
+};
+
+test("verifier-2 r45 (plain names): create_account and rename_account refuse another account's label, ignoring case and full-width forms", async (t) => {
+  const leaf = (
+    (await plain.db.getAllRaw('Account', {
+      fields: ['name', 'parentAccount'],
+      filters: { isGroup: false, rootType: 'Income' },
+      limit: 1,
+    })) as Any[]
+  )[0];
+  await relabelAccount(plain, {
+    account: leaf.name,
+    label: 'Consulting Fees',
+    by: 'label-agent',
+    reason: 'clearer',
+  });
+  const created = await plainRefused(() =>
+    plainWrite('create_account', {
+      name: 'consulting fees',
+      parentAccount: leaf.parentAccount,
+      isGroup: false,
+    })
+  );
+  t.ok(
+    created.includes(`is the label of account "${leaf.name}"`),
+    `create_account "consulting fees": refused (${created})`
+  );
+  const wide = await plainRefused(() =>
+    plainWrite('create_account', {
+      name: 'ＣＯＮＳＵＬＴＩＮＧ ＦＥＥＳ',
+      parentAccount: leaf.parentAccount,
+      isGroup: false,
+    })
+  );
+  t.ok(
+    wide.includes('is the label of account'),
+    `full-width letters fold the same (NFKC): refused (${wide})`
+  );
+  await plainWrite('create_account', {
+    name: 'Retainer Income',
+    parentAccount: leaf.parentAccount,
+    isGroup: false,
+  });
+  const renamed = await plainRefused(() =>
+    plainWrite('rename_account', {
+      account: 'Retainer Income',
+      newName: 'CONSULTING fees',
+    })
+  );
+  t.ok(
+    renamed.includes(`is the label of account "${leaf.name}"`),
+    `rename_account to it: refused (${renamed})`
+  );
+  t.ok(
+    await plain.db.exists('Account', 'Retainer Income'),
+    'the account keeps its name'
+  );
+});
+
+test('cleanup plain', async () => {
+  await plain.close();
 });
