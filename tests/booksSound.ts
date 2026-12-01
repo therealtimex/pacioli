@@ -27,9 +27,10 @@
  *       A company with a stock ledger and a journal straight to the stock
  *       account is still caught.
  *
- * BOOKS_SOUND=report (the default while #54's first pass runs) prints each
- * problem as a `[books-sound]` line on stdout and never fails; `on` fails the
- * close; `off` skips. BOOKS_SOUND_REPORT=<file> also appends JSON lines.
+ * BOOKS_SOUND=on (the default, since the ledger fixes found by the first
+ * pass are on master, lead r35) fails the close, naming every problem;
+ * `report` prints each as a `[books-sound]` line on stdout and never fails;
+ * `off` skips. BOOKS_SOUND_REPORT=<file> also appends JSON lines.
  */
 import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
@@ -425,7 +426,7 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
  * problem. Returns what is reported (or, with BOOKS_SOUND=on, thrown).
  */
 export async function assertBooksSound(fyo: Fyo, spec?: string) {
-  const mode = process.env.BOOKS_SOUND ?? 'report';
+  const mode = process.env.BOOKS_SOUND ?? 'on';
   if (mode === 'off' || !fyo.db?.isConnected) {
     return [];
   }
@@ -457,7 +458,9 @@ export async function assertBooksSound(fyo: Fyo, spec?: string) {
         '\n'
     );
   }
-  if (mode === 'on') {
+  // Anything but `off` or `report` fails the close: a mistyped or stray
+  // value can't quietly switch the check off.
+  if (mode !== 'report') {
     throw new Error(
       `books not sound (${name}): ${problems
         .map((p) => `${p.rule} ${p.detail}`)

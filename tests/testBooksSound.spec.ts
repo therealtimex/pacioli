@@ -315,9 +315,43 @@ test('exemptions: an exempt rule is not reported; a stale one is; BOOKS_SOUND=on
     t.ok(stale.includes('stale exemption: R1'), `stale: ${stale}`);
   } finally {
     clearBooksExemptions(fyo);
-    process.env.BOOKS_SOUND = before;
+    // Unset, not the string "undefined" (process.env stores strings), or
+    // every later spec in this tape process would run with it.
+    if (before === undefined) delete process.env.BOOKS_SOUND;
+    else process.env.BOOKS_SOUND = before;
   }
   t.deepEqual(await rules(), [], 'sound again');
+});
+
+const envAtStart = process.env.BOOKS_SOUND;
+test('the mode: left as found, and a stray value fails safe (lead r35, the hook on)', async (t) => {
+  t.equal(
+    process.env.BOOKS_SOUND,
+    envAtStart,
+    'the earlier test left BOOKS_SOUND as it found it (not the string "undefined")'
+  );
+  const before = process.env.BOOKS_SOUND;
+  process.env.BOOKS_SOUND = 'repot';
+  const a = await row({
+    account: income,
+    credit: 3,
+    referenceType: 'JournalEntry',
+    referenceName: 'JV-ZZ9',
+  });
+  let thrown = '';
+  try {
+    await assertBooksSound(fyo, 'self');
+  } catch (e) {
+    thrown = (e as Error).message;
+  } finally {
+    if (before === undefined) delete process.env.BOOKS_SOUND;
+    else process.env.BOOKS_SOUND = before;
+  }
+  await drop(ModelNameEnum.AccountingLedgerEntry, [a]);
+  t.ok(
+    thrown.includes('R1'),
+    `a mistyped mode ("repot") fails the close: ${thrown}`
+  );
 });
 
 closeTestFyo(fyo, __filename);
