@@ -6904,11 +6904,98 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
       /id="form-left-out"/.test(src('pages/StatutoryForms.vue')),
     'a form that does not tie says so first, with a way to the figures left out'
   );
-  t.ok(
-    /items\.every\(isSignedShape\)/.test(src('lib/useEntered.ts')) &&
-      /signedEnteredUnits\(/.test(src('lib/useEntered.ts')),
-    'useEntered reads a shape-3 snapshot first'
+  t.end();
+});
+
+test('ui r16/r14 (#58): useEntered by what it returns: a signed snapshot first; else the live draft, only while the snapshot still describes it', async (t) => {
+  // #58: was useEntered.ts read as text (r16, r14). fetchEntered reads the
+  // live document through the page's API: called here while a page is
+  // mounted, so it gets this answer (the document as the view gives it).
+  const liveDoc = {
+    contentHash: 'h-live',
+    cancelled: false,
+    items: [
+      {
+        item: 'Tea',
+        quantity: 24,
+        rate: '1.25',
+        amount: '30.00',
+        stockUnit: 'Unit',
+        inUnit: { unit: 'Crate', quantity: 1, rate: '30.00', factor: 24 },
+      },
+    ],
+  };
+  const host = await mountApp(
+    'Overdue.vue',
+    '/overdue',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n.startsWith('document/')
+              ? { document: liveDoc }
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
+  try {
+    const { fetchEntered } = await import('../src/lib/useEntered');
+    const base = {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-X',
+      status: 'pending',
+    };
+    const signed = await fetchEntered({
+      ...base,
+      contentHash: 'h-snap',
+      snapshot: {
+        items: [
+          {
+            item: 'Tea',
+            transferUnit: 'Box',
+            transferQuantity: 2,
+            unitConversionFactor: 12,
+            rate: '1.25',
+          },
+        ],
+      },
+    });
+    const older = {
+      items: [{ item: 'Tea', quantity: 24, rate: '1.25', amount: '30.00' }],
+    };
+    const current = await fetchEntered({
+      ...base,
+      contentHash: 'h-old',
+      current: true,
+      snapshot: older,
+    });
+    const stale = await fetchEntered({
+      ...base,
+      contentHash: 'h-old',
+      current: false,
+      snapshot: older,
+    });
+    t.deepEqual(
+      [
+        signed?.map((e) => e && [e.unit, e.signed, e.stockUnit]),
+        current?.map((e) => e && [e.unit, Boolean(e.signed), e.stockUnit]),
+        stale,
+      ],
+      [[['Box', true, 'Unit']], [['Crate', false, 'Unit']], null],
+      'a shape-3 snapshot: its own unit, signed (the live Crate ignored); an older one still describing the draft: the live unit, not signed; no longer describing it: nothing'
+    );
+  } finally {
+    host.unmount();
+  }
   t.end();
 });
 
@@ -7499,21 +7586,16 @@ test('ui r14: month end, quotes and the entered unit, without a server', (t) => 
     ),
     'DocumentContent: "as entered" when signed (#51) or on the document page; "not signed" for the live fallback on an approval'
   );
-  for (const f of ['pages/ApprovalDetail.vue', 'pages/BatchDetail.vue'])
-    t.ok(
-      /fetchEntered\(/.test(src(f)) && /entered-on-approval/.test(src(f)),
-      `${f}: the guarded live read, labelled as on an approval`
-    );
+  // #58: the approval page and the document page are checked mounted on
+  // a real invoice in cases ("ui r14: quotes, … on a real server"); the
+  // batch page's wiring stays read here until a batch in units is mounted.
   t.ok(
-    !/entered-on-approval/.test(src('pages/DocumentPage.vue')) &&
-      /documentEnteredUnits\(/.test(src('pages/DocumentPage.vue')),
-    'the document page: its own lines, not labelled as approval content'
+    /fetchEntered\(/.test(src('pages/BatchDetail.vue')) &&
+      /entered-on-approval/.test(src('pages/BatchDetail.vue')),
+    'pages/BatchDetail.vue: the guarded live read, labelled as on an approval'
   );
-  t.ok(
-    /enteredUnits\(\{/.test(src('lib/useEntered.ts')) &&
-      /contentHash/.test(src('lib/useEntered.ts')),
-    'useEntered applies the guard to what it fetched'
-  );
+  // #58: useEntered's guard is checked by what it returns ("ui r16/r14
+  // (#58): useEntered by what it returns …").
   const monthEndPage = src('pages/MonthEnd.vue');
   t.ok(
     /api\.setPeriodLock\(\s*token\(\),\s*lockBody\(/.test(monthEndPage) &&
@@ -8188,6 +8270,70 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     [[2, 'UICase', '20.00', 'Unit']],
     'the approval of an invoice in cases: 2 UICase at 20.00, stock in Unit'
   );
+  // The pages, mounted (#58; was: ApprovalDetail, BatchDetail,
+  // DocumentPage and useEntered read as text, here and in r14/r16): the
+  // approval shows the line as entered, signed when its snapshot carries
+  // it (shape 3), else labelled not signed; the document page shows its
+  // own line as entered, never labelled as approval content.
+  const enteredOn = async (
+    page: string,
+    at: string,
+    props: Record<string, unknown>
+  ) => {
+    const m = await mountApp(page, at, props);
+    for (let i = 0; i < 40 && !m.byTest('item-entered').length; i++)
+      await settle(2);
+    const out = m
+      .byTest('item-entered')
+      .map((n): [string, string] => [
+        String(n.props['data-signed']),
+        textOf(n).replace(/\s+/g, ' ').trim(),
+      ]);
+    m.unmount();
+    return out;
+  };
+  const a14 = await approvalOf();
+  const signedSnap = (
+    (a14.snapshot as { items: Record<string, unknown>[] }).items ?? []
+  ).every((x) => 'transferUnit' in x);
+  const onApproval = await enteredOn(
+    'ApprovalDetail.vue',
+    `/a/${req.approval.id}`,
+    {
+      id: String(req.approval.id),
+    }
+  );
+  const onDocument = await enteredOn(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${invoice}`,
+    { schemaName: 'SalesInvoice', name: invoice }
+  );
+  const asEntered = (key: string) =>
+    translate('en', key, {
+      entered: translate('en', 'unit.line', {
+        quantity: '2',
+        unit: 'UICase',
+        rate: '20.00',
+      }),
+      stock: '',
+    }).split(':')[0];
+  t.deepEqual(
+    [
+      onApproval.length,
+      onApproval[0]?.[1].startsWith(
+        asEntered(signedSnap ? 'unit.asEntered' : 'unit.asEnteredUnsigned')
+      ),
+      onApproval[0]?.[1].includes('UICase'),
+      onDocument.length,
+      onDocument[0]?.[1].startsWith(asEntered('unit.asEntered')),
+    ],
+    [1, true, true, 1, true],
+    `the approval page shows the line as entered (${
+      signedSnap ? 'signed, shape 3' : 'not signed, from the live draft'
+    }): "${
+      onApproval[0]?.[1]
+    }"; the document page, as entered, not labelled as approval content`
+  );
   t.equal(
     (await liveDoc()).quote,
     q1.name,
@@ -8204,6 +8350,22 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
   const after = await enteredNow();
   const changed =
     (await liveDoc()).contentHash !== (await approvalOf()).contentHash;
+  // After the change, the approval page (an older snapshot) shows no line
+  // as entered from the live draft; a signed snapshot keeps its own.
+  const afterOnApproval = await enteredOn(
+    'ApprovalDetail.vue',
+    `/a/${req.approval.id}`,
+    { id: String(req.approval.id) }
+  );
+  t.equal(
+    afterOnApproval.length,
+    signedSnap ? 1 : changed ? 0 : 1,
+    `the approval page after the draft changed: ${
+      signedSnap
+        ? 'the signed line as entered still shown (it is what was approved)'
+        : 'no live line shown as entered'
+    }`
+  );
   t.ok(
     !changed || after.every((e) => e === null),
     `the draft changed after the request (hash ${
