@@ -716,6 +716,94 @@ test('isolation: asking for the other company is refused (plan §6)', async (t) 
   }
 });
 
+test("isolation (#64): acme archived: only main is open; acme's tokens get 401, and main's key tools and views show nothing of acme's", async (t) => {
+  const done = await call(
+    'POST',
+    '/api/companies/acme-vn/archive',
+    MAIN_TOKEN,
+    {
+      approverId: 'owner-1',
+      reason: '#64 isolation',
+    }
+  );
+  t.equal(done.status, 200, 'acme archived');
+  t.deepEqual(
+    companies().map((c) => c.id),
+    ['main'],
+    'only main is open'
+  );
+  for (const [what, p, token, method] of [
+    [
+      'agent tool',
+      '/api/agent-tools/get_company_context',
+      cos.acme.agent,
+      'POST',
+    ],
+    ['session', '/api/session', cos.acme.approver, 'GET'],
+    ['a view', '/api/view/company', cos.acme.approver, 'GET'],
+  ] as const) {
+    const r = await call(method, p, token, method === 'POST' ? {} : undefined);
+    t.deepEqual(
+      [
+        r.status,
+        ((r.json.error as { code?: string }) ?? {}).code,
+        leaks(r.text, cos.main),
+        leaks(r.text, cos.acme),
+      ],
+      [401, 'company_token_required', [], []],
+      `acme's token on ${what}: 401, and nothing of either company's`
+    );
+  }
+  const c = cos.main;
+  const leaked: string[] = [];
+  for (const name of KEY_TOOLS) {
+    const tool = AGENT_TOOLS[name];
+    const schema = tool.input.schema() as {
+      properties?: Record<string, Record<string, unknown>>;
+      required?: string[];
+    };
+    const input: Record<string, unknown> = {};
+    for (const f of schema.required ?? [])
+      input[f] = valueFor(c, f, schema.properties?.[f] ?? {});
+    for (const f of ['fromDate', 'toDate'])
+      if (schema.properties?.[f] && !(f in input))
+        input[f] = valueFor(c, f, {});
+    const r = await call('POST', `/api/agent-tools/${name}`, c.agent, input);
+    if (leaks(r.text, cos.acme).length) leaked.push(name);
+  }
+  for (const route of KEY_VIEWS) {
+    const p = route.replace(/:([A-Za-z0-9]+)/g, (_, k: string) =>
+      encodeURIComponent(
+        (
+          {
+            schemaName: 'SalesInvoice',
+            name: c.sinv,
+            party: c.party,
+          } as Record<string, string>
+        )[k] ?? 'x'
+      )
+    );
+    let r = await call('GET', p, c.approver);
+    if (r.status === 400) {
+      const q: Record<string, string> = {};
+      for (const i of (r.json.details as { issues?: { field: string }[] })
+        ?.issues ?? [])
+        q[i.field] = viewValue(c, i.field) ?? '';
+      r = await call(
+        'GET',
+        `${p}?${new URLSearchParams(q).toString()}`,
+        c.approver
+      );
+    }
+    if (leaks(r.text, cos.acme).length) leaked.push(route);
+  }
+  t.deepEqual(
+    leaked,
+    [],
+    "main's key tools and views: nothing of archived acme's"
+  );
+});
+
 test('isolation: close', async (t) => {
   await running.close();
   fs.rmSync(dir, { recursive: true, force: true });
