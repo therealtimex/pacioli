@@ -11,6 +11,11 @@
  *
  * Company: opening 1000 (05-20), cheque −200 (05-27), June receipts. The
  * statement covers 06-03..06-25: opening 1000, closing 937.50.
+ *
+ * #57 (lead r37): in 2025, so every date here is before today under any
+ * pinned clock (the earliest pinned run is 20 June 2026). A document
+ * cancelled "after the statement date" is cancelled today, so the
+ * statement must end before it.
  */
 import { Doc } from 'fyo/model/doc';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -144,7 +149,7 @@ test('setup: opening balance, a cheque before the statement, June receipts', asy
 
   const opening = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Opening Entry',
-    date: parseCalendarDate('2026-05-20'),
+    date: parseCalendarDate('2025-05-20'),
     accounts: [
       { account: bank, debit: fyo.pesa(1000), credit: fyo.pesa(0) },
       { account: equity, debit: fyo.pesa(0), credit: fyo.pesa(1000) },
@@ -158,21 +163,21 @@ test('setup: opening balance, a cheque before the statement, June receipts', asy
     ModelNameEnum.PurchaseInvoice,
     'Supplier',
     200,
-    '2026-05-27',
+    '2025-05-27',
     'CHQ-77'
   );
   docs.a1 = await paid(
     ModelNameEnum.SalesInvoice,
     'Acme',
     110,
-    '2026-06-03',
+    '2025-06-03',
     'A1'
   );
   docs.late = await paid(
     ModelNameEnum.SalesInvoice,
     'Acme',
     300,
-    '2026-06-20',
+    '2025-06-20',
     'A2'
   );
 
@@ -180,10 +185,10 @@ test('setup: opening balance, a cheque before the statement, June receipts', asy
     account: bank,
     content: [
       'Date,Amount,Description,Ref',
-      '2026-06-03,110.00,ACME,A1',
-      '2026-06-04,-200.00,CHEQUE 77,CHQ-77',
-      '2026-06-15,-12.50,FEE,',
-      '2026-06-25,40.00,UNKNOWN,',
+      '2025-06-03,110.00,ACME,A1',
+      '2025-06-04,-200.00,CHEQUE 77,CHQ-77',
+      '2025-06-15,-12.50,FEE,',
+      '2025-06-25,40.00,UNKNOWN,',
     ].join('\n'),
     mapping: {
       date: 'Date',
@@ -215,7 +220,7 @@ test('R3: before the cheque is reconciled, the opening difference explains a non
   );
   t.deepEqual(
     rec.unreconciledLines.map((l) => `${l.date} ${l.amount.round(2)}`),
-    ['2026-06-04 -200.00', '2026-06-15 -12.50', '2026-06-25 40.00'],
+    ['2025-06-04 -200.00', '2025-06-15 -12.50', '2025-06-25 40.00'],
     'cheque, fee and deposit lines unreconciled'
   );
   t.deepEqual(
@@ -232,7 +237,7 @@ test('R3: before the cheque is reconciled, the opening difference explains a non
       opening.clearedSince.round(2),
       opening.amount.round(2),
     ],
-    ['2026-06-03', '800.00', '1000.00', '0.00', '-200.00'],
+    ['2025-06-03', '800.00', '1000.00', '0.00', '-200.00'],
     'books 800 before the first line, bank 1000: −200'
   );
   t.deepEqual(
@@ -260,10 +265,10 @@ test('R3: a cheque written before the statement is reconciled to its line', asyn
     reason: 'cheque 77, written 05-27, cleared 06-04',
   });
   t.equal(result.changed, true, 'reconciled');
-  t.equal(result.clearedOn, '2026-06-04', "cleared on the line's date");
+  t.equal(result.clearedOn, '2025-06-04', "cleared on the line's date");
   t.equal(
     await clearanceDate(docs.cheque),
-    '2026-05-27',
+    '2025-05-27',
     "the cheque's own clearance date is not written to"
   );
 
@@ -302,7 +307,7 @@ test('R3: a document dated more than 3 days after the line is refused', async (t
     ModelNameEnum.SalesInvoice,
     'Acme',
     40,
-    '2026-06-29',
+    '2025-06-29',
     'L'
   );
   await rejects(
@@ -361,7 +366,7 @@ test('R4: a cleared payment cannot be cancelled until its line is unreconciled',
   );
   t.equal(
     await clearanceDate(docs.a1),
-    '2026-06-03',
+    '2025-06-03',
     'the payment is not written to'
   );
 
@@ -387,7 +392,7 @@ test('R4: a cleared payment cannot be cancelled until its line is unreconciled',
       docs.a1,
       'agent:test',
       'match',
-      '2026-06-03',
+      '2025-06-03',
     ],
     'the audit record keeps what was undone'
   );
@@ -408,7 +413,7 @@ test('R4: a cleared payment cannot be cancelled until its line is unreconciled',
     ModelNameEnum.SalesInvoice,
     'Acme',
     110,
-    '2026-06-03',
+    '2025-06-03',
     'A1'
   );
   const reconciled = await reconcileBankLine(fyo, a1Line, {
@@ -434,7 +439,7 @@ test('R4: a cleared payment cannot be cancelled until its line is unreconciled',
   );
   t.equal(
     rec.ledgerBalance.round(2),
-    (await liveBalance('2026-06-25')).round(2),
+    (await liveBalance('2025-06-25')).round(2),
     `the ledger balance is the trial balance at 06-25 (${rec.ledgerBalance.round(
       2
     )})`
@@ -492,7 +497,7 @@ test('R4: a cleared journal entry cannot be cancelled either; a cancelled draft 
 test('a draft payment for money out to a customer (a refund) credits the bank and is matched', async (t) => {
   const result = await importBankStatementCsv(fyo, {
     account: bank,
-    content: 'Date,Amount,Description,Ref\n2026-07-02,-30.00,REFUND ACME,R1',
+    content: 'Date,Amount,Description,Ref\n2025-07-02,-30.00,REFUND ACME,R1',
     mapping: {
       date: 'Date',
       amount: 'Amount',
@@ -535,9 +540,9 @@ test('import: a retry after a partial import finishes the file', async (t) => {
     account: bank,
     content: [
       'Date,Amount,Description,Ref',
-      '2026-08-03,10.00,AUG ONE,',
-      '2026-08-04,20.00,AUG TWO,',
-      '2026-08-05,30.00,AUG THREE,',
+      '2025-08-03,10.00,AUG ONE,',
+      '2025-08-04,20.00,AUG TWO,',
+      '2025-08-05,30.00,AUG THREE,',
     ].join('\n'),
     mapping: {
       date: 'Date',
@@ -607,7 +612,7 @@ test('import: a retry after a partial import finishes the file', async (t) => {
   }) as typeof fyo.db.insert;
   const other = {
     ...input,
-    content: input.content + '\n2026-08-06,5.00,AUG FOUR,',
+    content: input.content + '\n2025-08-06,5.00,AUG FOUR,',
     closingBalance: '65.00',
   };
   await rejects(
@@ -631,7 +636,7 @@ test('R5: a books error before the first line is not reconciled away', async (t)
   // A 500 bank receipt booked on 05-25 that the bank never had.
   const error = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
-    date: parseCalendarDate('2026-05-25'),
+    date: parseCalendarDate('2025-05-25'),
     accounts: [
       { account: bank, debit: fyo.pesa(500), credit: fyo.pesa(0) },
       { account: equity, debit: fyo.pesa(0), credit: fyo.pesa(500) },
@@ -658,7 +663,7 @@ test('a document cancelled after the statement date drops out of the reconciliat
   // never had. Cancelling it today (after 06-25) posts its reversal today.
   const [je] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
     fields: ['name'],
-    filters: { date: '2026-05-25', submitted: true, cancelled: false },
+    filters: { date: '2025-05-25', submitted: true, cancelled: false },
   })) as { name: string }[];
   const before = await getBankReconciliation(fyo, statement);
   t.equal(before.difference!.round(2), '500.00', 'before: difference 500');
@@ -675,12 +680,12 @@ test('a document cancelled after the statement date drops out of the reconciliat
   t.deepEqual(
     reversals
       .map((r) => [
-        String(r.date).slice(0, 10) > '2026-06-25' ? 'after 06-25' : r.date,
+        String(r.date).slice(0, 10) > '2025-06-25' ? 'after 06-25' : r.date,
         r.reverted,
       ])
       .sort(),
     [
-      ['2026-05-25T00:00:00.000Z', 1],
+      ['2025-05-25T00:00:00.000Z', 1],
       ['after 06-25', 1],
     ],
     'its row and the reversal are both reverted; the reversal is dated after 06-25'
@@ -689,7 +694,7 @@ test('a document cancelled after the statement date drops out of the reconciliat
   const rec = await getBankReconciliation(fyo, statement);
   t.equal(
     rec.ledgerBalance.round(2),
-    (await liveBalance('2026-06-25')).round(2),
+    (await liveBalance('2025-06-25')).round(2),
     'the ledger balance is the trial balance at 06-25'
   );
   t.equal(
@@ -720,8 +725,8 @@ test('import: re-importing a fully imported statement with other balances is ref
     account: bank,
     content: [
       'Date,Amount,Description,Ref',
-      '2026-09-01,10.00,SEP ONE,',
-      '2026-09-02,-4.00,SEP TWO,',
+      '2025-09-01,10.00,SEP ONE,',
+      '2025-09-02,-4.00,SEP TWO,',
     ].join('\n'),
     mapping: {
       date: 'Date',
