@@ -18,6 +18,7 @@
  * run's temp folder, never ~/.pacioli.
  */
 import BetterSQLite3 from 'better-sqlite3';
+import { spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -33,6 +34,7 @@ import { runInCompany } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
 import { companies } from '../companies';
 
+const repoRoot = path.resolve(__dirname, '..', '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-companies-'));
 const dbPath = path.join(dir, 'pacioli.books.db');
 const MAIN_TOKEN = 'main-approver-token-for-companies-0123456789';
@@ -718,6 +720,112 @@ test('companies: work outside a request is refused once two are open (agent-dev 
   } finally {
     delete process.env.PACIOLI_SETUP_CLAIM_FILE;
   }
+});
+
+test('companies (#46, lead r57 item 3): yarn approvals --company <id> works on that company', async (t) => {
+  // Async: the CLI calls this process's own server, so a blocking
+  // spawnSync would wait on itself.
+  const cli = (args: string[]) =>
+    new Promise<{ status: number | null; stdout: string; stderr: string }>(
+      (resolve) => {
+        const child = spawn(
+          process.execPath,
+          [path.join(repoRoot, 'agent-tools', 'approvals-cli.mjs'), ...args],
+          {
+            env: {
+              PATH: process.env.PATH,
+              HOME: process.env.HOME,
+              PACIOLI_DATA_DIR: dir,
+              PACIOLI_URL: running.url,
+              // main's, from the env: --company must not use it for acme.
+              PACIOLI_APPROVER_TOKEN: MAIN_TOKEN,
+            },
+          }
+        );
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (d: Buffer) => (stdout += d.toString()));
+        child.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
+        child.on('close', (status) => resolve({ status, stdout, stderr }));
+      }
+    );
+  const ids = (out: string) =>
+    ((JSON.parse(out) as { approvals: { id: string }[] }).approvals ?? [])
+      .map((a) => a.id)
+      .sort();
+  const viaHttp = async (token: string) =>
+    (
+      (await call('GET', '/api/approvals', token)).json.approvals as {
+        id: string;
+      }[]
+    )
+      .map((a) => a.id)
+      .sort();
+  // The two companies have the same ids (APR-0001 …), so the descriptions
+  // tell them apart: each list must equal that company's own.
+  const describe = (out: string) =>
+    (
+      (JSON.parse(out) as { approvals: { id: string; name: string }[] })
+        .approvals ?? []
+    )
+      .map((a) => `${a.id} ${a.name}`)
+      .sort();
+  const describeHttp = async (token: string) =>
+    (
+      (await call('GET', '/api/approvals', token)).json.approvals as {
+        id: string;
+        name: string;
+      }[]
+    )
+      .map((a) => `${a.id} ${a.name}`)
+      .sort();
+  const acmeRun = await cli([
+    'list',
+    '--all',
+    '--json',
+    '--company',
+    'acme-vn',
+  ]);
+  const mainRun = await cli(['list', '--all', '--json']);
+  t.deepEqual(
+    [acmeRun.status, describe(acmeRun.stdout)],
+    [0, await describeHttp(acme.approverToken)],
+    "--company acme-vn: acme's approvals, with acme's own token"
+  );
+  t.deepEqual(
+    [mainRun.status, describe(mainRun.stdout)],
+    [0, await describeHttp(MAIN_TOKEN)],
+    'no --company: main, as before'
+  );
+  t.notDeepEqual(
+    describe(acmeRun.stdout),
+    describe(mainRun.stdout),
+    'two different lists'
+  );
+  t.ok(
+    ids(acmeRun.stdout).length && (await viaHttp(acme.approverToken)).length,
+    'acme has approvals to list'
+  );
+  const bad = await cli(['list', '--company', 'Not An Id']);
+  t.deepEqual(
+    [bad.status, /--company: a company id/.test(bad.stderr)],
+    [1, true],
+    'a bad id: refused, saying why'
+  );
+  const missing = await cli(['list', '--company', 'no-such-co']);
+  t.deepEqual(
+    [
+      missing.status,
+      /No approver token for company no-such-co/.test(missing.stderr),
+    ],
+    [1, true],
+    'an unknown company: no token, saying where it looked'
+  );
+  t.notOk(
+    missing.stderr.includes(MAIN_TOKEN) ||
+      acmeRun.stderr.includes(acme.approverToken),
+    'no token printed'
+  );
 });
 
 test('companies: a restart opens the folders again; a half-made one is broken', async (t) => {
