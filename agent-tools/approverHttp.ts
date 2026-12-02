@@ -195,6 +195,9 @@ const listSpec = s.object({
 });
 
 export function authorizeApprover(headers: IncomingMessage['headers']): string {
+  // #46 (lead r50 item 2): one rule for every company. requireApproverToken
+  // reads the request's company's token (main's is the env) and refuses a
+  // missing, short (MIN_TOKEN_LENGTH) or agent-equal one the same way.
   const token = requireApproverToken();
   const bearer = bearerOf(headers);
   if (!bearer) {

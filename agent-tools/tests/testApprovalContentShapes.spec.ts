@@ -41,6 +41,7 @@ import os from 'os';
 import path from 'path';
 import { initializeInstance } from 'setup/initialization';
 import test from 'tape';
+import { assertBooksSound } from 'tests/booksSound';
 import { contentMatches, decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { serializeInvoice } from '../helpers';
@@ -444,5 +445,11 @@ test('shape 3: every new field, changed after approval, no longer matches', asyn
 });
 
 test('cleanup', async () => {
-  await fyo.close();
+  // #54 (lead r40): its own Fyo, so the hook in getTestFyo doesn't reach
+  // it; the books are checked here by hand.
+  try {
+    await assertBooksSound(fyo, 'testApprovalContentShapes.spec.ts');
+  } finally {
+    await fyo.close();
+  }
 });

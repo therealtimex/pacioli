@@ -211,16 +211,18 @@ test('stock: an approval signs what will post (verifier-2 r20)', async (t) => {
   const stale = await refused(() => write('submit_document', { schemaName: 'Shipment', name: shp.name }));
   t.equal(stale.code, 'APPROVAL_STALE', 'a receipt back-dated to 15 January moves the cost: APPROVAL_STALE');
   // Posted outward values are not re-costed: the 5 February shipment took
-  // 5 at 30 (150), FIFO with the back-dated receipt would take 5 at 50
-  // (250); the 100 stays in stock on the first layer (5 left, 350), so the
-  // next unit out costs 70.
+  // 5 at 30 (150) from the 2 February receipt, and it recorded that lot.
+  // #63 (lead core2-task r47, "by the record"): its replay takes that lot
+  // again, so the back-dated 15 January receipt is left whole (10 at 50)
+  // and the next unit out costs 50. (Before #63 the replay took the head,
+  // 5 of 15 January, and left the 100 on that layer: 70.)
   const again = await approve('Shipment', shp.name!);
-  t.equal(again.snapshot?.posting?.[0]?.debit, '70.00', 'approved again at 70 (5 left of the 15 January layer, with the 100 the posted shipment did not take)');
+  t.equal(again.snapshot?.posting?.[0]?.debit, '50.00', 'approved again at 50 (the 15 January layer, whole: the posted shipment took the 2 February lot)');
   await write('submit_document', { schemaName: 'Shipment', name: shp.name });
   t.equal(
     (await ales(shp.name!)).reduce((a, r) => a + Number(r.debit), 0),
-    70,
-    'posted at 70, what was signed'
+    50,
+    'posted at 50, what was signed'
   );
   const tie = await stockValueTie(fyo, '2026-03-31');
   t.ok(tie.ties, `the tie still holds (${tie.stockValue.round(2)})`);

@@ -131,7 +131,7 @@ In plugin mode, the launcher (`local-app/plugin.js`) does the following at every
 3. Refuses a folder inside `~/.pacioli`, and a folder inside the app folder, which an update replaces. The check follows symbolic links, takes the on-disk letter case (`realpathSync.native`), and compares without letter case. On macOS and Windows volumes `~/.PACIOLI/rta` is `~/.pacioli/rta` (agent-verify r16).
 4. Creates the folder with mode 0700.
 
-The company file, `approver.token`, `approver.claimed`, `last-opened.json` and `backups/` all live there. The company file, its `-wal`/`-shm`/`-journal` files and every backup made since round 3 are mode 0600, and `backups/` is created 0700. The core creates the company file 0600 and sets it back to 0600 on every open (`backend/database/fileMode.ts`), so the file does not depend on the folder's mode. A plugin install cannot open `~/.pacioli` or `~/.pacioli/rta`. `testPluginLaunch` and `testPluginStart` test this, with a scratch `~/.pacioli/rta` that stays empty.
+The company file, `approver.token`, `agent.token`, `approver.claimed`, `last-opened.json`, `backups/` and, once the owner adds a company, `companies/<id>/` (that company's own file, tokens and backups) all live there. `agent.token` is the agent tool token of the installation's own company (`main`): made once, 0600, like `approver.token`; with one company an agent on the loopback address doesn't need it, and with several every agent sends its own company's token (`docs/several-companies.md`). The company file, its `-wal`/`-shm`/`-journal` files and every backup made since round 3 are mode 0600, and `backups/` is created 0700. The core creates the company file 0600 and sets it back to 0600 on every open (`backend/database/fileMode.ts`), so the file does not depend on the folder's mode. A plugin install cannot open `~/.pacioli` or `~/.pacioli/rta`. `testPluginLaunch` and `testPluginStart` test this, with a scratch `~/.pacioli/rta` that stays empty.
 
 The host keeps that folder through updates, uninstalling the plugin and deleting the app. The app's own folder, `<storage>/local-apps/<app id>/v<version>`, goes away when the app is deleted.
 
@@ -192,6 +192,8 @@ Reinstalling the same `version` reuses the extracted folder as it is.
 
 Before the new version's server opens the company file, the launcher backs the file up (`local-app/README.md`, "Backup before a new build opens the company file"): SQLite online backup, mode 0600, integrity check. If the backup fails, the new version does not start. The host's health check then fails, and it rolls back to the old version, which opens the file the old version left.
 
+**The token files' mode (#46).** The launcher refuses to start when `approver.token` or `agent.token` in the data folder can be read by group or other users (`mode & 0o077`): a readable approver token lets them approve postings. It names the file and the fix, `chmod 600 <file>`, and never prints the token. The launcher makes both files 0600, so only a file made or changed by hand stops a start; an update that stops this way rolls back as above until the file is fixed.
+
 The host has no migration hook. Pacioli's patches run when the server opens the file, as they always have.
 
 ## Limits
@@ -208,7 +210,7 @@ The host has no migration hook. Pacioli's patches run when the server opens the 
 
 - **The app keeps running.** Its row stays in Local Apps, its server keeps answering on 7430, and agents with the URL can still call it. This lasts until the app is deleted.
 - **The version folders stay:** `<storage>/local-apps/<app id>/` with every installed version.
-- **The data folder stays:** `~/.realtimex.ai/Resources/local-apps/<app id>/`, with the company file, `approver.token` and `backups/`.
+- **The data folder stays:** `~/.realtimex.ai/Resources/local-apps/<app id>/`, with the company file, `approver.token`, `agent.token`, `backups/` and any `companies/<id>/`.
 
 **What deleting the app removes.** Deleting the Local App (Local Apps → Pacioli → Delete, or `realtimex-pp-cli delete-local-app <app id> --confirm-destructive=true`) stops the server, frees 7430, and removes the row and `local-apps/<app id>/`, all versions. **The data folder survives deletion too**, which is right for a company's books: nothing in RealTimeX deletes them.
 
@@ -216,7 +218,7 @@ Both results were seen on RealTimeX 1.2.284 on 2026-11-28, with a test install (
 
 **Removing everything:**
 
-1. **Back up the books.** Stop the app, then copy the whole data folder somewhere safe. The company file alone is not enough to check its approvals later: keep `approver.token` with it, because it is the key the approvals are signed with.
+1. **Back up the books.** Stop the app, then copy the whole data folder somewhere safe. The company file alone is not enough to check its approvals later: keep `approver.token` with it, because it is the key the approvals are signed with. A further company's approvals are signed with its own `companies/<id>/approver.token`, which the whole-folder copy keeps too.
 2. **Uninstall the plugin:** Plugins → Pacioli → Uninstall.
 3. **Delete the Local App:** Local Apps → Pacioli → Delete. The app id is `707b1aaa-16ed-5549-a5d6-740ccaff75aa`.
 4. **Delete the data folder by hand,** after checking the backup opens: `~/.realtimex.ai/Resources/local-apps/707b1aaa-16ed-5549-a5d6-740ccaff75aa/`. Move it to the Trash, or remove it.

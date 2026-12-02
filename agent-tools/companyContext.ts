@@ -43,3 +43,36 @@ export function currentCompany(): CompanyContext | undefined {
 export function currentCompanyId(): string {
   return store.getStore()?.id ?? MAIN_COMPANY;
 }
+
+/** How many companies are open (the server's registry sets it). */
+let openCompanies: () => number = () => 1;
+export function setCompanyCounter(count: () => number): void {
+  openCompanies = count;
+}
+
+/**
+ * agent-dev's r82 note: with several companies open, work outside a request
+ * (a scheduler, a heartbeat in-process, a startup repair) must say which
+ * company it is for, with runInCompany; otherwise it would land on main's
+ * queue and Fyo. So the write queue refuses it plainly.
+ */
+export function assertCompanyKnown(what: string): void {
+  if (!store.getStore() && openCompanies() > 1)
+    throw new Error(
+      `${what} outside a request while ${openCompanies()} companies are open: run it in its company (runInCompany)`
+    );
+}
+
+/**
+ * #46 (core-dev-2, lead r42/r43): whether a company other than `main` is
+ * open (the counter above). Outside a request the approval core signs and
+ * verifies with `main`'s token (the env), and only while none is.
+ */
+export function furtherCompaniesOpen(): boolean {
+  return openCompanies() > 1;
+}
+
+/** How many companies are open (1 outside a server). */
+export function openCompanyCount(): number {
+  return openCompanies();
+}

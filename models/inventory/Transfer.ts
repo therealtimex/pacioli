@@ -16,7 +16,8 @@ export abstract class Transfer extends Transactional {
     if (!this._lineValues) {
       this._lineValues = await documentLineValues(
         this,
-        this._getTransferDetails()
+        this._getTransferDetails(),
+        { posting: true }
       );
     }
     return this._lineValues;

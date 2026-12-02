@@ -1,0 +1,1031 @@
+/**
+ * #46 P2 (lead tools-task r43, r46, r47): a second company in one
+ * installation, on a real server over a scratch data dir.
+ *
+ * - The owner (`main`'s approver token) makes a company; its folder and
+ *   tokens are private; any other token can't make one.
+ * - Routes that take no token still answer with two companies (/health
+ *   200, naming none).
+ * - A token is one company's: the session, the list, a view and an agent
+ *   tool answer from that company's own file.
+ * - Until each company signs with its own token, only main decides and
+ *   posts.
+ * - Work outside a request is refused once two companies are open.
+ * - A restart opens the company folders again; a half-made one is listed
+ *   as broken.
+ *
+ * Synthetic companies only (shared rule 9); the data dir is under the
+ * run's temp folder, never ~/.pacioli.
+ */
+import BetterSQLite3 from 'better-sqlite3';
+import { spawn } from 'child_process';
+import fs from 'fs';
+import http from 'http';
+import os from 'os';
+import path from 'path';
+import { RunningServer, startServer } from 'server/app';
+import test from 'tape';
+import {
+  agentToken,
+  approverToken,
+  describeApproval,
+  getApproval,
+} from '../../agent-tools/approvals';
+import { runInCompany } from '../../agent-tools/companyContext';
+import { handleAgentToolsRequest } from '../../agent-tools/http';
+import { serialized } from '../../agent-tools/invoke';
+import { companies } from '../companies';
+
+const repoRoot = path.resolve(__dirname, '..', '..');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-companies-'));
+const dbPath = path.join(dir, 'pacioli.books.db');
+const MAIN_TOKEN = 'main-approver-token-for-companies-0123456789';
+const MAIN_AGENT = 'main-agent-token-for-companies-0123456789ab';
+const saved = {
+  approver: process.env.PACIOLI_APPROVER_TOKEN,
+  agent: process.env.PACIOLI_AGENT_TOOL_TOKEN,
+};
+let running: RunningServer;
+let acme = { approverToken: '', agentToken: '' };
+
+async function call(
+  method: string,
+  p: string,
+  token?: string | null,
+  body?: unknown,
+  headers: Record<string, string> = {}
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const res = await fetch(`${running.url}${p}`, {
+    method,
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(body ? { 'content-type': 'application/json' } : {}),
+      ...headers,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const text = await res.text();
+  let json: Record<string, unknown> = {};
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    // the page or an asset
+  }
+  return { status: res.status, json };
+}
+/**
+ * An agent tool call whose Host is not loopback (agent-dev r90): fetch
+ * always sends the loopback Host, which skips the agent-token compare.
+ */
+function remoteTool(
+  name: string,
+  token: string | null
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const { port } = new URL(running.url);
+  const body = '{}';
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: Number(port),
+        path: `/api/agent-tools/${name}`,
+        method: 'POST',
+        headers: {
+          host: 'example.com',
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (res) => {
+        let text = '';
+        res.on('data', (c: Buffer) => (text += c.toString()));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            json: JSON.parse(text || '{}') as Record<string, unknown>,
+          })
+        );
+      }
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+const code = (r: { json: Record<string, unknown> }) =>
+  ((r.json.error as { code?: string }) ?? {}).code ?? r.json.code;
+const tool = (name: string, token: string | null, input: unknown) =>
+  call('POST', `/api/agent-tools/${name}`, token, input);
+
+test('companies: a one-company server (main)', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = MAIN_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
+  running = await startServer({
+    port: 0,
+    dbPath,
+    newCompany: { companyName: 'Main Test Co', country: 'Vietnam' },
+  });
+  const session = await call('GET', '/api/session', MAIN_TOKEN);
+  t.deepEqual(
+    [session.status, (session.json.company as { id: string; name: string }).id],
+    [200, 'main'],
+    'the session: main'
+  );
+  const list = await call('GET', '/api/companies', MAIN_TOKEN);
+  t.deepEqual(
+    [
+      list.json.owner,
+      (list.json.companies as { id: string }[]).map((c) => c.id),
+    ],
+    [true, ['main']],
+    'the owner sees main only'
+  );
+  const health = await call('GET', '/health');
+  t.equal(
+    health.json.companyName,
+    'Main Test Co',
+    'health names the one company'
+  );
+
+  // verifier-2 r49 note 1 / agent-dev r90: a Host that isn't loopback.
+  const wrong = await remoteTool(
+    'get_setup_status',
+    'a-wrong-bearer-0123456789abcdef'
+  );
+  t.deepEqual(
+    [wrong.status, wrong.json.code],
+    [401, 'UNAUTHORIZED'],
+    'one company, env agent token set, non-loopback Host, a wrong bearer: 401 UNAUTHORIZED'
+  );
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  try {
+    const none = await remoteTool('get_setup_status', null);
+    t.deepEqual(
+      [none.status, /restricted to localhost/.test(String(none.json.error))],
+      [403, true],
+      'one company, no agent token, non-loopback Host, no bearer: 403 "restricted to localhost"'
+    );
+  } finally {
+    process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
+  }
+});
+
+test('companies: the owner makes a second company; its folder and tokens are private', async (t) => {
+  const bad = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'main',
+    companyName: 'X',
+    country: 'Vietnam',
+  });
+  t.deepEqual(
+    [bad.status, code(bad)],
+    [400, 'company_id'],
+    'the id "main" is refused'
+  );
+  const made = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'acme-vn',
+    companyName: 'Công ty Tách Biệt',
+    country: 'Vietnam',
+  });
+  t.equal(made.status, 200, 'made');
+  acme = {
+    approverToken: made.json.approverToken as string,
+    agentToken: made.json.agentToken as string,
+  };
+  t.ok(
+    acme.approverToken.length >= 32 && acme.agentToken.length >= 32,
+    'two tokens, shown once'
+  );
+  t.notEqual(acme.approverToken, acme.agentToken);
+  const folder = path.join(dir, 'companies', 'acme-vn');
+  const mode = (p: string) => (fs.statSync(p).mode & 0o777).toString(8);
+  t.deepEqual(
+    [
+      mode(folder),
+      mode(path.join(folder, 'approver.token')),
+      mode(path.join(folder, 'agent.token')),
+      fs.existsSync(path.join(folder, 'pacioli.books.db')),
+    ],
+    ['700', '600', '600', true],
+    'its own folder 0700, tokens 0600, its own company file'
+  );
+  t.equal(
+    fs.readFileSync(path.join(folder, 'approver.token'), 'utf8').trim(),
+    acme.approverToken,
+    'the token in its folder'
+  );
+  const again = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'acme-vn',
+    companyName: 'Again',
+    country: 'Vietnam',
+  });
+  t.deepEqual(
+    [again.status, code(again)],
+    [409, 'company_exists'],
+    'not twice'
+  );
+  const byAcme = await call('POST', '/api/companies', acme.approverToken, {
+    id: 'acme-two',
+    companyName: 'Hai',
+    country: 'Vietnam',
+  });
+  t.deepEqual(
+    [byAcme.status, code(byAcme)],
+    [403, 'owner_only'],
+    "acme's approver token can't make a company (lead r43)"
+  );
+  const byAgent = await call('POST', '/api/companies', acme.agentToken, {
+    id: 'acme-three',
+    companyName: 'Ba',
+    country: 'Vietnam',
+  });
+  t.equal(byAgent.status, 403, 'nor an agent token');
+});
+
+test('companies: with two, the routes that take no token still answer, naming none', async (t) => {
+  const health = await call('GET', '/health');
+  t.deepEqual(
+    [health.status, health.json.companies, health.json.companyName],
+    [200, 2, undefined],
+    '/health 200, no name'
+  );
+  const apiHealth = await call('GET', '/api/health');
+  t.deepEqual(
+    [apiHealth.status, apiHealth.json.company, apiHealth.json.companies],
+    [200, null, 2],
+    '/api/health 200, company null'
+  );
+  for (const p of [
+    '/api',
+    '/api/sign-in-help',
+    '/api/setup',
+    '/api/setup/company',
+  ])
+    t.notEqual(
+      (await call('GET', p)).status,
+      401,
+      `${p}: not refused for a token`
+    );
+});
+
+test('companies: a token is one company: session, list, a view, an agent tool', async (t) => {
+  const s = await call('GET', '/api/session', acme.approverToken);
+  t.deepEqual(
+    [s.status, s.json.company],
+    [
+      200,
+      {
+        id: 'acme-vn',
+        name: 'Công ty Tách Biệt',
+        currency: 'VND',
+        country: 'vn',
+      },
+    ],
+    "acme's session"
+  );
+  const own = await call('GET', '/api/companies', acme.approverToken);
+  t.deepEqual(
+    [own.json.owner, (own.json.companies as { id: string }[]).map((c) => c.id)],
+    [false, ['acme-vn']],
+    "acme's token lists only acme (lead r43)"
+  );
+  const all = await call('GET', '/api/companies', MAIN_TOKEN);
+  t.deepEqual(
+    (all.json.companies as { id: string; name: string }[]).map((c) => [
+      c.id,
+      c.name,
+    ]),
+    [
+      ['main', 'Main Test Co'],
+      ['acme-vn', 'Công ty Tách Biệt'],
+    ],
+    'the owner lists both'
+  );
+  // A view answers from the token's company's own file.
+  const viewAcme = await call('GET', '/api/view/company', acme.approverToken);
+  const viewMain = await call('GET', '/api/view/company', MAIN_TOKEN);
+  t.ok(
+    JSON.stringify(viewAcme.json).includes('Công ty Tách Biệt') &&
+      !JSON.stringify(viewAcme.json).includes('Main Test Co') &&
+      JSON.stringify(viewMain.json).includes('Main Test Co'),
+    "/api/view/company: acme's under acme's token, main's under main's"
+  );
+  // So does an agent tool.
+  const status = await tool('get_setup_status', acme.agentToken, {});
+  t.equal(
+    ((status.json.result as { company?: { name?: string } })?.company ?? {})
+      .name,
+    'Công ty Tách Biệt',
+    "get_setup_status under acme's agent token: acme"
+  );
+  const noToken = await tool('get_setup_status', null, {});
+  t.deepEqual(
+    [noToken.status, code(noToken)],
+    [401, 'company_token_required'],
+    'no token, two companies: refused, never main'
+  );
+  const approverOnTools = await tool(
+    'get_setup_status',
+    acme.approverToken,
+    {}
+  );
+  // agent-dev r89 note 1: http.ts reads the approver token with
+  // approverToken(), the request's company's; the refusal is that one.
+  const notOnTools =
+    /approver token is not accepted on the agent-tools surface/;
+  t.deepEqual(
+    [
+      approverOnTools.status,
+      notOnTools.test(String(approverOnTools.json.error)),
+    ],
+    [403, true],
+    "acme's approver token is no agent credential (refused as an approver token)"
+  );
+  const mainApproverOnTools = await tool('get_setup_status', MAIN_TOKEN, {});
+  t.deepEqual(
+    [
+      mainApproverOnTools.status,
+      notOnTools.test(String(mainApproverOnTools.json.error)),
+    ],
+    [403, true],
+    "nor main's, with two companies open"
+  );
+  const mismatch = await call(
+    'GET',
+    '/api/session',
+    acme.approverToken,
+    undefined,
+    {
+      'x-pacioli-company': 'main',
+    }
+  );
+  t.deepEqual(
+    [mismatch.status, code(mismatch)],
+    [403, 'company_mismatch'],
+    "acme's token naming main: 403"
+  );
+});
+
+const acmeFile = () =>
+  path.join(dir, 'companies', 'acme-vn', 'pacioli.books.db');
+let seq = 0;
+
+/** An agent tool call that must succeed; its result. */
+async function ok(token: string, name: string, input: Record<string, unknown>) {
+  const r = await tool(name, token, {
+    idempotencyKey: `p3-call-${++seq}`,
+    agentId: 'p3-agent',
+    reason: '#46 P3 test',
+    ...input,
+  });
+  if (!r.json.success)
+    throw new Error(
+      `${name}: ${r.status} ${String(code(r))} ${JSON.stringify(r.json).slice(
+        0,
+        300
+      )}`
+    );
+  return r.json.result as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+}
+
+/** A journal entry draft; every company here is Vietnamese (one chart). */
+const draft = async (token: string, ref: string) =>
+  (
+    await ok(token, 'create_draft_journal_entry', {
+      date: '2026-06-15',
+      referenceNumber: ref,
+      userRemark: ref,
+      lines: [
+        { account: '6422', debit: '1000' },
+        { account: '4111', credit: '1000' },
+      ],
+    })
+  ).name as string;
+
+const requestApproval = async (
+  token: string,
+  name: string,
+  action?: 'cancel'
+) =>
+  (
+    await ok(token, 'request_approval', {
+      schemaName: 'JournalEntry',
+      name,
+      ...(action ? { action } : {}),
+    })
+  ).approval.id as string;
+
+async function decide(approverToken: string, id: string) {
+  const r = await call('POST', `/api/approvals/${id}/decide`, approverToken, {
+    decision: 'approve',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'Checked; OK to post.',
+  });
+  if (!r.json.success)
+    throw new Error(`decide ${id}: ${r.status} ${String(code(r))}`);
+  return r;
+}
+
+const restart = async () => {
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+};
+
+/** Copies one row as stored, from one company file to another (server closed). */
+function copyRow(from: string, to: string, table: string, name: string) {
+  const src = new BetterSQLite3(from, { readonly: true });
+  const dst = new BetterSQLite3(to);
+  try {
+    const row = src
+      .prepare(`SELECT * FROM "${table}" WHERE name = ?`)
+      .get(name) as Record<string, unknown>;
+    const names = Object.keys(row);
+    dst
+      .prepare(
+        `INSERT INTO "${table}" (${names
+          .map((n) => `"${n}"`)
+          .join(', ')}) VALUES (${names.map(() => '?').join(', ')})`
+      )
+      .run(...names.map((n) => row[n]));
+  } finally {
+    src.close();
+    dst.close();
+  }
+}
+
+function deleteRow(file: string, table: string, name: string) {
+  const db = new BetterSQLite3(file);
+  try {
+    db.prepare(`DELETE FROM "${table}" WHERE name = ?`).run(name);
+  } finally {
+    db.close();
+  }
+}
+
+/** What a company's file holds: ledger rows, and whether a draft is posted (core-dev-2's r50 note). */
+async function written(id: string, name: string) {
+  const fyo = companies()
+    .find((c) => c.id === id)!
+    .fyo()!;
+  const rows = await fyo.db.count('AccountingLedgerEntry');
+  const doc = (await fyo.db.get('JournalEntry', name, 'submitted')) as {
+    submitted?: number | boolean;
+  };
+  return { rows, submitted: !!doc.submitted };
+}
+
+/** A draft in each company with the same name and content: the later one catches up. */
+async function sameDraft(tokenA: string, tokenB: string, ref: string) {
+  let a = await draft(tokenA, ref);
+  let b = await draft(tokenB, ref);
+  const n = (x: string) => Number(/(\d+)$/.exec(x)?.[1]);
+  for (let i = 0; a !== b && i < 20; i++)
+    if (n(a) < n(b)) a = await draft(tokenA, ref);
+    else b = await draft(tokenB, ref);
+  if (a !== b) throw new Error(`no common draft name (${a}, ${b})`);
+  return a;
+}
+
+test("companies (#46 P3, lead r49/r52): one company's decision copied into another's file opens there and is refused at posting, both ways", async (t) => {
+  // main-signed into acme: main decides its draft; acme has the same draft
+  // (same name, same content) and no approval of that id.
+  const first = await sameDraft(MAIN_AGENT, acme.agentToken, 'P3-CROSS-1');
+  const mainId = await requestApproval(MAIN_AGENT, first);
+  await decide(MAIN_TOKEN, mainId);
+  await running.close();
+  copyRow(dbPath, acmeFile(), 'AgentApproval', mainId);
+  await restart();
+  const listed = await call('GET', '/api/companies', MAIN_TOKEN);
+  t.deepEqual(
+    (listed.json.companies as { id: string }[]).map((c) => c.id),
+    ['main', 'acme-vn'],
+    "acme's file holds main's approved decision, and acme opens (2b dropped)"
+  );
+  const acmeBefore = await written('acme-vn', first);
+  const intoAcme = await tool('submit_document', acme.agentToken, {
+    idempotencyKey: 'p3-cross-acme',
+    agentId: 'p3-agent',
+    reason: '#46 P3 test',
+    schemaName: 'JournalEntry',
+    name: first,
+  });
+  t.deepEqual(
+    [
+      intoAcme.json.code,
+      /signature or stored snapshot does not verify/.test(
+        String(intoAcme.json.error)
+      ),
+    ],
+    ['APPROVAL_INVALID', true],
+    "main's decision in acme's file: refused at acme's posting, APPROVAL_INVALID"
+  );
+  t.deepEqual(
+    [await written('acme-vn', first), acmeBefore.submitted],
+    [acmeBefore, false],
+    `nothing written in acme: ${acmeBefore.rows} ledger rows still, ${first} still a draft`
+  );
+  const viewInAcme = await call(
+    'GET',
+    `/api/approvals/${mainId}`,
+    acme.approverToken
+  );
+  t.equal(
+    (viewInAcme.json.approval as { effectiveStatus?: string })?.effectiveStatus,
+    'invalid',
+    "acme's approver sees it as invalid"
+  );
+  const mainPosts = await ok(MAIN_AGENT, 'submit_document', {
+    schemaName: 'JournalEntry',
+    name: first,
+  });
+  t.ok(mainPosts, "control: in main's own file the same decision posts");
+
+  // acme-signed into main: the copy above is removed first (its id is the
+  // one acme's own approvals would take next); acme decides a draft main
+  // also has, under an id main hasn't used.
+  await running.close();
+  deleteRow(acmeFile(), 'AgentApproval', mainId);
+  await restart();
+  const second = await sameDraft(MAIN_AGENT, acme.agentToken, 'P3-CROSS-2');
+  let acmeId = await requestApproval(acme.agentToken, first);
+  while (
+    Number(/(\d+)$/.exec(acmeId)?.[1]) <= Number(/(\d+)$/.exec(mainId)?.[1])
+  )
+    acmeId = await requestApproval(
+      acme.agentToken,
+      await draft(acme.agentToken, `P3-FILL-${seq}`)
+    );
+  acmeId = await requestApproval(acme.agentToken, second);
+  await decide(acme.approverToken, acmeId);
+  await running.close();
+  copyRow(acmeFile(), dbPath, 'AgentApproval', acmeId);
+  await restart();
+  const mainBefore = await written('main', second);
+  const intoMain = await tool('submit_document', MAIN_AGENT, {
+    idempotencyKey: 'p3-cross-main',
+    agentId: 'p3-agent',
+    reason: '#46 P3 test',
+    schemaName: 'JournalEntry',
+    name: second,
+  });
+  t.deepEqual(
+    [
+      intoMain.json.code,
+      /signature or stored snapshot does not verify/.test(
+        String(intoMain.json.error)
+      ),
+    ],
+    ['APPROVAL_INVALID', true],
+    "acme's decision in main's file: refused at main's posting, APPROVAL_INVALID"
+  );
+  t.deepEqual(
+    [await written('main', second), mainBefore.submitted],
+    [mainBefore, false],
+    `nothing written in main: ${mainBefore.rows} ledger rows still, ${second} still a draft`
+  );
+  const acmePosts = await ok(acme.agentToken, 'submit_document', {
+    schemaName: 'JournalEntry',
+    name: second,
+  });
+  t.ok(acmePosts, "control: in acme's own file the same decision posts");
+});
+
+test('companies (#46 P3): acme posts with its own tokens: a document, a batch, a cancel; main is unchanged', async (t) => {
+  for (const [who, agent, approver] of [
+    ['acme', acme.agentToken, acme.approverToken],
+    ['main', MAIN_AGENT, MAIN_TOKEN],
+  ] as const) {
+    const one = await draft(agent, `P3-${who}-ONE`);
+    await decide(approver, await requestApproval(agent, one));
+    const posted = await tool('submit_document', agent, {
+      idempotencyKey: `p3-${who}-submit`,
+      agentId: 'p3-agent',
+      reason: '#46 P3 test',
+      schemaName: 'JournalEntry',
+      name: one,
+    });
+    t.deepEqual(
+      [posted.status, posted.json.success],
+      [200, true],
+      `${who}: submit_document posts ${one}`
+    );
+
+    await decide(approver, await requestApproval(agent, one, 'cancel'));
+    const cancelled = await tool('cancel_document', agent, {
+      idempotencyKey: `p3-${who}-cancel`,
+      agentId: 'p3-agent',
+      reason: '#46 P3 test',
+      schemaName: 'JournalEntry',
+      name: one,
+    });
+    t.deepEqual(
+      [cancelled.status, cancelled.json.success],
+      [200, true],
+      `${who}: cancel_document reverses it`
+    );
+
+    const docs = [
+      await draft(agent, `P3-${who}-B1`),
+      await draft(agent, `P3-${who}-B2`),
+    ];
+    const batch = await ok(agent, 'request_batch_approval', {
+      documents: docs.map((name) => ({ schemaName: 'JournalEntry', name })),
+    });
+    const batchId = (batch.batch as { id: string }).id;
+    await decide(approver, batchId);
+    const sent = await tool('submit_batch', agent, {
+      idempotencyKey: `p3-${who}-batch`,
+      agentId: 'p3-agent',
+      reason: '#46 P3 test',
+      batchId,
+    });
+    t.deepEqual(
+      [
+        sent.status,
+        sent.json.success,
+        (sent.json.result as { posted?: number })?.posted,
+      ],
+      [200, true, 2],
+      `${who}: submit_batch posts both documents of ${batchId}`
+    );
+
+    // verifier-2 r48 note 1: the approver surface's own posting
+    // (postUiApproval): the UI's request, decide, then /post.
+    const ui = await draft(agent, `P3-${who}-UI`);
+    const asked = await call('POST', '/api/approvals/request', approver, {
+      draftedBy: 'clerk-1',
+      reason: '#46 P3 test: the UI posts it',
+      schemaName: 'JournalEntry',
+      name: ui,
+    });
+    const uiId = (asked.json.approval as { id: string }).id;
+    await decide(approver, uiId);
+    const uiPosted = await call(
+      'POST',
+      `/api/approvals/${uiId}/post`,
+      approver,
+      {
+        postedBy: 'human-1',
+      }
+    );
+    const uiView = await call('GET', `/api/approvals/${uiId}`, approver);
+    t.deepEqual(
+      [
+        asked.status,
+        uiPosted.status,
+        uiPosted.json.success,
+        (uiView.json.approval as { effectiveStatus?: string })?.effectiveStatus,
+      ],
+      [201, 200, true, 'posted'],
+      `${who}: the approver surface's request, decide and /post post ${ui} (${uiId})`
+    );
+  }
+
+  // The token picks the file: acme's approver can't decide main's approval.
+  const mainDraft = await draft(MAIN_AGENT, 'P3-MAIN-PENDING');
+  const pending = await requestApproval(MAIN_AGENT, mainDraft);
+  const fromAcme = await call(
+    'POST',
+    `/api/approvals/${pending}/decide`,
+    acme.approverToken,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'x',
+    }
+  );
+  const stillPending = await call(
+    'GET',
+    `/api/approvals/${pending}`,
+    MAIN_TOKEN
+  );
+  t.notOk(
+    fromAcme.json.success,
+    `acme's approver deciding ${pending}: not main's (${String(
+      code(fromAcme)
+    )})`
+  );
+  t.equal(
+    (stillPending.json.approval as { status?: string })?.status,
+    'pending',
+    "main's approval stays pending"
+  );
+});
+
+test('companies: work outside a request is refused once two are open (agent-dev r82; lead r50/r52)', async (t) => {
+  t.equal(companies().length, 2);
+  t.throws(
+    () => serialized(async () => 1),
+    /outside a request while 2 companies are open: run it in its company/,
+    'serialized() outside a request'
+  );
+
+  // verifier-2 r49 note 1 / agent-dev r90: with two companies, over a Host
+  // that isn't loopback, each company's agent token is compared and lets
+  // its own company in.
+  const acmeRemote = await remoteTool('get_setup_status', acme.agentToken);
+  const mainRemote = await remoteTool('get_setup_status', MAIN_AGENT);
+  const nameOf = (r: { json: Record<string, unknown> }) =>
+    ((r.json.result as { company?: { name?: string } })?.company ?? {}).name;
+  t.deepEqual(
+    [acmeRemote.status, nameOf(acmeRemote)],
+    [200, 'Công ty Tách Biệt'],
+    "two companies, non-loopback Host, acme's agent token: 200, acme's answer"
+  );
+  t.deepEqual(
+    [mainRemote.status, nameOf(mainRemote)],
+    [200, 'Main Test Co'],
+    "two companies, non-loopback Host, main's agent token: 200, main's"
+  );
+
+  // agent-dev r90 item 1: the stand-alone handler, called outside a request
+  // with two companies open, answers 503 rather than rejecting.
+  let handled: unknown = null;
+  let rejected: unknown = null;
+  try {
+    handled = await handleAgentToolsRequest(
+      {
+        method: 'POST',
+        subpath: 'get_setup_status',
+        body: {},
+        headers: { host: '127.0.0.1' },
+      },
+      { getFyo: () => null }
+    );
+  } catch (e) {
+    rejected = e;
+  }
+  t.deepEqual(
+    [
+      rejected,
+      (handled as { status?: number })?.status,
+      ((handled as { payload?: { code?: string } })?.payload ?? {}).code,
+    ],
+    [null, 503, 'APPROVER_SURFACE_DISABLED'],
+    "handleAgentToolsRequest outside a request, two companies open: answers 503, doesn't reject"
+  );
+
+  // lead r50 item 1 / r52 (core-dev-2's assertMainOutsideRequest, 79962d2e):
+  // no quiet fallback to main's token outside a request.
+  const outside = /outside a company's request while 2 companies are open/;
+  t.throws(
+    () => approverToken(),
+    outside,
+    'approverToken() outside a request: throws'
+  );
+  t.throws(
+    () => agentToken(),
+    outside,
+    'agentToken() outside a request: throws'
+  );
+  const acmeCtx = companies().find((c) => c.id === 'acme-vn')!;
+  const acmeFyo = acmeCtx.fyo()!;
+  const [row] = (await acmeFyo.db.getAllRaw('AgentApproval', {
+    fields: ['name'],
+    filters: { status: 'approved' },
+    limit: 1,
+  })) as { name: string }[];
+  const record = (await getApproval(acmeFyo, row.name))!;
+  let described: unknown = null;
+  let error: unknown = null;
+  try {
+    described = await describeApproval(acmeFyo, record);
+  } catch (e) {
+    error = e;
+  }
+  t.deepEqual(
+    [described, outside.test(String((error as Error)?.message))],
+    [null, true],
+    `describeApproval(${row.name}) outside a request: throws, doesn't report it invalid`
+  );
+  const inAcme = await runInCompany(acmeCtx, () =>
+    describeApproval(acmeFyo, record)
+  );
+  t.equal(
+    (inAcme as { effectiveStatus?: string }).effectiveStatus,
+    'posted',
+    "control: in acme's request it answers (posted)"
+  );
+
+  // The setup page is main's: its token read runs in main's context, so it
+  // still works with two companies open (the claim route shows main's token).
+  const claimFile = path.join(dir, 'setup-claim.json');
+  process.env.PACIOLI_SETUP_CLAIM_FILE = claimFile;
+  try {
+    const host = new URL(running.url).host;
+    const shown = await call(
+      'POST',
+      '/api/setup/claim',
+      null,
+      { confirm: 'show-once' },
+      { origin: `http://${host}`, 'sec-fetch-site': 'same-origin' }
+    );
+    t.deepEqual(
+      [shown.status, shown.json.token],
+      [200, MAIN_TOKEN],
+      "/api/setup/claim with two companies open: shows main's approver token"
+    );
+  } finally {
+    delete process.env.PACIOLI_SETUP_CLAIM_FILE;
+  }
+});
+
+test('companies (#46, lead r57 item 3): yarn approvals --company <id> works on that company', async (t) => {
+  // Async: the CLI calls this process's own server, so a blocking
+  // spawnSync would wait on itself.
+  const cli = (args: string[]) =>
+    new Promise<{ status: number | null; stdout: string; stderr: string }>(
+      (resolve) => {
+        const child = spawn(
+          process.execPath,
+          [path.join(repoRoot, 'agent-tools', 'approvals-cli.mjs'), ...args],
+          {
+            env: {
+              PATH: process.env.PATH,
+              HOME: process.env.HOME,
+              PACIOLI_DATA_DIR: dir,
+              PACIOLI_URL: running.url,
+              // main's, from the env: --company must not use it for acme.
+              PACIOLI_APPROVER_TOKEN: MAIN_TOKEN,
+            },
+          }
+        );
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', (d: Buffer) => (stdout += d.toString()));
+        child.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
+        child.on('close', (status) => resolve({ status, stdout, stderr }));
+      }
+    );
+  const ids = (out: string) =>
+    ((JSON.parse(out) as { approvals: { id: string }[] }).approvals ?? [])
+      .map((a) => a.id)
+      .sort();
+  const viaHttp = async (token: string) =>
+    (
+      (await call('GET', '/api/approvals', token)).json.approvals as {
+        id: string;
+      }[]
+    )
+      .map((a) => a.id)
+      .sort();
+  // The two companies have the same ids (APR-0001 …), so the descriptions
+  // tell them apart: each list must equal that company's own.
+  const describe = (out: string) =>
+    (
+      (JSON.parse(out) as { approvals: { id: string; name: string }[] })
+        .approvals ?? []
+    )
+      .map((a) => `${a.id} ${a.name}`)
+      .sort();
+  const describeHttp = async (token: string) =>
+    (
+      (await call('GET', '/api/approvals', token)).json.approvals as {
+        id: string;
+        name: string;
+      }[]
+    )
+      .map((a) => `${a.id} ${a.name}`)
+      .sort();
+  const acmeRun = await cli([
+    'list',
+    '--all',
+    '--json',
+    '--company',
+    'acme-vn',
+  ]);
+  const mainRun = await cli(['list', '--all', '--json']);
+  t.deepEqual(
+    [acmeRun.status, describe(acmeRun.stdout)],
+    [0, await describeHttp(acme.approverToken)],
+    "--company acme-vn: acme's approvals, with acme's own token"
+  );
+  t.deepEqual(
+    [mainRun.status, describe(mainRun.stdout)],
+    [0, await describeHttp(MAIN_TOKEN)],
+    'no --company: main, as before'
+  );
+  t.notDeepEqual(
+    describe(acmeRun.stdout),
+    describe(mainRun.stdout),
+    'two different lists'
+  );
+  t.ok(
+    ids(acmeRun.stdout).length && (await viaHttp(acme.approverToken)).length,
+    'acme has approvals to list'
+  );
+  const bad = await cli(['list', '--company', 'Not An Id']);
+  t.deepEqual(
+    [bad.status, /--company: a company id/.test(bad.stderr)],
+    [1, true],
+    'a bad id: refused, saying why'
+  );
+  const missing = await cli(['list', '--company', 'no-such-co']);
+  t.deepEqual(
+    [
+      missing.status,
+      /No approver token for company no-such-co/.test(missing.stderr),
+    ],
+    [1, true],
+    'an unknown company: no token, saying where it looked'
+  );
+  t.notOk(
+    missing.stderr.includes(MAIN_TOKEN) ||
+      acmeRun.stderr.includes(acme.approverToken),
+    'no token printed'
+  );
+});
+
+test('companies: a restart opens the folders again; a half-made one is broken', async (t) => {
+  await running.close();
+  const half = path.join(dir, 'companies', 'half-made');
+  fs.mkdirSync(half, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(half, 'approver.token'), 'x'.repeat(40), {
+    mode: 0o600,
+  });
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const s = await call('GET', '/api/session', acme.approverToken);
+  t.equal(
+    (s.json.company as { name: string }).name,
+    'Công ty Tách Biệt',
+    "acme's token works after a restart"
+  );
+  const all = await call('GET', '/api/companies', MAIN_TOKEN);
+  t.deepEqual(
+    [
+      (all.json.companies as { id: string }[]).map((c) => c.id),
+      all.json.broken,
+    ],
+    [['main', 'acme-vn'], [{ id: 'half-made', reason: 'incomplete' }]],
+    'the half-made folder is listed as broken, never opened'
+  );
+});
+
+test('companies (verifier-2 r45 item 1): a new install made on the setup page; the owner adds a company without a restart', async (t) => {
+  await running.close();
+  const fresh = path.join(dir, 'fresh');
+  fs.mkdirSync(fresh, { mode: 0o700 });
+  running = await startServer({
+    port: 0,
+    dbPath: path.join(fresh, 'pacioli.books.db'),
+    newCompany: {},
+    companySetup: 'page',
+  });
+  t.equal(running.setupPending, true, 'waiting for the setup page');
+  const early = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'too-early',
+    companyName: 'Sớm Quá',
+    country: 'Vietnam',
+  });
+  t.deepEqual(
+    [early.status, code(early)],
+    [409, 'no_data_dir'],
+    'before main is made: refused'
+  );
+  t.match(
+    String((early.json.error as { message?: string })?.message),
+    /the setup page hasn't made it/,
+    'saying why (not "in memory" alone)'
+  );
+  const setup = await call('POST', '/api/setup/company', MAIN_TOKEN, {
+    companyName: 'Fresh Setup Co',
+    country: 'United States',
+  });
+  t.equal(setup.status, 200, 'main made on the setup page');
+  const made = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'fresh-vn',
+    companyName: 'Công ty Mới Lập',
+    country: 'Vietnam',
+  });
+  t.equal(made.status, 200, 'the owner makes a company, no restart');
+  t.ok(
+    fs.existsSync(
+      path.join(fresh, 'companies', 'fresh-vn', 'pacioli.books.db')
+    ),
+    "beside main's file"
+  );
+  const s = await call(
+    'GET',
+    '/api/session',
+    made.json.approverToken as string
+  );
+  t.equal(
+    (s.json.company as { name?: string })?.name,
+    'Công ty Mới Lập',
+    'its session answers for it'
+  );
+});
+
+test('companies: close', async (t) => {
+  await running.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+  if (saved.approver === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+  else process.env.PACIOLI_APPROVER_TOKEN = saved.approver;
+  if (saved.agent === undefined) delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  else process.env.PACIOLI_AGENT_TOOL_TOKEN = saved.agent;
+  t.deepEqual(
+    companies().map((c) => c.id),
+    ['main'],
+    'back to main only'
+  );
+});

@@ -1,0 +1,123 @@
+# Several companies in one Pacioli
+
+One Pacioli installation can keep the books of several companies. Each company has its own file, its own tokens, its own approvals and its own backups. A token reaches exactly one company. One company's books are never shown to another company's token.
+
+With a single company, nothing on this page changes anything: Pacioli works as it always has.
+
+## The companies and their folders
+
+- **The installation's own company** is called `main`. It is the company file in the data folder, made on the setup page (or at the first start), as before.
+- **Each further company** is a folder in the data folder:
+
+  ```
+  <data folder>/
+    pacioli.books.db        main's books
+    approver.token          main's approver token (the Human's)
+    agent.token             main's agent token (its agent's)
+    backups/                main's backups
+    companies/
+      example-vn/           a further company, id "example-vn"
+        pacioli.books.db
+        approver.token
+        agent.token
+        backups/
+  ```
+
+- **An id** is lowercase letters, digits and hyphens: it starts with a letter or digit, it's at most 40 characters, and it is never `main`.
+- **Modes:** each company folder is 0700, and its company file and token files are 0600. Pacioli won't start while main's `approver.token` or `agent.token` can be read by group or other users: it names the file and says `chmod 600 <file>`.
+- **At every start,** Pacioli opens each folder under `companies/` that has a company file and both tokens. A folder that can't be opened is listed as **broken**, with a reason:
+
+  | Reason | Means |
+  |---|---|
+  | `incomplete` | no company file, or a token missing or shorter than 24 characters |
+  | `company_limit` | more companies than `PACIOLI_MAX_OPEN_COMPANIES` (below) |
+  | `open_failed` | the file didn't open (the error is in the server's log) |
+
+## The owner, and making a company
+
+- **The owner is whoever holds `main`'s approver token.** Only the owner makes companies.
+- **To make one:** `POST /api/companies` with `main`'s approver token.
+  - **Required:** an `id`, `companyName` and `country`.
+  - **Optional, as on the setup page:** `currency`, `fullname`, `email`, `bankName`, `fiscalYearStart`, `fiscalYearEnd` and `chartOfAccounts`.
+
+  ```sh
+  curl -s http://localhost:<port>/api/companies \
+    -H "authorization: Bearer <main's approver token>" \
+    -H 'content-type: application/json' \
+    -d '{"id":"example-vn","companyName":"Công ty Ví Dụ","country":"Vietnam"}'
+  ```
+
+- **The answer:** the new company (`id`, `name`, `currency`, `country`) and its **two tokens**.
+  - **The tokens are shown once, in this answer.** Keep the approver token like `main`'s, in a password manager.
+  - Give the agent token to that company's agent.
+  - Both stay in the company's folder (0600). Anyone who can read that folder can read them, as for `main`.
+- **Refusals:**
+
+  | Answer | When |
+  |---|---|
+  | 403 `owner_only` | any other company's approver token |
+  | 403 | an agent token |
+  | 400 `company_fields` | `companyName` or `country` missing |
+  | 400 `company_id` | a bad id |
+  | 409 `company_exists` | the id is taken |
+  | 503 `company_limit` | at the limit |
+  | 409 `no_data_dir` | before `main` is on a file: on a new install, make `main` on the setup page first |
+
+- **No restart is needed:** the new company answers at once.
+
+## Which token reaches which company
+
+**Every token belongs to one company, and the token decides which company a request is for.**
+
+| Who | Token |
+|---|---|
+| The Human, approving for `main` | `main`'s approver token (`approver.token` in the data folder, shown once on the setup page) |
+| The Human, approving for a further company | that company's approver token (shown once when it was made) |
+| `main`'s agent | `main`'s agent token: `<data folder>/agent.token` (made once by the launcher, 0600), or `PACIOLI_AGENT_TOOL_TOKEN` if that is set |
+| A further company's agent | that company's agent token: `<data folder>/companies/<id>/agent.token` |
+
+- **With one company,** an agent on the loopback address still needs no token.
+- **With several companies,** every agent call must carry its company's agent token. Without one, or with a token that is no company's, the answer is **401** `{ "error": { "code": "company_token_required", … } }`: the server's envelope, not the agent tools' `success: false` one. It is never taken as `main`.
+- **An approver token is never an agent credential:** on the agent tools it is refused (403, `FORBIDDEN`).
+- **An agent token can't approve,** and can't reach the approver surface.
+- **`X-Pacioli-Company: <id>`** may be sent with a request (scripts, `yarn approvals`). If it names another company than the token's, the answer is **403 `company_mismatch`** and nothing is read.
+- **`GET /api/session`** with an approver token answers which company it is for: `{ "company": { "id", "name", "currency", "country" } }`.
+- **`GET /api/companies`:**
+  - with `main`'s approver token: every company, and the broken folders with their reasons;
+  - with any other company's: only its own.
+- **Routes that take no token** (`/health`, `/api/health`, the setup routes, the page itself) still answer with several companies, and name none. `GET /api/health` (the one an agent checks) then answers `"company": null` and `"companies": <n>`; the host's `/health` answers `{ "ok": true, "companies": <n> }`.
+
+## Approvals and posting, per company
+
+- **Each company's approvals and batches are signed with its own approver token,** and verified with it.
+- **A decision copied from one company's file into another's** doesn't post there. It is refused with `APPROVAL_INVALID` and shown as `invalid`. Nothing is written.
+- **Each company drafts, requests approval, decides and posts in its own file only.** One company's approver token can't decide or post another company's approval.
+- **`yarn approvals`** works on a further company with `--company <id>`: it reads `<data folder>/companies/<id>/approver.token` and says `X-Pacioli-Company: <id>`. Set `PACIOLI_DATA_DIR` to the data folder for a developer install.
+
+  ```sh
+  yarn approvals list --company example-vn
+  ```
+
+## Backups
+
+- **At every start, before the server opens the files,** the launcher backs up `main` as before. Then it backs up each company folder the same way, into **its own** `companies/<id>/backups/`, with its own `last-opened.json`.
+- **If any backup fails,** Pacioli does not start, and the message names the company.
+- **A company made while Pacioli runs** has no `last-opened.json` yet. So the next start backs it up once ("no build recorded as having opened …"). After that it follows the build, like `main`.
+- **To keep everything,** stop Pacioli and copy the whole data folder: every company's file, tokens and backups are in it. A company's file alone is not enough to check its approvals later: keep its `approver.token` with it.
+
+## How many open at once
+
+- **`PACIOLI_MAX_OPEN_COMPANIES`,** in the environment Pacioli starts with, is how many companies may be open at once, `main` included.
+  - The default is **10**. A value below 1, or one that isn't a whole number, means the default.
+- **At the limit:**
+  - making a company answers 503 `company_limit`;
+  - at a start, the folders past the limit are listed as broken (`company_limit`), in id order, and not opened.
+- **No company is ever closed** to make room for another.
+
+## Not yet
+
+These are tracked in #64:
+- **Removing, renaming or archiving a company:** there is no route.
+  - **Until then:** stop Pacioli and move the company's folder out of `companies/`. Keep the whole folder: file, tokens and backups.
+- **The limit as a Local App setting.**
+- **The sign-in help naming each company's token file.** The help route takes no token, so it names only `main`'s.

@@ -310,6 +310,35 @@ test('plugin start: starts in the host folder; the first run shows the token onc
     'approver.token mode 0600'
   );
   const token = fs.readFileSync(tokenFile, 'utf8').trim();
+  // #46 (lead r59): main's own agent token, made beside the approver token.
+  const agentFile = path.join(hostDir, 'agent.token');
+  const agentToken = fs.readFileSync(agentFile, 'utf8').trim();
+  t.deepEqual(
+    [
+      fs.statSync(agentFile).mode & 0o777,
+      /^[0-9a-f]{64}$/.test(agentToken),
+      agentToken === token,
+    ],
+    [0o600, true, false],
+    'agent.token: mode 0600, 32 random bytes in hex, not the approver token'
+  );
+  t.ok(
+    run.output().includes(`agent token from ${agentFile}`) &&
+      !run.output().includes(agentToken),
+    'the start names the file, never the token'
+  );
+  // With one company, an agent on loopback still needs no token.
+  const tokenless = await get(
+    `${base}/api/agent-tools/get_setup_status`,
+    {},
+    'POST',
+    {}
+  );
+  t.equal(
+    tokenless.status,
+    200,
+    'one company: a tokenless loopback agent call still answers 200'
+  );
   t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
   t.notOk(
     fs.existsSync(path.join(home, '.pacioli', 'pacioli.books.db')),
@@ -493,10 +522,31 @@ test('plugin start: the first run creates the company on the setup page; a resta
     0o600,
     'company file in the host folder, mode 0600'
   );
+  const agentBefore = fs.readFileSync(
+    path.join(pageDir, 'agent.token'),
+    'utf8'
+  );
   run.child.kill('SIGTERM');
   await run.exit;
 
-  run = launch({ ...fresh, RTX_PORT: String(port) }, 300_000);
+  // #54 (lead r40): the Local App never runs the test runner's books-sound
+  // check, even with IS_TEST and BOOKS_SOUND=on in its environment. A spy
+  // (tests/serverCompanySpy.cjs) watches the restart, which opens the
+  // company through createServerFyo.
+  const spyOut = path.join(scratch, 'server-company-spy.jsonl');
+  run = launch(
+    {
+      ...fresh,
+      RTX_PORT: String(port),
+      NODE_OPTIONS: `--require ${JSON.stringify(
+        path.join(root, 'tests', 'serverCompanySpy.cjs')
+      )}`,
+      PACIOLI_SPY_OUT: spyOut,
+      IS_TEST: 'true',
+      BOOKS_SOUND: 'on',
+    },
+    300_000
+  );
   const again = await healthy(base);
   t.equal(
     (again?.company as { name: string } | undefined)?.name,
@@ -513,8 +563,209 @@ test('plugin start: the first run creates the company on the setup page; a resta
     302,
     'restart: / is not sent to /setup'
   );
+  t.equal(
+    fs.readFileSync(path.join(pageDir, 'agent.token'), 'utf8'),
+    agentBefore,
+    'restart: agent.token is not made again (#46)'
+  );
   run.child.kill('SIGTERM');
   await run.exit;
+  const events = fs.existsSync(spyOut)
+    ? fs
+        .readFileSync(spyOut, 'utf8')
+        .trim()
+        .split('\n')
+        .map(
+          (l) =>
+            JSON.parse(l) as { event: string; hook?: string; file?: string }
+        )
+    : [];
+  t.ok(
+    events.some((e) => e.event === 'read'),
+    'restart: the spy saw the company made (createServerFyo)'
+  );
+  t.deepEqual(
+    // Loaded is not run (rta:check imports tests/vietnam.ts, which imports
+    // tests/helpers.ts, which imports the check): the spy wraps the check's
+    // functions as it loads and records any call.
+    events.filter(
+      (e) =>
+        !(e.event === 'loaded' && /booksSound/.test(e.file ?? '')) &&
+        (e.event !== 'read' || e.hook !== 'undefined')
+    ),
+    [],
+    'restart: no hook registered or found; the check never called, the harness never loaded'
+  );
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+});
+
+test("plugin start (#46, lead r59): main's agent token: the env wins; a file others can read, a short one, or one equal to the approver token stops the start", async (t) => {
+  const folder = (id: string, files: Record<string, [string, number]>) => {
+    const dir = hostFolder(id);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (const [name, [text, mode]] of Object.entries(files)) {
+      fs.writeFileSync(path.join(dir, name), text, { mode });
+      fs.chmodSync(path.join(dir, name), mode);
+    }
+    return dir;
+  };
+  const approver = 'a'.repeat(64);
+  const refused = async (
+    id: string,
+    files: Record<string, [string, number]>,
+    words: RegExp,
+    what: string
+  ) => {
+    answer = folder(id, {
+      'approver.token': [`${approver}\n`, 0o600],
+      ...files,
+    });
+    const run = launch(env({ RTX_PORT: String(await freePort()) }));
+    const code = await run.exit;
+    t.deepEqual(
+      [code, words.test(run.output())],
+      [1, true],
+      `${what}: exit 1, saying why`
+    );
+    t.notOk(run.output().includes(approver), `${what}: no token in the output`);
+  };
+  await refused(
+    'app-agent-mode',
+    { 'agent.token': [`${'b'.repeat(64)}\n`, 0o644] },
+    /can be read by other users \(mode 644\)/,
+    'agent.token mode 0644'
+  );
+  // verifier-2 r50 note 1: group-readable is refused too (mode & 0o077).
+  await refused(
+    'app-agent-mode-640',
+    { 'agent.token': [`${'b'.repeat(64)}\n`, 0o640] },
+    /can be read by other users \(mode 640\)/,
+    'agent.token mode 0640'
+  );
+  await refused(
+    'app-agent-short',
+    { 'agent.token': ['short\n', 0o600] },
+    /empty or shorter than 24 characters/,
+    'a short agent.token'
+  );
+  await refused(
+    'app-agent-same',
+    { 'agent.token': [`${approver}\n`, 0o600] },
+    /approver token and the agent token are the same/,
+    'agent.token equal to approver.token'
+  );
+
+  // The env wins: no file is made, and the start says where it came from.
+  const envDir = folder('app-agent-env', {});
+  answer = envDir;
+  const port = await freePort();
+  const run = launch(
+    env({ RTX_PORT: String(port), PACIOLI_AGENT_TOOL_TOKEN: 'c'.repeat(64) }),
+    300_000
+  );
+  for (let i = 0; i < 240 && !/agent token from/.test(run.output()); i++)
+    await new Promise((r) => setTimeout(r, 250));
+  t.deepEqual(
+    [
+      /agent token from env PACIOLI_AGENT_TOOL_TOKEN/.test(run.output()),
+      fs.existsSync(path.join(envDir, 'agent.token')),
+    ],
+    [true, false],
+    'PACIOLI_AGENT_TOOL_TOKEN set: used, and no agent.token made'
+  );
+  run.child.kill('SIGTERM');
+  await run.exit;
+  answer = hostDir;
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+});
+
+test('plugin start (#46, lead r60): an approver.token other users can read stops the start; 0600 and the env start', async (t) => {
+  const approver = 'd'.repeat(64);
+  const withApprover = (id: string, mode: number) => {
+    const dir = hostFolder(id);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(dir, 'approver.token'), `${approver}\n`, {
+      mode,
+    });
+    fs.chmodSync(path.join(dir, 'approver.token'), mode);
+    return dir;
+  };
+  for (const mode of [0o644, 0o640]) {
+    const dir = withApprover(`app-approver-${mode.toString(8)}`, mode);
+    answer = dir;
+    const run = launch(env({ RTX_PORT: String(await freePort()) }));
+    const code = await run.exit;
+    const file = path.join(dir, 'approver.token');
+    t.deepEqual(
+      [
+        code,
+        run
+          .output()
+          .includes(
+            `the approver token ${file} can be read by other users (mode ${mode.toString(
+              8
+            )}): chmod 600 ${file}`
+          ),
+        run.output().includes(approver),
+        fs.existsSync(path.join(dir, 'pacioli.books.db')),
+      ],
+      [1, true, false, false],
+      `approver.token mode 0${mode.toString(
+        8
+      )}: exit 1, naming the file and chmod 600, no token printed, nothing opened`
+    );
+  }
+
+  // A hand-made 0600 file starts.
+  const okDir = withApprover('app-approver-600', 0o600);
+  answer = okDir;
+  const run = launch(env({ RTX_PORT: String(await freePort()) }), 300_000);
+  const said = (re: RegExp) => re.test(run.output());
+  for (let i = 0; i < 240 && !said(/approver token from/); i++)
+    await new Promise((r) => setTimeout(r, 250));
+  t.ok(
+    said(
+      new RegExp(
+        `approver token from ${path
+          .join(okDir, 'approver.token')
+          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+      )
+    ),
+    'approver.token mode 0600: starts'
+  );
+  run.child.kill('SIGTERM');
+  await run.exit;
+  answer = hostDir;
+
+  // The env token (a developer install; a plugin install refuses it) has
+  // no file, so nothing is checked: it starts.
+  const devDir = path.join(scratch, 'dev-env-approver');
+  fs.mkdirSync(devDir, { recursive: true, mode: 0o700 });
+  const dev = spawn(process.execPath, ['local-app/start.js'], {
+    cwd: root,
+    env: {
+      ...env({ RTX_PORT: String(await freePort()) }),
+      PACIOLI_DATA_DIR: devDir,
+      PACIOLI_APPROVER_TOKEN: 'e'.repeat(64),
+    },
+  });
+  let devOut = '';
+  dev.stdout?.on('data', (d: Buffer) => (devOut += d.toString()));
+  dev.stderr?.on('data', (d: Buffer) => (devOut += d.toString()));
+  for (let i = 0; i < 240 && !/approver token from/.test(devOut); i++)
+    await new Promise((r) => setTimeout(r, 250));
+  t.deepEqual(
+    [
+      /approver token from env PACIOLI_APPROVER_TOKEN/.test(devOut),
+      fs.existsSync(path.join(devDir, 'approver.token')),
+    ],
+    [true, false],
+    'PACIOLI_APPROVER_TOKEN set, no file: starts, nothing to check'
+  );
+  await new Promise<void>((r) => {
+    dev.on('exit', () => r());
+    dev.kill('SIGTERM');
+  });
   t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
 });
 

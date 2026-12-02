@@ -20,7 +20,7 @@ import { IncomingMessage, ServerResponse } from 'http';
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
-import { approverToken, tokensEqual } from './approvals';
+import { agentToken, approverToken, tokensEqual } from './approvals';
 import { invokeAgentTool } from './invoke';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
@@ -72,6 +72,9 @@ function authorize(
   // The approver credential grants nothing here. Refusing it outright also
   // surfaces a misconfiguration where an agent was handed the approver token.
   const bearer = bearerOf(headers);
+  // #46: the request's company's approver token; approverToken() reads it
+  // (main's is the env one) and, outside a request with several companies
+  // open, refuses (agent-dev r89 note 1).
   const approver = approverToken();
   if (bearer && approver && tokensEqual(bearer, approver)) {
     return new AgentToolError(
@@ -142,9 +145,13 @@ export async function handleAgentToolsRequest(
   request: AgentToolsRequest,
   options: AgentToolsHandlerOptions
 ): Promise<AgentToolsResponse> {
-  const token = options.token ?? process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim() ?? undefined;
   let toolName: string | undefined;
   try {
+    // #46: the request's company's agent token, as agentToken() reads it
+    // (main's is the env one), like the approver token above. Read inside
+    // the try (agent-dev r90): outside a request with several companies
+    // open it refuses, and that is answered (503), not a rejection.
+    const token = options.token ?? agentToken() ?? undefined;
     const denied = authorize(request.headers, token || undefined);
     if (denied) {
       throw denied;

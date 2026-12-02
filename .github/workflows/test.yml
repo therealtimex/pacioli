@@ -55,6 +55,46 @@ jobs:
           TZ: ${{ matrix.tz }}
         run: yarn test
 
+  # #54 (lead core2-task r27): a month of agent work through the server, per
+  # country, run again on a second company in another time zone and compared
+  # row by row (tests/invariants/run-month.mjs --compare-tz, invariant 10).
+  # Its own job, so a run-month failure reads apart from `yarn test`.
+  run-month:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - country: 'United States'
+            tz: 'UTC'
+            compare: 'Asia/Ho_Chi_Minh'
+          - country: 'Japan'
+            tz: 'Asia/Ho_Chi_Minh'
+            compare: 'America/Los_Angeles'
+          - country: 'India'
+            tz: 'America/Los_Angeles'
+            compare: 'UTC'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Run a month (${{ matrix.country }}, ${{ matrix.tz }} vs ${{ matrix.compare }})
+        env:
+          TZ: ${{ matrix.tz }}
+        run: >-
+          node tests/invariants/run-month.mjs
+          --country "${{ matrix.country }}"
+          --compare-tz "${{ matrix.compare }}"
+          --port 17439
+
   ui-build:
     runs-on: macos-latest
     steps:

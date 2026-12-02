@@ -1007,7 +1007,7 @@ const updateInput = s.object({
         s.string({
           max: 200,
           description:
-            "#47: only for a draft made from an order: which of the draft's order lines this line is (get_document items[].orderItem). Optional: a line without it takes the draft's next unused order line of the same item. Leave a line out to bill it on another invoice.",
+            "#47: only for a draft made from an order: which of the order's lines this line is (get_order lines[].orderItem). Optional: a line without it takes the order's next unused line of the same item, so a line can be left out, put back or reordered. Leave a line out to bill it on another invoice. Refused on a draft not made from an order.",
         })
       ),
     }),

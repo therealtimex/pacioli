@@ -597,6 +597,118 @@ test('backup: a new build backs the file up, mode 0600, checked; the same build 
   t.equal(backup.readLastOpened(dataDir).sha, 'bbbb2222', 'build b recorded');
 });
 
+test('backup (#46 P2): each company folder is backed up as main is, with its own record', async (t) => {
+  const dataDir = path.join(scratch, 'b-companies');
+  const companiesDir = path.join(dataDir, 'companies');
+  const acme = path.join(companiesDir, 'acme-vn');
+  const beta = path.join(companiesDir, 'beta');
+  for (const d of [acme, beta, path.join(companiesDir, 'Not An Id')])
+    fs.mkdirSync(d, { recursive: true });
+  makeCompany(path.join(acme, 'pacioli.books.db'), 20);
+  makeCompany(path.join(beta, 'pacioli.books.db'), 5);
+  makeCompany(path.join(companiesDir, 'Not An Id', 'pacioli.books.db'), 1);
+  fs.mkdirSync(path.join(companiesDir, 'half-made')); // no company file
+  const a = path.join(scratch, 'builds', 'aaaa1111');
+  const b = path.join(scratch, 'builds', 'bbbb2222');
+  writeBuild(a, 'aaaa1111');
+  writeBuild(b, 'bbbb2222', '0.2.0');
+  const now = new Date('2026-12-01T01:02:03Z');
+
+  // beta was last opened by build b; acme by a.
+  await backup.backupBeforeOpen({
+    dataDir: beta,
+    dbPath: path.join(beta, 'pacioli.books.db'),
+    appRoot: b,
+    Database: BetterSQLite3,
+    now,
+  });
+  await backup.backupBeforeOpen({
+    dataDir: acme,
+    dbPath: path.join(acme, 'pacioli.books.db'),
+    appRoot: a,
+    Database: BetterSQLite3,
+    now,
+  });
+  const done = await backup.backupCompanyFolders({
+    dataDir,
+    appRoot: b,
+    Database: BetterSQLite3,
+    now,
+  });
+  t.deepEqual(
+    done.map((r: { id: string; backup: string | null }) => [r.id, r.backup]),
+    [
+      [
+        'acme-vn',
+        path.join(
+          acme,
+          'backups',
+          'pacioli.books-before-0.2.0-bbbb2222-20261201T010203Z.db'
+        ),
+      ],
+      ['beta', null],
+    ],
+    "acme (last opened by a) is backed up in its own folder; beta (by b) isn't; no other folder is touched"
+  );
+  t.deepEqual(
+    [backup.readLastOpened(acme).sha, backup.readLastOpened(beta).sha],
+    ['bbbb2222', 'bbbb2222'],
+    "each company's own last-opened.json"
+  );
+  t.notOk(
+    fs.existsSync(path.join(dataDir, 'last-opened.json')),
+    "main's record isn't written by the companies' backup"
+  );
+  t.deepEqual(
+    fs.readdirSync(path.join(companiesDir, 'Not An Id')),
+    ['pacioli.books.db'],
+    'a folder whose name is no company id is left alone'
+  );
+  const copy = new BetterSQLite3(done[0].backup, { readonly: true });
+  t.equal(
+    (copy.prepare('select count(*) n from t').get() as { n: number }).n,
+    20,
+    "acme's copy has acme's rows"
+  );
+  copy.close();
+  t.deepEqual(
+    await backup.backupCompanyFolders({
+      dataDir: path.join(scratch, 'b1'),
+      appRoot: b,
+      Database: BetterSQLite3,
+    }),
+    [],
+    'no companies folder: nothing'
+  );
+
+  // A failed backup names the company and stops the start.
+  class FailingBackup extends BetterSQLite3 {
+    backup(): Promise<never> {
+      return Promise.reject(new Error('disk full'));
+    }
+  }
+  fs.writeFileSync(
+    path.join(acme, 'last-opened.json'),
+    JSON.stringify({ sha: 'cccc3333' })
+  );
+  let refused: Error | null = null;
+  try {
+    await backup.backupCompanyFolders({
+      dataDir,
+      appRoot: b,
+      Database: FailingBackup,
+      now: new Date('2026-12-01T02:00:00Z'),
+    });
+  } catch (e) {
+    refused = e as Error;
+  }
+  t.ok(
+    refused instanceof backup.BackupError &&
+      /^company acme-vn: .*disk full/.test(String(refused?.message)),
+    `refused, naming the company: ${refused?.message}`
+  );
+});
+
 test('backup: a failed copy or check stops the start and records nothing', async (t) => {
   const dataDir = path.join(scratch, 'b3');
   fs.mkdirSync(dataDir);

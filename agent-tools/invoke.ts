@@ -1,5 +1,5 @@
 import { Fyo } from 'fyo';
-import { currentCompanyId } from './companyContext';
+import { assertCompanyKnown, currentCompanyId } from './companyContext';
 import {
   AgentToolError,
   FieldIssue,
@@ -33,6 +33,7 @@ export interface InvokeResult {
 // is one queue, as before.
 const queues = new Map<string, Promise<unknown>>();
 export function serialized<T>(fn: () => Promise<T>): Promise<T> {
+  assertCompanyKnown('A queued write');
   const company = currentCompanyId();
   const run = (queues.get(company) ?? Promise.resolve()).then(fn, fn);
   queues.set(

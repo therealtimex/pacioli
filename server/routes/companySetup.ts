@@ -27,6 +27,8 @@ import {
   createCompanyFromSetup,
   offeredCountries,
 } from '../companySetup';
+import { runInCompany } from 'agent-tools/companyContext';
+import { mainCompany } from '../companies';
 import { NewCompanyOptions, SetupInputError } from '../core';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
 import { claimFile, setupState } from './setup';
@@ -78,9 +80,13 @@ function assertMayCreate(ctx: RouteContext) {
       'Show the approver token first, on the setup page (/setup); then create the company with it.'
     );
   }
+  // #46 (lead r50/r52): creating the company is main's by design, and the
+  // route takes no company token, so main's tokens are read in main's own
+  // context: with several companies open, a token read outside a request is
+  // refused (approvals.ts).
   let approver: string;
   try {
-    approver = requireApproverToken();
+    approver = runInCompany(mainCompany(), () => requireApproverToken());
   } catch (e) {
     throw new HttpError(503, 'approver_not_configured', (e as Error).message);
   }
@@ -92,7 +98,7 @@ function assertMayCreate(ctx: RouteContext) {
       'Creating the company needs the approver token (Authorization: Bearer …), as shown on /setup.'
     );
   }
-  const agent = agentToken();
+  const agent = runInCompany(mainCompany(), agentToken);
   if (agent && tokensEqual(given, agent)) {
     throw new HttpError(
       403,
@@ -171,8 +177,11 @@ async function create(ctx: RouteContext) {
 }
 
 export function register(router: Router) {
-  router.get('/api/setup/company', () => status(), { concurrent: true });
+  router.get('/api/setup/company', () => status(), {
+    concurrent: true,
+    noCompany: true,
+  });
   // In the request queue: two creates run one after the other, and the
   // second finds the company made.
-  router.post('/api/setup/company', create);
+  router.post('/api/setup/company', create, { noCompany: true });
 }
