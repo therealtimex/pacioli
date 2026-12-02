@@ -543,18 +543,35 @@ for (const method of ['FIFO', 'MovingAverage']) {
     const s = await B.transfer('Shipment', 'KH Trả Hàng', '07-02', 4, 200000, {
       backReference: sinv.name,
     });
-    const invLeft = async () => (await B.leftOf('SalesInvoice', sinv.name!))[0];
-    t.equal(await invLeft(), 0, 'shipped: nothing left to ship');
+    // core-dev core r48 / lead r63: what is left, and the shipment
+    // getStockTransfer() would make (the stock-link views read it).
+    const invLeft = async () => {
+      const inv = (await fyo.doc.getDoc('SalesInvoice', sinv.name!, {
+        skipDocumentCache: true,
+      })) as Invoice;
+      const transfer = await inv.getStockTransfer(false);
+      return [
+        (await B.leftOf('SalesInvoice', sinv.name!))[0],
+        transfer
+          ? (transfer.items ?? []).map((r) => [r.item, r.quantity])
+          : null,
+      ];
+    };
+    t.deepEqual(
+      await invLeft(),
+      [0, null],
+      'shipped: nothing left to ship, no shipment to make'
+    );
     const hand = (await (s as Any).getReturnDoc()) as Any;
     await hand.set('date', day('07-03'));
     await hand.items[0].set('quantity', -2);
     await hand.sync();
     t.equal(hand.backReference, sinv.name, 'getReturnDoc carries the invoice');
     await hand.submit();
-    t.equal(
+    t.deepEqual(
       await invLeft(),
-      2,
-      'the hand return of 2 posted: the invoice has 2 to ship again, as in Frappe Books (not a note: untouched by r60)'
+      [2, [[ITEM, 2]]],
+      'the hand return of 2 posted: the invoice has 2 to ship again and getStockTransfer() a shipment for 2, as in Frappe Books (not a note: untouched by r60)'
     );
     const credit = await B.note(sinv, '07-04', 2);
     const out = await draftStockReturnForInvoiceReturn(fyo, {
@@ -591,7 +608,11 @@ for (const method of ['FIFO', 'MovingAverage']) {
       `in words (${out.warnings[0]?.message ?? ''})`
     );
     await hand.cancel();
-    t.equal(await invLeft(), 0, 'the hand return cancelled: 0 left again');
+    t.deepEqual(
+      await invLeft(),
+      [0, null],
+      'the hand return cancelled: closed again, no shipment to make'
+    );
   });
 
   test(`${shown}: one of a note's drafts removed, drafted again: only that part (verifier-2 r70 case a)`, async (t) => {
