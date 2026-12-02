@@ -6567,38 +6567,9 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     'source-file: the token in the Authorization header only; FILE_CHANGED comes back as a 409'
   );
 
-  // Wiring.
-  const src = (p: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
-  const comp = src('components/SourceFiles.vue');
-  t.ok(
-    /api\.sourceFile\(token\(\), f\.sha256\)/.test(comp) &&
-      /URL\.createObjectURL\(/.test(comp) &&
-      /:url="url"/.test(comp) &&
-      /:src="url"/.test(src('components/SourceViewer.vue')) &&
-      !/source-file\//.test(comp + src('components/SourceViewer.vue')),
-    'SourceFiles fetches the bytes (token in the header) and shows a blob URL; no file URL in the page'
-  );
-  t.ok(
-    !/\bfetch\(/.test(comp) &&
-      /shownBytes\.value = got\.bytes/.test(comp) &&
-      /:bytes="shownBytes"/.test(comp),
-    'the viewer’s Save saves the bytes already fetched and checked: no fetch of the blob URL (connect-src would refuse it)'
-  );
-  t.ok(
-    /<SourceFiles[\s\S]*?:signed="signedSources\(approval\.snapshot\)"[\s\S]*?on-approval/.test(
-      src('pages/ApprovalDetail.vue')
-    ) &&
-      /<SourceFiles[\s\S]*?:signed="signedSources\(item\.snapshot\)"[\s\S]*?on-approval/.test(
-        src('pages/BatchDetail.vue')
-      ) &&
-      /<SourceFiles[\s\S]*?:schema-name="d\.schemaName"/.test(
-        src('pages/DocumentPage.vue')
-      ),
-    'the approval, each batch item and the document page list their source files'
-  );
+  // #58: the wiring (the bytes fetched with the token, no file URL on the
+  // page, Save without a second fetch, the lists on the batch and document
+  // pages) is checked on the mounted pages, on the server ("ui r26 (#36)").
   t.end();
 });
 
@@ -9412,28 +9383,147 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     'nothing refused was attached'
   );
 
-  // The page's side of it.
-  const comp = fs
-    .readFileSync(
-      path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
-      'utf8'
-    )
-    .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /sourcePairs\(props\.signed \?\? \[\], live\.value \?\? \[\]\)/.test(
-      comp
-    ) &&
-      /err\.status === 404 && isGone\(f\)[\s\S]{0,80}t\('sources\.notServed'\)/.test(
-        comp
-      ) &&
-      /data-test="pair-approved"[\s\S]{0,400}:file="p\.approved"/.test(comp) &&
-      /data-test="pair-current"[\s\S]{0,400}:file="p\.current"/.test(comp) &&
-      /shownState\.value = got\.state/.test(comp) &&
-      /changedSince && shownState \? t\(`sources\.state\.\$\{shownState\}`\)/.test(
-        comp
-      ),
-    'SourceFiles: once changed, each changed file as a pair (approved, current); the viewer says which, from X-Source-State; a 404 said as not served'
-  );
+  // The page's side of it, mounted (#58; was: SourceFiles, SourceViewer,
+  // and the batch and document pages read as text, here and in r17).
+  type N26 = import('./sfc').TestNode;
+  const g26 = globalThis as unknown as { window?: unknown };
+  const hadWindow26 = 'window' in g26;
+  if (!hadWindow26)
+    g26.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    };
+  const fetched26: string[] = [];
+  const mocks26 = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        sourceFile: (tk: string, s: string) => {
+          fetched26.push(s);
+          return api.sourceFile(tk, s);
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const under = (n: N26 | undefined, id: string) =>
+    n ? allNodes(n).filter((x) => x.props['data-test'] === id) : [];
+  const press = async (n: N26 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 60; i++) await settle(2);
+  };
+  const openItems = async (page: Awaited<ReturnType<typeof mountApp>>) => {
+    const items = (page.byTest('items')[0]?.children ?? []).filter(
+      (c) => c.tag === 'li'
+    );
+    for (const li of items)
+      await press(li.children.find((c) => c.tag === 'button'));
+  };
+  const attrsWith = (root: N26, text: string) =>
+    allNodes(root).filter((n) =>
+      Object.values(n.props).some(
+        (v) => typeof v === 'string' && v.includes(text)
+      )
+    ).length;
+  try {
+    // Batch A, pending: each item lists its files; the PDF shown from the
+    // bytes fetched with the token (no URL of the file anywhere on the
+    // page); Save saves those bytes, no second fetch; the XML is saved,
+    // never shown in place.
+    const bA = await mountApp(
+      'BatchDetail.vue',
+      `/a/${batchA.id}`,
+      { id: batchA.id },
+      mocks26
+    );
+    await openItems(bA);
+    const lists = bA.byTest('sources').length;
+    await press(bA.byTest('source-view')[0]);
+    const viewer = bA.byTest('source-viewer')[0];
+    const shownPdf = under(viewer, 'source-pdf').length;
+    const fetchedFirst = [...fetched26];
+    const savedFrom = downloads.length;
+    await press(bA.byTest('source-save-shown')[0]);
+    const savedPdf = downloads.slice(savedFrom);
+    const xmlCard = bA
+      .byTest('source-save')
+      .find((n) => /sample-A-002\.xml/.test(textOf(n.parent ?? n)));
+    const xmlFrom = downloads.length;
+    await press(xmlCard ?? bA.byTest('source-save')[0]);
+    const savedXml = downloads.slice(xmlFrom);
+    t.deepEqual(
+      [
+        lists,
+        shownPdf,
+        fetchedFirst,
+        attrsWith(bA.root, 'source-file/'),
+        savedPdf.length,
+        savedPdf[0] &&
+          Buffer.from(savedPdf[0][0] as Uint8Array).equals(FILES.a),
+        fetched26.length,
+        savedXml.length,
+        savedXml[0]?.[2],
+      ],
+      [2, 1, [sha(FILES.a)], 0, 1, true, 2, 1, 'application/octet-stream'],
+      'the batch page: each item lists its source files; the PDF shown from the bytes fetched with the token, no file URL on the page; Save saves those bytes without fetching again; the XML saved, not shown'
+    );
+    bA.unmount();
+
+    // Batch B, rejected after its file was replaced: the pair (approved,
+    // current); the current one shown, said "attached"; the approved one
+    // no longer served, said so.
+    const bB = await mountApp(
+      'BatchDetail.vue',
+      `/a/${batchB.id}`,
+      { id: batchB.id },
+      mocks26
+    );
+    await openItems(bB);
+    const pair = bB.byTest('source-pair')[0];
+    await press(under(under(pair, 'pair-current')[0], 'source-view')[0]);
+    const state = bB
+      .byTest('source-state')
+      .map((n) => textOf(n).trim())
+      .join('');
+    await press(under(under(pair, 'pair-approved')[0], 'source-view')[0]);
+    const notServed = under(under(pair, 'pair-approved')[0], 'source-error')
+      .map((n) => textOf(n).trim())
+      .join('');
+    t.deepEqual(
+      [
+        bB.byTest('sources-changed').length,
+        bB.byTest('source-pair').length,
+        state,
+        notServed,
+      ],
+      [
+        1,
+        1,
+        translate('en', 'sources.state.attached'),
+        translate('en', 'sources.notServed'),
+      ],
+      'the replaced file as a pair, approved and current; the current one said attached (X-Source-State); the approved one, once rejected, said not served'
+    );
+    bB.unmount();
+
+    // The document page lists the draft's source files too.
+    const dp = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je1}`,
+      { schemaName: 'JournalEntry', name: je1 },
+      mocks26
+    );
+    t.equal(
+      dp.byTest('sources').length,
+      1,
+      `the document page of ${je1} lists its source files`
+    );
+    dp.unmount();
+  } finally {
+    if (!hadWindow26) delete g26.window;
+  }
   t.end();
 });
 
