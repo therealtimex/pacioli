@@ -582,6 +582,37 @@ test('companies (#46 P3): acme posts with its own tokens: a document, a batch, a
       [200, true, 2],
       `${who}: submit_batch posts both documents of ${batchId}`
     );
+
+    // verifier-2 r48 note 1: the approver surface's own posting
+    // (postUiApproval): the UI's request, decide, then /post.
+    const ui = await draft(agent, `P3-${who}-UI`);
+    const asked = await call('POST', '/api/approvals/request', approver, {
+      draftedBy: 'clerk-1',
+      reason: '#46 P3 test: the UI posts it',
+      schemaName: 'JournalEntry',
+      name: ui,
+    });
+    const uiId = (asked.json.approval as { id: string }).id;
+    await decide(approver, uiId);
+    const uiPosted = await call(
+      'POST',
+      `/api/approvals/${uiId}/post`,
+      approver,
+      {
+        postedBy: 'human-1',
+      }
+    );
+    const uiView = await call('GET', `/api/approvals/${uiId}`, approver);
+    t.deepEqual(
+      [
+        asked.status,
+        uiPosted.status,
+        uiPosted.json.success,
+        (uiView.json.approval as { effectiveStatus?: string })?.effectiveStatus,
+      ],
+      [201, 200, true, 'posted'],
+      `${who}: the approver surface's request, decide and /post post ${ui} (${uiId})`
+    );
   }
 
   // The token picks the file: acme's approver can't decide main's approval.
