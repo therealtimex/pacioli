@@ -7395,7 +7395,7 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
   t.end();
 });
 
-test('ui r14: month end, quotes and the entered unit, without a server', (t) => {
+test('ui r14: month end, quotes and the entered unit, without a server', async (t) => {
   // Dates, the default period, what a change does.
   t.deepEqual(
     [
@@ -7597,11 +7597,49 @@ test('ui r14: month end, quotes and the entered unit, without a server', (t) => 
     fs
       .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
       .replace(/<!--[\s\S]*?-->/g, '');
-  const content = src('components/DocumentContent.vue');
-  t.ok(
-    /entered\[i\]!\.signed \|\| !enteredOnApproval\s*\?\s*'unit\.asEntered'\s*:\s*'unit\.asEnteredUnsigned'/.test(
-      content
-    ),
+  // #58: rendered (was: DocumentContent read as text).
+  const r14Line = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-R14',
+    party: 'Demo Customer',
+    date: '2026-05-01',
+    items: [{ item: 'Tea', quantity: 24, rate: '1.25', amount: '30.00' }],
+  };
+  const unit = (signed: boolean) => ({
+    unit: 'Box',
+    quantity: 2,
+    rate: '15.00',
+    factor: 12,
+    stockUnit: 'Unit',
+    signed,
+  });
+  const labelOf = async (signed: boolean, onApproval: boolean) => {
+    const html = await renderSfc(
+      path.join(root, 'ui/src/components/DocumentContent.vue'),
+      {
+        snapshot: r14Line,
+        entered: [unit(signed)],
+        enteredOnApproval: onApproval,
+      }
+    );
+    const m = /data-test="item-entered"[^>]*>([^<]*)/.exec(html);
+    return (m?.[1] ?? '').trim().split(':')[0];
+  };
+  const asIs = translate('en', 'unit.asEntered', {
+    entered: '',
+    stock: '',
+  }).split(':')[0];
+  const notSigned = translate('en', 'unit.asEnteredUnsigned', {
+    entered: '',
+    stock: '',
+  }).split(':')[0];
+  t.deepEqual(
+    [
+      await labelOf(true, true),
+      await labelOf(false, true),
+      await labelOf(false, false),
+    ],
+    [asIs, notSigned, asIs],
     'DocumentContent: "as entered" when signed (#51) or on the document page; "not signed" for the live fallback on an approval'
   );
   // #58: the approval page and the document page are checked mounted on
@@ -7614,18 +7652,104 @@ test('ui r14: month end, quotes and the entered unit, without a server', (t) => 
   );
   // #58: useEntered's guard is checked by what it returns ("ui r16/r14
   // (#58): useEntered by what it returns …").
-  const monthEndPage = src('pages/MonthEnd.vue');
-  t.ok(
-    /api\.setPeriodLock\(\s*token\(\),\s*lockBody\(/.test(monthEndPage) &&
-      /dismissal="explicit"/.test(monthEndPage) &&
-      !/approverKind: 'delegate'/.test(monthEndPage),
-    'month end: the lock through lockBody (as the Human), after an explicit confirmation'
+  // Month end, mounted (#58; was: MonthEnd, NavBar and Home read as text):
+  // closing asks first in an explicit dialog, then sends the lock as the
+  // Human (lockBody), never as a Delegate, and reads the lock and its
+  // history again. The send is recorded and answered here, so the suite's
+  // books stay open.
+  const ses14 = await import('../src/lib/session');
+  ses14.signIn(APPROVER_TOKEN, 'Demo Approver');
+  const sent14: Record<string, unknown>[] = [];
+  let lockReads = 0;
+  const me = await mountApp(
+    'MonthEnd.vue',
+    '/month-end',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          periodLock: (tk: string) => {
+            lockReads++;
+            return api.periodLock(tk);
+          },
+          setPeriodLock: async (_tk: string, body: Record<string, unknown>) => {
+            sent14.push(body);
+            const now = (await api.periodLock(APPROVER_TOKEN)).periodLock;
+            return {
+              changed: true,
+              action: 'close',
+              after: body.lockDate,
+              periodLock: now,
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /'\/month-end'/.test(src('components/NavBar.vue')) &&
-      /name: 'month-end'/.test(src('pages/Home.vue')),
+  try {
+    for (let i = 0; i < 60 && !me.byTest('close-send-ask').length; i++)
+      await settle(2);
+    const box = me.where('id', 'close-reason')[0];
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = box?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput'
+              ? {
+                  target: { value: 'Month closed after the check (synthetic)' },
+                }
+              : 'Month closed after the check (synthetic)'
+          );
+    }
+    await settle();
+    await me.click('close-send-ask');
+    const dialog = me.byTest('close-confirm')[0];
+    const readsBefore = lockReads;
+    await me.click('close-send');
+    for (let i = 0; i < 40 && !sent14.length; i++) await settle(2);
+    await settle(10);
+    t.deepEqual(
+      [
+        dialog?.props['data-dismissal'],
+        sent14.length,
+        sent14[0]?.approverKind,
+        sent14[0]?.approverId,
+        String(sent14[0]?.reason ?? '').includes('synthetic'),
+        lockReads > readsBefore,
+      ],
+      ['explicit', 1, 'human', 'Demo Approver', true, true],
+      'month end: Close asks in an explicit dialog, then sends the lock as the Human (lockBody), never as a Delegate, and reads the lock and its history again'
+    );
+  } finally {
+    me.unmount();
+    ses14.signOut();
+  }
+  const nav14 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    {
+      route: '/month-end',
+    }
+  );
+  const home14 = await mountApp('Home.vue', '/');
+  t.deepEqual(
+    [
+      allNodes(nav14.root).some(
+        (n) => n.tag === 'a' && n.props.href === '/month-end'
+      ),
+      String(nav14.router.resolve('/month-end').name),
+      allNodes(home14.root).some(
+        (n) => n.tag === 'a' && n.props.href === '/month-end'
+      ),
+    ],
+    [true, 'month-end', true],
     'month end in the navigation and on Home'
   );
+  nav14.unmount();
+  home14.unmount();
   t.end();
 });
 
@@ -8464,21 +8588,8 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     'history' in closed.periodLock,
     "the POST answer's lock has no history: the page reads it again (GET)"
   );
-  t.ok(
-    /await loadLock\(\);/.test(
-      fs.readFileSync(
-        path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
-        'utf8'
-      )
-    ) &&
-      !/lock\.value = out\.periodLock/.test(
-        fs.readFileSync(
-          path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
-          'utf8'
-        )
-      ),
-    'month end re-reads the lock and its history after a change'
-  );
+  // #58: the page reading the lock again after a change is checked on the
+  // mounted month-end page ("ui r14: month end, quotes and the entered unit").
   const shortReason = await api
     .setPeriodLock(
       APPROVER_TOKEN,
