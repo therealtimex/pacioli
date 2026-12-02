@@ -11,7 +11,7 @@ import {
   ValidationMap,
 } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
-import { barcodeSpellings } from 'utils/barcode';
+import { barcodeFormat, barcodeSpellings } from 'utils/barcode';
 import { Money } from 'pesa';
 import { AccountRootTypeEnum, AccountTypeEnum } from '../Account/types';
 
@@ -85,28 +85,58 @@ export class Item extends Doc {
     },
   };
 
-  // Pacioli (#21, lead core2-task r29): one barcode, one item, compared by
-  // barcodeKey, so a UPC-A and its EAN-13 spelling (036000291452 and
-  // 0036000291452) can't sit on two items. Stored as typed.
+  // Pacioli (#21, lead core2-task r29, r46, r51): one scan names one item.
+  // An item's barcode and item code are compared, by barcodeKey (a GTIN as
+  // 14 digits, so a UPC-A, its EAN-13 and an indicator-0 GTIN-14 are one
+  // code), with every other item's barcode and item code. Stored as typed.
   async validate(): Promise<void> {
     await super.validate();
-    const barcode = this.barcode as string | undefined;
-    if (!barcode) {
-      return;
+    const own: [string, string | undefined][] = [
+      ['barcode', this.barcode as string | undefined],
+      ['itemCode', this.itemCode as string | undefined],
+    ];
+    for (const [field, code] of own) {
+      if (!code) continue;
+      for (const column of ['barcode', 'itemCode']) {
+        const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+          fields: ['name', column],
+          filters: { [column]: ['in', barcodeSpellings(code)] },
+        })) as Record<string, string>[];
+        const other = rows.find((r) => r.name !== this.name);
+        if (other) {
+          throw new ValidationError(
+            this.scanConflict(field, code, other.name, column, other[column])
+          );
+        }
+      }
     }
-    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
-      fields: ['name', 'barcode'],
-      filters: { barcode: ['in', barcodeSpellings(barcode)] },
-    })) as { name: string; barcode: string }[];
-    const other = rows.find((r) => r.name !== this.name);
-    if (other) {
-      throw new ValidationError(
-        other.barcode === barcode
-          ? this.fyo.t`Barcode ${barcode} is item ${other.name}'s barcode.`
-          : this.fyo
-              .t`Barcode ${barcode} is item ${other.name}'s barcode ${other.barcode}: the same code, written as UPC-A and EAN-13.`
-      );
+  }
+
+  /** The words for a code another item already has (lead r29, r51). */
+  scanConflict(
+    field: string,
+    code: string,
+    other: string,
+    column: string,
+    stored: string
+  ): string {
+    const t = this.fyo.t.bind(this.fyo);
+    const what = field === 'barcode' ? t`Barcode` : t`Item code`;
+    const theirs = column === 'barcode' ? t`barcode` : t`item code`;
+    if (stored === code) {
+      return t`${what} ${code} is item ${other}'s ${theirs}.`;
     }
+    const formats = [barcodeFormat(code), barcodeFormat(stored)];
+    const written =
+      formats[0] && formats[1]
+        ? [code, stored]
+            .sort((a, b) => a.length - b.length)
+            .map((c) => barcodeFormat(c))
+            .join(` ${t`and`} `)
+        : null;
+    return written
+      ? t`${what} ${code} is item ${other}'s ${theirs} ${stored}: the same code, written as ${written}.`
+      : t`${what} ${code} is item ${other}'s ${theirs} ${stored}: the same code.`;
   }
 
   async beforeSync(): Promise<void> {

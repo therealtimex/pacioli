@@ -1,10 +1,11 @@
 /**
  * Pacioli (#21, lead core2-task r41): in an existing company file, the items
- * that share a barcode, in either spelling (utils/barcode.ts barcodeKey: a
- * 12-digit UPC-A is its EAN-13 with a leading 0). Since lead r29 the core
- * refuses to save an item whose barcode another item has, so in a file that
- * already holds such a pair, the item saved second can't be saved again
- * until one of them changes its barcode. This names them.
+ * that share a code, as a barcode or an item code, in any spelling
+ * (utils/barcode.ts barcodeKey: a GTIN compared as 14 digits; lead r46, r51).
+ * The core refuses to save an item whose barcode or item code another item
+ * has, so in a file that already holds such a pair, the item saved second
+ * can't be saved again until one of them changes its code. This names
+ * them.
  *
  * It only reads: the file is opened read-only with SQLite, not through fyo
  * (whose open can run migrations). It changes nothing; which barcode to
@@ -14,10 +15,10 @@ import BetterSQLite3 from 'better-sqlite3';
 import { barcodeKey } from 'utils/barcode';
 
 export type DuplicateBarcode = {
-  /** The key the items share (a UPC-A as its EAN-13 spelling). */
+  /** The key the items share: a GTIN as 14 digits (utils/barcode.ts). */
   key: string;
-  /** Each item and its barcode as stored, by name. */
-  items: { name: string; barcode: string }[];
+  /** Each item, the column its code is in and the code as stored, by name. */
+  items: { name: string; column: 'barcode' | 'itemCode'; code: string }[];
 };
 
 export function duplicateBarcodes(dbPath: string): DuplicateBarcode[] {
@@ -31,20 +32,33 @@ export function duplicateBarcodes(dbPath: string): DuplicateBarcode[] {
     if (!hasItems) {
       return [];
     }
-    const rows = db
-      .prepare(
-        `select name, barcode from "Item"
-          where barcode is not null and barcode != ''
-          order by name`
+    const columns = new Set(
+      (db.prepare(`pragma table_info("Item")`).all() as { name: string }[]).map(
+        (c) => c.name
       )
-      .all() as { name: string; barcode: string }[];
-    const byKey = new Map<string, { name: string; barcode: string }[]>();
+    );
+    // Lead r51: a scan finds an item by its barcode or its item code, so a
+    // code in either column counts.
+    const rows: DuplicateBarcode['items'] = [];
+    for (const column of ['barcode', 'itemCode'] as const) {
+      if (!columns.has(column)) continue;
+      for (const r of db
+        .prepare(
+          `select name, "${column}" as code from "Item"
+            where "${column}" is not null and "${column}" != ''
+            order by name`
+        )
+        .all() as { name: string; code: string }[]) {
+        rows.push({ name: r.name, column, code: r.code });
+      }
+    }
+    const byKey = new Map<string, DuplicateBarcode['items']>();
     for (const row of rows) {
-      const key = barcodeKey(row.barcode);
+      const key = barcodeKey(row.code);
       byKey.set(key, [...(byKey.get(key) ?? []), row]);
     }
     return [...byKey.entries()]
-      .filter(([, items]) => items.length > 1)
+      .filter(([, items]) => new Set(items.map((i) => i.name)).size > 1)
       .map(([key, items]) => ({ key, items }))
       .sort((a, b) => a.key.localeCompare(b.key));
   } finally {
