@@ -6577,7 +6577,7 @@ test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
   t.end();
 });
 
-test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
+test('ui r22: stock (#18) pages and stock documents, without a server', async (t) => {
   // The words the UI keeps for the views' own values, against the models.
   const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
   const enumValues = [
@@ -6769,16 +6769,21 @@ test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
     [{ item: 'Item "Nope" does not exist' }, null, null],
     'a view’s refusal by field is said at the field; anything else is the page’s error'
   );
-  const nav = src('ui/src/components/NavBar.vue');
-  const router = src('ui/src/router.ts');
-  t.ok(
-    /const STOCK: Link\[\] = \[\s*\{ to: '\/stock\/balance'[^\]]*'\/stock\/ledger'[^\]]*'\/stock\/tie'/.test(
-      nav
-    ) &&
-      /key: 'nav\.stock', children: STOCK/.test(nav) &&
-      /path: '\/stock\/balance', name: 'stock-balance'/.test(router) &&
-      /path: '\/stock\/ledger', name: 'stock-ledger'/.test(router) &&
-      /path: '\/stock\/tie', name: 'stock-tie'/.test(router),
+  // #58: the nav mounted (was: NavBar and router.ts read as text).
+  const s22 = await navAt(['/stock/balance', '/stock/ledger', '/stock/tie']);
+  t.deepEqual(
+    [
+      s22['/stock/balance'].top.includes('/stock/balance'),
+      s22['/stock/balance'].row.slice(0, 3),
+      s22['/stock/balance'].label,
+      ['/stock/balance', '/stock/ledger', '/stock/tie'].map((r) => s22[r].name),
+    ],
+    [
+      true,
+      ['/stock/balance', '/stock/ledger', '/stock/tie'],
+      translate('en', 'nav.stock'),
+      ['stock-balance', 'stock-ledger', 'stock-tie'],
+    ],
     'a Stock group: balance, ledger, tie'
   );
   t.end();
