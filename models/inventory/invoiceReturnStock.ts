@@ -1,0 +1,574 @@
+/**
+ * Pacioli (#61 part 2, lead core2-task r60): the goods return of a credit
+ * or debit note. A core function for the agent tools; it drafts, never
+ * posts (each return goes through approval like any stock document).
+ *
+ * A posted credit note (a sales invoice returning another) gives Shipment
+ * returns; a posted debit note (a purchase invoice returning another)
+ * gives PurchaseReceipt returns. For each stocked line of the note:
+ *
+ * - **The sources** are the posted shipments (receipts) that delivered the
+ *   returned invoice: those made from it (`backReference`), the one it was
+ *   made from (its own `backReference`), and, for an invoice made from an
+ *   order, those that delivered the same order lines and weren't made from
+ *   another invoice.
+ * - **Latest first** (lead r60, option a): the goods go back against the
+ *   most recent source first (by date, then as entered), then the earlier
+ *   ones, as a customer return already puts lots back, last taken first
+ *   (r12). Each source is capped at what it delivered (per item, batch and
+ *   location) less its returns not cancelled, drafts included, so drafting
+ *   twice can't take the same goods back twice.
+ * - **One draft return per source**, `returnAgainst` it, so valuation is
+ *   #18's, unchanged: a customer return comes back at its shipment's cost
+ *   (into the lots it took), a purchase return goes out at its receipt's
+ *   rate. Each line keeps its source line's location, batch, rate and order
+ *   line. Each return's `backReference` is the note, so the note's goods
+ *   aren't drafted twice.
+ *
+ * Lead r62 (verifier-2 r70 note 2): a return made against one of these
+ * sources by hand, from no credit or debit note, is named with its
+ * quantities in `warnings` (OTHER_RETURNS), never refused: if it was for
+ * this note's goods, the two together take them back twice, and only the
+ * Human can tell before approving.
+ *
+ * What can't go back is said in words (`notReturned`): a line invoiced and
+ * never delivered (the note alone is the answer), a part beyond what was
+ * delivered, an item with serial numbers (they're named by hand on a
+ * return drafted from its source). Nothing to draft at all is refused.
+ */
+import type { Fyo } from 'fyo';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import { withDbTransaction } from 'models/dbTransaction';
+import { ModelNameEnum } from 'models/types';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
+import {
+  DraftedLink,
+  INVOICE_TO_TRANSFER,
+  StockLinkError,
+  lineSummary,
+  posted,
+} from './stockLinks';
+import type { StockTransfer } from './StockTransfer';
+
+export interface DraftedReturn extends DraftedLink {
+  /** The shipment or receipt it returns. */
+  returnAgainst: string;
+}
+
+export interface NotReturned {
+  item: string;
+  batch: string | null;
+  /** In the stock unit, positive. */
+  quantity: number;
+  message: string;
+}
+
+export interface OtherReturn {
+  name: string;
+  /** The shipment or receipt it returns. */
+  returnAgainst: string;
+  item: string;
+  batch: string | null;
+  /** In the stock unit, positive. */
+  quantity: number;
+  posted: boolean;
+}
+
+export interface ReturnWarning {
+  code: 'OTHER_RETURNS';
+  message: string;
+  returns: OtherReturn[];
+}
+
+type Raw = Record<string, unknown>;
+
+/** Rounds away float noise from summed quantities. */
+const q = (n: number) => Math.round(n * 1e9) / 1e9;
+const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
+const lineKey = (item: string, batch: string) => `${item}\u0000${batch}`;
+const placeKey = (item: string, batch: string, location: string) =>
+  `${item}\u0000${batch}\u0000${location}`;
+
+interface SourceLine {
+  item: string;
+  batch: string;
+  location: string;
+  rate: unknown;
+  orderItem: string;
+  description: unknown;
+  /** Left to return: delivered less returns not cancelled. */
+  left: number;
+}
+
+interface Source {
+  name: string;
+  date: string;
+  created: string;
+  order: string;
+  lines: SourceLine[];
+}
+
+export async function draftStockReturnForInvoiceReturn(
+  fyo: Fyo,
+  input: {
+    invoiceType: 'SalesInvoice' | 'PurchaseInvoice';
+    creditNote: string;
+    date?: string;
+  }
+): Promise<{
+  drafts: DraftedReturn[];
+  notReturned: NotReturned[];
+  warnings: ReturnWarning[];
+}> {
+  const sales = input.invoiceType === ModelNameEnum.SalesInvoice;
+  const transferType = INVOICE_TO_TRANSFER[input.invoiceType];
+  const noteWord = sales ? 'credit note' : 'debit note';
+  const delivered = sales ? 'shipped' : 'received';
+  const sourceWord = sales ? 'shipment' : 'receipt';
+  const note = (await posted(
+    fyo,
+    input.invoiceType,
+    input.creditNote
+  )) as Invoice;
+  const invoice = str(note.returnAgainst);
+  if (!invoice) {
+    throw new StockLinkError(
+      'VALIDATION_ERROR',
+      `${input.creditNote} returns no invoice, so it isn't a ${noteWord}; its goods are drafted with draftStockTransferFromInvoice`
+    );
+  }
+
+  // The note's stocked lines, in the stock unit (a return's are negative).
+  const noteRows = (note.items ?? []).filter((r) => r.item);
+  const items = (
+    noteRows.length
+      ? ((await fyo.db.getAllRaw(ModelNameEnum.Item, {
+          fields: ['name', 'trackItem', 'hasSerialNumber'],
+          filters: { name: ['in', [...new Set(noteRows.map((r) => r.item!))]] },
+        })) as Raw[])
+      : []
+  ).reduce((m, r) => m.set(str(r.name), r), new Map<string, Raw>());
+  const wanted = new Map<
+    string,
+    { item: string; batch: string; quantity: number; serial: boolean }
+  >();
+  for (const r of noteRows) {
+    const it = items.get(r.item!);
+    const quantity = -Number(r.quantity ?? 0);
+    if (!Number(it?.trackItem) || !(quantity > 0)) {
+      continue;
+    }
+    const k = lineKey(r.item!, str(r.batch));
+    const w = wanted.get(k) ?? {
+      item: r.item!,
+      batch: str(r.batch),
+      quantity: 0,
+      serial: !!Number(it?.hasSerialNumber),
+    };
+    w.quantity = q(w.quantity + quantity);
+    wanted.set(k, w);
+  }
+  if (!wanted.size) {
+    throw new StockLinkError(
+      'NOTHING_TO_RETURN',
+      `${input.creditNote} has no stocked lines: no goods go back`
+    );
+  }
+
+  // Returns already drafted from this note (not cancelled).
+  const earlier = (
+    (await fyo.db.getAllRaw(transferType, {
+      fields: ['name', 'submitted', 'returnAgainst'],
+      filters: { backReference: input.creditNote, cancelled: false },
+    })) as Raw[]
+  ).filter((r) => str(r.returnAgainst));
+  if (earlier.length) {
+    for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
+      fields: ['item', 'batch', 'quantity'],
+      filters: { parent: ['in', earlier.map((e) => str(e.name))] },
+    })) as Raw[]) {
+      const w = wanted.get(lineKey(str(r.item), str(r.batch)));
+      if (w) {
+        w.quantity = q(w.quantity + Number(r.quantity ?? 0));
+      }
+    }
+    for (const [k, w] of wanted) {
+      if (!(w.quantity > 0)) {
+        wanted.delete(k);
+      }
+    }
+    if (!wanted.size) {
+      throw new StockLinkError(
+        'ALREADY_RETURNED',
+        `${input.creditNote}'s goods are returned already by ${earlier
+          .map((e) => `${str(e.name)}${Number(e.submitted) ? '' : ' (draft)'}`)
+          .join(', ')}`
+      );
+    }
+  }
+
+  const sources = await sourcesOf(fyo, input.invoiceType, invoice);
+  const notReturned: NotReturned[] = [];
+  const picked = new Map<string, { source: Source; lines: SourceLine[] }>();
+  for (const w of wanted.values()) {
+    if (w.serial) {
+      notReturned.push({
+        item: w.item,
+        batch: w.batch || null,
+        quantity: w.quantity,
+        message: `${w.item} has serial numbers: draft its return from its ${sourceWord} by hand, naming them`,
+      });
+      continue;
+    }
+    let rest = w.quantity;
+    let ever = 0;
+    for (const s of sources) {
+      for (const l of [...s.lines].reverse()) {
+        if (l.item !== w.item || (w.batch && l.batch !== w.batch)) {
+          continue;
+        }
+        ever += 1;
+        const take = q(Math.min(rest, l.left));
+        if (!(take > 0)) {
+          continue;
+        }
+        l.left = q(l.left - take);
+        rest = q(rest - take);
+        const p = picked.get(s.name) ?? { source: s, lines: [] };
+        p.lines.push({ ...l, left: take });
+        picked.set(s.name, p);
+        if (!(rest > 0)) {
+          break;
+        }
+      }
+      if (!(rest > 0)) {
+        break;
+      }
+    }
+    if (rest > 0) {
+      const what = `${w.item}${w.batch ? ` (batch ${w.batch})` : ''}`;
+      notReturned.push({
+        item: w.item,
+        batch: w.batch || null,
+        quantity: rest,
+        message: ever
+          ? `${rest} of ${what}: ${invoice}'s ${sourceWord}s have no more left to return (what they ${delivered}, less their returns); ${
+              rest === w.quantity ? 'none' : `${q(w.quantity - rest)}`
+            } of the ${w.quantity} go back`
+          : `${what}: ${invoice} was invoiced and never ${delivered}, so no goods go back; the ${noteWord} alone is the answer`,
+      });
+    }
+  }
+  if (!picked.size) {
+    throw new StockLinkError(
+      'NOTHING_TO_RETURN',
+      `${input.creditNote}: no goods go back. ${notReturned
+        .map((n) => n.message)
+        .join('; ')}`
+    );
+  }
+
+  const date = input.date ?? toCalendarDate(note.date as Date | string) ?? '';
+  const drafts = await withDbTransaction(fyo, async () => {
+    const out: DraftedReturn[] = [];
+    // One per source, the latest first.
+    for (const s of sources) {
+      const p = picked.get(s.name);
+      if (!p) {
+        continue;
+      }
+      const { source, lines } = p;
+      const doc = fyo.doc.getNewDoc(transferType, {
+        party: note.party,
+        date: parseCalendarDate(date),
+        returnAgainst: source.name,
+        backReference: input.creditNote,
+        ...(source.order ? { order: source.order } : {}),
+      }) as StockTransfer;
+      for (const l of lines) {
+        const unit = (await fyo.getValue(
+          ModelNameEnum.Item,
+          l.item,
+          'unit'
+        )) as string;
+        await doc.append('items', {
+          item: l.item,
+          unit,
+          transferUnit: unit,
+          transferQuantity: -l.left,
+          quantity: -l.left,
+          unitConversionFactor: 1,
+          location: l.location,
+          batch: l.batch || null,
+          rate: fyo.pesa(str(l.rate) || 0),
+          description: str(l.description) || null,
+          ...(l.orderItem ? { orderItem: l.orderItem } : {}),
+        });
+      }
+      await doc.sync();
+      out.push({
+        schemaName: transferType,
+        name: doc.name!,
+        date,
+        returnAgainst: source.name,
+        lines: lineSummary(doc),
+      });
+    }
+    return out;
+  });
+  const warnings: ReturnWarning[] = [];
+  const others = await otherReturnsOf(
+    fyo,
+    input.invoiceType,
+    sources.map((s) => s.name)
+  );
+  if (others.length) {
+    warnings.push({
+      code: 'OTHER_RETURNS',
+      message: `${invoice}'s ${sourceWord}s have returns made from no ${noteWord}: ${others
+        .map(
+          (o) =>
+            `${o.name}${o.posted ? '' : ' (draft)'} takes back ${
+              o.quantity
+            } of ${o.item} from ${o.returnAgainst}`
+        )
+        .join('; ')}. If one was for ${
+        input.creditNote
+      }'s goods, they'd go back twice: remove one before approving.`,
+      returns: others,
+    });
+  }
+  return { drafts, notReturned, warnings };
+}
+
+/**
+ * The posted shipments (receipts) that delivered `invoice`, latest first,
+ * each line with what is left to return.
+ */
+async function sourcesOf(
+  fyo: Fyo,
+  invoiceType: 'SalesInvoice' | 'PurchaseInvoice',
+  invoice: string
+): Promise<Source[]> {
+  const transferType = INVOICE_TO_TRANSFER[invoiceType];
+  const fields = ['name', 'date', 'created', 'order', 'backReference'];
+  const live = (r: Raw) => !str(r.returnAgainst);
+  const header = [...fields, 'returnAgainst'];
+  // Made from the invoice.
+  const fromInvoice = (await fyo.db.getAllRaw(transferType, {
+    fields: header,
+    filters: { backReference: invoice, submitted: true, cancelled: false },
+  })) as Raw[];
+  // The one the invoice was made from.
+  const madeFrom = str(
+    (
+      (await fyo.db.getAllRaw(invoiceType, {
+        fields: ['backReference'],
+        filters: { name: invoice },
+      })) as Raw[]
+    )[0]?.backReference
+  );
+  const fromSource = madeFrom
+    ? ((await fyo.db.getAllRaw(transferType, {
+        fields: header,
+        filters: { name: madeFrom, submitted: true, cancelled: false },
+      })) as Raw[])
+    : [];
+  // The same order lines, not made from another invoice.
+  const orderItems = [
+    ...new Set(
+      (
+        (await fyo.db.getAllRaw(`${invoiceType}Item`, {
+          fields: ['orderItem'],
+          filters: { parent: invoice },
+        })) as Raw[]
+      )
+        .map((r) => str(r.orderItem))
+        .filter(Boolean)
+    ),
+  ];
+  const orderParents = orderItems.length
+    ? [
+        ...new Set(
+          (
+            (await fyo.db.getAllRaw(`${transferType}Item`, {
+              fields: ['parent'],
+              filters: { orderItem: ['in', orderItems] },
+            })) as Raw[]
+          ).map((r) => str(r.parent))
+        ),
+      ]
+    : [];
+  const fromOrder = (
+    orderParents.length
+      ? ((await fyo.db.getAllRaw(transferType, {
+          fields: header,
+          filters: {
+            name: ['in', orderParents],
+            submitted: true,
+            cancelled: false,
+          },
+        })) as Raw[])
+      : []
+  ).filter((r) => !str(r.backReference) || str(r.backReference) === invoice);
+
+  const byName = new Map<string, { row: Raw; orderOnly: boolean }>();
+  for (const r of [...fromInvoice, ...fromSource].filter(live)) {
+    byName.set(str(r.name), { row: r, orderOnly: false });
+  }
+  for (const r of fromOrder.filter(live)) {
+    if (!byName.has(str(r.name))) {
+      byName.set(str(r.name), { row: r, orderOnly: true });
+    }
+  }
+  if (!byName.size) {
+    return [];
+  }
+  const names = [...byName.keys()];
+  const delivered = (await fyo.db.getAllRaw(`${transferType}Item`, {
+    fields: [
+      'parent',
+      'idx',
+      'item',
+      'batch',
+      'location',
+      'quantity',
+      'rate',
+      'orderItem',
+      'description',
+    ],
+    filters: { parent: ['in', names] },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Raw[];
+  // Their returns not cancelled, drafts included.
+  const returns = (await fyo.db.getAllRaw(transferType, {
+    fields: ['name', 'returnAgainst'],
+    filters: { returnAgainst: ['in', names], cancelled: false },
+  })) as Raw[];
+  const returnedFrom = new Map(
+    returns.map((r) => [str(r.name), str(r.returnAgainst)])
+  );
+  const returned = new Map<string, number>();
+  if (returns.length) {
+    for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
+      fields: ['parent', 'item', 'batch', 'location', 'quantity'],
+      filters: { parent: ['in', [...returnedFrom.keys()]] },
+    })) as Raw[]) {
+      const k = `${returnedFrom.get(str(r.parent))!}\u0000${placeKey(
+        str(r.item),
+        str(r.batch),
+        str(r.location)
+      )}`;
+      returned.set(k, q((returned.get(k) ?? 0) - Number(r.quantity ?? 0)));
+    }
+  }
+
+  const sources: Source[] = names.map((name) => ({
+    name,
+    date: str(byName.get(name)!.row.date),
+    created: str(byName.get(name)!.row.created),
+    order: str(byName.get(name)!.row.order),
+    lines: [],
+  }));
+  const sourceOf = new Map(sources.map((s) => [s.name, s]));
+  for (const r of delivered) {
+    const name = str(r.parent);
+    const { orderOnly } = byName.get(name)!;
+    if (orderOnly && !orderItems.includes(str(r.orderItem))) {
+      continue;
+    }
+    const quantity = Number(r.quantity ?? 0);
+    if (!(quantity > 0)) {
+      continue;
+    }
+    sourceOf.get(name)!.lines.push({
+      item: str(r.item),
+      batch: str(r.batch),
+      location: str(r.location),
+      rate: r.rate,
+      orderItem: str(r.orderItem),
+      description: r.description,
+      left: quantity,
+    });
+  }
+  // A return's lines come off its source's lines of the same item, batch
+  // and location, the last first.
+  for (const s of sources) {
+    for (const l of [...s.lines].reverse()) {
+      const k = `${s.name}\u0000${placeKey(l.item, l.batch, l.location)}`;
+      const back = returned.get(k) ?? 0;
+      const off = Math.min(back, l.left);
+      l.left = q(l.left - off);
+      returned.set(k, q(back - off));
+    }
+  }
+  // Latest first: by date, then as entered.
+  return sources.sort(
+    (a, b) =>
+      b.date.localeCompare(a.date) ||
+      b.created.localeCompare(a.created) ||
+      b.name.localeCompare(a.name)
+  );
+}
+
+/**
+ * The returns against `sources` (not cancelled) made from no credit or
+ * debit note: by hand (getReturnDoc carries the source's invoice, if any,
+ * as its backReference), not by this function.
+ */
+async function otherReturnsOf(
+  fyo: Fyo,
+  invoiceType: 'SalesInvoice' | 'PurchaseInvoice',
+  sources: string[]
+): Promise<OtherReturn[]> {
+  if (!sources.length) {
+    return [];
+  }
+  const transferType = INVOICE_TO_TRANSFER[invoiceType];
+  const returns = (await fyo.db.getAllRaw(transferType, {
+    fields: ['name', 'returnAgainst', 'backReference', 'submitted'],
+    filters: { returnAgainst: ['in', sources], cancelled: false },
+  })) as Raw[];
+  const refs = [
+    ...new Set(returns.map((r) => str(r.backReference)).filter(Boolean)),
+  ];
+  const notes = new Set(
+    refs.length
+      ? (
+          (await fyo.db.getAllRaw(invoiceType, {
+            fields: ['name', 'returnAgainst'],
+            filters: { name: ['in', refs] },
+          })) as Raw[]
+        )
+          .filter((r) => str(r.returnAgainst))
+          .map((r) => str(r.name))
+      : []
+  );
+  const hand = returns.filter((r) => !notes.has(str(r.backReference)));
+  if (!hand.length) {
+    return [];
+  }
+  const head = new Map(hand.map((r) => [str(r.name), r]));
+  const out = new Map<string, OtherReturn>();
+  for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
+    fields: ['parent', 'item', 'batch', 'quantity'],
+    filters: { parent: ['in', [...head.keys()]] },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Raw[]) {
+    const h = head.get(str(r.parent))!;
+    const k = `${str(r.parent)}\u0000${lineKey(str(r.item), str(r.batch))}`;
+    const o = out.get(k) ?? {
+      name: str(r.parent),
+      returnAgainst: str(h.returnAgainst),
+      item: str(r.item),
+      batch: str(r.batch) || null,
+      quantity: 0,
+      posted: !!Number(h.submitted),
+    };
+    o.quantity = q(o.quantity - Number(r.quantity ?? 0));
+    out.set(k, o);
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}

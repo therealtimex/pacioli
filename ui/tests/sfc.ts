@@ -14,6 +14,10 @@ import { compileScript, parse } from '@vue/compiler-sfc';
 import { createRenderer, createSSRApp } from 'vue';
 import type { Component } from 'vue';
 import { renderToString } from '@vue/server-renderer';
+// #58: loaded with this file, before any test stubs \`window\`: vue-router
+// decides once, when it loads, whether it runs in a browser, and a later
+// mount without that stub would then look for \`history\`.
+import { createMemoryHistory, createRouter } from 'vue-router';
 
 const cache = new Map<string, Component>();
 
@@ -367,7 +371,6 @@ export async function mountPage(
       addEventListener() {},
       removeEventListener() {},
     };
-  const { createRouter, createMemoryHistory } = await import('vue-router');
   const stub = { render: () => null };
   const router = createRouter({
     history: createMemoryHistory(),

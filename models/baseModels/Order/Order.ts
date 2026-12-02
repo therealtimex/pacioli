@@ -27,6 +27,7 @@ import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { Tax } from '../Tax/Tax';
 import type { TaxDetail } from '../Invoice/Invoice';
 import { TaxSummary } from '../TaxSummary/TaxSummary';
+import { OrderError } from './orderDocuments';
 import { isVietnamCompany, taxRowKey } from '../Invoice/vietnamInvoice';
 import type { OrderItem } from './OrderItem';
 
@@ -180,6 +181,7 @@ export abstract class Order extends Doc {
             .t`A new order is a draft; its status changes only by confirming, amending, closing or cancelling it.`
         );
       }
+      await this.assertPartyCurrency();
       return;
     }
     const stored = (await this.fyo.getValue(
@@ -194,6 +196,51 @@ export abstract class Order extends Doc {
         }: it changes only by amending, closing or cancelling it.`
       );
     }
+    // The stored row, not fyo.getValue: that reads the cached document,
+    // which may be this very instance.
+    const row = (
+      (await this.fyo.db.getAllRaw(this.schemaName, {
+        fields: ['party', 'currency'],
+        filters: { name: this.name! },
+      })) as { party?: unknown; currency?: unknown }[]
+    )[0];
+    if (
+      !row ||
+      (row.party ?? null) !== (this.party ?? null) ||
+      (row.currency ?? null) !== (this.currency ?? null)
+    ) {
+      await this.assertPartyCurrency();
+    }
+  }
+
+  /**
+   * Pacioli (#61, lead core2-task r60): an order is in its party's currency
+   * (the party's, else the company's), the currency its invoices are made
+   * in, so one that isn't is refused where it is made: none of its invoices
+   * could be drafted (draftInvoiceFromOrder refuses CURRENCY_MISMATCH).
+   * Asked of a new order, and of a draft's save that changes its party or
+   * currency; an order saved before is not judged again otherwise.
+   */
+  async assertPartyCurrency() {
+    if (!this.party) {
+      return;
+    }
+    const company = this.companyCurrency;
+    const orderCurrency = this.currency || company;
+    const partyCurrency =
+      ((await this.fyo.getValue(
+        ModelNameEnum.Party,
+        this.party,
+        'currency'
+      )) as string | undefined) || company;
+    if (orderCurrency === partyCurrency) {
+      return;
+    }
+    throw new OrderError(
+      'CURRENCY_MISMATCH',
+      this.fyo
+        .t`This order is in ${orderCurrency}, and ${this.party} is invoiced in ${partyCurrency}: none of its invoices could be made. Nothing was saved; make the order in ${partyCurrency}.`
+    );
   }
 
   static getListViewSettings(): ListViewSettings {
