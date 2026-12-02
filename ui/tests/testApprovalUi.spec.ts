@@ -7896,7 +7896,7 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
   t.end();
 });
 
-test('ui #11: the forms check what they can; the pages say self-approval as such', (t) => {
+test('ui #11: the forms check what they can; the pages say self-approval as such', async (t) => {
   // Invoice form checks.
   const form = newInvoiceForm('2026-03-01');
   t.deepEqual(
@@ -8107,18 +8107,39 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
 
   // The decision record: a self-approval in its own words, in the place of
   // "Approved by", never as an approval by someone else.
-  const src = (f: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
-  const record = src('components/DecisionRecord.vue');
-  t.ok(
-    /v-if="self"[\s\S]*decision\.selfApproved[\s\S]*v-if="!self"[\s\S]*decision\.by/.test(
-      record
-    ),
-    'self-approved: "Drafted and approved by … (self-approved)" replaces "Approved by …"'
-  );
-  t.ok(
-    /selfApproved === true/.test(record) && !/approverId === /.test(record),
-    "the record's own signed flag decides, never a name comparison"
+  // #58: rendered and mounted (was: DecisionRecord, OwnDraftActions and
+  // ApprovalList read as text).
+  // The record: its own signed flag decides, never a name comparison.
+  const recordText = async (selfApproved: boolean | undefined) =>
+    (
+      await renderSfc(path.join(root, 'ui/src/components/DecisionRecord.vue'), {
+        decision: {
+          decision: 'approve',
+          approverId: 'Lan',
+          approverKind: 'human',
+          reason: 'checked',
+          decidedAt: '2026-04-20T10:00:00Z',
+          signatureValid: true,
+          ...(selfApproved === undefined ? {} : { selfApproved }),
+        },
+        draftedBy: 'Lan',
+      })
+    )
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ');
+  const selfLead = translate('en', 'decision.selfApproved', {
+    name: 'Lan',
+    kind: 'Human',
+    at: 'x',
+  }).split(' at ')[0];
+  const [flagged, notFlagged] = [
+    await recordText(true),
+    await recordText(false),
+  ];
+  t.deepEqual(
+    [flagged.includes(selfLead), notFlagged.includes(selfLead)],
+    [true, false],
+    'self-approved by the record’s own signed flag: "Drafted and approved by … (self-approved)"; the same name drafting and approving, without the flag, is not called so'
   );
   t.equal(
     translate('en', 'decision.selfApproved', {
@@ -8128,42 +8149,157 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     }),
     'Drafted and approved by Lan (Human, self-approved) at x'
   );
-  // The confirmation shows the stored request, never the form.
-  const own = src('components/OwnDraftActions.vue');
-  const code = own
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /:snapshot="approval\.snapshot"/.test(code) && !/\bform\b/.test(code),
-    'the confirm step shows the request snapshot, not the form'
+  // Approving one's own draft: the confirmation shows the stored request,
+  // and the decision goes as the Human (a draft on the suite's server).
+  const ses11 = await import('../src/lib/session');
+  ses11.signIn(APPROVER_TOKEN, 'Lan Demo');
+  const je11 = await draftJE(
+    '2026-04-20',
+    '12.00',
+    'r11 own draft (synthetic)'
   );
-  t.ok(
-    /approverKind: 'human'/.test(code) && !/delegate/.test(code),
-    'approving your own draft is always as the Human'
+  const decided11: Record<string, unknown>[] = [];
+  const own = await mountPage(
+    path.join(root, 'ui/src/components/OwnDraftActions.vue'),
+    {
+      props: { schemaName: 'JournalEntry', name: je11, summary: 'r11 own' },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            ...api,
+            decide: (tk: string, id: string, body: Record<string, unknown>) => {
+              decided11.push(body);
+              return api.decide(tk, id, body as never);
+            },
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+        'lib/build': { checkBuild: async () => undefined },
+      },
+    }
   );
-  // The list shows the latest filter's answer only: a late answer to an
-  // earlier tab ("All") never lands under "Self-approved".
-  const list = fs
-    .readFileSync(
-      path.join(root, 'ui', 'src', 'pages', 'ApprovalList.vue'),
-      'utf8'
-    )
-    .replace(/\/\/.*$/gm, '');
-  t.ok(
-    /const seq = \+\+latest;/.test(list) &&
-      /if \(seq === latest\)\s*rows\.value = rowsForFilter\(\s*listRows\(/.test(
-        list
-      ) &&
-      /if \(seq === latest\) error\.value =/.test(list) &&
-      /if \(seq === latest\) loading\.value = false/.test(list),
-    'the list drops an earlier filter’s late answer'
+  try {
+    for (let i = 0; i < 40 && !own.byTest('own-approve-post').length; i++)
+      await settle(2);
+    await own.click('own-approve-post');
+    for (let i = 0; i < 40 && !own.byTest('own-confirm').length; i++)
+      await settle(2);
+    const dialog = own.byTest('own-confirm')[0];
+    const shown = dialog
+      ? allNodes(dialog).filter((n) => n.props['data-test'] === 'document')
+      : [];
+    const box =
+      own.where('id', 'own-confirm-reason')[0] ??
+      own.byTest('own-confirm-reason')[0];
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = box?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput'
+              ? { target: { value: 'my own, checked (synthetic)' } }
+              : 'my own, checked (synthetic)'
+          );
+    }
+    await settle();
+    await own.click('own-confirm-send');
+    for (let i = 0; i < 40 && !decided11.length; i++) await settle(2);
+    t.deepEqual(
+      [
+        shown.length,
+        shown[0] ? textOf(shown[0]).includes('12.00') : false,
+        decided11.length,
+        decided11[0]?.approverKind,
+        decided11[0]?.approverId,
+      ],
+      [1, true, 1, 'human', 'Lan Demo'],
+      'approving your own draft: the confirmation shows the stored request (its content), and the decision goes as the Human'
+    );
+  } finally {
+    own.unmount();
+    ses11.signOut();
+  }
+  // The list shows the latest filter's answer only: "All" answering late
+  // never lands under "Self-approved"; a new tab starts empty.
+  const heldAll: (() => void)[] = [];
+  const listOf = async (
+    kind: 'approvals' | 'batches',
+    tk: string,
+    status?: string,
+    self?: boolean
+  ) =>
+    kind === 'approvals'
+      ? api.listApprovals(tk, status, self)
+      : api.listBatches(tk, status, self);
+  const heldSelf: (() => void)[] = [];
+  const lateAll = <T>(self: boolean | undefined, run: () => Promise<T>) =>
+    new Promise<T>((resolve, reject) =>
+      (self ? heldSelf : heldAll).push(() => run().then(resolve, reject))
+    );
+  const tabs = await mountApp(
+    'ApprovalList.vue',
+    '/approvals',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          listApprovals: (tk: string, st?: string, self?: boolean) =>
+            lateAll(self, () => listOf('approvals', tk, st, self)),
+          listBatches: (tk: string, st?: string, self?: boolean) =>
+            lateAll(self, () => listOf('batches', tk, st, self)),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /watch\(filter, \(\) => \{\s*rows\.value = \[\];\s*void load\(\);/.test(
-      list
-    ),
-    'a new tab starts empty, never under the last tab’s rows'
-  );
+  try {
+    const rowIds = () =>
+      allNodes(tabs.root)
+        .filter((n) => n.tag === 'tr' && n.props['data-id'])
+        .map((n) => String(n.props['data-id']));
+    // "All" answers first: its rows shown.
+    for (const go of heldAll.splice(0)) go();
+    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    const allShown = rowIds().length;
+    // Self-approved, its answer held: the tab starts empty.
+    await tabs.push('/approvals?status=self-approved');
+    const emptyAtSwitch = rowIds().length;
+    for (const go of heldSelf.splice(0)) go();
+    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    // Then All again (held) and back to Self-approved: All answers last.
+    await tabs.push('/approvals');
+    await tabs.push('/approvals?status=self-approved');
+    for (const go of heldSelf.splice(0)) go();
+    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    const selfIds = rowIds();
+    for (const go of heldAll.splice(0)) go();
+    for (let i = 0; i < 20; i++) await settle(2);
+    const afterLate = rowIds();
+    const selfOnServer = (
+      await api.listApprovals(APPROVER_TOKEN, undefined, true)
+    ).approvals.map((a) => String(a.id));
+    t.deepEqual(
+      [
+        selfIds.length > 0,
+        selfIds.every(
+          (id) => selfOnServer.includes(id) || id.startsWith('APB')
+        ),
+        afterLate,
+      ],
+      [true, true, selfIds],
+      `the list drops an earlier filter’s late answer: "All" answering after "Self-approved" leaves its ${selfIds.length} rows`
+    );
+    t.deepEqual(
+      [allShown > 0, emptyAtSwitch],
+      [true, 0],
+      'a new tab starts empty, never under the last tab’s rows'
+    );
+  } finally {
+    tabs.unmount();
+  }
   t.end();
 });
 
