@@ -635,6 +635,13 @@ test("plugin start (#46, lead r59): main's agent token: the env wins; a file oth
     /can be read by other users \(mode 644\)/,
     'agent.token mode 0644'
   );
+  // verifier-2 r50 note 1: group-readable is refused too (mode & 0o077).
+  await refused(
+    'app-agent-mode-640',
+    { 'agent.token': [`${'b'.repeat(64)}\n`, 0o640] },
+    /can be read by other users \(mode 640\)/,
+    'agent.token mode 0640'
+  );
   await refused(
     'app-agent-short',
     { 'agent.token': ['short\n', 0o600] },
@@ -669,6 +676,96 @@ test("plugin start (#46, lead r59): main's agent token: the env wins; a file oth
   run.child.kill('SIGTERM');
   await run.exit;
   answer = hostDir;
+  t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+});
+
+test('plugin start (#46, lead r60): an approver.token other users can read stops the start; 0600 and the env start', async (t) => {
+  const approver = 'd'.repeat(64);
+  const withApprover = (id: string, mode: number) => {
+    const dir = hostFolder(id);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(dir, 'approver.token'), `${approver}\n`, {
+      mode,
+    });
+    fs.chmodSync(path.join(dir, 'approver.token'), mode);
+    return dir;
+  };
+  for (const mode of [0o644, 0o640]) {
+    const dir = withApprover(`app-approver-${mode.toString(8)}`, mode);
+    answer = dir;
+    const run = launch(env({ RTX_PORT: String(await freePort()) }));
+    const code = await run.exit;
+    const file = path.join(dir, 'approver.token');
+    t.deepEqual(
+      [
+        code,
+        run
+          .output()
+          .includes(
+            `the approver token ${file} can be read by other users (mode ${mode.toString(
+              8
+            )}): chmod 600 ${file}`
+          ),
+        run.output().includes(approver),
+        fs.existsSync(path.join(dir, 'pacioli.books.db')),
+      ],
+      [1, true, false, false],
+      `approver.token mode 0${mode.toString(
+        8
+      )}: exit 1, naming the file and chmod 600, no token printed, nothing opened`
+    );
+  }
+
+  // A hand-made 0600 file starts.
+  const okDir = withApprover('app-approver-600', 0o600);
+  answer = okDir;
+  const run = launch(env({ RTX_PORT: String(await freePort()) }), 300_000);
+  const said = (re: RegExp) => re.test(run.output());
+  for (let i = 0; i < 240 && !said(/approver token from/); i++)
+    await new Promise((r) => setTimeout(r, 250));
+  t.ok(
+    said(
+      new RegExp(
+        `approver token from ${path
+          .join(okDir, 'approver.token')
+          .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+      )
+    ),
+    'approver.token mode 0600: starts'
+  );
+  run.child.kill('SIGTERM');
+  await run.exit;
+  answer = hostDir;
+
+  // The env token (a developer install; a plugin install refuses it) has
+  // no file, so nothing is checked: it starts.
+  const devDir = path.join(scratch, 'dev-env-approver');
+  fs.mkdirSync(devDir, { recursive: true, mode: 0o700 });
+  const dev = spawn(process.execPath, ['local-app/start.js'], {
+    cwd: root,
+    env: {
+      ...env({ RTX_PORT: String(await freePort()) }),
+      PACIOLI_DATA_DIR: devDir,
+      PACIOLI_APPROVER_TOKEN: 'e'.repeat(64),
+    },
+  });
+  let devOut = '';
+  dev.stdout?.on('data', (d: Buffer) => (devOut += d.toString()));
+  dev.stderr?.on('data', (d: Buffer) => (devOut += d.toString()));
+  for (let i = 0; i < 240 && !/approver token from/.test(devOut); i++)
+    await new Promise((r) => setTimeout(r, 250));
+  t.deepEqual(
+    [
+      /approver token from env PACIOLI_APPROVER_TOKEN/.test(devOut),
+      fs.existsSync(path.join(devDir, 'approver.token')),
+    ],
+    [true, false],
+    'PACIOLI_APPROVER_TOKEN set, no file: starts, nothing to check'
+  );
+  await new Promise<void>((r) => {
+    dev.on('exit', () => r());
+    dev.kill('SIGTERM');
+  });
   t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
 });
 

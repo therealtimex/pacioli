@@ -135,7 +135,20 @@ async function approveAndPost(c: Co, schemaName: string, name: string) {
 }
 
 /** What only `c` has: the other company must never see any of it. */
-const secrets = (c: Co) => [c.name, c.party, c.mark, c.rate, c.item];
+/** An amount as views and prints write it, with thousands separators. */
+const grouped = (amount: string, sep: string) =>
+  amount.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+// verifier-2 r50 note 2: the amount as typed and as formatted (1.111.000,
+// 1,111,000), so a formatted total alone would be caught too.
+const secrets = (c: Co) => [
+  c.name,
+  c.party,
+  c.mark,
+  c.rate,
+  grouped(c.rate, '.'),
+  grouped(c.rate, ','),
+  c.item,
+];
 const leaks = (text: string, from: Co) =>
   secrets(from).filter((s) => text.includes(s));
 
@@ -274,6 +287,8 @@ const results: Record<
     status: number;
     ok: boolean;
     own: boolean;
+    formatted: boolean;
+    raw: boolean;
     leaked: string[];
   }[]
 > = {
@@ -320,6 +335,10 @@ test('isolation: every read tool, with each company agent token', async (t) => {
         status: r.status,
         ok: !!r.json.success,
         own: secrets(c).some((s) => r.text.includes(s)),
+        formatted: [grouped(c.rate, '.'), grouped(c.rate, ',')].some((s) =>
+          r.text.includes(s)
+        ),
+        raw: r.text.includes(c.rate),
         leaked: leaks(r.text, other(c)),
       });
     }
@@ -402,7 +421,14 @@ function viewValue(c: Co, field: string): string | null {
 
 const viewResults: Record<
   string,
-  { route: string; status: number; own: boolean; leaked: string[] }[]
+  {
+    route: string;
+    status: number;
+    own: boolean;
+    formatted: boolean;
+    raw: boolean;
+    leaked: string[];
+  }[]
 > = {
   main: [],
   acme: [],
@@ -452,6 +478,10 @@ test('isolation: every /api/view route, with each company approver token', async
         route,
         status: r.status,
         own: secrets(c).some((s) => r.text.includes(s)),
+        formatted: [grouped(c.rate, '.'), grouped(c.rate, ',')].some((s) =>
+          r.text.includes(s)
+        ),
+        raw: r.text.includes(c.rate),
         leaked: leaks(r.text, other(c)),
       });
     }
@@ -491,6 +521,38 @@ async function fileState(c: Co) {
     calls: await fyo.db.count('AgentToolCall'),
   };
 }
+
+test('isolation: amounts are answered as typed, never formatted, so the as-typed check covers them (verifier-2 r50 note 2)', (t) => {
+  for (const key of ['main', 'acme'] as const) {
+    const all = [
+      ...results[key].map((r) => ({
+        at: r.tool,
+        raw: r.raw,
+        formatted: r.formatted,
+      })),
+      ...viewResults[key].map((r) => ({
+        at: r.route,
+        raw: r.raw,
+        formatted: r.formatted,
+      })),
+    ];
+    const raw = all.filter((r) => r.raw).map((r) => r.at);
+    const formatted = all.filter((r) => r.formatted).map((r) => r.at);
+    t.ok(
+      raw.length >= 15,
+      `${key}: its own amount ${cos[key].rate} appears as typed in ${raw.length} answers`
+    );
+    t.deepEqual(
+      formatted,
+      [],
+      `${key}: and formatted (${grouped(cos[key].rate, '.')}, ${grouped(
+        cos[key].rate,
+        ','
+      )}) in none (a PDF's text is compressed, not readable here)`
+    );
+  }
+  t.end();
+});
 
 test('isolation: the sweeps wrote nothing in either file', async (t) => {
   t.deepEqual(
