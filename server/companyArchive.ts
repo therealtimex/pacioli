@@ -187,6 +187,25 @@ export async function archiveCompany(
       `Company ${id} still has requests in progress; try again. Nothing was changed.`
     );
   }
+  // verifier-2 r54 note 1 (lead r67): a request let in before the company
+  // left the registry may have decided something while we waited. Asked
+  // again now that none can come in; anything pending puts it back.
+  const pendingLate = await runInCompany(company, () => pendingWork(fyo));
+  if (pendingLate.approvals.length || pendingLate.batches.length) {
+    clearRefusedTokens(id);
+    registerCompany(company);
+    throw new CompanyError(
+      409,
+      'company_has_pending',
+      `Company ${id} has approved work not yet posted: ${[
+        ...pendingLate.approvals,
+        ...pendingLate.batches,
+      ].join(
+        ', '
+      )}. It was decided while the archive waited; post it, or let it lapse, before archiving. Nothing was changed.`,
+      pendingLate
+    );
+  }
   await fyo.close();
 
   const archivedAt = new Date().toISOString();

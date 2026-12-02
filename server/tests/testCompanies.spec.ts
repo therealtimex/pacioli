@@ -1082,6 +1082,81 @@ test("companies (#64): the owner's list gives countries; archive refuses non-own
   });
 });
 
+test('companies (#64, verifier-2 r54 note 1): a decision that lands while archive waits stops it; acme goes back, nothing changed', async (t) => {
+  const late = await draft(acme.agentToken, 'P64-LATE');
+  const lateId = await requestApproval(acme.agentToken, late);
+  // acme's approver's decide, let in before the archive (in flight): its
+  // body arrives only once the archive is waiting for acme's requests.
+  const body = JSON.stringify({
+    decision: 'approve',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'Checked; OK to post.',
+  });
+  const { port } = new URL(running.url);
+  const decided = new Promise<number>((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: Number(port),
+        path: `/api/approvals/${lateId}/decide`,
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${acme.approverToken}`,
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      }
+    );
+    req.on('error', reject);
+    req.write(body.slice(0, 10));
+    setTimeout(() => req.end(body.slice(10)), 600);
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  setArchiveWaitMs(5000);
+  try {
+    const archiving = call(
+      'POST',
+      '/api/companies/acme-vn/archive',
+      MAIN_TOKEN,
+      owner()
+    );
+    const [decideStatus, refused] = await Promise.all([decided, archiving]);
+    const details = (
+      refused.json.error as { details?: { approvals?: string[] } }
+    ).details;
+    t.deepEqual(
+      [
+        decideStatus,
+        refused.status,
+        code(refused),
+        details?.approvals?.includes(lateId),
+      ],
+      [200, 409, 'company_has_pending', true],
+      `the decide in flight finishes (200), then the archive is refused naming ${lateId}`
+    );
+  } finally {
+    setArchiveWaitMs(30_000);
+  }
+  const session = await call('GET', '/api/session', acme.approverToken);
+  t.deepEqual(
+    [
+      (session.json.company as { id: string }).id,
+      fs.existsSync(path.join(dir, 'companies', 'acme-vn', 'archived.json')),
+    ],
+    ['acme-vn', false],
+    'acme is back, open and not archived; its tokens work'
+  );
+  await ok(acme.agentToken, 'submit_document', {
+    schemaName: 'JournalEntry',
+    name: late,
+  });
+});
+
 test('companies (#64): archive closes acme cleanly; its tokens get 401, even with only main left (plan finding B); audited', async (t) => {
   const done = await call(
     'POST',
