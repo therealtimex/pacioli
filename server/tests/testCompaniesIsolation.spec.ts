@@ -83,6 +83,43 @@ const cos: Record<'main' | 'acme', Co> = {
 };
 const other = (c: Co) => (c === cos.main ? cos.acme : cos.main);
 
+/**
+ * The text of a PDF, as pdf.js reads it (pdfjs-dist, already a dependency:
+ * the UI build ships its two files; nothing the server runs loads it).
+ * Joined with and without spaces, whitespace collapsed, NFC, so a name
+ * split across text items is still found.
+ */
+async function pdfText(bytes: Buffer): Promise<string> {
+  // ESM only: a real import(), not the require() ts-node would make of it.
+  const pdfjs = (await (
+    new Function('s', 'return import(s)') as (s: string) => Promise<unknown>
+  )('pdfjs-dist/legacy/build/pdf.mjs')) as {
+    getDocument: (o: Record<string, unknown>) => {
+      promise: Promise<{
+        numPages: number;
+        getPage: (n: number) => Promise<{
+          getTextContent: () => Promise<{ items: { str?: string }[] }>;
+        }>;
+      }>;
+      destroy: () => Promise<void>;
+    };
+  };
+  const task = pdfjs.getDocument({
+    data: new Uint8Array(bytes),
+    isEvalSupported: false,
+    useSystemFonts: false,
+  });
+  const doc = await task.promise;
+  const words: string[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const content = await (await doc.getPage(n)).getTextContent();
+    words.push(...content.items.map((i) => i.str ?? ''));
+  }
+  await task.destroy();
+  const norm = (x: string) => x.normalize('NFC').replace(/\s+/g, ' ');
+  return `${norm(words.join(' '))}\n${norm(words.join(''))}`;
+}
+
 async function call(
   method: string,
   p: string,
@@ -97,14 +134,22 @@ async function call(
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const text = await res.text();
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const isPdf = /application\/pdf/.test(res.headers.get('content-type') ?? '');
+  let text = isPdf ? '' : bytes.toString('utf8');
   let json: Record<string, unknown> = {};
   try {
     json = JSON.parse(text) as Record<string, unknown>;
   } catch {
     // a page, a PDF
   }
-  return { status: res.status, text, json };
+  // r52 note 2 (lead r64): a PDF's words, as pdf.js reads them, join the
+  // text the leak check reads: a PDF answer, or a tool's pdfBase64.
+  const base64 = (json.result as { pdfBase64?: string } | undefined)?.pdfBase64;
+  if (isPdf) text = await pdfText(bytes);
+  else if (base64)
+    text += '\n' + (await pdfText(Buffer.from(base64, 'base64')));
+  return { status: res.status, text, json, pdf: isPdf || !!base64 };
 }
 
 async function ok(c: Co, tool: string, input: Record<string, unknown>) {
@@ -289,6 +334,7 @@ const results: Record<
     own: boolean;
     formatted: boolean;
     raw: boolean;
+    pdf: boolean;
     leaked: string[];
   }[]
 > = {
@@ -339,6 +385,7 @@ test('isolation: every read tool, with each company agent token', async (t) => {
           r.text.includes(s)
         ),
         raw: r.text.includes(c.rate),
+        pdf: r.pdf,
         leaked: leaks(r.text, other(c)),
       });
     }
@@ -427,6 +474,7 @@ const viewResults: Record<
     own: boolean;
     formatted: boolean;
     raw: boolean;
+    pdf: boolean;
     leaked: string[];
   }[]
 > = {
@@ -482,6 +530,7 @@ test('isolation: every /api/view route, with each company approver token', async
           r.text.includes(s)
         ),
         raw: r.text.includes(c.rate),
+        pdf: r.pdf,
         leaked: leaks(r.text, other(c)),
       });
     }
@@ -522,33 +571,74 @@ async function fileState(c: Co) {
   };
 }
 
-test('isolation: amounts are answered as typed, never formatted, so the as-typed check covers them (verifier-2 r50 note 2)', (t) => {
+test('isolation: the JSON answers give amounts as typed; only the PDFs format them, and the leak check reads both forms (verifier-2 r50 note 2, r52 note 2)', (t) => {
   for (const key of ['main', 'acme'] as const) {
     const all = [
       ...results[key].map((r) => ({
         at: r.tool,
         raw: r.raw,
         formatted: r.formatted,
+        pdf: r.pdf,
       })),
       ...viewResults[key].map((r) => ({
         at: r.route,
         raw: r.raw,
         formatted: r.formatted,
+        pdf: r.pdf,
       })),
     ];
-    const raw = all.filter((r) => r.raw).map((r) => r.at);
-    const formatted = all.filter((r) => r.formatted).map((r) => r.at);
+    const raw = all.filter((r) => r.raw && !r.pdf).map((r) => r.at);
     t.ok(
       raw.length >= 15,
-      `${key}: its own amount ${cos[key].rate} appears as typed in ${raw.length} answers`
+      `${key}: its own amount ${cos[key].rate} appears as typed in ${raw.length} JSON answers`
     );
     t.deepEqual(
-      formatted,
+      all.filter((r) => r.formatted && !r.pdf).map((r) => r.at),
       [],
-      `${key}: and formatted (${grouped(cos[key].rate, '.')}, ${grouped(
+      `${key}: no JSON answer formats it`
+    );
+    t.ok(
+      all.some((r) => r.formatted && r.pdf),
+      `${key}: a PDF prints it formatted (${grouped(
+        cos[key].rate,
+        '.'
+      )} or ${grouped(
         cos[key].rate,
         ','
-      )}) in none (a PDF's text is compressed, not readable here)`
+      )}), which the leak check also looks for`
+    );
+  }
+  t.end();
+});
+
+test("isolation: PDF answers too: their text is read, shows the company's own, and nothing of the other's (verifier-2 r52 note 2)", (t) => {
+  for (const key of ['main', 'acme'] as const) {
+    const pdfs = [
+      ...results[key]
+        .filter((r) => r.pdf)
+        .map((r) => ({ at: r.tool, own: r.own, leaked: r.leaked })),
+      ...viewResults[key]
+        .filter((r) => r.pdf)
+        .map((r) => ({ at: r.route, own: r.own, leaked: r.leaked })),
+    ];
+    t.deepEqual(
+      pdfs.map((p) => p.at).sort(),
+      [
+        '/api/view/party-statement.pdf',
+        'print_document',
+        'print_party_statement',
+      ],
+      `${key}: the PDF answers read: the party statement (view and tool) and print_document`
+    );
+    t.deepEqual(
+      pdfs.filter((p) => !p.own).map((p) => p.at),
+      [],
+      `${key}: each PDF's text shows the company's own (so the text is really read)`
+    );
+    t.deepEqual(
+      pdfs.filter((p) => p.leaked.length),
+      [],
+      `${key}: no PDF shows the other company's text`
     );
   }
   t.end();
