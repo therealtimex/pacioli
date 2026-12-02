@@ -9,7 +9,8 @@
  *   gstExport after approval makes the approval stale.
  * - request_approval refuses an export the core would refuse at submit
  *   (BUSINESS_RULE_VIOLATION, details.coreCode, field gstExport), creating no
- *   approval.
+ *   approval; request_batch_approval refuses it too (the issue on
+ *   documents[i].name, with its coreCode), making no batch.
  * - set_shipping_bill: adds (ShippingBillAdded), corrects (ShippingBillChanged,
  *   before and after), no change, a repeated key; the bill records the
  *   agent; the invoice's content hash is unchanged; refusals on the field.
@@ -388,6 +389,48 @@ test('request_approval refuses what the core would refuse at submit; a change of
     { schemaName: SI, name: N.B },
   ]);
   t.pass('A (WOPAY) and B (WPAY) posted');
+});
+
+test('request_batch_approval refuses an export the core would refuse, naming the draft and the code; no batch is made', async (t) => {
+  const good = await sale(
+    ABROAD,
+    '2026-06-13',
+    [['Exp Widget', 1, '1000.00', 'IGST-18']],
+    { gstExport: 'WPAY' }
+  );
+  const bad = await sale(
+    ABROAD,
+    '2026-06-13',
+    [['Exp Widget', 1, '1000.00', 'IGST-18']],
+    { gstExport: 'WOPAY' }
+  );
+  const batches = async () =>
+    (await fyo.db.getAllRaw('AgentApprovalBatch', { fields: ['name'] })).length;
+  const before = await batches();
+  const r = await fails('request_batch_approval', {
+    documents: [
+      { schemaName: SI, name: good.name },
+      { schemaName: SI, name: bad.name },
+    ],
+  });
+  t.deepEqual(
+    [
+      r.code,
+      r.details.issues.map((i: Any) => [i.field, i.coreCode]),
+      r.details.issues[0].message.includes(bad.name),
+    ],
+    [
+      'BUSINESS_RULE_VIOLATION',
+      [['documents[1].name', 'EXPORT_TAX_MISMATCH']],
+      true,
+    ],
+    `WOPAY with IGST 18% in a batch: ${r.message}`
+  );
+  t.equal(await batches(), before, 'no batch was made, for either draft');
+  const alone = await write('request_batch_approval', {
+    documents: [{ schemaName: SI, name: good.name }],
+  });
+  t.ok(alone.batch.id, 'the valid export alone is requested');
 });
 
 test('set_shipping_bill: added, corrected, unchanged, repeated; the invoice does not move', async (t) => {
