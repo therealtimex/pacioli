@@ -11655,10 +11655,52 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
     );
   }
   session.lang = 'en';
-  t.ok(
-    /<StockLinksCard\s+v-if="links"/.test(
-      fs.readFileSync(path.join(root, 'ui/src/pages/DocumentPage.vue'), 'utf8')
-    ),
+  // #58: the document page mounted (was: DocumentPage read as text): the
+  // purchase invoice fixture, with links and without.
+  const pinv27 = viewFixture('document-PurchaseInvoice-PINV-1001.json');
+  const cardOn = async (document: Record<string, unknown>) => {
+    const m = await mountApp(
+      'DocumentPage.vue',
+      '/doc/PurchaseInvoice/PINV-1001',
+      { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('document/')
+                ? Promise.resolve({ ...pinv27, document })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
+      await settle(2);
+    const out = m
+      .byTest('doc-stock-links')
+      .map((n) => textOf(n).includes('PREC-1002'));
+    m.unmount();
+    return out;
+  };
+  t.deepEqual(
+    [
+      await cardOn({
+        ...pinv27.document,
+        stockTransfers: [
+          { schemaName: 'PurchaseReceipt', name: 'PREC-1002', status: 'Draft' },
+        ],
+        notTransferred: [],
+      }),
+      await cardOn(pinv27.document),
+    ],
+    [[true], []],
     'the document page shows the card when the view gives links'
   );
   const jv = (await agentTool('create_draft_journal_entry', {
@@ -11718,31 +11760,126 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
     ['stock.serialStatus.Active', 'stock.serialStatus.Delivered', null],
     'a serial number’s status in words; one not listed, as given'
   );
-  const trace = fs.readFileSync(
-    path.join(root, 'ui/src/pages/StockTrace.vue'),
-    'utf8'
+  // #58: the trace page mounted on the suite's server (was: StockTrace
+  // read as text): each lookup calls its view(s); an unknown one is said
+  // at its field (404); a refused date at the date field.
+  const traced: string[] = [];
+  const tr27 = await mountApp(
+    'StockTrace.vue',
+    '/stock/trace?batch=NO-SUCH-BATCH',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) => {
+            traced.push(n);
+            return api.view(tk, n, q);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /'item-batches'/.test(trace) &&
-      /'item-serials'/.test(trace) &&
-      /, 'batch',/.test(trace) &&
-      /, 'serial',/.test(trace) &&
-      /err\.status === 404/.test(trace),
-    'the trace page calls the four views and says a 404 at its field'
+  const fieldErrors27 = async () => {
+    for (let i = 0; i < 40 && !tr27.byTest('field-error').length; i++)
+      await settle(2);
+    return tr27.byTest('field-error').map((n) => String(n.props['data-field']));
+  };
+  const seen27: [string[], string[]][] = [];
+  let notFound27 = '';
+  for (const at of [
+    null,
+    '/stock/trace?serial=NO-SUCH-SN',
+    '/stock/trace?item=No%20such%20item',
+    '/stock/trace?batch=X&asOf=2026-13-45',
+  ]) {
+    if (at) {
+      traced.length = 0;
+      await tr27.push(at);
+    }
+    seen27.push([[...traced].sort(), await fieldErrors27()]);
+    if (!at)
+      notFound27 = tr27
+        .byTest('field-error')
+        .map((n) => textOf(n).trim())
+        .join('');
+  }
+  tr27.unmount();
+  t.deepEqual(
+    [seen27, notFound27],
+    [
+      [
+        [['batch'], ['value']],
+        [['serial'], ['value']],
+        [['item-batches', 'item-serials'], ['value']],
+        [['batch'], ['asOf']],
+      ],
+      translate('en', 'stock.trace.notFound', { value: 'NO-SUCH-BATCH' }),
+    ],
+    'the trace page calls the four views and says a 404 at its field (a refused date at the date field)'
   );
-  t.ok(
-    /path: '\/stock\/trace', name: 'stock-trace'/.test(
-      fs.readFileSync(path.join(root, 'ui/src/router.ts'), 'utf8')
-    ) &&
-      /to: '\/stock\/trace', key: 'nav\.stockTrace'/.test(
-        fs.readFileSync(path.join(root, 'ui/src/components/NavBar.vue'), 'utf8')
-      ) &&
-      /name: 'stock-trace'/.test(
-        fs.readFileSync(
-          path.join(root, 'ui/src/pages/StockBalance.vue'),
-          'utf8'
-        )
-      ),
+  // Routed, in the Stock group, and linked from a batch on the balance.
+  const n27 = await navAt(['/stock/trace']);
+  const bal27 = await mountApp(
+    'StockBalance.vue',
+    '/stock/balance?asOf=2026-06-30',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n === 'stock-balance'
+              ? Promise.resolve({
+                  stockBalance: {
+                    asOf: '2026-06-30',
+                    valuationMethod: 'FIFO',
+                    rows: [
+                      {
+                        item: 'Sample item',
+                        location: 'Main',
+                        batch: 'LOT-27',
+                        quantity: 3,
+                        value: '30.00',
+                      },
+                    ],
+                    total: '30.00',
+                  },
+                })
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !bal27.byTest('stock-batch').length; i++)
+    await settle(2);
+  const batchLink = bal27.byTest('stock-batch').map((n) => n.props.href);
+  bal27.unmount();
+  t.deepEqual(
+    [
+      n27['/stock/trace'].name,
+      n27['/stock/trace'].row.includes('/stock/trace'),
+      n27['/stock/trace'].label,
+      batchLink,
+    ],
+    [
+      'stock-trace',
+      true,
+      translate('en', 'nav.stock'),
+      ['/stock/trace?batch=LOT-27&asOf=2026-06-30'],
+    ],
     'routed, in the Stock group, and linked from a batch on the balance'
   );
   t.end();
