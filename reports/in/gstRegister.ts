@@ -58,8 +58,15 @@ import { isCalendarDateString } from 'utils/dates';
 
 export type GstKind = 'sales' | 'purchase';
 export type GstSupply = 'taxable' | 'nil' | 'exempt' | 'nonGst';
-export type GstHead = 'igst' | 'cgst' | 'sgst' | 'cess';
-export const GST_HEADS: readonly GstHead[] = ['igst', 'cgst', 'sgst', 'cess'];
+import {
+  gstHeadMap,
+  gstHeadOf,
+  GST_HEADS,
+} from 'models/regionalModels/in/gstHeads';
+import type { GstHead } from 'models/regionalModels/in/gstHeads';
+// #52: the heads live in the core now (the export guards read them too).
+export { gstHeadMap, gstHeadOf, GST_HEADS };
+export type { GstHead };
 
 export interface GstRegisterInput {
   kind: GstKind;
@@ -206,29 +213,6 @@ interface Part {
   items: ItemPart[];
 }
 
-const WORDS: [GstHead, RegExp][] = [
-  ['igst', /\bIGST\b/],
-  ['cgst', /\bCGST\b/],
-  ['sgst', /\b(SGST|UTGST)\b/],
-  ['cess', /\bcess\b/i],
-];
-
-/** The tax head of an account, by its own name or its nearest ancestor's. */
-export function gstHeadOf(
-  name: string,
-  parentOf: Map<string, string | null>
-): GstHead | null {
-  const seen = new Set<string>();
-  for (let a: string | null | undefined = name; a; a = parentOf.get(a)) {
-    if (seen.has(a)) break;
-    seen.add(a);
-    for (const [head, re] of WORDS) {
-      if (re.test(a)) return head;
-    }
-  }
-  return null;
-}
-
 /** The state a GSTIN's first two digits name, if any. */
 export function stateOfGstin(gstin: string | null | undefined): string | null {
   const code = (gstin ?? '').trim().slice(0, 2);
@@ -304,16 +288,7 @@ export async function getGstRegister(
 
   // The chart, for the heads; the tax accounts: every template's, and every
   // account a head names.
-  const chart = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name', 'parentAccount', 'isGroup'],
-  })) as { name: string; parentAccount: string | null; isGroup: unknown }[];
-  const parentOf = new Map(chart.map((a) => [a.name, a.parentAccount]));
-  const headOf = new Map<string, GstHead>();
-  for (const a of chart) {
-    if (a.isGroup) continue;
-    const head = gstHeadOf(a.name, parentOf);
-    if (head) headOf.set(a.name, head);
-  }
+  const headOf = await gstHeadMap(fyo);
   const templateAccounts = new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {

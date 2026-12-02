@@ -88,6 +88,9 @@ export enum ModelNameEnum {
   POSProfile = 'POSProfile',
   POSOpeningShift = 'POSOpeningShift',
   TillSession = 'TillSession',
+  // #52 (India only: regional schemas).
+  ShippingBill = 'ShippingBill',
+  ExportLut = 'ExportLut',
   POSClosingShift = 'POSClosingShift',
 
   ERPNextSyncSettings = 'ERPNextSyncSettings',

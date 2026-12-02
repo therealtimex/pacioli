@@ -246,9 +246,12 @@ test('a draft invoice keeps gstExport; a shipping bill links to it and loads fro
     billDate: parseCalendarDate('2026-06-18'),
     fobValue: fyo.pesa(200),
     customsRate: 83.25,
-    enteredBy: 'Agent',
-    agentId: 'agent-test',
   });
+  // Who entered it is the model's to set (#52 step 2): an agent tool marks
+  // its write.
+  (bill as unknown as { markAgentWrite(id: string): void }).markAgentWrite(
+    'agent-test'
+  );
   await bill.sync();
   t.ok(bill.name, `a shipping bill saved (${bill.name})`);
 
