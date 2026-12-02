@@ -197,6 +197,11 @@ export function getCoreInfo(): CoreInfo {
   return coreInfo;
 }
 
+/** #64: main renamed by the owner: the name /health and /api/health give. */
+export function setCoreCompanyName(name: string): void {
+  if (coreInfo) coreInfo = { ...coreInfo, companyName: name };
+}
+
 export function isCoreReady(): boolean {
   return !!fyoInstance;
 }

@@ -20,7 +20,11 @@ import { initializeInstance } from 'setup/initialization';
 import test from 'tape';
 import { allowAllPostingGateForTests } from 'tests/helpers';
 
-const NOW = new Date('2026-11-28T12:00:00.000Z');
+// #57 (lead r37): now, as the core reads it (a pinned clock included).
+// "The core prunes right after its open-time backup" lets the core judge
+// the planted copies' age by its own clock; a fixed NOW made them younger
+// than that under a clock pinned before it.
+const NOW = new Date();
 const DAY = 24 * 60 * 60 * 1000;
 
 /** The core's open-time name, `days` before NOW. */
