@@ -3,10 +3,13 @@
  * company (Fyo) it was issued for. Two companies in one process: A's
  * posting, redirected to write its rows into B with A's permit, is refused
  * (LEDGER_WRITE_REFUSED) and nothing is written in either; with the
- * redirect gone, each company posts as before. Synthetic test companies.
+ * redirect gone, each company posts as before. A migration's permit, used
+ * on another company's rows, is refused as that company's (verifier-2 r55
+ * note 1). Synthetic test companies.
  */
 import type { Fyo } from 'fyo';
 import { LedgerPosting } from 'models/Transactional/LedgerPosting';
+import { runLedgerMigration } from 'models/posting/ledgerGuard';
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
@@ -126,6 +129,74 @@ test('each company posts its own as before', async (t) => {
     [2, 2],
     'A posts its 2 rows, B its 2'
   );
+});
+
+test("A's migration permit used on B's rows: refused as another company's, nothing written (verifier-2 r55 note 1)", async (t) => {
+  const jb = await journal(b, 40);
+  await jb.submit();
+  const ALE = ModelNameEnum.AccountingLedgerEntry;
+  const ledgerRow = async (fyo: Fyo, referenceName: string) =>
+    (
+      (await fyo.db.getAllRaw(ALE, {
+        fields: ['name'],
+        filters: { referenceName },
+        limit: 1,
+      })) as Any[]
+    )[0].name as string;
+  const bRow = await ledgerRow(b, jb.name!);
+  const ja = await journal(a, 20);
+  await ja.submit();
+  const aRow = await ledgerRow(a, ja.name!);
+  const before = [await rows(a), await rows(b)];
+  const refused: Record<string, string> = {};
+  const attempt = async (label: string, write: () => Promise<unknown>) => {
+    try {
+      await write();
+      refused[label] = 'written';
+    } catch (e) {
+      refused[label] = String((e as Error).message);
+    }
+  };
+  await runLedgerMigration(
+    a,
+    {
+      name: 'cross-company-probe',
+      reason: "a permit used on another company's rows",
+      by: 'testLedgerPermitCompanies',
+    },
+    async (w) => {
+      await attempt('delete', () => b.db.delete(ALE, bRow, w.permit));
+      await attempt('rename', () =>
+        b.db.rename(ALE, bRow, `${bRow}-moved`, w.permit)
+      );
+      await attempt('deleteAll', () =>
+        b.db.deleteAll(ALE, { name: bRow }, w.permit)
+      );
+      await attempt('own rename', () =>
+        a.db.rename(ALE, aRow, `${aRow}-moved`, w.permit)
+      );
+    }
+  );
+  for (const op of ['delete', 'rename', 'deleteAll']) {
+    t.ok(
+      refused[op].startsWith(
+        `Refused to ${op} an AccountingLedgerEntry with a permit issued for another company (cross-company-probe)`
+      ),
+      `${op} on B: refused as another company's (${refused[op]})`
+    );
+  }
+  t.ok(
+    refused['own rename'].startsWith(
+      'Refused to rename an AccountingLedgerEntry directly.'
+    ),
+    `A's own row outside the writer: refused as a direct write, not as another company's (${refused['own rename']})`
+  );
+  t.deepEqual(
+    [await rows(a), await rows(b)],
+    before,
+    'nothing written in A or B'
+  );
+  t.equal(await ledgerRow(b, jb.name!), bRow, "B's row still under its name");
 });
 
 closeTestFyo(a, `${__filename}-A`);

@@ -2,15 +2,22 @@
  * Pacioli (#21, lead core2-task r24): an item's barcode is digits only, of
  * length 8, 12, 13 or 14 (EAN-8, UPC-A, EAN-13, GTIN-14). Upstream took 12
  * only, and goods in Vietnam carry EAN-13 (893…). No check digit is
- * enforced. Uniqueness is unchanged; an item saved with a 12-digit barcode
- * saves again unchanged; the till's item lookup resolves an EAN-13 and a
- * weight barcode's item code.
+ * enforced. An item saved with a 12-digit barcode saves again unchanged;
+ * the till's item lookup resolves an EAN-13 and a weight barcode's item
+ * code.
+ *
+ * Lead r29: barcodes are compared by barcodeKey (utils/barcode.ts), a
+ * 12-digit UPC-A as its EAN-13 spelling, so 036000291452 and 0036000291452
+ * can't sit on two items, in the core (the model, so the Desk too) as well
+ * as the tools. Stored as typed. verifier-2 r48 note 1: a refused change of
+ * barcode through update_item.
  *
  * Synthetic VND company (TT133). All names and figures are made up (shared
  * rule 9).
  */
 import { ModelNameEnum } from 'models/types';
 import test from 'tape';
+import { barcodeKey, barcodeSpellings } from 'utils/barcode';
 import { getTestFyo } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
 import { tillItemsView } from '../till/tillViews';
@@ -151,6 +158,110 @@ test("the till's item lookup resolves a plain EAN-13 and a weight barcode's item
     ['Chuối cân'],
     "the weight barcode's item code resolves the weighed item"
   );
+});
+
+test('barcodeKey: a 12-digit UPC-A as its EAN-13 spelling, other lengths as they are', (t) => {
+  t.deepEqual(
+    [
+      '036000291452',
+      '0036000291452',
+      '89300001',
+      '8934567890123',
+      '18934567890120',
+    ].map(barcodeKey),
+    [
+      '0036000291452',
+      '0036000291452',
+      '89300001',
+      '8934567890123',
+      '18934567890120',
+    ],
+    'keys'
+  );
+  t.deepEqual(
+    barcodeSpellings('036000291452'),
+    ['0036000291452', '036000291452'],
+    'a UPC-A: both spellings'
+  );
+  t.deepEqual(
+    barcodeSpellings('0036000291452'),
+    ['0036000291452', '036000291452'],
+    'its EAN-13: both spellings'
+  );
+  t.deepEqual(
+    barcodeSpellings('8934567890123'),
+    ['8934567890123'],
+    'an EAN-13 not starting with 0: itself'
+  );
+  t.end();
+});
+
+test("one code, two spellings: the EAN-13 of an item's UPC-A is refused, and the other way round", async (t) => {
+  const ean = await outcome(() => item('Hàng EAN của UPC', '0036000291452'));
+  t.ok(
+    ean.includes(
+      "Barcode 0036000291452 is item Hàng UPC-A (12)'s barcode 036000291452"
+    ),
+    `create_item, the EAN-13 spelling: refused (${ean})`
+  );
+  t.equal(
+    await outcome(() => item('Hàng EAN-0', '0012345678905')),
+    'saved',
+    'an EAN-13 starting with 0: saved'
+  );
+  const model = fyo.doc.getNewDoc(ModelNameEnum.Item, {
+    name: 'Hàng UPC của EAN',
+    for: 'Both',
+    incomeAccount: accountName('5111'),
+    expenseAccount: accountName('632'),
+    rate: fyo.pesa(1000),
+    barcode: '012345678905',
+  });
+  const upc = await outcome(() => model.sync());
+  t.ok(
+    upc.includes(
+      "Barcode 012345678905 is item Hàng EAN-0's barcode 0012345678905"
+    ),
+    `the model, its UPC-A spelling: refused (${upc})`
+  );
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+    fields: ['name'],
+    filters: { name: ['in', ['Hàng EAN của UPC', 'Hàng UPC của EAN']] },
+  })) as Any[];
+  t.deepEqual(rows, [], 'neither saved');
+});
+
+test("the model refuses another item's barcode as typed (the Desk path, not only the tools)", async (t) => {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.Item, {
+    name: 'Hàng trùng mẫu',
+    for: 'Both',
+    incomeAccount: accountName('5111'),
+    expenseAccount: accountName('632'),
+    rate: fyo.pesa(1000),
+    barcode: '8930000000017',
+  });
+  const out = await outcome(() => doc.sync());
+  t.ok(
+    out.includes("Barcode 8930000000017 is item Hàng mẫu's barcode."),
+    `refused (${out})`
+  );
+});
+
+test('update_item: a change to an 11-digit barcode is refused, the barcode kept (verifier-2 r48 note 1)', async (t) => {
+  const out = await outcome(() =>
+    write('update_item', { name: 'Hàng EAN-13', barcode: '89345678901' })
+  );
+  t.ok(
+    out.includes('Barcode must be 8, 12, 13 or 14 digits.'),
+    `refused (${out})`
+  );
+  const kept = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+      fields: ['barcode'],
+      filters: { name: 'Hàng EAN-13' },
+    })) as Any[]
+  )[0];
+  t.equal(kept.barcode, '8934567890123', 'the barcode kept');
 });
 
 test('cleanup', async () => {
