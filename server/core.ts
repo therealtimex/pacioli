@@ -202,6 +202,22 @@ export async function closeCore(): Promise<void> {
 }
 
 /**
+ * #46 P2: a further company's own Fyo on its own file, created from
+ * `newCompany` or opened as it is, through the same steps as `main`'s.
+ * The core's one Fyo (`getFyo`) stays `main`'s.
+ */
+export async function openCompanyFyo(
+  dbPath: string,
+  newCompany?: NewCompanyOptions
+): Promise<Fyo> {
+  listenForMainProcessErrors();
+  const fyo = createServerFyo();
+  if (newCompany) await createCompany(fyo, dbPath, newCompany);
+  else await openCompany(fyo, dbPath);
+  return fyo;
+}
+
+/**
  * New company: same as the Electron setup wizard's "complete" step
  * (src/App.vue setupComplete -> setupInstance). Defaults for currency,
  * chart of accounts and fiscal year come from the SetupWizard model's own

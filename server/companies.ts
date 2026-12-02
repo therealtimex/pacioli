@@ -18,7 +18,7 @@ import {
   CompanyContext,
   currentCompany,
   MAIN_COMPANY,
-  onFurtherCompanies,
+  setCompanyCounter,
 } from '../agent-tools/companyContext';
 import { getFyo, isCoreReady } from './core';
 
@@ -37,13 +37,20 @@ const main: CompanyContext = {
 };
 
 const registry = new Map<string, CompanyContext>([[MAIN_COMPANY, main]]);
-// The approval core (lead r42): outside a request, `main`'s token only while
-// no other company is open.
-onFurtherCompanies(() => registry.size > 1);
+setCompanyCounter(() => registry.size);
 
+/**
+ * PACIOLI_MAX_OPEN_COMPANIES: a whole number of at least 1; anything else
+ * (unset, 0, negative, not a number) means the default, 10 (agent-dev r82).
+ */
 export function maxOpenCompanies(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.PACIOLI_MAX_OPEN_COMPANIES ?? '');
   return Number.isInteger(n) && n >= 1 ? n : 10;
+}
+
+/** `main`: today's company, the installation owner's. */
+export function mainCompany(): CompanyContext {
+  return main;
 }
 
 /** The companies registered (open), `main` first. */
@@ -67,6 +74,23 @@ export function registerCompany(company: CompanyContext): void {
       `Company ${company.id} is already open`
     );
   }
+  // No token of the new company may be another company's (verifier-2 r44
+  // note 3): a token resolves to exactly one company.
+  const fresh = [company.approverToken(), company.agentToken()];
+  for (const other of registry.values())
+    for (const t of fresh)
+      if (t && (same(other.approverToken(), t) || same(other.agentToken(), t)))
+        throw new CompanyError(
+          409,
+          'company_token_taken',
+          `A token of company ${company.id} is already another company's; each company has its own`
+        );
+  if (fresh[0] && fresh[1] && same(fresh[0], fresh[1]))
+    throw new CompanyError(
+      409,
+      'company_token_taken',
+      `Company ${company.id}'s approver and agent tokens must differ`
+    );
   if (registry.size >= maxOpenCompanies()) {
     throw new CompanyError(
       503,
@@ -110,10 +134,14 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
     company = all[0];
   } else {
     const token = bearer(req);
-    if (token)
-      company = all.find(
+    if (token) {
+      // Every company's tokens are compared, then the match taken (verifier-
+      // 2 r44 note 3): the time doesn't tell which company matched.
+      const hits = all.map(
         (c) => same(c.approverToken(), token) || same(c.agentToken(), token)
       );
+      company = all[hits.indexOf(true)];
+    }
     if (!company)
       throw new CompanyError(
         401,

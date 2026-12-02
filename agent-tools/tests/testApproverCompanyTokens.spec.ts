@@ -10,6 +10,14 @@
  * - A request of one company can neither decide nor post in another's file.
  * - Outside a request, `main`'s token (the env) is used only while no other
  *   company is open; with one open, deciding and posting are refused.
+ * - The views (get_approval, get_batch_approval) verify with the request's
+ *   company's token: A's copied decision is `invalid` in B (verifier-2 r59).
+ *
+ * Master (#46 P2) still refuses posting and deciding for a company other
+ * than `main` in the tool layer and on the approver surface
+ * (`assertCompanyMayPost`, until tools-dev's P3 lifts it). So B posts here
+ * through the core (the gate), in B's request, as P3 will; one pin shows
+ * the tool layer's refusal is still there.
  *
  * Two synthetic test companies in one process (shared rule 9).
  */
@@ -41,6 +49,7 @@ import {
 } from '../companyContext';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { postApprovedBatch } from '../tools/batches';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -164,6 +173,18 @@ const submit = (fyo: Fyo, name: string) =>
     schemaName: ModelNameEnum.JournalEntry,
     name,
   });
+/** The core's submit, through the gate (no tool layer). */
+const coreSubmit = async (fyo: Fyo, name: string) =>
+  await (await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name)).submit();
+/** The core's batch post (what submit_batch runs after its checks). */
+const postBatch = (fyo: Fyo, batchId: string) =>
+  postApprovedBatch(
+    fyo,
+    { batchId },
+    { agentId: 'company-tokens-agent', key: `company-tokens-batch-${++seq}` }
+  );
+const view = async (fyo: Fyo, tool: string, id: string) =>
+  (await invokeAgentTool(fyo, tool, { id })).result as Any;
 
 /** Copies rows of `schema` from A into B, as stored. */
 async function copyRows(schema: string, filters: Record<string, string>) {
@@ -242,12 +263,29 @@ test("lead r42's cross pin: A's decision copied into B's rows is refused at B's 
   t.ok(signatureValid(TOKEN_MAIN, copy), "it verifies with A's token");
   t.notOk(signatureValid(TOKEN_B, copy), "not with B's");
 
+  t.equal(
+    (await inB(() => view(b, 'get_approval', id))).effectiveStatus,
+    'invalid',
+    "B's view of it (get_approval in B's request): invalid"
+  );
+  t.equal(
+    (await inMain(() => view(a, 'get_approval', id))).effectiveStatus,
+    'approved',
+    "A's view of its own: approved"
+  );
+
   const before = await ledgerRows(b);
-  const err = await refused(() => inB(() => submit(b, name)));
+  const blocked = await refused(() => inB(() => submit(b, name)));
+  t.deepEqual(
+    [blocked?.code, blocked?.details?.reason],
+    ['POSTING_REFUSED', 'company_signing_pending'],
+    "submit_document in B's request: master's block (until P3) refuses it first"
+  );
+  const err = await refused(() => inB(() => coreSubmit(b, name)));
   t.equal(
     err?.code,
     'APPROVAL_INVALID',
-    "refused in B's request: APPROVAL_INVALID"
+    "the core's submit in B's request: APPROVAL_INVALID"
   );
   t.ok(
     /signature or stored snapshot does not verify/.test(String(err?.message)),
@@ -262,7 +300,7 @@ test("lead r42's cross pin: A's decision copied into B's rows is refused at B's 
     ...bCtx,
     approverToken: () => TOKEN_MAIN,
   };
-  await runInCompany(sameTokenAsA, () => submit(b, name));
+  await runInCompany(sameTokenAsA, () => coreSubmit(b, name));
   t.ok(
     await isSubmitted(b, name),
     "control: with A's token as B's, the same copy posts"
@@ -292,6 +330,11 @@ test("one company's request can neither decide nor post in another company's fil
   const decided = (await getApproval(b, id))!;
   t.equal(decided.keyId, keyIdFor(TOKEN_B), "decided in B's request: B's key");
   t.ok(signatureValid(TOKEN_B, decided), "it verifies with B's token");
+  t.equal(
+    (await inB(() => view(b, 'get_approval', id))).effectiveStatus,
+    'approved',
+    "B's view of its own decision: approved"
+  );
 
   const postErr = await refused(() => inMain(() => submit(b, name)));
   t.equal(
@@ -302,7 +345,7 @@ test("one company's request can neither decide nor post in another company's fil
   t.notOk(await isSubmitted(b, name), 'not posted');
   t.equal(await ledgerRows(b, name), 0, 'no ledger row');
 
-  await inB(() => submit(b, name));
+  await inB(() => coreSubmit(b, name));
   t.ok(await isSubmitted(b, name), "in B's own request it posts");
 });
 
@@ -316,7 +359,7 @@ test('outside a request: the env only while no other company is open', async (t)
   registerCompany({ ...bCtx, id: 'company-tokens-b' });
   try {
     t.equal(furtherCompaniesOpen(), true, 'another company is open');
-    const postErr = await refused(() => submit(a, name));
+    const postErr = await refused(() => coreSubmit(a, name));
     t.equal(
       postErr?.code,
       'APPROVER_SURFACE_DISABLED',
@@ -389,14 +432,24 @@ test("batches: A's batch copied into B is refused at B's posting; one company's 
     'its two items copied'
   );
 
-  const before = await ledgerRows(b);
-  const err = await refused(() =>
-    inB(() => write(b, 'submit_batch', { batchId }))
+  t.equal(
+    (await inB(() => view(b, 'get_batch_approval', batchId))).effectiveStatus,
+    'invalid',
+    "B's view of the copied batch: invalid"
   );
+  t.equal(
+    (await inMain(() => view(a, 'get_batch_approval', batchId)))
+      .effectiveStatus,
+    'approved',
+    "A's view of its own batch: approved"
+  );
+
+  const before = await ledgerRows(b);
+  const err = await refused(() => inB(() => postBatch(b, batchId)));
   t.equal(
     err?.code,
     'APPROVAL_INVALID',
-    "submit_batch in B's request: refused"
+    "the batch post in B's request: refused"
   );
   t.ok(
     /signature does not verify/.test(String(err?.message)),
@@ -471,7 +524,7 @@ test("the gate's batch path: a document of B's batch, posted in main's request, 
   );
   t.notOk(await isSubmitted(b, name), 'not posted');
   t.equal(await ledgerRows(b, name), 0, 'no ledger row');
-  await inB(() => submit(b, name));
+  await inB(() => coreSubmit(b, name));
   t.ok(await isSubmitted(b, name), "in B's request it posts under its batch");
 });
 

@@ -12,6 +12,7 @@
  */
 import { AsyncLocalStorage } from 'async_hooks';
 import type { Fyo } from 'fyo';
+import { AgentToolError } from './errors';
 
 /** The id of the existing company: today's `<dataDir>/pacioli.books.db`. */
 export const MAIN_COMPANY = 'main';
@@ -44,18 +45,46 @@ export function currentCompanyId(): string {
   return store.getStore()?.id ?? MAIN_COMPANY;
 }
 
-let furtherCompanies: () => boolean = () => false;
-
-/**
- * #46 (core-dev-2, lead r42/r43): `server/companies.ts` says here whether a
- * company other than `main` is open. Outside a request the approval core
- * signs and verifies with `main`'s token (the env), and only while none is.
- */
-export function onFurtherCompanies(check: () => boolean): void {
-  furtherCompanies = check;
+/** How many companies are open (the server's registry sets it). */
+let openCompanies: () => number = () => 1;
+export function setCompanyCounter(count: () => number): void {
+  openCompanies = count;
 }
 
-/** Whether a company other than `main` is open in this process. */
+/**
+ * agent-dev's r82 note: with several companies open, work outside a request
+ * (a scheduler, a heartbeat in-process, a startup repair) must say which
+ * company it is for, with runInCompany; otherwise it would land on main's
+ * queue and Fyo. So the write queue refuses it plainly.
+ */
+export function assertCompanyKnown(what: string): void {
+  if (!store.getStore() && openCompanies() > 1)
+    throw new Error(
+      `${what} outside a request while ${openCompanies()} companies are open: run it in its company (runInCompany)`
+    );
+}
+
+/**
+ * #46 P2 (lead tools-task r46): until each company signs its approvals with
+ * its own approver token (core-dev-2's part), only `main` decides approvals
+ * and posts. Another company drafts and requests approval; deciding and
+ * posting are refused here, plainly.
+ */
+export function assertCompanyMayPost(what: string): void {
+  const id = currentCompanyId();
+  if (id === MAIN_COMPANY) return;
+  throw new AgentToolError(
+    'POSTING_REFUSED',
+    `${what} isn't open to company ${id} yet: each company's approvals are signed with its own approver token, which comes with the next part of #46. Its drafts and approval requests work; deciding and posting wait.`,
+    { company: id, reason: 'company_signing_pending' }
+  );
+}
+
+/**
+ * #46 (core-dev-2, lead r42/r43): whether a company other than `main` is
+ * open (the counter above). Outside a request the approval core signs and
+ * verifies with `main`'s token (the env), and only while none is.
+ */
 export function furtherCompaniesOpen(): boolean {
-  return furtherCompanies();
+  return openCompanies() > 1;
 }

@@ -116,9 +116,10 @@ test('a template with no account row: NOT_FOUND naming it (agent-dev, lead r45)'
     [
       (refused as { code?: string }).code,
       (refused as { details?: { field?: string } }).details?.field,
+      (refused as { details?: { template?: string } }).details?.template,
     ],
-    ['NOT_FOUND', 'account'],
-    'refused NOT_FOUND on account'
+    ['NOT_FOUND', 'lines', 'VAT-5-IN'],
+    'refused NOT_FOUND on lines, details.template naming it'
   );
   t.match(
     (refused as { message: string }).message,

@@ -1,4 +1,5 @@
 import { companySetupPending } from '../companySetup';
+import { companies } from '../companies';
 import { getCoreInfo, isCoreReady } from '../core';
 import { HttpError, Router } from '../http';
 
@@ -15,6 +16,9 @@ export function register(router: Router) {
         throw new HttpError(503, 'not_ready', 'Core is not initialised');
       }
 
+      // #46: with several companies, none is named without a token.
+      if (companies().length > 1)
+        return { ok: true, companies: companies().length };
       const info = getCoreInfo();
       return {
         ok: true,
@@ -28,6 +32,6 @@ export function register(router: Router) {
         created: info.created,
       };
     },
-    { concurrent: true }
+    { concurrent: true, noCompany: true }
   );
 }
