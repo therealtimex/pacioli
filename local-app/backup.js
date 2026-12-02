@@ -161,6 +161,9 @@ async function backupCompanyFolders({
     const dbPath = path.join(dir, 'pacioli.books.db');
     if (!COMPANY_ID.test(id) || id === 'main' || !fs.existsSync(dbPath))
       continue;
+    // #64: an archived company (its folder's archived.json) is never
+    // opened, so no build needs its backup; unarchive backs it up first.
+    if (fs.existsSync(path.join(dir, 'archived.json'))) continue;
     try {
       const r = await backupBeforeOpen({
         dataDir: dir,
