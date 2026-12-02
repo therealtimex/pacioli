@@ -167,6 +167,7 @@ import {
   settle,
   textOf,
 } from './sfc';
+import type { TestNode } from './sfc';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -375,6 +376,64 @@ function mountApp(
         downloadBytes: (...a: unknown[]) => downloads.push(a),
       },
       ...mocks,
+    },
+  });
+}
+
+/**
+ * #58: a card table as rendered: its classes and role; its rows (`rowTest`,
+ * else every body row); the cells after a row's first that carry no label;
+ * and the cells left out (cell-none) anywhere in it that hold something.
+ */
+function cardsOf(tbl: TestNode | undefined, rowTest?: string) {
+  const nodes = tbl ? allNodes(tbl) : [];
+  const rows = rowTest
+    ? nodes.filter((n) => n.props['data-test'] === rowTest)
+    : nodes
+        .filter((n) => n.tag === 'tbody')
+        .flatMap((b) => b.children.filter((r) => r.tag === 'tr'));
+  const tds = (r: TestNode) => r.children.filter((c) => c.tag === 'td');
+  const classes = (n: TestNode) =>
+    String(n.props.class ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+  return {
+    classes: tbl ? classes(tbl) : [],
+    role: tbl?.props.role,
+    rows: rows.length,
+    cells: rows.map((r) => tds(r).length),
+    unlabelled: rows
+      .flatMap((r) => tds(r).slice(1))
+      .filter((c) => !c.props['data-label']).length,
+    leftOut: nodes.filter(
+      (n) => n.tag === 'td' && classes(n).includes('cell-none')
+    ).length,
+    leftOutFull: nodes.filter(
+      (n) =>
+        n.tag === 'td' &&
+        classes(n).includes('cell-none') &&
+        textOf(n).trim() !== ''
+    ).length,
+  };
+}
+
+/** A view fixture (synthetic), as the server's view gives it. */
+function viewFixture(file: string) {
+  return JSON.parse(
+    fs.readFileSync(path.join(root, 'ui/tests/fixtures/view', file), 'utf8')
+  );
+}
+
+/** Mount a component with the real api behind it (no page mocks). */
+function mountPart(file: string, props: Record<string, unknown>) {
+  return mountPage(path.join(root, 'ui/src/components', file), {
+    props,
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
     },
   });
 }
@@ -3390,7 +3449,7 @@ test('ui r4: settlements, from the stored summary and the document', (t) => {
   t.end();
 });
 
-test("ui s07 r2: a settles row names its party only when it is not the entry's", (t) => {
+test("ui s07 r2: a settles row names its party only when it is not the entry's", async (t) => {
   // One entry settling three invoices: two of its own supplier, one of
   // another (made-up names and figures), summed by the real server code.
   const own =
@@ -3518,18 +3577,37 @@ test("ui s07 r2: a settles row names its party only when it is not the entry's",
     'an invoice has no entry party'
   );
 
-  const list = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'SettlesList.vue'),
-    'utf8'
-  );
-  t.ok(
-    /v-if="s\.party && s\.showParty"/.test(list),
-    'SettlesList shows a row’s party only when settlesRows says so'
+  // #58: rendered (was: SettlesList read as text).
+  const listParties = async (partyShown: boolean) => {
+    const m = await mountPart('SettlesList.vue', {
+      settles: settlesFor(plain),
+      entryParty: journalParty(plain),
+      partyShown,
+    });
+    const out = [
+      m.byTest('settles-line').map((l) =>
+        allNodes(l)
+          .filter((n) => n.props['data-test'] === 'settles-party')
+          .map((n) => textOf(n).trim())
+          .join('')
+      ),
+      m.byTest('settles-party-once').map((n) => textOf(n).includes(own)),
+    ];
+    m.unmount();
+    return out;
+  };
+  t.deepEqual(
+    [await listParties(true), await listParties(false)],
+    [
+      [['', '', otherParty], []],
+      [['', '', otherParty], [true]],
+    ],
+    'SettlesList shows a row’s party only when settlesRows says so (the other supplier’s); the entry’s own once, first, when its line does not show it'
   );
   t.end();
 });
 
-test('ui s07 r3: ledger lines name what they settle, and become cards under 480 px', (t) => {
+test('ui s07 r3: ledger lines name what they settle, and become cards under 480 px', async (t) => {
   const party =
     'Ngân hàng Thương mại Cổ phần Mẫu Thử Nghiệm Chi nhánh Số Một Dài (mẫu)';
   const snap = {
@@ -3584,55 +3662,103 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
     'the lines and the settles list agree'
   );
 
-  // The layout, pinned: both ledger tables are tbl-cards; every cell but the
-  // first (account / date) is labelled, so each card names each fact; the
-  // phone rule lays out header, body and footer as blocks and leaves out only
-  // empty cells.
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  for (const [file, test] of [
-    ['components/DocumentContent.vue', 'lines'],
-    ['pages/DocumentPage.vue', 'doc-ledger'],
-    // s07 r4: an invoice's items and taxes, a payment's references.
-    ['components/DocumentContent.vue', 'items'],
-    ['components/DocumentContent.vue', 'taxes'],
-    ['components/DocumentContent.vue', 'references'],
-  ]) {
-    const text = src(file);
-    const table = new RegExp(
-      `<table[^>]*class="tbl tbl-cards[^"]*"[^>]*data-test="${test}"[\\s\\S]*?</table>`
-    ).exec(text)?.[0];
-    t.ok(table, `${file}: the ${test} table is tbl-cards`);
-    const body = /<tbody[\s\S]*?<\/tbody>/.exec(table ?? '')?.[0] ?? '';
-    const cells = [...body.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-    t.ok(cells.length >= 3, `${file}: ${cells.length} body cells`);
-    t.deepEqual(
-      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-      [],
-      `${file}: every body cell after the first is labelled`
-    );
-    t.ok(
-      cells.every(
-        (c) => !/cell-none/.test(c) || /:class="\{ 'cell-none': /.test(c)
-      ),
-      `${file}: a body cell is left out only when it is empty (a bound condition)`
-    );
-    t.ok(
-      /role="table"/.test(table ?? ''),
-      `${file}: still a table for screen readers`
-    );
-    if (test === 'lines') {
-      const first = /<td\b[^>]*>([\s\S]*?)<\/td>/.exec(body)?.[1] ?? '';
-      t.ok(
-        /data-test="line-reference"/.test(first) &&
-          /t\('settles\.label'\) \}\}<\/span\s*>\{\{\s*' '\s*\}\}<router-link/.test(
-            first
-          ),
-        'the invoice a line settles is in its account cell, a real space after its label'
+  // The layout, rendered (#58; was: DocumentContent and DocumentPage read
+  // as text): both ledger tables, an invoice's items and taxes, a
+  // payment's references are tbl-cards; every body cell but the first is
+  // labelled, so each card names each fact; a cell is left out only when
+  // empty; still a table for screen readers. The phone rule stays read
+  // from styles.css below (CSS: nothing here lays it out).
+  const cardOk = (c: ReturnType<typeof cardsOf>) => [
+    c.classes.includes('tbl') && c.classes.includes('tbl-cards'),
+    c.role,
+    c.rows > 0 && c.cells.every((n) => n >= 3),
+    c.unlabelled,
+    c.leftOutFull,
+  ];
+  const OK = [true, 'table', true, 0, 0];
+  const sinv = viewFixture('document-SalesInvoice-SINV-1001.json').document;
+  const pay = viewFixture('document-Payment-PAY-1001.json').document;
+  const shown3: Record<string, unknown> = {};
+  let refInFirst: [boolean, boolean] = [false, false];
+  for (const [snapshot, tests] of [
+    [snap, ['lines']],
+    [sinv, ['items', 'taxes']],
+    [pay, ['references']],
+  ] as const) {
+    const m = await mountPart('DocumentContent.vue', { snapshot });
+    for (const id of tests) shown3[id] = cardOk(cardsOf(m.byTest(id)[0]));
+    if (tests[0] === 'lines') {
+      // The invoice a line settles: in its account cell, a real space
+      // after its label.
+      const first = cardsOf(m.byTest('lines')[0]);
+      const row0 = allNodes(m.byTest('lines')[0]).find(
+        (n) =>
+          n.tag === 'tr' &&
+          n.props.role === 'row' &&
+          first.rows > 0 &&
+          n.children.some((c) => c.tag === 'td')
       );
+      const cell0 = row0?.children.find((c) => c.tag === 'td');
+      const ref0 = m.byTest('line-reference')[0];
+      refInFirst = [
+        Boolean(cell0 && ref0 && allNodes(cell0).includes(ref0)),
+        Boolean(ref0) &&
+          textOf(ref0).startsWith(`${translate('en', 'settles.label')} `) &&
+          textOf(ref0).includes('PINV-1001'),
+      ];
     }
+    m.unmount();
   }
-  const css = src('styles.css');
+  const dp3 = await mountApp(
+    'DocumentPage.vue',
+    '/doc/SalesInvoice/SINV-1001',
+    { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n.startsWith('document/')
+              ? Promise.resolve(
+                  viewFixture('document-SalesInvoice-SINV-1001.json')
+                )
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !dp3.byTest('doc-ledger').length; i++)
+    await settle(2);
+  const docLedger = cardsOf(dp3.byTest('doc-ledger')[0]);
+  dp3.unmount();
+  shown3['doc-ledger'] = cardOk(docLedger);
+  t.deepEqual(
+    shown3,
+    {
+      lines: OK,
+      items: OK,
+      taxes: OK,
+      references: OK,
+      'doc-ledger': OK,
+    },
+    'the lines, items, taxes, references and the document page’s ledger: tbl-cards, still tables, every body cell after the first labelled, a cell left out only when empty'
+  );
+  t.ok(
+    docLedger.leftOut > 0,
+    `the document page’s ledger leaves out its empty cells (${docLedger.leftOut})`
+  );
+  t.deepEqual(
+    refInFirst,
+    [true, true],
+    'the invoice a line settles is in its account cell, a real space after its label'
+  );
+  const css = fs.readFileSync(path.join(root, 'ui/src/styles.css'), 'utf8');
   const phone =
     /@media \(max-width: 479px\) \{[\s\S]*?\n\}/.exec(css)?.[0] ?? '';
   t.ok(
@@ -3656,14 +3782,33 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
   t.end();
 });
 
-test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px panel)', (t) => {
+test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px panel)', async (t) => {
   const src = (p: string) =>
     fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  const content = src('components/DocumentContent.vue');
-  t.ok(
-    /<table[^>]*class="tbl tbl-cards"[^>]*:class="\{ 'tbl-cards-wide': hasForeign \}"[^>]*data-test="lines"/.test(
-      content
-    ),
+  // #58: rendered (was: DocumentContent read as text). The CSS rules stay
+  // read below: nothing here lays them out.
+  const linesOf = async (file: string) => {
+    const m = await mountPart('DocumentContent.vue', {
+      snapshot: viewFixture(file).document,
+    });
+    const tbl = m.byTest('lines')[0];
+    const out = {
+      wide: cardsOf(tbl).classes.includes('tbl-cards-wide'),
+      labels: new Set(
+        (tbl ? allNodes(tbl) : [])
+          .filter((n) => n.tag === 'td')
+          .map((n) => String(n.props['data-label'] ?? ''))
+      ),
+      unlabelled: cardsOf(tbl).unlabelled,
+    };
+    m.unmount();
+    return out;
+  };
+  const foreign4 = await linesOf('document-JournalEntry-JV-1004.json');
+  const plain4 = await linesOf('document-JournalEntry-JV-1001.json');
+  t.deepEqual(
+    [foreign4.wide, plain4.wide],
+    [true, false],
     'the lines table takes tbl-cards-wide exactly when the foreign columns show'
   );
   const css = src('styles.css');
@@ -3696,35 +3841,56 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
   );
 
   // A foreign line's facts are all labelled in its card.
-  const lines = /data-test="lines"[\s\S]*?<\/tbody>/.exec(content)?.[0] ?? '';
   for (const key of ['doc.col.currency', 'doc.col.foreign', 'doc.col.rate'])
     t.ok(
-      lines.includes(`:data-label="t('${key}')"`),
+      foreign4.labels.has(translate('en', key)) && foreign4.unlabelled === 0,
       `a foreign line's ${key} is labelled`
     );
   t.end();
 });
 
-test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in the panel", (t) => {
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  const content = src('components/DocumentContent.vue');
-  const css = src('styles.css');
+test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in the panel", async (t) => {
+  // #58: DocumentContent and Ledger rendered (were read as text); the
+  // .item-description rule stays read from styles.css (CSS).
+  const css = fs.readFileSync(path.join(root, 'ui/src/styles.css'), 'utf8');
 
   // 1. Items: wide cards (up to 639 px), the line's description under the
   // item, whole: wrapped and its line breaks kept.
-  t.ok(
-    /<table[^>]*class="tbl tbl-cards tbl-cards-wide"[^>]*data-test="items"/.test(
-      content
-    ),
-    'the items table is cards up to 639 px'
+  const desc =
+    'Dịch vụ tư vấn kế toán tháng 11/2026 theo hợp đồng số 01/2026/HĐDV (mẫu).\nBao gồm: lập báo cáo thuế GTGT, đối chiếu công nợ, rà soát chứng từ ngân hàng và hỗ trợ quyết toán thuế thu nhập doanh nghiệp năm tài chính 2025 (mẫu thử).';
+  const sinv5 = viewFixture('document-SalesInvoice-SINV-1001.json').document;
+  const im = await mountPart('DocumentContent.vue', {
+    snapshot: {
+      ...sinv5,
+      items: sinv5.items.map((it: Record<string, unknown>, i: number) =>
+        i === 0 ? { ...it, description: desc } : it
+      ),
+    },
+  });
+  const itemsTbl = im.byTest('items')[0];
+  const itemRow = cardsOf(itemsTbl);
+  const firstItemCell = (itemsTbl ? allNodes(itemsTbl) : [])
+    .find((n) => n.tag === 'tbody')
+    ?.children.find((r) => r.tag === 'tr')
+    ?.children.find((c) => c.tag === 'td');
+  const inCell = firstItemCell ? allNodes(firstItemCell) : [];
+  const nameAt = inCell.findIndex((n) => n.props['data-test'] === 'item-name');
+  const descAt = inCell.findIndex(
+    (n) => n.props['data-test'] === 'item-description'
   );
-  const items = /data-test="items"[\s\S]*?<\/tbody>/.exec(content)?.[0] ?? '';
-  t.ok(
-    /<td[^>]*>\s*<span data-test="item-name">\{\{ r\.item \}\}<\/span>[\s\S]*?v-if="r\.description"[\s\S]*?class="item-description"[\s\S]*?\{\{ r\.description \}\}/.test(
-      items
-    ),
-    'the description is under the item name, in the item cell'
+  const itemShown = [
+    itemRow.classes.includes('tbl-cards') &&
+      itemRow.classes.includes('tbl-cards-wide'),
+    nameAt >= 0 && textOf(inCell[nameAt]).trim() === sinv5.items[0].item,
+    descAt > nameAt &&
+      String(inCell[descAt].props.class).includes('item-description') &&
+      textOf(inCell[descAt]).trim() === desc,
+  ];
+  im.unmount();
+  t.deepEqual(
+    itemShown,
+    [true, true, true],
+    'the items table is cards up to 639 px; the description is under the item name, in the item cell, whole'
   );
   const rule = /\.item-description \{[^}]*\}/.exec(css)?.[0] ?? '';
   t.ok(
@@ -3733,8 +3899,6 @@ test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in
       !/overflow: hidden|line-clamp|text-overflow/.test(rule),
     'shown whole: wrapped, line breaks kept, never clipped'
   );
-  const desc =
-    'Dịch vụ tư vấn kế toán tháng 11/2026 theo hợp đồng số 01/2026/HĐDV (mẫu).\nBao gồm: lập báo cáo thuế GTGT, đối chiếu công nợ, rà soát chứng từ ngân hàng và hỗ trợ quyết toán thuế thu nhập doanh nghiệp năm tài chính 2025 (mẫu thử).';
   const viewed = documentView(
     {
       schemaName: 'SalesInvoice',
@@ -3773,43 +3937,72 @@ test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in
   );
 
   // 2. The ledger report: wide cards, every fact of a line labelled, only
-  // empty cells left out, opening/totals/closing cards too.
-  const ledger = src('pages/Ledger.vue');
-  const table = /<table[\s\S]*?<\/table>/.exec(ledger)?.[0] ?? '';
-  t.ok(
-    /class="tbl tbl-cards tbl-cards-wide"/.test(table) &&
-      /role="table"/.test(table),
-    'the ledger report is cards up to 639 px, still a table for screen readers'
-  );
-  const line = /data-test="ledger-line"[\s\S]*?<\/tr>/.exec(table)?.[0] ?? '';
-  const cells = [...line.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-  t.ok(cells.length >= 8, `a ledger line has ${cells.length} cells`);
-  t.deepEqual(
-    cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-    [],
-    'every cell of a line after the date is labelled'
-  );
-  t.ok(
-    cells.every(
-      (c) => !/cell-none/.test(c) || /:class="\{\s*'cell-none':/.test(c)
-    ),
-    'a line cell is left out only when it is empty'
-  );
-  for (const row of ['ledger-opening', 'ledger-closing']) {
-    const tr =
-      new RegExp(`data-test="${row}"[\\s\\S]*?</tr>`).exec(table)?.[0] ?? '';
-    t.ok(
-      /:data-label="t\('ledger\.col\.balance'\)"/.test(tr),
-      `${row}: its balance is labelled`
+  // empty cells left out, opening/totals/closing cards too. Mounted on a
+  // plain account, a foreign one and a group.
+  const balance = translate('en', 'ledger.col.balance');
+  const ledgers: Record<string, unknown> = {};
+  for (const file of [
+    'ledger-131.json',
+    'ledger-1122-01.json',
+    'ledger-642.json',
+  ]) {
+    const payload = viewFixture(file);
+    const lm = await mountApp(
+      'Ledger.vue',
+      `/ledger?account=${encodeURIComponent(payload.ledger.account)}`,
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n === 'ledger' ? Promise.resolve(payload) : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
     );
+    for (let i = 0; i < 40 && !lm.byTest('ledger-line').length; i++)
+      await settle(2);
+    const tbl = lm.byTest('ledger-line')[0]
+      ? allNodes(lm.root).find((n) => n.tag === 'table')
+      : undefined;
+    const c = cardsOf(tbl, 'ledger-line');
+    const heads = (tbl ? allNodes(tbl) : []).filter(
+      (n) => n.tag === 'th'
+    ).length;
+    const balanceLabelled = (row: string) =>
+      lm
+        .byTest(row)
+        .flatMap((r) => r.children)
+        .some((td) => td.tag === 'td' && td.props['data-label'] === balance);
+    ledgers[file] = [
+      ['tbl', 'tbl-cards', 'tbl-cards-wide'].every((k) =>
+        c.classes.includes(k)
+      ) && c.role === 'table',
+      c.rows === payload.ledger.lines.length &&
+        c.cells.every((n) => n === heads),
+      c.unlabelled,
+      balanceLabelled('ledger-opening') && balanceLabelled('ledger-closing'),
+      c.leftOut > 0,
+      c.leftOutFull,
+    ];
+    lm.unmount();
   }
-  // Static cell-none only on cells with no content.
-  const empties = [
-    ...table.matchAll(/<td[^>]*class="cell-none"[^>]*>([\s\S]*?)<\/td>/g),
-  ].map((m) => m[1].trim());
-  t.ok(
-    empties.length > 0 && empties.every((x) => x === ''),
-    'cells always left out hold nothing'
+  const fine = [true, true, 0, true, true, 0];
+  t.deepEqual(
+    ledgers,
+    {
+      'ledger-131.json': fine,
+      'ledger-1122-01.json': fine,
+      'ledger-642.json': fine,
+    },
+    'the ledger report (plain, foreign, group): cards up to 639 px, still a table; each line a cell per column, every cell after the date labelled; the opening and closing balances labelled; cells left out hold nothing'
   );
   t.end();
 });
