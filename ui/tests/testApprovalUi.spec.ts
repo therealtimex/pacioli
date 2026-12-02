@@ -1180,7 +1180,7 @@ test('ui #11: drafts from the UI, approver session only; the agent gets 403', as
   t.end();
 });
 
-test('ui #2 #3 #4: the statements, as the views give them', (t) => {
+test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
   const fixture = <T>(file: string, key: string) =>
     (
       JSON.parse(
@@ -1359,56 +1359,109 @@ test('ui #2 #3 #4: the statements, as the views give them', (t) => {
     'only plain characters'
   );
 
-  // The pages: tables from 640 px, labelled cards below; every figure labelled.
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  for (const [file, test, row] of [
-    ['pages/ProfitAndLoss.vue', 'pl-table', 'pl-row'],
-    ['pages/BalanceSheet.vue', 'bs-table', 'bs-row'],
-    ['pages/GeneralLedger.vue', 'gl-table', 'gl-line'],
-  ]) {
-    const text = src(file);
+  // The pages, mounted with these views (#58; was: the pages read as text):
+  // tables from 640 px, labelled cards below; every figure labelled.
+  const withView = (name: string, payload: unknown) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (tk: string, n: string, q?: Record<string, string | undefined>) =>
+          n === name ? Promise.resolve(payload) : api.view(tk, n, q),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const pages: [string, string, string, string, string, unknown][] = [
+    [
+      'ProfitAndLoss.vue',
+      '/pl',
+      'pl-table',
+      'pl-row',
+      'profit-and-loss',
+      { profitAndLoss: pl },
+    ],
+    [
+      'BalanceSheet.vue',
+      '/bs',
+      'bs-table',
+      'bs-row',
+      'balance-sheet',
+      { balanceSheet: bs },
+    ],
+    [
+      'GeneralLedger.vue',
+      '/gl',
+      'gl-table',
+      'gl-line',
+      'general-ledger',
+      { generalLedger: gl },
+    ],
+  ];
+  for (const [page, at, table, row, view, payload] of pages) {
+    const m = await mountApp(page, at, {}, withView(view, payload));
+    for (let i = 0; i < 40 && !m.byTest(table).length; i++) await settle(2);
+    const tbl = m.byTest(table)[0];
+    const cls = String(tbl?.props.class ?? '').split(/\s+/);
     t.ok(
-      new RegExp(
-        `class="tbl tbl-cards tbl-cards-wide[^"]*"[^>]*role="table"[^>]*data-test="${test}"`
-      ).test(text),
-      `${file}: cards up to 639 px, still a table`
+      ['tbl', 'tbl-cards', 'tbl-cards-wide'].every((c) => cls.includes(c)) &&
+        tbl?.props.role === 'table',
+      `${page}: cards up to 639 px, still a table`
     );
-    const tr =
-      new RegExp(`data-test="${row}"[\\s\\S]*?</tr>`).exec(text)?.[0] ?? '';
-    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-    t.ok(cells.length >= 2, `${file}: ${cells.length} cells in a row`);
-    t.deepEqual(
-      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-      [],
-      `${file}: every figure is labelled`
+    const rows = m.byTest(row);
+    const unlabelled = rows.flatMap((r) =>
+      r.children
+        .filter((c) => c.tag === 'td')
+        .slice(1)
+        .filter((c) => !c.props['data-label'])
     );
+    t.ok(
+      rows.length > 0 &&
+        rows.every(
+          (r) => r.children.filter((c) => c.tag === 'td').length >= 2
+        ) &&
+        !unlabelled.length,
+      `${page}: ${rows.length} rows, every figure labelled`
+    );
+    if (page === 'GeneralLedger.vue')
+      for (const fwd of ['gl-brought-forward', 'gl-carried-forward']) {
+        const tds = (m.byTest(fwd)[0]?.children ?? []).filter(
+          (c) => c.tag === 'td'
+        );
+        t.deepEqual(
+          [
+            tds.length,
+            Boolean(tds[0]?.props['data-label']),
+            tds[1]?.props['data-label'],
+          ],
+          [2, false, translate('en', 'ledger.col.balance')],
+          `${fwd}: its title and its balance, the balance labelled`
+        );
+      }
+    m.unmount();
   }
-  t.ok(
-    /data-test="bs-balanced"/.test(src('pages/BalanceSheet.vue')) &&
-      /data-test="bs-unbalanced"/.test(src('pages/BalanceSheet.vue')),
+  const balanced: string[] = [];
+  for (const b of [true, false]) {
+    const m = await mountApp(
+      'BalanceSheet.vue',
+      '/bs',
+      {},
+      withView('balance-sheet', { balanceSheet: { ...bs, balanced: b } })
+    );
+    for (let i = 0; i < 40 && !m.byTest('bs-table').length; i++)
+      await settle(2);
+    balanced.push(
+      ['bs-balanced', 'bs-unbalanced']
+        .filter((id) => m.byTest(id).length)
+        .join()
+    );
+    m.unmount();
+  }
+  t.deepEqual(
+    balanced,
+    ['bs-balanced', 'bs-unbalanced'],
     'the balance sheet says whether it balances'
   );
-  t.ok(
-    /data-test="gl-brought-forward"/.test(src('pages/GeneralLedger.vue')) &&
-      /data-test="gl-carried-forward"/.test(src('pages/GeneralLedger.vue')),
-    'the GL page: brought and carried forward rows'
-  );
-  // Their balance is a figure too: labelled in the cards (r10).
-  for (const fwd of ['gl-brought-forward', 'gl-carried-forward']) {
-    const tr =
-      new RegExp(`data-test="${fwd}"[\\s\\S]*?</tr>`).exec(
-        src('pages/GeneralLedger.vue')
-      )?.[0] ?? '';
-    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-    t.equal(cells.length, 2, `${fwd}: its title and its balance`);
-    t.ok(
-      cells.length === 2 &&
-        !/:data-label=/.test(cells[0]) &&
-        /:data-label="t\('ledger\.col\.balance'\)"/.test(cells[1]),
-      `${fwd}: the balance is labelled`
-    );
-  }
   t.end();
 });
 
@@ -2996,6 +3049,7 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
 });
 
 test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', async (t) => {
+  let restoreSession = () => undefined as void;
   // What a reload does: a new page reads the session back from sessionStorage.
   const store = new Map<string, string>();
   const storage = {
@@ -3020,6 +3074,15 @@ test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', 
         authority: 'the Human’s standing delegation',
       })
     );
+    // A reload: a fresh copy of the module, which reads the storage as it
+    // loads (#58: pages mounted earlier loaded it already; the original is
+    // put back after, so later pages and tests share one session again).
+    const sessionPath = require.resolve('../src/lib/session');
+    const sessionBefore = require.cache[sessionPath];
+    delete require.cache[sessionPath];
+    restoreSession = () => {
+      if (sessionBefore) require.cache[sessionPath] = sessionBefore;
+    };
     const { session, signOut, readDecider } = await import(
       '../src/lib/session'
     );
@@ -3068,6 +3131,7 @@ test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', 
     );
     t.deepEqual(readDecider('not json').kind, 'human', 'unreadable: Human');
   } finally {
+    restoreSession();
     if (hadWindow) g.window = undefined;
     else delete g.window;
   }
