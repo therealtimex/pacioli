@@ -458,7 +458,7 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
 
 ### Receipts and shipments from invoices, and the reverse (#19)
 
-- **Invoices for stock items:** `create_draft_sales_invoice` / `create_draft_purchase_invoice` take a stock item. The invoice moves no stock (automatic transfer is kept off, and the gate refuses it). A purchase line goes to stock received but not billed. The goods move on a receipt or shipment. A credit or debit note for a stock item is still refused.
+- **Invoices for stock items:** `create_draft_sales_invoice` / `create_draft_purchase_invoice` take a stock item. The invoice moves no stock (automatic transfer is kept off, and the gate refuses it). A purchase line goes to stock received but not billed. The goods move on a receipt or shipment. A credit or debit note may name a stock item (#61 part 2); it moves no stock either, and its goods go back with `draft_stock_return_for_note` (below).
 - **From a posted invoice:**
   - `draft_receipt_from_invoice { invoice, date?, location? }` and `draft_shipment_from_invoice` (same fields).
   - The draft covers what the invoice hasn't received or shipped yet, linked to it, dated the invoice's day unless `date` is given. Its location is `location`, else the invoice's automatic-transfer location, else Inventory Settings' default.
@@ -472,6 +472,10 @@ Stock documents (Shipment, PurchaseReceipt, StockMovement) are drafted, approved
   - `LOCATION_REQUIRED`: `VALIDATION_ERROR` on `location`;
   - `VALIDATION_ERROR` (a return, or a party with no default account): `BUSINESS_RULE_VIOLATION`.
 - **Posting:** the usual `request_approval` → the Human → `submit_document` (or a batch).
+- **A note's goods return** (#61 part 2): after a credit or debit note for stocked goods is posted, `draft_stock_return_for_note { invoiceType, note, date? }` drafts its goods' return (the core's `draftStockReturnForInvoiceReturn`).
+  - One draft return per source shipment (or receipt) of the returned invoice, the latest first, each against it (`returnAgainst`) and at its cost or rate, capped at what it delivered less its earlier returns, drafts included. The result's `drafts` are stock documents; they post through approval as usual.
+  - `notReturned`: what can't go back, each with its message (never delivered, beyond what was delivered, serial numbers). `warnings`: `OTHER_RETURNS`, returns made against those sources by hand, which the Human should check: if one was for this note's goods, the two take them back twice.
+  - Refused, nothing drafted, the core's code in `details.linkCode`: `NOT_FOUND`; `NOT_POSTED` and `ALREADY_RETURNED` (`CONFLICT`); `NOTHING_TO_RETURN` and an invoice that returns none (`BUSINESS_RULE_VIOLATION`).
 - **A linked receipt or shipment stays within its invoice:**
   - `update_draft_stock_document` refuses a line past what the invoice has left (`items[i].quantity`), or an item not on it (`items[i].item`).
   - `submit_document` and a batch check again, since another receipt may have posted after approval (`BUSINESS_RULE_VIOLATION`; nothing posts).

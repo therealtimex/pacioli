@@ -24,6 +24,7 @@ import {
   draftInvoiceFromStockTransfer,
   draftStockTransferFromInvoice,
 } from 'models/inventory/stockLinks';
+import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
 import { AgentToolError, AgentToolErrorCode } from '../errors';
 import {
   PURCHASE_INVOICE,
@@ -45,6 +46,9 @@ const LINK_CODES: Record<string, AgentToolErrorCode> = {
   NOTHING_TO_INVOICE: 'BUSINESS_RULE_VIOLATION',
   LOCATION_REQUIRED: 'VALIDATION_ERROR',
   VALIDATION_ERROR: 'BUSINESS_RULE_VIOLATION',
+  // #61 part 2: a note's goods return.
+  ALREADY_RETURNED: 'CONFLICT',
+  NOTHING_TO_RETURN: 'BUSINESS_RULE_VIOLATION',
 };
 
 /** The core's StockLinkError as the agent sees it; its code kept. */
@@ -259,6 +263,112 @@ async function fromTransferResult(fyo: Fyo, doc: Doc) {
     next: 'request_approval { schemaName, name }, then submit_document once approved',
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* #61 part 2: a credit or debit note's goods return                   */
+/* ------------------------------------------------------------------ */
+
+const noteReturnInput = s.object({
+  ...writeFields,
+  invoiceType: s.enum(
+    ['SalesInvoice', 'PurchaseInvoice'] as const,
+    'SalesInvoice for a credit note (its goods come back on Shipment returns), PurchaseInvoice for a debit note (PurchaseReceipt returns).'
+  ),
+  note: s.string({
+    max: 200,
+    description:
+      'The posted credit or debit note (create_draft_credit_note, then posted), e.g. "SINV-1010".',
+  }),
+  date: s.optional(
+    s.date("The returns' date, YYYY-MM-DD. Default: the note's date.")
+  ),
+});
+
+/** The note's draft returns, as the tools show stock documents. */
+async function noteReturnsOf(
+  fyo: Fyo,
+  transferType: string,
+  names: { name: string; returnAgainst: string }[]
+) {
+  const out = [];
+  for (const d of names) {
+    const doc = await loadDoc(fyo, transferType, d.name, 'note');
+    out.push(await serializeStockDocument(fyo, doc));
+  }
+  return out;
+}
+
+const NOTE_RETURN_NEXT =
+  'request_approval for each return (or request_batch_approval for them all), then submit_document once approved';
+
+export const draftStockReturnForNote: WriteTool = {
+  name: 'draft_stock_return_for_note',
+  kind: 'write',
+  description:
+    "#61: after a credit or debit note for stocked goods is posted, draft its goods return: one DRAFT return per shipment (or receipt) that delivered the returned invoice, the latest first, each against its source (returnAgainst) and at its cost (a customer return comes back at its shipment's cost, a purchase return goes out at its receipt's rate). Each is capped at what its source delivered less earlier returns, drafts included. Returns `drafts` (each as a stock document, `returnAgainst` and `isReturn`), `notReturned` (what can't go back, each with its message: a line invoiced and never delivered, a part beyond what was delivered, an item with serial numbers) and `warnings` (OTHER_RETURNS: returns made against those sources by hand, from no note; if one was for this note's goods, the two take them back twice, and only the Human can tell before approving). It posts nothing: request_approval (or request_batch_approval), the approver approves, then submit_document. Refused, with nothing drafted (the core's code in details.linkCode): NOT_FOUND; NOT_POSTED (the note is a draft or cancelled: CONFLICT); ALREADY_RETURNED (its goods are drafted or returned already: CONFLICT); NOTHING_TO_RETURN (no stocked lines, or nothing delivered to return: BUSINESS_RULE_VIOLATION); VALIDATION_ERROR (an invoice that returns none: BUSINESS_RULE_VIOLATION).",
+  input: noteReturnInput,
+  async run(ctx, raw: InferShape<typeof noteReturnInput.shape>, call) {
+    const { fyo } = ctx;
+    const transferType = TRANSFER_OF[raw.invoiceType];
+    // A call resumed after a crash: the drafts were made with its first
+    // one attached; they are the returns whose backReference is the note.
+    if (
+      call.reference &&
+      (await loadRaw(fyo, transferType, call.reference.name))
+    ) {
+      const made = (
+        (await fyo.db.getAllRaw(transferType, {
+          fields: ['name', 'returnAgainst'],
+          filters: { backReference: raw.note, cancelled: false },
+          orderBy: 'name',
+          order: 'asc',
+        })) as { name: string; returnAgainst: string }[]
+      ).filter((r) => r.returnAgainst);
+      return {
+        result: {
+          note: raw.note,
+          drafts: await noteReturnsOf(fyo, transferType, made),
+          notReturned: [],
+          warnings: [],
+          resumed: true,
+          next: NOTE_RETURN_NEXT,
+        },
+        reference: call.reference,
+      };
+    }
+    const out = await viaCore(
+      () =>
+        withDbTransaction(fyo, async () => {
+          const r = await draftStockReturnForInvoiceReturn(fyo, {
+            invoiceType: raw.invoiceType,
+            creditNote: raw.note,
+            date: raw.date,
+          });
+          if (r.drafts[0])
+            await call.attach(r.drafts[0].schemaName, r.drafts[0].name);
+          return r;
+        }),
+      'note'
+    );
+    return {
+      result: {
+        note: raw.note,
+        drafts: await noteReturnsOf(fyo, transferType, out.drafts),
+        notReturned: out.notReturned,
+        warnings: out.warnings,
+        next: NOTE_RETURN_NEXT,
+      },
+      ...(out.drafts[0]
+        ? {
+            reference: {
+              schemaName: out.drafts[0].schemaName,
+              name: out.drafts[0].name,
+            },
+          }
+        : {}),
+    };
+  },
+};
 
 export const draftReceiptFromInvoice = fromInvoiceTool('PurchaseInvoice');
 export const draftShipmentFromInvoice = fromInvoiceTool('SalesInvoice');

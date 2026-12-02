@@ -11,8 +11,9 @@
  *   EXCHANGE_RATE_REQUIRED), nothing drafted.
  * - A rate on an order in the company's currency: VALIDATION_ERROR on
  *   `exchangeRate`, nothing drafted.
- * - An order whose currency isn't its party's: BUSINESS_RULE_VIOLATION on
- *   `order` (reason CURRENCY_MISMATCH), nothing drafted.
+ * - An order whose currency isn't its party's (one saved before the core
+ *   refused it at save): BUSINESS_RULE_VIOLATION on `order` (reason
+ *   CURRENCY_MISMATCH), nothing drafted.
  *
  * A synthetic VND company (TT133); all names and figures are made up
  * (shared rule 9).
@@ -225,13 +226,13 @@ test("a VND order: a rate refused on exchangeRate; none needed", async (t) => {
 });
 
 test("an order whose currency isn't its party's: refused on order (CURRENCY_MISMATCH), nothing drafted", async (t) => {
-  // A USD order for the VND customer: made through the core, as the tools
-  // set an order's currency from its party.
+  // A USD order for the VND customer. The core refuses one at save since
+  // #61 part 2 (lead r60), so this is an order saved before that: made in
+  // VND and confirmed, then its stored row put in USD (as testOrderForeign's
+  // oldOrder does).
   const o = fyo.doc.getNewDoc('SalesOrder', {
     party: 'Khách FX Nội Địa',
     date: '2026-04-01',
-    currency: 'USD',
-    exchangeRate: 24000,
   });
   await o.append('items', { item: 'Thùng FX', transferQuantity: 2, rate: fyo.pesa(50) });
   await o.sync();
@@ -241,6 +242,7 @@ test("an order whose currency isn't its party's: refused on order (CURRENCY_MISM
     by: 'order-fx-tools-agent',
     reason: 'thử nghiệm',
   });
+  await fyo.db.update('SalesOrder', { name: o.name!, currency: 'USD', exchangeRate: 24000 });
   const before = await drafted();
   const err = await refused('draft_invoice_from_order', {
     order: o.name,
