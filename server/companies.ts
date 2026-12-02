@@ -23,7 +23,12 @@ import {
 import { getFyo, isCoreReady } from './core';
 
 export class CompanyError extends Error {
-  constructor(public status: number, public code: string, message: string) {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = 'CompanyError';
   }
@@ -107,10 +112,59 @@ export function resetCompanies(): void {
     if (id !== MAIN_COMPANY) registry.delete(id);
 }
 
+/**
+ * #64: takes a further company out of the registry (archive). Its requests
+ * are then refused like any unknown token's; `main` is never taken out.
+ */
+export function unregisterCompany(id: string): CompanyContext | undefined {
+  if (id === MAIN_COMPANY) return undefined;
+  const company = registry.get(id);
+  registry.delete(id);
+  return company;
+}
+
 const digest = (s: string) => createHash('sha256').update(s).digest();
 function same(a: string | undefined, b: string): boolean {
   if (!a) return false;
   return timingSafeEqual(digest(a), digest(b));
+}
+
+/**
+ * #64 (plan finding B): the SHA-256 digests of archived companies' tokens.
+ * Such a token is refused (401) whatever the number of open companies: with
+ * only `main` left, a request would otherwise be taken as `main`'s, and an
+ * archived company's agent would work in `main`'s books.
+ */
+const archivedTokens = new Map<string, Buffer[]>();
+
+export function setArchivedTokens(
+  id: string,
+  tokens: (string | null | undefined)[]
+): void {
+  archivedTokens.set(
+    id,
+    tokens
+      .filter((t): t is string => !!t && !!t.trim())
+      .map((t) => digest(t.trim()))
+  );
+}
+
+export function clearArchivedTokens(id: string): void {
+  archivedTokens.delete(id);
+}
+
+/** For tests and close: no archived tokens. */
+export function resetArchivedTokens(): void {
+  archivedTokens.clear();
+}
+
+/** Whether `token` is an archived company's (every digest compared). */
+function isArchivedToken(token: string): boolean {
+  const d = digest(token);
+  let hit = false;
+  for (const list of archivedTokens.values())
+    for (const a of list) if (timingSafeEqual(a, d)) hit = true;
+  return hit;
 }
 
 function bearer(req: http.IncomingMessage): string | null {
@@ -130,6 +184,15 @@ function bearer(req: http.IncomingMessage): string | null {
 export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   const all = companies();
   let company: CompanyContext | undefined;
+  // #64: an archived company's token is refused like an unknown one with
+  // several companies, and also with only main left (never taken as main's).
+  const given = bearer(req);
+  if (given && archivedTokens.size && isArchivedToken(given))
+    throw new CompanyError(
+      401,
+      'company_token_required',
+      "This installation keeps several companies: use the company's own token"
+    );
   if (all.length === 1) {
     company = all[0];
   } else {

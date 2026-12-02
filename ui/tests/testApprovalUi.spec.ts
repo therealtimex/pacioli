@@ -301,6 +301,19 @@ import {
 } from '../src/lib/view';
 import type { Snapshot } from '../src/lib/view';
 
+/**
+ * #57 (lead r37): a day `n` days before today, as the core reads today (the
+ * local calendar date). The till sells today, so its stock and earlier sales
+ * are dated just before it, whatever today is (a fixed November date was in
+ * the future under a pinned clock before November).
+ */
+const daysAgo = (n: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  const two = (x: number) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+
 const APPROVER_TOKEN = 'ui-test-approver-token-0123456789abcdef';
 const AGENT_TOKEN = 'ui-test-agent-token-0123456789abcdef01';
 
@@ -13063,7 +13076,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   };
   const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
     party: 'R33 Supplier',
-    date: new Date('2026-11-01T00:00:00'),
+    date: new Date(`${daysAgo(5)}T00:00:00`),
   });
   await pr.append('items', {
     item: 'R33 Tea',
@@ -13076,7 +13089,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   // and the source of a return.
   const earlier = fyo.doc.getNewDoc('SalesInvoice', {
     party: CUSTOMER,
-    date: new Date('2026-11-02T00:00:00'),
+    date: new Date(`${daysAgo(4)}T00:00:00`),
   });
   await earlier.append('items', {
     item: 'R33 Tea',
@@ -13086,7 +13099,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
   await earlier.sync();
   const eShp = fyo.doc.getNewDoc('Shipment', {
     party: CUSTOMER,
-    date: new Date('2026-11-02T00:00:00'),
+    date: new Date(`${daysAgo(4)}T00:00:00`),
     backReference: earlier.name,
   });
   await eShp.append('items', {

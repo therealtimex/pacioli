@@ -10,6 +10,10 @@
  *   without a rate, and its lines are in VND at the rate given.
  * - The invoice settled later at another rate: the exchange difference as
  *   for any foreign invoice (#5), through create_draft_payment.
+ * - Lead r60: an order whose currency isn't its party's is refused at save
+ *   (CURRENCY_MISMATCH); one saved before is untouched, and its invoice is
+ *   refused (verifier-2 r67); create_draft_sales_order, get_order and
+ *   list_orders as before.
  *
  * A synthetic VND company (TT133); all names and figures are made up
  * (shared rule 9).
@@ -75,6 +79,46 @@ async function order(
   });
   await o.sync();
   await confirmOrder(fyo, { schemaName, name: o.name!, ...who });
+  return o.name!;
+}
+/**
+ * An order saved before lead r60's refusal at save: made in its party's
+ * currency, confirmed, then given `currency` (and `exchangeRate`) in the
+ * stored row, as such an order was saved.
+ */
+async function oldOrder(
+  party: string,
+  currency: string,
+  exchangeRate: number,
+  confirm = true
+) {
+  const own =
+    ((await fyo.getValue('Party', party, 'currency')) as string) || 'VND';
+  const o = fyo.doc.getNewDoc(ModelNameEnum.SalesOrder, {
+    party,
+    date: '2026-04-01',
+    currency: own,
+    exchangeRate: own === 'VND' ? 1 : 24000,
+  });
+  await o.append('items', {
+    item: 'Thùng Hàng',
+    transferQuantity: 10,
+    rate: fyo.pesa(120.5),
+  });
+  await o.sync();
+  if (confirm) {
+    await confirmOrder(fyo, {
+      schemaName: ModelNameEnum.SalesOrder,
+      name: o.name!,
+      ...who,
+    });
+  }
+  await fyo.db.update(ModelNameEnum.SalesOrder, {
+    name: o.name!,
+    currency,
+    exchangeRate,
+  });
+  fyo.doc.removeFromCache(ModelNameEnum.SalesOrder, o.name!);
   return o.name!;
 }
 const getDoc = async (schema: string, name: string) =>
@@ -234,15 +278,9 @@ test("verifier-2 r67: an order whose currency isn't its party's: its invoice is 
     (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, { fields: ['name'] }))
       .length;
   const before = await invoices();
+  // Orders saved before lead r60 (a new one is refused at save, below).
   // a: a USD order for a VND customer.
-  const usdForVnd = await order(
-    ModelNameEnum.SalesOrder,
-    'Khách Nội Địa',
-    'Thùng Hàng',
-    10,
-    120.5,
-    { currency: 'USD', exchangeRate: 24000 }
-  );
+  const usdForVnd = await oldOrder('Khách Nội Địa', 'USD', 24000);
   const a = await refusal(() =>
     draftInvoiceFromOrder(fyo, {
       schemaName: ModelNameEnum.SalesOrder,
@@ -260,13 +298,7 @@ test("verifier-2 r67: an order whose currency isn't its party's: its invoice is 
     )})`
   );
   // c: an order for the USD customer left in the company's currency.
-  const vndForUsd = await order(
-    ModelNameEnum.SalesOrder,
-    'Harbor Orders LLC',
-    'Thùng Hàng',
-    10,
-    120.5
-  );
+  const vndForUsd = await oldOrder('Harbor Orders LLC', 'VND', 1);
   for (const exchangeRate of [undefined, 25000]) {
     const c = await refusal(() =>
       draftInvoiceFromOrder(fyo, {
@@ -285,6 +317,159 @@ test("verifier-2 r67: an order whose currency isn't its party's: its invoice is 
     );
   }
   t.equal(await invoices(), before, 'no invoice drafted');
+});
+
+test("lead r60: an order in a currency other than its party's is refused at save; one saved before is untouched; create_order and the order views as before", async (t) => {
+  const count = async (schemaName: string) =>
+    (await fyo.db.getAllRaw(schemaName, { fields: ['name'] })).length;
+  const before = {
+    so: await count(ModelNameEnum.SalesOrder),
+    po: await count(ModelNameEnum.PurchaseOrder),
+  };
+  const saved = (
+    schemaName: ModelNameEnum.SalesOrder | ModelNameEnum.PurchaseOrder,
+    party: string,
+    extra: Record<string, unknown> = {}
+  ) =>
+    refusal(async () => {
+      const o = fyo.doc.getNewDoc(schemaName, {
+        party,
+        date: '2026-04-02',
+        ...extra,
+      });
+      await o.append('items', {
+        item: 'Thùng Hàng',
+        transferQuantity: 1,
+        rate: fyo.pesa(100),
+      });
+      await o.sync();
+    });
+  const a = await saved(ModelNameEnum.SalesOrder, 'Khách Nội Địa', {
+    currency: 'USD',
+    exchangeRate: 24000,
+  });
+  t.ok(
+    a.startsWith('CURRENCY_MISMATCH') &&
+      a.includes('is in USD') &&
+      a.includes('Khách Nội Địa is invoiced in VND') &&
+      a.includes('Nothing was saved'),
+    `a USD sales order for a VND customer: refused at save (${a.slice(0, 90)})`
+  );
+  const b = await saved(ModelNameEnum.SalesOrder, 'Harbor Orders LLC');
+  t.ok(
+    b.startsWith('CURRENCY_MISMATCH') &&
+      b.includes('is in VND') &&
+      b.includes('Harbor Orders LLC is invoiced in USD'),
+    `a sales order for a USD customer left in VND: refused (${b.slice(0, 80)})`
+  );
+  const c = await saved(ModelNameEnum.PurchaseOrder, 'Pacific Supply Inc', {
+    currency: 'VND',
+  });
+  t.ok(
+    c.startsWith('CURRENCY_MISMATCH') &&
+      c.includes('Pacific Supply Inc is invoiced in USD'),
+    `a purchase order for a USD supplier in VND: refused (${c.slice(0, 80)})`
+  );
+  t.deepEqual(
+    {
+      so: await count(ModelNameEnum.SalesOrder),
+      po: await count(ModelNameEnum.PurchaseOrder),
+    },
+    before,
+    'nothing saved'
+  );
+
+  // A draft saved in USD for the USD customer, its currency then changed.
+  const draft = fyo.doc.getNewDoc(ModelNameEnum.SalesOrder, {
+    party: 'Harbor Orders LLC',
+    date: '2026-04-02',
+    currency: 'USD',
+    exchangeRate: 24000,
+  });
+  await draft.append('items', {
+    item: 'Thùng Hàng',
+    transferQuantity: 1,
+    rate: fyo.pesa(100),
+  });
+  await draft.sync();
+  t.pass(`a USD draft for the USD customer: saved (${draft.name!})`);
+  await draft.set('currency', 'VND');
+  const d = await refusal(() => draft.sync());
+  t.ok(
+    d.startsWith('CURRENCY_MISMATCH'),
+    `its currency changed to VND: refused (${d.slice(0, 60)})`
+  );
+  t.equal(
+    (
+      (await fyo.db.get(ModelNameEnum.SalesOrder, draft.name!, [
+        'currency',
+      ])) as Any
+    ).currency,
+    'USD',
+    'the stored draft is still USD'
+  );
+
+  // An order saved before: a re-save that keeps its party and currency,
+  // and confirming it, go through.
+  const old = await oldOrder('Harbor Orders LLC', 'VND', 1, false);
+  const oldDoc = await getDoc(ModelNameEnum.SalesOrder, old);
+  await oldDoc.set('terms', 'Giao trong tuần');
+  const e = await refusal(() => oldDoc.sync());
+  t.equal(e, 'not refused', 'an order saved before, re-saved as it is: saved');
+  await confirmOrder(fyo, {
+    schemaName: ModelNameEnum.SalesOrder,
+    name: old,
+    ...who,
+  });
+  t.equal(
+    (
+      (await fyo.db.get(ModelNameEnum.SalesOrder, old, [
+        'status',
+        'currency',
+      ])) as Any
+    ).status,
+    'confirmed',
+    'and confirmed'
+  );
+
+  // create_draft_sales_order sets the party's currency, as before.
+  const usd = await write('create_draft_sales_order', {
+    party: 'Harbor Orders LLC',
+    date: '2026-04-02',
+    exchangeRate: '24000',
+    items: [{ item: 'Thùng Hàng', quantity: 2, rate: '100', tax: null }],
+  });
+  const vnd = await write('create_draft_sales_order', {
+    party: 'Khách Nội Địa',
+    date: '2026-04-02',
+    items: [{ item: 'Thùng Hàng', quantity: 2, rate: '2500000', tax: null }],
+  });
+  const usdRow = (await fyo.db.get(ModelNameEnum.SalesOrder, usd.name, [
+    'currency',
+  ])) as Any;
+  const vndRow = (await fyo.db.get(ModelNameEnum.SalesOrder, vnd.name, [
+    'currency',
+  ])) as Any;
+  t.deepEqual(
+    [usdRow.currency, vndRow.currency],
+    ['USD', 'VND'],
+    `create_draft_sales_order: the USD customer's in USD, the VND customer's in VND (${String(
+      usd.name
+    )}, ${String(vnd.name)})`
+  );
+
+  // The order views (#47's pages read get_order and list_orders).
+  const got = (await invokeAgentTool(fyo, 'get_order', { order: old }))
+    .result as Any;
+  t.equal(got.order.name, old, 'get_order reads the order saved before');
+  const all = (await invokeAgentTool(fyo, 'list_orders', { filter: 'all' }))
+    .result as Any;
+  t.ok(
+    [old, usd.name, vnd.name].every((n) =>
+      all.orders.some((o: Any) => o.name === n)
+    ),
+    'list_orders lists it and both new ones'
+  );
 });
 
 test("a USD purchase order's receipt: refused without a rate; its lines in VND at the rate given", async (t) => {

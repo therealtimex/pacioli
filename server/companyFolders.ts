@@ -23,7 +23,9 @@ import {
   companyById,
   maxOpenCompanies,
   registerCompany,
+  resetArchivedTokens,
   resetCompanies,
+  setArchivedTokens,
 } from './companies';
 import { NewCompanyOptions, openCompanyFyo } from './core';
 
@@ -50,7 +52,49 @@ export function companiesRoot(): string | null {
   return root;
 }
 
-function folderOf(id: string): string {
+/**
+ * #64: an archived company's folder holds this marker (0600):
+ * `{archivedAt, by, reason, name}`. Such a folder is never opened; its
+ * file, tokens and backups stay as they are.
+ */
+export const ARCHIVED_FILE = 'archived.json';
+export interface ArchivedCompany {
+  id: string;
+  name: string | null;
+  archivedAt: string;
+}
+const archived = new Map<string, ArchivedCompany>();
+
+/** The archived companies, by id. */
+export function archivedCompanies(): ArchivedCompany[] {
+  return [...archived.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+export function isArchived(id: string): boolean {
+  return archived.has(id);
+}
+
+/** For companyArchive.ts: record (or forget) one as archived. */
+export function setArchived(
+  entry: ArchivedCompany | { id: string; forget: true }
+): void {
+  if ('forget' in entry) archived.delete(entry.id);
+  else archived.set(entry.id, entry);
+}
+
+/** A company's two token files, read as at boot (null when unusable). */
+export function readCompanyTokens(id: string): {
+  approver: string | null;
+  agent: string | null;
+} {
+  const dir = folderOf(id);
+  return {
+    approver: readToken(path.join(dir, 'approver.token')),
+    agent: readToken(path.join(dir, 'agent.token')),
+  };
+}
+
+export function folderOf(id: string): string {
   if (!root)
     throw new CompanyError(
       409,
@@ -99,6 +143,8 @@ const pending = (
 export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
   broken.clear();
+  archived.clear();
+  resetArchivedTokens();
   if (!fs.existsSync(root)) return;
   for (const id of fs.readdirSync(root).sort()) {
     const dir = path.join(root, id);
@@ -111,6 +157,26 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
     if (companyById(id)) continue;
     const approver = readToken(path.join(dir, 'approver.token'));
     const agent = readToken(path.join(dir, 'agent.token'));
+    const marker = path.join(dir, ARCHIVED_FILE);
+    if (fs.existsSync(marker)) {
+      // #64: archived: listed, never opened; its tokens are refused.
+      let saved: Partial<ArchivedCompany> = {};
+      try {
+        saved = JSON.parse(
+          fs.readFileSync(marker, 'utf8')
+        ) as Partial<ArchivedCompany>;
+      } catch {
+        // an unreadable marker still means archived
+      }
+      archived.set(id, {
+        id,
+        name: typeof saved.name === 'string' ? saved.name : null,
+        archivedAt:
+          typeof saved.archivedAt === 'string' ? saved.archivedAt : '',
+      });
+      setArchivedTokens(id, [approver, agent]);
+      continue;
+    }
     const file = path.join(dir, COMPANY_FILE);
     if (!fs.existsSync(file) || !approver || !agent) {
       broken.set(id, 'incomplete');
@@ -124,17 +190,28 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
       continue;
     }
     try {
-      // Opened in its own company (agent-dev r82): any queued work of its
-      // opening lands on its own queue.
-      const fyo = await runInCompany(pending(id, approver, agent), () =>
-        openCompanyFyo(path.join(dir, COMPANY_FILE))
-      );
-      registerCompany(contextOf(id, fyo, approver, agent));
+      await openCompanyFolder(id, approver, agent);
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);
       broken.set(id, 'open_failed');
     }
   }
+}
+
+/**
+ * Opens one company's folder and registers it. Opened in its own company
+ * (agent-dev r82): any queued work of its opening lands on its own queue.
+ */
+export async function openCompanyFolder(
+  id: string,
+  approver: string,
+  agent: string
+): Promise<Fyo> {
+  const fyo = await runInCompany(pending(id, approver, agent), () =>
+    openCompanyFyo(path.join(folderOf(id), COMPANY_FILE))
+  );
+  registerCompany(contextOf(id, fyo, approver, agent));
+  return fyo;
 }
 
 /** The folders that are not open companies, and why. */
@@ -210,6 +287,8 @@ export async function createCompanyFolder(
 export function resetCompanyFolders(): void {
   root = null;
   broken.clear();
+  archived.clear();
+  resetArchivedTokens();
 }
 
 /** Closes the further companies' files and forgets them (server close). */

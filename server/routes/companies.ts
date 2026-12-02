@@ -18,7 +18,20 @@ import { currentCompany, MAIN_COMPANY } from '../../agent-tools/companyContext';
 import { authorizeApprover } from '../../agent-tools/approverHttp';
 import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
 import { CompanyError, companies, mainCompany } from '../companies';
-import { brokenCompanies, createCompanyFolder } from '../companyFolders';
+import {
+  archiveCompany,
+  auditOwner,
+  OwnerAct,
+  renameCompany,
+  revealApproverToken,
+  unarchiveCompany,
+} from '../companyArchive';
+import {
+  archivedCompanies,
+  brokenCompanies,
+  createCompanyFolder,
+} from '../companyFolders';
+import { offeredCountries } from '../companySetup';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 
@@ -26,7 +39,7 @@ function asHttp(e: unknown): unknown {
   if (e instanceof AgentToolError)
     return new HttpError(httpStatusFor(e.code), e.code, e.message);
   if (e instanceof CompanyError)
-    return new HttpError(e.status, e.code, e.message);
+    return new HttpError(e.status, e.code, e.message, e.details);
   return e;
 }
 
@@ -70,6 +83,11 @@ async function list(ctx: RouteContext) {
         companies().map((x) => describe(x.id, x.fyo()))
       ),
       broken: brokenCompanies(),
+      // #64: archived, never opened (named as when they were archived).
+      archived: archivedCompanies(),
+      // #64 (lead r65): for the owner's New company form, as the setup
+      // page offers them (names, codes, currency, fiscal year, charts).
+      countries: offeredCountries(),
     };
   } catch (e) {
     throw asHttp(e);
@@ -109,9 +127,16 @@ async function create(ctx: RouteContext) {
         'company_fields',
         'companyName and country are required'
       );
+    const who = ownerAct(body, true);
     const made = await createCompanyFolder(id, newCompany as NewCompanyOptions);
+    const described = await describe(made.id, made.fyo);
+    // #64 (plan finding A): creation is recorded in main's log too.
+    await auditOwner('company_create', who, {
+      id: made.id,
+      name: described.name,
+    });
     return {
-      company: await describe(made.id, made.fyo),
+      company: described,
       // Shown once: the Human approves with the first, and gives the second
       // to this company's agent (lead r43). Kept 0600 in its folder.
       approverToken: made.approverToken,
@@ -122,8 +147,110 @@ async function create(ctx: RouteContext) {
   }
 }
 
+/** The owner's request: main's approver token, else 403 owner_only. */
+function assertOwner(ctx: RouteContext): void {
+  authorizeApprover(ctx.req.headers);
+  if (company().id !== MAIN_COMPANY)
+    throw new HttpError(
+      403,
+      'owner_only',
+      "Only the installation owner (main's approver token) manages companies"
+    );
+}
+
+/**
+ * Who acts (#64: every owner action is audited). `approverId` and
+ * `reason` are required, except for creation, which takes them optionally
+ * (the owner's form before #64 sends neither).
+ */
+function ownerAct(body: Record<string, unknown>, optional = false): OwnerAct {
+  const text = (k: string) =>
+    typeof body[k] === 'string' ? (body[k] as string).trim() : '';
+  const approverId = text('approverId');
+  const reason = text('reason');
+  if (!optional && (!approverId || !reason))
+    throw new HttpError(
+      400,
+      'owner_fields',
+      "approverId and reason are required (the owner's action is recorded)"
+    );
+  const kind = text('approverKind');
+  if (kind && kind !== 'human' && kind !== 'delegate')
+    throw new HttpError(400, 'owner_fields', 'approverKind: human or delegate');
+  return {
+    approverId: approverId || 'owner',
+    approverKind: (kind || 'human') as 'human' | 'delegate',
+    // ApproverAction.reason is required: creation without one says what.
+    reason: reason || 'Company created',
+  };
+}
+
+const bodyOf = (ctx: RouteContext) =>
+  (ctx.body ?? {}) as Record<string, unknown>;
+
+async function archive(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    return {
+      company: {
+        ...(await archiveCompany(ctx.params.id, ownerAct(bodyOf(ctx)))),
+        archived: true,
+      },
+    };
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
+async function unarchive(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    return await unarchiveCompany(ctx.params.id, ownerAct(bodyOf(ctx)));
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
+async function rename(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    const body = bodyOf(ctx);
+    const name =
+      typeof body.companyName === 'string' ? body.companyName.trim() : '';
+    if (!name || name.length > 200)
+      throw new HttpError(
+        400,
+        'company_fields',
+        'companyName is required (at most 200 characters)'
+      );
+    return await renameCompany(ctx.params.id, name, ownerAct(body));
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
+async function approverToken(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    const body = bodyOf(ctx);
+    if (body.confirm !== 'show')
+      throw new HttpError(
+        400,
+        'confirm_required',
+        'Send { "confirm": "show" }'
+      );
+    return await revealApproverToken(ctx.params.id, ownerAct(body));
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
 export function register(router: Router) {
   router.get('/api/session', session, { concurrent: true });
   router.get('/api/companies', list, { concurrent: true });
   router.post('/api/companies', create);
+  router.post('/api/companies/:id/archive', archive);
+  router.post('/api/companies/:id/unarchive', unarchive);
+  router.route('PATCH', '/api/companies/:id', rename);
+  router.post('/api/companies/:id/approver-token', approverToken);
 }
