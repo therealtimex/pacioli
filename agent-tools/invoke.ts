@@ -57,8 +57,13 @@ function contextFor(fyo: Fyo): ToolContext {
   return { fyo, store };
 }
 
-/** The tools that post (or reverse) a document. */
-const POSTING_TOOLS = new Set([
+/**
+ * The tools that post (or reverse) a document. testPostingToolsBlocked
+ * holds this list to the code: it fails if a tool whose `run` reaches a
+ * posting (`submit`, `cancel`, postApprovedBatch, postUiApproval,
+ * postUiBatch) is missing here (agent-dev r85 note 2).
+ */
+export const POSTING_TOOLS: ReadonlySet<string> = new Set([
   'submit_document',
   'submit_batch',
   'cancel_document',

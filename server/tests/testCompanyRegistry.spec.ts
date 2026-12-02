@@ -8,6 +8,7 @@
  * another, each company has its own queue, and the cap refuses a further
  * company rather than closing one that is in use.
  */
+import crypto from 'crypto';
 import http from 'http';
 import { AddressInfo } from 'net';
 import test from 'tape';
@@ -17,7 +18,12 @@ import {
   runInCompany,
 } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
-import { companies, registerCompany, resetCompanies } from '../companies';
+import {
+  companies,
+  registerCompany,
+  resetCompanies,
+  resolveCompany,
+} from '../companies';
 import { Router } from '../http';
 
 const saved = {
@@ -270,6 +276,55 @@ test("#46 P2 (verifier-2 r44): a token that is already a company's is refused", 
     'none of them registered'
   );
   t.equal(refusal(fake('beta')), null, 'beta with its own tokens: registered');
+});
+
+test('#46 (agent-dev r85 note 1): every token costs the same compares, whichever kind and company it is', (t) => {
+  // main, acme and beta are open (above), main with both tokens here.
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = 'agent-token-of-main-0123456789';
+  const real = crypto.timingSafeEqual;
+  let compares = 0;
+  crypto.timingSafeEqual = ((
+    a: NodeJS.ArrayBufferView,
+    b: NodeJS.ArrayBufferView
+  ) => {
+    compares += 1;
+    return real(a, b);
+  }) as typeof crypto.timingSafeEqual;
+  const tokens = {
+    'main approver': 'approver-token-of-main-0123456789',
+    'main agent': 'agent-token-of-main-0123456789',
+    'acme approver': 'approver-token-of-acme-0123456789abcdef',
+    'acme agent': 'agent-token-of-acme-0123456789abcdef',
+    'beta approver': 'approver-token-of-beta-0123456789abcdef',
+    'beta agent': 'agent-token-of-beta-0123456789abcdef',
+  };
+  const seen: Record<string, [string, number]> = {};
+  try {
+    for (const [who, token] of Object.entries(tokens)) {
+      compares = 0;
+      const company = resolveCompany({
+        headers: { authorization: `Bearer ${token}` },
+      } as http.IncomingMessage);
+      seen[who] = [company.id, compares];
+    }
+  } finally {
+    crypto.timingSafeEqual = real;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  }
+  const n = companies().length * 2;
+  t.deepEqual(
+    seen,
+    {
+      'main approver': ['main', n],
+      'main agent': ['main', n],
+      'acme approver': ['acme', n],
+      'acme agent': ['acme', n],
+      'beta approver': ['beta', n],
+      'beta agent': ['beta', n],
+    },
+    `each token picks its company after all ${n} compares (both of each company's)`
+  );
+  t.end();
 });
 
 test('companies: close', async (t) => {
