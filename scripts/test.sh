@@ -13,10 +13,11 @@
 # The spec files when this was set (190 at 0d6eef23; 221 on 01e69a9a's
 # specs, #31's testUs1099, testLedgerPermitCompanies, #60's
 # testLoyaltyExpiry, testOrderServiceLines and testCompanyRegistry among
-# them, with testNamesNotNfc, books:non-nfc; 224 with master 6433e9ee's
-# specs and #46's testPostingToolsBlocked). Raise it when specs are added;
-# lower it only with the change that removes specs.
-MIN_SPEC_FILES=224
+# them, with testNamesNotNfc, books:non-nfc; 225 with master b75fc4af's
+# specs, testDuplicateBarcodes among them, and #46's
+# testPostingToolsBlocked). Raise it when specs are added; lower it only
+# with the change that removes specs.
+MIN_SPEC_FILES=225
 
 if [ $# -eq 0 ]; then
   set -- './**/tests/**/*.spec.ts'
