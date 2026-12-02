@@ -15,6 +15,12 @@
  * the file PACIOLI_APPROVER_TOKEN_FILE, else <PACIOLI_DATA_DIR or ~/.pacioli>/approver.token
  * (created by the Local App launcher, local-app/start.js).
  * Server: --base-url, else PACIOLI_URL, else http://127.0.0.1:$PACIOLI_PORT (default 7430).
+ * Company (#46): --company <id> works on a further company of the same
+ * installation: its approver token is read from
+ * <PACIOLI_DATA_DIR or ~/.pacioli>/companies/<id>/approver.token (the env
+ * token is the installation's own company's, main's), and every request
+ * says X-Pacioli-Company: <id>, which the server checks against the token.
+ * Without --company (or with --company main) it is main, as before.
  * Approver id: --approver, else PACIOLI_APPROVER_ID, else the OS user name.
  *
  * `list` shows pending approvals unless --status or --all is given.
@@ -51,7 +57,8 @@ const USAGE = `usage:
   yarn approvals show <APR-id|APB-id> [--items] [--json]
   yarn approvals approve <APR-id|APB-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
   yarn approvals reject  <APR-id|APB-id> --reason "<why>" [--approver <id>] [--kind human|delegate]
-env: PACIOLI_APPROVER_TOKEN or PACIOLI_APPROVER_TOKEN_FILE (default ~/.pacioli/approver.token), PACIOLI_URL or PACIOLI_PORT, PACIOLI_APPROVER_ID`;
+  any command: [--company <id>]  a further company of this installation (default: main)
+env: PACIOLI_APPROVER_TOKEN or PACIOLI_APPROVER_TOKEN_FILE (default ~/.pacioli/approver.token), PACIOLI_URL or PACIOLI_PORT, PACIOLI_APPROVER_ID, PACIOLI_DATA_DIR`;
 
 function die(message, code = 1) {
   process.stderr.write(`${message}\n`);
@@ -62,12 +69,29 @@ const { positional, flags } = parseArgs(process.argv.slice(2));
 const [command, id] = positional;
 if (!command || flags.help) die(USAGE, command ? 0 : 1);
 
+const dataDir = () => process.env.PACIOLI_DATA_DIR?.trim() || path.join(os.homedir(), '.pacioli');
+
+// #46: which company (an id as the server's folders have them; main is the
+// installation's own company, today's file).
+const company = flags.company === undefined ? 'main' : String(flags.company);
+if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(company))
+  die(`--company: a company id (lowercase letters, digits and hyphens, at most 40), not "${company}"\n` + USAGE);
+
 function readToken() {
+  if (company !== 'main') {
+    // A further company's own token, made with it (POST /api/companies).
+    const file = path.join(dataDir(), 'companies', company, 'approver.token');
+    try {
+      return fs.readFileSync(file, 'utf8').trim();
+    } catch {
+      die(`No approver token for company ${company}: ${file} can't be read. Is the id right, and PACIOLI_DATA_DIR the installation's data folder?`);
+    }
+  }
   const fromEnv = process.env.PACIOLI_APPROVER_TOKEN?.trim();
   if (fromEnv) return fromEnv;
   const file =
     process.env.PACIOLI_APPROVER_TOKEN_FILE?.trim() ||
-    path.join(process.env.PACIOLI_DATA_DIR?.trim() || path.join(os.homedir(), '.pacioli'), 'approver.token');
+    path.join(dataDir(), 'approver.token');
   try {
     return fs.readFileSync(file, 'utf8').trim();
   } catch {
@@ -91,6 +115,8 @@ async function call(method, path, body) {
       method,
       headers: {
         authorization: `Bearer ${token}`,
+        // #46: the server checks it names the token's company.
+        ...(flags.company !== undefined ? { 'x-pacioli-company': company } : {}),
         ...(body ? { 'content-type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
