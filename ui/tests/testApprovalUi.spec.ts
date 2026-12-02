@@ -8090,14 +8090,94 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     'Not all posted. Documents posted: 0. Stopped at Journal entry JV-0010: SOMETHING_ELSE: the core said no',
     "a stop the pages don't explain: the core's own words"
   );
-  t.ok(
-    /if \(result\.stoppedAt\) \{[\s\S]*?postError\.value = batchStopText\([\s\S]*?return;/.test(
-      fs.readFileSync(
-        path.join(root, 'ui', 'src', 'pages', 'BatchDetail.vue'),
-        'utf8'
-      )
-    ),
-    'the batch page reports a stop, not "Posted"'
+  // #58: the batch page mounted (was: BatchDetail read as text). A batch
+  // asked for in the UI, approved; Post now answers with a stop: the page
+  // says how far it got and why, never "Posted".
+  const stop = {
+    schemaName: 'JournalEntry',
+    name: 'JV-0011',
+    code: 'PERIOD_LOCKED',
+    error: 'the period is locked',
+    details: null,
+  };
+  const ownBatch = {
+    id: 'B-OWN-11',
+    kind: 'batch',
+    action: 'post',
+    batchHash: 'h',
+    integrity: { ok: true },
+    summary: {
+      documents: 2,
+      bySchema: { JournalEntry: 2 },
+      dateRange: { from: '2026-04-20', to: '2026-04-20' },
+      accounts: [],
+      totals: { debit: '24.00', credit: '24.00' },
+      balanced: true,
+      unbalanced: [],
+      partial: [],
+    },
+    status: 'approved',
+    effectiveStatus: 'approved',
+    lapsed: null,
+    draftedBy: 'Lan',
+    requestedBy: 'Lan',
+    requestedAt: '2026-04-20T09:00:00Z',
+    requestReason: 'Drafted in the approval UI by Lan: two entries',
+    decision: {
+      decision: 'approve',
+      approverId: 'Lan',
+      approverKind: 'human',
+      reason: 'checked',
+      decidedAt: '2026-04-20T10:00:00Z',
+      signatureValid: true,
+      selfApproved: true,
+    },
+    posted: 0,
+    documents: 2,
+    items: [],
+  };
+  const stopPosts: unknown[] = [];
+  let stopShown = '';
+  let stopNotice = -1;
+  const stopPage = await mountApp(
+    'BatchDetail.vue',
+    `/a/${ownBatch.id}`,
+    { id: ownBatch.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async () => ({ batch: ownBatch }),
+          getBatchItems: async () => ({ batch: ownBatch }),
+          postBatch: async (...a: unknown[]) => {
+            stopPosts.push(a.slice(1));
+            return {
+              result: { posted: 1, complete: false, remaining: 1, stoppedAt: stop },
+              batch: { ...ownBatch, posted: 1 },
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await stopPage.click('own-post-send');
+    for (let i = 0; i < 40 && !stopPage.byTest('own-post-error').length; i++)
+      await settle(30);
+    stopShown = stopPage
+      .byTest('own-post-error')
+      .map((n) => textOf(n).trim())
+      .join('');
+    stopNotice = stopPage.byTest('notice').length;
+  } finally {
+    stopPage.unmount();
+  }
+  t.deepEqual(
+    [stopPosts.length, stopShown, stopNotice],
+    [1, batchStopText(1, stop, tr('en')), 0],
+    'the batch page reports a stop (how far it got, where and why), not "Posted"'
   );
   t.equal(
     requestReason(' Lan ', '  Office\n rent  '),
