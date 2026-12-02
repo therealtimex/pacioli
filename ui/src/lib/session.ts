@@ -84,7 +84,14 @@ export const session = reactive({
   /** Why the last session ended, shown on the sign-in screen. */
   notice: '' as string,
   lang: readLang(),
-  company: null as null | { name: string; currency: string },
+  /**
+   * #46: the company this token is for (GET /api/session), loaded after
+   * sign-in. Every sign-in starts without it, so another company's token
+   * never shows the first one's name, figures or settings.
+   */
+  company: null as null | { id: string; name: string; currency: string },
+  /** #46: whether this token is the installation owner's (main's). */
+  owner: false,
   /** /api/view/company once loaded (decimals, fiscal year, accounts). */
   companyView: null as null | import('./views').CompanyView,
   /**
@@ -109,6 +116,14 @@ watch(
 );
 
 export function signIn(token: string, name: string) {
+  // #46: what the last session loaded was for its company: never carried
+  // over to this one (switching company is signing in with its token).
+  if (token !== session.token) {
+    session.company = null;
+    session.companyView = null;
+    session.owner = false;
+    Object.assign(session.decider, HUMAN);
+  }
   session.token = token;
   session.name = name;
   session.notice = '';
@@ -123,6 +138,7 @@ export function signOut(notice = '') {
   session.token = null;
   session.company = null;
   session.companyView = null;
+  session.owner = false;
   Object.assign(session.decider, HUMAN);
   session.notice = notice;
   try {

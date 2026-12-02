@@ -2401,5 +2401,63 @@ export default language({
     'orders.made.cancelled': 'Anulowany',
     'orders.refusal.ORDER_QUANTITY_REFUSED':
       'Nie wysłano do zatwierdzenia: te dokumenty przekroczyłyby zamówioną ilość pozycji zamówienia (licząc to, co wydano lub zafakturowano wcześniej).',
+    // #46: several companies.
+    'nav.companies': 'Firmy',
+    'companies.title': 'Firmy',
+    'companies.intro':
+      'Każda firma ma własne księgi i dwa własne tokeny: token zatwierdzającego dla Ciebie i token agenta dla jej agenta.',
+    'companies.current': 'Jesteś zalogowany do',
+    'companies.switchHow':
+      'Aby pracować w innej firmie, wyloguj się i zaloguj tokenem zatwierdzającego tej firmy. Pacioli nie przechowuje tokenu innej firmy.',
+    'companies.switch': 'Wyloguj się, aby zmienić firmę',
+    'companies.notOwner':
+      'Tylko właściciel instalacji (token zatwierdzającego pierwszej firmy) widzi wszystkie firmy i zakłada nowe.',
+    'companies.list': 'Wszystkie firmy',
+    'companies.col.name': 'Firma',
+    'companies.col.id': 'Identyfikator',
+    'companies.col.country': 'Kraj',
+    'companies.col.currency': 'Waluta',
+    'companies.thisOne': 'ta firma',
+    'companies.brokenTitle': 'Foldery, których nie otwarto',
+    'companies.broken.incomplete':
+      'niekompletny: w folderze brakuje pliku lub tokenów',
+    'companies.broken.company_limit':
+      'nie otwarto: osiągnięto limit firm otwartych jednocześnie (PACIOLI_MAX_OPEN_COMPANIES)',
+    'companies.broken.open_failed':
+      'nie udało się otworzyć pliku (przyczyna jest w dzienniku serwera)',
+    'companies.made': 'Utworzono {name}.',
+    'companies.token.approverToken': 'Jej token zatwierdzającego',
+    'companies.token.approverTokenHelp':
+      'Twój: logujesz się nim do tej firmy i zatwierdzasz. Nigdy nie dawaj go agentowi.',
+    'companies.token.agentToken': 'Jej token agenta',
+    'companies.token.agentTokenHelp': 'Tylko dla agenta tej firmy.',
+    'companies.notAgain':
+      'Skopiuj oba teraz: ta strona nie pokaże ich ponownie. Po opuszczeniu strony znikną.',
+    'companies.saved': 'Zapisałem oba',
+    'companies.new.title': 'Nowa firma',
+    'companies.new.intro':
+      'Osobna firma w tej instalacji, z własnymi księgami i tokenami.',
+    'companies.new.id': 'Jej identyfikator',
+    'companies.new.idHelp':
+      'Małe litery, cyfry i myślniki, najwyżej 40; nazywa folder firmy.',
+    'companies.new.idRequired': 'Podaj identyfikator.',
+    'companies.new.idBad':
+      'Tylko małe litery, cyfry i myślniki, najwyżej 40, i nie „main”.',
+    'companies.new.nameRequired': 'Podaj nazwę firmy.',
+    'companies.new.countryRequired': 'Podaj kraj.',
+    'companies.new.countryHelp':
+      'Po angielsku, tak jak na stronie konfiguracji, np. Vietnam, India, United States.',
+    'companies.new.currencyHelp': 'Opcjonalnie: domyślnie waluta kraju.',
+    'companies.new.send': 'Utwórz firmę',
+    'companies.refused.ownerOnly':
+      'Tylko właściciel instalacji (token zatwierdzającego pierwszej firmy) zakłada firmy.',
+    'companies.refused.id':
+      'Tego identyfikatora nie można użyć: małe litery, cyfry i myślniki, najwyżej 40, nie „main”.',
+    'companies.refused.exists': 'Firma o tym identyfikatorze już istnieje.',
+    'companies.refused.fields': 'Firma potrzebuje nazwy i kraju.',
+    'companies.refused.limit':
+      'Otwarto już tyle firm, ile może być otwartych jednocześnie. Zapytaj osobę prowadzącą tę instalację.',
+    'companies.refused.noDataDir':
+      'Własna firma tej instalacji nie jest jeszcze w pliku, więc nie można założyć kolejnej.',
   },
 });
