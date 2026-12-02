@@ -229,6 +229,64 @@ test('a VND order: a rate is refused; without one the invoice is made', async (t
   );
 });
 
+test("verifier-2 r67: an order whose currency isn't its party's: its invoice is refused, naming both, and nothing is drafted", async (t) => {
+  const invoices = async () =>
+    (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, { fields: ['name'] }))
+      .length;
+  const before = await invoices();
+  // a: a USD order for a VND customer.
+  const usdForVnd = await order(
+    ModelNameEnum.SalesOrder,
+    'Khách Nội Địa',
+    'Thùng Hàng',
+    10,
+    120.5,
+    { currency: 'USD', exchangeRate: 24000 }
+  );
+  const a = await refusal(() =>
+    draftInvoiceFromOrder(fyo, {
+      schemaName: ModelNameEnum.SalesOrder,
+      name: usdForVnd,
+      exchangeRate: 25000,
+    })
+  );
+  t.ok(
+    a.startsWith('CURRENCY_MISMATCH') &&
+      a.includes(`${usdForVnd} is in USD`) &&
+      a.includes('Khách Nội Địa is invoiced in VND'),
+    `a: a USD order for a VND customer, at 25000: refused, naming both (${a.slice(
+      0,
+      90
+    )})`
+  );
+  // c: an order for the USD customer left in the company's currency.
+  const vndForUsd = await order(
+    ModelNameEnum.SalesOrder,
+    'Harbor Orders LLC',
+    'Thùng Hàng',
+    10,
+    120.5
+  );
+  for (const exchangeRate of [undefined, 25000]) {
+    const c = await refusal(() =>
+      draftInvoiceFromOrder(fyo, {
+        schemaName: ModelNameEnum.SalesOrder,
+        name: vndForUsd,
+        ...(exchangeRate ? { exchangeRate } : {}),
+      })
+    );
+    t.ok(
+      c.startsWith('CURRENCY_MISMATCH') &&
+        c.includes(`${vndForUsd} is in VND`) &&
+        c.includes('Harbor Orders LLC is invoiced in USD'),
+      `c: a VND order for a USD customer, ${
+        exchangeRate ? 'at 25000' : 'no rate'
+      }: refused, naming both (${c.slice(0, 80)})`
+    );
+  }
+  t.equal(await invoices(), before, 'no invoice drafted');
+});
+
 test("a USD purchase order's receipt: refused without a rate; its lines in VND at the rate given", async (t) => {
   const po = await order(
     ModelNameEnum.PurchaseOrder,

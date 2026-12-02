@@ -209,6 +209,30 @@ export async function draftInvoiceFromOrder(
   input: OrderRef & { date?: string; lines?: LineAsk[]; exchangeRate?: number }
 ): Promise<DraftedFromOrder> {
   const order = await confirmedOrder(fyo, input);
+  // verifier-2 r67: the invoice takes its party's currency (Invoice's
+  // formula); an order whose currency isn't its party's would make an
+  // invoice in another currency than its rates (the rate dropped, or a
+  // foreign invoice at 1). Refused first, naming both.
+  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const orderCurrency = order.currency || company;
+  const partyCurrency =
+    ((await fyo.getValue('Party', order.party!, 'currency')) as
+      | string
+      | undefined) || company;
+  if (orderCurrency !== partyCurrency) {
+    throw new OrderError(
+      'CURRENCY_MISMATCH',
+      `${order.name!} is in ${String(
+        orderCurrency
+      )}, and ${order.party!} is invoiced in ${String(
+        partyCurrency
+      )}: its invoice would be in ${String(
+        partyCurrency
+      )} at the order's ${String(
+        orderCurrency
+      )} rates. Nothing was drafted; amend the order, or invoice it by hand.`
+    );
+  }
   const exchangeRate = dayRate(fyo, order, input.exchangeRate, 'invoice');
   const picked = pick(
     order,
