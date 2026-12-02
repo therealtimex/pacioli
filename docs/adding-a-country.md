@@ -1,0 +1,146 @@
+# Adding a country (#34)
+
+Pacioli ships charts of accounts for 13 countries and a standard chart for everyone else. Vietnam, India and the United States go further, with regional records, fields, statements or tax reports.
+
+This guide lists what a country pack can contain and where each part goes in the code. A country needs only the parts its companies ask for. Most begin with the chart and the setup facts.
+
+## Before you start
+
+- **Open an issue for the country** and link it from [#34](https://github.com/therealtimex/pacioli/issues/34). Say who will use it, which statements and returns they need, and who will review it.
+- **Have someone who practises in that country confirm the rules.** The entries under [Candidates](#candidates) are starting points, not checked rules. Anything statutory keeps `status: 'preview'` and says so until that review is done.
+- **Synthetic data only.** Tests, fixtures, examples and issues use made-up companies, parties, tax numbers and figures, never a real company's.
+- **Read-only.** Statements and returns are reports in the official layout. Pacioli never files to a government portal and never posts on its own: every posting still goes through an approval.
+
+## The parts of a country pack
+
+| Part | Where | Example |
+|---|---|---|
+| [Setup facts](#1-setup-facts) | `fixtures/countryInfo.json`, `server/companySetup.ts` | every country |
+| [Chart of accounts](#2-chart-of-accounts) | `fixtures/verified/<code>.json`, `getCOAList` | `vn.json`, `fr.json` |
+| [Statement classification](#3-statement-classification) | `models/statements/classification.ts` | TT133 by account number |
+| [Regional records](#4-regional-records) | `regional/<code>.ts`, `regional/index.ts` | Vietnam's VAT templates |
+| [Regional fields](#5-regional-fields-and-models) | `schemas/regional/<code>/`, `models/regionalModels/<code>/` | India's GSTIN, the US 1099 fields |
+| [Addresses](#6-addresses) | `agent-tools/addressFormat.ts` | the postal line order |
+| [Statutory statements](#7-statutory-statements) | `regional/forms/<code>.ts` | TT133 B01a-DNN, Schedule III |
+| [Tax registers and returns](#8-tax-registers-and-returns) | `reports/<code>/`, `agent-tools/tools/` | GSTR-1/3B, US sales tax, 1099 |
+| [Docs and tests](#9-docs-and-tests) | `docs/`, the specs | `docs/vietnam-pack.md` |
+
+The country code is the lowercase ISO 3166-1 code that `fixtures/countryInfo.json` gives the country (`vn`, `in`, `us`). `getCountryCodeFromCountry` (`utils/misc.ts`) maps the country's name to it, and the company stores both: the name in `AccountingSettings.country`, the code in `SystemSettings.countryCode`.
+
+## 1. Setup facts
+
+**`fixtures/countryInfo.json`** holds what setup reads for each country:
+- the currency, and its symbol and fraction;
+- the date format;
+- the fiscal year's start and end;
+- the time zones;
+- the locale.
+
+Check the entry against the country's practice: a fiscal year that isn't the calendar year (India's April to March), or a local date order.
+
+- **Currency decimals** come from `fixtures/iso4217MinorUnits.json` (`utils/currency.ts`): VND has none, and amounts are rounded to the currency.
+- **The date format a company is created with** is chosen in `server/companySetup.ts` (`storedDateFormat`). Vietnam's is set there.
+- **Setup accepts only currencies of known countries** (`knownCurrencies`), so a new country's currency comes with its entry.
+
+## 2. Chart of accounts
+
+**The pack** is `fixtures/verified/<code>.json`: a tree of groups and accounts, each with its `rootType` and, where it matters, its `accountType` and `accountNumber`. **Register it** in `getCOAList` (`models/baseModels/SetupWizard/SetupWizard.ts`) with the country code and a name. Setup loads it through `getCOAPack` (`setup/createCOA.ts`), and the standard chart is the fallback.
+
+- **Types must fit their root.** A Payable account sits under Liability, a Bank account under Asset. `agent-tools/accountTypeRoots.ts` lists the mismatches.
+- **Inventory defaults:** the chart's goods accounts, where their meaning is clear (`ensureChartInventoryDefaults` in `models/inventory/stockAccounts.ts`). Otherwise leave them empty.
+- **Account numbers:** a chart with official codes (TT133, the French PCG) should carry them, because forms, classification and the agent tools (`account` by code) can then use the codes instead of names.
+- **Test:** `tests/testChartPacks.spec.ts` sets up a company on every pack in `getCOAList`. A pack that can't be set up fails the suite. Checking the type mismatches and inventory defaults is in the same spec.
+
+`docs/vietnam-pack.md` describes a full chart pack: sub-accounts, accounts whose balance can be on either side, and default accounts.
+
+## 3. Statement classification
+
+**The cash flow statement and the changes in equity** (#28, #29) need to know what each balance-sheet account is: cash, receivables, fixed assets, borrowings, capital, retained earnings. `models/statements/classification.ts` maps that:
+- **by name** for the standard chart and the charts built on it (`CASH_FLOW_BY_NAME`, `EQUITY_BY_NAME`; India's chart is mapped this way);
+- **by account-number prefix** for TT133 (`CASH_FLOW_BY_NUMBER`, `EQUITY_BY_NUMBER`).
+
+An account the map doesn't place still keeps the totals tied, but each statement shows it differently:
+- **the cash flow statement** shows its movement in an `unclassified` section and lists it;
+- **the changes in equity** puts an unplaced account under the Equity root in the **Other equity** column, with its movements as "other" (`source: 'equityRoot'` in the classification). Nothing flags it.
+
+**For a new chart,** add its map: by number if the chart has official codes, by name otherwise. Then check both statements with a synthetic company:
+- nothing lands in the cash flow's `unclassified`;
+- no account you meant as capital, reserves or retained earnings is in Other equity with `source: 'equityRoot'`.
+
+## 4. Regional records
+
+**What a new company of that country needs** beyond its chart: tax templates, default accounts (round-off, write-off, exchange gain and loss). `createRegionalRecords` (`regional/index.ts`) calls the country's function at setup:
+- **Vietnam:** `createVietnamRecords` (`regional/vn.ts`): VAT templates for each rate, output and input, and default accounts by TT133 code.
+- **India:** `createIndianRecords` (`regional/inRecords.ts`): the GST templates.
+
+Templates can also be made later with the tax template tools (#8). Records made at setup are only the ones every company of the country needs.
+
+## 5. Regional fields and models
+
+**Fields a country adds to a document** (a tax number, a registration, a party's classification) are schema stubs in `schemas/regional/<code>/`. They are registered by country code in `schemas/regional/index.ts`, and merged into the base schema for companies of that country only:
+- **Switzerland:** `AccountingSettings.taxId`;
+- **India:** the GSTIN and the party's and address's fields;
+- **Vietnam:** invoice fields;
+- **United States:** the 1099 fields on `Party`, and the sales tax jurisdiction.
+
+**Checks on those fields** go in a regional model, `models/regionalModels/<code>/`, returned by `getRegionalModels` (`models/index.ts`) for that country code.
+
+Take care:
+- **No base meta field names** (`createdBy`, `modified` and the like), and no names a `Doc` getter already uses (`schemaName`). A collision breaks opening the company, and a schema-only test misses it, so test with a company that opens.
+- **Old company files:** a company made before the field existed must still open, and read the field as empty. Test that with a file made on the commit before yours.
+- **Secrets** (a tax ID the agent must not see in full): declare the tool's input in `secretInputs`, so the tool-call log masks it and its request hash is keyed, and return only its last four. #31's TIN is the example.
+- **Printing:** `agent-tools/print/printModel.ts` prints the company's regional tax field (India's GSTIN, Switzerland's tax ID). A new country's field goes there too if it belongs on an invoice.
+
+## 6. Addresses
+
+`agent-tools/addressFormat.ts` prints an address's lines in its country's postal order, from a template per country (`%A` street lines, `%C` city, `%S` state, `%Z` postal code, `%n` a new line). The countries with a chart pack and other frequent ones have one already; any other country gets a generic order. Check the country's template against its postal convention, add or correct it, and pin it in `agent-tools/tests/testAddressFormat.spec.ts`.
+
+## 7. Statutory statements
+
+**Statements in an official layout** (fixed lines, codes and order) are data on the form engine (#32). There's no new code: a definition in `regional/forms/<code>.ts`, registered in `regional/forms/index.ts`. `docs/statutory-forms.md` describes the format, the checks, and the steps under [Adding a country's form](statutory-forms.md#adding-a-countrys-form). The Vietnamese (#27) and Indian (#33) forms are the examples.
+
+## 8. Tax registers and returns
+
+**A tax return** is a read-only report in the return's layout, from the live ledger, plus a read tool:
+- **The report:** `reports/<code>/` (`reports/in/gstReturns.ts`, `reports/us/salesTaxLiability.ts`, `reports/us/form1099.ts`).
+- **The tool:** `agent-tools/tools/`. It refuses companies of other countries with `BUSINESS_RULE_VIOLATION`, from the company's `AccountingSettings.country` (`requireIndia` in `agent-tools/tools/gst.ts`). Register it in `agent-tools/registry.ts`. Its description starts with the country and `(preview)` and names what it counts and what it doesn't.
+- **A view** for the approval UI, if the return should be read there: `agent-tools/viewHttp.ts`, documented in `agent-tools/VIEW.md`.
+- **Into a form:** a return's figures can feed a statutory form through a statement source, so the form doesn't compute them again (GSTR-3B reads India's GST register, `gstr3b`).
+
+What every return here does:
+- **reads live ledger rows only**, so a cancelled document and its reversal drop out;
+- **dates by the posting date**, or the date the law uses (1099 totals use the payment date);
+- **gives `warnings` or `issues`** for what a filer must fix (a missing tax number, an unknown place of supply), instead of guessing;
+- **states its source:** the regulation and its revision, and the year of any threshold. A year it has no figures for must be given them or is refused;
+- **keeps a CSV in the return's column order** where the return is typed in by hand.
+
+## 9. Docs and tests
+
+- **A spec on a synthetic company of that country,** for each part: `agent-tools/tests/testVnStatutoryForms.spec.ts`, `testIndiaGst.spec.ts`, `testUsSalesTax.spec.ts` and `testUs1099.spec.ts` are the patterns. Pin the totals against the trial balance and the official layout (codes, order, CSV headers). Raise `MIN_SPEC_FILES` in `scripts/test.sh` with each new spec file.
+- **Docs:**
+  - a `docs/<country>-pack.md` once a country has more than a chart;
+  - its statements and returns in `docs/statutory-forms.md`;
+  - its tools in `agent-tools/README.md`;
+  - an entry in `CHANGELOG.md`.
+
+## Candidates
+
+From [#34](https://github.com/therealtimex/pacioli/issues/34). These countries have a chart pack and nothing more. Each needs its own issue, opened when a company or a contributor from that country asks. Confirm the current rules with a local accountant first.
+
+| Country | Chart | Statements | Tax returns and exports |
+|---|---|---|---|
+| France | `fr` | the bilan and compte de résultat in the Plan Comptable Général formats | the TVA return (CA3); the FEC (Fichier des écritures comptables) export |
+| Netherlands | `nl` | the Book 2, Title 9 formats; small-company filing to the Chamber of Commerce (SBR/XBRL) | the BTW return |
+| Switzerland | `ch` (has `taxId`) | the minimum structure in the Code of Obligations (art. 959a/959b) | the VAT (MWST) return |
+| Mexico | `mx` | SAT electronic accounting: the chart and trial balance as XML, with the SAT's grouping codes | DIOT |
+| Canada | `ca` | GIFI codes for the corporate tax return | the GST/HST return |
+| Singapore | `sg` | | the GST F5 return; the IRAS audit file (IAF) |
+| United Arab Emirates | `ae` | | the VAT 201 return; the FTA audit file |
+| Hungary | `hu` | the statutory format | VAT returns; the NAV online invoice data |
+| Indonesia | `id` | statements under SAK | the VAT return (SPT Masa PPN) |
+| Guatemala, Nicaragua | `gt`, `ni` | the statutory statements | VAT (IVA) returns |
+
+**Covered:**
+- **Vietnam:** TT133 chart and VAT; the Bảng cân đối số phát sinh and VAT invoice lists; B01a-DNN and B02-DNN (#27).
+- **India:** GST reports and returns (#24); Schedule III, Division I (#33).
+- **United States:** sales tax by jurisdiction (#30); 1099 totals (#31). The general statements (#2, #3, #28, #29) cover the presentation.
