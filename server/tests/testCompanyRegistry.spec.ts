@@ -21,6 +21,7 @@ import { authorizeApprover } from '../../agent-tools/approverHttp';
 import { serialized } from '../../agent-tools/invoke';
 import {
   companies,
+  mainCompany,
   registerCompany,
   resetCompanies,
   resolveCompany,
@@ -346,7 +347,11 @@ test('#46 (lead r50 item 2): one token rule: a missing, short or agent-equal app
     else process.env.PACIOLI_APPROVER_TOKEN = approver;
     if (agent === undefined) delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
     else process.env.PACIOLI_AGENT_TOOL_TOKEN = agent;
-    return refusal(() => authorizeApprover(headers));
+    // In main's request: outside one, with several open, there's no token
+    // to use at all (core-dev-2's assertMainOutsideRequest; below).
+    return refusal(() =>
+      runInCompany(mainCompany(), () => authorizeApprover(headers))
+    );
   };
   const asAcme = (approver: string | undefined, agent: string | undefined) =>
     refusal(() =>
@@ -382,6 +387,18 @@ test('#46 (lead r50 item 2): one token rule: a missing, short or agent-equal app
     ],
   ];
   try {
+    process.env.PACIOLI_APPROVER_TOKEN = 'main-approver-token-0123456789abcdef';
+    const outside = refusal(() => authorizeApprover(headers));
+    t.deepEqual(
+      [
+        outside?.code,
+        /outside a company's request while \d+ companies are open/.test(
+          String(outside?.message)
+        ),
+      ],
+      ['APPROVER_SURFACE_DISABLED', true],
+      `outside any request, with several open: refused, no fallback to main's token (${outside?.message})`
+    );
     for (const [what, approver, agent, words] of cases) {
       const main = asMain(approver, agent);
       const acme = asAcme(approver, agent);

@@ -23,6 +23,13 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
+import {
+  agentToken,
+  approverToken,
+  describeApproval,
+  getApproval,
+} from '../../agent-tools/approvals';
+import { runInCompany } from '../../agent-tools/companyContext';
 import { serialized } from '../../agent-tools/invoke';
 import { companies } from '../companies';
 
@@ -569,13 +576,77 @@ test('companies (#46 P3): acme posts with its own tokens: a document, a batch, a
   );
 });
 
-test('companies: work outside a request is refused once two are open (agent-dev r82)', async (t) => {
+test('companies: work outside a request is refused once two are open (agent-dev r82; lead r50/r52)', async (t) => {
   t.equal(companies().length, 2);
   t.throws(
     () => serialized(async () => 1),
     /outside a request while 2 companies are open: run it in its company/,
     'serialized() outside a request'
   );
+
+  // lead r50 item 1 / r52 (core-dev-2's assertMainOutsideRequest, 79962d2e):
+  // no quiet fallback to main's token outside a request.
+  const outside = /outside a company's request while 2 companies are open/;
+  t.throws(
+    () => approverToken(),
+    outside,
+    'approverToken() outside a request: throws'
+  );
+  t.throws(
+    () => agentToken(),
+    outside,
+    'agentToken() outside a request: throws'
+  );
+  const acmeCtx = companies().find((c) => c.id === 'acme-vn')!;
+  const acmeFyo = acmeCtx.fyo()!;
+  const [row] = (await acmeFyo.db.getAllRaw('AgentApproval', {
+    fields: ['name'],
+    filters: { status: 'approved' },
+    limit: 1,
+  })) as { name: string }[];
+  const record = (await getApproval(acmeFyo, row.name))!;
+  let described: unknown = null;
+  let error: unknown = null;
+  try {
+    described = await describeApproval(acmeFyo, record);
+  } catch (e) {
+    error = e;
+  }
+  t.deepEqual(
+    [described, outside.test(String((error as Error)?.message))],
+    [null, true],
+    `describeApproval(${row.name}) outside a request: throws, doesn't report it invalid`
+  );
+  const inAcme = await runInCompany(acmeCtx, () =>
+    describeApproval(acmeFyo, record)
+  );
+  t.equal(
+    (inAcme as { effectiveStatus?: string }).effectiveStatus,
+    'posted',
+    "control: in acme's request it answers (posted)"
+  );
+
+  // The setup page is main's: its token read runs in main's context, so it
+  // still works with two companies open (the claim route shows main's token).
+  const claimFile = path.join(dir, 'setup-claim.json');
+  process.env.PACIOLI_SETUP_CLAIM_FILE = claimFile;
+  try {
+    const host = new URL(running.url).host;
+    const shown = await call(
+      'POST',
+      '/api/setup/claim',
+      null,
+      { confirm: 'show-once' },
+      { origin: `http://${host}`, 'sec-fetch-site': 'same-origin' }
+    );
+    t.deepEqual(
+      [shown.status, shown.json.token],
+      [200, MAIN_TOKEN],
+      "/api/setup/claim with two companies open: shows main's approver token"
+    );
+  } finally {
+    delete process.env.PACIOLI_SETUP_CLAIM_FILE;
+  }
 });
 
 test('companies: a restart opens the folders again; a half-made one is broken', async (t) => {
