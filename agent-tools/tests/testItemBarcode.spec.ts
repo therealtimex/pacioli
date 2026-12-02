@@ -286,6 +286,60 @@ test('lead r87: the tools refuse the other spelling on the field, both ways, nam
   );
 });
 
+test('lead r88 (verifier-2 r82 note 1): item codes by both spellings too, both ways', async (t) => {
+  const refusal = async (input: Record<string, unknown>) => {
+    try {
+      await item(
+        input.name as string,
+        input.barcode as string | undefined,
+        input
+      );
+    } catch (e) {
+      return e as Any;
+    }
+    throw new Error(`${String(input.name)} was not refused`);
+  };
+  // An item code stored as an EAN-13; a new barcode in its UPC-A spelling.
+  await item('Hàng Mã Riêng', undefined, { itemCode: '0081234567893' });
+  const barcodeAsked = await refusal({
+    name: 'Hàng Vạch Mới',
+    barcode: '081234567893',
+  });
+  t.deepEqual(
+    [
+      barcodeAsked.code,
+      barcodeAsked.details?.field,
+      barcodeAsked.details?.item,
+      barcodeAsked.details?.as,
+      barcodeAsked.details?.stored,
+    ],
+    ['CONFLICT', 'barcode', 'Hàng Mã Riêng', 'itemCode', '0081234567893'],
+    "a barcode in the other spelling of another item's item code: CONFLICT on barcode, naming the item and the field it's in"
+  );
+  // A barcode stored as an EAN-13; a new item code in its UPC-A spelling.
+  await item('Hàng Vạch Riêng', '0071234567890');
+  const codeAsked = await refusal({
+    name: 'Hàng Mã Mới',
+    itemCode: '071234567890',
+  });
+  t.deepEqual(
+    [
+      codeAsked.code,
+      codeAsked.details?.field,
+      codeAsked.details?.item,
+      codeAsked.details?.as,
+      codeAsked.details?.stored,
+    ],
+    ['CONFLICT', 'itemCode', 'Hàng Vạch Riêng', 'barcode', '0071234567890'],
+    "an item code in the other spelling of another item's barcode: CONFLICT on itemCode, the same"
+  );
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.Item, {
+    fields: ['name'],
+    filters: { name: ['in', ['Hàng Vạch Mới', 'Hàng Mã Mới']] },
+  })) as Any[];
+  t.deepEqual(rows, [], 'neither saved');
+});
+
 test("the model refuses another item's barcode as typed (the Desk path, not only the tools)", async (t) => {
   const doc = fyo.doc.getNewDoc(ModelNameEnum.Item, {
     name: 'Hàng trùng mẫu',
