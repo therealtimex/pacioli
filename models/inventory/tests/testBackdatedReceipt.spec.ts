@@ -26,6 +26,7 @@ import { Doc } from 'fyo/model/doc';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
+import { assertOutflowsPostable } from 'models/inventory/valuation';
 import { booksProblems, exemptBooksRule } from 'tests/booksSound';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 
@@ -121,6 +122,8 @@ test('FIFO: setup', async () => {
     'A10',
     'A11',
     'A15',
+    'FP1',
+    'FP2',
   ]);
 });
 
@@ -381,6 +384,84 @@ test("verifier-2 r63 note 1: two 1-unit lines from one lot aren't one line's cop
   t.deepEqual(await booksProblems(fifo), [], 'the books are sound');
 });
 
+test('lead r54, the FIFO controls: P1 costs 50 (the first receipt); P2 is refused (c)', async (t) => {
+  await receipt(fifo, 'FP1', '01-10', 10, 10);
+  await receipt(fifo, 'FP1', '01-20', 10, 30);
+  await ship(fifo, 'FP1', '03-01', 5);
+  const back = await ship(fifo, 'FP1', '02-01', 5);
+  t.equal(
+    await valueOf(fifo, back.name!),
+    -50,
+    'P1: 5 of the first receipt, 50'
+  );
+  await receipt(fifo, 'FP2', '01-10', 10, 10);
+  await receipt(fifo, 'FP2', '04-01', 10, 20);
+  const later = await ship(fifo, 'FP2', '05-01', 10);
+  let message = 'posted';
+  try {
+    await ship(fifo, 'FP2', '03-01', 5);
+  } catch (e) {
+    message = String((e as Error).message);
+  }
+  t.ok(
+    message.includes(later.name!) &&
+      message.includes('Date it on or after 2026-04-01'),
+    `P2: refused, naming ${later.name} and 1 April (${message.slice(0, 80)})`
+  );
+});
+
+test('lead r56: assertOutflowsPostable throws as posting would, writes nothing, and is a no-op off stock documents', async (t) => {
+  const count = async (f: Fyo) =>
+    (await f.db.getAllRaw('StockLedgerEntry', { fields: ['name'] })).length +
+    (await f.db.getAllRaw('AccountingLedgerEntry', { fields: ['name'] }))
+      .length;
+  // FIFO: P2's back-dated shipment, saved as a draft (a preview never refuses).
+  const draft = fifo.doc.getNewDoc('Shipment', {
+    party: 'BD Customer',
+    date: day('03-01'),
+  });
+  await draft.append('items', {
+    item: 'FP2',
+    location: 'Kho A',
+    quantity: 5,
+    rate: fifo.pesa(1),
+  });
+  await draft.sync();
+  const before = [
+    await count(fifo),
+    JSON.stringify(draft.getValidDict(false, true)),
+  ];
+  let message = 'passed';
+  try {
+    await assertOutflowsPostable(draft);
+  } catch (e) {
+    message = String((e as Error).message);
+  }
+  t.ok(
+    /already used by later outflows/.test(message),
+    `FIFO, (c): it throws (${message.slice(0, 60)})`
+  );
+  t.deepEqual(
+    [await count(fifo), JSON.stringify(draft.getValidDict(false, true))],
+    before,
+    'no ledger or stock row written; the draft unchanged'
+  );
+  t.notOk(draft.submitted, 'still a draft');
+  // Not a stock document: nothing to do.
+  const je = fifo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: day('03-01'),
+  });
+  t.equal(
+    await assertOutflowsPostable(je).then(
+      () => 'passed',
+      (e) => String(e)
+    ),
+    'passed',
+    'a journal entry: a no-op'
+  );
+});
+
 /* verifier-2 r62: serial numbers, one stock ledger row per unit. */
 const serialItem = async (name: string, count: number) => {
   await fifo.doc
@@ -501,7 +582,7 @@ closeTestFyo(fifo, `${__filename}-fifo`);
 
 const ma = getTestFyo();
 test('moving average: setup', async () => {
-  await company(ma, 'MovingAverage', ['M1']);
+  await company(ma, 'MovingAverage', ['M1', 'MP1', 'MP2']);
 });
 
 test('moving average: the repro is unchanged (it reads totals): 1.00', async (t) => {
@@ -512,6 +593,66 @@ test('moving average: the repro is unchanged (it reads totals): 1.00', async (t)
   const s2 = await ship(ma, 'M1', '06-01', 1);
   t.equal(await valueOf(ma, s2.name!), -1, 'S2 out at the average left, 1.00');
   t.deepEqual(await booksProblems(ma), [], 'the books are sound');
+});
+
+test('lead r54 P1: moving average has no unit identity: a back-dated shipment costs the average at its date (100), nothing held', async (t) => {
+  await receipt(ma, 'MP1', '01-10', 10, 10);
+  await receipt(ma, 'MP1', '01-20', 10, 30);
+  await ship(ma, 'MP1', '03-01', 5);
+  const back = await ship(ma, 'MP1', '02-01', 5);
+  t.equal(
+    await valueOf(ma, back.name!),
+    -100,
+    'the average at 1 Feb, 20: 5 × 20 = 100'
+  );
+  const left = (
+    (await ma.db.getAllRaw('StockLedgerEntry', {
+      fields: ['quantity', 'value'],
+      filters: { item: 'MP1' },
+    })) as Any[]
+  ).reduce(
+    (a, r) => [a[0] + Number(r.quantity), a[1] + Number(r.value)],
+    [0, 0]
+  );
+  t.deepEqual(left, [10, 200], 'the 10 left are worth 200');
+  t.deepEqual(await booksProblems(ma), [], 'the books are sound');
+});
+
+test('lead r54 P2: under moving average a back-dated shipment over stock a later one took posts (50); (c) is FIFO only', async (t) => {
+  await receipt(ma, 'MP2', '01-10', 10, 10);
+  await receipt(ma, 'MP2', '04-01', 10, 20);
+  await ship(ma, 'MP2', '05-01', 10);
+  const back = await ship(ma, 'MP2', '03-01', 5);
+  t.equal(
+    await valueOf(ma, back.name!),
+    -50,
+    'the average at 1 Mar, 10: 50, posted'
+  );
+  t.deepEqual(await booksProblems(ma), [], 'the books are sound');
+});
+
+test('lead r56: assertOutflowsPostable under moving average: nothing held, it passes', async (t) => {
+  // P2's item: the 1 May shipment took all of 10 January's lot by its
+  // record; a draft back-dated to 15 February would be (c) under FIFO.
+  const maDraft = ma.doc.getNewDoc('Shipment', {
+    party: 'BD Customer',
+    date: day('02-15'),
+  });
+  await maDraft.append('items', {
+    item: 'MP2',
+    location: 'Kho A',
+    quantity: 2,
+    rate: ma.pesa(1),
+  });
+  await maDraft.sync();
+  t.equal(
+    await assertOutflowsPostable(maDraft).then(
+      () => 'passed',
+      (e) => String(e)
+    ),
+    'passed',
+    'moving average: it passes (the gate)'
+  );
 });
 
 closeTestFyo(ma, `${__filename}-ma`);
