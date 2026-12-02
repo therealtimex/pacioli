@@ -28,7 +28,7 @@ import {
   listBatches,
   requestBatchApproval,
 } from '../batches';
-import { approverToken } from '../approvals';
+import { approverToken, assertApproverCompany } from '../approvals';
 import { lapseOf } from '../approvalEvents';
 import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
@@ -241,6 +241,8 @@ export async function postApprovedBatch(
     );
   }
   const items = await getBatchItems(fyo, batch.id);
+  // Lead r42: verified with this company's token only (refused otherwise).
+  assertApproverCompany(fyo);
   const token = approverToken();
   const problem =
     (!token || !batchSignatureValid(token, batch)
