@@ -24,7 +24,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   ```
 
 - **An id** is lowercase letters, digits and hyphens: it starts with a letter or digit, it's at most 40 characters, and it is never `main`.
-- **Modes:** each company folder is 0700, and its company file and token files are 0600.
+- **Modes:** each company folder is 0700, and its company file and token files are 0600. Pacioli won't start while main's `approver.token` or `agent.token` can be read by group or other users: it names the file and says `chmod 600 <file>`.
 - **At every start,** Pacioli opens each folder under `companies/` that has a company file and both tokens. A folder that can't be opened is listed as **broken**, with a reason:
 
   | Reason | Means |

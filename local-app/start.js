@@ -18,7 +18,8 @@
  *
  * Approver token: PACIOLI_APPROVER_TOKEN if set, else the contents of
  * PACIOLI_APPROVER_TOKEN_FILE (default <data dir>/approver.token), created
- * with mode 0600 on first start. `yarn approvals` reads the same file. A
+ * with mode 0600 on first start; a file other users can read stops the
+ * start (#46). `yarn approvals` reads the same file. A
  * plugin install shows it to the Human once (the setup page claims it,
  * server/routes/setup.ts), and takes it from the data folder only.
  *
@@ -177,6 +178,14 @@ async function main() {
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
     }
+    // #46 (lead r60): a token other users can read lets them approve
+    // postings, so a readable file stops the start, as for agent.token.
+    // The launcher makes it 0600; only a hand-made file stops here.
+    const approverMode = fs.statSync(tokenFile).mode & 0o777;
+    if (process.platform !== 'win32' && approverMode & 0o077)
+      fail(
+        `the approver token ${tokenFile} can be read by other users (mode ${approverMode.toString(8)}): chmod 600 ${tokenFile}`
+      );
     process.env.PACIOLI_APPROVER_TOKEN = fs
       .readFileSync(tokenFile, 'utf8')
       .trim();
@@ -212,7 +221,7 @@ async function main() {
       const mode = fs.statSync(agentFile).mode & 0o777;
       if (process.platform !== 'win32' && mode & 0o077)
         fail(
-          `the agent token ${agentFile} can be read by other users (mode ${mode.toString(8)}): chmod 600 it, or move it away for a new one`
+          `the agent token ${agentFile} can be read by other users (mode ${mode.toString(8)}): chmod 600 ${agentFile}, or move it away for a new one`
         );
       agent = fs.readFileSync(agentFile, 'utf8').trim();
     } catch (err) {
