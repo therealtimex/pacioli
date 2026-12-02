@@ -425,6 +425,38 @@ export abstract class StockTransfer extends Transfer {
     )) as Invoice;
     const transferMap = this._getTransferMap();
 
+    // Pacioli (#61 part 2): a return made from a credit or debit note (its
+    // backReference) takes back what the note has left to return. The
+    // note's lines and the return's are negative, so what is left moves
+    // toward 0 by what the return took, and back on its cancel, never past
+    // 0 or the line's quantity. Frappe Books' clamp at 0 is for an
+    // invoice's positive lines: a note returned in two parts (-4, then -1)
+    // ended at +1.
+    if (this.isReturn) {
+      for (const row of invoice.items ?? []) {
+        const item = row.item!;
+        const left = transferMap[item];
+        const quantity = row.quantity ?? 0;
+        const notTransferred = (row.stockNotTransferred as number) ?? 0;
+        if (typeof left !== 'number' || !(left < 0)) {
+          continue;
+        }
+        const moved = this.isCancelled
+          ? Math.max(left, Math.min(0, quantity - notTransferred))
+          : Math.max(left, Math.min(0, notTransferred));
+        await row.set(
+          'stockNotTransferred',
+          this.isCancelled ? notTransferred + moved : notTransferred - moved
+        );
+        transferMap[item] = left - moved;
+      }
+      await invoice.setAndSync(
+        'stockNotTransferred',
+        invoice.getStockNotTransferred()
+      );
+      return;
+    }
+
     for (const row of invoice.items ?? []) {
       const item = row.item!;
       const quantity = row.quantity!;
