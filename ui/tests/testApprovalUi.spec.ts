@@ -15050,6 +15050,18 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     t.end();
     return;
   }
+  // The page as built (ui/build.mjs), served by the suite's server. Built
+  // before the browser starts: the build blocks this process (the suite's
+  // server is in it), and the launch's wait lets it settle before the
+  // first request (with the build just before it, imacpro's first fetch
+  // failed on a connection closed meanwhile).
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-smoke-'));
+  fs.rmdirSync(out);
+  execFileSync(
+    process.execPath,
+    [path.join(root, 'ui/build.mjs'), '--out', out],
+    { cwd: root, stdio: 'pipe' }
+  );
   let browser: import('playwright').Browser;
   try {
     browser = await chromium.launch(
@@ -15058,6 +15070,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
   } catch (err) {
     // Only a browser that isn't installed is a skip; a crash at launch stays
     // a failure (lead r61, r62: never turn a crash into a pass).
+    fs.rmSync(out, { recursive: true, force: true });
     if (linuxShell && /Executable doesn't exist/i.test(String(err))) {
       t.skip(noChromium);
       t.end();
@@ -15065,14 +15078,6 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     }
     throw err;
   }
-  // The page as built (ui/build.mjs), served by the suite's server.
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-smoke-'));
-  fs.rmdirSync(out);
-  execFileSync(
-    process.execPath,
-    [path.join(root, 'ui/build.mjs'), '--out', out],
-    { cwd: root, stdio: 'pipe' }
-  );
   const wasDir = process.env.PACIOLI_UI_DIR;
   process.env.PACIOLI_UI_DIR = out;
   try {
