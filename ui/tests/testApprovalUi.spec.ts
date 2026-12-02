@@ -6421,10 +6421,19 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
       },
     ],
     coverage: { unmapped: [], overlapping: [], oneSided: [] },
-    leftOut: [],
+    leftOut: ties
+      ? []
+      : [
+          {
+            account: '3388 Sample',
+            column: 'current',
+            balance: '480000000.00',
+          },
+        ],
     warnings: [],
   });
   const tieShown: [number, string][] = [];
+  let tieFirst: [boolean, boolean, boolean] = [false, false, false];
   for (const ties of [false, true]) {
     const fp = await mountApp(
       'StatutoryForms.vue',
@@ -6448,6 +6457,18 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
         },
       }
     );
+    if (!ties) {
+      const order17 = allNodes(fp.root);
+      const tie = fp.byTest('form-tie')[0];
+      const header = order17.find((n) => n.tag === 'header');
+      const leftOut = fp.where('id', 'form-left-out')[0];
+      tieFirst = [
+        Boolean(tie && header) &&
+          order17.indexOf(tie) < order17.indexOf(header!),
+        fp.byTest('form-tie-left-out').length === 1,
+        Boolean(leftOut) && textOf(leftOut).includes('3388 Sample'),
+      ];
+    }
     tieShown.push([
       fp.byTest('form-tie').length,
       fp
@@ -6467,6 +6488,11 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     ],
     [1, true, 0],
     'the forms page: a form that does not tie shows the alert with its tie lines; one that ties, none'
+  );
+  t.deepEqual(
+    tieFirst,
+    [true, true, true],
+    'a form that does not tie says so first, before the form, with a way to the figures left out (#form-left-out)'
   );
 
   // Source files: what can be shown, and how.
@@ -6893,17 +6919,9 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     fs
       .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
       .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /<PrintButton\s+v-if="canPrint\(d\.schemaName, state\)"/.test(
-      src('pages/DocumentPage.vue')
-    ) && /:draft="state === 'draft'"/.test(src('pages/DocumentPage.vue')),
-    'the document page offers Print where it is allowed, saying when it is a draft'
-  );
-  t.ok(
-    /<FormTieAlert/.test(src('pages/StatutoryForms.vue')) &&
-      /id="form-left-out"/.test(src('pages/StatutoryForms.vue')),
-    'a form that does not tie says so first, with a way to the figures left out'
-  );
+  // #58: Print on the document page is checked mounted (a draft invoice in
+  // r14, a journal entry in r26), and the tie alert first with its way to
+  // the figures left out on the mounted forms page (r17).
   t.end();
 });
 
@@ -8308,6 +8326,25 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     `/doc/SalesInvoice/${invoice}`,
     { schemaName: 'SalesInvoice', name: invoice }
   );
+  const printPage = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${invoice}`,
+    {
+      schemaName: 'SalesInvoice',
+      name: invoice,
+    }
+  );
+  for (let i = 0; i < 40 && !printPage.byTest('print-send').length; i++)
+    await settle(2);
+  t.equal(
+    printPage
+      .byTest('print-send')
+      .map((n) => textOf(n).trim())
+      .join(''),
+    translate('en', 'print.draft'),
+    `the draft invoice's page offers Print, saying it prints the draft (${invoice})`
+  );
+  printPage.unmount();
   const asEntered = (key: string) =>
     translate('en', key, {
       entered: translate('en', 'unit.line', {
@@ -9770,10 +9807,10 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
       { schemaName: 'JournalEntry', name: je1 },
       mocks26
     );
-    t.equal(
-      dp.byTest('sources').length,
-      1,
-      `the document page of ${je1} lists its source files`
+    t.deepEqual(
+      [dp.byTest('sources').length, dp.byTest('print').length],
+      [1, 0],
+      `the document page of ${je1} lists its source files; a journal entry offers no Print`
     );
     dp.unmount();
   } finally {
