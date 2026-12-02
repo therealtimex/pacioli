@@ -710,7 +710,10 @@ Sales and purchase orders are core-dev-2's (`models/baseModels/Order`); these ar
   - A line may name its order line (`orderItem`, from `get_order` or the draft's lines). It's optional: needed only if the order ever has two lines of one item (an amendment's added line).
   - Refused (`VALIDATION_ERROR`, naming the order's lines): an item that isn't on the order; an `orderItem` that isn't the order's or is given twice, or that is of another item; another party. An item is on one line, as on any invoice.
   - What is left on the order is checked by the core, at the batch and at posting (`ORDER_QUANTITY_REFUSED`).
-- **A party in another currency:** the order takes `exchangeRate`, as an invoice does. Documents from a foreign-currency order aren't supported yet: draft the invoice with `create_draft_*_invoice` and its `exchangeRate`.
+- **A party in another currency:** the order takes `exchangeRate`, as an invoice does; that rate is for information only.
+  - **Documents from it** (#61): `draft_invoice_from_order`, `draft_shipment_from_order` and `draft_receipt_from_order` take `exchangeRate`, the day's rate, required (`VALIDATION_ERROR` on `exchangeRate`, `details.reason` `EXCHANGE_RATE_REQUIRED`), never the order's own. The invoice is made at it, in the order's currency. A shipment's or receipt's lines are the order's rates at it, in the company's currency.
+  - A rate on an order in the company's currency is refused (`VALIDATION_ERROR` on `exchangeRate`).
+  - An order whose currency isn't its party's can't be invoiced from (`BUSINESS_RULE_VIOLATION` on `order`, `details.reason` `CURRENCY_MISMATCH`, naming both currencies): amend the order, or invoice it by hand.
 - **Views:** `GET /api/view/orders?side&filter&party&limit` and `GET /api/view/order/:name` (VIEW.md).
 
 ## Price lists (#14)

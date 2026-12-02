@@ -16,10 +16,23 @@
 # them, with testNamesNotNfc, books:non-nfc; 226 with master e171843e's
 # specs, testDuplicateBarcodes and testApproverCompanyTokens among them,
 # and #46's testPostingTools; 227 with #46's testCompaniesIsolation;
-# 231 on b8e81d77's specs, #63's among them, with testOutflowsAtRequest).
+# 231 on b8e81d77's specs, #63's among them, with testOutflowsAtRequest;
+# 234 on f412adb3's specs (#61's testOrderForeign among them), with
+# testOrderFxTools and testRunnerFloor).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=231
+MIN_SPEC_FILES=234
+
+# verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
+# that isn't a plain number (a pasted colour code, as master had from
+# 397c3b43 until f412adb3) made the compare below error and the floor
+# silently off; now it stops every run. tests/testRunnerFloor pins it.
+case "$MIN_SPEC_FILES" in
+  '' | *[!0-9]*)
+    echo "scripts/test.sh: MIN_SPEC_FILES isn't a number: $MIN_SPEC_FILES" >&2
+    exit 1
+    ;;
+esac
 
 if [ $# -eq 0 ]; then
   set -- './**/tests/**/*.spec.ts'
