@@ -79,3 +79,12 @@ export function assertCompanyMayPost(what: string): void {
     { company: id, reason: 'company_signing_pending' }
   );
 }
+
+/**
+ * #46 (core-dev-2, lead r42/r43): whether a company other than `main` is
+ * open (the counter above). Outside a request the approval core signs and
+ * verifies with `main`'s token (the env), and only while none is.
+ */
+export function furtherCompaniesOpen(): boolean {
+  return openCompanies() > 1;
+}

@@ -45,6 +45,12 @@ import {
   selfApprovalOf,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
+import {
+  currentCompany,
+  currentCompanyId,
+  furtherCompaniesOpen,
+  MAIN_COMPANY,
+} from './companyContext';
 import { AgentToolError } from './errors';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import {
@@ -95,40 +101,89 @@ export const MIN_TOKEN_LENGTH = 24;
 /* Tokens                                                              */
 /* ------------------------------------------------------------------ */
 
-export function approverToken(): string | null {
-  const token = process.env.PACIOLI_APPROVER_TOKEN?.trim();
+const trimmedToken = (value: string | null | undefined): string | null => {
+  const token = value?.trim();
   return token ? token : null;
+};
+
+/**
+ * #46 (lead r42/r43): the approver token of the request's company
+ * (`currentCompany()`), else `main`'s, which is the env as in
+ * `server/companies.ts`. With one company this is the env, as before.
+ */
+export function approverToken(): string | null {
+  const company = currentCompany();
+  return trimmedToken(
+    company ? company.approverToken() : process.env.PACIOLI_APPROVER_TOKEN
+  );
 }
 
+/** The agent tool token of the request's company, else `main`'s (the env). */
 export function agentToken(): string | null {
-  const token = process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim();
-  return token ? token : null;
+  const company = currentCompany();
+  return trimmedToken(
+    company ? company.agentToken() : process.env.PACIOLI_AGENT_TOOL_TOKEN
+  );
+}
+
+/**
+ * Lead r42: an approval of `fyo` is signed and verified with `fyo`'s own
+ * company's token. In a request, `fyo` must be that company's Fyo. Outside
+ * one, the token is `main`'s, so it is used only while no other company is
+ * open: main by construction (the CLI and scripts such as `rta:check`, the
+ * tests, and a server with one company). Otherwise refused.
+ */
+export function assertApproverCompany(fyo: Fyo): void {
+  const company = currentCompany();
+  if (company) {
+    if (company.fyo() === fyo) return;
+    throw new AgentToolError(
+      'APPROVER_SURFACE_DISABLED',
+      `This request is company ${company.id}'s, and the approval is in another company's file: it is signed and verified only with its own company's approver token. Nothing was approved or posted.`
+    );
+  }
+  if (furtherCompaniesOpen()) {
+    throw new AgentToolError(
+      'APPROVER_SURFACE_DISABLED',
+      "Several companies are open and this runs outside a company's request, so there is no approver token to sign or verify with. Nothing was approved or posted."
+    );
+  }
 }
 
 /**
  * The approver token in effect, or an error explaining why approvals cannot
  * be decided or verified (unset, too short, or equal to the agent token).
+ * Given the Fyo an approval is in, its company is checked first
+ * (`assertApproverCompany`).
  */
-export function requireApproverToken(): string {
+export function requireApproverToken(fyo?: Fyo): string {
+  if (fyo) assertApproverCompany(fyo);
+  const id = currentCompanyId();
+  const name =
+    id === MAIN_COMPANY
+      ? 'PACIOLI_APPROVER_TOKEN'
+      : `Company ${id}'s approver token`;
   const token = approverToken();
   if (!token) {
     throw new AgentToolError(
       'APPROVER_SURFACE_DISABLED',
-      'PACIOLI_APPROVER_TOKEN is not set on the server, so approvals can neither be decided nor verified and nothing can be posted. Start the server with an approver token.'
+      `${name} is not set on the server, so approvals can neither be decided nor verified and nothing can be posted. Start the server with an approver token.`
     );
   }
 
   if (token.length < MIN_TOKEN_LENGTH) {
     throw new AgentToolError(
       'APPROVER_SURFACE_DISABLED',
-      `PACIOLI_APPROVER_TOKEN must be at least ${MIN_TOKEN_LENGTH} characters.`
+      `${name} must be at least ${MIN_TOKEN_LENGTH} characters.`
     );
   }
 
   if (token === agentToken()) {
     throw new AgentToolError(
       'APPROVER_SURFACE_DISABLED',
-      'PACIOLI_APPROVER_TOKEN equals PACIOLI_AGENT_TOOL_TOKEN; the approver and agent credentials must differ.'
+      id === MAIN_COMPANY
+        ? 'PACIOLI_APPROVER_TOKEN equals PACIOLI_AGENT_TOOL_TOKEN; the approver and agent credentials must differ.'
+        : `${name} equals its agent token; the approver and agent credentials must differ.`
     );
   }
 
@@ -1001,6 +1056,7 @@ export async function decideApproval(
   input: DecideInput,
   token: string
 ): Promise<{ record: ApprovalRecord; replayed: boolean }> {
+  assertApproverCompany(fyo);
   const approval = await getApproval(fyo, id);
   if (!approval) {
     throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, { field: 'id' });
@@ -1215,7 +1271,7 @@ export async function findCurrentApproval(
     null;
   let now: PostingLine[] | null = null;
   for (const candidate of approvedAll) {
-    const token = requireApproverToken();
+    const token = requireApproverToken(fyo);
     if (!signatureValid(token, candidate) || !snapshotValid(candidate)) {
       throw new AgentToolError(
         'APPROVAL_INVALID',
