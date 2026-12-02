@@ -6365,15 +6365,108 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   );
   const none = await renderSfc(file, { title: 'x', lines: [], linkText: 'y' });
   t.notOk(/form-tie/.test(none), 'nothing to say: nothing rendered');
-  const page = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'pages', 'StatutoryForms.vue'),
-    'utf8'
-  );
-  t.ok(
-    /<FormTieAlert\s+:title=/.test(page) &&
-      !/<FormTieAlert\s+v-if/.test(page) &&
-      /:lines="tieText"/.test(page),
-    'the page always renders it, with the form’s tie lines (the component decides when to show)'
+  // The page, mounted (#58; was: StatutoryForms read as text): a form whose
+  // check doesn't tie shows the alert with the form's own tie lines; one
+  // that ties shows none.
+  const same17 = (x: string) => ({ local: x, en: x });
+  const b01Page = (ties: boolean) => ({
+    form: {
+      id: 'VN-B01a-DNN',
+      country: 'Vietnam',
+      name: same17('B01a-DNN'),
+      basis: 'TT133',
+      kind: 'balance',
+      status: 'final',
+      statusNote: null,
+    },
+    currency: 'VND',
+    columns: [
+      {
+        key: 'current',
+        label: same17('End of year'),
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      },
+    ],
+    lines: ['200', '500'].map((code) => ({
+      code,
+      label: same17(`Line ${code}`),
+      level: 1,
+      note: null,
+      source: { kind: 'none', reason: 'x' },
+      amounts: {
+        current:
+          code === '200'
+            ? '85000000.00'
+            : ties
+            ? '85000000.00'
+            : '565000000.00',
+      },
+      trace: [],
+    })),
+    checks: [
+      {
+        id: 'assets-equal-sources',
+        label: 'x',
+        lines: ['200', '500'],
+        ties,
+        difference: ties ? '0.00' : '-480000000.00',
+        byColumn: [
+          {
+            column: 'current',
+            ties,
+            difference: ties ? '0.00' : '-480000000.00',
+          },
+        ],
+      },
+    ],
+    coverage: { unmapped: [], overlapping: [], oneSided: [] },
+    leftOut: [],
+    warnings: [],
+  });
+  const tieShown: [number, string][] = [];
+  for (const ties of [false, true]) {
+    const fp = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n === 'statutory-form'
+                ? Promise.resolve({ statutoryForm: b01Page(ties) })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    tieShown.push([
+      fp.byTest('form-tie').length,
+      fp
+        .byTest('form-tie')
+        .map((n) => textOf(n).replace(/\s+/g, ' '))
+        .join(''),
+    ]);
+    fp.unmount();
+  }
+  t.deepEqual(
+    [
+      tieShown[0][0],
+      tieShown[0][1].includes('line 200') &&
+        tieShown[0][1].includes('line 500') &&
+        tieShown[0][1].includes(en('forms.tie.title')),
+      tieShown[1][0],
+    ],
+    [1, true, 0],
+    'the forms page: a form that does not tie shows the alert with its tie lines; one that ties, none'
   );
 
   // Source files: what can be shown, and how.
