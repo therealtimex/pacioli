@@ -431,8 +431,10 @@ export abstract class StockTransfer extends Transfer {
     // toward 0 by what the return took, and back on its cancel, never past
     // 0 or the line's quantity. Frappe Books' clamp at 0 is for an
     // invoice's positive lines: a note returned in two parts (-4, then -1)
-    // ended at +1.
-    if (this.isReturn) {
+    // ended at +1. Only for a note: a return drafted from a shipment made
+    // from an invoice carries that invoice (getReturnDoc copies it), and
+    // gives it back what it returned, as in Frappe Books (lead r62).
+    if (this.isReturn && invoice.isReturn) {
       for (const row of invoice.items ?? []) {
         const item = row.item!;
         const left = transferMap[item];

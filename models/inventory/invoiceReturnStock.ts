@@ -25,6 +25,12 @@
  *   line. Each return's `backReference` is the note, so the note's goods
  *   aren't drafted twice.
  *
+ * Lead r62 (verifier-2 r70 note 2): a return made against one of these
+ * sources by hand, from no credit or debit note, is named with its
+ * quantities in `warnings` (OTHER_RETURNS), never refused: if it was for
+ * this note's goods, the two together take them back twice, and only the
+ * Human can tell before approving.
+ *
  * What can't go back is said in words (`notReturned`): a line invoiced and
  * never delivered (the note alone is the answer), a part beyond what was
  * delivered, an item with serial numbers (they're named by hand on a
@@ -55,6 +61,23 @@ export interface NotReturned {
   /** In the stock unit, positive. */
   quantity: number;
   message: string;
+}
+
+export interface OtherReturn {
+  name: string;
+  /** The shipment or receipt it returns. */
+  returnAgainst: string;
+  item: string;
+  batch: string | null;
+  /** In the stock unit, positive. */
+  quantity: number;
+  posted: boolean;
+}
+
+export interface ReturnWarning {
+  code: 'OTHER_RETURNS';
+  message: string;
+  returns: OtherReturn[];
 }
 
 type Raw = Record<string, unknown>;
@@ -92,7 +115,11 @@ export async function draftStockReturnForInvoiceReturn(
     creditNote: string;
     date?: string;
   }
-): Promise<{ drafts: DraftedReturn[]; notReturned: NotReturned[] }> {
+): Promise<{
+  drafts: DraftedReturn[];
+  notReturned: NotReturned[];
+  warnings: ReturnWarning[];
+}> {
   const sales = input.invoiceType === ModelNameEnum.SalesInvoice;
   const transferType = INVOICE_TO_TRANSFER[input.invoiceType];
   const noteWord = sales ? 'credit note' : 'debit note';
@@ -289,7 +316,29 @@ export async function draftStockReturnForInvoiceReturn(
     }
     return out;
   });
-  return { drafts, notReturned };
+  const warnings: ReturnWarning[] = [];
+  const others = await otherReturnsOf(
+    fyo,
+    input.invoiceType,
+    sources.map((s) => s.name)
+  );
+  if (others.length) {
+    warnings.push({
+      code: 'OTHER_RETURNS',
+      message: `${invoice}'s ${sourceWord}s have returns made from no ${noteWord}: ${others
+        .map(
+          (o) =>
+            `${o.name}${o.posted ? '' : ' (draft)'} takes back ${
+              o.quantity
+            } of ${o.item} from ${o.returnAgainst}`
+        )
+        .join('; ')}. If one was for ${
+        input.creditNote
+      }'s goods, they'd go back twice: remove one before approving.`,
+      returns: others,
+    });
+  }
+  return { drafts, notReturned, warnings };
 }
 
 /**
@@ -461,4 +510,65 @@ async function sourcesOf(
       b.created.localeCompare(a.created) ||
       b.name.localeCompare(a.name)
   );
+}
+
+/**
+ * The returns against `sources` (not cancelled) made from no credit or
+ * debit note: by hand (getReturnDoc carries the source's invoice, if any,
+ * as its backReference), not by this function.
+ */
+async function otherReturnsOf(
+  fyo: Fyo,
+  invoiceType: 'SalesInvoice' | 'PurchaseInvoice',
+  sources: string[]
+): Promise<OtherReturn[]> {
+  if (!sources.length) {
+    return [];
+  }
+  const transferType = INVOICE_TO_TRANSFER[invoiceType];
+  const returns = (await fyo.db.getAllRaw(transferType, {
+    fields: ['name', 'returnAgainst', 'backReference', 'submitted'],
+    filters: { returnAgainst: ['in', sources], cancelled: false },
+  })) as Raw[];
+  const refs = [
+    ...new Set(returns.map((r) => str(r.backReference)).filter(Boolean)),
+  ];
+  const notes = new Set(
+    refs.length
+      ? (
+          (await fyo.db.getAllRaw(invoiceType, {
+            fields: ['name', 'returnAgainst'],
+            filters: { name: ['in', refs] },
+          })) as Raw[]
+        )
+          .filter((r) => str(r.returnAgainst))
+          .map((r) => str(r.name))
+      : []
+  );
+  const hand = returns.filter((r) => !notes.has(str(r.backReference)));
+  if (!hand.length) {
+    return [];
+  }
+  const head = new Map(hand.map((r) => [str(r.name), r]));
+  const out = new Map<string, OtherReturn>();
+  for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
+    fields: ['parent', 'item', 'batch', 'quantity'],
+    filters: { parent: ['in', [...head.keys()]] },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Raw[]) {
+    const h = head.get(str(r.parent))!;
+    const k = `${str(r.parent)}\u0000${lineKey(str(r.item), str(r.batch))}`;
+    const o = out.get(k) ?? {
+      name: str(r.parent),
+      returnAgainst: str(h.returnAgainst),
+      item: str(r.item),
+      batch: str(r.batch) || null,
+      quantity: 0,
+      posted: !!Number(h.submitted),
+    };
+    o.quantity = q(o.quantity - Number(r.quantity ?? 0));
+    out.set(k, o);
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

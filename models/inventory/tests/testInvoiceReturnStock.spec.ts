@@ -16,6 +16,11 @@
  *   order's shipment, keeps the order line, and the order's progress shows
  *   it once posted.
  *
+ * - Lead r62: a return made by hand is named (OTHER_RETURNS), and gives
+ *   its invoice back what it returned, as in Frappe Books; one of a note's
+ *   drafts removed, drafted again: only that part; a serial-numbered item:
+ *   said in words.
+ *
  * All names and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -42,6 +47,7 @@ const day = (d: string) => new Date(`2026-${d}T00:00:00`);
 const ITEM = 'Hàng Trả Lại';
 const BOUGHT = 'Hàng Mua Trả';
 const SERVICE = 'Dịch Vụ Lắp';
+const SERIAL = 'Máy Có Số';
 const LOC = 'Kho Trả Hàng';
 const who = { by: 'returns-test', reason: 'thử nghiệm' };
 
@@ -186,6 +192,16 @@ async function company(fyo: Fyo, method: string) {
   }
   await fyo.doc
     .getNewDoc('Item', {
+      name: SERIAL,
+      rate: 900000,
+      for: 'Both',
+      trackItem: true,
+      hasSerialNumber: true,
+      incomeAccount: await byNumber('5111'),
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
       name: SERVICE,
       rate: 50000,
       for: 'Both',
@@ -260,6 +276,7 @@ for (const method of ['FIFO', 'MovingAverage']) {
       "two draft returns, the latest shipment first (4, then 1), dated the credit note's day"
     );
     t.deepEqual(out.notReturned, [], 'nothing left unreturned');
+    t.deepEqual(out.warnings, [], 'no other returns');
     for (const d of out.drafts) {
       const doc = await fyo.doc.getDoc('Shipment', d.name, {
         skipDocumentCache: true,
@@ -317,6 +334,11 @@ for (const method of ['FIFO', 'MovingAverage']) {
       ]),
       [[ship[0], '2026-03-13', [-3]]],
       'one return: 3 against the first shipment (the second has none left), on the date given'
+    );
+    t.deepEqual(
+      out.warnings,
+      [],
+      "the first note's returns are a note's: no OTHER_RETURNS"
     );
     await B.post('Shipment', out.drafts[0].name);
     const back = await B.valueOf(out.drafts[0].name);
@@ -511,6 +533,172 @@ for (const method of ['FIFO', 'MovingAverage']) {
       [line.delivered, line.deliveryReturned],
       [3, 2],
       'the order: 3 delivered net, 2 returned'
+    );
+  });
+
+  test(`${shown}: a return made by hand (verifier-2 r70 case c, lead r62): the invoice gets it back as in Frappe Books; the credit note's return drafted, with OTHER_RETURNS naming it`, async (t) => {
+    const sinv = await B.invoice('SalesInvoice', 'KH Trả Hàng', '07-01', [
+      { item: ITEM, quantity: 4, rate: 200000 },
+    ]);
+    const s = await B.transfer('Shipment', 'KH Trả Hàng', '07-02', 4, 200000, {
+      backReference: sinv.name,
+    });
+    const invLeft = async () => (await B.leftOf('SalesInvoice', sinv.name!))[0];
+    t.equal(await invLeft(), 0, 'shipped: nothing left to ship');
+    const hand = (await (s as Any).getReturnDoc()) as Any;
+    await hand.set('date', day('07-03'));
+    await hand.items[0].set('quantity', -2);
+    await hand.sync();
+    t.equal(hand.backReference, sinv.name, 'getReturnDoc carries the invoice');
+    await hand.submit();
+    t.equal(
+      await invLeft(),
+      2,
+      'the hand return of 2 posted: the invoice has 2 to ship again, as in Frappe Books (not a note: untouched by r60)'
+    );
+    const credit = await B.note(sinv, '07-04', 2);
+    const out = await draftStockReturnForInvoiceReturn(fyo, {
+      invoiceType: 'SalesInvoice',
+      creditNote: credit.name!,
+    });
+    t.deepEqual(
+      out.drafts.map((d) => [d.returnAgainst, d.lines.map((l) => l.quantity)]),
+      [[s.name, [-2]]],
+      "the credit note's 2 drafted against the shipment (its other 2 are left)"
+    );
+    t.deepEqual(
+      out.warnings.map((w) => [w.code, w.returns]),
+      [
+        [
+          'OTHER_RETURNS',
+          [
+            {
+              name: hand.name,
+              returnAgainst: s.name,
+              item: ITEM,
+              batch: null,
+              quantity: 2,
+              posted: true,
+            },
+          ],
+        ],
+      ],
+      'OTHER_RETURNS names the hand return and its 2'
+    );
+    t.ok(
+      out.warnings[0]?.message.includes(`${String(hand.name)} takes back 2`) &&
+        out.warnings[0]?.message.includes('remove one before approving'),
+      `in words (${out.warnings[0]?.message ?? ''})`
+    );
+    await hand.cancel();
+    t.equal(await invLeft(), 0, 'the hand return cancelled: 0 left again');
+  });
+
+  test(`${shown}: one of a note's drafts removed, drafted again: only that part (verifier-2 r70 case a)`, async (t) => {
+    const sinv = await B.invoice('SalesInvoice', 'KH Trả Hàng', '08-01', [
+      { item: ITEM, quantity: 4, rate: 200000 },
+    ]);
+    const s1 = await B.transfer('Shipment', 'KH Trả Hàng', '08-02', 2, 200000, {
+      backReference: sinv.name,
+    });
+    const s2 = await B.transfer('Shipment', 'KH Trả Hàng', '08-03', 2, 200000, {
+      backReference: sinv.name,
+    });
+    const credit = await B.note(sinv, '08-04', 3);
+    const ask = () =>
+      draftStockReturnForInvoiceReturn(fyo, {
+        invoiceType: 'SalesInvoice',
+        creditNote: credit.name!,
+      });
+    const first = await ask();
+    t.deepEqual(
+      first.drafts.map((d) => [
+        d.returnAgainst,
+        d.lines.map((l) => l.quantity),
+      ]),
+      [
+        [s2.name, [-2]],
+        [s1.name, [-1]],
+      ],
+      '2 against the second shipment, 1 against the first'
+    );
+    await (
+      await fyo.doc.getDoc('Shipment', first.drafts[1].name, {
+        skipDocumentCache: true,
+      })
+    ).delete();
+    const again = await ask();
+    t.deepEqual(
+      again.drafts.map((d) => [
+        d.returnAgainst,
+        d.lines.map((l) => l.quantity),
+      ]),
+      [[s1.name, [-1]]],
+      'the draft against the first removed: drafted again, only its 1'
+    );
+    const third = await refusal(ask);
+    t.ok(
+      third.startsWith('ALREADY_RETURNED') &&
+        third.includes(`${first.drafts[0].name} (draft)`) &&
+        third.includes(`${again.drafts[0].name} (draft)`),
+      `a third time: refused, naming both drafts (${third.slice(0, 110)})`
+    );
+  });
+
+  test(`${shown}: a serial-numbered item: said in words, nothing drafted (verifier-2 r70 case b)`, async (t) => {
+    for (const n of ['MS-001', 'MS-002', 'MS-003']) {
+      await fyo.doc.getNewDoc('SerialNumber', { name: n, item: SERIAL }).sync();
+    }
+    const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+      party: 'NCC Trả Hàng',
+      date: day('09-01'),
+    });
+    await pr.append('items', {
+      item: SERIAL,
+      location: LOC,
+      quantity: 3,
+      rate: 600000,
+      serialNumber: 'MS-001\nMS-002\nMS-003',
+    });
+    await pr.sync();
+    await pr.submit();
+    const sinv = await B.invoice('SalesInvoice', 'KH Trả Hàng', '09-02', [
+      { item: SERIAL, quantity: 2, rate: 900000 },
+    ]);
+    const shp = fyo.doc.getNewDoc('Shipment', {
+      party: 'KH Trả Hàng',
+      date: day('09-03'),
+      backReference: sinv.name,
+    });
+    await shp.append('items', {
+      item: SERIAL,
+      location: LOC,
+      quantity: 2,
+      rate: 900000,
+      serialNumber: 'MS-001\nMS-002',
+    });
+    await shp.sync();
+    await shp.submit();
+    const credit = await B.note(sinv, '09-04', 2);
+    const before = (await fyo.db.getAllRaw('Shipment', { fields: ['name'] }))
+      .length;
+    const r = await refusal(() =>
+      draftStockReturnForInvoiceReturn(fyo, {
+        invoiceType: 'SalesInvoice',
+        creditNote: credit.name!,
+      })
+    );
+    t.ok(
+      r.startsWith('NOTHING_TO_RETURN') &&
+        r.includes(
+          `${SERIAL} has serial numbers: draft its return from its shipment by hand, naming them`
+        ),
+      `refused in words (${r.slice(0, 140)})`
+    );
+    t.equal(
+      (await fyo.db.getAllRaw('Shipment', { fields: ['name'] })).length,
+      before,
+      'nothing drafted'
     );
   });
 
