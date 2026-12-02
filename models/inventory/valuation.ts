@@ -107,6 +107,75 @@ const parseLots = (value: unknown): LotPart[] | undefined => {
 const sourceOf = (referenceType: string, referenceName: string) =>
   `${referenceType}:${referenceName}`;
 
+/** #63 (verifier-2 r62): `lots`' units, one per unit, split in order over `quantities`. */
+export function splitLotsOverUnits(
+  lots: LotPart[] | undefined | null,
+  quantities: number[]
+): (LotPart[] | null)[] {
+  const units: string[] = [];
+  for (const l of lots ?? []) {
+    for (let i = 0; i < l.quantity; i++) units.push(l.source);
+  }
+  let at = 0;
+  return quantities.map((q) => {
+    const mine = units.slice(at, at + Math.abs(q));
+    at += Math.abs(q);
+    const out: LotPart[] = [];
+    for (const source of mine) {
+      const last = out[out.length - 1];
+      if (last?.source === source) last.quantity += 1;
+      else out.push({ source, quantity: 1 });
+    }
+    return out.length ? out : null;
+  });
+}
+
+/**
+ * #63 (verifier-2 r62): each stock ledger row's own lots. A serial-numbered
+ * line has one row per unit, and before this each row stored the whole
+ * line's lots: such rows (one document, item, location and batch, 1 unit
+ * each, the same lots adding up to their count) get their own units, in
+ * order. Any other row's lots are capped at its own quantity.
+ */
+export function lotsByRow(
+  rows: Record<string, unknown>[]
+): (LotPart[] | undefined)[] {
+  const out: (LotPart[] | undefined)[] = rows.map((r) => {
+    const lots = parseLots(r.lots);
+    return lots
+      ? takeLots(
+          lots.map((l) => ({ ...l })),
+          Math.abs(Number(r.quantity))
+        )
+      : undefined;
+  });
+  const groups = new Map<string, number[]>();
+  rows.forEach((r, i) => {
+    if (!r.lots || Math.abs(Number(r.quantity)) !== 1) return;
+    const g = [
+      r.referenceType,
+      r.referenceName,
+      r.item,
+      r.location,
+      r.batch ?? '',
+      Number(r.quantity) < 0 ? '-' : '+',
+      String(r.lots),
+    ].join('\u0000');
+    groups.set(g, [...(groups.get(g) ?? []), i]);
+  });
+  for (const members of groups.values()) {
+    if (members.length < 2) continue;
+    const lots = parseLots(rows[members[0]].lots) ?? [];
+    if (lots.reduce((a, l) => a + l.quantity, 0) !== members.length) continue;
+    const split = splitLotsOverUnits(
+      lots,
+      members.map(() => 1)
+    );
+    members.forEach((m, j) => (out[m] = split[j] ?? undefined));
+  }
+  return out;
+}
+
 const keyOf = (item: string, location: string, batch?: string | null) =>
   `${item}\u0000${location}\u0000${batch ?? ''}`;
 
@@ -262,6 +331,10 @@ async function rawEntries(fyo: Fyo) {
       lots: e.lots ? JSON.stringify(e.lots) : null,
     });
   }
+  const own = lotsByRow(rows);
+  rows.forEach((r, i) => {
+    r.lots = own[i] ? JSON.stringify(own[i]) : null;
+  });
   return inValuationOrder(rows);
 }
 
@@ -1087,17 +1160,27 @@ async function returnedShipmentLots(doc: Doc): Promise<Map<string, LotPart[]>> {
   const rowsOf = async (names: string[]) =>
     names.length
       ? ((await fyo.db.getAllRaw(ModelNameEnum.StockLedgerEntry, {
-          fields: ['item', 'location', 'batch', 'lots'],
+          fields: [
+            'item',
+            'location',
+            'batch',
+            'lots',
+            'quantity',
+            'referenceType',
+            'referenceName',
+          ],
           filters: {
             referenceType: ModelNameEnum.Shipment,
             referenceName: ['in', names],
           },
         })) as Record<string, unknown>[])
       : [];
-  for (const r of await rowsOf([String(doc.returnAgainst)])) {
+  const shipped = await rowsOf([String(doc.returnAgainst)]);
+  const shippedLots = lotsByRow(shipped);
+  for (const [i, r] of shipped.entries()) {
     const key = keyOf(String(r.item), String(r.location), r.batch as string);
     const list = out.get(key) ?? [];
-    for (const l of parseLots(r.lots) ?? []) {
+    for (const l of shippedLots[i] ?? []) {
       const t = list.find((x) => x.source === l.source);
       if (t) t.quantity += l.quantity;
       else list.push({ ...l });
@@ -1120,10 +1203,12 @@ async function returnedShipmentLots(doc: Doc): Promise<Map<string, LotPart[]>> {
   )
     .map((r) => r.name)
     .filter((n) => n !== doc.name);
-  for (const r of await rowsOf(others)) {
+  const returned = await rowsOf(others);
+  const returnedLots = lotsByRow(returned);
+  for (const [i, r] of returned.entries()) {
     const key = keyOf(String(r.item), String(r.location), r.batch as string);
     const list = out.get(key);
-    for (const l of parseLots(r.lots) ?? []) {
+    for (const l of returnedLots[i] ?? []) {
       const t = list?.find((x) => x.source === l.source);
       if (t) t.quantity = Math.max(0, t.quantity - l.quantity);
     }

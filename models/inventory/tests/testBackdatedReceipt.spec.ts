@@ -356,6 +356,118 @@ test("a held record whose layer moved since (an older outflow's fallback C): its
   t.deepEqual(await booksProblems(fifo), [], 'the books are sound');
 });
 
+/* verifier-2 r62: serial numbers, one stock ledger row per unit. */
+const serialItem = async (name: string, count: number) => {
+  await fifo.doc
+    .getNewDoc('Item', {
+      name,
+      rate: 1,
+      for: 'Both',
+      trackItem: true,
+      hasSerialNumber: true,
+    })
+    .sync();
+  const serials = Array.from({ length: count }, (_, i) => `${name}-${i + 1}`);
+  for (const sn of serials) {
+    await fifo.doc.getNewDoc('SerialNumber', { name: sn, item: name }).sync();
+  }
+  return serials;
+};
+const serialLine = (item: string, serials: string[], rate: number) => ({
+  item,
+  location: 'Kho A',
+  quantity: serials.length,
+  rate: fifo.pesa(rate),
+  serialNumber: serials.join('\n'),
+});
+const serialReceipt = (
+  item: string,
+  d: string,
+  serials: string[],
+  rate: number
+) =>
+  post(fifo, 'PurchaseReceipt', { party: 'BD Supplier', date: day(d) }, [
+    serialLine(item, serials, rate),
+  ]);
+const serialShip = (item: string, d: string, serials: string[]) =>
+  post(fifo, 'Shipment', { party: 'BD Customer', date: day(d) }, [
+    serialLine(item, serials, 1),
+  ]);
+const lotsTotal = (rows: Any[]) =>
+  rows.map((r) =>
+    (JSON.parse(String(r.lots ?? '[]')) as { quantity: number }[]).reduce(
+      (a, l) => a + l.quantity,
+      0
+    )
+  );
+
+test("verifier-2 r62 case a: a serial shipment's rows each record their own unit; a back-dated one over the unheld units posts", async (t) => {
+  const sn = await serialItem('A12', 6);
+  await serialReceipt('A12', '03-01', sn, 10);
+  const later = await serialShip('A12', '04-01', sn.slice(0, 3));
+  const rows = await sle(fifo, later.name!);
+  t.deepEqual(
+    lotsTotal(rows),
+    [1, 1, 1],
+    "each of its 3 rows records 1 unit's lot"
+  );
+  const back = await serialShip('A12', '03-10', sn.slice(3, 5));
+  t.equal(
+    await valueOf(fifo, back.name!),
+    -20,
+    '3 unheld at 03-10: posts at 2 × 10, not refused'
+  );
+  t.deepEqual(await booksProblems(fifo), [], 'the books are sound');
+});
+
+test('verifier-2 r62 case b: a back-dated serial shipment costs from the first receipt (FIFO), 2 × 10', async (t) => {
+  const sn = await serialItem('A13', 12);
+  await serialReceipt('A13', '05-01', sn.slice(0, 6), 10);
+  await serialReceipt('A13', '05-02', sn.slice(6), 20);
+  await serialShip('A13', '06-01', sn.slice(0, 3));
+  const back = await serialShip('A13', '05-10', sn.slice(3, 5));
+  t.equal(await valueOf(fifo, back.name!), -20, '2 × 10, not 2 × 20');
+  t.deepEqual(
+    lotsTotal(await sle(fifo, back.name!)),
+    [1, 1],
+    'its own rows: 1 unit each'
+  );
+});
+
+test("verifier-2 r62: rows stored before (each with the whole line's lots) are read as their own units", async (t) => {
+  const sn = await serialItem('A14', 12);
+  await serialReceipt('A14', '05-01', sn.slice(0, 6), 10);
+  await serialReceipt('A14', '05-02', sn.slice(6), 20);
+  const later = await serialShip('A14', '06-01', sn.slice(0, 3));
+  // As stored before: every row the whole line's lots.
+  const rows = await sle(fifo, later.name!);
+  const whole = JSON.stringify(
+    rows
+      .flatMap((r) => JSON.parse(String(r.lots)) as Any[])
+      .reduce((a: Any[], l: Any) => {
+        const t = a.find((x) => x.source === l.source);
+        if (t) t.quantity += l.quantity;
+        else a.push({ ...l });
+        return a;
+      }, [])
+  );
+  for (const r of rows) {
+    await fifo.db.update('StockLedgerEntry', { name: r.name, lots: whole });
+  }
+  t.deepEqual(
+    lotsTotal(await sle(fifo, later.name!)),
+    [3, 3, 3],
+    "each row now holds the line's 3"
+  );
+  const back = await serialShip('A14', '05-10', sn.slice(3, 5));
+  t.equal(
+    await valueOf(fifo, back.name!),
+    -20,
+    'still 2 × 10: the 3 held are counted once'
+  );
+  t.deepEqual(await booksProblems(fifo), [], 'the books are sound');
+});
+
 closeTestFyo(fifo, `${__filename}-fifo`);
 
 /* ------------------------------------------------------------------ */
