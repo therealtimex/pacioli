@@ -214,6 +214,8 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(doc.returnAgainst ? { isReturn: true, returnAgainst: doc.returnAgainst as string } : {}),
     // #12: an invoice made from a quote names it.
     ...(doc.quote ? { quote: doc.quote as string } : {}),
+    // #47 (lead r80, ui-dev's order pages): one made from an order too.
+    ...(doc.order ? { order: doc.order as string } : {}),
     // #19: the receipt or shipment it was made from, those made from it,
     // and once posted what is still to receive or ship.
     ...(await stockLinksOf(fyo, doc)),

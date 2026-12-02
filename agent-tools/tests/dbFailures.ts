@@ -8,6 +8,7 @@
  */
 import { DatabaseManager } from 'backend/database/manager';
 import type { Fyo } from 'fyo';
+import { ValidationError } from 'fyo/utils/errors';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -59,4 +60,29 @@ export async function storedError(fyo: Fyo, key: string): Promise<string> {
     filters: { name: key },
   })) as { error?: unknown }[];
   return String(rows[0]?.error ?? '');
+}
+
+/**
+ * verifier-2 r71 note 2: the core refusing the save itself (a
+ * ValidationError from the model's beforeSync, once), for pinning that a
+ * tool still turns the core's own refusal into a field error.
+ */
+export async function withSaveRefused<T>(
+  fyo: Fyo,
+  schemaName: string,
+  message: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  const proto = (fyo.doc.models[schemaName] as Any).prototype;
+  const own = Object.prototype.hasOwnProperty.call(proto, 'beforeSync');
+  const before = proto.beforeSync;
+  proto.beforeSync = async function () {
+    throw new ValidationError(message);
+  };
+  try {
+    return await fn();
+  } finally {
+    if (own) proto.beforeSync = before;
+    else delete proto.beforeSync;
+  }
 }

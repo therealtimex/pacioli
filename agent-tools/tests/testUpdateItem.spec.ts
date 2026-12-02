@@ -12,7 +12,7 @@ import { getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
-import { storedError, withUpdateBlocked } from './dbFailures';
+import { storedError, withSaveRefused, withUpdateBlocked } from './dbFailures';
 import { DATABASE_ERROR_MESSAGE } from 'utils/sqlError';
 
 const APPROVER_TOKEN = 'test-approver-token-update-item-0001';
@@ -316,6 +316,32 @@ test('lead r72: a save the database refuses is EXECUTION_ERROR; its text (the va
   t.notEqual(
     await fyo.getValue('Item', 'Lamp', 'description'),
     SECRET,
+    'nothing saved'
+  );
+});
+
+test('verifier-2 r71 note 2: the core refusing the save is still a field error, in its words', async (t) => {
+  let e: Any = null;
+  await withSaveRefused(
+    fyo,
+    'Item',
+    'a core refusal on save (test)',
+    async () => {
+      try {
+        await write('update_item', { name: 'Lamp', description: 'Refused' });
+      } catch (err) {
+        e = err;
+      }
+    }
+  );
+  t.deepEqual(
+    [e?.code, e?.details?.field, /a core refusal on save/.test(e?.message)],
+    ['VALIDATION_ERROR', 'description', true],
+    `on the field given (${e?.message})`
+  );
+  t.notEqual(
+    await fyo.getValue('Item', 'Lamp', 'description'),
+    'Refused',
     'nothing saved'
   );
 });

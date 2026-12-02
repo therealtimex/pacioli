@@ -149,6 +149,9 @@ export async function postUiApproval(fyo: Fyo, id: string, postedBy: string) {
   // #19 (lead r67, core-dev-2's code map): a linked receipt or shipment
   // still within its invoice, and an invoice made from one still backed by
   // it, as both agent submit paths check (submit_document, submit_batch).
+  // lead r75: this is the early check, for a refusal on a field in the
+  // tools' words; the core holds the same rules as a backstop at posting
+  // (models/inventory/stockLinkChecks.ts), which this one calls.
   await assertTransferWithinInvoice(fyo, doc);
   await runAsApprover(() => postOrRefuse(doc, () => doc.submit()));
   const ref = approvalRefFor(doc, 'submit');
