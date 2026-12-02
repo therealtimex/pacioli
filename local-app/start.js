@@ -22,6 +22,12 @@
  * plugin install shows it to the Human once (the setup page claims it,
  * server/routes/setup.ts), and takes it from the data folder only.
  *
+ * Agent tool token (#46): PACIOLI_AGENT_TOOL_TOKEN if set, else the contents
+ * of <data dir>/agent.token, created with mode 0600 on first start and never
+ * overwritten. With one company an agent on the loopback address needs no
+ * token; with several, main's agent sends this one. It is the agent's own
+ * credential and must differ from the approver token (the start refuses).
+ *
  * Company setup: a plugin install sets PACIOLI_COMPANY_SETUP=page unless the
  * environment sets it, so its first run waits for the Human to create the
  * company on the setup page (server/README.md). A developer install keeps
@@ -182,6 +188,51 @@ async function main() {
     // From the environment: no file to name.
     delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
   }
+  /* agent tool token: main's own (#46, lead r59) */
+  // With one company an agent on the loopback address needs no token; with
+  // several, every agent call names its company with that company's agent
+  // token, so main needs one too. Made once, like the approver token; the
+  // env wins; the path is logged, never the token.
+  let agentSource = 'env PACIOLI_AGENT_TOOL_TOKEN';
+  if (!process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim()) {
+    const agentFile = path.join(dataDir, 'agent.token');
+    try {
+      fs.writeFileSync(
+        agentFile,
+        crypto.randomBytes(32).toString('hex') + '\n',
+        { flag: 'wx', mode: 0o600 }
+      );
+      console.log(`[pacioli] created agent token ${agentFile} (mode 0600)`);
+    } catch (err) {
+      if (err.code !== 'EEXIST')
+        fail(`cannot create the agent token ${agentFile}: ${err.message}`);
+    }
+    let agent = '';
+    try {
+      const mode = fs.statSync(agentFile).mode & 0o777;
+      if (process.platform !== 'win32' && mode & 0o077)
+        fail(
+          `the agent token ${agentFile} can be read by other users (mode ${mode.toString(8)}): chmod 600 it, or move it away for a new one`
+        );
+      agent = fs.readFileSync(agentFile, 'utf8').trim();
+    } catch (err) {
+      fail(`cannot read the agent token ${agentFile}: ${err.message}`);
+    }
+    if (agent.length < 24)
+      fail(
+        `the agent token ${agentFile} is empty or shorter than 24 characters: move it away for a new one`
+      );
+    process.env.PACIOLI_AGENT_TOOL_TOKEN = agent;
+    agentSource = agentFile;
+  }
+  if (
+    process.env.PACIOLI_AGENT_TOOL_TOKEN.trim() ===
+    process.env.PACIOLI_APPROVER_TOKEN.trim()
+  )
+    fail(
+      'the approver token and the agent token are the same: they must differ (the agent must not hold the approver credential)'
+    );
+
   if (pluginMode) {
     // The Human is shown the token once, at /setup; this file records when.
     process.env.PACIOLI_SETUP_CLAIM_FILE = path.join(
@@ -227,7 +278,7 @@ async function main() {
     `[pacioli] ${pluginMode ? 'plugin' : 'local app'}: node ${
       process.version
     } (ABI ${abi}), port ${port}, ` +
-      `company ${dbPath}, approver token from ${tokenSource}` +
+      `company ${dbPath}, approver token from ${tokenSource}, agent token from ${agentSource}` +
       (process.env.RTX_APP_ID
         ? `, RealTimeX app ${process.env.RTX_APP_ID}`
         : '')
