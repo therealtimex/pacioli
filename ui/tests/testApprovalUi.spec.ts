@@ -5426,17 +5426,10 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
     ),
     'while the server has no company, every page is the setup page'
   );
-  const page = src('pages/SetupCompany.vue');
-  t.ok(
-    /type="password"[\s\S]*?data-test="setup-token"/.test(page) &&
-      /dismissal="explicit"/.test(page) &&
-      /api\.createCompany\(token, setupBody\(form\.value\)\)/.test(page) &&
-      /setupFinished\(\);[\s\S]*?signIn\(token, name\.value\.trim\(\)\)/.test(
-        page
-      ) &&
-      !/localStorage/.test(page),
-    'the token typed as a password, an explicit confirmation, then created and signed in (sessionStorage, as sign-in)'
-  );
+  // #58: the page is checked mounted in "ui r18 add" (the token typed as a
+  // password, an explicit confirmation, created with the token, setup
+  // over, then signed in; no storage). The guard above stays read:
+  // router.ts imports every page, which these tests don't load.
   t.end();
 });
 
@@ -5483,9 +5476,9 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
   // Dialog shows its slots when open (no document for its focus handling).
   const DialogStub = {
     default: {
-      props: ['open'],
+      props: ['open', 'dismissal'],
       setup(
-        p: { open: boolean },
+        p: { open: boolean; dismissal?: string },
         {
           slots,
           attrs,
@@ -5496,12 +5489,19 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       ) {
         return () =>
           p.open
-            ? h('div', { 'data-test': attrs['data-test'] }, [
-                slots.title?.(),
-                slots.description?.(),
-                slots.default?.(),
-                slots.footer?.(),
-              ] as never)
+            ? h(
+                'div',
+                {
+                  'data-test': attrs['data-test'],
+                  'data-dismissal': p.dismissal ?? 'quick',
+                },
+                [
+                  slots.title?.(),
+                  slots.description?.(),
+                  slots.default?.(),
+                  slots.footer?.(),
+                ] as never
+              )
             : null;
       },
     },
@@ -5517,7 +5517,10 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
     '../lib/useApi': { api },
     '../lib/session': {
       session: { token: '', name: '' },
-      signIn: (token: string, name: string) => signedIn.push([token, name]),
+      signIn: (token: string, name: string) => {
+        calls.push('signIn');
+        signedIn.push([token, name]);
+      },
       t: (k: string) => k,
     },
     '../lib/setupGate': { setupFinished: () => calls.push('finished') },
@@ -5631,6 +5634,16 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       textOf(v.byTest('setup-confirm')!).includes('setup.confirm.what'),
       'then the confirmation (that this creates the company’s books)'
     );
+    // r18 (#58; was: SetupCompany read as text).
+    t.deepEqual(
+      [
+        v.byTest('setup-token')?.tag,
+        v.byTest('setup-token')?.props.type,
+        v.byTest('setup-confirm')?.props['data-dismissal'],
+      ],
+      ['input', 'password', 'explicit'],
+      'the token typed as a password; the confirmation closes only by its buttons (explicit)'
+    );
     t.deepEqual(stored, [], 'nothing stored before the company is created');
 
     v.click('setup-send');
@@ -5643,16 +5656,18 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
           c.body.fiscalYearEnd,
         ]),
         signedIn,
+        calls.filter((c) => c === 'finished' || c === 'signIn'),
         routes,
         cleared > 0,
       ],
       [
         [[TOKEN, '2026-04-01', '2027-03-31']],
         [[TOKEN, 'Demo Approver']],
+        ['finished', 'signIn'],
         [{ name: 'home' }],
         true,
       ],
-      'created with the shown token and the stated year; signed in (the sign-in page’s session); Home; polling stopped'
+      'created with the shown token and the stated year; setup over, then signed in (the sign-in page’s session); Home; polling stopped'
     );
     t.notOk(
       routes.some((r) => JSON.stringify(r).includes(TOKEN)),
