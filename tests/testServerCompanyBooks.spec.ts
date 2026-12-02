@@ -198,6 +198,27 @@ test('which companies the hook takes (isRunCompany)', async (t) => {
     t.notOk(isRunCompany(fake(link), runTmp), 'nor through the link');
     t.notOk(underPacioliHome(inRun), 'the run folder is not');
   });
+
+  // verifier-2 r58 note 1: a file that isn't there yet, named through a link
+  // to the folder (from outside it): only resolving its folder finds it.
+  const folderLink = path.join(dir, 'lnk');
+  fs.symlinkSync(path.join(home, '.pacioli'), folderLink);
+  const notThere = path.join(folderLink, 'not-there.books.db');
+  await withEnv({ HOME: home }, async () => {
+    t.notOk(fs.existsSync(notThere), 'the file is not there');
+    t.ok(
+      underPacioliHome(notThere),
+      'a missing file through a folder link into ~/.pacioli: under it'
+    );
+    t.notOk(isRunCompany(fake(notThere), runTmp), 'not taken');
+    const { modes, reads } = await refusalOf(notThere);
+    t.deepEqual(
+      modes,
+      { on: 'refused', report: 'refused', off: 'refused' },
+      'refused in on, report and off'
+    );
+    t.deepEqual(reads, [], 'nothing read');
+  });
 });
 
 /** assertBooksSound on a company whose reads are recorded: the refusal, per mode. */
