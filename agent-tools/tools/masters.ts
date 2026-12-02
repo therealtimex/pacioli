@@ -26,6 +26,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
 import { checkPartyAccount, companyPartyAccounts } from './tillSettings';
 import { withDbTransaction } from 'models/dbTransaction';
+import { barcodeSpellings } from 'utils/barcode';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { gstinProblem } from 'models/regionalModels/in/gstin';
 import { postedInvoicesOf } from 'models/regionalModels/in/gstinLock';
@@ -858,20 +859,27 @@ async function assertScanFree(
   field: 'barcode' | 'itemCode'
 ) {
   for (const by of ['barcode', 'itemCode'] as const) {
+    // lead r87: a barcode in either spelling (a 12-digit UPC-A is the
+    // EAN-13 with a leading 0), by the core's barcodeSpellings, so the
+    // other spelling is refused here, on the field, ahead of Item.validate.
+    // An item code is matched as typed.
+    const spellings = by === 'barcode' ? barcodeSpellings(code) : [code];
     const rows = (await fyo.db.getAllRaw('Item', {
-      fields: ['name'],
-      filters: { [by]: code },
-    })) as { name: string }[];
+      fields: ['name', by],
+      filters: { [by]: ['in', spellings] },
+    })) as Record<string, string>[];
     const other = rows.find((r) => r.name !== item);
-    if (other)
+    if (other) {
+      const stored = other[by];
       throw conflict(
         `${field === 'barcode' ? 'barcode' : 'item code'} ${code} is item "${
           other.name
-        }"'s ${
-          by === 'barcode' ? 'barcode' : 'item code'
+        }"'s ${by === 'barcode' ? 'barcode' : 'item code'}${
+          stored !== code ? ` (stored as ${stored}, the same code)` : ''
         }: the till's scan would find two items`,
-        { field, item: other.name, as: by }
+        { field, item: other.name, as: by, stored }
       );
+    }
   }
 }
 
