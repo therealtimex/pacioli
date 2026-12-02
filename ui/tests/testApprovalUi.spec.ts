@@ -993,7 +993,7 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
   t.end();
 });
 
-test('ui s07 r6: "Copy the command" shows a command that names the file, never the token', (t) => {
+test('ui s07 r6: "Copy the command" shows a command that names the file, never the token', async (t) => {
   const file = '/home/demo/.pacioli/approver.token';
   t.equal(clipboardCommand('macos', file), `pbcopy < '${file}'`, 'macOS');
   t.equal(
@@ -1052,32 +1052,97 @@ test('ui s07 r6: "Copy the command" shows a command that names the file, never t
     'no file: no command'
   );
 
-  // The page: the button copies the command; nothing here can reach the token.
+  // The page, mounted (#58; was: TokenWhere and SignIn read as text): the
+  // sign-in page shows where the token is; each button copies the command
+  // shown beside it (a recording clipboard). An unknown OS: all three.
+  const copiedText: string[] = [];
+  const navBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      clipboard: {
+        writeText: async (x: string) => void copiedText.push(x),
+      },
+    },
+  });
+  let shownCommands: string[] = [];
+  let copiedSaid = 0;
+  let whereShown = 0;
+  try {
+    const page = await mountApp(
+      'SignIn.vue',
+      '/sign-in',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            signInHelp: async () => ({
+              mode: 'source',
+              tokenFile: file,
+              fromEnv: false,
+              setup: null,
+              platform: 'freebsd',
+            }),
+          },
+          token: () => null,
+          handleError: String,
+        },
+      }
+    );
+    try {
+      for (let i = 0; i < 40 && !page.byTest('token-command').length; i++)
+        await settle(2);
+      whereShown = page.byTest('token-where').length;
+      shownCommands = page
+        .byTest('token-command-text')
+        .map((n) => textOf(n).trim());
+      for (const b of page.byTest('token-command-copy')) {
+        await (b.props.onClick as (e: unknown) => unknown)({});
+        await settle();
+      }
+      copiedSaid = page.byTest('token-copied').length;
+    } finally {
+      page.unmount();
+    }
+  } finally {
+    if (navBefore) Object.defineProperty(globalThis, 'navigator', navBefore);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+  }
+  t.deepEqual(
+    [whereShown, shownCommands, copiedText, copiedSaid],
+    [
+      1,
+      clipboardCommands({ tokenFile: file, platform: 'freebsd' }).map(
+        (c) => c.command
+      ),
+      clipboardCommands({ tokenFile: file, platform: 'freebsd' }).map(
+        (c) => c.command
+      ),
+      1,
+    ],
+    'the sign-in page shows it; each button copies the command shown beside it, and says so'
+  );
+  // Stays text: an absence in code (nothing here can reach the token).
   const vue = fs.readFileSync(
     path.join(root, 'ui', 'src', 'components', 'TokenWhere.vue'),
     'utf8'
   );
-  t.ok(
-    /navigator\.clipboard\.writeText\(command\)/.test(vue),
-    'the button copies the command'
-  );
-  t.ok(/@click="copy\(c\.command\)"/.test(vue), '…the one shown');
   t.notOk(
     /session\.|sessionStorage|localStorage|token\(\)|APPROVER_TOKEN/.test(
       vue.replace(/\/\*\*[\s\S]*?\*\//, '')
     ),
     'no token, session or storage in the component'
   );
-  const signin = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'pages', 'SignIn.vue'),
-    'utf8'
-  );
-  t.ok(/<TokenWhere \/>/.test(signin), 'the sign-in page shows it');
-  t.notOk(
-    /~\/\.pacioli\/approver\.token/.test(
-      fs.readFileSync(path.join(root, 'ui', 'src', 'lib', 'i18n.ts'), 'utf8')
+  // The labels themselves (was: i18n.ts read as text).
+  t.deepEqual(
+    Object.entries(TABLES).flatMap(([lang, table]) =>
+      Object.entries(table as Record<string, string>)
+        .filter(([, v]) => /\.pacioli[\\/]approver\.token/.test(v))
+        .map(([k]) => `${lang} ${k}`)
     ),
-    'no fixed default path in the labels'
+    [],
+    'no fixed default path in the labels, in any language'
   );
   t.end();
 });
