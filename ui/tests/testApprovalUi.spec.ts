@@ -10338,7 +10338,7 @@ test('ui r24: no tag the name already says; a payment type in words, rendered; t
   t.end();
 });
 
-test('ui r23 (r35): the tab title between titled pages; the list names a return; stock returns; payment type in words', (t) => {
+test('ui r23 (r35): the tab title between titled pages; the list names a return; stock returns; payment type in words', async (t) => {
   // 1. A document page, then straight to an approval page (the new page
   // sets up before the old unmounts), then the list: the app's title.
   const doc = { title: 'Pacioli Approvals' };
@@ -10374,14 +10374,45 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
   );
   c.release();
   t.equal(doc.title, app, 'leaving the last titled page: the app’s title');
-  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
-  t.ok(
-    /export const APP_TITLE =[\s\S]{0,80}document\.title/.test(
-      src('ui/src/lib/usePageTitle.ts')
-    ) &&
-      /titleHold\(document, APP_TITLE\)/.test(
-        src('ui/src/lib/usePageTitle.ts')
-      ),
+  // #58: by what it does (was: usePageTitle.ts read as text). A fresh
+  // copy loads with the app's title in the tab; a page opened over another
+  // page's title gives the tab back to the app's title, not that one.
+  const g35 = globalThis as unknown as { document?: { title: string } };
+  const doc35Before = g35.document;
+  const titlePath = require.resolve('../src/lib/usePageTitle');
+  const titleCached = require.cache[titlePath];
+  let titleSeen: string[] = [];
+  try {
+    g35.document = { title: 'Pacioli Approvals (as loaded)' };
+    delete require.cache[titlePath];
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fresh =
+      require(titlePath) as typeof import('../src/lib/usePageTitle');
+    g35.document.title = 'Another page · Pacioli';
+    const titled = mountSfc(
+      {
+        setup() {
+          fresh.usePageTitle(() => 'Journal entry JV-0035');
+          return () => null;
+        },
+      },
+      {}
+    );
+    const shown35 = g35.document.title;
+    titled.unmount();
+    titleSeen = [fresh.APP_TITLE, shown35, g35.document.title];
+  } finally {
+    g35.document = doc35Before;
+    if (titleCached) require.cache[titlePath] = titleCached;
+    else delete require.cache[titlePath];
+  }
+  t.deepEqual(
+    titleSeen,
+    [
+      'Pacioli Approvals (as loaded)',
+      'Journal entry JV-0035 · Pacioli',
+      'Pacioli Approvals (as loaded)',
+    ],
     "the app's title is read once, at load, never from the page before"
   );
 
@@ -10413,10 +10444,33 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
     'Credit note',
     'the list: Credit note, as its page'
   );
-  t.ok(
-    /typeName\(w\.schemaName, w\.content\)/.test(
-      src('ui/src/pages/ApprovalList.vue')
-    ),
+  // #58: the list mounted (was: ApprovalList read as text).
+  const list35 = await mountApp(
+    'ApprovalList.vue',
+    '/approvals',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          listBatches: async () => ({ batches: [] }),
+          listApprovals: async () => ({ approvals: [credit] }),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !textOf(list35.root).includes('SINV-1005'); i++)
+    await settle(2);
+  const listed35 = textOf(list35.root).replace(/\s+/g, ' ');
+  list35.unmount();
+  t.deepEqual(
+    [
+      listed35.includes('Credit note SINV-1005'),
+      listed35.includes('Sales invoice SINV-1005'),
+    ],
+    [true, false],
     'the list names it from the row’s content'
   );
 
@@ -10439,16 +10493,33 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
     ['paymentType.Receive', 'paymentType.Pay', null],
     'payment type: Receive and Pay have words'
   );
-  t.ok(
-    /key === 'field\.paymentType'[\s\S]{0,80}paymentTypeKey\(value\)/.test(
-      src('ui/src/components/DocumentContent.vue')
-    ),
-    'the document shows the payment type in words'
+  // #58: rendered (was: DocumentContent read as text): the fixture's
+  // payment (Receive), and one of an unknown type, shown as given.
+  const pay35 = viewFixture('document-Payment-PAY-1001.json').document;
+  const payText = async (snapshot: unknown) => {
+    const m = await mountPart('DocumentContent.vue', { snapshot });
+    const out = textOf(m.root).replace(/\s+/g, ' ');
+    m.unmount();
+    return out;
+  };
+  const received = await payText(pay35);
+  const other = await payText({ ...pay35, paymentType: 'Other' });
+  t.deepEqual(
+    [
+      pay35.paymentType,
+      received.includes(en('paymentType.Receive')),
+      /\bReceive\b/.test(received.replace(en('paymentType.Receive'), '')),
+      other.includes('Other'),
+    ],
+    ['Receive', true, false, true],
+    `the document shows the payment type in words ("${en(
+      'paymentType.Receive'
+    )}"); an unknown one as given`
   );
   t.end();
 });
 
-test('ui r22 (r33): every status a document view gives has words; the page shows a stock draft its posting', (t) => {
+test('ui r22 (r33): every status a document view gives has words; the page shows a stock draft its posting', async (t) => {
   const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
   const body = (f: string, fn: string) => {
     const s = src(f);
@@ -10500,18 +10571,143 @@ test('ui r22 (r33): every status a document view gives has words; the page shows
   );
   t.equal(TABLES.en['docStatus.Submitted'], 'Posted', 'en: Posted');
 
-  // The pages read a status through its key, never `docStatus.${…}` raw.
-  const page = src('ui/src/pages/DocumentPage.vue');
-  const quote = src('ui/src/pages/QuoteDetail.vue');
-  t.ok(
-    [page, quote].every(
-      (v) => !v.includes('`docStatus.${') && v.includes('documentStatusKey(')
-    ),
-    'the document page and the quote page read the status through documentStatusKey'
+  // The pages read a status through its key, never `docStatus.${…}` raw
+  // (#58: mounted; was: DocumentPage and QuoteDetail read as text):
+  // "Posted" in its words, an unknown status as given.
+  const sinv33 = viewFixture('document-SalesInvoice-SINV-1001.json');
+  const docPage33 = async (document: Record<string, unknown>) => {
+    const m = await mountApp(
+      'DocumentPage.vue',
+      `/doc/${document.schemaName}/${document.name}`,
+      { schemaName: document.schemaName, name: document.name },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('document/')
+                ? Promise.resolve({ ...sinv33, document })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
+      await settle(2);
+    const out = {
+      status: m
+        .byTest('doc-status')
+        .map((n) => textOf(n).trim())
+        .join(''),
+      lines: m.byTest('lines').length,
+    };
+    m.unmount();
+    return out;
+  };
+  const posted33 = await docPage33({ ...sinv33.document, status: 'Posted' });
+  const saved33 = await docPage33({ ...sinv33.document, status: 'Saved' });
+  const quotes33 = (
+    await api.view<{ quotes: QuotesView }>(APPROVER_TOKEN, 'quotes', {})
+  ).quotes.quotes;
+  let quoteStatuses: string[] = [];
+  if (quotes33[0]) {
+    const real = (
+      await api.view<{ quote: QuoteView }>(
+        APPROVER_TOKEN,
+        `quotes/${encodeURIComponent(quotes33[0].name)}`
+      )
+    ).quote;
+    const qp = await mountApp(
+      'QuoteDetail.vue',
+      `/quotes/${encodeURIComponent(real.name)}`,
+      { name: real.name },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('quotes/')
+                ? Promise.resolve({
+                    quote: {
+                      ...real,
+                      invoices: [
+                        {
+                          name: 'SINV-9033',
+                          date: '2026-05-01',
+                          grandTotal: '1.00',
+                          status: 'Posted',
+                        },
+                        {
+                          name: 'SINV-9034',
+                          date: '2026-05-02',
+                          grandTotal: '1.00',
+                          status: 'Saved',
+                        },
+                      ],
+                    },
+                  })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !textOf(qp.root).includes('SINV-9034'); i++)
+      await settle(2);
+    quoteStatuses = allNodes(qp.root)
+      .filter((n) => n.tag === 'li' && /SINV-903[34]/.test(textOf(n)))
+      .map((n) =>
+        textOf(n.children.filter((c) => c.tag === 'span').slice(-1)[0]).trim()
+      );
+    qp.unmount();
+  }
+  t.deepEqual(
+    [posted33.status, saved33.status, quoteStatuses],
+    [
+      TABLES.en['docStatus.Submitted'],
+      'Saved',
+      [TABLES.en['docStatus.Submitted'], 'Saved'],
+    ],
+    'the document page and the quote page read the status through documentStatusKey: Posted in words, an unknown status as given'
   );
-  // A stock draft shows what it would post as lines (verifier-2's r33 note).
-  t.ok(
-    /:lines="[^"]*isStockSchema\(d\.schemaName\) && !d\.submitted/.test(page),
+  // A stock draft shows what it would post as lines (verifier-2's r33
+  // note): the page's lines table for a draft shipment, none once posted;
+  // an invoice shows none.
+  const ship33 = {
+    schemaName: 'Shipment',
+    name: 'SHP-0033',
+    date: '2026-05-03',
+    party: 'Demo Customer',
+    status: 'Draft',
+    submitted: false,
+    cancelled: false,
+    items: [],
+    ledgerEntries: [],
+    posting: [
+      { account: '632', debit: '10.00', credit: '0.00' },
+      { account: '1561', debit: '0.00', credit: '10.00' },
+    ],
+  };
+  const draftShip = await docPage33(ship33);
+  const postedShip = await docPage33({
+    ...ship33,
+    status: 'Posted',
+    submitted: true,
+  });
+  t.deepEqual(
+    [draftShip.lines, postedShip.lines, posted33.lines],
+    [1, 0, 0],
     'the document page shows a stock draft its posting as lines'
   );
   t.end();
