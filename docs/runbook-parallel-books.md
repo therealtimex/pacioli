@@ -20,6 +20,8 @@ It assumes a Vietnam company (TT133 pack, VND). The steps are the same for other
 
 Give the company its own app instance, data directory and port. Never use the test company's.
 
+> **Several companies in one Pacioli (#46).** One installation can also keep further companies, each in its own folder with its own tokens, approvals and backups (`docs/several-companies.md`). This runbook keeps one real company per Local App, so its file, tokens and backups stay apart from anything else. That stays the advice for a company whose books are kept in parallel: a separate app instance and data directory.
+
 ```sh
 # from any checkout; node_modules may be built for any Node
 node local-app/build.mjs --ref <milestone sha> --out $BOOKS/app
