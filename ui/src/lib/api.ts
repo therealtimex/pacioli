@@ -414,6 +414,28 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       return unwrapView<T>(json);
     },
 
+    /** #46: the company this approver token is for. */
+    session: (token: string) =>
+      call<{ company: import('./companies').SessionCompany }>(
+        token,
+        'GET',
+        'api/session'
+      ),
+    /** #46: the owner's every company (and broken folders); else its own. */
+    companies: (token: string) =>
+      call<import('./companies').CompaniesView>(token, 'GET', 'api/companies'),
+    /**
+     * #46: a further company (main's approver token only). Its two tokens
+     * come back once: the caller keeps them in memory only.
+     */
+    newCompany: (token: string, body: Record<string, unknown>) =>
+      call<import('./companies').MadeCompany>(
+        token,
+        'POST',
+        'api/companies',
+        body
+      ),
+
     /** A harmless read that proves the token. */
     check: (token: string) =>
       call<{ count: number }>(

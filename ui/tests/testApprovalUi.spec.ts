@@ -16012,6 +16012,244 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
   t.end();
 });
 
+test('ui r63 (#46): the company you are in, and New company for the owner, on the suite’s server', async (t) => {
+  const ses = await import('../src/lib/session');
+  // No browser here: storage that records what is written, so the new
+  // company's tokens can be looked for in it; put back at the end.
+  const g = globalThis as unknown as { window?: unknown };
+  const hadWindow = 'window' in g;
+  const written: string[] = [];
+  const store = () => ({
+    getItem: () => null,
+    setItem: (k: string, v: string) => written.push(`${k}=${v}`),
+    removeItem: () => undefined,
+  });
+  if (!hadWindow)
+    g.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+      sessionStorage: store(),
+      localStorage: store(),
+    };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const fire = (n: import('./sfc').TestNode | undefined, e: unknown) => {
+    const h = n?.props.onInput;
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const flat = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const shellName = async () => {
+    const app = await mountPage(path.join(root, 'ui/src/App.vue'), {
+      route: '/',
+      mocks: {
+        'lib/useApi': {
+          api,
+          token: () => ses.session.token ?? '',
+          handleError: String,
+        },
+        'lib/build': {
+          checkBuild: async () => undefined,
+          build: { newer: false },
+        },
+      },
+    });
+    await until(() => app.byTest('company').length > 0);
+    const name = flat(app.byTest('company')[0]);
+    app.unmount();
+    return name;
+  };
+  try {
+    // 1. Main, the owner: the shell names its company (GET /api/session).
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const mainName = await shellName();
+    t.ok(
+      mainName.includes(newCompany.companyName),
+      `the shell names the company the token is for: "${mainName}"`
+    );
+
+    // 2. New company, on the owner's page: the id follows the name; the two
+    // tokens shown once; nothing written to storage; gone when left.
+    const page = await mountApp('Companies.vue', '/companies');
+    await until(() => page.byTest('companies-new').length > 0);
+    const byId = (id: string) => page.where('id', id)[0];
+    fire(byId('companies-name'), {
+      target: { value: 'R63 Second Co (sample)' },
+    });
+    fire(byId('companies-country'), { target: { value: 'Vietnam' } });
+    await settle();
+    const suggested = byId('companies-id')?.props.value;
+    const writtenBefore = written.length;
+    void (
+      page.byTest('companies-new')[0]?.props.onSubmit as (e: unknown) => unknown
+    )?.({ preventDefault() {} });
+    await until(() => page.byTest('companies-made').length > 0);
+    const appTok = String(
+      page.byTest('companies-approverToken')[0]?.props.value ?? ''
+    );
+    const agentTok = String(
+      page.byTest('companies-agentToken')[0]?.props.value ?? ''
+    );
+    const rows = page
+      .byTest('companies-row')
+      .map((n) => n.props['data-company']);
+    t.deepEqual(
+      [
+        suggested,
+        appTok.length >= 32 && agentTok.length >= 32 && appTok !== agentTok,
+        rows.includes('r63-second-co-sample'),
+        written
+          .slice(writtenBefore)
+          .filter((w) => w.includes(appTok) || w.includes(agentTok)).length,
+        String(page.route().fullPath).includes(appTok),
+        flat(page.byTest('companies-made')[0]).includes(
+          translate('en', 'companies.notAgain')
+        ),
+      ],
+      ['r63-second-co-sample', true, true, 0, false, true],
+      'New company: the id from the name; two tokens shown once with the claim page’s words; listed; neither written to browser storage nor in the URL'
+    );
+    await page.click('companies-saved');
+    const afterSaved = page.byTest('companies-approverToken').length;
+    page.unmount();
+    const again = await mountApp('Companies.vue', '/companies');
+    await until(() => again.byTest('companies-row').length > 0);
+    t.deepEqual(
+      [
+        afterSaved,
+        again.byTest('companies-made').length,
+        textOf(again.root).includes(appTok),
+      ],
+      [0, 0, false],
+      'the tokens are gone once saved, and on coming back to the page'
+    );
+    again.unmount();
+
+    // 3. Switching is signing in with the other company's approver token:
+    // its name, never the first one's; no New company; said plainly.
+    ses.signIn(appTok, 'Demo Owner');
+    const otherName = await shellName();
+    const notOwner = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api,
+          token: () => appTok,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => notOwner.byTest('companies-not-owner').length > 0);
+    t.deepEqual(
+      [
+        otherName.includes('R63 Second Co (sample)'),
+        otherName.includes(newCompany.companyName),
+        notOwner.byTest('companies-new').length,
+        flat(notOwner.byTest('companies-not-owner')[0]),
+      ],
+      [true, false, 0, translate('en', 'companies.notOwner')],
+      `signed in with the new company's approver token: the shell names it ("${otherName}"), not main's; no New company, said plainly`
+    );
+    notOwner.unmount();
+    // Even if a page thought it the owner, the server says no, in words.
+    const forced = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            companies: async (tk: string) => ({
+              ...(await api.companies(tk)),
+              owner: true,
+            }),
+          },
+          token: () => appTok,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => forced.byTest('companies-new').length > 0);
+    fire(forced.where('id', 'companies-name')[0], {
+      target: { value: 'R63 Third Co (sample)' },
+    });
+    fire(forced.where('id', 'companies-country')[0], {
+      target: { value: 'Vietnam' },
+    });
+    await settle();
+    void (
+      forced.byTest('companies-new')[0]?.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )?.({ preventDefault() {} });
+    await until(() => forced.byTest('companies-new-error').length > 0);
+    t.equal(
+      flat(forced.byTest('companies-new-error')[0]),
+      `${translate('en', 'companies.refused.ownerOnly')} (owner_only)`,
+      'a non-owner’s New company: refused (403 owner_only), in plain words'
+    );
+    forced.unmount();
+
+    // 4. A folder that didn't open: its reason in words.
+    const broken = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            companies: async (tk: string) => ({
+              ...(await api.companies(tk)),
+              broken: [
+                { id: 'b-one', reason: 'incomplete' },
+                { id: 'b-two', reason: 'company_limit' },
+                { id: 'b-three', reason: 'open_failed' },
+              ],
+            }),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    await until(() => broken.byTest('companies-broken-row').length > 0);
+    t.deepEqual(
+      broken.byTest('companies-broken-row').map((n) => flat(n)),
+      [
+        `b-one: ${translate('en', 'companies.broken.incomplete')}`,
+        `b-two: ${translate('en', 'companies.broken.company_limit')}`,
+        `b-three: ${translate('en', 'companies.broken.open_failed')}`,
+      ],
+      'the folders that didn’t open, each with its reason in words'
+    );
+    broken.unmount();
+
+    // 5. Back to main: main's name, nothing kept from the other company.
+    const backName = await shellName();
+    t.deepEqual(
+      [
+        backName.includes(newCompany.companyName),
+        backName.includes('R63 Second'),
+      ],
+      [true, false],
+      `signed in to main again: "${backName}"`
+    );
+  } finally {
+    ses.signOut();
+    if (!hadWindow) delete g.window;
+  }
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

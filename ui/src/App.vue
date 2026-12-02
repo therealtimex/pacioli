@@ -14,27 +14,36 @@ import Select from './components/ui/Select.vue';
 
 const router = useRouter();
 
-// The company name and currency come from /api/health; loaded only once
-// signed in, so the sign-in screen shows nothing about the company.
+// #46: the company this token is for (GET /api/session, not /api/health,
+// which can't tell companies apart), whether it is the owner's, and the
+// company's own settings: loaded once signed in, so the sign-in screen shows
+// nothing about any company. A later answer for an earlier token is dropped.
 watch(
   () => session.token,
   async (token) => {
     if (!token || session.company) return;
     try {
-      const h = await api.health();
-      if (h.company)
-        session.company = {
-          name: h.company.name,
-          currency: h.company.currency,
-        };
+      const c = (await api.session(token)).company;
+      if (session.token !== token) return;
+      session.company = {
+        id: c.id,
+        name: c.name ?? '',
+        currency: c.currency ?? '',
+      };
     } catch {
       /* amounts fall back to 2 decimals */
     }
+    try {
+      const list = await api.companies(token);
+      if (session.token === token) session.owner = list.owner;
+    } catch {
+      /* not the owner, as far as this page knows */
+    }
     // The company's own decimals and fiscal year (WP4 view route); optional.
     try {
-      session.companyView = (
-        await api.view<{ company: CompanyView }>(token, 'company')
-      ).company;
+      const view = (await api.view<{ company: CompanyView }>(token, 'company'))
+        .company;
+      if (session.token === token) session.companyView = view;
     } catch {
       /* Intl decimals and the calendar year are used instead */
     }

@@ -354,6 +354,12 @@ export async function mountPage(
     g.document = {
       title: '',
       visibilityState: 'visible',
+      // The shell sets the page's language (lang) and reads its theme.
+      documentElement: {
+        lang: '',
+        getAttribute: () => null,
+        setAttribute() {},
+      },
       body: { classList: { add() {}, remove() {}, contains: () => false } },
       querySelector: () => null,
       querySelectorAll: () => [],
