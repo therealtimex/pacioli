@@ -277,7 +277,7 @@ test('companies: a token is one company: session, list, a view, an agent tool', 
   );
 });
 
-test('companies: only main decides and posts, for now (lead r46)', async (t) => {
+test('companies: the posting block, lifted on the approver surface (#46 P3): acme decides and posts in its own file', async (t) => {
   const input = {
     idempotencyKey: 'companies-submit-1',
     agentId: 'company-agent',
@@ -322,20 +322,20 @@ test('companies: only main decides and posts, for now (lead r46)', async (t) => 
   );
   t.equal(
     (decide.json as { code?: string }).code ?? code(decide),
-    'POSTING_REFUSED',
-    "acme's decide: refused"
+    'NOT_FOUND',
+    "acme's decide reaches acme's own file (no APR-1 there)"
   );
   // verifier-2 r45 note 1: the post half too (a batch post).
   const post = await call(
     'POST',
     '/api/approvals/APB-0001/post',
     acme.approverToken,
-    { approverId: 'human-1', approverKind: 'human', reason: 'x' }
+    { postedBy: 'human-1' }
   );
   t.equal(
     (post.json as { code?: string }).code ?? code(post),
-    'POSTING_REFUSED',
-    "acme's batch post: refused"
+    'NOT_FOUND',
+    "acme's batch post reaches acme's own file (no APB-0001 there)"
   );
 });
 

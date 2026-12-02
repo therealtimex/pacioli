@@ -34,7 +34,6 @@
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
-import { assertCompanyMayPost } from './companyContext';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import {
@@ -238,9 +237,6 @@ export async function handleApprovalsRequest(
 ): Promise<{ status: number; payload: unknown }> {
   try {
     const token = authorizeApprover(request.headers);
-    // #46 P2: deciding and posting are main's alone for now.
-    if (request.action === 'decide' || request.action === 'post')
-      assertCompanyMayPost(`/api/approvals/:id/${request.action}`);
     const fyo = await options.getFyo();
     if (!fyo) {
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
