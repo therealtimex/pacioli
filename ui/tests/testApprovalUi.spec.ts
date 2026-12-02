@@ -7496,10 +7496,6 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     'no tie rule kept in the UI'
   );
 
-  const src = (f: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
   // #58: Print on the document page is checked mounted (a draft invoice in
   // r14, a journal entry in r26), and the tie alert first with its way to
   // the figures left out on the mounted forms page (r17).
@@ -14089,7 +14085,6 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
   const im = await import('../src/lib/imports');
   const core = await import('agent-tools/imports/csvImport');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // 1. Pinned to tools-dev's source.
   t.deepEqual(
     [...im.CSV_DOCUMENT_TYPES],
@@ -14794,7 +14789,6 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
 test('ui r36: what a single approval signed it posts, on its detail; a draft that now posts differently said', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   const posting = [
     {
       account: 'Office Expenses',
@@ -15035,7 +15029,6 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
 
 test('ui r39: an unused approval said apart (Not used), and an invoice’s due date on what is approved', async (t) => {
   const v = await import('../src/lib/view');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // 1. The badge, pinned in each language (the lead's words).
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'status.unused')),
@@ -15800,7 +15793,6 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
 test('ui r45: a document that posts to an account disabled after the approval, named before Post (batch; single when it comes)', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // 1. What the warning says, by state.
   const items = [
     { schemaName: 'JournalEntry', name: 'JV-1', accounts: ['A', 'B'] },
@@ -16585,7 +16577,6 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
 
 test('ui r50 (#45 tools): the statement and the overdue list by due date; the invoice page shows its due date', async (t) => {
   const v = await import('../src/lib/view');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // An invoice due 2026-12-10, posted (the tools set the due date now).
   const draft = await agentTool('create_draft_sales_invoice', {
     idempotencyKey: key('r50-due'),
