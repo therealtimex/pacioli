@@ -9,7 +9,9 @@
  * the code with the TypeScript checker and follows calls from each tool's
  * `run`, through the project's own functions and methods, to the postings:
  * - `submit` / `cancel` on a document (Doc's, or a model's override);
- * - postApprovedBatch, postUiApproval, postUiBatch.
+ * - postApprovedBatch, postUiApproval, postUiBatch;
+ * - signing: decideApproval, decideBatch (agent-dev r89 note 2). No tool
+ *   may reach these: agents never approve.
  * The tools that reach one must be exactly POSTING_TOOLS below. Outside the
  * tools, the functions that post directly are a known list (the approver's
  * routes and the dev-only import trace); a new one fails here so that it is
@@ -39,6 +41,10 @@ const SINK_FUNCTIONS = new Set([
   'postApprovedBatch',
   'postUiApproval',
   'postUiBatch',
+  // Signing (agent-dev r89 note 2): a decision is signed with the company's
+  // approver token here; a new path to it is looked at the same way.
+  'decideApproval',
+  'decideBatch',
 ]);
 
 function sources(dir: string): string[] {
@@ -385,6 +391,14 @@ test('#46 (agent-dev r85 note 2): the tools that reach a posting are exactly POS
     ),
     'the walk finds the three known posting tools'
   );
+  const signing = Object.entries(posting).filter(([, sinks]) =>
+    sinks.some((x) => x === 'decideApproval' || x === 'decideBatch')
+  );
+  t.deepEqual(
+    signing,
+    [],
+    'no tool reaches decideApproval or decideBatch: agents never approve'
+  );
   t.end();
 });
 
@@ -415,12 +429,15 @@ test('#46: outside the tools, the functions that post directly are the known one
     [
       // The approver's routes: `post` only (approverHttp's
       // handleApprovalsRequest), for the request's own company.
+      'agent-tools/approverHttp.ts:handleApprovalsRequest -> decideApproval',
       'agent-tools/approverHttp.ts:handleApprovalsRequest -> postUiApproval',
+      'agent-tools/approverHttp.ts:handleBatch -> decideBatch',
       'agent-tools/approverHttp.ts:handleBatch -> postUiBatch',
       'agent-tools/approverPost.ts:postUiApproval -> fyo/model/doc.ts:submit',
       'agent-tools/approverPost.ts:postUiBatch -> postApprovedBatch',
       'agent-tools/tools/batches.ts:postApprovedBatch -> fyo/model/doc.ts:submit',
       // `yarn server:trace`, a dev check on a temp company; no route.
+      'server/tools/importTrace.ts:exercise -> decideApproval',
       'server/tools/importTrace.ts:exercise -> models/Transactional/Transactional.ts:submit',
     ],
     'a new function that posts is looked at before it is added here'

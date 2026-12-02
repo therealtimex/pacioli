@@ -16,12 +16,11 @@
  * Access: loopback Host only, unless PACIOLI_AGENT_TOOL_TOKEN is set, in which
  * case a matching `Authorization: Bearer <token>` is also accepted.
  */
-import { currentCompany, MAIN_COMPANY } from './companyContext';
 import { IncomingMessage, ServerResponse } from 'http';
 import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
-import { approverToken, tokensEqual } from './approvals';
+import { agentToken, approverToken, tokensEqual } from './approvals';
 import { invokeAgentTool } from './invoke';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
@@ -73,12 +72,10 @@ function authorize(
   // The approver credential grants nothing here. Refusing it outright also
   // surfaces a misconfiguration where an agent was handed the approver token.
   const bearer = bearerOf(headers);
-  // #46 P2: the request's company's approver token (main's is the env one).
-  const company = currentCompany();
-  const approver =
-    company && company.id !== MAIN_COMPANY
-      ? company.approverToken()?.trim() || null
-      : approverToken();
+  // #46: the request's company's approver token; approverToken() reads it
+  // (main's is the env one) and, outside a request with several companies
+  // open, refuses (agent-dev r89 note 1).
+  const approver = approverToken();
   if (bearer && approver && tokensEqual(bearer, approver)) {
     return new AgentToolError(
       'FORBIDDEN',
@@ -148,14 +145,9 @@ export async function handleAgentToolsRequest(
   request: AgentToolsRequest,
   options: AgentToolsHandlerOptions
 ): Promise<AgentToolsResponse> {
-  // #46 P2: the request's company's agent token (main's is the env one).
-  const company = currentCompany();
-  const token =
-    options.token ??
-    (company && company.id !== MAIN_COMPANY
-      ? company.agentToken()?.trim()
-      : process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim()) ??
-    undefined;
+  // #46: the request's company's agent token, as agentToken() reads it
+  // (main's is the env one), like the approver token above.
+  const token = options.token ?? agentToken() ?? undefined;
   let toolName: string | undefined;
   try {
     const denied = authorize(request.headers, token || undefined);
