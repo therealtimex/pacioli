@@ -6,6 +6,10 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { AgentToolError, FieldIssue } from './errors';
+import {
+  invoiceSourceProblem as coreInvoiceSourceProblem,
+  transferPastInvoiceProblems,
+} from 'models/inventory/stockLinkChecks';
 
 export const TRANSFER_OF: Record<string, string> = {
   SalesInvoice: 'Shipment',
@@ -95,43 +99,30 @@ export async function stockLinksOf(
 
 /**
  * The lines of a receipt or shipment made from an invoice that go past what
- * the invoice has not transferred (posted transfers counted), by item.
+ * the invoice has not transferred (posted transfers counted), by item, as
+ * field issues. lead r75: the rule is the core's
+ * (models/inventory/stockLinkChecks.ts, the backstop at posting); only the
+ * field is added here, the line of the item each problem names (its first
+ * line), so the two can't drift. A problem naming no line is on `items`.
  */
 export async function transferPastInvoice(
   fyo: Fyo,
   doc: Doc
 ): Promise<FieldIssue[]> {
-  const invoiceType = INVOICE_OF[doc.schemaName];
-  const invoiceName = doc.backReference as string | undefined;
-  if (!invoiceType || !invoiceName || doc.returnAgainst) return [];
-  if (!(await fyo.db.exists(invoiceType, invoiceName))) return [];
-  const invoice = await fyo.doc.getDoc(invoiceType, invoiceName, {
-    skipDocumentCache: true,
-  });
-  const remaining = remainingByItem(invoice);
-  const asked: Record<string, { quantity: number; index: number }> = {};
-  for (const [i, row] of ((doc.items as Doc[]) ?? []).entries()) {
-    const item = row.item as string;
-    asked[item] ??= { quantity: 0, index: i };
-    asked[item].quantity += Number(row.quantity ?? 0);
-  }
-  const issues: FieldIssue[] = [];
-  for (const [item, { quantity, index }] of Object.entries(asked)) {
-    if (!(item in remaining)) {
-      issues.push({
-        field: `items[${index}].item`,
-        message: `${item} is not on ${invoiceName}, which this document was made from`,
-      });
-    } else if (quantity > remaining[item] + 1e-9) {
-      issues.push({
-        field: `items[${index}].quantity`,
-        message: `${quantity} of ${item} is more than ${invoiceName} has left to ${
-          doc.schemaName === 'Shipment' ? 'ship' : 'receive'
-        } (${remaining[item]}, in the stock unit)`,
-      });
+  const problems = await transferPastInvoiceProblems(fyo, doc);
+  const firstLine = new Map<string, number>();
+  for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
+    if (!firstLine.has(row.item as string))
+      firstLine.set(row.item as string, i);
+  return problems.map((message) => {
+    for (const [item, index] of firstLine) {
+      if (message.startsWith(`${item} is not on `))
+        return { field: `items[${index}].item`, message };
+      if (message.replace(/^\S+ of /, '').startsWith(`${item} is more than `))
+        return { field: `items[${index}].quantity`, message };
     }
-  }
-  return issues;
+    return { field: 'items', message };
+  });
 }
 
 /**
@@ -139,34 +130,17 @@ export async function transferPastInvoice(
  * only while that document is posted. The core lets the source be cancelled
  * while the invoice is a draft; the invoice would then bill goods sent back
  * (a purchase: stock received but not billed left with a debit no receipt
- * matches).
+ * matches). lead r75: the rule is the core's; this names the invoice.
  */
 export async function invoiceSourceProblem(
   fyo: Fyo,
   doc: Doc
 ): Promise<string | null> {
-  const transferType = TRANSFER_OF[doc.schemaName];
-  const source = doc.backReference as string | undefined;
-  if (!transferType || !source || doc.returnAgainst) return null;
-  if (!(await fyo.db.exists(transferType, source)))
-    return `${String(
-      doc.name
-    )} was made from ${transferType} ${source}, which no longer exists`;
-  const row = (await fyo.db.get(transferType, source, [
-    'submitted',
-    'cancelled',
-  ])) as { submitted?: unknown; cancelled?: unknown };
-  if (row.cancelled)
-    return `${String(
-      doc.name
-    )} was made from ${transferType} ${source}, which is cancelled: it would bill goods ${
-      transferType === 'Shipment' ? 'taken back' : 'sent back'
-    }`;
-  if (!row.submitted)
-    return `${String(
-      doc.name
-    )} was made from ${transferType} ${source}, which is not posted`;
-  return null;
+  const problem = await coreInvoiceSourceProblem(fyo, doc);
+  if (!problem) return null;
+  return problem.startsWith('it ')
+    ? `${String(doc.name)} ${problem.slice(3)}`
+    : `${String(doc.name)}: ${problem}`;
 }
 
 /**
