@@ -417,6 +417,53 @@ function cardsOf(tbl: TestNode | undefined, rowTest?: string) {
   };
 }
 
+/**
+ * #58: the nav as rendered at each route: its top links, the group row
+ * shown there (its links and label), the links marked current, and the
+ * route's name as the app's routes resolve it.
+ */
+async function navAt(routes: string[]) {
+  const nav = await mountPage(path.join(root, 'ui/src/components/NavBar.vue'), {
+    route: '/',
+  });
+  const hrefs = (n?: TestNode) =>
+    (n ? allNodes(n) : [])
+      .filter((x) => x.tag === 'a')
+      .map((x) => String(x.props.href));
+  const out: Record<
+    string,
+    {
+      top: string[];
+      row: string[];
+      label: unknown;
+      current: string[];
+      name: string;
+      path: string;
+    }
+  > = {};
+  try {
+    for (const r of routes) {
+      await nav.push(r);
+      const sub = nav.byTest('subnav')[0];
+      out[r] = {
+        top: allNodes(nav.root)
+          .filter((n) => n.tag === 'a' && n.props['data-nav'])
+          .map((n) => String(n.props.href)),
+        row: hrefs(sub),
+        label: sub?.props['aria-label'] ?? null,
+        current: allNodes(nav.root)
+          .filter((n) => n.tag === 'a' && n.props['aria-current'] === 'page')
+          .map((n) => String(n.props.href)),
+        name: String(nav.router.currentRoute.value.name ?? ''),
+        path: nav.router.currentRoute.value.path,
+      };
+    }
+  } finally {
+    nav.unmount();
+  }
+  return out;
+}
+
 /** A view fixture (synthetic), as the server's view gives it. */
 function viewFixture(file: string) {
   return JSON.parse(
@@ -5975,7 +6022,7 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
   t.end();
 });
 
-test('ui r20: the fixed asset register and the schedules (#37 #38), without a server', (t) => {
+test('ui r20: the fixed asset register and the schedules (#37 #38), without a server', async (t) => {
   // The words the UI keeps for the views' own values, against the models.
   const literals = (file: string, re: RegExp) => {
     const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -6124,31 +6171,33 @@ test('ui r20: the fixed asset register and the schedules (#37 #38), without a se
     ['2027-03', '2027-01', '2026-02', ''],
     'a schedule’s last month'
   );
-  const nav = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
-    'utf8'
-  );
-  const router = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'router.ts'),
-    'utf8'
-  );
-  t.ok(
-    /const MONTH_END: Link\[\] = \[\s*\{ to: '\/month-end'[^\]]*'\/assets'[^\]]*'\/schedules'/.test(
-      nav
-    ) &&
-      /key: 'nav\.monthEnd', children: MONTH_END/.test(nav) &&
-      /path: '\/assets', name: 'fixed-assets', component: FixedAssets/.test(
-        router
-      ) &&
-      /path: '\/schedules', name: 'schedules', component: Schedules/.test(
-        router
-      ),
+  // #58: the nav mounted (was: NavBar and router.ts read as text).
+  const me20 = await navAt(['/month-end', '/assets', '/schedules']);
+  t.deepEqual(
+    [
+      me20['/month-end'].top.includes('/month-end'),
+      me20['/month-end'].row,
+      me20['/month-end'].label,
+      me20['/assets'].name,
+      me20['/assets'].row,
+      me20['/schedules'].name,
+      me20['/schedules'].current,
+    ],
+    [
+      true,
+      ['/month-end', '/assets', '/schedules'],
+      translate('en', 'nav.monthEnd'),
+      'fixed-assets',
+      ['/month-end', '/assets', '/schedules'],
+      'schedules',
+      ['/schedules'],
+    ],
     'Month end is a group: closing, fixed assets, prepaid and deferred'
   );
   t.end();
 });
 
-test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a server', (t) => {
+test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a server', async (t) => {
   const literals = (file: string, re: RegExp) => {
     const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
     return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
@@ -6272,34 +6321,39 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
     [false, true, false, false, false, true],
     'used up only with a limit reached; an amount limit only when set'
   );
-  const nav = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
-    'utf8'
-  );
-  const router = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'router.ts'),
-    'utf8'
-  );
-  t.ok(
-    /\{ to: '\/pricing', key: 'nav\.pricing' \}/.test(nav) &&
-      /\{ to: '\/loyalty', key: 'nav\.loyalty' \}/.test(nav) &&
-      /to: '\/contacts',\s*key: 'nav\.contacts',\s*also: \['\/leads'\]/.test(
-        nav
-      ) &&
-      /path: '\/loyalty\/customer\/:party'/.test(router) &&
-      /path: '\/leads\/:name', name: 'lead'/.test(router) &&
-      /data-test="contact-loyalty"/.test(
-        fs.readFileSync(
-          path.join(root, 'ui', 'src', 'pages', 'Contacts.vue'),
-          'utf8'
-        )
+  // #58: the nav mounted (was: NavBar, router.ts and Contacts read as
+  // text); the contact page's points link is checked on r30's mounted
+  // contact page.
+  const l20 = await navAt([
+    '/pricing',
+    '/leads/LEAD-0001',
+    '/loyalty/customer/Demo%20Customer',
+  ]);
+  t.deepEqual(
+    [
+      ['/pricing', '/loyalty', '/contacts'].every((h) =>
+        l20['/pricing'].row.includes(h)
       ),
-    'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points from the contact page'
+      l20['/pricing'].label,
+      l20['/leads/LEAD-0001'].name,
+      l20['/leads/LEAD-0001'].current,
+      l20['/loyalty/customer/Demo%20Customer'].path,
+      l20['/loyalty/customer/Demo%20Customer'].name,
+    ],
+    [
+      true,
+      translate('en', 'nav.lists'),
+      'lead',
+      ['/contacts'],
+      '/loyalty/customer/Demo%20Customer',
+      'customer-loyalty',
+    ],
+    'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points page'
   );
   t.end();
 });
 
-test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
+test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
   // seed-r20b.py: 2,400 earned 10 Jan (expires 9 Feb), 500 on 1 Nov, 200
   // redeemed 20 Nov. The view's figures for three dates (the core's).
   const entries: LoyaltyEntry[] = [
@@ -6429,24 +6483,96 @@ test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
     ],
     'verifier-2 r31: a redemption dated after the date is "after the date", not "redeemed"'
   );
-  const page = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'pages', 'CustomerLoyalty.vue'),
-    'utf8'
+  // #58: the page mounted (was: CustomerLoyalty read as text), its view
+  // answered here: the date from the address (none: today), kept in the
+  // address; the view's refusal said at the field; the balance now only
+  // when it differs from what is recorded as at the date.
+  const asked21: (string | undefined)[] = [];
+  let answer21: 'v2' | 'same' | 'refuse' = 'v2';
+  const mocks21 = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: async (
+          tk: string,
+          n: string,
+          q?: Record<string, string | undefined>
+        ) => {
+          if (n.startsWith('customer-loyalty/')) {
+            asked21.push(q?.asOf);
+            if (answer21 === 'refuse')
+              throw new ApiError(400, 'invalid_view', 'asOf: not a date', {
+                field: 'asOf',
+              });
+            return {
+              customerLoyalty:
+                answer21 === 'v2' ? v2 : { ...v2, points: recordedAsOf(v2) },
+            };
+          }
+          if (n === 'loyalty-programs')
+            return { loyaltyPrograms: { loyaltyPrograms: [] } };
+          return api.view(tk, n, q);
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const at21 = '/loyalty/customer/Demo%20Customer';
+  const lp = await mountApp(
+    'CustomerLoyalty.vue',
+    `${at21}?asOf=2026-11-29`,
+    { party: 'Demo Customer' },
+    mocks21
   );
-  t.ok(
-    /\{ asOf: asOf\.value \|\| undefined \}/.test(page) &&
-      /query: \{ \.\.\.route\.query, asOf: form\.value \|\| undefined \}/.test(
-        page
-      ) &&
-      /field === 'asOf'/.test(page) &&
-      /<FieldError v-if="dateError" field="asOf" :title="dateError">\{\{\s*t\('loyalty\.badDate'\)/.test(
-        page
-      ) &&
-      // The balance now only when it differs from recorded as at the date.
-      /v-if="\s*recordedAsOf\(view\.data\.value\.c\) !== view\.data\.value\.c\.points\s*"\s*class="text-sm"\s*data-test="loyalty-balance-now"/.test(
-        page
-      ),
-    'the date from the address (none: today), kept in the address; the view’s refusal said at the field'
+  const submit21 = async (value: string) => {
+    const input = lp.byTest('loyalty-as-of')[0];
+    (input.props.onInput as (e: unknown) => void)({ target: { value } });
+    await settle();
+    (lp.byTest('loyalty-form')[0].props.onSubmit as (e: unknown) => void)({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const nowShown = lp.byTest('loyalty-balance-now').length;
+  await submit21('2026-11-28');
+  const kept = lp.route().query.asOf;
+  await submit21('');
+  const cleared = 'asOf' in lp.route().query;
+  lp.unmount();
+  answer21 = 'same';
+  const same = await mountApp(
+    'CustomerLoyalty.vue',
+    at21,
+    {
+      party: 'Demo Customer',
+    },
+    mocks21
+  );
+  const sameShown = same.byTest('loyalty-balance-now').length;
+  same.unmount();
+  answer21 = 'refuse';
+  const bad = await mountApp(
+    'CustomerLoyalty.vue',
+    `${at21}?asOf=29-11`,
+    { party: 'Demo Customer' },
+    mocks21
+  );
+  const refusal = bad
+    .byTest('field-error')
+    .map((n) => [n.props['data-field'], n.props.title, textOf(n).trim()]);
+  bad.unmount();
+  t.deepEqual(
+    [asked21, nowShown, kept, cleared, sameShown, refusal],
+    [
+      ['2026-11-29', '2026-11-28', undefined, undefined, '29-11'],
+      1,
+      '2026-11-28',
+      false,
+      0,
+      [['asOf', 'asOf: not a date', translate('en', 'loyalty.badDate')]],
+    ],
+    'the date from the address (none: today), kept in the address; the view’s refusal said at the field (its own words as the title); the balance now only when it differs'
   );
   t.end();
 });
@@ -12203,6 +12329,7 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
   t.deepEqual(
     [
       linkTo(c30.byTest('contact-statement')[0]),
+      linkTo(c30.byTest('contact-loyalty')[0]),
       linkTo(
         o30page
           .byTest('overdue-statement')
@@ -12211,9 +12338,10 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
     ],
     [
       ['/statement', { party: R30 }],
+      [`/loyalty/customer/${encodeURIComponent(R30)}`, {}],
       ['/statement', { party: R30, from: '2026-03-01', to: '2026-03-20' }],
     ],
-    'the statement linked from the party’s page, and from the overdue list (its month, to its date)'
+    'the statement linked from the party’s page, and from the overdue list (its month, to its date); r20: a customer’s points from the party’s page'
   );
   c30.unmount();
   o30page.unmount();
