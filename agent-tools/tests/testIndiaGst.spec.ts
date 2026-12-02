@@ -500,8 +500,8 @@ test('the register equals the ledger', async (t) => {
   const lines = csv.csv.trim().split('\n');
   t.equal(
     lines[0],
-    'Invoice,Date,Party,GSTIN,Party state,Place of supply,Inter-state,Return,Against,Invoice value,Supply,Rate,Taxable value,Integrated tax,Central tax,State/UT tax,Cess,Other tax,After-tax adjustment',
-    'CSV header pinned'
+    'Invoice,Date,Party,GSTIN,Party state,Place of supply,Inter-state,Return,Against,Invoice value,Supply,Rate,Taxable value,Integrated tax,Central tax,State/UT tax,Cess,Other tax,After-tax adjustment,Export type,Port code,Shipping bill number,Shipping bill date',
+    'CSV header pinned (#52: the export columns last)'
   );
   t.equal(lines.length - 1, sales.rows.length, 'a CSV line per row');
 });
