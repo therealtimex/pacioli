@@ -14,7 +14,9 @@ import { AgentToolError } from 'agent-tools/errors';
 import { DEFAULT_DATE_FORMAT } from 'fyo/utils/consts';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { VN_DATE_FORMAT } from 'regional/vn';
+import path from 'path';
 import { getCountryInfo } from 'utils/misc';
+import { openCompanyFolders } from './companyFolders';
 import {
   CoreInfo,
   initCore,
@@ -247,6 +249,10 @@ export async function createCompanyFromSetup(
   const created = effectiveCompanyOptions(options, pending.defaults);
   const info = await initCore({ dbPath, newCompany: created });
   pending = null;
+  // #46 (verifier-2 r45 item 1): the further companies' folders sit beside
+  // main's file, as at a start with a company (server/app.ts), so the owner
+  // can make one without a restart.
+  if (dbPath !== ':memory:') await openCompanyFolders(path.dirname(dbPath));
   return { info, created };
 }
 

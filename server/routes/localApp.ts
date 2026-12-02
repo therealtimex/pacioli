@@ -4,6 +4,7 @@
  * as the home URL (the approval UI, server/routes/ui.ts) and GET /api as a
  * JSON index of the endpoints.
  */
+import { companies } from '../companies';
 import { companySetupPending } from '../companySetup';
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
@@ -40,11 +41,14 @@ function health(ctx: RouteContext) {
   }
 
   const info = getCoreInfo();
+  // #46: with several companies, none is named without a token.
+  const several = companies().length > 1;
   sendJson(ctx.res, 200, {
     status: 'ok',
     app: 'pacioli',
     version: info.pacioliVersion,
-    company: { name: info.companyName, country: info.countryCode, currency: info.currency },
+    company: several ? null : { name: info.companyName, country: info.countryCode, currency: info.currency },
+    ...(several ? { companies: companies().length } : {}),
     approvals: { approverConfigured: Boolean(process.env.PACIOLI_APPROVER_TOKEN?.trim()) },
     ...setupField(),
     rtx: rtx(),
@@ -76,6 +80,6 @@ function index(ctx: RouteContext) {
 }
 
 export function register(router: Router) {
-  router.get('/api/health', health, { concurrent: true });
-  router.get('/api', index, { concurrent: true });
+  router.get('/api/health', health, { concurrent: true, noCompany: true });
+  router.get('/api', index, { concurrent: true, noCompany: true });
 }

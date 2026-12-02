@@ -208,6 +208,19 @@ async function main() {
     fail(`not opening the company file: ${err.message}`);
   }
 
+  /* #46 P2: each further company's file too, with its own last-opened.json
+     (<dataDir>/companies/<id>/), as main's above. */
+  try {
+    const { backupCompanyFolders } = require('./backup');
+    const done = await backupCompanyFolders({ dataDir: path.dirname(dbPath), appRoot: root, Database });
+    for (const { id, backup, reason } of done)
+      console.log(
+        backup ? `[pacioli] backed up company ${id} to ${backup} (${reason})` : `[pacioli] company ${id}: no backup: ${reason}`
+      );
+  } catch (err) {
+    fail(`not opening the company files: ${err.message}`);
+  }
+
   process.env.PACIOLI_PORT = String(port);
   process.env.PACIOLI_DB = dbPath;
   console.log(
