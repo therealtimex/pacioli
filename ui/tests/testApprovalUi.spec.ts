@@ -9890,7 +9890,7 @@ test('ui r20: the loyalty, pricing and lead views answer in the shape the pages 
   t.end();
 });
 
-test('ui r23: every document type in words, en/vi/pl; nothing shows a schema name raw (#1)', (t) => {
+test('ui r23: every document type in words, en/vi/pl; nothing shows a schema name raw (#1)', async (t) => {
   const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
   // The document route's types, read from source (agent-tools/approvals.ts
   // POSTABLE_SCHEMAS, what GET /api/view/document/:schemaName accepts), and
@@ -10071,37 +10071,158 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
         raw.push(`${rel}: ${line.trim()}`);
   }
   t.deepEqual(raw, [], 'no page shows a document type by its schema name');
-  const glTypes = (s2: string, re: RegExp) =>
-    [...(re.exec(s2)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
-  const glPage = glTypes(
-    src('ui/src/pages/GeneralLedger.vue'),
-    /const TYPES = \[([^\]]*)\]/
+  // #58: the pages mounted (was: GeneralLedger, BatchDetail, DocumentPage
+  // and ApprovalDetail read as text). The view's list stays read from the
+  // server's code (agent-tools/tools/statements.ts).
+  const en23 = (k: string) => translate('en', k);
+  const viewTypes = [
+    ...(
+      /export const GL_REFERENCE_TYPES = \[([^\]]*)\]/.exec(
+        src('agent-tools/tools/statements.ts')
+      )?.[1] ?? ''
+    ).matchAll(/'(\w+)'/g),
+  ].map((m) => m[1]);
+  const viewOf = (name: string, payload: unknown) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (tk: string, n: string, q?: Record<string, string | undefined>) =>
+          n === name || n.startsWith(`${name}/`)
+            ? Promise.resolve(payload)
+            : api.view(tk, n, q),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const gl23 = await mountApp(
+    'GeneralLedger.vue',
+    '/gl',
+    {},
+    viewOf('general-ledger', viewFixture('statement-gl-page2.json'))
   );
+  for (let i = 0; i < 40 && !gl23.byTest('gl-type').length; i++)
+    await settle(2);
+  const offered = allNodes(gl23.byTest('gl-type')[0] ?? gl23.root)
+    .filter((n) => n.tag === 'option')
+    .map((n) => [String(n.props.value), textOf(n).trim()]);
+  gl23.unmount();
   t.deepEqual(
-    glPage,
-    glTypes(
-      src('agent-tools/tools/statements.ts'),
-      /export const GL_REFERENCE_TYPES = \[([^\]]*)\]/
-    ),
+    offered.map(([v]) => v).filter(Boolean),
+    viewTypes,
     'the general ledger filter offers the types the view accepts'
   );
-  t.ok(
-    glPage.every((ty) => documentTypeKey(ty)) &&
-      /\{\{ ty \? typeName\(ty\)/.test(src('ui/src/pages/GeneralLedger.vue')),
+  t.deepEqual(
+    offered
+      .filter(([v]) => v)
+      .filter(
+        ([v, label]) =>
+          !documentTypeKey(v) || label !== documentTypeName(en23, v)
+      ),
+    [],
     'each in words'
   );
-  t.ok(
-    /bySchema[\s\S]{0,80}typeName\(k\)/.test(
-      src('ui/src/pages/BatchDetail.vue')
-    ),
+  // A batch's count by type, on the mounted batch page.
+  const typed = {
+    id: 'B-TYPES-23',
+    kind: 'batch',
+    action: 'post',
+    batchHash: 'h',
+    integrity: { ok: true },
+    summary: {
+      documents: 3,
+      bySchema: { SalesInvoice: 1, JournalEntry: 2 },
+      dateRange: { from: '2026-04-20', to: '2026-04-20' },
+      accounts: [],
+      totals: { debit: '1.00', credit: '1.00' },
+      balanced: true,
+      unbalanced: [],
+      partial: [],
+    },
+    status: 'pending',
+    effectiveStatus: 'pending',
+    lapsed: null,
+    requestedBy: 'agent',
+    requestedAt: '2026-04-20T09:00:00Z',
+    requestReason: 'three documents',
+    decision: null,
+    posted: 0,
+    documents: 3,
+    items: [],
+  };
+  const bp23 = await mountApp(
+    'BatchDetail.vue',
+    `/a/${typed.id}`,
+    { id: typed.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async () => ({ batch: typed }),
+          getBatchItems: async () => ({ batch: typed }),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const batchText = textOf(bp23.root).replace(/\s+/g, ' ');
+  bp23.unmount();
+  t.deepEqual(
+    [
+      batchText.includes(
+        `${documentTypeName(en23, 'SalesInvoice')} × 1, ${documentTypeName(
+          en23,
+          'JournalEntry'
+        )} × 2`
+      ),
+      /SalesInvoice|JournalEntry/.test(batchText),
+    ],
+    [true, false],
     "a batch's count by type names each type in words"
   );
-  t.ok(
-    ['DocumentPage.vue', 'ApprovalDetail.vue'].every((f) =>
-      /usePageTitle\(\(\) =>[\s\S]*?typeName\(/.test(src(`ui/src/pages/${f}`))
-    ),
+  // The tab's title on the document and approval pages.
+  const titleOf = async (
+    page: string,
+    at: string,
+    props: Record<string, unknown>,
+    mocks: Record<string, Record<string, unknown>> = {}
+  ) => {
+    const m = await mountApp(page, at, props, mocks);
+    let title = '';
+    for (let i = 0; i < 40; i++) {
+      title =
+        (globalThis as { document?: { title?: string } }).document?.title ?? '';
+      if (/\d/.test(title)) break;
+      await settle(2);
+    }
+    m.unmount();
+    // The page's part, before the app's own name.
+    return title.split(' · ')[0];
+  };
+  const docTitle = await titleOf(
+    'DocumentPage.vue',
+    '/doc/SalesInvoice/SINV-1001',
+    { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+    viewOf('document', viewFixture('document-SalesInvoice-SINV-1001.json'))
+  );
+  const single = (await api.listApprovals(APPROVER_TOKEN)).approvals.find(
+    (x) => x.schemaName === 'JournalEntry'
+  );
+  const apTitle = single
+    ? await titleOf('ApprovalDetail.vue', `/a/${single.id}`, {
+        id: String(single.id),
+      })
+    : '';
+  t.deepEqual(
+    [docTitle, apTitle],
+    [
+      `${documentTypeName(en23, 'SalesInvoice')} SINV-1001`,
+      single ? `${documentTypeName(en23, 'JournalEntry')} ${single.name}` : '',
+    ],
     'the document and approval pages title the tab with the type in words'
   );
+  t.ok(single, `an approval of a journal entry to title (${single?.id})`);
   t.end();
 });
 
