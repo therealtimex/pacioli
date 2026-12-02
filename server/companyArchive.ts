@@ -1,0 +1,327 @@
+/**
+ * #64 (lead tools-task r64/r65, team/tools-dev/plan-64.md): the owner
+ * archives, unarchives and renames a further company, and reveals its
+ * approver token. Owner-only (the routes check); every action is recorded
+ * in `main`'s ApproverAction log, as company creation now is.
+ *
+ * - Archive never deletes: the company stops opening, and its folder,
+ *   file, tokens and backups stay. A marker file in the folder says so
+ *   (companyFolders.ts). Its tokens are refused (401) whatever the number
+ *   of open companies.
+ * - It refuses while the company has approved work not yet posted, naming
+ *   it: a Human's decision that hasn't taken effect isn't frozen silently.
+ * - Unarchive backs the file up as the launcher would, then opens it.
+ * - Rename changes the company's display name (AccountingSettings) only,
+ *   never its id or folder. `main` can be renamed, not archived.
+ */
+import fs from 'fs';
+import type { Fyo } from 'fyo';
+import path from 'path';
+import {
+  CompanyContext,
+  MAIN_COMPANY,
+  runInCompany,
+} from '../agent-tools/companyContext';
+import { serialized } from '../agent-tools/invoke';
+import { recordApproverAction } from '../agent-tools/selfApproval';
+import {
+  clearArchivedTokens,
+  companies,
+  CompanyError,
+  companyById,
+  mainCompany,
+  maxOpenCompanies,
+  registerCompany,
+  setArchivedTokens,
+  unregisterCompany,
+} from './companies';
+import {
+  ARCHIVED_FILE,
+  COMPANY_FILE,
+  folderOf,
+  isArchived,
+  openCompanyFolder,
+  readCompanyTokens,
+  setArchived,
+} from './companyFolders';
+import { setCoreCompanyName } from './core';
+import { companyInFlight } from './http';
+
+/** Who acts, as the owner's request gives it. */
+export interface OwnerAct {
+  approverId: string;
+  approverKind: 'human' | 'delegate';
+  reason: string;
+}
+
+/** Records an owner action in main's ApproverAction log. */
+export async function auditOwner(
+  action: string,
+  who: OwnerAct,
+  detail: Record<string, unknown>
+): Promise<string> {
+  const fyo = mainCompany().fyo();
+  if (!fyo)
+    throw new CompanyError(
+      503,
+      'core_not_ready',
+      'The company file is still opening; retry shortly'
+    );
+  return recordApproverAction(fyo, {
+    action,
+    approverId: who.approverId,
+    approverKind: who.approverKind,
+    reason: who.reason,
+    detail,
+  });
+}
+
+async function companyName(fyo: Fyo): Promise<string | null> {
+  return (
+    ((await fyo.getValue('AccountingSettings', 'companyName')) as
+      | string
+      | undefined) ?? null
+  );
+}
+
+/** Approved work not yet posted: approvals, and approved batches with items left. */
+export async function pendingWork(
+  fyo: Fyo
+): Promise<{ approvals: string[]; batches: string[] }> {
+  const approvals = (
+    (await fyo.db.getAllRaw('AgentApproval', {
+      fields: ['name', 'consumedAt'],
+      filters: { status: 'approved' },
+    })) as { name: string; consumedAt?: string | null }[]
+  )
+    .filter((a) => !a.consumedAt)
+    .map((a) => a.name)
+    .sort();
+  const approvedBatches = (
+    (await fyo.db.getAllRaw('AgentApprovalBatch', {
+      fields: ['name'],
+      filters: { status: 'approved' },
+    })) as { name: string }[]
+  ).map((b) => b.name);
+  const batches: string[] = [];
+  for (const batch of approvedBatches) {
+    const items = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
+      fields: ['consumedAt'],
+      filters: { batch },
+    })) as { consumedAt?: string | null }[];
+    if (items.some((i) => !i.consumedAt)) batches.push(batch);
+  }
+  return { approvals, batches: batches.sort() };
+}
+
+let waitMs = 30_000;
+/** For tests: how long archive waits for the company's requests. */
+export function setArchiveWaitMs(ms: number): void {
+  waitMs = ms;
+}
+
+/** The app root whose build record a backup names (tests set a scratch one). */
+let appRoot = path.resolve(__dirname, '..');
+export function setBackupAppRoot(dir: string): void {
+  appRoot = dir;
+}
+
+function known(id: string): CompanyContext {
+  if (id === MAIN_COMPANY)
+    throw new CompanyError(
+      400,
+      'main_not_archivable',
+      "main, the installation's own company, is never archived"
+    );
+  const company = companyById(id);
+  if (company) return company;
+  if (isArchived(id))
+    throw new CompanyError(
+      409,
+      'company_archived',
+      `Company ${id} is archived`
+    );
+  throw new CompanyError(404, 'company_not_found', `No company ${id}`);
+}
+
+export async function archiveCompany(
+  id: string,
+  who: OwnerAct
+): Promise<{ id: string; name: string | null; archivedAt: string }> {
+  const company = known(id);
+  const fyo = company.fyo();
+  if (!fyo)
+    throw new CompanyError(
+      503,
+      'core_not_ready',
+      `Company ${id}'s file is still opening; retry shortly`
+    );
+  const pendingNow = await runInCompany(company, () => pendingWork(fyo));
+  if (pendingNow.approvals.length || pendingNow.batches.length)
+    throw new CompanyError(
+      409,
+      'company_has_pending',
+      `Company ${id} has approved work not yet posted: ${[
+        ...pendingNow.approvals,
+        ...pendingNow.batches,
+      ].join(
+        ', '
+      )}. Post it, or let it lapse, before archiving; nothing was changed.`,
+      pendingNow
+    );
+  const name = await companyName(fyo);
+
+  // Out of the registry first: from here its tokens are refused, and the
+  // requests already let in are counted (http.ts) until they are answered.
+  unregisterCompany(id);
+  setArchivedTokens(id, [company.approverToken(), company.agentToken()]);
+  const until = Date.now() + waitMs;
+  while (companyInFlight(id) > 0 && Date.now() < until)
+    await new Promise((r) => setTimeout(r, 25));
+  if (companyInFlight(id) > 0) {
+    clearArchivedTokens(id);
+    registerCompany(company);
+    throw new CompanyError(
+      409,
+      'company_busy',
+      `Company ${id} still has requests in progress; try again. Nothing was changed.`
+    );
+  }
+  await fyo.close();
+
+  const archivedAt = new Date().toISOString();
+  fs.writeFileSync(
+    path.join(folderOf(id), ARCHIVED_FILE),
+    JSON.stringify(
+      { archivedAt, by: who.approverId, reason: who.reason, name },
+      null,
+      2
+    ) + '\n',
+    { flag: 'wx', mode: 0o600 }
+  );
+  setArchived({ id, name, archivedAt });
+  await auditOwner('company_archive', who, { id, name, archivedAt });
+  return { id, name, archivedAt };
+}
+
+export async function unarchiveCompany(
+  id: string,
+  who: OwnerAct
+): Promise<{
+  company: { id: string; name: string | null };
+  backup: { backup: string | null; reason: string };
+}> {
+  if (!isArchived(id)) {
+    if (id === MAIN_COMPANY || companyById(id))
+      throw new CompanyError(
+        409,
+        'company_not_archived',
+        `Company ${id} is not archived`
+      );
+    throw new CompanyError(404, 'company_not_found', `No company ${id}`);
+  }
+  if (companies().length >= maxOpenCompanies())
+    throw new CompanyError(
+      503,
+      'company_limit',
+      `At most ${maxOpenCompanies()} companies are open at once (PACIOLI_MAX_OPEN_COMPANIES)`
+    );
+  const { approver, agent } = readCompanyTokens(id);
+  if (!approver || !agent)
+    throw new CompanyError(
+      409,
+      'incomplete',
+      `Company ${id}'s folder is missing a token; nothing was opened`
+    );
+  const dir = folderOf(id);
+  // As the launcher does before a build opens a file (local-app/backup.js).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { backupBeforeOpen } = require('../local-app/backup') as {
+    backupBeforeOpen: (
+      o: Record<string, unknown>
+    ) => Promise<{ backup: string | null; reason: string }>;
+  };
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const Database = require('better-sqlite3') as unknown;
+  let backup: { backup: string | null; reason: string };
+  try {
+    backup = await backupBeforeOpen({
+      dataDir: dir,
+      dbPath: path.join(dir, COMPANY_FILE),
+      appRoot,
+      Database,
+    });
+  } catch (e) {
+    throw new CompanyError(
+      500,
+      'backup_failed',
+      `Company ${id} was not opened: its backup failed (${
+        (e as Error).message
+      })`
+    );
+  }
+  const fyo = await openCompanyFolder(id, approver, agent);
+  fs.unlinkSync(path.join(dir, ARCHIVED_FILE));
+  setArchived({ id, forget: true });
+  clearArchivedTokens(id);
+  const name = await companyName(fyo);
+  await auditOwner('company_unarchive', who, {
+    id,
+    name,
+    backup: backup.backup ? path.basename(backup.backup) : null,
+  });
+  return { company: { id, name }, backup };
+}
+
+export async function renameCompany(
+  id: string,
+  companyNameNew: string,
+  who: OwnerAct
+): Promise<{ id: string; before: string | null; after: string }> {
+  const company = id === MAIN_COMPANY ? mainCompany() : known(id);
+  const fyo = company.fyo();
+  if (!fyo)
+    throw new CompanyError(
+      503,
+      'core_not_ready',
+      `Company ${id}'s file is still opening; retry shortly`
+    );
+  const before = await runInCompany(company, () =>
+    serialized(async () => {
+      const doc = await fyo.doc.getDoc('AccountingSettings');
+      const was = (doc.companyName as string | undefined) ?? null;
+      await doc.setAndSync({ companyName: companyNameNew });
+      return was;
+    })
+  );
+  if (id === MAIN_COMPANY) setCoreCompanyName(companyNameNew);
+  await auditOwner('company_rename', who, {
+    id,
+    before,
+    after: companyNameNew,
+  });
+  return { id, before, after: companyNameNew };
+}
+
+/** #64 item 3: the owner sees a further company's approver token, to pass on. */
+export async function revealApproverToken(
+  id: string,
+  who: OwnerAct
+): Promise<{ id: string; approverToken: string }> {
+  if (id === MAIN_COMPANY)
+    throw new CompanyError(
+      400,
+      'main_token_not_shown',
+      "main's approver token is the owner's own; it was shown once on the setup page"
+    );
+  const company = known(id);
+  const token = company.approverToken()?.trim();
+  if (!token)
+    throw new CompanyError(
+      409,
+      'incomplete',
+      `Company ${id} has no approver token`
+    );
+  await auditOwner('company_token_shown', who, { id });
+  return { id, approverToken: token };
+}
