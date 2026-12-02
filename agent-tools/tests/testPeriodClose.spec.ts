@@ -10,6 +10,9 @@
  *   821 to 911, then 911 to 4212), refused while 611 has a movement.
  * - United States: one closing entry to "Retained Earnings".
  * - India: no "Retained Earnings"; the account is named, and a loss closes.
+ * - #54: every posting type (POSTING_SCHEMAS) is refused in a closed period
+ *   by the core, with nothing written; a new posting type fails here until
+ *   it has a draft.
  *
  * After posting the closing entries: income and expense accounts are at
  * zero for the year; retained earnings moved by the year's profit, which
@@ -19,12 +22,18 @@
  */
 import { Fyo } from 'fyo';
 import { getPeriodLock, setPeriodLock } from 'models/closing/periodLock';
+import { MovementTypeEnum } from 'models/inventory/types';
+import { POSTING_SCHEMAS } from 'models/posting/gate';
 import { CLOSING_ENTRY_TYPE } from 'models/closing/yearEnd';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import {
+  closeTestFyo,
+  getTestFyo,
+  getTestSetupWizardOptions,
+} from 'tests/helpers';
 import { decideApproval } from '../approvals';
 import { handleApprovalsRequest } from '../approverHttp';
 import { decideBatch } from '../batches';
@@ -955,4 +964,170 @@ for (const [country, fyStart, retained, kind] of [
   });
 
   closeTestFyo(fyo, `${country}.spec.ts`);
+}
+
+/* ================================================================== */
+/* #54: every posting type is refused in a closed period               */
+/* ================================================================== */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const DATE = '2026-06-15';
+  const counted = [
+    ModelNameEnum.AccountingLedgerEntry,
+    ModelNameEnum.StockLedgerEntry,
+  ];
+  const rows = async () => {
+    const out: number[] = [];
+    for (const schema of counted)
+      out.push((await fyo.db.getAllRaw(schema, { fields: ['name'] })).length);
+    return out;
+  };
+  const make = async (schemaName: string, values: Record<string, unknown>) => {
+    const doc = fyo.doc.getNewDoc(schemaName, { date: DATE, ...values });
+    await doc.sync();
+    return doc;
+  };
+  const line = { item: 'Widget', rate: fyo.pesa(100), quantity: 2 };
+  const stockLine = {
+    item: 'Gadget',
+    location: 'Lock Store',
+    quantity: 1,
+    rate: fyo.pesa(40),
+  };
+  const drafts: Record<string, () => Promise<Any>> = {
+    [ModelNameEnum.SalesInvoice]: () =>
+      make(ModelNameEnum.SalesInvoice, {
+        party: 'Lock Party',
+        account: 'Debtors',
+        items: [line],
+      }),
+    [ModelNameEnum.PurchaseInvoice]: () =>
+      make(ModelNameEnum.PurchaseInvoice, {
+        party: 'Lock Party',
+        account: 'Creditors',
+        items: [line],
+      }),
+    [ModelNameEnum.Payment]: () =>
+      make(ModelNameEnum.Payment, {
+        party: 'Lock Party',
+        paymentType: 'Receive',
+        account: 'Debtors',
+        paymentAccount: 'Cash',
+        amount: fyo.pesa(50),
+        paymentMethod: 'Cash',
+      }),
+    [ModelNameEnum.JournalEntry]: () =>
+      make(ModelNameEnum.JournalEntry, {
+        entryType: 'Journal Entry',
+        accounts: [
+          { account: 'Cash', debit: fyo.pesa(30), credit: fyo.pesa(0) },
+          { account: 'Sales', debit: fyo.pesa(0), credit: fyo.pesa(30) },
+        ],
+      }),
+    [ModelNameEnum.Shipment]: () =>
+      make(ModelNameEnum.Shipment, { party: 'Lock Party', items: [stockLine] }),
+    [ModelNameEnum.PurchaseReceipt]: () =>
+      make(ModelNameEnum.PurchaseReceipt, {
+        party: 'Lock Party',
+        items: [stockLine],
+      }),
+    [ModelNameEnum.StockMovement]: () =>
+      make(ModelNameEnum.StockMovement, {
+        movementType: MovementTypeEnum.MaterialReceipt,
+        items: [
+          {
+            item: 'Gadget',
+            toLocation: 'Lock Store',
+            quantity: 2,
+            rate: fyo.pesa(40),
+          },
+        ],
+      }),
+  };
+
+  test('#54: a company closed up to 30 June 2026', async (t) => {
+    await setupInstance(
+      ':memory:',
+      {
+        ...getTestSetupWizardOptions(),
+        fiscalYearStart: '2026-04-01',
+        fiscalYearEnd: '2027-03-31',
+      },
+      fyo
+    );
+    await make(ModelNameEnum.Party, { name: 'Lock Party', role: 'Both' });
+    await make(ModelNameEnum.Item, {
+      name: 'Widget',
+      rate: fyo.pesa(100),
+      unit: 'Unit',
+      for: 'Both',
+    });
+    await make(ModelNameEnum.Item, {
+      name: 'Gadget',
+      rate: fyo.pesa(40),
+      unit: 'Unit',
+      for: 'Both',
+      trackItem: true,
+    });
+    await make(ModelNameEnum.Location, { name: 'Lock Store' });
+    // The core checks stock on hand before the gate: one unit for the
+    // Shipment, straight into the stock ledger at value 0 (books-sound R5
+    // holds: the stock accounts stay 0).
+    const now = new Date().toISOString();
+    await fyo.db.insert(ModelNameEnum.StockLedgerEntry, {
+      name: 'LOCK-SEED-1',
+      date: '2026-06-01',
+      item: 'Gadget',
+      location: 'Lock Store',
+      rate: 0,
+      quantity: 1,
+      value: 0,
+      referenceType: ModelNameEnum.StockMovement,
+      referenceName: 'LOCK-SEED',
+      created: now,
+      modified: now,
+      createdBy: 'test',
+      modifiedBy: 'test',
+    });
+    await setPeriodLock(fyo, {
+      lockDate: '2026-06-30',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'Q1 reported',
+    });
+    t.equal((await getPeriodLock(fyo)).lockDate, '2026-06-30', 'locked');
+    t.deepEqual(
+      Object.keys(drafts).sort(),
+      [...POSTING_SCHEMAS].sort(),
+      'a draft for every posting type (POSTING_SCHEMAS), no more and no fewer'
+    );
+  });
+
+  for (const schemaName of POSTING_SCHEMAS) {
+    test(`#54: ${schemaName} dated 15 June: refused (PERIOD_LOCKED), nothing written`, async (t) => {
+      const draft = drafts[schemaName];
+      if (!draft) {
+        t.fail(`no draft for ${schemaName}: add one to drafts`);
+        return;
+      }
+      const doc = await draft();
+      const before = await rows();
+      let code = 'posted';
+      try {
+        await doc.submit();
+      } catch (e) {
+        code = String((e as { code?: string }).code ?? e);
+      }
+      t.equal(code, 'PERIOD_LOCKED', 'the core refuses it');
+      t.equal(
+        Number(await fyo.getValue(schemaName, doc.name, 'submitted')),
+        0,
+        'still a draft'
+      );
+      t.deepEqual(await rows(), before, 'no ledger or stock row written');
+    });
+  }
+
+  closeTestFyo(fyo, `${__filename}-lock`);
 }

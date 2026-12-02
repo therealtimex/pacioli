@@ -2,10 +2,11 @@
  * Spike 03 / WP1.4: the posting gate.
  *
  * - A Fyo with no gate (the desktop UI path) refuses every posting: submit
- *   and a raw `setAndSync('submitted', true)` of SalesInvoice,
- *   PurchaseInvoice, Payment and JournalEntry, and a direct
- *   `getPosting().post()`. Nothing is written: documents, ledger and row
- *   counts are unchanged.
+ *   and a raw `setAndSync('submitted', true)` of every type in
+ *   POSTING_SCHEMAS, and a direct `getPosting().post()`. Nothing is written:
+ *   documents, ledgers and row counts are unchanged. Pacioli (#54): the list
+ *   is POSTING_SCHEMAS itself, so a new posting type fails here until it has
+ *   a fixture.
  * - With a gate: the gate receives the content being written (its hash equals
  *   the stored document's), denials and errors refuse with nothing written,
  *   cancel is asked separately, an invoice's automatic payment is asked with
@@ -22,11 +23,13 @@ import {
   PostingGate,
   PostingRefusedError,
   PostingRequest,
+  POSTING_SCHEMAS,
   registerPostingGate,
   requiresPostingApproval,
 } from 'models/posting/gate';
 import { postingContentHash } from 'models/posting/postingContent';
 import { Transactional } from 'models/Transactional/Transactional';
+import { MovementTypeEnum } from 'models/inventory/types';
 import { ModelNameEnum } from 'models/types';
 import setupInstance from 'setup/setupInstance';
 import test, { Test } from 'tape';
@@ -43,6 +46,9 @@ const COUNTED = [
   ModelNameEnum.AccountingLedgerEntry,
   ModelNameEnum.Party,
   ModelNameEnum.StockLedgerEntry,
+  ModelNameEnum.Shipment,
+  ModelNameEnum.PurchaseReceipt,
+  ModelNameEnum.StockMovement,
 ];
 
 async function setup(fyo: Fyo, t: Test) {
@@ -65,6 +71,19 @@ async function setup(fyo: Fyo, t: Test) {
       unit: 'Unit',
       for: 'Both',
     })
+    .sync();
+  // #54: a stock item and a location, for the stock posting types.
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Gadget',
+      rate: fyo.pesa(40),
+      unit: 'Unit',
+      for: 'Both',
+      trackItem: true,
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Location, { name: 'Gate Store' })
     .sync();
   t.equal(
     await requiresPostingApproval(fyo),
@@ -128,6 +147,64 @@ async function draftJournalEntry(fyo: Fyo) {
   return doc;
 }
 
+async function draftStockTransfer(
+  fyo: Fyo,
+  schemaName: ModelNameEnum.Shipment | ModelNameEnum.PurchaseReceipt
+) {
+  if (schemaName === ModelNameEnum.Shipment) {
+    // The core checks stock on hand before the gate, and a company with no
+    // gate can post no receipt. So one unit is put straight into the stock
+    // ledger, at value 0 (the stock accounts stay 0: books-sound R5 holds).
+    const now = new Date().toISOString();
+    await fyo.db.insert(ModelNameEnum.StockLedgerEntry, {
+      name: 'GATE-SEED-1',
+      date: '2026-06-01',
+      item: 'Gadget',
+      location: 'Gate Store',
+      rate: 0,
+      quantity: 1,
+      value: 0,
+      referenceType: ModelNameEnum.StockMovement,
+      referenceName: 'GATE-SEED',
+      created: now,
+      modified: now,
+      createdBy: 'test',
+      modifiedBy: 'test',
+    });
+  }
+  const doc = fyo.doc.getNewDoc(schemaName, {
+    party: 'Acme',
+    date: DATE,
+    items: [
+      {
+        item: 'Gadget',
+        location: 'Gate Store',
+        quantity: 1,
+        rate: fyo.pesa(40),
+      },
+    ],
+  }) as Transactional;
+  await doc.sync();
+  return doc;
+}
+
+async function draftStockMovement(fyo: Fyo) {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.StockMovement, {
+    movementType: MovementTypeEnum.MaterialReceipt,
+    date: DATE,
+    items: [
+      {
+        item: 'Gadget',
+        toLocation: 'Gate Store',
+        quantity: 2,
+        rate: fyo.pesa(40),
+      },
+    ],
+  }) as Transactional;
+  await doc.sync();
+  return doc;
+}
+
 async function refusal(fn: () => Promise<unknown>) {
   try {
     await fn();
@@ -145,15 +222,37 @@ async function refusal(fn: () => Promise<unknown>) {
   const fyo = getTestFyo({ postingGate: null });
   test('no gate: setup', async (t) => setup(fyo, t));
 
-  const makers: [string, () => Promise<Transactional>][] = [
-    ['SalesInvoice', () => draftInvoice(fyo, ModelNameEnum.SalesInvoice)],
-    ['PurchaseInvoice', () => draftInvoice(fyo, ModelNameEnum.PurchaseInvoice)],
-    ['Payment', () => draftPayment(fyo)],
-    ['JournalEntry', () => draftJournalEntry(fyo)],
-  ];
+  // #54: one draft per posting type. The list walked is POSTING_SCHEMAS.
+  const makers: Record<string, () => Promise<Transactional>> = {
+    [ModelNameEnum.SalesInvoice]: () =>
+      draftInvoice(fyo, ModelNameEnum.SalesInvoice),
+    [ModelNameEnum.PurchaseInvoice]: () =>
+      draftInvoice(fyo, ModelNameEnum.PurchaseInvoice),
+    [ModelNameEnum.Payment]: () => draftPayment(fyo),
+    [ModelNameEnum.JournalEntry]: () => draftJournalEntry(fyo),
+    [ModelNameEnum.Shipment]: () =>
+      draftStockTransfer(fyo, ModelNameEnum.Shipment),
+    [ModelNameEnum.PurchaseReceipt]: () =>
+      draftStockTransfer(fyo, ModelNameEnum.PurchaseReceipt),
+    [ModelNameEnum.StockMovement]: () => draftStockMovement(fyo),
+  };
 
-  for (const [label, make] of makers) {
+  test('no gate: a draft for every posting type (POSTING_SCHEMAS)', (t) => {
+    t.deepEqual(
+      Object.keys(makers).sort(),
+      [...POSTING_SCHEMAS].sort(),
+      'the fixtures are POSTING_SCHEMAS, no more and no fewer'
+    );
+    t.end();
+  });
+
+  for (const label of POSTING_SCHEMAS) {
     test(`no gate: ${label} submit() refused, nothing written`, async (t) => {
+      const make = makers[label];
+      if (!make) {
+        t.fail(`no draft for ${label}: add one to makers`);
+        return;
+      }
       const doc = await make();
       const before = await snapshot(fyo);
 
