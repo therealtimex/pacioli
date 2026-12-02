@@ -2127,14 +2127,8 @@ test('ui #23 i18n: every language has every key, the same placeholders, its own 
     'and says so in its header'
   );
 
-  // The picker: every language, each in its own name and marked as such.
-  const app = fs.readFileSync(path.join(root, 'ui', 'src', 'App.vue'), 'utf8');
-  t.ok(
-    /v-for="l in LANGUAGES"[\s\S]*?:lang="l\.code"[\s\S]*?\{\{ l\.name \}\}/.test(
-      app
-    ),
-    'the picker lists LANGUAGES by their own names, with lang set'
-  );
+  // The picker: every language, each in its own name and marked as such
+  // (#58: checked on the mounted shell, in "ui r63 (#46) …").
   // Any listed language passes (README, "How to add a language"): each has
   // a name, no two share one, and these three keep theirs.
   const names = LANGUAGES.map((l) => l.name);
@@ -18149,9 +18143,15 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     });
     await until(() => app.byTest('company').length > 0);
     const name = flat(app.byTest('company')[0]);
+    // #23's picker (#58; was: App.vue read as text): each language's
+    // option, by its code and in its own name, with lang set.
+    picker = allNodes(app.byTest('lang')[0] ?? app.root)
+      .filter((n) => n.tag === 'option')
+      .map((n) => [n.props.value, n.props.lang, flat(n)]);
     app.unmount();
     return name;
   };
+  let picker: unknown[] = [];
   try {
     // 1. Main, the owner: the shell names its company (GET /api/session).
     ses.signIn(APPROVER_TOKEN, 'Demo Owner');
@@ -18159,6 +18159,11 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     t.ok(
       mainName.includes(newCompany.companyName),
       `the shell names the company the token is for: "${mainName}"`
+    );
+    t.deepEqual(
+      picker,
+      LANGUAGES.map((l) => [l.code, l.code, l.name]),
+      '#23: the picker lists LANGUAGES by their own names, with lang set'
     );
 
     // 2. New company, on the owner's page: the id follows the name; the two
