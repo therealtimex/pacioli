@@ -160,40 +160,139 @@ test("the till's item lookup resolves a plain EAN-13 and a weight barcode's item
   );
 });
 
-test('barcodeKey: a 12-digit UPC-A as its EAN-13 spelling, other lengths as they are', (t) => {
+test('barcodeKey (lead r46, GS1): a numeric 8/12/13/14-digit code as 14 digits, zero-padded; anything else as it is', (t) => {
   t.deepEqual(
     [
       '036000291452',
       '0036000291452',
+      '00036000291452',
       '89300001',
       '8934567890123',
       '18934567890120',
+      'TS-01',
+      '12345',
     ].map(barcodeKey),
     [
-      '0036000291452',
-      '0036000291452',
-      '89300001',
-      '8934567890123',
+      '00036000291452',
+      '00036000291452',
+      '00036000291452',
+      '00000089300001',
+      '08934567890123',
       '18934567890120',
+      'TS-01',
+      '12345',
     ],
-    'keys'
+    'keys: UPC-A, its EAN-13 and its indicator-0 GTIN-14 are one; an EAN-8 padded; an indicator-1 GTIN-14 another; a shop code or a weight item code as typed'
   );
   t.deepEqual(
     barcodeSpellings('036000291452'),
-    ['0036000291452', '036000291452'],
-    'a UPC-A: both spellings'
-  );
-  t.deepEqual(
-    barcodeSpellings('0036000291452'),
-    ['0036000291452', '036000291452'],
-    'its EAN-13: both spellings'
+    ['00036000291452', '0036000291452', '036000291452'],
+    'a UPC-A: its GTIN-14, EAN-13 and UPC-A spellings'
   );
   t.deepEqual(
     barcodeSpellings('8934567890123'),
-    ['8934567890123'],
-    'an EAN-13 not starting with 0: itself'
+    ['08934567890123', '8934567890123'],
+    'an EAN-13 not starting with 0: itself and its GTIN-14'
   );
+  t.deepEqual(
+    barcodeSpellings('89300001'),
+    ['00000089300001', '0000089300001', '000089300001', '89300001'],
+    'an EAN-8: every length it pads to'
+  );
+  t.deepEqual(
+    barcodeSpellings('18934567890120'),
+    ['18934567890120'],
+    'a GTIN-14 with indicator 1: itself'
+  );
+  t.deepEqual(barcodeSpellings('12345'), ['12345'], 'a short code: itself');
   t.end();
+});
+
+/** An item saved through the model (the Desk path): the core's check alone. */
+const modelItem = (name: string, values: Record<string, unknown>) =>
+  outcome(async () => {
+    const doc = fyo.doc.getNewDoc(ModelNameEnum.Item, {
+      name,
+      for: 'Both',
+      incomeAccount: accountName('5111'),
+      expenseAccount: accountName('632'),
+      rate: fyo.pesa(1000),
+      ...values,
+    });
+    await doc.sync();
+  });
+
+test('lead r46: a GTIN-14 with indicator 0 is the UPC-A it pads; indicator 1 is another item', async (t) => {
+  t.equal(
+    await modelItem('G14 UPC-A', { barcode: '071234567896' }),
+    'saved',
+    'a UPC-A saved'
+  );
+  const zero = await modelItem('G14 chỉ số 0', { barcode: '00071234567896' });
+  t.ok(
+    zero.includes("is item G14 UPC-A's barcode 071234567896") &&
+      zero.includes('written as UPC-A and GTIN-14'),
+    `its indicator-0 GTIN-14: refused, naming the item and both formats (${zero})`
+  );
+  t.equal(
+    await modelItem('G14 chỉ số 1', { barcode: '10071234567893' }),
+    'saved',
+    'its indicator-1 GTIN-14 (a case of them): saved'
+  );
+  t.equal(
+    await modelItem('G14 EAN-8', { barcode: '96385074' }),
+    'saved',
+    'an EAN-8 saved'
+  );
+  const ean8 = await modelItem('G14 EAN-8 padded', {
+    barcode: '00000096385074',
+  });
+  t.ok(
+    ean8.includes("is item G14 EAN-8's barcode 96385074"),
+    `the EAN-8 padded to 14: refused (${ean8})`
+  );
+});
+
+test('lead r51: one scan names one item: a barcode against item codes, an item code against barcodes, both ways, in the core', async (t) => {
+  t.equal(
+    await modelItem('Mã A', { itemCode: '0092345678906' }),
+    'saved',
+    'an item whose item code is an EAN-13'
+  );
+  const barcodeVsCode = await modelItem('Mã B', { barcode: '092345678906' });
+  t.ok(
+    barcodeVsCode.includes(
+      "Barcode 092345678906 is item Mã A's item code 0092345678906"
+    ),
+    `a barcode that is its item code, the other spelling: refused, naming the item and the column (${barcodeVsCode})`
+  );
+  t.equal(
+    await modelItem('Mã C', { barcode: '8930000000055' }),
+    'saved',
+    'an item with a barcode'
+  );
+  const codeVsBarcode = await modelItem('Mã D', { itemCode: '8930000000055' });
+  t.ok(
+    codeVsBarcode.includes("Item code 8930000000055 is item Mã C's barcode."),
+    `an item code that is its barcode: refused (${codeVsBarcode})`
+  );
+  const codeVsCode = await modelItem('Mã E', { itemCode: '0092345678906' });
+  t.ok(
+    codeVsCode.includes("Item code 0092345678906 is item Mã A's item code."),
+    `an item code that is another's item code: refused (${codeVsCode})`
+  );
+  const own = (await fyo.doc.getDoc(ModelNameEnum.Item, 'Mã A')) as Any;
+  await own.set('barcode', '092345678906');
+  t.equal(
+    await outcome(() => own.sync()),
+    'saved',
+    "an item's own code respelled as its barcode: saved (its own)"
+  );
+  t.equal(
+    await modelItem('Mã cân', { itemCode: '24680' }),
+    'saved',
+    "a weight barcode's short item code: saved, as typed (not padded)"
+  );
 });
 
 test("one code, two spellings: the EAN-13 of an item's UPC-A is refused, and the other way round", async (t) => {

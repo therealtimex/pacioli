@@ -68,6 +68,11 @@ test('a company file whose items share barcodes, as an old file can', async () =
   const set = db.prepare(`update "Item" set barcode = ? where name = ?`);
   set.run('0036000291452', 'Hàng EAN của UPC');
   set.run('8934567890123', 'Hàng EAN trùng');
+  // lead r51: an item code that is another item's barcode.
+  db.prepare(`update "Item" set itemCode = ? where name = ?`).run(
+    '8930000000017',
+    'Hàng không mã'
+  );
   db.close();
 });
 
@@ -77,21 +82,36 @@ test('the report names each shared barcode by key, and writes nothing', (t) => {
     duplicateBarcodes(file),
     [
       {
-        key: '0036000291452',
+        key: '00036000291452',
         items: [
-          { name: 'Hàng EAN của UPC', barcode: '0036000291452' },
-          { name: 'Hàng UPC', barcode: '036000291452' },
+          {
+            name: 'Hàng EAN của UPC',
+            column: 'barcode',
+            code: '0036000291452',
+          },
+          { name: 'Hàng UPC', column: 'barcode', code: '036000291452' },
         ],
       },
       {
-        key: '8934567890123',
+        key: '08930000000017',
         items: [
-          { name: 'Hàng EAN cùng mã', barcode: '8934567890123' },
-          { name: 'Hàng EAN trùng', barcode: '8934567890123' },
+          { name: 'Hàng riêng', column: 'barcode', code: '8930000000017' },
+          { name: 'Hàng không mã', column: 'itemCode', code: '8930000000017' },
+        ],
+      },
+      {
+        key: '08934567890123',
+        items: [
+          {
+            name: 'Hàng EAN cùng mã',
+            column: 'barcode',
+            code: '8934567890123',
+          },
+          { name: 'Hàng EAN trùng', column: 'barcode', code: '8934567890123' },
         ],
       },
     ],
-    'the UPC-A and its EAN-13 spelling; the same EAN-13 twice; not the unique ones'
+    "by key (a GTIN as 14 digits): the UPC-A and its EAN-13; a barcode that is another item's item code (lead r51); the same EAN-13 twice; not the unique ones"
   );
   t.equal(sha(), before, 'the file is byte for byte unchanged');
   t.end();
@@ -108,9 +128,10 @@ test('yarn books:duplicate-barcodes: the pairs, what to do, exit 1', (t) => {
   t.deepEqual(
     run.stdout.trim().split('\n'),
     [
-      '0036000291452: "Hàng EAN của UPC" (0036000291452), "Hàng UPC" (036000291452)',
-      '8934567890123: "Hàng EAN cùng mã" (8934567890123), "Hàng EAN trùng" (8934567890123)',
-      '2 barcode(s) shared by more than one item: change all but one of each, then save the item again.',
+      '00036000291452: "Hàng EAN của UPC" (barcode 0036000291452), "Hàng UPC" (barcode 036000291452)',
+      '08930000000017: "Hàng riêng" (barcode 8930000000017), "Hàng không mã" (item code 8930000000017)',
+      '08934567890123: "Hàng EAN cùng mã" (barcode 8934567890123), "Hàng EAN trùng" (barcode 8934567890123)',
+      '3 code(s) shared by more than one item: change all but one of each, then save the item again.',
     ],
     'its lines'
   );
@@ -162,8 +183,8 @@ test("the remedy: the item can't be saved until one barcode changes; then it can
   await fyo.close();
   t.deepEqual(
     duplicateBarcodes(file).map((d) => d.key),
-    ['0036000291452'],
-    'the report: one pair left'
+    ['00036000291452', '08930000000017'],
+    'the report: the other two left'
   );
 });
 
