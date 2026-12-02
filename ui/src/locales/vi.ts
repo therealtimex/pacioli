@@ -2256,5 +2256,63 @@ export default language({
     'orders.made.cancelled': 'Đã hủy',
     'orders.refusal.ORDER_QUANTITY_REFUSED':
       'Không gửi duyệt: các chứng từ này sẽ vượt số lượng đã đặt của một dòng đơn hàng (tính cả phần đã giao hoặc đã lập hóa đơn trước đó).',
+    // #46: several companies.
+    'nav.companies': 'Công ty',
+    'companies.title': 'Công ty',
+    'companies.intro':
+      'Mỗi công ty có sổ sách riêng và hai mã riêng: mã duyệt cho bạn, mã agent cho agent của công ty đó.',
+    'companies.current': 'Bạn đang đăng nhập vào',
+    'companies.switchHow':
+      'Để làm việc ở công ty khác, hãy đăng xuất rồi đăng nhập bằng mã duyệt của công ty đó. Pacioli không giữ mã nào của công ty khác.',
+    'companies.switch': 'Đăng xuất để chuyển công ty',
+    'companies.notOwner':
+      'Chỉ chủ cài đặt (mã duyệt của công ty đầu tiên) mới xem được mọi công ty và tạo công ty mới.',
+    'companies.list': 'Mọi công ty',
+    'companies.col.name': 'Công ty',
+    'companies.col.id': 'Mã định danh',
+    'companies.col.country': 'Quốc gia',
+    'companies.col.currency': 'Tiền tệ',
+    'companies.thisOne': 'công ty này',
+    'companies.brokenTitle': 'Thư mục không mở được',
+    'companies.broken.incomplete': 'chưa đủ: thư mục thiếu tệp hoặc thiếu mã',
+    'companies.broken.company_limit':
+      'chưa mở: đã đạt số công ty mở cùng lúc tối đa (PACIOLI_MAX_OPEN_COMPANIES)',
+    'companies.broken.open_failed':
+      'không mở được tệp (lý do có trong nhật ký máy chủ)',
+    'companies.made': 'Đã tạo {name}.',
+    'companies.token.approverToken': 'Mã duyệt của công ty',
+    'companies.token.approverTokenHelp':
+      'Của bạn: dùng để đăng nhập vào công ty này và duyệt. Không bao giờ đưa cho agent.',
+    'companies.token.agentToken': 'Mã agent của công ty',
+    'companies.token.agentTokenHelp': 'Chỉ dành cho agent của công ty này.',
+    'companies.notAgain':
+      'Hãy sao chép cả hai ngay: trang này sẽ không hiện lại. Khi rời trang, chúng sẽ mất.',
+    'companies.saved': 'Tôi đã lưu cả hai',
+    'companies.new.title': 'Công ty mới',
+    'companies.new.intro':
+      'Một công ty riêng trên bản cài đặt này, với sổ sách và mã riêng.',
+    'companies.new.id': 'Mã định danh',
+    'companies.new.idHelp':
+      'Chữ thường, chữ số và gạch nối, tối đa 40 ký tự; đó là tên thư mục của công ty.',
+    'companies.new.idRequired': 'Hãy nhập mã định danh.',
+    'companies.new.idBad':
+      'Chỉ chữ thường, chữ số và gạch nối, tối đa 40 ký tự, và không phải “main”.',
+    'companies.new.nameRequired': 'Hãy nhập tên công ty.',
+    'companies.new.countryRequired': 'Hãy nhập quốc gia.',
+    'companies.new.countryHelp':
+      'Bằng tiếng Anh, như trang thiết lập ghi, ví dụ Vietnam, India, United States.',
+    'companies.new.currencyHelp':
+      'Không bắt buộc: mặc định là tiền tệ của quốc gia.',
+    'companies.new.send': 'Tạo công ty',
+    'companies.refused.ownerOnly':
+      'Chỉ chủ cài đặt (mã duyệt của công ty đầu tiên) mới tạo được công ty.',
+    'companies.refused.id':
+      'Không dùng được mã định danh đó: chữ thường, chữ số và gạch nối, tối đa 40 ký tự, không phải “main”.',
+    'companies.refused.exists': 'Đã có công ty với mã định danh đó.',
+    'companies.refused.fields': 'Công ty cần có tên và quốc gia.',
+    'companies.refused.limit':
+      'Đã mở đủ số công ty được mở cùng lúc. Hãy hỏi người quản lý bản cài đặt này.',
+    'companies.refused.noDataDir':
+      'Công ty gốc của bản cài đặt này chưa nằm trên tệp, nên chưa tạo thêm công ty được.',
   },
 });

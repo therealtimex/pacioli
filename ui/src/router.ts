@@ -11,6 +11,7 @@ import ApprovalList from './pages/ApprovalList.vue';
 import NewInvoice from './pages/NewInvoice.vue';
 import NewJournalEntry from './pages/NewJournalEntry.vue';
 import Settings from './pages/Settings.vue';
+import Companies from './pages/Companies.vue';
 import Bank from './pages/Bank.vue';
 import Detail from './pages/Detail.vue';
 import DocumentPage from './pages/DocumentPage.vue';
@@ -84,6 +85,8 @@ export const router = createRouter({
     },
     // #11: "Require a second approver" and its action log.
     { path: '/settings', name: 'settings', component: Settings },
+    // #46: this installation's companies; New company for the owner.
+    { path: '/companies', name: 'companies', component: Companies },
     { path: '/a/:id', name: 'detail', component: Detail, props: true },
     // Read-only views (WP5).
     { path: '/tb', name: 'trial-balance', component: TrialBalance },

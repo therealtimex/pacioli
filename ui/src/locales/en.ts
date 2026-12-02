@@ -2300,5 +2300,64 @@ export default language({
     'orders.made.cancelled': 'Cancelled',
     'orders.refusal.ORDER_QUANTITY_REFUSED':
       'Not requested: these documents would take an order line past what was ordered (counting what was delivered or billed before).',
+    // #46: several companies.
+    'nav.companies': 'Companies',
+    'companies.title': 'Companies',
+    'companies.intro':
+      'Each company has its own books and its own two tokens: an approver token for you, an agent token for its agent.',
+    'companies.current': 'You are signed in to',
+    'companies.switchHow':
+      'To work in another company, sign out and sign in with that company’s approver token. Pacioli keeps no token for another company.',
+    'companies.switch': 'Sign out to switch company',
+    'companies.notOwner':
+      'Only the installation owner (the first company’s approver token) sees every company and makes new ones.',
+    'companies.list': 'Every company',
+    'companies.col.name': 'Company',
+    'companies.col.id': 'Id',
+    'companies.col.country': 'Country',
+    'companies.col.currency': 'Currency',
+    'companies.thisOne': 'this one',
+    'companies.brokenTitle': 'Folders that didn’t open',
+    'companies.broken.incomplete':
+      'incomplete: its folder is missing its file or its tokens',
+    'companies.broken.company_limit':
+      'not opened: the most companies open at once was reached (PACIOLI_MAX_OPEN_COMPANIES)',
+    'companies.broken.open_failed':
+      'its file didn’t open (the reason is in the server’s log)',
+    'companies.made': '{name} is made.',
+    'companies.token.approverToken': 'Its approver token',
+    'companies.token.approverTokenHelp':
+      'Yours: you sign in to this company and approve with it. Never give it to an agent.',
+    'companies.token.agentToken': 'Its agent token',
+    'companies.token.agentTokenHelp': 'For this company’s agent only.',
+    'companies.notAgain':
+      'Copy both now: this page won’t show them again. When you leave it, they are gone.',
+    'companies.saved': 'I saved both',
+    'companies.new.title': 'New company',
+    'companies.new.intro':
+      'A company of its own on this installation, with its own books and tokens.',
+    'companies.new.id': 'Its id',
+    'companies.new.idHelp':
+      'Lowercase letters, digits and hyphens, at most 40; it names the company’s folder.',
+    'companies.new.idRequired': 'Give it an id.',
+    'companies.new.idBad':
+      'Lowercase letters, digits and hyphens only, at most 40, and not “main”.',
+    'companies.new.nameRequired': 'Give the company’s name.',
+    'companies.new.countryRequired': 'Give its country.',
+    'companies.new.countryHelp':
+      'In English, as the setup page names it, e.g. Vietnam, India, United States.',
+    'companies.new.currencyHelp':
+      'Optional: the country’s currency by default.',
+    'companies.new.send': 'Make the company',
+    'companies.refused.ownerOnly':
+      'Only the installation owner (the first company’s approver token) makes companies.',
+    'companies.refused.id':
+      'That id can’t be used: lowercase letters, digits and hyphens, at most 40, not “main”.',
+    'companies.refused.exists': 'A company with that id exists already.',
+    'companies.refused.fields': 'A company needs its name and its country.',
+    'companies.refused.limit':
+      'As many companies as may be open at once are open. Ask whoever runs this installation.',
+    'companies.refused.noDataDir':
+      'This installation’s own company isn’t on a file yet, so no further company can be made.',
   },
 });

@@ -60,7 +60,7 @@ const requestInput = s.object({
 export const requestBatchApprovalTool: WriteTool = {
   name: 'request_batch_approval',
   kind: 'write',
-  description: `Ask an approver to approve posting many drafts at once (for example every journal entry of an import), each exactly as it is now. Creates a pending batch (APB-…) that records each draft's content hash; the approver sees a summary (document counts, debit and credit per account, date range) and the batch hash, and approves or rejects the whole batch. A batch with exactly the same drafts and content that is still open is returned instead (alreadyRequested: true). Every document must be a draft. Up to ${MAX_BATCH_DOCUMENTS} documents. Agents cannot approve; poll get_batch_approval, then call submit_batch.`,
+  description: `Ask an approver to approve posting many drafts at once (for example every journal entry of an import), each exactly as it is now. Creates a pending batch (APB-…) that records each draft's content hash; the approver sees a summary (document counts, debit and credit per account, date range) and the batch hash, and approves or rejects the whole batch. A batch with exactly the same drafts and content that is still open is returned instead (alreadyRequested: true). Every document must be a draft. A stock draft that valuation would refuse at posting, counting the batch's earlier drafts as posted (#63), refuses the batch (BUSINESS_RULE_VIOLATION, its documents[i].name in \`issues\`). Up to ${MAX_BATCH_DOCUMENTS} documents. Agents cannot approve; poll get_batch_approval, then call submit_batch.`,
   input: requestInput,
   async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
     const { fyo } = ctx;

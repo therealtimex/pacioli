@@ -1,0 +1,89 @@
+/**
+ * #63 (lead r94/r95/r96): whether posting a stock draft would be refused by
+ * valuation, asked before a Human decides.
+ *
+ * The rule is the core's: `assertOutflowsPostable` (models/inventory/
+ * valuation.ts) throws exactly as posting would (an outflow dated before
+ * later outflows that hold its lots by their record, under FIFO; the
+ * negative-cost backstop; a linked purchase return's lot checks), reads
+ * only and writes nothing. Nothing of it is copied here: the tools only
+ * say it in their words, on a field.
+ *
+ * - request_approval and request_batch_approval refuse such a draft
+ *   (BUSINESS_RULE_VIOLATION, the core's words), so no approval is asked
+ *   for a document that can't post, and no approver is shown a cost that
+ *   would never be booked. A batch asks inside its projection, so its
+ *   earlier drafts count as posting will.
+ * - The stock draft tools say it in `warnings` (the draft is still made).
+ * - Submit keeps the core's own refusal: an approval decided before, or
+ *   stock that moved since, still meets it there.
+ *
+ * Valuation only. The quantity forward check (the stock manager's) is not
+ * here: stockTrace's check at drafting stays the quantity guard.
+ */
+import { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import { assertOutflowsPostable } from 'models/inventory/valuation';
+import { AgentToolError } from './errors';
+
+/**
+ * The core's refusal if posting `doc` now would be refused by valuation,
+ * else null. Only a draft is asked (a posted or cancelled document has
+ * nothing to post). Any other error is not a refusal: it is thrown.
+ */
+export async function outflowRefusal(doc: Doc): Promise<string | null> {
+  if (doc.submitted || doc.cancelled) return null;
+  try {
+    await assertOutflowsPostable(doc);
+    return null;
+  } catch (err) {
+    if (!(err instanceof ValidationError)) throw err;
+    return err.message;
+  }
+}
+
+/** Refuses `doc` on `field` (BUSINESS_RULE_VIOLATION) if valuation would. */
+export async function assertDraftPostable(
+  doc: Doc,
+  field: string
+): Promise<void> {
+  const refusal = await outflowRefusal(doc);
+  if (!refusal) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `${field}: ${notPostable(doc, refusal)} No approval was requested.`,
+    {
+      field,
+      schemaName: doc.schemaName,
+      name: doc.name as string,
+      coreError: 'ValidationError',
+    }
+  );
+}
+
+/** `<schema> <name> can't post as it stands: <the core's words>` */
+export function notPostable(doc: Doc, refusal: string): string {
+  return `${doc.schemaName} ${String(
+    doc.name
+  )} can't post as it stands: ${refusal}`;
+}
+
+/** A stock draft's `warnings`, when posting it now would be refused. */
+export async function outflowWarnings(
+  doc: Doc
+): Promise<{ warnings?: { code: string; message: string }[] }> {
+  const refusal = await outflowRefusal(doc);
+  return refusal
+    ? {
+        warnings: [
+          {
+            code: 'NOT_POSTABLE',
+            message: `${notPostable(
+              doc,
+              refusal
+            )} request_approval refuses it until it is re-dated or changed.`,
+          },
+        ],
+      }
+    : {};
+}
