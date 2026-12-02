@@ -53,6 +53,7 @@ import {
   openCompanyCount,
 } from './companyContext';
 import { AgentToolError } from './errors';
+import { assertDraftPostable } from './outflowsPostable';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { assertExportPostable } from 'models/regionalModels/in/exports';
 import {
@@ -988,6 +989,10 @@ export async function requestApproval(
   // (address, tax, LUT, its note's type) is refused here, before anyone
   // approves. Read-only; the submit runs the same guard.
   if (action === 'submit') await assertExportPostable(doc);
+  // #63 (lead r94/r96): a stock draft valuation would refuse at posting
+  // (the core's own check, read-only) is refused here, before anyone
+  // decides on it or is shown a cost that would never be booked.
+  if (action === 'submit') await assertDraftPostable(doc, 'name');
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
