@@ -7,6 +7,7 @@
  * file. The CLI counts, lists escaped, and exits 1. Synthetic test company
  * (rule 9).
  */
+import BetterSQLite3 from 'better-sqlite3';
 import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
 import fs from 'fs';
@@ -27,6 +28,8 @@ const sha = () =>
 const COFFEE = 'Cà phê Thử';
 const SUPPLIER = 'Công ty Mẫu Đặt';
 const nfd = (s: string) => s.normalize('NFD');
+const ITEM_CODE = 'MÃ-01';
+const BARCODE = 'Ố-0001';
 
 test('a company file: names stored composed and decomposed', async (t) => {
   const fyo = getTestFyo();
@@ -56,6 +59,18 @@ test('a company file: names stored composed and decomposed', async (t) => {
     'the decomposed form differs from the composed'
   );
   await fyo.close();
+
+  // verifier-2 r80 note 1, lead r84: the name-like columns too (Party's
+  // taxId is regional, not in this company). The core
+  // takes only 8/12/13/14-digit barcodes now, so a decomposed one is what an
+  // older file holds: written as one would hold it, with SQLite directly.
+  const db = new BetterSQLite3(file);
+  db.prepare(`update Item set itemCode = ?, barcode = ? where name = ?`).run(
+    nfd(ITEM_CODE),
+    nfd(BARCODE),
+    'Bút ①'
+  );
+  db.close();
 });
 
 test('the report: decomposed names only, one marked as colliding, the file unchanged', (t) => {
@@ -68,9 +83,11 @@ test('the report: decomposed names only, one marked as colliding, the file uncha
     [
       ['Item', 'name', COFFEE, true],
       ['Item', 'name', 'Trà Đá', false],
+      ['Item', 'itemCode', ITEM_CODE, false],
+      ['Item', 'barcode', BARCODE, false],
       ['Party', 'name', SUPPLIER, false],
-    ],
-    'the three decomposed names; the coffee also stored composed'
+    ].sort(),
+    'the decomposed names and name-like values (itemCode, barcode); the coffee also stored composed'
   );
   t.ok(
     found.every((f) => f.value !== f.value.normalize('NFC')),
@@ -80,6 +97,8 @@ test('the report: decomposed names only, one marked as colliding, the file uncha
     countsOf(found).map((c) => [c.table, c.column, c.count, c.collides]),
     [
       ['Item', 'name', 2, 1],
+      ['Item', 'itemCode', 1, 0],
+      ['Item', 'barcode', 1, 0],
       ['Party', 'name', 1, 0],
     ],
     'counts per table and column'
