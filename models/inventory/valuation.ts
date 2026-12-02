@@ -773,11 +773,15 @@ export async function documentLineValues(
       lots: e.lots,
     });
   }
-  // #63 (lead r47, by the record): a later-dated outflow posted already
-  // keeps the lots it recorded; a document dated before it (back-dated)
-  // takes only what that leaves. Lead r52 (c): when what's left can't
-  // cover its lines, it is refused, naming the later outflows: taking their
-  // units would value them twice (and reposting them is not done).
+  // #63 (lead r47, by the record), FIFO only: a later-dated outflow posted
+  // already keeps the lots it recorded; a document dated before it
+  // (back-dated) takes only what that leaves. Lead r52 (c): when what's
+  // left can't cover its lines, it is refused, naming the later outflows:
+  // taking their units would value them twice (and reposting them is not
+  // done). Lead r54: moving average has no unit identity, so nothing is
+  // held there: a back-dated outflow costs the average at its date, as
+  // before #63, and (c) never applies (its lots are still recorded, for
+  // customer returns).
   const need = new Map<string, number>();
   const rates = await returnedReceiptRates(doc);
   for (const line of lines) {
@@ -796,7 +800,7 @@ export async function documentLineValues(
   const holders = new Map<string, Set<string>>();
   const unreserved = new Map<string, KeyState>();
   for (const e of later) {
-    if (e.quantity >= 0) continue;
+    if (e.quantity >= 0 || v.method !== ValuationMethod.FIFO) continue;
     const key = keyOf(e.item, e.location, e.batch);
     if (!unreserved.has(key)) unreserved.set(key, v.copyOf(key));
     for (const part of e.lots ?? []) {
@@ -1031,6 +1035,33 @@ export async function documentLineValues(
     }
     return v.round((line.rate ?? zero).mul(String(qty)));
   }
+}
+
+/**
+ * #63 (lead r53/r56): whether posting `doc` would be refused by valuation,
+ * read-only: it throws as posting would (lead r52 (c) under FIFO, the
+ * negative-cost backstop, a linked purchase return's lot checks) and
+ * writes nothing. For a request for approval, before a Human decides.
+ * Valuation only: the stock manager's quantity forward check stays at
+ * submit. A no-op for anything but a Shipment, PurchaseReceipt or
+ * StockMovement. In a batch, call it inside the batch's projection
+ * (withPendingStockEntries), so earlier drafts count as posting will.
+ */
+export async function assertOutflowsPostable(doc: Doc): Promise<void> {
+  const getLines = (
+    doc as unknown as { _getTransferDetails?: () => TransferLine[] }
+  )._getTransferDetails;
+  if (
+    ![
+      ModelNameEnum.Shipment,
+      ModelNameEnum.PurchaseReceipt,
+      ModelNameEnum.StockMovement,
+    ].includes(doc.schemaName as ModelNameEnum) ||
+    typeof getLines !== 'function'
+  ) {
+    return;
+  }
+  await documentLineValues(doc, getLines.call(doc), { posting: true });
 }
 
 /**
