@@ -17,6 +17,7 @@ import {
   currentCompanyId,
   runInCompany,
 } from '../../agent-tools/companyContext';
+import { authorizeApprover } from '../../agent-tools/approverHttp';
 import { serialized } from '../../agent-tools/invoke';
 import {
   companies,
@@ -324,6 +325,83 @@ test('#46 (agent-dev r85 note 1): every token costs the same compares, whichever
     },
     `each token picks its company after all ${n} compares (both of each company's)`
   );
+  t.end();
+});
+
+test('#46 (lead r50 item 2): one token rule: a missing, short or agent-equal approver token is refused the same way for main and acme', (t) => {
+  const savedApprover = process.env.PACIOLI_APPROVER_TOKEN;
+  const savedAgent = process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const headers = { authorization: 'Bearer anything-at-all-0123456789abcdef' };
+  const refusal = (run: () => unknown) => {
+    try {
+      run();
+      return null;
+    } catch (e) {
+      const err = e as { code?: string; message: string };
+      return { code: err.code, message: err.message };
+    }
+  };
+  const asMain = (approver: string | undefined, agent: string | undefined) => {
+    if (approver === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = approver;
+    if (agent === undefined) delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    else process.env.PACIOLI_AGENT_TOOL_TOKEN = agent;
+    return refusal(() => authorizeApprover(headers));
+  };
+  const asAcme = (approver: string | undefined, agent: string | undefined) =>
+    refusal(() =>
+      runInCompany(
+        {
+          id: 'acme',
+          fyo: () => null,
+          approverToken: () => approver,
+          agentToken: () => agent,
+        },
+        () => authorizeApprover(headers)
+      )
+    );
+  const equal = 'the-same-token-for-both-0123456789';
+  const cases: [string, string | undefined, string | undefined, RegExp][] = [
+    [
+      'missing',
+      undefined,
+      'some-agent-token-0123456789abcdef',
+      /is not set on the server/,
+    ],
+    [
+      'short',
+      'short-token',
+      'some-agent-token-0123456789abcdef',
+      /must be at least 24 characters/,
+    ],
+    [
+      'agent-equal',
+      equal,
+      equal,
+      /the approver and agent credentials must differ/,
+    ],
+  ];
+  try {
+    for (const [what, approver, agent, words] of cases) {
+      const main = asMain(approver, agent);
+      const acme = asAcme(approver, agent);
+      t.deepEqual(
+        [
+          main?.code,
+          words.test(String(main?.message)),
+          acme?.code,
+          words.test(String(acme?.message)),
+        ],
+        ['APPROVER_SURFACE_DISABLED', true, 'APPROVER_SURFACE_DISABLED', true],
+        `${what}: refused for main and for acme alike (${main?.message} / ${acme?.message})`
+      );
+    }
+  } finally {
+    if (savedApprover === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;
+    else process.env.PACIOLI_APPROVER_TOKEN = savedApprover;
+    if (savedAgent === undefined) delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    else process.env.PACIOLI_AGENT_TOOL_TOKEN = savedAgent;
+  }
   t.end();
 });
 

@@ -34,12 +34,7 @@
  * There is no loopback exemption, the agent token is refused, and the
  * agent-tools surface refuses the approver token (see agent-tools/http.ts).
  */
-import {
-  assertCompanyMayPost,
-  CompanyContext,
-  currentCompany,
-  MAIN_COMPANY,
-} from './companyContext';
+import { assertCompanyMayPost } from './companyContext';
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
 import {
@@ -200,23 +195,11 @@ const listSpec = s.object({
   limit: s.optional(s.int({ min: 1, max: 1000 })),
 });
 
-/** A further company's approver token, checked as requireApproverToken checks main's. */
-function companyApproverToken(company: CompanyContext): string {
-  const token = company.approverToken()?.trim();
-  if (!token || token.length < 24 || token === company.agentToken()?.trim())
-    throw new AgentToolError(
-      'APPROVER_SURFACE_DISABLED',
-      `Company ${company.id} has no usable approver token`
-    );
-  return token;
-}
-
 export function authorizeApprover(headers: IncomingMessage['headers']): string {
-  // #46 P2: the request's company's approver token; main's is the env one,
-  // checked exactly as before (requireApproverToken).
-  const company = currentCompany();
-  const other = company && company.id !== MAIN_COMPANY ? company : null;
-  const token = other ? companyApproverToken(other) : requireApproverToken();
+  // #46 (lead r50 item 2): one rule for every company. requireApproverToken
+  // reads the request's company's token (main's is the env) and refuses a
+  // missing, short (MIN_TOKEN_LENGTH) or agent-equal one the same way.
+  const token = requireApproverToken();
   const bearer = bearerOf(headers);
   if (!bearer) {
     throw new AgentToolError(
@@ -225,7 +208,7 @@ export function authorizeApprover(headers: IncomingMessage['headers']): string {
     );
   }
 
-  const agent = other ? other.agentToken()?.trim() || null : agentToken();
+  const agent = agentToken();
   if (agent && tokensEqual(bearer, agent)) {
     throw new AgentToolError(
       'FORBIDDEN',
