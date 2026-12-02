@@ -44,7 +44,9 @@ import {
 } from 'models/baseModels/Order/orderProgress';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
-import { PURCHASE_INVOICE, SALES_INVOICE, loadRaw } from '../helpers';
+import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
+import { outflowWarnings } from '../outflowsPostable';
+import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, ToolContext, WriteTool } from '../types';
@@ -706,6 +708,13 @@ async function madeResult(
     draft: { schemaName: made.schemaName, name: made.name },
     lines: made.lines,
     order: await orderView(fyo, ref, false),
+    // #63 (lead r94): a shipment or receipt valuation would refuse at
+    // posting says so (request_approval refuses it).
+    ...(isStockSchema(made.schemaName)
+      ? await outflowWarnings(
+          await loadDoc(fyo, made.schemaName, made.name, 'order')
+        )
+      : {}),
   };
 }
 
