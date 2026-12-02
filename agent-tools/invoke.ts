@@ -1,9 +1,5 @@
 import { Fyo } from 'fyo';
-import {
-  assertCompanyKnown,
-  assertCompanyMayPost,
-  currentCompanyId,
-} from './companyContext';
+import { assertCompanyKnown, currentCompanyId } from './companyContext';
 import {
   AgentToolError,
   FieldIssue,
@@ -57,18 +53,6 @@ function contextFor(fyo: Fyo): ToolContext {
   return { fyo, store };
 }
 
-/**
- * The tools that post (or reverse) a document. testPostingToolsBlocked
- * holds this list to the code: it fails if a tool whose `run` reaches a
- * posting (`submit`, `cancel`, postApprovedBatch, postUiApproval,
- * postUiBatch) is missing here (agent-dev r85 note 2).
- */
-export const POSTING_TOOLS: ReadonlySet<string> = new Set([
-  'submit_document',
-  'submit_batch',
-  'cancel_document',
-]);
-
 export async function invokeAgentTool(
   fyo: Fyo,
   toolName: string,
@@ -95,8 +79,6 @@ export async function invokeAgentTool(
     throw validationError(issues);
   }
 
-  // #46 P2: only main posts until each company signs with its own token.
-  if (POSTING_TOOLS.has(tool.name)) assertCompanyMayPost(tool.name);
   const ctx = contextFor(fyo);
   return serialized(async () => {
     if (tool.kind === 'read') {

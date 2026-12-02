@@ -50,6 +50,7 @@ import {
   currentCompanyId,
   furtherCompaniesOpen,
   MAIN_COMPANY,
+  openCompanyCount,
 } from './companyContext';
 import { AgentToolError } from './errors';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
@@ -107,23 +108,37 @@ const trimmedToken = (value: string | null | undefined): string | null => {
 };
 
 /**
+ * #46 P3 (lead r48): outside a company's request, `main`'s token (the env)
+ * stands for the company only while no other is open. With several open
+ * there is no token to use, and no quiet fallback to `main`'s: it throws.
+ */
+export function assertMainOutsideRequest(what: string): void {
+  if (currentCompany() || !furtherCompaniesOpen()) return;
+  throw new AgentToolError(
+    'APPROVER_SURFACE_DISABLED',
+    `${what} outside a company's request while ${openCompanyCount()} companies are open: no approver token to use. Nothing was approved or posted.`
+  );
+}
+
+/**
  * #46 (lead r42/r43): the approver token of the request's company
  * (`currentCompany()`), else `main`'s, which is the env as in
- * `server/companies.ts`. With one company this is the env, as before.
+ * `server/companies.ts`. With one company this is the env, as before;
+ * with several, outside a request, it throws (lead r48).
  */
 export function approverToken(): string | null {
   const company = currentCompany();
-  return trimmedToken(
-    company ? company.approverToken() : process.env.PACIOLI_APPROVER_TOKEN
-  );
+  if (company) return trimmedToken(company.approverToken());
+  assertMainOutsideRequest('The approver token');
+  return trimmedToken(process.env.PACIOLI_APPROVER_TOKEN);
 }
 
 /** The agent tool token of the request's company, else `main`'s (the env). */
 export function agentToken(): string | null {
   const company = currentCompany();
-  return trimmedToken(
-    company ? company.agentToken() : process.env.PACIOLI_AGENT_TOOL_TOKEN
-  );
+  if (company) return trimmedToken(company.agentToken());
+  assertMainOutsideRequest('The agent tool token');
+  return trimmedToken(process.env.PACIOLI_AGENT_TOOL_TOKEN);
 }
 
 /**

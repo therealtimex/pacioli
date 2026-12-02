@@ -15,7 +15,7 @@
 # testLoyaltyExpiry, testOrderServiceLines and testCompanyRegistry among
 # them, with testNamesNotNfc, books:non-nfc; 226 with master e171843e's
 # specs, testDuplicateBarcodes and testApproverCompanyTokens among them,
-# and #46's testPostingToolsBlocked). Raise it when specs are added; lower
+# and #46's testPostingTools). Raise it when specs are added; lower
 # it only with the change that removes specs.
 MIN_SPEC_FILES=226
 
