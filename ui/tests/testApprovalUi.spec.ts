@@ -3251,13 +3251,37 @@ test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', 
               t.fail(`refused although complete: ${JSON.stringify(x)}`);
           }
   t.pass('decisionInput is null exactly when a field is missing (32 cases)');
-  const panel = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'DecidePanel.vue'),
-    'utf8'
+  // #58: mounted (was: DecidePanel read as text).
+  const panel4 = await mountPage(
+    path.join(root, 'ui/src/components/DecidePanel.vue'),
+    {
+      props: {
+        id: '1',
+        status: 'pending',
+        blockers: [],
+        confirm: {
+          kind: 'single',
+          schemaName: 'JournalEntry',
+          name: 'JV-0004',
+        },
+      },
+      mocks: {
+        'lib/useApi': {
+          api,
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      },
+    }
   );
-  t.ok(
-    /autocomplete="off"[\s\S]*data-test="as-delegate"/.test(panel),
-    'the browser does not restore the radios behind the page’s back'
+  const radios4 = ['as-human', 'as-delegate'].map((id) =>
+    panel4.byTest(id).map((n) => [n.tag, n.props.type, n.props.autocomplete])
+  );
+  panel4.unmount();
+  t.deepEqual(
+    radios4,
+    [[['input', 'radio', 'off']], [['input', 'radio', 'off']]],
+    'the browser does not restore the radios behind the page’s back (autocomplete off on both)'
   );
   t.end();
 });
@@ -6512,15 +6536,15 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   // check doesn't tie shows the alert with the form's own tie lines; one
   // that ties shows none.
   const same17 = (x: string) => ({ local: x, en: x });
-  const b01Page = (ties: boolean) => ({
+  const b01Page = (ties: boolean, status = 'final') => ({
     form: {
       id: 'VN-B01a-DNN',
       country: 'Vietnam',
       name: same17('B01a-DNN'),
       basis: 'TT133',
       kind: 'balance',
-      status: 'final',
-      statusNote: null,
+      status,
+      statusNote: status === 'preview' ? 'Mapping not reviewed yet' : null,
     },
     currency: 'VND',
     columns: [
@@ -6577,7 +6601,14 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   });
   const tieShown: [number, string][] = [];
   let tieFirst: [boolean, boolean, boolean] = [false, false, false];
-  for (const ties of [false, true]) {
+  // r15 (#58; was: StatutoryForms read as text): a preview form says so in
+  // a banner, with its note; a final one has none.
+  const previewShown: string[] = [];
+  for (const [ties, status] of [
+    [false, 'final'],
+    [true, 'final'],
+    [true, 'preview'],
+  ] as const) {
     const fp = await mountApp(
       'StatutoryForms.vue',
       '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
@@ -6592,7 +6623,7 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
               q?: Record<string, string | undefined>
             ) =>
               n === 'statutory-form'
-                ? Promise.resolve({ statutoryForm: b01Page(ties) })
+                ? Promise.resolve({ statutoryForm: b01Page(ties, status) })
                 : api.view(tk, n, q),
           },
           token: () => APPROVER_TOKEN,
@@ -6611,6 +6642,16 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
         fp.byTest('form-tie-left-out').length === 1,
         Boolean(leftOut) && textOf(leftOut).includes('3388 Sample'),
       ];
+    }
+    previewShown.push(
+      fp
+        .byTest('form-preview')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+        .join('|')
+    );
+    if (status === 'preview') {
+      fp.unmount();
+      continue;
     }
     tieShown.push([
       fp.byTest('form-tie').length,
@@ -6636,6 +6677,16 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     tieFirst,
     [true, true, true],
     'a form that does not tie says so first, before the form, with a way to the figures left out (#form-left-out)'
+  );
+  t.deepEqual(
+    [
+      previewShown[0],
+      previewShown[1],
+      previewShown[2].includes(en('forms.preview')) &&
+        previewShown[2].includes('Mapping not reviewed yet'),
+    ],
+    ['', '', true],
+    `a preview form says so in a banner, with its note ("${previewShown[2]}"); a final one has none`
   );
 
   // Source files: what can be shown, and how.
@@ -7160,7 +7211,7 @@ test('ui r16/r14 (#58): useEntered by what it returns: a signed snapshot first; 
   t.end();
 });
 
-test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, without a server', (t) => {
+test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, without a server', async (t) => {
   const pa = (a: string[], total: string, c?: [string[], string]) => ({
     amounts: a,
     total,
@@ -7504,36 +7555,86 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
     'a contact change: only the fields that changed'
   );
 
-  // Wiring: Approve hidden on a stale approval; the nav's groups.
-  const src = (f: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
-  const decide = src('components/DecidePanel.vue');
-  t.ok(
-    /b === 'block\.stale' \|\| b === 'block\.notCurrent'/.test(decide) &&
-      /v-if="!staleHidesApprove"\s*data-test="approve"/.test(decide) &&
-      !/v-if="!staleHidesApprove"\s*variant="destructive"/.test(decide),
-    'a stale approval (or a batch with an item not current) offers Reject, not Approve'
-  );
-  const nav = src('components/NavBar.vue');
-  t.ok(
+  // Wiring, mounted (#58; was: DecidePanel and NavBar read as text):
+  // Approve hidden on a stale approval; the nav's groups. The preview
+  // banner is on r17's mounted forms page.
+  const panelButtons = async (blockers: string[]) => {
+    const m = await mountPage(
+      path.join(root, 'ui/src/components/DecidePanel.vue'),
+      {
+        props: {
+          id: '1',
+          status: 'pending',
+          blockers,
+          confirm: {
+            kind: 'single',
+            schemaName: 'JournalEntry',
+            name: 'JV-0015',
+          },
+        },
+        mocks: {
+          'lib/useApi': {
+            api,
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        },
+      }
+    );
+    const out = [
+      m.byTest('approve').length,
+      m.byTest('approve').some((n) => Boolean(n.props.disabled)),
+      m.byTest('reject').length,
+      m.byTest('blockers').length,
+    ];
+    m.unmount();
+    return out;
+  };
+  t.deepEqual(
     [
-      '/cf',
-      '/equity',
-      '/forms',
-      '/tax-templates',
-      '/contacts',
-      '/month-end',
-      '/quotes',
-      '/prices',
-    ].every((r) => nav.includes(`'${r}'`)),
-    'every page is in the navigation (Reports and Lists open their own row)'
+      await panelButtons([]),
+      await panelButtons(['block.stale']),
+      await panelButtons(['block.notCurrent']),
+      await panelButtons(['block.integrity']),
+    ],
+    [
+      [1, false, 1, 0],
+      [0, false, 1, 1],
+      [0, false, 1, 1],
+      [1, true, 1, 1],
+    ],
+    'a stale approval (or a batch with an item not current) offers Reject, not Approve; another blocker leaves Approve shown, disabled'
   );
-  t.ok(
-    /data-test="form-preview"/.test(src('pages/StatutoryForms.vue')) &&
-      /form\.status === 'preview'/.test(src('pages/StatutoryForms.vue')),
-    'a preview form says so in a banner'
+  const nav15 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: '/' }
+  );
+  // Each group's row shows while one of its pages is open: visit each top
+  // link, and collect what the nav links to there.
+  const hrefs15 = () =>
+    allNodes(nav15.root)
+      .filter((n) => n.tag === 'a')
+      .map((n) => String(n.props.href));
+  const navHrefs = new Set(hrefs15());
+  for (const top of [...navHrefs]) {
+    await nav15.push(top);
+    for (const h of hrefs15()) navHrefs.add(h);
+  }
+  nav15.unmount();
+  const navWanted = [
+    '/cf',
+    '/equity',
+    '/forms',
+    '/tax-templates',
+    '/contacts',
+    '/month-end',
+    '/quotes',
+    '/prices',
+  ];
+  t.deepEqual(
+    navWanted.filter((r) => !navHrefs.has(r)),
+    [],
+    'every page is in the navigation (Reports and Lists open their own row)'
   );
   t.end();
 });
