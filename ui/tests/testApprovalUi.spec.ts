@@ -264,7 +264,12 @@ import {
   paymentTypeKey,
 } from '../src/lib/docTypes';
 import { titleHold } from '../src/lib/usePageTitle';
-import { ORDER_SCHEMAS, orderStateKey, returnedOf } from '../src/lib/orders';
+import {
+  ORDER_SCHEMAS,
+  deliveryTracked,
+  orderStateKey,
+  returnedOf,
+} from '../src/lib/orders';
 import {
   Approval,
   Batch,
@@ -15021,23 +15026,44 @@ test('ui r52: a single approval names an account disabled since, before Post (as
 });
 
 test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a pending approval, approve, see it posted', async (t) => {
-  // A Chromium: PACIOLI_CHROMIUM, else Playwright's own download.
-  let chromiumPath = process.env.PACIOLI_CHROMIUM ?? '';
+  // A Chromium: PACIOLI_CHROMIUM; else, on Linux, Playwright's headless
+  // shell (lead r62: the full chrome-linux/chrome exits with SIGTRAP under
+  // the suite on dgx, the headless shell starts; Playwright adds
+  // --no-sandbox there itself); else Playwright's own download.
+  const envChromium = process.env.PACIOLI_CHROMIUM ?? '';
   const { chromium } = await import('playwright');
-  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
+  const linuxShell =
+    process.platform === 'linux' &&
+    !(envChromium && fs.existsSync(envChromium));
+  let chromiumPath = envChromium;
+  if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
     try {
       chromiumPath = chromium.executablePath();
     } catch {
       chromiumPath = '';
     }
   }
-  if (!chromiumPath || !fs.existsSync(chromiumPath)) {
-    // lead r57: "SKIP:" first, so a farm log can be grepped for it.
-    t.skip(
-      `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the browser smoke did not run`
-    );
+  // lead r57: "SKIP:" first, so a farm log can be grepped for it.
+  const noChromium = `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the browser smoke did not run`;
+  if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
+    t.skip(noChromium);
     t.end();
     return;
+  }
+  let browser: import('playwright').Browser;
+  try {
+    browser = await chromium.launch(
+      linuxShell ? {} : { executablePath: chromiumPath }
+    );
+  } catch (err) {
+    // Only a browser that isn't installed is a skip; a crash at launch stays
+    // a failure (lead r61, r62: never turn a crash into a pass).
+    if (linuxShell && /Executable doesn't exist/i.test(String(err))) {
+      t.skip(noChromium);
+      t.end();
+      return;
+    }
+    throw err;
   }
   // The page as built (ui/build.mjs), served by the suite's server.
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ui-smoke-'));
@@ -15049,7 +15075,6 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
   );
   const wasDir = process.env.PACIOLI_UI_DIR;
   process.env.PACIOLI_UI_DIR = out;
-  const browser = await chromium.launch({ executablePath: chromiumPath });
   try {
     const je = await draftJE(
       '2026-11-28',
@@ -15628,6 +15653,18 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
     ],
     [null, { same: 2 }, { delivery: 2, billing: 1 }, { same: 1 }],
     'returned: nothing; alike as one number; told apart when they differ; a line with no delivery side as credited'
+  );
+  // verifier-2 r57 note 1 (lead r61): no delivery side when the server says
+  // so, or, from a server without the flag, when delivered is null.
+  t.deepEqual(
+    [
+      deliveryTracked(prog({})),
+      deliveryTracked(prog({ deliveryTracked: false })),
+      deliveryTracked(prog({ delivered: null })),
+      deliveryTracked(prog({ deliveryTracked: true, delivered: 0 })),
+    ],
+    [true, false, false, true],
+    'a delivery side: by the flag, else a null delivered means none'
   );
   t.end();
 });
