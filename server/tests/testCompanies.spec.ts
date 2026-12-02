@@ -263,10 +263,26 @@ test('companies: a token is one company: session, list, a view, an agent tool', 
     acme.approverToken,
     {}
   );
-  t.equal(
-    approverOnTools.status,
-    403,
-    "acme's approver token is no agent credential"
+  // agent-dev r89 note 1: http.ts reads the approver token with
+  // approverToken(), the request's company's; the refusal is that one.
+  const notOnTools =
+    /approver token is not accepted on the agent-tools surface/;
+  t.deepEqual(
+    [
+      approverOnTools.status,
+      notOnTools.test(String(approverOnTools.json.error)),
+    ],
+    [403, true],
+    "acme's approver token is no agent credential (refused as an approver token)"
+  );
+  const mainApproverOnTools = await tool('get_setup_status', MAIN_TOKEN, {});
+  t.deepEqual(
+    [
+      mainApproverOnTools.status,
+      notOnTools.test(String(mainApproverOnTools.json.error)),
+    ],
+    [403, true],
+    "nor main's, with two companies open"
   );
   const mismatch = await call(
     'GET',
@@ -380,6 +396,18 @@ function deleteRow(file: string, table: string, name: string) {
   }
 }
 
+/** What a company's file holds: ledger rows, and whether a draft is posted (core-dev-2's r50 note). */
+async function written(id: string, name: string) {
+  const fyo = companies()
+    .find((c) => c.id === id)!
+    .fyo()!;
+  const rows = await fyo.db.count('AccountingLedgerEntry');
+  const doc = (await fyo.db.get('JournalEntry', name, 'submitted')) as {
+    submitted?: number | boolean;
+  };
+  return { rows, submitted: !!doc.submitted };
+}
+
 /** A draft in each company with the same name and content: the later one catches up. */
 async function sameDraft(tokenA: string, tokenB: string, ref: string) {
   let a = await draft(tokenA, ref);
@@ -407,6 +435,7 @@ test("companies (#46 P3, lead r49/r52): one company's decision copied into anoth
     ['main', 'acme-vn'],
     "acme's file holds main's approved decision, and acme opens (2b dropped)"
   );
+  const acmeBefore = await written('acme-vn', first);
   const intoAcme = await tool('submit_document', acme.agentToken, {
     idempotencyKey: 'p3-cross-acme',
     agentId: 'p3-agent',
@@ -423,6 +452,11 @@ test("companies (#46 P3, lead r49/r52): one company's decision copied into anoth
     ],
     ['APPROVAL_INVALID', true],
     "main's decision in acme's file: refused at acme's posting, APPROVAL_INVALID"
+  );
+  t.deepEqual(
+    [await written('acme-vn', first), acmeBefore.submitted],
+    [acmeBefore, false],
+    `nothing written in acme: ${acmeBefore.rows} ledger rows still, ${first} still a draft`
   );
   const viewInAcme = await call(
     'GET',
@@ -460,6 +494,7 @@ test("companies (#46 P3, lead r49/r52): one company's decision copied into anoth
   await running.close();
   copyRow(acmeFile(), dbPath, 'AgentApproval', acmeId);
   await restart();
+  const mainBefore = await written('main', second);
   const intoMain = await tool('submit_document', MAIN_AGENT, {
     idempotencyKey: 'p3-cross-main',
     agentId: 'p3-agent',
@@ -476,6 +511,11 @@ test("companies (#46 P3, lead r49/r52): one company's decision copied into anoth
     ],
     ['APPROVAL_INVALID', true],
     "acme's decision in main's file: refused at main's posting, APPROVAL_INVALID"
+  );
+  t.deepEqual(
+    [await written('main', second), mainBefore.submitted],
+    [mainBefore, false],
+    `nothing written in main: ${mainBefore.rows} ledger rows still, ${second} still a draft`
   );
   const acmePosts = await ok(acme.agentToken, 'submit_document', {
     schemaName: 'JournalEntry',
