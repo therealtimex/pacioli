@@ -45,12 +45,12 @@ export interface DraftedLink {
   lines: { item: string; quantity: number; location?: string | null }[];
 }
 
-const INVOICE_TO_TRANSFER: Record<string, string> = {
+export const INVOICE_TO_TRANSFER: Record<string, string> = {
   [ModelNameEnum.SalesInvoice]: ModelNameEnum.Shipment,
   [ModelNameEnum.PurchaseInvoice]: ModelNameEnum.PurchaseReceipt,
 };
 
-async function posted(fyo: Fyo, schemaName: string, name: string) {
+export async function posted(fyo: Fyo, schemaName: string, name: string) {
   if (!(await fyo.db.exists(schemaName, name))) {
     throw new StockLinkError(
       'NOT_FOUND',
@@ -71,7 +71,7 @@ async function posted(fyo: Fyo, schemaName: string, name: string) {
   return doc;
 }
 
-const lineSummary = (doc: { items?: unknown }) =>
+export const lineSummary = (doc: { items?: unknown }) =>
   ((doc.items as Record<string, unknown>[] | undefined) ?? []).map((r) => ({
     item: String(r.item),
     quantity: Number(r.quantity ?? 0),
