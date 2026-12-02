@@ -23,9 +23,9 @@ import {
   companyById,
   maxOpenCompanies,
   registerCompany,
-  resetArchivedTokens,
+  resetRefusedTokens,
   resetCompanies,
-  setArchivedTokens,
+  setRefusedTokens,
 } from './companies';
 import { NewCompanyOptions, openCompanyFyo } from './core';
 
@@ -104,6 +104,15 @@ export function folderOf(id: string): string {
   return path.join(root, id);
 }
 
+/** A token file's text, whatever its length (to refuse it); null if none. */
+function readAnyToken(file: string): string | null {
+  try {
+    return fs.readFileSync(file, 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 function readToken(file: string): string | null {
   try {
     const t = fs.readFileSync(file, 'utf8').trim();
@@ -144,7 +153,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
   broken.clear();
   archived.clear();
-  resetArchivedTokens();
+  resetRefusedTokens();
   if (!fs.existsSync(root)) return;
   for (const id of fs.readdirSync(root).sort()) {
     const dir = path.join(root, id);
@@ -174,12 +183,19 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
         archivedAt:
           typeof saved.archivedAt === 'string' ? saved.archivedAt : '',
       });
-      setArchivedTokens(id, [approver, agent]);
+      setRefusedTokens(id, [approver, agent]);
       continue;
     }
     const file = path.join(dir, COMPANY_FILE);
+    // agent-dev r100 (gap A): a folder read but not opened has its tokens
+    // refused, as an archived one's, so they never reach main's books.
     if (!fs.existsSync(file) || !approver || !agent) {
       broken.set(id, 'incomplete');
+      // Too short to use, still a credential someone holds: refused too.
+      setRefusedTokens(id, [
+        readAnyToken(path.join(dir, 'approver.token')),
+        readAnyToken(path.join(dir, 'agent.token')),
+      ]);
       continue;
     }
     if (companies().length >= maxOpenCompanies()) {
@@ -187,6 +203,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
         `[pacioli] company ${id} not opened: at most ${maxOpenCompanies()} companies are open (PACIOLI_MAX_OPEN_COMPANIES)`
       );
       broken.set(id, 'company_limit');
+      setRefusedTokens(id, [approver, agent]);
       continue;
     }
     try {
@@ -194,6 +211,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);
       broken.set(id, 'open_failed');
+      setRefusedTokens(id, [approver, agent]);
     }
   }
 }
@@ -288,7 +306,7 @@ export function resetCompanyFolders(): void {
   root = null;
   broken.clear();
   archived.clear();
-  resetArchivedTokens();
+  resetRefusedTokens();
 }
 
 /** Closes the further companies' files and forgets them (server close). */

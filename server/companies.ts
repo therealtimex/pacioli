@@ -130,18 +130,20 @@ function same(a: string | undefined, b: string): boolean {
 }
 
 /**
- * #64 (plan finding B): the SHA-256 digests of archived companies' tokens.
- * Such a token is refused (401) whatever the number of open companies: with
- * only `main` left, a request would otherwise be taken as `main`'s, and an
- * archived company's agent would work in `main`'s books.
+ * #64 (plan finding B; agent-dev r100's gap A): the SHA-256 digests of the
+ * tokens of every further company Pacioli knows but hasn't open: archived,
+ * or read at boot and not opened (incomplete, over the limit, failed to
+ * open). Such a token is refused (401) whatever the number of open
+ * companies: with only `main` left, a request would otherwise be taken as
+ * `main`'s, and that company's agent would work in `main`'s books.
  */
-const archivedTokens = new Map<string, Buffer[]>();
+const refusedTokens = new Map<string, Buffer[]>();
 
-export function setArchivedTokens(
+export function setRefusedTokens(
   id: string,
   tokens: (string | null | undefined)[]
 ): void {
-  archivedTokens.set(
+  refusedTokens.set(
     id,
     tokens
       .filter((t): t is string => !!t && !!t.trim())
@@ -149,20 +151,20 @@ export function setArchivedTokens(
   );
 }
 
-export function clearArchivedTokens(id: string): void {
-  archivedTokens.delete(id);
+export function clearRefusedTokens(id: string): void {
+  refusedTokens.delete(id);
 }
 
-/** For tests and close: no archived tokens. */
-export function resetArchivedTokens(): void {
-  archivedTokens.clear();
+/** For tests and close: no refused tokens. */
+export function resetRefusedTokens(): void {
+  refusedTokens.clear();
 }
 
-/** Whether `token` is an archived company's (every digest compared). */
-function isArchivedToken(token: string): boolean {
+/** Whether `token` is a refused company's (every digest compared). */
+function isRefusedToken(token: string): boolean {
   const d = digest(token);
   let hit = false;
-  for (const list of archivedTokens.values())
+  for (const list of refusedTokens.values())
     for (const a of list) if (timingSafeEqual(a, d)) hit = true;
   return hit;
 }
@@ -187,7 +189,7 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   // #64: an archived company's token is refused like an unknown one with
   // several companies, and also with only main left (never taken as main's).
   const given = bearer(req);
-  if (given && archivedTokens.size && isArchivedToken(given))
+  if (given && refusedTokens.size && isRefusedToken(given))
     throw new CompanyError(
       401,
       'company_token_required',

@@ -25,14 +25,14 @@ import {
 import { serialized } from '../agent-tools/invoke';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import {
-  clearArchivedTokens,
+  clearRefusedTokens,
   companies,
   CompanyError,
   companyById,
   mainCompany,
   maxOpenCompanies,
   registerCompany,
-  setArchivedTokens,
+  setRefusedTokens,
   unregisterCompany,
 } from './companies';
 import {
@@ -174,12 +174,12 @@ export async function archiveCompany(
   // Out of the registry first: from here its tokens are refused, and the
   // requests already let in are counted (http.ts) until they are answered.
   unregisterCompany(id);
-  setArchivedTokens(id, [company.approverToken(), company.agentToken()]);
+  setRefusedTokens(id, [company.approverToken(), company.agentToken()]);
   const until = Date.now() + waitMs;
   while (companyInFlight(id) > 0 && Date.now() < until)
     await new Promise((r) => setTimeout(r, 25));
   if (companyInFlight(id) > 0) {
-    clearArchivedTokens(id);
+    clearRefusedTokens(id);
     registerCompany(company);
     throw new CompanyError(
       409,
@@ -263,7 +263,7 @@ export async function unarchiveCompany(
   const fyo = await openCompanyFolder(id, approver, agent);
   fs.unlinkSync(path.join(dir, ARCHIVED_FILE));
   setArchived({ id, forget: true });
-  clearArchivedTokens(id);
+  clearRefusedTokens(id);
   const name = await companyName(fyo);
   await auditOwner('company_unarchive', who, {
     id,

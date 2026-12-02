@@ -1420,6 +1420,110 @@ test("companies (#64): an archive waits for the company's requests; still busy a
   }
 });
 
+test("companies (#64, agent-dev r100 gap A): a folder read but not opened has its tokens refused; with only main open, none reaches main's books", async (t) => {
+  // A further company whose file doesn't open (not a company file), sorted
+  // first, with its own tokens.
+  const bad = path.join(dir, 'companies', 'a-bad');
+  fs.mkdirSync(bad, { recursive: true, mode: 0o700 });
+  const badAgent = 'b'.repeat(64);
+  fs.writeFileSync(path.join(bad, 'approver.token'), `${'c'.repeat(64)}\n`, {
+    mode: 0o600,
+  });
+  fs.writeFileSync(path.join(bad, 'agent.token'), `${badAgent}\n`, {
+    mode: 0o600,
+  });
+  fs.writeFileSync(path.join(bad, 'pacioli.books.db'), 'not a company file', {
+    mode: 0o600,
+  });
+  const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  const refusedOn = async (
+    token: string,
+    p = '/api/agent-tools/get_setup_status'
+  ) => {
+    const r = p.startsWith('/api/agent-tools')
+      ? await tool(p.split('/').pop()!, token, {})
+      : await call('GET', p, token);
+    return [r.status, code(r)];
+  };
+
+  // 1. The limit at 1: main only; acme and a-bad over it (company_limit),
+  //    half-made incomplete (a 40-character approver token, no agent token).
+  await running.close();
+  process.env.PACIOLI_MAX_OPEN_COMPANIES = '1';
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+    const list = await call('GET', '/api/companies', MAIN_TOKEN);
+    t.deepEqual(
+      [
+        (list.json.companies as { id: string }[]).map((c) => c.id),
+        (list.json.broken as { id: string; reason: string }[]).map(
+          (b) => `${b.id}:${b.reason}`
+        ),
+      ],
+      [
+        ['main'],
+        [
+          'a-bad:company_limit',
+          'acme-vn:company_limit',
+          'half-made:incomplete',
+        ],
+      ],
+      'only main open; acme and a-bad over the limit, half-made incomplete'
+    );
+    t.deepEqual(
+      await refusedOn(acme.agentToken),
+      [401, 'company_token_required'],
+      "company_limit: acme's agent token is 401, not main's get_setup_status"
+    );
+    t.deepEqual(
+      await refusedOn(badAgent),
+      [401, 'company_token_required'],
+      "company_limit: a-bad's agent token is 401"
+    );
+    t.deepEqual(
+      await refusedOn('x'.repeat(40), '/api/session'),
+      [401, 'company_token_required'],
+      "incomplete: half-made's approver token is 401"
+    );
+    const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
+    t.equal(mainOk.status, 200, "main's own agent token still works");
+  } finally {
+    if (savedMax === undefined) delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+    else process.env.PACIOLI_MAX_OPEN_COMPANIES = savedMax;
+  }
+
+  // 2. No limit: a-bad's file fails to open (open_failed); acme opens and is
+  //    archived, so main is alone again.
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const list = await call('GET', '/api/companies', MAIN_TOKEN);
+  t.ok(
+    (list.json.broken as { id: string; reason: string }[]).some(
+      (b) => b.id === 'a-bad' && b.reason === 'open_failed'
+    ),
+    'a-bad: open_failed'
+  );
+  const archived = await call(
+    'POST',
+    '/api/companies/acme-vn/archive',
+    MAIN_TOKEN,
+    owner()
+  );
+  t.equal(archived.status, 200, 'acme archived: main alone');
+  t.deepEqual(
+    await refusedOn(badAgent),
+    [401, 'company_token_required'],
+    "open_failed: a-bad's agent token is 401, not main's"
+  );
+  const back = await call(
+    'POST',
+    '/api/companies/acme-vn/unarchive',
+    MAIN_TOKEN,
+    owner()
+  );
+  t.equal(back.status, 200, 'acme unarchived again');
+});
+
 test('companies (verifier-2 r45 item 1): a new install made on the setup page; the owner adds a company without a restart', async (t) => {
   await running.close();
   const fresh = path.join(dir, 'fresh');
