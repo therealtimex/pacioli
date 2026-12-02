@@ -95,6 +95,8 @@ const GROUPS: Group[] = [
   { to: '/month-end', key: 'nav.monthEnd', children: MONTH_END },
   // #11: Require a second approver, and its action log.
   { to: '/settings', key: 'nav.settings' },
+  // #46: the company you're in; every company and New company for the owner.
+  { to: '/companies', key: 'nav.companies' },
 ];
 
 const route = useRoute();
