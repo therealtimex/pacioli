@@ -38,6 +38,8 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { approverToken } from 'agent-tools/approvals';
+import { runInCompany } from 'agent-tools/companyContext';
+import { mainCompany } from '../companies';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
 
 const PAGE_DIR = path.resolve(__dirname, '..', 'setup');
@@ -213,7 +215,11 @@ function claim(ctx: RouteContext) {
     );
   }
 
-  const token = approverToken();
+  // #46 (lead r50/r52): the setup page is main's by design, and this route
+  // takes no token, so it reads main's approver token in main's own
+  // context: with several companies open, a token read outside a request is
+  // refused (approvals.ts).
+  const token = runInCompany(mainCompany(), approverToken);
   if (!token) {
     throw new HttpError(
       503,
