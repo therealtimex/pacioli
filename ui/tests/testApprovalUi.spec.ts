@@ -16128,6 +16128,46 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       'the tokens are gone once saved, and on coming back to the page'
     );
     again.unmount();
+    // verifier-2 r59 note 1: left WITHOUT "I saved both". A second company,
+    // then away and back: neither of its tokens is on the page (they live
+    // in the page's memory only, not in a store that outlives it).
+    const page2 = await mountApp('Companies.vue', '/companies');
+    await until(() => page2.byTest('companies-new').length > 0);
+    fire(page2.where('id', 'companies-name')[0], {
+      target: { value: 'R63 Left Co (sample)' },
+    });
+    fire(page2.where('id', 'companies-country')[0], {
+      target: { value: 'Vietnam' },
+    });
+    await settle();
+    void (
+      page2.byTest('companies-new')[0]?.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )?.({ preventDefault() {} });
+    await until(() => page2.byTest('companies-made').length > 0);
+    const leftTok = String(
+      page2.byTest('companies-approverToken')[0]?.props.value ?? ''
+    );
+    const leftAgent = String(
+      page2.byTest('companies-agentToken')[0]?.props.value ?? ''
+    );
+    page2.unmount();
+    const back2 = await mountApp('Companies.vue', '/companies');
+    await until(() => back2.byTest('companies-row').length > 0);
+    const backText = textOf(back2.root);
+    t.deepEqual(
+      [
+        leftTok.length >= 32,
+        back2.byTest('companies-made').length,
+        backText.includes(leftTok),
+        backText.includes(leftAgent),
+        back2.where('data-company', 'r63-left-co-sample').length,
+      ],
+      [true, 0, false, false, 1],
+      'left without “I saved both”, then back: the company is listed, neither token is there'
+    );
+    back2.unmount();
 
     // 3. Switching is signing in with the other company's approver token:
     // its name, never the first one's; no New company; said plainly.
