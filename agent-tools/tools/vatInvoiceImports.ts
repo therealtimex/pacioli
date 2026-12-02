@@ -1333,10 +1333,13 @@ async function templateAccount(fyo: Fyo, template: string): Promise<string> {
   // row (deleted, or emptied) is named, not left to surface as the core's
   // STATED_VAT_NO_ROW, which is P0's symptom with another cause.
   if (!row?.account)
+    // On `lines` (agent-dev r83): `account` is the caller's line account,
+    // not the template's; the template is named in details.
     throw fieldError(
-      'account',
+      'lines',
       `VAT template ${template} has no account row (or doesn't exist); see get_tax_templates`,
-      'NOT_FOUND'
+      'NOT_FOUND',
+      { template }
     );
   return row.account;
 }

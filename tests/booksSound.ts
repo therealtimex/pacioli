@@ -36,6 +36,7 @@ import { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { POSTING_SCHEMAS } from 'models/posting/gate';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 
 export type BooksRule = 'R1' | 'R2' | 'R3' | 'R4' | 'R5';
@@ -426,6 +427,14 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
  * problem. Returns what is reported (or, with BOOKS_SOUND=on, thrown).
  */
 export async function assertBooksSound(fyo: Fyo, spec?: string) {
+  // Lead r40: never a real company. A file under ~/.pacioli (RTA's live
+  // file, its copies) is refused before anything is read.
+  const dbPath = fyo.db?.dbPath;
+  if (dbPath && underPacioliHome(dbPath)) {
+    throw new Error(
+      `books-sound: refused, ${dbPath} is under ~/.pacioli; the check runs on test companies only. Nothing was read.`
+    );
+  }
   const mode = process.env.BOOKS_SOUND ?? 'on';
   if (mode === 'off' || !fyo.db?.isConnected) {
     return [];
@@ -468,4 +477,100 @@ export async function assertBooksSound(fyo: Fyo, spec?: string) {
     );
   }
   return problems;
+}
+
+/**
+ * A path under ~/.pacioli (the real companies' home), resolved and with its
+ * links followed. Both homes count: $HOME's (os.homedir()) and the user's
+ * own (os.userInfo()), which a spec setting HOME to a scratch folder doesn't
+ * move.
+ *
+ * Letter case (verifier-2 r57): macOS and Windows disks ignore it, so
+ * `~/.Pacioli` there is `~/.pacioli`. On those platforms paths are compared
+ * without case, and links are followed with `realpathSync.native`, which
+ * gives each folder's own case (the JS `realpathSync` keeps the case it was
+ * given). A missing file is resolved through its folder.
+ */
+export function underPacioliHome(
+  file: string,
+  // Where case doesn't count. A parameter only so the spec can pin each
+  // layer alone; callers take the platform's.
+  caseless = process.platform === 'darwin' || process.platform === 'win32'
+): boolean {
+  const norm = (f: string) => (caseless ? f.toLowerCase() : f);
+  const realOr = (f: string) => {
+    try {
+      return fs.realpathSync.native(f);
+    } catch {
+      try {
+        return path.join(
+          fs.realpathSync.native(path.dirname(f)),
+          path.basename(f)
+        );
+      } catch {
+        return f;
+      }
+    }
+  };
+  const users = [os.homedir()];
+  try {
+    users.push(os.userInfo().homedir);
+  } catch {
+    // no passwd entry: $HOME only
+  }
+  const under = (f: string, homes: string[]) =>
+    homes.some(
+      (home) =>
+        norm(f) === norm(home) || norm(f).startsWith(norm(home) + path.sep)
+    );
+  const homes = users.map((h) => path.join(h, '.pacioli'));
+  const resolved = path.resolve(file);
+  // The path as written first: a file named under ~/.pacioli, in any case
+  // where case doesn't count, is refused without a filesystem call on it.
+  if (under(resolved, homes)) {
+    return true;
+  }
+  return under(realOr(resolved), [...homes, ...homes.map(realOr)]);
+}
+
+/**
+ * Pacioli (#54, lead r40): the server companies of a test run. The test
+ * runner's harness (tests/harness/isolate.ts, loaded only by scripts/test.sh
+ * with `tape -r`) registers SERVER_COMPANY_HOOK; server/core.ts's
+ * createServerFyo calls it for each company it makes. Outside that runner
+ * the hook doesn't exist and nothing here runs: the Local App, rta:check
+ * and every real file are untouched.
+ *
+ * The close checks the books only for a company of this run: IS_TEST set,
+ * the file in memory or under the run's own temp folder (`runTmp`, made by
+ * the harness), and never under ~/.pacioli.
+ */
+export const SERVER_COMPANY_HOOK = Symbol.for('pacioli.test.serverCompany');
+
+export function isRunCompany(fyo: Fyo, runTmp: string): boolean {
+  const dbPath = fyo.db?.dbPath;
+  if (process.env.IS_TEST !== 'true' || !dbPath) return false;
+  if (dbPath === ':memory:') return true;
+  if (underPacioliHome(dbPath)) return false;
+  let real: string;
+  try {
+    real = fs.realpathSync(dbPath);
+  } catch {
+    return false;
+  }
+  return real.startsWith(runTmp + path.sep);
+}
+
+export function checkServerCompany(fyo: Fyo, runTmp: string) {
+  noteSpec(fyo);
+  const close = fyo.close.bind(fyo);
+  fyo.close = async () => {
+    try {
+      if (isRunCompany(fyo, runTmp)) {
+        await assertBooksSound(fyo);
+      }
+    } finally {
+      await close();
+    }
+  };
 }

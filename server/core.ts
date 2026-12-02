@@ -135,6 +135,16 @@ export function createServerFyo(): Fyo {
   // Spike 03 / WP1.4 + WP2.2: posting is fail-closed without a gate. The
   // server's one gate is the approval store (agent-tools/postingGate.ts).
   registerPostingGate(fyo, approvalsPostingGate);
+  // Pacioli (#54, lead r40): only inside the test runner, whose harness
+  // (tests/harness/isolate.ts, loaded by scripts/test.sh alone) registers
+  // this hook to check a test company's books at close. Anywhere else (the
+  // Local App, rta:check, a real file) there is no hook and nothing runs.
+  const testHook = (globalThis as Record<symbol, unknown>)[
+    Symbol.for('pacioli.test.serverCompany')
+  ];
+  if (typeof testHook === 'function') {
+    (testHook as (company: Fyo) => void)(fyo);
+  }
   return fyo;
 }
 
@@ -199,6 +209,22 @@ export async function closeCore(): Promise<void> {
   if (fyo?.db.isConnected) {
     await fyo.close();
   }
+}
+
+/**
+ * #46 P2: a further company's own Fyo on its own file, created from
+ * `newCompany` or opened as it is, through the same steps as `main`'s.
+ * The core's one Fyo (`getFyo`) stays `main`'s.
+ */
+export async function openCompanyFyo(
+  dbPath: string,
+  newCompany?: NewCompanyOptions
+): Promise<Fyo> {
+  listenForMainProcessErrors();
+  const fyo = createServerFyo();
+  if (newCompany) await createCompany(fyo, dbPath, newCompany);
+  else await openCompany(fyo, dbPath);
+  return fyo;
 }
 
 /**

@@ -48,6 +48,19 @@ const runTmp = fs.realpathSync(
   fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-run-'))
 );
 for (const k of ['TMPDIR', 'TMP', 'TEMP']) process.env[k] = runTmp;
+/**
+ * Pacioli (#54, lead r40): the test runner's own marker. Only this harness
+ * registers the hook server/core.ts's createServerFyo calls, so a server
+ * company's books are checked at close in a test run and never elsewhere.
+ * The check module loads only when a server company is made.
+ */
+(globalThis as Record<symbol, unknown>)[
+  Symbol.for('pacioli.test.serverCompany')
+] = (company: unknown) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const books = require('../booksSound') as typeof import('../booksSound');
+  books.checkServerCompany(company as never, runTmp);
+};
 process.on('exit', () => {
   try {
     fs.rmSync(runTmp, { recursive: true, force: true });

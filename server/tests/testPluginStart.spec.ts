@@ -496,7 +496,24 @@ test('plugin start: the first run creates the company on the setup page; a resta
   run.child.kill('SIGTERM');
   await run.exit;
 
-  run = launch({ ...fresh, RTX_PORT: String(port) }, 300_000);
+  // #54 (lead r40): the Local App never runs the test runner's books-sound
+  // check, even with IS_TEST and BOOKS_SOUND=on in its environment. A spy
+  // (tests/serverCompanySpy.cjs) watches the restart, which opens the
+  // company through createServerFyo.
+  const spyOut = path.join(scratch, 'server-company-spy.jsonl');
+  run = launch(
+    {
+      ...fresh,
+      RTX_PORT: String(port),
+      NODE_OPTIONS: `--require ${JSON.stringify(
+        path.join(root, 'tests', 'serverCompanySpy.cjs')
+      )}`,
+      PACIOLI_SPY_OUT: spyOut,
+      IS_TEST: 'true',
+      BOOKS_SOUND: 'on',
+    },
+    300_000
+  );
   const again = await healthy(base);
   t.equal(
     (again?.company as { name: string } | undefined)?.name,
@@ -515,6 +532,32 @@ test('plugin start: the first run creates the company on the setup page; a resta
   );
   run.child.kill('SIGTERM');
   await run.exit;
+  const events = fs.existsSync(spyOut)
+    ? fs
+        .readFileSync(spyOut, 'utf8')
+        .trim()
+        .split('\n')
+        .map(
+          (l) =>
+            JSON.parse(l) as { event: string; hook?: string; file?: string }
+        )
+    : [];
+  t.ok(
+    events.some((e) => e.event === 'read'),
+    'restart: the spy saw the company made (createServerFyo)'
+  );
+  t.deepEqual(
+    // Loaded is not run (rta:check imports tests/vietnam.ts, which imports
+    // tests/helpers.ts, which imports the check): the spy wraps the check's
+    // functions as it loads and records any call.
+    events.filter(
+      (e) =>
+        !(e.event === 'loaded' && /booksSound/.test(e.file ?? '')) &&
+        (e.event !== 'read' || e.hook !== 'undefined')
+    ),
+    [],
+    'restart: no hook registered or found; the check never called, the harness never loaded'
+  );
   t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
 });
 

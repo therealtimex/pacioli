@@ -27,7 +27,7 @@ import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
-import { CompanyError, resolveCompany } from './companies';
+import { CompanyError, mainCompany, resolveCompany } from './companies';
 import { companySetupPending } from './companySetup';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -50,6 +50,13 @@ export interface RouteOptions {
   concurrent?: boolean;
   /** A larger body than MAX_BODY_BYTES (#36: attach_source's base64 file). */
   maxBodyBytes?: number;
+  /**
+   * #46 P2 (verifier-2 r44 note 1): a route that takes no company token
+   * (health, the page and its assets, setup, sign-in help). It belongs to no
+   * company, so it answers whatever companies there are; queued, it runs on
+   * main's queue, and `ctx.fyo` is main's.
+   */
+  noCompany?: boolean;
 }
 
 interface Route {
@@ -132,7 +139,7 @@ export class Router {
       // #46 P1: the company this request is for, from its token.
       let company: CompanyContext;
       try {
-        company = resolveCompany(req);
+        company = route.options.noCompany ? mainCompany() : resolveCompany(req);
       } catch (e) {
         if (e instanceof CompanyError)
           throw new HttpError(e.status, e.code, e.message);
@@ -175,9 +182,13 @@ export class Router {
         return await route.handler(ctx);
       };
 
-      const result = await runInCompany(company, () =>
-        route.options.concurrent ? run() : this.#enqueue(company.id, run)
-      );
+      const result = route.options.noCompany
+        ? route.options.concurrent
+          ? await run()
+          : await this.#enqueue(company.id, run)
+        : await runInCompany(company, () =>
+            route.options.concurrent ? run() : this.#enqueue(company.id, run)
+          );
 
       if (!res.writableEnded) {
         sendJson(res, 200, result ?? null);

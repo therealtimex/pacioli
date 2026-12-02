@@ -258,8 +258,8 @@ export function redirectToSetup(ctx: RouteContext): boolean {
 }
 
 export function register(router: Router) {
-  router.get('/setup', page, { concurrent: true });
-  router.get('/setup/:file', pageFile, { concurrent: true });
-  router.get('/api/setup', state, { concurrent: true });
-  router.post('/api/setup/claim', claim, { concurrent: true });
+  router.get('/setup', page, { concurrent: true, noCompany: true });
+  router.get('/setup/:file', pageFile, { concurrent: true, noCompany: true });
+  router.get('/api/setup', state, { concurrent: true, noCompany: true });
+  router.post('/api/setup/claim', claim, { concurrent: true, noCompany: true });
 }

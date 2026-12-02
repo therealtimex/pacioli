@@ -319,7 +319,21 @@ test('setup: a synthetic company booked January–March 2026, on disk', async (t
 
 test('rta:check --db invariant 23: the backfilled company passes', (t) => {
   const before = hash();
-  const { status, out } = check(
+  // #54 (lead r40): rta:check never runs the test runner's books-sound
+  // check. Here it runs with every condition the check would take (IS_TEST
+  // and the run's TMPDIR inherited, its companies under that folder or in
+  // memory, BOOKS_SOUND=on), under a spy (tests/serverCompanySpy.cjs).
+  const spyOut = path.join(DIR, 'server-company-spy.jsonl');
+  const { status, out } = checkWith(
+    {
+      NODE_OPTIONS: `${
+        process.env.NODE_OPTIONS ?? ''
+      } --require ${JSON.stringify(
+        path.join(ROOT, 'tests', 'serverCompanySpy.cjs')
+      )}`.trim(),
+      PACIOLI_SPY_OUT: spyOut,
+      BOOKS_SOUND: 'on',
+    },
     DIR,
     '--bank',
     'VND=1121-01',
@@ -327,6 +341,33 @@ test('rta:check --db invariant 23: the backfilled company passes', (t) => {
     'KCT'
   );
   t.equal(status, 0, 'exit 0');
+  t.equal(process.env.IS_TEST, 'true', 'IS_TEST set, and passed on');
+  const events = fs.existsSync(spyOut)
+    ? fs
+        .readFileSync(spyOut, 'utf8')
+        .trim()
+        .split('\n')
+        .map(
+          (l) =>
+            JSON.parse(l) as { event: string; hook?: string; file?: string }
+        )
+    : [];
+  t.ok(
+    events.some((e) => e.event === 'read'),
+    'the spy saw rta:check make its companies (createServerFyo)'
+  );
+  t.deepEqual(
+    // Loaded is not run (rta:check imports tests/vietnam.ts, which imports
+    // tests/helpers.ts, which imports the check): the spy wraps the check's
+    // functions as it loads and records any call.
+    events.filter(
+      (e) =>
+        !(e.event === 'loaded' && /booksSound/.test(e.file ?? '')) &&
+        (e.event !== 'read' || e.hook !== 'undefined')
+    ),
+    [],
+    'no hook registered or found; the check never called, the harness never loaded'
+  );
   t.ok(
     /^\[23\] .* PASS  month-end balances 6\/6 equal to the statements \(USD, VND\), VAT Q1 equal, trial balance balanced, re-import: 0 sources created something, 0 conflicts, 0 sources failed, 0 refused$/m.test(
       out

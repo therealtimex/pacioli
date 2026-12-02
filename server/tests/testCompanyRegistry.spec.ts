@@ -228,6 +228,50 @@ test('the cap: a further company is refused; none is closed; a queued write is k
   t.equal(await write, 'written', "acme's queued write completed");
 });
 
+test("#46 P2 (verifier-2 r44): a token that is already a company's is refused", async (t) => {
+  resetCompanies();
+  delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  registerCompany(fake('acme'));
+  const refusal = (company: CompanyContext) => {
+    try {
+      registerCompany(company);
+      return null;
+    } catch (e) {
+      const { status, code } = e as { status?: number; code?: string };
+      return [status, code];
+    }
+  };
+  t.deepEqual(
+    refusal({ ...fake('beta'), approverToken: fake('acme').approverToken }),
+    [409, 'company_token_taken'],
+    "beta with acme's approver token"
+  );
+  t.deepEqual(
+    refusal({ ...fake('beta'), agentToken: fake('acme').approverToken }),
+    [409, 'company_token_taken'],
+    "beta's agent token = acme's approver token"
+  );
+  t.deepEqual(
+    refusal({
+      ...fake('beta'),
+      approverToken: () => 'approver-token-of-main-0123456789',
+    }),
+    [409, 'company_token_taken'],
+    "beta with main's approver token"
+  );
+  t.deepEqual(
+    refusal({ ...fake('beta'), agentToken: fake('beta').approverToken }),
+    [409, 'company_token_taken'],
+    "beta's approver token = its own agent token"
+  );
+  t.deepEqual(
+    companies().map((c) => c.id),
+    ['main', 'acme'],
+    'none of them registered'
+  );
+  t.equal(refusal(fake('beta')), null, 'beta with its own tokens: registered');
+});
+
 test('companies: close', async (t) => {
   resetCompanies();
   await new Promise<void>((r) => server.close(() => r()));
