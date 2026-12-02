@@ -28,6 +28,7 @@ import { companies } from '../companies';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-companies-'));
 const dbPath = path.join(dir, 'pacioli.books.db');
 const MAIN_TOKEN = 'main-approver-token-for-companies-0123456789';
+const MAIN_AGENT = 'main-agent-token-for-companies-0123456789ab';
 const saved = {
   approver: process.env.PACIOLI_APPROVER_TOKEN,
   agent: process.env.PACIOLI_AGENT_TOOL_TOKEN,
@@ -67,7 +68,7 @@ const tool = (name: string, token: string | null, input: unknown) =>
 
 test('companies: a one-company server (main)', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = MAIN_TOKEN;
-  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
   running = await startServer({
     port: 0,
     dbPath,
@@ -292,14 +293,20 @@ test('companies: only main decides and posts, for now (lead r46)', async (t) => 
     ['POSTING_REFUSED', 'company_signing_pending'],
     "acme's submit_document: refused, saying why"
   );
-  const mainSubmit = await tool('submit_document', null, {
+  // main's own agent token (verifier-2 r45 note 2: with no token, two
+  // companies open, it would be a 401 before any posting check).
+  const mainSubmit = await tool('submit_document', MAIN_AGENT, {
     ...input,
     idempotencyKey: 'companies-submit-2',
   });
-  t.notEqual(
+  t.ok(
+    ![401, 403].includes(mainSubmit.status),
+    `main's agent token is let in (${mainSubmit.status})`
+  );
+  t.equal(
     mainSubmit.json.code,
-    'POSTING_REFUSED',
-    "main's isn't refused for its company"
+    'NOT_FOUND',
+    "main's, with main's agent token, passes the posting check and reaches the tool (no JV-0001)"
   );
   const decide = await call(
     'POST',
@@ -316,6 +323,18 @@ test('companies: only main decides and posts, for now (lead r46)', async (t) => 
     (decide.json as { code?: string }).code ?? code(decide),
     'POSTING_REFUSED',
     "acme's decide: refused"
+  );
+  // verifier-2 r45 note 1: the post half too (a batch post).
+  const post = await call(
+    'POST',
+    '/api/approvals/APB-0001/post',
+    acme.approverToken,
+    { approverId: 'human-1', approverKind: 'human', reason: 'x' }
+  );
+  t.equal(
+    (post.json as { code?: string }).code ?? code(post),
+    'POSTING_REFUSED',
+    "acme's batch post: refused"
   );
 });
 
@@ -350,6 +369,61 @@ test('companies: a restart opens the folders again; a half-made one is broken', 
     ],
     [['main', 'acme-vn'], ['half-made']],
     'the half-made folder is listed as broken, never opened'
+  );
+});
+
+test('companies (verifier-2 r45 item 1): a new install made on the setup page; the owner adds a company without a restart', async (t) => {
+  await running.close();
+  const fresh = path.join(dir, 'fresh');
+  fs.mkdirSync(fresh, { mode: 0o700 });
+  running = await startServer({
+    port: 0,
+    dbPath: path.join(fresh, 'pacioli.books.db'),
+    newCompany: {},
+    companySetup: 'page',
+  });
+  t.equal(running.setupPending, true, 'waiting for the setup page');
+  const early = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'too-early',
+    companyName: 'Sớm Quá',
+    country: 'Vietnam',
+  });
+  t.deepEqual(
+    [early.status, code(early)],
+    [409, 'no_data_dir'],
+    'before main is made: refused'
+  );
+  t.match(
+    String((early.json.error as { message?: string })?.message),
+    /the setup page hasn't made it/,
+    'saying why (not "in memory" alone)'
+  );
+  const setup = await call('POST', '/api/setup/company', MAIN_TOKEN, {
+    companyName: 'Fresh Setup Co',
+    country: 'United States',
+  });
+  t.equal(setup.status, 200, 'main made on the setup page');
+  const made = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'fresh-vn',
+    companyName: 'Công ty Mới Lập',
+    country: 'Vietnam',
+  });
+  t.equal(made.status, 200, 'the owner makes a company, no restart');
+  t.ok(
+    fs.existsSync(
+      path.join(fresh, 'companies', 'fresh-vn', 'pacioli.books.db')
+    ),
+    "beside main's file"
+  );
+  const s = await call(
+    'GET',
+    '/api/session',
+    made.json.approverToken as string
+  );
+  t.equal(
+    (s.json.company as { name?: string })?.name,
+    'Công ty Mới Lập',
+    'its session answers for it'
   );
 });
 

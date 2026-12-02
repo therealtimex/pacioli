@@ -43,7 +43,7 @@ function folderOf(id: string): string {
     throw new CompanyError(
       409,
       'no_data_dir',
-      'This installation keeps its company in memory: no further company can be made'
+      "No further company can be made yet: this installation's own company isn't on a file (it is in memory, or the setup page hasn't made it)"
     );
   return path.join(root, id);
 }
