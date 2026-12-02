@@ -1536,7 +1536,7 @@ test('ui #2 #3 #4: the statement views through the UI client, approver only', as
   t.end();
 });
 
-test('ui #26: the charts take the views’ own figures', (t) => {
+test('ui #26: the charts take the views’ own figures', async (t) => {
   // The range: the fiscal year so far.
   t.deepEqual(
     fiscalYearToDate('2026-01-01', '2026-12-31', '2026-11-28'),
@@ -1678,68 +1678,147 @@ test('ui #26: the charts take the views’ own figures', (t) => {
   );
   t.equal(compactNumber(25000000, 'en'), '25M', 'compact tick labels');
 
-  // The page: Home starts the charts only after the approvals and bank
-  // sections answered; each chart has a table of its figures, labelled in
-  // cards; the expense bars are hatched as well as coloured; the picture is
-  // an image named by its caption.
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  const home = src('pages/Home.vue');
-  t.ok(
-    /const first = \[company\.load\(\), waiting\.load\(\), bank\.load\(\)\];[\s\S]*Promise\.allSettled\(first\)\.then\(\(\) => \(chartsReady\.value = true\)\)/.test(
-      home
-    ),
-    'Home: the charts wait for the company, approvals and bank'
-  );
-  const order = [
-    'data-test="home-waiting"',
-    'data-test="home-bank"',
-    '<HomeCharts',
-    'data-test="home-activity"',
-  ].map((m) => home.indexOf(m));
-  t.ok(
-    order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])),
-    'approvals first, then the bank, then the charts'
-  );
-  const charts = src('components/HomeCharts.vue');
-  for (const name of ['income', 'net', 'cash']) {
-    const fig =
-      new RegExp(`data-test="chart-${name}"[\\s\\S]*?</figure>`).exec(
-        charts
-      )?.[0] ?? '';
-    t.ok(
-      new RegExp(`<figcaption id="chart-${name}-caption"`).test(fig) &&
-        new RegExp(`labelledby="chart-${name}-caption"`).test(fig),
-      `${name}: the chart is named by its caption`
+  // The page, mounted (#58; was: Home, HomeCharts and ChartSvg read as
+  // text): Home starts the charts only after the approvals and bank
+  // sections answered, and shows them after both; each chart is named by
+  // its caption and has a table of its figures behind a summary, labelled
+  // in cards; the expense bars are hatched as well as coloured; every mark
+  // has its figure as a tooltip. The charts' own views are the repo's
+  // fixtures; the approvals and the bank are held until the test lets go.
+  const fx26 = (file: string) =>
+    JSON.parse(
+      fs.readFileSync(path.join(root, 'ui/tests/fixtures/view', file), 'utf8')
     );
-    t.ok(
-      /<details[\s\S]*<summary[\s\S]*<table[^>]*class="tbl tbl-cards"[^>]*role="table"/.test(
-        fig
-      ),
-      `${name}: its figures in a table, behind a summary the keyboard opens`
+  const pl26 = fx26('statement-pl-compare.json').profitAndLoss;
+  const ledger26 = fx26('ledger-1111.json').ledger;
+  const held: (() => void)[] = [];
+  const hold = <T>(p: () => Promise<T>) =>
+    new Promise<T>((resolve, reject) =>
+      held.push(() => p().then(resolve, reject))
     );
-    const row = /<tbody[\s\S]*?<\/tbody>/.exec(fig)?.[0] ?? '';
-    const cells = [...row.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+  const bank26 = {
+    count: 1,
+    accounts: [
+      {
+        account: '1111 Cash (sample)',
+        currency: 'USD',
+        latestStatement: null,
+        unreconciledLines: 0,
+        ledgerBalance: '100.00',
+        baseLedgerBalance: '100.00',
+      },
+    ],
+  };
+  const home = await mountApp(
+    'Home.vue',
+    '/',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          listBatches: (...a: Parameters<typeof api.listBatches>) =>
+            hold(() => api.listBatches(...a)),
+          listApprovals: (...a: Parameters<typeof api.listApprovals>) =>
+            hold(() => api.listApprovals(...a)),
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n === 'bank'
+              ? hold(async () => bank26)
+              : n === 'profit-and-loss'
+              ? Promise.resolve({ profitAndLoss: pl26 })
+              : n === 'ledger'
+              ? Promise.resolve({ ledger: ledger26 })
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await settle(10);
+    const before = home.byTest('chart-income').length;
+    for (const go of held.splice(0)) go();
+    for (let i = 0; i < 60 && !home.byTest('chart-cash').length; i++)
+      await settle(2);
+    const order = allNodes(home.root);
+    const at = (id: string) => order.indexOf(home.byTest(id)[0]);
+    const sections = [
+      'home-waiting',
+      'home-bank',
+      'chart-income',
+      'home-activity',
+    ].map(at);
     t.deepEqual(
-      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-      [],
-      `${name}: every figure labelled in the cards`
+      [
+        before,
+        sections.every((v, k) => v >= 0 && (k === 0 || v > sections[k - 1])),
+      ],
+      [0, true],
+      'Home: no chart until the approvals and the bank answered; then approvals, the bank, the charts, the activity'
     );
+    for (const name of ['income', 'net', 'cash']) {
+      const fig = home.byTest(`chart-${name}`)[0];
+      const inFig = (pred: (n: import('./sfc').TestNode) => boolean) =>
+        fig ? allNodes(fig).filter(pred) : [];
+      const caption = inFig((n) => n.tag === 'figcaption')[0];
+      const svg = inFig((n) => n.props['data-test'] === 'chart-svg')[0];
+      const table = inFig(
+        (n) => n.props['data-test'] === `chart-${name}-table`
+      )[0];
+      const details = inFig((n) => n.tag === 'details')[0];
+      const tdsUnlabelled = table
+        ? allNodes(table)
+            .filter((n) => n.tag === 'tr' && n.parent?.tag === 'tbody')
+            .flatMap((tr) => tr.children.filter((c) => c.tag === 'td').slice(1))
+            .filter((c) => !c.props['data-label'])
+        : [null];
+      t.deepEqual(
+        [
+          caption?.props.id,
+          svg?.props.role,
+          svg?.props['aria-labelledby'],
+          Boolean(details && inFig((n) => n.tag === 'summary').length),
+          String(table?.props.class ?? '')
+            .split(/\s+/)
+            .includes('tbl-cards'),
+          table?.props.role,
+          tdsUnlabelled.length,
+        ],
+        [
+          `chart-${name}-caption`,
+          'img',
+          `chart-${name}-caption`,
+          true,
+          true,
+          'table',
+          0,
+        ],
+        `${name}: an image named by its caption; its figures in a table behind a summary, each labelled in the cards`
+      );
+    }
+    const income = home.byTest('chart-income')[0];
+    const marks = income
+      ? allNodes(income).filter((n) => n.props['data-test'] === 'chart-bar')
+      : [];
+    t.ok(
+      income !== undefined &&
+        marks.some((m) =>
+          String(m.props.fill ?? '').startsWith('url(#chart-income-hatch')
+        ) &&
+        marks.length > 0 &&
+        marks.every((m) =>
+          m.children.some((c) => c.tag === 'title' && textOf(c).trim())
+        ),
+      `expenses hatched, not told apart by colour alone; every mark (${marks.length}) has its figure as a tooltip`
+    );
+  } finally {
+    home.unmount();
   }
-  t.ok(
-    /key: 'expense',[\s\S]*?hatch: true/.test(charts),
-    'expenses hatched, not told apart by colour alone'
-  );
-  const svg = src('components/ChartSvg.vue');
-  t.ok(
-    /role="img"/.test(svg) && /:aria-labelledby="labelledby"/.test(svg),
-    'the SVG is an image named by the figure'
-  );
-  t.ok(
-    /<title>\{\{ r\.title \}\}<\/title>/.test(svg) &&
-      /<title>\{\{ p\.title \}\}<\/title>/.test(svg),
-    'every mark has its figure as a tooltip'
-  );
   t.end();
 });
 
