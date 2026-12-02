@@ -1553,6 +1553,14 @@ test("companies (#64, agent-dev r100 gap A): a folder read but not opened has it
   fs.writeFileSync(path.join(bad, 'pacioli.books.db'), 'not a company file', {
     mode: 0o600,
   });
+  // verifier-2 r55 note 1: an incomplete folder (no company file) whose
+  // agent token is under 24 characters: too short to use, still refused.
+  const short = path.join(dir, 'companies', 'short-co');
+  fs.mkdirSync(short, { recursive: true, mode: 0o700 });
+  const shortAgent = 'short-agent-1';
+  fs.writeFileSync(path.join(short, 'agent.token'), `${shortAgent}\n`, {
+    mode: 0o600,
+  });
   const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
   const refusedOn = async (
     token: string,
@@ -1584,9 +1592,10 @@ test("companies (#64, agent-dev r100 gap A): a folder read but not opened has it
           'a-bad:company_limit',
           'acme-vn:company_limit',
           'half-made:incomplete',
+          'short-co:incomplete',
         ],
       ],
-      'only main open; acme and a-bad over the limit, half-made incomplete'
+      'only main open; acme and a-bad over the limit, half-made and short-co incomplete'
     );
     t.deepEqual(
       await refusedOn(acme.agentToken),
@@ -1602,6 +1611,11 @@ test("companies (#64, agent-dev r100 gap A): a folder read but not opened has it
       await refusedOn('x'.repeat(40), '/api/session'),
       [401, 'company_token_required'],
       "incomplete: half-made's approver token is 401"
+    );
+    t.deepEqual(
+      await refusedOn(shortAgent),
+      [401, 'company_token_required'],
+      "incomplete: short-co's 13-character agent token is 401, not main's books"
     );
     const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
     t.equal(mainOk.status, 200, "main's own agent token still works");
