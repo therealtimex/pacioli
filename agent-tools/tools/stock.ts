@@ -54,6 +54,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { typeRootProblem } from '../accountTypeRoots';
 import { stockLinksOf, transferPastInvoice } from '../stockLinkView';
+import { outflowWarnings } from '../outflowsPostable';
 import { resolveAccountRef } from '../imports/accounts';
 import { coreChanged } from './invoices';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
@@ -747,6 +748,9 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
     total: moneyToString(movement ? doc.amount : doc.grandTotal),
     // What it posts (or will post, as its approval signs it).
     posting,
+    // #63 (lead r94): a draft valuation would refuse at posting says so
+    // (request_approval refuses it); no key otherwise.
+    ...(await outflowWarnings(doc)),
     contentHash: documentHash(doc),
     postedToLedger: ledgerEntries.length > 0,
     ledgerEntries,
@@ -789,7 +793,7 @@ function createStockTool(schemaName: StockSchema): WriteTool {
   return {
     name: toolName,
     kind: 'write',
-    description: `#18: create ${what}. Each line names a stock item, a quantity and its location(s). The result shows \`posting\`, what it will post. To post it: request_approval, wait for the approver, then submit_document.`,
+    description: `#18: create ${what}. Each line names a stock item, a quantity and its location(s). The result shows \`posting\`, what it will post, and \`warnings\` (NOT_POSTABLE) when valuation would refuse posting it as it stands (#63: an outflow dated before later outflows that already took its stock; request_approval refuses it until it is re-dated or changed). To post it: request_approval, wait for the approver, then submit_document.`,
     input,
     async run(ctx, raw: Record<string, unknown>, call) {
       const { fyo } = ctx;

@@ -39,6 +39,46 @@ export type DraftedFromOrder = {
 
 type LineAsk = { orderItem: string; quantity: number };
 
+/**
+ * #61 (core-dev-2): the day's rate for a document made from a foreign-
+ * currency order (an order whose currency isn't the company's). It is the
+ * caller's, required, and never the order's own rate (which is for
+ * information only, as the #47 plan says). A rate on a company-currency
+ * order is refused, so it can't be given by mistake.
+ */
+function dayRate(
+  fyo: Fyo,
+  order: Order,
+  rate: number | undefined,
+  what: string
+) {
+  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const foreign = !!order.currency && !!company && order.currency !== company;
+  const given = rate === undefined || rate === null ? undefined : Number(rate);
+  if (!foreign) {
+    if (given !== undefined && given !== 1) {
+      throw new OrderError(
+        'VALIDATION_ERROR',
+        `${order.name!} is in the company's currency (${String(
+          company
+        )}): its ${what} takes no exchange rate`
+      );
+    }
+    return undefined;
+  }
+  if (given === undefined || !(given > 0) || !Number.isFinite(given)) {
+    throw new OrderError(
+      'EXCHANGE_RATE_REQUIRED',
+      `${order.name!} is in ${String(
+        order.currency
+      )}: give the day's rate for its ${what} (exchangeRate, ${String(
+        order.currency
+      )} to ${String(company)}); the order's own rate is for information only`
+    );
+  }
+  return given;
+}
+
 async function confirmedOrder(fyo: Fyo, ref: OrderRef) {
   if (!(await fyo.db.exists(ref.schemaName, ref.name))) {
     throw new OrderError(
@@ -166,9 +206,34 @@ function lineOf(order: Order, orderItem: string) {
 /** Drafts a sales or purchase invoice for an order (what is left, or `lines`). */
 export async function draftInvoiceFromOrder(
   fyo: Fyo,
-  input: OrderRef & { date?: string; lines?: LineAsk[] }
+  input: OrderRef & { date?: string; lines?: LineAsk[]; exchangeRate?: number }
 ): Promise<DraftedFromOrder> {
   const order = await confirmedOrder(fyo, input);
+  // verifier-2 r67: the invoice takes its party's currency (Invoice's
+  // formula); an order whose currency isn't its party's would make an
+  // invoice in another currency than its rates (the rate dropped, or a
+  // foreign invoice at 1). Refused first, naming both.
+  const company = fyo.singles.SystemSettings?.currency as string | undefined;
+  const orderCurrency = order.currency || company;
+  const partyCurrency =
+    ((await fyo.getValue('Party', order.party!, 'currency')) as
+      | string
+      | undefined) || company;
+  if (orderCurrency !== partyCurrency) {
+    throw new OrderError(
+      'CURRENCY_MISMATCH',
+      `${order.name!} is in ${String(
+        orderCurrency
+      )}, and ${order.party!} is invoiced in ${String(
+        partyCurrency
+      )}: its invoice would be in ${String(
+        partyCurrency
+      )} at the order's ${String(
+        orderCurrency
+      )} rates. Nothing was drafted; amend the order, or invoice it by hand.`
+    );
+  }
+  const exchangeRate = dayRate(fyo, order, input.exchangeRate, 'invoice');
   const picked = pick(
     order,
     await orderProgress(fyo, order),
@@ -181,6 +246,7 @@ export async function draftInvoiceFromOrder(
     date: parseCalendarDate(date),
     order: order.name,
     ...(order.terms ? { terms: order.terms } : {}),
+    ...(exchangeRate ? { exchangeRate } : {}),
   }) as Invoice;
   for (const p of picked) {
     const line = lineOf(order, p.orderItem);
@@ -216,9 +282,20 @@ export async function draftInvoiceFromOrder(
 /** Drafts a Shipment or PurchaseReceipt for an order (what is left, or `lines`). */
 export async function draftStockTransferFromOrder(
   fyo: Fyo,
-  input: OrderRef & { date?: string; location?: string; lines?: LineAsk[] }
+  input: OrderRef & {
+    date?: string;
+    location?: string;
+    lines?: LineAsk[];
+    exchangeRate?: number;
+  }
 ): Promise<DraftedFromOrder> {
   const order = await confirmedOrder(fyo, input);
+  const exchangeRate = dayRate(
+    fyo,
+    order,
+    input.exchangeRate,
+    order.transferSchemaName === ModelNameEnum.Shipment ? 'shipment' : 'receipt'
+  );
   const picked = pick(
     order,
     await orderProgress(fyo, order),
@@ -239,10 +316,10 @@ export async function draftStockTransferFromOrder(
     date: parseCalendarDate(date),
     order: order.name,
   }) as StockTransfer;
+  // A stock document is in the company's currency: a foreign order's
+  // rates at the day's rate (#61), never the order's own.
   const rateOf = (rate: Money) =>
-    order.exchangeRate && order.exchangeRate !== 1
-      ? rate.mul(order.exchangeRate)
-      : rate;
+    exchangeRate ? rate.mul(exchangeRate) : rate;
   for (const p of picked) {
     const line = lineOf(order, p.orderItem);
     await transfer.append('items', {

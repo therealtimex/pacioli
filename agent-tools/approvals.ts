@@ -53,6 +53,7 @@ import {
   openCompanyCount,
 } from './companyContext';
 import { AgentToolError } from './errors';
+import { assertDraftPostable } from './outflowsPostable';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import {
   PostingDifference,
@@ -983,6 +984,10 @@ export async function requestApproval(
   // Pacioli (#47, lead r16 item 5): a document made from an order stays
   // within the order's lines; refused here, before anyone approves.
   if (action === 'submit') await assertWithinOrders(fyo, [doc], 'name');
+  // #63 (lead r94/r96): a stock draft valuation would refuse at posting
+  // (the core's own check, read-only) is refused here, before anyone
+  // decides on it or is shown a cost that would never be booked.
+  if (action === 'submit') await assertDraftPostable(doc, 'name');
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
