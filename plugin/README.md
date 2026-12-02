@@ -192,6 +192,8 @@ Reinstalling the same `version` reuses the extracted folder as it is.
 
 Before the new version's server opens the company file, the launcher backs the file up (`local-app/README.md`, "Backup before a new build opens the company file"): SQLite online backup, mode 0600, integrity check. If the backup fails, the new version does not start. The host's health check then fails, and it rolls back to the old version, which opens the file the old version left.
 
+**The token files' mode (#46).** The launcher refuses to start when `approver.token` or `agent.token` in the data folder can be read by group or other users (`mode & 0o077`): a readable approver token lets them approve postings. It names the file and the fix, `chmod 600 <file>`, and never prints the token. The launcher makes both files 0600, so only a file made or changed by hand stops a start; an update that stops this way rolls back as above until the file is fixed.
+
 The host has no migration hook. Pacioli's patches run when the server opens the file, as they always have.
 
 ## Limits
