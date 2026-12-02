@@ -114,10 +114,24 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   - at a start, the folders past the limit are listed as broken (`company_limit`), in id order, and not opened.
 - **No company is ever closed** to make room for another.
 
+## Archiving, renaming, and a company's approver token (#64)
+
+Owner only: each takes `main`'s approver token, and each is recorded in `main`'s approver actions (`GET /api/approvals/actions`), with who, why, and the company's id (making a company is recorded there too). Send `approverId` and `reason` in the body; `approverKind` is `human` (the default) or `delegate`.
+
+- **Archive:** `POST /api/companies/<id>/archive`.
+  - **It never deletes.** The company stops being open; its folder, file, tokens and backups stay. A marker, `companies/<id>/archived.json` (0600), says so, with when, by whom, why and the company's name.
+  - **Its tokens then get 401 `company_token_required`,** on the agent tools and on the approver's routes, like an unknown token, and also when only `main` is left open. They are never taken as `main`'s.
+  - **Refused, with nothing changed,** when:
+    - it's `main` (400 `main_not_archivable`), an unknown id (404 `company_not_found`) or already archived (409 `company_archived`);
+    - **the company has approved work not yet posted** (409 `company_has_pending`): the answer's `error.details` names the approvals (`approvals`) and the approved batches with items left (`batches`). Post them, or let them lapse, first. Undecided requests are kept as they are;
+    - its requests in progress don't finish within 30 seconds (409 `company_busy`).
+  - **It stays archived across restarts,** and the launcher skips its backups (no build opens it).
+- **Unarchive:** `POST /api/companies/<id>/unarchive`. The launcher's backup is taken first, in `companies/<id>/backups/`, then the company opens and its tokens work again. At the limit: 503 `company_limit`.
+- **Rename:** `PATCH /api/companies/<id>` with `companyName`. It changes the name the company's books carry, never its id or its folder. `main` can be renamed (not archived); an archived company can't (409).
+- **A company's approver token:** `POST /api/companies/<id>/approver-token` with `"confirm": "show"`. The answer's body gives that company's approver token, for the owner to pass to that company's approver; the record of it never holds the token. Never `main`'s (400 `main_token_not_shown`: it was shown once on the setup page), never an archived company's.
+- **`GET /api/companies`** (the owner's) also lists `archived` (`id`, `name`, `archivedAt`) and `countries`, as the setup page offers them, for the owner's New company form.
+- **Moving a folder aside** while Pacioli is stopped still works, but archive instead: a moved folder's tokens are simply unknown, and with only `main` left a request is taken as `main`'s.
+
 ## Not yet
 
-These are tracked in #64:
-- **Removing, renaming or archiving a company:** there is no route.
-  - **Until then:** stop Pacioli and move the company's folder out of `companies/`. Keep the whole folder: file, tokens and backups.
-- **The limit as a Local App setting.**
-- **The sign-in help naming each company's token file.** The help route takes no token, so it names only `main`'s.
+- **The limit as a Local App setting** (#64): the plugin manifest has no settings section yet.

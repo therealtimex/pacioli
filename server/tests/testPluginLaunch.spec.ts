@@ -597,6 +597,44 @@ test('backup: a new build backs the file up, mode 0600, checked; the same build 
   t.equal(backup.readLastOpened(dataDir).sha, 'bbbb2222', 'build b recorded');
 });
 
+test('backup (#64): an archived company folder is skipped: never opened, so no build needs its backup', async (t) => {
+  const dataDir = path.join(scratch, 'b-archived');
+  const gamma = path.join(dataDir, 'companies', 'gamma');
+  const delta = path.join(dataDir, 'companies', 'delta');
+  for (const d of [gamma, delta]) fs.mkdirSync(d, { recursive: true });
+  makeCompany(path.join(gamma, 'pacioli.books.db'), 3);
+  makeCompany(path.join(delta, 'pacioli.books.db'), 4);
+  fs.writeFileSync(
+    path.join(gamma, 'archived.json'),
+    JSON.stringify({
+      archivedAt: '2026-12-02T00:00:00.000Z',
+      name: 'Gamma (sample)',
+    }),
+    { mode: 0o600 }
+  );
+  const build = path.join(scratch, 'builds', 'eeee5555');
+  writeBuild(build, 'eeee5555');
+  const done = await backup.backupCompanyFolders({
+    dataDir,
+    appRoot: build,
+    Database: BetterSQLite3,
+    now: new Date('2026-12-03T00:00:00Z'),
+  });
+  t.deepEqual(
+    done.map((r: { id: string }) => r.id),
+    ['delta'],
+    'delta is handled; archived gamma is skipped'
+  );
+  t.deepEqual(
+    [
+      fs.existsSync(path.join(gamma, 'backups')),
+      fs.existsSync(path.join(gamma, 'last-opened.json')),
+    ],
+    [false, false],
+    "gamma's folder is untouched: no backup, no record"
+  );
+});
+
 test('backup (#46 P2): each company folder is backed up as main is, with its own record', async (t) => {
   const dataDir = path.join(scratch, 'b-companies');
   const companiesDir = path.join(dataDir, 'companies');

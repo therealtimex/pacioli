@@ -71,13 +71,31 @@ interface Route {
 export class HttpError extends Error {
   status: number;
   code: string;
+  /** #64: what a refusal names (e.g. the pending approvals), if anything. */
+  details?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    details?: Record<string, unknown>
+  ) {
     super(message);
     this.name = 'HttpError';
     this.status = status;
     this.code = code;
+    this.details = details;
   }
+}
+
+/**
+ * #64: requests being served per company (resolved by token, not yet
+ * answered). Archive waits for its company's count to reach 0 before it
+ * closes the file.
+ */
+const inFlight = new Map<string, number>();
+export function companyInFlight(id: string): number {
+  return inFlight.get(id) ?? 0;
 }
 
 export class Router {
@@ -182,13 +200,23 @@ export class Router {
         return await route.handler(ctx);
       };
 
-      const result = route.options.noCompany
-        ? route.options.concurrent
-          ? await run()
-          : await this.#enqueue(company.id, run)
-        : await runInCompany(company, () =>
-            route.options.concurrent ? run() : this.#enqueue(company.id, run)
-          );
+      // #64: counted from here (same tick as the token's resolution) until
+      // answered, so an archive that takes the company out of the registry
+      // waits for every request already let in.
+      const counted = !route.options.noCompany;
+      if (counted) inFlight.set(company.id, companyInFlight(company.id) + 1);
+      let result: unknown;
+      try {
+        result = route.options.noCompany
+          ? route.options.concurrent
+            ? await run()
+            : await this.#enqueue(company.id, run)
+          : await runInCompany(company, () =>
+              route.options.concurrent ? run() : this.#enqueue(company.id, run)
+            );
+      } finally {
+        if (counted) inFlight.set(company.id, companyInFlight(company.id) - 1);
+      }
 
       if (!res.writableEnded) {
         sendJson(res, 200, result ?? null);
@@ -325,7 +353,11 @@ function sendError(res: http.ServerResponse, error: unknown) {
 
   if (error instanceof HttpError) {
     sendJson(res, error.status, {
-      error: { code: error.code, message: error.message },
+      error: {
+        code: error.code,
+        message: error.message,
+        ...(error.details ? { details: error.details } : {}),
+      },
     });
     return;
   }
