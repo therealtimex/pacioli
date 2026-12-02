@@ -368,21 +368,24 @@ class StockManagerItem {
       location,
       quantity,
       undefined,
-      this.#valueOf(quantity)
+      this.#valueOf(quantity),
+      isOutward
     );
     this.stockLedgerEntries?.push(stockLedgerEntry);
   }
 
   /**
    * Pacioli (#18, r7 item 4): the stored value of an entry, signed like
-   * its quantity: the line's value out (an outward entry) or in.
+   * its quantity: the line's value out (an outward entry) or in. #63 (lead
+   * r47): as computed, so the stock ledger and the posting read the same
+   * number (an outflow's cost is never negative: valuation.ts refuses one).
    */
   #valueOf(entryQuantity: number): Money | null {
     const v = entryQuantity < 0 ? this.outValue : this.inValue;
     if (!v) {
       return null;
     }
-    return entryQuantity < 0 ? v.abs().neg() : v.abs();
+    return entryQuantity < 0 ? v.neg() : v;
   }
 
   #getSerialNumberedStockLedgerEntries(
@@ -413,7 +416,13 @@ class StockManagerItem {
             : roundHalfAwayFromZero(total.div(String(n)), this.#decimals());
         given = given.add(value);
       }
-      return this.#getStockLedgerEntry(location, quantity, sn, value);
+      return this.#getStockLedgerEntry(
+        location,
+        quantity,
+        sn,
+        value,
+        isOutward
+      );
     });
   }
 
@@ -425,7 +434,8 @@ class StockManagerItem {
     location: string,
     quantity: number,
     serialNumber?: string,
-    value?: Money | null
+    value?: Money | null,
+    fromSide = false
   ): StockLedgerEntry {
     // Pacioli (#18, verifier-2 r20): an entry with a stored value carries
     // its value per unit as its rate (not a shipment's selling rate), so
@@ -441,7 +451,11 @@ class StockManagerItem {
       ...(value ? { value } : {}),
       ...(this.lot && quantity < 0 ? { lot: this.lot } : {}),
       // Lead r12 item 2: the lots a shipment took, or a return put back.
-      ...(this.lots?.length ? { lots: JSON.stringify(this.lots) } : {}),
+      // #63 (lead r47): the lots any outflow took; not on a transfer's or
+      // a manufacture's inward "to" side, which takes from no layer.
+      ...(this.lots?.length && (quantity < 0 || fromSide)
+        ? { lots: JSON.stringify(this.lots) }
+        : {}),
       batch: this.batch || null,
       serialNumber: serialNumber || null,
       quantity,

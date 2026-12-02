@@ -201,7 +201,8 @@ export async function pendingStockEntriesOf(
         quantity: -q,
         value: -q < 0 ? (v.out ?? zero).neg() : v.in ?? zero,
         lot: '',
-        ...(-q > 0 && v.lots?.length ? { lots: v.lots } : {}),
+        // A return's lots put back, or (#63) the lots an outflow took.
+        ...(v.lots?.length ? { lots: v.lots } : {}),
       });
     }
     if (line.toLocation && q) {
@@ -211,6 +212,9 @@ export async function pendingStockEntriesOf(
         quantity: q,
         value: q > 0 ? v.in ?? zero : (v.out ?? zero).neg(),
         lot: q < 0 ? v.lot ?? '' : '',
+        // #63: an unlinked purchase return's lots taken (not a transfer's
+        // inward side, which takes none).
+        ...(q < 0 && v.lots?.length ? { lots: v.lots } : {}),
       });
     }
   }
@@ -258,6 +262,14 @@ async function rawEntries(fyo: Fyo) {
       lots: e.lots ? JSON.stringify(e.lots) : null,
     });
   }
+  return inValuationOrder(rows);
+}
+
+/**
+ * Stock ledger rows in valuation order: by calendar date, then as given
+ * (posting order: date, created, name).
+ */
+export function inValuationOrder(rows: Record<string, unknown>[]) {
   const day = (d: unknown) => storedCalendarDate(d as string) ?? '';
   return rows
     .map((r, i) => ({ r, i, d: day(r.date) }))
@@ -333,6 +345,64 @@ class Valuer {
   }
 
   /**
+   * #63 (lead r47, fallback C): add `diff` to `layers` in proportion to
+   * their value (by quantity when they hold none), rounded, the last taking
+   * the rest. A negative difference no larger than their value leaves every
+   * layer at 0 or more.
+   */
+  spread(layers: Layer[], diff: Money) {
+    const total = layers.reduce((a, l) => a.add(l.value), this.fyo.pesa(0));
+    const units = layers.reduce((a, l) => a + l.quantity, 0);
+    let given = this.fyo.pesa(0);
+    layers.forEach((l, i) => {
+      const part =
+        i === layers.length - 1
+          ? diff.sub(given)
+          : total.isZero()
+          ? this.round(diff.mul(String(l.quantity)).div(String(units)))
+          : this.round(diff.mul(l.value.float).div(total.float));
+      l.value = l.value.add(part);
+      given = given.add(part);
+    });
+  }
+
+  /** A copy of `key`'s state (its layers copied too). */
+  copyOf(key: string): KeyState {
+    const s = this.state(key);
+    return {
+      quantity: s.quantity,
+      value: s.value,
+      layers: s.layers.map((l) => ({ ...l })),
+    };
+  }
+
+  /**
+   * #63: set aside up to `quantity` units of `source`'s layers (with their
+   * value), claimed by a later-dated outflow's record, so a back-dated
+   * document doesn't take them too. For costing only.
+   */
+  reserve(key: string, source: string, quantity: number): number {
+    const s = this.state(key);
+    let left = quantity;
+    for (const l of s.layers) {
+      if (left <= 0) break;
+      if (l.source !== source || l.quantity <= 0) continue;
+      const take = Math.min(left, l.quantity);
+      const part =
+        take === l.quantity
+          ? l.value
+          : l.value.mul(String(take)).div(String(l.quantity));
+      l.quantity -= take;
+      l.value = l.value.sub(part);
+      s.quantity -= take;
+      s.value = s.value.sub(part);
+      left -= take;
+    }
+    s.layers = s.layers.filter((l) => l.quantity > 0);
+    return quantity - left;
+  }
+
+  /**
    * Apply an entry with its (signed) value. An inward entry is a layer
    * from `source`; an outward one takes from the head, or from `lot`'s
    * layers first (a linked purchase return, lead r10 item 1).
@@ -341,7 +411,13 @@ class Valuer {
     key: string,
     quantity: number,
     value: Money,
-    opts: { source?: string; lot?: string; lots?: LotPart[] } = {}
+    opts: {
+      source?: string;
+      lot?: string;
+      lots?: LotPart[];
+      /** The line being costed now: it took exactly the head (#63). */
+      costing?: boolean;
+    } = {}
   ): LotPart[] {
     const s = this.state(key);
     const taken: LotPart[] = [];
@@ -373,16 +449,10 @@ class Valuer {
     } else if (quantity < 0) {
       let left = -quantity;
       let removed = this.fyo.pesa(0);
-      const order = opts.lot
-        ? [
-            ...s.layers.filter((l) => l.source === opts.lot),
-            ...s.layers.filter((l) => l.source !== opts.lot),
-          ]
-        : [...s.layers];
       let last: Layer | undefined;
-      for (const l of order) {
-        if (left <= 0) break;
-        const take = Math.min(left, l.quantity);
+      const takeFrom = (l: Layer, most: number) => {
+        const take = Math.min(left, most, l.quantity);
+        if (take <= 0) return 0;
         const part =
           take === l.quantity
             ? l.value
@@ -392,20 +462,67 @@ class Valuer {
         removed = removed.add(part);
         left -= take;
         last = l;
-        if (take > 0 && l.source) {
+        if (l.source) {
           const t = taken.find((x) => x.source === l.source);
           if (t) t.quantity += take;
           else taken.push({ source: l.source, quantity: take });
         }
+        return take;
+      };
+      // A linked purchase return: its receipt's lot first (lead r10).
+      if (opts.lot) {
+        for (const l of s.layers.filter((x) => x.source === opts.lot)) {
+          if (left <= 0) break;
+          takeFrom(l, Infinity);
+        }
+      }
+      // #63 (lead r47): an outflow takes again the lots it recorded when it
+      // posted, so a receipt dated before it (back-dated since) is left in
+      // stock, as the record says. Each lot at most as recorded.
+      const recorded = (opts.lots ?? []).filter((x) => x.quantity > 0);
+      const wanted = left;
+      for (const part of recorded) {
+        let most = part.quantity;
+        for (const l of s.layers.filter((x) => x.source === part.source)) {
+          if (left <= 0 || most <= 0) break;
+          most -= takeFrom(l, most);
+        }
+      }
+      // Its record held: all it recorded (up to its quantity) was there.
+      const recordTotal = recorded.reduce((a, x) => a + x.quantity, 0);
+      const honoured =
+        recorded.length > 0 && wanted - left >= Math.min(wanted, recordTotal);
+      // The rest (all of it for an outflow without a record): the head.
+      for (const l of s.layers) {
+        if (left <= 0) break;
+        takeFrom(l, Infinity);
       }
       // The layers carry what the stored value took, so they keep adding
-      // up to the balance value: the difference stays with the layer taken
-      // from (the head, or the lot) while it has units, else the head.
+      // up to the balance value. With a record that held (or for the line
+      // being costed) the difference is rounding: it stays with the layer
+      // taken from while it has units. Without one (an outflow posted
+      // before #63), or with one that couldn't be held (its lots taken by
+      // an outflow back-dated before #63), the units taken aren't the ones
+      // it valued: the difference is spread over what is left by value, so
+      // no layer goes negative (lead r47, fallback C).
       const kept = s.layers.filter((l) => l.quantity > 0);
       const diff = removed.add(value);
       if (!diff.isZero() && kept.length) {
-        const to = last && last.quantity > 0 ? last : kept[0];
-        to.value = to.value.add(diff);
+        const lastLayer = last as Layer | undefined;
+        // A rounding residue is under one minor unit. More, even with the
+        // record held, means the layers' values moved since it posted
+        // (fallback C elsewhere): spread that too.
+        const rounding = diff
+          .abs()
+          .lt(this.fyo.pesa(1).div(String(10 ** this.decimals)));
+        if (opts.costing || (honoured && rounding)) {
+          // As before #63: the layer taken from while it has units, else
+          // the head.
+          const to = lastLayer && lastLayer.quantity > 0 ? lastLayer : kept[0];
+          to.value = to.value.add(diff);
+        } else {
+          this.spread(kept, diff);
+        }
       }
       s.layers = kept;
     }
@@ -416,6 +533,75 @@ class Valuer {
     }
     return taken;
   }
+}
+
+/** Applies one stock ledger row (as rawEntries gives it) to `v`. */
+function replayRow(v: Valuer, r: Record<string, unknown>) {
+  const item = String(r.item);
+  const location = String(r.location);
+  const batch = (r.batch as string) || '';
+  const quantity = Number(r.quantity);
+  const key = keyOf(item, location, batch);
+  let value: Money;
+  if (r.value !== null && r.value !== undefined && r.value !== '') {
+    value = v.fyo.pesa(String(r.value));
+  } else if (quantity > 0) {
+    value = v.round(v.fyo.pesa(String(r.rate ?? 0)).mul(String(quantity)));
+  } else {
+    value = v.cost(key, -quantity).neg();
+  }
+  const lot = (r.lot as string) || '';
+  // A customer return's lots put back; #63: an outflow's lots taken.
+  const lots = parseLots(r.lots);
+  v.apply(key, quantity, value, {
+    source: sourceOf(String(r.referenceType), String(r.referenceName)),
+    lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
+    lots,
+  });
+  return { item, location, batch, quantity, key, value, lot, lots };
+}
+
+export interface NegativeStockLayer {
+  item: string;
+  location: string;
+  batch: string;
+  /** Units in the layers valued below zero, and their value. */
+  quantity: number;
+  value: Money;
+}
+
+/**
+ * #63 (lead r47): replays a company's stock ledger rows (`inValuationOrder`)
+ * by the rule above and lists each item, location and batch whose stock is
+ * left in layers valued below zero. An outflow taking from one would cost
+ * less than nothing (refused since #63). For `books:negative-stock-layers`;
+ * it reads only the rows it is given.
+ */
+export function negativeStockLayers(
+  fyo: Fyo,
+  rows: Record<string, unknown>[]
+): NegativeStockLayer[] {
+  const v = new Valuer(fyo);
+  for (const r of rows) replayRow(v, r);
+  const out: NegativeStockLayer[] = [];
+  for (const [key, s] of v.states) {
+    const bad = s.layers.filter((l) => l.quantity > 0 && l.value.isNegative());
+    if (!bad.length) continue;
+    const [item, location, batch] = key.split('\u0000');
+    out.push({
+      item,
+      location,
+      batch,
+      quantity: bad.reduce((a, l) => a + l.quantity, 0),
+      value: bad.reduce((a, l) => a.add(l.value), fyo.pesa(0)),
+    });
+  }
+  return out.sort((a, b) =>
+    `${a.item}\u0000${a.location}\u0000${a.batch}` <
+    `${b.item}\u0000${b.location}\u0000${b.batch}`
+      ? -1
+      : 1
+  );
 }
 
 /**
@@ -430,26 +616,8 @@ export async function valuedEntries(
   const out: ValuedEntry[] = [];
   for (const r of await rawEntries(fyo)) {
     if (r.calendarDate > toDate) break;
-    const item = String(r.item);
-    const location = String(r.location);
-    const batch = (r.batch as string) || '';
-    const quantity = Number(r.quantity);
-    const key = keyOf(item, location, batch);
-    let value: Money;
-    if (r.value !== null && r.value !== undefined && r.value !== '') {
-      value = fyo.pesa(String(r.value));
-    } else if (quantity > 0) {
-      value = v.round(fyo.pesa(String(r.rate ?? 0)).mul(String(quantity)));
-    } else {
-      value = v.cost(key, -quantity).neg();
-    }
-    const lot = (r.lot as string) || '';
-    const lots = quantity > 0 ? parseLots(r.lots) : undefined;
-    v.apply(key, quantity, value, {
-      source: sourceOf(String(r.referenceType), String(r.referenceName)),
-      lot: lot ? sourceOf(ModelNameEnum.PurchaseReceipt, lot) : undefined,
-      lots,
-    });
+    const { item, location, batch, quantity, key, value, lot, lots } =
+      replayRow(v, r);
     const s = v.state(key);
     out.push({
       name: String(r.name),
@@ -503,15 +671,27 @@ export interface LineValues {
  */
 export async function documentLineValues(
   doc: Doc,
-  lines: TransferLine[]
+  lines: TransferLine[],
+  /**
+   * #63: posting (submit) refuses an outflow that later records hold (lead
+   * r52 (c)) or that would cost less than nothing; a preview (a draft, an
+   * approval, a batch) never refuses, and where posting would, it costs
+   * from all the stock there.
+   */
+  opts: { posting?: boolean } = {}
 ): Promise<LineValues[]> {
   const fyo = doc.fyo;
   const v = new Valuer(fyo);
   const date =
     storedCalendarDate(doc.date as Date | string) ??
     (toCalendarDate(new Date()) as string);
-  for (const e of await valuedEntries(fyo, date)) {
+  const later: ValuedEntry[] = [];
+  for (const e of await valuedEntries(fyo)) {
     if (e.referenceType === doc.schemaName && e.referenceName === doc.name) {
+      continue;
+    }
+    if (e.date > date) {
+      later.push(e);
       continue;
     }
     v.apply(keyOf(e.item, e.location, e.batch), e.quantity, e.value, {
@@ -520,13 +700,91 @@ export async function documentLineValues(
       lots: e.lots,
     });
   }
+  // #63 (lead r47, by the record): a later-dated outflow posted already
+  // keeps the lots it recorded; a document dated before it (back-dated)
+  // takes only what that leaves. Lead r52 (c): when what's left can't
+  // cover its lines, it is refused, naming the later outflows: taking their
+  // units would value them twice (and reposting them is not done).
+  const need = new Map<string, number>();
+  const rates = await returnedReceiptRates(doc);
+  for (const line of lines) {
+    const q = Number(line.quantity ?? 0);
+    const add = (location: string | undefined, n: number) => {
+      if (!location || n <= 0) return;
+      const key = keyOf(line.item, location, line.batch);
+      need.set(key, (need.get(key) ?? 0) + n);
+    };
+    add(line.fromLocation, q);
+    // A purchase return too, linked or not: the stock manager's forward
+    // check runs first at posting, so a return that would leave a later
+    // entry short still gets its words (lead r11 decision 3).
+    add(line.toLocation, -q);
+  }
+  const holders = new Map<string, Set<string>>();
+  const unreserved = new Map<string, KeyState>();
+  for (const e of later) {
+    if (e.quantity >= 0) continue;
+    const key = keyOf(e.item, e.location, e.batch);
+    if (!unreserved.has(key)) unreserved.set(key, v.copyOf(key));
+    for (const part of e.lots ?? []) {
+      if (v.reserve(key, part.source, part.quantity) > 0) {
+        if (!holders.has(key)) holders.set(key, new Set());
+        holders.get(key)!.add(`${e.referenceType} ${e.referenceName}`);
+      }
+    }
+  }
+  for (const [key, needed] of need) {
+    const unheld = v.state(key).quantity;
+    if (unheld >= needed || !holders.has(key)) continue;
+    if (!opts.posting) {
+      v.states.set(key, unreserved.get(key)!);
+      continue;
+    }
+    const [item, location] = key.split('\u0000');
+    const held = [...holders.get(key)!].join(', ');
+    throw new ValidationError(
+      `${needed} of ${item} out of ${location} on ${date}: only ${unheld} there then aren't already used by later outflows, by their record (${held}); ${
+        needed - unheld
+      } short. Taking theirs would value the same units twice, so nothing was posted. ${laterWayOut(
+        key,
+        needed - unheld
+      )}`
+    );
+  }
+
+  /** The date from which later receipts cover `short`, as words. */
+  function laterWayOut(key: string, short: number): string {
+    const claimed = new Map<string, number>();
+    for (const e of later) {
+      if (e.quantity >= 0 || keyOf(e.item, e.location, e.batch) !== key)
+        continue;
+      for (const p of e.lots ?? [])
+        claimed.set(p.source, (claimed.get(p.source) ?? 0) + p.quantity);
+    }
+    let free = 0;
+    for (const e of later) {
+      if (e.quantity <= 0 || keyOf(e.item, e.location, e.batch) !== key)
+        continue;
+      const source = sourceOf(e.referenceType, e.referenceName);
+      free += Math.max(0, e.quantity - (claimed.get(source) ?? 0));
+      if (free >= short) {
+        return `Date it on or after ${
+          e.date
+        }, when later receipts cover it, or cancel and re-post ${[
+          ...(holders.get(key) ?? []),
+        ].join(', ')}.`;
+      }
+    }
+    return `Cancel and re-post ${[...(holders.get(key) ?? [])].join(
+      ', '
+    )}, or date it after enough stock comes in.`;
+  }
 
   const returnedCost = await returnedUnitCosts(doc);
   // Lead r12 item 2: a customer return's units go back into the lots its
   // shipment took (what earlier returns haven't put back yet).
   const shipmentLots = await returnedShipmentLots(doc);
-  const isShipment = doc.schemaName === ModelNameEnum.Shipment && !doc.isReturn;
-  const receiptRates = await returnedReceiptRates(doc);
+  const receiptRates = rates;
   // Per receipt item (and batch): units returned against the receipt
   // already, and by this document's earlier lines (moving average).
   const returning = await earlierReturnsOf(doc);
@@ -542,10 +800,12 @@ export async function documentLineValues(
       const qty = -q;
       const key = keyOf(line.item, line.fromLocation, line.batch);
       if (qty < 0) {
-        const cost = v.cost(key, -qty);
-        const taken = v.apply(key, qty, cost.neg());
+        const cost = outwardCost(key, -qty, line, line.fromLocation, index);
+        const taken = v.apply(key, qty, cost.neg(), { costing: true });
         value.out = cost;
-        if (isShipment && taken.length) value.lots = taken;
+        // #63 (lead r47): every outflow records the lots it took (a
+        // shipment's since lead r12), so a replay takes them again.
+        if (taken.length) value.lots = taken;
       } else if (qty > 0) {
         const inValue = inwardValue(line, qty);
         const back = takeLots(shipmentLots.get(key), qty);
@@ -627,13 +887,14 @@ export async function documentLineValues(
         }
         returning.set(rateKey, (returning.get(rateKey) ?? 0) - qty);
         const cost = v.round(rate.rate.mul(String(-qty)));
-        v.apply(key, qty, cost.neg(), { lot });
+        v.apply(key, qty, cost.neg(), { lot, costing: true });
         value.out = cost;
         value.lot = rate.receipt;
       } else if (qty < 0) {
-        const cost = v.cost(key, -qty);
-        v.apply(key, qty, cost.neg());
+        const cost = outwardCost(key, -qty, line, line.toLocation, index);
+        const taken = v.apply(key, qty, cost.neg(), { costing: true });
         value.out = cost;
+        if (taken.length) value.lots = taken;
       }
     }
     out.push(value);
@@ -664,6 +925,31 @@ export async function documentLineValues(
     });
   }
   return out;
+
+  /**
+   * #63 (lead r47): what an outflow costs by the method; a negative cost
+   * (stock whose layers went negative) is refused, nothing posted.
+   */
+  function outwardCost(
+    key: string,
+    quantity: number,
+    line: TransferLine,
+    location: string,
+    index: number
+  ): Money {
+    const cost = v.cost(key, quantity);
+    if (cost.isNegative() && opts.posting) {
+      throw new ValidationError(
+        `Row ${index + 1}: ${quantity} of ${
+          line.item
+        } out of ${location} on ${date} would cost ${fyo.format(
+          cost,
+          'Currency'
+        )}, less than nothing: the stock there is valued below zero. Nothing was posted; run books:negative-stock-layers on the company file and tell the accountant.`
+      );
+    }
+    return cost;
+  }
 
   function inwardValue(line: TransferLine, qty: number): Money {
     const unit = returnedCost.get(`${line.item}\u0000${line.batch ?? ''}`);
