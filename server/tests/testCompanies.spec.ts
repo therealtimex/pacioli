@@ -20,6 +20,7 @@
 import BetterSQLite3 from 'better-sqlite3';
 import { spawn } from 'child_process';
 import fs from 'fs';
+import http from 'http';
 import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
@@ -31,6 +32,7 @@ import {
   getApproval,
 } from '../../agent-tools/approvals';
 import { runInCompany } from '../../agent-tools/companyContext';
+import { handleAgentToolsRequest } from '../../agent-tools/http';
 import { serialized } from '../../agent-tools/invoke';
 import { companies } from '../companies';
 
@@ -71,6 +73,45 @@ async function call(
   }
   return { status: res.status, json };
 }
+/**
+ * An agent tool call whose Host is not loopback (agent-dev r90): fetch
+ * always sends the loopback Host, which skips the agent-token compare.
+ */
+function remoteTool(
+  name: string,
+  token: string | null
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  const { port } = new URL(running.url);
+  const body = '{}';
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: Number(port),
+        path: `/api/agent-tools/${name}`,
+        method: 'POST',
+        headers: {
+          host: 'example.com',
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+      },
+      (res) => {
+        let text = '';
+        res.on('data', (c: Buffer) => (text += c.toString()));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            json: JSON.parse(text || '{}') as Record<string, unknown>,
+          })
+        );
+      }
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+}
 const code = (r: { json: Record<string, unknown> }) =>
   ((r.json.error as { code?: string }) ?? {}).code ?? r.json.code;
 const tool = (name: string, token: string | null, input: unknown) =>
@@ -105,6 +146,28 @@ test('companies: a one-company server (main)', async (t) => {
     'Main Test Co',
     'health names the one company'
   );
+
+  // verifier-2 r49 note 1 / agent-dev r90: a Host that isn't loopback.
+  const wrong = await remoteTool(
+    'get_setup_status',
+    'a-wrong-bearer-0123456789abcdef'
+  );
+  t.deepEqual(
+    [wrong.status, wrong.json.code],
+    [401, 'UNAUTHORIZED'],
+    'one company, env agent token set, non-loopback Host, a wrong bearer: 401 UNAUTHORIZED'
+  );
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  try {
+    const none = await remoteTool('get_setup_status', null);
+    t.deepEqual(
+      [none.status, /restricted to localhost/.test(String(none.json.error))],
+      [403, true],
+      'one company, no agent token, non-loopback Host, no bearer: 403 "restricted to localhost"'
+    );
+  } finally {
+    process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
+  }
 });
 
 test('companies: the owner makes a second company; its folder and tokens are private', async (t) => {
@@ -655,6 +718,51 @@ test('companies: work outside a request is refused once two are open (agent-dev 
     () => serialized(async () => 1),
     /outside a request while 2 companies are open: run it in its company/,
     'serialized() outside a request'
+  );
+
+  // verifier-2 r49 note 1 / agent-dev r90: with two companies, over a Host
+  // that isn't loopback, each company's agent token is compared and lets
+  // its own company in.
+  const acmeRemote = await remoteTool('get_setup_status', acme.agentToken);
+  const mainRemote = await remoteTool('get_setup_status', MAIN_AGENT);
+  const nameOf = (r: { json: Record<string, unknown> }) =>
+    ((r.json.result as { company?: { name?: string } })?.company ?? {}).name;
+  t.deepEqual(
+    [acmeRemote.status, nameOf(acmeRemote)],
+    [200, 'Công ty Tách Biệt'],
+    "two companies, non-loopback Host, acme's agent token: 200, acme's answer"
+  );
+  t.deepEqual(
+    [mainRemote.status, nameOf(mainRemote)],
+    [200, 'Main Test Co'],
+    "two companies, non-loopback Host, main's agent token: 200, main's"
+  );
+
+  // agent-dev r90 item 1: the stand-alone handler, called outside a request
+  // with two companies open, answers 503 rather than rejecting.
+  let handled: unknown = null;
+  let rejected: unknown = null;
+  try {
+    handled = await handleAgentToolsRequest(
+      {
+        method: 'POST',
+        subpath: 'get_setup_status',
+        body: {},
+        headers: { host: '127.0.0.1' },
+      },
+      { getFyo: () => null }
+    );
+  } catch (e) {
+    rejected = e;
+  }
+  t.deepEqual(
+    [
+      rejected,
+      (handled as { status?: number })?.status,
+      ((handled as { payload?: { code?: string } })?.payload ?? {}).code,
+    ],
+    [null, 503, 'APPROVER_SURFACE_DISABLED'],
+    "handleAgentToolsRequest outside a request, two companies open: answers 503, doesn't reject"
   );
 
   // lead r50 item 1 / r52 (core-dev-2's assertMainOutsideRequest, 79962d2e):
