@@ -145,11 +145,13 @@ export async function handleAgentToolsRequest(
   request: AgentToolsRequest,
   options: AgentToolsHandlerOptions
 ): Promise<AgentToolsResponse> {
-  // #46: the request's company's agent token, as agentToken() reads it
-  // (main's is the env one), like the approver token above.
-  const token = options.token ?? agentToken() ?? undefined;
   let toolName: string | undefined;
   try {
+    // #46: the request's company's agent token, as agentToken() reads it
+    // (main's is the env one), like the approver token above. Read inside
+    // the try (agent-dev r90): outside a request with several companies
+    // open it refuses, and that is answered (503), not a rejection.
+    const token = options.token ?? agentToken() ?? undefined;
     const denied = authorize(request.headers, token || undefined);
     if (denied) {
       throw denied;
