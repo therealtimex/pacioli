@@ -54,6 +54,7 @@ import {
 } from './companyContext';
 import { AgentToolError } from './errors';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
+import { assertExportPostable } from 'models/regionalModels/in/exports';
 import {
   PostingDifference,
   PostingLine,
@@ -983,6 +984,10 @@ export async function requestApproval(
   // Pacioli (#47, lead r16 item 5): a document made from an order stays
   // within the order's lines; refused here, before anyone approves.
   if (action === 'submit') await assertWithinOrders(fyo, [doc], 'name');
+  // #52 (lead r43 B): an Indian export the core would refuse at submit
+  // (address, tax, LUT, its note's type) is refused here, before anyone
+  // approves. Read-only; the submit runs the same guard.
+  if (action === 'submit') await assertExportPostable(doc);
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).
