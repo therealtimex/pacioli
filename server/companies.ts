@@ -185,32 +185,33 @@ function bearer(req: http.IncomingMessage): string | null {
  */
 export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   const all = companies();
-  let company: CompanyContext | undefined;
-  // #64: an archived company's token is refused like an unknown one with
-  // several companies, and also with only main left (never taken as main's).
   const given = bearer(req);
-  if (given && refusedTokens.size && isRefusedToken(given))
+  // Both checks run before either is read (lead r68 item 3): the refused
+  // set (#64: archived companies, folders read but not opened) and every
+  // open company's tokens (verifier-2 r44 note 3; both of a company's,
+  // agent-dev r85 note 1). So the time tells neither which company matched,
+  // nor which kind of token, nor whether a token once worked.
+  const refused = given ? isRefusedToken(given) : false;
+  const hits = given
+    ? all.map((c) => {
+        const approver = same(c.approverToken(), given);
+        const agent = same(c.agentToken(), given);
+        return approver || agent;
+      })
+    : [];
+  // #64: a refused company's token is refused like an unknown one with
+  // several companies, and also with only main left (never taken as main's).
+  if (refused)
     throw new CompanyError(
       401,
       'company_token_required',
       "This installation keeps several companies: use the company's own token"
     );
+  let company: CompanyContext | undefined;
   if (all.length === 1) {
     company = all[0];
   } else {
-    const token = bearer(req);
-    if (token) {
-      // Every company's tokens are compared, then the match taken (verifier-
-      // 2 r44 note 3): the time doesn't tell which company matched. Both of
-      // a company's compares run before either is read (agent-dev r85 note
-      // 1), so it doesn't tell an approver token from an agent token either.
-      const hits = all.map((c) => {
-        const approver = same(c.approverToken(), token);
-        const agent = same(c.agentToken(), token);
-        return approver || agent;
-      });
-      company = all[hits.indexOf(true)];
-    }
+    company = all[hits.indexOf(true)];
     if (!company)
       throw new CompanyError(
         401,
