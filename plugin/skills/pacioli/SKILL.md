@@ -15,7 +15,7 @@ Pacioli is an accounting app that runs on this computer as a RealTimeX Local App
    - Never open Pacioli's first-run page (`/setup`) or call `/api/setup/*`. The first start shows the approver token to the Human once; if you take it, the Human loses it and can see that someone else did.
    - **No company yet:** on its first run the app has no company. The Human creates it on the setup page, which opens at the app's URL. You can't create it (that needs the approver token), and you don't open that page either. Call `get_setup_status`: while it answers `setupNeeded: true`, tell the Human to open Pacioli and create the company, then wait and ask again. Every other tool answers `SERVICE_UNAVAILABLE` until then.
    - Never drive a browser window in which the Human is signed in to Pacioli.
-   - **Your agent token is not the approver token.** If the installation keeps several companies, you get an **agent token** for your company (below). It is your own credential. The approver token stays the Human's: sending it to the agent tools is refused (403).
+   - **Your agent token is not the approver token.** If the installation keeps several companies, you get an **agent token** for your company (below). It is your own credential. The approver token stays the Human's: sending it to the agent tools is refused (403, `FORBIDDEN`).
 3. **If the content changes, the approval is gone.** An approval covers a hash of what will post. Editing a draft after approval makes it stale (`APPROVAL_STALE`); ask again.
 4. **Every write names you and says why.** Each write tool needs `idempotencyKey` (unique per intended write; reuse it only to retry the same write), `agentId` (who you are) and `reason` (plain language; the Human reads it next to the document).
 5. **Money is a decimal string** (`"1250.00"`), never a number. **Dates are `YYYY-MM-DD`**; there is no "today" default.
@@ -35,7 +35,7 @@ Use the URL the status gives (port 7430 unless the Human changed it). Before any
 - If that app id is not there, or its health names another app id, stop and ask the Human which Pacioli to use.
 - If the app is stopped, ask the Human whether to start it (`start-local-app`).
 
-- `GET /api/health` → `{ status: "ok", app: "pacioli", version, company, ... }`. `503 { status: "starting" }` while the company file opens.
+- `GET /api/health` → `{ status: "ok", app: "pacioli", version, company, ... }`; with several companies `company` is `null` and `companies` counts them. `503 { status: "starting" }` while the company file opens.
 - `GET /api/agent-tools` → every tool with its JSON Schema. **Read it first**; it is the authority on tool names and inputs.
 
 ## Calling a tool
@@ -48,14 +48,15 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
 
 **Which company, and your agent token.** One Pacioli can keep several companies, each with its own books.
 - **One company:** the agent tools answer on the loopback address without a token, as above.
-- **Several companies** (`GET /health` answers `"companies": 2` or more): every call must carry **your company's agent token**, and the token decides whose books you work in:
+- **Several companies** (`GET /api/health` answers `"company": null` and `"companies": 2` or more): every call must carry **your company's agent token**, and the token decides whose books you work in:
   ```sh
   curl -s http://localhost:<port>/api/agent-tools/get_setup_status \
     -H 'content-type: application/json' -H 'authorization: Bearer <your agent token>' -d '{}'
   ```
-  - Without it the answer is 401, "company token required". Never guess another company's token, and never try the approver token.
-  - **Where it is:** the installation's own company keeps its agent token in `<data folder>/agent.token`. Each further company keeps it in `<data folder>/companies/<id>/agent.token`, and the Human (the owner) gives it to that company's agent. If you don't have it, ask the Human for *your company's agent token*, never the approver token.
-  - `get_setup_status` and `get_company_context` name the company the token reaches; check it before you draft.
+  - Without it, or with a token that is no company's, the answer is **401** `{ "error": { "code": "company_token_required", … } }`: the server's envelope, not the tools' `success: false` one. Never guess another company's token, and never try the approver token.
+  - **Where it comes from:** the Human (the owner) gives each company's agent its own token, or tells you which file holds it (for the installation's own company, `<data folder>/agent.token`). Use only the token you were given, for the company you were given. Never take a token from Pacioli's data folder yourself: not another company's (`companies/…`), not `agent.token` when the Human didn't point you to it, and never `approver.token`. If you don't have yours, ask the Human for *your company's agent token*, never the approver token.
+  - `get_setup_status` and `get_company_context` name the company the token reaches. Check it is the company the Human gave you before you draft; if it isn't, stop and tell the Human. Don't work in those books.
+  - If the Human gave you the company's id, send `X-Pacioli-Company: <id>` too: a token for another company is then refused (403 `"company_mismatch"`), not taken. The header can only confirm the company your token is for; it never chooses one.
 
 Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false, "code", "error", "details" }`, where `details.field` names the bad input and `details.issues[]` lists every problem. Fix the input and retry with the **same** key only when nothing was created; see the idempotency table in `references/README.md`.
 

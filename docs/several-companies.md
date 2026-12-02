@@ -77,7 +77,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
 | A further company's agent | that company's agent token: `<data folder>/companies/<id>/agent.token` |
 
 - **With one company,** an agent on the loopback address still needs no token.
-- **With several companies,** every agent call must carry its company's agent token. Without one, the answer is **401 `company_token_required`**. It is never taken as `main`.
+- **With several companies,** every agent call must carry its company's agent token. Without one, or with a token that is no company's, the answer is **401** `{ "error": { "code": "company_token_required", … } }`: the server's envelope, not the agent tools' `success: false` one. It is never taken as `main`.
 - **An approver token is never an agent credential:** on the agent tools it is refused (403).
 - **An agent token can't approve,** and can't reach the approver surface.
 - **`X-Pacioli-Company: <id>`** may be sent with a request (scripts, `yarn approvals`). If it names another company than the token's, the answer is **403 `company_mismatch`** and nothing is read.
@@ -85,7 +85,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
 - **`GET /api/companies`:**
   - with `main`'s approver token: every company, and the broken folders with their reasons;
   - with any other company's: only its own.
-- **Routes that take no token** (`/health`, `/api/health`, the setup routes, the page itself) still answer with several companies, and name none. `/health` then answers `{ "ok": true, "companies": <n> }`.
+- **Routes that take no token** (`/health`, `/api/health`, the setup routes, the page itself) still answer with several companies, and name none. `GET /api/health` (the one an agent checks) then answers `"company": null` and `"companies": <n>`; the host's `/health` answers `{ "ok": true, "companies": <n> }`.
 
 ## Approvals and posting, per company
 
