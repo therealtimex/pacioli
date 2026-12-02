@@ -838,6 +838,31 @@ test('lead r69 (verifier-2 r72 notes 1-2): a barcode the till reads as a weight 
       longer?.message
     )})`
   );
+  // verifier-2 r78 note 1: a new weightDigits is checked under the new
+  // rule. 13 digits starting 21: not a weight barcode at 21/5/5, one at
+  // 21/5/6.
+  const thirteen = await write('update_item', {
+    name: 'Trà Thử',
+    barcode: '2112345012501',
+  });
+  t.equal(
+    thirteen.item.barcode,
+    '2112345012501',
+    '13 digits starting 21 with the till on 21/5/5: taken'
+  );
+  const six = await fails('set_till_settings', {
+    till: 'Main till',
+    weightBarcode: { prefix: '21', itemCodeDigits: 5, weightDigits: 6 },
+  });
+  const sixIssue = (six.details?.issues ?? []).find(
+    (i: Any) => i.field === 'weightBarcode'
+  );
+  t.ok(
+    /Trà Thử \(2112345012501\)/.test(sixIssue?.message ?? ''),
+    `6 weight digits would swallow it: refused, naming it (${String(
+      sixIssue?.message
+    )})`
+  );
   const view = (
     (await handleViewRequest(
       {

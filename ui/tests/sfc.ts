@@ -115,6 +115,8 @@ const node = (kind: TestNode['kind'], tag = '', text = ''): TestNode => {
       },
     },
     listeners: { value: listeners },
+    // v-show sets style.display: the element's inline style, kept here.
+    style: { value: {} as Record<string, string> },
     // What components call on their element refs: focus and scrolling (no
     // effect here), and a query by id or by one attribute.
     focus: { value: () => undefined },
@@ -150,7 +152,14 @@ function detach(n: TestNode | null) {
   n.parent = null;
 }
 
+/**
+ * #58: where a Teleport to "body" renders (the dialogs): searched with the
+ * mounted page or component, so a dialog's content is found like the rest.
+ */
+export const testBody = node('element', 'body');
+
 const testRenderer = createRenderer<TestNode, TestNode>({
+  querySelector: (sel) => (sel === 'body' ? testBody : null),
   createElement: (tag) => node('element', tag),
   createText: (text) => node('text', '', text),
   createComment: (text) => node('comment', '', text),
@@ -210,7 +219,9 @@ export function mountSfc(
   app.config.warnHandler = () => undefined;
   app.mount(root);
   const byTest = (id: string) =>
-    allNodes(root).find((n) => n.props['data-test'] === id) ?? null;
+    [...allNodes(root), ...allNodes(testBody)].find(
+      (n) => n.props['data-test'] === id
+    ) ?? null;
   return {
     root,
     byTest,
@@ -328,7 +339,14 @@ export async function mountPage(
   mountsOpen++;
   // No DOM in Node: what pages touch of `document` (the title, focus after
   // an action, the visibility poll) as a quiet stub.
-  const g = globalThis as unknown as { document?: unknown; CSS?: unknown };
+  const g = globalThis as unknown as {
+    document?: unknown;
+    CSS?: unknown;
+    HTMLElement?: unknown;
+  };
+  // The dialog keeps its opener when it is an element (instanceof): none
+  // here, so a class nothing is an instance of.
+  if (!g.HTMLElement) g.HTMLElement = class {};
   // Tabs focuses the chosen tab by id (CSS.escape).
   if (!g.CSS)
     g.CSS = { escape: (v: string) => v.replace(/[^\w-]/g, (c) => `\\${c}`) };
@@ -358,7 +376,8 @@ export async function mountPage(
   app.mount(root);
   await settle();
   let unmounted = false;
-  const all = () => allNodes(root);
+  // The page and what it teleported to "body" (its dialogs).
+  const all = () => [...allNodes(root), ...allNodes(testBody).slice(1)];
   const byTest = (id: string) =>
     all().filter((n) => n.props['data-test'] === id);
   return {

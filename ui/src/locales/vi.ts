@@ -1263,9 +1263,10 @@ export default language({
     // r16: printing (#6), the signed unit (#51), a form that does not tie.
     'print.send': 'In (PDF)',
     'print.draft': 'In bản nháp (PDF, có chữ DRAFT)',
-    'print.saved': 'Đã lưu {file} ({pages} trang). Máy chủ không lưu lại gì.',
-    'print.savedDraft':
-      'Đã lưu {file} ({pages} trang), có chữ DRAFT: chứng từ chưa ghi sổ.',
+    'print.saved.other':
+      'Đã lưu {file} ({count} trang). Máy chủ không lưu lại gì.',
+    'print.savedDraft.other':
+      'Đã lưu {file} ({count} trang), có chữ DRAFT: chứng từ chưa ghi sổ.',
     'print.fontMissing':
       'Chưa in: chứng từ có ký tự mà phông chữ sẵn có không hiển thị được ({characters}). Thêm phông {font} vào thư mục {folder} rồi in lại. Không bao giờ tạo PDF có ô trống.',
     'print.failed': 'Chưa in: {message}',
@@ -2226,6 +2227,7 @@ export default language({
     'orders.lineLeft.toDeliver': 'còn giao {quantity}',
     'orders.lineLeft.toReceive': 'còn nhận {quantity}',
     'orders.lineLeft.toBill': 'còn lập hóa đơn {quantity}',
+    'orders.notStock': 'Không phải hàng tồn kho: không có gì để giao',
     'orders.inDrafts': '{quantity} trong bản nháp',
     'orders.returned.split.sales':
       '{delivery} hàng trả về, {billing} đã ghi giảm',
