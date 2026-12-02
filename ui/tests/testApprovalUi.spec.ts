@@ -6365,15 +6365,134 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   );
   const none = await renderSfc(file, { title: 'x', lines: [], linkText: 'y' });
   t.notOk(/form-tie/.test(none), 'nothing to say: nothing rendered');
-  const page = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'pages', 'StatutoryForms.vue'),
-    'utf8'
+  // The page, mounted (#58; was: StatutoryForms read as text): a form whose
+  // check doesn't tie shows the alert with the form's own tie lines; one
+  // that ties shows none.
+  const same17 = (x: string) => ({ local: x, en: x });
+  const b01Page = (ties: boolean) => ({
+    form: {
+      id: 'VN-B01a-DNN',
+      country: 'Vietnam',
+      name: same17('B01a-DNN'),
+      basis: 'TT133',
+      kind: 'balance',
+      status: 'final',
+      statusNote: null,
+    },
+    currency: 'VND',
+    columns: [
+      {
+        key: 'current',
+        label: same17('End of year'),
+        fromDate: '2026-01-01',
+        toDate: '2026-12-31',
+      },
+    ],
+    lines: ['200', '500'].map((code) => ({
+      code,
+      label: same17(`Line ${code}`),
+      level: 1,
+      note: null,
+      source: { kind: 'none', reason: 'x' },
+      amounts: {
+        current:
+          code === '200'
+            ? '85000000.00'
+            : ties
+            ? '85000000.00'
+            : '565000000.00',
+      },
+      trace: [],
+    })),
+    checks: [
+      {
+        id: 'assets-equal-sources',
+        label: 'x',
+        lines: ['200', '500'],
+        ties,
+        difference: ties ? '0.00' : '-480000000.00',
+        byColumn: [
+          {
+            column: 'current',
+            ties,
+            difference: ties ? '0.00' : '-480000000.00',
+          },
+        ],
+      },
+    ],
+    coverage: { unmapped: [], overlapping: [], oneSided: [] },
+    leftOut: ties
+      ? []
+      : [
+          {
+            account: '3388 Sample',
+            column: 'current',
+            balance: '480000000.00',
+          },
+        ],
+    warnings: [],
+  });
+  const tieShown: [number, string][] = [];
+  let tieFirst: [boolean, boolean, boolean] = [false, false, false];
+  for (const ties of [false, true]) {
+    const fp = await mountApp(
+      'StatutoryForms.vue',
+      '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n === 'statutory-form'
+                ? Promise.resolve({ statutoryForm: b01Page(ties) })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    if (!ties) {
+      const order17 = allNodes(fp.root);
+      const tie = fp.byTest('form-tie')[0];
+      const header = order17.find((n) => n.tag === 'header');
+      const leftOut = fp.where('id', 'form-left-out')[0];
+      tieFirst = [
+        Boolean(tie && header) &&
+          order17.indexOf(tie) < order17.indexOf(header!),
+        fp.byTest('form-tie-left-out').length === 1,
+        Boolean(leftOut) && textOf(leftOut).includes('3388 Sample'),
+      ];
+    }
+    tieShown.push([
+      fp.byTest('form-tie').length,
+      fp
+        .byTest('form-tie')
+        .map((n) => textOf(n).replace(/\s+/g, ' '))
+        .join(''),
+    ]);
+    fp.unmount();
+  }
+  t.deepEqual(
+    [
+      tieShown[0][0],
+      tieShown[0][1].includes('line 200') &&
+        tieShown[0][1].includes('line 500') &&
+        tieShown[0][1].includes(en('forms.tie.title')),
+      tieShown[1][0],
+    ],
+    [1, true, 0],
+    'the forms page: a form that does not tie shows the alert with its tie lines; one that ties, none'
   );
-  t.ok(
-    /<FormTieAlert\s+:title=/.test(page) &&
-      !/<FormTieAlert\s+v-if/.test(page) &&
-      /:lines="tieText"/.test(page),
-    'the page always renders it, with the form’s tie lines (the component decides when to show)'
+  t.deepEqual(
+    tieFirst,
+    [true, true, true],
+    'a form that does not tie says so first, before the form, with a way to the figures left out (#form-left-out)'
   );
 
   // Source files: what can be shown, and how.
@@ -6567,38 +6686,9 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     'source-file: the token in the Authorization header only; FILE_CHANGED comes back as a 409'
   );
 
-  // Wiring.
-  const src = (p: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
-  const comp = src('components/SourceFiles.vue');
-  t.ok(
-    /api\.sourceFile\(token\(\), f\.sha256\)/.test(comp) &&
-      /URL\.createObjectURL\(/.test(comp) &&
-      /:url="url"/.test(comp) &&
-      /:src="url"/.test(src('components/SourceViewer.vue')) &&
-      !/source-file\//.test(comp + src('components/SourceViewer.vue')),
-    'SourceFiles fetches the bytes (token in the header) and shows a blob URL; no file URL in the page'
-  );
-  t.ok(
-    !/\bfetch\(/.test(comp) &&
-      /shownBytes\.value = got\.bytes/.test(comp) &&
-      /:bytes="shownBytes"/.test(comp),
-    'the viewer’s Save saves the bytes already fetched and checked: no fetch of the blob URL (connect-src would refuse it)'
-  );
-  t.ok(
-    /<SourceFiles[\s\S]*?:signed="signedSources\(approval\.snapshot\)"[\s\S]*?on-approval/.test(
-      src('pages/ApprovalDetail.vue')
-    ) &&
-      /<SourceFiles[\s\S]*?:signed="signedSources\(item\.snapshot\)"[\s\S]*?on-approval/.test(
-        src('pages/BatchDetail.vue')
-      ) &&
-      /<SourceFiles[\s\S]*?:schema-name="d\.schemaName"/.test(
-        src('pages/DocumentPage.vue')
-      ),
-    'the approval, each batch item and the document page list their source files'
-  );
+  // #58: the wiring (the bytes fetched with the token, no file URL on the
+  // page, Save without a second fetch, the lists on the batch and document
+  // pages) is checked on the mounted pages, on the server ("ui r26 (#36)").
   t.end();
 });
 
@@ -6829,22 +6919,101 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     fs
       .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
       .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /<PrintButton\s+v-if="canPrint\(d\.schemaName, state\)"/.test(
-      src('pages/DocumentPage.vue')
-    ) && /:draft="state === 'draft'"/.test(src('pages/DocumentPage.vue')),
-    'the document page offers Print where it is allowed, saying when it is a draft'
+  // #58: Print on the document page is checked mounted (a draft invoice in
+  // r14, a journal entry in r26), and the tie alert first with its way to
+  // the figures left out on the mounted forms page (r17).
+  t.end();
+});
+
+test('ui r16/r14 (#58): useEntered by what it returns: a signed snapshot first; else the live draft, only while the snapshot still describes it', async (t) => {
+  // #58: was useEntered.ts read as text (r16, r14). fetchEntered reads the
+  // live document through the page's API: called here while a page is
+  // mounted, so it gets this answer (the document as the view gives it).
+  const liveDoc = {
+    contentHash: 'h-live',
+    cancelled: false,
+    items: [
+      {
+        item: 'Tea',
+        quantity: 24,
+        rate: '1.25',
+        amount: '30.00',
+        stockUnit: 'Unit',
+        inUnit: { unit: 'Crate', quantity: 1, rate: '30.00', factor: 24 },
+      },
+    ],
+  };
+  const host = await mountApp(
+    'Overdue.vue',
+    '/overdue',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n.startsWith('document/')
+              ? { document: liveDoc }
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /<FormTieAlert/.test(src('pages/StatutoryForms.vue')) &&
-      /id="form-left-out"/.test(src('pages/StatutoryForms.vue')),
-    'a form that does not tie says so first, with a way to the figures left out'
-  );
-  t.ok(
-    /items\.every\(isSignedShape\)/.test(src('lib/useEntered.ts')) &&
-      /signedEnteredUnits\(/.test(src('lib/useEntered.ts')),
-    'useEntered reads a shape-3 snapshot first'
-  );
+  try {
+    const { fetchEntered } = await import('../src/lib/useEntered');
+    const base = {
+      schemaName: 'SalesInvoice',
+      name: 'SINV-X',
+      status: 'pending',
+    };
+    const signed = await fetchEntered({
+      ...base,
+      contentHash: 'h-snap',
+      snapshot: {
+        items: [
+          {
+            item: 'Tea',
+            transferUnit: 'Box',
+            transferQuantity: 2,
+            unitConversionFactor: 12,
+            rate: '1.25',
+          },
+        ],
+      },
+    });
+    const older = {
+      items: [{ item: 'Tea', quantity: 24, rate: '1.25', amount: '30.00' }],
+    };
+    const current = await fetchEntered({
+      ...base,
+      contentHash: 'h-old',
+      current: true,
+      snapshot: older,
+    });
+    const stale = await fetchEntered({
+      ...base,
+      contentHash: 'h-old',
+      current: false,
+      snapshot: older,
+    });
+    t.deepEqual(
+      [
+        signed?.map((e) => e && [e.unit, e.signed, e.stockUnit]),
+        current?.map((e) => e && [e.unit, Boolean(e.signed), e.stockUnit]),
+        stale,
+      ],
+      [[['Box', true, 'Unit']], [['Crate', false, 'Unit']], null],
+      'a shape-3 snapshot: its own unit, signed (the live Crate ignored); an older one still describing the draft: the live unit, not signed; no longer describing it: nothing'
+    );
+  } finally {
+    host.unmount();
+  }
   t.end();
 });
 
@@ -7226,7 +7395,7 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
   t.end();
 });
 
-test('ui r14: month end, quotes and the entered unit, without a server', (t) => {
+test('ui r14: month end, quotes and the entered unit, without a server', async (t) => {
   // Dates, the default period, what a change does.
   t.deepEqual(
     [
@@ -7428,40 +7597,159 @@ test('ui r14: month end, quotes and the entered unit, without a server', (t) => 
     fs
       .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
       .replace(/<!--[\s\S]*?-->/g, '');
-  const content = src('components/DocumentContent.vue');
-  t.ok(
-    /entered\[i\]!\.signed \|\| !enteredOnApproval\s*\?\s*'unit\.asEntered'\s*:\s*'unit\.asEnteredUnsigned'/.test(
-      content
-    ),
+  // #58: rendered (was: DocumentContent read as text).
+  const r14Line = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-R14',
+    party: 'Demo Customer',
+    date: '2026-05-01',
+    items: [{ item: 'Tea', quantity: 24, rate: '1.25', amount: '30.00' }],
+  };
+  const unit = (signed: boolean) => ({
+    unit: 'Box',
+    quantity: 2,
+    rate: '15.00',
+    factor: 12,
+    stockUnit: 'Unit',
+    signed,
+  });
+  const labelOf = async (signed: boolean, onApproval: boolean) => {
+    const html = await renderSfc(
+      path.join(root, 'ui/src/components/DocumentContent.vue'),
+      {
+        snapshot: r14Line,
+        entered: [unit(signed)],
+        enteredOnApproval: onApproval,
+      }
+    );
+    const m = /data-test="item-entered"[^>]*>([^<]*)/.exec(html);
+    return (m?.[1] ?? '').trim().split(':')[0];
+  };
+  const asIs = translate('en', 'unit.asEntered', {
+    entered: '',
+    stock: '',
+  }).split(':')[0];
+  const notSigned = translate('en', 'unit.asEnteredUnsigned', {
+    entered: '',
+    stock: '',
+  }).split(':')[0];
+  t.deepEqual(
+    [
+      await labelOf(true, true),
+      await labelOf(false, true),
+      await labelOf(false, false),
+    ],
+    [asIs, notSigned, asIs],
     'DocumentContent: "as entered" when signed (#51) or on the document page; "not signed" for the live fallback on an approval'
   );
-  for (const f of ['pages/ApprovalDetail.vue', 'pages/BatchDetail.vue'])
-    t.ok(
-      /fetchEntered\(/.test(src(f)) && /entered-on-approval/.test(src(f)),
-      `${f}: the guarded live read, labelled as on an approval`
+  // #58: the approval page and the document page are checked mounted on
+  // a real invoice in cases ("ui r14: quotes, … on a real server"); the
+  // batch page's wiring stays read here until a batch in units is mounted.
+  t.ok(
+    /fetchEntered\(/.test(src('pages/BatchDetail.vue')) &&
+      /entered-on-approval/.test(src('pages/BatchDetail.vue')),
+    'pages/BatchDetail.vue: the guarded live read, labelled as on an approval'
+  );
+  // #58: useEntered's guard is checked by what it returns ("ui r16/r14
+  // (#58): useEntered by what it returns …").
+  // Month end, mounted (#58; was: MonthEnd, NavBar and Home read as text):
+  // closing asks first in an explicit dialog, then sends the lock as the
+  // Human (lockBody), never as a Delegate, and reads the lock and its
+  // history again. The send is recorded and answered here, so the suite's
+  // books stay open.
+  const ses14 = await import('../src/lib/session');
+  ses14.signIn(APPROVER_TOKEN, 'Demo Approver');
+  const sent14: Record<string, unknown>[] = [];
+  let lockReads = 0;
+  const me = await mountApp(
+    'MonthEnd.vue',
+    '/month-end',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          periodLock: (tk: string) => {
+            lockReads++;
+            return api.periodLock(tk);
+          },
+          setPeriodLock: async (_tk: string, body: Record<string, unknown>) => {
+            sent14.push(body);
+            const now = (await api.periodLock(APPROVER_TOKEN)).periodLock;
+            return {
+              changed: true,
+              action: 'close',
+              after: body.lockDate,
+              periodLock: now,
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    for (let i = 0; i < 60 && !me.byTest('close-send-ask').length; i++)
+      await settle(2);
+    const box = me.where('id', 'close-reason')[0];
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = box?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput'
+              ? {
+                  target: { value: 'Month closed after the check (synthetic)' },
+                }
+              : 'Month closed after the check (synthetic)'
+          );
+    }
+    await settle();
+    await me.click('close-send-ask');
+    const dialog = me.byTest('close-confirm')[0];
+    const readsBefore = lockReads;
+    await me.click('close-send');
+    for (let i = 0; i < 40 && !sent14.length; i++) await settle(2);
+    await settle(10);
+    t.deepEqual(
+      [
+        dialog?.props['data-dismissal'],
+        sent14.length,
+        sent14[0]?.approverKind,
+        sent14[0]?.approverId,
+        String(sent14[0]?.reason ?? '').includes('synthetic'),
+        lockReads > readsBefore,
+      ],
+      ['explicit', 1, 'human', 'Demo Approver', true, true],
+      'month end: Close asks in an explicit dialog, then sends the lock as the Human (lockBody), never as a Delegate, and reads the lock and its history again'
     );
-  t.ok(
-    !/entered-on-approval/.test(src('pages/DocumentPage.vue')) &&
-      /documentEnteredUnits\(/.test(src('pages/DocumentPage.vue')),
-    'the document page: its own lines, not labelled as approval content'
+  } finally {
+    me.unmount();
+    ses14.signOut();
+  }
+  const nav14 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    {
+      route: '/month-end',
+    }
   );
-  t.ok(
-    /enteredUnits\(\{/.test(src('lib/useEntered.ts')) &&
-      /contentHash/.test(src('lib/useEntered.ts')),
-    'useEntered applies the guard to what it fetched'
-  );
-  const monthEndPage = src('pages/MonthEnd.vue');
-  t.ok(
-    /api\.setPeriodLock\(\s*token\(\),\s*lockBody\(/.test(monthEndPage) &&
-      /dismissal="explicit"/.test(monthEndPage) &&
-      !/approverKind: 'delegate'/.test(monthEndPage),
-    'month end: the lock through lockBody (as the Human), after an explicit confirmation'
-  );
-  t.ok(
-    /'\/month-end'/.test(src('components/NavBar.vue')) &&
-      /name: 'month-end'/.test(src('pages/Home.vue')),
+  const home14 = await mountApp('Home.vue', '/');
+  t.deepEqual(
+    [
+      allNodes(nav14.root).some(
+        (n) => n.tag === 'a' && n.props.href === '/month-end'
+      ),
+      String(nav14.router.resolve('/month-end').name),
+      allNodes(home14.root).some(
+        (n) => n.tag === 'a' && n.props.href === '/month-end'
+      ),
+    ],
+    [true, 'month-end', true],
     'month end in the navigation and on Home'
   );
+  nav14.unmount();
+  home14.unmount();
   t.end();
 });
 
@@ -8124,6 +8412,89 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     [[2, 'UICase', '20.00', 'Unit']],
     'the approval of an invoice in cases: 2 UICase at 20.00, stock in Unit'
   );
+  // The pages, mounted (#58; was: ApprovalDetail, BatchDetail,
+  // DocumentPage and useEntered read as text, here and in r14/r16): the
+  // approval shows the line as entered, signed when its snapshot carries
+  // it (shape 3), else labelled not signed; the document page shows its
+  // own line as entered, never labelled as approval content.
+  const enteredOn = async (
+    page: string,
+    at: string,
+    props: Record<string, unknown>
+  ) => {
+    const m = await mountApp(page, at, props);
+    for (let i = 0; i < 40 && !m.byTest('item-entered').length; i++)
+      await settle(2);
+    const out = m
+      .byTest('item-entered')
+      .map((n): [string, string] => [
+        String(n.props['data-signed']),
+        textOf(n).replace(/\s+/g, ' ').trim(),
+      ]);
+    m.unmount();
+    return out;
+  };
+  const a14 = await approvalOf();
+  const signedSnap = (
+    (a14.snapshot as { items: Record<string, unknown>[] }).items ?? []
+  ).every((x) => 'transferUnit' in x);
+  const onApproval = await enteredOn(
+    'ApprovalDetail.vue',
+    `/a/${req.approval.id}`,
+    {
+      id: String(req.approval.id),
+    }
+  );
+  const onDocument = await enteredOn(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${invoice}`,
+    { schemaName: 'SalesInvoice', name: invoice }
+  );
+  const printPage = await mountApp(
+    'DocumentPage.vue',
+    `/doc/SalesInvoice/${invoice}`,
+    {
+      schemaName: 'SalesInvoice',
+      name: invoice,
+    }
+  );
+  for (let i = 0; i < 40 && !printPage.byTest('print-send').length; i++)
+    await settle(2);
+  t.equal(
+    printPage
+      .byTest('print-send')
+      .map((n) => textOf(n).trim())
+      .join(''),
+    translate('en', 'print.draft'),
+    `the draft invoice's page offers Print, saying it prints the draft (${invoice})`
+  );
+  printPage.unmount();
+  const asEntered = (key: string) =>
+    translate('en', key, {
+      entered: translate('en', 'unit.line', {
+        quantity: '2',
+        unit: 'UICase',
+        rate: '20.00',
+      }),
+      stock: '',
+    }).split(':')[0];
+  t.deepEqual(
+    [
+      onApproval.length,
+      onApproval[0]?.[1].startsWith(
+        asEntered(signedSnap ? 'unit.asEntered' : 'unit.asEnteredUnsigned')
+      ),
+      onApproval[0]?.[1].includes('UICase'),
+      onDocument.length,
+      onDocument[0]?.[1].startsWith(asEntered('unit.asEntered')),
+    ],
+    [1, true, true, 1, true],
+    `the approval page shows the line as entered (${
+      signedSnap ? 'signed, shape 3' : 'not signed, from the live draft'
+    }): "${
+      onApproval[0]?.[1]
+    }"; the document page, as entered, not labelled as approval content`
+  );
   t.equal(
     (await liveDoc()).quote,
     q1.name,
@@ -8140,6 +8511,22 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
   const after = await enteredNow();
   const changed =
     (await liveDoc()).contentHash !== (await approvalOf()).contentHash;
+  // After the change, the approval page (an older snapshot) shows no line
+  // as entered from the live draft; a signed snapshot keeps its own.
+  const afterOnApproval = await enteredOn(
+    'ApprovalDetail.vue',
+    `/a/${req.approval.id}`,
+    { id: String(req.approval.id) }
+  );
+  t.equal(
+    afterOnApproval.length,
+    signedSnap ? 1 : changed ? 0 : 1,
+    `the approval page after the draft changed: ${
+      signedSnap
+        ? 'the signed line as entered still shown (it is what was approved)'
+        : 'no live line shown as entered'
+    }`
+  );
   t.ok(
     !changed || after.every((e) => e === null),
     `the draft changed after the request (hash ${
@@ -8201,21 +8588,8 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     'history' in closed.periodLock,
     "the POST answer's lock has no history: the page reads it again (GET)"
   );
-  t.ok(
-    /await loadLock\(\);/.test(
-      fs.readFileSync(
-        path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
-        'utf8'
-      )
-    ) &&
-      !/lock\.value = out\.periodLock/.test(
-        fs.readFileSync(
-          path.join(root, 'ui', 'src', 'pages', 'MonthEnd.vue'),
-          'utf8'
-        )
-      ),
-    'month end re-reads the lock and its history after a change'
-  );
+  // #58: the page reading the lock again after a change is checked on the
+  // mounted month-end page ("ui r14: month end, quotes and the entered unit").
   const shortReason = await api
     .setPeriodLock(
       APPROVER_TOKEN,
@@ -9412,28 +9786,147 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     'nothing refused was attached'
   );
 
-  // The page's side of it.
-  const comp = fs
-    .readFileSync(
-      path.join(root, 'ui', 'src', 'components', 'SourceFiles.vue'),
-      'utf8'
-    )
-    .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /sourcePairs\(props\.signed \?\? \[\], live\.value \?\? \[\]\)/.test(
-      comp
-    ) &&
-      /err\.status === 404 && isGone\(f\)[\s\S]{0,80}t\('sources\.notServed'\)/.test(
-        comp
-      ) &&
-      /data-test="pair-approved"[\s\S]{0,400}:file="p\.approved"/.test(comp) &&
-      /data-test="pair-current"[\s\S]{0,400}:file="p\.current"/.test(comp) &&
-      /shownState\.value = got\.state/.test(comp) &&
-      /changedSince && shownState \? t\(`sources\.state\.\$\{shownState\}`\)/.test(
-        comp
-      ),
-    'SourceFiles: once changed, each changed file as a pair (approved, current); the viewer says which, from X-Source-State; a 404 said as not served'
-  );
+  // The page's side of it, mounted (#58; was: SourceFiles, SourceViewer,
+  // and the batch and document pages read as text, here and in r17).
+  type N26 = import('./sfc').TestNode;
+  const g26 = globalThis as unknown as { window?: unknown };
+  const hadWindow26 = 'window' in g26;
+  if (!hadWindow26)
+    g26.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    };
+  const fetched26: string[] = [];
+  const mocks26 = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        sourceFile: (tk: string, s: string) => {
+          fetched26.push(s);
+          return api.sourceFile(tk, s);
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const under = (n: N26 | undefined, id: string) =>
+    n ? allNodes(n).filter((x) => x.props['data-test'] === id) : [];
+  const press = async (n: N26 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 60; i++) await settle(2);
+  };
+  const openItems = async (page: Awaited<ReturnType<typeof mountApp>>) => {
+    const items = (page.byTest('items')[0]?.children ?? []).filter(
+      (c) => c.tag === 'li'
+    );
+    for (const li of items)
+      await press(li.children.find((c) => c.tag === 'button'));
+  };
+  const attrsWith = (root: N26, text: string) =>
+    allNodes(root).filter((n) =>
+      Object.values(n.props).some(
+        (v) => typeof v === 'string' && v.includes(text)
+      )
+    ).length;
+  try {
+    // Batch A, pending: each item lists its files; the PDF shown from the
+    // bytes fetched with the token (no URL of the file anywhere on the
+    // page); Save saves those bytes, no second fetch; the XML is saved,
+    // never shown in place.
+    const bA = await mountApp(
+      'BatchDetail.vue',
+      `/a/${batchA.id}`,
+      { id: batchA.id },
+      mocks26
+    );
+    await openItems(bA);
+    const lists = bA.byTest('sources').length;
+    await press(bA.byTest('source-view')[0]);
+    const viewer = bA.byTest('source-viewer')[0];
+    const shownPdf = under(viewer, 'source-pdf').length;
+    const fetchedFirst = [...fetched26];
+    const savedFrom = downloads.length;
+    await press(bA.byTest('source-save-shown')[0]);
+    const savedPdf = downloads.slice(savedFrom);
+    const xmlCard = bA
+      .byTest('source-save')
+      .find((n) => /sample-A-002\.xml/.test(textOf(n.parent ?? n)));
+    const xmlFrom = downloads.length;
+    await press(xmlCard ?? bA.byTest('source-save')[0]);
+    const savedXml = downloads.slice(xmlFrom);
+    t.deepEqual(
+      [
+        lists,
+        shownPdf,
+        fetchedFirst,
+        attrsWith(bA.root, 'source-file/'),
+        savedPdf.length,
+        savedPdf[0] &&
+          Buffer.from(savedPdf[0][0] as Uint8Array).equals(FILES.a),
+        fetched26.length,
+        savedXml.length,
+        savedXml[0]?.[2],
+      ],
+      [2, 1, [sha(FILES.a)], 0, 1, true, 2, 1, 'application/octet-stream'],
+      'the batch page: each item lists its source files; the PDF shown from the bytes fetched with the token, no file URL on the page; Save saves those bytes without fetching again; the XML saved, not shown'
+    );
+    bA.unmount();
+
+    // Batch B, rejected after its file was replaced: the pair (approved,
+    // current); the current one shown, said "attached"; the approved one
+    // no longer served, said so.
+    const bB = await mountApp(
+      'BatchDetail.vue',
+      `/a/${batchB.id}`,
+      { id: batchB.id },
+      mocks26
+    );
+    await openItems(bB);
+    const pair = bB.byTest('source-pair')[0];
+    await press(under(under(pair, 'pair-current')[0], 'source-view')[0]);
+    const state = bB
+      .byTest('source-state')
+      .map((n) => textOf(n).trim())
+      .join('');
+    await press(under(under(pair, 'pair-approved')[0], 'source-view')[0]);
+    const notServed = under(under(pair, 'pair-approved')[0], 'source-error')
+      .map((n) => textOf(n).trim())
+      .join('');
+    t.deepEqual(
+      [
+        bB.byTest('sources-changed').length,
+        bB.byTest('source-pair').length,
+        state,
+        notServed,
+      ],
+      [
+        1,
+        1,
+        translate('en', 'sources.state.attached'),
+        translate('en', 'sources.notServed'),
+      ],
+      'the replaced file as a pair, approved and current; the current one said attached (X-Source-State); the approved one, once rejected, said not served'
+    );
+    bB.unmount();
+
+    // The document page lists the draft's source files too.
+    const dp = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je1}`,
+      { schemaName: 'JournalEntry', name: je1 },
+      mocks26
+    );
+    t.deepEqual(
+      [dp.byTest('sources').length, dp.byTest('print').length],
+      [1, 0],
+      `the document page of ${je1} lists its source files; a journal entry offers no Print`
+    );
+    dp.unmount();
+  } finally {
+    if (!hadWindow26) delete g26.window;
+  }
   t.end();
 });
 
@@ -9668,30 +10161,125 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
     'not lapsed: nothing rendered'
   );
 
-  // Wiring.
-  const src = (p: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /<LapsedNote\s+:lapsed="approval\.lapsed"\s+:refusals="approval\.submitRefusals \?\? \[\]"\s*\/>/.test(
-      src('pages/ApprovalDetail.vue')
-    ) &&
-      /<LapsedNote\s+:lapsed="batch\.lapsed"\s+:refusals="batch\.submitRefusals \?\? \[\]"\s+batch\s*\/>/.test(
-        src('pages/BatchDetail.vue')
-      ) &&
-      /lapsed: fresh\.lapsed/.test(src('pages/BatchDetail.vue')),
-    'the approval and batch pages say it (and the batch’s refresh keeps it)'
+  // The pages, mounted (#58; was: ApprovalDetail, BatchDetail and
+  // ApprovalList read as text): each says it; the batch's Check again
+  // keeps it; the list marks both rows.
+  const ap27 = await mountApp('ApprovalDetail.vue', `/a/${approval}`, {
+    id: String(approval),
+  });
+  const bp27 = await mountApp('BatchDetail.vue', `/a/${batchId}`, {
+    id: batchId,
+  });
+  const lapsedTitle = (m: Awaited<ReturnType<typeof mountApp>>) =>
+    m
+      .byTest('lapsed-title')
+      .map((n) => textOf(n).trim())
+      .join('');
+  const beforeCheck = [
+    lapsedTitle(ap27),
+    lapsedTitle(bp27),
+    bp27.byTest('lapsed-whole').length,
+  ];
+  ap27.unmount();
+  bp27.unmount();
+  // A batch that lapses while its page is open: loaded approved and not
+  // lapsed, then Check again reads it fresh, lapsed: the page says so.
+  let afterCheck = -1;
+  const lapsing = await mountApp(
+    'BatchDetail.vue',
+    `/a/${batchId}`,
+    { id: batchId },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async (tk: string, id: string) => {
+            const out = await api.getBatch(tk, id);
+            return {
+              ...out,
+              batch: {
+                ...out.batch,
+                lapsed: null,
+                effectiveStatus: 'approved',
+              },
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /!a\.posted &&\s*!isLapsed\(a\)/.test(src('pages/ApprovalDetail.vue')),
-    'a lapsed self-approval offers no "Post now"'
+  try {
+    const before = lapsing.byTest('lapsed').length;
+    await lapsing.click('posting-check');
+    afterCheck = before === 0 ? lapsing.byTest('lapsed').length : -2;
+  } finally {
+    lapsing.unmount();
+  }
+  const list27 = await mountApp('ApprovalList.vue', '/approvals');
+  for (let i = 0; i < 40 && !list27.where('data-id', batchId).length; i++)
+    await settle(2);
+  const rowOf = (id: string) => list27.where('data-id', id)[0];
+  const marked = (id: string) =>
+    rowOf(id)
+      ? allNodes(rowOf(id)!).some((n) => n.props['data-test'] === 'row-lapsed')
+      : null;
+  const cards27 = list27.byTest('card-lapsed').length;
+  const rowsMarked = [marked(batchId), marked(String(approval))];
+  list27.unmount();
+  t.deepEqual(
+    [...beforeCheck, afterCheck, ...rowsMarked, cards27 >= 2],
+    [
+      translate('en', 'lapsed.title'),
+      translate('en', 'lapsed.batchTitle'),
+      1,
+      1,
+      true,
+      true,
+      true,
+    ],
+    'the approval and batch pages say it (the batch whole); a batch that lapses while its page is open says so after Check again; the list marks both, in the table and in the cards'
   );
-  const list = src('pages/ApprovalList.vue');
-  t.ok(
-    /v-if="r\.lapsed"[\s\S]{0,300}data-test="row-lapsed"/.test(list) &&
-      /v-if="r\.lapsed"[\s\S]{0,200}data-test="card-lapsed"/.test(list),
-    'the list says it, in the table and in the cards'
+  // A lapsed self-approval offers no "Post now": the same approval, made
+  // one's own, with its lapse and without (a fake answer of the server's).
+  const ownWith = (lapsed: boolean) => ({
+    ...api,
+    getApproval: async (tk: string, id: string) => {
+      const out = await api.getApproval(tk, id);
+      return {
+        ...out,
+        approval: {
+          ...out.approval,
+          draftedBy: 'Demo Approver',
+          ...(lapsed
+            ? {}
+            : { lapsed: null, effectiveStatus: 'approved', posted: false }),
+        },
+      };
+    },
+  });
+  const ownPost: number[] = [];
+  for (const lapsed of [true, false]) {
+    const m = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${approval}`,
+      { id: String(approval) },
+      {
+        'lib/useApi': {
+          api: ownWith(lapsed),
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    ownPost.push(m.byTest('own-post-send').length);
+    m.unmount();
+  }
+  t.deepEqual(
+    ownPost,
+    [0, 1],
+    'a lapsed self-approval offers no "Post now"; the same one not lapsed would'
   );
   t.end();
 });
@@ -16128,6 +16716,46 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       'the tokens are gone once saved, and on coming back to the page'
     );
     again.unmount();
+    // verifier-2 r59 note 1: left WITHOUT "I saved both". A second company,
+    // then away and back: neither of its tokens is on the page (they live
+    // in the page's memory only, not in a store that outlives it).
+    const page2 = await mountApp('Companies.vue', '/companies');
+    await until(() => page2.byTest('companies-new').length > 0);
+    fire(page2.where('id', 'companies-name')[0], {
+      target: { value: 'R63 Left Co (sample)' },
+    });
+    fire(page2.where('id', 'companies-country')[0], {
+      target: { value: 'Vietnam' },
+    });
+    await settle();
+    void (
+      page2.byTest('companies-new')[0]?.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )?.({ preventDefault() {} });
+    await until(() => page2.byTest('companies-made').length > 0);
+    const leftTok = String(
+      page2.byTest('companies-approverToken')[0]?.props.value ?? ''
+    );
+    const leftAgent = String(
+      page2.byTest('companies-agentToken')[0]?.props.value ?? ''
+    );
+    page2.unmount();
+    const back2 = await mountApp('Companies.vue', '/companies');
+    await until(() => back2.byTest('companies-row').length > 0);
+    const backText = textOf(back2.root);
+    t.deepEqual(
+      [
+        leftTok.length >= 32,
+        back2.byTest('companies-made').length,
+        backText.includes(leftTok),
+        backText.includes(leftAgent),
+        back2.where('data-company', 'r63-left-co-sample').length,
+      ],
+      [true, 0, false, false, 1],
+      'left without “I saved both”, then back: the company is listed, neither token is there'
+    );
+    back2.unmount();
 
     // 3. Switching is signing in with the other company's approver token:
     // its name, never the first one's; no New company; said plainly.
