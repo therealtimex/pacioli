@@ -25,7 +25,7 @@ This guide lists what a country pack can contain and where each part goes in the
 | [Tax registers and returns](#8-tax-registers-and-returns) | `reports/<code>/`, `agent-tools/tools/` | GSTR-1/3B, US sales tax, 1099 |
 | [Docs and tests](#9-docs-and-tests) | `docs/`, the specs | `docs/vietnam-pack.md` |
 
-The country code is the lowercase ISO 3166-1 code that `fixtures/countryInfo.json` gives the country (`vn`, `in`, `us`). `getCountryCodeFromCountry` (`utils/misc.ts`) maps the country's name to it, and the company stores both (`SystemSettings.country`, `countryCode`).
+The country code is the lowercase ISO 3166-1 code that `fixtures/countryInfo.json` gives the country (`vn`, `in`, `us`). `getCountryCodeFromCountry` (`utils/misc.ts`) maps the country's name to it, and the company stores both: the name in `AccountingSettings.country`, the code in `SystemSettings.countryCode`.
 
 ## 1. Setup facts
 
@@ -59,9 +59,13 @@ Check the entry against the country's practice: a fiscal year that isn't the cal
 - **by name** for the standard chart and the charts built on it (`CASH_FLOW_BY_NAME`, `EQUITY_BY_NAME`; India's chart is mapped this way);
 - **by account-number prefix** for TT133 (`CASH_FLOW_BY_NUMBER`, `EQUITY_BY_NUMBER`).
 
-An account the map doesn't place is shown in an `unclassified` section and listed, so the totals still tie, but the statement isn't finished.
+An account the map doesn't place still keeps the totals tied, but each statement shows it differently:
+- **the cash flow statement** shows its movement in an `unclassified` section and lists it;
+- **the changes in equity** puts an unplaced account under the Equity root in the **Other equity** column, with its movements as "other" (`source: 'equityRoot'` in the classification). Nothing flags it.
 
-**For a new chart,** add its map: by number if the chart has official codes, by name otherwise. Then check with a synthetic company that nothing lands in `unclassified`.
+**For a new chart,** add its map: by number if the chart has official codes, by name otherwise. Then check both statements with a synthetic company:
+- nothing lands in the cash flow's `unclassified`;
+- no account you meant as capital, reserves or retained earnings is in Other equity with `source: 'equityRoot'`.
 
 ## 4. Regional records
 
@@ -99,7 +103,7 @@ Take care:
 
 **A tax return** is a read-only report in the return's layout, from the live ledger, plus a read tool:
 - **The report:** `reports/<code>/` (`reports/in/gstReturns.ts`, `reports/us/salesTaxLiability.ts`, `reports/us/form1099.ts`).
-- **The tool:** `agent-tools/tools/`. It refuses companies of other countries with `BUSINESS_RULE_VIOLATION`, from the company's `SystemSettings.country` (`requireIndia` in `agent-tools/tools/gst.ts`). Register it in `agent-tools/registry.ts`. Its description starts with the country and `(preview)` and names what it counts and what it doesn't.
+- **The tool:** `agent-tools/tools/`. It refuses companies of other countries with `BUSINESS_RULE_VIOLATION`, from the company's `AccountingSettings.country` (`requireIndia` in `agent-tools/tools/gst.ts`). Register it in `agent-tools/registry.ts`. Its description starts with the country and `(preview)` and names what it counts and what it doesn't.
 - **A view** for the approval UI, if the return should be read there: `agent-tools/viewHttp.ts`, documented in `agent-tools/VIEW.md`.
 - **Into a form:** a return's figures can feed a statutory form through a statement source, so the form doesn't compute them again (GSTR-3B reads India's GST register, `gstr3b`).
 
