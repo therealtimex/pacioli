@@ -78,7 +78,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
 
 - **With one company,** an agent on the loopback address still needs no token.
 - **With several companies,** every agent call must carry its company's agent token. Without one, or with a token that is no company's, the answer is **401** `{ "error": { "code": "company_token_required", … } }`: the server's envelope, not the agent tools' `success: false` one. It is never taken as `main`.
-- **An approver token is never an agent credential:** on the agent tools it is refused (403).
+- **An approver token is never an agent credential:** on the agent tools it is refused (403, `FORBIDDEN`).
 - **An agent token can't approve,** and can't reach the approver surface.
 - **`X-Pacioli-Company: <id>`** may be sent with a request (scripts, `yarn approvals`). If it names another company than the token's, the answer is **403 `company_mismatch`** and nothing is read.
 - **`GET /api/session`** with an approver token answers which company it is for: `{ "company": { "id", "name", "currency", "country" } }`.
