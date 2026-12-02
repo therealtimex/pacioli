@@ -198,10 +198,12 @@ test('barcodeKey: a 12-digit UPC-A as its EAN-13 spelling, other lengths as they
 
 test("one code, two spellings: the EAN-13 of an item's UPC-A is refused, and the other way round", async (t) => {
   const ean = await outcome(() => item('Hàng EAN của UPC', '0036000291452'));
+  // lead r87: the tools answer first (assertScanFree, CONFLICT on the
+  // field), ahead of the core's Item.validate (the model case below).
   t.ok(
-    ean.includes(
-      "Barcode 0036000291452 is item Hàng UPC-A (12)'s barcode 036000291452"
-    ),
+    ean.startsWith('CONFLICT') &&
+      ean.includes('item "Hàng UPC-A (12)"') &&
+      ean.includes('stored as 036000291452'),
     `create_item, the EAN-13 spelling: refused (${ean})`
   );
   t.equal(
@@ -229,6 +231,59 @@ test("one code, two spellings: the EAN-13 of an item's UPC-A is refused, and the
     filters: { name: ['in', ['Hàng EAN của UPC', 'Hàng UPC của EAN']] },
   })) as Any[];
   t.deepEqual(rows, [], 'neither saved');
+});
+
+test('lead r87: the tools refuse the other spelling on the field, both ways, naming the item', async (t) => {
+  const refusal = async (tool: string, input: Record<string, unknown>) => {
+    try {
+      await write(tool, input);
+    } catch (e) {
+      return e as Any;
+    }
+    throw new Error(`${tool} was not refused`);
+  };
+  // A UPC-A stored (Hàng UPC-A (12): 036000291452), its EAN-13 asked.
+  const upcStored = await refusal('create_item', {
+    name: 'Hàng EAN hỏi',
+    for: 'Both',
+    itemType: 'Product',
+    incomeAccount: accountName('5111'),
+    tax: null,
+    trackItem: true,
+    rate: '30000',
+    barcode: '0036000291452',
+  });
+  t.deepEqual(
+    [
+      upcStored.code,
+      upcStored.details?.field,
+      upcStored.details?.item,
+      upcStored.details?.stored,
+    ],
+    ['CONFLICT', 'barcode', 'Hàng UPC-A (12)', '036000291452'],
+    'UPC-A stored, EAN-13 asked (create_item): CONFLICT, naming the item and its spelling'
+  );
+  // An EAN-13 stored (Hàng EAN-0: 0012345678905), its UPC-A asked.
+  const eanStored = await refusal('update_item', {
+    name: 'Hàng mẫu',
+    barcode: '012345678905',
+  });
+  t.deepEqual(
+    [
+      eanStored.code,
+      eanStored.details?.field,
+      eanStored.details?.item,
+      eanStored.details?.stored,
+    ],
+    ['CONFLICT', 'barcode', 'Hàng EAN-0', '0012345678905'],
+    'EAN-13 stored, UPC-A asked (update_item): CONFLICT, naming the item and its spelling'
+  );
+  t.equal(
+    ((await fyo.db.get(ModelNameEnum.Item, 'Hàng mẫu', ['barcode'])) as Any)
+      .barcode,
+    '8930000000017',
+    "Hàng mẫu's barcode unchanged"
+  );
 });
 
 test("the model refuses another item's barcode as typed (the Desk path, not only the tools)", async (t) => {
