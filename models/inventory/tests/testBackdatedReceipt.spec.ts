@@ -120,6 +120,7 @@ test('FIFO: setup', async () => {
     'A9',
     'A10',
     'A11',
+    'A15',
   ]);
 });
 
@@ -353,6 +354,30 @@ test("a held record whose layer moved since (an older outflow's fallback C): its
   // 5.50: 54.54 and 5.46. The next unit takes the head: 54.54.
   const s3 = await ship(fifo, 'A11', '04-01', 1);
   t.equal(await valueOf(fifo, s3.name!), -54.54, 'out at 54.54');
+  t.deepEqual(await booksProblems(fifo), [], 'the books are sound');
+});
+
+test("verifier-2 r63 note 1: two 1-unit lines from one lot aren't one line's copies: each holds its own unit", async (t) => {
+  await receipt(fifo, 'A15', '03-01', 3, 10);
+  await receipt(fifo, 'A15', '03-02', 3, 20);
+  // Two lines of 1 from the first receipt: two rows, each [{PREC, 1}].
+  const a = await post(
+    fifo,
+    'Shipment',
+    { party: 'BD Customer', date: day('04-01') },
+    [
+      { item: 'A15', location: 'Kho A', quantity: 1, rate: fifo.pesa(1) },
+      { item: 'A15', location: 'Kho A', quantity: 1, rate: fifo.pesa(1) },
+    ]
+  );
+  t.equal(await valueOf(fifo, a.name!), -20, 'A: 1 + 1 of the 10-layer');
+  // Back-dated: 2 of the 10-layer held by A, 1 unheld; then the 20-layer.
+  const b = await ship(fifo, 'A15', '03-10', 2);
+  t.equal(
+    await valueOf(fifo, b.name!),
+    -30,
+    'B: 1 × 10 + 1 × 20, a held unit not taken twice'
+  );
   t.deepEqual(await booksProblems(fifo), [], 'the books are sound');
 });
 

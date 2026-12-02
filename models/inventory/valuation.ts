@@ -655,7 +655,11 @@ export function negativeStockLayers(
   rows: Record<string, unknown>[]
 ): NegativeStockLayer[] {
   const v = new Valuer(fyo);
-  for (const r of rows) replayRow(v, r);
+  // As rawEntries reads them (verifier-2 r63 note 2): each row its own lots.
+  const own = lotsByRow(rows);
+  rows.forEach((r, i) =>
+    replayRow(v, { ...r, lots: own[i] ? JSON.stringify(own[i]) : null })
+  );
   const out: NegativeStockLayer[] = [];
   for (const [key, s] of v.states) {
     const bad = s.layers.filter((l) => l.quantity > 0 && l.value.isNegative());
