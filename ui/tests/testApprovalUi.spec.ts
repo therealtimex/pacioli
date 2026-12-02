@@ -7736,10 +7736,6 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
 
   // Wiring: labelled "not signed" on approvals, never on the document page;
   // the lock as the Human; month end where it is found.
-  const src = (f: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
   // #58: rendered (was: DocumentContent read as text).
   const r14Line = {
     schemaName: 'SalesInvoice',
@@ -7787,12 +7783,8 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
   );
   // #58: the approval page and the document page are checked mounted on
   // a real invoice in cases ("ui r14: quotes, … on a real server"); the
-  // batch page's wiring stays read here until a batch in units is mounted.
-  t.ok(
-    /fetchEntered\(/.test(src('pages/BatchDetail.vue')) &&
-      /entered-on-approval/.test(src('pages/BatchDetail.vue')),
-    'pages/BatchDetail.vue: the guarded live read, labelled as on an approval'
-  );
+  // batch page on a batch in cases ("ui r16: a signed unit, … on a real
+  // server").
   // #58: useEntered's guard is checked by what it returns ("ui r16/r14
   // (#58): useEntered by what it returns …").
   // Month end, mounted (#58; was: MonthEnd, NavBar and Home read as text):
@@ -8152,7 +8144,12 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
           postBatch: async (...a: unknown[]) => {
             stopPosts.push(a.slice(1));
             return {
-              result: { posted: 1, complete: false, remaining: 1, stoppedAt: stop },
+              result: {
+                posted: 1,
+                complete: false,
+                remaining: 1,
+                stoppedAt: stop,
+              },
               batch: { ...ownBatch, posted: 1 },
             };
           },
@@ -9079,6 +9076,116 @@ test('ui r16: a signed unit, printing and the print gate, on a real server', asy
     [401, 403, 400, 404],
     'print: no token 401, the agent token 403, a journal entry 400, an unknown invoice 404'
   );
+
+  // #58: the batch page's unit as entered, mounted (was: BatchDetail read
+  // as text for fetchEntered and entered-on-approval). A batch of one
+  // invoice in cases: opened, its line as entered, signed. The same batch
+  // given as an older snapshot (no unit in it): the live unit, labelled
+  // on an approval as not signed.
+  const binv = await agentTool('create_draft_sales_invoice', {
+    idempotencyKey: key('r16-binv'),
+    party: 'UI Quote Customer',
+    date: '2026-10-13',
+    items: [
+      {
+        item: 'UI Bottled Water',
+        unit: 'UICase',
+        quantity: 3,
+        rate: '20.00',
+        tax: null,
+      },
+    ],
+  });
+  const b16 = (
+    await agentTool('request_batch_approval', {
+      idempotencyKey: key('r16-batch'),
+      documents: [{ schemaName: 'SalesInvoice', name: binv.name }],
+    })
+  ).batch as Batch;
+  const older = (b: Batch): Batch => ({
+    ...b,
+    items: (b.items ?? []).map((i) => {
+      const snap = i.snapshot as { items?: Record<string, unknown>[] };
+      return {
+        ...i,
+        snapshot: {
+          ...snap,
+          items: (snap.items ?? []).map((x) => {
+            const rest = { ...x };
+            delete rest.transferUnit;
+            delete rest.transferQuantity;
+            delete rest.unitConversionFactor;
+            return rest;
+          }),
+        },
+      };
+    }),
+  });
+  const batchEntered = async (asOlder: boolean) => {
+    const m = await mountApp(
+      'BatchDetail.vue',
+      `/a/${b16.id}`,
+      { id: b16.id },
+      asOlder
+        ? {
+            'lib/useApi': {
+              api: {
+                ...api,
+                getBatch: async (tk: string, id: string) => {
+                  const out = await api.getBatch(tk, id);
+                  return { ...out, batch: older(out.batch) };
+                },
+              },
+              token: () => APPROVER_TOKEN,
+              handleError: String,
+            },
+          }
+        : {}
+    );
+    try {
+      for (let i = 0; i < 40 && !m.where('aria-expanded', false).length; i++)
+        await settle(2);
+      await m.clickWhere('aria-expanded', false);
+      for (let i = 0; i < 40 && !m.byTest('item-entered').length; i++)
+        await settle(2);
+      return m
+        .byTest('item-entered')
+        .map((n) => [
+          String(n.props['data-signed']),
+          textOf(n).replace(/\s+/g, ' ').trim(),
+        ]);
+    } finally {
+      m.unmount();
+    }
+  };
+  const label16 = (k: string) =>
+    translate('en', k, {
+      entered: translate('en', 'unit.line', {
+        quantity: '3',
+        unit: 'UICase',
+        rate: '20.00',
+      }),
+      stock: '',
+    }).split(' (')[0];
+  const signedB = await batchEntered(false);
+  const olderB = await batchEntered(true);
+  t.deepEqual(
+    [
+      signedB.length,
+      signedB[0]?.[0],
+      signedB[0]?.[1].startsWith(label16('unit.asEntered')),
+      olderB.length,
+      olderB[0]?.[0],
+      olderB[0]?.[1].startsWith(label16('unit.asEnteredUnsigned')),
+    ],
+    [1, 'true', true, 1, 'false', true],
+    `the batch page, its invoice opened: the line as entered, signed ("${signedB[0]?.[1]}"); from an older snapshot, the live unit, labelled on an approval as not signed ("${olderB[0]?.[1]}")`
+  );
+  await api.decide(APPROVER_TOKEN, b16.id, {
+    decision: 'reject',
+    approverId: 'Demo Approver',
+    reason: 'r16 batch page check done',
+  });
   t.end();
 });
 
