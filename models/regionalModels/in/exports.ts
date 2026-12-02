@@ -51,6 +51,7 @@ export const EXPORT_CODES = [
   'SHIPPING_BILL_EXISTS',
   'SHIPPING_BILL_INVOICE_INVALID',
   'SHIPPING_BILL_PORT_CODE_INVALID',
+  'SHIPPING_BILL_ON_INVOICE',
 ] as const;
 export type ExportCode = typeof EXPORT_CODES[number];
 
@@ -59,6 +60,18 @@ export class ExportError extends ValidationError {
     super(message);
     this.name = 'ExportError';
   }
+}
+
+/**
+ * Whether the company is India's, so it has the export tables
+ * (`ShippingBill`, `ExportLut`) and `SalesInvoice.gstExport`: only India's
+ * regional schemas add them. Code that reaches them asks this first, so a
+ * company elsewhere never queries a table it doesn't have (lead r45 3).
+ */
+export function hasIndiaExports(fyo: Fyo): boolean {
+  return Boolean(
+    fyo.schemaMap[ModelNameEnum.ShippingBill] && fyo.schemaMap.ExportLut
+  );
 }
 
 /** The export type a value names, or null (not an export). */
@@ -99,6 +112,7 @@ export async function defaultGstExportFor(
   fyo: Fyo,
   party: unknown
 ): Promise<GstExportType | null> {
+  if (!hasIndiaExports(fyo)) return null;
   if (!isForeignCountry(await partyCountryOf(fyo, party))) return null;
   return exportTypeOf(
     await fyo.getValue(
@@ -117,6 +131,7 @@ export interface ExportLutRow {
 
 /** The company's LUTs (AccountingSettings.exportLuts), as calendar dates. */
 export async function exportLutsOf(fyo: Fyo): Promise<ExportLutRow[]> {
+  if (!hasIndiaExports(fyo)) return [];
   const rows = (await fyo.db.getAllRaw('ExportLut', {
     fields: ['arn', 'fromDate', 'toDate'],
     filters: {
@@ -155,6 +170,7 @@ export async function lutValidOn(
 export async function assertExportPostable(doc: Doc): Promise<void> {
   if (doc.schemaName !== ModelNameEnum.SalesInvoice) return;
   const fyo = doc.fyo;
+  if (!hasIndiaExports(fyo)) return;
   const type = exportTypeOf(doc.gstExport);
   const label = doc.name ?? 'This invoice';
 
@@ -284,5 +300,28 @@ export async function assertExportPostable(doc: Doc): Promise<void> {
         }. Add the LUT for that period, or mark the invoice WPAY and charge IGST.`
       );
     }
+  }
+}
+
+/**
+ * Refuses (SHIPPING_BILL_ON_INVOICE) deleting a sales invoice that has a
+ * shipping bill, naming the bill, before the database would refuse it
+ * (the bill links the invoice: FOREIGN KEY constraint failed). The real
+ * case is a cancelled export the Human deletes (lead r45 1): the bill is
+ * deleted first, which is audited (ShippingBillDeleted). Read-only.
+ */
+export async function assertNoShippingBill(doc: Doc): Promise<void> {
+  const fyo = doc.fyo;
+  if (doc.schemaName !== ModelNameEnum.SalesInvoice || !doc.name) return;
+  if (!hasIndiaExports(fyo)) return;
+  const [bill] = (await fyo.db.getAllRaw(ModelNameEnum.ShippingBill, {
+    fields: ['name', 'billNumber', 'portCode'],
+    filters: { salesInvoice: doc.name },
+  })) as { name: string; billNumber: string; portCode: string }[];
+  if (bill) {
+    throw new ExportError(
+      'SHIPPING_BILL_ON_INVOICE',
+      `${doc.name} has shipping bill ${bill.name} (No. ${bill.billNumber}, port ${bill.portCode}): delete the shipping bill first (its delete is recorded in the audit log), then the invoice.`
+    );
   }
 }

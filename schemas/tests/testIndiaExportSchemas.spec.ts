@@ -208,11 +208,18 @@ test('the LUTs and the default export type are written and read back', async (t)
 });
 
 let invoice = '';
-test('a draft invoice keeps gstExport; a shipping bill links to it and loads from an empty cache', async (t) => {
+test('an invoice keeps gstExport; posted, a shipping bill links to it and loads from an empty cache', async (t) => {
+  const address = fyo.doc.getNewDoc(ModelNameEnum.Address, {
+    addressLine1: '1 Example Street',
+    city: 'Springfield',
+    country: 'United States',
+  });
+  await address.sync();
   await fyo.doc
     .getNewDoc(ModelNameEnum.Party, {
       name: 'Overseas Buyer Ltd',
       role: 'Customer',
+      address: address.name,
     })
     .sync();
   await fyo.doc
@@ -227,7 +234,14 @@ test('a draft invoice keeps gstExport; a shipping bill links to it and loads fro
     account: 'Debtors',
     date: parseCalendarDate('2026-06-15'),
     gstExport: 'WOPAY',
-    items: [{ item: 'Export Widget', rate: fyo.pesa(100), quantity: 2 }],
+    items: [
+      {
+        item: 'Export Widget',
+        rate: fyo.pesa(100),
+        quantity: 2,
+        tax: 'IGST-0',
+      },
+    ],
   });
   await inv.runFormulas();
   await inv.sync();
@@ -238,6 +252,8 @@ test('a draft invoice keeps gstExport; a shipping bill links to it and loads fro
     'gstExport'
   )) as Any;
   t.equal(raw.gstExport, 'WOPAY', 'stored on the invoice');
+  // A bill needs a posted invoice (lead r45/r46).
+  await inv.submit();
 
   const bill = fyo.doc.getNewDoc('ShippingBill', {
     salesInvoice: invoice,

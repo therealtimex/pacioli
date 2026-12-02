@@ -190,6 +190,18 @@ test('setup: the company in Karnataka, the LUT, items, parties, the invoices', a
     billDate: parseCalendarDate('2026-06-13'),
     customsRate: 82.9,
   });
+
+  // X: an export billed, then cancelled. It keeps its bill (lead r45 2);
+  // no register row, table or total may show either.
+  const x = await invoice('X', FOREIGN, 'WPAY', [
+    { item: 'Export Widget', qty: 3, rate: 1000, tax: 'IGST-18' },
+  ]);
+  await bill(names.X, {
+    portCode: 'INXYZ1',
+    billNumber: 'SB-0009',
+    billDate: parseCalendarDate('2026-06-14'),
+  });
+  await x.cancel();
 });
 
 test('the register: exports are zeroRated, place of supply 96, inter-state, with their type and bill', async (t) => {
@@ -410,6 +422,24 @@ test('GSTR-1: 6A exp per invoice and rate, notes in cdnur EXPWP / EXPWOP; never 
     g.totals.exp.taxableValue,
     '5165.00',
     '6A total: 2,000 + 1,000 + 500 + 1,665'
+  );
+
+  const kept = await fyo.db.getAllRaw('ShippingBill', {
+    fields: ['billNumber'],
+    filters: { salesInvoice: names.X },
+  });
+  t.deepEqual(
+    [
+      kept.map((b) => b.billNumber),
+      tables.some((rows) =>
+        rows.some((r) => 'invoice' in r && r.invoice === names.X)
+      ),
+      (
+        await getGstRegister(fyo, { kind: 'sales', fromDate: FROM, toDate: TO })
+      ).rows.some((r) => r.invoice === names.X),
+    ],
+    [['SB-0009'], false, false],
+    'cancelled X keeps its bill SB-0009; no 6A row, table or register row shows it'
   );
 });
 

@@ -10,9 +10,11 @@
  * - The posting content: gstExport only when set; an invoice that isn't an
  *   export hashes as before #52, so its stored approvals still match; set
  *   or changed after approval, the approval no longer matches.
- * - The shipping bill: port code, its invoice (an export, not a note, not
- *   cancelled), one per invoice, who entered it, and the Human's delete
- *   audited. A bill doesn't touch its invoice's posting content.
+ * - The shipping bill: port code, its invoice (a posted export: not a
+ *   draft, not a note, not cancelled), one per invoice, who entered it, and
+ *   the Human's delete audited. A bill doesn't touch its invoice's posting
+ *   content. A cancelled invoice keeps its bill and isn't deleted before it
+ *   (SHIPPING_BILL_ON_INVOICE, naming the bill, not the database's error).
  *
  * Synthetic Indian company, parties, ARNs, port codes and figures (rule 9).
  */
@@ -485,7 +487,27 @@ test('one bill per invoice: a second is SHIPPING_BILL_EXISTS, naming the first; 
   t.equal(count, 1, 'still one bill');
 });
 
-test("the bill's invoice: an export, not a note, not cancelled; else SHIPPING_BILL_INVOICE_INVALID", async (t) => {
+test("the bill's invoice: a posted export, not a draft, not a note, not cancelled; else SHIPPING_BILL_INVOICE_INVALID", async (t) => {
+  const unposted = await draft(FOREIGN, '2026-08-02', 'WPAY', [
+    { tax: 'IGST-18' },
+  ]);
+  const d = await billCode({ salesInvoice: unposted.name });
+  t.equal(d.code, 'SHIPPING_BILL_INVOICE_INVALID', `a draft: ${d.message}`);
+  t.ok(
+    d.message.includes(unposted.name!) && d.message.includes('draft'),
+    'names the invoice and its state'
+  );
+  t.equal(
+    (
+      await fyo.db.getAllRaw('ShippingBill', {
+        fields: ['name'],
+        filters: { salesInvoice: unposted.name! },
+      })
+    ).length,
+    0,
+    'nothing saved'
+  );
+
   const plain = await draft(FOREIGN, '2026-08-01', null, [{ tax: 'IGST-18' }]);
   await plain.submit();
   t.equal(
@@ -558,6 +580,55 @@ test("the Human's delete: the bill goes, an AuditRecord (ShippingBillDeleted) ke
     billNumber: 'SB-2001',
   });
   t.ok(again.name, 'a new bill for the invoice once the first is gone');
+});
+
+test('a cancelled invoice keeps its bill; deleting the invoice is refused, naming the bill, until the bill goes', async (t) => {
+  const inv = await draft(FOREIGN, '2026-08-05', 'WPAY', [{ tax: 'IGST-18' }]);
+  await inv.submit();
+  const b = await bill({ salesInvoice: inv.name, billNumber: 'SB-3001' });
+  await inv.cancel();
+  t.ok(
+    await fyo.db.exists('ShippingBill', b.name!),
+    'cancelled: the bill stays'
+  );
+
+  const cancelled = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    inv.name!
+  )) as Invoice;
+  let refused: { code?: string; message: string } | null = null;
+  try {
+    await cancelled.delete();
+  } catch (e) {
+    refused = e as { code?: string; message: string };
+  }
+  t.equal(
+    refused?.code,
+    'SHIPPING_BILL_ON_INVOICE',
+    `refused: ${refused?.message}`
+  );
+  t.ok(
+    refused?.message.includes(b.name!) &&
+      refused.message.includes('SB-3001') &&
+      !/FOREIGN KEY/i.test(refused.message),
+    "names the bill and its number, not the database's FOREIGN KEY"
+  );
+  t.ok(
+    await fyo.db.exists(ModelNameEnum.SalesInvoice, inv.name!),
+    'the invoice is still there'
+  );
+
+  const again = (await fyo.doc.getDoc('ShippingBill', b.name!)) as ShippingBill;
+  await again.delete();
+  const gone = (await fyo.doc.getDoc(
+    ModelNameEnum.SalesInvoice,
+    inv.name!
+  )) as Invoice;
+  await gone.delete();
+  t.notOk(
+    await fyo.db.exists(ModelNameEnum.SalesInvoice, inv.name!),
+    'the bill deleted first (audited), the invoice then deletes'
+  );
 });
 
 closeTestFyo(fyo, __filename);

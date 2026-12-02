@@ -1189,7 +1189,7 @@ const settingsInput = s.object({
       {
         max: 50,
         description:
-          'India (#52): every letter of undertaking the company has filed, replacing the list (give the ones to keep too; [] clears it). An export under LUT (gstExport WOPAY) posts only when one covers its date (EXPORT_LUT_MISSING). Invoices already posted are not re-checked.',
+          'India (#52): every letter of undertaking the company has filed, replacing the list (give the ones to keep too; [] clears it). Send whole rows: arn, fromDate and toDate in each (a row missing one refuses the whole save, nothing changed). An export under LUT (gstExport WOPAY) posts only when one covers its date (EXPORT_LUT_MISSING). Invoices already posted are not re-checked.',
       }
     )
   ),

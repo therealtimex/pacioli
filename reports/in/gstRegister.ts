@@ -60,6 +60,7 @@ import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot'
 import { partyStateOf } from 'models/regionalModels/in/placeOfSupply';
 import {
   exportTypeOf,
+  hasIndiaExports,
   isForeignCountry,
 } from 'models/regionalModels/in/exports';
 import type { GstExportType } from 'models/regionalModels/in/exports';
@@ -398,7 +399,7 @@ export async function getGstRegister(
         'exchangeRate',
         'partyAddressSnapshot',
         // #52: an Indian sales invoice's export type (not on purchases).
-        ...(sales ? ['gstExport'] : []),
+        ...(sales && hasIndiaExports(fyo) ? ['gstExport'] : []),
       ],
       filters: { submitted: true, cancelled: false },
     })) as unknown as Omit<InvoiceRecord, 'day'>[]
@@ -426,9 +427,11 @@ export async function getGstRegister(
     });
   }
 
-  // #52: the shipping bills recorded, by invoice (one per invoice).
+  // #52: the shipping bills recorded, by invoice (one per invoice). Only
+  // an uncancelled invoice is read above, so a cancelled one's bill, which
+  // it keeps, reaches no row (lead r45 2).
   const bills = new Map<string, GstShippingBill>();
-  if (sales) {
+  if (sales && hasIndiaExports(fyo)) {
     for (const b of (await fyo.db.getAllRaw(ModelNameEnum.ShippingBill, {
       fields: ['name', 'salesInvoice', 'portCode', 'billNumber', 'billDate'],
     })) as Record<string, unknown>[]) {

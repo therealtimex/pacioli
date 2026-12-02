@@ -7,8 +7,12 @@
  *
  * - **One live bill per invoice** (live = it exists): a second is refused,
  *   naming the first (SHIPPING_BILL_EXISTS); correct the first instead.
- * - **Its invoice** is a sales invoice marked an export (`gstExport`), not
- *   a credit or debit note, and not cancelled (SHIPPING_BILL_INVOICE_INVALID).
+ * - **Its invoice** is a posted sales invoice marked an export
+ *   (`gstExport`): not a draft (a bill comes after the goods leave, and a
+ *   draft can still change or go), not cancelled, not a credit or debit
+ *   note (SHIPPING_BILL_INVOICE_INVALID, naming the state; lead r45/r46).
+ *   A cancelled invoice keeps the bill it had (the returns skip it), and
+ *   the invoice isn't deleted before its bill (SHIPPING_BILL_ON_INVOICE).
  * - **The port code** is six letters or digits, stored in capitals
  *   (SHIPPING_BILL_PORT_CODE_INVALID).
  * - **Who entered it** (`enteredBy`, `agentId`): an agent tool marks its
@@ -72,7 +76,7 @@ export class ShippingBill extends Doc {
 
     const invoice = String(this.salesInvoice ?? '');
     const rows = (await this.fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-      fields: ['name', 'gstExport', 'returnAgainst', 'cancelled'],
+      fields: ['name', 'gstExport', 'returnAgainst', 'submitted', 'cancelled'],
       filters: { name: invoice },
     })) as Record<string, unknown>[];
     const row = rows[0];
@@ -80,6 +84,8 @@ export class ShippingBill extends Doc {
       ? `${invoice || '(none)'} is not a sales invoice`
       : row.cancelled
       ? `${invoice} is cancelled`
+      : !row.submitted
+      ? `${invoice} is a draft, not posted (a bill comes after the goods leave: post the invoice first)`
       : row.returnAgainst
       ? `${invoice} is a credit or debit note, not an export invoice`
       : !exportTypeOf(row.gstExport)

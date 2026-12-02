@@ -36,6 +36,7 @@ const EXPORT_FIELDS: Record<ExportCode, string> = {
   SHIPPING_BILL_EXISTS: 'salesInvoice',
   SHIPPING_BILL_INVOICE_INVALID: 'salesInvoice',
   SHIPPING_BILL_PORT_CODE_INVALID: 'portCode',
+  SHIPPING_BILL_ON_INVOICE: 'name',
 };
 
 export type AgentToolErrorCode =

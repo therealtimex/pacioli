@@ -2,7 +2,7 @@
  * Pacioli (#52, lead core-task r43 B / r44): an Indian export's shipping
  * bill, a plain audited write.
  *
- * `set_shipping_bill` sets the bill of one export sales invoice: it adds the
+ * `set_shipping_bill` sets the bill of one posted export sales invoice: it adds the
  * bill, or corrects the one recorded (one bill per invoice, the core's rule:
  * models/regionalModels/in/ShippingBill.ts). It posts nothing and needs no
  * approval: the bill is not posting content, so no approval goes stale.
@@ -31,7 +31,7 @@ const billInput = s.object({
   salesInvoice: s.string({
     max: 200,
     description:
-      'The export sales invoice (gstExport WPAY or WOPAY), draft or posted, not a credit note, not cancelled; e.g. "SINV-1001".',
+      'The export sales invoice (gstExport WPAY or WOPAY), posted: not a draft (a bill comes after the goods leave), not cancelled, not a credit note; e.g. "SINV-1001".',
   }),
   portCode: s.string({
     max: 20,
@@ -49,7 +49,7 @@ const billInput = s.object({
       s.money({
         positive: true,
         description:
-          'The FOB value on the bill, in rupees. Recorded, not used by the returns (they use the invoice value at its rate). Omitted or null: none.',
+          'The FOB value on the bill, in the company currency (rupees). Recorded, not used by the returns (they use the invoice value at its rate). Omitted or null: none.',
       })
     )
   ),
@@ -104,7 +104,7 @@ export const setShippingBill: WriteTool = {
   name: 'set_shipping_bill',
   kind: 'write',
   description:
-    "India (#52): record or correct the shipping bill of an export sales invoice (gstExport WPAY or WOPAY): portCode (six letters or digits), billNumber, billDate, and optionally fobValue and customsRate (recorded, not used: the returns use the invoice's value at its own rate). One bill per invoice: with none recorded this adds it (ShippingBillAdded), else it replaces the recorded bill's values (ShippingBillChanged; an omitted fobValue or customsRate is cleared). GSTR-1 table 6A (get_gstr1 exp) shows it; without one, a goods export is SHIPPING_BILL_MISSING in get_gst_register's issues. The invoice may be posted: the bill is not part of what it posts, so nothing goes stale and no approval is needed. Refused (BUSINESS_RULE_VIOLATION, details.coreCode) for an invoice that is not an export, a credit note or cancelled (SHIPPING_BILL_INVOICE_INVALID) and a bad port code (SHIPPING_BILL_PORT_CODE_INVALID). No tool deletes a bill. Returns the bill, before (null when added), after, changed and the auditRecord.",
+    "India (#52): record or correct the shipping bill of an export sales invoice (gstExport WPAY or WOPAY): portCode (six letters or digits), billNumber, billDate, and optionally fobValue (in the company currency) and customsRate (recorded, not used: the returns use the invoice's value at its own rate). One bill per invoice: with none recorded this adds it (ShippingBillAdded), else it replaces the recorded bill's values (ShippingBillChanged; an omitted fobValue or customsRate is cleared). GSTR-1 table 6A (get_gstr1 exp) shows it; without one, a goods export is SHIPPING_BILL_MISSING in get_gst_register's issues. The invoice is posted first: the bill is not part of what it posts, so nothing goes stale and no approval is needed. Refused (BUSINESS_RULE_VIOLATION, details.coreCode) for an invoice that is a draft, not an export, a credit note or cancelled (SHIPPING_BILL_INVOICE_INVALID, naming which) and a bad port code (SHIPPING_BILL_PORT_CODE_INVALID). No tool deletes a bill. Returns the bill, before (null when added), after, changed and the auditRecord.",
   input: billInput,
   async run(ctx, input: InferShape<typeof billInput.shape>, call) {
     const { fyo } = ctx;
