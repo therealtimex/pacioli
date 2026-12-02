@@ -10161,30 +10161,125 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
     'not lapsed: nothing rendered'
   );
 
-  // Wiring.
-  const src = (p: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', p), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /<LapsedNote\s+:lapsed="approval\.lapsed"\s+:refusals="approval\.submitRefusals \?\? \[\]"\s*\/>/.test(
-      src('pages/ApprovalDetail.vue')
-    ) &&
-      /<LapsedNote\s+:lapsed="batch\.lapsed"\s+:refusals="batch\.submitRefusals \?\? \[\]"\s+batch\s*\/>/.test(
-        src('pages/BatchDetail.vue')
-      ) &&
-      /lapsed: fresh\.lapsed/.test(src('pages/BatchDetail.vue')),
-    'the approval and batch pages say it (and the batch’s refresh keeps it)'
+  // The pages, mounted (#58; was: ApprovalDetail, BatchDetail and
+  // ApprovalList read as text): each says it; the batch's Check again
+  // keeps it; the list marks both rows.
+  const ap27 = await mountApp('ApprovalDetail.vue', `/a/${approval}`, {
+    id: String(approval),
+  });
+  const bp27 = await mountApp('BatchDetail.vue', `/a/${batchId}`, {
+    id: batchId,
+  });
+  const lapsedTitle = (m: Awaited<ReturnType<typeof mountApp>>) =>
+    m
+      .byTest('lapsed-title')
+      .map((n) => textOf(n).trim())
+      .join('');
+  const beforeCheck = [
+    lapsedTitle(ap27),
+    lapsedTitle(bp27),
+    bp27.byTest('lapsed-whole').length,
+  ];
+  ap27.unmount();
+  bp27.unmount();
+  // A batch that lapses while its page is open: loaded approved and not
+  // lapsed, then Check again reads it fresh, lapsed: the page says so.
+  let afterCheck = -1;
+  const lapsing = await mountApp(
+    'BatchDetail.vue',
+    `/a/${batchId}`,
+    { id: batchId },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async (tk: string, id: string) => {
+            const out = await api.getBatch(tk, id);
+            return {
+              ...out,
+              batch: {
+                ...out.batch,
+                lapsed: null,
+                effectiveStatus: 'approved',
+              },
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /!a\.posted &&\s*!isLapsed\(a\)/.test(src('pages/ApprovalDetail.vue')),
-    'a lapsed self-approval offers no "Post now"'
+  try {
+    const before = lapsing.byTest('lapsed').length;
+    await lapsing.click('posting-check');
+    afterCheck = before === 0 ? lapsing.byTest('lapsed').length : -2;
+  } finally {
+    lapsing.unmount();
+  }
+  const list27 = await mountApp('ApprovalList.vue', '/approvals');
+  for (let i = 0; i < 40 && !list27.where('data-id', batchId).length; i++)
+    await settle(2);
+  const rowOf = (id: string) => list27.where('data-id', id)[0];
+  const marked = (id: string) =>
+    rowOf(id)
+      ? allNodes(rowOf(id)!).some((n) => n.props['data-test'] === 'row-lapsed')
+      : null;
+  const cards27 = list27.byTest('card-lapsed').length;
+  const rowsMarked = [marked(batchId), marked(String(approval))];
+  list27.unmount();
+  t.deepEqual(
+    [...beforeCheck, afterCheck, ...rowsMarked, cards27 >= 2],
+    [
+      translate('en', 'lapsed.title'),
+      translate('en', 'lapsed.batchTitle'),
+      1,
+      1,
+      true,
+      true,
+      true,
+    ],
+    'the approval and batch pages say it (the batch whole); a batch that lapses while its page is open says so after Check again; the list marks both, in the table and in the cards'
   );
-  const list = src('pages/ApprovalList.vue');
-  t.ok(
-    /v-if="r\.lapsed"[\s\S]{0,300}data-test="row-lapsed"/.test(list) &&
-      /v-if="r\.lapsed"[\s\S]{0,200}data-test="card-lapsed"/.test(list),
-    'the list says it, in the table and in the cards'
+  // A lapsed self-approval offers no "Post now": the same approval, made
+  // one's own, with its lapse and without (a fake answer of the server's).
+  const ownWith = (lapsed: boolean) => ({
+    ...api,
+    getApproval: async (tk: string, id: string) => {
+      const out = await api.getApproval(tk, id);
+      return {
+        ...out,
+        approval: {
+          ...out.approval,
+          draftedBy: 'Demo Approver',
+          ...(lapsed
+            ? {}
+            : { lapsed: null, effectiveStatus: 'approved', posted: false }),
+        },
+      };
+    },
+  });
+  const ownPost: number[] = [];
+  for (const lapsed of [true, false]) {
+    const m = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${approval}`,
+      { id: String(approval) },
+      {
+        'lib/useApi': {
+          api: ownWith(lapsed),
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    ownPost.push(m.byTest('own-post-send').length);
+    m.unmount();
+  }
+  t.deepEqual(
+    ownPost,
+    [0, 1],
+    'a lapsed self-approval offers no "Post now"; the same one not lapsed would'
   );
   t.end();
 });
