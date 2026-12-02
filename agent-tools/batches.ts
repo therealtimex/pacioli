@@ -41,6 +41,7 @@ import {
   journalImbalance,
   keyIdFor,
   loadProjected,
+  assertApproverCompany,
   requireApproverToken,
   checked,
 } from './approvals';
@@ -1542,6 +1543,7 @@ export async function decideBatch(
   },
   token: string
 ): Promise<{ batch: BatchRecord; replayed: boolean }> {
+  assertApproverCompany(fyo);
   const batch = await getBatch(fyo, id);
   if (!batch)
     throw new AgentToolError(
@@ -1780,7 +1782,7 @@ export async function findBatchItemFor(
       unedited,
     };
 
-  const token = requireApproverToken();
+  const token = requireApproverToken(fyo);
   // #11: only batches of this posting's origin (selfApproval.ts).
   const origin = currentOrigin();
   for (const item of rows

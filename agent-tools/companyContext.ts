@@ -43,3 +43,19 @@ export function currentCompany(): CompanyContext | undefined {
 export function currentCompanyId(): string {
   return store.getStore()?.id ?? MAIN_COMPANY;
 }
+
+let furtherCompanies: () => boolean = () => false;
+
+/**
+ * #46 (core-dev-2, lead r42/r43): `server/companies.ts` says here whether a
+ * company other than `main` is open. Outside a request the approval core
+ * signs and verifies with `main`'s token (the env), and only while none is.
+ */
+export function onFurtherCompanies(check: () => boolean): void {
+  furtherCompanies = check;
+}
+
+/** Whether a company other than `main` is open in this process. */
+export function furtherCompaniesOpen(): boolean {
+  return furtherCompanies();
+}

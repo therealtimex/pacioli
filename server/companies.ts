@@ -18,6 +18,7 @@ import {
   CompanyContext,
   currentCompany,
   MAIN_COMPANY,
+  onFurtherCompanies,
 } from '../agent-tools/companyContext';
 import { getFyo, isCoreReady } from './core';
 
@@ -36,6 +37,9 @@ const main: CompanyContext = {
 };
 
 const registry = new Map<string, CompanyContext>([[MAIN_COMPANY, main]]);
+// The approval core (lead r42): outside a request, `main`'s token only while
+// no other company is open.
+onFurtherCompanies(() => registry.size > 1);
 
 export function maxOpenCompanies(env: NodeJS.ProcessEnv = process.env): number {
   const n = Number(env.PACIOLI_MAX_OPEN_COMPANIES ?? '');
