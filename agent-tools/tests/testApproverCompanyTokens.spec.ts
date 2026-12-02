@@ -31,6 +31,7 @@ import {
   AGENT_APPROVAL,
   approverToken,
   decideApproval,
+  describeApproval,
   getApproval,
   keyIdFor,
   requireApproverToken,
@@ -40,6 +41,8 @@ import {
   AGENT_APPROVAL_BATCH,
   AGENT_APPROVAL_BATCH_ITEM,
   decideBatch,
+  describeBatch,
+  getBatch,
 } from '../batches';
 import {
   CompanyContext,
@@ -526,6 +529,77 @@ test("the gate's batch path: a document of B's batch, posted in main's request, 
   t.equal(await ledgerRows(b, name), 0, 'no ledger row');
   await inB(() => coreSubmit(b, name));
   t.ok(await isSubmitted(b, name), "in B's request it posts under its batch");
+});
+
+test("lead r48: outside a request with two companies open, the tokens and the views throw, never 'invalid'; one company: as before", async (t) => {
+  const name = await pair(180);
+  const id = await request(a, name);
+  await decide(a, id, TOKEN_MAIN);
+  const requested = await write(a, 'request_batch_approval', {
+    documents: [
+      { schemaName: ModelNameEnum.JournalEntry, name: await pair(181) },
+    ],
+  });
+  const batchId = requested.batch.id as string;
+  const approval = (await getApproval(a, id))!;
+  const batch = (await getBatch(a, batchId))!;
+
+  registerCompany({ ...bCtx, id: 'company-tokens-r48' });
+  try {
+    const outside = async (what: string, fn: () => unknown) => {
+      let error: Any = null;
+      let result: Any = 'returned';
+      try {
+        result = await fn();
+      } catch (e) {
+        error = e;
+      }
+      t.equal(error?.code, 'APPROVER_SURFACE_DISABLED', `${what}: throws`);
+      t.ok(
+        /outside a company's request while 2 companies are open: no approver token to use/.test(
+          String(error?.message)
+        ),
+        `${what}: saying why`
+      );
+      t.notEqual(result?.effectiveStatus, 'invalid', `${what}: not 'invalid'`);
+    };
+    await outside('approverToken()', () => approverToken());
+    await outside('agentToken()', () => agentToken());
+    await outside('describeApproval', () => describeApproval(a, approval));
+    await outside('describeBatch', () => describeBatch(a, batch));
+    // assertApproverCompany keeps its own message, first (r42's pins).
+    let own = '';
+    try {
+      requireApproverToken(a);
+    } catch (e) {
+      own = String((e as Error).message);
+    }
+    t.ok(
+      /Several companies are open and this runs outside a company's request/.test(
+        own
+      ),
+      "requireApproverToken(fyo): assertApproverCompany's message, first"
+    );
+    t.equal(
+      (await inMain(() => describeApproval(a, approval))).effectiveStatus,
+      'approved',
+      "in main's request: the view as before"
+    );
+  } finally {
+    resetCompanies();
+  }
+  t.equal(approverToken(), TOKEN_MAIN, 'one company again: the env');
+  t.equal(
+    (await describeApproval(a, approval)).effectiveStatus,
+    'approved',
+    'one company, outside a request: the view as before'
+  );
+  t.ok(
+    ['pending', 'approved'].includes(
+      String((await describeBatch(a, batch)).effectiveStatus)
+    ),
+    'one company, outside a request: the batch view as before'
+  );
 });
 
 test('cleanup', async () => {

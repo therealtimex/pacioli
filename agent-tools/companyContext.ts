@@ -88,3 +88,8 @@ export function assertCompanyMayPost(what: string): void {
 export function furtherCompaniesOpen(): boolean {
   return openCompanies() > 1;
 }
+
+/** How many companies are open (1 outside a server). */
+export function openCompanyCount(): number {
+  return openCompanies();
+}
