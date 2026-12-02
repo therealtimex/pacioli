@@ -5747,7 +5747,6 @@ test('ui r19: the PDF frame is sandboxed, gets bytes only, and draws a canvas on
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^\s*\/\/.*$/gm, '');
-  const pdfFrameVue = read('ui', 'src', 'components', 'PdfFrame.vue');
   const frameJs = code(read('ui', 'pdf-frame', 'pdf-frame.js'));
   const everywhere = (dir: string): string[] =>
     fs
@@ -5763,24 +5762,18 @@ test('ui r19: the PDF frame is sandboxed, gets bytes only, and draws a canvas on
     ...everywhere(path.join(root, 'ui', 'src')),
     ...everywhere(path.join(root, 'ui', 'pdf-frame')),
   ];
-  t.ok(
-    /<iframe[\s\S]*?:src="FRAME_SRC"[\s\S]*?\ssandbox="allow-scripts"\s/.test(
-      pdfFrameVue
-    ) &&
-      /const FRAME_SRC = 'pdf-frame\/pdf-frame\.html';/.test(pdfFrameVue) &&
-      !sources.some((s) =>
-        /allow-same-origin|allow-popups|allow-top-navigation|allow-forms/.test(
-          code(s)
-        )
-      ),
-    'the frame: sandbox="allow-scripts" only (an opaque origin), our own page; nothing in the UI grants more'
-  );
-  t.ok(
-    !/<iframe/.test(read('ui', 'src', 'components', 'SourceViewer.vue')) &&
-      /if \(as === 'image'\)\s*url\.value = URL\.createObjectURL/.test(
-        read('ui', 'src', 'components', 'SourceFiles.vue')
-      ),
-    'no PDF in a blob frame: a blob URL is made for an image only'
+  // #58: the frame's own sandbox and page are checked mounted ("PdfFrame
+  // sends a copy …": sandbox allow-scripts, pdf-frame/pdf-frame.html), and
+  // no PDF in a blob frame on r26's mounted batch page. What stays read
+  // here is code checking code: nothing in the UI grants the frame more,
+  // and pdf.js's options in the frame's own script (not a Vue page).
+  t.notOk(
+    sources.some((s) =>
+      /allow-same-origin|allow-popups|allow-top-navigation|allow-forms/.test(
+        code(s)
+      )
+    ),
+    'nothing in the UI grants the frame more than allow-scripts (an opaque origin)'
   );
   t.ok(
     /enableXfa: false/.test(frameJs) &&
@@ -10637,6 +10630,14 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
     };
+  // r19 (#58; was: SourceViewer and SourceFiles read as text): no PDF in a
+  // blob frame. Every blob URL the pages make is recorded.
+  const blobTypes26: string[] = [];
+  const createUrl26 = URL.createObjectURL;
+  URL.createObjectURL = (b: Blob) => {
+    blobTypes26.push(b.type);
+    return createUrl26.call(URL, b);
+  };
   const fetched26: string[] = [];
   const mocks26 = {
     'lib/useApi': {
@@ -10686,6 +10687,10 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     await press(bA.byTest('source-view')[0]);
     const viewer = bA.byTest('source-viewer')[0];
     const shownPdf = under(viewer, 'source-pdf').length;
+    const frames26 = (viewer ? allNodes(viewer) : [])
+      .filter((n) => n.tag === 'iframe')
+      .map((n) => [n.props['data-test'], n.props.sandbox]);
+    const blobsForPdf = [...blobTypes26];
     const fetchedFirst = [...fetched26];
     const savedFrom = downloads.length;
     await press(bA.byTest('source-save-shown')[0]);
@@ -10711,6 +10716,11 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
       ],
       [2, 1, [sha(FILES.a)], 0, 1, true, 2, 1, 'application/octet-stream'],
       'the batch page: each item lists its source files; the PDF shown from the bytes fetched with the token, no file URL on the page; Save saves those bytes without fetching again; the XML saved, not shown'
+    );
+    t.deepEqual(
+      [blobsForPdf, frames26],
+      [[], [['source-pdf', 'allow-scripts']]],
+      'no PDF in a blob frame: showing the PDF makes no blob URL; the viewer’s only frame is the sandboxed one'
     );
     bA.unmount();
 
@@ -10766,6 +10776,7 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     dp.unmount();
   } finally {
     if (!hadWindow26) delete g26.window;
+    URL.createObjectURL = createUrl26;
   }
   t.end();
 });
