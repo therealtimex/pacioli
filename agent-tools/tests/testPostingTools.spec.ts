@@ -1,20 +1,22 @@
 /**
- * #46 (agent-dev r85 note 2, lead tools-task r49 item 2a): the posting
- * block mustn't rest on a list of names alone.
+ * #46 (agent-dev r85 note 2, lead tools-task r49 item 2a): which code
+ * posts, held to the code rather than to a list of names.
  *
- * Until each company signs its approvals with its own token, only `main`
- * posts: `invokeAgentTool` refuses the tools in POSTING_TOOLS for any other
- * company, and the approver's routes refuse `decide` and `post`. A new tool
- * that posts as a side effect would pass that block unless someone adds it
- * to the list. So this spec reads the code with the TypeScript checker and
- * follows calls from each tool's `run`, through the project's own functions
- * and methods, to the postings:
+ * Posting goes through the approval core, which since #46 P3 verifies a
+ * decision with its own company's approver token (core-dev-2's e171843e).
+ * A new tool that posts as a side effect would still be a new way in to
+ * that core, so it should be looked at, not found later. This spec reads
+ * the code with the TypeScript checker and follows calls from each tool's
+ * `run`, through the project's own functions and methods, to the postings:
  * - `submit` / `cancel` on a document (Doc's, or a model's override);
  * - postApprovedBatch, postUiApproval, postUiBatch.
- * The tools that reach one must be exactly POSTING_TOOLS. Outside the tools,
- * the functions that post directly are a known list (the approver's routes,
- * which the block covers, and the dev-only import trace); a new one fails
- * here so that it is looked at.
+ * The tools that reach one must be exactly POSTING_TOOLS below. Outside the
+ * tools, the functions that post directly are a known list (the approver's
+ * routes and the dev-only import trace); a new one fails here so that it is
+ * looked at.
+ *
+ * (Until P3 the list was also the posting block's: invokeAgentTool refused
+ * these tools for any company but main.)
  *
  * What it can't follow: a call through a value typed `any` or through a
  * table of functions. The tools call the core directly, and the three
@@ -24,8 +26,10 @@ import fs from 'fs';
 import path from 'path';
 import test from 'tape';
 import ts from 'typescript';
-import { POSTING_TOOLS } from '../invoke';
 import { AGENT_TOOLS } from '../registry';
+
+/** The tools that post (or reverse) a document. */
+const POSTING_TOOLS = ['submit_document', 'submit_batch', 'cancel_document'];
 
 const root = path.resolve(__dirname, '..', '..');
 const rel = (f: string) => path.relative(root, f).split(path.sep).join('/');
@@ -380,8 +384,8 @@ test('#46: outside the tools, the functions that post directly are the known one
   t.deepEqual(
     [...direct].sort(),
     [
-      // The approver's routes: `post` only, which the block refuses for any
-      // company but main (approverHttp's handleApprovalsRequest).
+      // The approver's routes: `post` only (approverHttp's
+      // handleApprovalsRequest), for the request's own company.
       'agent-tools/approverHttp.ts:handleApprovalsRequest -> postUiApproval',
       'agent-tools/approverHttp.ts:handleBatch -> postUiBatch',
       'agent-tools/approverPost.ts:postUiApproval -> fyo/model/doc.ts:submit',
@@ -390,7 +394,7 @@ test('#46: outside the tools, the functions that post directly are the known one
       // `yarn server:trace`, a dev check on a temp company; no route.
       'server/tools/importTrace.ts:exercise -> models/Transactional/Transactional.ts:submit',
     ],
-    'a new function that posts is looked at (and blocked for further companies) before it is added here'
+    'a new function that posts is looked at before it is added here'
   );
   t.end();
 });

@@ -13,11 +13,10 @@
  * - The views (get_approval, get_batch_approval) verify with the request's
  *   company's token: A's copied decision is `invalid` in B (verifier-2 r59).
  *
- * Master (#46 P2) still refuses posting and deciding for a company other
- * than `main` in the tool layer and on the approver surface
- * (`assertCompanyMayPost`, until tools-dev's P3 lifts it). So B posts here
- * through the core (the gate), in B's request, as P3 will; one pin shows
- * the tool layer's refusal is still there.
+ * Until #46 P3 the tool layer and the approver surface refused posting and
+ * deciding for a company other than `main` (`assertCompanyMayPost`). P3
+ * (tools-dev) lifted that block, so B's submit_document now reaches the
+ * core, and one pin shows the copied decision is refused there too.
  *
  * Two synthetic test companies in one process (shared rule 9).
  */
@@ -275,11 +274,11 @@ test("lead r42's cross pin: A's decision copied into B's rows is refused at B's 
   );
 
   const before = await ledgerRows(b);
-  const blocked = await refused(() => inB(() => submit(b, name)));
-  t.deepEqual(
-    [blocked?.code, blocked?.details?.reason],
-    ['POSTING_REFUSED', 'company_signing_pending'],
-    "submit_document in B's request: master's block (until P3) refuses it first"
+  const viaTool = await refused(() => inB(() => submit(b, name)));
+  t.equal(
+    viaTool?.code,
+    'APPROVAL_INVALID',
+    "submit_document in B's request (P3 lifted the block): APPROVAL_INVALID"
   );
   const err = await refused(() => inB(() => coreSubmit(b, name)));
   t.equal(

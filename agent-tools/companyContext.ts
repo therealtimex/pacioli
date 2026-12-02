@@ -12,7 +12,6 @@
  */
 import { AsyncLocalStorage } from 'async_hooks';
 import type { Fyo } from 'fyo';
-import { AgentToolError } from './errors';
 
 /** The id of the existing company: today's `<dataDir>/pacioli.books.db`. */
 export const MAIN_COMPANY = 'main';
@@ -62,22 +61,6 @@ export function assertCompanyKnown(what: string): void {
     throw new Error(
       `${what} outside a request while ${openCompanies()} companies are open: run it in its company (runInCompany)`
     );
-}
-
-/**
- * #46 P2 (lead tools-task r46): until each company signs its approvals with
- * its own approver token (core-dev-2's part), only `main` decides approvals
- * and posts. Another company drafts and requests approval; deciding and
- * posting are refused here, plainly.
- */
-export function assertCompanyMayPost(what: string): void {
-  const id = currentCompanyId();
-  if (id === MAIN_COMPANY) return;
-  throw new AgentToolError(
-    'POSTING_REFUSED',
-    `${what} isn't open to company ${id} yet: each company's approvals are signed with its own approver token, which comes with the next part of #46. Its drafts and approval requests work; deciding and posting wait.`,
-    { company: id, reason: 'company_signing_pending' }
-  );
 }
 
 /**

@@ -277,7 +277,7 @@ test('companies: a token is one company: session, list, a view, an agent tool', 
   );
 });
 
-test('companies: the posting block, lifted on the approver surface (#46 P3): acme decides and posts in its own file', async (t) => {
+test('companies: the posting block, lifted (#46 P3): acme submits, decides and posts in its own file', async (t) => {
   const input = {
     idempotencyKey: 'companies-submit-1',
     agentId: 'company-agent',
@@ -286,13 +286,10 @@ test('companies: the posting block, lifted on the approver surface (#46 P3): acm
     name: 'JV-0001',
   };
   const acmeSubmit = await tool('submit_document', acme.agentToken, input);
-  t.deepEqual(
-    [
-      acmeSubmit.json.code,
-      (acmeSubmit.json.details as { reason?: string })?.reason,
-    ],
-    ['POSTING_REFUSED', 'company_signing_pending'],
-    "acme's submit_document: refused, saying why"
+  t.equal(
+    acmeSubmit.json.code,
+    'NOT_FOUND',
+    "acme's submit_document reaches the tool in acme's own file (no JV-0001 there)"
   );
   // main's own agent token (verifier-2 r45 note 2: with no token, two
   // companies open, it would be a 401 before any posting check).
