@@ -131,6 +131,8 @@ The result also gives:
 
 ## Adding a country's form
 
+A form is one part of a country pack; [`adding-a-country.md`](adding-a-country.md) lists the others.
+
 1. **Write the definition** in `regional/forms/<country>.ts` (types from `regional/forms/types.ts`). Take each line's code and label from the official form, and its accounts from the official instructions for that code. Keep `status: 'preview'` and a `statusNote` until someone who practises in that country has reviewed it.
 2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies.
 3. **Test it on a synthetic company** with that chart (see `agent-tools/tests/testVnStatutoryForms.spec.ts`):
