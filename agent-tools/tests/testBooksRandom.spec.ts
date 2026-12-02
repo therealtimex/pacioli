@@ -509,6 +509,12 @@ function sequence(method: 'FIFO' | 'MovingAverage') {
       }
       if (method === 'FIFO') t.ok(metC > 0, 'FIFO: (c) met at least once');
     }
+    // verifier-2 r66: (c) is FIFO only (lead r54's gate); under moving
+    // average nothing is held, so no outflow is refused for it. Asserted on
+    // every run, replays included: it's a rule, not coverage.
+    if (method === 'MovingAverage') {
+      t.equal(metC, 0, 'moving average: (c) never met (the FIFO gate)');
+    }
   });
 
   closeTestFyo(fyo, `${__filename}-${method}`);
