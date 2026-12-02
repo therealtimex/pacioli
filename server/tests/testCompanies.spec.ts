@@ -17,6 +17,7 @@
  * Synthetic companies only (shared rule 9); the data dir is under the
  * run's temp folder, never ~/.pacioli.
  */
+import BetterSQLite3 from 'better-sqlite3';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -367,8 +368,153 @@ test('companies: a restart opens the folders again; a half-made one is broken', 
       (all.json.companies as { id: string }[]).map((c) => c.id),
       all.json.broken,
     ],
-    [['main', 'acme-vn'], ['half-made']],
+    [['main', 'acme-vn'], [{ id: 'half-made', reason: 'incomplete' }]],
     'the half-made folder is listed as broken, never opened'
+  );
+});
+
+/**
+ * A row in a company file, as a file decided elsewhere would hold it: the
+ * columns given, and any other NOT NULL column without a default filled.
+ */
+function writeRow(
+  file: string,
+  table: string,
+  row: Record<string, string | null>
+) {
+  const db = new BetterSQLite3(file);
+  try {
+    const columns = db.prepare(`PRAGMA table_info("${table}")`).all() as {
+      name: string;
+      notnull: number;
+      dflt_value: unknown;
+      type: string;
+    }[];
+    const full: Record<string, unknown> = { ...row };
+    for (const c of columns)
+      if (!(c.name in full) && c.notnull && c.dflt_value === null)
+        full[c.name] = /INT|REAL|NUM/i.test(c.type) ? 0 : 'x';
+    const names = Object.keys(full);
+    db.prepare(
+      `INSERT INTO "${table}" (${names
+        .map((n) => `"${n}"`)
+        .join(', ')}) VALUES (${names.map(() => '?').join(', ')})`
+    ).run(...names.map((n) => full[n]));
+  } finally {
+    db.close();
+  }
+}
+
+function setConsumed(file: string, table: string, name: string) {
+  const db = new BetterSQLite3(file);
+  try {
+    db.prepare(`UPDATE "${table}" SET consumedAt = ? WHERE name = ?`).run(
+      '2026-12-02T00:00:00.000Z',
+      name
+    );
+  } finally {
+    db.close();
+  }
+}
+
+test('companies (lead r49 item 2b): a company file holding approved approvals not yet posted is not opened', async (t) => {
+  const made = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'copied-vn',
+    companyName: 'Công ty Bản Sao',
+    country: 'Vietnam',
+  });
+  t.equal(made.status, 200, 'the owner makes copied-vn');
+  const copied = made.json as { approverToken: string };
+  const file = path.join(dir, 'companies', 'copied-vn', 'pacioli.books.db');
+  await running.close();
+
+  // An approval decided elsewhere (main's signing), approved, not posted.
+  writeRow(file, 'AgentApproval', {
+    name: 'APR-COPY-0001',
+    referenceType: 'SalesInvoice',
+    referenceName: 'SINV-COPY-0001',
+    action: 'submit',
+    status: 'approved',
+    consumedAt: null,
+  });
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const listed = async () => {
+    const all = await call('GET', '/api/companies', MAIN_TOKEN);
+    return {
+      text: JSON.stringify(all.json),
+      open: (all.json.companies as { id: string }[]).map((c) => c.id),
+      broken: all.json.broken,
+    };
+  };
+  const refused = await listed();
+  t.deepEqual(
+    [refused.open, refused.broken],
+    [
+      ['main', 'acme-vn'],
+      [
+        { id: 'copied-vn', reason: 'approved_unposted_from_main_signing' },
+        { id: 'half-made', reason: 'incomplete' },
+      ],
+    ],
+    'not opened: broken, approved_unposted_from_main_signing'
+  );
+  t.notOk(
+    /APR-COPY|SINV-COPY|Bản Sao/.test(refused.text),
+    'nothing from its file is named'
+  );
+  const asCopied = await call('GET', '/api/session', copied.approverToken);
+  t.deepEqual(
+    [asCopied.status, code(asCopied)],
+    [401, 'company_token_required'],
+    'its token opens nothing'
+  );
+
+  // Posted (consumed): no longer held. An approved batch's unposted item is.
+  await running.close();
+  setConsumed(file, 'AgentApproval', 'APR-COPY-0001');
+  writeRow(file, 'AgentApprovalBatch', {
+    name: 'APB-COPY-0001',
+    status: 'approved',
+  });
+  writeRow(file, 'AgentApprovalBatchItem', {
+    name: 'APBI-COPY-0001',
+    batch: 'APB-COPY-0001',
+    referenceType: 'SalesInvoice',
+    referenceName: 'SINV-COPY-0002',
+    consumedAt: null,
+  });
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const batch = await listed();
+  t.deepEqual(
+    [batch.open, batch.broken],
+    [
+      ['main', 'acme-vn'],
+      [
+        { id: 'copied-vn', reason: 'approved_unposted_from_main_signing' },
+        { id: 'half-made', reason: 'incomplete' },
+      ],
+    ],
+    "an approved batch's unposted item: not opened either"
+  );
+
+  // Everything posted: it opens.
+  await running.close();
+  setConsumed(file, 'AgentApprovalBatchItem', 'APBI-COPY-0001');
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const opened = await listed();
+  t.deepEqual(
+    [opened.open, opened.broken],
+    [
+      ['main', 'acme-vn', 'copied-vn'],
+      [{ id: 'half-made', reason: 'incomplete' }],
+    ],
+    'with nothing approved left unposted, it opens'
+  );
+  const session = await call('GET', '/api/session', copied.approverToken);
+  t.equal(
+    (session.json.company as { id: string }).id,
+    'copied-vn',
+    'and its token answers for it'
   );
 });
 

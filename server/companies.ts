@@ -136,10 +136,14 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
     const token = bearer(req);
     if (token) {
       // Every company's tokens are compared, then the match taken (verifier-
-      // 2 r44 note 3): the time doesn't tell which company matched.
-      const hits = all.map(
-        (c) => same(c.approverToken(), token) || same(c.agentToken(), token)
-      );
+      // 2 r44 note 3): the time doesn't tell which company matched. Both of
+      // a company's compares run before either is read (agent-dev r85 note
+      // 1), so it doesn't tell an approver token from an agent token either.
+      const hits = all.map((c) => {
+        const approver = same(c.approverToken(), token);
+        const agent = same(c.agentToken(), token);
+        return approver || agent;
+      });
       company = all[hits.indexOf(true)];
     }
     if (!company)

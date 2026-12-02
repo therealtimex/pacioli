@@ -8,6 +8,7 @@
  * piece is listed as broken and never opened. `main` (today's file in the
  * data dir itself) is untouched.
  */
+import BetterSQLite3 from 'better-sqlite3';
 import { randomBytes } from 'crypto';
 import fs from 'fs';
 import type { Fyo } from 'fyo';
@@ -31,7 +32,20 @@ export const COMPANY_FILE = 'pacioli.books.db';
 export const COMPANY_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 let root: string | null = null;
-const broken = new Set<string>();
+
+/**
+ * Why a folder isn't open:
+ * - `incomplete`: no company file, or a token missing or too short;
+ * - `company_limit`: the cap (PACIOLI_MAX_OPEN_COMPANIES) was reached;
+ * - `open_failed`: its file didn't open (the error is in the log);
+ * - `approved_unposted_from_main_signing`: see heldApprovals.
+ */
+export type BrokenReason =
+  | 'incomplete'
+  | 'company_limit'
+  | 'open_failed'
+  | 'approved_unposted_from_main_signing';
+const broken = new Map<string, BrokenReason>();
 
 /** `<dataDir>/companies`, or null for an in-memory `main`. */
 export function companiesRoot(): string | null {
@@ -83,6 +97,54 @@ const pending = (
   agentToken: () => agent,
 });
 
+/**
+ * #46 (lead tools-task r49 item 2b): while approvals are signed with
+ * `main`'s approver token, a further company's file must hold no decided
+ * approval that can still be posted. A fresh company has none, and it can't
+ * decide one (the posting block). A file that has one was decided in
+ * another company, `main` or a copy of its file, and opened here those
+ * decisions would verify against `main`'s token. Such a folder is not
+ * opened.
+ *
+ * Read before the file is opened, read-only: an approval that is approved
+ * and not consumed, or an unconsumed item of an approved batch. Lapsed or
+ * superseded ones count too; the rule is the plain one. Nothing from the
+ * file is named.
+ */
+function heldApprovals(file: string): boolean {
+  const db = new BetterSQLite3(file, { readonly: true, fileMustExist: true });
+  try {
+    const has = (table: string) =>
+      !!db
+        .prepare(
+          "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?"
+        )
+        .get(table);
+    const unconsumed = "(consumedAt IS NULL OR consumedAt = '')";
+    if (
+      has('AgentApproval') &&
+      db
+        .prepare(
+          `SELECT 1 FROM AgentApproval WHERE status = 'approved' AND ${unconsumed} LIMIT 1`
+        )
+        .get()
+    )
+      return true;
+    return (
+      has('AgentApprovalBatch') &&
+      has('AgentApprovalBatchItem') &&
+      !!db
+        .prepare(
+          `SELECT 1 FROM AgentApprovalBatchItem i JOIN AgentApprovalBatch b ON b.name = i.batch
+           WHERE b.status = 'approved' AND (i.consumedAt IS NULL OR i.consumedAt = '') LIMIT 1`
+        )
+        .get()
+    );
+  } finally {
+    db.close();
+  }
+}
+
 /** The further companies' folders, opened (boot). */
 export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
@@ -99,15 +161,29 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
     if (companyById(id)) continue;
     const approver = readToken(path.join(dir, 'approver.token'));
     const agent = readToken(path.join(dir, 'agent.token'));
-    if (!fs.existsSync(path.join(dir, COMPANY_FILE)) || !approver || !agent) {
-      broken.add(id);
+    const file = path.join(dir, COMPANY_FILE);
+    if (!fs.existsSync(file) || !approver || !agent) {
+      broken.set(id, 'incomplete');
       continue;
     }
     if (companies().length >= maxOpenCompanies()) {
       console.error(
         `[pacioli] company ${id} not opened: at most ${maxOpenCompanies()} companies are open (PACIOLI_MAX_OPEN_COMPANIES)`
       );
-      broken.add(id);
+      broken.set(id, 'company_limit');
+      continue;
+    }
+    try {
+      if (heldApprovals(file)) {
+        console.error(
+          `[pacioli] company ${id} not opened: its file holds approved approvals not yet posted, decided elsewhere while approvals are signed with the installation's own token (approved_unposted_from_main_signing)`
+        );
+        broken.set(id, 'approved_unposted_from_main_signing');
+        continue;
+      }
+    } catch (e) {
+      console.error(`[pacioli] company ${id} not opened:`, e);
+      broken.set(id, 'open_failed');
       continue;
     }
     try {
@@ -119,14 +195,16 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
       registerCompany(contextOf(id, fyo, approver, agent));
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);
-      broken.add(id);
+      broken.set(id, 'open_failed');
     }
   }
 }
 
-/** Ids of folders that are not open companies (half made, refused). */
-export function brokenCompanies(): string[] {
-  return [...broken].sort();
+/** The folders that are not open companies, and why. */
+export function brokenCompanies(): { id: string; reason: BrokenReason }[] {
+  return [...broken]
+    .sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([id, reason]) => ({ id, reason }));
 }
 
 /** A fresh token: 32 random bytes, hex. */
@@ -186,7 +264,7 @@ export async function createCompanyFolder(
     registerCompany(contextOf(id, fyo, approverToken, agentToken));
     return { id, fyo, approverToken, agentToken };
   } catch (e) {
-    broken.add(id);
+    broken.set(id, 'open_failed');
     throw e;
   }
 }
