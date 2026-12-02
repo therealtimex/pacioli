@@ -81,6 +81,7 @@ import {
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
+import { notPostable, outflowRefusal } from './outflowsPostable';
 import { canonical } from './store';
 import {
   PostingLine,
@@ -728,6 +729,7 @@ export async function requestBatchApproval(
   const projection: Projection = { foreign: pending, stock: pendingStock };
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
+  const notPostableDrafts: { field: string; message: string }[] = [];
   for (const [i, d] of documents.entries()) {
     if (!(await fyo.db.exists(d.schemaName, d.name))) {
       notDrafts.push({
@@ -767,6 +769,17 @@ export async function requestBatchApproval(
       });
       continue;
     }
+    // #63 (lead r94/r95): what valuation would refuse at posting, asked
+    // inside the projection, so the batch's earlier drafts count as
+    // posting will (a receipt earlier in the batch can cover a shipment).
+    const refusal = await projected(fyo, projection, () =>
+      outflowRefusal(doc)
+    );
+    if (refusal)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, refusal),
+      });
     planned.push({
       schemaName: d.schemaName,
       name: d.name,
@@ -806,6 +819,18 @@ export async function requestBatchApproval(
         .map((n) => n.message)
         .join('; ')}${unbalancedDrafts.length > 5 ? '; …' : ''}.`,
       { field: 'documents', issues: unbalancedDrafts }
+    );
+  }
+  if (notPostableDrafts.length) {
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `documents: ${notPostableDrafts.length} of ${
+        documents.length
+      } can't post as they stand, so none is requested: ${notPostableDrafts
+        .slice(0, 5)
+        .map((n) => n.message)
+        .join('; ')}${notPostableDrafts.length > 5 ? '; …' : ''}`,
+      { field: 'documents', issues: notPostableDrafts }
     );
   }
   // Pacioli (#47, lead r16 item 5; r33, agent-dev's review): the batch's

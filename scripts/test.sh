@@ -15,10 +15,11 @@
 # testLoyaltyExpiry, testOrderServiceLines and testCompanyRegistry among
 # them, with testNamesNotNfc, books:non-nfc; 226 with master e171843e's
 # specs, testDuplicateBarcodes and testApproverCompanyTokens among them,
-# and #46's testPostingTools; [33m227[39m with #46's testCompaniesIsolation).
+# and #46's testPostingTools; 227 with #46's testCompaniesIsolation;
+# 231 on b8e81d77's specs, #63's among them, with testOutflowsAtRequest).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=[33m227[39m
+MIN_SPEC_FILES=231
 
 if [ $# -eq 0 ]; then
   set -- './**/tests/**/*.spec.ts'
