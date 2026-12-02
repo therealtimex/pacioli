@@ -18,8 +18,10 @@
  * (Until P3 the list was also the posting block's: invokeAgentTool refused
  * these tools for any company but main.)
  *
- * What it can't follow: a call through a value typed `any` or through a
- * table of functions. The tools call the core directly, and the three
+ * A reference counts as a call (verifier-2 r47 note 1): `d.submit` taken
+ * as a value or bound, `d['submit']`, a posting function passed along.
+ * What it can't follow: a value typed `any`, a computed property name, or
+ * a table of functions. The tools call the core directly, and the three
  * posting tools are found, which shows the walk works.
  */
 import fs from 'fs';
@@ -95,6 +97,35 @@ function declarationsAt(at: ts.Node): ts.Declaration[] {
   if (symbol.flags & ts.SymbolFlags.Alias)
     symbol = checker.getAliasedSymbol(symbol);
   return symbol.declarations ?? [];
+}
+
+/**
+ * verifier-2 r47 note 1: a posting reached without a direct call, by a
+ * reference to it: `d.submit` as a value (`.bind`, `const post = d.submit`),
+ * `d['submit']`, or a posting function passed along. Any such reference
+ * counts as reaching it (safe: it over-blocks, never under-blocks).
+ */
+function sinksReferenced(n: ts.Node): string[] {
+  let at: ts.Node | null = null;
+  if (ts.isPropertyAccessExpression(n)) at = n.name;
+  else if (
+    ts.isElementAccessExpression(n) &&
+    ts.isStringLiteralLike(n.argumentExpression)
+  ) {
+    const prop = checker
+      .getTypeAtLocation(n.expression)
+      .getProperty(n.argumentExpression.text);
+    return (prop?.declarations ?? []).flatMap((d) => sinkOf(d) ?? []);
+  } else if (
+    ts.isIdentifier(n) &&
+    !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n) &&
+    !((n.parent as ts.NamedDeclaration).name === n) &&
+    !ts.isImportSpecifier(n.parent) &&
+    !ts.isExportSpecifier(n.parent) &&
+    !ts.isImportClause(n.parent)
+  )
+    at = n;
+  return at ? declarationsAt(at).flatMap((d) => sinkOf(d) ?? []) : [];
 }
 
 /** A declaration's function with a body in this project, if it has one. */
@@ -194,6 +225,7 @@ function reach(fn: ts.Node, env: Bindings, out: Set<string>): boolean {
     }
   };
   const visit = (n: ts.Node) => {
+    for (const sink of sinksReferenced(n)) mine.add(sink);
     if (ts.isCallExpression(n) || ts.isNewExpression(n))
       for (const d of calleesOf(n)) {
         const sink = sinkOf(d);
@@ -372,11 +404,8 @@ test('#46: outside the tools, the functions that post directly are the known one
         ts.isFunctionLike(n.initializer)
       )
         owner = `${file}:${n.name.getText()}`;
-      if (ts.isCallExpression(n) || ts.isNewExpression(n))
-        for (const d of calleesOf(n)) {
-          const sink = sinkOf(d);
-          if (sink) direct.add(`${owner ?? file} -> ${sink}`);
-        }
+      for (const sink of sinksReferenced(n))
+        direct.add(`${owner ?? file} -> ${sink}`);
       ts.forEachChild(n, (c) => visit(c, owner));
     };
     visit(sf, null);
