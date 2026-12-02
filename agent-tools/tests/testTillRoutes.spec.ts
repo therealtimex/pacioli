@@ -26,7 +26,8 @@ import { Doc } from 'fyo/model/doc';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
-import { aYearFromToday, getTestFyo } from 'tests/helpers';
+import { aYearFromToday, getTestFyo, testToday } from 'tests/helpers';
+import { toCalendarDate } from 'utils/dates';
 import { decideBatch } from '../batches';
 import { handleApprovalsRequest } from '../approverHttp';
 import { AgentToolError } from '../errors';
@@ -42,6 +43,17 @@ const APPROVER_TOKEN = 'test-approver-token-till-routes-0001';
 type Any = any;
 let seq = 0;
 const day = (d: string) => new Date(`${d}T00:00:00`);
+/**
+ * #57 (lead r37): a day `n` days before today, as the core reads today (the
+ * local calendar date). The till sells today, so its stock and earlier sales
+ * are dated just before it, whatever today is (a fixed November date was in
+ * the future under a pinned clock before November).
+ */
+const daysAgo = (n: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return toCalendarDate(d) as string;
+};
 const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
 
 function harness(fyo: Fyo) {
@@ -217,7 +229,7 @@ function harness(fyo: Fyo) {
     ).setAndSync('loyaltyProgram', 'Điểm Quầy');
     const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
       party: CUSTOMER,
-      date: day('2026-11-01'),
+      date: day(daysAgo(5)),
     });
     await pr.append('items', {
       item: 'Trà Quầy',
@@ -229,7 +241,7 @@ function harness(fyo: Fyo) {
     await h.postAgent([pr]);
     const e = fyo.doc.getNewDoc('SalesInvoice', {
       party: CUSTOMER,
-      date: day('2026-11-02'),
+      date: day(daysAgo(4)),
     });
     await e.append('items', {
       item: 'Trà Quầy',
@@ -239,7 +251,7 @@ function harness(fyo: Fyo) {
     await e.sync();
     const eShp = fyo.doc.getNewDoc('Shipment', {
       party: CUSTOMER,
-      date: day('2026-11-02'),
+      date: day(daysAgo(4)),
       backReference: e.name,
     });
     await eShp.append('items', {
@@ -251,7 +263,7 @@ function harness(fyo: Fyo) {
     await eShp.sync();
     const ePay = fyo.doc.getNewDoc('Payment', {
       party: CUSTOMER,
-      date: day('2026-11-02'),
+      date: day(daysAgo(4)),
       paymentType: 'Receive',
       paymentMethod: 'Cash',
       account: e.account as string,
@@ -616,7 +628,7 @@ function harness(fyo: Fyo) {
       schemaName: 'SalesInvoice',
       name: n.s1,
       party: CUSTOMER,
-      date: '2026-11-30',
+      date: testToday(),
       items: [{ item: 'Bánh Quầy', quantity: 1, rate: '20000', tax: null }],
     });
     t.equal(
@@ -628,7 +640,7 @@ function harness(fyo: Fyo) {
       schemaName: 'Shipment',
       name: n.s1Shipment,
       party: CUSTOMER,
-      date: '2026-11-30',
+      date: testToday(),
       items: [{ item: 'Trà Quầy', quantity: 1, location: PLACE }],
     });
     t.deepEqual(
@@ -638,7 +650,7 @@ function harness(fyo: Fyo) {
     );
     const draft = await h.fails('create_draft_sales_invoice', {
       party: CUSTOMER,
-      date: '2026-11-30',
+      date: testToday(),
       tillSession: n.session,
       items: [{ item: 'Bánh Quầy', quantity: 1, rate: '20000', tax: null }],
     });
@@ -780,7 +792,7 @@ function harness(fyo: Fyo) {
     ] as [string, number][]) {
       const inv = fyo.doc.getNewDoc('SalesInvoice', {
         party: CUSTOMER,
-        date: day('2026-11-03'),
+        date: day(daysAgo(3)),
       });
       await inv.append('items', {
         item: 'Bánh Quầy',
@@ -790,7 +802,7 @@ function harness(fyo: Fyo) {
       await inv.sync();
       const pay = fyo.doc.getNewDoc('Payment', {
         party: CUSTOMER,
-        date: day('2026-11-03'),
+        date: day(daysAgo(3)),
         paymentType: 'Receive',
         paymentMethod: 'Cash',
         account: inv.account as string,
@@ -1004,7 +1016,7 @@ function harness(fyo: Fyo) {
     // An earlier sale on account (unpaid), posted: its return refunds nothing.
     const onAccount = fyo.doc.getNewDoc('SalesInvoice', {
       party: 'Walk-in Bo',
-      date: day('2026-11-02'),
+      date: day(daysAgo(4)),
     });
     await onAccount.append('items', {
       item: 'Corner Tea',
@@ -1017,7 +1029,7 @@ function harness(fyo: Fyo) {
     // Another, 2 × 4.50 = 9.00, half paid (4.50): a return of both refunds 4.50.
     const half = fyo.doc.getNewDoc('SalesInvoice', {
       party: 'Walk-in Bo',
-      date: day('2026-11-03'),
+      date: day(daysAgo(3)),
     });
     await half.append('items', {
       item: 'Corner Tea',
@@ -1027,7 +1039,7 @@ function harness(fyo: Fyo) {
     await half.sync();
     const halfPay = fyo.doc.getNewDoc('Payment', {
       party: 'Walk-in Bo',
-      date: day('2026-11-03'),
+      date: day(daysAgo(3)),
       paymentType: 'Receive',
       paymentMethod: 'Cash',
       account: half.account as string,
