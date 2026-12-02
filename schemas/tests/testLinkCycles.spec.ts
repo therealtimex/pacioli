@@ -18,11 +18,16 @@
  * gone fails too, so the list stays true.
  */
 import { getSchemas } from 'schemas';
+import regionalSchemas from 'schemas/regional';
 import { FieldTypeEnum, SchemaMap } from 'schemas/types';
 import test from 'tape';
 
-/** Every country with regional schemas, and none. */
-const COUNTRIES = ['-', 'in', 'vn', 'ch'];
+/**
+ * Every country with regional schemas, and none. Read from the regional
+ * map itself (lead r59: a hand list had missed `us`), so a new country's
+ * schemas are walked without anyone remembering to add it.
+ */
+const COUNTRIES = ['-', ...Object.keys(regionalSchemas)];
 
 /**
  * The cycles today, as their schemas sorted and joined by " ↔ " (a

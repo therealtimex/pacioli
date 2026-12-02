@@ -63,6 +63,20 @@ test('a company file whose items share barcodes, as an old file can', async () =
       })
       .sync();
   }
+  // verifier-2 r65 note 1 (lead r57): one item whose own barcode and item
+  // code are one code in two spellings. The model allows it; the report
+  // counts distinct items, so it isn't listed.
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Item, {
+      name: 'Hàng hai cách viết',
+      for: 'Both',
+      incomeAccount: income,
+      expenseAccount: expense,
+      rate: fyo.pesa(1000),
+      barcode: '0099887766554',
+      itemCode: '099887766554',
+    })
+    .sync();
   await fyo.close();
   const db = new BetterSQLite3(file);
   const set = db.prepare(`update "Item" set barcode = ? where name = ?`);
@@ -112,6 +126,10 @@ test('the report names each shared barcode by key, and writes nothing', (t) => {
       },
     ],
     "by key (a GTIN as 14 digits): the UPC-A and its EAN-13; a barcode that is another item's item code (lead r51); the same EAN-13 twice; not the unique ones"
+  );
+  t.notOk(
+    duplicateBarcodes(file).some((d) => d.key === '00099887766554'),
+    "one item's own barcode and item code, one code in two spellings: not listed (distinct items, verifier-2 r65)"
   );
   t.equal(sha(), before, 'the file is byte for byte unchanged');
   t.end();
