@@ -3945,12 +3945,8 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
     (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
     'the 767 px rule too, word for word'
   );
-  t.ok(
-    /class="tbl tbl-cards tbl-cards-md"\s+role="table"\s+data-test="rnb-receipts"/.test(
-      src('pages/ReceivedNotBilled.vue')
-    ),
-    'r29: the received-not-invoiced receipts are cards below 768 px (verifier-2 r40 note 1)'
-  );
+  // r29: the received-not-invoiced receipts' table is checked mounted, in
+  // "ui r28: refusal codes in words …" (#58).
 
   // A foreign line's facts are all labelled in its card.
   for (const key of ['doc.col.currency', 'doc.col.foreign', 'doc.col.rate'])
@@ -12410,31 +12406,98 @@ test('ui r28: refusal codes in words, pinned to the server’s list; accounts on
     'a date the view refuses: said at the date field'
   );
 
-  // 4. Wiring.
-  const read = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  t.ok(
-    /path: '\/group-accounts',\s*name: 'group-accounts'/.test(
-      read('router.ts')
-    ) &&
-      /path: '\/stock\/received-not-billed',\s*name: 'received-not-billed'/.test(
-        read('router.ts')
-      ) &&
-      /to: '\/group-accounts', key: 'nav\.groupRefs'/.test(
-        read('components/NavBar.vue')
-      ) &&
-      /to: '\/stock\/received-not-billed', key: 'nav\.rnb'/.test(
-        read('components/NavBar.vue')
+  // 4. Wiring, mounted (#58; was: router.ts, NavBar, GroupAccounts and
+  // ReceivedNotBilled read as text).
+  const n28 = await navAt(['/group-accounts', '/stock/received-not-billed']);
+  t.deepEqual(
+    [
+      n28['/group-accounts'].name,
+      n28['/group-accounts'].row.includes('/group-accounts'),
+      n28['/group-accounts'].label,
+      n28['/stock/received-not-billed'].name,
+      n28['/stock/received-not-billed'].row.includes(
+        '/stock/received-not-billed'
       ),
+      n28['/stock/received-not-billed'].label,
+    ],
+    [
+      'group-accounts',
+      true,
+      translate('en', 'nav.lists'),
+      'received-not-billed',
+      true,
+      translate('en', 'nav.stock'),
+    ],
     'both pages routed: accounts on groups in Lists, received not invoiced in Stock'
   );
-  t.ok(
-    /'group-account-references'/.test(read('pages/GroupAccounts.vue')) &&
-      /'received-not-billed'/.test(read('pages/ReceivedNotBilled.vue')) &&
-      /rnb\.data\.value\.ties !== sums\.value\.zero/.test(
-        read('pages/ReceivedNotBilled.vue')
+  const asked28: string[] = [];
+  const mocks28 = (answer?: ReceivedNotBilledView) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (
+          tk: string,
+          n: string,
+          q?: Record<string, string | undefined>
+        ) => {
+          asked28.push(n);
+          return n === 'received-not-billed' && answer
+            ? Promise.resolve({ receivedNotBilled: answer })
+            : api.view(tk, n, q);
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const ga28 = await mountApp(
+    'GroupAccounts.vue',
+    '/group-accounts',
+    {},
+    mocks28()
+  );
+  ga28.unmount();
+  const rnbPage = async (answer: ReceivedNotBilledView) => {
+    const m = await mountApp(
+      'ReceivedNotBilled.vue',
+      '/stock/received-not-billed',
+      {},
+      mocks28(answer)
+    );
+    for (let i = 0; i < 40 && !m.byTest('rnb-figures').length; i++)
+      await settle(2);
+    const receipts = cardsOf(m.byTest('rnb-receipts')[0]);
+    const out = {
+      disagree: m.byTest('rnb-disagree').length,
+      cards: [
+        ['tbl', 'tbl-cards', 'tbl-cards-md'].every((c) =>
+          receipts.classes.includes(c)
+        ),
+        receipts.role,
+      ],
+    };
+    m.unmount();
+    return out;
+  };
+  const agrees = await rnbPage(
+    view(['0.10', '0.20'], ['500000.00'], '500000.30', true)
+  );
+  const disagrees = await rnbPage(view(['320000.00'], [], '500000.00', true));
+  t.deepEqual(
+    [
+      ['group-account-references', 'received-not-billed'].every((v) =>
+        asked28.includes(v)
       ),
+      agrees.disagree,
+      disagrees.disagree,
+    ],
+    [true, 0, 1],
     'each page reads its view; a disagreement between the server’s tie and the page’s sums is said'
+  );
+  t.deepEqual(
+    agrees.cards,
+    [true, 'table'],
+    'r29: the received-not-invoiced receipts are cards below 768 px, still a table (verifier-2 r40 note 1)'
   );
   t.end();
 });
