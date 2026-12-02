@@ -206,18 +206,30 @@ export async function archiveCompany(
       pendingLate
     );
   }
-  await fyo.close();
-
+  // lead r68 item 4: from here the company is out of the registry and
+  // its tokens refused. If closing or the marker fails it stays so (fail
+  // closed), and a restart reopens it: no marker was written.
   const archivedAt = new Date().toISOString();
-  fs.writeFileSync(
-    path.join(folderOf(id), ARCHIVED_FILE),
-    JSON.stringify(
-      { archivedAt, by: who.approverId, reason: who.reason, name },
-      null,
-      2
-    ) + '\n',
-    { flag: 'wx', mode: 0o600 }
-  );
+  try {
+    await fyo.close();
+    fs.writeFileSync(
+      path.join(folderOf(id), ARCHIVED_FILE),
+      JSON.stringify(
+        { archivedAt, by: who.approverId, reason: who.reason, name },
+        null,
+        2
+      ) + '\n',
+      { flag: 'wx', mode: 0o600 }
+    );
+  } catch (e) {
+    throw new CompanyError(
+      500,
+      'archive_failed',
+      `Company ${id} was closed to be archived, but archiving failed (${
+        (e as Error).message
+      }). It stays closed and its tokens refused; restart Pacioli to reopen it.`
+    );
+  }
   setArchived({ id, name, archivedAt });
   await auditOwner('company_archive', who, { id, name, archivedAt });
   return { id, name, archivedAt };

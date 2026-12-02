@@ -33,6 +33,8 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   | `company_limit` | more companies than `PACIOLI_MAX_OPEN_COMPANIES` (below) |
   | `open_failed` | the file didn't open (the error is in the server's log) |
 
+  A broken folder's tokens are refused (401 `company_token_required`), like an archived company's, so they never reach `main`'s books when `main` is the only company open.
+
 ## The owner, and making a company
 
 - **The owner is whoever holds `main`'s approver token.** Only the owner makes companies.
@@ -125,6 +127,7 @@ Owner only: each takes `main`'s approver token, and each is recorded in `main`'s
     - it's `main` (400 `main_not_archivable`), an unknown id (404 `company_not_found`) or already archived (409 `company_archived`);
     - **the company has approved work not yet posted** (409 `company_has_pending`): the answer's `error.details` names the approvals (`approvals`) and the approved batches with items left (`batches`). Post them, or let them lapse, first. Undecided requests are kept as they are;
     - its requests in progress don't finish within 30 seconds (409 `company_busy`).
+  - **If it fails after the company was closed** (500 `archive_failed`, for example when the marker can't be written), the company stays closed and its tokens refused: it fails closed. Restart Pacioli to reopen it; no marker was written.
   - **It stays archived across restarts,** and the launcher skips its backups (no build opens it).
 - **Unarchive:** `POST /api/companies/<id>/unarchive`. The launcher's backup is taken first, in `companies/<id>/backups/`, then the company opens and its tokens work again. At the limit: 503 `company_limit`.
 - **Rename:** `PATCH /api/companies/<id>` with `companyName`. It changes the name the company's books carry, never its id or its folder. `main` can be renamed (not archived); an archived company can't (409).

@@ -1495,6 +1495,49 @@ test("companies (#64): an archive waits for the company's requests; still busy a
   }
 });
 
+test('companies (#64, lead r68 item 4): an archive that fails after acme is closed answers 500, saying to restart; acme stays refused, and a restart reopens it', async (t) => {
+  const folder = path.join(dir, 'companies', 'acme-vn');
+  // The marker can't be written: the folder is read-only for this step.
+  fs.chmodSync(folder, 0o500);
+  let failed: { status: number; json: Record<string, unknown> };
+  try {
+    failed = await call(
+      'POST',
+      '/api/companies/acme-vn/archive',
+      MAIN_TOKEN,
+      owner()
+    );
+  } finally {
+    fs.chmodSync(folder, 0o700);
+  }
+  t.deepEqual(
+    [
+      failed.status,
+      code(failed),
+      /restart Pacioli to reopen it/.test(
+        String((failed.json.error as { message?: string }).message)
+      ),
+      fs.existsSync(path.join(folder, 'archived.json')),
+    ],
+    [500, 'archive_failed', true, false],
+    '500 archive_failed, saying to restart Pacioli to reopen it; no marker'
+  );
+  const refused = await call('GET', '/api/session', acme.approverToken);
+  t.deepEqual(
+    [refused.status, code(refused)],
+    [401, 'company_token_required'],
+    'acme stays closed and refused until then (fails closed)'
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const back = await call('GET', '/api/session', acme.approverToken);
+  t.equal(
+    (back.json.company as { id: string }).id,
+    'acme-vn',
+    'after a restart acme is open again'
+  );
+});
+
 test("companies (#64, agent-dev r100 gap A): a folder read but not opened has its tokens refused; with only main open, none reaches main's books", async (t) => {
   // A further company whose file doesn't open (not a company file), sorted
   // first, with its own tokens.
