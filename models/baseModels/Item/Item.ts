@@ -11,6 +11,7 @@ import {
   ValidationMap,
 } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
+import { barcodeSpellings } from 'utils/barcode';
 import { Money } from 'pesa';
 import { AccountRootTypeEnum, AccountTypeEnum } from '../Account/types';
 
@@ -83,6 +84,30 @@ export class Item extends Doc {
       dependsOn: ['itemGroup'],
     },
   };
+
+  // Pacioli (#21, lead core2-task r29): one barcode, one item, compared by
+  // barcodeKey, so a UPC-A and its EAN-13 spelling (036000291452 and
+  // 0036000291452) can't sit on two items. Stored as typed.
+  async validate(): Promise<void> {
+    await super.validate();
+    const barcode = this.barcode as string | undefined;
+    if (!barcode) {
+      return;
+    }
+    const rows = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name', 'barcode'],
+      filters: { barcode: ['in', barcodeSpellings(barcode)] },
+    })) as { name: string; barcode: string }[];
+    const other = rows.find((r) => r.name !== this.name);
+    if (other) {
+      throw new ValidationError(
+        other.barcode === barcode
+          ? this.fyo.t`Barcode ${barcode} is item ${other.name}'s barcode.`
+          : this.fyo
+              .t`Barcode ${barcode} is item ${other.name}'s barcode ${other.barcode}: the same code, written as UPC-A and EAN-13.`
+      );
+    }
+  }
 
   async beforeSync(): Promise<void> {
     await super.beforeSync();
