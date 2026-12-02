@@ -862,8 +862,9 @@ async function assertScanFree(
     // lead r87: a barcode in either spelling (a 12-digit UPC-A is the
     // EAN-13 with a leading 0), by the core's barcodeSpellings, so the
     // other spelling is refused here, on the field, ahead of Item.validate.
-    // An item code is matched as typed.
-    const spellings = by === 'barcode' ? barcodeSpellings(code) : [code];
+    // lead r88 (verifier-2 r82 note 1): item codes too, so one scanned code
+    // never names two items, whichever field it is stored in.
+    const spellings = barcodeSpellings(code);
     const rows = (await fyo.db.getAllRaw('Item', {
       fields: ['name', by],
       filters: { [by]: ['in', spellings] },
