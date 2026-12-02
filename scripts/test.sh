@@ -10,11 +10,12 @@
 #   below MIN_SPEC_FILES, so a pattern that silently matches fewer files
 #   (a moved folder, a shell expanding it) can't pass as a green run.
 
-# The spec files when this was set (190 at 0d6eef23; 218 with #31's
-# testUs1099, core-dev-2's testLedgerPermitCompanies and #60's
-# testLoyaltyExpiry). Raise it when specs are added; lower it
-# only with the change that removes specs.
-MIN_SPEC_FILES=218
+# The spec files when this was set (190 at 0d6eef23; 221 on 01e69a9a's
+# specs, #31's testUs1099, testLedgerPermitCompanies, #60's
+# testLoyaltyExpiry, testOrderServiceLines and testCompanyRegistry among
+# them, with testNamesNotNfc, books:non-nfc). Raise it when specs are added;
+# lower it only with the change that removes specs.
+MIN_SPEC_FILES=221
 
 if [ $# -eq 0 ]; then
   set -- './**/tests/**/*.spec.ts'

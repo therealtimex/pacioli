@@ -548,6 +548,62 @@ test('the pre-close check for the second half', async (t) => {
     'August: nothing open, ready'
   );
 
+  // verifier-2 r73 note 1: an invalid batch (its stored hash changed
+  // outside Pacioli) stays open: a changed row someone must look at.
+  const aug = await V.je('2026-08-20', 'INVALID-AUG', [
+    { account: '64227', debit: '300000' },
+    { account: '1111', credit: '300000' },
+  ]);
+  const breq = await V.write('request_batch_approval', {
+    documents: [{ schemaName: 'JournalEntry', name: aug }],
+  });
+  const stored = (
+    (await vn.db.getAllRaw('AgentApprovalBatch', {
+      fields: ['batchHash'],
+      filters: { name: breq.batch.id },
+    })) as Any[]
+  )[0].batchHash as string;
+  await vn.db.update('AgentApprovalBatch', {
+    name: breq.batch.id,
+    batchHash: `${stored.slice(0, -1)}${stored.endsWith('0') ? '1' : '0'}`,
+  });
+  const shown = await V.read('get_batch_approval', { id: breq.batch.id });
+  const invalidAug = await V.read('get_period_close_check', {
+    fromDate: '2026-08-01',
+    toDate: '2026-08-31',
+  });
+  t.deepEqual(
+    [
+      shown.batch?.effectiveStatus ?? shown.effectiveStatus,
+      invalidAug.ready,
+      invalidAug.openApprovals.batches.map((b: Any) => [b.id, b.inPeriod]),
+    ],
+    ['invalid', false, [[breq.batch.id, 1]]],
+    'an invalid batch: still in openApprovals, not ready'
+  );
+  // Put it back, reject it, discard the draft: August is clear again.
+  await vn.db.update('AgentApprovalBatch', {
+    name: breq.batch.id,
+    batchHash: stored,
+  });
+  await decideBatch(
+    vn,
+    breq.batch.id,
+    { ...approve, decision: 'reject', reason: 'test batch' },
+    APPROVER_TOKEN
+  );
+  await V.write('discard_draft', { schemaName: 'JournalEntry', name: aug });
+  t.equal(
+    (
+      await V.read('get_period_close_check', {
+        fromDate: '2026-08-01',
+        toDate: '2026-08-31',
+      })
+    ).ready,
+    true,
+    'August clear again'
+  );
+
   // Clear H2 for the year end.
   await V.write('discard_draft', {
     schemaName: 'JournalEntry',

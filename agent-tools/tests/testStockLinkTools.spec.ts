@@ -279,6 +279,10 @@ test('a linked draft stays within its invoice: on change, and at submit', async 
     [4, '2026-03-05'],
     'the next draft: the 4 left, on the date given'
   );
+  t.notOk(
+    'order' in rest,
+    'lead r80: a receipt made from an invoice, not an order, has no order key'
+  );
   await approve('PurchaseReceipt', rest.name);
   // Another receipt of the 4 posts first (drafted in the core, not through
   // the tools, which would refuse a second open draft).
@@ -775,6 +779,14 @@ test("lead r67 (core-dev-2's code map): the approval UI's Post checks it too: an
     ],
     [422, 'BUSINESS_RULE_VIOLATION', true],
     `the UI's Post: refused, as submit_document is (${posted.status} ${String(
+      posted.payload.error
+    )})`
+  );
+  // lead r75: the early check answers first, in the tools' words and on a
+  // field, before the core's backstop (Invoice's own refusal) is reached.
+  t.ok(
+    /Nothing was posted: discard the invoice/.test(posted.payload.error ?? ''),
+    `the early check's words, not the core backstop's (${String(
       posted.payload.error
     )})`
   );

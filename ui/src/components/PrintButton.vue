@@ -9,7 +9,7 @@ import { ref } from 'vue';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { downloadBytes } from '../lib/download';
 import { fontMissing, isPdf, pdfBytes, type PrintResult } from '../lib/print';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
@@ -38,9 +38,9 @@ async function print() {
       return;
     }
     downloadBytes(bytes, p.fileName, p.contentType || 'application/pdf');
-    done.value = t(p.watermark ? 'print.savedDraft' : 'print.saved', {
+    // lead r58: "1 page", by each language's plural rules.
+    done.value = tn(p.watermark ? 'print.savedDraft' : 'print.saved', p.pages, {
       file: p.fileName,
-      pages: p.pages,
     });
   } catch (err) {
     const font = err instanceof ApiError ? fontMissing(err) : null;
