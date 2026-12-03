@@ -20592,6 +20592,70 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
   t.end();
 });
 
+test('ui r89 (#42): the order page shows each line’s cost centre and project, only what’s set (agent-dev’s r124 get_order lines)', async (t) => {
+  // r74's and r79's centres and projects are on the suite's server. A sales
+  // order with one item on two lines: one on R74 East + R74 Fit-out, one on
+  // neither (lines of one item may differ by centre or project).
+  const so = (await agentTool('create_draft_sales_order', {
+    idempotencyKey: key('r89-so'),
+    party: 'UI Eleven Customer',
+    date: '2026-04-02',
+    items: [
+      {
+        item: 'UI Eleven Service',
+        quantity: 2,
+        rate: '10.00',
+        tax: null,
+        costCenter: 'R74 East (sample)',
+        project: 'R74 Fit-out (sample)',
+      },
+      { item: 'UI Eleven Service', quantity: 1, rate: '10.00', tax: null },
+    ],
+  })) as { name: string };
+  const view = await api.view<{
+    order: { lines: import('../src/lib/orders').OrderLine[] };
+  }>(APPROVER_TOKEN, `order/${encodeURIComponent(so.name)}`);
+  const od = await mountApp('OrderDetail.vue', `/orders/${so.name}`, {
+    name: so.name,
+  });
+  try {
+    for (let i = 0; i < 40 && od.byTest('order-line').length < 2; i++)
+      await settle(2);
+    const flat = (n: import('./sfc').TestNode) =>
+      textOf(n).replace(/\s+/g, ' ').trim();
+    const rows = od.byTest('order-line').map((r) => {
+      const dims = allNodes(r).find(
+        (n) => n.props['data-test'] === 'line-dimensions'
+      );
+      return dims ? flat(dims) : null;
+    });
+    t.deepEqual(
+      [
+        view.order.lines.map((l) => [l.costCenter ?? null, l.project ?? null]),
+        rows,
+      ],
+      [
+        [
+          ['R74 East (sample)', 'R74 Fit-out (sample)'],
+          [null, null],
+        ],
+        [
+          `${translate('en', 'dims.costCenter', {
+            name: 'R74 East (sample)',
+          })} · ${translate('en', 'dims.project', {
+            name: 'R74 Fit-out (sample)',
+          })}`,
+          null,
+        ],
+      ],
+      `${so.name}: the view gives each line its centre and project (null when unset); the order page shows them under the line on both, nothing on the line with neither`
+    );
+  } finally {
+    od.unmount();
+  }
+  t.end();
+});
+
 test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and GL filtered by one, on the real views', async (t) => {
   const dl = await import('../src/lib/dimensions');
   const st = await import('../src/lib/statements');
