@@ -1,10 +1,10 @@
 /**
  * #42 P4 step 2: cost centres and projects, read-only (lead r76: the agent
  * creates and edits them through its tools). The view (`GET
- * /api/view/dimensions`, agent-dev's r120) gives them as list_dimensions
- * does: the cost centres as a tree (each with `children`; `isGroup`,
- * `disabled`), the projects by name (`party`, `status`, `disabled`). A flat
- * list (each naming its `parent` or `parentCostCenter`) is read the same.
+ * /api/view/dimensions`, agent-dev's r120) gives the cost centres flat, a
+ * group before its children, each naming its `parentCostCenter` (`isGroup`,
+ * `disabled`), and the projects (`party`, `status`, `disabled`). A tree
+ * (list_dimensions' `children`) is read the same.
  * A line takes a centre that isn't a group or disabled, and a project that
  * is open and not disabled. No Vue, no DOM.
  */

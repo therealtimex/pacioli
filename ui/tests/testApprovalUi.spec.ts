@@ -19793,15 +19793,15 @@ test('ui r74 (#42 P4, step 1): the approval card shows each line’s cost centre
   t.end();
 });
 
-test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on the core’s own list', async (t) => {
+test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on the real dimensions view', async (t) => {
   const dl = await import('../src/lib/dimensions');
   const { listDimensions } = await import('../../agent-tools/tools/dimensions');
   const en = (k: string, p?: Record<string, string | number>) =>
     translate('en', k, p);
   const flat = (n: import('./sfc').TestNode | undefined) =>
     n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
-  // On the suite's server, through the core (the view comes with agent-dev's
-  // r120): a group with a centre and a disabled centre under it; a closed
+  // On the suite's server (r81: through agent-dev's GET /api/view/dimensions,
+  // r120, on master aafa7cd4): a group with a centre and a disabled centre under it; a closed
   // project for a party, a disabled one. r74 made "R74 East" and "R74
   // Fit-out" already.
   const fyo = getFyo();
@@ -19826,6 +19826,44 @@ test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on 
   });
   await make('Project', { name: 'R79 Paused (sample)', disabled: true });
   const core = await listDimensions(fyo);
+  // The route's own answer: as VIEW.md has it, flat (a group before its
+  // children, each naming parentCostCenter), every field the page reads.
+  const viewed = await api.view<Record<string, unknown>>(
+    APPROVER_TOKEN,
+    'dimensions'
+  );
+  const vc = (viewed.costCenters ?? []) as Record<string, unknown>[];
+  const vp = (viewed.projects ?? []) as Record<string, unknown>[];
+  const at = (n: string) => vc.findIndex((c) => c.name === n);
+  t.deepEqual(
+    [
+      Object.keys(viewed).sort(),
+      [...new Set(vc.map((c) => Object.keys(c).sort().join(',')))],
+      [...new Set(vp.map((c) => Object.keys(c).sort().join(',')))],
+      at('R79 Group (sample)') < at('R79 North (sample)') &&
+        at('R79 Group (sample)') < at('R79 Old (sample)'),
+      vc.find((c) => c.name === 'R79 Old (sample)'),
+      dl
+        .treeRows(dl.readDimensions(viewed).costCenters)
+        .map((r) => [r.node.name, r.depth]),
+    ],
+    [
+      ['costCenters', 'projects'],
+      ['disabled,isGroup,name,parentCostCenter'],
+      ['disabled,name,party,status'],
+      true,
+      {
+        name: 'R79 Old (sample)',
+        parentCostCenter: 'R79 Group (sample)',
+        isGroup: false,
+        disabled: true,
+      },
+      dl
+        .treeRows(dl.readDimensions({ dimensions: core }).costCenters)
+        .map((r) => [r.node.name, r.depth]),
+    ],
+    'the view: flat, as VIEW.md says (a group before its children, disabled ones included); read as the same tree as the core’s list'
+  );
   const asked: string[] = [];
   const m = await mountApp(
     'Dimensions.vue',
@@ -19840,9 +19878,8 @@ test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on 
             n: string,
             q?: Record<string, string | undefined>
           ) => {
-            if (n !== 'dimensions') return api.view(tk, n, q);
-            asked.push(n);
-            return { dimensions: core };
+            if (n === 'dimensions') asked.push(n);
+            return api.view(tk, n, q);
           },
         },
         token: () => APPROVER_TOKEN,
