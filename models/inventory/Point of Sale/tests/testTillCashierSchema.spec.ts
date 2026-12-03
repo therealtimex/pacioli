@@ -152,22 +152,22 @@ async function refusal(fn: () => Promise<unknown>): Promise<string> {
         .sync();
 
     t.match(
-      await refusal(() => make('CSH-token', token)),
+      await refusal(() => make('CSH-0000000a', token)),
       /SHA-256 of the sign-in \(64 hex characters\), never the sign-in itself/,
       'the token itself as the digest: refused'
     );
     t.match(
-      await refusal(() => make('CSH-short', 'abc123')),
+      await refusal(() => make('CSH-0000000b', 'abc123')),
       /64 hex characters/,
       'a digest that is not 64 hex characters: refused'
     );
     t.match(
-      await refusal(() => make('CSH-upper', digestOf(token).toUpperCase())),
+      await refusal(() => make('CSH-0000000c', digestOf(token).toUpperCase())),
       /64 hex characters/,
       'upper-case hex: refused (one spelling, so lookups compare equal)'
     );
 
-    await make('CSH-0001', digestOf(token));
+    await make('CSH-0000a001', digestOf(token));
     const row = (await fyo.db.getAllRaw(ModelNameEnum.TillCashier, {
       fields: ['name', 'fullName', 'tokenDigest', 'madeBy', 'revokedAt'],
     })) as Any[];
@@ -179,13 +179,25 @@ async function refusal(fn: () => Promise<unknown>): Promise<string> {
         r.madeBy,
         r.revokedAt,
       ]),
-      [['CSH-0001', 'Nguyễn Thị Lan', digestOf(token), 'owner-1', null]],
+      [['CSH-0000a001', 'Nguyễn Thị Lan', digestOf(token), 'owner-1', null]],
       'saved: the digest, not the token'
     );
 
-    const doc = await fyo.doc.getDoc(ModelNameEnum.TillCashier, 'CSH-0001', {
-      skipDocumentCache: true,
-    });
+    for (const id of ['CSH-0001', 'CSH-0000A00F', 'Lan', 'CSH-0000a001x']) {
+      t.match(
+        await refusal(() => make(id, digestOf(aToken()))),
+        /an id is CSH- and 8 lower-case hex characters, made by the server/,
+        `the id ${id}: refused (core-dev r64)`
+      );
+    }
+
+    const doc = await fyo.doc.getDoc(
+      ModelNameEnum.TillCashier,
+      'CSH-0000a001',
+      {
+        skipDocumentCache: true,
+      }
+    );
     await doc.set('tokenDigest', digestOf(aToken()));
     t.match(
       await refusal(() => doc.sync()),
@@ -193,24 +205,70 @@ async function refusal(fn: () => Promise<unknown>): Promise<string> {
       'the digest changed: refused'
     );
 
-    const revoke = await fyo.doc.getDoc(ModelNameEnum.TillCashier, 'CSH-0001', {
-      skipDocumentCache: true,
-    });
+    const revoke = await fyo.doc.getDoc(
+      ModelNameEnum.TillCashier,
+      'CSH-0000a001',
+      {
+        skipDocumentCache: true,
+      }
+    );
     await revoke.setMultiple({
       revokedAt: new Date('2026-12-02T10:00:00Z'),
       revokedBy: 'owner-1',
       revokeReason: 'left the shop',
     });
     await revoke.sync();
-    const back = await fyo.doc.getDoc(ModelNameEnum.TillCashier, 'CSH-0001', {
-      skipDocumentCache: true,
-    });
+    const back = await fyo.doc.getDoc(
+      ModelNameEnum.TillCashier,
+      'CSH-0000a001',
+      {
+        skipDocumentCache: true,
+      }
+    );
     t.ok(back.revokedAt, 'revoked');
     await back.set('revokedAt', null);
     t.match(
       await refusal(() => back.sync()),
-      /a revocation is never undone/,
+      /a revocation is never undone or changed/,
       'the revocation cleared: refused'
+    );
+    // core-dev r64 (A): once written, none of the three moves.
+    for (const [field, value] of [
+      ['revokedAt', new Date('2026-12-03T10:00:00Z')],
+      ['revokedBy', 'someone-else'],
+      ['revokeReason', 'another reason'],
+    ] as [string, Date | string][]) {
+      const again = await fyo.doc.getDoc(
+        ModelNameEnum.TillCashier,
+        'CSH-0000a001',
+        { skipDocumentCache: true }
+      );
+      await again.set(field, value);
+      t.match(
+        await refusal(() => again.sync()),
+        /a revocation is never undone or changed/,
+        `the revocation's ${field} changed: refused`
+      );
+    }
+    const typo = await fyo.doc.getDoc(
+      ModelNameEnum.TillCashier,
+      'CSH-0000a001',
+      { skipDocumentCache: true }
+    );
+    await typo.set('fullName', 'Nguyễn Thị Lan (Q1)');
+    t.equal(
+      await refusal(() => typo.sync()),
+      'accepted',
+      'fullName stays editable, revoked or not (a typo)'
+    );
+    const [kept] = (await fyo.db.getAllRaw(ModelNameEnum.TillCashier, {
+      fields: ['revokedBy', 'revokeReason'],
+      filters: { name: 'CSH-0000a001' },
+    })) as Any[];
+    t.deepEqual(
+      [kept.revokedBy, kept.revokeReason],
+      ['owner-1', 'left the shop'],
+      'the revocation as first written'
     );
     t.end();
   });
@@ -226,8 +284,8 @@ async function refusal(fn: () => Promise<unknown>): Promise<string> {
       { skipDocumentCache: true }
     );
     await session.setMultiple({
-      cashierLogin: 'CSH-0001',
-      closedByLogin: 'CSH-0001',
+      cashierLogin: 'CSH-0000a001',
+      closedByLogin: 'CSH-0000a001',
     });
     await session.sync();
     const [row] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
@@ -236,7 +294,7 @@ async function refusal(fn: () => Promise<unknown>): Promise<string> {
     })) as Any[];
     t.deepEqual(
       [row.cashier, row.cashierLogin, row.closedByLogin],
-      ['Nguyễn Thị Lan', 'CSH-0001', 'CSH-0001'],
+      ['Nguyễn Thị Lan', 'CSH-0000a001', 'CSH-0000a001'],
       'saved on the session'
     );
     const loaded = await fyo.doc.getDoc(
@@ -246,8 +304,42 @@ async function refusal(fn: () => Promise<unknown>): Promise<string> {
     );
     t.equal(
       loaded.cashierLogin,
-      'CSH-0001',
+      'CSH-0000a001',
       'the session loads from an empty cache with its link'
+    );
+    t.end();
+  });
+
+  test('a cashier is never deleted, linked from a session or not (core-dev r64 B)', async (t) => {
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.TillCashier, {
+        name: 'CSH-0000a002',
+        fullName: 'Lê Văn Minh',
+        tokenDigest: digestOf(aToken()),
+        madeAt: new Date('2026-12-02T09:30:00Z'),
+        madeBy: 'owner-1',
+      })
+      .sync();
+    for (const id of ['CSH-0000a001', 'CSH-0000a002']) {
+      const doc = await fyo.doc.getDoc(ModelNameEnum.TillCashier, id, {
+        skipDocumentCache: true,
+      });
+      t.match(
+        await refusal(() => doc.delete()),
+        /is never deleted: revoke it instead/,
+        `${id} (${
+          id === 'CSH-0000a001' ? 'linked from a session' : 'no session'
+        }): delete refused`
+      );
+    }
+    t.equal(
+      (
+        await fyo.db.getAllRaw(ModelNameEnum.TillCashier, {
+          fields: ['name'],
+        })
+      ).length,
+      2,
+      'both still there'
     );
     t.end();
   });
@@ -276,7 +368,7 @@ async function openOld(dbPath: string): Promise<Fyo> {
 async function addCashier(fyo: Fyo): Promise<number> {
   await fyo.doc
     .getNewDoc(ModelNameEnum.TillCashier, {
-      name: 'CSH-old',
+      name: 'CSH-000000d1',
       fullName: 'Trần Văn Bình',
       tokenDigest: digestOf(aToken()),
       madeAt: new Date('2026-12-02T09:00:00Z'),

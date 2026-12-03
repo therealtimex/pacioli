@@ -9,8 +9,11 @@ import { ModelNameEnum } from 'models/types';
  *
  * Only the SHA-256 digest of the cashier's token is kept (64 hex
  * characters), never the token: the token is shown once, when made. The
- * digest never changes once saved, and a revocation is never undone (a
- * cashier who needs a sign-in again gets a new one).
+ * digest never changes once saved, and a revocation is fixed once written:
+ * never undone, moved or reworded (a cashier who needs a sign-in again gets
+ * a new one). A cashier is never deleted: sessions name it. Its id is
+ * `CSH-` + 8 lower-case hex characters, made by the server. Only `fullName`
+ * may change (a typo); sessions keep their own `cashier` text.
  *
  * `madeAt`/`madeBy`, not `createdAt`/`createdBy`: those are base meta
  * fields, and a schema field of the same name breaks the table.
@@ -29,6 +32,14 @@ export class TillCashier extends Doc {
 
   async beforeSync(): Promise<void> {
     await super.beforeSync();
+    // core-dev r64: a hand-made row can't take an arbitrary id.
+    if (!/^CSH-[0-9a-f]{8}$/.test(String(this.name ?? ''))) {
+      throw new ValidationError(
+        `Till cashier ${String(
+          this.name
+        )}: an id is CSH- and 8 lower-case hex characters, made by the server.`
+      );
+    }
     if (!/^[0-9a-f]{64}$/.test(String(this.tokenDigest ?? ''))) {
       throw new ValidationError(
         `Till cashier ${String(
@@ -38,9 +49,14 @@ export class TillCashier extends Doc {
     }
     if (this.notInserted) return;
     const [stored] = (await this.fyo.db.getAllRaw(ModelNameEnum.TillCashier, {
-      fields: ['tokenDigest', 'revokedAt'],
+      fields: ['tokenDigest', 'revokedAt', 'revokedBy', 'revokeReason'],
       filters: { name: this.name as string },
-    })) as { tokenDigest: string; revokedAt: string | null }[];
+    })) as {
+      tokenDigest: string;
+      revokedAt: string | null;
+      revokedBy: string | null;
+      revokeReason: string | null;
+    }[];
     if (!stored) return;
     if (stored.tokenDigest !== this.tokenDigest) {
       throw new ValidationError(
@@ -49,13 +65,32 @@ export class TillCashier extends Doc {
         )}: the sign-in can't be changed; revoke it and make a new one.`
       );
     }
-    if (stored.revokedAt && !this.revokedAt) {
+    // core-dev r64 (A): once written, a revocation is fixed: its time, who
+    // and why never change, and it is never cleared.
+    const time = (v: unknown) => (v ? new Date(v as string).getTime() : null);
+    const text = (v: unknown) => (v ? String(v) : null);
+    if (
+      stored.revokedAt &&
+      (time(stored.revokedAt) !== time(this.revokedAt) ||
+        text(stored.revokedBy) !== text(this.revokedBy) ||
+        text(stored.revokeReason) !== text(this.revokeReason))
+    ) {
       throw new ValidationError(
         `Till cashier ${String(
           this.name
-        )} was revoked; a revocation is never undone (make a new sign-in).`
+        )} was revoked; a revocation is never undone or changed (make a new sign-in).`
       );
     }
+  }
+
+  // core-dev r64 (B): never deleted, linked from a session or not.
+  async beforeDelete(): Promise<void> {
+    await super.beforeDelete();
+    throw new ValidationError(
+      `Till cashier ${String(
+        this.name
+      )} is never deleted: revoke it instead (sessions name their cashier).`
+    );
   }
 
   static getListViewSettings(): ListViewSettings {
