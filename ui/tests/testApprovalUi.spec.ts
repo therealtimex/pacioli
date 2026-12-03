@@ -11656,6 +11656,83 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
     );
   }
   session.lang = 'en';
+  // #42 (lead r84): one item on two cost centres is two entries, each with
+  // its centre and project (agent-dev's remainingByLine, the view's own
+  // function, on an invoice's rows); shown as two rows, each with them.
+  const { remainingByLine } = await import('agent-tools/stockLinkView');
+  const twoCentres = remainingByLine({
+    items: [
+      {
+        item: 'Sample item',
+        costCenter: 'East (sample)',
+        project: 'Fit-out (sample)',
+        stockNotTransferred: 2,
+      },
+      {
+        item: 'Sample item',
+        costCenter: 'West (sample)',
+        project: null,
+        stockNotTransferred: 1,
+      },
+      {
+        item: 'Sample item',
+        costCenter: 'East (sample)',
+        project: 'Fit-out (sample)',
+        stockNotTransferred: 1,
+      },
+    ],
+  } as never);
+  const split = stockLinks({
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1001',
+    notTransferred: [
+      ...twoCentres,
+      { item: 'Other (sample)', costCenter: '', project: 7, quantity: 1 },
+    ],
+  });
+  const splitHtml = await renderSfc(card, {
+    links: split,
+    schemaName: 'SalesInvoice',
+  });
+  const splitRows = splitHtml
+    .split('data-test="links-not-transferred-row"')
+    .slice(1)
+    .map((r) =>
+      r
+        .split('</tr>')[0]
+        // The rest of the row's own tag, then its cells' text.
+        .replace(/^[^>]*>/, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    );
+  t.deepEqual(
+    [split?.notTransferred, splitRows],
+    [
+      [
+        {
+          item: 'Sample item',
+          costCenter: 'East (sample)',
+          project: 'Fit-out (sample)',
+          quantity: 3,
+        },
+        { item: 'Sample item', costCenter: 'West (sample)', quantity: 1 },
+        { item: 'Other (sample)', quantity: 1 },
+      ],
+      [
+        `Sample item ${translate('en', 'dims.costCenter', {
+          name: 'East (sample)',
+        })} · ${translate('en', 'dims.project', {
+          name: 'Fit-out (sample)',
+        })} 3`,
+        `Sample item ${translate('en', 'dims.costCenter', {
+          name: 'West (sample)',
+        })} 1`,
+        'Other (sample) 1',
+      ],
+    ],
+    'not yet shipped per item, cost centre and project (the view’s own function): one item on two centres, two rows, each naming its centre and project; an empty or malformed one left out'
+  );
   // #58: the document page mounted (was: DocumentPage read as text): the
   // purchase invoice fixture, with links and without.
   const pinv27 = viewFixture('document-PurchaseInvoice-PINV-1001.json');
@@ -20035,8 +20112,10 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
     'the pickers offer enabled leaf centres and open, enabled projects only'
   );
 
-  // 2. The bodies, the one-item-per-document check, the route's refusal at
-  // the line (no blank lines sent, so the route's index maps back).
+  // 2. The bodies, the repeated-line check (lead r84: one item may be on
+  // several lines that differ by cost centre or project, never repeating
+  // both), the route's refusal at the line (no blank lines sent, so the
+  // route's index maps back).
   const line = (
     o: Partial<import('../src/lib/draftForm').InvoiceLineForm>
   ) => ({
@@ -20063,9 +20142,26 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
       }),
     ],
   };
+  const twinForm = {
+    ...invForm,
+    items: [
+      ...invForm.items,
+      // Line 1's item, centre and project again (spaces aside).
+      line({
+        item: ' UI Eleven Service ',
+        rate: '7',
+        costCenter: ' R74 East (sample)',
+        project: 'R74 Fit-out (sample) ',
+      }),
+      // Neither centre nor project, twice: the second one said.
+      line({ item: 'UI Eleven Other', rate: '1' }),
+      line({ item: 'UI Eleven Other', rate: '2' }),
+    ],
+  };
   t.deepEqual(
     [
       df.invoiceIssues(invForm),
+      df.invoiceIssues(twinForm),
       (
         df.invoiceBody(invForm, 'sales', 'Demo Owner', 'r81-k-0001')
           .items as unknown[]
@@ -20111,11 +20207,17 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
       ),
     ],
     [
+      [],
       [
         {
-          field: 'items[2].item',
+          field: 'items[3].item',
           key: 'draft.issue.itemTwice',
           params: { n: 1 },
+        },
+        {
+          field: 'items[5].item',
+          key: 'draft.issue.itemTwice',
+          params: { n: 5 },
         },
       ],
       [
@@ -20135,7 +20237,7 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
       ],
       [{ field: 'lines[3].project', message: 'the core’s words' }],
     ],
-    'an item on a second line said there (it can’t be split between centres), before saving; each line sends only the centre and project set; the route’s refusal lands on the page’s line, in words for a known code, else the core’s own'
+    'one item on two lines of different cost centres: nothing said; a line repeating an earlier line’s item, centre and project said there (spaces aside), before saving; each line sends only the centre and project set; the route’s refusal lands on the page’s line, in words for a known code, else the core’s own'
   );
 
   // 3. Every DimensionError code the core gives is in words (a new code
@@ -20275,8 +20377,9 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
     'journal entry: each line offers the centres and projects a line can take; a centre on the cash line refused by the core at that line, in words, nothing saved; then saved, the expense line keeping its centre and project'
   );
 
-  // 5. The sales invoice form: the same item twice said at the second line,
-  // nothing sent; one line with a centre and project saved with them.
+  // 5. The sales invoice form: the same item twice with the same (no)
+  // centre and project said at the second line, nothing sent; then the two
+  // lines on two cost centres: saved, each line with its own.
   const sentBefore = sent.length;
   const inv = await mountApp(
     'NewInvoice.vue',
@@ -20292,12 +20395,11 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
   await press(inv.byTest('inv-add')[0]);
   fire(iat('inv-item-1'), 'UI Eleven Service');
   fire(iat('inv-rate-1'), '5');
-  fire(iat('inv-1-cc'), 'R79 North (sample)');
   await submit(inv);
   const twice = [fieldErr(inv, 'items[1].item'), sent.length - sentBefore];
-  await press(inv.byTest('inv-remove')[1]);
   fire(iat('inv-0-cc'), 'R74 East (sample)');
   fire(iat('inv-0-pj'), 'R74 Fit-out (sample)');
+  fire(iat('inv-1-cc'), 'R79 North (sample)');
   await submit(inv);
   await until(() => inv.byTest('draft-saved').length > 0);
   const invSaid = flat(inv.byTest('draft-saved')[0]);
@@ -20305,8 +20407,9 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
   const invBody = sent[sent.length - 1] as Record<string, unknown>;
   const invRows = (await getFyo().db.getAllRaw('SalesInvoiceItem', {
     fields: ['parent', 'item', 'costCenter', 'project'],
-    filters: { item: 'UI Eleven Service', costCenter: 'R74 East (sample)' },
+    filters: { item: 'UI Eleven Service' },
   })) as Record<string, unknown>[];
+  const savedInv = invRows.filter((r) => invSaid.includes(String(r.parent)));
   t.deepEqual(
     [
       twice,
@@ -20315,18 +20418,22 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
         i.costCenter ?? null,
         i.project ?? null,
       ]),
-      invRows.some(
-        (r) =>
-          invSaid.includes(String(r.parent)) &&
-          r.project === 'R74 Fit-out (sample)'
-      ),
+      savedInv
+        .map((r) => [r.costCenter ?? null, r.project ?? null])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
     ],
     [
       [en('draft.issue.itemTwice', { n: 1 }), 0],
-      [['UI Eleven Service', 'R74 East (sample)', 'R74 Fit-out (sample)']],
-      true,
+      [
+        ['UI Eleven Service', 'R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['UI Eleven Service', 'R79 North (sample)', null],
+      ],
+      [
+        ['R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['R79 North (sample)', null],
+      ],
     ],
-    'sales invoice: the same item on a second line said there (no split offered), nothing sent; one line with a centre and project saved with them'
+    'sales invoice: the same item again with the same (no) centre and project said at its line, nothing sent; on two cost centres, saved: one invoice, a line per centre, each with its own'
   );
   t.end();
 });

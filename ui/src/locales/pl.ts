@@ -2653,7 +2653,7 @@ export default language({
       'Domyślne (z pozycji lub konta, jeśli jest)',
     'draft.dims.projectNone': 'Brak',
     'draft.issue.itemTwice':
-      'Ta pozycja jest już w wierszu {n}. Pozycja zajmuje jeden wiersz dokumentu, więc nie można jej tu podzielić między centra kosztów ani projekty: połącz wiersze albo utwórz osobny dokument dla każdego centrum kosztów.',
+      'Ta pozycja jest już w wierszu {n}, z tym samym centrum kosztów i projektem: połącz wiersze albo nadaj temu wierszowi inne centrum kosztów lub projekt.',
     'dims.refused.group':
       'To centrum kosztów jest grupą: wybierz jedno z centrów pod nią.',
     'dims.refused.disabled': 'To centrum kosztów jest wyłączone.',

@@ -202,7 +202,8 @@ export function viewFieldIssues(err: unknown): Record<string, string> | null {
  * - an invoice: `madeFrom` (the receipt or shipment it was drafted from),
  *   `stockTransfers` (those drafted from it, with status) and, once posted,
  *   `notTransferred` (per item, the quantity not yet received or shipped, in
- *   the stock unit; `[]` once all of it has);
+ *   the stock unit; `[]` once all of it has; #42, lead r84: per item, cost
+ *   centre and project, so one item may be listed once per centre);
  * - a receipt or shipment: `madeFrom` (its invoice), else `invoices`.
  * Read as given; anything malformed is left out.
  */
@@ -215,7 +216,14 @@ export interface StockLinks {
   madeFrom: LinkedDocument | null;
   stockTransfers: LinkedDocument[];
   invoices: LinkedDocument[];
-  notTransferred: { item: string; quantity: number }[] | null;
+  notTransferred:
+    | {
+        item: string;
+        costCenter?: string;
+        project?: string;
+        quantity: number;
+      }[]
+    | null;
 }
 
 function linked(v: unknown): LinkedDocument | null {
@@ -253,6 +261,12 @@ export function stockLinks(
           )
           .map((r) => ({
             item: r.item as string,
+            ...(typeof r.costCenter === 'string' && r.costCenter
+              ? { costCenter: r.costCenter }
+              : {}),
+            ...(typeof r.project === 'string' && r.project
+              ? { project: r.project }
+              : {}),
             quantity: Number(r.quantity),
           }))
       : null,

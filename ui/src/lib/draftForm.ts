@@ -331,22 +331,27 @@ export function invoiceIssues(form: InvoiceForm): FormIssue[] {
     out.push({ field: 'date', key: 'draft.issue.date' });
   if (!form.items.some(used))
     out.push({ field: 'items', key: 'draft.issue.oneItem' });
-  // lead r81: an item takes one line of a document (the core matches a
-  // credit note's lines by item), so it can't be split between cost
-  // centres or projects here; said at the later line, before saving.
+  // #42 (lead r84; agent-dev's repeatedLineIssues): lines of one item may
+  // differ by cost centre or project, not repeat both; said at the later
+  // line, before saving. A centre left blank counts as none here: one that
+  // a default makes alike is the core's to say, at that line's centre.
   const firstLine = new Map<string, number>();
+  const lineKey = (l: InvoiceLineForm) =>
+    [l.item, l.costCenter ?? '', l.project ?? '']
+      .map((x) => x.trim())
+      .join('\u0000');
   form.items.forEach((l, i) => {
     if (!used(l)) return;
     const at = `items[${i}]`;
     if (!l.item.trim())
       out.push({ field: `${at}.item`, key: 'draft.issue.item' });
-    else if (firstLine.has(l.item.trim()))
+    else if (firstLine.has(lineKey(l)))
       out.push({
         field: `${at}.item`,
         key: 'draft.issue.itemTwice',
-        params: { n: firstLine.get(l.item.trim())! + 1 },
+        params: { n: firstLine.get(lineKey(l))! + 1 },
       });
-    else firstLine.set(l.item.trim(), i);
+    else firstLine.set(lineKey(l), i);
     const q = quantityIssue(l.quantity);
     if (q) out.push({ field: `${at}.quantity`, key: q });
     // A unit price may have more places than the currency (up to 6).

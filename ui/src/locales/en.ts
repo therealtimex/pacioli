@@ -2550,7 +2550,7 @@ export default language({
       'The default (the item’s or account’s, if any)',
     'draft.dims.projectNone': 'None',
     'draft.issue.itemTwice':
-      'This item is already on line {n}. An item takes one line on a document, so it can’t be split between cost centres or projects here: combine the lines, or draft one document per cost centre.',
+      'This item is on line {n} already, with the same cost centre and project: combine the lines, or give this one its own cost centre or project.',
     'dims.refused.group':
       'That cost centre is a group: choose one of the centres under it.',
     'dims.refused.disabled': 'That cost centre is disabled.',

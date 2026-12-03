@@ -2501,7 +2501,7 @@ export default language({
       'Mặc định (của mặt hàng hoặc tài khoản, nếu có)',
     'draft.dims.projectNone': 'Không có',
     'draft.issue.itemTwice':
-      'Mặt hàng này đã có ở dòng {n}. Mỗi mặt hàng chỉ một dòng trên một chứng từ, nên không thể chia cho nhiều trung tâm chi phí hoặc dự án ở đây: hãy gộp các dòng, hoặc lập mỗi trung tâm chi phí một chứng từ.',
+      'Mặt hàng này đã có ở dòng {n}, cùng trung tâm chi phí và dự án: hãy gộp hai dòng, hoặc chọn cho dòng này trung tâm chi phí hay dự án khác.',
     'dims.refused.group':
       'Trung tâm chi phí này là một nhóm: hãy chọn một trung tâm bên dưới nó.',
     'dims.refused.disabled': 'Trung tâm chi phí này đã bị tắt.',
