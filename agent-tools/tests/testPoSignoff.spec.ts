@@ -877,6 +877,33 @@ test("lead r61 (verifier-2 r38 note 1): each setter's own transaction: its Appro
   );
 });
 
+test('lead r62: a confirm\'s refusals end in its own words: "Nothing was confirmed.", never "posted"', async (t) => {
+  await threshold('30000000');
+  const name = await po(40);
+  const message = async () => {
+    try {
+      await confirm(name);
+    } catch (e) {
+      return String((e as Error).message);
+    }
+    return 'confirmed';
+  };
+  const none = await message();
+  const a = await ask(name);
+  const pending = await message();
+  t.deepEqual(
+    [
+      none.endsWith('Nothing was confirmed.'),
+      pending.endsWith('Nothing was confirmed.'),
+      /posted/.test(none + pending),
+    ],
+    [true, true, false],
+    `no approval, and pending: "${none}" / "${pending}"`
+  );
+  await approve(a.id);
+  t.equal(await message(), 'confirmed', 'approved: confirmed');
+});
+
 test('close', async () => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await fyo.close();
