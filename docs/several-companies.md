@@ -89,6 +89,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   - with `main`'s approver token: every company, and the broken folders with their reasons;
   - with any other company's: only its own.
 - **Routes that take no token** (`/health`, `/api/health`, the setup routes, the page itself) still answer with several companies, and name none. `GET /api/health` (the one an agent checks) then answers `"company": null` and `"companies": <n>`; the host's `/health` answers `{ "ok": true, "companies": <n> }`.
+- **While the companies open** (at a start, `main` first and then the folders; lead r82): no company is named yet. `GET /api/health` answers 200 `"company": null, "companiesOpening": true`; `/health` answers `{ "ok": true, "companiesOpening": true }`. Every route that takes a token answers 503 `core_not_ready` ("retry shortly") until every folder has opened or been refused, so a further company's token is never taken as `main`'s. It stays healthy because the host's update check waits only for `main`, as before.
 
 ## Approvals and posting, per company
 

@@ -1,5 +1,5 @@
 import { companySetupPending } from '../companySetup';
-import { companies } from '../companies';
+import { companies, companiesOpening } from '../companies';
 import { getCoreInfo, isCoreReady } from '../core';
 import { HttpError, Router } from '../http';
 
@@ -15,6 +15,12 @@ export function register(router: Router) {
       if (!isCoreReady()) {
         throw new HttpError(503, 'not_ready', 'Core is not initialised');
       }
+      // lead r82 (#46): while the companies open, only main is registered
+      // and the folders may hold more: none is named until every one has
+      // opened or been refused. Still healthy, as before this window (the
+      // host's update check waits for main only); the company routes answer
+      // 503 core_not_ready meanwhile.
+      if (companiesOpening()) return { ok: true, companiesOpening: true };
 
       // #46: with several companies, none is named without a token.
       if (companies().length > 1)

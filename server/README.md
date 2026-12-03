@@ -41,7 +41,10 @@ curl -s http://127.0.0.1:7430/health
 The port is bound before the company file is created or opened: if the port
 is taken (`EADDRINUSE`) the server exits and no file is created. While the
 file is opening, `/health` answers 503 and other routes answer 503
-`core_not_ready`.
+`core_not_ready`. While further companies open after it
+(`docs/several-companies.md`), `/health` answers 200
+`{ "ok": true, "companiesOpening": true }`, naming none, and other routes
+still answer 503 `core_not_ready`.
 
 ### Creating the company from a setup page (#25)
 

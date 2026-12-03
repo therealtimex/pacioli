@@ -63,6 +63,32 @@ export function mainCompany(): CompanyContext {
   return main;
 }
 
+/**
+ * lead r82 (#46): the companies are opening: main, then the folders beside
+ * it, at boot or after the setup page. Until every folder has opened or
+ * been refused, only main is registered, so a further company's token
+ * would be taken as main's and /health would name main. While this is
+ * true, /health names no company and every company route answers 503
+ * `core_not_ready`.
+ */
+let opening = 0;
+
+export function companiesOpening(): boolean {
+  return opening > 0;
+}
+
+/** Runs `open` (main's file, then the folders) as the companies opening. */
+export async function whileCompaniesOpen<T>(
+  open: () => Promise<T>
+): Promise<T> {
+  opening++;
+  try {
+    return await open();
+  } finally {
+    opening--;
+  }
+}
+
 /** The companies registered (open), `main` first. */
 export function companies(): CompanyContext[] {
   return [...registry.values()];
