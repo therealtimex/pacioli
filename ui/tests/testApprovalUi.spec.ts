@@ -21364,6 +21364,460 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
   t.end();
 });
 
+test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their name on each, the approver kept from selling in one; the batch drafted by the cashier, named', async (t) => {
+  const ses = await import('../src/lib/session');
+  const cash = await import('../src/lib/cashiers');
+  const tl = await import('../src/lib/till');
+  const { tillRefusalText } = await import('../src/lib/useTillSend');
+  const before = { token: ses.session.token, name: ses.session.name };
+  const g = globalThis as unknown as { window?: unknown };
+  const hadWindow = 'window' in g;
+  if (!hadWindow)
+    g.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+    };
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  type M84 = Awaited<ReturnType<typeof mountApp>>;
+  const as = (tk: string) => ({
+    'lib/useApi': {
+      api,
+      token: () => tk,
+      handleError: (e: unknown) =>
+        e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+    },
+  });
+
+  // 1. The words keyed on details.reason (lead r82): the server's reasons
+  // (agent-tools/till/tillCashier.ts) are the map's keys; a write's code or
+  // a view's FORBIDDEN both say them; nothing else is taken for one.
+  const serverReasons = [
+    ...read('agent-tools/till/tillCashier.ts').matchAll(
+      /reason: '(TILL_[A-Z_]+)'/g
+    ),
+  ].map((m) => m[1]);
+  const view403 = new ApiError(
+    403,
+    'FORBIDDEN',
+    'Till session TS-1 was opened by another cashier',
+    { reason: 'TILL_SESSION_NOT_YOURS', session: 'TS-1' }
+  );
+  const write403 = new ApiError(403, 'SESSION_CASHIER_ONLY', 'x', {
+    reason: 'TILL_SESSION_CASHIER_ONLY',
+  });
+  const useApiSrc = read('ui/src/lib/useApi.ts');
+  t.deepEqual(
+    [
+      [...new Set(serverReasons)].sort(),
+      Object.keys(cash.TILL_REASONS).sort(),
+      tillRefusalText(view403),
+      tillRefusalText(write403),
+      cash.tillReason({ reason: 'toString' }),
+      cash.tillReason({ reason: 'OTHER' }),
+      cash.tillReason(null),
+      // The page-wide handler says them too, before the code-and-message
+      // fallback (a till view on any page: the session page's load).
+      /const reason = tillReason\(err\.details\);\s*if \(reason\) return `\$\{t\(TILL_REASONS\[reason\]\)\} \(\$\{reason\}\)`;\s*return `\$\{err\.code\}: \$\{err\.message\}`;/.test(
+        useApiSrc
+      ),
+      [
+        'cashier:CSH-0a1b2c3d',
+        'till:cashier:CSH-0a1b2c3d',
+        'cashier:CSH-0A1B2C3D',
+        'Demo Owner',
+        'till:Demo Owner',
+        null,
+      ].map((w) => cash.cashierIdOf(w)),
+    ],
+    [
+      ['TILL_SESSION_CASHIER_ONLY', 'TILL_SESSION_NOT_YOURS'],
+      ['TILL_SESSION_CASHIER_ONLY', 'TILL_SESSION_NOT_YOURS'],
+      `${translate(
+        'en',
+        'till.refusal.SESSION_NOT_YOURS'
+      )} (TILL_SESSION_NOT_YOURS)`,
+      `${translate(
+        'en',
+        'till.refusal.SESSION_CASHIER_ONLY'
+      )} (SESSION_CASHIER_ONLY)`,
+      null,
+      null,
+      null,
+      true,
+      ['CSH-0a1b2c3d', 'CSH-0a1b2c3d', null, null, null, null],
+    ],
+    'the till’s two cashier refusals said by details.reason (the server’s), from a write or a view, on the till pages and every page; a cashier’s id read from draftedBy and requestedBy only'
+  );
+
+  // 2. Two cashiers of the suite's company, A and B (revoked at the end).
+  const act = (reason: string) => ({
+    approverId: 'Demo Owner',
+    approverKind: 'human' as const,
+    reason,
+  });
+  const A = await api.newCashier(APPROVER_TOKEN, {
+    fullName: 'R84 Cashier A (sample)',
+    ...act('r84: the till test'),
+  });
+  const B = await api.newCashier(APPROVER_TOKEN, {
+    fullName: 'R84 Cashier B (sample)',
+    ...act('r84: the till test'),
+  });
+  const asA = () =>
+    ses.signIn(A.token, A.cashier.fullName, 'cashier', {
+      id: A.cashier.id,
+      fullName: A.cashier.fullName,
+    });
+  const asB = () =>
+    ses.signIn(B.token, B.cashier.fullName, 'cashier', {
+      id: B.cashier.id,
+      fullName: B.cashier.fullName,
+    });
+  const asOwner = () => ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+  const mounted: M84[] = [];
+  const mount = async (...a: Parameters<typeof mountApp>) => {
+    const m = await mountApp(...a);
+    mounted.push(m);
+    return m;
+  };
+  try {
+    // A opens the suite's till (one of the smallest coin: counted at zero
+    // it is short, so the closing has a batch). The name typed is ignored.
+    const till84 = (
+      await api.view<{ tills: import('../src/lib/till').Till[] }>(
+        APPROVER_TOKEN,
+        'tills'
+      )
+    ).tills[0];
+    // #58's session on this till waits for its batch (closing requested);
+    // a till opens again once it posts: approved and posted here.
+    const waiting = (
+      await api.view<{ sessions: import('../src/lib/till').TillSessionRow[] }>(
+        APPROVER_TOKEN,
+        'till-sessions',
+        {}
+      )
+    ).sessions.filter(
+      (x) =>
+        x.till === till84.name &&
+        (x.status === 'closingRequested' || x.status === 'approved') &&
+        x.batch
+    );
+    for (const w of waiting) {
+      if (w.status === 'closingRequested')
+        await api.decide(APPROVER_TOKEN, String(w.batch), {
+          decision: 'approve',
+          approverId: 'R84 Second Approver (sample)',
+          approverKind: 'human',
+          reason: 'r84: the earlier till test’s session, so the till opens',
+        });
+      await api.postBatch(APPROVER_TOKEN, String(w.batch), 'Demo Owner');
+    }
+    const free = till84.openSession;
+    const S = (
+      await api.till.open(A.token, {
+        idempotencyKey: tl.tillKey('open'),
+        openedBy: 'Typed By The Page',
+        openingCount: tl.countBody(till84.denominations, {
+          [till84.denominations[till84.denominations.length - 1]]: '1',
+        }),
+      })
+    ).session.name;
+    const seen = (
+      await api.view<{ session: import('../src/lib/till').TillSession }>(
+        APPROVER_TOKEN,
+        `till-sessions/${S}`
+      )
+    ).session;
+    t.deepEqual(
+      [free, seen.cashier, seen.cashierLogin],
+      [null, A.cashier.fullName, A.cashier.id],
+      `A’s session ${S}: the server names A, not what the page sent`
+    );
+
+    // 3. The approver: the list and the till mark A's session as a
+    // cashier's sign-in; the till offers no sale or return in it.
+    asOwner();
+    const list = await mount('TillSessions.vue', '/till/sessions');
+    await until(() => list.where('data-session', S).length > 0);
+    const rowA = list.where('data-session', S)[0];
+    const cellA = rowA
+      ? allNodes(rowA).find(
+          (n) => n.props['data-test'] === 'till-session-cashier'
+        )
+      : undefined;
+    const marks = list.byTest('cashier-mark');
+    const ownerRows = list
+      .byTest('till-session-row')
+      .filter((r) => r.props['data-session'] !== S);
+    const till = await mount('Till.vue', '/till');
+    await until(() => till.byTest('till-cashier-only').length > 0);
+    t.deepEqual(
+      [
+        flat(cellA),
+        marks.map((m) => m.props['data-login']),
+        ownerRows.length > 0,
+        flat(till.byTest('till-cashier-only')[0]),
+        till.where('id', 'till-scan').length,
+        till.byTest('till-keys').length,
+        flat(till.byTest('till-session-line')[0]).includes(
+          translate('en', 'till.signInMark')
+        ),
+        till.byTest('till-to-close').length,
+      ],
+      [
+        `${A.cashier.fullName}${translate('en', 'till.signInMark')}`,
+        [A.cashier.id],
+        true,
+        translate('en', 'till.cashierOnly', { name: A.cashier.fullName }),
+        0,
+        0,
+        true,
+        1,
+      ],
+      'the approver: A’s session named with A’s sign-in marked (only there); at the till, A’s session says only A sells in it: no scan, no keys, closing still offered'
+    );
+
+    // 4. B: their own sessions only (none); the till's open session is A's,
+    // said in words; a page that asks for it is refused the same way.
+    asB();
+    const listB = await mount(
+      'TillSessions.vue',
+      '/till/sessions',
+      {},
+      as(B.token)
+    );
+    await until(() => listB.byTest('till-sessions-none').length > 0);
+    const tillB = await mount('Till.vue', '/till', {}, as(B.token));
+    await until(() =>
+      flat(tillB.root).includes(
+        translate('en', 'till.refusal.SESSION_NOT_YOURS')
+      )
+    );
+    t.deepEqual(
+      [
+        listB.byTest('till-session-row').length,
+        flat(listB.byTest('till-sessions-intro')[0]),
+        listB.byTest('cashier-mark').length,
+        flat(tillB.root).includes(
+          `${translate(
+            'en',
+            'till.refusal.SESSION_NOT_YOURS'
+          )} (TILL_SESSION_NOT_YOURS)`
+        ),
+        tillB.where('id', 'till-scan').length,
+      ],
+      [0, translate('en', 'till.sessions.introCashier'), 0, true, 0],
+      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words with the reason'
+    );
+
+    // 5. A: their session; the till sells for them; closing goes to their
+    // session's page, never the approval (a cashier doesn't open those).
+    asA();
+    const listA = await mount(
+      'TillSessions.vue',
+      '/till/sessions',
+      {},
+      as(A.token)
+    );
+    await until(() => listA.byTest('till-session-row').length > 0);
+    const tillA = await mount('Till.vue', '/till', {}, as(A.token));
+    await until(() => tillA.where('id', 'till-scan').length > 0);
+    const used: string[] = [];
+    const recorded = new Proxy(api, {
+      get(target, prop: string) {
+        const v = (target as unknown as Record<string, unknown>)[prop];
+        if (prop === 'till' && v && typeof v === 'object')
+          return new Proxy(v as object, {
+            get(t2, p2: string) {
+              const f = (t2 as Record<string, unknown>)[p2];
+              return typeof f === 'function'
+                ? (...a: unknown[]) => {
+                    used.push(`till.${p2}`);
+                    return (f as (...x: unknown[]) => unknown).apply(t2, a);
+                  }
+                : f;
+            },
+          });
+        return typeof v === 'function'
+          ? (...a: unknown[]) => {
+              used.push(prop);
+              return (v as (...x: unknown[]) => unknown).apply(target, a);
+            }
+          : v;
+      },
+    });
+    const withA = {
+      'lib/useApi': { ...as(A.token)['lib/useApi'], api: recorded },
+    };
+    const close = await mount(
+      'TillClose.vue',
+      `/till/close?session=${S}`,
+      {},
+      withA
+    );
+    await until(() => close.byTest('till-close-form').length > 0);
+    void (
+      close.byTest('till-close-form')[0]?.props.onSubmit as (
+        e: unknown
+      ) => unknown
+    )?.({ preventDefault() {} });
+    await until(() => close.byTest('till-close-send').length > 0);
+    await close.click('till-close-send');
+    void (
+      close.byTest('till-close-confirm-send')[0]?.props.onClick as (
+        e: unknown
+      ) => unknown
+    )?.({});
+    await until(() => close.route().name === 'till-session');
+    const to = close.route();
+    const page = await mount(
+      'TillSession.vue',
+      `/till/sessions/${S}`,
+      { name: S },
+      withA
+    );
+    await until(() => page.byTest('till-session-batch').length > 0);
+    const closedS = (
+      await api.view<{ session: import('../src/lib/till').TillSession }>(
+        APPROVER_TOKEN,
+        `till-sessions/${S}`
+      )
+    ).session;
+    const listA2 = await mount(
+      'TillSessions.vue',
+      '/till/sessions',
+      {},
+      as(A.token)
+    );
+    await until(() => listA2.byTest('till-session-batch').length > 0);
+    t.deepEqual(
+      [
+        listA.byTest('till-session-row').map((r) => r.props['data-session']),
+        tillA.byTest('till-cashier-only').length,
+        [to.name, to.params.name],
+        closedS.closedByLogin,
+        closedS.closedBy,
+        /^APB-/.test(String(closedS.batch)),
+        page.byTest('till-session-batch')[0]?.tag,
+        flat(page.byTest('till-session-batch')[0]),
+        listA2.byTest('till-session-batch').map((n) => n.tag),
+        page.byTest('till-session-again').length,
+        page.byTest('cashier-mark').length,
+        used.filter((u) => /getBatch|decide|postBatch|approval/i.test(u)),
+      ],
+      [
+        [S],
+        0,
+        ['till-session', S],
+        A.cashier.id,
+        A.cashier.fullName,
+        true,
+        'span',
+        String(closedS.batch),
+        ['span'],
+        0,
+        0,
+        [],
+      ],
+      'cashier A: their own session only; the till sells for them; closed, it goes to their session’s page (its batch named, not linked; nothing asked again; no batch read), closed in A’s name'
+    );
+
+    // 6. The approver: the batch is drafted by A, named on its page and in
+    // the list; the session page marks who opened and who closed it.
+    asOwner();
+    const batchId = String(closedS.batch);
+    const b = (await api.getBatchItems(APPROVER_TOKEN, batchId)).batch;
+    const bp = await mount('BatchDetail.vue', `/a/${batchId}`, { id: batchId });
+    const named = translate('en', 'own.draftedByCashier', {
+      name: A.cashier.fullName,
+    });
+    await until(() => flat(bp.byTest('drafted-by')[0]) === named);
+    const al = await mount('ApprovalList.vue', '/approvals');
+    await until(() => al.where('data-id', batchId).length > 0);
+    await until(() =>
+      flat(al.where('data-id', batchId)[0]).includes(A.cashier.fullName)
+    );
+    const sp = await mount('TillSession.vue', `/till/sessions/${S}`, {
+      name: S,
+    });
+    await until(() => sp.byTest('cashier-mark').length > 1);
+    const { cashierName } = await import('../src/lib/cashierNames');
+    cashierName('cashier:CSH-00000000');
+    await settle(4);
+    t.deepEqual(
+      [
+        b.draftedBy,
+        b.requestedBy,
+        flat(bp.byTest('drafted-by')[0]),
+        // The id only inside the stored request reason, shown as signed.
+        flat(bp.root).split(`cashier:${A.cashier.id}`).length - 1,
+        b.requestReason.split(`cashier:${A.cashier.id}`).length - 1,
+        flat(al.where('data-id', batchId)[0]).includes(
+          translate('en', 'own.draftedAtTill')
+        ),
+        flat(al.where('data-id', batchId)[0]).split('cashier:').length - 1,
+        sp.byTest('cashier-mark').map((m) => m.props['data-login']),
+        sp.byTest('till-session-batch')[0]?.tag,
+        cashierName('cashier:CSH-00000000'),
+        cashierName('Demo Owner'),
+      ],
+      [
+        `cashier:${A.cashier.id}`,
+        `till:cashier:${A.cashier.id}`,
+        named,
+        1,
+        1,
+        true,
+        1,
+        [A.cashier.id, A.cashier.id],
+        'a',
+        translate('en', 'cashiers.someone'),
+        null,
+      ],
+      'the approver: the batch drafted by cashier:<id>, said with A’s name on its page and in the list (the id only in the stored request reason, as signed); A marked as opener and closer; an id not listed: “a cashier”; anyone else as before'
+    );
+
+    // 7. Approved: the decision's record names A as the drafter too.
+    await api.decide(APPROVER_TOKEN, batchId, {
+      decision: 'approve',
+      approverId: 'Demo Owner',
+      approverKind: 'human',
+      reason: 'r84: the cashier’s closing checked',
+    });
+    const bp2 = await mount('BatchDetail.vue', `/a/${batchId}`, {
+      id: batchId,
+    });
+    await until(() => bp2.byTest('decision-drafted-by').length > 0);
+    t.deepEqual(
+      [
+        flat(bp2.byTest('decision-drafted-by')[0]),
+        bp2.byTest('decision-self-approved').length,
+      ],
+      [named, 0],
+      'approved by the owner: the record says A drafted it (not a self-approval)'
+    );
+    await api.postBatch(APPROVER_TOKEN, batchId, 'Demo Owner');
+  } finally {
+    for (const m of mounted) m.unmount();
+    for (const c of [A, B])
+      await api
+        .revokeCashier(APPROVER_TOKEN, c.cashier.id, act('r84: test done'))
+        .catch(() => undefined);
+    ses.signOut();
+    if (before.token) ses.signIn(before.token, before.name);
+    if (!hadWindow) delete g.window;
+  }
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

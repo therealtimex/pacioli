@@ -66,6 +66,7 @@ import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
+import CashierMark from '../components/till/CashierMark.vue';
 import CountTable from '../components/till/CountTable.vue';
 import NotRecorded from '../components/till/NotRecorded.vue';
 import SalesList from '../components/till/SalesList.vue';
@@ -480,8 +481,16 @@ async function sendReturn(body: Record<string, unknown>) {
 }
 
 // ------------------------------------------------------------ keys
+/**
+ * #65 P2: the approver at a cashier's open session: only that cashier sells
+ * or takes returns in it (SESSION_CASHIER_ONLY). Close and discard stay.
+ */
+const cashierOnly = computed(
+  () => session.role === 'approver' && !!sess.value?.cashierLogin
+);
 function onKey(e: KeyboardEvent) {
-  if (send.blocked.open || discarding.value || !sess.value) return;
+  if (send.blocked.open || discarding.value || !sess.value || cashierOnly.value)
+    return;
   if (e.key === 'F2') {
     e.preventDefault();
     focusScan();
@@ -614,17 +623,20 @@ const canSell = computed(
             at: when(sess.openedAt),
             cashier: sess.cashier,
           })
-        }}
+        }}<CashierMark :login="sess.cashierLogin" />
         ·
         {{
           tn('till.salesCount', sess.sales.filter((s) => !s.discarded).length)
         }}
       </p>
-      <p class="text-xs text-text-muted" data-test="till-keys">
+      <Alert v-if="cashierOnly" tone="info" data-test="till-cashier-only">{{
+        t('till.cashierOnly', { name: sess.cashier })
+      }}</Alert>
+      <p v-else class="text-xs text-text-muted" data-test="till-keys">
         {{ t('till.keys') }}
       </p>
 
-      <div class="till-grid">
+      <div v-if="!cashierOnly" class="till-grid">
         <!-- Left: scan, the cart. -->
         <Card class="p-4 space-y-3">
           <div class="space-y-1 relative">
@@ -1065,7 +1077,11 @@ const canSell = computed(
         </Card>
       </div>
 
-      <Card v-if="lastSale" class="p-4 space-y-3" data-test="till-done">
+      <Card
+        v-if="lastSale && !cashierOnly"
+        class="p-4 space-y-3"
+        data-test="till-done"
+      >
         <Alert tone="ok" data-test="till-done-line">
           <template v-if="lastSale.isReturn">
             {{
@@ -1109,7 +1125,7 @@ const canSell = computed(
         />
       </Card>
 
-      <Card class="p-4 space-y-3">
+      <Card v-if="!cashierOnly" class="p-4 space-y-3">
         <h2 class="font-semibold text-lg">{{ t('till.return.title') }}</h2>
         <ReturnForm
           ref="returnForm"

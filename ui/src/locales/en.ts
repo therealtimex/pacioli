@@ -2617,5 +2617,14 @@ export default language({
       'This session was opened by another cashier: only they can work in it.',
     'till.refusal.SESSION_CASHIER_ONLY':
       'This is a cashier’s session: the approver can close or discard it, but can’t sell or take a return in it.',
+    'cashiers.someone': 'a cashier',
+    'own.draftedByCashier':
+      'Drafted at the till by {name}, with their cashier sign-in',
+    'own.draftedAtTill': 'drafted at the till by a cashier',
+    'till.signInMark': 'cashier sign-in',
+    'till.cashierOnly':
+      '{name} opened this session with their cashier sign-in: only they sell or take returns in it. You can close it, or discard a sale in it.',
+    'till.sessions.introCashier':
+      'The sessions you opened with your sign-in, newest first: each from opening to closing, then the approver’s decision.',
   },
 });

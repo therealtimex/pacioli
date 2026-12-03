@@ -2720,5 +2720,14 @@ export default language({
       'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',
     'till.refusal.SESSION_CASHIER_ONLY':
       'To zmiana kasjera: zatwierdzający może ją zamknąć lub odrzucić, ale nie może na niej sprzedawać ani przyjmować zwrotów.',
+    'cashiers.someone': 'kasjer',
+    'own.draftedByCashier':
+      'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
+    'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'till.signInMark': 'logowanie kasjera',
+    'till.cashierOnly':
+      'Tę zmianę otworzył(a) własnym logowaniem kasjera {name}: tylko ta osoba sprzedaje i przyjmuje zwroty na tej zmianie. Możesz ją zamknąć albo anulować na niej sprzedaż.',
+    'till.sessions.introCashier':
+      'Zmiany otwarte Twoim logowaniem, od najnowszej: każda od otwarcia do zamknięcia, potem decyzja zatwierdzającego.',
   },
 });
