@@ -1925,6 +1925,79 @@ test('companies (#64, verifier-2 r57): a copy of a further company that sorts fi
     else process.env.PACIOLI_MAX_OPEN_COMPANIES = savedMax;
   }
 
+  // verifier-2 r59 note 1 (lead r72): a live copy of an archived company is
+  // a duplicate too: the copy is duplicate_tokens, the archived one stays
+  // archived, and the company's tokens write nowhere.
+  await running.close();
+  const marker = path.join(real, 'archived.json');
+  fs.writeFileSync(
+    marker,
+    JSON.stringify({
+      archivedAt: '2026-12-02T00:00:00.000Z',
+      by: 'owner-1',
+      reason: 'r72 case E',
+      name: 'Công ty Tách Biệt',
+    }),
+    { mode: 0o600, flag: 'wx' }
+  );
+  const partiesNamed = (file: string, name: string) => {
+    const db = new BetterSQLite3(file, { readonly: true });
+    try {
+      return (
+        db
+          .prepare('SELECT COUNT(*) AS n FROM Party WHERE name = ?')
+          .get(name) as {
+          n: number;
+        }
+      ).n;
+    } finally {
+      db.close();
+    }
+  };
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+    const listE = await call('GET', '/api/companies', MAIN_TOKEN);
+    const caseE = await state();
+    const partyE = await tool('create_party', acme.agentToken, {
+      idempotencyKey: 'r72-case-e-party',
+      agentId: 'p64',
+      reason: 'case E',
+      name: 'R72 Case E Party',
+      role: 'Customer',
+    });
+    t.deepEqual(
+      [
+        (listE.json.companies as { id: string }[]).map((c) => c.id),
+        (listE.json.archived as { id: string }[]).map((a) => a.id),
+        caseE.broken,
+        caseE.session,
+        caseE.agent,
+        [partyE.status, code(partyE)],
+      ],
+      [
+        ['main'],
+        ['acme-vn'],
+        ['0-acme:duplicate_tokens'],
+        [401, 'company_token_required'],
+        [401, 'company_token_required'],
+        [401, 'company_token_required'],
+      ],
+      "case E (acme-vn archived, 0-acme a live copy): the copy is duplicate_tokens and never opens; acme-vn stays archived; acme's tokens are 401"
+    );
+    await running.close();
+    t.deepEqual(
+      [
+        partiesNamed(path.join(copy, 'pacioli.books.db'), 'R72 Case E Party'),
+        partiesNamed(acmeFile(), 'R72 Case E Party'),
+      ],
+      [0, 0],
+      'case E: nothing is written, in the copy or in the archived file'
+    );
+  } finally {
+    fs.renameSync(marker, path.join(dir, 'acme-vn.archived.json.moved'));
+  }
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+
   // Without a company file: 0-acme is incomplete; acme's tokens reach acme.
   await running.close();
   fs.renameSync(
