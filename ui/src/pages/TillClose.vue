@@ -49,6 +49,7 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
+import CashierMark from '../components/till/CashierMark.vue';
 import CountTable from '../components/till/CountTable.vue';
 import NotRecorded from '../components/till/NotRecorded.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
@@ -176,7 +177,13 @@ async function close() {
       'close'
     );
     if (out.batch) {
-      void router.push({ name: 'detail', params: { id: out.batch.id } });
+      // #65 P2: a cashier doesn't open approvals: their session's page,
+      // which says its closing waits for the approver.
+      void router.push(
+        session.role === 'cashier'
+          ? { name: 'till-session', params: { name: out.session.name } }
+          : { name: 'detail', params: { id: out.batch.id } }
+      );
       return;
     }
     if (out.closed) {
@@ -219,7 +226,8 @@ async function close() {
               till: tillLabel(r.till),
               cashier: r.cashier,
             })
-          }}</router-link>
+          }}</router-link
+          ><CashierMark :login="r.cashierLogin" />
         </li>
       </ul>
     </template>
@@ -237,7 +245,7 @@ async function close() {
             at: when(sess.openedAt),
             cashier: sess.cashier,
           })
-        }}
+        }}<CashierMark :login="sess.cashierLogin" />
       </p>
       <Alert
         v-if="closedEmpty && closedEmpty.session === sess.name"
@@ -268,7 +276,13 @@ async function close() {
           })
         }}
         <router-link
-          v-if="sess.batch"
+          v-if="session.role === 'cashier'"
+          class="link ml-1"
+          :to="{ name: 'till-session', params: { name: sess.name } }"
+          >{{ t('till.close.toSession') }}</router-link
+        >
+        <router-link
+          v-else-if="sess.batch"
           class="link ml-1"
           :to="{ name: 'detail', params: { id: sess.batch } }"
           >{{ t('till.close.toBatch', { batch: sess.batch }) }}</router-link

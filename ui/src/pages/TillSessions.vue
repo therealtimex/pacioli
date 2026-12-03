@@ -13,7 +13,7 @@ import {
   tillStatusKey,
   type TillSessionRow,
 } from '../lib/till';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -25,6 +25,7 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
+import CashierMark from '../components/till/CashierMark.vue';
 
 usePageTitle(() => t('till.sessions.title'));
 
@@ -67,7 +68,16 @@ const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outli
         t('till.toTill')
       }}</router-link>
     </header>
-    <p class="text-text-muted">{{ t('till.sessions.intro') }}</p>
+    <!-- #65 P2: a cashier gets their own sessions only (the server's). -->
+    <p class="text-text-muted" data-test="till-sessions-intro">
+      {{
+        t(
+          session.role === 'cashier'
+            ? 'till.sessions.introCashier'
+            : 'till.sessions.intro'
+        )
+      }}
+    </p>
     <OwnerRunLine />
     <div class="space-y-1">
       <Label for="till-status">{{ t('till.sessions.status') }}</Label>
@@ -129,8 +139,12 @@ const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outli
             <td role="cell" :data-label="t('till.col.till')">
               {{ tillLabel(r.till) }}
             </td>
-            <td role="cell" :data-label="t('till.col.cashier')">
-              {{ r.cashier }}
+            <td
+              role="cell"
+              :data-label="t('till.col.cashier')"
+              data-test="till-session-cashier"
+            >
+              {{ r.cashier }}<CashierMark :login="r.cashierLogin" />
             </td>
             <td class="tnum" role="cell" :data-label="t('till.col.opened')">
               {{ when(r.openedAt) }}
@@ -149,10 +163,18 @@ const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outli
                 t(tillStatusKey(r.status) ?? r.status)
               }}</Badge>
               {{ ' ' }}
+              <!-- A cashier doesn't open approvals: the id only. -->
+              <span
+                v-if="r.batch && session.role === 'cashier'"
+                class="id ml-1 text-sm whitespace-nowrap"
+                data-test="till-session-batch"
+                >{{ r.batch }}</span
+              >
               <router-link
-                v-if="r.batch"
+                v-else-if="r.batch"
                 class="link id ml-1 text-sm whitespace-nowrap"
                 :to="{ name: 'detail', params: { id: r.batch } }"
+                data-test="till-session-batch"
                 >{{ r.batch }}</router-link
               >
             </td>
