@@ -984,6 +984,75 @@ test("a return of a line posted without dimensions stays without them after its 
   );
 });
 
+test("core-dev's core r66 (lead r78): a default that appears after a document posts is never written into it, on a re-save of the same instance or by a payment", async (t) => {
+  // Two invoices posted with no centre on 5113 (no default yet).
+  const a = await invoice('SalesInvoice', '04-22', [
+    { item: SERVICE, quantity: 1, rate: 2000 },
+  ]);
+  const b = await invoice('SalesInvoice', '04-22', [
+    { item: SERVICE, quantity: 1, rate: 3000 },
+  ]);
+  const before = [await rowsOf(a.name!), await rowsOf(b.name!)];
+  // Then 5113 gains a default.
+  await (
+    await fyo.doc.getDoc('Account', acc('5113'))
+  ).setAndSync('defaultCostCenter', 'CN Hà Nội');
+  const storedLine = async (name: string) =>
+    (
+      (await fyo.db.getAllRaw('SalesInvoiceItem', {
+        fields: ['costCenter'],
+        filters: { parent: name },
+      })) as Any[]
+    ).map((r) => r.costCenter ?? null);
+  try {
+    // (a) A set and a re-save on the same posted instance.
+    await a.set('terms', 'Thanh toán trong 30 ngày');
+    await a.sync();
+    t.deepEqual(
+      [await storedLine(a.name!), (a.items as Doc[])[0].costCenter ?? null],
+      [[null], null],
+      'a set and a re-save of the posted invoice: its line still has no centre, stored or in memory'
+    );
+    // (b) A payment in full: its afterSubmit writes the outstanding amount
+    // back through the same cached instance.
+    t.equal(
+      await fyo.doc.getDoc('SalesInvoice', b.name!),
+      b,
+      "the payment's afterSubmit gets this same cached instance"
+    );
+    const payment = (b as Any).getPayment() as Doc;
+    await payment.set('date', day('04-23'));
+    if (!payment.paymentAccount) {
+      await payment.set('paymentAccount', acc('1111'));
+    }
+    await payment.sync();
+    await payment.submit();
+    t.deepEqual(
+      [
+        await storedLine(b.name!),
+        Number(
+          (
+            (await fyo.db.get('SalesInvoice', b.name!, [
+              'outstandingAmount',
+            ])) as Any
+          ).outstandingAmount
+        ),
+      ],
+      [[null], 0],
+      'paid in full: outstanding 0, and its line still has no centre'
+    );
+    t.deepEqual(
+      [await rowsOf(a.name!), await rowsOf(b.name!)],
+      before,
+      'both ledgers are as posted (no centre on any row)'
+    );
+  } finally {
+    await (
+      await fyo.doc.getDoc('Account', acc('5113'))
+    ).setAndSync('defaultCostCenter', null);
+  }
+});
+
 test('verifier-2 r84: one instance saved, submitted, its centre disabled, then cancelled: not judged again, and it nets to zero', async (t) => {
   // The same Doc instance throughout, so the guard's per-save answer is
   // what decides: a stale "draft" answer would refuse the cancel.
