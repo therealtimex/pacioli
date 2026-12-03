@@ -20328,6 +20328,309 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
   t.end();
 });
 
+test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and GL filtered by one, on the real views', async (t) => {
+  const dl = await import('../src/lib/dimensions');
+  const st = await import('../src/lib/statements');
+  const ses = await import('../src/lib/session');
+  type N4 = import('./sfc').TestNode;
+  const flat = (n: N4 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const fire = (n: N4 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+
+  // 1. The filter in the address: one "none set" at a time; a name and
+  // "none set" of the same never together.
+  const q0 = dl.dimensionQuery({
+    costCenter: 'A',
+    unassigned: 'costCenter',
+    project: ' ',
+    groupBy: 'x',
+  });
+  const q1 = dl.withDimensionSelect(
+    { unassigned: 'project' },
+    'costCenter',
+    '@none'
+  );
+  const q2 = dl.withDimensionSelect(
+    { costCenter: 'A', project: 'P' },
+    'project',
+    ''
+  );
+  const q3 = dl.withDimensionSelect(
+    { unassigned: 'costCenter' },
+    'costCenter',
+    '=B'
+  );
+  t.deepEqual(
+    [
+      q0,
+      q1,
+      q2,
+      q3,
+      dl.dimensionSelectValue(q1, 'costCenter'),
+      dl.dimensionSelectValue(q3, 'costCenter'),
+      dl.dimensionSelectValue(q3, 'project'),
+    ],
+    [
+      { costCenter: 'A' },
+      { unassigned: 'costCenter' },
+      { costCenter: 'A' },
+      { costCenter: 'B' },
+      '@none',
+      '=B',
+      '',
+    ],
+    'the filter: a name, or none set (one at a time: choosing it on one clears it on the other), or all'
+  );
+
+  // 2. Posted in September 2026 (synthetic): an expense on R74 East and
+  // R74 Fit-out, one on R79 North, one with neither.
+  const expense = (
+    (await getFyo().db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  const postJe = async (
+    date: string,
+    amount: string,
+    dims: Record<string, string>
+  ) => {
+    const d = await agentTool('create_draft_journal_entry', {
+      idempotencyKey: key('r81-je'),
+      date,
+      userRemark: `r81 step 4 (synthetic) ${amount}`,
+      lines: [
+        { account: expense, debit: amount, ...dims },
+        { account: 'Cash', credit: amount },
+      ],
+    });
+    const name = String(d.name ?? d.journalEntry?.name);
+    const asked = await agentTool('request_approval', {
+      idempotencyKey: key('r81-ask'),
+      schemaName: 'JournalEntry',
+      name,
+    });
+    await api.decide(APPROVER_TOKEN, String(asked.approval.id), {
+      decision: 'approve',
+      approverId: 'R81 Owner',
+      reason: 'checked (synthetic, r81)',
+    });
+    await agentTool('submit_document', {
+      idempotencyKey: key('r81-post'),
+      schemaName: 'JournalEntry',
+      name,
+    });
+    return name;
+  };
+  await postJe('2026-09-10', '40.00', {
+    costCenter: 'R74 East (sample)',
+    project: 'R74 Fit-out (sample)',
+  });
+  await postJe('2026-09-11', '25.00', { costCenter: 'R79 North (sample)' });
+  const FROM = '2026-09-01';
+  const TO = '2026-09-30';
+
+  // 3. The grouped P&L as the view gives it, read into the page's rows:
+  // a column per centre, Unassigned, the total; each row's columns add up.
+  const g = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').GroupedProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', {
+      from: FROM,
+      to: TO,
+      groupBy: 'costCenter',
+    })
+  ).profitAndLoss;
+  const cols = st.groupedPlColumns(g);
+  const rows = st.groupedPlRows(g);
+  const sumOk = rows.every((r) => {
+    const parts = r.values.slice(0, -1).map((v) => toUnits(v) ?? 0n);
+    return (
+      parts.reduce((a, b) => a + b, 0n) === (toUnits(r.values.at(-1)!) ?? 0n)
+    );
+  });
+  const expRow = rows.find((r) => r.kind === 'account' && r.label === expense);
+  const at = (name: string) => cols.findIndex((c) => c.label === name);
+  t.deepEqual(
+    [
+      st.isGrouped(g),
+      cols.filter((c) => c.plain).map((c) => c.label),
+      cols.slice(-2).map((c) => [c.label, c.labelKey ?? false]),
+      rows.every((r) => r.values.length === cols.length),
+      sumOk,
+      expRow
+        ? [
+            expRow.values[at('R74 East (sample)')],
+            expRow.values[at('R79 North (sample)')],
+          ]
+        : null,
+    ],
+    [
+      true,
+      g.columns.filter((c) => c.key !== null).map((c) => c.key),
+      [
+        ['pl.unassigned', true],
+        ['pl.total', true],
+      ],
+      true,
+      true,
+      ['40.00', '25.00'],
+    ],
+    'the grouped P&L: a column per cost centre found, Unassigned, the total; each row has every column, and they add up to the total; September’s two centres as posted'
+  );
+
+  // 4. The P&L page: by cost centre, only the dates are sent (no
+  // periodicity, comparison, filter or CSV); the columns are the view's.
+  ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+  const asked: Record<string, unknown>[] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (async (
+          tk: string,
+          n: string,
+          q?: Record<string, string | undefined>
+        ) => {
+          if (n !== 'dimensions') asked.push({ view: n, ...q });
+          return api.view(tk, n, q);
+        }) as typeof api.view,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const strip = (o: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  const plG = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?from=${FROM}&to=${TO}&groupBy=costCenter`,
+    {},
+    mocks
+  );
+  await until(() => plG.byTest('pl-dim-column').length > 0);
+  const groupedSeen = [
+    strip(asked[asked.length - 1]),
+    plG.byTest('pl-dim-column').map((n) => flat(n)),
+    plG.where('data-periodicity', 'monthly').length,
+    plG.byTest('dim-filter').length,
+    plG.byTest('pl-grouped-note').length,
+    plG.where('data-group-by', 'costCenter').length,
+  ];
+  plG.unmount();
+  // Filtered by the group (its centres too), then "none set" chosen.
+  const plF = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?from=${FROM}&to=${TO}&costCenter=${encodeURIComponent(
+      'R79 Group (sample)'
+    )}`,
+    {},
+    mocks
+  );
+  await until(
+    () =>
+      plF.byTest('dim-filter-cost-center').length > 0 &&
+      plF.byTest('pl-row').length > 0
+  );
+  const filteredSent = strip(asked[asked.length - 1]);
+  const ccSelect = plF.byTest('dim-filter-cost-center')[0];
+  const offered = allNodes(ccSelect)
+    .filter((n) => n.tag === 'option')
+    .map((n) => String(n.props.value))
+    .filter((v) => !v.startsWith('=') || /^=R(74|79) /.test(v));
+  const shownValue = ccSelect?.props.value;
+  fire(ccSelect, '@none');
+  for (let i = 0; i < 20; i++) await settle(2);
+  const afterNone = plF.route().query;
+  plF.unmount();
+  t.deepEqual(
+    [
+      groupedSeen,
+      filteredSent,
+      offered,
+      shownValue,
+      [afterNone.costCenter, afterNone.unassigned],
+    ],
+    [
+      [
+        { view: 'profit-and-loss', from: FROM, to: TO, groupBy: 'costCenter' },
+        g.columns.filter((c) => c.key !== null).map((c) => c.key),
+        0,
+        0,
+        1,
+        1,
+      ],
+      {
+        view: 'profit-and-loss',
+        from: FROM,
+        to: TO,
+        periodicity: 'monthly',
+        costCenter: 'R79 Group (sample)',
+      },
+      [
+        '',
+        '@none',
+        '=R74 East (sample)',
+        '=R79 Group (sample)',
+        '=R79 North (sample)',
+        '=R79 Old (sample)',
+      ],
+      '=R79 Group (sample)',
+      [undefined, 'costCenter'],
+    ],
+    'the P&L page: by cost centre it sends only the dates and shows the view’s columns (no periodicity, filter or CSV), with a note; filtered, it sends the centre (a group, disabled ones offered too); "none set" puts unassigned in the address'
+  );
+
+  // 5. The GL page: filtered by a centre and summed by centre; each line
+  // shows its centre and project.
+  const glPath = `/gl?from=${FROM}&to=${TO}&groupBy=costCenter&costCenter=${encodeURIComponent(
+    'R74 East (sample)'
+  )}`;
+  const gl = await mountApp('GeneralLedger.vue', glPath, {}, mocks);
+  await until(() => gl.byTest('gl-dim-row').length > 0);
+  const glSent = strip(asked[asked.length - 1]);
+  const dimRows = gl.byTest('gl-dim-row').map((r) => [
+    r.props['data-key'],
+    ...r.children
+      .filter((c) => c.tag === 'td')
+      .slice(1)
+      .map((c) => flat(c)),
+  ]);
+  const ourLine = gl
+    .byTest('gl-line')
+    .find((r) =>
+      flat(r).includes(
+        translate('en', 'dims.costCenter', { name: 'R74 East (sample)' })
+      )
+    );
+  gl.unmount();
+  t.deepEqual(
+    [
+      [glSent.costCenter, glSent.groupBy],
+      dimRows.map((r) => r[0]),
+      Boolean(ourLine),
+      ourLine
+        ? flat(ourLine).includes(
+            translate('en', 'dims.project', { name: 'R74 Fit-out (sample)' })
+          )
+        : false,
+    ],
+    [['R74 East (sample)', 'costCenter'], ['R74 East (sample)'], true, true],
+    'the GL page: the filter and the sums by centre sent; the sums as the view gives them (filtered by the centre: that centre only); a line shows its centre and project'
+  );
+  t.end();
+});
+
 test('ui r75 (#65 P1): the cashier sign-in refusals in words, pinned to the server', async (t) => {
   const cash = await import('../src/lib/cashiers');
   const co = await import('../src/lib/companies');

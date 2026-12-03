@@ -136,3 +136,89 @@ export const DIMENSION_REFUSALS: Record<string, string> = {
 
 export const dimensionRefusalKey = (code: unknown) =>
   (typeof code === 'string' && DIMENSION_REFUSALS[code]) || null;
+
+/* ------------------------------------------------------------------ */
+/* #42 P4 step 4: the P&L and GL filters                                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A report's dimension filter as the views take it: a cost centre (a group
+ * takes the centres under it) and/or a project, or `unassigned` for the
+ * rows without one (a query can't say null; only one, and not with a name
+ * of the same).
+ */
+export interface DimensionQuery {
+  costCenter?: string;
+  project?: string;
+  unassigned?: 'costCenter' | 'project';
+}
+export type Dim = 'costCenter' | 'project';
+
+/** The filter in a page's address (route.query), made consistent. */
+export function dimensionQuery(query: Record<string, unknown>): DimensionQuery {
+  const str = (k: string) =>
+    typeof query[k] === 'string' && (query[k] as string).trim()
+      ? (query[k] as string).trim()
+      : undefined;
+  const out: DimensionQuery = {};
+  const cc = str('costCenter');
+  const pj = str('project');
+  if (cc) out.costCenter = cc;
+  if (pj) out.project = pj;
+  const u = str('unassigned');
+  if ((u === 'costCenter' || u === 'project') && !out[u]) out.unassigned = u;
+  return out;
+}
+
+/** A filter select's value: '' (all), '@none' (none set), '=name'. */
+export function dimensionSelectValue(q: DimensionQuery, dim: Dim): string {
+  if (q.unassigned === dim) return '@none';
+  const name = q[dim];
+  return name ? `=${name}` : '';
+}
+
+/**
+ * The filter with one select changed. "None set" on one clears it on the
+ * other (the views take one `unassigned`).
+ */
+export function withDimensionSelect(
+  q: DimensionQuery,
+  dim: Dim,
+  value: string
+): DimensionQuery {
+  const out: DimensionQuery = { ...q };
+  delete out[dim];
+  if (out.unassigned === dim) delete out.unassigned;
+  if (value === '@none') out.unassigned = dim;
+  else if (value.startsWith('=') && value.length > 1) out[dim] = value.slice(1);
+  return out;
+}
+
+/**
+ * What a report filter offers: every cost centre (groups and disabled ones
+ * too: their history is still reported), in the tree's order with its
+ * depth; every project.
+ */
+export function filterOptions(d: Dimensions): {
+  costCenters: {
+    name: string;
+    depth: number;
+    isGroup: boolean;
+    disabled: boolean;
+  }[];
+  projects: { name: string; disabled: boolean; status: string }[];
+} {
+  return {
+    costCenters: treeRows(d.costCenters).map((r) => ({
+      name: r.node.name,
+      depth: r.depth,
+      isGroup: r.node.isGroup,
+      disabled: r.node.disabled,
+    })),
+    projects: d.projects.map((p) => ({
+      name: p.name,
+      disabled: p.disabled,
+      status: p.status,
+    })),
+  };
+}

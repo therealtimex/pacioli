@@ -2560,5 +2560,22 @@ export default language({
       'A cost centre or project goes only on an income or expense line; this line’s account is neither.',
     'dims.refused.inUse':
       'That cost centre or project is in use, so it can’t be changed that way.',
+    'pl.groupBy': 'Columns',
+    'pl.groupBy.none': 'By period',
+    'pl.groupBy.costCenter': 'By cost centre',
+    'pl.groupBy.project': 'By project',
+    'pl.unassigned': 'Unassigned',
+    'pl.groupedNote.costCenter':
+      'A column for each cost centre found in these dates, then Unassigned (rows without one), then the total. A group’s own figure: choose By period and filter by the group.',
+    'pl.groupedNote.project':
+      'A column for each project found in these dates, then Unassigned (rows without one), then the total.',
+    'report.costCenter': 'Cost centre',
+    'report.project': 'Project',
+    'report.dimAll': 'All',
+    'report.dimNone': 'None set',
+    'report.groupBy': 'Sum by',
+    'report.groupBy.none': 'Nothing',
+    'report.groupBy.costCenter': 'Cost centre',
+    'report.groupBy.project': 'Project',
   },
 });

@@ -2511,5 +2511,22 @@ export default language({
       'Trung tâm chi phí hoặc dự án chỉ dùng cho dòng doanh thu hoặc chi phí; tài khoản của dòng này không phải.',
     'dims.refused.inUse':
       'Trung tâm chi phí hoặc dự án này đang được dùng, nên không thể thay đổi theo cách đó.',
+    'pl.groupBy': 'Cột',
+    'pl.groupBy.none': 'Theo kỳ',
+    'pl.groupBy.costCenter': 'Theo trung tâm chi phí',
+    'pl.groupBy.project': 'Theo dự án',
+    'pl.unassigned': 'Chưa gán',
+    'pl.groupedNote.costCenter':
+      'Mỗi trung tâm chi phí có trong khoảng ngày này một cột, sau đó là Chưa gán (các dòng không có), rồi đến tổng. Số liệu của một nhóm: chọn Theo kỳ và lọc theo nhóm đó.',
+    'pl.groupedNote.project':
+      'Mỗi dự án có trong khoảng ngày này một cột, sau đó là Chưa gán (các dòng không có), rồi đến tổng.',
+    'report.costCenter': 'Trung tâm chi phí',
+    'report.project': 'Dự án',
+    'report.dimAll': 'Tất cả',
+    'report.dimNone': 'Chưa gán',
+    'report.groupBy': 'Cộng theo',
+    'report.groupBy.none': 'Không',
+    'report.groupBy.costCenter': 'Trung tâm chi phí',
+    'report.groupBy.project': 'Dự án',
   },
 });

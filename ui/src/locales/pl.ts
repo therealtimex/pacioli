@@ -2663,5 +2663,22 @@ export default language({
       'Centrum kosztów lub projekt można podać tylko w wierszu przychodu lub kosztu; konto tego wiersza nie jest żadnym z nich.',
     'dims.refused.inUse':
       'To centrum kosztów lub projekt jest w użyciu, więc nie można go tak zmienić.',
+    'pl.groupBy': 'Kolumny',
+    'pl.groupBy.none': 'Według okresów',
+    'pl.groupBy.costCenter': 'Według centrów kosztów',
+    'pl.groupBy.project': 'Według projektów',
+    'pl.unassigned': 'Nieprzypisane',
+    'pl.groupedNote.costCenter':
+      'Kolumna dla każdego centrum kosztów występującego w tych datach, potem Nieprzypisane (wiersze bez centrum), potem suma. Wynik grupy: wybierz Według okresów i filtruj według grupy.',
+    'pl.groupedNote.project':
+      'Kolumna dla każdego projektu występującego w tych datach, potem Nieprzypisane (wiersze bez projektu), potem suma.',
+    'report.costCenter': 'Centrum kosztów',
+    'report.project': 'Projekt',
+    'report.dimAll': 'Wszystkie',
+    'report.dimNone': 'Bez przypisania',
+    'report.groupBy': 'Sumuj według',
+    'report.groupBy.none': 'Bez sumowania',
+    'report.groupBy.costCenter': 'Centrum kosztów',
+    'report.groupBy.project': 'Projekt',
   },
 });
