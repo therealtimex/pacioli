@@ -2294,6 +2294,8 @@ export default language({
       'chưa mở: đã đạt số công ty mở cùng lúc tối đa (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'không mở được tệp (lý do có trong nhật ký máy chủ)',
+    'companies.broken.duplicate_tokens':
+      'thư mục này giữ cùng mã với một thư mục khác nên không được mở: hãy chuyển các thư mục trùng ra chỗ khác, chỉ giữ lại một',
     'companies.made': 'Đã tạo {name}.',
     'companies.token.approverToken': 'Mã duyệt của công ty',
     'companies.token.approverTokenHelp':
@@ -2401,5 +2403,9 @@ export default language({
     'companies.refused.tokenRequired':
       'Bản cài đặt này có nhiều công ty: hãy đăng nhập bằng mã của chính công ty đó.',
     'companies.refused.mismatch': 'Mã này là của công ty khác.',
+    'companies.refused.archiveFailed':
+      'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
+    'companies.refused.duplicateTokens':
+      'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
   },
 });

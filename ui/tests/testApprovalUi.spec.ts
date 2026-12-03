@@ -18864,14 +18864,23 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
       page.byTest('companies-revealed-token')[0]?.props.value ?? ''
     );
     const whose = shownTok ? (await api.session(shownTok)).company.id : '';
+    // r70 (verifier-2's r63 note 3): not even part of it. Nothing is written
+    // to storage while it is shown, and no 12-character piece of it is in
+    // storage or the URL.
+    const pieces = Array.from(
+      { length: Math.max(shownTok.length - 11, 0) },
+      (_, i) => shownTok.slice(i, i + 12)
+    );
+    const holdsPiece = (text: string) => pieces.some((x) => text.includes(x));
     t.deepEqual(
       [
         asked,
         shownTok.length >= 32,
         whose,
         sent.slice(-1)[0]?.slice(0, 2),
-        written.slice(writtenBefore).filter((w) => w.includes(shownTok)).length,
-        String(page.route().fullPath).includes(shownTok),
+        written.slice(writtenBefore),
+        written.some(holdsPiece),
+        holdsPiece(decodeURIComponent(String(page.route().fullPath))),
       ],
       [
         [
@@ -18884,10 +18893,11 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
         true,
         LEFT,
         ['companyApproverToken', LEFT],
-        0,
+        [],
+        false,
         false,
       ],
-      'show token: a confirmation first; then shown once, that company’s own; in no storage and not in the URL'
+      'show token: a confirmation first; then shown once, that company’s own; nothing written to storage meanwhile, and no piece of it in storage or the URL'
     );
     page.unmount();
     const back = await mountApp('Companies.vue', '/companies', {}, mocks);
@@ -19125,6 +19135,30 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
     }),
     [],
     'every refusal code the company routes give is in words, in en, vi and pl'
+  );
+  // r70: why a folder didn't open, pinned to the server's BrokenReason (a
+  // new reason fails here), each in words in en, vi and pl.
+  const folders = fs.readFileSync(
+    path.join(root, 'server/companyFolders.ts'),
+    'utf8'
+  );
+  const union = /export type BrokenReason =([^;]*);/.exec(folders)?.[1] ?? '';
+  t.deepEqual(
+    [...union.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]),
+    [...co.BROKEN_REASONS],
+    'the broken-folder reasons are the server’s (BrokenReason), in its order'
+  );
+  t.deepEqual(
+    co.BROKEN_REASONS.flatMap((r) => {
+      const k = co.brokenReasonKey(r);
+      return !k
+        ? [`${r}: no key`]
+        : (['en', 'vi', 'pl'] as const)
+            .filter((l) => !(k in TABLES[l]))
+            .map((l) => `${r}: no ${l}`);
+    }),
+    [],
+    'each in words, in en, vi and pl'
   );
   t.end();
 });
