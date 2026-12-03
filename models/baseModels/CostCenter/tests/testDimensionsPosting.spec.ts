@@ -1126,6 +1126,118 @@ test("lead r80 (verifier-2 r90): an order's lines are checked without reading a 
   );
 });
 
+test('lead core2-task r85 (verifier-2 r44 note 2): a leaf on any line or ledger row stays a leaf; an unused one becomes a group; a group with children stays one', async (t) => {
+  const leaf = async (name: string) =>
+    fyo.doc
+      .getNewDoc(ModelNameEnum.CostCenter, {
+        name,
+        parentCostCenter: 'Toàn Công Ty',
+      })
+      .sync();
+  const toGroup = (name: string, isGroup = true) =>
+    refusal(async () =>
+      (
+        await fyo.doc.getDoc(ModelNameEnum.CostCenter, name, {
+          skipDocumentCache: true,
+        })
+      ).setAndSync('isGroup', isGroup)
+    );
+  const stored = async (name: string) =>
+    Number(
+      (
+        (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+          fields: ['isGroup'],
+          filters: { name },
+        })) as Any[]
+      )[0].isGroup
+    );
+
+  // A posted invoice line (and so its income row).
+  await leaf('CN Đã Ghi');
+  const inv = await invoice('SalesInvoice', '04-25', [
+    { item: SERVICE, quantity: 1, rate: 100000, costCenter: 'CN Đã Ghi' },
+  ]);
+  const posted = await toGroup('CN Đã Ghi');
+  t.equal(
+    posted,
+    `Cost centre CN Đã Ghi is used on 1 line (SalesInvoice ${inv.name} (posted)) and 1 ledger row, so it stays a leaf: as a group, they would read as the group's own. Add a new group with new cost centres under it instead, and disable CN Đã Ghi (disabled) to retire it.`,
+    'a posted line: refused, naming the line, its document and the ledger row'
+  );
+  t.equal(await stored('CN Đã Ghi'), 0, 'it stays a leaf');
+
+  // Only a ledger row: the posted line's centre moved in storage.
+  await leaf('CN Sổ Cái');
+  const only = await invoice('SalesInvoice', '04-25', [
+    { item: SERVICE, quantity: 1, rate: 100000, costCenter: 'CN Sổ Cái' },
+  ]);
+  await fyo.db.update('SalesInvoiceItem', {
+    name: ((only as Any).items[0] as Any).name,
+    costCenter: null,
+  });
+  const ledgerOnly = await toGroup('CN Sổ Cái');
+  t.ok(
+    ledgerOnly.startsWith(
+      'Cost centre CN Sổ Cái is used on 1 ledger row, so it stays a leaf'
+    ),
+    `a ledger row with no line: refused, naming the row (${ledgerOnly.slice(
+      0,
+      80
+    )}…)`
+  );
+  t.equal(await stored('CN Sổ Cái'), 0, 'it stays a leaf');
+
+  // A draft's line, and an order's: each would be refused at its next save.
+  await leaf('CN Nháp');
+  const draft = await journal(
+    '04-25',
+    [dr('6422', 50000, { costCenter: 'CN Nháp' }), cr('1111', 50000)],
+    false
+  );
+  t.ok(
+    (await toGroup('CN Nháp')).includes(
+      `1 line (JournalEntry ${draft.name} (draft))`
+    ),
+    'a draft journal line: refused'
+  );
+  await leaf('CN Đơn Hàng');
+  const so = fyo.doc.getNewDoc('SalesOrder', {
+    party: 'KH Phân Bổ',
+    date: day('04-25'),
+  });
+  await so.append('items', {
+    item: STOCK,
+    transferQuantity: 1,
+    rate: fyo.pesa(300000),
+    costCenter: 'CN Đơn Hàng',
+  });
+  await so.sync();
+  t.ok(
+    (await toGroup('CN Đơn Hàng')).includes(
+      `1 line (SalesOrder ${so.name} (draft))`
+    ),
+    "an order's line: refused"
+  );
+
+  // Unused: it becomes a group, and takes a centre under it.
+  await leaf('CN Trống');
+  t.equal(await toGroup('CN Trống'), 'saved', 'an unused leaf becomes a group');
+  t.equal(await stored('CN Trống'), 1, 'stored as a group');
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'CN Trống Con',
+      parentCostCenter: 'CN Trống',
+    })
+    .sync();
+
+  // A group with children stays one.
+  t.equal(
+    await toGroup('CN Trống', false),
+    'Cost centre CN Trống has cost centres under it (CN Trống Con), so it stays a group.',
+    'a group with a centre under it: refused as a leaf'
+  );
+  t.equal(await stored('CN Trống'), 1, 'it stays a group');
+});
+
 test('deleting a centre or project in use: refused in words, naming each use; an unused one is deleted', async (t) => {
   const del = (schema: string, name: string) =>
     refusal(async () =>
