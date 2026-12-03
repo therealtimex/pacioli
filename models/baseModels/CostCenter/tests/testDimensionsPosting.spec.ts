@@ -15,6 +15,9 @@
  *   to the same total; a stock movement's adjustment row carries them.
  * - A cancel nets to zero per account, centre and project.
  * - Documents made from an order take its lines' dimensions.
+ * - A return carries its source line's dimensions, never a default
+ *   (verifier-2 r75): a note's goods return, a shipment's or invoice's
+ *   return of a line posted without any.
  * - Deleting a centre or project in use is refused in words, naming each
  *   use; an unused one is deleted.
  *
@@ -27,6 +30,8 @@ import {
   draftInvoiceFromOrder,
   draftStockTransferFromOrder,
 } from 'models/baseModels/Order/orderDocuments';
+import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
+import { draftStockTransferFromInvoice } from 'models/inventory/stockLinks';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -578,6 +583,139 @@ test("documents made from an order take its lines' centre and project", async (t
     ],
     [[['CN Hà Nội', 'DA Một']], [['CN Hà Nội', 'DA Một']]],
     "the invoice's and the shipment's lines: CN Hà Nội, DA Một"
+  );
+});
+
+/** Net Dr − Cr per account, centre and project over the given documents. */
+async function netByDimension(names: string[]) {
+  const net = new Map<string, number>();
+  for (const name of names) {
+    for (const r of await rowsOf(name)) {
+      const k = `${String(r[0])}|${String(r[3])}|${String(r[4])}`;
+      net.set(k, (net.get(k) ?? 0) + Number(r[1]) - Number(r[2]));
+    }
+  }
+  return net;
+}
+
+test("verifier-2 r75: a credit note's goods return carries the shipment line's centre and project, not the item's default; each nets to zero", async (t) => {
+  const inv = await invoice('SalesInvoice', '04-01', [
+    {
+      item: STOCK,
+      quantity: 2,
+      rate: 300000,
+      costCenter: 'CN Hà Nội',
+      project: 'DA Một',
+    },
+  ]);
+  const shp = await draftStockTransferFromInvoice(fyo, {
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name!,
+    date: '2026-04-01',
+    location: LOC,
+  });
+  const s = await fyo.doc.getDoc('Shipment', shp.name, {
+    skipDocumentCache: true,
+  });
+  await s.submit();
+  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  credit.date = day('04-02');
+  await credit.runFormulas();
+  await credit.sync();
+  await credit.submit();
+  const out = await draftStockReturnForInvoiceReturn(fyo, {
+    invoiceType: 'SalesInvoice',
+    creditNote: credit.name!,
+  });
+  const back = await fyo.doc.getDoc('Shipment', out.drafts[0].name, {
+    skipDocumentCache: true,
+  });
+  t.deepEqual(
+    (back.items as Doc[]).map((r) => [r.costCenter ?? null, r.project ?? null]),
+    [['CN Hà Nội', 'DA Một']],
+    "the goods' return line: CN Hà Nội, DA Một (the item's default is CN Sài Gòn)"
+  );
+  await back.submit();
+  const net = await netByDimension([
+    inv.name!,
+    s.name!,
+    credit.name!,
+    back.name!,
+  ]);
+  t.ok(
+    [...net.values()].every((v) => v === 0) &&
+      [...net.keys()].some((k) => k.includes('CN Hà Nội|DA Một')),
+    `invoice, shipment, credit note and goods' return: every account, centre and project nets to zero (${
+      [...net.entries()]
+        .filter(([, v]) => v !== 0)
+        .map(([k, v]) => `${k} ${v}`)
+        .join('; ') || 'all zero'
+    })`
+  );
+});
+
+test("a return of a line posted without dimensions stays without them after its item gains a default (a shipment's, an invoice's)", async (t) => {
+  const plain = 'Hàng Chưa Gán';
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: plain,
+      rate: 50000,
+      for: 'Both',
+      trackItem: true,
+      incomeAccount: acc('5111'),
+    })
+    .sync();
+  const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+    party: 'NCC Phân Bổ',
+    date: day('04-03'),
+  });
+  await pr.append('items', {
+    item: plain,
+    location: LOC,
+    quantity: 5,
+    rate: 30000,
+  });
+  await pr.sync();
+  await pr.submit();
+  const s = fyo.doc.getNewDoc('Shipment', {
+    party: 'KH Phân Bổ',
+    date: day('04-04'),
+  });
+  await s.append('items', { item: plain, location: LOC, quantity: 2 });
+  await s.sync();
+  await s.submit();
+  const inv = await invoice('SalesInvoice', '04-04', [
+    { item: plain, quantity: 2, rate: 50000 },
+  ]);
+  await (
+    await fyo.doc.getDoc('Item', plain)
+  ).setAndSync('defaultCostCenter', 'CN Hà Nội');
+  const sBack = (await (s as Any).getReturnDoc()) as Any;
+  await sBack.set('date', day('04-05'));
+  await sBack.sync();
+  const iBack = (await (inv as Any).getReturnDoc()) as Any;
+  iBack.date = day('04-05');
+  await iBack.runFormulas();
+  await iBack.sync();
+  t.deepEqual(
+    [
+      (sBack.items as Doc[]).map((r) => r.costCenter ?? null),
+      (iBack.items as Doc[]).map((r) => r.costCenter ?? null),
+    ],
+    [[null], [null]],
+    "the shipment's return and the credit note: no cost centre (the item's new default isn't taken)"
+  );
+  await sBack.submit();
+  await iBack.submit();
+  const net = await netByDimension([
+    s.name!,
+    sBack.name!,
+    inv.name!,
+    iBack.name!,
+  ]);
+  t.ok(
+    [...net.values()].every((v) => v === 0),
+    'each nets to zero, unassigned'
   );
 });
 

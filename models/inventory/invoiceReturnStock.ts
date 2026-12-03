@@ -96,6 +96,9 @@ interface SourceLine {
   rate: unknown;
   orderItem: string;
   description: unknown;
+  /** #42: the source line's cost centre and project, carried back. */
+  costCenter: string;
+  project: string;
   /** Left to return: delivered less returns not cancelled. */
   left: number;
 }
@@ -303,6 +306,11 @@ export async function draftStockReturnForInvoiceReturn(
           rate: fyo.pesa(str(l.rate) || 0),
           description: str(l.description) || null,
           ...(l.orderItem ? { orderItem: l.orderItem } : {}),
+          // #42 (verifier-2 r75): the source line's cost centre and
+          // project, so its cost of sales comes back where it went out (a
+          // return line takes no default).
+          costCenter: l.costCenter || null,
+          project: l.project || null,
         });
       }
       await doc.sync();
@@ -436,6 +444,8 @@ async function sourcesOf(
       'rate',
       'orderItem',
       'description',
+      'costCenter',
+      'project',
     ],
     filters: { parent: ['in', names] },
     orderBy: 'idx',
@@ -489,6 +499,8 @@ async function sourcesOf(
       rate: r.rate,
       orderItem: str(r.orderItem),
       description: r.description,
+      costCenter: str(r.costCenter),
+      project: str(r.project),
       left: quantity,
     });
   }

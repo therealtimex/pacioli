@@ -94,9 +94,12 @@ export class StockTransferItem extends TransferItem {
     // expense row); never changed once the shipment is posted.
     costCenter: {
       formula: async () => {
+        // A return carries what its source line had (getReturnDoc and a
+        // note's goods return copy it), never a default (verifier-2 r75).
         if (
           this.costCenter ||
           this.parentdoc?.submitted ||
+          this.parentdoc?.returnAgainst ||
           this.parentdoc?.schemaName !== 'Shipment'
         ) {
           return undefined;

@@ -166,7 +166,13 @@ export abstract class InvoiceItem extends Doc {
     // once the invoice is posted.
     costCenter: {
       formula: async () => {
-        if (this.costCenter || this.parentdoc?.submitted) {
+        // A credit or debit note's line carries what its invoice's line
+        // had (getReturnDoc copies it), never a default (verifier-2 r75).
+        if (
+          this.costCenter ||
+          this.parentdoc?.submitted ||
+          this.parentdoc?.returnAgainst
+        ) {
           return undefined;
         }
         return (
