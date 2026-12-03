@@ -1,0 +1,77 @@
+{
+  "name": "ShippingBill",
+  "label": "Shipping Bill",
+  "naming": "autoincrement",
+  "isSingle": false,
+  "isChild": false,
+  "isSubmittable": false,
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "salesInvoice",
+      "label": "Sales Invoice",
+      "fieldtype": "Link",
+      "target": "SalesInvoice",
+      "required": true,
+      "description": "The export invoice the bill is for. The invoice doesn't link back: a bill that comes after posting doesn't reopen the invoice or what its approval signed."
+    },
+    {
+      "fieldname": "portCode",
+      "label": "Port Code",
+      "fieldtype": "Data",
+      "required": true,
+      "placeholder": "INNSA1",
+      "description": "The six-character code of the port the goods left from."
+    },
+    {
+      "fieldname": "billNumber",
+      "label": "Shipping Bill No.",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "billDate",
+      "label": "Shipping Bill Date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "fobValue",
+      "label": "FOB Value",
+      "fieldtype": "Currency",
+      "description": "Optional: the free-on-board value on the bill, in the company currency. Recorded, not used by the returns."
+    },
+    {
+      "fieldname": "customsRate",
+      "label": "Customs Exchange Rate",
+      "fieldtype": "Float",
+      "description": "Optional: the customs-notified rate on the bill (company currency per unit of the invoice currency). Recorded, not used: the returns value an export at the invoice's own rate."
+    },
+    {
+      "fieldname": "enteredBy",
+      "label": "Entered By",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        {
+          "value": "Agent",
+          "label": "Agent"
+        },
+        {
+          "value": "Human",
+          "label": "Human"
+        }
+      ],
+      "description": "Who entered or last corrected the bill."
+    },
+    {
+      "fieldname": "agentId",
+      "label": "Agent",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "The agent that entered or last corrected it, when an agent did."
+    }
+  ],
+  "keywordFields": ["salesInvoice", "billNumber"],
+  "quickEditFields": ["salesInvoice", "portCode", "billNumber", "billDate"]
+}

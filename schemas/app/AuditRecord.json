@@ -155,7 +155,10 @@
           "label": "Till Sale Discarded"
         },
         { "value": "PayrollMappingAdded", "label": "Payroll Mapping Added" },
-        { "value": "PayrollMappingChanged", "label": "Payroll Mapping Changed" },
+        {
+          "value": "PayrollMappingChanged",
+          "label": "Payroll Mapping Changed"
+        },
         { "value": "CsvMappingAdded", "label": "CSV Mapping Added" },
         { "value": "CsvMappingChanged", "label": "CSV Mapping Changed" },
         { "value": "BudgetAdded", "label": "Budget Added" },
@@ -165,7 +168,10 @@
           "value": "RecurringTemplateChanged",
           "label": "Recurring Template Changed"
         },
-        { "value": "Party1099Changed", "label": "Party 1099 Changed" }
+        { "value": "Party1099Changed", "label": "Party 1099 Changed" },
+        { "value": "ShippingBillAdded", "label": "Shipping Bill Added" },
+        { "value": "ShippingBillChanged", "label": "Shipping Bill Changed" },
+        { "value": "ShippingBillDeleted", "label": "Shipping Bill Deleted" }
       ]
     },
     {

@@ -69,6 +69,8 @@ import {
   ruleExpectation,
 } from './pricingApply';
 import { withDbTransaction } from 'models/dbTransaction';
+import { defaultGstExportFor } from 'models/regionalModels/in/exports';
+import type { GstExportType } from 'models/regionalModels/in/exports';
 import { redeemableLoyaltyPoints } from 'models/helpers';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
@@ -170,6 +172,12 @@ const salesFields = {
         'Coupon codes for coupon-only pricing rules (#15). Needs enablePricingRule and enableCouponCode in update_accounting_settings. A code the core does not apply is refused.',
     })
   ),
+  gstExport: s.optional(
+    s.enum(
+      ['WPAY', 'WOPAY', 'none'] as const,
+      "India (#52): whether this sales invoice is an export: \"WPAY\" (with payment of IGST), \"WOPAY\" (under a letter of undertaking or bond), \"none\" (not an export). Omitted: the company's defaultExportType when the customer's billing address is outside India, else none. An export goes to GSTR-1 table 6A and GSTR-3B 3.1(b); the core refuses to post one unless the billing address is abroad (EXPORT_ADDRESS_NOT_FOREIGN), every line's tax is IGST only (WOPAY: at 0%, IGST-0; WPAY: above 0) (EXPORT_TAX_MISMATCH), and, for WOPAY, a LUT is recorded for the invoice date (EXPORT_LUT_MISSING; update_accounting_settings exportLuts). Record the shipping bill with set_shipping_bill. India companies only."
+    )
+  ),
   redeemLoyaltyPoints: s.optional(
     s.int({
       min: 1,
@@ -244,6 +252,12 @@ export interface InvoiceContent {
   pricing?: PricingRead;
   /** #16: loyalty points to redeem (sales invoices). */
   redeemLoyaltyPoints?: number;
+  /**
+   * #52, India sales invoices: as given (WPAY, WOPAY, none, or omitted);
+   * validateContent resolves it to the value to store (null: not an
+   * export), the party's default when omitted.
+   */
+  gstExport?: GstExportType | 'none' | null;
 }
 
 /** #14: which rate each line got, and the price list's rate for it. */
@@ -274,6 +288,7 @@ function contentFrom(schemaName: InvoiceSchema, input: Record<string, unknown>):
     priceList: input.priceList as string | undefined,
     coupons: input.coupons as string[] | undefined,
     redeemLoyaltyPoints: input.redeemLoyaltyPoints as number | undefined,
+    gstExport: input.gstExport as InvoiceContent['gstExport'],
   };
 }
 
@@ -305,6 +320,32 @@ export async function validateContent(
       field: 'dueDate',
       message: `${input.dueDate} is before the invoice date ${input.date}`,
     });
+  }
+
+  // #52: an Indian sales invoice says whether it is an export; omitted, the
+  // party's default (the company's type when its billing address is
+  // abroad). Resolved here to what is stored, so the draft is checked
+  // against it. The guards themselves are the core's, at submit.
+  const exportField =
+    schemaName === SALES_INVOICE &&
+    Boolean(
+      fyo.schemaMap[SALES_INVOICE]?.fields.some(
+        (f) => f.fieldname === 'gstExport'
+      )
+    );
+  if (input.gstExport !== undefined && !exportField) {
+    issues.push({
+      field: 'gstExport',
+      message:
+        schemaName === SALES_INVOICE
+          ? 'gstExport is for a company in India'
+          : 'gstExport is for sales invoices',
+    });
+  } else if (exportField) {
+    input.gstExport =
+      input.gstExport === 'none'
+        ? null
+        : input.gstExport ?? (await defaultGstExportFor(fyo, input.party));
   }
 
   // #15: coupons go on sales drafts, with the core's pricing switches on.
@@ -656,6 +697,13 @@ export function checkInvoiceMatches(fyo: Fyo, doc: Doc, input: InvoiceContent): 
     problems.push(`date is ${String(dateToISO(doc.date))}`);
   if (input.dueDate !== undefined && dateToISO(doc.dueDate) !== input.dueDate)
     problems.push(`dueDate is ${String(dateToISO(doc.dueDate) ?? 'none')}`);
+  // #52: the export type as resolved (validateContent).
+  if (
+    doc.fieldMap.gstExport &&
+    input.gstExport !== undefined &&
+    ((doc.gstExport as string) || null) !== (input.gstExport ?? null)
+  )
+    problems.push(`gstExport is ${String((doc.gstExport as string) || 'none')}`);
   if (
     input.exchangeRate &&
     Number(doc.exchangeRate) !== Number(input.exchangeRate)
@@ -806,6 +854,10 @@ export async function assertPricingCurrent(fyo: Fyo, doc: Doc) {
 
 export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
   await doc.set('party', input.party);
+  // #52: as resolved by validateContent (null: not an export).
+  if (doc.fieldMap.gstExport && input.gstExport !== undefined) {
+    await doc.set('gstExport', input.gstExport === 'none' ? null : input.gstExport);
+  }
   if (input.exchangeRate) {
     await doc.set('exchangeRate', Number(input.exchangeRate));
   }
@@ -1041,6 +1093,12 @@ const updateInput = s.object({
       max: 10,
       description: 'Coupon codes (sales only); omit for none.',
     })
+  ),
+  gstExport: s.optional(
+    s.enum(
+      ['WPAY', 'WOPAY', 'none'] as const,
+      "India (#52), sales invoices: whether the invoice is an export: \"WPAY\" (with payment of IGST), \"WOPAY\" (under a letter of undertaking or bond), \"none\" (not an export). Omitted: the company's defaultExportType when the customer's billing address is outside India, else none. An export goes to GSTR-1 table 6A and GSTR-3B 3.1(b); the core refuses to post one unless the billing address is abroad (EXPORT_ADDRESS_NOT_FOREIGN), every line's tax is IGST only (WOPAY: at 0%, IGST-0; WPAY: above 0) (EXPORT_TAX_MISMATCH), and, for WOPAY, a LUT is recorded for the invoice date (EXPORT_LUT_MISSING; update_accounting_settings exportLuts). Record the shipping bill with set_shipping_bill. India companies only."
+    )
   ),
   redeemLoyaltyPoints: s.optional(
     s.int({

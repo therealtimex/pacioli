@@ -20,7 +20,7 @@ import {
 } from '../till/weightBarcode';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
 import { disabledAccountMessage, resolveAccountRef } from '../imports/accounts';
-import { moneyToString } from '../money';
+import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { nameTakenMessage, partyNameTakenBy } from '../partyNames';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
@@ -1164,6 +1164,35 @@ const settingsInput = s.object({
       "India (#24): the company's GSTIN, checked (state code, PAN, check character); its state tells inter-state supplies from intra-state in the GST returns. null clears it."
     )
   ),
+  defaultExportType: s.optional(
+    s.nullable(
+      s.enum(
+        ['WPAY', 'WOPAY'] as const,
+        "India (#52): the export type a new sales invoice takes when its customer's billing address is outside India (gstExport on create_draft_sales_invoice): WPAY with payment of IGST, WOPAY under a LUT or bond. null: none (a draft is an export only when it says so). Changes no existing draft."
+      )
+    )
+  ),
+  exportLuts: s.optional(
+    s.array(
+      s.object({
+        arn: s.string({
+          min: 1,
+          max: 30,
+          description:
+            "The LUT's application reference number (ARN), as filed.",
+        }),
+        fromDate: s.date('First day the LUT covers, YYYY-MM-DD.'),
+        toDate: s.date(
+          'Last day the LUT covers, YYYY-MM-DD (a LUT runs a financial year, e.g. 2026-04-01..2027-03-31).'
+        ),
+      }),
+      {
+        max: 50,
+        description:
+          'India (#52): every letter of undertaking the company has filed, replacing the list (give the ones to keep too; [] clears it). Send whole rows: arn, fromDate and toDate in each (a row missing one refuses the whole save, nothing changed). An export under LUT (gstExport WOPAY) posts only when one covers its date (EXPORT_LUT_MISSING). Invoices already posted are not re-checked.',
+      }
+    )
+  ),
   // #53 (lead r52 change A): the purchase order sign-off threshold is the
   // approver's setting, never an agent's: accepted here only to refuse it
   // in words (an unknown field would say less).
@@ -1252,7 +1281,7 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked); #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
@@ -1268,8 +1297,37 @@ export const updateAccountingSettings: WriteTool = {
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
       ...TERM_FIELDS.filter((f) => input[f] !== undefined),
       ...(input.gstin !== undefined ? ['gstin'] : []),
+      ...(input.defaultExportType !== undefined ? ['defaultExportType'] : []),
+      ...(input.exportLuts !== undefined ? ['exportLuts'] : []),
     ];
     const india = hasField(fyo, 'AccountingSettings', 'gstin');
+    // #52: the export settings are India's.
+    for (const f of ['defaultExportType', 'exportLuts'] as const) {
+      if (input[f] !== undefined && !hasField(fyo, 'AccountingSettings', f)) {
+        throw fieldError(f, 'export settings are for a company in India');
+      }
+    }
+    const luts = input.exportLuts?.map((l) => ({
+      arn: l.arn.trim().toUpperCase(),
+      fromDate: l.fromDate,
+      toDate: l.toDate,
+    }));
+    const lutIssues: FieldIssue[] = [];
+    luts?.forEach((l, i) => {
+      if (!l.arn)
+        lutIssues.push({ field: `exportLuts[${i}].arn`, message: 'is empty' });
+      if (l.toDate < l.fromDate)
+        lutIssues.push({
+          field: `exportLuts[${i}].toDate`,
+          message: `${l.toDate} is before fromDate ${l.fromDate}`,
+        });
+      if (luts.findIndex((x) => x.arn === l.arn) !== i)
+        lutIssues.push({
+          field: `exportLuts[${i}].arn`,
+          message: `${l.arn} is given twice`,
+        });
+    });
+    if (lutIssues.length) throw validationError(lutIssues);
     if (input.gstin !== undefined) {
       if (!india) {
         throw fieldError('gstin', 'a GSTIN is for a company in India');
@@ -1324,6 +1382,23 @@ export const updateAccountingSettings: WriteTool = {
               null,
           }
         : {}),
+      ...(hasField(fyo, 'AccountingSettings', 'exportLuts')
+        ? {
+            defaultExportType:
+              (fyo.singles.AccountingSettings?.defaultExportType as
+                | string
+                | undefined) || null,
+            exportLuts: (
+              (fyo.singles.AccountingSettings?.exportLuts as
+                | Doc[]
+                | undefined) ?? []
+            ).map((r) => ({
+              arn: String(r.arn ?? ''),
+              fromDate: dateToISO(r.fromDate as Date) ?? '',
+              toDate: dateToISO(r.toDate as Date) ?? '',
+            })),
+          }
+        : {}),
     });
     const before = read();
     await call.attach('AccountingSettings', 'AccountingSettings');
@@ -1352,6 +1427,37 @@ export const updateAccountingSettings: WriteTool = {
           await fyo.db.delete('AccountingSettings', 'gstin');
         }
       }
+    }
+    // #52: the default export type (null deletes the Single's row, as for
+    // the GSTIN) and the LUTs, replaced as a list.
+    if (
+      input.defaultExportType !== undefined &&
+      (before.defaultExportType ?? null) !== input.defaultExportType
+    ) {
+      await settings.set('defaultExportType', input.defaultExportType);
+      changed = true;
+      if (input.defaultExportType === null) {
+        await fyo.db.delete('AccountingSettings', 'defaultExportType');
+      }
+    }
+    if (
+      luts !== undefined &&
+      JSON.stringify(before.exportLuts) !== JSON.stringify(luts)
+    ) {
+      // Doc.set on a table appends: empty it first.
+      for (
+        let i = ((settings.exportLuts as Doc[]) ?? []).length - 1;
+        i >= 0;
+        i--
+      )
+        await settings.remove('exportLuts', i);
+      for (const l of luts)
+        await settings.append('exportLuts', {
+          arn: l.arn,
+          fromDate: dateFromISO(l.fromDate),
+          toDate: dateFromISO(l.toDate),
+        });
+      changed = true;
     }
     for (const f of TERM_FIELDS) {
       const value = input[f];

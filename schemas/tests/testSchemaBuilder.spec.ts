@@ -27,8 +27,8 @@ test('Meta Properties', function (t) {
 
 test('Field Counts', function (t) {
   // Pacioli (Spike 04): + accountNumber, currency; #7: + disabled; #48:
-  // + label.
-  t.equal(appSchemaMap.Account.fields?.length, 9);
+  // + label; #42: + defaultCostCenter.
+  t.equal(appSchemaMap.Account.fields?.length, 10);
   // Pacioli (Spike 04 / WP1.3): JournalEntry + exchangeDifference;
   // JournalEntryAccount + currency, foreignDebit, foreignCredit, exchangeRate,
   // fxAdjustment, isExchangeDifference; Spike 04 r2: + party, and
@@ -37,8 +37,9 @@ test('Field Counts', function (t) {
   // JournalEntryAccount + referenceType, referenceName; #36: JournalEntry
   // + sourceFiles; #21: + tillSession (a till's closing entry).
   t.equal(appSchemaMap.JournalEntry.fields?.length, 13);
-  // #37: JournalEntryAccount + fixedAsset; #38: + allocationSchedule.
-  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 15);
+  // #37: JournalEntryAccount + fixedAsset; #38: + allocationSchedule;
+  // #42: + costCenter, project.
+  t.equal(appSchemaMap.JournalEntryAccount.fields?.length, 17);
   t.equal(appSchemaMap.Party.fields?.length, 9);
   t.equal(appSchemaMap.Customer.fields?.length, undefined);
   t.equal(regionalSchemaMap.Party.fields?.length, 2);

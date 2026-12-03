@@ -162,6 +162,13 @@ function invoiceContent(doc: Doc): PostingContent {
     // Pacioli (#47, lead r16 item 3): the order it bills, only when set, so
     // an invoice made from no order hashes exactly as before.
     ...(doc.order ? { order: str(doc.order) } : {}),
+    // Pacioli (#52): an Indian sales invoice's export type (WPAY / WOPAY),
+    // only when set, so an invoice that isn't an export (and an approval
+    // stored before #52) hashes exactly as before, and marking or changing
+    // it after approval makes the approval stale. Not a shaped field: a
+    // shaped field is dropped from the comparison when an older snapshot
+    // lacks it, which would hide that change.
+    ...(doc.gstExport ? { gstExport: str(doc.gstExport) } : {}),
     makeAutoPayment: bool(doc.makeAutoPayment),
     makeAutoStockTransfer: bool(doc.makeAutoStockTransfer),
     discountAmount: money(doc.discountAmount),

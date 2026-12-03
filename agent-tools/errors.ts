@@ -24,6 +24,20 @@ import { PostingRefusedError } from 'models/posting/gate';
 import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
+import { ExportError } from 'models/regionalModels/in/exports';
+import type { ExportCode } from 'models/regionalModels/in/exports';
+
+/** #52: the input field each export refusal is about. */
+export const EXPORT_FIELDS: Record<ExportCode, string> = {
+  EXPORT_ADDRESS_NOT_FOREIGN: 'gstExport',
+  EXPORT_TAX_MISMATCH: 'gstExport',
+  EXPORT_LUT_MISSING: 'gstExport',
+  EXPORT_RETURN_MISMATCH: 'gstExport',
+  SHIPPING_BILL_EXISTS: 'salesInvoice',
+  SHIPPING_BILL_INVOICE_INVALID: 'salesInvoice',
+  SHIPPING_BILL_PORT_CODE_INVALID: 'portCode',
+  SHIPPING_BILL_ON_INVOICE: 'name',
+};
 
 export type AgentToolErrorCode =
   | 'BAD_REQUEST'
@@ -334,6 +348,14 @@ export function toAgentToolError(err: unknown): AgentToolError {
       `${message} To fix it, point what names the group at one of its accounts: an item's account with update_item (incomeAccount / expenseAccount), then send the draft's lines again (update_draft_invoice / update_draft_stock_document re-derive each line's account from its item; the tools take no line account); a stock setting with update_inventory_settings; a movement line's own account in update_draft_stock_document. list_group_account_references lists every setting and master that names a group. The draft's approval named the group, so request approval again after the fix.`,
       { ...core, field: 'name', groupAccounts: err.accounts }
     );
+  }
+
+  // #52: an India export or shipping-bill refusal, on the field to fix.
+  if (err instanceof ExportError) {
+    return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
+      ...core,
+      field: EXPORT_FIELDS[err.code],
+    });
   }
 
   if (err instanceof NotFoundError) {

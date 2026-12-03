@@ -82,6 +82,10 @@ import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
 import { notPostable, outflowRefusal } from './outflowsPostable';
+import {
+  ExportError,
+  assertExportPostable,
+} from 'models/regionalModels/in/exports';
 import { canonical } from './store';
 import {
   PostingLine,
@@ -652,6 +656,19 @@ export interface BatchDocumentRef {
   name: string;
 }
 
+/** #52: the core's export refusal of `doc` at submit, or null. */
+async function exportRefusalOf(
+  doc: Doc
+): Promise<{ code: string; message: string } | null> {
+  try {
+    await assertExportPostable(doc);
+    return null;
+  } catch (err) {
+    if (!(err instanceof ExportError)) throw err;
+    return { code: err.code, message: err.message };
+  }
+}
+
 /**
  * Create (or complete, when `resumeId` names a batch this call started) a
  * pending batch. Every document must be a draft. An open batch (pending or
@@ -729,7 +746,11 @@ export async function requestBatchApproval(
   const projection: Projection = { foreign: pending, stock: pendingStock };
   const notDrafts: { field: string; message: string }[] = [];
   const unbalancedDrafts: { field: string; message: string }[] = [];
-  const notPostableDrafts: { field: string; message: string }[] = [];
+  const notPostableDrafts: {
+    field: string;
+    message: string;
+    coreCode?: string;
+  }[] = [];
   for (const [i, d] of documents.entries()) {
     if (!(await fyo.db.exists(d.schemaName, d.name))) {
       notDrafts.push({
@@ -772,13 +793,21 @@ export async function requestBatchApproval(
     // #63 (lead r94/r95): what valuation would refuse at posting, asked
     // inside the projection, so the batch's earlier drafts count as
     // posting will (a receipt earlier in the batch can cover a shipment).
-    const refusal = await projected(fyo, projection, () =>
-      outflowRefusal(doc)
-    );
+    const refusal = await projected(fyo, projection, () => outflowRefusal(doc));
     if (refusal)
       notPostableDrafts.push({
         field: `documents[${i}].name`,
         message: notPostable(doc, refusal),
+      });
+    // #52 (verifier-2 r34 item 1): an Indian export the core would refuse
+    // at submit (address, tax, LUT, its note's type), as request_approval
+    // refuses it, before anyone approves the batch. Read-only.
+    const exportRefusal = await exportRefusalOf(doc);
+    if (exportRefusal)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, exportRefusal.message),
+        coreCode: exportRefusal.code,
       });
     planned.push({
       schemaName: d.schemaName,

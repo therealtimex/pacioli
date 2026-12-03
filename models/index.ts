@@ -60,6 +60,7 @@ import { POSOpeningShift } from './inventory/Point of Sale/POSOpeningShift';
 import { TillSession } from './inventory/Point of Sale/TillSession';
 import { RecurringTemplate } from './baseModels/RecurringTemplate/RecurringTemplate';
 import { Budget } from './baseModels/Budget/Budget';
+import { CostCenter } from './baseModels/CostCenter/CostCenter';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
 import { ERPNextSyncSettings } from './baseModels/ERPNextSyncSettings/ERPNextSyncSettings';
 import { ERPNextSyncQueue } from './baseModels/ERPNextSyncQueue/ERPNextSyncQueue';
@@ -132,6 +133,7 @@ export const models = {
   TillSession,
   RecurringTemplate,
   Budget,
+  CostCenter,
   POSClosingShift,
   // ERPNext Sync
   ERPNextSyncSettings,
@@ -159,5 +161,8 @@ export async function getRegionalModels(
 
   const { Address } = await import('./regionalModels/in/Address');
   const { Party } = await import('./regionalModels/in/Party');
-  return { Address, Party };
+  // #52: exports are checked at submit; a shipping bill is its own record.
+  const { SalesInvoice } = await import('./regionalModels/in/SalesInvoice');
+  const { ShippingBill } = await import('./regionalModels/in/ShippingBill');
+  return { Address, Party, SalesInvoice, ShippingBill };
 }

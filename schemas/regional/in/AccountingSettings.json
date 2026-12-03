@@ -7,6 +7,31 @@
       "fieldtype": "Data",
       "placeholder": "27AAAAA0000A1Z5",
       "section": "Default"
+    },
+    {
+      "fieldname": "defaultExportType",
+      "label": "Default Export Type",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "WPAY",
+          "label": "With IGST paid (WPAY)"
+        },
+        {
+          "value": "WOPAY",
+          "label": "Under LUT or bond (WOPAY)"
+        }
+      ],
+      "section": "Exports",
+      "description": "Seeds GST Export on a new sales invoice to a customer outside India. Empty: nothing is seeded, and the invoice says whether it is an export."
+    },
+    {
+      "fieldname": "exportLuts",
+      "label": "Export LUTs",
+      "fieldtype": "Table",
+      "target": "ExportLut",
+      "section": "Exports",
+      "description": "The company's letters of undertaking, one per period (usually a financial year). An export under LUT (WOPAY) needs one valid on its invoice date."
     }
   ],
   "quickEditFields": [

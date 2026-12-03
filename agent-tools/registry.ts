@@ -249,6 +249,7 @@ import {
 } from './tools/stockLinks';
 
 import { getPartyStatementTool, listOverdueTool } from './tools/partyStatement';
+import { setShippingBill } from './tools/exports';
 
 export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
   [
@@ -256,6 +257,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getCompanyContext,
     createParty,
     setPartyGst,
+    setShippingBill,
     setParty1099,
     createItem,
     updateItem,

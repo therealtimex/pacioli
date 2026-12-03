@@ -14748,10 +14748,11 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
     viewSrc.indexOf('const gstr1Query'),
     viewSrc.indexOf('});', viewSrc.indexOf('const gstr1Query'))
   );
+  // #52 (lead r68): every name in the view's table enum, not a list of
+  // known ones, so the next table added on the server fails here.
+  const tableList = tableEnum.slice(tableEnum.indexOf('table:'));
   t.deepEqual(
-    [...tableEnum.matchAll(/'(b2b|b2cl|b2cs|cdnr|cdnur|nil|hsn)'/g)].map(
-      (m) => m[1]
-    ),
+    [...tableList.matchAll(/'([^']+)'/g)].map((m) => m[1]),
     [...g.GSTR1_TABLES],
     'GSTR-1’s tables, as the view takes them'
   );

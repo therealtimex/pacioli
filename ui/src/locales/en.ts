@@ -2174,6 +2174,8 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'a reduction of a rupee or more after tax (loyalty points, an invoice discount): the tax was charged on the value before it.',
     'gst.issue.HSN_MISSING': 'an item has no HSN or SAC code.',
+    'gst.issue.SHIPPING_BILL_MISSING':
+      'an export of goods has no shipping bill: table 6A needs its port code, number and date.',
     'gst.issue.GST_JOURNAL_ENTRIES':
       'Journal entries on the GST accounts in this period: {count} (debit {debit}, credit {credit}). GSTR-3B is read from posted invoices only, so they are not in it: check whether any belongs in the return before filing.',
     'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
@@ -2187,6 +2189,7 @@ export default language({
     'gstr1.table.b2cl':
       '5 · B2CL: large inter-state supplies to unregistered persons',
     'gstr1.table.b2cs': '7 · B2CS: other supplies to unregistered persons',
+    'gstr1.table.exp': '6A · EXP: exports',
     'gstr1.table.cdnr':
       '9B · CDNR: credit and debit notes to registered persons',
     'gstr1.table.cdnur':
@@ -2203,12 +2206,12 @@ export default language({
       'Intra-state supplies to unregistered persons',
     'gstr1.notFilledTitle': 'Tables Pacioli does not fill',
     'gstr1.tableNo': 'Table {table}',
-    'gstr1.notFilled.6A_6B_6C':
-      'zero-rated supplies (exports, SEZ) and deemed exports: Pacioli has no export supply type.',
+    'gstr1.notFilled.6B_6C':
+      'supplies to SEZ units and developers, and deemed exports: not recorded as such (exports are in 6A).',
     'gstr1.notFilled.11':
       'advances received and adjusted: GST on advances is not recorded.',
-    'gstr1.notFilled.9A_10':
-      'amendments: a posted invoice is changed only by a credit or debit note.',
+    'gstr1.notFilled.9A_9C_10':
+      'amendments: a posted invoice is changed only by a credit or debit note, and a note only by another note.',
     'gstr1.notFilled.13': 'documents issued: not counted yet.',
     'gstr1.notFilled.14_15':
       'supplies through e-commerce operators: not recorded.',

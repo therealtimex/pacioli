@@ -2135,6 +2135,8 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'có khoản giảm sau thuế từ một rupee trở lên (điểm thưởng, chiết khấu trên hóa đơn): thuế đã tính trên giá trị trước khoản giảm.',
     'gst.issue.HSN_MISSING': 'có mặt hàng không có mã HSN hoặc SAC.',
+    'gst.issue.SHIPPING_BILL_MISSING':
+      'hàng hóa xuất khẩu chưa có tờ khai (shipping bill): bảng 6A cần mã cảng, số và ngày.',
     'gst.issue.GST_JOURNAL_ENTRIES':
       'Bút toán trên tài khoản GST trong kỳ: {count} (Nợ {debit}, Có {credit}). GSTR-3B chỉ lấy từ hóa đơn đã ghi sổ nên không có các bút toán này: hãy kiểm tra xem có bút toán nào cần đưa vào tờ khai trước khi nộp.',
     'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
@@ -2148,6 +2150,7 @@ export default language({
     'gstr1.table.b2cl':
       '5 · B2CL: giao dịch liên bang lớn cho người chưa đăng ký',
     'gstr1.table.b2cs': '7 · B2CS: giao dịch khác cho người chưa đăng ký',
+    'gstr1.table.exp': '6A · EXP: xuất khẩu',
     'gstr1.table.cdnr': '9B · CDNR: chứng từ điều chỉnh cho người đã đăng ký',
     'gstr1.table.cdnur':
       '9B · CDNUR: chứng từ điều chỉnh cho người chưa đăng ký',
@@ -2161,12 +2164,12 @@ export default language({
     'gstr1.nil.intra.unregistered': 'Trong bang, cho người chưa đăng ký',
     'gstr1.notFilledTitle': 'Các bảng Pacioli không lập',
     'gstr1.tableNo': 'Bảng {table}',
-    'gstr1.notFilled.6A_6B_6C':
-      'giao dịch thuế suất 0 (xuất khẩu, SEZ) và xuất khẩu tại chỗ: Pacioli chưa có loại giao dịch xuất khẩu.',
+    'gstr1.notFilled.6B_6C':
+      'giao dịch cho đơn vị và nhà phát triển SEZ, và xuất khẩu tại chỗ: chưa ghi nhận riêng (xuất khẩu ở 6A).',
     'gstr1.notFilled.11':
       'tiền ứng trước đã nhận và điều chỉnh: chưa ghi nhận GST trên tiền ứng trước.',
-    'gstr1.notFilled.9A_10':
-      'sửa đổi: hóa đơn đã ghi sổ chỉ được điều chỉnh bằng chứng từ điều chỉnh.',
+    'gstr1.notFilled.9A_9C_10':
+      'sửa đổi: hóa đơn đã ghi sổ chỉ được điều chỉnh bằng chứng từ điều chỉnh, và chứng từ điều chỉnh chỉ bằng chứng từ khác.',
     'gstr1.notFilled.13': 'chứng từ đã phát hành: chưa đếm.',
     'gstr1.notFilled.14_15':
       'giao dịch qua sàn thương mại điện tử: chưa ghi nhận.',

@@ -45,6 +45,8 @@ const ALLOWED: Record<string, string> = {
   StockLedgerEntry:
     "referenceName's type is free text (Data); it is always the stock document that posted the row, never a ledger row.",
   Account: 'parentAccount: a tree, a parent is never its own descendant.',
+  CostCenter:
+    "parentCostCenter: a tree (#42); a parent is a group and can't change once saved (CostCenter.validate), so a centre is never its own descendant.",
   AccountingLedgerEntry:
     'reverts: a reversal row points at the row it reverses, never the reverse.',
   PurchaseInvoice:
