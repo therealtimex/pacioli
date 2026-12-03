@@ -201,7 +201,7 @@ test('verifier-2 r96: a return posted in one session, then the rest in the next:
   await next();
   const one = await giveBack(1);
   t.equal(one.status, 200, 'a return of 1');
-  t.equal((await closeAndPost(n.s2, 1)).status, 200, 'its session posts (the goods return posted, its backReference the sale)');
+  t.equal((await closeAndPost(n.s2, 1)).status, 200, 'its session posts (the goods return posted; since #67 its backReference is the credit note)');
   t.equal(await stockOnHand(), 8, 'stock: 8');
   await next();
   t.deepEqual(await left(), [[2, 1], [1, 1]], 'the next session: 1 left on each line');
@@ -222,8 +222,74 @@ test('verifier-2 r96: a return posted in one session, then the rest in the next:
   t.equal(await stockOnHand(), 10, 'stock: back to 10 (3 sold, 3 back)');
 });
 
+test('#66 × #67 (lead r126): a return of line 1 discarded, then the same return again: it takes line 1; one return posts', async (t) => {
+  const fyo = mainFyo();
+  const cogs = ((await fyo.db.getAllRaw('Account', { fields: ['name'], filters: { accountNumber: '632' } })) as Any[])[0].name;
+  const cogsBalance = async () =>
+    ((await fyo.db.getAllRaw('AccountingLedgerEntry', { fields: ['debit', 'credit'], filters: { account: cogs, reverted: false } })) as Any[]).reduce(
+      (a, r) => a + Number(r.debit) - Number(r.credit),
+      0
+    );
+  const next = async () =>
+    (n.s2 = (await till('', { idempotencyKey: key(), till: 'R Quầy', openedBy: 'Owner', openingCount: [{ denomination: '100000', count: 1 }] })).json.session.name);
+  await next();
+  const sold = await till(`/${n.s2}/sales`, {
+    idempotencyKey: key(),
+    customer: 'R Khách',
+    draftedBy: 'Owner',
+    lines: [
+      { item: 'R Hàng', quantity: 2 },
+      { item: 'R Hàng', quantity: 1, rate: '45000' },
+    ],
+    payments: [{ method: 'Cash', amount: '145000' }],
+    expectedGrandTotal: '145000',
+  });
+  n.sale = sold.json.sale.invoice as string;
+  t.equal((await closeAndPost(n.s2, 2)).status, 200, 'a sale of 2 + 1 posts');
+  const stock0 = await stockOnHand();
+  const cogs0 = await cogsBalance();
+  await next();
+
+  const first = await giveBack(1);
+  t.deepEqual(await left(), [[2, 1], [1, 1]], 'a return of 1: line 1');
+  const gone = await till(`/${n.s2}/sales/${first.json.sale.invoice as string}/discard`, {
+    idempotencyKey: key(),
+    discardedBy: 'Owner',
+    reason: 'the customer kept it',
+  });
+  t.equal(gone.status, 200, `the return discarded (${JSON.stringify(gone.json).slice(0, 120)})`);
+  t.deepEqual(
+    (await fyo.db.getAllRaw('Shipment', { fields: ['name'], filters: { tillSession: n.s2 } })).length,
+    0,
+    'its goods return went with it (#67)'
+  );
+  t.deepEqual(await left(), [[2, 2], [1, 1]], 'line 1 is free again');
+
+  const again = await giveBack(1);
+  t.deepEqual(await rowsOf('SalesInvoiceItem', again.json.sale.invoice), [[-1, 50000]], 'the same return again: line 1, at 50,000');
+  const goods = await fyo.db.getAllRaw('ShipmentItem', {
+    fields: ['quantity'],
+    filters: { parent: String(again.json.sale.shipment?.name ?? again.json.sale.shipment) },
+  });
+  t.deepEqual(goods.map((r: Any) => Number(r.quantity)), [-1], 'its goods: 1');
+  t.equal((await closeAndPost(n.s2, 1)).status, 200, 'the session posts');
+  t.deepEqual(
+    [await stockOnHand() - stock0, await cogsBalance() - cogs0],
+    [1, -30000],
+    'stock +1 and cost of sales −30,000 (1 at the receipt cost): one return only'
+  );
+  const left1 = async (parent: string) =>
+    ((await fyo.db.getAllRaw('SalesInvoiceItem', { fields: ['stockNotTransferred', 'idx'], filters: { parent }, orderBy: 'idx', order: 'asc' })) as Any[]).map(
+      (r) => Number(r.stockNotTransferred)
+    );
+  t.deepEqual(await left1(again.json.sale.invoice), [0], "the note's goods left: 0");
+  t.deepEqual(await left1(n.sale), [0, 0], "the sale's left to ship: 0 on both lines");
+});
+
 test('close', async () => {
   await running.close();
+  // Its temp company folder too, as testTillCashierRules does.
+  fs.rmSync(dir, { recursive: true, force: true });
   delete process.env.PACIOLI_APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
 });
