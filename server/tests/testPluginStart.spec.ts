@@ -654,6 +654,22 @@ test("plugin start (#46, lead r59): main's agent token: the env wins; a file oth
     /approver token and the agent token are the same/,
     'agent.token equal to approver.token'
   );
+  // #65 (agent-dev r117 note 2): never of a cashier's sign-in shape.
+  await refused(
+    'app-agent-cashier',
+    { 'agent.token': [`pacioli-cashier-${'e'.repeat(64)}\n`, 0o600] },
+    /the agent token starts with pacioli-cashier-/,
+    'agent.token of the cashier shape'
+  );
+  await refused(
+    'app-approver-cashier',
+    {
+      'approver.token': [`pacioli-cashier-${'f'.repeat(64)}\n`, 0o600],
+      'agent.token': [`${'b'.repeat(64)}\n`, 0o600],
+    },
+    /the approver token starts with pacioli-cashier-/,
+    'approver.token of the cashier shape'
+  );
 
   // The env wins: no file is made, and the start says where it came from.
   const envDir = folder('app-agent-env', {});

@@ -293,6 +293,9 @@ test('repair: a pre-fix file opens with its returns posted as the fixed code pos
 });
 
 test('repair: the books balance and outstanding amounts match the fixed code', async (t) => {
+  // #54: every row, no `reverted` filter, on purpose: the company's Dr = Cr
+  // holds with or without reversals (the per-return and per-party sums below
+  // read live rows).
   const rows = await ledger(repaired);
   let debit = repaired.pesa(0);
   let credit = repaired.pesa(0);

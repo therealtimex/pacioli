@@ -19,9 +19,11 @@ import { ModelNameEnum } from 'models/types';
 import {
   CASHIER_TOKEN_PREFIX,
   cashierDigestHex,
+  companyHasLiveCashiers,
   loadCashiers,
   noteCashier,
 } from '../agent-tools/cashierCredential';
+import { MAIN_COMPANY } from '../agent-tools/companyContext';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import { HttpError } from './http';
 
@@ -91,12 +93,33 @@ async function freshId(fyo: Fyo): Promise<string> {
 }
 
 /** A new cashier: the row, its audit, and the token (answered once). */
+/**
+ * lead r78: the words for the Human when a company gets its first live
+ * cashier, since nothing else hands the agent its token: from then on the
+ * agent tools need it on this machine too (lead r77).
+ */
+export function agentTokenNote(companyId: string): string {
+  const file =
+    companyId === MAIN_COMPANY
+      ? '<data folder>/agent.token'
+      : `<data folder>/companies/${companyId}/agent.token`;
+  return `From now on, agents need the agent token on this machine too. Give it to them (${file}).`;
+}
+
 export async function makeCashier(
   fyo: Fyo,
   fullName: string,
-  who: ApproverAct
-): Promise<{ cashier: CashierRow; token: string }> {
+  who: ApproverAct,
+  companyId: string = MAIN_COMPANY
+): Promise<{
+  cashier: CashierRow;
+  token: string;
+  agentTokenNowRequired?: true;
+  agentTokenNote?: string;
+}> {
   await loadCashiers(fyo);
+  // lead r78: the company's first live cashier (none, or all revoked).
+  const first = !companyHasLiveCashiers(fyo);
   const token = `${CASHIER_TOKEN_PREFIX}${randomBytes(32).toString('hex')}`;
   const tokenDigest = cashierDigestHex(token);
   const id = await freshId(fyo);
@@ -131,6 +154,12 @@ export async function makeCashier(
       revokeReason: null,
     },
     token,
+    ...(first
+      ? {
+          agentTokenNowRequired: true as const,
+          agentTokenNote: agentTokenNote(companyId),
+        }
+      : {}),
   };
 }
 
@@ -152,27 +181,34 @@ export async function revokeCashier(
       'cashier_revoked',
       `Cashier ${id} was revoked already; a revocation is never undone`
     );
-  await withDbTransaction(fyo, async () => {
-    await doc.setMultiple({
-      revokedAt: new Date(),
-      revokedBy: who.approverId,
-      revokeReason: who.reason,
-    });
-    await doc.sync();
-    await recordApproverAction(fyo, {
-      action: 'cashier_revoke',
-      approverId: who.approverId,
-      approverKind: who.approverKind,
-      reason: who.reason,
-      detail: { cashier: id, fullName: doc.fullName },
-    });
-  });
-  noteCashier(fyo, {
+  // agent-dev r117 note 1: refused in memory first, so no request between
+  // the write and the note gets through; restored if the write fails.
+  const entry = {
     id,
     fullName: String(doc.fullName ?? ''),
     tokenDigest: String(doc.tokenDigest ?? ''),
-    revoked: true,
-  });
+  };
+  noteCashier(fyo, { ...entry, revoked: true });
+  try {
+    await withDbTransaction(fyo, async () => {
+      await doc.setMultiple({
+        revokedAt: new Date(),
+        revokedBy: who.approverId,
+        revokeReason: who.reason,
+      });
+      await doc.sync();
+      await recordApproverAction(fyo, {
+        action: 'cashier_revoke',
+        approverId: who.approverId,
+        approverKind: who.approverKind,
+        reason: who.reason,
+        detail: { cashier: id, fullName: doc.fullName },
+      });
+    });
+  } catch (e) {
+    noteCashier(fyo, { ...entry, revoked: false });
+    throw e;
+  }
   const [row] = (await listCashiers(fyo)).filter((c) => c.id === id);
   return row;
 }

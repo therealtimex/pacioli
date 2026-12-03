@@ -94,6 +94,15 @@ export function noteCashier(
 }
 
 /**
+ * #65 (lead r77): whether this company file has a live cashier, from the
+ * cashiers read into memory (`loadCashiers` first). With one, the agent
+ * tools need the agent's token on loopback too.
+ */
+export function companyHasLiveCashiers(fyo: Fyo): boolean {
+  return (loaded.get(fyo) ?? []).some((e) => !e.revoked);
+}
+
+/**
  * The live cashier of this company file holding `bearer`, or null (not of
  * the shape, revoked, unknown, or the file's cashiers not read yet). Every
  * cashier of the file is compared, whichever matches.

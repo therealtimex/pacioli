@@ -30,12 +30,35 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 
+/**
+ * A refused cost centre or project. A line's refusal (#42, lead r75) also
+ * names it structurally, so a tool maps it to `items[1].costCenter`
+ * without reading the words: `table` (`items` or `accounts`), `line` (the
+ * row's 0-based index in it) and `field` (`costCenter` or `project`). A
+ * delete refusal (DIMENSION_IN_USE) has none of them.
+ */
 export class DimensionError extends ValidationError {
   code: string;
-  constructor(code: string, message: string) {
+  table?: 'items' | 'accounts';
+  line?: number;
+  field?: 'costCenter' | 'project';
+  constructor(
+    code: string,
+    message: string,
+    at?: {
+      table: 'items' | 'accounts';
+      line: number;
+      field: 'costCenter' | 'project';
+    }
+  ) {
     super(message);
     this.name = 'DimensionError';
     this.code = code;
+    if (at) {
+      this.table = at.table;
+      this.line = at.line;
+      this.field = at.field;
+    }
   }
 }
 
@@ -153,7 +176,7 @@ export async function isDraftOrSubmitting(doc: Doc): Promise<boolean> {
  */
 export async function assertLineDimensions(doc: Doc): Promise<void> {
   const fyo = doc.fyo;
-  const table =
+  const table: 'items' | 'accounts' =
     doc.schemaName === ModelNameEnum.JournalEntry ? 'accounts' : 'items';
   const rows = ((doc as unknown as Record<string, unknown>)[table] ??
     []) as Doc[];
@@ -186,13 +209,15 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
       if (c && Number(c.isGroup)) {
         throw new DimensionError(
           'COST_CENTER_GROUP',
-          `${label}: cost centre ${costCenter} is a group; a line takes a cost centre under it.`
+          `${label}: cost centre ${costCenter} is a group; a line takes a cost centre under it.`,
+          { table, line: i, field: 'costCenter' }
         );
       }
       if (c && Number(c.disabled)) {
         throw new DimensionError(
           'COST_CENTER_DISABLED',
-          `${label}: cost centre ${costCenter} is disabled.`
+          `${label}: cost centre ${costCenter} is disabled.`,
+          { table, line: i, field: 'costCenter' }
         );
       }
     }
@@ -206,13 +231,15 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
       if (p && Number(p.disabled)) {
         throw new DimensionError(
           'PROJECT_DISABLED',
-          `${label}: project ${project} is disabled.`
+          `${label}: project ${project} is disabled.`,
+          { table, line: i, field: 'project' }
         );
       }
       if (p && p.status === 'closed') {
         throw new DimensionError(
           'PROJECT_CLOSED',
-          `${label}: project ${project} is closed.`
+          `${label}: project ${project} is closed.`,
+          { table, line: i, field: 'project' }
         );
       }
     }
@@ -221,7 +248,9 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
         'DIMENSION_ON_BALANCE_SHEET',
         `${label}: ${String(
           row.account ?? 'its account'
-        )} isn't an income or expense account; a cost centre or project goes on income and expense lines only.`
+        )} isn't an income or expense account; a cost centre or project goes on income and expense lines only.`,
+        // The cost centre when the line has one, else its project.
+        { table, line: i, field: costCenter ? 'costCenter' : 'project' }
       );
     }
   }
