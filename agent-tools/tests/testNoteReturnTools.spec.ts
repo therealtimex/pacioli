@@ -174,9 +174,16 @@ test('a credit note for 5 of 10 shipped 6 then 4: two draft returns, latest firs
     } as Any
   )) as Any;
   t.deepEqual(
-    [resumed.result.resumed, resumed.result.drafts.map((d: Any) => d.name).sort(), await returns()],
-    [true, out.drafts.map((d: Any) => d.name).sort(), before],
-    'resumed: the same two drafts, none made again'
+    [resumed.result.resumed, resumed.result.drafts.map((d: Any) => d.name), await returns()],
+    [true, out.drafts.map((d: Any) => d.name), before],
+    'resumed: the same two drafts, latest source first as the first run gave them, none made again'
+  );
+  // verifier-2 r85 note 1 (lead r105): not known on a resumed call: null,
+  // never [] (which would read as "everything goes back, no warning").
+  t.deepEqual(
+    [resumed.result.notReturned, resumed.result.warnings, /resumed/.test(resumed.result.next)],
+    [null, null, true],
+    'resumed: notReturned and warnings null, and next says why'
   );
 
   const batch = await write('request_batch_approval', {
@@ -188,6 +195,46 @@ test('a credit note for 5 of 10 shipped 6 then 4: two draft returns, latest firs
     out.drafts.map(async (d: Any) => Number(await fyo.getValue('Shipment', d.name, 'submitted')))
   );
   t.deepEqual(posted, [1, 1], 'both posted through one batch approval');
+});
+
+test('resumed after a redraft: latest source first, not by name (verifier-2 r85 note 1)', async (t) => {
+  // 6 then 4 shipped; a note for 5 drafts 4 (12 March) then 1 (10 March).
+  // The 4 discarded and drafted again takes a later name than the 1: name
+  // order would put the 1 first, latest-first puts the 4 first.
+  const d = await deliveredInTwo('sales', '03-01');
+  const n = await write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: d.invoice,
+    date: '2026-03-22',
+    lines: [{ item: 'NR Gear', quantity: 5 }],
+  });
+  await post('SalesInvoice', n.name);
+  const first = await write('draft_stock_return_for_note', { invoiceType: 'SalesInvoice', note: n.name });
+  await write('discard_draft', { schemaName: 'Shipment', name: first.drafts[0].name });
+  const again = await write('draft_stock_return_for_note', { invoiceType: 'SalesInvoice', note: n.name });
+  t.deepEqual(
+    again.drafts.map((x: Any) => [x.returnAgainst, qty(x)]),
+    [[d.sources[1], [4]]],
+    'the 4 drafted again, against the 12 March shipment'
+  );
+  t.ok(again.drafts[0].name > first.drafts[1].name, 'and it takes a later name than the 1');
+  const resumed = (await draftStockReturnForNote.run(
+    { fyo, store: new AgentCallStore(fyo) },
+    { invoiceType: 'SalesInvoice', note: n.name, agentId: 'note-returns-agent', reason: 'resumed' } as Any,
+    {
+      key: 'note-returns-resumed-3',
+      reference: { schemaName: 'Shipment', name: again.drafts[0].name },
+      attach: async () => undefined,
+    } as Any
+  )) as Any;
+  t.deepEqual(
+    resumed.result.drafts.map((x: Any) => [x.name, x.returnAgainst]),
+    [
+      [again.drafts[0].name, d.sources[1]],
+      [first.drafts[1].name, d.sources[0]],
+    ],
+    'resumed: the 12 March return first, then the 10 March one (not by name)'
+  );
 });
 
 test('the same note again: CONFLICT (ALREADY_RETURNED) on note, nothing drafted', async (t) => {
@@ -282,6 +329,27 @@ test('shipped 1 of 4, credited 3: 1 drafted, 2 in notReturned with its words', a
     out.notReturned.map((r: Any) => [r.item, r.quantity, typeof r.message === 'string' && r.message.length > 0]),
     [['NR Gear', 2, true]],
     'the other 2 in notReturned, with a message'
+  );
+  // verifier-2 r85's case: the same call resumed must not say "nothing
+  // left unreturned".
+  const resumed = (await draftStockReturnForNote.run(
+    { fyo, store: new AgentCallStore(fyo) },
+    { invoiceType: 'SalesInvoice', note: n.name, agentId: 'note-returns-agent', reason: 'resumed' } as Any,
+    {
+      key: 'note-returns-resumed-2',
+      reference: { schemaName: 'Shipment', name: out.drafts[0].name },
+      attach: async () => undefined,
+    } as Any
+  )) as Any;
+  t.deepEqual(
+    [
+      resumed.result.drafts.map((d: Any) => [d.returnAgainst, qty(d)]),
+      resumed.result.notReturned,
+      resumed.result.warnings,
+      /get_stock_ledger/.test(resumed.result.next),
+    ],
+    [[[sh.name, [1]]], null, null, true],
+    'resumed: the 1 drafted; notReturned null (its 2 not lost as "nothing"), warnings null; next points to get_stock_ledger'
   );
 });
 
