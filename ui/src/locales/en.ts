@@ -33,7 +33,7 @@ export default language({
     'app.unreachable': 'Cannot reach the Pacioli server. Is it running?',
     'app.signedInAs': 'Signed in as {name}',
 
-    'signin.title': 'Sign in as approver',
+    'signin.title': 'Sign in',
     'signin.intro':
       'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver token. The agent never has this token.',
     'signin.where.file':
@@ -55,7 +55,7 @@ export default language({
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Approver token',
+    'signin.token': 'Approver or cashier token',
     'signin.name': 'Your name',
     'signin.nameHelp': 'Recorded with every decision you make.',
     'signin.submit': 'Sign in',
@@ -2527,5 +2527,41 @@ export default language({
     'cashiers.refused.notFound': 'There is no such cashier.',
     'cashiers.refused.revoked': 'That cashier’s sign-in is already revoked.',
     'cashiers.refused.noId': 'No free cashier id was found; try again.',
+    'signin.cashier':
+      'This is a cashier’s sign-in: you’ll see only the till, under your own name.',
+    'app.signedInAsCashier': 'Cashier: {name}',
+    'nav.tillCashiers': 'Cashiers',
+    'cashiers.title': 'Cashiers',
+    'cashiers.intro':
+      'Each cashier signs in to the till with their own sign-in. Only the till opens with it: no approvals, no books. You can revoke one at any time.',
+    'cashiers.list': 'This company’s cashiers',
+    'cashiers.none':
+      'No cashiers yet. Until you add one, the till opens only with your sign-in.',
+    'cashiers.col.name': 'Cashier',
+    'cashiers.col.made': 'Added',
+    'cashiers.col.state': 'Sign-in',
+    'cashiers.madeBy': '{at}, by {by}',
+    'cashiers.active': 'Active',
+    'cashiers.revokedAt': 'Revoked {at} by {by}: {reason}',
+    'cashiers.revoke': 'Revoke',
+    'cashiers.revokeTitle': 'Revoke {name}’s sign-in?',
+    'cashiers.revokeWhat':
+      'From their next step the till refuses it. This can’t be undone: to let them back, add them again with a new sign-in.',
+    'cashiers.revoked': '{name}’s sign-in is revoked.',
+    'cashiers.reasonRequired': 'Say why.',
+    'cashiers.new.title': 'Add a cashier',
+    'cashiers.new.intro':
+      'You get their sign-in once, right after. Give it to them yourself; Pacioli never shows it again.',
+    'cashiers.new.name': 'Cashier’s full name',
+    'cashiers.new.nameRequired': 'Enter the cashier’s name.',
+    'cashiers.new.nameBad': 'Use 1 to 140 characters, on one line.',
+    'cashiers.new.send': 'Add the cashier',
+    'cashiers.made.title': '{name}’s sign-in',
+    'cashiers.made.once':
+      'This is the only time it’s shown. Copy it now and give it to the cashier.',
+    'cashiers.made.token': 'Cashier’s sign-in',
+    'cashiers.made.tokenHelp':
+      'Anyone with it can use the till as this cashier. If it’s lost, revoke it and add them again.',
+    'cashiers.made.done': 'I’ve saved it',
   },
 });

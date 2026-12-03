@@ -4,11 +4,16 @@
  * (GET api/approvals?status=pending&limit=1). Nothing about approvals is
  * shown on this page.
  */
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import { session, signIn, t } from '../lib/session';
 import { api } from '../lib/useApi';
+import {
+  cashierMayOpen,
+  cashierRefusalKey,
+  isCashierToken,
+} from '../lib/cashiers';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -23,6 +28,8 @@ const tokenInput = ref('');
 const name = ref(session.name);
 const error = ref('');
 const checking = ref(false);
+/** #65: a cashier's sign-in: no name asked (the approver gave theirs). */
+const cashierToken = computed(() => isCashierToken(tokenInput.value));
 
 async function submit() {
   error.value = '';
@@ -31,22 +38,38 @@ async function submit() {
     error.value = t('signin.needToken');
     return;
   }
-  if (!name.value.trim()) {
+  if (!cashierToken.value && !name.value.trim()) {
     error.value = t('signin.needName');
     return;
   }
   checking.value = true;
   try {
-    await api.check(token);
-    signIn(token, name.value.trim());
-    tokenInput.value = '';
     const next =
       typeof route.query.next === 'string' && route.query.next.startsWith('/')
         ? route.query.next
         : '/';
+    // #65: the session says who the token is. A cashier signs in under the
+    // name the approver gave and opens the till; an approver as before.
+    const who = await api.session(token);
+    if (who.role === 'cashier' && who.cashier) {
+      signIn(token, who.cashier.fullName, 'cashier', who.cashier);
+      tokenInput.value = '';
+      await router.replace(cashierMayOpen(next) ? next : '/till');
+      return;
+    }
+    if (!name.value.trim()) {
+      error.value = t('signin.needName');
+      return;
+    }
+    await api.check(token);
+    signIn(token, name.value.trim());
+    tokenInput.value = '';
     await router.replace(next);
   } catch (err) {
-    if (err instanceof ApiError) {
+    const cashierWords =
+      err instanceof ApiError ? cashierRefusalKey(err.code) : null;
+    if (cashierWords) error.value = t(cashierWords);
+    else if (err instanceof ApiError) {
       if (err.status === 403) error.value = t('signin.agentToken');
       else if (err.status === 401)
         error.value = t('signin.wrongToken', { message: err.message });
@@ -94,7 +117,10 @@ async function submit() {
           data-test="token"
         />
       </div>
-      <div class="space-y-2">
+      <p v-if="cashierToken" class="text-sm" data-test="signin-cashier">
+        {{ t('signin.cashier') }}
+      </p>
+      <div v-else class="space-y-2">
         <Label for="signin-name">{{ t('signin.name') }}</Label>
         <Input
           id="signin-name"

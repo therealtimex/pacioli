@@ -16,9 +16,21 @@ const SESSION_KEY = 'pacioli.approver.session';
 const DECIDER_KEY = 'pacioli.approver.decider';
 const LANG_KEY = 'pacioli.ui.lang';
 
+/**
+ * #65: who the token is: the company's approver, or one of its cashiers
+ * (GET /api/session `role`), which picks the menu. Kept with the token.
+ */
+export type Role = 'approver' | 'cashier';
+export interface CashierSelf {
+  id: string;
+  fullName: string;
+}
+
 interface Stored {
   token: string;
   name: string;
+  role?: Role;
+  cashier?: CashierSelf | null;
 }
 
 function readSession(): Stored | null {
@@ -81,6 +93,9 @@ const stored = readSession();
 export const session = reactive({
   token: stored?.token ?? (null as string | null),
   name: stored?.name ?? '',
+  /** #65: the approver, or a cashier (who sees only the till). */
+  role: (stored?.role === 'cashier' ? 'cashier' : 'approver') as Role,
+  cashier: null as CashierSelf | null,
   /** Why the last session ended, shown on the sign-in screen. */
   notice: '' as string,
   lang: readLang(),
@@ -102,6 +117,7 @@ export const session = reactive({
    */
   decider: stored ? storedDecider() : { ...HUMAN },
 });
+if (session.role === 'cashier') session.cashier = stored?.cashier ?? null;
 
 watch(
   () => ({ ...session.decider }),
@@ -115,7 +131,12 @@ watch(
   }
 );
 
-export function signIn(token: string, name: string) {
+export function signIn(
+  token: string,
+  name: string,
+  role: Role = 'approver',
+  cashier: CashierSelf | null = null
+) {
   // #46: what the last session loaded was for its company: never carried
   // over to this one (switching company is signing in with its token).
   if (token !== session.token) {
@@ -126,9 +147,12 @@ export function signIn(token: string, name: string) {
   }
   session.token = token;
   session.name = name;
+  session.role = role;
+  session.cashier = role === 'cashier' ? cashier : null;
   session.notice = '';
+  const kept: Stored = { token, name, role, cashier: session.cashier };
   try {
-    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ token, name }));
+    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(kept));
   } catch {
     /* memory only */
   }
@@ -136,6 +160,8 @@ export function signIn(token: string, name: string) {
 
 export function signOut(notice = '') {
   session.token = null;
+  session.role = 'approver';
+  session.cashier = null;
   session.company = null;
   session.companyView = null;
   session.owner = false;

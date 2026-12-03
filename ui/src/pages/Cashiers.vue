@@ -1,0 +1,391 @@
+<script setup lang="ts">
+/**
+ * #65 P3 (tools-dev's plan-65 §4): the company's cashiers, for its approver.
+ * - The list (GET /api/till/cashiers): name, when made and by whom, and a
+ *   revoked one's when, by whom and why. Never a token or a digest.
+ * - New cashier (POST /api/till/cashiers, the approver's name and a reason):
+ *   the cashier's own sign-in is shown once, in a dialog, with a copy
+ *   button and "this is the only time it's shown"; with the company's first
+ *   cashier the server's note on the agent token (agentTokenNowRequired)
+ *   is shown there too. The token lives in the dialog only: closing it
+ *   drops it; it is never stored, logged or put in the address.
+ * - Revoke (POST …/:id/revoke): a confirmation with a reason; from the next
+ *   request the sign-in is refused. It is never undone.
+ */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import type { Cashier } from '../lib/cashiers';
+import { ownerAct } from '../lib/companies';
+import { when } from '../lib/format';
+import { session, t } from '../lib/session';
+import { api, handleError, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
+import Card from '../components/ui/Card.vue';
+import Dialog from '../components/ui/Dialog.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import HelpText from '../components/ui/HelpText.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import Textarea from '../components/ui/Textarea.vue';
+
+usePageTitle(() => t('cashiers.title'));
+const list = useLoad(async () => (await api.cashiers(token())).cashiers);
+onMounted(list.load);
+const cashiers = computed<Cashier[]>(() => list.data.value ?? []);
+
+// ----------------------------------------------------------- new cashier
+const NAME_MAX = 140;
+const fullName = ref('');
+const reason = ref('');
+const tried = ref(false);
+const sending = ref(false);
+const sendError = ref('');
+const issues = computed(() => {
+  if (!tried.value) return {} as Record<string, string>;
+  const out: Record<string, string> = {};
+  // As the server's cashierName: NFC, 1 to 140 characters, no controls.
+  const n = fullName.value.normalize('NFC').trim();
+  if (!n) out.fullName = 'cashiers.new.nameRequired';
+  // eslint-disable-next-line no-control-regex
+  else if (n.length > NAME_MAX || /[\u0000-\u001f\u007f]/.test(n))
+    out.fullName = 'cashiers.new.nameBad';
+  if (!reason.value.trim()) out.reason = 'cashiers.reasonRequired';
+  return out;
+});
+/** The new sign-in: in this dialog only, dropped when it closes. */
+const made = ref<{
+  name: string;
+  token: string;
+  note: string | null;
+} | null>(null);
+const copied = ref('');
+
+async function create() {
+  tried.value = true;
+  sendError.value = '';
+  if (Object.keys(issues.value).length) return;
+  sending.value = true;
+  try {
+    const r = await api.newCashier(token(), {
+      ...ownerAct(session.name, reason.value),
+      fullName: fullName.value.normalize('NFC').trim(),
+    });
+    made.value = {
+      name: r.cashier.fullName,
+      token: r.token,
+      note: r.agentTokenNowRequired ? r.agentTokenNote ?? null : null,
+    };
+    copied.value = '';
+    fullName.value = '';
+    reason.value = '';
+    tried.value = false;
+    await list.load();
+  } catch (err) {
+    sendError.value = handleError(err);
+  } finally {
+    sending.value = false;
+  }
+}
+async function copyToken() {
+  if (!made.value) return;
+  try {
+    await navigator.clipboard.writeText(made.value.token);
+    copied.value = t('setup.claim.copied');
+  } catch {
+    copied.value = t('setup.claim.copyFailed');
+  }
+}
+/** Closed (or the page left): the token is gone. */
+function closeMade() {
+  made.value = null;
+  copied.value = '';
+}
+onBeforeUnmount(closeMade);
+
+// ---------------------------------------------------------------- revoke
+const revoking = ref<Cashier | null>(null);
+const revokeReason = ref('');
+const revokeTried = ref(false);
+const revokeSending = ref(false);
+const revokeError = ref('');
+const notice = ref('');
+function askRevoke(c: Cashier) {
+  revoking.value = c;
+  revokeReason.value = '';
+  revokeTried.value = false;
+  revokeError.value = '';
+}
+async function sendRevoke() {
+  const c = revoking.value;
+  if (!c) return;
+  revokeTried.value = true;
+  revokeError.value = '';
+  if (!revokeReason.value.trim()) return;
+  revokeSending.value = true;
+  try {
+    await api.revokeCashier(
+      token(),
+      c.id,
+      ownerAct(session.name, revokeReason.value)
+    );
+    notice.value = t('cashiers.revoked', { name: c.fullName });
+    revoking.value = null;
+    await list.load();
+  } catch (err) {
+    revokeError.value = handleError(err);
+  } finally {
+    revokeSending.value = false;
+  }
+}
+</script>
+
+<template>
+  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="cashiers">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold">{{ t('cashiers.title') }}</h1>
+      <p class="text-text-muted">{{ t('cashiers.intro') }}</p>
+    </div>
+    <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
+    <Alert v-if="notice" tone="ok" role="status" data-test="cashiers-notice">{{
+      notice
+    }}</Alert>
+    <Skeleton
+      v-if="list.loading.value && !list.data.value"
+      :label="t('app.loading')"
+      :lines="3"
+    />
+
+    <Card v-if="list.data.value" class="p-4 sm:p-6 space-y-3">
+      <h2 class="font-semibold text-lg">{{ t('cashiers.list') }}</h2>
+      <EmptyState v-if="!cashiers.length" icon="folder-open">{{
+        t('cashiers.none')
+      }}</EmptyState>
+      <table
+        v-else
+        class="tbl tbl-cards"
+        role="table"
+        data-test="cashiers-table"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{{ t('cashiers.col.name') }}</th>
+            <th role="columnheader">{{ t('cashiers.col.made') }}</th>
+            <th role="columnheader">{{ t('cashiers.col.state') }}</th>
+            <th role="columnheader">
+              <span class="sr-only">{{ t('companies.col.actions') }}</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody role="rowgroup">
+          <tr
+            v-for="c in cashiers"
+            :key="c.id"
+            role="row"
+            :data-id="c.id"
+            data-test="cashiers-row"
+          >
+            <td role="cell" class="break-words">
+              {{ c.fullName }}
+              <span class="block text-xs text-text-muted id">{{ c.id }}</span>
+            </td>
+            <td role="cell" :data-label="t('cashiers.col.made')">
+              {{
+                t('cashiers.madeBy', {
+                  at: when(c.madeAt),
+                  by: c.madeBy ?? '—',
+                })
+              }}
+            </td>
+            <td
+              role="cell"
+              class="break-words"
+              :data-label="t('cashiers.col.state')"
+              data-test="cashiers-state"
+            >
+              <template v-if="c.revokedAt">{{
+                t('cashiers.revokedAt', {
+                  at: when(c.revokedAt),
+                  by: c.revokedBy ?? '—',
+                  reason: c.revokeReason ?? '',
+                })
+              }}</template>
+              <template v-else>{{ t('cashiers.active') }}</template>
+            </td>
+            <!-- A revoked one has nothing to do: no empty label on a card. -->
+            <td
+              role="cell"
+              :class="{ 'cell-none': c.revokedAt }"
+              :data-label="t('companies.col.actions')"
+            >
+              <Button
+                v-if="!c.revokedAt"
+                variant="outline"
+                size="sm"
+                data-test="cashiers-revoke"
+                @click="askRevoke(c)"
+                >{{ t('cashiers.revoke') }}</Button
+              >
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </Card>
+
+    <Card
+      as="form"
+      class="p-4 sm:p-6 space-y-3"
+      novalidate
+      data-test="cashiers-new"
+      @submit.prevent="create"
+    >
+      <h2 class="font-semibold text-lg">{{ t('cashiers.new.title') }}</h2>
+      <p class="text-sm text-text-muted">{{ t('cashiers.new.intro') }}</p>
+      <div class="space-y-1" data-field="fullName">
+        <Label for="cashiers-name">{{ t('cashiers.new.name') }}</Label>
+        <Input
+          id="cashiers-name"
+          v-model="fullName"
+          autocomplete="off"
+          :maxlength="NAME_MAX"
+          :aria-invalid="!!issues.fullName"
+          data-test="cashiers-new-name"
+        />
+        <FieldError v-if="issues.fullName" field="fullName">{{
+          t(issues.fullName)
+        }}</FieldError>
+      </div>
+      <div class="space-y-1" data-field="reason">
+        <Label for="cashiers-reason">{{ t('companies.act.reason') }}</Label>
+        <Textarea
+          id="cashiers-reason"
+          v-model="reason"
+          rows="2"
+          :aria-invalid="!!issues.reason"
+          data-test="cashiers-new-reason"
+        />
+        <HelpText>{{
+          t('companies.act.reasonHelp', { name: session.name })
+        }}</HelpText>
+        <FieldError v-if="issues.reason" field="reason">{{
+          t(issues.reason)
+        }}</FieldError>
+      </div>
+      <Alert v-if="sendError" tone="error" data-test="cashiers-new-error">{{
+        sendError
+      }}</Alert>
+      <Button type="submit" :loading="sending" data-test="cashiers-new-send">{{
+        t('cashiers.new.send')
+      }}</Button>
+    </Card>
+
+    <!-- The new sign-in, once: in this dialog only. -->
+    <Dialog
+      id="cashiers-made"
+      :open="!!made"
+      dismissal="explicit"
+      role="alertdialog"
+      data-test="cashiers-made"
+      @close="closeMade"
+    >
+      <template #title>{{
+        made ? t('cashiers.made.title', { name: made.name }) : ''
+      }}</template>
+      <template #description>
+        <p class="font-semibold" data-test="cashiers-made-once">
+          {{ t('cashiers.made.once') }}
+        </p>
+      </template>
+      <div v-if="made" class="space-y-3">
+        <div class="space-y-1">
+          <Label for="cashiers-token">{{ t('cashiers.made.token') }}</Label>
+          <div class="flex flex-wrap items-center gap-2">
+            <Input
+              id="cashiers-token"
+              :model-value="made.token"
+              readonly
+              spellcheck="false"
+              autocomplete="off"
+              class="font-mono min-w-0 flex-1"
+              data-test="cashiers-token"
+            />
+            <Button
+              variant="outline"
+              data-test="cashiers-copy"
+              @click="copyToken"
+              >{{ t('setup.claim.copy') }}</Button
+            >
+          </div>
+          <HelpText>{{ t('cashiers.made.tokenHelp') }}</HelpText>
+        </div>
+        <p class="text-sm" role="status">{{ copied }}</p>
+        <Alert v-if="made.note" tone="info" data-test="cashiers-agent-note">{{
+          made.note
+        }}</Alert>
+      </div>
+      <template #footer>
+        <Button data-test="cashiers-made-close" @click="closeMade">{{
+          t('cashiers.made.done')
+        }}</Button>
+      </template>
+    </Dialog>
+
+    <Dialog
+      id="cashiers-revoke"
+      :open="!!revoking"
+      dismissal="explicit"
+      role="alertdialog"
+      data-test="cashiers-revoke-confirm"
+      @close="revoking = null"
+    >
+      <template #title>{{
+        revoking ? t('cashiers.revokeTitle', { name: revoking.fullName }) : ''
+      }}</template>
+      <template #description>
+        <p>{{ t('cashiers.revokeWhat') }}</p>
+      </template>
+      <div class="space-y-1" data-field="revokeReason">
+        <Label for="cashiers-revoke-reason">{{
+          t('companies.act.reason')
+        }}</Label>
+        <Textarea
+          id="cashiers-revoke-reason"
+          v-model="revokeReason"
+          rows="2"
+          :aria-invalid="revokeTried && !revokeReason.trim()"
+          data-test="cashiers-revoke-reason"
+        />
+        <FieldError
+          v-if="revokeTried && !revokeReason.trim()"
+          field="revokeReason"
+          >{{ t('cashiers.reasonRequired') }}</FieldError
+        >
+        <Alert
+          v-if="revokeError"
+          tone="error"
+          data-test="cashiers-revoke-error"
+          >{{ revokeError }}</Alert
+        >
+      </div>
+      <template #footer>
+        <Button
+          variant="outline"
+          :disabled="revokeSending"
+          data-test="cashiers-revoke-cancel"
+          @click="revoking = null"
+          >{{ t('decide.cancel') }}</Button
+        >
+        <Button
+          variant="destructive"
+          :loading="revokeSending"
+          data-test="cashiers-revoke-send"
+          @click="sendRevoke"
+          >{{ t('cashiers.revoke') }}</Button
+        >
+      </template>
+    </Dialog>
+  </main>
+</template>
