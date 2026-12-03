@@ -43,6 +43,7 @@ import { tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
+import { cashierReturnSource } from './tillCashier';
 import type { TillActor } from './tillCashier';
 
 /** #65 P2: who a write is from in the call log (`till:<who>`). */
@@ -819,7 +820,11 @@ export async function recordReturn(
       const source = String(body.returnAgainst ?? '');
       const lines = saleLines(body.lines);
       const out = await withDbTransaction(fyo, async () => {
-        if (!(await fyo.db.exists(ModelNameEnum.SalesInvoice, source))) {
+        // #65 P2 (lead r122b): a cashier returns a till sale only (any
+        // session's); anything else is refused as an unknown name.
+        const unknown = !(await fyo.db.exists(ModelNameEnum.SalesInvoice, source)) ||
+          (actor && !(await cashierReturnSource(fyo, actor.login, source)));
+        if (unknown) {
           throw new AgentToolError(
             'NOT_FOUND',
             `returnAgainst: sales invoice ${source} does not exist`,

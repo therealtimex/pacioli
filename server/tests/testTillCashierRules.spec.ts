@@ -95,7 +95,7 @@ const lan = { id: '', token: '', name: 'Nguyễn Thị Lan' };
 const LAN_SALE_KEY = 'till-rules-lan-sale-1-abcdefgh';
 let LAN_OPEN: Record<string, unknown> = {};
 const minh = { id: '', token: '', name: 'Trần Văn Minh' };
-const n = { lanSession: '', lanSale: '', lanSale2: '', minhSession: '', minhSale: '', ownerSession: '' };
+const n = { lanSession: '', lanSale: '', lanSale2: '', minhSession: '', minhSale: '', ownerSession: '', plain: '' };
 const sale = (draftedBy: string, idempotencyKey = key()) => ({
   idempotencyKey,
   customer: 'TC Khách',
@@ -366,6 +366,114 @@ test("a cashier reads no draft or other invoice through the till (verifier-2 r93
   t.equal(owner.status, 200, "the approver's view, as before");
 });
 
+test('a cashier returns till sales only, any session\'s (lead r122b); a non-till invoice is an unknown name', async (t) => {
+  // A posted sales invoice made by the agent, not at a till.
+  const plain = await tool('create_draft_sales_invoice', {
+    party: 'TC Khách',
+    date: '2026-03-02',
+    items: [{ item: 'TC Dịch Vụ', quantity: 2, rate: '888000', tax: null }],
+  });
+  n.plain = plain.json.result.name as string;
+  const req = await tool('request_approval', { schemaName: 'SalesInvoice', name: n.plain });
+  await call('POST', `/api/approvals/${req.json.result.approval.id as string}/decide`, MAIN_TOKEN, {
+    decision: 'approve',
+    approverId: 'owner-1',
+    approverKind: 'human',
+    reason: 'checked',
+  });
+  const sub = await tool('submit_document', { schemaName: 'SalesInvoice', name: n.plain });
+  t.equal(sub.status, 200, `the non-till invoice is posted (${JSON.stringify(sub.json).slice(0, 120)})`);
+
+  // Minh's second session (the third till), so his first stays empty for
+  // the revoke below.
+  const opened = await till(minh.token, '', open('Quầy 3', 'x'));
+  t.equal(opened.status, 200, 'Minh opens a second session');
+  const mine = opened.json.session.name as string;
+  const src = (session: string, invoice: string, token = minh.token) =>
+    view(token, `till-return-source?session=${session}&invoice=${invoice}`);
+  const unknownView = await src(mine, 'SINV-9999');
+  const plainView = await src(mine, n.plain);
+  t.deepEqual(
+    [plainView.status, code(plainView), plainView.json.customer ?? plainView.json.source ?? null],
+    [404, 'NOT_FOUND', null],
+    'a posted non-till invoice: 404 for a cashier, nothing shown'
+  );
+  t.equal(
+    String(plainView.json.error).replace(n.plain, '<name>'),
+    String(unknownView.json.error).replace('SINV-9999', '<name>'),
+    "…in an unknown name's words"
+  );
+  const ret = (invoice: string) =>
+    till(minh.token, `/${mine}/returns`, {
+      idempotencyKey: key(),
+      draftedBy: 'x',
+      returnAgainst: invoice,
+      lines: [{ item: 'TC Dịch Vụ', quantity: 1 }],
+      refundMethod: 'Cash',
+    });
+  const unknownWrite = await ret('SINV-9999');
+  const plainWrite = await ret(n.plain);
+  t.deepEqual(
+    [plainWrite.status, code(plainWrite)],
+    [unknownWrite.status, code(unknownWrite)],
+    `its return at the till: refused as an unknown name (${unknownWrite.status} ${code(unknownWrite)})`
+  );
+  t.equal(
+    JSON.stringify(plainWrite.json).replace(n.plain, '<name>'),
+    JSON.stringify(unknownWrite.json).replace('SINV-9999', '<name>'),
+    '…in the same words'
+  );
+  t.equal((await src(mine, n.plain, MAIN_TOKEN)).status, 200, "the approver's view of it, as before");
+
+  const noSession = await src('POS-SESSION-9999', n.lanSale);
+  t.deepEqual(
+    [noSession.status, code(noSession), noSession.json.customer ?? null],
+    [404, 'NOT_FOUND', null],
+    'an unknown session named with a posted till sale: 404 (verifier-2 r94 note 1)'
+  );
+
+  const back = await ret(n.lanSale);
+  t.deepEqual(
+    [back.status, Boolean(back.json.sale?.receipt)],
+    [200, true],
+    `Minh returns Lan's posted till sale in his own session (${JSON.stringify(back.json).slice(0, 160)})`
+  );
+
+  const own = await till(minh.token, `/${mine}/sales`, sale('x'));
+  const ownBack = await ret(own.json.sale.invoice as string);
+  t.deepEqual(
+    [ownBack.status, code(ownBack)],
+    [409, 'RETURN_SOURCE_NOT_POSTED'],
+    "his own session's unposted sale: the till's words (discard it instead), not a 404"
+  );
+
+  // The owed pin (verifier-2 r94): a posted till sale marked cancelled.
+  await mainFyo().db.update('SalesInvoice', { name: n.lanSale, cancelled: true });
+  const cancelledView = await src(mine, n.lanSale);
+  const cancelledWrite = await ret(n.lanSale);
+  await mainFyo().db.update('SalesInvoice', { name: n.lanSale, cancelled: false });
+  t.deepEqual(
+    [cancelledView.status, code(cancelledView), cancelledView.json.customer ?? null, cancelledWrite.status, code(cancelledWrite)],
+    [404, 'NOT_FOUND', null, unknownWrite.status, code(unknownWrite)],
+    'a cancelled till sale: 404, nothing shown; its return refused as an unknown name'
+  );
+  const closed = await till(minh.token, `/${mine}/close`, { idempotencyKey: key(), closingCount: [{ denomination: '100000', count: 1 }] });
+  t.equal(closed.status, 200, 'Minh closes his second session');
+  // Its batch posted, his return is a posted till invoice, but a return:
+  // no return's source.
+  const batch = closed.json.batch.id as string;
+  await call('POST', `/api/approvals/${batch}/decide`, MAIN_TOKEN, {
+    decision: 'approve',
+    approverId: 'owner-1',
+    approverKind: 'human',
+    reason: 'counted',
+  });
+  const posted = await call('POST', `/api/approvals/${batch}/post`, MAIN_TOKEN, { postedBy: 'owner-1' });
+  t.equal(posted.status, 200, `its batch posts (${JSON.stringify(posted.json).slice(0, 120)})`);
+  const ofReturn = await src(mine, back.json.sale.invoice as string);
+  t.deepEqual([ofReturn.status, code(ofReturn)], [404, 'NOT_FOUND'], 'a posted till return is no return source: 404');
+});
+
 test('a revoked cashier: 401 from the next request; the approver discards in and closes the open session', async (t) => {
   await call('POST', `/api/till/cashiers/${minh.id}/revoke`, MAIN_TOKEN, approverAct);
   const next = await till(minh.token, `/${n.minhSession}/sales`, sale('x'));
@@ -430,6 +538,14 @@ test('owner-run, as before; the agent token and other routes still refused', asy
     ],
     "the approver's retry replays; a record hashed the old way still replays for the approver"
   );
+  const plainBack = await till(MAIN_TOKEN, `/${n.ownerSession}/returns`, {
+    idempotencyKey: key(),
+    draftedBy: 'Owner Desk',
+    returnAgainst: n.plain,
+    lines: [{ item: 'TC Dịch Vụ', quantity: 1 }],
+    refundMethod: 'Cash',
+  });
+  t.equal(plainBack.status, 200, `the approver still returns a non-till invoice at its own till (${JSON.stringify(plainBack.json).slice(0, 160)})`);
   const lanIn = await till(lan.token, `/${n.ownerSession}/sales`, sale('x'));
   t.deepEqual([lanIn.status, code(lanIn)], [403, 'SESSION_NOT_YOURS'], "a cashier in the owner's session: not hers");
   const agent = await till(MAIN_AGENT, '', open('Quầy 1', 'agent'));

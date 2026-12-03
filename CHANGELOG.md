@@ -9,6 +9,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The approver may close a cashier's session or discard in it, never sell or take a return there (403 `SESSION_CASHIER_ONLY`).
   - The server records who acted: `cashierLogin` and `closedByLogin` on the session, `till:cashier:<id>` in the call log. A cashier's session's batch is drafted by `cashier:<id>` for the approver to decide.
   - Every other route still refuses a cashier.
+  - A cashier returns till sales only: `till-return-source` and `…/returns` take a posted, uncancelled sale that a till sold (any session's). A non-till sales invoice, a draft, a cancelled one or a return answers 404 as an unknown name. The approver's returns are unchanged.
   - A till write's idempotency key is the actor's and the session's: another cashier or session reusing it gets 409, never someone else's sale.
 - **Cost centres and projects in the core** ([#42](https://github.com/therealtimex/pacioli/issues/42); the tools and pages come with #42's P4).
   - **The masters.** `CostCenter` is a tree: a parent is a group, set when the centre is made and never changed after, so no centre is its own descendant; a group with centres under it stays a group. `Project` has an optional party, a status (open or closed) and `disabled`. Deleting either while it is used (on a line, a ledger row, an account's or item's default, or as a parent) is refused in words, naming each use; disable it to retire it.
