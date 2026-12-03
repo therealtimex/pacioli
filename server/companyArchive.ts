@@ -39,6 +39,7 @@ import {
   ARCHIVED_FILE,
   COMPANY_FILE,
   folderOf,
+  foldersSharingTokens,
   isArchived,
   openCompanyFolder,
   readCompanyTokens,
@@ -263,6 +264,20 @@ export async function unarchiveCompany(
       409,
       'incomplete',
       `Company ${id}'s folder is missing a token; nothing was opened`
+    );
+  // agent-dev r107 (lead r73): while folders share a token, none of them
+  // opens (the boot's rule): unarchive must not pick one, perhaps the stale
+  // copy. Asked before the backup, so a refusal changes nothing.
+  const sharing = foldersSharingTokens(id);
+  if (sharing.length)
+    throw new CompanyError(
+      409,
+      'duplicate_tokens',
+      `Company ${id}'s tokens are also in ${sharing
+        .map((o) => (companyById(o) ? `company ${o}` : `folder ${o}`))
+        .join(
+          ', '
+        )}; nothing was opened. Move the copy aside, then unarchive ${id} again`
     );
   const dir = folderOf(id);
   // As the launcher does before a build opens a file (local-app/backup.js).

@@ -118,13 +118,12 @@ function readAnyToken(file: string): string | null {
   }
 }
 
+/** A token long enough to use (24 characters or more); null if not. */
+const usable = (t: string | null): string | null =>
+  t && t.length >= 24 ? t : null;
+
 function readToken(file: string): string | null {
-  try {
-    const t = fs.readFileSync(file, 'utf8').trim();
-    return t.length >= 24 ? t : null;
-  } catch {
-    return null;
-  }
+  return usable(readAnyToken(file));
 }
 
 function contextOf(
@@ -178,33 +177,72 @@ function logHeldToken(id: string, tokens: (string | null)[]): void {
  * A folder without a company file never opens, so it doesn't count (it is
  * incomplete, and the real company still answers). Archived folders count
  * (a copy of an archived company is a duplicate), and stay archived.
+ *
+ * agent-dev r107 (lead r73): the open companies' tokens (main's, at boot)
+ * count too, so a copy of an open company is a duplicate and is never
+ * opened; the open company itself is never marked. Gives each duplicate
+ * folder the others holding its tokens.
  */
-function duplicateFolders(ids: string[]): Set<string> {
+function duplicateFolders(ids: string[]): Map<string, string[]> {
   const byToken = new Map<string, string[]>();
+  const add = (holder: string, token: string | null | undefined) => {
+    if (!token) return;
+    const key = createHash('sha256').update(token).digest('hex');
+    const holders = byToken.get(key) ?? [];
+    if (!holders.includes(holder)) holders.push(holder);
+    byToken.set(key, holders);
+  };
+  const open = new Set<string>();
+  for (const c of companies()) {
+    open.add(c.id);
+    add(c.id, c.approverToken());
+    add(c.id, c.agentToken());
+  }
   for (const id of ids) {
+    if (open.has(id)) continue;
     const dir = path.join(root as string, id);
     if (!fs.existsSync(path.join(dir, COMPANY_FILE))) continue;
-    for (const name of ['approver.token', 'agent.token']) {
-      const token = readAnyToken(path.join(dir, name));
-      if (!token) continue;
-      const key = createHash('sha256').update(token).digest('hex');
-      const holders = byToken.get(key) ?? [];
-      if (!holders.includes(id)) holders.push(id);
-      byToken.set(key, holders);
+    for (const name of ['approver.token', 'agent.token'])
+      add(id, readAnyToken(path.join(dir, name)));
+  }
+  const duplicates = new Map<string, string[]>();
+  for (const holders of byToken.values()) {
+    if (holders.length < 2) continue;
+    for (const id of holders) {
+      if (open.has(id)) continue;
+      const others = new Set(duplicates.get(id) ?? []);
+      holders.filter((h) => h !== id).forEach((h) => others.add(h));
+      duplicates.set(id, [...others].sort());
     }
   }
-  const duplicates = new Set<string>();
-  const groups = new Set<string>();
-  for (const holders of byToken.values())
-    if (holders.length > 1) {
-      holders.forEach((id) => duplicates.add(id));
-      groups.add([...holders].sort().join(', '));
-    }
-  for (const group of groups)
-    console.error(
-      `[pacioli] companies ${group} hold the same token: none of them is opened (move all but one aside)`
-    );
   return duplicates;
+}
+
+/** The folders under companies/ that may be a further company (boot's). */
+function companyFolderIds(dataRoot: string): string[] {
+  if (!fs.existsSync(dataRoot)) return [];
+  return fs
+    .readdirSync(dataRoot)
+    .sort()
+    .filter(
+      (id) =>
+        COMPANY_ID.test(id) &&
+        id !== MAIN_COMPANY &&
+        fs.statSync(path.join(dataRoot, id)).isDirectory() &&
+        !companyById(id)
+    );
+}
+
+/**
+ * agent-dev r107 (lead r73): the other folders (or open companies) holding
+ * one of `id`'s tokens, as the boot's pre-scan finds them; empty if none.
+ * Unarchive asks it first: while folders share a token, none of them opens.
+ */
+export function foldersSharingTokens(id: string): string[] {
+  if (!root) return [];
+  const ids = companyFolderIds(root);
+  if (!ids.includes(id)) ids.push(id);
+  return duplicateFolders(ids).get(id) ?? [];
 }
 
 /** The further companies' folders, opened (boot). */
@@ -215,21 +253,24 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
   resetRefusedTokens();
   if (!fs.existsSync(root)) return;
   const dataRoot = root;
-  const ids = fs
-    .readdirSync(dataRoot)
-    .sort()
-    .filter(
-      (id) =>
-        COMPANY_ID.test(id) &&
-        id !== MAIN_COMPANY &&
-        fs.statSync(path.join(dataRoot, id)).isDirectory() &&
-        !companyById(id)
-    );
+  const ids = companyFolderIds(dataRoot);
   const duplicates = duplicateFolders(ids);
+  const groups = new Set<string>();
+  for (const [id, others] of duplicates)
+    if (!others.some((o) => companyById(o)))
+      groups.add([id, ...others].sort().join(', '));
+  for (const group of groups)
+    console.error(
+      `[pacioli] companies ${group} hold the same token: none of them is opened (move all but one aside)`
+    );
   for (const id of ids) {
     const dir = path.join(dataRoot, id);
-    const approver = readToken(path.join(dir, 'approver.token'));
-    const agent = readToken(path.join(dir, 'agent.token'));
+    // Each token file read once (agent-dev r107): any length, to refuse it;
+    // 24 characters or more, to open with it.
+    const anyApprover = readAnyToken(path.join(dir, 'approver.token'));
+    const anyAgent = readAnyToken(path.join(dir, 'agent.token'));
+    const approver = usable(anyApprover);
+    const agent = usable(anyAgent);
     const marker = path.join(dir, ARCHIVED_FILE);
     if (fs.existsSync(marker)) {
       // #64: archived: listed, never opened; its tokens are refused.
@@ -247,17 +288,18 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
         archivedAt:
           typeof saved.archivedAt === 'string' ? saved.archivedAt : '',
       });
-      setRefusedTokens(id, [approver, agent]);
+      // Any length, as the other branches (agent-dev r107).
+      setRefusedTokens(id, [anyApprover, anyAgent]);
       continue;
     }
     if (duplicates.has(id)) {
       // verifier-2 r58: one company's tokens in several folders: none of
       // them opens, and the tokens are refused (the log named the group).
+      // A copy of an open company's (main's) is never opened either
+      // (agent-dev r107): the log names the company it copies.
       broken.set(id, 'duplicate_tokens');
-      setRefusedTokens(id, [
-        readAnyToken(path.join(dir, 'approver.token')),
-        readAnyToken(path.join(dir, 'agent.token')),
-      ]);
+      logHeldToken(id, [anyApprover, anyAgent]);
+      setRefusedTokens(id, [anyApprover, anyAgent]);
       continue;
     }
     const file = path.join(dir, COMPANY_FILE);
@@ -265,15 +307,9 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
     // refused, as an archived one's, so they never reach main's books.
     if (!fs.existsSync(file) || !approver || !agent) {
       broken.set(id, 'incomplete');
-      logHeldToken(id, [
-        readAnyToken(path.join(dir, 'approver.token')),
-        readAnyToken(path.join(dir, 'agent.token')),
-      ]);
+      logHeldToken(id, [anyApprover, anyAgent]);
       // Too short to use, still a credential someone holds: refused too.
-      setRefusedTokens(id, [
-        readAnyToken(path.join(dir, 'approver.token')),
-        readAnyToken(path.join(dir, 'agent.token')),
-      ]);
+      setRefusedTokens(id, [anyApprover, anyAgent]);
       continue;
     }
     if (companies().length >= maxOpenCompanies()) {
