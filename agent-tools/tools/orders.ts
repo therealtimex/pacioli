@@ -56,7 +56,6 @@ import {
   signOffRequirement,
 } from 'models/baseModels/Order/orderSignoff';
 import { PostingRefusedError } from 'models/posting/gate';
-import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { ModelNameEnum } from 'models/types';
 import {
   approvalContent,
@@ -486,15 +485,12 @@ async function applyOrder(
     await setLineDimensions(row, line);
   }
   await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
-  // The core checks an order's documents' lines at their save, not the
-  // order's own: its rule asked here, read-only, so an order isn't saved
-  // with a line every document made from it would be refused for (a group
-  // or disabled centre, a closed or disabled project). On items[i].
-  // (core-dev-2's c93cb5ac: isPostedInDb answers false for a schema that
-  // can't be submitted, an order, without reading the database.) Checked
-  // at the draft's save only, not again at confirm: a centre disabled in
-  // between is refused when each document made from it is saved.
-  await assertLineDimensions(doc);
+  // The core checks an order's lines at every save (core-dev-2's r86,
+  // 36981a22: Order.validate calls assertLineDimensions, as an invoice's
+  // does), so a group or disabled centre, or a closed or disabled project,
+  // is refused there, naming the line (errors.ts puts it on items[i]).
+  // The tools' own read-only call before the save is dropped (lead r124):
+  // these tools rebuild every line, so the core judges each one anyway.
 }
 
 function createOrderTool(schemaName: OrderSchema): WriteTool {
