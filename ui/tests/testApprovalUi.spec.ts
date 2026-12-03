@@ -167,6 +167,7 @@ import {
   settle,
   textOf,
 } from './sfc';
+import type { TestNode } from './sfc';
 import { h } from 'vue';
 import type {
   PriceListView,
@@ -388,6 +389,111 @@ function mountApp(
         downloadBytes: (...a: unknown[]) => downloads.push(a),
       },
       ...mocks,
+    },
+  });
+}
+
+/**
+ * #58: a card table as rendered: its classes and role; its rows (`rowTest`,
+ * else every body row); the cells after a row's first that carry no label;
+ * and the cells left out (cell-none) anywhere in it that hold something.
+ */
+function cardsOf(tbl: TestNode | undefined, rowTest?: string) {
+  const nodes = tbl ? allNodes(tbl) : [];
+  const rows = rowTest
+    ? nodes.filter((n) => n.props['data-test'] === rowTest)
+    : nodes
+        .filter((n) => n.tag === 'tbody')
+        .flatMap((b) => b.children.filter((r) => r.tag === 'tr'));
+  const tds = (r: TestNode) => r.children.filter((c) => c.tag === 'td');
+  const classes = (n: TestNode) =>
+    String(n.props.class ?? '')
+      .split(/\s+/)
+      .filter(Boolean);
+  return {
+    classes: tbl ? classes(tbl) : [],
+    role: tbl?.props.role,
+    rows: rows.length,
+    cells: rows.map((r) => tds(r).length),
+    unlabelled: rows
+      .flatMap((r) => tds(r).slice(1))
+      .filter((c) => !c.props['data-label']).length,
+    leftOut: nodes.filter(
+      (n) => n.tag === 'td' && classes(n).includes('cell-none')
+    ).length,
+    leftOutFull: nodes.filter(
+      (n) =>
+        n.tag === 'td' &&
+        classes(n).includes('cell-none') &&
+        textOf(n).trim() !== ''
+    ).length,
+  };
+}
+
+/**
+ * #58: the nav as rendered at each route: its top links, the group row
+ * shown there (its links and label), the links marked current, and the
+ * route's name as the app's routes resolve it.
+ */
+async function navAt(routes: string[]) {
+  const nav = await mountPage(path.join(root, 'ui/src/components/NavBar.vue'), {
+    route: '/',
+  });
+  const hrefs = (n?: TestNode) =>
+    (n ? allNodes(n) : [])
+      .filter((x) => x.tag === 'a')
+      .map((x) => String(x.props.href));
+  const out: Record<
+    string,
+    {
+      top: string[];
+      row: string[];
+      label: unknown;
+      current: string[];
+      name: string;
+      path: string;
+    }
+  > = {};
+  try {
+    for (const r of routes) {
+      await nav.push(r);
+      const sub = nav.byTest('subnav')[0];
+      out[r] = {
+        top: allNodes(nav.root)
+          .filter((n) => n.tag === 'a' && n.props['data-nav'])
+          .map((n) => String(n.props.href)),
+        row: hrefs(sub),
+        label: sub?.props['aria-label'] ?? null,
+        current: allNodes(nav.root)
+          .filter((n) => n.tag === 'a' && n.props['aria-current'] === 'page')
+          .map((n) => String(n.props.href)),
+        name: String(nav.router.currentRoute.value.name ?? ''),
+        path: nav.router.currentRoute.value.path,
+      };
+    }
+  } finally {
+    nav.unmount();
+  }
+  return out;
+}
+
+/** A view fixture (synthetic), as the server's view gives it. */
+function viewFixture(file: string) {
+  return JSON.parse(
+    fs.readFileSync(path.join(root, 'ui/tests/fixtures/view', file), 'utf8')
+  );
+}
+
+/** Mount a component with the real api behind it (no page mocks). */
+function mountPart(file: string, props: Record<string, unknown>) {
+  return mountPage(path.join(root, 'ui/src/components', file), {
+    props,
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
     },
   });
 }
@@ -947,7 +1053,7 @@ test('ui s07 r6: the sign-in page names the token file this server read, never t
   t.end();
 });
 
-test('ui s07 r6: "Copy the command" shows a command that names the file, never the token', (t) => {
+test('ui s07 r6: "Copy the command" shows a command that names the file, never the token', async (t) => {
   const file = '/home/demo/.pacioli/approver.token';
   t.equal(clipboardCommand('macos', file), `pbcopy < '${file}'`, 'macOS');
   t.equal(
@@ -1006,32 +1112,97 @@ test('ui s07 r6: "Copy the command" shows a command that names the file, never t
     'no file: no command'
   );
 
-  // The page: the button copies the command; nothing here can reach the token.
+  // The page, mounted (#58; was: TokenWhere and SignIn read as text): the
+  // sign-in page shows where the token is; each button copies the command
+  // shown beside it (a recording clipboard). An unknown OS: all three.
+  const copiedText: string[] = [];
+  const navBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      clipboard: {
+        writeText: async (x: string) => void copiedText.push(x),
+      },
+    },
+  });
+  let shownCommands: string[] = [];
+  let copiedSaid = 0;
+  let whereShown = 0;
+  try {
+    const page = await mountApp(
+      'SignIn.vue',
+      '/sign-in',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            signInHelp: async () => ({
+              mode: 'source',
+              tokenFile: file,
+              fromEnv: false,
+              setup: null,
+              platform: 'freebsd',
+            }),
+          },
+          token: () => null,
+          handleError: String,
+        },
+      }
+    );
+    try {
+      for (let i = 0; i < 40 && !page.byTest('token-command').length; i++)
+        await settle(2);
+      whereShown = page.byTest('token-where').length;
+      shownCommands = page
+        .byTest('token-command-text')
+        .map((n) => textOf(n).trim());
+      for (const b of page.byTest('token-command-copy')) {
+        await (b.props.onClick as (e: unknown) => unknown)({});
+        await settle();
+      }
+      copiedSaid = page.byTest('token-copied').length;
+    } finally {
+      page.unmount();
+    }
+  } finally {
+    if (navBefore) Object.defineProperty(globalThis, 'navigator', navBefore);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+  }
+  t.deepEqual(
+    [whereShown, shownCommands, copiedText, copiedSaid],
+    [
+      1,
+      clipboardCommands({ tokenFile: file, platform: 'freebsd' }).map(
+        (c) => c.command
+      ),
+      clipboardCommands({ tokenFile: file, platform: 'freebsd' }).map(
+        (c) => c.command
+      ),
+      1,
+    ],
+    'the sign-in page shows it; each button copies the command shown beside it, and says so'
+  );
+  // Stays text: an absence in code (nothing here can reach the token).
   const vue = fs.readFileSync(
     path.join(root, 'ui', 'src', 'components', 'TokenWhere.vue'),
     'utf8'
   );
-  t.ok(
-    /navigator\.clipboard\.writeText\(command\)/.test(vue),
-    'the button copies the command'
-  );
-  t.ok(/@click="copy\(c\.command\)"/.test(vue), '…the one shown');
   t.notOk(
     /session\.|sessionStorage|localStorage|token\(\)|APPROVER_TOKEN/.test(
       vue.replace(/\/\*\*[\s\S]*?\*\//, '')
     ),
     'no token, session or storage in the component'
   );
-  const signin = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'pages', 'SignIn.vue'),
-    'utf8'
-  );
-  t.ok(/<TokenWhere \/>/.test(signin), 'the sign-in page shows it');
-  t.notOk(
-    /~\/\.pacioli\/approver\.token/.test(
-      fs.readFileSync(path.join(root, 'ui', 'src', 'lib', 'i18n.ts'), 'utf8')
+  // The labels themselves (was: i18n.ts read as text).
+  t.deepEqual(
+    Object.entries(TABLES).flatMap(([lang, table]) =>
+      Object.entries(table as Record<string, string>)
+        .filter(([, v]) => /\.pacioli[\\/]approver\.token/.test(v))
+        .map(([k]) => `${lang} ${k}`)
     ),
-    'no fixed default path in the labels'
+    [],
+    'no fixed default path in the labels, in any language'
   );
   t.end();
 });
@@ -1193,7 +1364,7 @@ test('ui #11: drafts from the UI, approver session only; the agent gets 403', as
   t.end();
 });
 
-test('ui #2 #3 #4: the statements, as the views give them', (t) => {
+test('ui #2 #3 #4: the statements, as the views give them', async (t) => {
   const fixture = <T>(file: string, key: string) =>
     (
       JSON.parse(
@@ -1372,56 +1543,109 @@ test('ui #2 #3 #4: the statements, as the views give them', (t) => {
     'only plain characters'
   );
 
-  // The pages: tables from 640 px, labelled cards below; every figure labelled.
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  for (const [file, test, row] of [
-    ['pages/ProfitAndLoss.vue', 'pl-table', 'pl-row'],
-    ['pages/BalanceSheet.vue', 'bs-table', 'bs-row'],
-    ['pages/GeneralLedger.vue', 'gl-table', 'gl-line'],
-  ]) {
-    const text = src(file);
+  // The pages, mounted with these views (#58; was: the pages read as text):
+  // tables from 640 px, labelled cards below; every figure labelled.
+  const withView = (name: string, payload: unknown) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (tk: string, n: string, q?: Record<string, string | undefined>) =>
+          n === name ? Promise.resolve(payload) : api.view(tk, n, q),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const pages: [string, string, string, string, string, unknown][] = [
+    [
+      'ProfitAndLoss.vue',
+      '/pl',
+      'pl-table',
+      'pl-row',
+      'profit-and-loss',
+      { profitAndLoss: pl },
+    ],
+    [
+      'BalanceSheet.vue',
+      '/bs',
+      'bs-table',
+      'bs-row',
+      'balance-sheet',
+      { balanceSheet: bs },
+    ],
+    [
+      'GeneralLedger.vue',
+      '/gl',
+      'gl-table',
+      'gl-line',
+      'general-ledger',
+      { generalLedger: gl },
+    ],
+  ];
+  for (const [page, at, table, row, view, payload] of pages) {
+    const m = await mountApp(page, at, {}, withView(view, payload));
+    for (let i = 0; i < 40 && !m.byTest(table).length; i++) await settle(2);
+    const tbl = m.byTest(table)[0];
+    const cls = String(tbl?.props.class ?? '').split(/\s+/);
     t.ok(
-      new RegExp(
-        `class="tbl tbl-cards tbl-cards-wide[^"]*"[^>]*role="table"[^>]*data-test="${test}"`
-      ).test(text),
-      `${file}: cards up to 639 px, still a table`
+      ['tbl', 'tbl-cards', 'tbl-cards-wide'].every((c) => cls.includes(c)) &&
+        tbl?.props.role === 'table',
+      `${page}: cards up to 639 px, still a table`
     );
-    const tr =
-      new RegExp(`data-test="${row}"[\\s\\S]*?</tr>`).exec(text)?.[0] ?? '';
-    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-    t.ok(cells.length >= 2, `${file}: ${cells.length} cells in a row`);
-    t.deepEqual(
-      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-      [],
-      `${file}: every figure is labelled`
+    const rows = m.byTest(row);
+    const unlabelled = rows.flatMap((r) =>
+      r.children
+        .filter((c) => c.tag === 'td')
+        .slice(1)
+        .filter((c) => !c.props['data-label'])
     );
+    t.ok(
+      rows.length > 0 &&
+        rows.every(
+          (r) => r.children.filter((c) => c.tag === 'td').length >= 2
+        ) &&
+        !unlabelled.length,
+      `${page}: ${rows.length} rows, every figure labelled`
+    );
+    if (page === 'GeneralLedger.vue')
+      for (const fwd of ['gl-brought-forward', 'gl-carried-forward']) {
+        const tds = (m.byTest(fwd)[0]?.children ?? []).filter(
+          (c) => c.tag === 'td'
+        );
+        t.deepEqual(
+          [
+            tds.length,
+            Boolean(tds[0]?.props['data-label']),
+            tds[1]?.props['data-label'],
+          ],
+          [2, false, translate('en', 'ledger.col.balance')],
+          `${fwd}: its title and its balance, the balance labelled`
+        );
+      }
+    m.unmount();
   }
-  t.ok(
-    /data-test="bs-balanced"/.test(src('pages/BalanceSheet.vue')) &&
-      /data-test="bs-unbalanced"/.test(src('pages/BalanceSheet.vue')),
+  const balanced: string[] = [];
+  for (const b of [true, false]) {
+    const m = await mountApp(
+      'BalanceSheet.vue',
+      '/bs',
+      {},
+      withView('balance-sheet', { balanceSheet: { ...bs, balanced: b } })
+    );
+    for (let i = 0; i < 40 && !m.byTest('bs-table').length; i++)
+      await settle(2);
+    balanced.push(
+      ['bs-balanced', 'bs-unbalanced']
+        .filter((id) => m.byTest(id).length)
+        .join()
+    );
+    m.unmount();
+  }
+  t.deepEqual(
+    balanced,
+    ['bs-balanced', 'bs-unbalanced'],
     'the balance sheet says whether it balances'
   );
-  t.ok(
-    /data-test="gl-brought-forward"/.test(src('pages/GeneralLedger.vue')) &&
-      /data-test="gl-carried-forward"/.test(src('pages/GeneralLedger.vue')),
-    'the GL page: brought and carried forward rows'
-  );
-  // Their balance is a figure too: labelled in the cards (r10).
-  for (const fwd of ['gl-brought-forward', 'gl-carried-forward']) {
-    const tr =
-      new RegExp(`data-test="${fwd}"[\\s\\S]*?</tr>`).exec(
-        src('pages/GeneralLedger.vue')
-      )?.[0] ?? '';
-    const cells = [...tr.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-    t.equal(cells.length, 2, `${fwd}: its title and its balance`);
-    t.ok(
-      cells.length === 2 &&
-        !/:data-label=/.test(cells[0]) &&
-        /:data-label="t\('ledger\.col\.balance'\)"/.test(cells[1]),
-      `${fwd}: the balance is labelled`
-    );
-  }
   t.end();
 });
 
@@ -1496,7 +1720,7 @@ test('ui #2 #3 #4: the statement views through the UI client, approver only', as
   t.end();
 });
 
-test('ui #26: the charts take the views’ own figures', (t) => {
+test('ui #26: the charts take the views’ own figures', async (t) => {
   // The range: the fiscal year so far.
   t.deepEqual(
     fiscalYearToDate('2026-01-01', '2026-12-31', '2026-11-28'),
@@ -1638,68 +1862,147 @@ test('ui #26: the charts take the views’ own figures', (t) => {
   );
   t.equal(compactNumber(25000000, 'en'), '25M', 'compact tick labels');
 
-  // The page: Home starts the charts only after the approvals and bank
-  // sections answered; each chart has a table of its figures, labelled in
-  // cards; the expense bars are hatched as well as coloured; the picture is
-  // an image named by its caption.
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  const home = src('pages/Home.vue');
-  t.ok(
-    /const first = \[company\.load\(\), waiting\.load\(\), bank\.load\(\)\];[\s\S]*Promise\.allSettled\(first\)\.then\(\(\) => \(chartsReady\.value = true\)\)/.test(
-      home
-    ),
-    'Home: the charts wait for the company, approvals and bank'
-  );
-  const order = [
-    'data-test="home-waiting"',
-    'data-test="home-bank"',
-    '<HomeCharts',
-    'data-test="home-activity"',
-  ].map((m) => home.indexOf(m));
-  t.ok(
-    order.every((v, i) => v > 0 && (i === 0 || v > order[i - 1])),
-    'approvals first, then the bank, then the charts'
-  );
-  const charts = src('components/HomeCharts.vue');
-  for (const name of ['income', 'net', 'cash']) {
-    const fig =
-      new RegExp(`data-test="chart-${name}"[\\s\\S]*?</figure>`).exec(
-        charts
-      )?.[0] ?? '';
-    t.ok(
-      new RegExp(`<figcaption id="chart-${name}-caption"`).test(fig) &&
-        new RegExp(`labelledby="chart-${name}-caption"`).test(fig),
-      `${name}: the chart is named by its caption`
+  // The page, mounted (#58; was: Home, HomeCharts and ChartSvg read as
+  // text): Home starts the charts only after the approvals and bank
+  // sections answered, and shows them after both; each chart is named by
+  // its caption and has a table of its figures behind a summary, labelled
+  // in cards; the expense bars are hatched as well as coloured; every mark
+  // has its figure as a tooltip. The charts' own views are the repo's
+  // fixtures; the approvals and the bank are held until the test lets go.
+  const fx26 = (file: string) =>
+    JSON.parse(
+      fs.readFileSync(path.join(root, 'ui/tests/fixtures/view', file), 'utf8')
     );
-    t.ok(
-      /<details[\s\S]*<summary[\s\S]*<table[^>]*class="tbl tbl-cards"[^>]*role="table"/.test(
-        fig
-      ),
-      `${name}: its figures in a table, behind a summary the keyboard opens`
+  const pl26 = fx26('statement-pl-compare.json').profitAndLoss;
+  const ledger26 = fx26('ledger-1111.json').ledger;
+  const held: (() => void)[] = [];
+  const hold = <T>(p: () => Promise<T>) =>
+    new Promise<T>((resolve, reject) =>
+      held.push(() => p().then(resolve, reject))
     );
-    const row = /<tbody[\s\S]*?<\/tbody>/.exec(fig)?.[0] ?? '';
-    const cells = [...row.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
+  const bank26 = {
+    count: 1,
+    accounts: [
+      {
+        account: '1111 Cash (sample)',
+        currency: 'USD',
+        latestStatement: null,
+        unreconciledLines: 0,
+        ledgerBalance: '100.00',
+        baseLedgerBalance: '100.00',
+      },
+    ],
+  };
+  const home = await mountApp(
+    'Home.vue',
+    '/',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          listBatches: (...a: Parameters<typeof api.listBatches>) =>
+            hold(() => api.listBatches(...a)),
+          listApprovals: (...a: Parameters<typeof api.listApprovals>) =>
+            hold(() => api.listApprovals(...a)),
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n === 'bank'
+              ? hold(async () => bank26)
+              : n === 'profit-and-loss'
+              ? Promise.resolve({ profitAndLoss: pl26 })
+              : n === 'ledger'
+              ? Promise.resolve({ ledger: ledger26 })
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await settle(10);
+    const before = home.byTest('chart-income').length;
+    for (const go of held.splice(0)) go();
+    for (let i = 0; i < 60 && !home.byTest('chart-cash').length; i++)
+      await settle(2);
+    const order = allNodes(home.root);
+    const at = (id: string) => order.indexOf(home.byTest(id)[0]);
+    const sections = [
+      'home-waiting',
+      'home-bank',
+      'chart-income',
+      'home-activity',
+    ].map(at);
     t.deepEqual(
-      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-      [],
-      `${name}: every figure labelled in the cards`
+      [
+        before,
+        sections.every((v, k) => v >= 0 && (k === 0 || v > sections[k - 1])),
+      ],
+      [0, true],
+      'Home: no chart until the approvals and the bank answered; then approvals, the bank, the charts, the activity'
     );
+    for (const name of ['income', 'net', 'cash']) {
+      const fig = home.byTest(`chart-${name}`)[0];
+      const inFig = (pred: (n: import('./sfc').TestNode) => boolean) =>
+        fig ? allNodes(fig).filter(pred) : [];
+      const caption = inFig((n) => n.tag === 'figcaption')[0];
+      const svg = inFig((n) => n.props['data-test'] === 'chart-svg')[0];
+      const table = inFig(
+        (n) => n.props['data-test'] === `chart-${name}-table`
+      )[0];
+      const details = inFig((n) => n.tag === 'details')[0];
+      const tdsUnlabelled = table
+        ? allNodes(table)
+            .filter((n) => n.tag === 'tr' && n.parent?.tag === 'tbody')
+            .flatMap((tr) => tr.children.filter((c) => c.tag === 'td').slice(1))
+            .filter((c) => !c.props['data-label'])
+        : [null];
+      t.deepEqual(
+        [
+          caption?.props.id,
+          svg?.props.role,
+          svg?.props['aria-labelledby'],
+          Boolean(details && inFig((n) => n.tag === 'summary').length),
+          String(table?.props.class ?? '')
+            .split(/\s+/)
+            .includes('tbl-cards'),
+          table?.props.role,
+          tdsUnlabelled.length,
+        ],
+        [
+          `chart-${name}-caption`,
+          'img',
+          `chart-${name}-caption`,
+          true,
+          true,
+          'table',
+          0,
+        ],
+        `${name}: an image named by its caption; its figures in a table behind a summary, each labelled in the cards`
+      );
+    }
+    const income = home.byTest('chart-income')[0];
+    const marks = income
+      ? allNodes(income).filter((n) => n.props['data-test'] === 'chart-bar')
+      : [];
+    t.ok(
+      income !== undefined &&
+        marks.some((m) =>
+          String(m.props.fill ?? '').startsWith('url(#chart-income-hatch')
+        ) &&
+        marks.length > 0 &&
+        marks.every((m) =>
+          m.children.some((c) => c.tag === 'title' && textOf(c).trim())
+        ),
+      `expenses hatched, not told apart by colour alone; every mark (${marks.length}) has its figure as a tooltip`
+    );
+  } finally {
+    home.unmount();
   }
-  t.ok(
-    /key: 'expense',[\s\S]*?hatch: true/.test(charts),
-    'expenses hatched, not told apart by colour alone'
-  );
-  const svg = src('components/ChartSvg.vue');
-  t.ok(
-    /role="img"/.test(svg) && /:aria-labelledby="labelledby"/.test(svg),
-    'the SVG is an image named by the figure'
-  );
-  t.ok(
-    /<title>\{\{ r\.title \}\}<\/title>/.test(svg) &&
-      /<title>\{\{ p\.title \}\}<\/title>/.test(svg),
-    'every mark has its figure as a tooltip'
-  );
   t.end();
 });
 
@@ -1837,14 +2140,8 @@ test('ui #23 i18n: every language has every key, the same placeholders, its own 
     'and says so in its header'
   );
 
-  // The picker: every language, each in its own name and marked as such.
-  const app = fs.readFileSync(path.join(root, 'ui', 'src', 'App.vue'), 'utf8');
-  t.ok(
-    /v-for="l in LANGUAGES"[\s\S]*?:lang="l\.code"[\s\S]*?\{\{ l\.name \}\}/.test(
-      app
-    ),
-    'the picker lists LANGUAGES by their own names, with lang set'
-  );
+  // The picker: every language, each in its own name and marked as such
+  // (#58: checked on the mounted shell, in "ui r63 (#46) …").
   // Any listed language passes (README, "How to add a language"): each has
   // a name, no two share one, and these three keep theirs.
   const names = LANGUAGES.map((l) => l.name);
@@ -3009,6 +3306,7 @@ test('ui WP7: document lines, posting notice, the Human label, plurals', (t) => 
 });
 
 test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', async (t) => {
+  let restoreSession = () => undefined as void;
   // What a reload does: a new page reads the session back from sessionStorage.
   const store = new Map<string, string>();
   const storage = {
@@ -3033,6 +3331,15 @@ test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', 
         authority: 'the Human’s standing delegation',
       })
     );
+    // A reload: a fresh copy of the module, which reads the storage as it
+    // loads (#58: pages mounted earlier loaded it already; the original is
+    // put back after, so later pages and tests share one session again).
+    const sessionPath = require.resolve('../src/lib/session');
+    const sessionBefore = require.cache[sessionPath];
+    delete require.cache[sessionPath];
+    restoreSession = () => {
+      if (sessionBefore) require.cache[sessionPath] = sessionBefore;
+    };
     const { session, signOut, readDecider } = await import(
       '../src/lib/session'
     );
@@ -3081,6 +3388,7 @@ test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', 
     );
     t.deepEqual(readDecider('not json').kind, 'human', 'unreadable: Human');
   } finally {
+    restoreSession();
     if (hadWindow) g.window = undefined;
     else delete g.window;
   }
@@ -3121,13 +3429,37 @@ test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', 
               t.fail(`refused although complete: ${JSON.stringify(x)}`);
           }
   t.pass('decisionInput is null exactly when a field is missing (32 cases)');
-  const panel = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'DecidePanel.vue'),
-    'utf8'
+  // #58: mounted (was: DecidePanel read as text).
+  const panel4 = await mountPage(
+    path.join(root, 'ui/src/components/DecidePanel.vue'),
+    {
+      props: {
+        id: '1',
+        status: 'pending',
+        blockers: [],
+        confirm: {
+          kind: 'single',
+          schemaName: 'JournalEntry',
+          name: 'JV-0004',
+        },
+      },
+      mocks: {
+        'lib/useApi': {
+          api,
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      },
+    }
   );
-  t.ok(
-    /autocomplete="off"[\s\S]*data-test="as-delegate"/.test(panel),
-    'the browser does not restore the radios behind the page’s back'
+  const radios4 = ['as-human', 'as-delegate'].map((id) =>
+    panel4.byTest(id).map((n) => [n.tag, n.props.type, n.props.autocomplete])
+  );
+  panel4.unmount();
+  t.deepEqual(
+    radios4,
+    [[['input', 'radio', 'off']], [['input', 'radio', 'off']]],
+    'the browser does not restore the radios behind the page’s back (autocomplete off on both)'
   );
   t.end();
 });
@@ -3236,7 +3568,7 @@ test('ui r4: settlements, from the stored summary and the document', (t) => {
   t.end();
 });
 
-test("ui s07 r2: a settles row names its party only when it is not the entry's", (t) => {
+test("ui s07 r2: a settles row names its party only when it is not the entry's", async (t) => {
   // One entry settling three invoices: two of its own supplier, one of
   // another (made-up names and figures), summed by the real server code.
   const own =
@@ -3364,18 +3696,37 @@ test("ui s07 r2: a settles row names its party only when it is not the entry's",
     'an invoice has no entry party'
   );
 
-  const list = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'SettlesList.vue'),
-    'utf8'
-  );
-  t.ok(
-    /v-if="s\.party && s\.showParty"/.test(list),
-    'SettlesList shows a row’s party only when settlesRows says so'
+  // #58: rendered (was: SettlesList read as text).
+  const listParties = async (partyShown: boolean) => {
+    const m = await mountPart('SettlesList.vue', {
+      settles: settlesFor(plain),
+      entryParty: journalParty(plain),
+      partyShown,
+    });
+    const out = [
+      m.byTest('settles-line').map((l) =>
+        allNodes(l)
+          .filter((n) => n.props['data-test'] === 'settles-party')
+          .map((n) => textOf(n).trim())
+          .join('')
+      ),
+      m.byTest('settles-party-once').map((n) => textOf(n).includes(own)),
+    ];
+    m.unmount();
+    return out;
+  };
+  t.deepEqual(
+    [await listParties(true), await listParties(false)],
+    [
+      [['', '', otherParty], []],
+      [['', '', otherParty], [true]],
+    ],
+    'SettlesList shows a row’s party only when settlesRows says so (the other supplier’s); the entry’s own once, first, when its line does not show it'
   );
   t.end();
 });
 
-test('ui s07 r3: ledger lines name what they settle, and become cards under 480 px', (t) => {
+test('ui s07 r3: ledger lines name what they settle, and become cards under 480 px', async (t) => {
   const party =
     'Ngân hàng Thương mại Cổ phần Mẫu Thử Nghiệm Chi nhánh Số Một Dài (mẫu)';
   const snap = {
@@ -3430,55 +3781,103 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
     'the lines and the settles list agree'
   );
 
-  // The layout, pinned: both ledger tables are tbl-cards; every cell but the
-  // first (account / date) is labelled, so each card names each fact; the
-  // phone rule lays out header, body and footer as blocks and leaves out only
-  // empty cells.
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  for (const [file, test] of [
-    ['components/DocumentContent.vue', 'lines'],
-    ['pages/DocumentPage.vue', 'doc-ledger'],
-    // s07 r4: an invoice's items and taxes, a payment's references.
-    ['components/DocumentContent.vue', 'items'],
-    ['components/DocumentContent.vue', 'taxes'],
-    ['components/DocumentContent.vue', 'references'],
-  ]) {
-    const text = src(file);
-    const table = new RegExp(
-      `<table[^>]*class="tbl tbl-cards[^"]*"[^>]*data-test="${test}"[\\s\\S]*?</table>`
-    ).exec(text)?.[0];
-    t.ok(table, `${file}: the ${test} table is tbl-cards`);
-    const body = /<tbody[\s\S]*?<\/tbody>/.exec(table ?? '')?.[0] ?? '';
-    const cells = [...body.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-    t.ok(cells.length >= 3, `${file}: ${cells.length} body cells`);
-    t.deepEqual(
-      cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-      [],
-      `${file}: every body cell after the first is labelled`
-    );
-    t.ok(
-      cells.every(
-        (c) => !/cell-none/.test(c) || /:class="\{ 'cell-none': /.test(c)
-      ),
-      `${file}: a body cell is left out only when it is empty (a bound condition)`
-    );
-    t.ok(
-      /role="table"/.test(table ?? ''),
-      `${file}: still a table for screen readers`
-    );
-    if (test === 'lines') {
-      const first = /<td\b[^>]*>([\s\S]*?)<\/td>/.exec(body)?.[1] ?? '';
-      t.ok(
-        /data-test="line-reference"/.test(first) &&
-          /t\('settles\.label'\) \}\}<\/span\s*>\{\{\s*' '\s*\}\}<router-link/.test(
-            first
-          ),
-        'the invoice a line settles is in its account cell, a real space after its label'
+  // The layout, rendered (#58; was: DocumentContent and DocumentPage read
+  // as text): both ledger tables, an invoice's items and taxes, a
+  // payment's references are tbl-cards; every body cell but the first is
+  // labelled, so each card names each fact; a cell is left out only when
+  // empty; still a table for screen readers. The phone rule stays read
+  // from styles.css below (CSS: nothing here lays it out).
+  const cardOk = (c: ReturnType<typeof cardsOf>) => [
+    c.classes.includes('tbl') && c.classes.includes('tbl-cards'),
+    c.role,
+    c.rows > 0 && c.cells.every((n) => n >= 3),
+    c.unlabelled,
+    c.leftOutFull,
+  ];
+  const OK = [true, 'table', true, 0, 0];
+  const sinv = viewFixture('document-SalesInvoice-SINV-1001.json').document;
+  const pay = viewFixture('document-Payment-PAY-1001.json').document;
+  const shown3: Record<string, unknown> = {};
+  let refInFirst: [boolean, boolean] = [false, false];
+  for (const [snapshot, tests] of [
+    [snap, ['lines']],
+    [sinv, ['items', 'taxes']],
+    [pay, ['references']],
+  ] as const) {
+    const m = await mountPart('DocumentContent.vue', { snapshot });
+    for (const id of tests) shown3[id] = cardOk(cardsOf(m.byTest(id)[0]));
+    if (tests[0] === 'lines') {
+      // The invoice a line settles: in its account cell, a real space
+      // after its label.
+      const first = cardsOf(m.byTest('lines')[0]);
+      const row0 = allNodes(m.byTest('lines')[0]).find(
+        (n) =>
+          n.tag === 'tr' &&
+          n.props.role === 'row' &&
+          first.rows > 0 &&
+          n.children.some((c) => c.tag === 'td')
       );
+      const cell0 = row0?.children.find((c) => c.tag === 'td');
+      const ref0 = m.byTest('line-reference')[0];
+      refInFirst = [
+        Boolean(cell0 && ref0 && allNodes(cell0).includes(ref0)),
+        Boolean(ref0) &&
+          textOf(ref0).startsWith(`${translate('en', 'settles.label')} `) &&
+          textOf(ref0).includes('PINV-1001'),
+      ];
     }
+    m.unmount();
   }
-  const css = src('styles.css');
+  const dp3 = await mountApp(
+    'DocumentPage.vue',
+    '/doc/SalesInvoice/SINV-1001',
+    { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n.startsWith('document/')
+              ? Promise.resolve(
+                  viewFixture('document-SalesInvoice-SINV-1001.json')
+                )
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !dp3.byTest('doc-ledger').length; i++)
+    await settle(2);
+  const docLedger = cardsOf(dp3.byTest('doc-ledger')[0]);
+  dp3.unmount();
+  shown3['doc-ledger'] = cardOk(docLedger);
+  t.deepEqual(
+    shown3,
+    {
+      lines: OK,
+      items: OK,
+      taxes: OK,
+      references: OK,
+      'doc-ledger': OK,
+    },
+    'the lines, items, taxes, references and the document page’s ledger: tbl-cards, still tables, every body cell after the first labelled, a cell left out only when empty'
+  );
+  t.ok(
+    docLedger.leftOut > 0,
+    `the document page’s ledger leaves out its empty cells (${docLedger.leftOut})`
+  );
+  t.deepEqual(
+    refInFirst,
+    [true, true],
+    'the invoice a line settles is in its account cell, a real space after its label'
+  );
+  const css = fs.readFileSync(path.join(root, 'ui/src/styles.css'), 'utf8');
   const phone =
     /@media \(max-width: 479px\) \{[\s\S]*?\n\}/.exec(css)?.[0] ?? '';
   t.ok(
@@ -3502,14 +3901,33 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
   t.end();
 });
 
-test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px panel)', (t) => {
+test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px panel)', async (t) => {
   const src = (p: string) =>
     fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  const content = src('components/DocumentContent.vue');
-  t.ok(
-    /<table[^>]*class="tbl tbl-cards"[^>]*:class="\{ 'tbl-cards-wide': hasForeign \}"[^>]*data-test="lines"/.test(
-      content
-    ),
+  // #58: rendered (was: DocumentContent read as text). The CSS rules stay
+  // read below: nothing here lays them out.
+  const linesOf = async (file: string) => {
+    const m = await mountPart('DocumentContent.vue', {
+      snapshot: viewFixture(file).document,
+    });
+    const tbl = m.byTest('lines')[0];
+    const out = {
+      wide: cardsOf(tbl).classes.includes('tbl-cards-wide'),
+      labels: new Set(
+        (tbl ? allNodes(tbl) : [])
+          .filter((n) => n.tag === 'td')
+          .map((n) => String(n.props['data-label'] ?? ''))
+      ),
+      unlabelled: cardsOf(tbl).unlabelled,
+    };
+    m.unmount();
+    return out;
+  };
+  const foreign4 = await linesOf('document-JournalEntry-JV-1004.json');
+  const plain4 = await linesOf('document-JournalEntry-JV-1001.json');
+  t.deepEqual(
+    [foreign4.wide, plain4.wide],
+    [true, false],
     'the lines table takes tbl-cards-wide exactly when the foreign columns show'
   );
   const css = src('styles.css');
@@ -3534,43 +3952,60 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
     (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
     'the 767 px rule too, word for word'
   );
-  t.ok(
-    /class="tbl tbl-cards tbl-cards-md"\s+role="table"\s+data-test="rnb-receipts"/.test(
-      src('pages/ReceivedNotBilled.vue')
-    ),
-    'r29: the received-not-invoiced receipts are cards below 768 px (verifier-2 r40 note 1)'
-  );
+  // r29: the received-not-invoiced receipts' table is checked mounted, in
+  // "ui r28: refusal codes in words …" (#58).
 
   // A foreign line's facts are all labelled in its card.
-  const lines = /data-test="lines"[\s\S]*?<\/tbody>/.exec(content)?.[0] ?? '';
   for (const key of ['doc.col.currency', 'doc.col.foreign', 'doc.col.rate'])
     t.ok(
-      lines.includes(`:data-label="t('${key}')"`),
+      foreign4.labels.has(translate('en', key)) && foreign4.unlabelled === 0,
       `a foreign line's ${key} is labelled`
     );
   t.end();
 });
 
-test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in the panel", (t) => {
-  const src = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  const content = src('components/DocumentContent.vue');
-  const css = src('styles.css');
+test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in the panel", async (t) => {
+  // #58: DocumentContent and Ledger rendered (were read as text); the
+  // .item-description rule stays read from styles.css (CSS).
+  const css = fs.readFileSync(path.join(root, 'ui/src/styles.css'), 'utf8');
 
   // 1. Items: wide cards (up to 639 px), the line's description under the
   // item, whole: wrapped and its line breaks kept.
-  t.ok(
-    /<table[^>]*class="tbl tbl-cards tbl-cards-wide"[^>]*data-test="items"/.test(
-      content
-    ),
-    'the items table is cards up to 639 px'
+  const desc =
+    'Dịch vụ tư vấn kế toán tháng 11/2026 theo hợp đồng số 01/2026/HĐDV (mẫu).\nBao gồm: lập báo cáo thuế GTGT, đối chiếu công nợ, rà soát chứng từ ngân hàng và hỗ trợ quyết toán thuế thu nhập doanh nghiệp năm tài chính 2025 (mẫu thử).';
+  const sinv5 = viewFixture('document-SalesInvoice-SINV-1001.json').document;
+  const im = await mountPart('DocumentContent.vue', {
+    snapshot: {
+      ...sinv5,
+      items: sinv5.items.map((it: Record<string, unknown>, i: number) =>
+        i === 0 ? { ...it, description: desc } : it
+      ),
+    },
+  });
+  const itemsTbl = im.byTest('items')[0];
+  const itemRow = cardsOf(itemsTbl);
+  const firstItemCell = (itemsTbl ? allNodes(itemsTbl) : [])
+    .find((n) => n.tag === 'tbody')
+    ?.children.find((r) => r.tag === 'tr')
+    ?.children.find((c) => c.tag === 'td');
+  const inCell = firstItemCell ? allNodes(firstItemCell) : [];
+  const nameAt = inCell.findIndex((n) => n.props['data-test'] === 'item-name');
+  const descAt = inCell.findIndex(
+    (n) => n.props['data-test'] === 'item-description'
   );
-  const items = /data-test="items"[\s\S]*?<\/tbody>/.exec(content)?.[0] ?? '';
-  t.ok(
-    /<td[^>]*>\s*<span data-test="item-name">\{\{ r\.item \}\}<\/span>[\s\S]*?v-if="r\.description"[\s\S]*?class="item-description"[\s\S]*?\{\{ r\.description \}\}/.test(
-      items
-    ),
-    'the description is under the item name, in the item cell'
+  const itemShown = [
+    itemRow.classes.includes('tbl-cards') &&
+      itemRow.classes.includes('tbl-cards-wide'),
+    nameAt >= 0 && textOf(inCell[nameAt]).trim() === sinv5.items[0].item,
+    descAt > nameAt &&
+      String(inCell[descAt].props.class).includes('item-description') &&
+      textOf(inCell[descAt]).trim() === desc,
+  ];
+  im.unmount();
+  t.deepEqual(
+    itemShown,
+    [true, true, true],
+    'the items table is cards up to 639 px; the description is under the item name, in the item cell, whole'
   );
   const rule = /\.item-description \{[^}]*\}/.exec(css)?.[0] ?? '';
   t.ok(
@@ -3579,8 +4014,6 @@ test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in
       !/overflow: hidden|line-clamp|text-overflow/.test(rule),
     'shown whole: wrapped, line breaks kept, never clipped'
   );
-  const desc =
-    'Dịch vụ tư vấn kế toán tháng 11/2026 theo hợp đồng số 01/2026/HĐDV (mẫu).\nBao gồm: lập báo cáo thuế GTGT, đối chiếu công nợ, rà soát chứng từ ngân hàng và hỗ trợ quyết toán thuế thu nhập doanh nghiệp năm tài chính 2025 (mẫu thử).';
   const viewed = documentView(
     {
       schemaName: 'SalesInvoice',
@@ -3619,43 +4052,72 @@ test("ui s07 r5: an invoice line's text whole, and the ledger report as cards in
   );
 
   // 2. The ledger report: wide cards, every fact of a line labelled, only
-  // empty cells left out, opening/totals/closing cards too.
-  const ledger = src('pages/Ledger.vue');
-  const table = /<table[\s\S]*?<\/table>/.exec(ledger)?.[0] ?? '';
-  t.ok(
-    /class="tbl tbl-cards tbl-cards-wide"/.test(table) &&
-      /role="table"/.test(table),
-    'the ledger report is cards up to 639 px, still a table for screen readers'
-  );
-  const line = /data-test="ledger-line"[\s\S]*?<\/tr>/.exec(table)?.[0] ?? '';
-  const cells = [...line.matchAll(/<td\b([^>]*)>/g)].map((m) => m[1]);
-  t.ok(cells.length >= 8, `a ledger line has ${cells.length} cells`);
-  t.deepEqual(
-    cells.slice(1).filter((c) => !/:data-label=/.test(c)),
-    [],
-    'every cell of a line after the date is labelled'
-  );
-  t.ok(
-    cells.every(
-      (c) => !/cell-none/.test(c) || /:class="\{\s*'cell-none':/.test(c)
-    ),
-    'a line cell is left out only when it is empty'
-  );
-  for (const row of ['ledger-opening', 'ledger-closing']) {
-    const tr =
-      new RegExp(`data-test="${row}"[\\s\\S]*?</tr>`).exec(table)?.[0] ?? '';
-    t.ok(
-      /:data-label="t\('ledger\.col\.balance'\)"/.test(tr),
-      `${row}: its balance is labelled`
+  // empty cells left out, opening/totals/closing cards too. Mounted on a
+  // plain account, a foreign one and a group.
+  const balance = translate('en', 'ledger.col.balance');
+  const ledgers: Record<string, unknown> = {};
+  for (const file of [
+    'ledger-131.json',
+    'ledger-1122-01.json',
+    'ledger-642.json',
+  ]) {
+    const payload = viewFixture(file);
+    const lm = await mountApp(
+      'Ledger.vue',
+      `/ledger?account=${encodeURIComponent(payload.ledger.account)}`,
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n === 'ledger' ? Promise.resolve(payload) : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
     );
+    for (let i = 0; i < 40 && !lm.byTest('ledger-line').length; i++)
+      await settle(2);
+    const tbl = lm.byTest('ledger-line')[0]
+      ? allNodes(lm.root).find((n) => n.tag === 'table')
+      : undefined;
+    const c = cardsOf(tbl, 'ledger-line');
+    const heads = (tbl ? allNodes(tbl) : []).filter(
+      (n) => n.tag === 'th'
+    ).length;
+    const balanceLabelled = (row: string) =>
+      lm
+        .byTest(row)
+        .flatMap((r) => r.children)
+        .some((td) => td.tag === 'td' && td.props['data-label'] === balance);
+    ledgers[file] = [
+      ['tbl', 'tbl-cards', 'tbl-cards-wide'].every((k) =>
+        c.classes.includes(k)
+      ) && c.role === 'table',
+      c.rows === payload.ledger.lines.length &&
+        c.cells.every((n) => n === heads),
+      c.unlabelled,
+      balanceLabelled('ledger-opening') && balanceLabelled('ledger-closing'),
+      c.leftOut > 0,
+      c.leftOutFull,
+    ];
+    lm.unmount();
   }
-  // Static cell-none only on cells with no content.
-  const empties = [
-    ...table.matchAll(/<td[^>]*class="cell-none"[^>]*>([\s\S]*?)<\/td>/g),
-  ].map((m) => m[1].trim());
-  t.ok(
-    empties.length > 0 && empties.every((x) => x === ''),
-    'cells always left out hold nothing'
+  const fine = [true, true, 0, true, true, 0];
+  t.deepEqual(
+    ledgers,
+    {
+      'ledger-131.json': fine,
+      'ledger-1122-01.json': fine,
+      'ledger-642.json': fine,
+    },
+    'the ledger report (plain, foreign, group): cards up to 639 px, still a table; each line a cell per column, every cell after the date labelled; the opening and closing balances labelled; cells left out hold nothing'
   );
   t.end();
 });
@@ -5014,17 +5476,10 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
     ),
     'while the server has no company, every page is the setup page'
   );
-  const page = src('pages/SetupCompany.vue');
-  t.ok(
-    /type="password"[\s\S]*?data-test="setup-token"/.test(page) &&
-      /dismissal="explicit"/.test(page) &&
-      /api\.createCompany\(token, setupBody\(form\.value\)\)/.test(page) &&
-      /setupFinished\(\);[\s\S]*?signIn\(token, name\.value\.trim\(\)\)/.test(
-        page
-      ) &&
-      !/localStorage/.test(page),
-    'the token typed as a password, an explicit confirmation, then created and signed in (sessionStorage, as sign-in)'
-  );
+  // #58: the page is checked mounted in "ui r18 add" (the token typed as a
+  // password, an explicit confirmation, created with the token, setup
+  // over, then signed in; no storage). The guard above stays read:
+  // router.ts imports every page, which these tests don't load.
   t.end();
 });
 
@@ -5071,9 +5526,9 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
   // Dialog shows its slots when open (no document for its focus handling).
   const DialogStub = {
     default: {
-      props: ['open'],
+      props: ['open', 'dismissal'],
       setup(
-        p: { open: boolean },
+        p: { open: boolean; dismissal?: string },
         {
           slots,
           attrs,
@@ -5084,12 +5539,19 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       ) {
         return () =>
           p.open
-            ? h('div', { 'data-test': attrs['data-test'] }, [
-                slots.title?.(),
-                slots.description?.(),
-                slots.default?.(),
-                slots.footer?.(),
-              ] as never)
+            ? h(
+                'div',
+                {
+                  'data-test': attrs['data-test'],
+                  'data-dismissal': p.dismissal ?? 'quick',
+                },
+                [
+                  slots.title?.(),
+                  slots.description?.(),
+                  slots.default?.(),
+                  slots.footer?.(),
+                ] as never
+              )
             : null;
       },
     },
@@ -5105,7 +5567,10 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
     '../lib/useApi': { api },
     '../lib/session': {
       session: { token: '', name: '' },
-      signIn: (token: string, name: string) => signedIn.push([token, name]),
+      signIn: (token: string, name: string) => {
+        calls.push('signIn');
+        signedIn.push([token, name]);
+      },
       t: (k: string) => k,
     },
     '../lib/setupGate': { setupFinished: () => calls.push('finished') },
@@ -5219,6 +5684,16 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
       textOf(v.byTest('setup-confirm')!).includes('setup.confirm.what'),
       'then the confirmation (that this creates the company’s books)'
     );
+    // r18 (#58; was: SetupCompany read as text).
+    t.deepEqual(
+      [
+        v.byTest('setup-token')?.tag,
+        v.byTest('setup-token')?.props.type,
+        v.byTest('setup-confirm')?.props['data-dismissal'],
+      ],
+      ['input', 'password', 'explicit'],
+      'the token typed as a password; the confirmation closes only by its buttons (explicit)'
+    );
     t.deepEqual(stored, [], 'nothing stored before the company is created');
 
     v.click('setup-send');
@@ -5231,16 +5706,18 @@ test('ui r18 add: the setup page shows the token once, keeps it in memory, polls
           c.body.fiscalYearEnd,
         ]),
         signedIn,
+        calls.filter((c) => c === 'finished' || c === 'signIn'),
         routes,
         cleared > 0,
       ],
       [
         [[TOKEN, '2026-04-01', '2027-03-31']],
         [[TOKEN, 'Demo Approver']],
+        ['finished', 'signIn'],
         [{ name: 'home' }],
         true,
       ],
-      'created with the shown token and the stated year; signed in (the sign-in page’s session); Home; polling stopped'
+      'created with the shown token and the stated year; setup over, then signed in (the sign-in page’s session); Home; polling stopped'
     );
     t.notOk(
       routes.some((r) => JSON.stringify(r).includes(TOKEN)),
@@ -5320,7 +5797,6 @@ test('ui r19: the PDF frame is sandboxed, gets bytes only, and draws a canvas on
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^\s*\/\/.*$/gm, '');
-  const pdfFrameVue = read('ui', 'src', 'components', 'PdfFrame.vue');
   const frameJs = code(read('ui', 'pdf-frame', 'pdf-frame.js'));
   const everywhere = (dir: string): string[] =>
     fs
@@ -5336,24 +5812,18 @@ test('ui r19: the PDF frame is sandboxed, gets bytes only, and draws a canvas on
     ...everywhere(path.join(root, 'ui', 'src')),
     ...everywhere(path.join(root, 'ui', 'pdf-frame')),
   ];
-  t.ok(
-    /<iframe[\s\S]*?:src="FRAME_SRC"[\s\S]*?\ssandbox="allow-scripts"\s/.test(
-      pdfFrameVue
-    ) &&
-      /const FRAME_SRC = 'pdf-frame\/pdf-frame\.html';/.test(pdfFrameVue) &&
-      !sources.some((s) =>
-        /allow-same-origin|allow-popups|allow-top-navigation|allow-forms/.test(
-          code(s)
-        )
-      ),
-    'the frame: sandbox="allow-scripts" only (an opaque origin), our own page; nothing in the UI grants more'
-  );
-  t.ok(
-    !/<iframe/.test(read('ui', 'src', 'components', 'SourceViewer.vue')) &&
-      /if \(as === 'image'\)\s*url\.value = URL\.createObjectURL/.test(
-        read('ui', 'src', 'components', 'SourceFiles.vue')
-      ),
-    'no PDF in a blob frame: a blob URL is made for an image only'
+  // #58: the frame's own sandbox and page are checked mounted ("PdfFrame
+  // sends a copy …": sandbox allow-scripts, pdf-frame/pdf-frame.html), and
+  // no PDF in a blob frame on r26's mounted batch page. What stays read
+  // here is code checking code: nothing in the UI grants the frame more,
+  // and pdf.js's options in the frame's own script (not a Vue page).
+  t.notOk(
+    sources.some((s) =>
+      /allow-same-origin|allow-popups|allow-top-navigation|allow-forms/.test(
+        code(s)
+      )
+    ),
+    'nothing in the UI grants the frame more than allow-scripts (an opaque origin)'
   );
   t.ok(
     /enableXfa: false/.test(frameJs) &&
@@ -5555,7 +6025,7 @@ test('ui r19: PdfFrame sends a copy of the bytes to its sandboxed frame only (#3
   t.end();
 });
 
-test('ui r20: the fixed asset register and the schedules (#37 #38), without a server', (t) => {
+test('ui r20: the fixed asset register and the schedules (#37 #38), without a server', async (t) => {
   // The words the UI keeps for the views' own values, against the models.
   const literals = (file: string, re: RegExp) => {
     const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
@@ -5704,31 +6174,33 @@ test('ui r20: the fixed asset register and the schedules (#37 #38), without a se
     ['2027-03', '2027-01', '2026-02', ''],
     'a schedule’s last month'
   );
-  const nav = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
-    'utf8'
-  );
-  const router = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'router.ts'),
-    'utf8'
-  );
-  t.ok(
-    /const MONTH_END: Link\[\] = \[\s*\{ to: '\/month-end'[^\]]*'\/assets'[^\]]*'\/schedules'/.test(
-      nav
-    ) &&
-      /key: 'nav\.monthEnd', children: MONTH_END/.test(nav) &&
-      /path: '\/assets', name: 'fixed-assets', component: FixedAssets/.test(
-        router
-      ) &&
-      /path: '\/schedules', name: 'schedules', component: Schedules/.test(
-        router
-      ),
+  // #58: the nav mounted (was: NavBar and router.ts read as text).
+  const me20 = await navAt(['/month-end', '/assets', '/schedules']);
+  t.deepEqual(
+    [
+      me20['/month-end'].top.includes('/month-end'),
+      me20['/month-end'].row,
+      me20['/month-end'].label,
+      me20['/assets'].name,
+      me20['/assets'].row,
+      me20['/schedules'].name,
+      me20['/schedules'].current,
+    ],
+    [
+      true,
+      ['/month-end', '/assets', '/schedules'],
+      translate('en', 'nav.monthEnd'),
+      'fixed-assets',
+      ['/month-end', '/assets', '/schedules'],
+      'schedules',
+      ['/schedules'],
+    ],
     'Month end is a group: closing, fixed assets, prepaid and deferred'
   );
   t.end();
 });
 
-test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a server', (t) => {
+test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a server', async (t) => {
   const literals = (file: string, re: RegExp) => {
     const m = re.exec(fs.readFileSync(path.join(root, file), 'utf8'));
     return m ? [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]) : null;
@@ -5852,34 +6324,39 @@ test('ui r20: loyalty, pricing rules, coupons and leads (#13 #15 #16), without a
     [false, true, false, false, false, true],
     'used up only with a limit reached; an amount limit only when set'
   );
-  const nav = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'components', 'NavBar.vue'),
-    'utf8'
-  );
-  const router = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'router.ts'),
-    'utf8'
-  );
-  t.ok(
-    /\{ to: '\/pricing', key: 'nav\.pricing' \}/.test(nav) &&
-      /\{ to: '\/loyalty', key: 'nav\.loyalty' \}/.test(nav) &&
-      /to: '\/contacts',\s*key: 'nav\.contacts',\s*also: \['\/leads'\]/.test(
-        nav
-      ) &&
-      /path: '\/loyalty\/customer\/:party'/.test(router) &&
-      /path: '\/leads\/:name', name: 'lead'/.test(router) &&
-      /data-test="contact-loyalty"/.test(
-        fs.readFileSync(
-          path.join(root, 'ui', 'src', 'pages', 'Contacts.vue'),
-          'utf8'
-        )
+  // #58: the nav mounted (was: NavBar, router.ts and Contacts read as
+  // text); the contact page's points link is checked on r30's mounted
+  // contact page.
+  const l20 = await navAt([
+    '/pricing',
+    '/leads/LEAD-0001',
+    '/loyalty/customer/Demo%20Customer',
+  ]);
+  t.deepEqual(
+    [
+      ['/pricing', '/loyalty', '/contacts'].every((h) =>
+        l20['/pricing'].row.includes(h)
       ),
-    'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points from the contact page'
+      l20['/pricing'].label,
+      l20['/leads/LEAD-0001'].name,
+      l20['/leads/LEAD-0001'].current,
+      l20['/loyalty/customer/Demo%20Customer'].path,
+      l20['/loyalty/customer/Demo%20Customer'].name,
+    ],
+    [
+      true,
+      translate('en', 'nav.lists'),
+      'lead',
+      ['/contacts'],
+      '/loyalty/customer/Demo%20Customer',
+      'customer-loyalty',
+    ],
+    'Lists: pricing rules and loyalty; a lead’s page under Contacts; a customer’s points page'
   );
   t.end();
 });
 
-test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
+test('ui r21 add: a customer’s points as at a date (#16)', async (t) => {
   // seed-r20b.py: 2,400 earned 10 Jan (expires 9 Feb), 500 on 1 Nov, 200
   // redeemed 20 Nov. The view's figures for three dates (the core's).
   const entries: LoyaltyEntry[] = [
@@ -6009,29 +6486,101 @@ test('ui r21 add: a customer’s points as at a date (#16)', (t) => {
     ],
     'verifier-2 r31: a redemption dated after the date is "after the date", not "redeemed"'
   );
-  const page = fs.readFileSync(
-    path.join(root, 'ui', 'src', 'pages', 'CustomerLoyalty.vue'),
-    'utf8'
+  // #58: the page mounted (was: CustomerLoyalty read as text), its view
+  // answered here: the date from the address (none: today), kept in the
+  // address; the view's refusal said at the field; the balance now only
+  // when it differs from what is recorded as at the date.
+  const asked21: (string | undefined)[] = [];
+  let answer21: 'v2' | 'same' | 'refuse' = 'v2';
+  const mocks21 = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: async (
+          tk: string,
+          n: string,
+          q?: Record<string, string | undefined>
+        ) => {
+          if (n.startsWith('customer-loyalty/')) {
+            asked21.push(q?.asOf);
+            if (answer21 === 'refuse')
+              throw new ApiError(400, 'invalid_view', 'asOf: not a date', {
+                field: 'asOf',
+              });
+            return {
+              customerLoyalty:
+                answer21 === 'v2' ? v2 : { ...v2, points: recordedAsOf(v2) },
+            };
+          }
+          if (n === 'loyalty-programs')
+            return { loyaltyPrograms: { loyaltyPrograms: [] } };
+          return api.view(tk, n, q);
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const at21 = '/loyalty/customer/Demo%20Customer';
+  const lp = await mountApp(
+    'CustomerLoyalty.vue',
+    `${at21}?asOf=2026-11-29`,
+    { party: 'Demo Customer' },
+    mocks21
   );
-  t.ok(
-    /\{ asOf: asOf\.value \|\| undefined \}/.test(page) &&
-      /query: \{ \.\.\.route\.query, asOf: form\.value \|\| undefined \}/.test(
-        page
-      ) &&
-      /field === 'asOf'/.test(page) &&
-      /<FieldError v-if="dateError" field="asOf" :title="dateError">\{\{\s*t\('loyalty\.badDate'\)/.test(
-        page
-      ) &&
-      // The balance now only when it differs from recorded as at the date.
-      /v-if="\s*recordedAsOf\(view\.data\.value\.c\) !== view\.data\.value\.c\.points\s*"\s*class="text-sm"\s*data-test="loyalty-balance-now"/.test(
-        page
-      ),
-    'the date from the address (none: today), kept in the address; the view’s refusal said at the field'
+  const submit21 = async (value: string) => {
+    const input = lp.byTest('loyalty-as-of')[0];
+    (input.props.onInput as (e: unknown) => void)({ target: { value } });
+    await settle();
+    (lp.byTest('loyalty-form')[0].props.onSubmit as (e: unknown) => void)({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const nowShown = lp.byTest('loyalty-balance-now').length;
+  await submit21('2026-11-28');
+  const kept = lp.route().query.asOf;
+  await submit21('');
+  const cleared = 'asOf' in lp.route().query;
+  lp.unmount();
+  answer21 = 'same';
+  const same = await mountApp(
+    'CustomerLoyalty.vue',
+    at21,
+    {
+      party: 'Demo Customer',
+    },
+    mocks21
+  );
+  const sameShown = same.byTest('loyalty-balance-now').length;
+  same.unmount();
+  answer21 = 'refuse';
+  const bad = await mountApp(
+    'CustomerLoyalty.vue',
+    `${at21}?asOf=29-11`,
+    { party: 'Demo Customer' },
+    mocks21
+  );
+  const refusal = bad
+    .byTest('field-error')
+    .map((n) => [n.props['data-field'], n.props.title, textOf(n).trim()]);
+  bad.unmount();
+  t.deepEqual(
+    [asked21, nowShown, kept, cleared, sameShown, refusal],
+    [
+      ['2026-11-29', '2026-11-28', undefined, undefined, '29-11'],
+      1,
+      '2026-11-28',
+      false,
+      0,
+      [['asOf', 'asOf: not a date', translate('en', 'loyalty.badDate')]],
+    ],
+    'the date from the address (none: today), kept in the address; the view’s refusal said at the field (its own words as the title); the balance now only when it differs'
   );
   t.end();
 });
 
-test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
+test('ui r22: stock (#18) pages and stock documents, without a server', async (t) => {
   // The words the UI keeps for the views' own values, against the models.
   const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
   const enumValues = [
@@ -6223,16 +6772,21 @@ test('ui r22: stock (#18) pages and stock documents, without a server', (t) => {
     [{ item: 'Item "Nope" does not exist' }, null, null],
     'a view’s refusal by field is said at the field; anything else is the page’s error'
   );
-  const nav = src('ui/src/components/NavBar.vue');
-  const router = src('ui/src/router.ts');
-  t.ok(
-    /const STOCK: Link\[\] = \[\s*\{ to: '\/stock\/balance'[^\]]*'\/stock\/ledger'[^\]]*'\/stock\/tie'/.test(
-      nav
-    ) &&
-      /key: 'nav\.stock', children: STOCK/.test(nav) &&
-      /path: '\/stock\/balance', name: 'stock-balance'/.test(router) &&
-      /path: '\/stock\/ledger', name: 'stock-ledger'/.test(router) &&
-      /path: '\/stock\/tie', name: 'stock-tie'/.test(router),
+  // #58: the nav mounted (was: NavBar and router.ts read as text).
+  const s22 = await navAt(['/stock/balance', '/stock/ledger', '/stock/tie']);
+  t.deepEqual(
+    [
+      s22['/stock/balance'].top.includes('/stock/balance'),
+      s22['/stock/balance'].row.slice(0, 3),
+      s22['/stock/balance'].label,
+      ['/stock/balance', '/stock/ledger', '/stock/tie'].map((r) => s22[r].name),
+    ],
+    [
+      true,
+      ['/stock/balance', '/stock/ledger', '/stock/tie'],
+      translate('en', 'nav.stock'),
+      ['stock-balance', 'stock-ledger', 'stock-tie'],
+    ],
     'a Stock group: balance, ledger, tie'
   );
   t.end();
@@ -6382,15 +6936,15 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   // check doesn't tie shows the alert with the form's own tie lines; one
   // that ties shows none.
   const same17 = (x: string) => ({ local: x, en: x });
-  const b01Page = (ties: boolean) => ({
+  const b01Page = (ties: boolean, status = 'final') => ({
     form: {
       id: 'VN-B01a-DNN',
       country: 'Vietnam',
       name: same17('B01a-DNN'),
       basis: 'TT133',
       kind: 'balance',
-      status: 'final',
-      statusNote: null,
+      status,
+      statusNote: status === 'preview' ? 'Mapping not reviewed yet' : null,
     },
     currency: 'VND',
     columns: [
@@ -6447,7 +7001,14 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
   });
   const tieShown: [number, string][] = [];
   let tieFirst: [boolean, boolean, boolean] = [false, false, false];
-  for (const ties of [false, true]) {
+  // r15 (#58; was: StatutoryForms read as text): a preview form says so in
+  // a banner, with its note; a final one has none.
+  const previewShown: string[] = [];
+  for (const [ties, status] of [
+    [false, 'final'],
+    [true, 'final'],
+    [true, 'preview'],
+  ] as const) {
     const fp = await mountApp(
       'StatutoryForms.vue',
       '/forms?form=VN-B01a-DNN&from=2026-01-01&to=2026-12-31',
@@ -6462,7 +7023,7 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
               q?: Record<string, string | undefined>
             ) =>
               n === 'statutory-form'
-                ? Promise.resolve({ statutoryForm: b01Page(ties) })
+                ? Promise.resolve({ statutoryForm: b01Page(ties, status) })
                 : api.view(tk, n, q),
           },
           token: () => APPROVER_TOKEN,
@@ -6481,6 +7042,16 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
         fp.byTest('form-tie-left-out').length === 1,
         Boolean(leftOut) && textOf(leftOut).includes('3388 Sample'),
       ];
+    }
+    previewShown.push(
+      fp
+        .byTest('form-preview')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+        .join('|')
+    );
+    if (status === 'preview') {
+      fp.unmount();
+      continue;
     }
     tieShown.push([
       fp.byTest('form-tie').length,
@@ -6506,6 +7077,16 @@ test('ui r17: the tie alert renders; source files, without a server', async (t) 
     tieFirst,
     [true, true, true],
     'a form that does not tie says so first, before the form, with a way to the figures left out (#form-left-out)'
+  );
+  t.deepEqual(
+    [
+      previewShown[0],
+      previewShown[1],
+      previewShown[2].includes(en('forms.preview')) &&
+        previewShown[2].includes('Mapping not reviewed yet'),
+    ],
+    ['', '', true],
+    `a preview form says so in a banner, with its note ("${previewShown[2]}"); a final one has none`
   );
 
   // Source files: what can be shown, and how.
@@ -6928,10 +7509,6 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     'no tie rule kept in the UI'
   );
 
-  const src = (f: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
   // #58: Print on the document page is checked mounted (a draft invoice in
   // r14, a journal entry in r26), and the tie alert first with its way to
   // the figures left out on the mounted forms page (r17).
@@ -7030,7 +7607,7 @@ test('ui r16/r14 (#58): useEntered by what it returns: a signed snapshot first; 
   t.end();
 });
 
-test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, without a server', (t) => {
+test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, without a server', async (t) => {
   const pa = (a: string[], total: string, c?: [string[], string]) => ({
     amounts: a,
     total,
@@ -7374,36 +7951,86 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
     'a contact change: only the fields that changed'
   );
 
-  // Wiring: Approve hidden on a stale approval; the nav's groups.
-  const src = (f: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
-  const decide = src('components/DecidePanel.vue');
-  t.ok(
-    /b === 'block\.stale' \|\| b === 'block\.notCurrent'/.test(decide) &&
-      /v-if="!staleHidesApprove"\s*data-test="approve"/.test(decide) &&
-      !/v-if="!staleHidesApprove"\s*variant="destructive"/.test(decide),
-    'a stale approval (or a batch with an item not current) offers Reject, not Approve'
-  );
-  const nav = src('components/NavBar.vue');
-  t.ok(
+  // Wiring, mounted (#58; was: DecidePanel and NavBar read as text):
+  // Approve hidden on a stale approval; the nav's groups. The preview
+  // banner is on r17's mounted forms page.
+  const panelButtons = async (blockers: string[]) => {
+    const m = await mountPage(
+      path.join(root, 'ui/src/components/DecidePanel.vue'),
+      {
+        props: {
+          id: '1',
+          status: 'pending',
+          blockers,
+          confirm: {
+            kind: 'single',
+            schemaName: 'JournalEntry',
+            name: 'JV-0015',
+          },
+        },
+        mocks: {
+          'lib/useApi': {
+            api,
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        },
+      }
+    );
+    const out = [
+      m.byTest('approve').length,
+      m.byTest('approve').some((n) => Boolean(n.props.disabled)),
+      m.byTest('reject').length,
+      m.byTest('blockers').length,
+    ];
+    m.unmount();
+    return out;
+  };
+  t.deepEqual(
     [
-      '/cf',
-      '/equity',
-      '/forms',
-      '/tax-templates',
-      '/contacts',
-      '/month-end',
-      '/quotes',
-      '/prices',
-    ].every((r) => nav.includes(`'${r}'`)),
-    'every page is in the navigation (Reports and Lists open their own row)'
+      await panelButtons([]),
+      await panelButtons(['block.stale']),
+      await panelButtons(['block.notCurrent']),
+      await panelButtons(['block.integrity']),
+    ],
+    [
+      [1, false, 1, 0],
+      [0, false, 1, 1],
+      [0, false, 1, 1],
+      [1, true, 1, 1],
+    ],
+    'a stale approval (or a batch with an item not current) offers Reject, not Approve; another blocker leaves Approve shown, disabled'
   );
-  t.ok(
-    /data-test="form-preview"/.test(src('pages/StatutoryForms.vue')) &&
-      /form\.status === 'preview'/.test(src('pages/StatutoryForms.vue')),
-    'a preview form says so in a banner'
+  const nav15 = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: '/' }
+  );
+  // Each group's row shows while one of its pages is open: visit each top
+  // link, and collect what the nav links to there.
+  const hrefs15 = () =>
+    allNodes(nav15.root)
+      .filter((n) => n.tag === 'a')
+      .map((n) => String(n.props.href));
+  const navHrefs = new Set(hrefs15());
+  for (const top of [...navHrefs]) {
+    await nav15.push(top);
+    for (const h of hrefs15()) navHrefs.add(h);
+  }
+  nav15.unmount();
+  const navWanted = [
+    '/cf',
+    '/equity',
+    '/forms',
+    '/tax-templates',
+    '/contacts',
+    '/month-end',
+    '/quotes',
+    '/prices',
+  ];
+  t.deepEqual(
+    navWanted.filter((r) => !navHrefs.has(r)),
+    [],
+    'every page is in the navigation (Reports and Lists open their own row)'
   );
   t.end();
 });
@@ -7606,10 +8233,6 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
 
   // Wiring: labelled "not signed" on approvals, never on the document page;
   // the lock as the Human; month end where it is found.
-  const src = (f: string) =>
-    fs
-      .readFileSync(path.join(root, 'ui', 'src', f), 'utf8')
-      .replace(/<!--[\s\S]*?-->/g, '');
   // #58: rendered (was: DocumentContent read as text).
   const r14Line = {
     schemaName: 'SalesInvoice',
@@ -7657,12 +8280,8 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
   );
   // #58: the approval page and the document page are checked mounted on
   // a real invoice in cases ("ui r14: quotes, … on a real server"); the
-  // batch page's wiring stays read here until a batch in units is mounted.
-  t.ok(
-    /fetchEntered\(/.test(src('pages/BatchDetail.vue')) &&
-      /entered-on-approval/.test(src('pages/BatchDetail.vue')),
-    'pages/BatchDetail.vue: the guarded live read, labelled as on an approval'
-  );
+  // batch page on a batch in cases ("ui r16: a signed unit, … on a real
+  // server").
   // #58: useEntered's guard is checked by what it returns ("ui r16/r14
   // (#58): useEntered by what it returns …").
   // Month end, mounted (#58; was: MonthEnd, NavBar and Home read as text):
@@ -7766,7 +8385,7 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
   t.end();
 });
 
-test('ui #11: the forms check what they can; the pages say self-approval as such', (t) => {
+test('ui #11: the forms check what they can; the pages say self-approval as such', async (t) => {
   // Invoice form checks.
   const form = newInvoiceForm('2026-03-01');
   t.deepEqual(
@@ -7960,14 +8579,99 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     'Not all posted. Documents posted: 0. Stopped at Journal entry JV-0010: SOMETHING_ELSE: the core said no',
     "a stop the pages don't explain: the core's own words"
   );
-  t.ok(
-    /if \(result\.stoppedAt\) \{[\s\S]*?postError\.value = batchStopText\([\s\S]*?return;/.test(
-      fs.readFileSync(
-        path.join(root, 'ui', 'src', 'pages', 'BatchDetail.vue'),
-        'utf8'
-      )
-    ),
-    'the batch page reports a stop, not "Posted"'
+  // #58: the batch page mounted (was: BatchDetail read as text). A batch
+  // asked for in the UI, approved; Post now answers with a stop: the page
+  // says how far it got and why, never "Posted".
+  const stop = {
+    schemaName: 'JournalEntry',
+    name: 'JV-0011',
+    code: 'PERIOD_LOCKED',
+    error: 'the period is locked',
+    details: null,
+  };
+  const ownBatch = {
+    id: 'B-OWN-11',
+    kind: 'batch',
+    action: 'post',
+    batchHash: 'h',
+    integrity: { ok: true },
+    summary: {
+      documents: 2,
+      bySchema: { JournalEntry: 2 },
+      dateRange: { from: '2026-04-20', to: '2026-04-20' },
+      accounts: [],
+      totals: { debit: '24.00', credit: '24.00' },
+      balanced: true,
+      unbalanced: [],
+      partial: [],
+    },
+    status: 'approved',
+    effectiveStatus: 'approved',
+    lapsed: null,
+    draftedBy: 'Lan',
+    requestedBy: 'Lan',
+    requestedAt: '2026-04-20T09:00:00Z',
+    requestReason: 'Drafted in the approval UI by Lan: two entries',
+    decision: {
+      decision: 'approve',
+      approverId: 'Lan',
+      approverKind: 'human',
+      reason: 'checked',
+      decidedAt: '2026-04-20T10:00:00Z',
+      signatureValid: true,
+      selfApproved: true,
+    },
+    posted: 0,
+    documents: 2,
+    items: [],
+  };
+  const stopPosts: unknown[] = [];
+  let stopShown = '';
+  let stopNotice = -1;
+  const stopPage = await mountApp(
+    'BatchDetail.vue',
+    `/a/${ownBatch.id}`,
+    { id: ownBatch.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async () => ({ batch: ownBatch }),
+          getBatchItems: async () => ({ batch: ownBatch }),
+          postBatch: async (...a: unknown[]) => {
+            stopPosts.push(a.slice(1));
+            return {
+              result: {
+                posted: 1,
+                complete: false,
+                remaining: 1,
+                stoppedAt: stop,
+              },
+              batch: { ...ownBatch, posted: 1 },
+            };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await stopPage.click('own-post-send');
+    for (let i = 0; i < 40 && !stopPage.byTest('own-post-error').length; i++)
+      await settle(30);
+    stopShown = stopPage
+      .byTest('own-post-error')
+      .map((n) => textOf(n).trim())
+      .join('');
+    stopNotice = stopPage.byTest('notice').length;
+  } finally {
+    stopPage.unmount();
+  }
+  t.deepEqual(
+    [stopPosts.length, stopShown, stopNotice],
+    [1, batchStopText(1, stop, tr('en')), 0],
+    'the batch page reports a stop (how far it got, where and why), not "Posted"'
   );
   t.equal(
     requestReason(' Lan ', '  Office\n rent  '),
@@ -7977,18 +8681,39 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
 
   // The decision record: a self-approval in its own words, in the place of
   // "Approved by", never as an approval by someone else.
-  const src = (f: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
-  const record = src('components/DecisionRecord.vue');
-  t.ok(
-    /v-if="self"[\s\S]*decision\.selfApproved[\s\S]*v-if="!self"[\s\S]*decision\.by/.test(
-      record
-    ),
-    'self-approved: "Drafted and approved by … (self-approved)" replaces "Approved by …"'
-  );
-  t.ok(
-    /selfApproved === true/.test(record) && !/approverId === /.test(record),
-    "the record's own signed flag decides, never a name comparison"
+  // #58: rendered and mounted (was: DecisionRecord, OwnDraftActions and
+  // ApprovalList read as text).
+  // The record: its own signed flag decides, never a name comparison.
+  const recordText = async (selfApproved: boolean | undefined) =>
+    (
+      await renderSfc(path.join(root, 'ui/src/components/DecisionRecord.vue'), {
+        decision: {
+          decision: 'approve',
+          approverId: 'Lan',
+          approverKind: 'human',
+          reason: 'checked',
+          decidedAt: '2026-04-20T10:00:00Z',
+          signatureValid: true,
+          ...(selfApproved === undefined ? {} : { selfApproved }),
+        },
+        draftedBy: 'Lan',
+      })
+    )
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ');
+  const selfLead = translate('en', 'decision.selfApproved', {
+    name: 'Lan',
+    kind: 'Human',
+    at: 'x',
+  }).split(' at ')[0];
+  const [flagged, notFlagged] = [
+    await recordText(true),
+    await recordText(false),
+  ];
+  t.deepEqual(
+    [flagged.includes(selfLead), notFlagged.includes(selfLead)],
+    [true, false],
+    'self-approved by the record’s own signed flag: "Drafted and approved by … (self-approved)"; the same name drafting and approving, without the flag, is not called so'
   );
   t.equal(
     translate('en', 'decision.selfApproved', {
@@ -7998,42 +8723,157 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     }),
     'Drafted and approved by Lan (Human, self-approved) at x'
   );
-  // The confirmation shows the stored request, never the form.
-  const own = src('components/OwnDraftActions.vue');
-  const code = own
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/<!--[\s\S]*?-->/g, '');
-  t.ok(
-    /:snapshot="approval\.snapshot"/.test(code) && !/\bform\b/.test(code),
-    'the confirm step shows the request snapshot, not the form'
+  // Approving one's own draft: the confirmation shows the stored request,
+  // and the decision goes as the Human (a draft on the suite's server).
+  const ses11 = await import('../src/lib/session');
+  ses11.signIn(APPROVER_TOKEN, 'Lan Demo');
+  const je11 = await draftJE(
+    '2026-04-20',
+    '12.00',
+    'r11 own draft (synthetic)'
   );
-  t.ok(
-    /approverKind: 'human'/.test(code) && !/delegate/.test(code),
-    'approving your own draft is always as the Human'
+  const decided11: Record<string, unknown>[] = [];
+  const own = await mountPage(
+    path.join(root, 'ui/src/components/OwnDraftActions.vue'),
+    {
+      props: { schemaName: 'JournalEntry', name: je11, summary: 'r11 own' },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            ...api,
+            decide: (tk: string, id: string, body: Record<string, unknown>) => {
+              decided11.push(body);
+              return api.decide(tk, id, body as never);
+            },
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+        'lib/build': { checkBuild: async () => undefined },
+      },
+    }
   );
-  // The list shows the latest filter's answer only: a late answer to an
-  // earlier tab ("All") never lands under "Self-approved".
-  const list = fs
-    .readFileSync(
-      path.join(root, 'ui', 'src', 'pages', 'ApprovalList.vue'),
-      'utf8'
-    )
-    .replace(/\/\/.*$/gm, '');
-  t.ok(
-    /const seq = \+\+latest;/.test(list) &&
-      /if \(seq === latest\)\s*rows\.value = rowsForFilter\(\s*listRows\(/.test(
-        list
-      ) &&
-      /if \(seq === latest\) error\.value =/.test(list) &&
-      /if \(seq === latest\) loading\.value = false/.test(list),
-    'the list drops an earlier filter’s late answer'
+  try {
+    for (let i = 0; i < 40 && !own.byTest('own-approve-post').length; i++)
+      await settle(2);
+    await own.click('own-approve-post');
+    for (let i = 0; i < 40 && !own.byTest('own-confirm').length; i++)
+      await settle(2);
+    const dialog = own.byTest('own-confirm')[0];
+    const shown = dialog
+      ? allNodes(dialog).filter((n) => n.props['data-test'] === 'document')
+      : [];
+    const box =
+      own.where('id', 'own-confirm-reason')[0] ??
+      own.byTest('own-confirm-reason')[0];
+    for (const key of ['onInput', 'onUpdate:modelValue']) {
+      const h = box?.props[key];
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)(
+            key === 'onInput'
+              ? { target: { value: 'my own, checked (synthetic)' } }
+              : 'my own, checked (synthetic)'
+          );
+    }
+    await settle();
+    await own.click('own-confirm-send');
+    for (let i = 0; i < 40 && !decided11.length; i++) await settle(2);
+    t.deepEqual(
+      [
+        shown.length,
+        shown[0] ? textOf(shown[0]).includes('12.00') : false,
+        decided11.length,
+        decided11[0]?.approverKind,
+        decided11[0]?.approverId,
+      ],
+      [1, true, 1, 'human', 'Lan Demo'],
+      'approving your own draft: the confirmation shows the stored request (its content), and the decision goes as the Human'
+    );
+  } finally {
+    own.unmount();
+    ses11.signOut();
+  }
+  // The list shows the latest filter's answer only: "All" answering late
+  // never lands under "Self-approved"; a new tab starts empty.
+  const heldAll: (() => void)[] = [];
+  const listOf = async (
+    kind: 'approvals' | 'batches',
+    tk: string,
+    status?: string,
+    self?: boolean
+  ) =>
+    kind === 'approvals'
+      ? api.listApprovals(tk, status, self)
+      : api.listBatches(tk, status, self);
+  const heldSelf: (() => void)[] = [];
+  const lateAll = <T>(self: boolean | undefined, run: () => Promise<T>) =>
+    new Promise<T>((resolve, reject) =>
+      (self ? heldSelf : heldAll).push(() => run().then(resolve, reject))
+    );
+  const tabs = await mountApp(
+    'ApprovalList.vue',
+    '/approvals',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          listApprovals: (tk: string, st?: string, self?: boolean) =>
+            lateAll(self, () => listOf('approvals', tk, st, self)),
+          listBatches: (tk: string, st?: string, self?: boolean) =>
+            lateAll(self, () => listOf('batches', tk, st, self)),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /watch\(filter, \(\) => \{\s*rows\.value = \[\];\s*void load\(\);/.test(
-      list
-    ),
-    'a new tab starts empty, never under the last tab’s rows'
-  );
+  try {
+    const rowIds = () =>
+      allNodes(tabs.root)
+        .filter((n) => n.tag === 'tr' && n.props['data-id'])
+        .map((n) => String(n.props['data-id']));
+    // "All" answers first: its rows shown.
+    for (const go of heldAll.splice(0)) go();
+    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    const allShown = rowIds().length;
+    // Self-approved, its answer held: the tab starts empty.
+    await tabs.push('/approvals?status=self-approved');
+    const emptyAtSwitch = rowIds().length;
+    for (const go of heldSelf.splice(0)) go();
+    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    // Then All again (held) and back to Self-approved: All answers last.
+    await tabs.push('/approvals');
+    await tabs.push('/approvals?status=self-approved');
+    for (const go of heldSelf.splice(0)) go();
+    for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
+    const selfIds = rowIds();
+    for (const go of heldAll.splice(0)) go();
+    for (let i = 0; i < 20; i++) await settle(2);
+    const afterLate = rowIds();
+    const selfOnServer = (
+      await api.listApprovals(APPROVER_TOKEN, undefined, true)
+    ).approvals.map((a) => String(a.id));
+    t.deepEqual(
+      [
+        selfIds.length > 0,
+        selfIds.every(
+          (id) => selfOnServer.includes(id) || id.startsWith('APB')
+        ),
+        afterLate,
+      ],
+      [true, true, selfIds],
+      `the list drops an earlier filter’s late answer: "All" answering after "Self-approved" leaves its ${selfIds.length} rows`
+    );
+    t.deepEqual(
+      [allShown > 0, emptyAtSwitch],
+      [true, 0],
+      'a new tab starts empty, never under the last tab’s rows'
+    );
+  } finally {
+    tabs.unmount();
+  }
   t.end();
 });
 
@@ -8733,6 +9573,116 @@ test('ui r16: a signed unit, printing and the print gate, on a real server', asy
     [401, 403, 400, 404],
     'print: no token 401, the agent token 403, a journal entry 400, an unknown invoice 404'
   );
+
+  // #58: the batch page's unit as entered, mounted (was: BatchDetail read
+  // as text for fetchEntered and entered-on-approval). A batch of one
+  // invoice in cases: opened, its line as entered, signed. The same batch
+  // given as an older snapshot (no unit in it): the live unit, labelled
+  // on an approval as not signed.
+  const binv = await agentTool('create_draft_sales_invoice', {
+    idempotencyKey: key('r16-binv'),
+    party: 'UI Quote Customer',
+    date: '2026-10-13',
+    items: [
+      {
+        item: 'UI Bottled Water',
+        unit: 'UICase',
+        quantity: 3,
+        rate: '20.00',
+        tax: null,
+      },
+    ],
+  });
+  const b16 = (
+    await agentTool('request_batch_approval', {
+      idempotencyKey: key('r16-batch'),
+      documents: [{ schemaName: 'SalesInvoice', name: binv.name }],
+    })
+  ).batch as Batch;
+  const older = (b: Batch): Batch => ({
+    ...b,
+    items: (b.items ?? []).map((i) => {
+      const snap = i.snapshot as { items?: Record<string, unknown>[] };
+      return {
+        ...i,
+        snapshot: {
+          ...snap,
+          items: (snap.items ?? []).map((x) => {
+            const rest = { ...x };
+            delete rest.transferUnit;
+            delete rest.transferQuantity;
+            delete rest.unitConversionFactor;
+            return rest;
+          }),
+        },
+      };
+    }),
+  });
+  const batchEntered = async (asOlder: boolean) => {
+    const m = await mountApp(
+      'BatchDetail.vue',
+      `/a/${b16.id}`,
+      { id: b16.id },
+      asOlder
+        ? {
+            'lib/useApi': {
+              api: {
+                ...api,
+                getBatch: async (tk: string, id: string) => {
+                  const out = await api.getBatch(tk, id);
+                  return { ...out, batch: older(out.batch) };
+                },
+              },
+              token: () => APPROVER_TOKEN,
+              handleError: String,
+            },
+          }
+        : {}
+    );
+    try {
+      for (let i = 0; i < 40 && !m.where('aria-expanded', false).length; i++)
+        await settle(2);
+      await m.clickWhere('aria-expanded', false);
+      for (let i = 0; i < 40 && !m.byTest('item-entered').length; i++)
+        await settle(2);
+      return m
+        .byTest('item-entered')
+        .map((n) => [
+          String(n.props['data-signed']),
+          textOf(n).replace(/\s+/g, ' ').trim(),
+        ]);
+    } finally {
+      m.unmount();
+    }
+  };
+  const label16 = (k: string) =>
+    translate('en', k, {
+      entered: translate('en', 'unit.line', {
+        quantity: '3',
+        unit: 'UICase',
+        rate: '20.00',
+      }),
+      stock: '',
+    }).split(' (')[0];
+  const signedB = await batchEntered(false);
+  const olderB = await batchEntered(true);
+  t.deepEqual(
+    [
+      signedB.length,
+      signedB[0]?.[0],
+      signedB[0]?.[1].startsWith(label16('unit.asEntered')),
+      olderB.length,
+      olderB[0]?.[0],
+      olderB[0]?.[1].startsWith(label16('unit.asEnteredUnsigned')),
+    ],
+    [1, 'true', true, 1, 'false', true],
+    `the batch page, its invoice opened: the line as entered, signed ("${signedB[0]?.[1]}"); from an older snapshot, the live unit, labelled on an approval as not signed ("${olderB[0]?.[1]}")`
+  );
+  await api.decide(APPROVER_TOKEN, b16.id, {
+    decision: 'reject',
+    approverId: 'Demo Approver',
+    reason: 'r16 batch page check done',
+  });
   t.end();
 });
 
@@ -8939,7 +9889,7 @@ test('ui r20: the loyalty, pricing and lead views answer in the shape the pages 
   t.end();
 });
 
-test('ui r23: every document type in words, en/vi/pl; nothing shows a schema name raw (#1)', (t) => {
+test('ui r23: every document type in words, en/vi/pl; nothing shows a schema name raw (#1)', async (t) => {
   const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
   // The document route's types, read from source (agent-tools/approvals.ts
   // POSTABLE_SCHEMAS, what GET /api/view/document/:schemaName accepts), and
@@ -9120,37 +10070,158 @@ test('ui r23: every document type in words, en/vi/pl; nothing shows a schema nam
         raw.push(`${rel}: ${line.trim()}`);
   }
   t.deepEqual(raw, [], 'no page shows a document type by its schema name');
-  const glTypes = (s2: string, re: RegExp) =>
-    [...(re.exec(s2)?.[1] ?? '').matchAll(/'(\w+)'/g)].map((m) => m[1]);
-  const glPage = glTypes(
-    src('ui/src/pages/GeneralLedger.vue'),
-    /const TYPES = \[([^\]]*)\]/
+  // #58: the pages mounted (was: GeneralLedger, BatchDetail, DocumentPage
+  // and ApprovalDetail read as text). The view's list stays read from the
+  // server's code (agent-tools/tools/statements.ts).
+  const en23 = (k: string) => translate('en', k);
+  const viewTypes = [
+    ...(
+      /export const GL_REFERENCE_TYPES = \[([^\]]*)\]/.exec(
+        src('agent-tools/tools/statements.ts')
+      )?.[1] ?? ''
+    ).matchAll(/'(\w+)'/g),
+  ].map((m) => m[1]);
+  const viewOf = (name: string, payload: unknown) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (tk: string, n: string, q?: Record<string, string | undefined>) =>
+          n === name || n.startsWith(`${name}/`)
+            ? Promise.resolve(payload)
+            : api.view(tk, n, q),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const gl23 = await mountApp(
+    'GeneralLedger.vue',
+    '/gl',
+    {},
+    viewOf('general-ledger', viewFixture('statement-gl-page2.json'))
   );
+  for (let i = 0; i < 40 && !gl23.byTest('gl-type').length; i++)
+    await settle(2);
+  const offered = allNodes(gl23.byTest('gl-type')[0] ?? gl23.root)
+    .filter((n) => n.tag === 'option')
+    .map((n) => [String(n.props.value), textOf(n).trim()]);
+  gl23.unmount();
   t.deepEqual(
-    glPage,
-    glTypes(
-      src('agent-tools/tools/statements.ts'),
-      /export const GL_REFERENCE_TYPES = \[([^\]]*)\]/
-    ),
+    offered.map(([v]) => v).filter(Boolean),
+    viewTypes,
     'the general ledger filter offers the types the view accepts'
   );
-  t.ok(
-    glPage.every((ty) => documentTypeKey(ty)) &&
-      /\{\{ ty \? typeName\(ty\)/.test(src('ui/src/pages/GeneralLedger.vue')),
+  t.deepEqual(
+    offered
+      .filter(([v]) => v)
+      .filter(
+        ([v, label]) =>
+          !documentTypeKey(v) || label !== documentTypeName(en23, v)
+      ),
+    [],
     'each in words'
   );
-  t.ok(
-    /bySchema[\s\S]{0,80}typeName\(k\)/.test(
-      src('ui/src/pages/BatchDetail.vue')
-    ),
+  // A batch's count by type, on the mounted batch page.
+  const typed = {
+    id: 'B-TYPES-23',
+    kind: 'batch',
+    action: 'post',
+    batchHash: 'h',
+    integrity: { ok: true },
+    summary: {
+      documents: 3,
+      bySchema: { SalesInvoice: 1, JournalEntry: 2 },
+      dateRange: { from: '2026-04-20', to: '2026-04-20' },
+      accounts: [],
+      totals: { debit: '1.00', credit: '1.00' },
+      balanced: true,
+      unbalanced: [],
+      partial: [],
+    },
+    status: 'pending',
+    effectiveStatus: 'pending',
+    lapsed: null,
+    requestedBy: 'agent',
+    requestedAt: '2026-04-20T09:00:00Z',
+    requestReason: 'three documents',
+    decision: null,
+    posted: 0,
+    documents: 3,
+    items: [],
+  };
+  const bp23 = await mountApp(
+    'BatchDetail.vue',
+    `/a/${typed.id}`,
+    { id: typed.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async () => ({ batch: typed }),
+          getBatchItems: async () => ({ batch: typed }),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const batchText = textOf(bp23.root).replace(/\s+/g, ' ');
+  bp23.unmount();
+  t.deepEqual(
+    [
+      batchText.includes(
+        `${documentTypeName(en23, 'SalesInvoice')} × 1, ${documentTypeName(
+          en23,
+          'JournalEntry'
+        )} × 2`
+      ),
+      /SalesInvoice|JournalEntry/.test(batchText),
+    ],
+    [true, false],
     "a batch's count by type names each type in words"
   );
-  t.ok(
-    ['DocumentPage.vue', 'ApprovalDetail.vue'].every((f) =>
-      /usePageTitle\(\(\) =>[\s\S]*?typeName\(/.test(src(`ui/src/pages/${f}`))
-    ),
+  // The tab's title on the document and approval pages.
+  const titleOf = async (
+    page: string,
+    at: string,
+    props: Record<string, unknown>,
+    mocks: Record<string, Record<string, unknown>> = {}
+  ) => {
+    const m = await mountApp(page, at, props, mocks);
+    let title = '';
+    for (let i = 0; i < 40; i++) {
+      title =
+        (globalThis as { document?: { title?: string } }).document?.title ?? '';
+      if (/\d/.test(title)) break;
+      await settle(2);
+    }
+    m.unmount();
+    // The page's part, before the app's own name.
+    return title.split(' · ')[0];
+  };
+  const docTitle = await titleOf(
+    'DocumentPage.vue',
+    '/doc/SalesInvoice/SINV-1001',
+    { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+    viewOf('document', viewFixture('document-SalesInvoice-SINV-1001.json'))
+  );
+  const single = (await api.listApprovals(APPROVER_TOKEN)).approvals.find(
+    (x) => x.schemaName === 'JournalEntry'
+  );
+  const apTitle = single
+    ? await titleOf('ApprovalDetail.vue', `/a/${single.id}`, {
+        id: String(single.id),
+      })
+    : '';
+  t.deepEqual(
+    [docTitle, apTitle],
+    [
+      `${documentTypeName(en23, 'SalesInvoice')} SINV-1001`,
+      single ? `${documentTypeName(en23, 'JournalEntry')} ${single.name}` : '',
+    ],
     'the document and approval pages title the tab with the type in words'
   );
+  t.ok(single, `an approval of a journal entry to title (${single?.id})`);
   t.end();
 });
 
@@ -9266,7 +10337,7 @@ test('ui r24: no tag the name already says; a payment type in words, rendered; t
   t.end();
 });
 
-test('ui r23 (r35): the tab title between titled pages; the list names a return; stock returns; payment type in words', (t) => {
+test('ui r23 (r35): the tab title between titled pages; the list names a return; stock returns; payment type in words', async (t) => {
   // 1. A document page, then straight to an approval page (the new page
   // sets up before the old unmounts), then the list: the app's title.
   const doc = { title: 'Pacioli Approvals' };
@@ -9302,14 +10373,45 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
   );
   c.release();
   t.equal(doc.title, app, 'leaving the last titled page: the app’s title');
-  const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
-  t.ok(
-    /export const APP_TITLE =[\s\S]{0,80}document\.title/.test(
-      src('ui/src/lib/usePageTitle.ts')
-    ) &&
-      /titleHold\(document, APP_TITLE\)/.test(
-        src('ui/src/lib/usePageTitle.ts')
-      ),
+  // #58: by what it does (was: usePageTitle.ts read as text). A fresh
+  // copy loads with the app's title in the tab; a page opened over another
+  // page's title gives the tab back to the app's title, not that one.
+  const g35 = globalThis as unknown as { document?: { title: string } };
+  const doc35Before = g35.document;
+  const titlePath = require.resolve('../src/lib/usePageTitle');
+  const titleCached = require.cache[titlePath];
+  let titleSeen: string[] = [];
+  try {
+    g35.document = { title: 'Pacioli Approvals (as loaded)' };
+    delete require.cache[titlePath];
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const fresh =
+      require(titlePath) as typeof import('../src/lib/usePageTitle');
+    g35.document.title = 'Another page · Pacioli';
+    const titled = mountSfc(
+      {
+        setup() {
+          fresh.usePageTitle(() => 'Journal entry JV-0035');
+          return () => null;
+        },
+      },
+      {}
+    );
+    const shown35 = g35.document.title;
+    titled.unmount();
+    titleSeen = [fresh.APP_TITLE, shown35, g35.document.title];
+  } finally {
+    g35.document = doc35Before;
+    if (titleCached) require.cache[titlePath] = titleCached;
+    else delete require.cache[titlePath];
+  }
+  t.deepEqual(
+    titleSeen,
+    [
+      'Pacioli Approvals (as loaded)',
+      'Journal entry JV-0035 · Pacioli',
+      'Pacioli Approvals (as loaded)',
+    ],
     "the app's title is read once, at load, never from the page before"
   );
 
@@ -9341,10 +10443,33 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
     'Credit note',
     'the list: Credit note, as its page'
   );
-  t.ok(
-    /typeName\(w\.schemaName, w\.content\)/.test(
-      src('ui/src/pages/ApprovalList.vue')
-    ),
+  // #58: the list mounted (was: ApprovalList read as text).
+  const list35 = await mountApp(
+    'ApprovalList.vue',
+    '/approvals',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          listBatches: async () => ({ batches: [] }),
+          listApprovals: async () => ({ approvals: [credit] }),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !textOf(list35.root).includes('SINV-1005'); i++)
+    await settle(2);
+  const listed35 = textOf(list35.root).replace(/\s+/g, ' ');
+  list35.unmount();
+  t.deepEqual(
+    [
+      listed35.includes('Credit note SINV-1005'),
+      listed35.includes('Sales invoice SINV-1005'),
+    ],
+    [true, false],
     'the list names it from the row’s content'
   );
 
@@ -9367,16 +10492,33 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
     ['paymentType.Receive', 'paymentType.Pay', null],
     'payment type: Receive and Pay have words'
   );
-  t.ok(
-    /key === 'field\.paymentType'[\s\S]{0,80}paymentTypeKey\(value\)/.test(
-      src('ui/src/components/DocumentContent.vue')
-    ),
-    'the document shows the payment type in words'
+  // #58: rendered (was: DocumentContent read as text): the fixture's
+  // payment (Receive), and one of an unknown type, shown as given.
+  const pay35 = viewFixture('document-Payment-PAY-1001.json').document;
+  const payText = async (snapshot: unknown) => {
+    const m = await mountPart('DocumentContent.vue', { snapshot });
+    const out = textOf(m.root).replace(/\s+/g, ' ');
+    m.unmount();
+    return out;
+  };
+  const received = await payText(pay35);
+  const other = await payText({ ...pay35, paymentType: 'Other' });
+  t.deepEqual(
+    [
+      pay35.paymentType,
+      received.includes(en('paymentType.Receive')),
+      /\bReceive\b/.test(received.replace(en('paymentType.Receive'), '')),
+      other.includes('Other'),
+    ],
+    ['Receive', true, false, true],
+    `the document shows the payment type in words ("${en(
+      'paymentType.Receive'
+    )}"); an unknown one as given`
   );
   t.end();
 });
 
-test('ui r22 (r33): every status a document view gives has words; the page shows a stock draft its posting', (t) => {
+test('ui r22 (r33): every status a document view gives has words; the page shows a stock draft its posting', async (t) => {
   const src = (f: string) => fs.readFileSync(path.join(root, f), 'utf8');
   const body = (f: string, fn: string) => {
     const s = src(f);
@@ -9428,18 +10570,143 @@ test('ui r22 (r33): every status a document view gives has words; the page shows
   );
   t.equal(TABLES.en['docStatus.Submitted'], 'Posted', 'en: Posted');
 
-  // The pages read a status through its key, never `docStatus.${…}` raw.
-  const page = src('ui/src/pages/DocumentPage.vue');
-  const quote = src('ui/src/pages/QuoteDetail.vue');
-  t.ok(
-    [page, quote].every(
-      (v) => !v.includes('`docStatus.${') && v.includes('documentStatusKey(')
-    ),
-    'the document page and the quote page read the status through documentStatusKey'
+  // The pages read a status through its key, never `docStatus.${…}` raw
+  // (#58: mounted; was: DocumentPage and QuoteDetail read as text):
+  // "Posted" in its words, an unknown status as given.
+  const sinv33 = viewFixture('document-SalesInvoice-SINV-1001.json');
+  const docPage33 = async (document: Record<string, unknown>) => {
+    const m = await mountApp(
+      'DocumentPage.vue',
+      `/doc/${document.schemaName}/${document.name}`,
+      { schemaName: document.schemaName, name: document.name },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('document/')
+                ? Promise.resolve({ ...sinv33, document })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
+      await settle(2);
+    const out = {
+      status: m
+        .byTest('doc-status')
+        .map((n) => textOf(n).trim())
+        .join(''),
+      lines: m.byTest('lines').length,
+    };
+    m.unmount();
+    return out;
+  };
+  const posted33 = await docPage33({ ...sinv33.document, status: 'Posted' });
+  const saved33 = await docPage33({ ...sinv33.document, status: 'Saved' });
+  const quotes33 = (
+    await api.view<{ quotes: QuotesView }>(APPROVER_TOKEN, 'quotes', {})
+  ).quotes.quotes;
+  let quoteStatuses: string[] = [];
+  if (quotes33[0]) {
+    const real = (
+      await api.view<{ quote: QuoteView }>(
+        APPROVER_TOKEN,
+        `quotes/${encodeURIComponent(quotes33[0].name)}`
+      )
+    ).quote;
+    const qp = await mountApp(
+      'QuoteDetail.vue',
+      `/quotes/${encodeURIComponent(real.name)}`,
+      { name: real.name },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('quotes/')
+                ? Promise.resolve({
+                    quote: {
+                      ...real,
+                      invoices: [
+                        {
+                          name: 'SINV-9033',
+                          date: '2026-05-01',
+                          grandTotal: '1.00',
+                          status: 'Posted',
+                        },
+                        {
+                          name: 'SINV-9034',
+                          date: '2026-05-02',
+                          grandTotal: '1.00',
+                          status: 'Saved',
+                        },
+                      ],
+                    },
+                  })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !textOf(qp.root).includes('SINV-9034'); i++)
+      await settle(2);
+    quoteStatuses = allNodes(qp.root)
+      .filter((n) => n.tag === 'li' && /SINV-903[34]/.test(textOf(n)))
+      .map((n) =>
+        textOf(n.children.filter((c) => c.tag === 'span').slice(-1)[0]).trim()
+      );
+    qp.unmount();
+  }
+  t.deepEqual(
+    [posted33.status, saved33.status, quoteStatuses],
+    [
+      TABLES.en['docStatus.Submitted'],
+      'Saved',
+      [TABLES.en['docStatus.Submitted'], 'Saved'],
+    ],
+    'the document page and the quote page read the status through documentStatusKey: Posted in words, an unknown status as given'
   );
-  // A stock draft shows what it would post as lines (verifier-2's r33 note).
-  t.ok(
-    /:lines="[^"]*isStockSchema\(d\.schemaName\) && !d\.submitted/.test(page),
+  // A stock draft shows what it would post as lines (verifier-2's r33
+  // note): the page's lines table for a draft shipment, none once posted;
+  // an invoice shows none.
+  const ship33 = {
+    schemaName: 'Shipment',
+    name: 'SHP-0033',
+    date: '2026-05-03',
+    party: 'Demo Customer',
+    status: 'Draft',
+    submitted: false,
+    cancelled: false,
+    items: [],
+    ledgerEntries: [],
+    posting: [
+      { account: '632', debit: '10.00', credit: '0.00' },
+      { account: '1561', debit: '0.00', credit: '10.00' },
+    ],
+  };
+  const draftShip = await docPage33(ship33);
+  const postedShip = await docPage33({
+    ...ship33,
+    status: 'Posted',
+    submitted: true,
+  });
+  t.deepEqual(
+    [draftShip.lines, postedShip.lines, posted33.lines],
+    [1, 0, 0],
     'the document page shows a stock draft its posting as lines'
   );
   t.end();
@@ -9810,6 +11077,14 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
     };
+  // r19 (#58; was: SourceViewer and SourceFiles read as text): no PDF in a
+  // blob frame. Every blob URL the pages make is recorded.
+  const blobTypes26: string[] = [];
+  const createUrl26 = URL.createObjectURL;
+  URL.createObjectURL = (b: Blob) => {
+    blobTypes26.push(b.type);
+    return createUrl26.call(URL, b);
+  };
   const fetched26: string[] = [];
   const mocks26 = {
     'lib/useApi': {
@@ -9859,6 +11134,10 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     await press(bA.byTest('source-view')[0]);
     const viewer = bA.byTest('source-viewer')[0];
     const shownPdf = under(viewer, 'source-pdf').length;
+    const frames26 = (viewer ? allNodes(viewer) : [])
+      .filter((n) => n.tag === 'iframe')
+      .map((n) => [n.props['data-test'], n.props.sandbox]);
+    const blobsForPdf = [...blobTypes26];
     const fetchedFirst = [...fetched26];
     const savedFrom = downloads.length;
     await press(bA.byTest('source-save-shown')[0]);
@@ -9884,6 +11163,11 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
       ],
       [2, 1, [sha(FILES.a)], 0, 1, true, 2, 1, 'application/octet-stream'],
       'the batch page: each item lists its source files; the PDF shown from the bytes fetched with the token, no file URL on the page; Save saves those bytes without fetching again; the XML saved, not shown'
+    );
+    t.deepEqual(
+      [blobsForPdf, frames26],
+      [[], [['source-pdf', 'allow-scripts']]],
+      'no PDF in a blob frame: showing the PDF makes no blob URL; the viewer’s only frame is the sandboxed one'
     );
     bA.unmount();
 
@@ -9939,6 +11223,7 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     dp.unmount();
   } finally {
     if (!hadWindow26) delete g26.window;
+    URL.createObjectURL = createUrl26;
   }
   t.end();
 });
@@ -10369,10 +11654,52 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
     );
   }
   session.lang = 'en';
-  t.ok(
-    /<StockLinksCard\s+v-if="links"/.test(
-      fs.readFileSync(path.join(root, 'ui/src/pages/DocumentPage.vue'), 'utf8')
-    ),
+  // #58: the document page mounted (was: DocumentPage read as text): the
+  // purchase invoice fixture, with links and without.
+  const pinv27 = viewFixture('document-PurchaseInvoice-PINV-1001.json');
+  const cardOn = async (document: Record<string, unknown>) => {
+    const m = await mountApp(
+      'DocumentPage.vue',
+      '/doc/PurchaseInvoice/PINV-1001',
+      { schemaName: 'PurchaseInvoice', name: 'PINV-1001' },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('document/')
+                ? Promise.resolve({ ...pinv27, document })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
+      await settle(2);
+    const out = m
+      .byTest('doc-stock-links')
+      .map((n) => textOf(n).includes('PREC-1002'));
+    m.unmount();
+    return out;
+  };
+  t.deepEqual(
+    [
+      await cardOn({
+        ...pinv27.document,
+        stockTransfers: [
+          { schemaName: 'PurchaseReceipt', name: 'PREC-1002', status: 'Draft' },
+        ],
+        notTransferred: [],
+      }),
+      await cardOn(pinv27.document),
+    ],
+    [[true], []],
     'the document page shows the card when the view gives links'
   );
   const jv = (await agentTool('create_draft_journal_entry', {
@@ -10432,31 +11759,126 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
     ['stock.serialStatus.Active', 'stock.serialStatus.Delivered', null],
     'a serial number’s status in words; one not listed, as given'
   );
-  const trace = fs.readFileSync(
-    path.join(root, 'ui/src/pages/StockTrace.vue'),
-    'utf8'
+  // #58: the trace page mounted on the suite's server (was: StockTrace
+  // read as text): each lookup calls its view(s); an unknown one is said
+  // at its field (404); a refused date at the date field.
+  const traced: string[] = [];
+  const tr27 = await mountApp(
+    'StockTrace.vue',
+    '/stock/trace?batch=NO-SUCH-BATCH',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) => {
+            traced.push(n);
+            return api.view(tk, n, q);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
   );
-  t.ok(
-    /'item-batches'/.test(trace) &&
-      /'item-serials'/.test(trace) &&
-      /, 'batch',/.test(trace) &&
-      /, 'serial',/.test(trace) &&
-      /err\.status === 404/.test(trace),
-    'the trace page calls the four views and says a 404 at its field'
+  const fieldErrors27 = async () => {
+    for (let i = 0; i < 40 && !tr27.byTest('field-error').length; i++)
+      await settle(2);
+    return tr27.byTest('field-error').map((n) => String(n.props['data-field']));
+  };
+  const seen27: [string[], string[]][] = [];
+  let notFound27 = '';
+  for (const at of [
+    null,
+    '/stock/trace?serial=NO-SUCH-SN',
+    '/stock/trace?item=No%20such%20item',
+    '/stock/trace?batch=X&asOf=2026-13-45',
+  ]) {
+    if (at) {
+      traced.length = 0;
+      await tr27.push(at);
+    }
+    seen27.push([[...traced].sort(), await fieldErrors27()]);
+    if (!at)
+      notFound27 = tr27
+        .byTest('field-error')
+        .map((n) => textOf(n).trim())
+        .join('');
+  }
+  tr27.unmount();
+  t.deepEqual(
+    [seen27, notFound27],
+    [
+      [
+        [['batch'], ['value']],
+        [['serial'], ['value']],
+        [['item-batches', 'item-serials'], ['value']],
+        [['batch'], ['asOf']],
+      ],
+      translate('en', 'stock.trace.notFound', { value: 'NO-SUCH-BATCH' }),
+    ],
+    'the trace page calls the four views and says a 404 at its field (a refused date at the date field)'
   );
-  t.ok(
-    /path: '\/stock\/trace', name: 'stock-trace'/.test(
-      fs.readFileSync(path.join(root, 'ui/src/router.ts'), 'utf8')
-    ) &&
-      /to: '\/stock\/trace', key: 'nav\.stockTrace'/.test(
-        fs.readFileSync(path.join(root, 'ui/src/components/NavBar.vue'), 'utf8')
-      ) &&
-      /name: 'stock-trace'/.test(
-        fs.readFileSync(
-          path.join(root, 'ui/src/pages/StockBalance.vue'),
-          'utf8'
-        )
-      ),
+  // Routed, in the Stock group, and linked from a batch on the balance.
+  const n27 = await navAt(['/stock/trace']);
+  const bal27 = await mountApp(
+    'StockBalance.vue',
+    '/stock/balance?asOf=2026-06-30',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) =>
+            n === 'stock-balance'
+              ? Promise.resolve({
+                  stockBalance: {
+                    asOf: '2026-06-30',
+                    valuationMethod: 'FIFO',
+                    rows: [
+                      {
+                        item: 'Sample item',
+                        location: 'Main',
+                        batch: 'LOT-27',
+                        quantity: 3,
+                        value: '30.00',
+                      },
+                    ],
+                    total: '30.00',
+                  },
+                })
+              : api.view(tk, n, q),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !bal27.byTest('stock-batch').length; i++)
+    await settle(2);
+  const batchLink = bal27.byTest('stock-batch').map((n) => n.props.href);
+  bal27.unmount();
+  t.deepEqual(
+    [
+      n27['/stock/trace'].name,
+      n27['/stock/trace'].row.includes('/stock/trace'),
+      n27['/stock/trace'].label,
+      batchLink,
+    ],
+    [
+      'stock-trace',
+      true,
+      translate('en', 'nav.stock'),
+      ['/stock/trace?batch=LOT-27&asOf=2026-06-30'],
+    ],
     'routed, in the Stock group, and linked from a batch on the balance'
   );
   t.end();
@@ -10987,31 +12409,98 @@ test('ui r28: refusal codes in words, pinned to the server’s list; accounts on
     'a date the view refuses: said at the date field'
   );
 
-  // 4. Wiring.
-  const read = (p: string) =>
-    fs.readFileSync(path.join(root, 'ui', 'src', p), 'utf8');
-  t.ok(
-    /path: '\/group-accounts',\s*name: 'group-accounts'/.test(
-      read('router.ts')
-    ) &&
-      /path: '\/stock\/received-not-billed',\s*name: 'received-not-billed'/.test(
-        read('router.ts')
-      ) &&
-      /to: '\/group-accounts', key: 'nav\.groupRefs'/.test(
-        read('components/NavBar.vue')
-      ) &&
-      /to: '\/stock\/received-not-billed', key: 'nav\.rnb'/.test(
-        read('components/NavBar.vue')
+  // 4. Wiring, mounted (#58; was: router.ts, NavBar, GroupAccounts and
+  // ReceivedNotBilled read as text).
+  const n28 = await navAt(['/group-accounts', '/stock/received-not-billed']);
+  t.deepEqual(
+    [
+      n28['/group-accounts'].name,
+      n28['/group-accounts'].row.includes('/group-accounts'),
+      n28['/group-accounts'].label,
+      n28['/stock/received-not-billed'].name,
+      n28['/stock/received-not-billed'].row.includes(
+        '/stock/received-not-billed'
       ),
+      n28['/stock/received-not-billed'].label,
+    ],
+    [
+      'group-accounts',
+      true,
+      translate('en', 'nav.lists'),
+      'received-not-billed',
+      true,
+      translate('en', 'nav.stock'),
+    ],
     'both pages routed: accounts on groups in Lists, received not invoiced in Stock'
   );
-  t.ok(
-    /'group-account-references'/.test(read('pages/GroupAccounts.vue')) &&
-      /'received-not-billed'/.test(read('pages/ReceivedNotBilled.vue')) &&
-      /rnb\.data\.value\.ties !== sums\.value\.zero/.test(
-        read('pages/ReceivedNotBilled.vue')
+  const asked28: string[] = [];
+  const mocks28 = (answer?: ReceivedNotBilledView) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (
+          tk: string,
+          n: string,
+          q?: Record<string, string | undefined>
+        ) => {
+          asked28.push(n);
+          return n === 'received-not-billed' && answer
+            ? Promise.resolve({ receivedNotBilled: answer })
+            : api.view(tk, n, q);
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const ga28 = await mountApp(
+    'GroupAccounts.vue',
+    '/group-accounts',
+    {},
+    mocks28()
+  );
+  ga28.unmount();
+  const rnbPage = async (answer: ReceivedNotBilledView) => {
+    const m = await mountApp(
+      'ReceivedNotBilled.vue',
+      '/stock/received-not-billed',
+      {},
+      mocks28(answer)
+    );
+    for (let i = 0; i < 40 && !m.byTest('rnb-figures').length; i++)
+      await settle(2);
+    const receipts = cardsOf(m.byTest('rnb-receipts')[0]);
+    const out = {
+      disagree: m.byTest('rnb-disagree').length,
+      cards: [
+        ['tbl', 'tbl-cards', 'tbl-cards-md'].every((c) =>
+          receipts.classes.includes(c)
+        ),
+        receipts.role,
+      ],
+    };
+    m.unmount();
+    return out;
+  };
+  const agrees = await rnbPage(
+    view(['0.10', '0.20'], ['500000.00'], '500000.30', true)
+  );
+  const disagrees = await rnbPage(view(['320000.00'], [], '500000.00', true));
+  t.deepEqual(
+    [
+      ['group-account-references', 'received-not-billed'].every((v) =>
+        asked28.includes(v)
       ),
+      agrees.disagree,
+      disagrees.disagree,
+    ],
+    [true, 0, 1],
     'each page reads its view; a disagreement between the server’s tie and the page’s sums is said'
+  );
+  t.deepEqual(
+    agrees.cards,
+    [true, 'table'],
+    'r29: the received-not-invoiced receipts are cards below 768 px, still a table (verifier-2 r40 note 1)'
   );
   t.end();
 });
@@ -11365,6 +12854,7 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
   t.deepEqual(
     [
       linkTo(c30.byTest('contact-statement')[0]),
+      linkTo(c30.byTest('contact-loyalty')[0]),
       linkTo(
         o30page
           .byTest('overdue-statement')
@@ -11373,9 +12863,10 @@ test('ui r30 (#45): a party’s statement and the overdue list, on a real server
     ],
     [
       ['/statement', { party: R30 }],
+      [`/loyalty/customer/${encodeURIComponent(R30)}`, {}],
       ['/statement', { party: R30, from: '2026-03-01', to: '2026-03-20' }],
     ],
-    'the statement linked from the party’s page, and from the overdue list (its month, to its date)'
+    'the statement linked from the party’s page, and from the overdue list (its month, to its date); r20: a customer’s points from the party’s page'
   );
   c30.unmount();
   o30page.unmount();
@@ -12607,7 +14098,6 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
   const im = await import('../src/lib/imports');
   const core = await import('agent-tools/imports/csvImport');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // 1. Pinned to tools-dev's source.
   t.deepEqual(
     [...im.CSV_DOCUMENT_TYPES],
@@ -13312,7 +14802,6 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
 test('ui r36: what a single approval signed it posts, on its detail; a draft that now posts differently said', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   const posting = [
     {
       account: 'Office Expenses',
@@ -13553,7 +15042,6 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
 
 test('ui r39: an unused approval said apart (Not used), and an invoice’s due date on what is approved', async (t) => {
   const v = await import('../src/lib/view');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // 1. The badge, pinned in each language (the lead's words).
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map((l) => translate(l, 'status.unused')),
@@ -14318,7 +15806,6 @@ test('ui r38 (#43): the budgets page, read-only: by fiscal year, history, the va
 test('ui r45: a document that posts to an account disabled after the approval, named before Post (batch; single when it comes)', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // 1. What the warning says, by state.
   const items = [
     { schemaName: 'JournalEntry', name: 'JV-1', accounts: ['A', 'B'] },
@@ -15104,7 +16591,6 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
 
 test('ui r50 (#45 tools): the statement and the overdue list by due date; the invoice page shows its due date', async (t) => {
   const v = await import('../src/lib/view');
-  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8');
   // An invoice due 2026-12-10, posted (the tools set the due date now).
   const draft = await agentTool('create_draft_sales_invoice', {
     idempotencyKey: key('r50-due'),
@@ -16662,9 +18148,15 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     });
     await until(() => app.byTest('company').length > 0);
     const name = flat(app.byTest('company')[0]);
+    // #23's picker (#58; was: App.vue read as text): each language's
+    // option, by its code and in its own name, with lang set.
+    picker = allNodes(app.byTest('lang')[0] ?? app.root)
+      .filter((n) => n.tag === 'option')
+      .map((n) => [n.props.value, n.props.lang, flat(n)]);
     app.unmount();
     return name;
   };
+  let picker: unknown[] = [];
   try {
     // 1. Main, the owner: the shell names its company (GET /api/session).
     ses.signIn(APPROVER_TOKEN, 'Demo Owner');
@@ -16672,6 +18164,11 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     t.ok(
       mainName.includes(newCompany.companyName),
       `the shell names the company the token is for: "${mainName}"`
+    );
+    t.deepEqual(
+      picker,
+      LANGUAGES.map((l) => [l.code, l.code, l.name]),
+      '#23: the picker lists LANGUAGES by their own names, with lang set'
     );
 
     // 2. New company, on the owner's page: the id follows the name; the two
