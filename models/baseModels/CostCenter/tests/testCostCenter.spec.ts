@@ -10,8 +10,8 @@
  * - `costCenter` and `project` are on every line that posts (invoice,
  *   journal, shipment, receipt, stock movement) and on order lines; on
  *   ledger rows, read-only; `defaultCostCenter` on accounts and items.
- * - P1 only stores them: a journal entry with a cost centre on a line
- *   posts the same rows, unassigned (P2 carries them).
+ * - A journal line's cost centre and project are stored and (P2) reach
+ *   its expense row; the cash row stays unassigned.
  * - Old files: copies of the fixture files made at earlier masters open
  *   with the new schema, their ledger rows intact and unassigned, and a
  *   cost centre can be added to them.
@@ -254,7 +254,7 @@ test('the fields: on every posting line and order line, on ledger rows (read-onl
   );
 });
 
-test('P1 stores them; posting is unchanged until P2: a journal line with a centre and a project posts the same rows, unassigned', async (t) => {
+test("a journal line's centre and project are stored, and (#42 P2) reach its expense row; the cash row stays unassigned", async (t) => {
   const acc = async (n: string) =>
     (
       (await fyo.db.getAllRaw('Account', {
@@ -310,9 +310,9 @@ test('P1 stores them; posting is unchanged until P2: a journal line with a centr
       .sort(),
     [
       [await acc('1111'), 0, 500000, null, null],
-      [await acc('6422'), 500000, 0, null, null],
+      [await acc('6422'), 500000, 0, 'Chi Nhánh Hà Nội', 'Dự Án Cầu Giấy'],
     ].sort(),
-    'two rows as before, unassigned'
+    'two rows; the expense row carries them (P2), the cash row none'
   );
   const unknown = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',

@@ -1,0 +1,643 @@
+/**
+ * Pacioli (#42 P2, lead core2-task r65/r68): cost centres and projects on
+ * the ledger, on a Vietnam (TT133, VND) company under FIFO.
+ *
+ * - No dimensions: the same rows as before (one per account, and party).
+ * - A line's cost centre and project reach the income or expense row it
+ *   posts; balance-sheet rows (receivable, payable, tax, stock, cash) never
+ *   carry them; totals by dimension add up to the account's total.
+ * - Defaults: the line's own, else its item's, else its account's (an
+ *   income or expense account, an enabled leaf centre only).
+ * - Refused at save, naming the line: a group or disabled centre, a closed
+ *   or disabled project, a dimension on a balance-sheet invoice or journal
+ *   line. A posted document saved again (its cancel) is not judged again.
+ * - A shipment's cost of sales splits by its lines' dimensions, adding up
+ *   to the same total; a stock movement's adjustment row carries them.
+ * - A cancel nets to zero per account, centre and project.
+ * - Documents made from an order take its lines' dimensions.
+ * - Deleting a centre or project in use is refused in words, naming each
+ *   use; an unused one is deleted.
+ *
+ * All names and figures are made up (shared rule 9).
+ */
+import { Fyo } from 'fyo';
+import { Doc } from 'fyo/model/doc';
+import { confirmOrder } from 'models/baseModels/Order/orderActions';
+import {
+  draftInvoiceFromOrder,
+  draftStockTransferFromOrder,
+} from 'models/baseModels/Order/orderDocuments';
+import { ModelNameEnum } from 'models/types';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { VN_CHART } from 'tests/vietnam';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const fyo: Fyo = getTestFyo();
+const day = (d: string) => new Date(`2026-${d}T00:00:00`);
+const code = new Map<string, string>();
+const acc = (n: string) => code.get(n)!;
+const STOCK = 'Hàng Phân Bổ';
+const SERVICE = 'Dịch Vụ Tư Vấn';
+const LOC = 'Kho Phân Bổ';
+
+async function refusal(fn: () => Promise<unknown>): Promise<string> {
+  try {
+    await fn();
+  } catch (e) {
+    return `${String((e as Any).code ?? '')} ${(e as Error).message}`.trim();
+  }
+  return 'saved';
+}
+
+/** A document's live and reversal ledger rows: account, Dr, Cr, centre, project. */
+async function rowsOf(name: string, reverted?: boolean) {
+  return (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit', 'costCenter', 'project'],
+      filters: {
+        referenceName: name,
+        ...(reverted === undefined ? {} : { reverted }),
+      },
+    })) as Any[]
+  )
+    .map((r) => [
+      r.account,
+      Number(r.debit),
+      Number(r.credit),
+      r.costCenter ?? null,
+      r.project ?? null,
+    ])
+    .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+}
+
+async function invoice(
+  schemaName: string,
+  date: string,
+  lines: Record<string, unknown>[],
+  submit = true
+) {
+  const sales = schemaName === 'SalesInvoice';
+  const doc = fyo.doc.getNewDoc(schemaName, {
+    party: sales ? 'KH Phân Bổ' : 'NCC Phân Bổ',
+    date: day(date),
+    account: acc(sales ? '131' : '331'),
+  });
+  await doc.set('party', sales ? 'KH Phân Bổ' : 'NCC Phân Bổ');
+  for (const l of lines) await doc.append('items', { ...l } as Any);
+  await doc.sync();
+  if (submit) await doc.submit();
+  return doc;
+}
+
+async function journal(
+  date: string,
+  lines: Record<string, unknown>[],
+  submit = true
+) {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: day(date),
+  });
+  for (const l of lines) await doc.append('accounts', { ...l } as Any);
+  await doc.sync();
+  if (submit) await doc.submit();
+  return doc;
+}
+const dr = (account: string, amount: number, extra = {}) => ({
+  account: acc(account),
+  debit: fyo.pesa(amount),
+  credit: fyo.pesa(0),
+  ...extra,
+});
+const cr = (account: string, amount: number, extra = {}) => ({
+  account: acc(account),
+  debit: fyo.pesa(0),
+  credit: fyo.pesa(amount),
+  ...extra,
+});
+
+test('setup: a VN company (FIFO), centres, projects, a stocked item with a default centre, a service', async () => {
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'Vietnam',
+    companyName: 'Công ty TNHH Phân Bổ Chi Phí',
+    currency: 'VND',
+    chartOfAccounts: VN_CHART,
+    fiscalYearStart: '2026-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[]) {
+    if (r.accountNumber) code.set(String(r.accountNumber), r.name);
+  }
+  await fyo.doc.getNewDoc('Location', { name: LOC }).sync();
+  await (
+    await fyo.doc.getDoc('InventorySettings')
+  ).setAndSync('defaultLocation', LOC);
+  for (const [name, extra] of [
+    ['Toàn Công Ty', { isGroup: true }],
+    ['CN Hà Nội', { parentCostCenter: 'Toàn Công Ty' }],
+    ['CN Sài Gòn', { parentCostCenter: 'Toàn Công Ty' }],
+    ['CN Cũ', { parentCostCenter: 'Toàn Công Ty' }],
+    ['CN Tắt', { parentCostCenter: 'Toàn Công Ty', disabled: true }],
+  ] as const) {
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.CostCenter, { name, ...extra })
+      .sync();
+  }
+  for (const [name, extra] of [
+    ['DA Một', {}],
+    ['DA Đóng', { status: 'closed' }],
+    ['DA Tắt', { disabled: true }],
+  ] as const) {
+    await fyo.doc.getNewDoc(ModelNameEnum.Project, { name, ...extra }).sync();
+  }
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'KH Phân Bổ',
+      role: 'Customer',
+      defaultAccount: acc('131'),
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'NCC Phân Bổ',
+      role: 'Supplier',
+      defaultAccount: acc('331'),
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: STOCK,
+      rate: 300000,
+      for: 'Both',
+      trackItem: true,
+      incomeAccount: acc('5111'),
+      defaultCostCenter: 'CN Sài Gòn',
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: SERVICE,
+      rate: 100000,
+      for: 'Both',
+      itemType: 'Service',
+      incomeAccount: acc('5113'),
+      expenseAccount: acc('6422'),
+    })
+    .sync();
+  // 6421 (selling expenses) defaults to CN Hà Nội.
+  await (
+    await fyo.doc.getDoc('Account', acc('6421'))
+  ).setAndSync('defaultCostCenter', 'CN Hà Nội');
+  // 20 received at 200,000.
+  const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+    party: 'NCC Phân Bổ',
+    date: day('01-05'),
+  });
+  await pr.append('items', {
+    item: STOCK,
+    location: LOC,
+    quantity: 20,
+    rate: 200000,
+  });
+  await pr.sync();
+  await pr.submit();
+});
+
+test('no dimensions: the same rows as before, one per account', async (t) => {
+  const inv = await invoice('SalesInvoice', '02-01', [
+    { item: SERVICE, quantity: 1, rate: 100000 },
+    { item: SERVICE, quantity: 2, rate: 100000 },
+  ]);
+  t.deepEqual(
+    await rowsOf(inv.name!),
+    [
+      [acc('131'), 300000, 0, null, null],
+      [acc('5113'), 0, 300000, null, null],
+    ],
+    'two lines on one income account: one row, unassigned'
+  );
+  const je = await journal('02-02', [dr('6422', 50000), cr('1111', 50000)]);
+  t.deepEqual(
+    await rowsOf(je.name!),
+    [
+      [acc('1111'), 0, 50000, null, null],
+      [acc('6422'), 50000, 0, null, null],
+    ],
+    'a journal: two rows, unassigned'
+  );
+});
+
+test("a line's centre and project reach its income row; the receivable stays one row; by centre the rows add up", async (t) => {
+  const inv = await invoice('SalesInvoice', '02-03', [
+    {
+      item: SERVICE,
+      quantity: 1,
+      rate: 100000,
+      costCenter: 'CN Hà Nội',
+      project: 'DA Một',
+    },
+    { item: SERVICE, quantity: 2, rate: 100000, costCenter: 'CN Sài Gòn' },
+    { item: SERVICE, quantity: 4, rate: 100000 },
+  ]);
+  t.deepEqual(
+    await rowsOf(inv.name!),
+    [
+      [acc('131'), 700000, 0, null, null],
+      [acc('5113'), 0, 100000, 'CN Hà Nội', 'DA Một'],
+      [acc('5113'), 0, 200000, 'CN Sài Gòn', null],
+      [acc('5113'), 0, 400000, null, null],
+    ],
+    'three income rows (Hà Nội with DA Một, Sài Gòn, unassigned) = 700,000; one receivable row'
+  );
+});
+
+test('defaults: the line, else its item, else its account (income or expense, an enabled leaf); the project from the line only', async (t) => {
+  const inv = await invoice(
+    'SalesInvoice',
+    '02-04',
+    [
+      { item: STOCK, quantity: 1, rate: 300000 },
+      { item: STOCK, quantity: 1, rate: 300000, costCenter: 'CN Hà Nội' },
+    ],
+    false
+  );
+  t.deepEqual(
+    (inv.items as Doc[]).map((r) => r.costCenter ?? null),
+    ['CN Sài Gòn', 'CN Hà Nội'],
+    "the item's default (CN Sài Gòn) where the line names none; the line's own wins"
+  );
+  const je = await journal(
+    '02-05',
+    [dr('6421', 80000), cr('1111', 80000)],
+    false
+  );
+  t.deepEqual(
+    (je.accounts as Doc[]).map((r) => r.costCenter ?? null),
+    ['CN Hà Nội', null],
+    "6421's default on its line; none on the cash line (a balance-sheet account)"
+  );
+  await (
+    await fyo.doc.getDoc('Account', acc('811'))
+  ).setAndSync('defaultCostCenter', 'CN Cũ');
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Cũ')
+  ).setAndSync('disabled', true);
+  const off = await journal(
+    '02-05',
+    [dr('811', 1000), cr('1111', 1000)],
+    false
+  );
+  t.equal(
+    (off.accounts as Doc[])[0].costCenter ?? null,
+    null,
+    "a disabled default isn't filled in"
+  );
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Cũ')
+  ).setAndSync('disabled', false);
+  await inv.submit();
+  t.deepEqual(
+    (await rowsOf(inv.name!)).filter((r) => r[0] === acc('5111')),
+    [
+      [acc('5111'), 0, 300000, 'CN Hà Nội', null],
+      [acc('5111'), 0, 300000, 'CN Sài Gòn', null],
+    ],
+    'posted: an income row per centre'
+  );
+});
+
+test('refused at save, naming the line: a group or disabled centre, a closed or disabled project, a balance-sheet line', async (t) => {
+  const cases: [string, () => Promise<unknown>, string][] = [
+    [
+      'a group centre',
+      () =>
+        journal(
+          '02-06',
+          [dr('6422', 1, { costCenter: 'Toàn Công Ty' }), cr('1111', 1)],
+          false
+        ),
+      'COST_CENTER_GROUP',
+    ],
+    [
+      'a disabled centre',
+      () =>
+        journal(
+          '02-06',
+          [dr('6422', 1, { costCenter: 'CN Tắt' }), cr('1111', 1)],
+          false
+        ),
+      'COST_CENTER_DISABLED',
+    ],
+    [
+      'a closed project',
+      () =>
+        invoice(
+          'SalesInvoice',
+          '02-06',
+          [{ item: SERVICE, quantity: 1, rate: 1, project: 'DA Đóng' }],
+          false
+        ),
+      'PROJECT_CLOSED',
+    ],
+    [
+      'a disabled project',
+      () =>
+        invoice(
+          'PurchaseInvoice',
+          '02-06',
+          [{ item: SERVICE, quantity: 1, rate: 1, project: 'DA Tắt' }],
+          false
+        ),
+      'PROJECT_DISABLED',
+    ],
+    [
+      'a centre on a journal cash line',
+      () =>
+        journal(
+          '02-06',
+          [dr('6422', 1), cr('1111', 1, { costCenter: 'CN Hà Nội' })],
+          false
+        ),
+      'DIMENSION_ON_BALANCE_SHEET',
+    ],
+    [
+      'a project on a stocked purchase line (3389, goods received not billed)',
+      () =>
+        invoice(
+          'PurchaseInvoice',
+          '02-06',
+          [{ item: STOCK, quantity: 1, rate: 1, project: 'DA Một' }],
+          false
+        ),
+      'DIMENSION_ON_BALANCE_SHEET',
+    ],
+  ];
+  for (const [what, fn, expected] of cases) {
+    const r = await refusal(fn);
+    t.ok(
+      r.startsWith(expected) && r.includes('line '),
+      `${what}: ${expected}, naming the line (${r.slice(0, 110)})`
+    );
+  }
+  const bought = await invoice(
+    'PurchaseInvoice',
+    '02-06',
+    [{ item: STOCK, quantity: 1, rate: 1 }],
+    false
+  );
+  t.equal(
+    (bought.items as Doc[])[0].costCenter ?? null,
+    null,
+    "a stocked purchase line (3389) takes no default: the item's centre goes to its cost of sales"
+  );
+});
+
+test("a posted document isn't judged again: its centre disabled, it cancels; the cancel nets to zero per centre and project", async (t) => {
+  const inv = await invoice('SalesInvoice', '02-07', [
+    {
+      item: SERVICE,
+      quantity: 1,
+      rate: 100000,
+      costCenter: 'CN Cũ',
+      project: 'DA Một',
+    },
+  ]);
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Cũ')
+  ).setAndSync('disabled', true);
+  const doc = await fyo.doc.getDoc('SalesInvoice', inv.name!, {
+    skipDocumentCache: true,
+  });
+  t.equal(
+    await refusal(() => doc.cancel()),
+    'saved',
+    'cancelled with CN Cũ disabled'
+  );
+  const net = new Map<string, number>();
+  for (const r of await rowsOf(inv.name!)) {
+    const k = `${String(r[0])}|${String(r[3])}|${String(r[4])}`;
+    net.set(k, (net.get(k) ?? 0) + Number(r[1]) - Number(r[2]));
+  }
+  t.ok(
+    [...net.values()].every((v) => v === 0) &&
+      [...net.keys()].some((k) => k.includes('CN Cũ|DA Một')),
+    `every account, centre and project nets to zero (${[...net.keys()].join(
+      '; '
+    )})`
+  );
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Cũ')
+  ).setAndSync('disabled', false);
+});
+
+test("a shipment's cost of sales splits by its lines' centres, adding up; its stock row is one; a return splits back", async (t) => {
+  const s = fyo.doc.getNewDoc('Shipment', {
+    party: 'KH Phân Bổ',
+    date: day('02-08'),
+  });
+  await s.append('items', { item: STOCK, location: LOC, quantity: 2 });
+  await s.append('items', {
+    item: STOCK,
+    location: LOC,
+    quantity: 3,
+    costCenter: 'CN Hà Nội',
+    project: 'DA Một',
+  });
+  await s.sync();
+  t.deepEqual(
+    (s.items as Doc[]).map((r) => r.costCenter ?? null),
+    ['CN Sài Gòn', 'CN Hà Nội'],
+    "the first line takes the item's default"
+  );
+  await s.submit();
+  const rows = await rowsOf(s.name!);
+  const cogs = rows.filter((r) => r[3] !== null);
+  const stock = rows.filter((r) => r[3] === null);
+  t.deepEqual(
+    cogs.map((r) => [r[1], r[3], r[4]]),
+    [
+      [400000, 'CN Sài Gòn', null],
+      [600000, 'CN Hà Nội', 'DA Một'],
+    ],
+    'cost of sales: 2 × 200,000 to Sài Gòn, 3 × 200,000 to Hà Nội (DA Một)'
+  );
+  t.deepEqual(
+    stock.map((r) => [r[1], r[2]]),
+    [[0, 1000000]],
+    'stock in hand: one row, 1,000,000 = the parts'
+  );
+  const back = (await (s as Any).getReturnDoc()) as Any;
+  await back.set('date', day('02-09'));
+  await back.sync();
+  await back.submit();
+  t.deepEqual(
+    (await rowsOf(back.name!))
+      .filter((r) => r[3] !== null)
+      .map((r) => [r[2], r[3], r[4]]),
+    [
+      [400000, 'CN Sài Gòn', null],
+      [600000, 'CN Hà Nội', 'DA Một'],
+    ],
+    "the return: cost of sales back to each line's centre"
+  );
+  const plain = fyo.doc.getNewDoc('Shipment', {
+    party: 'KH Phân Bổ',
+    date: day('02-10'),
+  });
+  await plain.append('items', {
+    item: STOCK,
+    location: LOC,
+    quantity: 1,
+    costCenter: null,
+  });
+  await plain.sync();
+  await (plain.items as Doc[])[0].set('costCenter', null);
+  await plain.sync();
+  t.equal(
+    (plain.items as Doc[])[0].costCenter ?? null,
+    'CN Sài Gòn',
+    "a line left empty takes the item's default again (to post unassigned, clear the item's)"
+  );
+});
+
+test("a stock movement: an expense line carries its centre and project; the default adjustment account (1381, a balance-sheet account) and stock in hand don't", async (t) => {
+  const m = fyo.doc.getNewDoc('StockMovement', {
+    movementType: 'MaterialIssue',
+    date: day('02-11'),
+  });
+  await m.append('items', {
+    item: STOCK,
+    fromLocation: LOC,
+    quantity: 1,
+    rate: 200000,
+    account: acc('811'),
+    project: 'DA Một',
+  });
+  await m.append('items', {
+    item: STOCK,
+    fromLocation: LOC,
+    quantity: 1,
+    rate: 200000,
+    project: 'DA Một',
+  });
+  await m.sync();
+  await m.submit();
+  const carried = (await rowsOf(m.name!)).filter(
+    (r) => r[3] !== null || r[4] !== null
+  );
+  t.deepEqual(
+    carried,
+    [[acc('811'), 200000, 0, 'CN Sài Gòn', 'DA Một']],
+    "only the 811 row carries them: CN Sài Gòn (the item's default) and DA Một"
+  );
+  t.equal(
+    (await rowsOf(m.name!)).length,
+    3,
+    'three rows: 811, the default adjustment account and stock in hand'
+  );
+});
+
+test("documents made from an order take its lines' centre and project", async (t) => {
+  const so = fyo.doc.getNewDoc('SalesOrder', {
+    party: 'KH Phân Bổ',
+    date: day('03-01'),
+  });
+  await so.append('items', {
+    item: STOCK,
+    transferQuantity: 2,
+    rate: fyo.pesa(300000),
+    costCenter: 'CN Hà Nội',
+    project: 'DA Một',
+  });
+  await so.sync();
+  const ref = { schemaName: 'SalesOrder', name: so.name! } as Any;
+  await confirmOrder(fyo, { ...ref, by: 'dims-test', reason: 'thử' });
+  const inv = await draftInvoiceFromOrder(fyo, { ...ref, date: '2026-03-02' });
+  const shp = await draftStockTransferFromOrder(fyo, {
+    ...ref,
+    date: '2026-03-02',
+    location: LOC,
+  });
+  const lineOf = async (schema: string, name: string) =>
+    (
+      (await fyo.db.getAllRaw(`${schema}Item`, {
+        fields: ['costCenter', 'project'],
+        filters: { parent: name },
+      })) as Any[]
+    ).map((r) => [r.costCenter ?? null, r.project ?? null]);
+  t.deepEqual(
+    [
+      await lineOf('SalesInvoice', inv.name),
+      await lineOf('Shipment', shp.name),
+    ],
+    [[['CN Hà Nội', 'DA Một']], [['CN Hà Nội', 'DA Một']]],
+    "the invoice's and the shipment's lines: CN Hà Nội, DA Một"
+  );
+});
+
+test('deleting a centre or project in use: refused in words, naming each use; an unused one is deleted', async (t) => {
+  const del = (schema: string, name: string) =>
+    refusal(async () =>
+      (await fyo.doc.getDoc(schema, name, { skipDocumentCache: true })).delete()
+    );
+  // CN Hà Nội: posted invoice lines and ledger rows, draft lines, 6421's
+  // default. Toàn Công Ty: centres under it. CN Sài Gòn: an item's default.
+  const hn = await del(ModelNameEnum.CostCenter, 'CN Hà Nội');
+  t.ok(
+    hn.startsWith('DIMENSION_IN_USE') &&
+      /SalesInvoice \S+ \(posted\)/.test(hn) &&
+      /JournalEntry \S+ \(draft\)/.test(hn) &&
+      /\d+ ledger rows/.test(hn) &&
+      hn.includes(`Account ${acc('6421')}'s default`) &&
+      hn.includes('disable it (disabled) to retire it'),
+    `CN Hà Nội: posted and draft documents, ledger rows, an account's default (${hn.slice(
+      0,
+      160
+    )}…)`
+  );
+  const group = await del(ModelNameEnum.CostCenter, 'Toàn Công Ty');
+  t.ok(
+    group.startsWith('DIMENSION_IN_USE') &&
+      group.includes('cost centre CN Hà Nội under it'),
+    `Toàn Công Ty: the centres under it (${group.slice(0, 120)}…)`
+  );
+  const sg = await del(ModelNameEnum.CostCenter, 'CN Sài Gòn');
+  t.ok(
+    sg.includes(`Item ${STOCK}'s default`),
+    `CN Sài Gòn: an item's default (${sg.slice(0, 120)}…)`
+  );
+  const project = await del(ModelNameEnum.Project, 'DA Một');
+  t.ok(
+    project.startsWith('DIMENSION_IN_USE') &&
+      /\d+ ledger rows/.test(project) &&
+      project.includes('SalesOrder'),
+    `DA Một: documents (an order too) and ledger rows (${project.slice(
+      0,
+      120
+    )}…)`
+  );
+  t.equal(
+    await del(ModelNameEnum.Project, 'DA Đóng'),
+    'saved',
+    'an unused project is deleted'
+  );
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'CN Thừa',
+      parentCostCenter: 'Toàn Công Ty',
+    })
+    .sync();
+  t.equal(
+    await del(ModelNameEnum.CostCenter, 'CN Thừa'),
+    'saved',
+    'an unused centre is deleted'
+  );
+});
+
+closeTestFyo(fyo, __filename);
