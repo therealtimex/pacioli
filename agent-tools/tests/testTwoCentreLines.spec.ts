@@ -107,6 +107,7 @@ test('setup: a US company, two centres, a project, a service and a stock item', 
   await setupInstance(':memory:', options, fyo);
   await write('create_cost_center', { name: 'TC East' });
   await write('create_cost_center', { name: 'TC West' });
+  await write('create_cost_center', { name: 'TC North' });
   await write('create_project', { name: 'TC Alpha' });
   await write('create_party', { name: 'TC Customer', role: 'Customer' });
   await write('create_party', { name: 'TC Supplier', role: 'Supplier' });
@@ -284,6 +285,19 @@ test('a shipment of one item on two centres: notTransferred per centre, a centre
     [['items[0].quantity'], true],
     `5 on East of its 4 (10 of the item's 10): refused on East's line quantity (${past.message})`
   );
+  // core-dev's r71 (master c828bb0f): a line on a centre and project no
+  // invoice line of the item has is refused, on that line's own field.
+  const change = (items: Record<string, unknown>[]) =>
+    refused('update_draft_stock_document', { schemaName: 'Shipment', name: shp.name, party: 'TC Customer', date: '2026-03-10', items });
+  const widget = (quantity: number, extra: Record<string, unknown>) => ({ item: 'TC Widget', quantity, location: 'TC Store', rate: '10.00', ...extra });
+  const north = await change([widget(4, { costCenter: 'TC East' }), widget(6, { costCenter: 'TC North' })]);
+  t.deepEqual(
+    [fields(north), /line 2 \(TC Widget\) is on cost centre TC North, no project, which no line of TC Widget/.test(north.message)],
+    [['items[1].costCenter'], true],
+    `a line on a centre the invoice hasn't: refused on its costCenter (${north.message})`
+  );
+  const alpha = await change([widget(4, { costCenter: 'TC East', project: 'TC Alpha' }), widget(6, { costCenter: 'TC West' })]);
+  t.deepEqual(fields(alpha), ['items[0].project'], `the invoice's centre on a project it hasn't: refused on its project (${alpha.message})`);
   await post('Shipment', shp.name);
   t.deepEqual(
     await byCentre(shp.name, 'Cost of Goods Sold'),

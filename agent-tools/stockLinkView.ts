@@ -130,7 +130,10 @@ export async function stockLinksOf(
  * #42 (lead r122 item 2): the core also holds each cost centre and project
  * to what the invoice's lines of the item on them have left. That problem
  * is put on the quantity of the first line with that item, centre and
- * project, matched by the core's exact words for it.
+ * project, matched by the core's exact words for it. And (core-dev's r71,
+ * on master c828bb0f) a line on a centre and project no invoice line of
+ * its item has is refused, naming the line ("line 2 (A) is on …"): put on
+ * that line's costCenter, or its project when the invoice has its centre.
  */
 export async function transferPastInvoice(
   fyo: Fyo,
@@ -151,7 +154,17 @@ export async function transferPastInvoice(
     at.quantity += Number(row.quantity ?? 0);
     byKey.set(key, at);
   }
+  const rows = (doc.items as Doc[]) ?? [];
   return problems.map((message) => {
+    for (const [i, row] of rows.entries()) {
+      const head = `line ${i + 1} (${String(row.item)}) is on `;
+      if (!message.startsWith(head)) continue;
+      const centre = dimensionKey(row.costCenter);
+      const centreWords = centre ? `cost centre ${centre},` : 'no cost centre,';
+      const has = message.slice(message.lastIndexOf('(it has: '));
+      const field = has.includes(centreWords) ? 'project' : 'costCenter';
+      return { field: `items[${i}].${field}`, message };
+    }
     for (const [key, { index, quantity }] of byKey) {
       if (message.startsWith(`${quantity} ${key}`))
         return { field: `items[${index}].quantity`, message };
