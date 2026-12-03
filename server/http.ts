@@ -27,7 +27,12 @@ import type { Fyo } from 'fyo';
 import { BaseError } from 'fyo/utils/errors';
 import http from 'http';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
-import { CompanyError, mainCompany, resolveCompany } from './companies';
+import {
+  CompanyError,
+  mainCompany,
+  readCashiersFor,
+  resolveCompany,
+} from './companies';
 import { companySetupPending } from './companySetup';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
@@ -156,6 +161,9 @@ export class Router {
       const { route, params } = match;
       // #46 P1: the company this request is for, from its token.
       let company: CompanyContext;
+      // #65: a cashier's sign-in is looked up in every open company's
+      // cashiers, read first (once per company file).
+      if (!route.options.noCompany) await readCashiersFor(req);
       try {
         company = route.options.noCompany ? mainCompany() : resolveCompany(req);
       } catch (e) {

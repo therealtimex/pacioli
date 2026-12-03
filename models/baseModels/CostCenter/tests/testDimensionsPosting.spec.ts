@@ -32,6 +32,7 @@ import {
 } from 'models/baseModels/Order/orderDocuments';
 import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
 import { draftStockTransferFromInvoice } from 'models/inventory/stockLinks';
+import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -1080,6 +1081,44 @@ test('verifier-2 r84: one instance saved, submitted, its centre disabled, then c
   await (
     await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Cũ')
   ).setAndSync('disabled', false);
+});
+
+test("lead r80 (verifier-2 r90): an order's lines are checked without reading a `submitted` it doesn't have", async (t) => {
+  const so = fyo.doc.getNewDoc('SalesOrder', {
+    party: 'KH Phân Bổ',
+    date: day('04-24'),
+  });
+  await so.append('items', {
+    item: STOCK,
+    transferQuantity: 1,
+    rate: fyo.pesa(300000),
+    costCenter: 'CN Hà Nội',
+    project: 'DA Một',
+  });
+  await so.sync();
+  t.equal(
+    await refusal(() => assertLineDimensions(so)),
+    'saved',
+    'a stored order with a valid centre and project: no refusal (and no database error)'
+  );
+  await so.append('items', {
+    item: STOCK,
+    transferQuantity: 1,
+    rate: fyo.pesa(300000),
+    project: 'DA Đóng',
+  });
+  let parts: unknown[] = [];
+  try {
+    await assertLineDimensions(so);
+  } catch (e) {
+    const x = e as Any;
+    parts = [x.code, x.table, x.line, x.field];
+  }
+  t.deepEqual(
+    parts,
+    ['PROJECT_CLOSED', 'items', 1, 'project'],
+    'a closed project on its second line: PROJECT_CLOSED on items[1].project'
+  );
 });
 
 test('deleting a centre or project in use: refused in words, naming each use; an unused one is deleted', async (t) => {

@@ -2635,5 +2635,17 @@ export default language({
     'dims.col.status': 'Status',
     'dims.open': 'otwarty',
     'dims.closed': 'zamknięty',
+    'cashiers.refused.tokenInvalid':
+      'Ten login kasjera nie działa: został cofnięty, jest nieznany albo należy do firmy, która nie jest otwarta. Poproś zatwierdzającego o nowy.',
+    'cashiers.refused.notAllowed':
+      'Login kasjera działa tylko przy kasie; to wymaga loginu zatwierdzającego.',
+    'cashiers.refused.fields':
+      'Podaj imię i nazwisko kasjera: najwyżej 140 znaków, bez znaków sterujących.',
+    'cashiers.refused.approverFields':
+      'Działanie wymaga Twojego imienia i powodu.',
+    'cashiers.refused.notFound': 'Nie ma takiego kasjera.',
+    'cashiers.refused.revoked': 'Login tego kasjera jest już cofnięty.',
+    'cashiers.refused.noId':
+      'Nie znaleziono wolnego identyfikatora kasjera; spróbuj ponownie.',
   },
 });

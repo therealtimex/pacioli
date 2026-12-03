@@ -21,6 +21,11 @@ import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
 import { agentToken, approverToken, tokensEqual } from './approvals';
+import {
+  companyHasLiveCashiers,
+  isCashierShaped,
+  loadCashiers,
+} from './cashierCredential';
 import { invokeAgentTool } from './invoke';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
@@ -67,11 +72,20 @@ export function bearerOf(headers: IncomingMessage['headers']): string | null {
 
 function authorize(
   headers: IncomingMessage['headers'],
-  token?: string
+  token?: string,
+  liveCashiers = false
 ): AgentToolError | null {
   // The approver credential grants nothing here. Refusing it outright also
   // surfaces a misconfiguration where an agent was handed the approver token.
   const bearer = bearerOf(headers);
+  // #65 (plan-65 A): a cashier's sign-in never reaches the agent tools, on
+  // loopback or not, live or not. Agents use their own credential.
+  if (isCashierShaped(bearer)) {
+    return new AgentToolError(
+      'CASHIER_NOT_ALLOWED',
+      "A cashier sign-in never reaches the agent tools: it is for a person at the till. Agents use their own credential."
+    );
+  }
   // #46: the request's company's approver token; approverToken() reads it
   // (main's is the env one) and, outside a request with several companies
   // open, refuses (agent-dev r89 note 1).
@@ -84,7 +98,15 @@ function authorize(
   }
 
   if (isLoopbackHost(headers)) {
-    return null;
+    // #65 (lead r77): a till's browser runs on this machine, so once the
+    // company has a live cashier, loopback is no longer only the agent:
+    // the agent tools then need the agent's own token here too.
+    if (!liveCashiers) return null;
+    if (bearer && token && tokensEqual(bearer, token)) return null;
+    return new AgentToolError(
+      'UNAUTHORIZED',
+      "This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>)."
+    );
   }
 
   if (!token) {
@@ -141,6 +163,24 @@ export interface AgentToolsResponse {
  * Transport-independent request handling: used by the stand-alone handler
  * below and by the headless server's route module (server/routes).
  */
+/**
+ * #65 (lead r77): whether the request's company has a live cashier (its
+ * cashiers read once per file). If they can't be read, as if it had one:
+ * the agent then needs its token, closed rather than open.
+ */
+async function liveCashiersAt(
+  options: AgentToolsHandlerOptions
+): Promise<boolean> {
+  try {
+    const fyo = await options.getFyo();
+    if (!fyo) return false;
+    await loadCashiers(fyo);
+    return companyHasLiveCashiers(fyo);
+  } catch {
+    return true;
+  }
+}
+
 export async function handleAgentToolsRequest(
   request: AgentToolsRequest,
   options: AgentToolsHandlerOptions
@@ -152,7 +192,11 @@ export async function handleAgentToolsRequest(
     // the try (agent-dev r90): outside a request with several companies
     // open it refuses, and that is answered (503), not a rejection.
     const token = options.token ?? agentToken() ?? undefined;
-    const denied = authorize(request.headers, token || undefined);
+    const denied = authorize(
+      request.headers,
+      token || undefined,
+      await liveCashiersAt(options)
+    );
     if (denied) {
       throw denied;
     }

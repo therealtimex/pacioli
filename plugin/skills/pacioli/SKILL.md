@@ -16,6 +16,7 @@ Pacioli is an accounting app that runs on this computer as a RealTimeX Local App
    - **No company yet:** on its first run the app has no company. The Human creates it on the setup page, which opens at the app's URL. You can't create it (that needs the approver token), and you don't open that page either. Call `get_setup_status`: while it answers `setupNeeded: true`, tell the Human to open Pacioli and create the company, then wait and ask again. Every other tool answers `SERVICE_UNAVAILABLE` until then.
    - Never drive a browser window in which the Human is signed in to Pacioli.
    - **Your agent token is not the approver token.** If the installation keeps several companies, you get an **agent token** for your company (below). It is your own credential. The approver token stays the Human's: sending it to the agent tools is refused (403, `FORBIDDEN`).
+   - **Cashier sign-ins are for people, never for you.** The approver makes a sign-in (`pacioli-cashier-…`) for each person at the till. Never ask for one, hold one, copy one or use one. The agent tools refuse it (403, `CASHIER_NOT_ALLOWED`).
 3. **If the content changes, the approval is gone.** An approval covers a hash of what will post. Editing a draft after approval makes it stale (`APPROVAL_STALE`); ask again.
 4. **Every write names you and says why.** Each write tool needs `idempotencyKey` (unique per intended write; reuse it only to retry the same write), `agentId` (who you are) and `reason` (plain language; the Human reads it next to the document).
 5. **Money is a decimal string** (`"1250.00"`), never a number. **Dates are `YYYY-MM-DD`**; there is no "today" default.
@@ -47,7 +48,7 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
 ```
 
 **Which company, and your agent token.** One Pacioli can keep several companies, each with its own books.
-- **One company:** the agent tools answer on the loopback address without a token, as above.
+- **One company:** the agent tools answer on the loopback address without a token, as above, **until the company has cashier sign-ins.** From then on every call needs your agent token, on the loopback address too. A call without it gets 401 (`UNAUTHORIZED`), saying the company has cashier sign-ins. Send your token (below). If you don't have it, ask the Human for *your company's agent token*.
 - **Several companies** (`GET /api/health` answers `"company": null` and `"companies": 2` or more): every call must carry **your company's agent token**, and the token decides whose books you work in:
   ```sh
   curl -s http://localhost:<port>/api/agent-tools/get_setup_status \
@@ -94,6 +95,7 @@ If it's false, confirm it without asking. The threshold is the Human's setting: 
 - **Defaults:** without one, the item's or account's default centre is filled in, and the result shows which. Null can't clear a default.
 - **Check the preview:** the approval's `posting` shows each income and expense row by centre and project. Tell the Human the split you drafted.
 - **Masters:** `create_cost_center` / `create_project` (and `update_…`) are recorded changes. A group centre, a disabled one, or a closed project can't take a line.
+- **Reading by centre or project:** `get_profit_and_loss` and `get_general_ledger` take `costCenter` / `project` (null: the rows without one). `get_profit_and_loss` with `groupBy` gives a column per centre or project.
 
 **Price lists** hold rates per item: `create_price_list`, `update_price_list`, `get_price_list`, `list_price_lists`. Name one as `priceList` on a draft invoice or quote, and a line without a rate takes the list's. Check `rates` in the result: it says which rate each line used. Without a list, or for an item the list does not price, state the rate.
 

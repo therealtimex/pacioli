@@ -241,6 +241,15 @@ async function main() {
     fail(
       'the approver token and the agent token are the same: they must differ (the agent must not hold the approver credential)'
     );
+  // #65 (agent-dev r117 note 2): never of a cashier's shape.
+  for (const [name, value] of [
+    ['approver', process.env.PACIOLI_APPROVER_TOKEN],
+    ['agent', process.env.PACIOLI_AGENT_TOOL_TOKEN],
+  ])
+    if (value.trim().startsWith('pacioli-cashier-'))
+      fail(
+        `the ${name} token starts with pacioli-cashier-, the prefix of a cashier's till sign-in: move it away for a new one`
+      );
 
   if (pluginMode) {
     // The Human is shown the token once, at /setup; this file records when.

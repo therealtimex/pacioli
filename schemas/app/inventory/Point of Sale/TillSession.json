@@ -26,6 +26,13 @@
       "readOnly": true
     },
     {
+      "fieldname": "cashierLogin",
+      "label": "Cashier Sign-in",
+      "fieldtype": "Link",
+      "target": "TillCashier",
+      "readOnly": true
+    },
+    {
       "fieldname": "status",
       "label": "Status",
       "fieldtype": "Select",
@@ -98,6 +105,13 @@
       "fieldname": "closedBy",
       "label": "Closed By",
       "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "closedByLogin",
+      "label": "Closed By Sign-in",
+      "fieldtype": "Link",
+      "target": "TillCashier",
       "readOnly": true
     },
     {
