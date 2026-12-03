@@ -117,6 +117,12 @@
       "required": true
     },
     {
+      "fieldname": "defaultCostCenter",
+      "label": "Default Cost Centre",
+      "fieldtype": "Link",
+      "target": "CostCenter"
+    },
+    {
       "fieldname": "tax",
       "label": "Tax",
       "fieldtype": "Link",
