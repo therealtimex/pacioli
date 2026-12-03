@@ -721,6 +721,113 @@ test('verifier-2 r76: one item on two lines (CN Hà Nội, CN Sài Gòn), only t
   );
 });
 
+test("verifier-2 r77 note 1: no shipment line has the note line's dimensions (its centre changed before posting): the item's other line is taken", async (t) => {
+  const inv = await invoice('SalesInvoice', '04-08', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: 'CN Hà Nội' },
+  ]);
+  const shp = await draftStockTransferFromInvoice(fyo, {
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name!,
+    date: '2026-04-08',
+    location: LOC,
+  });
+  const s = await fyo.doc.getDoc('Shipment', shp.name, {
+    skipDocumentCache: true,
+  });
+  await (s.items as Doc[])[0].set('costCenter', 'CN Sài Gòn');
+  await s.sync();
+  await s.submit();
+  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  credit.date = day('04-09');
+  await credit.runFormulas();
+  await credit.sync();
+  await credit.submit();
+  const out = await draftStockReturnForInvoiceReturn(fyo, {
+    invoiceType: 'SalesInvoice',
+    creditNote: credit.name!,
+  });
+  t.deepEqual(
+    [
+      out.drafts.map((d) => [d.returnAgainst, d.lines.map((l) => l.quantity)]),
+      out.notReturned,
+    ],
+    [[[s.name, [-1]]], []],
+    'the Hà Nội note line goes back against the Sài Gòn shipment line: 1 drafted, nothing unreturned'
+  );
+});
+
+test("verifier-2 r77 note 2: a note's earlier return comes off its own line's dimensions: the redraft takes Sài Gòn, not Hà Nội", async (t) => {
+  // Sold 1 Sài Gòn and 2 Hà Nội; shipped 2 Hà Nội (S1), then 1 Sài Gòn (S2);
+  // credited 1 of each.
+  const inv = await invoice('SalesInvoice', '04-10', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: 'CN Sài Gòn' },
+    { item: STOCK, quantity: 2, rate: 300000, costCenter: 'CN Hà Nội' },
+  ]);
+  const ship = async (date: string, quantity: number, costCenter: string) => {
+    const doc = fyo.doc.getNewDoc('Shipment', {
+      party: 'KH Phân Bổ',
+      date: day(date),
+      backReference: inv.name,
+    });
+    await doc.append('items', {
+      item: STOCK,
+      location: LOC,
+      quantity,
+      costCenter,
+    } as Any);
+    await doc.sync();
+    await doc.submit();
+    return doc.name!;
+  };
+  const s1 = await ship('04-10', 2, 'CN Hà Nội');
+  const s2 = await ship('04-11', 1, 'CN Sài Gòn');
+  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  await (credit.items as Doc[])[1].set('quantity', -1);
+  credit.date = day('04-12');
+  await credit.runFormulas();
+  await credit.sync();
+  t.deepEqual(
+    (credit.items as Doc[]).map((r) => [r.quantity, r.costCenter ?? null]),
+    [
+      [-1, 'CN Sài Gòn'],
+      [-1, 'CN Hà Nội'],
+    ],
+    'the credit note: 1 Sài Gòn, 1 Hà Nội'
+  );
+  await credit.submit();
+  const ask = () =>
+    draftStockReturnForInvoiceReturn(fyo, {
+      invoiceType: 'SalesInvoice',
+      creditNote: credit.name!,
+    });
+  const first = await ask();
+  const lines = (d: Any) =>
+    d.drafts.map((x: Any) => [
+      x.returnAgainst,
+      x.lines.map((l: Any) => l.quantity),
+    ]);
+  t.deepEqual(
+    lines(first),
+    [
+      [s2, [-1]],
+      [s1, [-1]],
+    ],
+    '1 against S2 (Sài Gòn), 1 against S1 (Hà Nội)'
+  );
+  // Keep the Hà Nội return; discard the Sài Gòn one; draft again.
+  await (
+    await fyo.doc.getDoc('Shipment', first.drafts[0].name, {
+      skipDocumentCache: true,
+    })
+  ).delete();
+  const again = await ask();
+  t.deepEqual(
+    lines(again),
+    [[s2, [-1]]],
+    'the redraft: against S2, the Sài Gòn line (the kept return was Hà Nội)'
+  );
+});
+
 test("a return of a line posted without dimensions stays without them after its item gains a default (a shipment's, an invoice's)", async (t) => {
   const plain = 'Hàng Chưa Gán';
   await fyo.doc
