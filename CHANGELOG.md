@@ -16,6 +16,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **On lines:** invoice, journal, stock and order lines take `costCenter` and `project`. Omitted or null, the core's default fills it, and the result shows it.
     - The core's refusals, which name the line, are given on the line's own input with its code: a group or disabled centre, a closed or disabled project, a balance-sheet journal line. An order's lines get the core's check too.
     - `request_approval` and `request_batch_approval` refuse a draft whose centre or project became unusable after it was saved.
+  - **Reports and the UI** (step 4).
+    - `get_profit_and_loss` and `get_general_ledger` take `costCenter`, `project` and `groupBy`: a column per centre or project, then Unassigned; the GL's `byDimension`. The views do too.
+    - `GET /api/view/dimensions` lists the centres and projects.
+    - The UI's own drafts take a line's centre and project.
+    - A journal line is named `lines[i]` in every refusal.
 - **Purchase order sign-off above a threshold** ([#53](https://github.com/therealtimex/pacioli/issues/53)). The approver can set `purchaseOrderApprovalAbove` (company currency) on the approver surface; agents can't (`update_accounting_settings` refuses it). A purchase order whose total in the company currency, at its own rate, is above it is then confirmed only with a Human's approval: a new approval action, `confirm`, which signs the order and posts nothing. The core's `confirmOrder` asks the gate, failing closed without one. A signed-off order may afterwards only be reduced (`AMEND_NEEDS_SIGNOFF`); cancelling or deleting an order lapses its confirm approvals. Nothing stored means never; 0 means every purchase order with a positive total. Sales orders never need one. See `agent-tools/APPROVALS.md`.
   - **The tools.**
     - `get_order` and `list_orders` give each purchase order's `signOff`: whether its confirm needs a sign-off now, the threshold, its company-currency total, and its confirm approval.
