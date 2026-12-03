@@ -41,17 +41,21 @@ async function call(
   method: string,
   p: string,
   token?: string | null,
-  body?: unknown
+  body?: unknown,
+  timeoutMs?: number
 ): Promise<{ status: number; text: string; json: Record<string, unknown> }> {
+  const abort = new AbortController();
+  const timer = timeoutMs ? setTimeout(() => abort.abort(), timeoutMs) : null;
   const res = await fetch(`${base}${p}`, {
     method,
+    signal: abort.signal,
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(body ? { 'content-type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const text = await res.text();
+  const text = await res.text().finally(() => timer && clearTimeout(timer));
   let json: Record<string, unknown> = {};
   try {
     json = JSON.parse(text) as Record<string, unknown>;
@@ -279,6 +283,114 @@ test('boot window: one company and no folders, /health names it as before', asyn
     running = null;
     fs.rmSync(solo, { recursive: true, force: true });
   }
+});
+
+test('boot window (lead r83): the setup page makes main where further companies are on file: the same window, no company named, no route answered', async (t) => {
+  await running?.close();
+  running = null;
+  // A first run that meets a data folder already holding companies/ (a
+  // restore, say): main's file is moved aside, the folders stay.
+  const aside = path.join(dir, 'main-moved-aside.books.db');
+  fs.renameSync(dbPath, aside);
+  running = await startServer({
+    port: 0,
+    dbPath,
+    newCompany: {},
+    companySetup: 'page',
+  });
+  base = running.url;
+  t.equal(running.setupPending, true, 'waiting for the setup page');
+  const pending = await call('GET', '/health');
+  t.deepEqual(
+    [pending.status, pending.json],
+    [200, { ok: true, setupNeeded: true }],
+    'before the create: healthy, setup needed (#25, unchanged)'
+  );
+
+  let entered!: () => void;
+  const inWindow = new Promise<void>((r) => (entered = r));
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  setBeforeFolderOpens(async () => {
+    entered();
+    await held;
+  });
+  const SETUP_NAME = 'Synthetic Setup Main Co';
+  const creating = call('POST', '/api/setup/company', MAIN_TOKEN, {
+    companyName: SETUP_NAME,
+    country: 'Vietnam',
+  });
+  try {
+    await inWindow;
+    t.deepEqual(
+      [companies().map((c) => c.id), companiesOpening()],
+      [['main'], true],
+      'in the window: main made, the second company not yet open'
+    );
+    const health = await call('GET', '/health');
+    t.deepEqual(
+      [health.status, health.json],
+      [200, { ok: true, companiesOpening: true }],
+      '/health: healthy, the companies opening, naming none'
+    );
+    const api = await call('GET', '/api/health');
+    t.deepEqual(
+      [
+        api.status,
+        api.json.company,
+        api.json.companiesOpening,
+        api.text.includes(SETUP_NAME) || api.text.includes(dir),
+      ],
+      [200, null, true, false],
+      "/api/health: company null; main's name and the data folder nowhere"
+    );
+    // Bounded: without the opening, this waits behind the create in
+    // main's queue, then answers from main's books.
+    let tool: { status: number | string; code: unknown; main: boolean };
+    try {
+      const r = await call(
+        'POST',
+        '/api/agent-tools/get_setup_status',
+        second.agentToken,
+        {},
+        5000
+      );
+      tool = {
+        status: r.status,
+        code: code(r),
+        main: r.text.includes(SETUP_NAME),
+      };
+    } catch {
+      tool = { status: 'no answer in 5 s', code: undefined, main: false };
+    }
+    t.deepEqual(
+      tool,
+      { status: 503, code: 'core_not_ready', main: false },
+      "an agent tool with the second company's agent token: 503 core_not_ready, nothing of main's"
+    );
+  } finally {
+    release();
+    setBeforeFolderOpens(null);
+  }
+  const made = await creating;
+  t.equal(made.status, 200, 'main made on the setup page');
+  const after = await call('GET', '/health');
+  t.deepEqual(
+    [after.status, after.json],
+    [200, { ok: true, companies: 2 }],
+    'after: /health {ok, companies: 2}'
+  );
+  const own = await call(
+    'POST',
+    '/api/agent-tools/get_setup_status',
+    second.agentToken,
+    {}
+  );
+  t.deepEqual(
+    [own.status, companyName(own)],
+    [200, SECOND_NAME],
+    "after: the second company's agent token answers from its own books"
+  );
 });
 
 test('boot window: close', async (t) => {
