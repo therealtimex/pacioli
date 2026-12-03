@@ -109,9 +109,14 @@ export class StockTransferItem extends TransferItem {
       formula: async () => {
         // A return carries what its source line had (getReturnDoc and a
         // note's goods return copy it), never a default (verifier-2 r75).
+        // A line made from an invoice (backReference) keeps that invoice
+        // line's centre, none included: the invoice decides, so cost of
+        // sales follows the sale (core-dev-2 core2 r83, lead core-task
+        // r71b; stockLinkChecks refuses a line on any other).
         if (
           this.costCenter ||
           this.parentdoc?.returnAgainst ||
+          this.parentdoc?.backReference ||
           this.parentdoc?.schemaName !== 'Shipment' ||
           (await isPostedInDb(this.parentdoc))
         ) {

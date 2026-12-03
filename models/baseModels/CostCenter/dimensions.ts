@@ -16,8 +16,10 @@
  *   is saved or submitted (so what posts is what an approval signs; a
  *   default that arrives after an approval makes it stale); only an
  *   enabled leaf centre, and only on an income or expense account; never
- *   on a posted document (its stored row: isPostedInDb) or a return. The
- *   project comes from the line only. A defaulted centre can't be cleared
+ *   on a posted document (its stored row: isPostedInDb) or a return, nor
+ *   on a shipment line made from an invoice, which keeps its invoice
+ *   line's centre, none included (lead core-task r71b). The project comes
+ *   from the line only. A defaulted centre can't be cleared
  *   on a line (the formula fills it again): the default is the company's
  *   rule, so to leave such lines unassigned, change the item's or
  *   account's default (lead r72, intended for v1).
