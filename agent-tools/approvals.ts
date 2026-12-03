@@ -839,6 +839,33 @@ export async function describeApproval(
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
     imbalance: a.action === 'confirm' ? null : journalImbalance(documentContentOf(a.snapshot) ?? {}),
+    // #53 (lead r109): a confirm approval's order, as signed, with its
+    // status now; only on a confirm, so the other approvals read as before.
+    ...(a.action === 'confirm' ? { order: await confirmedOrderOf(fyo, a, documentStatus) } : {}),
+  };
+}
+
+/**
+ * #53 (lead r109): what a purchase order's confirm approval signed (its
+ * snapshot's document): party, date, currency, rate, line count, totals and
+ * companyTotal; with the order's status now (draft, confirmed, ...; null
+ * when it was deleted).
+ */
+async function confirmedOrderOf(fyo: Fyo, a: ApprovalRecord, documentStatus: string | null) {
+  const signed = documentContentOf(a.snapshot ?? {}) ?? {};
+  const text = (v: unknown) => (typeof v === 'string' ? v : null);
+  return {
+    schemaName: a.schemaName,
+    name: a.name,
+    party: text(signed.party),
+    date: text(signed.date),
+    currency: text(signed.currency),
+    exchangeRate: text(signed.exchangeRate),
+    lines: Array.isArray(signed.items) ? signed.items.length : 0,
+    netTotal: text(signed.netTotal),
+    grandTotal: text(signed.grandTotal),
+    companyTotal: text(signed.companyTotal),
+    status: documentStatus === null ? null : documentStatus.toLowerCase(),
   };
 }
 

@@ -81,6 +81,13 @@ Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false,
 
 **Quotes** are offers to a customer and never post: `create_draft_quote`, `update_draft_quote`, `get_quote`, `list_quotes`. When the customer accepts, `convert_quote_to_invoice` makes a draft sales invoice that links back to the quote; it then goes through approval like any other draft.
 
+**Purchase orders above the sign-off threshold** (#53): check `signOff` on `get_order`. If `signOff.required` is true:
+1. ask for the Human's sign-off with `request_approval { schemaName: "PurchaseOrder", name, action: "confirm" }`;
+2. tell the Human it waits in the approval list;
+3. after approval, `confirm_order`.
+
+If it's false, confirm it without asking. The threshold is the Human's setting: never try to change it. Once signed off, an order can only be reduced; order more on a second purchase order.
+
 **Price lists** hold rates per item: `create_price_list`, `update_price_list`, `get_price_list`, `list_price_lists`. Name one as `priceList` on a draft invoice or quote, and a line without a rate takes the list's. Check `rates` in the result: it says which rate each line used. Without a list, or for an item the list does not price, state the rate.
 
 **Units**: an item has a stock unit and may convert to others (`create_unit`, `set_item_units`, `get_item_units`, `list_units`). A draft line can give `unit`: its quantity and rate are then in that unit (2 Box at 100.00). The line is stored in the stock unit, and `inUnit` shows it as you gave it.

@@ -2,7 +2,15 @@
  * Agent-side approval tools. Agents can ask for an approval and read
  * approvals; they cannot decide one. Decisions are made only on the approver
  * surface (/api/approvals/:id/decide with PACIOLI_APPROVER_TOKEN).
+ *
+ * #53 (lead r109): a purchase order's `confirm` approval, the Human's
+ * sign-off above the threshold. request_approval takes it (schemaName
+ * "PurchaseOrder", action "confirm") and gives `order` and `signOff`; the
+ * reads give a confirm approval's `order` (what was signed: party,
+ * currency, totals, companyTotal, and the order's status now).
  */
+import type { Order } from 'models/baseModels/Order/Order';
+import { ModelNameEnum } from 'models/types';
 import {
   APPROVAL_ACTIONS,
   POSTABLE_SCHEMAS,
@@ -11,16 +19,30 @@ import {
   listApprovalRecords,
   requestApproval as requestApprovalRecord,
 } from '../approvals';
-import { fieldError } from '../errors';
+import { AgentToolError, fieldError } from '../errors';
+import { signOffOf } from './orders';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 
+/** #53: what an approval can be for: a postable document, or an order (confirm). */
+const APPROVABLE_SCHEMAS = [...POSTABLE_SCHEMAS, ModelNameEnum.SalesOrder, ModelNameEnum.PurchaseOrder] as const;
+const ORDER_SCHEMAS: readonly string[] = [ModelNameEnum.SalesOrder, ModelNameEnum.PurchaseOrder];
+
 const requestInput = s.object({
   ...writeFields,
-  schemaName: s.enum(POSTABLE_SCHEMAS, 'Type of the draft to be posted.'),
-  name: s.string({ max: 200, description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001".' }),
+  schemaName: s.enum(
+    APPROVABLE_SCHEMAS,
+    'Type of the draft to be posted; "PurchaseOrder" for a confirm (#53). A SalesOrder is never approved (CONFLICT).'
+  ),
+  name: s.string({
+    max: 200,
+    description: 'Document name, e.g. "SINV-1001", "PINV-1001", "PAY-1001", or "PO-1001" for a confirm.',
+  }),
   action: s.optional(
-    s.enum(APPROVAL_ACTIONS, '"submit" (default): post a draft. "cancel": reverse a posted document.')
+    s.enum(
+      APPROVAL_ACTIONS,
+      '"submit" (default): post a draft. "cancel": reverse a posted document. "confirm" (#53): a draft purchase order above the sign-off threshold, before confirm_order.'
+    )
   ),
 });
 
@@ -28,25 +50,57 @@ export const requestApproval: WriteTool = {
   name: 'request_approval',
   kind: 'write',
   description:
-    'Ask an approver to approve posting a draft exactly as it is now (action "submit", the default), or cancelling a posted document (action "cancel"). Creates a pending approval bound to the hash of the content and the action (its `reason` is shown to the approver). A submit approval also stores what the draft posts (`posting`: debit and credit per account and party), signed with the decision; if something outside the draft (master data such as the write-off account) changes what it posts, the approval is stale and you request again. If an open approval for the same content that still posts the same exists it is returned instead (alreadyRequested: true). A stock draft that valuation would refuse at posting (#63: an outflow dated before later outflows that already took its stock, under FIFO) is refused here, BUSINESS_RULE_VIOLATION in the core\'s words with the date it can take, and nothing is requested; its draft says so in `warnings` (NOT_POSTABLE). Agents cannot approve; poll get_approval until it is approved, then call submit_document (or cancel_document).',
+    'Ask an approver to approve posting a draft exactly as it is now (action "submit", the default), or cancelling a posted document (action "cancel"). Creates a pending approval bound to the hash of the content and the action (its `reason` is shown to the approver). A submit approval also stores what the draft posts (`posting`: debit and credit per account and party), signed with the decision; if something outside the draft (master data such as the write-off account) changes what it posts, the approval is stale and you request again. If an open approval for the same content that still posts the same exists it is returned instead (alreadyRequested: true). A stock draft that valuation would refuse at posting (#63: an outflow dated before later outflows that already took its stock, under FIFO) is refused here, BUSINESS_RULE_VIOLATION in the core\'s words with the date it can take, and nothing is requested; its draft says so in `warnings` (NOT_POSTABLE). Agents cannot approve; poll get_approval until it is approved, then call submit_document (or cancel_document). #53: action "confirm" with schemaName "PurchaseOrder" asks a Human to sign off a draft purchase order above the threshold (get_order signOff.required); the approval signs the order\'s content and its companyTotal, and the result gives `order` (what is signed) and `signOff` (required, threshold, companyTotal); then confirm_order uses it. Refused: a sales order, an order that isn\'t a draft, or any other action on an order (CONFLICT); a foreign purchase order with no rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). An order changed after approval (update_draft_order) makes it stale.',
   input: requestInput,
   async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
     const { fyo } = ctx;
-    const out = await requestApprovalRecord(fyo, {
-      schemaName: input.schemaName,
-      name: input.name,
-      action: input.action,
-      agentId: input.agentId,
-      reason: input.reason,
-      key: call.key,
-    });
+    const action = input.action ?? 'submit';
+    // #53: an order is never posted or cancelled; only a purchase order's
+    // confirm is approved (the core refuses a sales order's, CONFLICT).
+    if (ORDER_SCHEMAS.includes(input.schemaName) && action !== 'confirm') {
+      throw new AgentToolError(
+        'CONFLICT',
+        `action: ${input.schemaName} ${input.name} is an order: it posts nothing, so it is never approved for ${action}. A purchase order above the sign-off threshold takes action "confirm". Nothing was requested.`,
+        { field: 'action', action }
+      );
+    }
+    let out: Awaited<ReturnType<typeof requestApprovalRecord>>;
+    try {
+      out = await requestApprovalRecord(fyo, {
+        schemaName: input.schemaName as Parameters<typeof requestApprovalRecord>[1]['schemaName'],
+        name: input.name,
+        action: input.action,
+        agentId: input.agentId,
+        reason: input.reason,
+        key: call.key,
+      });
+    } catch (err) {
+      // #53 (lead r109): a foreign purchase order with no rate while a
+      // threshold is set is fixed on its exchangeRate (update_draft_order).
+      if (err instanceof AgentToolError && err.details?.coreCode === 'RATE_REQUIRED')
+        throw new AgentToolError('VALIDATION_ERROR', err.message, { ...err.details, field: 'exchangeRate' });
+      throw err;
+    }
 
     await call.attach('AgentApproval', out.record.id);
+    const approval = await describeApproval(fyo, out.record);
     return {
       result: {
-        approval: await describeApproval(fyo, out.record),
+        approval,
         alreadyRequested: !out.created,
         superseded: out.superseded,
+        // #53: what the Human signs off, and whether it is needed now.
+        ...(out.record.action === 'confirm'
+          ? {
+              order: (approval as { order?: unknown }).order ?? null,
+              signOff: await signOffOf(
+                fyo,
+                (await fyo.doc.getDoc(out.record.schemaName, out.record.name, {
+                  skipDocumentCache: true,
+                })) as Order
+              ),
+            }
+          : {}),
       },
       reference: { schemaName: 'AgentApproval', name: out.record.id },
     };
@@ -61,7 +115,7 @@ export const getApprovalTool: ReadTool = {
   name: 'get_approval',
   kind: 'read',
   description:
-    'One approval: status (pending, approved, rejected, superseded), effectiveStatus (adds stale, posted, invalid, lapsed and unused: approved but never used, its document posted under another approval, cancelled or discarded; `unused` says which and names the approval used), whether it still matches the document (current), the decision with approver and reason, the approved content snapshot, `posting` (what a submit approval posts, per account and party; null for a cancel and for approvals stored before), `postsDifferently` (the first line where the draft now posts differently: the approval is then stale), `submitRefusals` (submits under it refused by a core or tool rule, with their codes) `lapsed` (its draft was discarded after such a refusal: it posts nothing; the decision itself is unchanged), and `postsToDisabled` [{ schemaName, name, accounts }] when the current draft of a pending or approved submit would post to a disabled account (Post would be refused until it is enabled again or the line moved; the approval is not stale).',
+    'One approval: status (pending, approved, rejected, superseded), effectiveStatus (adds stale, posted, invalid, lapsed and unused: approved but never used, its document posted under another approval, cancelled or discarded; `unused` says which and names the approval used), whether it still matches the document (current), the decision with approver and reason, the approved content snapshot, `posting` (what a submit approval posts, per account and party; null for a cancel and for approvals stored before), `postsDifferently` (the first line where the draft now posts differently: the approval is then stale), `submitRefusals` (submits under it refused by a core or tool rule, with their codes) `lapsed` (its draft was discarded after such a refusal: it posts nothing; the decision itself is unchanged), `order` (#53, a confirm approval: what was signed and the order\'s status now), and `postsToDisabled` [{ schemaName, name, accounts }] when the current draft of a pending or approved submit would post to a disabled account (Post would be refused until it is enabled again or the line moved; the approval is not stale).',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const record = await getApproval(ctx.fyo, input.id);
@@ -73,7 +127,7 @@ export const getApprovalTool: ReadTool = {
 };
 
 const listInput = s.object({
-  schemaName: s.optional(s.enum(POSTABLE_SCHEMAS)),
+  schemaName: s.optional(s.enum([...POSTABLE_SCHEMAS, ModelNameEnum.PurchaseOrder] as const)),
   name: s.optional(s.string({ max: 200, description: 'Document name.' })),
   status: s.optional(s.enum(['pending', 'approved', 'rejected', 'superseded'] as const)),
   action: s.optional(s.enum(APPROVAL_ACTIONS)),
@@ -85,7 +139,7 @@ export const listApprovals: ReadTool = {
   name: 'list_approvals',
   kind: 'read',
   description:
-    'Approvals and their decisions, newest first: who requested (agent, reason), who decided (approverId, approverKind human|delegate, reason), whether still current, and whether posted. Filter by document type, name or status. The list does not re-check what each draft posts (`postingChecked: false`, `postsDifferently: null`); get_approval does.',
+    'Approvals and their decisions, newest first: who requested (agent, reason), who decided (approverId, approverKind human|delegate, reason), whether still current, and whether posted. Filter by document type, name, status or action. #53: a confirm approval (a purchase order\'s sign-off) carries `order`: what was signed (party, date, currency, exchangeRate, line count, netTotal, grandTotal, companyTotal) and the order\'s status now. The list does not re-check what each draft posts (`postingChecked: false`, `postsDifferently: null`); get_approval does.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const records = await listApprovalRecords(ctx.fyo, {

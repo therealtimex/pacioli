@@ -19,10 +19,12 @@
 # 231 on b8e81d77's specs, #63's among them, with testOutflowsAtRequest;
 # 234 on f412adb3's specs (#61's testOrderForeign among them), with
 # testOrderFxTools and testRunnerFloor; 236 on b0625248's specs
-# (testInvoiceReturnStock), with testNoteReturnTools).
+# (testInvoiceReturnStock), with testNoteReturnTools; 245 on fa1df2ec's
+# specs (#53's testPoSignoff and testPoSignoffSchemas among them), with
+# testPoSignoffTools).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=236
+MIN_SPEC_FILES=245
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
