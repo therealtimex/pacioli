@@ -18350,6 +18350,35 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
   t.end();
 });
 
+test('ui (r73): browser storage only through window.*, never the bare names', (t) => {
+  // verifier-2's r65 note 1: the tests record window.sessionStorage and
+  // window.localStorage (and now the bare globals); the code itself names
+  // them through window, so no write goes by a name a test doesn't watch.
+  const files: string[] = [];
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(vue|ts)$/.test(e.name)) files.push(f);
+    }
+  };
+  walk(path.join(root, 'ui', 'src'));
+  const bare = files.flatMap((f) =>
+    fs
+      .readFileSync(f, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .split('\n')
+      .filter((line) => !/^\s*\/\//.test(line))
+      .filter((line) =>
+        /(^|[^.\w$'"])(sessionStorage|localStorage)\b/.test(line)
+      )
+      .map((line) => `${path.relative(root, f)}: ${line.trim()}`)
+  );
+  t.deepEqual(bare, [], 'no bare sessionStorage or localStorage in ui/src');
+  t.end();
+});
+
 test('ui r63 (#46): the company you are in, and New company for the owner, on the suite’s server', async (t) => {
   const ses = await import('../src/lib/session');
   // No browser here: storage that records what is written, so the new
@@ -18362,13 +18391,22 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     setItem: (k: string, v: string) => written.push(`${k}=${v}`),
     removeItem: () => undefined,
   });
+  // r73 (verifier-2's r65 note 1): the same recording stores as the bare
+  // globals too: a page writing \`sessionStorage\` without \`window.\` is
+  // seen (in a browser both are the same object).
+  const stores = { sessionStorage: store(), localStorage: store() };
+  const gs = globalThis as unknown as Record<string, unknown>;
+  const storesBefore = {
+    sessionStorage: gs.sessionStorage,
+    localStorage: gs.localStorage,
+  };
+  Object.assign(gs, stores);
   if (!hadWindow)
     g.window = {
       addEventListener() {},
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
-      sessionStorage: store(),
-      localStorage: store(),
+      ...stores,
     };
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
@@ -18636,6 +18674,9 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
   } finally {
     ses.signOut();
     if (!hadWindow) delete g.window;
+    for (const [k, v] of Object.entries(storesBefore))
+      if (v === undefined) delete gs[k];
+      else gs[k] = v;
   }
   t.end();
 });
@@ -18653,13 +18694,22 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
     setItem: (k: string, v: string) => written.push(`${k}=${v}`),
     removeItem: () => undefined,
   });
+  // r73 (verifier-2's r65 note 1): the same recording stores as the bare
+  // globals too: a page writing \`sessionStorage\` without \`window.\` is
+  // seen (in a browser both are the same object).
+  const stores = { sessionStorage: store(), localStorage: store() };
+  const gs = globalThis as unknown as Record<string, unknown>;
+  const storesBefore = {
+    sessionStorage: gs.sessionStorage,
+    localStorage: gs.localStorage,
+  };
+  Object.assign(gs, stores);
   if (!hadWindow)
     g.window = {
       addEventListener() {},
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
-      sessionStorage: store(),
-      localStorage: store(),
+      ...stores,
     };
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
@@ -19098,6 +19148,9 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
   } finally {
     ses.signOut();
     if (!hadWindow) delete g.window;
+    for (const [k, v] of Object.entries(storesBefore))
+      if (v === undefined) delete gs[k];
+      else gs[k] = v;
   }
 
   // 9. Every refusal the company routes give has words (pinned to the
