@@ -1848,7 +1848,7 @@ test('companies (#64, verifier-2 r57): a copy of a further company that sorts fi
   t.ok(
     logged.some((l) =>
       l.includes(
-        'companies 0-acme and acme-vn hold the same token: neither is opened'
+        'companies 0-acme, acme-vn hold the same token: none of them is opened'
       )
     ) &&
       !logged.some(
@@ -1858,6 +1858,72 @@ test('companies (#64, verifier-2 r57): a copy of a further company that sorts fi
   );
   const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
   t.equal(mainOk.status, 200, "main's own token still works");
+
+  // verifier-2 r58 case B: a third copy sorting after the pair: none of
+  // the three opens, whatever the order.
+  await running.close();
+  const third = path.join(dir, 'companies', 'zz-acme');
+  fs.mkdirSync(third, { recursive: true, mode: 0o700 });
+  for (const f of ['approver.token', 'agent.token']) {
+    fs.copyFileSync(path.join(real, f), path.join(third, f));
+    fs.chmodSync(path.join(third, f), 0o600);
+  }
+  fs.copyFileSync(acmeFile(), path.join(third, 'pacioli.books.db'));
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const listB = await call('GET', '/api/companies', MAIN_TOKEN);
+  const caseB = await state();
+  const partyB = await tool('create_party', acme.agentToken, {
+    idempotencyKey: 'r58-case-b-party',
+    agentId: 'p64',
+    reason: 'case B',
+    name: 'R58 Case B Party',
+    role: 'Customer',
+  });
+  t.deepEqual(
+    [
+      (listB.json.companies as { id: string }[]).map((c) => c.id),
+      (listB.json.broken as { id: string; reason: string }[])
+        .filter((b) => /acme/.test(b.id))
+        .map((b) => `${b.id}:${b.reason}`)
+        .sort(),
+      caseB.session,
+      [partyB.status, code(partyB)],
+    ],
+    [
+      ['main'],
+      [
+        '0-acme:duplicate_tokens',
+        'acme-vn:duplicate_tokens',
+        'zz-acme:duplicate_tokens',
+      ],
+      [401, 'company_token_required'],
+      [401, 'company_token_required'],
+    ],
+    "case B (a third copy sorting last): none of the three opens; acme's tokens reach none of them, and nothing is written"
+  );
+  await running.close();
+  fs.renameSync(third, path.join(dir, 'zz-acme.moved'));
+
+  // verifier-2 r58 case C: the limit lets only the first of the pair open.
+  const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  process.env.PACIOLI_MAX_OPEN_COMPANIES = '2';
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+    const caseC = await state();
+    t.deepEqual(
+      [caseC.open, caseC.broken.sort(), caseC.session, caseC.agent],
+      [
+        ['main'],
+        ['0-acme:duplicate_tokens', 'acme-vn:duplicate_tokens'],
+        [401, 'company_token_required'],
+        [401, 'company_token_required'],
+      ],
+      "case C (the limit at 2): neither of the pair opens; acme's tokens are 401, not the copy's books"
+    );
+  } finally {
+    if (savedMax === undefined) delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+    else process.env.PACIOLI_MAX_OPEN_COMPANIES = savedMax;
+  }
 
   // Without a company file: 0-acme is incomplete; acme's tokens reach acme.
   await running.close();
