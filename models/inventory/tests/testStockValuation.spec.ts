@@ -21,6 +21,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
+import { stockTieAsAt } from 'tests/stockTie';
 import { VN_CHART } from 'tests/vietnam';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -88,6 +89,17 @@ for (const country of ['Vietnam', 'United States'] as const) {
     const ties = async (t: Any, date: string) => {
       const tie = await stockValueTie(fyo, date);
       t.ok(tie.ties, `${label} ${date}: stock ${tie.stockValue.round(2)} = stock in hand ${tie.ledger.round(2)}`);
+      await tiesFromRaw(t, date, tie);
+    };
+    // #54 (lead r63): the same tie from raw rows (tests/stockTie.ts), so
+    // stockValueTie is checked against something other than itself.
+    const tiesFromRaw = async (t: Any, date: string, tie: Awaited<ReturnType<typeof stockValueTie>>) => {
+      const raw = await stockTieAsAt(fyo, date);
+      t.deepEqual(
+        [raw.stock.round(2), raw.ledger.round(2), tie.stockValue.round(2), tie.ledger.round(2)],
+        [raw.stock.round(2), raw.stock.round(2), raw.stock.round(2), raw.stock.round(2)],
+        `${label} ${date}: from raw rows, stock ${raw.stock.round(2)} = ledger ${raw.ledger.round(2)}, and stockValueTie reads the same`
+      );
     };
 
     test(`${label}: a month of stock, the tie at each month end`, async (t) => {
@@ -191,6 +203,7 @@ for (const country of ['Vietnam', 'United States'] as const) {
       t.equal((await ledgerOf(fyo, m.name!)).length, 0, `${label}: a manufacture posts nothing to the ledger`);
       const after = await stockValueTie(fyo, '2026-03-31');
       t.deepEqual([after.stockValue.round(2), after.ties], [before.round(2), true], `${label}: the stock value unchanged; ties`);
+      await tiesFromRaw(t, '2026-03-31', after);
       const s = await fyo.doc.getDoc('InventorySettings');
       await s.set('valuationMethod', method === 'FIFO' ? 'MovingAverage' : 'FIFO');
       let msg = 'saved';
