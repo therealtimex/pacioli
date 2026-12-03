@@ -52,7 +52,13 @@ export const POSTING_SCHEMAS: readonly string[] = [
   ModelNameEnum.StockMovement,
 ];
 
-export type PostingAction = 'submit' | 'cancel';
+/**
+ * `submit` posts, `cancel` posts the reversal. Pacioli (#53): `confirm`
+ * confirms a purchase order above the sign-off threshold; it posts nothing
+ * and is asked only by checkConfirmGate (models/baseModels/Order/
+ * orderActions.ts), never for POSTING_SCHEMAS.
+ */
+export type PostingAction = 'submit' | 'cancel' | 'confirm';
 
 export interface PostingRequest {
   /** `submit` posts the document; `cancel` posts its reversal. */
@@ -79,6 +85,12 @@ export interface PostingRequest {
   } | null;
   /** The instance about to be written. Read it; do not change it. */
   doc: Doc;
+  /**
+   * #53, `confirm` only: whether the sign-off threshold requires an
+   * approval. When false the gate allows the confirm either way, naming a
+   * current approval if there is one (it is then used, lead r52 D4).
+   */
+  required?: boolean;
 }
 
 export type PostingDecision =
@@ -98,6 +110,24 @@ export interface PostingGate {
   /** Short stable name, e.g. "agent-approvals". */
   readonly id: string;
   check(request: PostingRequest, fyo: Fyo): Promise<PostingDecision>;
+  /**
+   * #53: the confirm the gate allowed with `ref` was written (same
+   * transaction): mark the approval used.
+   */
+  confirmed?(
+    fyo: Fyo,
+    ref: string,
+    by: { agentId: string; key: string }
+  ): Promise<void>;
+  /**
+   * #53: an order was cancelled or deleted (same transaction): its open
+   * `confirm` approvals lapse.
+   */
+  orderClosed?(
+    fyo: Fyo,
+    order: { schemaName: string; name: string },
+    how: 'cancelled' | 'deleted'
+  ): Promise<void>;
 }
 
 export class PostingRefusedError extends ValidationError {
@@ -461,4 +491,81 @@ export function postingTransition(
   }
 
   return null;
+}
+
+/** The ref a gate gives a confirm it allows without an approval. */
+export const SIGN_OFF_NOT_REQUIRED = 'sign-off-not-required';
+
+/**
+ * Pacioli (#53, lead r52 D2): ask the gate whether `doc` (a purchase order)
+ * may be confirmed with `content` (its orderContent). Returns the approval
+ * that allows it, or null when none was needed and none is current.
+ * Fail closed: when the sign-off is `required` and no gate is registered,
+ * or the gate fails or refuses, it throws PostingRefusedError and nothing
+ * is written. Not required and no gate: null, as before #53.
+ */
+export async function checkConfirmGate(
+  doc: Doc,
+  content: PostingContent,
+  required: boolean
+): Promise<string | null> {
+  const action: PostingAction = 'confirm';
+  const label = `${doc.schemaName} ${String(doc.name ?? '')}`;
+  const contentHash = contentHashOf({ action, document: content });
+  const gate = getPostingGate(doc.fyo);
+  if (!gate) {
+    if (!required) {
+      return null;
+    }
+    refuse(
+      doc,
+      action,
+      'POSTING_GATE_MISSING',
+      `${label} was not confirmed: its total is above the purchase order sign-off threshold, which needs an approval, and no approval gate is registered in this app.`,
+      contentHash,
+      null
+    );
+  }
+  let decision: PostingDecision;
+  try {
+    decision = await gate.check(
+      {
+        action,
+        schemaName: doc.schemaName,
+        name: String(doc.name ?? ''),
+        content,
+        contentHash,
+        derivedFrom: null,
+        doc,
+        required,
+      },
+      doc.fyo
+    );
+  } catch (error) {
+    refuse(
+      doc,
+      action,
+      'POSTING_GATE_ERROR',
+      `${label}: the approval gate "${gate.id}" failed (${String(
+        (error as Error)?.message ?? error
+      )}). It was not confirmed.`,
+      contentHash,
+      gate.id
+    );
+  }
+  if (!decision || decision.allow !== true || !decision.ref) {
+    refuse(
+      doc,
+      action,
+      decision && decision.allow === false && decision.code
+        ? decision.code
+        : 'POSTING_REFUSED',
+      decision && decision.allow === false && decision.message
+        ? decision.message
+        : `${label}: the approval gate "${gate.id}" did not allow the confirm.`,
+      contentHash,
+      gate.id
+    );
+  }
+  return decision.ref === SIGN_OFF_NOT_REQUIRED ? null : decision.ref;
 }
