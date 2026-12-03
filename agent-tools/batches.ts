@@ -874,6 +874,7 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, dimensionRefused.message),
         coreCode: dimensionRefused.code,
+        ...(dimensionRefused.line ? { line: dimensionRefused.line } : {}),
       });
     planned.push({
       schemaName: d.schemaName,

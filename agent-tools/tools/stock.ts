@@ -608,7 +608,7 @@ async function applyStock(fyo: Fyo, doc: Doc, content: StockContent) {
     // #42 P4: as given; omitted, the core's default at save.
     await setLineDimensions(row, line);
   }
-  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items', false);
+  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
 }
 
 /** Differences between the draft as given and as the core holds it. */

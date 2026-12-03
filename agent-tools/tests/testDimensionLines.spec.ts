@@ -233,8 +233,43 @@ test('refusals on the line, the core\'s code in details.reason, nothing drafted'
     ],
   });
   t.deepEqual([group.details?.field, group.details?.reason], ['lines[0].costCenter', 'COST_CENTER_GROUP'], 'a journal line on a group');
-  const core = toAgentToolError(new DimensionError('COST_CENTER_GROUP', 'JournalEntry JV-1, line 1 (X): cost centre G is a group'));
-  t.deepEqual([core.code, core.details?.reason], ['VALIDATION_ERROR', 'COST_CENTER_GROUP'], "the core's own refusal at save: VALIDATION_ERROR, its code");
+  const onlyProject = await refused('create_draft_journal_entry', {
+    date: '2026-02-05',
+    lines: [
+      { account: expense, debit: '40.00' },
+      { account: cash, credit: '40.00', project: 'DL Fit-out' },
+    ],
+  });
+  t.deepEqual(
+    [onlyProject.details?.field, onlyProject.details?.reason],
+    ['lines[1].project', 'DIMENSION_ON_BALANCE_SHEET'],
+    'a project alone on the cash line: on lines[1].project'
+  );
+  const shp = await refused('create_draft_shipment', {
+    party: 'DL Customer',
+    date: '2026-02-05',
+    items: [{ item: 'DL Gear', quantity: 1, location: 'DL Store', costCenter: 'DL Regions' }],
+  });
+  t.deepEqual(
+    [shp.code, shp.details?.field, shp.details?.reason],
+    ['VALIDATION_ERROR', 'items[0].costCenter', 'COST_CENTER_GROUP'],
+    'a stock line on a group: on items[0].costCenter'
+  );
+  // lead r116 (core2 r75): the core names the line; without one (a delete) no field.
+  const at = toAgentToolError(
+    new DimensionError('COST_CENTER_GROUP', 'JournalEntry JV-1, line 2 (X): cost centre G is a group', {
+      table: 'accounts',
+      line: 1,
+      field: 'costCenter',
+    })
+  );
+  t.deepEqual(
+    [at.code, at.details?.reason, at.details?.field],
+    ['VALIDATION_ERROR', 'COST_CENTER_GROUP', 'accounts[1].costCenter'],
+    "the core's refusal: VALIDATION_ERROR on the line it names"
+  );
+  const inUse = toAgentToolError(new DimensionError('DIMENSION_IN_USE', 'Cost centre X is in use'));
+  t.deepEqual([inUse.details?.reason, inUse.details?.field], ['DIMENSION_IN_USE', undefined], 'one naming no line: no field');
 });
 
 test('a journal entry, a shipment, a stock movement and a purchase order take them', async (t) => {
@@ -321,9 +356,9 @@ test('at the request: a centre disabled after the draft was saved is refused, si
   const before = await count('AgentApproval');
   const one = await refused('request_approval', { schemaName: 'JournalEntry', name: je.name });
   t.deepEqual(
-    [one.code, one.details?.field, one.details?.coreCode],
-    ['BUSINESS_RULE_VIOLATION', 'name', 'COST_CENTER_DISABLED'],
-    'request_approval: BUSINESS_RULE_VIOLATION on name, the core\'s code'
+    [one.code, one.details?.field, one.details?.coreCode, one.details?.line],
+    ['BUSINESS_RULE_VIOLATION', 'name', 'COST_CENTER_DISABLED', 'accounts[0].costCenter'],
+    'request_approval: BUSINESS_RULE_VIOLATION on name, the core\'s code, and the line'
   );
   t.ok(/can't post as it stands/.test(one.message) && /No approval was requested/.test(one.message), 'in words');
   const batch = await refused('request_batch_approval', {
@@ -331,9 +366,9 @@ test('at the request: a centre disabled after the draft was saved is refused, si
   });
   const issue = (batch.details?.issues as Any[])?.[0];
   t.deepEqual(
-    [batch.code, issue?.field, issue?.coreCode],
-    ['BUSINESS_RULE_VIOLATION', 'documents[0].name', 'COST_CENTER_DISABLED'],
-    'request_batch_approval: on documents[0].name'
+    [batch.code, issue?.field, issue?.coreCode, issue?.line],
+    ['BUSINESS_RULE_VIOLATION', 'documents[0].name', 'COST_CENTER_DISABLED', 'accounts[0].costCenter'],
+    'request_batch_approval: on documents[0].name, with the line'
   );
   t.equal(await count('AgentApproval'), before, 'nothing requested');
 });

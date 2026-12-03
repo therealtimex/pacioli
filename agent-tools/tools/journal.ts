@@ -7,7 +7,7 @@
  * here. Posts nothing: request_approval (or request_batch_approval), then
  * submit_document.
  */
-import { checkLineDimension, dimensionInputs } from '../lineDimensions';
+import { checkLineDimension, dimensionInputs, onJournalLines } from '../lineDimensions';
 import {
   Units,
   ZERO,
@@ -350,14 +350,9 @@ export const createDraftJournalEntryTool: WriteTool = {
         party = found.name;
       }
       // #42 P4: the line's dimensions, on its own input.
-      // Refused at once, with the core's code in details.reason.
+      // #42 P4: the names exist; the rules are the core's, at save.
       if (line.costCenter || line.project)
-        await checkLineDimension(
-          fyo,
-          path,
-          { costCenter: line.costCenter, project: line.project, account: account.name },
-          true
-        );
+        await checkLineDimension(fyo, path, { costCenter: line.costCenter, project: line.project });
       lines.push({
         account: account.name,
         ...out,
@@ -384,6 +379,7 @@ export const createDraftJournalEntryTool: WriteTool = {
     }
     if (issues.length) throw validationError(issues);
 
+    // #42 P4: the core's refusal of a line's dimensions, on `lines[i]`.
     const name = await createDraftJournalEntry(fyo, {
       date: args.date,
       entryType: args.entryType,
@@ -391,6 +387,8 @@ export const createDraftJournalEntryTool: WriteTool = {
       referenceDate: args.referenceDate ?? null,
       userRemark: args.userRemark ?? null,
       lines,
+    }).catch((err) => {
+      throw onJournalLines(err);
     });
     await call.attach(JOURNAL_ENTRY, name);
     const doc = await loadDoc(fyo, JOURNAL_ENTRY, name, 'idempotencyKey');

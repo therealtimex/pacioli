@@ -3,16 +3,16 @@
  * through the tools.
  *
  * The rules are the core's (models/baseModels/CostCenter/dimensions.ts,
- * #42 P2), checked at a draft's save and at submit. They're said here
- * first, on the line's own input (`items[2].costCenter`), with the core's
- * code in `details.reason`:
+ * #42 P2), checked at a draft's save and at submit. Its refusal names the
+ * line (core2 r75: table, line, field), so the tools give it on the line's
+ * own input (`items[2].costCenter`), with the core's code in
+ * `details.reason` (errors.ts); the tools check only that a name exists:
  * - an unknown centre or project;
  * - a group centre (COST_CENTER_GROUP), a disabled one
  *   (COST_CENTER_DISABLED);
  * - a closed project (PROJECT_CLOSED), a disabled one (PROJECT_DISABLED);
  * - on an invoice or journal line whose account isn't an income or expense
  *   account (DIMENSION_ON_BALANCE_SHEET).
- * The core still checks at save; its refusal is mapped in errors.ts.
  *
  * Omitted or null: the core's default (the line's item's, else its
  * account's: an enabled leaf, on an income or expense account only), which
@@ -29,10 +29,9 @@ import type { Doc } from 'fyo/model/doc';
 import {
   DimensionError,
   assertLineDimensions,
-  isProfitAndLoss,
 } from 'models/baseModels/CostCenter/dimensions';
 import { ModelNameEnum } from 'models/types';
-import { AgentToolError } from './errors';
+import { AgentToolError, dimensionPath, toAgentToolError } from './errors';
 import { notPostable } from './outflowsPostable';
 import { s } from './spec';
 
@@ -72,84 +71,64 @@ export async function setLineDimensions(row: Doc, line: LineDimensions): Promise
 type Raw = Record<string, unknown>;
 
 /**
- * The line's dimensions against the core's rules, in its own words, on
- * `${table}[i].costCenter` / `.project`. `account` is the line's account
- * for an invoice or journal line (null for a stock or order line).
+ * The names a draft's lines give exist (an unknown one is the core's bare
+ * link error otherwise), said on `${table}[i].costCenter` / `.project`.
+ * The rules themselves are the core's, at save: its DimensionError names
+ * the line (errors.ts maps it there).
  */
+export async function checkRowDimensions(fyo: Fyo, rows: Doc[], table: string): Promise<void> {
+  for (const [i, row] of rows.entries())
+    await checkLineDimension(fyo, `${table}[${i}]`, {
+      costCenter: (row.costCenter as string | null) ?? null,
+      project: (row.project as string | null) ?? null,
+    });
+}
+
+/** One line's names exist (see checkRowDimensions). */
 export async function checkLineDimension(
   fyo: Fyo,
   path: string,
-  line: { costCenter?: string | null; project?: string | null; account?: string | null },
-  byAccount: boolean
+  line: { costCenter?: string | null; project?: string | null }
 ): Promise<void> {
-  const fail = (field: string, message: string, reason?: string) =>
-    new AgentToolError('VALIDATION_ERROR', `${path}.${field}: ${message}`, {
-      field: `${path}.${field}`,
-      ...(reason ? { reason, coreCode: reason } : {}),
-    });
-  const costCenter = line.costCenter || null;
-  const project = line.project || null;
-  if (costCenter) {
-    const c = (
-      (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
-        fields: ['isGroup', 'disabled'],
-        filters: { name: costCenter },
-      })) as Raw[]
-    )[0];
-    if (!c) throw fail('costCenter', `cost centre "${costCenter}" does not exist; create it with create_cost_center`);
-    if (Number(c.isGroup))
-      throw fail('costCenter', `cost centre ${costCenter} is a group; a line takes a cost centre under it.`, 'COST_CENTER_GROUP');
-    if (Number(c.disabled))
-      throw fail('costCenter', `cost centre ${costCenter} is disabled.`, 'COST_CENTER_DISABLED');
-  }
-  if (project) {
-    const p = (
-      (await fyo.db.getAllRaw(ModelNameEnum.Project, {
-        fields: ['status', 'disabled'],
-        filters: { name: project },
-      })) as Raw[]
-    )[0];
-    if (!p) throw fail('project', `project "${project}" does not exist; create it with create_project`);
-    if (p.status === 'closed') throw fail('project', `project ${project} is closed.`, 'PROJECT_CLOSED');
-    if (Number(p.disabled)) throw fail('project', `project ${project} is disabled.`, 'PROJECT_DISABLED');
-  }
-  if ((costCenter || project) && byAccount && line.account && !(await isProfitAndLoss(fyo, line.account)))
-    throw fail(
-      costCenter ? 'costCenter' : 'project',
-      `account ${line.account} isn't an income or expense account; only income and expense lines take a cost centre or project.`,
-      'DIMENSION_ON_BALANCE_SHEET'
+  if (line.costCenter && !(await fyo.db.exists(ModelNameEnum.CostCenter, line.costCenter)))
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `${path}.costCenter: cost centre "${line.costCenter}" does not exist; create it with create_cost_center`,
+      { field: `${path}.costCenter` }
+    );
+  if (line.project && !(await fyo.db.exists(ModelNameEnum.Project, line.project)))
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `${path}.project: project "${line.project}" does not exist; create it with create_project`,
+      { field: `${path}.project` }
     );
 }
 
-/** Each row of a built draft (`table`: the input's name for its lines). */
-export async function checkRowDimensions(
-  fyo: Fyo,
-  rows: Doc[],
-  table: string,
-  byAccount: boolean
-): Promise<void> {
-  for (const [i, row] of rows.entries())
-    await checkLineDimension(
-      fyo,
-      `${table}[${i}]`,
-      {
-        costCenter: (row.costCenter as string | null) ?? null,
-        project: (row.project as string | null) ?? null,
-        account: byAccount ? ((row.account as string | null) ?? null) : null,
-      },
-      byAccount
-    );
+/**
+ * A journal entry's DimensionError on its tool's input: the core's table
+ * is `accounts`, the tool's `lines`.
+ */
+export function onJournalLines(err: unknown): unknown {
+  if (!(err instanceof DimensionError)) return err;
+  const e = toAgentToolError(err);
+  const field = typeof e.details?.field === 'string' ? e.details.field.replace(/^accounts\[/, 'lines[') : undefined;
+  return new AgentToolError(e.code, e.message, { ...(e.details ?? {}), ...(field ? { field } : {}) });
 }
 
-/** The core's refusal of `doc`'s dimensions now (a draft), else null. */
-export async function dimensionRefusal(doc: Doc): Promise<{ code: string; message: string } | null> {
+/**
+ * The core's refusal of `doc`'s dimensions now (a draft), else null; `line`
+ * is the document's line it names (`accounts[0].costCenter`).
+ */
+export async function dimensionRefusal(
+  doc: Doc
+): Promise<{ code: string; message: string; line: string | null } | null> {
   if (doc.submitted || doc.cancelled) return null;
   try {
     await assertLineDimensions(doc);
     return null;
   } catch (err) {
     if (!(err instanceof DimensionError)) throw err;
-    return { code: err.code, message: err.message };
+    return { code: err.code, message: err.message, line: dimensionPath(err) };
   }
 }
 
@@ -165,6 +144,8 @@ export async function assertDimensionsPostable(doc: Doc, field: string): Promise
       schemaName: doc.schemaName,
       name: doc.name as string,
       coreCode: refusal.code,
+      // The document's line (lead r116): change it, then ask again.
+      ...(refusal.line ? { line: refusal.line } : {}),
     }
   );
 }

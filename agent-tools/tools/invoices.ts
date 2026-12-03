@@ -933,7 +933,7 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     await setLineDimensions(row, line);
   }
   // #42 P4: each line's dimensions against the core's rules, on its input.
-  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items', true);
+  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
 
   // #16: the redemption asked for, after the lines its value comes off.
   if (doc.fieldMap.redeemLoyaltyPoints && input.redeemLoyaltyPoints) {

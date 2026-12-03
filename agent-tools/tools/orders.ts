@@ -56,6 +56,7 @@ import {
   signOffRequirement,
 } from 'models/baseModels/Order/orderSignoff';
 import { PostingRefusedError } from 'models/posting/gate';
+import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { ModelNameEnum } from 'models/types';
 import {
   approvalContent,
@@ -479,7 +480,12 @@ async function applyOrder(
     // #42 P4: as given; the documents made from it take them.
     await setLineDimensions(row, line);
   }
-  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items', false);
+  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
+  // The core checks an order's documents' lines at their save, not the
+  // order's own: its rule asked here, read-only, so an order isn't saved
+  // with a line every document made from it would be refused for (a group
+  // or disabled centre, a closed or disabled project). On items[i].
+  await assertLineDimensions(doc);
 }
 
 function createOrderTool(schemaName: OrderSchema): WriteTool {
