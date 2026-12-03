@@ -231,6 +231,22 @@ test('make: the approver only; the fields; the token once; the whole token diges
     id: (second.json.cashier as { id: string }).id,
     token: second.json.token as string,
   };
+  // lead r78: the first live cashier's answer tells the Human the agent
+  // now needs its token on this machine; the second's doesn't.
+  t.deepEqual(
+    [
+      [made.json.agentTokenNowRequired, made.json.agentTokenNote],
+      [second.json.agentTokenNowRequired, second.json.agentTokenNote],
+    ],
+    [
+      [
+        true,
+        'From now on, agents need the agent token on this machine too. Give it to them (<data folder>/agent.token).',
+      ],
+      [undefined, undefined],
+    ],
+    "the first cashier's answer carries the note (main's agent.token); the second's doesn't"
+  );
   madeTokens.push(minh.token);
   mainIds.push(minh.id);
 
@@ -562,9 +578,15 @@ test('lead r77: after the last cashier is revoked, loopback is as before; a new 
   madeTokens.push(minh.token);
   mainIds.push(minh.id);
   t.deepEqual(
-    [revoked.status, open, made.status, await loopback(null)],
-    [200, [200, null], 200, NEEDS_TOKEN],
-    'none live: 200 without a token; one made again: 401'
+    [
+      revoked.status,
+      open,
+      made.status,
+      made.json.agentTokenNowRequired,
+      await loopback(null),
+    ],
+    [200, [200, null], 200, true, NEEDS_TOKEN],
+    'none live: 200 without a token; one made again carries the note, and: 401'
   );
 });
 
@@ -648,6 +670,11 @@ test('several companies: a cashier belongs to one; archive refuses it, unarchive
     id: (c.json.cashier as { id: string }).id,
     token: c.json.token as string,
   };
+  t.equal(
+    c.json.agentTokenNote,
+    'From now on, agents need the agent token on this machine too. Give it to them (<data folder>/companies/acme-vn/agent.token).',
+    "acme's first cashier: the note names acme's own agent.token"
+  );
   madeTokens.push(acmeCashier.token);
   const acmeSession = await call('GET', '/api/session', acmeCashier.token);
   const mainSession = await call('GET', '/api/session', minh.token);

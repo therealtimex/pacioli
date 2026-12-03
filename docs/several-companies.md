@@ -141,7 +141,7 @@ Owner only: each takes `main`'s approver token, and each is recorded in `main`'s
 Each company's approver can give each cashier their own draft-only sign-in for the till.
 
 - **Made, listed and revoked** with the company's own approver token. Main's token doesn't reach a further company's cashiers.
-  - `POST /api/till/cashiers` `{fullName, approverId, approverKind?, reason}` answers `{cashier, token}`. The token is shown in that answer only.
+  - `POST /api/till/cashiers` `{fullName, approverId, approverKind?, reason}` answers `{cashier, token}`. The token is shown in that answer only. For the company's first live cashier (none before, or all revoked), the answer also has `agentTokenNowRequired: true` and `agentTokenNote`: "From now on, agents need the agent token on this machine too. Give it to them (`<data folder>/agent.token`)". A further company's note names `companies/<id>/agent.token`. The page shows it once.
   - `GET /api/till/cashiers` lists `{id, fullName, madeAt, madeBy, revokedAt, revokedBy, revokeReason}`, never a digest.
   - `POST /api/till/cashiers/<id>/revoke` `{approverId, approverKind?, reason}` takes effect from the next request. It's never undone: a cashier who needs a sign-in again gets a new one.
   - Each one is recorded in that company's approver log: `cashier_create` and `cashier_revoke`, with the id and name, never the token.
