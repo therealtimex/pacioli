@@ -738,7 +738,7 @@ A cost centre (a branch, a department) and a project read income and expenses ap
     - an unknown name (the tools check that it exists).
 
     Nothing is drafted.
-  - **An order's lines** aren't checked by the core at the order's save, only the documents made from it. `create_draft_*_order` and `update_draft_order` run the core's own check, read-only, so no order is saved with a line every document from it would be refused for.
+  - **An order's lines** aren't checked by the core at the order's save, only the documents made from it. `create_draft_*_order` and `update_draft_order` run the core's own check, read-only, so no order is saved with a line every document from it would be refused for. It's checked when the draft is saved, not again at `confirm_order`: a centre disabled in between is refused when each document made from the order is saved.
   - **At the request:** a draft whose centre was disabled, or whose project was closed or disabled, after it was saved is refused by `request_approval` (`BUSINESS_RULE_VIOLATION` on `name`) and `request_batch_approval` (on `documents[i].name`). The refusal carries `details.coreCode` and `details.line`, the line as its drafting tool names it (`items[0].costCenter`; a journal entry's `lines[0].costCenter`), and nothing is requested. Change the line, then ask again.
 
 ## Orders (#47)
