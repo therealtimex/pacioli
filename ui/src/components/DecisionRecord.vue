@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { decisionLabel, type Decision } from '../lib/view';
 import { t } from '../lib/session';
+import { draftedByText } from '../lib/cashierNames';
 import { when } from '../lib/format';
 import Alert from './ui/Alert.vue';
 import DeciderLabel from './DeciderLabel.vue';
@@ -43,7 +44,7 @@ const self = computed(() => props.decision.selfApproved === true);
       }}</strong>
     </p>
     <p v-else-if="draftedBy" data-test="decision-drafted-by">
-      {{ t('own.draftedBy', { name: draftedBy }) }}
+      {{ draftedByText(draftedBy) }}
     </p>
     <p v-if="!self">
       <strong>{{

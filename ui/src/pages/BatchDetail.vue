@@ -22,6 +22,7 @@ import { session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
+import { draftedByText, requesterText } from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { batchStopText, refusalText } from '../lib/ownDraft';
 import { checkBuild } from '../lib/build';
@@ -328,13 +329,13 @@ const typeName = (
         <p class="text-text-muted">
           {{
             t('batch.requested', {
-              who: batch.requestedBy,
+              who: requesterText(batch.requestedBy),
               at: when(batch.requestedAt),
             })
           }}
         </p>
         <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
-          {{ t('own.draftedBy', { name: batch.draftedBy }) }}
+          {{ draftedByText(batch.draftedBy) }}
         </p>
         <p class="break-words">
           <span class="text-text-muted"

@@ -2518,5 +2518,14 @@ export default language({
       'Ca này do một thu ngân khác mở: chỉ người đó mới làm việc được trong ca.',
     'till.refusal.SESSION_CASHIER_ONLY':
       'Đây là ca của thu ngân: người phê duyệt có thể đóng hoặc hủy ca, nhưng không thể bán hàng hay nhận trả hàng trong ca.',
+    'cashiers.someone': 'một thu ngân',
+    'own.draftedByCashier':
+      'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
+    'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'till.signInMark': 'đăng nhập thu ngân',
+    'till.cashierOnly':
+      '{name} đã mở ca này bằng đăng nhập thu ngân của họ: chỉ người đó mới bán hàng hay nhận trả hàng trong ca. Bạn có thể đóng ca, hoặc hủy một lần bán trong ca.',
+    'till.sessions.introCashier':
+      'Các ca bạn đã mở bằng đăng nhập của mình, mới nhất trước: mỗi ca từ lúc mở đến lúc đóng, rồi quyết định của người phê duyệt.',
   },
 });

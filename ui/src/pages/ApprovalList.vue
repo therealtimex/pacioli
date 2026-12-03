@@ -9,6 +9,7 @@ import {
   type ListRow,
 } from '../lib/view';
 import { t } from '../lib/session';
+import { isCashierWho, requesterText } from '../lib/cashierNames';
 import { documentTypeName } from '../lib/docTypes';
 import { dateRange, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -326,12 +327,18 @@ const typeName = (
                 {{ dateRange(r.dateFrom, r.dateTo) }}
               </td>
               <td>
-                {{ r.requestedBy }}
+                {{ requesterText(r.requestedBy) }}
                 <span
                   v-if="r.draftedBy"
                   class="block text-xs text-text-muted"
                   data-test="row-drafted-in-ui"
-                  >{{ t('own.draftedInUi') }}</span
+                  >{{
+                    t(
+                      isCashierWho(r.draftedBy)
+                        ? 'own.draftedAtTill'
+                        : 'own.draftedInUi'
+                    )
+                  }}</span
                 >
               </td>
               <td class="whitespace-nowrap">{{ when(r.requestedAt) }}</td>
@@ -409,9 +416,16 @@ const typeName = (
               · {{ what(r) }}
             </p>
             <p class="text-sm text-text-muted">
-              {{ dateRange(r.dateFrom, r.dateTo) }} · {{ r.requestedBy
+              {{ dateRange(r.dateFrom, r.dateTo) }} ·
+              {{ requesterText(r.requestedBy)
               }}<template v-if="r.draftedBy">
-                ({{ t('own.draftedInUi') }})</template
+                ({{
+                  t(
+                    isCashierWho(r.draftedBy)
+                      ? 'own.draftedAtTill'
+                      : 'own.draftedInUi'
+                  )
+                }})</template
               >
               ·
               {{ when(r.requestedAt) }}

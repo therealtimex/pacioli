@@ -33,6 +33,7 @@ import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
+import CashierMark from '../components/till/CashierMark.vue';
 import SalesList from '../components/till/SalesList.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 
@@ -55,9 +56,14 @@ const cur = computed(() => s.data.value?.currency ?? null);
 // r29: the session's batch, to know whether it can be asked for again
 // (stale, rejected, or approved but no longer able to post) and whether it
 // was superseded (then it offers nothing: its replacement is decided).
+// #65 P2: a cashier doesn't read batches (the approver's): no batch, and
+// asking again is the approver's.
+const cashier = computed(() => signedIn.role === 'cashier');
 const batch = useLoad(async () => {
   const id = s.data.value?.batch;
-  return id ? (await api.getBatchItems(token(), id)).batch : null;
+  return id && !cashier.value
+    ? (await api.getBatchItems(token(), id)).batch
+    : null;
 });
 watch(
   () => s.data.value?.batch,
@@ -65,6 +71,7 @@ watch(
 );
 const again = computed(
   () =>
+    !cashier.value &&
     !!s.data.value &&
     !batch.loading.value &&
     canRequestAgain(s.data.value, batch.data.value ?? null)
@@ -128,19 +135,26 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
       :lines="4"
     />
     <template v-if="s.data.value">
-      <p class="text-sm text-text-muted">
+      <p class="text-sm text-text-muted" data-test="till-session-line">
         {{
           t('till.sessionLine', {
             session: s.data.value.name,
             at: when(s.data.value.openedAt),
             cashier: s.data.value.cashier,
           })
-        }}
-        · {{ t(tillStatusKey(s.data.value.status) ?? s.data.value.status) }}
+        }}<CashierMark :login="s.data.value.cashierLogin" /> ·
+        {{ t(tillStatusKey(s.data.value.status) ?? s.data.value.status) }}
+        <span
+          v-if="s.data.value.batch && cashier"
+          class="id ml-1"
+          data-test="till-session-batch"
+          >{{ s.data.value.batch }}</span
+        >
         <router-link
-          v-if="s.data.value.batch"
+          v-else-if="s.data.value.batch"
           class="link id ml-1"
           :to="{ name: 'detail', params: { id: s.data.value.batch } }"
+          data-test="till-session-batch"
           >{{ s.data.value.batch }}</router-link
         >
       </p>
@@ -149,12 +163,13 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         class="text-sm text-text-muted"
         data-test="till-session-closed-by"
       >
-        <span v-if="s.data.value.closedBy">{{
-          t('till.session.closedBy', {
-            name: s.data.value.closedBy,
-            at: when(s.data.value.closedAt),
-          })
-        }}</span
+        <span v-if="s.data.value.closedBy"
+          >{{
+            t('till.session.closedBy', {
+              name: s.data.value.closedBy,
+              at: when(s.data.value.closedAt),
+            })
+          }}<CashierMark :login="s.data.value.closedByLogin" /></span
         >{{ ' '
         }}<span v-if="s.data.value.cashAccount">{{
           t('till.session.cashAccount', { account: s.data.value.cashAccount })
