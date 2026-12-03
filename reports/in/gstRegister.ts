@@ -12,7 +12,14 @@
  * - `nil`: a template of rate 0 on a GST head (GST-0, IGST-0);
  * - `exempt`: a template of rate 0 with no GST head (Exempt-GST-0,
  *   Exempt-IGST-0, which post to the "Exempt" account);
- * - `nonGst`: items without a tax template.
+ * - `nonGst`: items without a tax template;
+ * - `zeroRated` (#52): every line of a sales invoice marked an export
+ *   (`gstExport` WPAY / WOPAY), at its template's rate (0 under LUT, the
+ *   IGST rate when IGST is paid). Its place of supply is
+ *   `96-Other Countries` (the portal's code for exports) and it is
+ *   inter-state; the row carries `exportType` and the shipping bill
+ *   (`shippingBill`), if one is recorded. A goods export with no bill is
+ *   SHIPPING_BILL_MISSING (a line whose HSN/SAC is not a service code, 99…).
  *
  * Credit and debit notes (returns) count negative.
  *
@@ -51,15 +58,40 @@ import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { parseAddressSnapshot } from 'models/baseModels/Invoice/addressSnapshot';
 import { partyStateOf } from 'models/regionalModels/in/placeOfSupply';
+import {
+  exportTypeOf,
+  hasIndiaExports,
+  isForeignCountry,
+} from 'models/regionalModels/in/exports';
+import type { GstExportType } from 'models/regionalModels/in/exports';
 import type { Money } from 'pesa';
 import { codeStateMap } from 'regional/in';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { isCalendarDateString } from 'utils/dates';
 
 export type GstKind = 'sales' | 'purchase';
-export type GstSupply = 'taxable' | 'nil' | 'exempt' | 'nonGst';
-export type GstHead = 'igst' | 'cgst' | 'sgst' | 'cess';
-export const GST_HEADS: readonly GstHead[] = ['igst', 'cgst', 'sgst', 'cess'];
+export type GstSupply = 'taxable' | 'nil' | 'exempt' | 'nonGst' | 'zeroRated';
+
+/** #52: the place of supply GSTR-1 gives an export. */
+export const EXPORT_PLACE_OF_SUPPLY = '96-Other Countries';
+
+/** #52: an export's shipping bill, as the register shows it. */
+export interface GstShippingBill {
+  name: string;
+  portCode: string;
+  billNumber: string;
+  /** `YYYY-MM-DD`. */
+  billDate: string;
+}
+import {
+  gstHeadMap,
+  gstHeadOf,
+  GST_HEADS,
+} from 'models/regionalModels/in/gstHeads';
+import type { GstHead } from 'models/regionalModels/in/gstHeads';
+// #52: the heads live in the core now (the export guards read them too).
+export { gstHeadMap, gstHeadOf, GST_HEADS };
+export type { GstHead };
 
 export interface GstRegisterInput {
   kind: GstKind;
@@ -103,6 +135,10 @@ export interface GstRegisterRow {
   /** The whole invoice's value (the party account's movement). */
   invoiceValue: string;
   supply: GstSupply;
+  /** #52, sales: the export type (WPAY / WOPAY), else null. */
+  exportType: GstExportType | null;
+  /** #52: an export invoice's shipping bill, if recorded (null on notes). */
+  shippingBill: GstShippingBill | null;
   /** Total GST rate of the category (0 for nil, exempt and non-GST). */
   rate: number;
   /**
@@ -138,7 +174,8 @@ export interface GstIssue {
     | 'MIXED_TAX_HEADS'
     | 'COMPANY_STATE_UNKNOWN'
     | 'AFTER_TAX_REDUCTION'
-    | 'HSN_MISSING';
+    | 'HSN_MISSING'
+    | 'SHIPPING_BILL_MISSING';
   message: string;
   /** HSN_MISSING only (lead r27): the invoice line, 1-based, and its item,
    * so a page can name them in its own words. */
@@ -181,6 +218,8 @@ interface InvoiceRecord {
   day: string;
   /** #50: the party's address as the invoice was posted with it. */
   partyAddressSnapshot?: unknown;
+  /** #52, sales: WPAY / WOPAY, else empty. */
+  gstExport?: unknown;
 }
 
 type HeadMoney = Record<GstHead, Money>;
@@ -204,29 +243,6 @@ interface Part {
   /** The invoice value beyond values and tax (on the largest part only). */
   adjustment: Money;
   items: ItemPart[];
-}
-
-const WORDS: [GstHead, RegExp][] = [
-  ['igst', /\bIGST\b/],
-  ['cgst', /\bCGST\b/],
-  ['sgst', /\b(SGST|UTGST)\b/],
-  ['cess', /\bcess\b/i],
-];
-
-/** The tax head of an account, by its own name or its nearest ancestor's. */
-export function gstHeadOf(
-  name: string,
-  parentOf: Map<string, string | null>
-): GstHead | null {
-  const seen = new Set<string>();
-  for (let a: string | null | undefined = name; a; a = parentOf.get(a)) {
-    if (seen.has(a)) break;
-    seen.add(a);
-    for (const [head, re] of WORDS) {
-      if (re.test(a)) return head;
-    }
-  }
-  return null;
 }
 
 /** The state a GSTIN's first two digits name, if any. */
@@ -304,16 +320,7 @@ export async function getGstRegister(
 
   // The chart, for the heads; the tax accounts: every template's, and every
   // account a head names.
-  const chart = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
-    fields: ['name', 'parentAccount', 'isGroup'],
-  })) as { name: string; parentAccount: string | null; isGroup: unknown }[];
-  const parentOf = new Map(chart.map((a) => [a.name, a.parentAccount]));
-  const headOf = new Map<string, GstHead>();
-  for (const a of chart) {
-    if (a.isGroup) continue;
-    const head = gstHeadOf(a.name, parentOf);
-    if (head) headOf.set(a.name, head);
-  }
+  const headOf = await gstHeadMap(fyo);
   const templateAccounts = new Set(
     (
       (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
@@ -337,7 +344,12 @@ export async function getGstRegister(
   const company = await companyGstState(fyo);
   const partyCache = new Map<
     string,
-    { gstin: string | null; gstType: string | null; state: string | null }
+    {
+      gstin: string | null;
+      gstType: string | null;
+      state: string | null;
+      country: string | null;
+    }
   >();
   const partyInfo = async (party: string) => {
     if (!partyCache.has(party)) {
@@ -350,6 +362,7 @@ export async function getGstRegister(
           .trim()
           .toUpperCase() || null;
       let state: string | null = null;
+      let country: string | null = null;
       if (p.address) {
         state =
           ((await fyo.getValue(
@@ -357,12 +370,19 @@ export async function getGstRegister(
             String(p.address),
             'pos'
           )) as string | undefined) || null;
+        country =
+          ((await fyo.getValue(
+            ModelNameEnum.Address,
+            String(p.address),
+            'country'
+          )) as string | undefined) || null;
       }
       state ??= stateOfGstin(gstin);
       partyCache.set(party, {
         gstin,
         gstType: (p.gstType as string | undefined) || null,
         state,
+        country,
       });
     }
     return partyCache.get(party)!;
@@ -378,6 +398,8 @@ export async function getGstRegister(
         'returnAgainst',
         'exchangeRate',
         'partyAddressSnapshot',
+        // #52: an Indian sales invoice's export type (not on purchases).
+        ...(sales && hasIndiaExports(fyo) ? ['gstExport'] : []),
       ],
       filters: { submitted: true, cancelled: false },
     })) as unknown as Omit<InvoiceRecord, 'day'>[]
@@ -403,6 +425,23 @@ export async function getGstRegister(
       message:
         "The company's state is not known: set its GSTIN (update_accounting_settings gstin) or its address (set_company_contact). Supplies charged no GST cannot be told inter-state from intra-state.",
     });
+  }
+
+  // #52: the shipping bills recorded, by invoice (one per invoice). Only
+  // an uncancelled invoice is read above, so a cancelled one's bill, which
+  // it keeps, reaches no row (lead r45 2).
+  const bills = new Map<string, GstShippingBill>();
+  if (sales && hasIndiaExports(fyo)) {
+    for (const b of (await fyo.db.getAllRaw(ModelNameEnum.ShippingBill, {
+      fields: ['name', 'salesInvoice', 'portCode', 'billNumber', 'billDate'],
+    })) as Record<string, unknown>[]) {
+      bills.set(String(b.salesInvoice), {
+        name: String(b.name),
+        portCode: String(b.portCode ?? ''),
+        billNumber: String(b.billNumber ?? ''),
+        billDate: calendarDateString(b.billDate) ?? '',
+      });
+    }
   }
 
   for (const record of invoices) {
@@ -444,25 +483,43 @@ export async function getGstRegister(
       ? partyStateOf(snapshot.state, party.gstin)
       : party.state;
     const isReturn = Boolean(record.returnAgainst);
+    // #52: an export (the guards at submit made it IGST-only, to a billing
+    // address abroad): zero-rated, place of supply 96, inter-state.
+    const exportType = sales ? exportTypeOf(record.gstExport) : null;
+    const shippingBill =
+      exportType && !isReturn ? bills.get(record.name) ?? null : null;
+    const country = snapshot ? snapshot.country : party.country;
 
     for (const part of split) {
-      let interState = part.interState;
+      if (exportType) part.supply = 'zeroRated';
+      let interState = exportType ? true : part.interState;
       if (interState === null && partyState && company.state) {
         interState = partyState !== company.state;
       }
       let placeOfSupply: string | null = null;
-      if (sales) {
+      if (exportType) {
+        placeOfSupply = EXPORT_PLACE_OF_SUPPLY;
+      } else if (sales) {
         placeOfSupply =
           partyState ?? (interState === false ? company.state ?? null : null);
         if (!placeOfSupply) {
           issues.push({
             invoice: record.name,
             code: 'PLACE_OF_SUPPLY_UNKNOWN',
-            message: `${record.name}: the place of supply is not known; give ${record.party} an address with its state, or its GSTIN.`,
+            message: `${record.name}: the place of supply is not known; give ${
+              record.party
+            } an address with its state, or its GSTIN.${
+              isForeignCountry(country)
+                ? ` Its billing address is in ${String(
+                    country
+                  )}: if this is an export, set gstExport (WPAY or WOPAY) on the invoice.`
+                : ''
+            }`,
           });
         }
       }
       if (
+        !exportType &&
         part.interState === true &&
         partyState &&
         company.state &&
@@ -475,6 +532,7 @@ export async function getGstRegister(
         });
       }
       if (
+        !exportType &&
         part.interState === false &&
         partyState &&
         company.state &&
@@ -501,6 +559,8 @@ export async function getGstRegister(
         returnAgainst: record.returnAgainst || null,
         invoiceValue: out(gross),
         supply: part.supply,
+        exportType,
+        shippingBill,
         rate: part.rate,
         taxableValue: out(part.base),
         igst: out(part.heads.igst),
@@ -572,6 +632,29 @@ export async function getGstRegister(
           item: String(line.item ?? ''),
         });
       });
+    }
+
+    // #52: a goods export (a line whose HSN/SAC is not a service code,
+    // 99…; a line with none counts as goods) without a shipping bill. It
+    // posted (the bill usually comes later); 6A lists it with the bill
+    // blank (plan Q3) until one is recorded.
+    if (exportType && !isReturn && !shippingBill) {
+      const goods = ((invoice.items ?? []) as Doc[]).findIndex(
+        (line) => !(hsnCodeOf(line.hsnCode) ?? '').startsWith('99')
+      );
+      if (goods >= 0) {
+        issues.push({
+          invoice: record.name,
+          code: 'SHIPPING_BILL_MISSING',
+          message: `${record.name}: an export of goods (line ${
+            goods + 1
+          }, ${String(
+            ((invoice.items ?? []) as Doc[])[goods].item ?? ''
+          )}) with no shipping bill recorded; GSTR-1 table 6A needs its port code, number and date. Record it with set_shipping_bill once the bill is filed.`,
+          line: goods + 1,
+          item: String(((invoice.items ?? []) as Doc[])[goods].item ?? ''),
+        });
+      }
     }
   }
 

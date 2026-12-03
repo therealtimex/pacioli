@@ -161,5 +161,8 @@ export async function getRegionalModels(
 
   const { Address } = await import('./regionalModels/in/Address');
   const { Party } = await import('./regionalModels/in/Party');
-  return { Address, Party };
+  // #52: exports are checked at submit; a shipping bill is its own record.
+  const { SalesInvoice } = await import('./regionalModels/in/SalesInvoice');
+  const { ShippingBill } = await import('./regionalModels/in/ShippingBill');
+  return { Address, Party, SalesInvoice, ShippingBill };
 }

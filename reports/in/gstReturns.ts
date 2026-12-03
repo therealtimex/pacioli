@@ -11,17 +11,24 @@
  *   rate;
  * - 7 `b2cs`: the other supplies to unregistered persons (and their credit
  *   and debit notes), per place of supply, rate and inter/intra-state;
+ * - 6A `exp` (#52): exports (zero-rated, `gstExport` WPAY / WOPAY), per
+ *   invoice and rate, with the shipping bill when recorded (blank until
+ *   then: SHIPPING_BILL_MISSING), in INR at the invoice's own rate (Q2);
  * - 9B `cdnr`: credit and debit notes to registered persons;
- *   `cdnur`: to unregistered persons, against a B2CL invoice;
+ *   `cdnur`: to unregistered persons, against a B2CL invoice (`urType`
+ *   B2CL) or an export (#52: EXPWP / EXPWOP, the note's export type);
  * - 8 `nil`: nil rated, exempted and non-GST supplies, inter/intra-state ×
  *   registered/unregistered;
  * - 12 `hsn`: per HSN code, unit and rate.
  * Credit notes count negative, so every table adds up to the register.
- * Zero-rated supplies (exports, SEZ), advances (11), amendments and the
- * documents issued (13) are not filled: Pacioli records none of them.
+ * Supplies to SEZ and deemed exports (6B, 6C), advances (11), amendments
+ * (9A, 9C, 10) and the documents issued (13) are not filled: Pacioli
+ * records none of them. Exports are in 6A and 12 (HSN) only, never in
+ * B2B, B2CL, B2CS or 8.
  *
- * GSTR-3B (the summary return) reads `getGstr3bFigures`: 3.1(a), (c), (e)
- * from sales; 4(A)(5) and 5 from purchases. The form is IN-GSTR-3B
+ * GSTR-3B (the summary return) reads `getGstr3bFigures`: 3.1(a), (b)
+ * (#52: exports, WPAY and WOPAY, net of their notes), (c), (e) from sales;
+ * 4(A)(5) and 5 from purchases. The form is IN-GSTR-3B
  * (regional/forms/inGstr3b.ts).
  */
 import type { Fyo } from 'fyo';
@@ -29,6 +36,7 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { calendarDateString } from 'models/posting/postingContent';
 import { getCurrencyMinorUnit } from 'utils/currency';
+import type { GstExportType } from 'models/regionalModels/in/exports';
 import {
   GST_HEADS,
   GstIssue,
@@ -65,6 +73,25 @@ export interface Gstr1Note extends Gstr1Invoice {
   /** C: credit note (a sales return). */
   noteType: 'C';
   against: string | null;
+  /**
+   * `cdnur` only: the unregistered type of the invoice it is against, B2CL,
+   * or (#52) EXPWP / EXPWOP for an export's note.
+   */
+  urType?: 'B2CL' | 'EXPWP' | 'EXPWOP';
+}
+
+/** #52: GSTR-1 table 6A, an export invoice at one rate. */
+export interface Gstr1Export extends Tax {
+  exportType: GstExportType;
+  invoice: string;
+  date: string;
+  invoiceValue: string;
+  /** Always 96-Other Countries. */
+  placeOfSupply: string | null;
+  portCode: string | null;
+  shippingBillNo: string | null;
+  shippingBillDate: string | null;
+  rate: number;
 }
 
 export interface Gstr1B2cs extends Tax {
@@ -103,12 +130,13 @@ export interface Gstr1Result {
   b2b: Gstr1Invoice[];
   b2cl: Gstr1Invoice[];
   b2cs: Gstr1B2cs[];
+  exp: Gstr1Export[];
   cdnr: Gstr1Note[];
   cdnur: Gstr1Note[];
   nil: Gstr1Nil[];
   hsn: Gstr1Hsn[];
   totals: Record<
-    'b2b' | 'b2cl' | 'b2cs' | 'cdnr' | 'cdnur' | 'hsn',
+    'b2b' | 'b2cl' | 'b2cs' | 'exp' | 'cdnr' | 'cdnur' | 'hsn',
     SectionTotal
   > & {
     nil: { nil: string; exempt: string; nonGst: string };
@@ -121,18 +149,18 @@ export interface Gstr1Result {
 
 const NOT_FILLED = [
   {
-    table: '6A/6B/6C',
+    table: '6B/6C',
     reason:
-      'zero-rated supplies (exports, SEZ) and deemed exports: Pacioli has no export supply type',
+      'supplies to SEZ units and developers, and deemed exports: not recorded as such (exports are in 6A)',
   },
   {
     table: '11',
     reason: 'advances received and adjusted: GST on advances is not recorded',
   },
   {
-    table: '9A/10',
+    table: '9A/9C/10',
     reason:
-      'amendments: a posted invoice is changed only by a credit or debit note',
+      'amendments: a posted invoice is changed only by a credit or debit note, and a note only by another note',
   },
   { table: '13', reason: 'documents issued: not yet counted' },
   {
@@ -179,6 +207,7 @@ export async function getGstr1(
 
   const b2b: Gstr1Invoice[] = [];
   const b2cl: Gstr1Invoice[] = [];
+  const exp: Gstr1Export[] = [];
   const cdnr: Gstr1Note[] = [];
   const cdnur: Gstr1Note[] = [];
   const b2csMap = new Map<string, Gstr1B2cs & { m: Record<string, Money> }>();
@@ -209,7 +238,32 @@ export async function getGstr1(
   });
 
   for (const r of reg.rows) {
-    if (r.supply !== 'taxable') {
+    if (r.supply === 'zeroRated') {
+      // #52: exports: 6A, their notes 9B cdnur (EXPWP / EXPWOP); never
+      // B2B, B2CL, B2CS or 8. In 12 (HSN) below like any supply.
+      const type = r.exportType ?? 'WPAY';
+      if (r.isReturn) {
+        cdnur.push({
+          ...invoiceRow(r),
+          noteType: 'C',
+          against: r.returnAgainst,
+          urType: type === 'WOPAY' ? 'EXPWOP' : 'EXPWP',
+        });
+      } else {
+        exp.push({
+          exportType: type,
+          invoice: r.invoice,
+          date: r.date,
+          invoiceValue: r.invoiceValue,
+          placeOfSupply: r.placeOfSupply,
+          portCode: r.shippingBill?.portCode ?? null,
+          shippingBillNo: r.shippingBill?.billNumber ?? null,
+          shippingBillDate: r.shippingBill?.billDate ?? null,
+          rate: r.rate,
+          ...tax(r),
+        });
+      }
+    } else if (r.supply !== 'taxable') {
       const interState = r.interState === true;
       const key = `${String(interState)}|${String(r.registered)}`;
       const e = nilMap.get(key) ?? {
@@ -234,7 +288,8 @@ export async function getGstr1(
       if (r.registered) cdnr.push(note);
       else {
         const o = r.returnAgainst ? await original(r.returnAgainst) : null;
-        if (o && isB2cl(o.date, o.value, r.interState)) cdnur.push(note);
+        if (o && isB2cl(o.date, o.value, r.interState))
+          cdnur.push({ ...note, urType: 'B2CL' });
         else b2cs(r);
       }
     } else if (r.registered) b2b.push(invoiceRow(r));
@@ -357,6 +412,7 @@ export async function getGstr1(
     b2b,
     b2cl,
     b2cs: b2csRows,
+    exp,
     cdnr,
     cdnur,
     nil: nilRows,
@@ -365,6 +421,7 @@ export async function getGstr1(
       b2b: sectionTotal(b2b),
       b2cl: sectionTotal(b2cl),
       b2cs: sectionTotal(b2csRows),
+      exp: sectionTotal(exp),
       cdnr: sectionTotal(cdnr),
       cdnur: sectionTotal(cdnur),
       hsn: sectionTotal(hsnRows),
@@ -390,6 +447,8 @@ export async function getGstr1(
 export interface Gstr3bFigures {
   outward: {
     taxable: Tax;
+    /** #52, 3.1(b): exports (WPAY and WOPAY), net of their notes. */
+    zeroRated: Tax;
     nilExempt: { taxableValue: string };
     nonGst: { taxableValue: string };
   };
@@ -516,6 +575,7 @@ export async function getGstr3bFigures(
     out(rows.reduce((a, r) => a.add(r[k]), p(0)));
 
   const taxable = sales.rows.filter((r) => r.supply === 'taxable');
+  const zeroRated = sales.rows.filter((r) => r.supply === 'zeroRated');
   const nilExempt = sales.rows.filter(
     (r) => r.supply === 'nil' || r.supply === 'exempt'
   );
@@ -537,6 +597,13 @@ export async function getGstr3bFigures(
         cgst: sum(taxable, 'cgst'),
         sgst: sum(taxable, 'sgst'),
         cess: sum(taxable, 'cess'),
+      },
+      zeroRated: {
+        taxableValue: sum(zeroRated, 'taxableValue'),
+        igst: sum(zeroRated, 'igst'),
+        cgst: sum(zeroRated, 'cgst'),
+        sgst: sum(zeroRated, 'sgst'),
+        cess: sum(zeroRated, 'cess'),
       },
       nilExempt: { taxableValue: sum(nilExempt, 'taxableValue') },
       nonGst: { taxableValue: sum(nonGst, 'taxableValue') },

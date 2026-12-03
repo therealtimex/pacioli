@@ -221,6 +221,9 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(await stockLinksOf(fyo, doc)),
     // #14: the price list the draft was made with.
     ...(doc.priceList ? { priceList: doc.priceList as string } : {}),
+    // #52 (India sales invoices): the export type (null: not an export)
+    // and, for an export, its shipping bill if recorded.
+    ...(doc.fieldMap?.gstExport ? await exportFields(fyo, doc) : {}),
     ...docCoupons(doc),
     // #16: the loyalty points this invoice redeems, their value and account.
     ...(await loyaltyRedemption(fyo, doc)),
@@ -364,4 +367,25 @@ export function assertCompanyCurrency(
 
 export function conflict(message: string, details: Record<string, unknown>) {
   return new AgentToolError('CONFLICT', message, details);
+}
+
+/** #52: an Indian sales invoice's export type and its shipping bill. */
+async function exportFields(fyo: Fyo, doc: Doc) {
+  const gstExport = (doc.gstExport as string) || null;
+  if (!gstExport || doc.returnAgainst) return { gstExport };
+  const [bill] = (await fyo.db.getAllRaw('ShippingBill', {
+    fields: ['name', 'portCode', 'billNumber', 'billDate'],
+    filters: { salesInvoice: doc.name as string },
+  })) as Record<string, unknown>[];
+  return {
+    gstExport,
+    shippingBill: bill
+      ? {
+          name: String(bill.name),
+          portCode: String(bill.portCode ?? ''),
+          billNumber: String(bill.billNumber ?? ''),
+          billDate: dateToISO(bill.billDate as string) ?? null,
+        }
+      : null,
+  };
 }

@@ -1,0 +1,28 @@
+{
+  "name": "ExportLut",
+  "label": "Export LUT",
+  "isSingle": false,
+  "isChild": true,
+  "fields": [
+    {
+      "fieldname": "arn",
+      "label": "ARN",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "The application reference number of the letter of undertaking (Form GST RFD-11)."
+    },
+    {
+      "fieldname": "fromDate",
+      "label": "From Date",
+      "fieldtype": "Date",
+      "required": true
+    },
+    {
+      "fieldname": "toDate",
+      "label": "To Date",
+      "fieldtype": "Date",
+      "required": true
+    }
+  ],
+  "tableFields": ["arn", "fromDate", "toDate"]
+}

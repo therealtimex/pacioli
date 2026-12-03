@@ -479,7 +479,16 @@ const gstr1Query = s.object({
   ...periodQuery,
   format: s.optional(s.enum(['json', 'csv'] as const)),
   table: s.optional(
-    s.enum(['b2b', 'b2cl', 'b2cs', 'cdnr', 'cdnur', 'nil', 'hsn'] as const)
+    s.enum([
+      'b2b',
+      'b2cl',
+      'b2cs',
+      'exp',
+      'cdnr',
+      'cdnur',
+      'nil',
+      'hsn',
+    ] as const)
   ),
 });
 // #31: US 1099 totals for a calendar year. Thresholds per box as
