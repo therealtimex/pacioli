@@ -171,7 +171,11 @@
         { "value": "Party1099Changed", "label": "Party 1099 Changed" },
         { "value": "ShippingBillAdded", "label": "Shipping Bill Added" },
         { "value": "ShippingBillChanged", "label": "Shipping Bill Changed" },
-        { "value": "ShippingBillDeleted", "label": "Shipping Bill Deleted" }
+        { "value": "ShippingBillDeleted", "label": "Shipping Bill Deleted" },
+        { "value": "CostCenterAdded", "label": "Cost Centre Added" },
+        { "value": "CostCenterChanged", "label": "Cost Centre Changed" },
+        { "value": "ProjectAdded", "label": "Project Added" },
+        { "value": "ProjectChanged", "label": "Project Changed" }
       ]
     },
     {

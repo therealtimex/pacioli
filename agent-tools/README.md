@@ -153,6 +153,9 @@ interleave read-modify-write steps (e.g. invoice outstanding amounts).
 | `get_tax_templates` | read | The tax templates (or one, `name`): rows (account and code, payment account, rate), total rate, the documents whose lines name it (`usedBy`, `lineCount`), item defaults, and `frozen`. See [Tax templates](#tax-templates-8) |
 | `create_tax_template` | write | A template of one or more rows, each a `rate` (decimal string, 0–100) on an `account` (name or code), with an optional `paymentAccount`, and for a US company an optional `jurisdiction` and `jurisdictionType` (State, County, City, District; #30). A name taken (letter case ignored) `CONFLICT` on `name`; a Vietnam VAT name, a bad rate or account `VALIDATION_ERROR` on that field (`details[1].account`, …). AuditRecord `TaxTemplateAdded` |
 | `update_tax_template` | write | Replace the rows of a template no document line names yet. A used one is refused, `CONFLICT` `TAX_TEMPLATE_IN_USE` on `template`, listing the documents: make a new template. AuditRecord `TaxTemplateChanged` |
+| `create_cost_center` / `update_cost_center` | write | #42: a cost centre, in a tree (`parent`, a group; `isGroup`; `disabled`). See [Cost centres and projects](#cost-centres-and-projects-42). AuditRecord `CostCenterAdded` / `CostCenterChanged` |
+| `create_project` / `update_project` | write | #42: a project (`party`, `status` open or closed, `disabled`). AuditRecord `ProjectAdded` / `ProjectChanged` |
+| `list_dimensions` | read | #42: the cost centres as a tree and the projects, disabled ones marked (or left out: `includeDisabled: false`) |
 | `get_print_data` | read | What a sales invoice, purchase invoice (credit and debit notes included), payment, sales order (an order confirmation) or purchase order (#47) prints: its stored values, the company and party with their printable addresses, an order's own status, expected date and payment terms (`order`), and `watermark` (`DRAFT`, `CANCELLED`, or null once submitted or confirmed). See [Printing](#printing-6) |
 | `print_document` | read | The PDF of the same documents, drawn from `get_print_data` only: `pdfBase64`, `fileName`, `bytes`, `pages`, `sha256`. Japanese, Chinese or Korean text needs a font in the data folder's `fonts/`, else `FONT_MISSING`. See [Printing](#printing-6) |
 | `print_till_receipt` | read | The 80 mm receipt of a till sale (#21): a PDF and its model, from the sale's invoice (draft or posted), its `TillSession` and the session's payments against it. No DRAFT mark; never called a tax or VAT invoice. Cash shows as tendered, with the change, from the cash payment's stored `cashTendered`. See [The till receipt](#the-till-receipt-21) |
@@ -700,6 +703,23 @@ A lower one is refused (`VALIDATION_ERROR` on `nextNumber`, `seriesCode: NUMBER_
 - **Totals.** The invoice's taxes come from the templates as they are at conversion. If a template changed since the quote, `totalsDiffer` lists the total that differs (`netTotal`, `grandTotal`) with both values; the draft is still made, and the approver sees its own totals.
 - **Amounts at the minor unit.** The core rounds lines and taxes only on invoices, so a quote can hold 59.9994 for 18% of 333.33. The quote tools show a quote's line amounts, taxes and totals rounded half away from zero to the currency's minor unit, which is what its invoice computes; `totalsDiffer` compares those.
 - **The link** shows on both sides: `quote` in the invoice (`serializeInvoice`, every invoice read), and `invoices` (name, date, grand total, status) in `get_quote` and `list_quotes`.
+
+## Cost centres and projects (#42)
+
+A cost centre (a branch, a department) and a project read income and expenses apart. They are core-dev-2's (`models/baseModels/CostCenter`, `Project`; #42 P1–P2); these are the tools.
+
+- **Master data, recorded, no approval:** `create_cost_center`, `update_cost_center`, `create_project`, `update_project`. Each change leaves an AuditRecord (`CostCenterAdded` / `CostCenterChanged` / `ProjectAdded` / `ProjectChanged`) with before and after. Nothing to change: `changed: false`, no record.
+- **The tree:**
+  - a cost centre's `parent` is a group (`isGroup`), fixed once saved;
+  - a group with children stays a group (`BUSINESS_RULE_VIOLATION` on `isGroup`, the core's words);
+  - a line never takes a group.
+- **Retiring one:** `disabled` (or `status: closed` for a project). No new line takes it, and posted documents keep it. There's no delete tool; the core refuses deleting one in use (`DIMENSION_IN_USE`).
+- **Refused:**
+  - a name already taken, letter case ignored (`CONFLICT` on `name`, with the `existing` one);
+  - an unknown or non-group `parent`, or an unknown `party` (`VALIDATION_ERROR` on that field);
+  - an unknown centre or project to update (`NOT_FOUND` on `name`).
+- **`list_dimensions`:** the centres as a tree (top-level first, each with `children`) and the projects, by name.
+- **What an approval shows** (P4's preview): `posting` keeps a row per cost centre and project on income and expense rows. The batch summary has `byDimension`, and each document read gives its lines' `costCenter` / `project`. See APPROVALS.md, "Split by cost centre and project".
 
 ## Orders (#47)
 
