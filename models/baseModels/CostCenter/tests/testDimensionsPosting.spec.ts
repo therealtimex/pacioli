@@ -403,6 +403,97 @@ test('refused at save, naming the line: a group or disabled centre, a closed or 
   );
 });
 
+test('lead r75: each refusal names its table, line (0-based) and field, for a tool to map without reading words', async (t) => {
+  const parts = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (e) {
+      const x = e as Any;
+      return [x.code, x.table ?? null, x.line ?? null, x.field ?? null];
+    }
+    return 'saved';
+  };
+  const cases: [string, () => Promise<unknown>, unknown[]][] = [
+    [
+      'a group centre on a journal’s second line',
+      () =>
+        journal(
+          '02-06',
+          [
+            dr('6422', 1),
+            dr('6421', 1, { costCenter: 'Toàn Công Ty' }),
+            cr('1111', 2),
+          ],
+          false
+        ),
+      ['COST_CENTER_GROUP', 'accounts', 1, 'costCenter'],
+    ],
+    [
+      'a disabled centre on a journal’s first line',
+      () =>
+        journal(
+          '02-06',
+          [dr('6422', 1, { costCenter: 'CN Tắt' }), cr('1111', 1)],
+          false
+        ),
+      ['COST_CENTER_DISABLED', 'accounts', 0, 'costCenter'],
+    ],
+    [
+      'a closed project on an invoice’s second line',
+      () =>
+        invoice(
+          'SalesInvoice',
+          '02-06',
+          [
+            { item: SERVICE, quantity: 1, rate: 1 },
+            { item: SERVICE, quantity: 1, rate: 1, project: 'DA Đóng' },
+          ],
+          false
+        ),
+      ['PROJECT_CLOSED', 'items', 1, 'project'],
+    ],
+    [
+      'a disabled project on a purchase invoice’s first line',
+      () =>
+        invoice(
+          'PurchaseInvoice',
+          '02-06',
+          [{ item: SERVICE, quantity: 1, rate: 1, project: 'DA Tắt' }],
+          false
+        ),
+      ['PROJECT_DISABLED', 'items', 0, 'project'],
+    ],
+    [
+      'a centre on a journal’s cash line (the second)',
+      () =>
+        journal(
+          '02-06',
+          [dr('6422', 1), cr('1111', 1, { costCenter: 'CN Hà Nội' })],
+          false
+        ),
+      ['DIMENSION_ON_BALANCE_SHEET', 'accounts', 1, 'costCenter'],
+    ],
+    [
+      'only a project on a stocked purchase line (3389): the field is project',
+      () =>
+        invoice(
+          'PurchaseInvoice',
+          '02-06',
+          [{ item: STOCK, quantity: 1, rate: 1, project: 'DA Một' }],
+          false
+        ),
+      ['DIMENSION_ON_BALANCE_SHEET', 'items', 0, 'project'],
+    ],
+  ];
+  for (const [what, fn, expected] of cases) {
+    t.deepEqual(
+      await parts(fn),
+      expected,
+      `${what}: ${JSON.stringify(expected)}`
+    );
+  }
+});
+
 test("a posted document isn't judged again: its centre disabled, it cancels; the cancel nets to zero per centre and project", async (t) => {
   const inv = await invoice('SalesInvoice', '02-07', [
     {
@@ -901,6 +992,24 @@ test('deleting a centre or project in use: refused in words, naming each use; an
   // CN Hà Nội: posted invoice lines and ledger rows, draft lines, 6421's
   // default. Toàn Công Ty: centres under it. CN Sài Gòn: an item's default.
   const hn = await del(ModelNameEnum.CostCenter, 'CN Hà Nội');
+  const inUse = await (async () => {
+    try {
+      await (
+        await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Hà Nội', {
+          skipDocumentCache: true,
+        })
+      ).delete();
+    } catch (e) {
+      const x = e as Any;
+      return [x.code, x.table ?? null, x.line ?? null, x.field ?? null];
+    }
+    return 'deleted';
+  })();
+  t.deepEqual(
+    inUse,
+    ['DIMENSION_IN_USE', null, null, null],
+    'a delete refusal names no line or field'
+  );
   t.ok(
     hn.startsWith('DIMENSION_IN_USE') &&
       /SalesInvoice \S+ \(posted\)/.test(hn) &&
