@@ -82,6 +82,7 @@ import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
 import { notPostable, outflowRefusal } from './outflowsPostable';
+import { dimensionRefusal } from './lineDimensions';
 import {
   ExportError,
   assertExportPostable,
@@ -864,6 +865,15 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, exportRefusal.message),
         coreCode: exportRefusal.code,
+      });
+    // #42 P4 (lead r114): a centre disabled or a project closed since the
+    // draft was saved, as request_approval refuses it. Read-only.
+    const dimensionRefused = await dimensionRefusal(doc);
+    if (dimensionRefused)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, dimensionRefused.message),
+        coreCode: dimensionRefused.code,
       });
     planned.push({
       schemaName: d.schemaName,

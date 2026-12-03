@@ -720,6 +720,24 @@ A cost centre (a branch, a department) and a project read income and expenses ap
   - an unknown centre or project to update (`NOT_FOUND` on `name`).
 - **`list_dimensions`:** the centres as a tree (top-level first, each with `children`) and the projects, by name.
 - **What an approval shows** (P4's preview): `posting` keeps a row per cost centre and project on income and expense rows. The batch summary has `byDimension`, and each document read gives its lines' `costCenter` / `project`. See APPROVALS.md, "Split by cost centre and project".
+- **On a line:** `costCenter` and `project` are taken by:
+  - invoice lines (`create_draft_sales_invoice` / `create_draft_purchase_invoice`, `update_draft_invoice`);
+  - journal lines (`create_draft_journal_entry`);
+  - stock lines (`create_draft_purchase_receipt`, `create_draft_shipment`, `create_draft_stock_movement`, `update_draft_stock_document`);
+  - order lines (`create_draft_sales_order` / `create_draft_purchase_order`, `update_draft_order`).
+
+  They reach the income or expense row the line posts (a shipment's cost of sales, a movement's adjustment) and nothing else. The result shows each line's.
+  - **Omitted or null:** the core fills the item's default centre, else the account's (an enabled leaf, on an income or expense account only), at save. So null can't clear a default; the result shows the one taken. The project comes from the line only.
+  - **Taken from the source, not given:** documents made from an order, an invoice or a note take their source line's. An `amend_order` new line takes the core's default. Quotes don't take them (a quote never posts).
+  - **One line per item on an invoice** (the tools' rule), so one item can't be split across centres on one invoice. Use two invoices, or a journal entry.
+  - **Refused on the line's own input** (`items[1].costCenter`, `lines[0].project`), `VALIDATION_ERROR` with the core's code in `details.reason`:
+    - a group centre (`COST_CENTER_GROUP`) or a disabled one (`COST_CENTER_DISABLED`);
+    - a closed project (`PROJECT_CLOSED`) or a disabled one (`PROJECT_DISABLED`);
+    - on an invoice or journal line whose account isn't an income or expense account (`DIMENSION_ON_BALANCE_SHEET`);
+    - an unknown name.
+
+    Nothing is drafted. The core checks again at save (`VALIDATION_ERROR`, `details.reason` its code).
+  - **At the request:** a draft whose centre was disabled, or whose project was closed or disabled, after it was saved is refused by `request_approval` (`BUSINESS_RULE_VIOLATION` on `name`) and `request_batch_approval` (on `documents[i].name`), with `details.coreCode`, and nothing is requested. Change the line, then ask again.
 
 ## Orders (#47)
 

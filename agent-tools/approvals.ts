@@ -59,6 +59,7 @@ import {
 } from './companyContext';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
 import { assertDraftPostable, notPostable } from './outflowsPostable';
+import { assertDimensionsPostable } from './lineDimensions';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
 import { ExportError, assertExportPostable } from 'models/regionalModels/in/exports';
 import {
@@ -1103,6 +1104,9 @@ export async function requestApproval(
   // (the core's own check, read-only) is refused here, before anyone
   // decides on it or is shown a cost that would never be booked.
   if (action === 'submit') await assertDraftPostable(doc, 'name');
+  // #42 P4 (lead r114): a cost centre disabled or a project closed after the
+  // draft was saved: the core refuses it at submit, so no approval is asked.
+  if (action === 'submit') await assertDimensionsPostable(doc, 'name');
   const contentHash = contentHashOf(content);
   // Lead r13 item 1: what it posts, signed with the decision and checked at
   // posting (a cancel reverses what was posted, so it stores none).

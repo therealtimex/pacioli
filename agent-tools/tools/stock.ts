@@ -43,6 +43,11 @@ import {
 } from '../errors';
 import { isRawDatabaseError } from 'utils/sqlError';
 import {
+  checkRowDimensions,
+  dimensionInputs,
+  setLineDimensions,
+} from '../lineDimensions';
+import {
   conflict,
   dimensionsOfRow,
   ledgerEntriesFor,
@@ -154,6 +159,9 @@ export const listLocationsTool: ReadTool = {
 /* ------------------------------------------------------------------ */
 
 const lineFields = {
+  // #42 P4: the line's cost centre and project (a shipment's cost of
+  // sales, a movement's adjustment row; nothing else).
+  ...dimensionInputs,
   item: s.string({
     max: 200,
     description: 'A stock item (create_item with trackItem: true).',
@@ -275,6 +283,9 @@ export interface StockLine {
   toLocation?: string;
   account?: string;
   conversion?: LineUnit;
+  /** #42 P4: when given. */
+  costCenter?: string | null;
+  project?: string | null;
 }
 export interface StockContent {
   schemaName: StockSchema;
@@ -594,7 +605,10 @@ async function applyStock(fyo: Fyo, doc: Doc, content: StockContent) {
     } else {
       await row.set('location', line.location);
     }
+    // #42 P4: as given; omitted, the core's default at save.
+    await setLineDimensions(row, line);
   }
+  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items', false);
 }
 
 /** Differences between the draft as given and as the core holds it. */

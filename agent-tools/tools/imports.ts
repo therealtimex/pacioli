@@ -59,6 +59,9 @@ export interface DraftLine {
   party?: string;
   /** The invoice this line settles (core: JournalEntry/journalReference.ts). */
   against?: { schemaName: string; name: string };
+  /** #42 P4: the line's cost centre and project, when given. */
+  costCenter?: string | null;
+  project?: string | null;
 }
 
 export async function createDraftJournalEntry(
@@ -103,6 +106,8 @@ export async function createDraftJournalEntry(
               referenceName: l.against.name,
             }
           : {}),
+        ...(l.costCenter ? { costCenter: l.costCenter } : {}),
+        ...(l.project ? { project: l.project } : {}),
       };
     }),
   });

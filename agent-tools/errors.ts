@@ -25,6 +25,7 @@ import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
+import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 import type { ExportCode } from 'models/regionalModels/in/exports';
 
 /** #52: the input field each export refusal is about. */
@@ -355,6 +356,15 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
       ...core,
       field: EXPORT_FIELDS[err.code],
+    });
+  }
+
+  // #42 P4: a line's cost centre or project the core refused at save (the
+  // tools say it first, per line; this is the core's own, in its words).
+  if (err instanceof DimensionError) {
+    return new AgentToolError('VALIDATION_ERROR', message, {
+      ...core,
+      reason: err.code,
     });
   }
 

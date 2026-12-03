@@ -7,6 +7,7 @@
  * here. Posts nothing: request_approval (or request_batch_approval), then
  * submit_document.
  */
+import { checkLineDimension, dimensionInputs } from '../lineDimensions';
 import {
   Units,
   ZERO,
@@ -107,6 +108,8 @@ const input = s.object({
             "The line's party, by name or tax code (MST); it must exist. On a receivable or payable line (131, 331 and their sub-accounts): a Customer (or Both) on a receivable, a Supplier (or Both) on a payable; it then counts in the party's outstanding. On an untyped asset or liability leaf, such as an employee advance (141) or another payable (3388): any role; the line is read per party in the ledger and counts in no outstanding, ageing or statement (#44). Refused on any other account: income, expense, equity and other typed accounts (JOURNAL_PARTY_NOT_ALLOWED).",
         })
       ),
+      // #42 P4: only on an income or expense line.
+      ...dimensionInputs,
       against: s.optional(
         s.object({
           schemaName: s.enum(
@@ -346,10 +349,21 @@ export const createDraftJournalEntryTool: WriteTool = {
         }
         party = found.name;
       }
+      // #42 P4: the line's dimensions, on its own input.
+      // Refused at once, with the core's code in details.reason.
+      if (line.costCenter || line.project)
+        await checkLineDimension(
+          fyo,
+          path,
+          { costCenter: line.costCenter, project: line.project, account: account.name },
+          true
+        );
       lines.push({
         account: account.name,
         ...out,
         ...(party ? { party } : {}),
+        ...(line.costCenter ? { costCenter: line.costCenter } : {}),
+        ...(line.project ? { project: line.project } : {}),
         ...(line.against
           ? {
               against: {
