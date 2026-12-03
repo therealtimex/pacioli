@@ -350,42 +350,8 @@ export async function assertDimensionNotInUse(doc: Doc): Promise<void> {
     return;
   }
   const field = centre ? 'costCenter' : 'project';
-  const uses: string[] = [];
-  for (const [parent, table] of Object.entries(DIMENSION_LINES)) {
-    const lines = (await fyo.db.getAllRaw(table, {
-      fields: ['parent'],
-      filters: { [field]: name },
-    })) as Raw[];
-    const parents = [...new Set(lines.map((l) => String(l.parent)))];
-    if (!parents.length) {
-      continue;
-    }
-    // An order never posts: its state is its status (draft, confirmed,
-    // closed, cancelled).
-    const order =
-      parent === ModelNameEnum.SalesOrder ||
-      parent === ModelNameEnum.PurchaseOrder;
-    const docs = (await fyo.db.getAllRaw(parent, {
-      fields: order ? ['name', 'status'] : ['name', 'submitted', 'cancelled'],
-      filters: { name: ['in', parents] },
-    })) as Raw[];
-    for (const d of docs) {
-      const state = order
-        ? String(d.status ?? 'draft')
-        : Number(d.cancelled)
-        ? 'cancelled'
-        : Number(d.submitted)
-        ? 'posted'
-        : 'draft';
-      uses.push(`${parent} ${String(d.name)} (${state})`);
-    }
-  }
-  const rows = (
-    await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-      fields: ['name'],
-      filters: { [field]: name },
-    })
-  ).length;
+  const { documents, ledgerRows: rows } = await lineUses(fyo, field, name);
+  const uses = [...documents];
   if (rows) {
     uses.push(`${rows} ledger row${rows === 1 ? '' : 's'}`);
   }
@@ -414,6 +380,56 @@ export async function assertDimensionNotInUse(doc: Doc): Promise<void> {
       )}. It can't be deleted; disable it (disabled) to retire it.`
     );
   }
+}
+
+/**
+ * The lines (of every document and order, any state) and the ledger rows
+ * that carry a cost centre or project, as stored. Read-only.
+ */
+export async function lineUses(
+  fyo: Fyo,
+  field: 'costCenter' | 'project',
+  name: string
+): Promise<{ lines: number; documents: string[]; ledgerRows: number }> {
+  let count = 0;
+  const documents: string[] = [];
+  for (const [parent, table] of Object.entries(DIMENSION_LINES)) {
+    const lines = (await fyo.db.getAllRaw(table, {
+      fields: ['parent'],
+      filters: { [field]: name },
+    })) as Raw[];
+    count += lines.length;
+    const parents = [...new Set(lines.map((l) => String(l.parent)))];
+    if (!parents.length) {
+      continue;
+    }
+    // An order never posts: its state is its status (draft, confirmed,
+    // closed, cancelled).
+    const order =
+      parent === ModelNameEnum.SalesOrder ||
+      parent === ModelNameEnum.PurchaseOrder;
+    const docs = (await fyo.db.getAllRaw(parent, {
+      fields: order ? ['name', 'status'] : ['name', 'submitted', 'cancelled'],
+      filters: { name: ['in', parents] },
+    })) as Raw[];
+    for (const d of docs) {
+      const state = order
+        ? String(d.status ?? 'draft')
+        : Number(d.cancelled)
+        ? 'cancelled'
+        : Number(d.submitted)
+        ? 'posted'
+        : 'draft';
+      documents.push(`${parent} ${String(d.name)} (${state})`);
+    }
+  }
+  const ledgerRows = (
+    await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['name'],
+      filters: { [field]: name },
+    })
+  ).length;
+  return { lines: count, documents, ledgerRows };
 }
 
 /** A cost centre and every centre under it (#42 P3: a group rolls up). */
