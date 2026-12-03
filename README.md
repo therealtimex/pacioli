@@ -5,7 +5,7 @@
 **Open-source accounting that an AI agent can run**
 
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
-![Status: preview](https://img.shields.io/badge/status-preview%20v0.1.0-orange)
+![Status: preview](https://img.shields.io/badge/status-preview%20v0.4.0-orange)
 
 </div>
 
@@ -18,7 +18,7 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 
 ## Status
 
-**Preview, v0.1.0.** Not ready for official books yet: run it beside them (`docs/runbook-parallel-books.md`). [`CHANGELOG.md`](CHANGELOG.md) lists what is in this release and its known limits. To try it, follow [`docs/getting-started.md`](docs/getting-started.md) (about ten minutes). What works today:
+**Preview, v0.4.0.** Not ready for official books yet: run it beside them (`docs/runbook-parallel-books.md`). [`CHANGELOG.md`](CHANGELOG.md) lists what is in this release and its known limits. To try it, follow [`docs/getting-started.md`](docs/getting-started.md) (about ten minutes). What works today:
 
 - The Frappe Books accounting core runs headless, as a local Node server with no Electron.
 - Agents use a tool API (`/api/agent-tools/*`) for sales and purchase invoices, credit notes, payments, cancellations, outstanding lists, the trial balance, and bank statement import and reconciliation.
@@ -36,7 +36,15 @@ Pacioli is open-source double-entry accounting for small and medium businesses, 
 - Foreign-currency statements are imported and reconciled in the account's currency, and Vietcombank `.xls` files are read as exported.
 - Invoices can be settled from an amount already on the party's account (an advance), and payments and settlements are re-checked against the live outstanding when they post.
 
-Known limits (multi-currency invoices, e-filing, payroll, one bank line per document, credit-note scope) are listed in [`CHANGELOG.md`](CHANGELOG.md#known-limits).
+Since v0.1.0, parity with Frappe Books without its desktop app, and more (each in [`CHANGELOG.md`](CHANGELOG.md)):
+
+- **Running a company (v0.2):** profit and loss, balance sheet, general ledger, cash flow and changes in equity; Vietnam's B01a-DNN and B02-DNN from one statutory-forms engine; invoices in a foreign currency; PDF prints; the chart of accounts, tax templates, number series, addresses and contacts through tools; drafts started from the UI and self-approved with a record.
+- **Selling and buying (v0.3):** quotes, leads, price lists, pricing rules and coupons, loyalty programs, units of measure.
+- **Inventory and point of sale (v0.4):** stock locations, movements and reports under one valuation rule; receipts and shipments, linked to invoices both ways; batches and serial numbers; a till with sessions, closed into one batch for the approver.
+- **Also from Frappe Books:** CSV import for any document type, more interface languages, a setup page, dashboard charts, India's GST reports.
+- **Beyond Frappe Books:** period close and year-end closing, source documents attached to drafts, fixed assets and depreciation, prepaid and deferred schedules, payroll runs and Vietnam's payroll, recurring documents, sales and purchase orders, cost centres and projects, budgets against actuals, expense claims, customer statements and payment terms, several companies in one installation, cashier sign-ins and till returns by line; also US sales tax by jurisdiction and 1099 totals, and India's exports.
+
+Known limits (no e-filing or e-invoice issuing, one bank line per document, credit-note scope, previews awaiting local review) are listed in [`CHANGELOG.md`](CHANGELOG.md#known-limits).
 
 ## Under the hood
 
