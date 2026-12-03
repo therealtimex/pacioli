@@ -69,7 +69,6 @@ import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import {
   PURCHASE_INVOICE,
   SALES_INVOICE,
-  dimensionsOfRow,
   loadDoc,
   loadRaw,
 } from '../helpers';
@@ -275,8 +274,10 @@ export async function serializeOrder(fyo: Fyo, doc: Doc) {
       rate: moneyToString(l.rate),
       tax: (l.tax as string) || null,
       amount: moneyToString(l.amount),
-      // #42 P4: only when set.
-      ...dimensionsOfRow(l),
+      // #42 (lead r124, ui-dev r81): each line's cost centre and project,
+      // null when unset, so a page shows the column whatever the line has.
+      costCenter: (l.costCenter as string) || null,
+      project: (l.project as string) || null,
     })),
     netTotal: moneyToString(o.netTotal),
     taxes: ((o.taxes ?? []) as Doc[]).map((t) => ({

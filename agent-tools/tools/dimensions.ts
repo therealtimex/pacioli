@@ -224,7 +224,7 @@ export const updateCostCenterTool: WriteTool = {
   name: 'update_cost_center',
   kind: 'write',
   description:
-    "#42: change a cost centre's isGroup or disabled (a recorded configuration change, no approval). Its parent can't change once saved, and it isn't renamed (lines and the ledger name it). Refused: an unknown centre (NOT_FOUND on name); a group with children made a leaf (BUSINESS_RULE_VIOLATION on isGroup, the core's words). Nothing to change: changed false, no record. Leaves an AuditRecord (CostCenterChanged) with before and after.",
+    "#42: change a cost centre's isGroup or disabled (a recorded configuration change, no approval). Its parent can't change once saved, and it isn't renamed (lines and the ledger name it). Refused: an unknown centre (NOT_FOUND on name); a group with children made a leaf, or a centre used on any line (a draft's or an order's too) or ledger row made a group (BUSINESS_RULE_VIOLATION on isGroup, the core's words, naming the uses): add a new group with new centres under it instead, and disable the old one to retire it. Nothing to change: changed false, no record. Leaves an AuditRecord (CostCenterChanged) with before and after.",
   input: updateCostCenterInput,
   async run(ctx, input: InferShape<typeof updateCostCenterInput.shape>, call) {
     const { fyo } = ctx;
