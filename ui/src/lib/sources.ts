@@ -111,9 +111,10 @@ export function attachedBy(
  */
 export function signedSources(snapshot: unknown): SourceFile[] | null {
   const doc = (snapshot as { action?: string; document?: unknown }) ?? {};
-  const content = (doc.action === 'cancel' ? doc.document : doc) as
-    | { sourceFiles?: unknown }
-    | undefined;
+  // A cancel's or (#53) a confirm's snapshot wraps the document.
+  const content = (
+    doc.action === 'cancel' || doc.action === 'confirm' ? doc.document : doc
+  ) as { sourceFiles?: unknown } | undefined;
   const list = content?.sourceFiles;
   if (!Array.isArray(list)) return null;
   return list

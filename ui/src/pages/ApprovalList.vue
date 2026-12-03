@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter, RouterLink } from 'vue-router';
-import { listRows,
-  rowsForFilter, type ListRow } from '../lib/view';
+import {
+  actionOf,
+  APPROVAL_ACTIONS,
+  listRows,
+  rowsForFilter,
+  type ListRow,
+} from '../lib/view';
 import { t } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { dateRange, when } from '../lib/format';
@@ -14,6 +19,7 @@ import Skeleton from '../components/ui/Skeleton.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import Card from '../components/ui/Card.vue';
 import Button from '../components/ui/Button.vue';
+import Select from '../components/ui/Select.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
@@ -82,8 +88,34 @@ async function load() {
 }
 
 function setFilter(f: Filter) {
-  void router.replace({ query: f === 'all' ? {} : { status: f } });
+  void router.replace({
+    query: {
+      ...(f === 'all' ? {} : { status: f }),
+      ...(actionFilter.value === 'all' ? {} : { action: actionFilter.value }),
+    },
+  });
 }
+
+// #53: a filter by action (post, cancel, confirm an order), kept in the
+// address beside the status; the list already holds every action.
+const ACTION_FILTERS = ['all', ...APPROVAL_ACTIONS] as const;
+type ActionFilter = typeof ACTION_FILTERS[number];
+const actionFilter = computed<ActionFilter>(() => {
+  const q = route.query.action;
+  return ACTION_FILTERS.includes(q as ActionFilter)
+    ? (q as ActionFilter)
+    : 'all';
+});
+function setAction(a: string) {
+  void router.replace({
+    query: { ...route.query, action: a === 'all' ? undefined : a },
+  });
+}
+const shown = computed(() =>
+  actionFilter.value === 'all'
+    ? rows.value
+    : rows.value.filter((r) => actionOf(r) === actionFilter.value)
+);
 
 function what(r: ListRow) {
   return r.what.map((w) => (w.name ? `${typeName(w.schemaName, w.content)} ${w.name}` : `${typeName(w.schemaName)} × ${w.count}`)).join(', ');
@@ -148,6 +180,23 @@ const typeName = (
       @update:model-value="(f) => setFilter(f as Filter)"
     />
 
+    <div class="flex flex-wrap items-center gap-2">
+      <label for="list-action" class="text-sm text-text-muted">{{
+        t('list.actionFilter')
+      }}</label>
+      <Select
+        id="list-action"
+        :model-value="actionFilter"
+        size="sm"
+        data-test="action-filter"
+        @update:model-value="(v) => setAction(String(v))"
+      >
+        <option v-for="a in ACTION_FILTERS" :key="a" :value="a">
+          {{ t(`list.action.${a}`) }}
+        </option>
+      </Select>
+    </div>
+
     <div
       id="approvals-panel"
       role="tabpanel"
@@ -156,12 +205,12 @@ const typeName = (
     >
       <Alert v-if="error" tone="error">{{ error }}</Alert>
       <Skeleton
-        v-if="loading && !rows.length"
+        v-if="loading && !shown.length"
         :label="t('app.loading')"
         :lines="3"
       />
       <EmptyState
-        v-else-if="!loading && !error && !rows.length"
+        v-else-if="!loading && !error && !shown.length"
         :icon="filter === 'pending' ? 'check-circle' : 'folder-open'"
         data-test="empty"
       >
@@ -169,7 +218,11 @@ const typeName = (
       </EmptyState>
 
       <!-- Wide: a table. Narrow (panel, phone): cards. -->
-      <Card v-if="rows.length" as="div" class="hidden md:block overflow-x-auto">
+      <Card
+        v-if="shown.length"
+        as="div"
+        class="hidden md:block overflow-x-auto"
+      >
         <table class="tbl" data-test="list">
           <thead>
             <tr>
@@ -185,7 +238,7 @@ const typeName = (
           </thead>
           <tbody>
             <tr
-              v-for="r in rows"
+              v-for="r in shown"
               :key="r.id"
               class="cursor-pointer hover:bg-hover"
               :class="r.status === 'pending' ? 'bg-status-warn-surface' : ''"
@@ -259,6 +312,13 @@ const typeName = (
                   class="ml-1"
                   >{{ t('action.cancel') }}</Badge
                 >
+                <Badge
+                  v-else-if="r.action === 'confirm'"
+                  variant="info"
+                  class="ml-1"
+                  data-test="row-confirm"
+                  >{{ t('action.confirm') }}</Badge
+                >
                 <span class="block text-xs text-text-muted">{{ what(r) }}</span>
               </td>
               <td class="num">{{ r.documents }}</td>
@@ -281,8 +341,12 @@ const typeName = (
         </table>
       </Card>
 
-      <ul v-if="rows.length" class="md:hidden space-y-2" data-test="list-cards">
-        <li v-for="r in rows" :key="r.id">
+      <ul
+        v-if="shown.length"
+        class="md:hidden space-y-2"
+        data-test="list-cards"
+      >
+        <li v-for="r in shown" :key="r.id">
           <Card
             :as="RouterLink"
             :to="{ name: 'detail', params: { id: r.id } }"
@@ -335,6 +399,13 @@ const typeName = (
                 class="ml-1"
                 >{{ t('action.cancel') }}</Badge
               >
+              <Badge
+                v-else-if="r.action === 'confirm'"
+                variant="info"
+                class="ml-1"
+                data-test="card-confirm"
+                >{{ t('action.confirm') }}</Badge
+              >
               · {{ what(r) }}
             </p>
             <p class="text-sm text-text-muted">
@@ -349,8 +420,8 @@ const typeName = (
           </Card>
         </li>
       </ul>
-      <p v-if="rows.length" class="text-sm text-text-muted">
-        {{ t('list.count', { count: rows.length }) }}
+      <p v-if="shown.length" class="text-sm text-text-muted">
+        {{ t('list.count', { count: shown.length }) }}
       </p>
     </div>
   </main>

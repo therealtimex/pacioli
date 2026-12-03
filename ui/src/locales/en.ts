@@ -953,6 +953,7 @@ export default language({
     'settings.log.at': 'When',
     'settings.log.who': 'Who',
     'settings.log.reason': 'Reason',
+    'settings.log.change': 'Change',
     // #35 in #11's steps: a closed period, a batch post that stopped.
     'own.refused.periodLocked':
       'The books are closed until {lockDate}, that day included; this is dated {date}. It cannot be approved or posted unless an approver reopens the period. Nothing was approved or posted.',
@@ -2455,6 +2456,66 @@ export default language({
       'Archiving failed after the company was closed: it stays closed and its tokens are refused. Restart Pacioli to reopen it.',
     'companies.refused.duplicateTokens':
       'Another folder holds this company’s tokens too, so nothing was opened. Move the copy aside, then unarchive again.',
+    'action.confirm': 'CONFIRM ORDER',
+    'doc.confirm':
+      'Approving lets this purchase order be confirmed exactly as shown. It posts nothing.',
+    'posting.nextConfirm':
+      'Approved. The agent confirms the order next ({tool}).',
+    'list.actionFilter': 'Action',
+    'list.action.all': 'Every action',
+    'list.action.submit': 'Post',
+    'list.action.cancel': 'Cancel',
+    'list.action.confirm': 'Confirm an order',
+    'confirm.title': 'Approve confirming {name}',
+    'confirm.expected': 'Expected {date}',
+    'confirm.rate': '{currency} at {rate} (the order’s own rate)',
+    'confirm.col.unit': 'Unit',
+    'confirm.taxRow': 'Tax {account} ({rate}%)',
+    'confirm.total': 'Total {currency}',
+    'confirm.company.above':
+      'In {currency}: {total}, above the sign-off threshold of {threshold}.',
+    'confirm.company.notAbove':
+      'In {currency}: {total}, not above the sign-off threshold of {threshold} now: no sign-off is needed any more.',
+    'confirm.company.noThreshold':
+      'In {currency}: {total}. No sign-off threshold is set now.',
+    'confirm.company.unknown':
+      'Its total in {currency} isn’t known (a foreign order with no rate).',
+    'confirm.postsNothing':
+      'Confirming an order posts nothing: no ledger entry is made, now or when it is confirmed.',
+    'settings.threshold.title': 'Purchase order sign-off',
+    'settings.threshold.what':
+      'A purchase order whose total in the company currency is above this amount can be confirmed only after a Human approves it. Agents can’t change this.',
+    'settings.threshold.state': 'Sign-off: {state}',
+    'settings.threshold.none': 'off (no purchase order needs one)',
+    'settings.threshold.zero': 'every purchase order with a positive total',
+    'settings.threshold.above': 'purchase orders above {amount}',
+    'settings.threshold.amount': 'Amount in {currency}',
+    'settings.threshold.zeroHelp':
+      '0 means every purchase order with a positive total needs a sign-off. Clear it to need none.',
+    'settings.threshold.badAmount':
+      'An amount of 0 or more, with at most 6 decimals.',
+    'settings.threshold.set': 'Set the threshold',
+    'settings.threshold.clear': 'Clear the threshold',
+    'settings.threshold.changed': 'Sign-off is now {state} (recorded as {id}).',
+    'settings.threshold.confirmSet': 'Set the sign-off threshold: {state}?',
+    'settings.threshold.confirmClear': 'Clear the sign-off threshold?',
+    'settings.threshold.confirmWhat':
+      'It applies to every purchase order confirmed from now on; orders already confirmed keep their sign-off.',
+    'orders.signOff.needed': 'Needs sign-off',
+    'orders.signOff.approval': 'Its approval: {status}.',
+    'orders.signOff.none':
+      'Needs a Human’s approval before it can be confirmed; none has been requested yet.',
+    'orders.signOff.used': 'Confirmed under approval',
+    'orders.refusal.SIGN_OFF_NOT_NEEDED':
+      'This purchase order needs no sign-off: its total in the company currency is not above the threshold (or no threshold is set). It can be confirmed without one.',
+    'orders.refusal.APPROVAL_REQUIRED':
+      'Confirming this purchase order needs a Human’s approval first: its total is above the sign-off threshold.',
+    'orders.refusal.AMEND_NEEDS_SIGNOFF':
+      'This change would need a new sign-off: an order confirmed with one may only be reduced, and one confirmed without may not go above the threshold. Nothing changed; order the rest on a second purchase order.',
+    'orders.refusal.RATE_REQUIRED':
+      'This purchase order is in another currency and has no exchange rate: set its rate so its total can be compared with the sign-off threshold.',
+    'dims.costCenter': 'Cost centre: {name}',
+    'dims.project': 'Project: {name}',
     'cashiers.refused.tokenInvalid':
       'This cashier sign-in doesn’t work: it was revoked, is unknown, or belongs to a company that isn’t open. Ask the approver for a new one.',
     'cashiers.refused.notAllowed':

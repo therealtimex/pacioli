@@ -934,6 +934,7 @@ export default language({
     'settings.log.at': 'Thời điểm',
     'settings.log.who': 'Người thực hiện',
     'settings.log.reason': 'Lý do',
+    'settings.log.change': 'Thay đổi',
     // #35 in #11's steps: a closed period, a batch post that stopped.
     'own.refused.periodLocked':
       'Sổ sách đã khóa đến hết ngày {lockDate}; chứng từ này ghi ngày {date}. Không thể duyệt hay ghi sổ trừ khi người duyệt mở lại kỳ. Chưa có gì được duyệt hay ghi sổ.',
@@ -2407,6 +2408,66 @@ export default language({
       'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
     'companies.refused.duplicateTokens':
       'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
+    'action.confirm': 'XÁC NHẬN ĐƠN',
+    'doc.confirm':
+      'Duyệt thì đơn mua hàng này được xác nhận đúng như hiển thị. Không ghi sổ gì.',
+    'posting.nextConfirm':
+      'Đã duyệt. Tác tử sẽ xác nhận đơn tiếp theo ({tool}).',
+    'list.actionFilter': 'Thao tác',
+    'list.action.all': 'Mọi thao tác',
+    'list.action.submit': 'Ghi sổ',
+    'list.action.cancel': 'Hủy',
+    'list.action.confirm': 'Xác nhận đơn',
+    'confirm.title': 'Duyệt xác nhận {name}',
+    'confirm.expected': 'Dự kiến {date}',
+    'confirm.rate': '{currency} theo tỷ giá {rate} (tỷ giá của đơn)',
+    'confirm.col.unit': 'Đơn vị',
+    'confirm.taxRow': 'Thuế {account} ({rate}%)',
+    'confirm.total': 'Tổng {currency}',
+    'confirm.company.above':
+      'Quy ra {currency}: {total}, vượt ngưỡng phê duyệt {threshold}.',
+    'confirm.company.notAbove':
+      'Quy ra {currency}: {total}, hiện không vượt ngưỡng phê duyệt {threshold}: không cần phê duyệt nữa.',
+    'confirm.company.noThreshold':
+      'Quy ra {currency}: {total}. Hiện chưa đặt ngưỡng phê duyệt.',
+    'confirm.company.unknown':
+      'Chưa biết tổng quy ra {currency} (đơn ngoại tệ chưa có tỷ giá).',
+    'confirm.postsNothing':
+      'Xác nhận đơn không ghi sổ gì: không phát sinh bút toán, bây giờ hay khi xác nhận.',
+    'settings.threshold.title': 'Phê duyệt đơn mua hàng',
+    'settings.threshold.what':
+      'Đơn mua hàng có tổng quy ra tiền công ty vượt số tiền này chỉ được xác nhận sau khi có người duyệt. Tác tử không thể thay đổi.',
+    'settings.threshold.state': 'Phê duyệt: {state}',
+    'settings.threshold.none': 'tắt (không đơn nào cần)',
+    'settings.threshold.zero': 'mọi đơn mua hàng có tổng dương',
+    'settings.threshold.above': 'đơn mua hàng trên {amount}',
+    'settings.threshold.amount': 'Số tiền ({currency})',
+    'settings.threshold.zeroHelp':
+      '0 nghĩa là mọi đơn mua hàng có tổng dương đều cần phê duyệt. Xóa ngưỡng để không đơn nào cần.',
+    'settings.threshold.badAmount':
+      'Số tiền từ 0 trở lên, tối đa 6 chữ số thập phân.',
+    'settings.threshold.set': 'Đặt ngưỡng',
+    'settings.threshold.clear': 'Xóa ngưỡng',
+    'settings.threshold.changed': 'Phê duyệt nay là {state} (ghi nhận {id}).',
+    'settings.threshold.confirmSet': 'Đặt ngưỡng phê duyệt: {state}?',
+    'settings.threshold.confirmClear': 'Xóa ngưỡng phê duyệt?',
+    'settings.threshold.confirmWhat':
+      'Áp dụng cho mọi đơn mua hàng xác nhận từ nay; đơn đã xác nhận giữ nguyên phê duyệt.',
+    'orders.signOff.needed': 'Cần phê duyệt',
+    'orders.signOff.approval': 'Phê duyệt: {status}.',
+    'orders.signOff.none':
+      'Cần người duyệt trước khi xác nhận; chưa có yêu cầu nào.',
+    'orders.signOff.used': 'Đã xác nhận theo phê duyệt',
+    'orders.refusal.SIGN_OFF_NOT_NEEDED':
+      'Đơn mua hàng này không cần phê duyệt: tổng quy ra tiền công ty không vượt ngưỡng (hoặc chưa đặt ngưỡng). Có thể xác nhận không cần phê duyệt.',
+    'orders.refusal.APPROVAL_REQUIRED':
+      'Xác nhận đơn mua hàng này cần người duyệt trước: tổng vượt ngưỡng phê duyệt.',
+    'orders.refusal.AMEND_NEEDS_SIGNOFF':
+      'Thay đổi này cần phê duyệt mới: đơn đã xác nhận có phê duyệt chỉ được giảm, đơn không có phê duyệt không được vượt ngưỡng. Chưa thay đổi gì; hãy đặt phần còn lại bằng đơn mua hàng khác.',
+    'orders.refusal.RATE_REQUIRED':
+      'Đơn mua hàng này bằng ngoại tệ và chưa có tỷ giá: hãy đặt tỷ giá để so tổng với ngưỡng phê duyệt.',
+    'dims.costCenter': 'Trung tâm chi phí: {name}',
+    'dims.project': 'Dự án: {name}',
     'cashiers.refused.tokenInvalid':
       'Mã đăng nhập thu ngân này không dùng được: đã bị thu hồi, không rõ, hoặc thuộc công ty chưa mở. Hãy xin người duyệt mã mới.',
     'cashiers.refused.notAllowed':

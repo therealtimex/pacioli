@@ -628,7 +628,9 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     setApprovalSettings: (
       token: string,
       body: {
-        requireSecondApprover: boolean;
+        requireSecondApprover?: boolean;
+        /** #53: the sign-off threshold; null clears it. */
+        purchaseOrderApprovalAbove?: string | null;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -707,6 +709,12 @@ export interface BatchStop {
 
 export interface ApprovalSettings {
   requireSecondApprover: boolean;
+  /**
+   * #53: a purchase order whose total in the company currency is above this
+   * needs a sign-off to be confirmed; "0": every one with a positive total;
+   * null: none (never needed).
+   */
+  purchaseOrderApprovalAbove?: string | null;
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */

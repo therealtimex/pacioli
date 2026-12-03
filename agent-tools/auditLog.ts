@@ -35,7 +35,12 @@ export type ConfigAuditKind =
   | 'RecurringTemplateChanged'
   // #52: set_shipping_bill (the Human's delete is the core's ShippingBillDeleted).
   | 'ShippingBillAdded'
-  | 'ShippingBillChanged';
+  | 'ShippingBillChanged'
+  // #42 P4 (lead r114): cost centres and projects.
+  | 'CostCenterAdded'
+  | 'CostCenterChanged'
+  | 'ProjectAdded'
+  | 'ProjectChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

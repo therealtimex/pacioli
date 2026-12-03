@@ -70,6 +70,19 @@ export interface LedgerEntry {
   party: string;
   reverted: boolean;
   reverts: string;
+  /** #42: the row's cost centre and project (income and expense rows only). */
+  costCenter?: string | null;
+  project?: string | null;
+}
+
+/**
+ * #42 P3: which rows a ledger report keeps by dimension. Undefined: no
+ * filter; null: the rows without one ("unassigned"); a cost centre: its
+ * rows and its descendants'.
+ */
+export interface DimensionFilter {
+  costCenter?: string | null;
+  project?: string | null;
 }
 
 export type GroupedMap = Map<string, LedgerEntry[]>;

@@ -211,6 +211,23 @@ export interface Approval {
    */
   posting?: PostingLine[] | null;
   /**
+   * #53, a confirm approval: the order as signed (describeApproval's
+   * confirmedOrderOf), and its status now (null: discarded).
+   */
+  order?: {
+    schemaName: string;
+    name: string;
+    party: string | null;
+    date: string | null;
+    currency: string | null;
+    exchangeRate: string | null;
+    lines: number;
+    netTotal: string | null;
+    grandTotal: string | null;
+    companyTotal: string | null;
+    status: string | null;
+  };
+  /**
    * The first line the draft now posts differently (the approval is then
    * stale), with the amounts as the server words them; null when it posts
    * the same, or when not checked (`postingChecked` false: lists, a
@@ -274,6 +291,31 @@ export interface PostingLine {
   party: string | null;
   debit: string;
   credit: string;
+  /**
+   * #42: a row's cost centre and project, when the server's preview gives
+   * them (agent-tools/postingPreview.ts sums by account and party only, on
+   * master 35e1eecc: none yet). Shown when set.
+   */
+  costCenter?: string | null;
+  project?: string | null;
+}
+
+/**
+ * #42 P2: a row's cost centre and project, each only when set (as
+ * models/posting/postingContent.ts dimensionsOf signs them).
+ */
+export function dimensionsOf(r: Record<string, unknown> | null | undefined): {
+  costCenter?: string;
+  project?: string;
+} {
+  const s = (v: unknown) =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
+  const costCenter = s(r?.costCenter);
+  const project = s(r?.project);
+  return {
+    ...(costCenter ? { costCenter } : {}),
+    ...(project ? { project } : {}),
+  };
 }
 
 export interface PostingDifference {
@@ -325,7 +367,8 @@ export function signedPostingState(
     | 'current'
   >
 ): 'none' | 'notRecorded' | 'differs' | 'same' | 'signed' {
-  if (a.action === 'cancel') return 'none';
+  // A cancel reverses what posted; #53's confirm posts nothing.
+  if (a.action === 'cancel' || a.action === 'confirm') return 'none';
   if (!a.posting) return 'notRecorded';
   if (a.postsDifferently) return 'differs';
   // The server compares only a current, unposted draft's posting.
@@ -372,7 +415,11 @@ export function summaryBalanceIssue(
 /** A cancel approval's snapshot wraps the document: { action: 'cancel', document }. */
 export function contentOf(snapshot: Snapshot | undefined | null): Snapshot {
   if (!snapshot) return {};
-  if (snapshot.action === 'cancel' && snapshot.document) {
+  // #53: a confirm approval's snapshot wraps the order the same way.
+  if (
+    (snapshot.action === 'cancel' || snapshot.action === 'confirm') &&
+    snapshot.document
+  ) {
     return snapshot.document as Snapshot;
   }
 
@@ -382,6 +429,17 @@ export function contentOf(snapshot: Snapshot | undefined | null): Snapshot {
 export function isCancelSnapshot(snapshot: Snapshot | undefined | null) {
   return Boolean(snapshot && snapshot.action === 'cancel');
 }
+
+/**
+ * The approval actions (agent-tools/approvals.ts APPROVAL_ACTIONS, pinned in
+ * testApprovalUi): post a draft, cancel a posted document, and (#53)
+ * confirm a purchase order, which posts nothing.
+ */
+export const APPROVAL_ACTIONS = ['submit', 'cancel', 'confirm'] as const;
+export type ApprovalAction = typeof APPROVAL_ACTIONS[number];
+/** An approval's action as the UI tells it apart; anything else: submit. */
+export const actionOf = (a: { action?: string } | null | undefined) =>
+  a?.action === 'cancel' || a?.action === 'confirm' ? a.action : 'submit';
 
 const rowsOf = (v: unknown) =>
   Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
@@ -743,6 +801,9 @@ export interface LedgerLine {
   note: string | null;
   /** A journal line against an invoice: the invoice it settles. */
   reference: { schemaName: string; name: string } | null;
+  /** #42: the line's cost centre and project, only when set (signed). */
+  costCenter?: string | null;
+  project?: string | null;
 }
 
 /**
@@ -875,6 +936,8 @@ export function documentView(
           ? 'line.fxAdjustment'
           : null,
         reference: lineReference(r),
+        // #42 P2: in the posting content only when set (so approved).
+        ...dimensionsOf(r),
       });
     }
   } else if (schemaName === 'Payment') {

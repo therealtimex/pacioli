@@ -1005,6 +1005,7 @@ export default language({
     'settings.log.at': 'Kiedy',
     'settings.log.who': 'Kto',
     'settings.log.reason': 'Uzasadnienie',
+    'settings.log.change': 'Zmiana',
     // #35 in #11's steps: a closed period, a batch post that stopped.
     'own.refused.periodLocked':
       'Księgi są zamknięte do {lockDate} włącznie; ten dokument ma datę {date}. Nie można go zatwierdzić ani zaksięgować, dopóki zatwierdzający nie otworzy ponownie okresu. Nic nie zostało zatwierdzone ani zaksięgowane.',
@@ -2556,6 +2557,67 @@ export default language({
       'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
     'companies.refused.duplicateTokens':
       'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
+    'action.confirm': 'POTWIERDZENIE ZAMÓWIENIA',
+    'doc.confirm':
+      'Zatwierdzenie pozwala potwierdzić to zamówienie zakupu dokładnie tak, jak pokazano. Nic nie księguje.',
+    'posting.nextConfirm':
+      'Zatwierdzone. Agent potwierdzi zamówienie ({tool}).',
+    'list.actionFilter': 'Działanie',
+    'list.action.all': 'Każde działanie',
+    'list.action.submit': 'Księgowanie',
+    'list.action.cancel': 'Anulowanie',
+    'list.action.confirm': 'Potwierdzenie zamówienia',
+    'confirm.title': 'Zatwierdź potwierdzenie {name}',
+    'confirm.expected': 'Oczekiwane {date}',
+    'confirm.rate': '{currency} po kursie {rate} (kurs zamówienia)',
+    'confirm.col.unit': 'Jednostka',
+    'confirm.taxRow': 'Podatek {account} ({rate}%)',
+    'confirm.total': 'Razem {currency}',
+    'confirm.company.above':
+      'W {currency}: {total}, powyżej progu zatwierdzenia {threshold}.',
+    'confirm.company.notAbove':
+      'W {currency}: {total}, obecnie nie powyżej progu zatwierdzenia {threshold}: zatwierdzenie nie jest już potrzebne.',
+    'confirm.company.noThreshold':
+      'W {currency}: {total}. Obecnie nie ustawiono progu zatwierdzenia.',
+    'confirm.company.unknown':
+      'Suma w {currency} nie jest znana (zamówienie w obcej walucie bez kursu).',
+    'confirm.postsNothing':
+      'Potwierdzenie zamówienia nic nie księguje: nie powstaje żaden zapis, ani teraz, ani przy potwierdzeniu.',
+    'settings.threshold.title': 'Zatwierdzanie zamówień zakupu',
+    'settings.threshold.what':
+      'Zamówienie zakupu, którego suma w walucie firmy przekracza tę kwotę, można potwierdzić dopiero po zatwierdzeniu przez człowieka. Agenci nie mogą tego zmienić.',
+    'settings.threshold.state': 'Zatwierdzanie: {state}',
+    'settings.threshold.none': 'wyłączone (żadne zamówienie go nie wymaga)',
+    'settings.threshold.zero': 'każde zamówienie zakupu o dodatniej sumie',
+    'settings.threshold.above': 'zamówienia zakupu powyżej {amount}',
+    'settings.threshold.amount': 'Kwota w {currency}',
+    'settings.threshold.zeroHelp':
+      '0 oznacza, że każde zamówienie zakupu o dodatniej sumie wymaga zatwierdzenia. Wyczyść próg, aby żadne nie wymagało.',
+    'settings.threshold.badAmount':
+      'Kwota 0 lub większa, najwyżej 6 miejsc po przecinku.',
+    'settings.threshold.set': 'Ustaw próg',
+    'settings.threshold.clear': 'Wyczyść próg',
+    'settings.threshold.changed':
+      'Zatwierdzanie to teraz: {state} (zapisano jako {id}).',
+    'settings.threshold.confirmSet': 'Ustawić próg zatwierdzenia: {state}?',
+    'settings.threshold.confirmClear': 'Wyczyścić próg zatwierdzenia?',
+    'settings.threshold.confirmWhat':
+      'Dotyczy każdego zamówienia zakupu potwierdzanego od teraz; zamówienia już potwierdzone zachowują swoje zatwierdzenie.',
+    'orders.signOff.needed': 'Wymaga zatwierdzenia',
+    'orders.signOff.approval': 'Zatwierdzenie: {status}.',
+    'orders.signOff.none':
+      'Wymaga zatwierdzenia przez człowieka przed potwierdzeniem; jeszcze o nie nie poproszono.',
+    'orders.signOff.used': 'Potwierdzone w ramach zatwierdzenia',
+    'orders.refusal.SIGN_OFF_NOT_NEEDED':
+      'To zamówienie zakupu nie wymaga zatwierdzenia: jego suma w walucie firmy nie przekracza progu (albo próg nie jest ustawiony). Można je potwierdzić bez zatwierdzenia.',
+    'orders.refusal.APPROVAL_REQUIRED':
+      'Potwierdzenie tego zamówienia zakupu wymaga najpierw zatwierdzenia przez człowieka: suma przekracza próg.',
+    'orders.refusal.AMEND_NEEDS_SIGNOFF':
+      'Ta zmiana wymagałaby nowego zatwierdzenia: zamówienie potwierdzone z zatwierdzeniem można tylko zmniejszyć, a potwierdzone bez niego nie może przekroczyć progu. Nic nie zmieniono; resztę zamów drugim zamówieniem zakupu.',
+    'orders.refusal.RATE_REQUIRED':
+      'To zamówienie zakupu jest w obcej walucie i nie ma kursu: ustaw kurs, aby porównać sumę z progiem zatwierdzenia.',
+    'dims.costCenter': 'Centrum kosztów: {name}',
+    'dims.project': 'Projekt: {name}',
     'cashiers.refused.tokenInvalid':
       'Ten login kasjera nie działa: został cofnięty, jest nieznany albo należy do firmy, która nie jest otwarta. Poproś zatwierdzającego o nowy.',
     'cashiers.refused.notAllowed':

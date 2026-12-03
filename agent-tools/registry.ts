@@ -146,6 +146,13 @@ import {
   updateTaxTemplateTool,
 } from './tools/taxTemplates';
 import {
+  createCostCenterTool,
+  createProjectTool,
+  listDimensionsTool,
+  updateCostCenterTool,
+  updateProjectTool,
+} from './tools/dimensions';
+import {
   getPrintDataTool,
   printDocumentTool,
   printPartyStatementTool,
@@ -277,6 +284,12 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getTaxTemplatesTool,
     createTaxTemplateTool,
     updateTaxTemplateTool,
+    // #42 P4: cost centres and projects.
+    listDimensionsTool,
+    createCostCenterTool,
+    updateCostCenterTool,
+    createProjectTool,
+    updateProjectTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,

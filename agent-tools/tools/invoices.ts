@@ -16,6 +16,7 @@
  * tool sets them, then checks the stored document carries exactly what was
  * asked.
  */
+import { checkRowDimensions, dimensionInputs, setLineDimensions } from '../lineDimensions';
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
@@ -131,13 +132,17 @@ const lineFields = (side: 'sales' | 'purchase' | 'any') => ({
   ),
 });
 
-export const lineSpec = (side: 'sales' | 'purchase' | 'any') =>
-  s.object(lineFields(side));
+/**
+ * #42 P4: `dimensions` adds the line's costCenter and project (invoices and
+ * orders; a quote's lines don't take them: a quote never posts).
+ */
+export const lineSpec = (side: 'sales' | 'purchase' | 'any', dimensions = false) =>
+  s.object({ ...lineFields(side), ...(dimensions ? dimensionInputs : {}) });
 
 const salesFields = {
   party: s.string({ max: 200, description: 'Customer name (role Customer or Both).' }),
   date: s.date('Invoice date, YYYY-MM-DD. Required; there is no "today" default.'),
-  items: s.array(lineSpec('sales'), { min: 1, max: 200 }),
+  items: s.array(lineSpec('sales', true), { min: 1, max: 200 }),
   receivableAccount: s.optional(
     s.string({
       max: 200,
@@ -191,7 +196,7 @@ const salesFields = {
 const purchaseFields = {
   party: s.string({ max: 200, description: 'Supplier name (role Supplier or Both).' }),
   date: s.date('Bill date, YYYY-MM-DD. Required; there is no "today" default.'),
-  items: s.array(lineSpec('purchase'), { min: 1, max: 200 }),
+  items: s.array(lineSpec('purchase', true), { min: 1, max: 200 }),
   payableAccount: s.optional(
     s.string({
       max: 200,
@@ -238,6 +243,9 @@ export interface InvoiceContent {
     unit?: string;
     /** #17: set by validateContent when `unit` is another unit. */
     conversion?: LineUnit;
+    /** #42 P4: the line's cost centre and project, when given. */
+    costCenter?: string | null;
+    project?: string | null;
   }[];
   account?: string;
   exchangeRate?: string;
@@ -921,7 +929,11 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     if (line.description !== undefined) {
       await row.set('description', line.description);
     }
+    // #42 P4: as given; omitted, the core's default at save.
+    await setLineDimensions(row, line);
   }
+  // #42 P4: each line's dimensions against the core's rules, on its input.
+  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
 
   // #16: the redemption asked for, after the lines its value comes off.
   if (doc.fieldMap.redeemLoyaltyPoints && input.redeemLoyaltyPoints) {
@@ -1055,6 +1067,8 @@ const updateInput = s.object({
   items: s.array(
     s.object({
       ...lineFields('any'),
+      // #42 P4: the line's cost centre and project.
+      ...dimensionInputs,
       orderItem: s.optional(
         s.string({
           max: 200,

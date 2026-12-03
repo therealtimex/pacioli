@@ -12,6 +12,7 @@
  * order it fulfils. Progress is computed by the server, never here.
  * No Vue, no DOM.
  */
+import { toUnits } from './money';
 
 export const ORDER_SCHEMAS = ['SalesOrder', 'PurchaseOrder'] as const;
 export type OrderSchema = typeof ORDER_SCHEMAS[number];
@@ -96,7 +97,23 @@ export interface OrderMade {
   status: 'draft' | 'posted' | 'cancelled' | string;
 }
 
+/**
+ * #53: a purchase order's sign-off (get_order `signOff`; null on a sales
+ * order): whether confirming needs a Human's approval now (null: a foreign
+ * order with no rate while a threshold is set), the threshold (null: none),
+ * its total in the company currency, and the approval (a draft's newest open
+ * one; a confirmed order's, the one used).
+ */
+export interface SignOff {
+  required: boolean | null;
+  threshold: string | null;
+  companyTotal: string | null;
+  approval: { id: string; status: string } | null;
+}
+
 export interface OrderView {
+  /** #53, purchase orders only. */
+  signOff?: SignOff | null;
   schemaName: OrderSchema;
   name: string;
   party: string;
@@ -222,11 +239,61 @@ export function returnedOf(
  * request, with `details.issues`, one per line). Null for anything else.
  */
 export function orderRefusal(
-  error: { code?: string; details?: Record<string, unknown> } | null
+  error: { code?: string; details?: Record<string, unknown> } | null,
+  tool = ''
 ): { key: string; issues: string[] } | null {
-  if (!error || error.details?.reason !== 'ORDER_QUANTITY_REFUSED') return null;
-  const issues = Array.isArray(error.details.issues)
-    ? error.details.issues.filter((s): s is string => typeof s === 'string')
+  if (!error) return null;
+  // #53: the sign-off refusals, by the core's code (details.reason from the
+  // order tools, details.coreCode from request_approval), and confirm_order's
+  // APPROVAL_REQUIRED (the same code from submit_document is not an order's).
+  const d = error.details ?? {};
+  const code = [d.reason, d.coreCode].find((c) =>
+    (SIGN_OFF_REFUSALS as readonly unknown[]).includes(c)
+  ) as string | undefined;
+  if (code && code !== 'APPROVAL_REQUIRED')
+    return { key: `orders.refusal.${code}`, issues: [] };
+  if (tool === 'confirm_order' && error.code === 'APPROVAL_REQUIRED')
+    return { key: 'orders.refusal.APPROVAL_REQUIRED', issues: [] };
+  if (d.reason !== 'ORDER_QUANTITY_REFUSED') return null;
+  const issues = Array.isArray(d.issues)
+    ? d.issues.filter((s): s is string => typeof s === 'string')
     : [];
   return { key: 'orders.refusal.ORDER_QUANTITY_REFUSED', issues };
+}
+
+/**
+ * #53's refusals in words (models/baseModels/Order/orderSignoff.ts and the
+ * approval core; pinned in testApprovalUi): a request for a sign-off that
+ * isn't needed; confirming without one; amending past one; a foreign
+ * purchase order without its rate while a threshold is set.
+ */
+export const SIGN_OFF_REFUSALS = [
+  'SIGN_OFF_NOT_NEEDED',
+  'APPROVAL_REQUIRED',
+  'AMEND_NEEDS_SIGNOFF',
+  'RATE_REQUIRED',
+] as const;
+
+/**
+ * #53: an order's total in the company currency against the sign-off
+ * threshold: above it (a sign-off is needed), not above, no threshold set,
+ * or not known (no total: a foreign order with no rate).
+ */
+export function signOffCompare(
+  companyTotal: string | null | undefined,
+  threshold: string | null | undefined
+): 'above' | 'notAbove' | 'noThreshold' | 'unknown' {
+  if (threshold === null || threshold === undefined || threshold === '')
+    return 'noThreshold';
+  // toUnits reads an empty value as 0: a missing total is not known.
+  if (
+    companyTotal === null ||
+    companyTotal === undefined ||
+    companyTotal === ''
+  )
+    return 'unknown';
+  const total = toUnits(companyTotal);
+  const limit = toUnits(threshold);
+  if (total === null || limit === null) return 'unknown';
+  return total > limit ? 'above' : 'notAbove';
 }

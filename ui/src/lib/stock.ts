@@ -108,6 +108,9 @@ export interface StockLine {
   account: string | null;
   batch: string | null;
   serialNumber: string | null;
+  /** #42: the line's cost centre and project, only when set (signed). */
+  costCenter?: string;
+  project?: string;
 }
 
 const str = (v: unknown) =>
@@ -130,6 +133,9 @@ export function stockLines(c: Record<string, unknown>): StockLine[] {
     account: str(r.account),
     batch: str(r.batch),
     serialNumber: str(r.serialNumber),
+    // #42 P2: only when set.
+    ...(str(r.costCenter) ? { costCenter: str(r.costCenter)! } : {}),
+    ...(str(r.project) ? { project: str(r.project)! } : {}),
   }));
 }
 
