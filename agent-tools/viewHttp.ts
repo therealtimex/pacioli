@@ -98,7 +98,12 @@ import {
   authorizeApprover,
   authorizeTill,
 } from './approverHttp';
-import { assertSessionVisible, notYours } from './till/tillCashier';
+import {
+  assertSessionVisible,
+  cashierReturnSource,
+  notYours,
+  sessionLogin,
+} from './till/tillCashier';
 import { getBatch } from './batches';
 import {
   AgentToolError,
@@ -1312,17 +1317,24 @@ const ROUTES: Record<
       query
     );
     return serializedRead(async () => {
-      // #65 P2 (verifier-2 r93): a cashier reads a return's source only for
-      // their own session, and only a posted, uncancelled sales invoice;
-      // anything else answers as an unknown name, so a sign-in for the
-      // till can't read drafts or other invoices by counting their names.
+      // #65 P2 (verifier-2 r93, lead r122b): a cashier reads a return's
+      // source only for their own session (an unknown one: 404), and only
+      // a posted, uncancelled till sale (cashierReturnSource); anything
+      // else answers as an unknown name, so a sign-in for the till can't
+      // read drafts or the company's other invoices by counting names.
       if (cred.kind === 'cashier') {
+        const login = await sessionLogin(fyo, q.session);
+        if (login === undefined)
+          throw new AgentToolError(
+            'NOT_FOUND',
+            `Till session "${q.session}" does not exist`,
+            { field: 'session' }
+          );
         await assertSessionVisible(fyo, cred, q.session);
-        const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
-          fields: ['submitted', 'cancelled'],
-          filters: { name: q.invoice },
-        })) as { submitted?: unknown; cancelled?: unknown }[];
-        if (!row || !Number(row.submitted) || Number(row.cancelled))
+        if (
+          (await cashierReturnSource(fyo, cred.cashier.id, q.invoice)) !==
+          'posted'
+        )
           throw new AgentToolError(
             'NOT_FOUND',
             `Sales invoice "${q.invoice}" does not exist`,
