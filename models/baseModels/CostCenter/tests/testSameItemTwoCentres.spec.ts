@@ -17,10 +17,30 @@
  * - the note that completes the invoice nets every account to zero on
  *   each centre.
  *
+ * Transfers (§2, lead r70; lineAllocation.ts):
+ * - a shipment from an invoice takes off what its own centre's line has
+ *   left (StockTransfer back reference), so the next shipment drafted from
+ *   the invoice ships the other centre's units, and cost of sales by
+ *   centre is what was sold by centre; its cancel puts them back;
+ * - a shipment can't take more of a centre's units than its lines have
+ *   left (stockLinkChecks);
+ * - an invoice made from a shipment with the item on two lines has
+ *   nothing left to ship (InvoiceItem.stockNotTransferred: the item's
+ *   total, not the last line's), with or without centres;
+ * - a second goods return against a shipment offers each line what it has
+ *   left, on its own centre;
+ * - a shipment line takes its own invoice line's discount;
+ * - an order made from a quote keeps its lines' centre and project;
+ * - a credit note's goods return on centres disabled since (core-dev-2's
+ *   core2 r81 probe): on the shipment's centre, the invoice's or its own.
+ *
  * All names and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { convertQuoteToOrder } from 'models/baseModels/Order/orderDocuments';
+import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
+import { draftStockTransferFromInvoice } from 'models/inventory/stockLinks';
 import { ModelNameEnum } from 'models/types';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
@@ -405,5 +425,356 @@ test("a goods return against a shipment whose line's centre was disabled since: 
     await centre.setAndSync('disabled', false);
   }
 });
+
+/** What each of `invoice`'s lines has left to ship, by its centre. */
+async function leftToShip(invoice: string) {
+  return (
+    (await fyo.db.getAllRaw('SalesInvoiceItem', {
+      fields: ['costCenter', 'stockNotTransferred'],
+      filters: { parent: invoice },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as Any[]
+  ).map((r) => [r.costCenter ?? null, Number(r.stockNotTransferred)]);
+}
+
+async function shipmentFrom(invoice: string, date: string) {
+  const d = await draftStockTransferFromInvoice(fyo, {
+    invoiceType: 'SalesInvoice',
+    invoice,
+    date,
+    location: LOC,
+  });
+  return fyo.doc.getDoc(ModelNameEnum.Shipment, d.name, {
+    skipDocumentCache: true,
+  });
+}
+
+const linesOf = (doc: Doc) =>
+  (doc.items as Doc[]).map((r) => [Number(r.quantity), r.costCenter ?? null]);
+
+test(`a shipment of ${SOUTH}'s 1: ${NORTH}'s 2 are what is left; the next shipment ships them; cost of sales by centre is what was sold`, async (t) => {
+  const inv = await invoice('SalesInvoice', '05-11', [
+    { item: STOCK, quantity: 2, rate: 300000, costCenter: NORTH },
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: SOUTH },
+  ]);
+  const s1 = await shipmentFrom(inv.name!, '2026-05-12');
+  await s1.remove('items', 0);
+  await s1.sync();
+  await s1.submit();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [NORTH, 2],
+      [SOUTH, 0],
+    ],
+    `after ${SOUTH}'s 1 shipped: ${NORTH} 2 left, ${SOUTH} none`
+  );
+  const s2 = await shipmentFrom(inv.name!, '2026-05-13');
+  t.deepEqual(
+    linesOf(s2).filter(([q]) => q !== 0),
+    [[2, NORTH]],
+    `the next shipment drafted from the invoice: 2 on ${NORTH}`
+  );
+  await s2.submit();
+  t.deepEqual(
+    await byCentre([s1.name!, s2.name!], '632'),
+    { [NORTH]: 400000, [SOUTH]: 200000 },
+    `cost of sales: 2 × 200,000 on ${NORTH}, 1 × 200,000 on ${SOUTH}`
+  );
+  await s1.cancel();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [NORTH, 0],
+      [SOUTH, 1],
+    ],
+    `the first shipment cancelled: ${SOUTH}'s 1 is back, ${NORTH} stays shipped`
+  );
+});
+
+test(`a shipment of 2 on ${SOUTH}, whose line has 1 left: refused`, async (t) => {
+  const inv = await invoice('SalesInvoice', '05-14', [
+    { item: STOCK, quantity: 2, rate: 300000, costCenter: NORTH },
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: SOUTH },
+  ]);
+  const s = await shipmentFrom(inv.name!, '2026-05-14');
+  await s.remove('items', 0);
+  await (s.items as Doc[])[0].set('quantity', 2);
+  const r = await refusal(async () => {
+    await s.sync();
+    await s.submit();
+  });
+  t.ok(
+    r.includes(
+      `2 of ${STOCK} on cost centre ${SOUTH}, no project is more than`
+    ) && r.includes('(1, in the stock unit)'),
+    `refused, naming the centre: ${r}`
+  );
+});
+
+for (const centred of [true, false]) {
+  test(`an invoice made from a shipment with the item on two lines (${
+    centred ? 'two centres' : 'no centres'
+  }): nothing left to ship on either`, async (t) => {
+    const shp = fyo.doc.getNewDoc(ModelNameEnum.Shipment, {
+      party: 'KH Hai Miền',
+      date: day('05-15'),
+    });
+    for (const [quantity, costCenter] of [
+      [2, NORTH],
+      [1, SOUTH],
+    ] as const) {
+      await shp.append('items', {
+        item: STOCK,
+        location: LOC,
+        quantity,
+        rate: 300000,
+        ...(centred ? { costCenter } : {}),
+      });
+    }
+    await shp.sync();
+    await shp.submit();
+    const inv = (await (shp as Any).getInvoice()) as Doc;
+    await inv.sync();
+    t.deepEqual(
+      (inv.items as Doc[]).map((r) => Number(r.stockNotTransferred)),
+      [0, 0],
+      "both lines: 0 left to ship (Frappe Books' sum was the last line's quantity: 2 − 1 = 1 left on the first)"
+    );
+  });
+}
+
+test('a second goods return against a shipment: each line what it has left, on its own centre', async (t) => {
+  const shp = fyo.doc.getNewDoc(ModelNameEnum.Shipment, {
+    party: 'KH Hai Miền',
+    date: day('05-16'),
+  });
+  await shp.append('items', {
+    item: STOCK,
+    location: LOC,
+    quantity: 2,
+    rate: 300000,
+    costCenter: NORTH,
+  });
+  await shp.append('items', {
+    item: STOCK,
+    location: LOC,
+    quantity: 1,
+    rate: 300000,
+    costCenter: SOUTH,
+  });
+  await shp.sync();
+  await shp.submit();
+  const first = (await (shp as Any).getReturnDoc()) as Doc;
+  first.date = day('05-17');
+  await first.remove('items', 1);
+  await (first.items as Doc[])[0].set('quantity', -1);
+  await first.sync();
+  await first.submit();
+  const second = (await (shp as Any).getReturnDoc()) as Doc;
+  t.deepEqual(
+    linesOf(second),
+    [
+      [-1, NORTH],
+      [-1, SOUTH],
+    ],
+    `after 1 of ${NORTH}'s back: ${NORTH} −1, ${SOUTH} −1 (was the item's −2 on ${NORTH}, ${SOUTH} left out)`
+  );
+});
+
+test("a shipment line takes its own invoice line's discount", async (t) => {
+  const settings = await fyo.doc.getDoc('AccountingSettings');
+  await settings.setAndSync({
+    enableDiscounting: true,
+    discountAccount: acc('6422'),
+  });
+  try {
+    const inv = await invoice('SalesInvoice', '05-18', [
+      {
+        item: STOCK,
+        quantity: 1,
+        rate: 300000,
+        costCenter: NORTH,
+        itemDiscountPercent: 10,
+      },
+      {
+        item: STOCK,
+        quantity: 1,
+        rate: 300000,
+        costCenter: SOUTH,
+        itemDiscountPercent: 20,
+      },
+    ]);
+    t.deepEqual(
+      (inv.items as Doc[]).map((r) => Number(r.itemDiscountPercent)),
+      [10, 20],
+      'the invoice: 10% off the first line, 20% off the second'
+    );
+    const s = await shipmentFrom(inv.name!, '2026-05-18');
+    t.deepEqual(
+      await Promise.all(
+        (s.items as Any[]).map(async (r) =>
+          Number(await r.getItemDiscountPercent())
+        )
+      ),
+      [10, 20],
+      "each shipment line: its own invoice line's discount"
+    );
+  } finally {
+    await settings.setAndSync('enableDiscounting', false);
+  }
+});
+
+test("an order made from a quote keeps its lines' cost centre and project", async (t) => {
+  const quote = fyo.doc.getNewDoc(ModelNameEnum.SalesQuote, {
+    party: 'KH Hai Miền',
+    date: day('05-19'),
+  });
+  await quote.append('items', {
+    item: SERVICE,
+    quantity: 1,
+    rate: 1000,
+    costCenter: NORTH,
+    project: PROJECT,
+  });
+  await quote.append('items', {
+    item: SERVICE,
+    quantity: 2,
+    rate: 1000,
+    costCenter: SOUTH,
+  });
+  await quote.sync();
+  await quote.submit();
+  const made = await convertQuoteToOrder(fyo, {
+    quote: quote.name!,
+    date: '2026-05-19',
+  });
+  const order = await fyo.doc.getDoc(made.schemaName, made.name, {
+    skipDocumentCache: true,
+  });
+  t.deepEqual(
+    (order.items as Doc[]).map((r) => [
+      r.item,
+      r.costCenter ?? null,
+      r.project ?? null,
+    ]),
+    [
+      [SERVICE, NORTH, PROJECT],
+      [SERVICE, SOUTH, null],
+    ],
+    "each order line: its quote line's centre and project"
+  );
+});
+
+test(`a hand return of ${NORTH}'s unit, then a credit note for ${SOUTH}'s: its goods go back on ${SOUTH}`, async (t) => {
+  const inv = await invoice('SalesInvoice', '05-20', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: NORTH },
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: SOUTH },
+  ]);
+  const s = await shipmentFrom(inv.name!, '2026-05-20');
+  await s.submit();
+  const hand = (await (s as Any).getReturnDoc()) as Doc;
+  hand.date = day('05-21');
+  await hand.remove('items', 1);
+  await hand.sync();
+  await hand.submit();
+  t.deepEqual(linesOf(hand), [[-1, NORTH]], `the hand return: ${NORTH}'s 1`);
+  const n = await note(inv, [1]);
+  const out = await draftStockReturnForInvoiceReturn(fyo, {
+    invoiceType: 'SalesInvoice',
+    creditNote: n.name!,
+    date: '2026-05-22',
+  });
+  const back = await fyo.doc.getDoc(
+    ModelNameEnum.Shipment,
+    (out.drafts[0] as Any).name,
+    { skipDocumentCache: true }
+  );
+  t.deepEqual(
+    linesOf(back),
+    [[-1, SOUTH]],
+    `the note's goods: ${SOUTH}'s 1 (the hand return came off ${NORTH}'s line, not the last line)`
+  );
+});
+
+for (const variant of ['same', 'shipmentEdited'] as const) {
+  test(`core-dev-2's core2 r81 probe (${variant}): a credit note's goods return on centres disabled since`, async (t) => {
+    const shipCentre = variant === 'same' ? RETIRED : SOUTH;
+    const inv = await invoice('SalesInvoice', '05-07', [
+      { item: STOCK, quantity: 1, rate: 300000, costCenter: RETIRED },
+    ]);
+    const shp = fyo.doc.getNewDoc(ModelNameEnum.Shipment, {
+      party: 'KH Hai Miền',
+      date: day('05-07'),
+      backReference: inv.name,
+    });
+    await shp.append('items', {
+      item: STOCK,
+      location: LOC,
+      quantity: 1,
+      rate: 300000,
+      costCenter: shipCentre,
+    });
+    await shp.sync();
+    await shp.submit();
+    const centres = [RETIRED, SOUTH];
+    try {
+      const n = (await (inv as Any).getReturnDoc()) as Doc;
+      n.date = day('05-09');
+      t.equal(
+        (n.items as Any[])[0].costCenter,
+        RETIRED,
+        "the note's line carries the invoice's centre"
+      );
+      t.equal(
+        await refusal(async () => {
+          await n.sync();
+          await n.submit();
+        }),
+        'saved',
+        'the note is accepted'
+      );
+      for (const c of centres) {
+        await (
+          await fyo.doc.getDoc(ModelNameEnum.CostCenter, c)
+        ).setAndSync('disabled', true);
+      }
+      const out = await draftStockReturnForInvoiceReturn(fyo, {
+        invoiceType: 'SalesInvoice',
+        creditNote: n.name!,
+        date: '2026-05-09',
+      });
+      t.equal(out.drafts.length, 1, 'one goods return drafted');
+      const gr = await fyo.doc.getDoc(
+        ModelNameEnum.Shipment,
+        (out.drafts[0] as Any).name
+      );
+      t.equal(
+        (gr.items as Any[])[0].costCenter,
+        shipCentre,
+        `its line carries the shipment's centre, ${shipCentre}`
+      );
+      t.equal(
+        await refusal(async () => {
+          await gr.submit();
+        }),
+        'saved',
+        'the goods return is accepted, its centre disabled since'
+      );
+      t.deepEqual(
+        await unnetted([shp.name!, gr.name!]),
+        [],
+        'the shipment and its goods return net to zero per centre'
+      );
+    } finally {
+      for (const c of centres) {
+        await (
+          await fyo.doc.getDoc(ModelNameEnum.CostCenter, c)
+        ).setAndSync('disabled', false);
+      }
+    }
+  });
+}
 
 closeTestFyo(fyo, __filename);

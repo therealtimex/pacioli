@@ -18,6 +18,7 @@ import { safeParseFloat } from 'utils/index';
 import { Invoice } from '../Invoice/Invoice';
 import { Item } from '../Item/Item';
 import { StockTransfer } from 'models/inventory/StockTransfer';
+import { allocateToLines } from 'models/inventory/lineAllocation';
 import { isPesa } from 'fyo/utils';
 import { PricingRule } from '../PricingRule/PricingRule';
 import {
@@ -547,12 +548,27 @@ export abstract class InvoiceItem extends Doc {
           backReference
         )) as StockTransfer;
 
-        const transferred =
-          refdoc.items
-            ?.filter((i) => i.item === this.item)
-            .reduce((acc, i) => i.quantity ?? 0 + acc, 0) ?? 0;
+        // #42 (lead core-task r70 §2c): the transfer's lines are shared out
+        // over this invoice's lines, each on the line with its own item,
+        // cost centre and project first, then the item's other lines, in
+        // line order (allocateToLines), and this line keeps what is left of
+        // its own quantity. Frappe Books took the item's transferred
+        // quantity off every line of the item, and its sum
+        // (`i.quantity ?? 0 + acc`) was the last line's quantity only: an
+        // item on two lines read as not all shipped, so more could ship.
+        const lines = (this.parentdoc?.items ?? []) as InvoiceItem[];
+        const index = lines.indexOf(this);
+        const own = index === -1 ? [this] : lines;
+        const { taken } = allocateToLines(
+          own,
+          own.map((l) => (typeof l.quantity === 'number' ? l.quantity : 0)),
+          (refdoc.items ?? []).map((i) => ({
+            line: i,
+            quantity: typeof i.quantity === 'number' ? i.quantity : 0,
+          }))
+        );
 
-        return Math.max(0, this.quantity - transferred);
+        return Math.max(0, this.quantity - taken[index === -1 ? 0 : index]);
       },
       dependsOn: ['item', 'quantity'],
     },
