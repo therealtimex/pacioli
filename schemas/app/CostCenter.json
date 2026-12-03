@@ -1,0 +1,35 @@
+{
+  "name": "CostCenter",
+  "label": "Cost Centre",
+  "naming": "manual",
+  "isSingle": false,
+  "isTree": true,
+  "keywordFields": ["name"],
+  "quickEditFields": ["parentCostCenter", "isGroup", "disabled"],
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Cost Centre Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "parentCostCenter",
+      "label": "Parent Cost Centre",
+      "fieldtype": "Link",
+      "target": "CostCenter"
+    },
+    {
+      "fieldname": "isGroup",
+      "label": "Is Group",
+      "fieldtype": "Check",
+      "default": false
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
+    }
+  ]
+}

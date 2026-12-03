@@ -69,7 +69,7 @@ export function isTokenRefusal(err: ApiError): boolean {
 export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   async function call<T>(
     token: string | null,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     path: string,
     body?: unknown
   ): Promise<T> {
@@ -435,6 +435,50 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'api/companies',
         body
       ),
+    /**
+     * #64, the owner only; each body carries the owner's name and reason
+     * (lib/companies ownerAct), logged in main's action log.
+     */
+    archiveCompany: (token: string, id: string, body: OwnerActBody) =>
+      call<{
+        company: { id: string; name: string | null; archivedAt: string };
+      }>(
+        token,
+        'POST',
+        `api/companies/${encodeURIComponent(id)}/archive`,
+        body
+      ),
+    /** Backed up first: the answer names the backup it made. */
+    unarchiveCompany: (token: string, id: string, body: OwnerActBody) =>
+      call<{
+        company: { id: string; name: string | null };
+        /** null when none was needed; `reason` says why. */
+        backup: { backup: string | null; reason: string };
+      }>(
+        token,
+        'POST',
+        `api/companies/${encodeURIComponent(id)}/unarchive`,
+        body
+      ),
+    renameCompany: (
+      token: string,
+      id: string,
+      body: OwnerActBody & { companyName: string }
+    ) =>
+      call<{ id: string; before: string | null; after: string }>(
+        token,
+        'PATCH',
+        `api/companies/${encodeURIComponent(id)}`,
+        body
+      ),
+    /** A company's approver token (never main's): the caller shows it once. */
+    companyApproverToken: (token: string, id: string, body: OwnerActBody) =>
+      call<{ id: string; approverToken: string }>(
+        token,
+        'POST',
+        `api/companies/${encodeURIComponent(id)}/approver-token`,
+        { ...body, confirm: 'show' }
+      ),
 
     /** A harmless read that proves the token. */
     check: (token: string) =>
@@ -643,6 +687,13 @@ function listQuery(status?: string, selfApproved?: boolean): string {
   return `${status ? `&status=${encodeURIComponent(status)}` : ''}${
     selfApproved === undefined ? '' : `&selfApproved=${selfApproved ? 1 : 0}`
   }`;
+}
+
+/** #64: the owner's name and reason, sent with each action on a company. */
+export interface OwnerActBody {
+  approverId: string;
+  approverKind: 'human' | 'delegate';
+  reason: string;
 }
 
 /** Where a batch post stopped (submit_batch's stoppedAt). */

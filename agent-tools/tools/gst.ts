@@ -40,6 +40,7 @@ const GSTR1_TABLES = [
   'b2b',
   'b2cl',
   'b2cs',
+  'exp',
   'cdnr',
   'cdnur',
   'nil',
@@ -110,6 +111,11 @@ export const REGISTER_CSV_COLUMNS = [
   'Cess',
   'Other tax',
   'After-tax adjustment',
+  // #52: an export's type and shipping bill (empty for any other row).
+  'Export type',
+  'Port code',
+  'Shipping bill number',
+  'Shipping bill date',
 ];
 
 function registerCsv(rows: GstRegisterRow[]): string {
@@ -136,6 +142,10 @@ function registerCsv(rows: GstRegisterRow[]): string {
         r.cess,
         r.otherTax,
         r.afterTaxAdjustment,
+        r.exportType,
+        r.shippingBill?.portCode ?? null,
+        r.shippingBill?.billNumber ?? null,
+        r.shippingBill?.billDate ?? null,
       ])
     );
   }
@@ -173,6 +183,18 @@ export const GSTR1_CSV_COLUMNS: Record<typeof GSTR1_TABLES[number], string[]> =
       ...TAX_COLUMNS,
     ],
     b2cs: ['Place Of Supply', 'Inter-state', 'Rate', ...TAX_COLUMNS],
+    // #52: the portal's exp columns (its EXPWP / EXPWOP export types).
+    exp: [
+      'Export Type',
+      'Invoice Number',
+      'Invoice date',
+      'Invoice Value',
+      'Port Code',
+      'Shipping Bill Number',
+      'Shipping Bill Date',
+      'Rate',
+      ...TAX_COLUMNS,
+    ],
     cdnr: [
       'GSTIN/UIN of Recipient',
       'Receiver Name',
@@ -186,6 +208,7 @@ export const GSTR1_CSV_COLUMNS: Record<typeof GSTR1_TABLES[number], string[]> =
       ...TAX_COLUMNS,
     ],
     cdnur: [
+      'UR Type',
       'Note Number',
       'Note Date',
       'Note Type',
@@ -256,8 +279,21 @@ function gstr1Csv(g: Gstr1Result, table: typeof GSTR1_TABLES[number]): string {
           r.rate,
           ...tax(r),
         ])
+      : table === 'exp'
+      ? g.exp.map((r) => [
+          r.exportType,
+          r.invoice,
+          r.date,
+          r.invoiceValue,
+          r.portCode,
+          r.shippingBillNo,
+          r.shippingBillDate,
+          r.rate,
+          ...tax(r),
+        ])
       : table === 'cdnur'
       ? g.cdnur.map((r) => [
+          r.urType ?? null,
           r.invoice,
           r.date,
           r.noteType,
@@ -284,7 +320,7 @@ export const getGstRegisterTool: ReadTool = {
   name: 'get_gst_register',
   kind: 'read',
   description:
-    "India (#24, preview): the GST register for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled sales invoice (kind \"sales\") or purchase invoice (\"purchase\") and GST category on it: `supply` taxable (at `rate`, the template's total GST rate), nil, exempt (an Exempt template) or nonGst (no tax template). Each tax head (igst, cgst, sgst, cess) is the invoice's movement on that head's accounts (found by name: IGST, CGST, SGST/UTGST, Cess, or under a group so named) and `taxableValue` the value the tax was computed on (the invoice's lines), so a row's tax is its rate × its value, and `afterTaxAdjustment` (on the invoice's largest row) what is left of the invoice value: loyalty points redeemed, an invoice-level discount the tax was not reduced by, the round-off (AFTER_TAX_REDUCTION in issues when it is a rupee or more); values + tax + afterTaxAdjustment = the invoice value, the party's movement, and the tax heads equal the ledger exactly; an invoice with several rates has its posted tax split by category from its lines, each row's `hsn` split further by HSN code and unit. Credit and debit notes count negative (isReturn, returnAgainst). `interState` by the tax charged (IGST or CGST/SGST), else by the party's and the company's states; `placeOfSupply` (sales) is the party's state (its address, else its GSTIN), else the company's for an intra-state supply. `issues` lists what a return would need fixed (PLACE_OF_SUPPLY_UNKNOWN, IGST_ON_INTRA_STATE_SUPPLY, CGST_ON_INTER_STATE_SUPPLY, MIXED_TAX_HEADS, COMPANY_STATE_UNKNOWN, AFTER_TAX_REDUCTION, and HSN_MISSING once per sales line that has a tax template but no HSN/SAC code, with `line` (1-based) and `item`). India companies only (BUSINESS_RULE_VIOLATION otherwise). format \"csv\" gives the rows in `csv`.",
+    "India (#24, preview): the GST register for fromDate..toDate (both inclusive, by posting date), from the live ledger: one row per submitted, uncancelled sales invoice (kind \"sales\") or purchase invoice (\"purchase\") and GST category on it: `supply` taxable (at `rate`, the template's total GST rate), nil, exempt (an Exempt template), nonGst (no tax template) or zeroRated (#52: every line of an export, gstExport WPAY/WOPAY, at its rate; place of supply 96-Other Countries, inter-state, with `exportType` and `shippingBill` {portCode, billNumber, billDate} once set_shipping_bill recorded it, null on notes). Each tax head (igst, cgst, sgst, cess) is the invoice's movement on that head's accounts (found by name: IGST, CGST, SGST/UTGST, Cess, or under a group so named) and `taxableValue` the value the tax was computed on (the invoice's lines), so a row's tax is its rate × its value, and `afterTaxAdjustment` (on the invoice's largest row) what is left of the invoice value: loyalty points redeemed, an invoice-level discount the tax was not reduced by, the round-off (AFTER_TAX_REDUCTION in issues when it is a rupee or more); values + tax + afterTaxAdjustment = the invoice value, the party's movement, and the tax heads equal the ledger exactly; an invoice with several rates has its posted tax split by category from its lines, each row's `hsn` split further by HSN code and unit. Credit and debit notes count negative (isReturn, returnAgainst). `interState` by the tax charged (IGST or CGST/SGST), else by the party's and the company's states; `placeOfSupply` (sales) is the party's state (its address, else its GSTIN), else the company's for an intra-state supply. `issues` lists what a return would need fixed (PLACE_OF_SUPPLY_UNKNOWN, IGST_ON_INTRA_STATE_SUPPLY, CGST_ON_INTER_STATE_SUPPLY, MIXED_TAX_HEADS, COMPANY_STATE_UNKNOWN, AFTER_TAX_REDUCTION, HSN_MISSING once per sales line that has a tax template but no HSN/SAC code, with `line` (1-based) and `item`, and SHIPPING_BILL_MISSING for an export of goods (a line whose HSN/SAC is not a 99… service code) with no shipping bill, naming that line; PLACE_OF_SUPPLY_UNKNOWN for a customer abroad says to set gstExport if it is an export). India companies only (BUSINESS_RULE_VIOLATION otherwise). format \"csv\" gives the rows in `csv`.",
   input: registerInput,
   async run(ctx, args: InferShape<typeof registerInput.shape>) {
     await requireIndia(ctx.fyo);
@@ -306,7 +342,7 @@ export const getGstr1Tool: ReadTool = {
   name: 'get_gstr1',
   kind: 'read',
   description:
-    'India (#24, preview): GSTR-1, the outward supplies of fromDate..toDate, from the GST register (get_gst_register kind sales), so every table adds up to the ledger. Tables: b2b (4A, to a party with a GSTIN; per invoice and rate), b2cl (5, unregistered, inter-state, invoice value above ₹1,00,000, or ₹2,50,000 before 2024-08-01), b2cs (7, the other unregistered supplies with their credit notes, per place of supply, rate and inter/intra-state), cdnr / cdnur (9B, credit notes to registered persons / against a B2CL invoice; noteType C), nil (8, nil rated, exempted and non-GST, inter/intra-state × registered/unregistered), hsn (12, per HSN code, unit and rate). Credit notes count negative. `totals` per table, `total` = the register\'s; `notFilled` names the tables Pacioli has nothing for (zero-rated, advances, amendments, documents issued, e-commerce); `issues` as get_gst_register\'s (HSN_MISSING among them). GSTR-3B: get_statutory_form with form "IN-GSTR-3B". format "csv" with `table` gives that table in `csv`, in the portal\'s column order.',
+    'India (#24, preview): GSTR-1, the outward supplies of fromDate..toDate, from the GST register (get_gst_register kind sales), so every table adds up to the ledger. Tables: b2b (4A, to a party with a GSTIN; per invoice and rate), b2cl (5, unregistered, inter-state, invoice value above ₹1,00,000, or ₹2,50,000 before 2024-08-01), b2cs (7, the other unregistered supplies with their credit notes, per place of supply, rate and inter/intra-state), exp (6A, #52: exports, gstExport WPAY/WOPAY, per invoice and rate, with the shipping bill\'s port code, number and date, blank until set_shipping_bill records it; never in b2b, b2cl, b2cs or nil), cdnr / cdnur (9B, credit notes to registered persons / against a B2CL invoice or an export; noteType C; cdnur `urType` B2CL, EXPWP or EXPWOP), nil (8, nil rated, exempted and non-GST, inter/intra-state × registered/unregistered), hsn (12, per HSN code, unit and rate). Credit notes count negative. `totals` per table, `total` = the register\'s; `notFilled` names the tables Pacioli has nothing for (6B/6C SEZ and deemed exports, advances, amendments, documents issued, e-commerce); `issues` as get_gst_register\'s (HSN_MISSING among them). GSTR-3B: get_statutory_form with form "IN-GSTR-3B". format "csv" with `table` gives that table in `csv`, in the portal\'s column order.',
   input: gstr1Input,
   async run(ctx, args: InferShape<typeof gstr1Input.shape>) {
     await requireIndia(ctx.fyo);

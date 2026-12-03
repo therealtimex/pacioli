@@ -1,0 +1,39 @@
+{
+  "name": "Project",
+  "label": "Project",
+  "naming": "manual",
+  "isSingle": false,
+  "keywordFields": ["name", "party"],
+  "quickEditFields": ["party", "status", "disabled"],
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Project Name",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "party",
+      "label": "Party",
+      "fieldtype": "Link",
+      "target": "Party"
+    },
+    {
+      "fieldname": "status",
+      "label": "Status",
+      "fieldtype": "Select",
+      "default": "open",
+      "options": [
+        { "value": "open", "label": "Open" },
+        { "value": "closed", "label": "Closed" }
+      ],
+      "required": true
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
+    }
+  ]
+}

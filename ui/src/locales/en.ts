@@ -2174,6 +2174,8 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'a reduction of a rupee or more after tax (loyalty points, an invoice discount): the tax was charged on the value before it.',
     'gst.issue.HSN_MISSING': 'an item has no HSN or SAC code.',
+    'gst.issue.SHIPPING_BILL_MISSING':
+      'an export of goods has no shipping bill: table 6A needs its port code, number and date.',
     'gst.issue.GST_JOURNAL_ENTRIES':
       'Journal entries on the GST accounts in this period: {count} (debit {debit}, credit {credit}). GSTR-3B is read from posted invoices only, so they are not in it: check whether any belongs in the return before filing.',
     'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
@@ -2187,6 +2189,7 @@ export default language({
     'gstr1.table.b2cl':
       '5 · B2CL: large inter-state supplies to unregistered persons',
     'gstr1.table.b2cs': '7 · B2CS: other supplies to unregistered persons',
+    'gstr1.table.exp': '6A · EXP: exports',
     'gstr1.table.cdnr':
       '9B · CDNR: credit and debit notes to registered persons',
     'gstr1.table.cdnur':
@@ -2203,12 +2206,12 @@ export default language({
       'Intra-state supplies to unregistered persons',
     'gstr1.notFilledTitle': 'Tables Pacioli does not fill',
     'gstr1.tableNo': 'Table {table}',
-    'gstr1.notFilled.6A_6B_6C':
-      'zero-rated supplies (exports, SEZ) and deemed exports: Pacioli has no export supply type.',
+    'gstr1.notFilled.6B_6C':
+      'supplies to SEZ units and developers, and deemed exports: not recorded as such (exports are in 6A).',
     'gstr1.notFilled.11':
       'advances received and adjusted: GST on advances is not recorded.',
-    'gstr1.notFilled.9A_10':
-      'amendments: a posted invoice is changed only by a credit or debit note.',
+    'gstr1.notFilled.9A_9C_10':
+      'amendments: a posted invoice is changed only by a credit or debit note, and a note only by another note.',
     'gstr1.notFilled.13': 'documents issued: not counted yet.',
     'gstr1.notFilled.14_15':
       'supplies through e-commerce operators: not recorded.',
@@ -2359,5 +2362,79 @@ export default language({
       'As many companies as may be open at once are open. Ask whoever runs this installation.',
     'companies.refused.noDataDir':
       'This installation’s own company isn’t on a file yet, so no further company can be made.',
+    'companies.col.actions': 'What you can do',
+    'companies.col.archivedAt': 'Archived',
+    'companies.rename': 'Rename',
+    'companies.archive': 'Archive',
+    'companies.unarchive': 'Unarchive',
+    'companies.reveal': 'Show approver token',
+    'companies.archivedTitle': 'Archived companies',
+    'companies.archivedIntro':
+      'Kept on disk, never opened. Unarchiving backs a company up first, then opens it again.',
+    'companies.revealed': '{name}’s approver token',
+    'companies.revealedNotAgain':
+      'Copy it now: this page won’t show it again. When you leave it, it is gone.',
+    'companies.revealedSaved': 'I saved it',
+    'companies.new.chooseCountry': 'Choose its country',
+    'companies.new.countryListHelp':
+      'Its currency, chart of accounts and fiscal year follow the country; change them if you need to.',
+    'companies.act.title.rename': 'Rename {name}',
+    'companies.act.title.archive': 'Archive {name}',
+    'companies.act.title.unarchive': 'Unarchive {name}',
+    'companies.act.title.reveal': 'Show {name}’s approver token',
+    'companies.act.what.rename':
+      'The company’s name only; its id, books and tokens stay.',
+    'companies.act.what.archive':
+      '{name} closes: its tokens stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
+    'companies.act.what.unarchive':
+      '{name} is backed up first, then opened again with its own tokens.',
+    'companies.act.what.reveal':
+      'Its approver token is shown once, on this page only. Whoever has it approves for {name}: never give it to an agent.',
+    'companies.act.send.rename': 'Rename',
+    'companies.act.send.archive': 'Archive',
+    'companies.act.send.unarchive': 'Unarchive',
+    'companies.act.send.reveal': 'Show it once',
+    'companies.act.reason': 'Reason',
+    'companies.act.reasonHelp':
+      'Recorded in the action log, with your name ({name}).',
+    'companies.act.reasonRequired': 'Say why.',
+    'companies.rename.name': 'Its new name',
+    'companies.rename.required': 'Give its name.',
+    'companies.rename.tooLong': 'At most 200 characters.',
+    'companies.done.archived': '{name} is archived.',
+    'companies.done.unarchived':
+      '{name} is open again. Backed up first: {backup}',
+    'companies.done.unarchivedNoBackup':
+      '{name} is open again. No backup was needed: {reason}.',
+    'companies.done.renamed': 'Renamed: {before} is now {after}.',
+    'companies.pending.approvals': 'Approvals:',
+    'companies.pending.batches': 'Batches:',
+    'companies.pending.where':
+      'They are that company’s: sign in with its approver token to post them, or reject them, then archive it.',
+    'companies.refused.ownerFields': 'The action needs your name and a reason.',
+    'companies.refused.notFound': 'There is no such company.',
+    'companies.refused.archived': 'That company is archived.',
+    'companies.refused.notArchived': 'That company isn’t archived.',
+    'companies.refused.hasPending':
+      'That company has approved work not yet posted.',
+    'companies.refused.busy':
+      'That company is still answering requests; nothing changed. Try again in a moment.',
+    'companies.refused.mainNotArchivable':
+      'This installation’s own company can’t be archived.',
+    'companies.refused.mainTokenNotShown':
+      'This installation’s own approver token isn’t shown here.',
+    'companies.refused.confirmRequired':
+      'Showing a token needs your confirmation.',
+    'companies.refused.backupFailed':
+      'The backup failed, so nothing was opened.',
+    'companies.refused.notReady':
+      'That company’s file is still opening; try again shortly.',
+    'companies.refused.incomplete':
+      'That company’s folder is missing a token; nothing was opened.',
+    'companies.refused.tokenTaken':
+      'A token of that company is another company’s; each company has its own.',
+    'companies.refused.tokenRequired':
+      'This installation keeps several companies: sign in with the company’s own token.',
+    'companies.refused.mismatch': 'The token is for another company.',
   },
 });

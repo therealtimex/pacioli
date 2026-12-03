@@ -1,0 +1,22 @@
+{
+  "name": "SalesInvoice",
+  "fields": [
+    {
+      "fieldname": "gstExport",
+      "label": "GST Export",
+      "fieldtype": "Select",
+      "options": [
+        {
+          "value": "WPAY",
+          "label": "Export with IGST paid (WPAY)"
+        },
+        {
+          "value": "WOPAY",
+          "label": "Export under LUT or bond (WOPAY)"
+        }
+      ],
+      "section": "References",
+      "description": "Set for an export of goods or services to a customer outside India: WPAY with IGST paid, WOPAY under a letter of undertaking (LUT) or bond. Empty for any other sale. It decides how the invoice is reported (GSTR-1 table 6A, GSTR-3B 3.1(b)) and is part of what an approval signs."
+    }
+  ]
+}

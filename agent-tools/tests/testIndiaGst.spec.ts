@@ -500,8 +500,8 @@ test('the register equals the ledger', async (t) => {
   const lines = csv.csv.trim().split('\n');
   t.equal(
     lines[0],
-    'Invoice,Date,Party,GSTIN,Party state,Place of supply,Inter-state,Return,Against,Invoice value,Supply,Rate,Taxable value,Integrated tax,Central tax,State/UT tax,Cess,Other tax,After-tax adjustment',
-    'CSV header pinned'
+    'Invoice,Date,Party,GSTIN,Party state,Place of supply,Inter-state,Return,Against,Invoice value,Supply,Rate,Taxable value,Integrated tax,Central tax,State/UT tax,Cess,Other tax,After-tax adjustment,Export type,Port code,Shipping bill number,Shipping bill date',
+    'CSV header pinned (#52: the export columns last)'
   );
   t.equal(lines.length - 1, sales.rows.length, 'a CSV line per row');
 });
@@ -614,7 +614,8 @@ test('GSTR-1 by hand, and its tables add up to the register', async (t) => {
   }
   t.deepEqual(
     g.notFilled.map((x: Any) => x.table),
-    ['6A/6B/6C', '11', '9A/10', '13', '14/15'],
+    // #52: 6A is filled (exports); 9C (a note's amendment) named too.
+    ['6B/6C', '11', '9A/9C/10', '13', '14/15'],
     'the tables left empty are named'
   );
   t.deepEqual(
