@@ -20,7 +20,8 @@
  *   drafted after the closing count belongs to the next session.
  * - **Discard** (`discardTillSale`): a sale of the same session isn't
  *   returned; its drafts (invoice, payments, shipments) are deleted and the
- *   discard is recorded.
+ *   discard is recorded. A return's goods return goes with it (#67: it
+ *   names the return's credit note as its backReference).
  * - **Expected per method** (`expectedPerMethod`): opening (the cash
  *   method only) + the session's payments in − its refunds out.
  * - **Closing count** (`recordClosingCount`): the count by denomination,
@@ -648,7 +649,7 @@ export async function discardTillSale(
     );
   }
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: ['name', 'tillSession', 'submitted', 'cancelled'],
+    fields: ['name', 'tillSession', 'submitted', 'cancelled', 'returnAgainst'],
     filters: { name: input.invoice },
   })) as Record<string, unknown>[];
   const inv = rows[0];
@@ -710,6 +711,41 @@ export async function discardTillSale(
   for (const s of shipments) {
     if (!Number(s.submitted)) {
       linked.push({ schemaName: ModelNameEnum.Shipment, name: String(s.name) });
+    }
+  }
+  // #67 (lead core2-task r87): a return's goods return names its credit
+  // note (above). One the till drafted before that named the sale it
+  // returns, as getReturnDoc copies it: it goes with this return only when
+  // this is the session's one draft return of that sale. With two, nothing
+  // tells whose it is, and it is left as before.
+  const sale = typeof inv.returnAgainst === 'string' ? inv.returnAgainst : '';
+  if (sale) {
+    // A goods return: one with returnAgainst (StockTransfer.isReturn).
+    const unlinked = (
+      (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
+        fields: ['name', 'returnAgainst'],
+        filters: {
+          tillSession: input.session,
+          backReference: sale,
+          submitted: false,
+        },
+      })) as { name: string; returnAgainst?: string | null }[]
+    ).filter((r) => !!r.returnAgainst);
+    const notes = unlinked.length
+      ? ((await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+          fields: ['name'],
+          filters: {
+            tillSession: input.session,
+            returnAgainst: sale,
+            submitted: false,
+            cancelled: false,
+          },
+        })) as { name: string }[])
+      : [];
+    if (notes.length === 1 && notes[0].name === input.invoice) {
+      for (const u of unlinked) {
+        linked.push({ schemaName: ModelNameEnum.Shipment, name: u.name });
+      }
     }
   }
   const discarded = [
