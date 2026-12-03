@@ -131,9 +131,9 @@ async function call(method, path, body) {
   return json;
 }
 
-// A cancel approval's snapshot is { action: 'cancel', document: <content> }.
-const contentOf = (a) => (a.action === 'cancel' ? a.snapshot?.document : a.snapshot) ?? {};
-const actionLabel = (a) => (a.action === 'cancel' ? 'CANCEL' : 'post');
+// A cancel's and (#53) a confirm's snapshot is { action, document: <content> }.
+const contentOf = (a) => (a.action === 'cancel' || a.action === 'confirm' ? a.snapshot?.document : a.snapshot) ?? {};
+const actionLabel = (a) => (a.action === 'cancel' ? 'CANCEL' : a.action === 'confirm' ? 'confirm' : 'post');
 
 // A journal entry's size: the sum of its debits, added exactly as decimals.
 function jeTotal(c) {
@@ -172,6 +172,8 @@ function show(a) {
   out.push(
     a.action === 'cancel'
       ? 'ACTION: CANCEL this posted document. Approving writes reversing ledger entries for everything below.'
+      : a.action === 'confirm'
+      ? `action: confirm this purchase order (posts nothing); its total in the company currency is ${a.snapshot?.document?.companyTotal ?? 'unknown'}`
       : 'action: post this draft to the ledger'
   );
   out.push(`requested by ${a.requestedBy} at ${a.requestedAt}: ${a.requestReason}`);
@@ -180,7 +182,7 @@ function show(a) {
       `decision: ${a.decision.decision} by ${a.decision.approverId} (${a.decision.approverKind}) at ${a.decision.decidedAt}: ${a.decision.reason}  signature ${a.decision.signatureValid ? 'valid' : 'INVALID'}`
     );
   }
-  if (a.posted) out.push(`${a.action === 'cancel' ? 'cancelled' : 'posted'} at ${a.posted.at} by ${a.posted.by}`);
+  if (a.posted) out.push(`${a.action === 'cancel' ? 'cancelled' : a.action === 'confirm' ? 'confirmed' : 'posted'} at ${a.posted.at} by ${a.posted.by}`);
   if (a.unused) out.push(`unused: ${a.unused.message}`);
   out.push(`content hash ${a.contentHash}${a.current ? '' : `  (document as it would post now: ${a.currentContentHash ?? 'missing'})`}`);
   if (a.snapshotValid === false) {

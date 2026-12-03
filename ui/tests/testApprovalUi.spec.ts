@@ -16589,6 +16589,256 @@ test('ui r40 (#24): India GST: the register, GSTR-1 and GSTR-3B’s warnings, th
   t.end();
 });
 
+test('ui r69 (#52): GSTR-1’s 6A exports with their shipping bills, cdnur’s UR type; an invoice’s export and its shipping bill', async (t) => {
+  const g = await import('../src/lib/gst');
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  // The suite's company is in the United States (its GST views refuse): the
+  // GSTR-1 view is answered here, in the shape of #52's (reports/in/gstReturns.ts).
+  const tax = (v: string) => ({
+    taxableValue: v,
+    igst: '0.00',
+    cgst: '0.00',
+    sgst: '0.00',
+    cess: '0.00',
+  });
+  const total = (v: string, rows: number) => ({ ...tax(v), rows });
+  const gstr1 = {
+    fromDate: '2026-07-01',
+    toDate: '2026-07-31',
+    currency: 'INR',
+    companyGstin: null,
+    companyState: 'Karnataka',
+    b2b: [],
+    b2cl: [],
+    b2cs: [],
+    exp: [
+      {
+        ...tax('2000.00'),
+        igst: '360.00',
+        exportType: 'WPAY',
+        invoice: 'SINV-0701',
+        date: '2026-07-05',
+        invoiceValue: '2360.00',
+        placeOfSupply: '96-Other Countries',
+        portCode: 'INNSA1',
+        shippingBillNo: 'SB-0701',
+        shippingBillDate: '2026-07-10',
+        rate: 18,
+      },
+      {
+        ...tax('500.00'),
+        exportType: 'WOPAY',
+        invoice: 'SINV-0702',
+        date: '2026-07-06',
+        invoiceValue: '500.00',
+        placeOfSupply: '96-Other Countries',
+        portCode: null,
+        shippingBillNo: null,
+        shippingBillDate: null,
+        rate: 0,
+      },
+    ],
+    // A registered customer's note: its table has no UR type column.
+    cdnr: [
+      {
+        ...tax('-50.00'),
+        gstin: '29ABCDE1234F1Z5',
+        party: 'Registered Buyer (sample)',
+        invoice: 'SINV-0704',
+        date: '2026-07-21',
+        invoiceValue: '-59.00',
+        placeOfSupply: '29-Karnataka',
+        rate: 18,
+        noteType: 'C',
+        against: 'SINV-0600',
+      },
+    ],
+    cdnur: [
+      {
+        ...tax('-100.00'),
+        gstin: null,
+        party: 'Overseas Buyer (sample)',
+        invoice: 'SINV-0703',
+        date: '2026-07-20',
+        invoiceValue: '-118.00',
+        placeOfSupply: '96-Other Countries',
+        rate: 18,
+        noteType: 'C',
+        against: 'SINV-0701',
+        urType: 'EXPWP',
+      },
+    ],
+    nil: [],
+    hsn: [],
+    totals: {
+      b2b: total('0.00', 0),
+      b2cl: total('0.00', 0),
+      b2cs: total('0.00', 0),
+      exp: { ...total('2500.00', 2), igst: '360.00' },
+      cdnr: total('-50.00', 1),
+      cdnur: total('-100.00', 1),
+      hsn: total('0.00', 0),
+      nil: { nil: '0.00', exempt: '0.00', nonGst: '0.00' },
+    },
+    total: { ...tax('2400.00'), otherTax: '0.00' },
+    notFilled: [],
+    issues: [],
+  };
+  const asked: (Record<string, string | undefined> | undefined)[] = [];
+  const m = await mountPage(
+    path.join(root, 'ui/src/components/Gstr1Tables.vue'),
+    {
+      props: { from: '2026-07-01', to: '2026-07-31' },
+      mocks: {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: async (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) => {
+              if (n !== 'gstr-1') return api.view(tk, n, q);
+              asked.push(q);
+              return {
+                gstr1: q?.format === 'csv' ? { ...gstr1, csv: 'x' } : gstr1,
+              };
+            },
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !m.byTest('gstr1-exp-row').length; i++)
+    await settle(2);
+  const flat = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const order = m.byTest('gstr1-table').map((n) => n.props['data-table']);
+  const expCard = m
+    .byTest('gstr1-table')
+    .find((n) => n.props['data-table'] === 'exp');
+  const expRows = m.byTest('gstr1-exp-row');
+  const cellsOf = (r: import('./sfc').TestNode) =>
+    r.children.filter((c) => c.tag === 'td');
+  const unlabelled = expRows.flatMap((r) =>
+    cellsOf(r)
+      .slice(1)
+      .filter((c) => !c.props['data-label'])
+  ).length;
+  const heads = (table: string) =>
+    allNodes(
+      m.byTest('gstr1-table').find((n) => n.props['data-table'] === table) ??
+        m.root
+    )
+      .filter((n) => n.tag === 'th')
+      .map((n) => flat(n));
+  t.deepEqual(
+    [
+      order.indexOf('exp') >= 0 && order.indexOf('exp') < order.indexOf('b2cs'),
+      flat(allNodes(expCard ?? m.root).find((n) => n.tag === 'h3')),
+      expRows.length,
+      m.byTest('gstr1-exp-bill').map((n) => flat(n)),
+      expRows.map((r) => flat(cellsOf(r)[1])),
+      unlabelled,
+    ],
+    [
+      true,
+      en('gstr1.table.exp'),
+      2,
+      [
+        en('gst.shippingBill.value', {
+          number: 'SB-0701',
+          date: formatDay('en', '2026-07-10'),
+          port: 'INNSA1',
+        }),
+        en('gst.shippingBill.none'),
+      ],
+      [en('gst.export.WPAY'), en('gst.export.WOPAY')],
+      0,
+    ],
+    '6A on the page: each export with its type in words and its shipping bill (or none yet, said); every figure labelled'
+  );
+  t.deepEqual(
+    [
+      heads('cdnur').includes(en('gstr1.col.urType')),
+      heads('cdnr').includes(en('gstr1.col.urType')),
+      m.byTest('gstr1-ur-type').map((n) => flat(n)),
+    ],
+    [true, false, [en('gstr1.urType.EXPWP')]],
+    'cdnur has a UR type column (an export’s note: EXPWP, in words); cdnr has none'
+  );
+  // Its CSV asks the view for the exp table.
+  const csvButton = allNodes(expCard ?? m.root).find(
+    (n) => typeof n.props.onClick === 'function'
+  );
+  await (csvButton?.props.onClick as ((e: unknown) => unknown) | undefined)?.(
+    {}
+  );
+  for (let i = 0; i < 20; i++) await settle(2);
+  t.ok(
+    asked.some((q) => q?.format === 'csv' && q?.table === 'exp'),
+    '6A’s CSV is the view’s own (format csv, table exp)'
+  );
+  m.unmount();
+
+  // The invoice: its export type in words; on the document page its
+  // shipping bill, or none yet; an approval's snapshot has no bill.
+  const fieldsOf = async (snapshot: Record<string, unknown>) => {
+    const html = (
+      await renderSfc(
+        path.join(root, 'ui/src/components/DocumentContent.vue'),
+        { snapshot }
+      )
+    )
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ');
+    return html;
+  };
+  const inv = {
+    schemaName: 'SalesInvoice',
+    name: 'SINV-0701',
+    party: 'Overseas Buyer (sample)',
+    date: '2026-07-05',
+    gstExport: 'WPAY',
+    grandTotal: '2360.00',
+    items: [],
+  };
+  const withBill = await fieldsOf({
+    ...inv,
+    shippingBill: {
+      name: 'SB-1',
+      portCode: 'INNSA1',
+      billNumber: 'SB-0701',
+      billDate: '2026-07-10',
+    },
+  });
+  const noBill = await fieldsOf({ ...inv, shippingBill: null });
+  const signed = await fieldsOf(inv);
+  const billLine = en('gst.shippingBill.value', {
+    number: 'SB-0701',
+    date: formatDay('en', '2026-07-10'),
+    port: 'INNSA1',
+  });
+  t.deepEqual(
+    [
+      withBill.includes(`${en('field.gstExport')}: ${en('gst.export.WPAY')}`),
+      withBill.includes(`${en('field.shippingBill')}: ${billLine}`),
+      noBill.includes(
+        `${en('field.shippingBill')}: ${en('gst.shippingBill.none')}`
+      ),
+      signed.includes(en('field.gstExport')),
+      signed.includes(en('field.shippingBill')),
+      g.gstExportKey('OTHER'),
+    ],
+    [true, true, true, true, false, null],
+    'an invoice: its export type in words; its shipping bill on the document page, or none yet; a snapshot without one shows no bill line'
+  );
+  t.end();
+});
+
 test('ui r50 (#45 tools): the statement and the overdue list by due date; the invoice page shows its due date', async (t) => {
   const v = await import('../src/lib/view');
   // An invoice due 2026-12-10, posted (the tools set the due date now).
@@ -18614,14 +18864,23 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
       page.byTest('companies-revealed-token')[0]?.props.value ?? ''
     );
     const whose = shownTok ? (await api.session(shownTok)).company.id : '';
+    // r70 (verifier-2's r63 note 3): not even part of it. Nothing is written
+    // to storage while it is shown, and no 12-character piece of it is in
+    // storage or the URL.
+    const pieces = Array.from(
+      { length: Math.max(shownTok.length - 11, 0) },
+      (_, i) => shownTok.slice(i, i + 12)
+    );
+    const holdsPiece = (text: string) => pieces.some((x) => text.includes(x));
     t.deepEqual(
       [
         asked,
         shownTok.length >= 32,
         whose,
         sent.slice(-1)[0]?.slice(0, 2),
-        written.slice(writtenBefore).filter((w) => w.includes(shownTok)).length,
-        String(page.route().fullPath).includes(shownTok),
+        written.slice(writtenBefore),
+        written.some(holdsPiece),
+        holdsPiece(decodeURIComponent(String(page.route().fullPath))),
       ],
       [
         [
@@ -18634,10 +18893,11 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
         true,
         LEFT,
         ['companyApproverToken', LEFT],
-        0,
+        [],
+        false,
         false,
       ],
-      'show token: a confirmation first; then shown once, that company’s own; in no storage and not in the URL'
+      'show token: a confirmation first; then shown once, that company’s own; nothing written to storage meanwhile, and no piece of it in storage or the URL'
     );
     page.unmount();
     const back = await mountApp('Companies.vue', '/companies', {}, mocks);
@@ -18875,6 +19135,30 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
     }),
     [],
     'every refusal code the company routes give is in words, in en, vi and pl'
+  );
+  // r70: why a folder didn't open, pinned to the server's BrokenReason (a
+  // new reason fails here), each in words in en, vi and pl.
+  const folders = fs.readFileSync(
+    path.join(root, 'server/companyFolders.ts'),
+    'utf8'
+  );
+  const union = /export type BrokenReason =([^;]*);/.exec(folders)?.[1] ?? '';
+  t.deepEqual(
+    [...union.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]),
+    [...co.BROKEN_REASONS],
+    'the broken-folder reasons are the server’s (BrokenReason), in its order'
+  );
+  t.deepEqual(
+    co.BROKEN_REASONS.flatMap((r) => {
+      const k = co.brokenReasonKey(r);
+      return !k
+        ? [`${r}: no key`]
+        : (['en', 'vi', 'pl'] as const)
+            .filter((l) => !(k in TABLES[l]))
+            .map((l) => `${r}: no ${l}`);
+    }),
+    [],
+    'each in words, in en, vi and pl'
   );
   t.end();
 });

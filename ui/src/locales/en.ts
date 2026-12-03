@@ -2190,6 +2190,19 @@ export default language({
       '5 · B2CL: large inter-state supplies to unregistered persons',
     'gstr1.table.b2cs': '7 · B2CS: other supplies to unregistered persons',
     'gstr1.table.exp': '6A · EXP: exports',
+    'field.gstExport': 'Export',
+    'field.shippingBill': 'Shipping bill',
+    'gst.export.WPAY': 'with payment of IGST (WPAY)',
+    'gst.export.WOPAY': 'under bond or LUT, without IGST (WOPAY)',
+    'gst.shippingBill.value': 'No. {number}, {date}, port {port}',
+    'gst.shippingBill.none':
+      'not recorded yet: table 6A needs its port code, number and date',
+    'gstr1.col.exportType': 'Export type',
+    'gstr1.col.shippingBill': 'Shipping bill',
+    'gstr1.col.urType': 'UR type',
+    'gstr1.urType.B2CL': 'B2CL: a large inter-state supply',
+    'gstr1.urType.EXPWP': 'EXPWP: an export with IGST paid',
+    'gstr1.urType.EXPWOP': 'EXPWOP: an export without IGST',
     'gstr1.table.cdnr':
       '9B · CDNR: credit and debit notes to registered persons',
     'gstr1.table.cdnur':
@@ -2327,6 +2340,8 @@ export default language({
       'not opened: the most companies open at once was reached (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'its file didn’t open (the reason is in the server’s log)',
+    'companies.broken.duplicate_tokens':
+      'its folder holds the same token as another folder, so it wasn’t opened: move all but one aside',
     'companies.made': '{name} is made.',
     'companies.token.approverToken': 'Its approver token',
     'companies.token.approverTokenHelp':
@@ -2436,5 +2451,9 @@ export default language({
     'companies.refused.tokenRequired':
       'This installation keeps several companies: sign in with the company’s own token.',
     'companies.refused.mismatch': 'The token is for another company.',
+    'companies.refused.archiveFailed':
+      'Archiving failed after the company was closed: it stays closed and its tokens are refused. Restart Pacioli to reopen it.',
+    'companies.refused.duplicateTokens':
+      'Another folder holds this company’s tokens too, so nothing was opened. Move the copy aside, then unarchive again.',
   },
 });

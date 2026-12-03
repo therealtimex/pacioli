@@ -123,6 +123,13 @@ import { ledgerDateToISO, moneyToString } from './money';
 import { InferShape, s } from './spec';
 import { bankAccountOf, serializeLine } from './tools/bank';
 import { serializePaymentDoc } from './tools/payments';
+import {
+  PURCHASE_ORDER,
+  SALES_ORDER,
+  serializeOrder,
+  signOffOf,
+} from './tools/orders';
+import type { Order } from 'models/baseModels/Order/Order';
 import { BS_COMPARE, GL_REFERENCE_TYPES, PL_COMPARE } from './tools/statements';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 import { configAuditsFor } from './auditLog';
@@ -1254,11 +1261,13 @@ const ROUTES: Record<
   async document(fyo, query, params) {
     parse(noQuery, query);
     const schemaName = params.schemaName ?? '';
-    if (!(POSTABLE_SCHEMAS as readonly string[]).includes(schemaName)) {
+    // #53 (lead r109): an order too (its confirm approvals).
+    const viewable = [...POSTABLE_SCHEMAS, SALES_ORDER, PURCHASE_ORDER];
+    if (!(viewable as readonly string[]).includes(schemaName)) {
       throw validationError([
         {
           field: 'schemaName',
-          message: `must be one of ${POSTABLE_SCHEMAS.join(', ')}`,
+          message: `must be one of ${viewable.join(', ')}`,
         },
       ]);
     }
@@ -1556,7 +1565,14 @@ async function documentView(
 ): Promise<Payload> {
   const doc = await loadDoc(fyo, schemaName, name, 'name');
   let document: Payload;
-  if (schemaName === JOURNAL_ENTRY) {
+  if (schemaName === SALES_ORDER || schemaName === PURCHASE_ORDER) {
+    // #53 (lead r109): an order, as get_order gives it (no progress), with
+    // its sign-off; it posts nothing.
+    document = {
+      ...(await serializeOrder(fyo, doc)),
+      signOff: await signOffOf(fyo, doc as Order),
+    };
+  } else if (schemaName === JOURNAL_ENTRY) {
     document = await serializeJournalEntry(fyo, doc);
   } else if (isStockSchema(schemaName)) {
     // #18 (agent-dev's finding 2 on 4a066538): its own serializer: status,
@@ -1630,6 +1646,8 @@ async function documentView(
       requestReason: a.requestReason,
       decision: a.decision,
       posted: a.posted,
+      // #53: a confirm approval's order, as signed.
+      ...('order' in a ? { order: a.order } : {}),
     });
   }
 

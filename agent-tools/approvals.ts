@@ -33,9 +33,14 @@ import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import {
   contentHashOf as coreContentHashOf,
+  orderContent,
   postingContent as corePostingContent,
   postingContentInShapeOf,
 } from 'models/posting/postingContent';
+import { ModelNameEnum } from 'models/types';
+import type { Order } from 'models/baseModels/Order/Order';
+import { OrderError } from 'models/baseModels/Order/orderDocuments';
+import { signOffRequirement } from 'models/baseModels/Order/orderSignoff';
 import { ZERO, formatUnits, parseUnits } from './decimal';
 import {
   assertSelfApprovalAllowed,
@@ -93,7 +98,7 @@ export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
  * posted document (`cancel`, Spike 03 lead decision: cancellation writes
  * ledger reversals, so it needs its own approval).
  */
-export const APPROVAL_ACTIONS = ['submit', 'cancel'] as const;
+export const APPROVAL_ACTIONS = ['submit', 'cancel', 'confirm'] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 export type ApproverKind = 'human' | 'delegate';
 export type Decision = 'approve' | 'reject';
@@ -253,7 +258,18 @@ export function documentHash(doc: Doc): string {
  *   signature (which covers contentHash) binds the action too.
  */
 export function approvalContent(doc: Doc, action: ApprovalAction): Record<string, unknown> {
-  return approvalContentOf(postingContent(doc), action);
+  // #53: a purchase order's confirm signs its order content (it posts nothing).
+  return approvalContentOf(action === 'confirm' ? orderContent(doc) : postingContent(doc), action);
+}
+
+/**
+ * The document content inside approval content: a cancel's and (#53) a
+ * confirm's are wrapped `{ action, document }`, a submit's is the content.
+ */
+export function documentContentOf(content: Record<string, unknown>): Record<string, unknown> {
+  return (content.action === 'cancel' || content.action === 'confirm'
+    ? content.document
+    : content) as Record<string, unknown>;
 }
 
 /** approvalContent from posting content already read (e.g. the gate's request). */
@@ -261,7 +277,7 @@ export function approvalContentOf(
   content: Record<string, unknown>,
   action: ApprovalAction
 ): Record<string, unknown> {
-  return action === 'cancel' ? { action: 'cancel', document: content } : content;
+  return action === 'submit' ? content : { action, document: content };
 }
 
 /**
@@ -279,8 +295,9 @@ export function contentMatches(
   current: Record<string, unknown>
 ): boolean {
   if (contentHashOf(current) === stored.contentHash) return true;
-  const unwrap = (c: Record<string, unknown>) =>
-    (c.action === 'cancel' ? c.document : c) as Record<string, unknown>;
+  // #53: order content has one shape: only the hash counts.
+  if (current.action === 'confirm') return false;
+  const unwrap = documentContentOf;
   if (!stored.snapshot) return false;
   const inShape = postingContentInShapeOf(unwrap(current), unwrap(stored.snapshot));
   if (!inShape) return false;
@@ -297,7 +314,9 @@ export async function assertPeriodOpenFor(
   content: Record<string, unknown>,
   field = 'name'
 ): Promise<void> {
-  const doc = (content.action === 'cancel' ? content.document : content) as Record<string, unknown>;
+  // #53: a confirm posts nothing, so the period lock doesn't apply.
+  if (content.action === 'confirm') return;
+  const doc = documentContentOf(content);
   const date = typeof doc?.date === 'string' ? doc.date : null;
   const { lockDate } = await getPeriodLock(fyo);
   if (!lockDate || !date || date > lockDate) return;
@@ -337,6 +356,12 @@ export function approvalHash(doc: Doc, action: ApprovalAction): string {
 
 /** Why `action` does not apply to `doc` in its current state; null if it does. */
 function actionMismatch(doc: Doc, action: ApprovalAction): string | null {
+  // #53: only a draft purchase order is confirmed with an approval.
+  if (action === 'confirm') {
+    if (doc.schemaName !== ModelNameEnum.PurchaseOrder) return `a ${doc.schemaName}, not a purchase order`;
+    const status = (doc.status as string | undefined) ?? 'draft';
+    return status === 'draft' ? null : status;
+  }
   if (doc.cancelled) return 'cancelled';
   if (action === 'submit') return doc.submitted ? 'submitted' : null;
   return doc.submitted ? null : 'a draft (not posted)';
@@ -442,7 +467,8 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     id: row.name as string,
     schemaName: row.referenceType as string,
     name: row.referenceName as string,
-    action: row.action === 'cancel' ? 'cancel' : 'submit',
+    // Rows written before Spike 03 have no action: submit.
+    action: row.action === 'cancel' || row.action === 'confirm' ? row.action : 'submit',
     status: row.status as ApprovalStatus,
     contentHash: row.contentHash as string,
     snapshot,
@@ -576,8 +602,8 @@ export async function listApprovalRecords(
   if (filters.name) where.referenceName = filters.name;
   if (filters.status) where.status = filters.status;
   // Rows written before Spike 03 have no action; they are submit approvals,
-  // so only `cancel` is filtered in SQL and `submit` below.
-  if (filters.action === 'cancel') where.action = 'cancel';
+  // so only `cancel` and (#53) `confirm` are filtered in SQL, `submit` below.
+  if (filters.action === 'cancel' || filters.action === 'confirm') where.action = filters.action;
 
   const names = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
     fields: ['name'],
@@ -638,6 +664,24 @@ export async function loadPostable(fyo: Fyo, schemaName: string, name: string, f
  * the row and its signature are unchanged, and nothing is written when
  * another approval posts. Null otherwise.
  */
+/** When `schemaName name` was created (ms), or null. */
+async function createdAt(fyo: Fyo, schemaName: string, name: string): Promise<number | null> {
+  const row = ((await fyo.db.getAllRaw(schemaName, { fields: ['created'], filters: { name } })) as {
+    created?: unknown;
+  }[])[0];
+  const at = row?.created ? Date.parse(String(row.created)) : NaN;
+  return Number.isNaN(at) ? null : at;
+}
+
+/** A document's status for approvals: Draft, Submitted or Cancelled; an order's own (#53). */
+function documentStatusOf(doc: Doc): string {
+  if (doc.schemaName === ModelNameEnum.PurchaseOrder || doc.schemaName === ModelNameEnum.SalesOrder) {
+    const status = String(doc.status ?? 'draft');
+    return status.charAt(0).toUpperCase() + status.slice(1);
+  }
+  return doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft';
+}
+
 async function unusedOf(
   fyo: Fyo,
   a: ApprovalRecord,
@@ -648,7 +692,7 @@ async function unusedOf(
   if (documentStatus === null) {
     return { because: 'discarded', by: null, message: `Not used: ${label} was discarded.` };
   }
-  const done = a.action === 'submit' ? documentStatus !== 'Draft' : documentStatus === 'Cancelled';
+  const done = a.action === 'cancel' ? documentStatus === 'Cancelled' : documentStatus !== 'Draft';
   if (!done) return null;
   // The approval it went through instead, when it was a single one.
   const used = (await listApprovalRecords(fyo, { schemaName: a.schemaName, name: a.name, action: a.action })).find(
@@ -656,6 +700,13 @@ async function unusedOf(
   );
   const by = used?.id ?? null;
   const how = by ? `under approval ${by}` : 'under another approval';
+  if (a.action === 'confirm') {
+    return {
+      because: 'posted',
+      by,
+      message: `Not used: ${label} is ${String(documentStatus).toLowerCase()}${by ? ` (confirmed ${how})` : ''}.`,
+    };
+  }
   return a.action === 'submit'
     ? {
         because: 'posted',
@@ -702,7 +753,7 @@ export async function describeApproval(
     const content = approvalContent(doc, a.action);
     currentContentHash = contentHashOf(content);
     current = contentMatches(a, content);
-    documentStatus = doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft';
+    documentStatus = documentStatusOf(doc);
     if (checkPosting && current && a.posting && !a.consumedAt && documentStatus === 'Draft') {
       postsDifferently = postingDifference(a.posting, await postingOf(doc), (x) =>
         fyo.format(fyo.pesa(x), 'Currency')
@@ -787,11 +838,34 @@ export async function describeApproval(
     unused,
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
-    imbalance: journalImbalance(
-      (a.action === 'cancel'
-        ? (a.snapshot as { document?: Record<string, unknown> }).document
-        : a.snapshot) ?? {}
-    ),
+    imbalance: a.action === 'confirm' ? null : journalImbalance(documentContentOf(a.snapshot) ?? {}),
+    // #53 (lead r109): a confirm approval's order, as signed, with its
+    // status now; only on a confirm, so the other approvals read as before.
+    ...(a.action === 'confirm' ? { order: await confirmedOrderOf(fyo, a, documentStatus) } : {}),
+  };
+}
+
+/**
+ * #53 (lead r109): what a purchase order's confirm approval signed (its
+ * snapshot's document): party, date, currency, rate, line count, totals and
+ * companyTotal; with the order's status now (draft, confirmed, ...; null
+ * when it was deleted).
+ */
+async function confirmedOrderOf(fyo: Fyo, a: ApprovalRecord, documentStatus: string | null) {
+  const signed = documentContentOf(a.snapshot ?? {}) ?? {};
+  const text = (v: unknown) => (typeof v === 'string' ? v : null);
+  return {
+    schemaName: a.schemaName,
+    name: a.name,
+    party: text(signed.party),
+    date: text(signed.date),
+    currency: text(signed.currency),
+    exchangeRate: text(signed.exchangeRate),
+    lines: Array.isArray(signed.items) ? signed.items.length : 0,
+    netTotal: text(signed.netTotal),
+    grandTotal: text(signed.grandTotal),
+    companyTotal: text(signed.companyTotal),
+    status: documentStatus === null ? null : documentStatus.toLowerCase(),
   };
 }
 
@@ -966,7 +1040,8 @@ async function assertExportRequestable(doc: Doc): Promise<void> {
 export async function requestApproval(
   fyo: Fyo,
   args: {
-    schemaName: PostableSchema;
+    /** A postable document; for `confirm` (#53), a PurchaseOrder. */
+    schemaName: PostableSchema | 'PurchaseOrder';
     name: string;
     action?: ApprovalAction;
     agentId: string;
@@ -989,10 +1064,18 @@ export async function requestApproval(
   if (mismatch) {
     throw new AgentToolError(
       'CONFLICT',
-      `name: ${args.schemaName} ${args.name} is ${mismatch}; ${action === 'submit' ? 'only drafts can be approved for posting' : 'only posted documents can be approved for cancellation'}`,
-      { field: 'name', action, status: doc.cancelled ? 'Cancelled' : doc.submitted ? 'Submitted' : 'Draft' }
+      `name: ${args.schemaName} ${args.name} is ${mismatch}; ${
+        action === 'submit'
+          ? 'only drafts can be approved for posting'
+          : action === 'confirm'
+          ? 'only a draft purchase order is confirmed with an approval'
+          : 'only posted documents can be approved for cancellation'
+      }`,
+      { field: 'name', action, status: documentStatusOf(doc) }
     );
   }
+  // #53: what a confirm of this purchase order needs, before anyone decides.
+  if (action === 'confirm') await assertConfirmRequestable(doc);
 
   if (action === 'cancel') {
     const payments = await livePaymentsOf(fyo, doc);
@@ -1004,6 +1087,7 @@ export async function requestApproval(
   }
 
   const content = approvalContent(doc, action);
+  // A confirm posts nothing: no posting checks (#53).
   await assertPeriodOpenFor(fyo, content);
   if (action === 'submit') await assertAccountsEnabledFor(doc);
   if (action === 'submit') assertPostsBalanced(content, 'name');
@@ -1088,6 +1172,51 @@ export async function requestApproval(
     .sync();
 
   return { record: (await getApproval(fyo, id))!, created: true, superseded };
+}
+
+/**
+ * #53: a purchase order's confirm request: lines, the party's currency
+ * (#61), and a rate for a foreign order while a threshold is set
+ * (RATE_REQUIRED). Refusals on `name`, keeping the core's code.
+ */
+async function assertConfirmRequestable(doc: Doc): Promise<void> {
+  const order = doc as Order;
+  const label = `${doc.schemaName} ${String(doc.name)}`;
+  if (!order.items?.length) {
+    throw new AgentToolError('VALIDATION_ERROR', `name: ${label} has no lines to confirm.`, {
+      field: 'name',
+    });
+  }
+  let requirement: Awaited<ReturnType<typeof signOffRequirement>>;
+  try {
+    await order.assertPartyCurrency();
+    requirement = await signOffRequirement(order);
+  } catch (err) {
+    if (!(err instanceof OrderError)) throw err;
+    throw new AgentToolError('BUSINESS_RULE_VIOLATION', `name: ${err.message} No approval was requested.`, {
+      field: 'name',
+      coreCode: err.code,
+      ...(err.code === 'RATE_REQUIRED' ? { fix: 'exchangeRate' } : {}),
+    });
+  }
+  // Lead r58 (agent-dev's note 1): no sign-off asked for "just in case". One
+  // that isn't needed would still be used at the confirm (D4) and then lock
+  // the order to reductions (change B). A pending request stays valid if the
+  // threshold moves later: only the request is judged here.
+  if (!requirement.required) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `name: ${label} needs no sign-off: its total is ${requirement.companyTotal ?? 'unknown'} ${String(order.companyCurrency)}, ${
+        requirement.threshold === null ? 'and no threshold is set' : `not above the threshold ${requirement.threshold}`
+      }. Confirm it with confirm_order; no approval was requested.`,
+      {
+        field: 'name',
+        reason: 'SIGN_OFF_NOT_NEEDED',
+        companyTotal: requirement.companyTotal,
+        threshold: requirement.threshold,
+      }
+    );
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -1264,7 +1393,9 @@ export async function findCurrentApproval(
     action,
     currentContentHash: currentHash,
   };
-  const verb = action === 'cancel' ? 'cancel' : 'post';
+  const verb = action === 'cancel' ? 'cancel' : action === 'confirm' ? 'confirm' : 'post';
+  const tool = action === 'cancel' ? 'cancel_document' : action === 'confirm' ? 'confirm_order' : 'submit_document';
+  const nothing = action === 'confirm' ? 'Nothing was confirmed.' : 'Nothing was posted.';
 
   if (!approvals.length && all.length) {
     throw new AgentToolError(
@@ -1291,7 +1422,7 @@ export async function findCurrentApproval(
       // person in the approval UI, not advice for an agent.
       origin === 'approver'
         ? `${schemaName} ${name} has no ${action} approval requested from the approval UI. The approval UI posts only drafts a person made and requested there; a draft an agent asked approval for, alone or in a batch, is posted by the agent. Nothing was posted.`
-        : `${schemaName} ${name} has no ${action} approval. Call request_approval { schemaName: "${schemaName}", name: "${name}"${action === 'cancel' ? ', action: "cancel"' : ''} }; an approver must approve it before ${action === 'cancel' ? 'cancel_document' : 'submit_document'} can ${verb} it. Nothing was posted.`,
+        : `${schemaName} ${name} has no ${action} approval. Call request_approval { schemaName: "${schemaName}", name: "${name}"${action === 'submit' ? '' : `, action: "${action}"`} }; an approver must approve it before ${tool} can ${verb} it. ${nothing}`,
       base
     );
   }
@@ -1299,8 +1430,13 @@ export async function findCurrentApproval(
   const matching = approvals.filter((a) => contentMatches(a, currentContent));
   // Lead's discard rule: a lapsed approval posts nothing.
   const lapsed = new Set<string>();
+  // #53: an order made after the approval was requested is another order
+  // of the same name (the first was deleted): its approvals lapsed.
+  const orderCreated = action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
   for (const a of matching) {
-    if (a.status === 'approved' && (await lapseOf(fyo, a.id))) lapsed.add(a.id);
+    if (a.status !== 'approved') continue;
+    if (await lapseOf(fyo, a.id)) lapsed.add(a.id);
+    else if (orderCreated && a.requestedAt && Date.parse(a.requestedAt) < orderCreated) lapsed.add(a.id);
   }
   const approvedAll = matching.filter(
     (a) => a.status === 'approved' && !lapsed.has(a.id)
@@ -1309,9 +1445,11 @@ export async function findCurrentApproval(
   if (!approved && lapsed.size) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',
-      `${schemaName} ${name}: approval ${[...lapsed].join(
-        ', '
-      )} lapsed when its draft was discarded after a refused submit; it posts nothing. Request a new approval. Nothing was posted.`,
+      action === 'confirm'
+        ? `${schemaName} ${name}: approval ${[...lapsed].join(', ')} lapsed (its order was cancelled or deleted, or it was for an earlier order of this name); it confirms nothing. Request a new approval. Nothing was confirmed.`
+        : `${schemaName} ${name}: approval ${[...lapsed].join(
+            ', '
+          )} lapsed when its draft was discarded after a refused submit; it posts nothing. Request a new approval. Nothing was posted.`,
       { ...base, approvalIds: [...lapsed], lapsed: true }
     );
   }

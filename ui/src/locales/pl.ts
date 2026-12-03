@@ -2287,6 +2287,19 @@ export default language({
       '5 · B2CL: duże dostawy między stanami dla niezarejestrowanych',
     'gstr1.table.b2cs': '7 · B2CS: pozostałe dostawy dla niezarejestrowanych',
     'gstr1.table.exp': '6A · EXP: eksport',
+    'field.gstExport': 'Eksport',
+    'field.shippingBill': 'Dokument wywozu',
+    'gst.export.WPAY': 'z zapłatą IGST (WPAY)',
+    'gst.export.WOPAY': 'w ramach gwarancji lub LUT, bez IGST (WOPAY)',
+    'gst.shippingBill.value': 'Nr {number}, {date}, port {port}',
+    'gst.shippingBill.none':
+      'jeszcze nie zapisany: tabela 6A wymaga kodu portu, numeru i daty',
+    'gstr1.col.exportType': 'Rodzaj eksportu',
+    'gstr1.col.shippingBill': 'Dokument wywozu',
+    'gstr1.col.urType': 'Typ UR',
+    'gstr1.urType.B2CL': 'B2CL: duża dostawa międzystanowa',
+    'gstr1.urType.EXPWP': 'EXPWP: eksport z zapłaconym IGST',
+    'gstr1.urType.EXPWOP': 'EXPWOP: eksport bez IGST',
     'gstr1.table.cdnr': '9B · CDNR: korekty i noty dla zarejestrowanych',
     'gstr1.table.cdnur': '9B · CDNUR: korekty i noty dla niezarejestrowanych',
     'gstr1.table.nil': '8 · Stawka zerowa, zwolnione i poza GST',
@@ -2428,6 +2441,8 @@ export default language({
       'nie otwarto: osiągnięto limit firm otwartych jednocześnie (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'nie udało się otworzyć pliku (przyczyna jest w dzienniku serwera)',
+    'companies.broken.duplicate_tokens':
+      'folder ma ten sam token co inny folder, więc go nie otwarto: przenieś w inne miejsce wszystkie oprócz jednego',
     'companies.made': 'Utworzono {name}.',
     'companies.token.approverToken': 'Jej token zatwierdzającego',
     'companies.token.approverTokenHelp':
@@ -2537,5 +2552,9 @@ export default language({
     'companies.refused.tokenRequired':
       'Ta instalacja ma kilka firm: zaloguj się tokenem tej firmy.',
     'companies.refused.mismatch': 'Token jest innej firmy.',
+    'companies.refused.archiveFailed':
+      'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
+    'companies.refused.duplicateTokens':
+      'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
   },
 });

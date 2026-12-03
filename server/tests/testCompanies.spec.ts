@@ -19,6 +19,7 @@
  */
 import BetterSQLite3 from 'better-sqlite3';
 import { spawn } from 'child_process';
+import { Fyo } from 'fyo';
 import fs from 'fs';
 import http from 'http';
 import os from 'os';
@@ -36,6 +37,7 @@ import { setArchiveWaitMs, setBackupAppRoot } from '../companyArchive';
 import { handleAgentToolsRequest } from '../../agent-tools/http';
 import { serialized } from '../../agent-tools/invoke';
 import { companies } from '../companies';
+import { openCompanyFolder } from '../companyFolders';
 
 const repoRoot = path.resolve(__dirname, '..', '..');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-companies-'));
@@ -1082,6 +1084,81 @@ test("companies (#64): the owner's list gives countries; archive refuses non-own
   });
 });
 
+test('companies (#64, verifier-2 r54 note 1): a decision that lands while archive waits stops it; acme goes back, nothing changed', async (t) => {
+  const late = await draft(acme.agentToken, 'P64-LATE');
+  const lateId = await requestApproval(acme.agentToken, late);
+  // acme's approver's decide, let in before the archive (in flight): its
+  // body arrives only once the archive is waiting for acme's requests.
+  const body = JSON.stringify({
+    decision: 'approve',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'Checked; OK to post.',
+  });
+  const { port } = new URL(running.url);
+  const decided = new Promise<number>((resolve, reject) => {
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: Number(port),
+        path: `/api/approvals/${lateId}/decide`,
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${acme.approverToken}`,
+          'content-type': 'application/json',
+          'content-length': Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        res.resume();
+        res.on('end', () => resolve(res.statusCode ?? 0));
+      }
+    );
+    req.on('error', reject);
+    req.write(body.slice(0, 10));
+    setTimeout(() => req.end(body.slice(10)), 600);
+  });
+  await new Promise((r) => setTimeout(r, 150));
+  setArchiveWaitMs(5000);
+  try {
+    const archiving = call(
+      'POST',
+      '/api/companies/acme-vn/archive',
+      MAIN_TOKEN,
+      owner()
+    );
+    const [decideStatus, refused] = await Promise.all([decided, archiving]);
+    const details = (
+      refused.json.error as { details?: { approvals?: string[] } }
+    ).details;
+    t.deepEqual(
+      [
+        decideStatus,
+        refused.status,
+        code(refused),
+        details?.approvals?.includes(lateId),
+      ],
+      [200, 409, 'company_has_pending', true],
+      `the decide in flight finishes (200), then the archive is refused naming ${lateId}`
+    );
+  } finally {
+    setArchiveWaitMs(30_000);
+  }
+  const session = await call('GET', '/api/session', acme.approverToken);
+  t.deepEqual(
+    [
+      (session.json.company as { id: string }).id,
+      fs.existsSync(path.join(dir, 'companies', 'acme-vn', 'archived.json')),
+    ],
+    ['acme-vn', false],
+    'acme is back, open and not archived; its tokens work'
+  );
+  await ok(acme.agentToken, 'submit_document', {
+    schemaName: 'JournalEntry',
+    name: late,
+  });
+});
+
 test('companies (#64): archive closes acme cleanly; its tokens get 401, even with only main left (plan finding B); audited', async (t) => {
   const done = await call(
     'POST',
@@ -1418,6 +1495,702 @@ test("companies (#64): an archive waits for the company's requests; still busy a
     held.destroy();
     setArchiveWaitMs(30_000);
   }
+});
+
+test('companies (#64, lead r68 item 4): an archive that fails after acme is closed answers 500, saying to restart; acme stays refused, and a restart reopens it', async (t) => {
+  const folder = path.join(dir, 'companies', 'acme-vn');
+  // The marker can't be written: the folder is read-only for this step.
+  fs.chmodSync(folder, 0o500);
+  let failed: { status: number; json: Record<string, unknown> };
+  try {
+    failed = await call(
+      'POST',
+      '/api/companies/acme-vn/archive',
+      MAIN_TOKEN,
+      owner()
+    );
+  } finally {
+    fs.chmodSync(folder, 0o700);
+  }
+  t.deepEqual(
+    [
+      failed.status,
+      code(failed),
+      /restart Pacioli to reopen it/.test(
+        String((failed.json.error as { message?: string }).message)
+      ),
+      fs.existsSync(path.join(folder, 'archived.json')),
+    ],
+    [500, 'archive_failed', true, false],
+    '500 archive_failed, saying to restart Pacioli to reopen it; no marker'
+  );
+  const refused = await call('GET', '/api/session', acme.approverToken);
+  t.deepEqual(
+    [refused.status, code(refused)],
+    [401, 'company_token_required'],
+    'acme stays closed and refused until then (fails closed)'
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const back = await call('GET', '/api/session', acme.approverToken);
+  t.equal(
+    (back.json.company as { id: string }).id,
+    'acme-vn',
+    'after a restart acme is open again'
+  );
+});
+
+test("companies (#64, agent-dev r100 gap A): a folder read but not opened has its tokens refused; with only main open, none reaches main's books", async (t) => {
+  // A further company whose file doesn't open (not a company file), sorted
+  // first, with its own tokens.
+  const bad = path.join(dir, 'companies', 'a-bad');
+  fs.mkdirSync(bad, { recursive: true, mode: 0o700 });
+  const badAgent = 'b'.repeat(64);
+  fs.writeFileSync(path.join(bad, 'approver.token'), `${'c'.repeat(64)}\n`, {
+    mode: 0o600,
+  });
+  fs.writeFileSync(path.join(bad, 'agent.token'), `${badAgent}\n`, {
+    mode: 0o600,
+  });
+  fs.writeFileSync(path.join(bad, 'pacioli.books.db'), 'not a company file', {
+    mode: 0o600,
+  });
+  // verifier-2 r55 note 1: an incomplete folder (no company file) whose
+  // agent token is under 24 characters: too short to use, still refused.
+  const short = path.join(dir, 'companies', 'short-co');
+  fs.mkdirSync(short, { recursive: true, mode: 0o700 });
+  const shortAgent = 'short-agent-1';
+  fs.writeFileSync(path.join(short, 'agent.token'), `${shortAgent}\n`, {
+    mode: 0o600,
+  });
+  // verifier-2 r56 note 1: and a short approver token (13 characters).
+  const shortApprover = 'short-appr-01';
+  fs.writeFileSync(path.join(short, 'approver.token'), `${shortApprover}\n`, {
+    mode: 0o600,
+  });
+  // agent-dev r107 (lead r73) item 2: an archived folder's short tokens are
+  // refused too (read whatever their length, as the other branches).
+  const shortArch = path.join(dir, 'companies', 'short-arch');
+  fs.mkdirSync(shortArch, { recursive: true, mode: 0o700 });
+  const archAgent = 'arch-agent-01';
+  const archApprover = 'arch-appr-001';
+  fs.writeFileSync(path.join(shortArch, 'agent.token'), `${archAgent}\n`, {
+    mode: 0o600,
+  });
+  fs.writeFileSync(
+    path.join(shortArch, 'approver.token'),
+    `${archApprover}\n`,
+    { mode: 0o600 }
+  );
+  fs.writeFileSync(
+    path.join(shortArch, 'archived.json'),
+    JSON.stringify({ archivedAt: '2026-12-02T00:00:00.000Z', name: 'Short' }),
+    { mode: 0o600 }
+  );
+  const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  const refusedOn = async (
+    token: string,
+    p = '/api/agent-tools/get_setup_status'
+  ) => {
+    const r = p.startsWith('/api/agent-tools')
+      ? await tool(p.split('/').pop()!, token, {})
+      : await call('GET', p, token);
+    return [r.status, code(r)];
+  };
+
+  // 1. The limit at 1: main only; acme and a-bad over it (company_limit),
+  //    half-made incomplete (a 40-character approver token, no agent token).
+  await running.close();
+  process.env.PACIOLI_MAX_OPEN_COMPANIES = '1';
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+    const list = await call('GET', '/api/companies', MAIN_TOKEN);
+    t.deepEqual(
+      [
+        (list.json.companies as { id: string }[]).map((c) => c.id),
+        (list.json.broken as { id: string; reason: string }[]).map(
+          (b) => `${b.id}:${b.reason}`
+        ),
+      ],
+      [
+        ['main'],
+        [
+          'a-bad:company_limit',
+          'acme-vn:company_limit',
+          'half-made:incomplete',
+          'short-co:incomplete',
+        ],
+      ],
+      'only main open; acme and a-bad over the limit, half-made and short-co incomplete'
+    );
+    t.deepEqual(
+      await refusedOn(acme.agentToken),
+      [401, 'company_token_required'],
+      "company_limit: acme's agent token is 401, not main's get_setup_status"
+    );
+    t.deepEqual(
+      await refusedOn(badAgent),
+      [401, 'company_token_required'],
+      "company_limit: a-bad's agent token is 401"
+    );
+    t.deepEqual(
+      await refusedOn('x'.repeat(40), '/api/session'),
+      [401, 'company_token_required'],
+      "incomplete: half-made's approver token is 401"
+    );
+    t.deepEqual(
+      await refusedOn(shortAgent),
+      [401, 'company_token_required'],
+      "incomplete: short-co's 13-character agent token is 401, not main's books"
+    );
+    t.deepEqual(
+      await refusedOn(shortApprover, '/api/session'),
+      [401, 'company_token_required'],
+      "incomplete: short-co's 13-character approver token is 401 on an approver route, not main's session"
+    );
+    t.deepEqual(
+      [
+        await refusedOn(archAgent),
+        await refusedOn(archApprover, '/api/session'),
+      ],
+      [
+        [401, 'company_token_required'],
+        [401, 'company_token_required'],
+      ],
+      "archived: short-arch's 13-character agent and approver tokens are 401, not main's"
+    );
+    const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
+    t.equal(mainOk.status, 200, "main's own agent token still works");
+  } finally {
+    if (savedMax === undefined) delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+    else process.env.PACIOLI_MAX_OPEN_COMPANIES = savedMax;
+  }
+  fs.renameSync(shortArch, path.join(dir, 'short-arch.moved'));
+
+  // 2. No limit: a-bad's file fails to open (open_failed); acme opens and is
+  //    archived, so main is alone again.
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const list = await call('GET', '/api/companies', MAIN_TOKEN);
+  t.ok(
+    (list.json.broken as { id: string; reason: string }[]).some(
+      (b) => b.id === 'a-bad' && b.reason === 'open_failed'
+    ),
+    'a-bad: open_failed'
+  );
+  const archived = await call(
+    'POST',
+    '/api/companies/acme-vn/archive',
+    MAIN_TOKEN,
+    owner()
+  );
+  t.equal(archived.status, 200, 'acme archived: main alone');
+  t.deepEqual(
+    await refusedOn(badAgent),
+    [401, 'company_token_required'],
+    "open_failed: a-bad's agent token is 401, not main's"
+  );
+  const back = await call(
+    'POST',
+    '/api/companies/acme-vn/unarchive',
+    MAIN_TOKEN,
+    owner()
+  );
+  t.equal(back.status, 200, 'acme unarchived again');
+});
+
+test("companies (#64, agent-dev r102, lead r71): a folder holding a copy of main's token files never locks main out; the boot names it; a refused register closes its file", async (t) => {
+  const copy = path.join(dir, 'companies', 'copy-of-main');
+  fs.mkdirSync(copy, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(copy, 'approver.token'), `${MAIN_TOKEN}\n`, {
+    mode: 0o600,
+  });
+  fs.writeFileSync(path.join(copy, 'agent.token'), `${MAIN_AGENT}\n`, {
+    mode: 0o600,
+  });
+  const mainReached = async (what: string) => {
+    const agentCall = await tool('get_setup_status', MAIN_AGENT, {});
+    const session = await call('GET', '/api/session', MAIN_TOKEN);
+    t.deepEqual(
+      [
+        agentCall.status,
+        (agentCall.json.result as { company?: { name?: string } } | undefined)
+          ?.company?.name,
+        session.status,
+        (session.json.company as { id?: string } | undefined)?.id,
+      ],
+      [200, 'Main Test Co', 200, 'main'],
+      `${what}: main's agent and approver tokens still reach main`
+    );
+  };
+  const brokenOf = async (id: string) =>
+    (
+      (await call('GET', '/api/companies', MAIN_TOKEN)).json.broken as {
+        id: string;
+        reason: string;
+      }[]
+    ).find((b) => b.id === id)?.reason;
+  // Boot with a spy on Fyo.close and on the log.
+  const boot = async () => {
+    const closed: string[] = [];
+    const realClose = Fyo.prototype.close;
+    Fyo.prototype.close = async function (this: Fyo) {
+      closed.push(String(this.db?.dbPath ?? ''));
+      return realClose.call(this);
+    };
+    const logged: string[] = [];
+    const realError = console.error;
+    console.error = (...args: unknown[]) => {
+      logged.push(args.map(String).join(' '));
+    };
+    try {
+      running = await startServer({ port: 0, dbPath, newCompany: {} });
+    } finally {
+      Fyo.prototype.close = realClose;
+      console.error = realError;
+    }
+    return { closed, logged };
+  };
+
+  // With a company file (a copy of main's): agent-dev r107 (lead r73):
+  // main's tokens are in the pre-scan, so the copy is duplicate_tokens and
+  // never opened (no migration can touch it): its folder is as it was.
+  await running.close();
+  const copyFile = path.join(copy, 'pacioli.books.db');
+  fs.copyFileSync(dbPath, copyFile);
+  const bytesBefore = fs.readFileSync(copyFile);
+  const first = await boot();
+  t.equal(
+    await brokenOf('copy-of-main'),
+    'duplicate_tokens',
+    'with a company file: duplicate_tokens'
+  );
+  t.deepEqual(
+    [
+      fs.readFileSync(copyFile).equals(bytesBefore),
+      fs.readdirSync(copy).sort(),
+      first.closed.includes(copyFile),
+    ],
+    [true, ['agent.token', 'approver.token', 'pacioli.books.db'], false],
+    "copy-of-main's file is never opened: byte-identical, no journal beside it, nothing to close"
+  );
+  t.ok(
+    first.logged.some((l) =>
+      l.includes(
+        "company copy-of-main not opened: it holds company main's token"
+      )
+    ) &&
+      !first.logged.some(
+        (l) => l.includes(MAIN_TOKEN) || l.includes(MAIN_AGENT)
+      ),
+    'the log names it and main, never the token'
+  );
+  t.ok(companies().length >= 2, 'acme is open too');
+  await mainReached('with acme open');
+
+  // lead r71: a register refused after the open closes the file it opened.
+  // The boot no longer gets there with a copy of main, so asked directly.
+  const closed: string[] = [];
+  const realClose = Fyo.prototype.close;
+  Fyo.prototype.close = async function (this: Fyo) {
+    closed.push(String(this.db?.dbPath ?? ''));
+    return realClose.call(this);
+  };
+  let refusedCode: unknown;
+  try {
+    await openCompanyFolder('copy-of-main', MAIN_TOKEN, MAIN_AGENT);
+  } catch (e) {
+    refusedCode = (e as { code?: unknown }).code;
+  } finally {
+    Fyo.prototype.close = realClose;
+  }
+  t.deepEqual(
+    [refusedCode, closed.includes(copyFile)],
+    ['company_token_taken', true],
+    "a register refused after the open (company_token_taken): copy-of-main's file is closed again"
+  );
+  await mainReached('after the refused register');
+
+  // Without a company file: incomplete; and with main alone (limit 1).
+  await running.close();
+  fs.renameSync(
+    path.join(copy, 'pacioli.books.db'),
+    path.join(dir, 'copy-of-main.books.db.moved')
+  );
+  const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  process.env.PACIOLI_MAX_OPEN_COMPANIES = '1';
+  try {
+    const second = await boot();
+    t.equal(
+      await brokenOf('copy-of-main'),
+      'incomplete',
+      'without a company file: incomplete'
+    );
+    t.ok(
+      second.logged.some((l) =>
+        l.includes(
+          "company copy-of-main not opened: it holds company main's token"
+        )
+      ),
+      'named in the log again'
+    );
+    t.deepEqual(
+      companies().map((c) => c.id),
+      ['main'],
+      'main alone'
+    );
+    await mainReached('main alone');
+  } finally {
+    if (savedMax === undefined) delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+    else process.env.PACIOLI_MAX_OPEN_COMPANIES = savedMax;
+  }
+  await running.close();
+  fs.renameSync(copy, path.join(dir, 'copy-of-main.moved'));
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+});
+
+test('companies (#64, verifier-2 r57): a copy of a further company that sorts first never takes its tokens: with a company file both are broken (duplicate_tokens) and refused; without one the real company answers', async (t) => {
+  const real = path.join(dir, 'companies', 'acme-vn');
+  const copy = path.join(dir, 'companies', '0-acme'); // sorts before acme-vn
+  fs.mkdirSync(copy, { recursive: true, mode: 0o700 });
+  for (const f of ['approver.token', 'agent.token'])
+    fs.copyFileSync(path.join(real, f), path.join(copy, f));
+  for (const f of ['approver.token', 'agent.token'])
+    fs.chmodSync(path.join(copy, f), 0o600);
+  const state = async () => {
+    const list = await call('GET', '/api/companies', MAIN_TOKEN);
+    const session = await call('GET', '/api/session', acme.approverToken);
+    const agentCall = await tool('get_setup_status', acme.agentToken, {});
+    return {
+      open: (list.json.companies as { id: string }[]).map((c) => c.id),
+      broken: (list.json.broken as { id: string; reason: string }[])
+        .filter((b) => b.id === '0-acme' || b.id === 'acme-vn')
+        .map((b) => `${b.id}:${b.reason}`),
+      session: [
+        session.status,
+        code(session) ?? (session.json.company as { id?: string })?.id,
+      ],
+      agent: [
+        agentCall.status,
+        code(agentCall) ??
+          (agentCall.json.result as { company?: { name?: string } })?.company
+            ?.name,
+      ],
+    };
+  };
+
+  // With a company file (a copy of acme's): neither opens.
+  await running.close();
+  fs.copyFileSync(acmeFile(), path.join(copy, 'pacioli.books.db'));
+  const logged: string[] = [];
+  const realError = console.error;
+  console.error = (...args: unknown[]) => {
+    logged.push(args.map(String).join(' '));
+  };
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+  } finally {
+    console.error = realError;
+  }
+  const dup = await state();
+  t.deepEqual(
+    [
+      dup.open.includes('0-acme') || dup.open.includes('acme-vn'),
+      dup.broken.sort(),
+      dup.session,
+      dup.agent,
+    ],
+    [
+      false,
+      ['0-acme:duplicate_tokens', 'acme-vn:duplicate_tokens'],
+      [401, 'company_token_required'],
+      [401, 'company_token_required'],
+    ],
+    "with a company file: neither 0-acme nor acme-vn opens (duplicate_tokens); acme's tokens reach neither copy (401)"
+  );
+  t.ok(
+    logged.some((l) =>
+      l.includes(
+        'companies 0-acme, acme-vn hold the same token: none of them is opened'
+      )
+    ) &&
+      !logged.some(
+        (l) => l.includes(acme.approverToken) || l.includes(acme.agentToken)
+      ),
+    'the log names both, never the token'
+  );
+  const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
+  t.equal(mainOk.status, 200, "main's own token still works");
+
+  // verifier-2 r58 case B: a third copy sorting after the pair: none of
+  // the three opens, whatever the order.
+  await running.close();
+  const third = path.join(dir, 'companies', 'zz-acme');
+  fs.mkdirSync(third, { recursive: true, mode: 0o700 });
+  for (const f of ['approver.token', 'agent.token']) {
+    fs.copyFileSync(path.join(real, f), path.join(third, f));
+    fs.chmodSync(path.join(third, f), 0o600);
+  }
+  fs.copyFileSync(acmeFile(), path.join(third, 'pacioli.books.db'));
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const listB = await call('GET', '/api/companies', MAIN_TOKEN);
+  const caseB = await state();
+  const partyB = await tool('create_party', acme.agentToken, {
+    idempotencyKey: 'r58-case-b-party',
+    agentId: 'p64',
+    reason: 'case B',
+    name: 'R58 Case B Party',
+    role: 'Customer',
+  });
+  t.deepEqual(
+    [
+      (listB.json.companies as { id: string }[]).map((c) => c.id),
+      (listB.json.broken as { id: string; reason: string }[])
+        .filter((b) => /acme/.test(b.id))
+        .map((b) => `${b.id}:${b.reason}`)
+        .sort(),
+      caseB.session,
+      [partyB.status, code(partyB)],
+    ],
+    [
+      ['main'],
+      [
+        '0-acme:duplicate_tokens',
+        'acme-vn:duplicate_tokens',
+        'zz-acme:duplicate_tokens',
+      ],
+      [401, 'company_token_required'],
+      [401, 'company_token_required'],
+    ],
+    "case B (a third copy sorting last): none of the three opens; acme's tokens reach none of them, and nothing is written"
+  );
+  await running.close();
+  fs.renameSync(third, path.join(dir, 'zz-acme.moved'));
+
+  // verifier-2 r58 case C: the limit lets only the first of the pair open.
+  const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  process.env.PACIOLI_MAX_OPEN_COMPANIES = '2';
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+    const caseC = await state();
+    t.deepEqual(
+      [caseC.open, caseC.broken.sort(), caseC.session, caseC.agent],
+      [
+        ['main'],
+        ['0-acme:duplicate_tokens', 'acme-vn:duplicate_tokens'],
+        [401, 'company_token_required'],
+        [401, 'company_token_required'],
+      ],
+      "case C (the limit at 2): neither of the pair opens; acme's tokens are 401, not the copy's books"
+    );
+  } finally {
+    if (savedMax === undefined) delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+    else process.env.PACIOLI_MAX_OPEN_COMPANIES = savedMax;
+  }
+
+  // verifier-2 r59 note 1 (lead r72): a live copy of an archived company is
+  // a duplicate too: the copy is duplicate_tokens, the archived one stays
+  // archived, and the company's tokens write nowhere.
+  await running.close();
+  const marker = path.join(real, 'archived.json');
+  fs.writeFileSync(
+    marker,
+    JSON.stringify({
+      archivedAt: '2026-12-02T00:00:00.000Z',
+      by: 'owner-1',
+      reason: 'r72 case E',
+      name: 'Công ty Tách Biệt',
+    }),
+    { mode: 0o600, flag: 'wx' }
+  );
+  const partiesNamed = (file: string, name: string) => {
+    const db = new BetterSQLite3(file, { readonly: true });
+    try {
+      return (
+        db
+          .prepare('SELECT COUNT(*) AS n FROM Party WHERE name = ?')
+          .get(name) as {
+          n: number;
+        }
+      ).n;
+    } finally {
+      db.close();
+    }
+  };
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+    const listE = await call('GET', '/api/companies', MAIN_TOKEN);
+    const caseE = await state();
+    const partyE = await tool('create_party', acme.agentToken, {
+      idempotencyKey: 'r72-case-e-party',
+      agentId: 'p64',
+      reason: 'case E',
+      name: 'R72 Case E Party',
+      role: 'Customer',
+    });
+    t.deepEqual(
+      [
+        (listE.json.companies as { id: string }[]).map((c) => c.id),
+        (listE.json.archived as { id: string }[]).map((a) => a.id),
+        caseE.broken,
+        caseE.session,
+        caseE.agent,
+        [partyE.status, code(partyE)],
+      ],
+      [
+        ['main'],
+        ['acme-vn'],
+        ['0-acme:duplicate_tokens'],
+        [401, 'company_token_required'],
+        [401, 'company_token_required'],
+        [401, 'company_token_required'],
+      ],
+      "case E (acme-vn archived, 0-acme a live copy): the copy is duplicate_tokens and never opens; acme-vn stays archived; acme's tokens are 401"
+    );
+    await running.close();
+    t.deepEqual(
+      [
+        partiesNamed(path.join(copy, 'pacioli.books.db'), 'R72 Case E Party'),
+        partiesNamed(acmeFile(), 'R72 Case E Party'),
+      ],
+      [0, 0],
+      'case E: nothing is written, in the copy or in the archived file'
+    );
+  } finally {
+    fs.renameSync(marker, path.join(dir, 'acme-vn.archived.json.moved'));
+  }
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+
+  // Without a company file: 0-acme is incomplete; acme's tokens reach acme.
+  await running.close();
+  fs.renameSync(
+    path.join(copy, 'pacioli.books.db'),
+    path.join(dir, '0-acme.books.db.moved')
+  );
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const noFile = await state();
+  t.deepEqual(
+    [
+      noFile.open.includes('acme-vn'),
+      noFile.broken,
+      noFile.session,
+      noFile.agent,
+    ],
+    [true, ['0-acme:incomplete'], [200, 'acme-vn'], [200, 'Công ty Tách Biệt']],
+    "without a company file: 0-acme incomplete; acme's tokens reach acme's own books"
+  );
+  await running.close();
+  fs.renameSync(copy, path.join(dir, '0-acme.moved'));
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+});
+
+test("companies (#64, agent-dev r107, lead r73): unarchive never opens one of a duplicated company's folders: 409 duplicate_tokens, still archived, no backup", async (t) => {
+  const real = path.join(dir, 'companies', 'acme-vn');
+  const archivedNow = await call(
+    'POST',
+    '/api/companies/acme-vn/archive',
+    MAIN_TOKEN,
+    owner()
+  );
+  t.equal(archivedNow.status, 200, 'acme archived');
+  // A live copy of it (no marker), then a restart: the copy is a duplicate.
+  await running.close();
+  const copy = path.join(dir, 'companies', 'acme-copy');
+  fs.mkdirSync(copy, { recursive: true, mode: 0o700 });
+  for (const f of ['approver.token', 'agent.token', 'pacioli.books.db'])
+    fs.copyFileSync(path.join(real, f), path.join(copy, f));
+  for (const f of ['approver.token', 'agent.token'])
+    fs.chmodSync(path.join(copy, f), 0o600);
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const owners = async () => {
+    const list = await call('GET', '/api/companies', MAIN_TOKEN);
+    return [
+      (list.json.companies as { id: string }[]).map((c) => c.id),
+      (list.json.archived as { id: string }[]).map((a) => a.id),
+      (list.json.broken as { id: string; reason: string }[])
+        .filter((b) => /acme/.test(b.id))
+        .map((b) => `${b.id}:${b.reason}`),
+    ];
+  };
+  t.deepEqual(
+    await owners(),
+    [['main'], ['acme-vn'], ['acme-copy:duplicate_tokens']],
+    'at boot: acme-vn archived, acme-copy duplicate_tokens, neither open'
+  );
+
+  // A build record that would back the file up (a sha it hasn't seen).
+  const build = path.join(dir, 'build-73');
+  fs.mkdirSync(build, { recursive: true });
+  fs.writeFileSync(
+    path.join(build, '.pacioli-build.json'),
+    JSON.stringify({ sha: 'test73sha', version: '0.0.73' })
+  );
+  const backups = path.join(real, 'backups');
+  const backupsNow = () =>
+    fs.existsSync(backups) ? fs.readdirSync(backups).sort() : [];
+  const before = backupsNow();
+  setBackupAppRoot(build);
+  let refused: Awaited<ReturnType<typeof call>>;
+  try {
+    refused = await call(
+      'POST',
+      '/api/companies/acme-vn/unarchive',
+      MAIN_TOKEN,
+      owner()
+    );
+  } finally {
+    setBackupAppRoot(path.resolve(__dirname, '..', '..'));
+  }
+  const message = String(
+    (refused.json.error as { message?: string } | undefined)?.message
+  );
+  t.deepEqual(
+    [
+      refused.status,
+      code(refused),
+      message.includes('folder acme-copy'),
+      message.includes(acme.approverToken) || message.includes(acme.agentToken),
+    ],
+    [409, 'duplicate_tokens', true, false],
+    'unarchive: 409 duplicate_tokens, naming the copy, never a token'
+  );
+  t.deepEqual(
+    [
+      ...(await owners()),
+      fs.existsSync(path.join(real, 'archived.json')),
+      backupsNow(),
+    ],
+    [['main'], ['acme-vn'], ['acme-copy:duplicate_tokens'], true, before],
+    'nothing changed: still archived (marker kept), and no backup was made'
+  );
+  const session = await call('GET', '/api/session', acme.approverToken);
+  const agentCall = await tool('get_setup_status', acme.agentToken, {});
+  const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
+  t.deepEqual(
+    [
+      [session.status, code(session)],
+      [agentCall.status, code(agentCall)],
+      mainOk.status,
+    ],
+    [[401, 'company_token_required'], [401, 'company_token_required'], 200],
+    "acme's tokens are still 401; main's token works"
+  );
+
+  // The copy moved aside: unarchive goes through, as before.
+  await running.close();
+  fs.renameSync(copy, path.join(dir, 'acme-copy.moved'));
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const back = await call(
+    'POST',
+    '/api/companies/acme-vn/unarchive',
+    MAIN_TOKEN,
+    owner()
+  );
+  t.deepEqual(
+    [back.status, (back.json.company as { id?: string } | undefined)?.id],
+    [200, 'acme-vn'],
+    'with the copy moved aside: unarchived'
+  );
 });
 
 test('companies (verifier-2 r45 item 1): a new install made on the setup page; the owner adds a company without a restart', async (t) => {

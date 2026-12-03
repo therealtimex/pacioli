@@ -25,20 +25,21 @@ import {
 import { serialized } from '../agent-tools/invoke';
 import { recordApproverAction } from '../agent-tools/selfApproval';
 import {
-  clearArchivedTokens,
+  clearRefusedTokens,
   companies,
   CompanyError,
   companyById,
   mainCompany,
   maxOpenCompanies,
   registerCompany,
-  setArchivedTokens,
+  setRefusedTokens,
   unregisterCompany,
 } from './companies';
 import {
   ARCHIVED_FILE,
   COMPANY_FILE,
   folderOf,
+  foldersSharingTokens,
   isArchived,
   openCompanyFolder,
   readCompanyTokens,
@@ -174,12 +175,12 @@ export async function archiveCompany(
   // Out of the registry first: from here its tokens are refused, and the
   // requests already let in are counted (http.ts) until they are answered.
   unregisterCompany(id);
-  setArchivedTokens(id, [company.approverToken(), company.agentToken()]);
+  setRefusedTokens(id, [company.approverToken(), company.agentToken()]);
   const until = Date.now() + waitMs;
   while (companyInFlight(id) > 0 && Date.now() < until)
     await new Promise((r) => setTimeout(r, 25));
   if (companyInFlight(id) > 0) {
-    clearArchivedTokens(id);
+    clearRefusedTokens(id);
     registerCompany(company);
     throw new CompanyError(
       409,
@@ -187,18 +188,49 @@ export async function archiveCompany(
       `Company ${id} still has requests in progress; try again. Nothing was changed.`
     );
   }
-  await fyo.close();
-
+  // verifier-2 r54 note 1 (lead r67): a request let in before the company
+  // left the registry may have decided something while we waited. Asked
+  // again now that none can come in; anything pending puts it back.
+  const pendingLate = await runInCompany(company, () => pendingWork(fyo));
+  if (pendingLate.approvals.length || pendingLate.batches.length) {
+    clearRefusedTokens(id);
+    registerCompany(company);
+    throw new CompanyError(
+      409,
+      'company_has_pending',
+      `Company ${id} has approved work not yet posted: ${[
+        ...pendingLate.approvals,
+        ...pendingLate.batches,
+      ].join(
+        ', '
+      )}. It was decided while the archive waited; post it, or let it lapse, before archiving. Nothing was changed.`,
+      pendingLate
+    );
+  }
+  // lead r68 item 4: from here the company is out of the registry and
+  // its tokens refused. If closing or the marker fails it stays so (fail
+  // closed), and a restart reopens it: no marker was written.
   const archivedAt = new Date().toISOString();
-  fs.writeFileSync(
-    path.join(folderOf(id), ARCHIVED_FILE),
-    JSON.stringify(
-      { archivedAt, by: who.approverId, reason: who.reason, name },
-      null,
-      2
-    ) + '\n',
-    { flag: 'wx', mode: 0o600 }
-  );
+  try {
+    await fyo.close();
+    fs.writeFileSync(
+      path.join(folderOf(id), ARCHIVED_FILE),
+      JSON.stringify(
+        { archivedAt, by: who.approverId, reason: who.reason, name },
+        null,
+        2
+      ) + '\n',
+      { flag: 'wx', mode: 0o600 }
+    );
+  } catch (e) {
+    throw new CompanyError(
+      500,
+      'archive_failed',
+      `Company ${id} was closed to be archived, but archiving failed (${
+        (e as Error).message
+      }). It stays closed and its tokens refused; restart Pacioli to reopen it.`
+    );
+  }
   setArchived({ id, name, archivedAt });
   await auditOwner('company_archive', who, { id, name, archivedAt });
   return { id, name, archivedAt };
@@ -233,6 +265,20 @@ export async function unarchiveCompany(
       'incomplete',
       `Company ${id}'s folder is missing a token; nothing was opened`
     );
+  // agent-dev r107 (lead r73): while folders share a token, none of them
+  // opens (the boot's rule): unarchive must not pick one, perhaps the stale
+  // copy. Asked before the backup, so a refusal changes nothing.
+  const sharing = foldersSharingTokens(id);
+  if (sharing.length)
+    throw new CompanyError(
+      409,
+      'duplicate_tokens',
+      `Company ${id}'s tokens are also in ${sharing
+        .map((o) => (companyById(o) ? `company ${o}` : `folder ${o}`))
+        .join(
+          ', '
+        )}; nothing was opened. Move the copy aside, then unarchive ${id} again`
+    );
   const dir = folderOf(id);
   // As the launcher does before a build opens a file (local-app/backup.js).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -263,7 +309,7 @@ export async function unarchiveCompany(
   const fyo = await openCompanyFolder(id, approver, agent);
   fs.unlinkSync(path.join(dir, ARCHIVED_FILE));
   setArchived({ id, forget: true });
-  clearArchivedTokens(id);
+  clearRefusedTokens(id);
   const name = await companyName(fyo);
   await auditOwner('company_unarchive', who, {
     id,

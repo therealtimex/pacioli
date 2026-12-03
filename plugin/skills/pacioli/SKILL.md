@@ -54,6 +54,7 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
     -H 'content-type: application/json' -H 'authorization: Bearer <your agent token>' -d '{}'
   ```
   - Without it, or with a token that is no company's, the answer is **401** `{ "error": { "code": "company_token_required", … } }`: the server's envelope, not the tools' `success: false` one. Never guess another company's token, and never try the approver token.
+  - If your token worked before and now gets 401 `"company_token_required"`, your company may have been archived (or isn't open): stop and tell the Human. Never retry without a token, or with another company's: you'd be in another company's books.
   - **Where it comes from:** the Human (the owner) gives each company's agent its own token, or tells you which file holds it (for the installation's own company, `<data folder>/agent.token`). Use only the token you were given, for the company you were given. Never take a token from Pacioli's data folder yourself: not another company's (`companies/…`), not `agent.token` when the Human didn't point you to it, and never `approver.token`. If you don't have yours, ask the Human for *your company's agent token*, never the approver token.
   - `get_setup_status` and `get_company_context` name the company the token reaches. Check it is the company the Human gave you before you draft; if it isn't, stop and tell the Human. Don't work in those books.
   - If the Human gave you the company's id, send `X-Pacioli-Company: <id>` too: a token for another company is then refused (403 `"company_mismatch"`), not taken. The header can only confirm the company your token is for; it never chooses one.
@@ -80,6 +81,13 @@ Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false,
 **Foreign-currency invoices:** a party with a `currency` other than the company's gets invoices in that currency. Give `exchangeRate` (the rate on the contract or declaration; never guess one). To pay one, `create_draft_payment` with the amount in that currency and the payment's `exchangeRate`: it drafts a journal entry that books the exchange gain or loss.
 
 **Quotes** are offers to a customer and never post: `create_draft_quote`, `update_draft_quote`, `get_quote`, `list_quotes`. When the customer accepts, `convert_quote_to_invoice` makes a draft sales invoice that links back to the quote; it then goes through approval like any other draft.
+
+**Purchase orders above the sign-off threshold** (#53): check `signOff` on `get_order`. If `signOff.required` is true:
+1. ask for the Human's sign-off with `request_approval { schemaName: "PurchaseOrder", name, action: "confirm" }`;
+2. tell the Human it waits in the approval list;
+3. after approval, `confirm_order`.
+
+If it's false, confirm it without asking. The threshold is the Human's setting: never try to change it. Once signed off, an order can only be reduced; order more on a second purchase order.
 
 **Price lists** hold rates per item: `create_price_list`, `update_price_list`, `get_price_list`, `list_price_lists`. Name one as `priceList` on a draft invoice or quote, and a line without a rate takes the list's. Check `rates` in the result: it says which rate each line used. Without a list, or for an item the list does not price, state the rate.
 

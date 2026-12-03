@@ -270,7 +270,7 @@ Everything else is as for any approval: the content hash, stale refusals, `APPRO
 - **`POST /api/approvals/request` `{ draftedBy, reason, documents: [{ schemaName, name }] }`:** a batch of UI drafts, giving an APB with `draftedBy`.
 - **`POST /api/approvals/:id/post` `{ postedBy }`** (and `limit` for a batch): post an approved UI request through the posting gate. `posted.by` is the person, and posting again is a replay.
 - **`GET /api/approvals?selfApproved=1`** (or `0`), also with `kind=batch`: self-approvals only, or none.
-- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover, approverId, approverKind, reason }`:** read or change the setting. A change is recorded.
+- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover?, purchaseOrderApprovalAbove?, approverId, approverKind, reason }`:** read or change the settings (at least one). Each change is recorded as an approver action. `purchaseOrderApprovalAbove` is #53's threshold; `null` clears it.
 - **`GET /api/approvals/actions`:** the approver actions, newest first.
 
 The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as the agent tools, then `POST /api/approvals/request`. No agent tool accepts `draftedBy`, `createdBy` or `selfApproved`: the inputs refuse unknown fields.
@@ -281,6 +281,49 @@ The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as t
 - **Approve and post** is request → decide (as the Human) → post. Its confirmation shows the request's stored snapshot and content hash, never the form. **Ask for approval** stops after the request; once someone else approves it, its approval page offers **Post it**.
 - The list's **Self-approved** tab, its badge, and the decision record's "Drafted and approved by <name> (Human, self-approved)" all read the record's signed `selfApproved`.
 - **Settings** turns Require a second approver on or off with a reason, as the signed-in Human, and lists the approver actions.
+
+## Purchase order sign-off (#53)
+
+An optional Human sign-off before a purchase order is confirmed. Orders post nothing, so this is the one approval that isn't for a posting.
+
+**The threshold.** `AccountingSettings.purchaseOrderApprovalAbove` is an amount in the company currency.
+- **Nothing stored:** never.
+- **A stored amount, 0 included:** a purchase order whose total in the company currency is **above** it needs an approval to be confirmed. 0 therefore means every purchase order with a positive total. Equal to the threshold needs none.
+- **Where it's set:** only on the approver surface (`POST /api/approvals/settings`, recorded as `set_purchase_order_approval_above` with from and to). `null` clears it, by deleting the stored value.
+- **Never by an agent tool:** `update_accounting_settings` refuses `purchaseOrderApprovalAbove` (`BUSINESS_RULE_VIOLATION`, naming this surface), so a sign-off can't be switched off by the agent it binds.
+- **A script or test** that writes `AccountingSettings` directly still can: the setting is a Single, as `requireSecondApprover` is. The gate is the guard.
+- **A foreign purchase order at a true rate of 1** reads as having no rate while a threshold is set (`RATE_REQUIRED`): the order's rate defaults to 1, which can't be told from a rate never set.
+
+**What is signed.** A new approval action, `confirm`, for a `PurchaseOrder` only. Its content is `{ action: 'confirm', document: <the order> }` (`orderContent`, `models/posting/postingContent.ts`), signed as every approval is. The action is in the hashed content, so a confirm approval never stands in for a submit or a cancel, nor they for it.
+- **The order:** party, date, expected date, currency and the order's own rate.
+- **Each line as stored:** the unit and quantity as entered and in the stock unit, rate, tax, amount, and the cost centre and project when set.
+- **Totals:** taxes, net and grand total, and `companyTotal`, the grand total in the company currency at the order's own rate.
+- **Not signed:** the status. A confirm approval stores no posting.
+
+**Confirming.** The core's `confirmOrder` asks the gate (action `confirm`), so every path that confirms meets it.
+- **Above the threshold:** it needs a current, approved, verifying approval of the same origin (#11). Without one it's refused: `APPROVAL_REQUIRED`, `APPROVAL_PENDING`, `APPROVAL_STALE` when the draft changed, and so on.
+- **No gate registered:** refused (`POSTING_GATE_MISSING`, fail closed).
+- **Below it, or none set:** confirmed as before. A current approval that exists anyway is still used.
+- **Either way,** the approval used is marked used, in the same transaction, and named in the `OrderConfirmed` audit record (`note.approval`).
+- **A threshold changed while approvals are open:** the setting at the confirm decides.
+
+**Requests.** `request_approval { action: 'confirm' }` takes a draft purchase order with lines. A sales order is `CONFLICT`: sales orders never need a sign-off. **So is a purchase order that needs none** (below the threshold, or none set: `CONFLICT`, `reason: SIGN_OFF_NOT_NEEDED`, naming the total and the threshold): an approval asked for "just in case" would be used at the confirm and then hold the order to reductions. A request made while one was needed stays valid if the threshold moves; the confirm judges it with the setting then. A foreign purchase order needs its own rate while a threshold is set: `RATE_REQUIRED` at the request and at the confirm. The schema's default rate of 1 counts as no rate. A confirm isn't a posting, so the period lock and the posting checks don't apply.
+
+**Amending afterwards.**
+- **An order confirmed with an approval** may only be reduced:
+  - quantities lowered, rates lowered;
+  - no new line, no rate raised, no tax changed;
+  - the rate it was signed at;
+  - a `companyTotal` not above the approved one, read from the approval's stored content.
+  Anything else is refused with `AMEND_NEEDS_SIGNOFF`, naming what changed and both totals.
+- **An order confirmed without one** may be amended up to the threshold.
+- **The way out** is a second purchase order for the extra.
+
+**Lapsed.**
+- **Cancelling or deleting the order** lapses its open confirm approvals: an approval event `lapsed`, code `ORDER_CANCELLED` / `ORDER_DELETED`.
+- **An approval requested before its order was made** (an earlier order of the same name) confirms nothing either.
+
+**Not in batches:** one approval per order (`request_batch_approval` takes postable drafts only).
 
 ## Credentials
 

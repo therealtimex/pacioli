@@ -2151,6 +2151,18 @@ export default language({
       '5 · B2CL: giao dịch liên bang lớn cho người chưa đăng ký',
     'gstr1.table.b2cs': '7 · B2CS: giao dịch khác cho người chưa đăng ký',
     'gstr1.table.exp': '6A · EXP: xuất khẩu',
+    'field.gstExport': 'Xuất khẩu',
+    'field.shippingBill': 'Tờ khai xuất khẩu',
+    'gst.export.WPAY': 'có nộp IGST (WPAY)',
+    'gst.export.WOPAY': 'theo bảo lãnh hoặc LUT, không nộp IGST (WOPAY)',
+    'gst.shippingBill.value': 'Số {number}, {date}, cảng {port}',
+    'gst.shippingBill.none': 'chưa ghi nhận: bảng 6A cần mã cảng, số và ngày',
+    'gstr1.col.exportType': 'Loại xuất khẩu',
+    'gstr1.col.shippingBill': 'Tờ khai xuất khẩu',
+    'gstr1.col.urType': 'Loại UR',
+    'gstr1.urType.B2CL': 'B2CL: giao dịch liên bang giá trị lớn',
+    'gstr1.urType.EXPWP': 'EXPWP: xuất khẩu có nộp IGST',
+    'gstr1.urType.EXPWOP': 'EXPWOP: xuất khẩu không nộp IGST',
     'gstr1.table.cdnr': '9B · CDNR: chứng từ điều chỉnh cho người đã đăng ký',
     'gstr1.table.cdnur':
       '9B · CDNUR: chứng từ điều chỉnh cho người chưa đăng ký',
@@ -2282,6 +2294,8 @@ export default language({
       'chưa mở: đã đạt số công ty mở cùng lúc tối đa (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'không mở được tệp (lý do có trong nhật ký máy chủ)',
+    'companies.broken.duplicate_tokens':
+      'thư mục này giữ cùng mã với một thư mục khác nên không được mở: hãy chuyển các thư mục trùng ra chỗ khác, chỉ giữ lại một',
     'companies.made': 'Đã tạo {name}.',
     'companies.token.approverToken': 'Mã duyệt của công ty',
     'companies.token.approverTokenHelp':
@@ -2389,5 +2403,9 @@ export default language({
     'companies.refused.tokenRequired':
       'Bản cài đặt này có nhiều công ty: hãy đăng nhập bằng mã của chính công ty đó.',
     'companies.refused.mismatch': 'Mã này là của công ty khác.',
+    'companies.refused.archiveFailed':
+      'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
+    'companies.refused.duplicateTokens':
+      'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
   },
 });

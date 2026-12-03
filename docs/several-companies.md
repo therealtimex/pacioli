@@ -32,6 +32,9 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   | `incomplete` | no company file, or a token missing or shorter than 24 characters |
   | `company_limit` | more companies than `PACIOLI_MAX_OPEN_COMPANIES` (below) |
   | `open_failed` | the file didn't open (the error is in the server's log) |
+| `duplicate_tokens` | two or more folders with a company file hold the same token (a copied company folder): none of them is opened, whatever their order or the open-company limit, and the log names them all; move all but one aside and restart. A copy of main's folder (main's token files and a company file) is `duplicate_tokens` too, and is never opened, so nothing touches its file; main itself always opens. A copy without a company file is only `incomplete`, and the real company still opens |
+
+  A broken folder's tokens are refused (401 `company_token_required`), like an archived company's, so they never reach `main`'s books when `main` is the only company open.
 
 ## The owner, and making a company
 
@@ -125,8 +128,9 @@ Owner only: each takes `main`'s approver token, and each is recorded in `main`'s
     - it's `main` (400 `main_not_archivable`), an unknown id (404 `company_not_found`) or already archived (409 `company_archived`);
     - **the company has approved work not yet posted** (409 `company_has_pending`): the answer's `error.details` names the approvals (`approvals`) and the approved batches with items left (`batches`). Post them, or let them lapse, first. Undecided requests are kept as they are;
     - its requests in progress don't finish within 30 seconds (409 `company_busy`).
+  - **If it fails after the company was closed** (500 `archive_failed`, for example when the marker can't be written), the company stays closed and its tokens refused: it fails closed. Restart Pacioli to reopen it; no marker was written.
   - **It stays archived across restarts,** and the launcher skips its backups (no build opens it).
-- **Unarchive:** `POST /api/companies/<id>/unarchive`. The launcher's backup is taken first, in `companies/<id>/backups/`, then the company opens and its tokens work again. At the limit: 503 `company_limit`.
+- **Unarchive:** `POST /api/companies/<id>/unarchive`. The launcher's backup is taken first, in `companies/<id>/backups/`, then the company opens and its tokens work again. At the limit: 503 `company_limit`. If another folder (or an open company) holds one of its tokens, a copied folder, say: 409 `duplicate_tokens`, naming that folder. Nothing is opened and no backup is taken; it stays archived. Move the copy aside, then unarchive again.
 - **Rename:** `PATCH /api/companies/<id>` with `companyName`. It changes the name the company's books carry, never its id or its folder. `main` can be renamed (not archived); an archived company can't (409).
 - **A company's approver token:** `POST /api/companies/<id>/approver-token` with `"confirm": "show"`. The answer's body gives that company's approver token, for the owner to pass to that company's approver; the record of it never holds the token. Never `main`'s (400 `main_token_not_shown`: it was shown once on the setup page), never an archived company's.
 - **`GET /api/companies`** (the owner's) also lists `archived` (`id`, `name`, `archivedAt`) and `countries`, as the setup page offers them, for the owner's New company form.

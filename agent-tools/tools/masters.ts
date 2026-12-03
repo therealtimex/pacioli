@@ -1193,6 +1193,17 @@ const settingsInput = s.object({
       }
     )
   ),
+  // #53 (lead r52 change A): the purchase order sign-off threshold is the
+  // approver's setting, never an agent's: accepted here only to refuse it
+  // in words (an unknown field would say less).
+  purchaseOrderApprovalAbove: s.optional(
+    s.nullable(
+      s.money({
+        description:
+          'Refused: the purchase order sign-off threshold is set on the approver surface (POST /api/approvals/settings), never by an agent.',
+      })
+    )
+  ),
 });
 
 /**
@@ -1270,10 +1281,17 @@ export const updateAccountingSettings: WriteTool = {
   name: 'update_accounting_settings',
   kind: 'write',
   description:
-    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked); #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them.',
+    'Change company accounting settings: enablePartialPayment; the pricing switches enablePricingRule, enableCouponCode and enableDiscounting, and the discountAccount discounts post to (#15: a leaf Expense or Income account); and the foreign-currency accounts the core posts to (exchangeGainAccount, exchangeLossAccount, exchangeRevaluationAccount; by TT133 code or name, leaf accounts in the company currency: the gain an Income account, the loss an Expense account, the revaluation account Equity or Liability, not a receivable or payable). India: gstin, the company’s GSTIN (checked); #52: defaultExportType (WPAY / WOPAY / null) and exportLuts (the LUTs filed, ARN and dates, replacing the list). #45: the default payment terms, salesPaymentTermDays and purchasePaymentTermDays (days; 0 or null none; no draft changes). Give at least one. Returns the before and after values and, when something changed, its AuditRecord (SettingChanged). Nothing else is ever set by another tool: set the exchange accounts here once, e.g. 515-08 / 635-08 when the chart has them. #53: not the purchase order sign-off threshold (purchaseOrderApprovalAbove): it is the approver\'s setting, set on the approver surface (POST /api/approvals/settings); given here it is refused (BUSINESS_RULE_VIOLATION) and nothing changes. get_order shows it (signOff.threshold).',
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
+    if (input.purchaseOrderApprovalAbove !== undefined) {
+      throw fieldError(
+        'purchaseOrderApprovalAbove',
+        "the purchase order sign-off threshold is the approver's setting: set it on the approver surface (POST /api/approvals/settings). An agent tool never changes it, so a sign-off cannot be switched off by the agent it binds. Nothing was changed.",
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
     const given = [
       ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),
