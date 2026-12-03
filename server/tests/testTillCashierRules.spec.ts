@@ -26,6 +26,7 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
+import { hashRequest } from '../../agent-tools/store';
 import { companies } from '../companies';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -91,6 +92,8 @@ const callLog = async (tool: string) =>
   ).map((r) => r.agentId as string);
 
 const lan = { id: '', token: '', name: 'Nguyễn Thị Lan' };
+const LAN_SALE_KEY = 'till-rules-lan-sale-1-abcdefgh';
+let LAN_OPEN: Record<string, unknown> = {};
 const minh = { id: '', token: '', name: 'Trần Văn Minh' };
 const n = { lanSession: '', lanSale: '', lanSale2: '', minhSession: '', minhSale: '', ownerSession: '' };
 const sale = (draftedBy: string, idempotencyKey = key()) => ({
@@ -108,7 +111,8 @@ const open = (tillName: string, openedBy: string) => ({
   openingCount: [{ denomination: '100000', count: 1 }],
 });
 
-test('setup: main (VND), a customer, a service, two tills; two cashiers', async (t) => {
+test('setup: main (VND), a customer, a service, three tills; two cashiers', async (t) => {
+  LAN_OPEN = { ...open('Quầy 1', 'Someone Else'), idempotencyKey: 'till-rules-lan-open-1-abcdefgh' };
   process.env.PACIOLI_APPROVER_TOKEN = MAIN_TOKEN;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
   running = await startServer({
@@ -129,7 +133,7 @@ test('setup: main (VND), a customer, a service, two tills; two cashiers', async 
     tax: null,
   });
   await fyo.doc.getNewDoc('Location', { name: 'TC Kho' }).sync();
-  for (const name of ['Quầy 1', 'Quầy 2'])
+  for (const name of ['Quầy 1', 'Quầy 2', 'Quầy 3'])
     await fyo.doc
       .getNewDoc('POSProfile', { name, inventory: 'TC Kho', posUI: 'Classic', itemVisibility: 'Non-Inventory Items' })
       .sync();
@@ -142,7 +146,7 @@ test('setup: main (VND), a customer, a service, two tills; two cashiers', async 
 });
 
 test('a cashier opens and sells: who acted is the server\'s (cashierLogin, fullName, till:cashier:<id>)', async (t) => {
-  const opened = await till(lan.token, '', open('Quầy 1', 'Someone Else'));
+  const opened = await till(lan.token, '', LAN_OPEN);
   t.equal(opened.status, 200, `opened (${JSON.stringify(opened.json).slice(0, 200)})`);
   n.lanSession = opened.json.session.name;
   const s = await view(lan.token, `till-sessions/${n.lanSession}`);
@@ -151,7 +155,7 @@ test('a cashier opens and sells: who acted is the server\'s (cashierLogin, fullN
     [200, lan.name, lan.id],
     "the session: the cashier's fullName (the body's openedBy ignored), cashierLogin their id"
   );
-  const sold = await till(lan.token, `/${n.lanSession}/sales`, sale('Not Lan'));
+  const sold = await till(lan.token, `/${n.lanSession}/sales`, sale('Not Lan', LAN_SALE_KEY));
   t.equal(sold.status, 200, `sold (${JSON.stringify(sold.json).slice(0, 200)})`);
   n.lanSale = sold.json.sale.invoice;
   const second = await till(lan.token, `/${n.lanSession}/sales`, sale('Not Lan'));
@@ -219,6 +223,55 @@ test('another cashier: refused in that session, its view and its receipts; their
   const tills = await view(minh.token, 'tills');
   const items = await view(minh.token, 'till-items');
   t.deepEqual([tills.status, items.status], [200, 200], 'the tills and items views take a cashier');
+});
+
+test("idempotency keys are the actor's and the session's (tools-dev's read, lead r121c)", async (t) => {
+  const invoices = async () => (await mainFyo().db.getAllRaw('SalesInvoice', { fields: ['name'] })).length;
+  const before = await invoices();
+  // An open names no session: Minh with Lan's open key and body is told
+  // apart only by who he is (not handed Lan's session).
+  const openAgain = await till(minh.token, '', LAN_OPEN);
+  t.deepEqual(
+    [openAgain.status, code(openAgain), openAgain.json.session?.name],
+    [409, 'IDEMPOTENCY_CONFLICT', undefined],
+    "another cashier reusing Lan's open key: 409, not her session"
+  );
+  // Minh, in his own session, with Lan's key and Lan's very body.
+  const stolen = await till(minh.token, `/${n.minhSession}/sales`, sale('Not Lan', LAN_SALE_KEY));
+  t.deepEqual(
+    [stolen.status, code(stolen), stolen.json.sale?.invoice, await invoices()],
+    [409, 'IDEMPOTENCY_CONFLICT', undefined, before],
+    "another cashier reusing a completed key: 409, not Lan's sale replayed, nothing made"
+  );
+  // A key whose first call failed (the total wasn't as shown): Minh can't rerun it as his.
+  const failedKey = 'till-rules-lan-failed-1-abcdefgh';
+  const bad = { ...sale('Not Lan', failedKey), expectedGrandTotal: '1' };
+  const first = await till(lan.token, `/${n.lanSession}/sales`, bad);
+  const rerun = await till(minh.token, `/${n.minhSession}/sales`, bad);
+  const [record] = (await mainFyo().db.getAllRaw('AgentToolCall', {
+    fields: ['agentId', 'status'],
+    filters: { name: failedKey },
+  })) as Any[];
+  t.deepEqual(
+    [first.status, [rerun.status, code(rerun)], await invoices(), [record.agentId, record.status]],
+    [409, [409, 'IDEMPOTENCY_CONFLICT'], before, [`till:cashier:${lan.id}`, 'failed']],
+    "another cashier reusing a failed key: 409, nothing made, Lan's record as it was"
+  );
+  // Lan's own key in another session of hers: not that session's sale.
+  const other = await till(lan.token, '', open('Quầy 3', 'x'));
+  const elsewhere = await till(lan.token, `/${other.json.session.name}/sales`, sale('Not Lan', LAN_SALE_KEY));
+  t.deepEqual(
+    [other.status, elsewhere.status, code(elsewhere), await invoices()],
+    [200, 409, 'IDEMPOTENCY_CONFLICT', before],
+    'the same cashier, her key in another session of hers: 409, nothing made'
+  );
+  await till(lan.token, `/${other.json.session.name}/close`, { idempotencyKey: key(), closingCount: [{ denomination: '100000', count: 1 }] });
+  const again = await till(lan.token, `/${n.lanSession}/sales`, sale('Not Lan', LAN_SALE_KEY));
+  t.deepEqual(
+    [again.status, again.json.replayed, again.json.sale?.invoice],
+    [200, true, n.lanSale],
+    'Lan retrying her own key: replayed, as before'
+  );
 });
 
 test('the approver in a cashier\'s session: never prices, sells or takes a return; may discard', async (t) => {
@@ -308,6 +361,30 @@ test('owner-run, as before; the agent token and other routes still refused', asy
     [sold.status, s.json.session.cashier, s.json.session.cashierLogin, (await callLog('till_sale')).includes('till:Owner Desk')],
     [200, 'Owner Desk', null, true],
     "owner-run: the body's free text, no cashierLogin, the call log till:<text>"
+  );
+  // The approver's own retry replays as before, and so does a record
+  // stored before the scope (hashed without #who / #session).
+  const ownerKey = 'till-rules-owner-sale-1-abcdefgh';
+  const ownerBody = sale('Owner Desk', ownerKey);
+  const made = await till(MAIN_TOKEN, `/${n.ownerSession}/sales`, ownerBody);
+  const retry = await till(MAIN_TOKEN, `/${n.ownerSession}/sales`, ownerBody);
+  const { idempotencyKey: _k, ...rest } = ownerBody;
+  void _k;
+  await mainFyo().db.update('AgentToolCall', {
+    name: ownerKey,
+    requestHash: hashRequest('till_sale', { idempotencyKey: ownerKey, ...rest }),
+  });
+  const legacy = await till(MAIN_TOKEN, `/${n.ownerSession}/sales`, ownerBody);
+  t.deepEqual(
+    [
+      [retry.status, retry.json.replayed, retry.json.sale?.invoice === made.json.sale?.invoice],
+      [legacy.status, legacy.json.replayed, legacy.json.sale?.invoice === made.json.sale?.invoice],
+    ],
+    [
+      [200, true, true],
+      [200, true, true],
+    ],
+    "the approver's retry replays; a record hashed the old way still replays for the approver"
   );
   const lanIn = await till(lan.token, `/${n.ownerSession}/sales`, sale('x'));
   t.deepEqual([lanIn.status, code(lanIn)], [403, 'SESSION_NOT_YOURS'], "a cashier in the owner's session: not hers");

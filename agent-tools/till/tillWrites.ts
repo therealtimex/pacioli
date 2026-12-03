@@ -163,6 +163,13 @@ const storeOf = (fyo: Fyo) => {
 /**
  * Runs `fn` once per idempotency key, in the serialized queue: a repeat
  * (even a concurrent one) replays the stored answer with `replayed: true`.
+ *
+ * #65 P2 (tools-dev's read of 29ad4914, lead r121c): the key's request is
+ * hashed with who acts (`cashier:<id>`, or `approver`) and the session in
+ * the path, so another cashier, or another session, reusing a key is 409
+ * IDEMPOTENCY_CONFLICT, never a replay of someone else's sale (nor a rerun
+ * of their failed one as this one). A record stored before (hashed
+ * without them, all the approver's) still replays for the approver.
  */
 export function idempotentTillWrite(
   fyo: Fyo,
@@ -172,7 +179,8 @@ export function idempotentTillWrite(
   fn: (call: CallHandle) => Promise<{
     result: Record<string, unknown>;
     reference?: { schemaName: string; name: string } | null;
-  }>
+  }>,
+  scope: { actor?: TillActor; session: string | null } = { session: null }
 ): Promise<Record<string, unknown>> {
   const key = body.idempotencyKey;
   if (typeof key !== 'string' || key.length < 8 || key.length > 200) {
@@ -187,12 +195,22 @@ export function idempotentTillWrite(
   const tool = `till_${op}`;
   return serialized(async () => {
     const store = storeOf(fyo);
+    let requestHash = hashRequest(tool, {
+      ...body,
+      '#who': scope.actor ? `cashier:${scope.actor.login}` : 'approver',
+      '#session': scope.session,
+    });
+    if (!scope.actor) {
+      const prior = await store.get(key);
+      if (prior && prior.requestHash === hashRequest(tool, body))
+        requestHash = prior.requestHash;
+    }
     const begun = await store.begin({
       key,
       tool,
       agentId: `till:${who}`,
       reason: `till ${op}`,
-      requestHash: hashRequest(tool, body),
+      requestHash,
       request: body,
     });
     if (begun.kind === 'replay') {
@@ -345,7 +363,8 @@ export async function openSession(
           name: opened.session,
         },
       };
-    }
+    },
+    { actor, session: null }
   );
 }
 
@@ -721,7 +740,8 @@ export async function recordSale(
           name: out.inv.name as string,
         },
       };
-    }
+    },
+    { actor, session }
   );
 }
 
@@ -778,7 +798,8 @@ export async function discardSale(
           },
         },
       };
-    }
+    },
+    { actor, session }
   );
 }
 
@@ -936,7 +957,8 @@ export async function recordReturn(
           name: out.ret.name as string,
         },
       };
-    }
+    },
+    { actor, session }
   );
 }
 
@@ -1139,6 +1161,7 @@ export async function closeSession(
         },
         reference: { schemaName: ModelNameEnum.TillSession, name: session },
       };
-    }
+    },
+    { actor, session }
   );
 }
