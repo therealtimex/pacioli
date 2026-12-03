@@ -176,6 +176,18 @@ function bearer(req: http.IncomingMessage): string | null {
 }
 
 /**
+ * lead r71: the open company whose approver or agent token `token` is, if
+ * any (for the boot log, never the token itself).
+ */
+export function companyHoldingToken(token: string | null): string | null {
+  if (!token) return null;
+  for (const c of companies())
+    if (same(c.approverToken(), token) || same(c.agentToken(), token))
+      return c.id;
+  return null;
+}
+
+/**
  * The company a request is for, from its token. With one company it is
  * always `main`, whatever the token: the routes' own auth then refuses a
  * wrong one exactly as before. With several, the Bearer must be one
@@ -201,7 +213,10 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
     : [];
   // #64: a refused company's token is refused like an unknown one with
   // several companies, and also with only main left (never taken as main's).
-  if (refused)
+  // agent-dev r102: a refused digest never refuses an open company's own
+  // token (a folder holding a copy of main's token files would otherwise
+  // lock main out). Both are computed above, so the time is the same.
+  if (refused && !hits.includes(true))
     throw new CompanyError(
       401,
       'company_token_required',

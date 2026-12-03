@@ -21,6 +21,7 @@ import {
   CompanyError,
   companies,
   companyById,
+  companyHoldingToken,
   maxOpenCompanies,
   registerCompany,
   resetRefusedTokens,
@@ -148,6 +149,23 @@ const pending = (
   agentToken: () => agent,
 });
 
+/**
+ * lead r71: a folder whose token is an open company's (a copy of main's
+ * token files, say) is named in the log, with that company, never the
+ * token.
+ */
+function logHeldToken(id: string, tokens: (string | null)[]): void {
+  for (const token of tokens) {
+    const holder = companyHoldingToken(token);
+    if (holder) {
+      console.error(
+        `[pacioli] company ${id} not opened: it holds company ${holder}'s token`
+      );
+      return;
+    }
+  }
+}
+
 /** The further companies' folders, opened (boot). */
 export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
@@ -191,6 +209,10 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
     // refused, as an archived one's, so they never reach main's books.
     if (!fs.existsSync(file) || !approver || !agent) {
       broken.set(id, 'incomplete');
+      logHeldToken(id, [
+        readAnyToken(path.join(dir, 'approver.token')),
+        readAnyToken(path.join(dir, 'agent.token')),
+      ]);
       // Too short to use, still a credential someone holds: refused too.
       setRefusedTokens(id, [
         readAnyToken(path.join(dir, 'approver.token')),
@@ -203,6 +225,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
         `[pacioli] company ${id} not opened: at most ${maxOpenCompanies()} companies are open (PACIOLI_MAX_OPEN_COMPANIES)`
       );
       broken.set(id, 'company_limit');
+      logHeldToken(id, [approver, agent]);
       setRefusedTokens(id, [approver, agent]);
       continue;
     }
@@ -211,6 +234,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);
       broken.set(id, 'open_failed');
+      logHeldToken(id, [approver, agent]);
       setRefusedTokens(id, [approver, agent]);
     }
   }
@@ -228,7 +252,14 @@ export async function openCompanyFolder(
   const fyo = await runInCompany(pending(id, approver, agent), () =>
     openCompanyFyo(path.join(folderOf(id), COMPANY_FILE))
   );
-  registerCompany(contextOf(id, fyo, approver, agent));
+  try {
+    registerCompany(contextOf(id, fyo, approver, agent));
+  } catch (e) {
+    // lead r71: refused (company_token_taken, company_limit): the file it
+    // opened is closed again, not left open.
+    await fyo.close();
+    throw e;
+  }
   return fyo;
 }
 

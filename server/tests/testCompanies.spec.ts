@@ -19,6 +19,7 @@
  */
 import BetterSQLite3 from 'better-sqlite3';
 import { spawn } from 'child_process';
+import { Fyo } from 'fyo';
 import fs from 'fs';
 import http from 'http';
 import os from 'os';
@@ -1654,6 +1655,125 @@ test("companies (#64, agent-dev r100 gap A): a folder read but not opened has it
     owner()
   );
   t.equal(back.status, 200, 'acme unarchived again');
+});
+
+test("companies (#64, agent-dev r102, lead r71): a folder holding a copy of main's token files never locks main out; the boot names it; a refused register closes its file", async (t) => {
+  const copy = path.join(dir, 'companies', 'copy-of-main');
+  fs.mkdirSync(copy, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(copy, 'approver.token'), `${MAIN_TOKEN}\n`, {
+    mode: 0o600,
+  });
+  fs.writeFileSync(path.join(copy, 'agent.token'), `${MAIN_AGENT}\n`, {
+    mode: 0o600,
+  });
+  const mainReached = async (what: string) => {
+    const agentCall = await tool('get_setup_status', MAIN_AGENT, {});
+    const session = await call('GET', '/api/session', MAIN_TOKEN);
+    t.deepEqual(
+      [
+        agentCall.status,
+        (agentCall.json.result as { company?: { name?: string } } | undefined)
+          ?.company?.name,
+        session.status,
+        (session.json.company as { id?: string } | undefined)?.id,
+      ],
+      [200, 'Main Test Co', 200, 'main'],
+      `${what}: main's agent and approver tokens still reach main`
+    );
+  };
+  const brokenOf = async (id: string) =>
+    (
+      (await call('GET', '/api/companies', MAIN_TOKEN)).json.broken as {
+        id: string;
+        reason: string;
+      }[]
+    ).find((b) => b.id === id)?.reason;
+  // Boot with a spy on Fyo.close and on the log.
+  const boot = async () => {
+    const closed: string[] = [];
+    const realClose = Fyo.prototype.close;
+    Fyo.prototype.close = async function (this: Fyo) {
+      closed.push(String(this.db?.dbPath ?? ''));
+      return realClose.call(this);
+    };
+    const logged: string[] = [];
+    const realError = console.error;
+    console.error = (...args: unknown[]) => {
+      logged.push(args.map(String).join(' '));
+    };
+    try {
+      running = await startServer({ port: 0, dbPath, newCompany: {} });
+    } finally {
+      Fyo.prototype.close = realClose;
+      console.error = realError;
+    }
+    return { closed, logged };
+  };
+
+  // With a company file (a copy of main's): opened, then refused at
+  // register (company_token_taken), so open_failed.
+  await running.close();
+  fs.copyFileSync(dbPath, path.join(copy, 'pacioli.books.db'));
+  const first = await boot();
+  t.equal(
+    await brokenOf('copy-of-main'),
+    'open_failed',
+    'with a company file: open_failed'
+  );
+  t.ok(
+    first.closed.includes(path.join(copy, 'pacioli.books.db')),
+    "copy-of-main's file, opened then refused at register, is closed again"
+  );
+  t.ok(
+    first.logged.some((l) =>
+      l.includes(
+        "company copy-of-main not opened: it holds company main's token"
+      )
+    ) &&
+      !first.logged.some(
+        (l) => l.includes(MAIN_TOKEN) || l.includes(MAIN_AGENT)
+      ),
+    'the log names it and main, never the token'
+  );
+  t.ok(companies().length >= 2, 'acme is open too');
+  await mainReached('with acme open');
+
+  // Without a company file: incomplete; and with main alone (limit 1).
+  await running.close();
+  fs.renameSync(
+    path.join(copy, 'pacioli.books.db'),
+    path.join(dir, 'copy-of-main.books.db.moved')
+  );
+  const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
+  process.env.PACIOLI_MAX_OPEN_COMPANIES = '1';
+  try {
+    const second = await boot();
+    t.equal(
+      await brokenOf('copy-of-main'),
+      'incomplete',
+      'without a company file: incomplete'
+    );
+    t.ok(
+      second.logged.some((l) =>
+        l.includes(
+          "company copy-of-main not opened: it holds company main's token"
+        )
+      ),
+      'named in the log again'
+    );
+    t.deepEqual(
+      companies().map((c) => c.id),
+      ['main'],
+      'main alone'
+    );
+    await mainReached('main alone');
+  } finally {
+    if (savedMax === undefined) delete process.env.PACIOLI_MAX_OPEN_COMPANIES;
+    else process.env.PACIOLI_MAX_OPEN_COMPANIES = savedMax;
+  }
+  await running.close();
+  fs.renameSync(copy, path.join(dir, 'copy-of-main.moved'));
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
 });
 
 test('companies (verifier-2 r45 item 1): a new install made on the setup page; the owner adds a company without a restart', async (t) => {
