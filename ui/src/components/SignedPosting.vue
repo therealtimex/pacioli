@@ -22,6 +22,7 @@ import { amt } from '../lib/format';
 import { toUnits, unitsToString } from '../lib/money';
 import Alert from './ui/Alert.vue';
 import Card from './ui/Card.vue';
+import LineDimensions from './LineDimensions.vue';
 
 const props = defineProps<{ approval: Approval; currency?: string | null }>();
 const state = computed(() => signedPostingState(props.approval));
@@ -107,7 +108,11 @@ const diffAccount = computed(() =>
               }"
               data-test="signed-posting-line"
             >
-              <td role="cell" class="break-words">{{ l.account }}</td>
+              <td role="cell" class="break-words">
+                {{ l.account }}
+                <!-- #42: a row's dimensions, once the preview gives them. -->
+                <LineDimensions :row="l" />
+              </td>
               <td
                 role="cell"
                 class="break-words"

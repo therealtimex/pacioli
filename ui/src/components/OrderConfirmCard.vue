@@ -16,6 +16,7 @@ import { t } from '../lib/session';
 import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
 import Card from './ui/Card.vue';
+import LineDimensions from './LineDimensions.vue';
 
 const props = defineProps<{
   approval: Approval;
@@ -120,23 +121,7 @@ const compare = computed(() =>
                 class="block text-sm text-text-muted item-description"
                 >{{ str(r.description) }}</span
               >
-              <span
-                v-if="r.costCenter || r.project"
-                class="block text-xs text-text-muted"
-                data-test="confirm-dimensions"
-                >{{
-                  [
-                    r.costCenter
-                      ? t('confirm.costCenter', { name: str(r.costCenter) })
-                      : '',
-                    r.project
-                      ? t('confirm.project', { name: str(r.project) })
-                      : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')
-                }}</span
-              >
+              <LineDimensions :row="r" />
             </td>
             <td role="cell" class="num" :data-label="t('doc.col.quantity')">
               {{ num(qty(r)) }}

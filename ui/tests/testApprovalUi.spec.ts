@@ -19580,6 +19580,199 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
   t.end();
 });
 
+test('ui r74 (#42 P4, step 1): the approval card shows each line’s cost centre and project, as signed', async (t) => {
+  const v = await import('../src/lib/view');
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  const flat = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  // 1. On the suite's server: a cost centre and a project (made through the
+  // core: #42 P4's tools are not on master yet), a journal entry whose
+  // expense line has both, its approval. The card shows them on that line,
+  // from the stored snapshot; the bank line has none.
+  const fyo = getFyo();
+  const cc = fyo.doc.getNewDoc('CostCenter', {
+    name: 'R74 East (sample)',
+    isGroup: false,
+  });
+  await cc.sync();
+  const pj = fyo.doc.getNewDoc('Project', {
+    name: 'R74 Fit-out (sample)',
+    status: 'open',
+  });
+  await pj.sync();
+  const expense = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  const je = fyo.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: '2026-04-03',
+    userRemark: 'r74 dimensions',
+    accounts: [
+      {
+        account: expense,
+        debit: fyo.pesa('42.00'),
+        credit: fyo.pesa(0),
+        costCenter: 'R74 East (sample)',
+        project: 'R74 Fit-out (sample)',
+      },
+      { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa('42.00') },
+    ],
+  });
+  await je.sync();
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('r74-req'),
+    schemaName: 'JournalEntry',
+    name: je.name as string,
+  });
+  const id = String(req.approval.id);
+  const a = (await api.getApproval(APPROVER_TOKEN, id)).approval;
+  const signed = (
+    v.contentOf(a.snapshot).accounts as Record<string, unknown>[]
+  ).map((r) => [r.costCenter ?? null, r.project ?? null]);
+  const page = await mountApp('ApprovalDetail.vue', `/a/${id}`, { id });
+  for (let i = 0; i < 40 && !page.byTest('lines').length; i++) await settle(2);
+  const rows = allNodes(page.byTest('lines')[0] ?? page.root)
+    .filter((n) => n.tag === 'tr' && n.children.some((c) => c.tag === 'td'))
+    .map((r) =>
+      allNodes(r)
+        .filter((n) => n.props['data-test'] === 'line-dimensions')
+        .map((n) => flat(n))
+        .join('')
+    );
+  page.unmount();
+  const both = `${en('dims.costCenter', { name: 'R74 East (sample)' })} · ${en(
+    'dims.project',
+    { name: 'R74 Fit-out (sample)' }
+  )}`;
+  t.deepEqual(
+    [signed, rows.filter(Boolean)],
+    [
+      [
+        ['R74 East (sample)', 'R74 Fit-out (sample)'],
+        [null, null],
+      ],
+      [both],
+    ],
+    `a journal entry’s approval: the expense line shows “${both}” from the stored snapshot (#42 P2 signs it); the bank line nothing`
+  );
+
+  // 2. Every kind of line, rendered from snapshots in #42 P2's shape: an
+  // invoice item, a stock line, an order line (the confirm card); each
+  // only when set (a centre alone, a project alone, neither).
+  const shown = async (snapshot: Record<string, unknown>) => {
+    const m = await mountPart('DocumentContent.vue', { snapshot });
+    const out = m.byTest('line-dimensions').map((n) => flat(n));
+    m.unmount();
+    return out;
+  };
+  const cOnly = en('dims.costCenter', { name: 'East' });
+  const pOnly = en('dims.project', { name: 'Fit-out' });
+  t.deepEqual(
+    [
+      await shown({
+        schemaName: 'PurchaseInvoice',
+        name: 'PINV-0074',
+        party: 'P',
+        items: [
+          {
+            item: 'Paper',
+            quantity: '1',
+            rate: '5.00',
+            amount: '5.00',
+            costCenter: 'East',
+          },
+          {
+            item: 'Ink',
+            quantity: '1',
+            rate: '5.00',
+            amount: '5.00',
+            project: 'Fit-out',
+          },
+          { item: 'Pens', quantity: '1', rate: '5.00', amount: '5.00' },
+        ],
+      }),
+      await shown({
+        schemaName: 'StockMovement',
+        name: 'SM-0074',
+        movementType: 'MaterialIssue',
+        items: [
+          {
+            item: 'Paper',
+            fromLocation: 'Main',
+            quantity: '1',
+            rate: '5.00',
+            amount: '5.00',
+            account: 'Office Supplies',
+            costCenter: 'East',
+            project: 'Fit-out',
+          },
+        ],
+        posting: [],
+      }),
+    ],
+    [[cOnly, pOnly], [`${cOnly} · ${pOnly}`]],
+    'an invoice’s items and a stock line: each line its own, only what is set'
+  );
+  const posting = await mountPart('SignedPosting.vue', {
+    approval: {
+      action: 'submit',
+      posting: [
+        {
+          account: 'Office Supplies',
+          party: null,
+          debit: '5.00',
+          credit: '0',
+          costCenter: 'East',
+        },
+        { account: 'Cash', party: null, debit: '0', credit: '5.00' },
+      ],
+      postsDifferently: null,
+      postingChecked: false,
+      posted: true,
+      documentStatus: 'Submitted',
+      current: false,
+    },
+  });
+  const postingRows = posting.byTest('line-dimensions').map((n) => flat(n));
+  posting.unmount();
+  t.deepEqual(
+    postingRows,
+    [cOnly],
+    'a posting row shows its dimensions once the preview gives them (none on master yet: agent-tools/postingPreview.ts sums by account and party)'
+  );
+
+  // 3. Pinned to the core: the two fields #42 P2 signs, and every line
+  // shape that carries them (models/posting/postingContent.ts).
+  const pc = fs.readFileSync(
+    path.join(root, 'models/posting/postingContent.ts'),
+    'utf8'
+  );
+  const signer =
+    /function dimensionsOf\(row: Doc\): PostingContent \{([\s\S]*?)\n\}/.exec(
+      pc
+    )?.[1] ?? '';
+  t.deepEqual(
+    [...signer.matchAll(/row\.(\w+) \?/g)].map((m) => m[1]),
+    ['costCenter', 'project'],
+    'the core signs a line’s costCenter and project (dimensionsOf); the card reads the same two'
+  );
+  t.deepEqual(
+    (['vi', 'pl'] as const).flatMap((l) =>
+      ['dims.costCenter', 'dims.project']
+        .filter((k) => !(k in TABLES[l]))
+        .map((k) => `${l} ${k}`)
+    ),
+    [],
+    'in words in vi and pl'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
