@@ -18,13 +18,15 @@ import { Doc } from 'fyo/model/doc';
 import Observable from 'fyo/utils/observable';
 import { ModelNameEnum } from 'models/types';
 import { getSchemas } from 'schemas';
+import regionalSchemas from 'schemas/regional';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 
-const COUNTRIES = ['', 'in', 'us', 'vn'];
+// Every regional country (lead r55 1), as testLinkCycles does.
+const COUNTRIES = ['', ...Object.keys(regionalSchemas)];
 
 test('the schemas: the threshold in every country, a Currency field, not required, no default', (t) => {
   for (const country of COUNTRIES) {

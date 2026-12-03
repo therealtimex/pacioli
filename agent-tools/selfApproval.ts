@@ -27,6 +27,11 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import type { Fyo } from 'fyo';
 import type { DocValueMap } from 'fyo/core/types';
+import {
+  THRESHOLD_FIELD,
+  signOffThreshold,
+} from 'models/baseModels/Order/orderSignoff';
+import { moneyString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from './errors';
 
@@ -252,4 +257,62 @@ export async function setRequireSecondApprover(
     detail: { from: before, to: input.value },
   });
   return { value: input.value, changed: true, actionId };
+}
+
+/* ------------------------------------------------------------------ */
+/* #53: the purchase order sign-off threshold                          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The sign-off threshold as a decimal string, or null when none is stored
+ * (never). 0 is a value: every purchase order with a positive total.
+ */
+export async function purchaseOrderApprovalAbove(
+  fyo: Fyo
+): Promise<string | null> {
+  const value = await signOffThreshold(fyo);
+  return value ? moneyString(value) : null;
+}
+
+/**
+ * #53 (lead r52 change A): set or clear the purchase order sign-off
+ * threshold, an approver action, recorded; the agent tools can't
+ * (update_accounting_settings refuses it). null clears it, deleting the
+ * stored value (a Single keeps its row on set(null), lead r55 3). Returns
+ * the action id, or null when the value was already that.
+ */
+export async function setPurchaseOrderApprovalAbove(
+  fyo: Fyo,
+  input: {
+    value: string | null;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{
+  value: string | null;
+  changed: boolean;
+  actionId: string | null;
+}> {
+  const before = await purchaseOrderApprovalAbove(fyo);
+  const to = input.value === null ? null : moneyString(fyo.pesa(input.value));
+  if (before === to) {
+    return { value: before, changed: false, actionId: null };
+  }
+
+  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+  if (to === null) {
+    await fyo.db.delete(ModelNameEnum.AccountingSettings, THRESHOLD_FIELD);
+    await settings.load();
+  } else {
+    await settings.setAndSync(THRESHOLD_FIELD, fyo.pesa(to));
+  }
+  const actionId = await recordApproverAction(fyo, {
+    action: 'set_purchase_order_approval_above',
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    reason: input.reason,
+    detail: { from: before, to },
+  });
+  return { value: to, changed: true, actionId };
 }

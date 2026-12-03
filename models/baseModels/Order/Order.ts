@@ -21,6 +21,7 @@ import {
   ValidationMap,
 } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
+import { getPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
@@ -240,6 +241,16 @@ export abstract class Order extends Doc {
       'CURRENCY_MISMATCH',
       this.fyo
         .t`This order is in ${orderCurrency}, and ${this.party} is invoiced in ${partyCurrency}: none of its invoices could be made. Nothing was saved; make the order in ${partyCurrency}.`
+    );
+  }
+
+  /** #53: a deleted order's open confirm approvals lapse. */
+  async afterDelete() {
+    await super.afterDelete();
+    await getPostingGate(this.fyo)?.orderClosed?.(
+      this.fyo,
+      { schemaName: this.schemaName, name: this.name! },
+      'deleted'
     );
   }
 
