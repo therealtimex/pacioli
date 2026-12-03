@@ -11,6 +11,13 @@
  *   when the page is left or the owner says they are saved.
  * - Anyone else: their own company, and plainly that only the owner sees
  *   every company and makes new ones (the server answers 403 owner_only).
+ * - #64 (lead r66), the owner: rename, archive (a reason; the approved work
+ *   not yet posted that stops it, linked), the archived companies with
+ *   Unarchive (the backup it made, said), and a company's approver token
+ *   (never main's) after a confirmation, shown once like New company's.
+ *   Every action sends the owner's name and a reason (main's action log).
+ *   New company's country comes from the server's list; its currency,
+ *   chart and fiscal year are filled from it, as on the setup page.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -18,13 +25,20 @@ import { ApiError } from '../lib/api';
 import {
   brokenReasonKey,
   COMPANY_REFUSALS,
+  emptyNewCompany,
   newCompanyBody,
   newCompanyIssues,
+  ownerAct,
+  pendingWork,
+  renameIssue,
   suggestedId,
+  withCountry,
   type CompaniesView,
   type MadeCompany,
   type NewCompanyForm,
 } from '../lib/companies';
+import { fiscalYearEnd, fiscalYearStartFrom } from '../lib/setup';
+import { today, when } from '../lib/format';
 import { session, signOut, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -36,7 +50,10 @@ import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
+import Dialog from '../components/ui/Dialog.vue';
+import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
+import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('companies.title'));
 const router = useRouter();
@@ -49,12 +66,29 @@ const brokenWords = (reason: string) => {
 };
 
 // ------------------------------------------------------------ new company
-const form = reactive<NewCompanyForm>({
-  id: '',
-  companyName: '',
-  country: '',
-  currency: '',
-});
+/** #64: the server's countries (the owner's list); none from an older one. */
+const countries = computed(() => view.value?.countries ?? []);
+const form = reactive<NewCompanyForm>(emptyNewCompany());
+const chosen = computed(
+  () => countries.value.find((c) => c.name === form.country) ?? null
+);
+/** A country chosen from the list fills its currency, chart and year. */
+function chooseCountry(name: string) {
+  const c = countries.value.find((x) => x.name === name);
+  if (c) Object.assign(form, withCountry(form, c, today()));
+  else form.country = name;
+}
+// Either day of the fiscal year fills the other (one year apart).
+function setStart(v: string) {
+  form.fiscalYearStart = v;
+  const e = fiscalYearEnd(v);
+  if (e) form.fiscalYearEnd = e;
+}
+function setEnd(v: string) {
+  form.fiscalYearEnd = v;
+  const s = fiscalYearStartFrom(v);
+  if (s) form.fiscalYearStart = s;
+}
 /** The id follows the name until the owner types one of their own. */
 const idTouched = ref(false);
 watch(
@@ -64,7 +98,9 @@ watch(
   }
 );
 const tried = ref(false);
-const issues = computed(() => (tried.value ? newCompanyIssues(form) : {}));
+const issues = computed(() =>
+  tried.value ? newCompanyIssues(form, countries.value) : {}
+);
 const sending = ref(false);
 const sendError = ref('');
 /** The new company and its two tokens: this page's memory, nowhere else. */
@@ -82,14 +118,14 @@ function refusal(err: unknown): string {
 async function create() {
   tried.value = true;
   sendError.value = '';
-  if (Object.keys(newCompanyIssues(form)).length) return;
+  if (Object.keys(newCompanyIssues(form, countries.value)).length) return;
   sending.value = true;
   try {
-    made.value = await api.newCompany(token(), newCompanyBody(form));
-    form.id = '';
-    form.companyName = '';
-    form.country = '';
-    form.currency = '';
+    made.value = await api.newCompany(
+      token(),
+      newCompanyBody(form, countries.value)
+    );
+    Object.assign(form, emptyNewCompany());
     idTouched.value = false;
     tried.value = false;
     copied.value = '';
@@ -115,10 +151,122 @@ function forget() {
   made.value = null;
   copied.value = '';
 }
-onBeforeUnmount(forget);
+onBeforeUnmount(() => {
+  forget();
+  forgetRevealed();
+});
+
+// ------------------------------------------------- the owner's actions (#64)
+type ActKind = 'rename' | 'archive' | 'unarchive' | 'reveal';
+const act = ref<{ kind: ActKind; id: string; name: string } | null>(null);
+const actReason = ref('');
+const actName = ref('');
+const actTried = ref(false);
+const actSending = ref(false);
+const actError = ref('');
+/** company_has_pending: the approved work not yet posted that stops it. */
+const actPending = ref<{ approvals: string[]; batches: string[] } | null>(
+  null
+);
+const notice = ref('');
+/** A company's approver token: this page's memory only, shown once. */
+const revealed = ref<{ id: string; name: string; approverToken: string } | null>(
+  null
+);
+const revealCopied = ref('');
+
+function openAct(kind: ActKind, c: { id: string; name: string | null }) {
+  act.value = { kind, id: c.id, name: c.name || c.id };
+  actReason.value = '';
+  actName.value = kind === 'rename' ? c.name ?? '' : '';
+  actTried.value = false;
+  actError.value = '';
+  actPending.value = null;
+}
+function closeAct() {
+  if (!actSending.value) act.value = null;
+}
+const actIssues = computed(() => {
+  if (!actTried.value || !act.value) return {};
+  const out: { reason?: string; name?: string } = {};
+  if (!actReason.value.trim()) out.reason = 'companies.act.reasonRequired';
+  if (act.value.kind === 'rename') {
+    const k = renameIssue(actName.value);
+    if (k) out.name = k;
+  }
+  return out;
+});
+async function sendAct() {
+  const a = act.value;
+  if (!a) return;
+  actTried.value = true;
+  actError.value = '';
+  actPending.value = null;
+  if (Object.keys(actIssues.value).length) return;
+  const body = ownerAct(session.name, actReason.value);
+  actSending.value = true;
+  try {
+    if (a.kind === 'archive') {
+      await api.archiveCompany(token(), a.id, body);
+      notice.value = t('companies.done.archived', { name: a.name });
+    } else if (a.kind === 'unarchive') {
+      const r = await api.unarchiveCompany(token(), a.id, body);
+      // The backup it made; none when the launcher didn't need one (the
+      // server's reason, e.g. the same build opened it last).
+      notice.value = r.backup.backup
+        ? t('companies.done.unarchived', {
+            name: a.name,
+            backup: r.backup.backup,
+          })
+        : t('companies.done.unarchivedNoBackup', {
+            name: a.name,
+            reason: r.backup.reason,
+          });
+    } else if (a.kind === 'rename') {
+      const r = await api.renameCompany(token(), a.id, {
+        ...body,
+        companyName: actName.value.trim(),
+      });
+      notice.value = t('companies.done.renamed', {
+        before: r.before || a.id,
+        after: r.after,
+      });
+    } else {
+      const r = await api.companyApproverToken(token(), a.id, body);
+      notice.value = '';
+      revealCopied.value = '';
+      revealed.value = { id: a.id, name: a.name, approverToken: r.approverToken };
+    }
+    act.value = null;
+    await list.load();
+  } catch (err) {
+    actError.value = refusal(err);
+    actPending.value =
+      err instanceof ApiError && err.code === 'company_has_pending'
+        ? pendingWork(err.details)
+        : null;
+  } finally {
+    actSending.value = false;
+  }
+}
+async function copyRevealed() {
+  if (!revealed.value) return;
+  try {
+    await navigator.clipboard.writeText(revealed.value.approverToken);
+    revealCopied.value = t('setup.claim.copied');
+  } catch {
+    revealCopied.value = t('setup.claim.copyFailed');
+  }
+}
+/** Saved, or the page left: the token leaves the page. */
+function forgetRevealed() {
+  revealed.value = null;
+  revealCopied.value = '';
+}
 
 function switchCompany() {
   forget();
+  forgetRevealed();
   signOut();
   void router.push({ name: 'signin' });
 }
@@ -165,6 +313,13 @@ function switchCompany() {
     </template>
 
     <template v-if="view && view.owner">
+      <Alert
+        v-if="notice"
+        tone="ok"
+        role="status"
+        data-test="companies-notice"
+        >{{ notice }}</Alert
+      >
       <Card class="p-4 space-y-3">
         <h2 class="font-semibold">{{ t('companies.list') }}</h2>
         <table class="tbl tbl-cards" role="table" data-test="companies-table">
@@ -174,6 +329,9 @@ function switchCompany() {
               <th role="columnheader">{{ t('companies.col.id') }}</th>
               <th role="columnheader">{{ t('companies.col.country') }}</th>
               <th role="columnheader">{{ t('companies.col.currency') }}</th>
+              <th role="columnheader">
+                <span class="sr-only">{{ t('companies.col.actions') }}</span>
+              </th>
             </tr>
           </thead>
           <tbody role="rowgroup">
@@ -202,6 +360,34 @@ function switchCompany() {
               <td role="cell" :data-label="t('companies.col.currency')">
                 {{ c.currency ?? '—' }}
               </td>
+              <td role="cell" :data-label="t('companies.col.actions')">
+                <div class="flex flex-wrap gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-test="companies-rename"
+                    @click="openAct('rename', c)"
+                    >{{ t('companies.rename') }}</Button
+                  >
+                  <!-- main is never archived, nor its token shown here. -->
+                  <template v-if="c.id !== 'main'">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-test="companies-reveal"
+                      @click="openAct('reveal', c)"
+                      >{{ t('companies.reveal') }}</Button
+                    >
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      data-test="companies-archive"
+                      @click="openAct('archive', c)"
+                      >{{ t('companies.archive') }}</Button
+                    >
+                  </template>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -219,6 +405,99 @@ function switchCompany() {
             </li>
           </ul>
         </div>
+      </Card>
+
+      <Card
+        v-if="view.archived?.length"
+        class="p-4 space-y-3"
+        data-test="companies-archived"
+      >
+        <h2 class="font-semibold">{{ t('companies.archivedTitle') }}</h2>
+        <p class="text-sm text-text-muted">
+          {{ t('companies.archivedIntro') }}
+        </p>
+        <table class="tbl tbl-cards" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">{{ t('companies.col.name') }}</th>
+              <th role="columnheader">{{ t('companies.col.id') }}</th>
+              <th role="columnheader">{{ t('companies.col.archivedAt') }}</th>
+              <th role="columnheader">
+                <span class="sr-only">{{ t('companies.col.actions') }}</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="a in view.archived"
+              :key="a.id"
+              role="row"
+              :data-company="a.id"
+              data-test="companies-archived-row"
+            >
+              <td class="break-words" role="cell">{{ a.name ?? '—' }}</td>
+              <td class="id" role="cell" :data-label="t('companies.col.id')">
+                {{ a.id }}
+              </td>
+              <td
+                class="tnum"
+                role="cell"
+                :data-label="t('companies.col.archivedAt')"
+              >
+                {{ when(a.archivedAt) }}
+              </td>
+              <td role="cell" :data-label="t('companies.col.actions')">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  data-test="companies-unarchive"
+                  @click="openAct('unarchive', a)"
+                  >{{ t('companies.unarchive') }}</Button
+                >
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
+
+      <Card
+        v-if="revealed"
+        class="p-4 space-y-3"
+        data-test="companies-revealed"
+        role="status"
+      >
+        <h2 class="font-semibold">
+          {{ t('companies.revealed', { name: revealed.name }) }}
+        </h2>
+        <p class="text-sm">{{ t('setup.claim.once') }}</p>
+        <div class="space-y-1">
+          <Label for="companies-revealed-token">{{
+            t('companies.token.approverToken')
+          }}</Label>
+          <div class="flex flex-wrap items-center gap-2">
+            <Input
+              id="companies-revealed-token"
+              :model-value="revealed.approverToken"
+              readonly
+              spellcheck="false"
+              autocomplete="off"
+              class="font-mono min-w-0 flex-1"
+              data-test="companies-revealed-token"
+            />
+            <Button
+              variant="outline"
+              data-test="companies-revealed-copy"
+              @click="copyRevealed"
+              >{{ t('setup.claim.copy') }}</Button
+            >
+          </div>
+          <HelpText>{{ t('companies.token.approverTokenHelp') }}</HelpText>
+        </div>
+        <p class="text-sm" role="status">{{ revealCopied }}</p>
+        <p class="text-sm">{{ t('companies.revealedNotAgain') }}</p>
+        <Button data-test="companies-revealed-saved" @click="forgetRevealed">{{
+          t('companies.revealedSaved')
+        }}</Button>
       </Card>
 
       <Card
@@ -317,29 +596,119 @@ function switchCompany() {
         </div>
         <div class="space-y-1" data-field="country">
           <Label for="companies-country">{{ t('setup.country') }}</Label>
+          <!-- #64: the server's countries; an older server: typed. -->
+          <Select
+            v-if="countries.length"
+            id="companies-country"
+            :model-value="form.country"
+            class="w-full max-w-full"
+            :aria-invalid="!!issues.country"
+            data-test="companies-new-country"
+            @update:model-value="(v) => chooseCountry(String(v))"
+          >
+            <option value="" disabled>
+              {{ t('companies.new.chooseCountry') }}
+            </option>
+            <option v-for="c in countries" :key="c.code" :value="c.name">
+              {{ c.name }}
+            </option>
+          </Select>
           <Input
+            v-else
             id="companies-country"
             v-model="form.country"
             autocomplete="off"
             :aria-invalid="!!issues.country"
             data-test="companies-new-country"
           />
-          <HelpText>{{ t('companies.new.countryHelp') }}</HelpText>
+          <HelpText v-if="countries.length">{{
+            t('companies.new.countryListHelp')
+          }}</HelpText>
+          <HelpText v-else>{{ t('companies.new.countryHelp') }}</HelpText>
           <FieldError v-if="issues.country" field="country">{{
             t(issues.country)
           }}</FieldError>
         </div>
-        <div class="space-y-1" data-field="currency">
-          <Label for="companies-currency">{{ t('setup.currency') }}</Label>
-          <Input
-            id="companies-currency"
-            v-model="form.currency"
-            autocomplete="off"
-            class="w-32"
-            data-test="companies-new-currency"
-          />
-          <HelpText>{{ t('companies.new.currencyHelp') }}</HelpText>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="space-y-1" data-field="currency">
+            <Label for="companies-currency">{{ t('setup.currency') }}</Label>
+            <Input
+              id="companies-currency"
+              v-model="form.currency"
+              autocomplete="off"
+              maxlength="3"
+              class="w-32 uppercase"
+              :aria-invalid="!!issues.currency"
+              data-test="companies-new-currency"
+            />
+            <HelpText>{{ t('companies.new.currencyHelp') }}</HelpText>
+            <FieldError v-if="issues.currency" field="currency">{{
+              t(issues.currency)
+            }}</FieldError>
+          </div>
+          <div
+            v-if="chosen?.charts.length"
+            class="space-y-1"
+            data-field="chartOfAccounts"
+          >
+            <Label for="companies-chart">{{ t('setup.chart') }}</Label>
+            <Select
+              id="companies-chart"
+              v-model="form.chartOfAccounts"
+              class="w-full max-w-full"
+              data-test="companies-new-chart"
+            >
+              <option v-for="c in chosen.charts" :key="c" :value="c">
+                {{ c }}
+              </option>
+            </Select>
+            <FieldError v-if="issues.chartOfAccounts" field="chartOfAccounts">{{
+              t(issues.chartOfAccounts)
+            }}</FieldError>
+          </div>
         </div>
+        <fieldset v-if="countries.length" class="space-y-1">
+          <legend class="font-medium text-sm">
+            {{ t('setup.fiscalYear') }}
+          </legend>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="space-y-1" data-field="fiscalYearStart">
+              <Label for="companies-fy">{{ t('setup.fiscalYearStart') }}</Label>
+              <Input
+                id="companies-fy"
+                :model-value="form.fiscalYearStart"
+                type="date"
+                class="tnum"
+                :aria-invalid="!!issues.fiscalYearStart"
+                data-test="companies-new-fy-start"
+                @update:model-value="setStart"
+              />
+              <FieldError
+                v-if="issues.fiscalYearStart"
+                field="fiscalYearStart"
+                >{{ t(issues.fiscalYearStart) }}</FieldError
+              >
+            </div>
+            <div class="space-y-1" data-field="fiscalYearEnd">
+              <Label for="companies-fy-end">{{
+                t('setup.fiscalYearEnd')
+              }}</Label>
+              <Input
+                id="companies-fy-end"
+                :model-value="form.fiscalYearEnd"
+                type="date"
+                class="tnum"
+                :aria-invalid="!!issues.fiscalYearEnd"
+                data-test="companies-new-fy-end"
+                @update:model-value="setEnd"
+              />
+              <FieldError v-if="issues.fiscalYearEnd" field="fiscalYearEnd">{{
+                t(issues.fiscalYearEnd)
+              }}</FieldError>
+            </div>
+          </div>
+          <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
+        </fieldset>
         <Alert v-if="sendError" tone="error" data-test="companies-new-error">{{
           sendError
         }}</Alert>
@@ -350,6 +719,106 @@ function switchCompany() {
           >{{ t('companies.new.send') }}</Button
         >
       </Card>
+
+      <!-- #64: one dialog for the owner's actions; each asks for a reason. -->
+      <Dialog
+        id="companies-act"
+        :open="!!act"
+        dismissal="explicit"
+        role="alertdialog"
+        data-test="companies-act"
+        @close="closeAct"
+      >
+        <template #title>{{
+          act ? t(`companies.act.title.${act.kind}`, { name: act.name }) : ''
+        }}</template>
+        <template #description>
+          <p v-if="act" data-test="companies-act-what">
+            {{ t(`companies.act.what.${act.kind}`, { name: act.name }) }}
+          </p>
+        </template>
+        <div v-if="act" class="space-y-3">
+          <div v-if="act.kind === 'rename'" class="space-y-1" data-field="name">
+            <Label for="companies-act-name">{{
+              t('companies.rename.name')
+            }}</Label>
+            <Input
+              id="companies-act-name"
+              v-model="actName"
+              autocomplete="off"
+              maxlength="200"
+              :aria-invalid="!!actIssues.name"
+              data-test="companies-act-name"
+            />
+            <FieldError v-if="actIssues.name" field="name">{{
+              t(actIssues.name)
+            }}</FieldError>
+          </div>
+          <div class="space-y-1" data-field="reason">
+            <Label for="companies-act-reason">{{
+              t('companies.act.reason')
+            }}</Label>
+            <Textarea
+              id="companies-act-reason"
+              v-model="actReason"
+              rows="2"
+              :aria-invalid="!!actIssues.reason"
+              data-test="companies-act-reason"
+            />
+            <HelpText>{{
+              t('companies.act.reasonHelp', { name: session.name })
+            }}</HelpText>
+            <FieldError v-if="actIssues.reason" field="reason">{{
+              t(actIssues.reason)
+            }}</FieldError>
+          </div>
+          <Alert v-if="actError" tone="error" data-test="companies-act-error">
+            <p>{{ actError }}</p>
+            <div
+              v-if="actPending"
+              class="mt-2 space-y-1"
+              data-test="companies-act-pending"
+            >
+              <!-- The ids are that company's: this session is main's, so no
+                   link here would open them (one would open main's). -->
+              <p v-if="actPending.approvals.length">
+                {{ t('companies.pending.approvals') }}{{ ' '
+                }}<span
+                  class="id"
+                  data-test="companies-act-pending-approvals"
+                  >{{ actPending.approvals.join(', ') }}</span
+                >
+              </p>
+              <p v-if="actPending.batches.length">
+                {{ t('companies.pending.batches') }}{{ ' '
+                }}<span class="id" data-test="companies-act-pending-batches">{{
+                  actPending.batches.join(', ')
+                }}</span>
+              </p>
+              <p class="text-sm">{{ t('companies.pending.where') }}</p>
+            </div>
+          </Alert>
+        </div>
+        <template #footer>
+          <Button
+            variant="outline"
+            :disabled="actSending"
+            data-test="companies-act-cancel"
+            @click="closeAct"
+          >
+            {{ t('decide.cancel') }}
+          </Button>
+          <Button
+            v-if="act"
+            :variant="act.kind === 'archive' ? 'destructive' : 'primary'"
+            :loading="actSending"
+            data-test="companies-act-send"
+            @click="sendAct"
+          >
+            {{ t(`companies.act.send.${act.kind}`) }}
+          </Button>
+        </template>
+      </Dialog>
     </template>
   </main>
 </template>

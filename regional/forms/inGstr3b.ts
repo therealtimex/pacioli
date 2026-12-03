@@ -11,7 +11,7 @@
  * A table's columns (taxable value, integrated, central, state/UT tax,
  * cess) are lines of their own: `3.1.a.tv`, `3.1.a.igst`, …
  *
- * Left empty, with why: zero-rated supplies, reverse charge, imports, ISD,
+ * Left empty, with why: supplies to SEZ, reverse charge, imports, ISD,
  * ITC reversals and ineligible ITC (Pacioli records none of them), 3.2
  * (by place, in GSTR-1's B2CS and B2CL), and 6.1 (the payment of tax
  * applies the order of utilisation of credit, which is the portal's).
@@ -104,10 +104,23 @@ export const IN_GSTR_3B: FormDefinition = {
       '(a) Outward taxable supplies (other than zero rated, nil rated and exempted)',
       'outward.taxable'
     ),
-    none(
-      '3.1.b',
-      '(b) Outward taxable supplies (zero rated)',
-      'exports and supplies to SEZ are not recorded as such'
+    // #52: exports (WPAY and WOPAY, net of their notes); the return's
+    // columns for (b) are the value, integrated tax and cess. Supplies to
+    // SEZ are not recorded as such.
+    fig(
+      '3.1.b.tv',
+      '(b) Outward taxable supplies (zero rated): total taxable value',
+      'outward.zeroRated.taxableValue'
+    ),
+    fig(
+      '3.1.b.igst',
+      '(b) Outward taxable supplies (zero rated): integrated tax',
+      'outward.zeroRated.igst'
+    ),
+    fig(
+      '3.1.b.cess',
+      '(b) Outward taxable supplies (zero rated): cess',
+      'outward.zeroRated.cess'
     ),
     fig(
       '3.1.c.tv',

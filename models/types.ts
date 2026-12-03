@@ -17,6 +17,7 @@ export enum ModelNameEnum {
   Batch = 'Batch',
   BatchSeries = 'BatchSeries',
   Color = 'Color',
+  CostCenter = 'CostCenter',
   Currency = 'Currency',
   GetStarted = 'GetStarted',
   Defaults = 'Defaults',
@@ -32,6 +33,7 @@ export enum ModelNameEnum {
   SerialNumberSeries = 'SerialNumberSeries',
   Lead = 'Lead',
   Party = 'Party',
+  Project = 'Project',
   LoyaltyProgram = 'LoyaltyProgram',
   LoyaltyPointEntry = 'LoyaltyPointEntry',
   CollectionRulesItems = 'CollectionRulesItems',
@@ -88,6 +90,9 @@ export enum ModelNameEnum {
   POSProfile = 'POSProfile',
   POSOpeningShift = 'POSOpeningShift',
   TillSession = 'TillSession',
+  // #52 (India only: regional schemas).
+  ShippingBill = 'ShippingBill',
+  ExportLut = 'ExportLut',
   POSClosingShift = 'POSClosingShift',
 
   ERPNextSyncSettings = 'ERPNextSyncSettings',

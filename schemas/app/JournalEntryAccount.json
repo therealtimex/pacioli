@@ -19,6 +19,18 @@
       "target": "Party"
     },
     {
+      "fieldname": "costCenter",
+      "label": "Cost Centre",
+      "fieldtype": "Link",
+      "target": "CostCenter"
+    },
+    {
+      "fieldname": "project",
+      "label": "Project",
+      "fieldtype": "Link",
+      "target": "Project"
+    },
+    {
       "fieldname": "allocationSchedule",
       "label": "Allocation Schedule",
       "fieldtype": "Link",

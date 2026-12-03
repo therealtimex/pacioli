@@ -2271,6 +2271,8 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'obniżka po podatku o rupię lub więcej (punkty lojalnościowe, rabat na fakturze): podatek naliczono od wartości sprzed obniżki.',
     'gst.issue.HSN_MISSING': 'pozycja nie ma kodu HSN ani SAC.',
+    'gst.issue.SHIPPING_BILL_MISSING':
+      'eksport towarów nie ma dokumentu wywozu (shipping bill): tabela 6A wymaga kodu portu, numeru i daty.',
     'gst.issue.GST_JOURNAL_ENTRIES':
       'Polecenia księgowania na kontach GST w tym okresie: {count} (Wn {debit}, Ma {credit}). GSTR-3B jest odczytywana tylko z zaksięgowanych faktur, więc ich w niej nie ma: przed złożeniem sprawdź, czy któreś powinno się w niej znaleźć.',
     'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
@@ -2284,6 +2286,7 @@ export default language({
     'gstr1.table.b2cl':
       '5 · B2CL: duże dostawy między stanami dla niezarejestrowanych',
     'gstr1.table.b2cs': '7 · B2CS: pozostałe dostawy dla niezarejestrowanych',
+    'gstr1.table.exp': '6A · EXP: eksport',
     'gstr1.table.cdnr': '9B · CDNR: korekty i noty dla zarejestrowanych',
     'gstr1.table.cdnur': '9B · CDNUR: korekty i noty dla niezarejestrowanych',
     'gstr1.table.nil': '8 · Stawka zerowa, zwolnione i poza GST',
@@ -2296,12 +2299,12 @@ export default language({
     'gstr1.nil.intra.unregistered': 'W obrębie stanu, dla niezarejestrowanych',
     'gstr1.notFilledTitle': 'Tabele, których Pacioli nie wypełnia',
     'gstr1.tableNo': 'Tabela {table}',
-    'gstr1.notFilled.6A_6B_6C':
-      'dostawy ze stawką zerową (eksport, SEZ) i eksport domniemany: Pacioli nie ma rodzaju dostawy eksportowej.',
+    'gstr1.notFilled.6B_6C':
+      'dostawy do jednostek i deweloperów SEZ oraz eksport domniemany: nie są ewidencjonowane osobno (eksport jest w 6A).',
     'gstr1.notFilled.11':
       'otrzymane i rozliczone zaliczki: GST od zaliczek nie jest ewidencjonowany.',
-    'gstr1.notFilled.9A_10':
-      'zmiany: zaksięgowaną fakturę zmienia się tylko korektą lub notą.',
+    'gstr1.notFilled.9A_9C_10':
+      'zmiany: zaksięgowaną fakturę zmienia się tylko korektą lub notą, a notę tylko kolejną notą.',
     'gstr1.notFilled.13': 'wystawione dokumenty: jeszcze nie liczone.',
     'gstr1.notFilled.14_15':
       'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
@@ -2459,5 +2462,80 @@ export default language({
       'Otwarto już tyle firm, ile może być otwartych jednocześnie. Zapytaj osobę prowadzącą tę instalację.',
     'companies.refused.noDataDir':
       'Własna firma tej instalacji nie jest jeszcze w pliku, więc nie można założyć kolejnej.',
+    'companies.col.actions': 'Działania',
+    'companies.col.archivedAt': 'Zarchiwizowano',
+    'companies.rename': 'Zmień nazwę',
+    'companies.archive': 'Archiwizuj',
+    'companies.unarchive': 'Przywróć',
+    'companies.reveal': 'Pokaż token zatwierdzającego',
+    'companies.archivedTitle': 'Zarchiwizowane firmy',
+    'companies.archivedIntro':
+      'Zostają na dysku, nieotwierane. Przywrócenie najpierw robi kopię zapasową firmy, potem ją otwiera.',
+    'companies.revealed': 'Token zatwierdzającego firmy {name}',
+    'companies.revealedNotAgain':
+      'Skopiuj go teraz: ta strona nie pokaże go ponownie. Gdy ją opuścisz, zniknie.',
+    'companies.revealedSaved': 'Zapisałem go',
+    'companies.new.chooseCountry': 'Wybierz kraj',
+    'companies.new.countryListHelp':
+      'Waluta, plan kont i rok obrotowy wynikają z kraju; zmień je w razie potrzeby.',
+    'companies.act.title.rename': 'Zmień nazwę: {name}',
+    'companies.act.title.archive': 'Archiwizuj: {name}',
+    'companies.act.title.unarchive': 'Przywróć: {name}',
+    'companies.act.title.reveal': 'Token zatwierdzającego: {name}',
+    'companies.act.what.rename':
+      'Tylko nazwa firmy; jej identyfikator, księgi i tokeny zostają.',
+    'companies.act.what.archive':
+      '{name} zostanie zamknięta: jej tokeny przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+    'companies.act.what.unarchive':
+      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi tokenami.',
+    'companies.act.what.reveal':
+      'Token zatwierdzającego pojawi się raz, tylko na tej stronie. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
+    'companies.act.send.rename': 'Zmień nazwę',
+    'companies.act.send.archive': 'Archiwizuj',
+    'companies.act.send.unarchive': 'Przywróć',
+    'companies.act.send.reveal': 'Pokaż raz',
+    'companies.act.reason': 'Powód',
+    'companies.act.reasonHelp':
+      'Zapisany w dzienniku działań, z Twoim imieniem ({name}).',
+    'companies.act.reasonRequired': 'Podaj powód.',
+    'companies.rename.name': 'Nowa nazwa',
+    'companies.rename.required': 'Podaj nazwę.',
+    'companies.rename.tooLong': 'Najwyżej 200 znaków.',
+    'companies.done.archived': 'Zarchiwizowano: {name}.',
+    'companies.done.unarchived':
+      '{name} jest znowu otwarta. Najpierw kopia zapasowa: {backup}',
+    'companies.done.unarchivedNoBackup':
+      '{name} jest znowu otwarta. Kopia zapasowa nie była potrzebna: {reason}.',
+    'companies.done.renamed': 'Zmieniono nazwę: {before} to teraz {after}.',
+    'companies.pending.approvals': 'Zatwierdzenia:',
+    'companies.pending.batches': 'Partie:',
+    'companies.pending.where':
+      'Należą do tamtej firmy: zaloguj się jej tokenem zatwierdzającego, aby je zaksięgować albo odrzucić, potem ją zarchiwizuj.',
+    'companies.refused.ownerFields':
+      'Działanie wymaga Twojego imienia i powodu.',
+    'companies.refused.notFound': 'Nie ma takiej firmy.',
+    'companies.refused.archived': 'Ta firma jest zarchiwizowana.',
+    'companies.refused.notArchived': 'Ta firma nie jest zarchiwizowana.',
+    'companies.refused.hasPending':
+      'Ta firma ma zatwierdzone, a jeszcze niezaksięgowane dokumenty.',
+    'companies.refused.busy':
+      'Ta firma wciąż obsługuje żądania; nic się nie zmieniło. Spróbuj za chwilę.',
+    'companies.refused.mainNotArchivable':
+      'Własnej firmy tej instalacji nie można zarchiwizować.',
+    'companies.refused.mainTokenNotShown':
+      'Token zatwierdzającego własnej firmy instalacji nie jest tu pokazywany.',
+    'companies.refused.confirmRequired':
+      'Pokazanie tokenu wymaga Twojego potwierdzenia.',
+    'companies.refused.backupFailed':
+      'Kopia zapasowa się nie udała, więc nic nie otwarto.',
+    'companies.refused.notReady':
+      'Plik tej firmy wciąż się otwiera; spróbuj za chwilę.',
+    'companies.refused.incomplete':
+      'W folderze tej firmy brakuje tokenu; nic nie otwarto.',
+    'companies.refused.tokenTaken':
+      'Token tej firmy należy już do innej firmy; każda firma ma własne.',
+    'companies.refused.tokenRequired':
+      'Ta instalacja ma kilka firm: zaloguj się tokenem tej firmy.',
+    'companies.refused.mismatch': 'Token jest innej firmy.',
   },
 });

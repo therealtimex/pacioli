@@ -7,11 +7,21 @@
  * - `POST /api/companies` (main's approver token only): a further company;
  *   its two tokens come back once, and the page shows them once.
  *
+ * #64 (tools-dev 7252ca4c), the owner only, each action with the owner's
+ * name and reason (logged in main's action log):
+ * - `POST /api/companies/:id/archive` and `/unarchive` (backed up first);
+ * - `PATCH /api/companies/:id` `{companyName}` (the name only);
+ * - `POST /api/companies/:id/approver-token` `{confirm: 'show'}`: a
+ *   company's approver token, never main's, shown once by the page;
+ * - `GET /api/companies` adds `archived` and `countries` (as the setup page
+ *   offers them) for New company.
+ *
  * Switching company is signing in with that company's approver token:
  * there is no picker across tokens, and no token is kept for another
  * company. No Vue, no DOM.
  */
-import { SETUP_REFUSALS } from './setup';
+import { fiscalYearFor, SETUP_REFUSALS, setupBody, setupIssues } from './setup';
+import type { SetupCountry, SetupForm } from './setup';
 
 export interface SessionCompany {
   id: string;
@@ -22,10 +32,21 @@ export interface SessionCompany {
 
 export type BrokenReason = 'incomplete' | 'company_limit' | 'open_failed';
 
+/** #64: an archived company: never opened, named as when it was archived. */
+export interface ArchivedCompany {
+  id: string;
+  name: string | null;
+  archivedAt: string;
+}
+
 export interface CompaniesView {
   owner: boolean;
   companies: SessionCompany[];
   broken: { id: string; reason: BrokenReason | string }[];
+  /** #64, the owner's list only. */
+  archived?: ArchivedCompany[];
+  /** #64, the owner's list only: New company's countries, with defaults. */
+  countries?: SetupCountry[];
 }
 
 export interface MadeCompany {
@@ -46,35 +67,113 @@ export function brokenReasonKey(reason: string): string | null {
     : null;
 }
 
-export interface NewCompanyForm {
+/**
+ * New company: the setup page's fields (#64: the country from the server's
+ * list, its currency, chart and fiscal year filled from it) and an id.
+ */
+export interface NewCompanyForm extends SetupForm {
   id: string;
-  companyName: string;
-  country: string;
-  currency: string;
 }
 
-/** The form's problems, by field (i18n keys); empty when it may be sent. */
+/** An empty form (no country chosen yet). */
+export const emptyNewCompany = (): NewCompanyForm => ({
+  id: '',
+  companyName: '',
+  country: '',
+  currency: '',
+  fiscalYearStart: '',
+  fiscalYearEnd: '',
+  chartOfAccounts: '',
+});
+
+/**
+ * A country chosen: its defaults fill the form (currency, chart, the fiscal
+ * year that contains today), as the setup page does; the name and id stay.
+ */
+export function withCountry(
+  f: NewCompanyForm,
+  country: SetupCountry,
+  today: string
+): NewCompanyForm {
+  const fy = fiscalYearFor(country.fiscalYearStart, today);
+  return {
+    ...f,
+    country: country.name,
+    currency: country.currency ?? '',
+    fiscalYearStart: fy.start,
+    fiscalYearEnd: fy.end,
+    chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
+  };
+}
+
+/**
+ * The form's problems, by field (i18n keys); empty when it may be sent.
+ * With the server's countries, the setup page's checks; without them (an
+ * older server), a country typed in English.
+ */
 export function newCompanyIssues(
-  f: NewCompanyForm
+  f: NewCompanyForm,
+  countries: SetupCountry[] = []
 ): Partial<Record<keyof NewCompanyForm, string>> {
   const out: Partial<Record<keyof NewCompanyForm, string>> = {};
   const id = f.id.trim();
   if (!id) out.id = 'companies.new.idRequired';
   else if (!COMPANY_ID.test(id) || id === 'main')
     out.id = 'companies.new.idBad';
-  if (!f.companyName.trim()) out.companyName = 'companies.new.nameRequired';
-  if (!f.country.trim()) out.country = 'companies.new.countryRequired';
+  if (!countries.length) {
+    if (!f.companyName.trim()) out.companyName = 'companies.new.nameRequired';
+    if (!f.country.trim()) out.country = 'companies.new.countryRequired';
+    return out;
+  }
+  for (const i of setupIssues(f, countries)) out[i.field] ??= i.key;
+  if (out.companyName) out.companyName = 'companies.new.nameRequired';
+  if (out.country) out.country = 'companies.new.countryRequired';
   return out;
 }
 
 /** What POST /api/companies is sent. */
-export function newCompanyBody(f: NewCompanyForm) {
+export function newCompanyBody(
+  f: NewCompanyForm,
+  countries: SetupCountry[] = []
+) {
+  if (countries.length) return { id: f.id.trim(), ...setupBody(f) };
   return {
     id: f.id.trim(),
     companyName: f.companyName.trim(),
     country: f.country.trim(),
     ...(f.currency.trim() ? { currency: f.currency.trim() } : {}),
   };
+}
+
+/** #64: what each owner action sends besides its own fields (logged). */
+export function ownerAct(approverId: string, reason: string) {
+  return {
+    approverId: approverId.trim(),
+    approverKind: 'human' as const,
+    reason: reason.trim(),
+  };
+}
+
+/** #64: a company's name, at most 200 characters (as the server takes it). */
+export const COMPANY_NAME_MAX = 200;
+export function renameIssue(name: string): string | null {
+  const n = name.trim();
+  if (!n) return 'companies.rename.required';
+  if (n.length > COMPANY_NAME_MAX) return 'companies.rename.tooLong';
+  return null;
+}
+
+/** #64: what `company_has_pending` names (approved, not yet posted). */
+export function pendingWork(details: unknown): {
+  approvals: string[];
+  batches: string[];
+} | null {
+  const d = details as { approvals?: unknown; batches?: unknown } | null;
+  const ids = (x: unknown) =>
+    Array.isArray(x) ? x.map((v) => String(v)).filter(Boolean) : [];
+  if (!d || typeof d !== 'object') return null;
+  const out = { approvals: ids(d.approvals), batches: ids(d.batches) };
+  return out.approvals.length || out.batches.length ? out : null;
 }
 
 /**
@@ -96,7 +195,10 @@ export function suggestedId(name: string): string {
   return s === 'main' ? 'main-2' : s;
 }
 
-/** The server's refusal of a new company in words (an i18n key). */
+/**
+ * The server's refusals on the Companies page in words (an i18n key), by
+ * code: New company (#46) and the owner's actions (#64).
+ */
 export const COMPANY_REFUSALS: Record<string, string> = {
   owner_only: 'companies.refused.ownerOnly',
   company_id: 'companies.refused.id',
@@ -105,4 +207,19 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   company_limit: 'companies.refused.limit',
   no_data_dir: 'companies.refused.noDataDir',
   approver_token_required: SETUP_REFUSALS.approver_token_required,
+  owner_fields: 'companies.refused.ownerFields',
+  company_not_found: 'companies.refused.notFound',
+  company_archived: 'companies.refused.archived',
+  company_not_archived: 'companies.refused.notArchived',
+  company_has_pending: 'companies.refused.hasPending',
+  company_busy: 'companies.refused.busy',
+  main_not_archivable: 'companies.refused.mainNotArchivable',
+  main_token_not_shown: 'companies.refused.mainTokenNotShown',
+  confirm_required: 'companies.refused.confirmRequired',
+  backup_failed: 'companies.refused.backupFailed',
+  core_not_ready: 'companies.refused.notReady',
+  incomplete: 'companies.refused.incomplete',
+  company_token_taken: 'companies.refused.tokenTaken',
+  company_token_required: 'companies.refused.tokenRequired',
+  company_mismatch: 'companies.refused.mismatch',
 };

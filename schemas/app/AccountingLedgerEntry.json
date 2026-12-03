@@ -30,6 +30,20 @@
       "section": "Default"
     },
     {
+      "fieldname": "costCenter",
+      "label": "Cost Centre",
+      "fieldtype": "Link",
+      "target": "CostCenter",
+      "readOnly": true
+    },
+    {
+      "fieldname": "project",
+      "label": "Project",
+      "fieldtype": "Link",
+      "target": "Project",
+      "readOnly": true
+    },
+    {
       "fieldname": "account",
       "label": "Account",
       "fieldtype": "Link",

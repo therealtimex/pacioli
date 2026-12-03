@@ -144,6 +144,12 @@
       "default": false
     },
     {
+      "fieldname": "defaultCostCenter",
+      "label": "Default Cost Centre",
+      "fieldtype": "Link",
+      "target": "CostCenter"
+    },
+    {
       "fieldname": "accountNumber",
       "label": "Account Number",
       "fieldtype": "Data",
