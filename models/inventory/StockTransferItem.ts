@@ -19,7 +19,10 @@ import {
   generateSerialNumbersForItem,
   getExistingActiveSerialNumbersForItem,
 } from './helpers';
-import { defaultCostCenterFor } from 'models/baseModels/CostCenter/dimensions';
+import {
+  defaultCostCenterFor,
+  isPostedInDb,
+} from 'models/baseModels/CostCenter/dimensions';
 
 export class StockTransferItem extends TransferItem {
   item?: string;
@@ -98,9 +101,9 @@ export class StockTransferItem extends TransferItem {
         // note's goods return copy it), never a default (verifier-2 r75).
         if (
           this.costCenter ||
-          this.parentdoc?.submitted ||
           this.parentdoc?.returnAgainst ||
-          this.parentdoc?.schemaName !== 'Shipment'
+          this.parentdoc?.schemaName !== 'Shipment' ||
+          (await isPostedInDb(this.parentdoc))
         ) {
           return undefined;
         }

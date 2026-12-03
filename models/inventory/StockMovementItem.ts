@@ -19,7 +19,10 @@ import { StockMovement } from './StockMovement';
 import { TransferItem } from './TransferItem';
 import { MovementTypeEnum } from './types';
 import { Doc } from 'fyo/model/doc';
-import { defaultCostCenterFor } from 'models/baseModels/CostCenter/dimensions';
+import {
+  defaultCostCenterFor,
+  isPostedInDb,
+} from 'models/baseModels/CostCenter/dimensions';
 
 export class StockMovementItem extends TransferItem {
   name?: string;
@@ -156,8 +159,8 @@ export class StockMovementItem extends TransferItem {
       formula: async () => {
         if (
           this.costCenter ||
-          this.parentdoc?.submitted ||
-          this.parentdoc?.movementType === MovementTypeEnum.MaterialTransfer
+          this.parentdoc?.movementType === MovementTypeEnum.MaterialTransfer ||
+          (await isPostedInDb(this.parentdoc))
         ) {
           return undefined;
         }

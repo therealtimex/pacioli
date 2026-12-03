@@ -34,7 +34,10 @@ import {
   getStockBalanceEntries,
 } from 'reports/inventory/helpers';
 import { QueryFilter } from 'utils/db/types';
-import { defaultCostCenterFor } from 'models/baseModels/CostCenter/dimensions';
+import {
+  defaultCostCenterFor,
+  isPostedInDb,
+} from 'models/baseModels/CostCenter/dimensions';
 
 export abstract class InvoiceItem extends Doc {
   item?: string;
@@ -170,8 +173,8 @@ export abstract class InvoiceItem extends Doc {
         // had (getReturnDoc copies it), never a default (verifier-2 r75).
         if (
           this.costCenter ||
-          this.parentdoc?.submitted ||
-          this.parentdoc?.returnAgainst
+          this.parentdoc?.returnAgainst ||
+          (await isPostedInDb(this.parentdoc))
         ) {
           return undefined;
         }

@@ -5,7 +5,10 @@ import {
   foreignCurrencyOf,
   settledForeignInvoice,
 } from '../JournalEntry/foreignCurrency';
-import { defaultCostCenterFor } from 'models/baseModels/CostCenter/dimensions';
+import {
+  defaultCostCenterFor,
+  isPostedInDb,
+} from 'models/baseModels/CostCenter/dimensions';
 
 export class JournalEntryAccount extends Doc {
   getAutoDebitCredit(type: 'debit' | 'credit') {
@@ -44,7 +47,7 @@ export class JournalEntryAccount extends Doc {
     // entry is posted (a cancel's save re-runs formulas, see below).
     costCenter: {
       formula: async () => {
-        if (this.costCenter || this.parentdoc?.submitted) {
+        if (this.costCenter || (await isPostedInDb(this.parentdoc))) {
           return undefined;
         }
         return (

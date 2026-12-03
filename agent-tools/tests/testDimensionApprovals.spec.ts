@@ -374,4 +374,72 @@ test('approved with dimensions: changed or cleared, stale; unchanged, it posts w
   );
 });
 
+test("core-dev core r59: a default that arrives after a draft's last save: requested, approved and submitted, it posts with it (invoice, journal, shipment)", async (t) => {
+  const setDefault = async (schema: string, name: string, centre: string) =>
+    (await fyo.doc.getDoc(schema, name)).setAndSync(
+      'defaultCostCenter',
+      centre
+    );
+  const inv = await invoice({});
+  const je = await journal([
+    { account: 'Office Rent', debit: 40, credit: 0 },
+    { account: 'Cash', debit: 0, credit: 40 },
+  ]);
+  const s = await shipment({});
+  await setDefault('Item', 'Dim Service', 'East');
+  await setDefault('Account', 'Office Rent', 'West');
+  await setDefault('Item', STOCK, 'East');
+  for (const [schemaName, name, expected] of [
+    ['SalesInvoice', inv, [['Service', 'East', null]]],
+    ['JournalEntry', je, [['Office Rent', 'West', null]]],
+  ] as const) {
+    await T.approveNow(schemaName, name, NEW_TOKEN);
+    t.equal(
+      await T.submit(schemaName, name),
+      'posted',
+      `${schemaName}: approved after the default arrived, it posts (no stale loop)`
+    );
+    t.deepEqual(
+      await T.ledger(name),
+      expected,
+      `${schemaName}: the default on its row`
+    );
+  }
+  await T.approveNow('Shipment', s, NEW_TOKEN);
+  t.equal(await T.submit('Shipment', s), 'posted', 'Shipment: it posts');
+  t.deepEqual(
+    (await T.ledger(s)).map((r) => r[1]),
+    ['East'],
+    'Shipment: its cost of sales on East'
+  );
+});
+
+test('a default that arrives after the approval: stale (never posted unsigned), and re-approved it posts with it', async (t) => {
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Dim Consult',
+      rate: 70,
+      itemType: 'Service',
+      for: 'Both',
+    })
+    .sync();
+  const inv = await invoice({ item: 'Dim Consult' });
+  await T.approveNow('SalesInvoice', inv, NEW_TOKEN);
+  await (
+    await fyo.doc.getDoc('Item', 'Dim Consult')
+  ).setAndSync('defaultCostCenter', 'West');
+  t.equal(
+    await T.submit('SalesInvoice', inv),
+    'APPROVAL_STALE',
+    'the default set after the approval: stale'
+  );
+  await T.approveNow('SalesInvoice', inv, NEW_TOKEN);
+  t.equal(await T.submit('SalesInvoice', inv), 'posted', 're-approved: posted');
+  t.deepEqual(
+    await T.ledger(inv),
+    [['Service', 'West', null]],
+    'with West on its income row'
+  );
+});
+
 closeTestFyo(fyo, __filename);

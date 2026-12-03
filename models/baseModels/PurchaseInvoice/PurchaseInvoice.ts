@@ -70,10 +70,22 @@ export class PurchaseInvoice extends Invoice {
       // #42 P2: the line's cost centre and project (an expense row only).
       const dims = { costCenter: item.costCenter, project: item.project };
       if (this.isReturn) {
-        await posting.credit(item.account!, m(atRate(amount, fx?.lines[i])), undefined, undefined, dims);
+        await posting.credit(
+          item.account!,
+          m(atRate(amount, fx?.lines[i])),
+          undefined,
+          undefined,
+          dims
+        );
         continue;
       }
-      await posting.debit(item.account!, atRate(amount, fx?.lines[i]), undefined, undefined, dims);
+      await posting.debit(
+        item.account!,
+        atRate(amount, fx?.lines[i]),
+        undefined,
+        undefined,
+        dims
+      );
     }
 
     if (this.taxes) {

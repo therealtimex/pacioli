@@ -13,9 +13,14 @@
  *   adjustment) and to nothing else.
  * - **Defaults** (lead decision 3): the line's own, else its item's
  *   `defaultCostCenter`, else its account's, filled into the line when it
- *   is saved (so what posts is what an approval signs); only an enabled
- *   leaf centre, and only on an income or expense account. The project
- *   comes from the line only.
+ *   is saved or submitted (so what posts is what an approval signs; a
+ *   default that arrives after an approval makes it stale); only an
+ *   enabled leaf centre, and only on an income or expense account; never
+ *   on a posted document (its stored row: isPostedInDb) or a return. The
+ *   project comes from the line only. A defaulted centre can't be cleared
+ *   on a line (the formula fills it again): the default is the company's
+ *   rule, so to leave such lines unassigned, change the item's or
+ *   account's default (lead r72, intended for v1).
  * - **Deleting** a cost centre or project in use is refused in words,
  *   naming what uses it, before SQLite's FOREIGN KEY error; `disabled` is
  *   how to retire one (#52's assertNoShippingBill pattern).
@@ -114,10 +119,17 @@ export async function defaultCostCenterFor(
   return null;
 }
 
-/** Whether `doc` is a draft being saved or is being submitted now. */
-export async function isDraftOrSubmitting(doc: Doc): Promise<boolean> {
-  if (doc.notInserted || !doc.name) {
-    return true;
+/**
+ * Whether `doc` is posted in the database: its stored row, not the
+ * in-memory flag. `submit()` sets the flag before the save's formulas and
+ * validations run, so at a submit the flag says posted while the stored row
+ * is still a draft (core-dev's core r59 reading: a default formula guarded
+ * on the flag skipped a default the approval's projection had filled, so
+ * the approval read stale on every submit).
+ */
+export async function isPostedInDb(doc?: Doc): Promise<boolean> {
+  if (!doc || doc.notInserted || !doc.name) {
+    return false;
   }
   const stored = (
     (await doc.fyo.db.getAllRaw(doc.schemaName, {
@@ -125,7 +137,12 @@ export async function isDraftOrSubmitting(doc: Doc): Promise<boolean> {
       filters: { name: doc.name },
     })) as Raw[]
   )[0];
-  return !Number(stored?.submitted ?? 0);
+  return !!Number(stored?.submitted ?? 0);
+}
+
+/** Whether `doc` is a draft being saved or is being submitted now. */
+export async function isDraftOrSubmitting(doc: Doc): Promise<boolean> {
+  return !(await isPostedInDb(doc));
 }
 
 /**
