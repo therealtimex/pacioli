@@ -180,6 +180,48 @@ test('the session posts: both credit notes and both goods returns; stock back to
   t.deepEqual(await left(), [[2, 0], [1, 0]], 'posted: nothing left per line');
 });
 
+test('verifier-2 r96: a return posted in one session, then the rest in the next: the goods per shipment line, not a return of the return', async (t) => {
+  // A second sale, the same two lines, in the open session; posted.
+  const sold = await till(`/${n.s2}/sales`, {
+    idempotencyKey: key(),
+    customer: 'R Khách',
+    draftedBy: 'Owner',
+    lines: [
+      { item: 'R Hàng', quantity: 2 },
+      { item: 'R Hàng', quantity: 1, rate: '45000' },
+    ],
+    payments: [{ method: 'Cash', amount: '145000' }],
+    expectedGrandTotal: '145000',
+  });
+  n.sale = sold.json.sale.invoice as string;
+  t.equal((await closeAndPost(n.s2, 2)).status, 200, 'the sale posts');
+  t.equal(await stockOnHand(), 7, 'stock: 10 − 3');
+  const next = async () =>
+    (n.s2 = (await till('', { idempotencyKey: key(), till: 'R Quầy', openedBy: 'Owner', openingCount: [{ denomination: '100000', count: 1 }] })).json.session.name);
+  await next();
+  const one = await giveBack(1);
+  t.equal(one.status, 200, 'a return of 1');
+  t.equal((await closeAndPost(n.s2, 1)).status, 200, 'its session posts (the goods return posted, its backReference the sale)');
+  t.equal(await stockOnHand(), 8, 'stock: 8');
+  await next();
+  t.deepEqual(await left(), [[2, 1], [1, 1]], 'the next session: 1 left on each line');
+  const rest = await giveBack(2);
+  t.deepEqual(await rowsOf('SalesInvoiceItem', rest.json.sale.invoice), [[-1, 50000], [-1, 45000]], 'the credit note: 1 of each line');
+  const goods = await mainFyo().db.getAllRaw('ShipmentItem', {
+    fields: ['quantity', 'idx'],
+    filters: { parent: String(rest.json.sale.shipment?.name ?? rest.json.sale.shipment) },
+    orderBy: 'idx',
+    order: 'asc',
+  });
+  t.deepEqual(
+    goods.map((r: Any) => Number(r.quantity)),
+    [-1, -1],
+    "the goods: 1 per line of the sale's shipment (a return of the earlier goods return gave one line of +1)"
+  );
+  t.equal((await closeAndPost(n.s2, 1)).status, 200, 'its session posts');
+  t.equal(await stockOnHand(), 10, 'stock: back to 10 (3 sold, 3 back)');
+});
+
 test('close', async () => {
   await running.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

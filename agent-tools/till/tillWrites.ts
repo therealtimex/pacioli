@@ -906,7 +906,14 @@ export async function recordReturn(
         let back: Doc | null = null;
         const shipped = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
           fields: ['name'],
-          filters: { backReference: source, submitted: true, cancelled: false },
+          // verifier-2 r96: the sale's shipment, not a posted goods return of
+          // it (getReturnDoc copies backReference onto the return).
+          filters: {
+            backReference: source,
+            returnAgainst: null,
+            submitted: true,
+            cancelled: false,
+          },
         })) as { name: string }[];
         if (shipped[0]) {
           const shp = await fyo.doc.getDoc(
