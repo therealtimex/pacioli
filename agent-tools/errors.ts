@@ -27,11 +27,16 @@ import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
 
-/** #42 P4: `${table}[${line}].${field}` of a line's DimensionError, else null. */
+/**
+ * #42 P4: `${table}[${line}].${field}` of a line's DimensionError, else
+ * null. A journal entry's table (`accounts`) is named as every tool that
+ * drafts one names it, `lines`, so a refusal at save, at the request and at
+ * submit name the line alike (verifier-2 r90 note 1, r91 note).
+ */
 export function dimensionPath(err: DimensionError): string | null {
-  return err.table && err.line !== undefined && err.field
-    ? `${err.table}[${err.line}].${err.field}`
-    : null;
+  if (!err.table || err.line === undefined || !err.field) return null;
+  const table = err.table === 'accounts' ? 'lines' : err.table;
+  return `${table}[${err.line}].${err.field}`;
 }
 import type { ExportCode } from 'models/regionalModels/in/exports';
 
@@ -371,11 +376,15 @@ export function toAgentToolError(err: unknown): AgentToolError {
     });
   }
 
-  // #42 P4 (lead r116, core2 r75): a line's cost centre or project the
+  // #42 P4 (lead r116, core2 r82): a line's cost centre or project the
   // core refused, on the line it names (`items[1].costCenter`; a journal
-  // entry's table is `accounts`, which its tool calls `lines`).
+  // entry's `lines[0].project`), whichever path refused it.
   if (err instanceof DimensionError) {
-    return new AgentToolError('VALIDATION_ERROR', message, {
+    // lead r120b item 7: a draft not yet saved has fyo's temporary name
+    // ("SalesInvoice New Sales Invoice 02, line 1 (…)"), which names
+    // nothing the caller has; the line it names is enough.
+    const said = message.replace(/^\S+ New [^,]*, (line \d+)/, '$1');
+    return new AgentToolError('VALIDATION_ERROR', said, {
       ...core,
       reason: err.code,
       ...(dimensionPath(err) ? { field: dimensionPath(err) } : {}),

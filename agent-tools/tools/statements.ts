@@ -41,7 +41,7 @@ import {
 } from 'reports/types';
 import { toCalendarDate } from 'utils/dates';
 import { fieldError } from '../errors';
-import { companyCurrency } from '../helpers';
+import { companyCurrency, dimensionsOfRow } from '../helpers';
 import {
   accountRows,
   remarksOf,
@@ -404,6 +404,62 @@ export async function profitAndLossByDimension(
   };
 }
 
+/* ------------------------------------------------------------------ */
+/* #42 P4 step 4 (lead r120): by cost centre and project               */
+/* ------------------------------------------------------------------ */
+
+const dimensionFilterInputs = {
+  costCenter: s.optional(
+    s.nullable(
+      s.string({
+        max: 140,
+        description:
+          '#42: only the rows of this cost centre, with the centres under it (a group takes all its descendants); null: the rows with no cost centre (unassigned). Only income and expense rows carry one.',
+      })
+    )
+  ),
+  project: s.optional(
+    s.nullable(
+      s.string({
+        max: 140,
+        description:
+          "#42: only this project's rows; null: the rows with no project (unassigned).",
+      })
+    )
+  ),
+};
+
+/** The filter given, each name checked (NOT_FOUND on its field); undefined: none. */
+async function dimensionFilterOf(
+  fyo: Fyo,
+  args: { costCenter?: string | null; project?: string | null }
+): Promise<DimensionFilter | undefined> {
+  if (args.costCenter === undefined && args.project === undefined)
+    return undefined;
+  if (args.costCenter && !(await fyo.db.exists('CostCenter', args.costCenter)))
+    throw fieldError(
+      'costCenter',
+      `cost centre "${args.costCenter}" does not exist (see list_dimensions)`,
+      'NOT_FOUND'
+    );
+  if (args.project && !(await fyo.db.exists('Project', args.project)))
+    throw fieldError(
+      'project',
+      `project "${args.project}" does not exist (see list_dimensions)`,
+      'NOT_FOUND'
+    );
+  return {
+    ...(args.costCenter !== undefined ? { costCenter: args.costCenter } : {}),
+    ...(args.project !== undefined ? { project: args.project } : {}),
+  };
+}
+
+/** The filter as the result echoes it (null: unassigned; absent: none). */
+const filterEcho = (d: DimensionFilter | undefined) => ({
+  costCenter: d && 'costCenter' in d ? d.costCenter ?? 'unassigned' : null,
+  project: d && 'project' in d ? d.project ?? 'unassigned' : null,
+});
+
 const plInput = s.object({
   fromDate: s.date('First day of the first period (inclusive).'),
   toDate: s.date('Last day of the last period (inclusive).'),
@@ -424,6 +480,13 @@ const plInput = s.object({
       'Add comparative columns: "previousYear" (the same dates a year earlier; the range must be at most a year) or "previousPeriod" (the period of the same length just before fromDate, in whole months when the range is whole months), in the same periodicity.'
     )
   ),
+  ...dimensionFilterInputs,
+  groupBy: s.optional(
+    s.enum(
+      ['costCenter', 'project'] as const,
+      '#42: one column per cost centre (or project) found on the range\'s income and expense rows, then Unassigned (rows without one), then the total, over the whole range; the columns add up to the total, account by account. A cost centre column is a leaf (a group\'s figure: filter by the group). Not with periodicity, compare, costCenter or project.'
+    )
+  ),
   format,
 });
 
@@ -436,7 +499,9 @@ export const getProfitAndLossTool: ReadTool = {
   async run(ctx, args: InferShape<typeof plInput.shape>) {
     const { fyo } = ctx;
     checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
+    if (args.groupBy) return groupedProfitAndLoss(fyo, args);
     const periodicity = args.periodicity ?? 'monthly';
+    const dimensions = await dimensionFilterOf(fyo, args);
     const pl = strings(
       await profitAndLoss(fyo, {
         fromDate: args.fromDate,
@@ -444,6 +509,7 @@ export const getProfitAndLossTool: ReadTool = {
         periodicity: PERIODICITY[periodicity],
         compare: args.compare,
         includeClosingEntries: args.includeClosingEntries,
+        dimensions,
       })
     );
 
@@ -461,6 +527,8 @@ export const getProfitAndLossTool: ReadTool = {
       currency: companyCurrency(fyo),
       source:
         'reports/ProfitAndLoss (entry selection, periods, account tree); exact pesa sums',
+      // #42: the dimension filter (null: none; "unassigned": rows without one).
+      ...(dimensions ? { filters: filterEcho(dimensions) } : {}),
       periods: pl.periods,
       comparative: pl.comparative,
     };
@@ -856,6 +924,13 @@ const glInput = s.object({
       description: 'Only rows posted by this document (its name).',
     })
   ),
+  ...dimensionFilterInputs,
+  groupBy: s.optional(
+    s.enum(
+      ['costCenter', 'project'] as const,
+      '#42: adds `byDimension`, the period\'s matching rows summed per cost centre (or project), then Unassigned (rows without one): debit, credit and debit − credit each. The lines are as without it.'
+    )
+  ),
   limit: s.optional(
     s.int({
       min: 1,
@@ -939,6 +1014,7 @@ export const getGeneralLedgerTool: ReadTool = {
     }
     if (args.referenceType !== undefined)
       filters.referenceType = args.referenceType;
+    filters.dimensions = await dimensionFilterOf(fyo, args);
     if (args.referenceName !== undefined) {
       if (
         args.referenceType &&
@@ -1006,6 +1082,8 @@ export const getGeneralLedgerTool: ReadTool = {
       debit: moneyToString(e.debit),
       credit: moneyToString(e.credit),
       balance: moneyToString(e.running),
+      // #42: the row's cost centre and project, when set.
+      ...dimensionsOfRow(e as unknown as Record<string, unknown>),
     }));
 
     const head = {
@@ -1019,6 +1097,7 @@ export const getGeneralLedgerTool: ReadTool = {
         party: filters.party ?? null,
         referenceType: filters.referenceType ?? null,
         referenceName: filters.referenceName ?? null,
+        ...filterEcho(filters.dimensions),
       },
       openingBalance: moneyToString(opening),
       totals: { debit: moneyToString(debit), credit: moneyToString(credit) },
@@ -1029,6 +1108,10 @@ export const getGeneralLedgerTool: ReadTool = {
       nextOffset,
       broughtForward: moneyToString(broughtForward),
       carriedForward: moneyToString(carriedForward),
+      // #42: the period's rows by cost centre or project (not only this page).
+      ...(args.groupBy
+        ? { byDimension: byDimensionOf(fyo, rows, args.groupBy) }
+        : {}),
     };
 
     if (args.format !== 'csv') {
@@ -1080,3 +1163,120 @@ export const getGeneralLedgerTool: ReadTool = {
     return { ...head, rowCount: lines.length, csv: `${csv.join('\n')}\n` };
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* #42 P4 step 4: the grouped P&L and the GL's byDimension              */
+/* ------------------------------------------------------------------ */
+
+/**
+ * get_profit_and_loss with groupBy: P3's profitAndLossByDimension, one
+ * column per value, then Unassigned, then the total, over the whole range.
+ * Closing entries are left out unless includeClosingEntries (a year's
+ * close, which zeroes each account without a centre, would otherwise land
+ * in Unassigned).
+ */
+async function groupedProfitAndLoss(
+  fyo: Fyo,
+  args: InferShape<typeof plInput.shape>
+) {
+  for (const field of ['periodicity', 'compare', 'costCenter', 'project'] as const)
+    if (args[field] !== undefined)
+      throw fieldError(
+        'groupBy',
+        `groupBy gives one column per ${args.groupBy} over the whole range, so it isn't combined with ${field}; ask without groupBy for that`
+      );
+  const by = args.groupBy!;
+  const pl = strings(
+    await profitAndLossByDimension(fyo, {
+      fromDate: args.fromDate,
+      toDate: args.toDate,
+      by,
+      includeClosingEntries: args.includeClosingEntries,
+    })
+  );
+  const labels = await accountLabels(fyo);
+  for (const sec of [pl.income, pl.expense])
+    for (const a of sec.accounts)
+      (a as { label?: string }).label = labelOf(labels, a.account);
+  const head = {
+    fromDate: args.fromDate,
+    toDate: args.toDate,
+    groupBy: by,
+    closingEntries: args.includeClosingEntries ? 'included' : 'excluded',
+    currency: companyCurrency(fyo),
+    source:
+      'agent-tools/tools/statements.ts profitAndLossByDimension (one P&L per column); exact pesa sums',
+    columns: pl.columns,
+  };
+  if (args.format !== 'csv')
+    return {
+      ...head,
+      income: pl.income,
+      expense: pl.expense,
+      netProfit: pl.netProfit,
+    };
+  type Row = { amounts: string[]; total: string };
+  const row = (
+    section: string,
+    a: Row & { account: string; label?: string; parentAccount?: unknown; level?: unknown; isGroup?: unknown }
+  ) =>
+    csvLine([
+      section,
+      a.account,
+      a.label ?? a.account,
+      (a.parentAccount as string | null) ?? '',
+      (a.level as number | undefined) ?? '',
+      a.isGroup ? 1 : 0,
+      ...a.amounts,
+      a.total,
+    ]);
+  const totalRow = (section: string, label: string, v: Row) =>
+    csvLine([section, label, label, '', '', '', ...v.amounts, v.total]);
+  const lines = [
+    csvLine([
+      ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 6),
+      ...pl.columns.map((c) => c.label),
+      'total',
+    ]),
+    ...pl.income.accounts.map((a) => row('income', a as never)),
+    totalRow('income', 'Total Income', pl.income.total),
+    ...pl.expense.accounts.map((a) => row('expense', a as never)),
+    totalRow('expense', 'Total Expense', pl.expense.total),
+    totalRow('netProfit', 'Net Profit', pl.netProfit),
+  ];
+  return {
+    ...head,
+    totalIncome: pl.income.total,
+    totalExpense: pl.expense.total,
+    netProfit: pl.netProfit,
+    rowCount: pl.income.accounts.length + pl.expense.accounts.length,
+    csv: `${lines.join('\n')}\n`,
+  };
+}
+
+/** The period's GL rows summed per cost centre or project, Unassigned last. */
+function byDimensionOf(
+  fyo: Fyo,
+  rows: LedgerEntry[],
+  by: 'costCenter' | 'project'
+) {
+  const sums = new Map<string | null, { debit: Money; credit: Money }>();
+  for (const e of rows) {
+    const key = (e[by] as string | null | undefined) || null;
+    const s = sums.get(key) ?? { debit: zero(fyo), credit: zero(fyo) };
+    s.debit = s.debit.add(e.debit ?? 0);
+    s.credit = s.credit.add(e.credit ?? 0);
+    sums.set(key, s);
+  }
+  return [...sums.entries()]
+    .sort(([a], [b]) =>
+      a === null ? 1 : b === null ? -1 : a.localeCompare(b)
+    )
+    .map(([key, v]) => ({
+      key,
+      label: key ?? 'Unassigned',
+      debit: moneyToString(v.debit),
+      credit: moneyToString(v.credit),
+      balance: moneyToString(v.debit.sub(v.credit)),
+    }));
+}

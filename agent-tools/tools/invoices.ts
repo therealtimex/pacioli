@@ -526,7 +526,14 @@ export async function validateContent(
     // the receipt or shipment (draft_receipt_from_invoice ...).
 
     if (seen.has(line.item)) {
-      issues.push({ field: `${path}.item`, message: `Item "${line.item}" appears more than once; combine the lines` });
+      // lead r120b item 6: kept. The core matches a credit note's lines to
+      // the invoice's by item, then rate (Invoice.ts allocateReturnLines),
+      // never by cost centre or project, so two lines of one item on two
+      // centres would have a partial note credited to the wrong centre.
+      issues.push({
+        field: `${path}.item`,
+        message: `Item "${line.item}" appears more than once; combine the lines. An item takes one line here, so one item can't be split across cost centres or projects on one document (a credit note's lines are matched to the invoice's by item). To split a sale or purchase today: draft one per centre, or move part of the line's income or expense with a journal entry (debit the account on one centre, credit it on the other)`,
+      });
     }
     seen.add(line.item);
 
