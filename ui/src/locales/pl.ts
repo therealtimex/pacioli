@@ -2647,5 +2647,21 @@ export default language({
     'cashiers.refused.revoked': 'Login tego kasjera jest już cofnięty.',
     'cashiers.refused.noId':
       'Nie znaleziono wolnego identyfikatora kasjera; spróbuj ponownie.',
+    'draft.col.costCenter': 'Centrum kosztów (opcjonalnie)',
+    'draft.col.project': 'Projekt (opcjonalnie)',
+    'draft.dims.costCenterDefault':
+      'Domyślne (z pozycji lub konta, jeśli jest)',
+    'draft.dims.projectNone': 'Brak',
+    'draft.issue.itemTwice':
+      'Ta pozycja jest już w wierszu {n}. Pozycja zajmuje jeden wiersz dokumentu, więc nie można jej tu podzielić między centra kosztów ani projekty: połącz wiersze albo utwórz osobny dokument dla każdego centrum kosztów.',
+    'dims.refused.group':
+      'To centrum kosztów jest grupą: wybierz jedno z centrów pod nią.',
+    'dims.refused.disabled': 'To centrum kosztów jest wyłączone.',
+    'dims.refused.projectClosed': 'Ten projekt jest zamknięty.',
+    'dims.refused.projectDisabled': 'Ten projekt jest wyłączony.',
+    'dims.refused.balanceSheet':
+      'Centrum kosztów lub projekt można podać tylko w wierszu przychodu lub kosztu; konto tego wiersza nie jest żadnym z nich.',
+    'dims.refused.inUse':
+      'To centrum kosztów lub projekt jest w użyciu, więc nie można go tak zmienić.',
   },
 });

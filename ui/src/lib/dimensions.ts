@@ -100,3 +100,39 @@ export const postable = (c: CostCenterNode) => !c.isGroup && !c.disabled;
 /** Whether a line can take this project: open, not disabled. */
 export const usableProject = (p: ProjectRow) =>
   p.status === 'open' && !p.disabled;
+
+/**
+ * #42 P4 step 3 (lead r81): what a draft line's pickers offer: the cost
+ * centres a line can take (enabled leaves, in the tree's order) and the
+ * open, enabled projects. Groups and disabled or closed ones are never
+ * offered; the core still judges at save.
+ */
+export function pickerOptions(d: Dimensions): {
+  costCenters: string[];
+  projects: string[];
+} {
+  return {
+    costCenters: treeRows(d.costCenters)
+      .map((r) => r.node)
+      .filter(postable)
+      .map((c) => c.name),
+    projects: d.projects.filter(usableProject).map((p) => p.name),
+  };
+}
+
+/**
+ * The core's dimension refusals (models/baseModels/CostCenter/dimensions.ts
+ * DimensionError codes, in `details.reason` on the line's own field), in
+ * words. Pinned in testApprovalUi to the core's code.
+ */
+export const DIMENSION_REFUSALS: Record<string, string> = {
+  COST_CENTER_GROUP: 'dims.refused.group',
+  COST_CENTER_DISABLED: 'dims.refused.disabled',
+  PROJECT_CLOSED: 'dims.refused.projectClosed',
+  PROJECT_DISABLED: 'dims.refused.projectDisabled',
+  DIMENSION_ON_BALANCE_SHEET: 'dims.refused.balanceSheet',
+  DIMENSION_IN_USE: 'dims.refused.inUse',
+};
+
+export const dimensionRefusalKey = (code: unknown) =>
+  (typeof code === 'string' && DIMENSION_REFUSALS[code]) || null;

@@ -2495,5 +2495,21 @@ export default language({
     'cashiers.refused.notFound': 'Không có thu ngân này.',
     'cashiers.refused.revoked': 'Mã đăng nhập của thu ngân này đã bị thu hồi.',
     'cashiers.refused.noId': 'Không tìm được mã thu ngân trống; hãy thử lại.',
+    'draft.col.costCenter': 'Trung tâm chi phí (không bắt buộc)',
+    'draft.col.project': 'Dự án (không bắt buộc)',
+    'draft.dims.costCenterDefault':
+      'Mặc định (của mặt hàng hoặc tài khoản, nếu có)',
+    'draft.dims.projectNone': 'Không có',
+    'draft.issue.itemTwice':
+      'Mặt hàng này đã có ở dòng {n}. Mỗi mặt hàng chỉ một dòng trên một chứng từ, nên không thể chia cho nhiều trung tâm chi phí hoặc dự án ở đây: hãy gộp các dòng, hoặc lập mỗi trung tâm chi phí một chứng từ.',
+    'dims.refused.group':
+      'Trung tâm chi phí này là một nhóm: hãy chọn một trung tâm bên dưới nó.',
+    'dims.refused.disabled': 'Trung tâm chi phí này đã bị tắt.',
+    'dims.refused.projectClosed': 'Dự án này đã đóng.',
+    'dims.refused.projectDisabled': 'Dự án này đã bị tắt.',
+    'dims.refused.balanceSheet':
+      'Trung tâm chi phí hoặc dự án chỉ dùng cho dòng doanh thu hoặc chi phí; tài khoản của dòng này không phải.',
+    'dims.refused.inUse':
+      'Trung tâm chi phí hoặc dự án này đang được dùng, nên không thể thay đổi theo cách đó.',
   },
 });

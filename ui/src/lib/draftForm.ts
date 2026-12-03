@@ -15,6 +15,7 @@
  * and a rate. Taxes and totals are the core's: the confirm step shows the
  * request's stored content, never a sum made here.
  */
+import { dimensionRefusalKey } from './dimensions';
 import { toUnits, unitsToString } from './money';
 
 export interface JournalLineForm {
@@ -22,6 +23,20 @@ export interface JournalLineForm {
   party: string;
   debit: string;
   credit: string;
+  /** #42 P4 step 3: '' leaves it to the core's default (the account's). */
+  costCenter?: string;
+  /** '' or missing for none. */
+  project?: string;
+}
+
+/** #42: a line's cost centre and project, only those set. */
+export function lineDimensions(l: { costCenter?: string; project?: string }): {
+  costCenter?: string;
+  project?: string;
+} {
+  const cc = (l.costCenter ?? '').trim();
+  const pj = (l.project ?? '').trim();
+  return { ...(cc ? { costCenter: cc } : {}), ...(pj ? { project: pj } : {}) };
 }
 
 export interface JournalForm {
@@ -32,7 +47,14 @@ export interface JournalForm {
 }
 
 export function emptyLine(): JournalLineForm {
-  return { account: '', party: '', debit: '', credit: '' };
+  return {
+    account: '',
+    party: '',
+    debit: '',
+    credit: '',
+    costCenter: '',
+    project: '',
+  };
 }
 
 export function newJournalForm(today: string): JournalForm {
@@ -161,6 +183,7 @@ export function journalBody(
         account: l.account.trim(),
         ...(d > 0n ? { debit: l.debit.trim() } : { credit: l.credit.trim() }),
         ...(l.party.trim() ? { party: l.party.trim() } : {}),
+        ...lineDimensions(l),
       };
     });
   return {
@@ -193,7 +216,8 @@ export function sentLines(form: JournalForm): number[] {
 export function serverIssues(
   details: unknown,
   sent: number[],
-  list: 'lines' | 'items' = 'lines'
+  list: 'lines' | 'items' = 'lines',
+  message?: string
 ): FormIssue[] {
   const issues =
     details &&
@@ -202,15 +226,30 @@ export function serverIssues(
       ? (details as { issues: { field?: unknown; message?: unknown }[] }).issues
       : [];
   const at = new RegExp(`^${list}\\[(\\d+)\\](.*)$`);
-  return issues.map((x) => {
-    const field = String(x.field ?? '');
+  const map = (field: string) => {
     const m = at.exec(field);
-    const mapped =
-      m && sent[Number(m[1])] !== undefined
-        ? `${list}[${sent[Number(m[1])]}]${m[2]}`
-        : field;
-    return { field: mapped || 'form', message: String(x.message ?? '') };
-  });
+    return m && sent[Number(m[1])] !== undefined
+      ? `${list}[${sent[Number(m[1])]}]${m[2]}`
+      : field;
+  };
+  // #42 P4 (lead r81): one refusal on a line's own field (a cost centre or
+  // project the core refused: `details.field`, its code in
+  // `details.reason`), said at that field, in words when the code is known.
+  const d = (details ?? {}) as { field?: unknown; reason?: unknown };
+  if (!issues.length && typeof d.field === 'string' && d.field) {
+    const key = dimensionRefusalKey(d.reason);
+    return [
+      {
+        field: map(d.field),
+        ...(key ? { key } : {}),
+        message: String(message ?? ''),
+      },
+    ];
+  }
+  return issues.map((x) => ({
+    field: map(String(x.field ?? '')) || 'form',
+    message: String(x.message ?? ''),
+  }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -226,6 +265,10 @@ export interface InvoiceLineForm {
   /** A tax template's name, or '' for no tax. */
   tax: string;
   description: string;
+  /** #42 P4 step 3: '' leaves it to the core's default (the item's, else the account's). */
+  costCenter?: string;
+  /** '' or missing for none. */
+  project?: string;
 }
 
 export interface InvoiceForm {
@@ -248,7 +291,15 @@ export function accountField(
 }
 
 export function emptyInvoiceLine(): InvoiceLineForm {
-  return { item: '', quantity: '1', rate: '', tax: '', description: '' };
+  return {
+    item: '',
+    quantity: '1',
+    rate: '',
+    tax: '',
+    description: '',
+    costCenter: '',
+    project: '',
+  };
 }
 
 export function newInvoiceForm(today: string): InvoiceForm {
@@ -280,11 +331,22 @@ export function invoiceIssues(form: InvoiceForm): FormIssue[] {
     out.push({ field: 'date', key: 'draft.issue.date' });
   if (!form.items.some(used))
     out.push({ field: 'items', key: 'draft.issue.oneItem' });
+  // lead r81: an item takes one line of a document (the core matches a
+  // credit note's lines by item), so it can't be split between cost
+  // centres or projects here; said at the later line, before saving.
+  const firstLine = new Map<string, number>();
   form.items.forEach((l, i) => {
     if (!used(l)) return;
     const at = `items[${i}]`;
     if (!l.item.trim())
       out.push({ field: `${at}.item`, key: 'draft.issue.item' });
+    else if (firstLine.has(l.item.trim()))
+      out.push({
+        field: `${at}.item`,
+        key: 'draft.issue.itemTwice',
+        params: { n: firstLine.get(l.item.trim())! + 1 },
+      });
+    else firstLine.set(l.item.trim(), i);
     const q = quantityIssue(l.quantity);
     if (q) out.push({ field: `${at}.quantity`, key: q });
     // A unit price may have more places than the currency (up to 6).
@@ -336,6 +398,7 @@ export function invoiceBody(
       rate: l.rate.trim(),
       tax: l.tax.trim() || null,
       ...(l.description.trim() ? { description: l.description.trim() } : {}),
+      ...lineDimensions(l),
     })),
     ...(form.account.trim()
       ? { [accountField(side)]: form.account.trim() }

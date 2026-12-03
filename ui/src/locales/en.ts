@@ -2544,5 +2544,21 @@ export default language({
     'cashiers.refused.notFound': 'There is no such cashier.',
     'cashiers.refused.revoked': 'That cashier’s sign-in is already revoked.',
     'cashiers.refused.noId': 'No free cashier id was found; try again.',
+    'draft.col.costCenter': 'Cost centre (optional)',
+    'draft.col.project': 'Project (optional)',
+    'draft.dims.costCenterDefault':
+      'The default (the item’s or account’s, if any)',
+    'draft.dims.projectNone': 'None',
+    'draft.issue.itemTwice':
+      'This item is already on line {n}. An item takes one line on a document, so it can’t be split between cost centres or projects here: combine the lines, or draft one document per cost centre.',
+    'dims.refused.group':
+      'That cost centre is a group: choose one of the centres under it.',
+    'dims.refused.disabled': 'That cost centre is disabled.',
+    'dims.refused.projectClosed': 'That project is closed.',
+    'dims.refused.projectDisabled': 'That project is disabled.',
+    'dims.refused.balanceSheet':
+      'A cost centre or project goes only on an income or expense line; this line’s account is neither.',
+    'dims.refused.inUse':
+      'That cost centre or project is in use, so it can’t be changed that way.',
   },
 });

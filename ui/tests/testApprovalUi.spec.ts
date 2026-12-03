@@ -19980,6 +19980,354 @@ test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on 
   t.end();
 });
 
+test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI’s own forms; one item per document said; the core’s refusals at the line, in words', async (t) => {
+  const dl = await import('../src/lib/dimensions');
+  const df = await import('../src/lib/draftForm');
+  const ses = await import('../src/lib/session');
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  type N81 = import('./sfc').TestNode;
+  const flat = (n: N81 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const fire = (n: N81 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const press = async (n: N81 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const submit = async (m: Awaited<ReturnType<typeof mountApp>>) => {
+    const form = allNodes(m.root).find((n) => n.tag === 'form');
+    await (form?.props.onSubmit as ((e: unknown) => unknown) | undefined)?.({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 40; i++) await settle(2);
+  };
+  const fieldErr = (m: Awaited<ReturnType<typeof mountApp>>, f: string) =>
+    flat(m.byTest('field-error').find((n) => n.props['data-field'] === f));
+  const optionsOf = (n: N81 | undefined) =>
+    (n ? allNodes(n) : [])
+      .filter((x) => x.tag === 'option')
+      .map((x) => String(x.props.value));
+  const ours = (n: string) => /^R(74|79) /.test(n);
+
+  // 1. What a line's pickers offer, from the real view: enabled leaves (not
+  // r79's group nor its disabled centre); open, enabled projects (not r79's
+  // closed or disabled one).
+  const opts = dl.pickerOptions(
+    dl.readDimensions(
+      await api.view<Record<string, unknown>>(APPROVER_TOKEN, 'dimensions')
+    )
+  );
+  t.deepEqual(
+    [opts.costCenters.filter(ours), opts.projects.filter(ours)],
+    [['R74 East (sample)', 'R79 North (sample)'], ['R74 Fit-out (sample)']],
+    'the pickers offer enabled leaf centres and open, enabled projects only'
+  );
+
+  // 2. The bodies, the one-item-per-document check, the route's refusal at
+  // the line (no blank lines sent, so the route's index maps back).
+  const line = (
+    o: Partial<import('../src/lib/draftForm').InvoiceLineForm>
+  ) => ({
+    ...df.emptyInvoiceLine(),
+    ...o,
+  });
+  const invForm = {
+    party: 'UI Eleven Customer',
+    date: '2026-03-16',
+    account: '',
+    terms: '',
+    items: [
+      line({
+        item: 'UI Eleven Service',
+        rate: '10',
+        costCenter: 'R74 East (sample)',
+        project: 'R74 Fit-out (sample)',
+      }),
+      line({}),
+      line({
+        item: 'UI Eleven Service',
+        rate: '5',
+        costCenter: 'R79 North (sample)',
+      }),
+    ],
+  };
+  t.deepEqual(
+    [
+      df.invoiceIssues(invForm),
+      (
+        df.invoiceBody(invForm, 'sales', 'Demo Owner', 'r81-k-0001')
+          .items as unknown[]
+      ).map((i) => {
+        const { costCenter, project } = i as Record<string, unknown>;
+        return [costCenter ?? null, project ?? null];
+      }),
+      (
+        df.journalBody(
+          {
+            date: '2026-03-16',
+            userRemark: '',
+            referenceNumber: '',
+            lines: [
+              {
+                ...df.emptyLine(),
+                account: 'A',
+                debit: '1',
+                costCenter: 'R74 East (sample)',
+              },
+              { ...df.emptyLine(), account: 'B', credit: '1', project: ' ' },
+            ],
+          },
+          'Demo Owner',
+          'r81-k-0002'
+        ).lines as Record<string, unknown>[]
+      ).map((l) => [l.costCenter ?? null, l.project ?? null]),
+      df.serverIssues(
+        {
+          field: 'items[1].costCenter',
+          reason: 'COST_CENTER_GROUP',
+          coreCode: 'x',
+        },
+        [0, 2],
+        'items',
+        'the core’s words'
+      ),
+      df.serverIssues(
+        { field: 'lines[0].project', reason: 'SOMETHING_NEW' },
+        [3],
+        'lines',
+        'the core’s words'
+      ),
+    ],
+    [
+      [
+        {
+          field: 'items[2].item',
+          key: 'draft.issue.itemTwice',
+          params: { n: 1 },
+        },
+      ],
+      [
+        ['R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['R79 North (sample)', null],
+      ],
+      [
+        ['R74 East (sample)', null],
+        [null, null],
+      ],
+      [
+        {
+          field: 'items[2].costCenter',
+          key: 'dims.refused.group',
+          message: 'the core’s words',
+        },
+      ],
+      [{ field: 'lines[3].project', message: 'the core’s words' }],
+    ],
+    'an item on a second line said there (it can’t be split between centres), before saving; each line sends only the centre and project set; the route’s refusal lands on the page’s line, in words for a known code, else the core’s own'
+  );
+
+  // 3. Every DimensionError code the core gives is in words (a new code
+  // fails here), in en, vi and pl.
+  const codes = [
+    ...fs
+      .readFileSync(
+        path.join(root, 'models/baseModels/CostCenter/dimensions.ts'),
+        'utf8'
+      )
+      .matchAll(/new DimensionError\(\s*'([A-Z_]+)'/g),
+  ].map((m) => m[1]);
+  t.deepEqual(
+    [
+      [...new Set(codes)].sort(),
+      [...new Set(codes)].flatMap((c) => {
+        const k = dl.dimensionRefusalKey(c);
+        return !k
+          ? [`${c}: no key`]
+          : (['en', 'vi', 'pl'] as const)
+              .filter((l) => !(k in TABLES[l]))
+              .map((l) => `${c}: no ${l}`);
+      }),
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        [
+          'draft.col.costCenter',
+          'draft.col.project',
+          'draft.dims.costCenterDefault',
+          'draft.dims.projectNone',
+          'draft.issue.itemTwice',
+        ]
+          .filter((k) => !(k in TABLES[l]))
+          .map((k) => `${l}: ${k}`)
+      ),
+    ],
+    [Object.keys(dl.DIMENSION_REFUSALS).sort(), [], []],
+    'the core’s dimension codes, each in words in en, vi and pl; the form’s new words too'
+  );
+
+  // 4. The journal entry form on the suite's server: the pickers; a centre
+  // on the cash line refused by the core at that line, in words; then
+  // saved, the expense line keeping its centre and project.
+  ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+  const expense = (
+    (await getFyo().db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  const sent: unknown[] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        createDraft: (async (...a: Parameters<typeof api.createDraft>) => {
+          sent.push(a[2]);
+          return api.createDraft(...a);
+        }) as typeof api.createDraft,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const je = await mountApp(
+    'NewJournalEntry.vue',
+    '/new/journal-entry',
+    {},
+    mocks
+  );
+  await until(() => je.byTest('line-pick-cost-center').length === 2);
+  const offered = [
+    optionsOf(je.byTest('line-pick-cost-center')[0]),
+    optionsOf(je.byTest('line-pick-project')[0]),
+  ];
+  const at = (id: string) => je.where('id', id)[0];
+  fire(at('je-account-0'), expense);
+  fire(at('je-debit-0'), '12.00');
+  fire(at('je-0-cc'), 'R74 East (sample)');
+  fire(at('je-0-pj'), 'R74 Fit-out (sample)');
+  fire(at('je-account-1'), 'Cash');
+  fire(at('je-credit-1'), '12.00');
+  fire(at('je-1-cc'), 'R79 North (sample)');
+  await submit(je);
+  const refusedAt = [
+    fieldErr(je, 'lines[1].costCenter'),
+    je.byTest('draft-saved').length,
+  ];
+  fire(at('je-1-cc'), '');
+  await submit(je);
+  await until(() => je.byTest('draft-saved').length > 0);
+  const jeName = String(
+    (je.byTest('draft-saved')[0] &&
+      flat(je.byTest('draft-saved')[0]).match(/JV-\d+|\S+-\d+/)?.[0]) ??
+      ''
+  );
+  je.unmount();
+  const jeRows = (await getFyo().db.getAllRaw('JournalEntryAccount', {
+    fields: ['account', 'costCenter', 'project'],
+    filters: { parent: jeName },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  t.deepEqual(
+    [
+      offered,
+      refusedAt,
+      (sent as Record<string, unknown>[]).map((b) =>
+        (b.lines as Record<string, unknown>[]).map((l) => [
+          l.costCenter ?? null,
+          l.project ?? null,
+        ])
+      ),
+      jeRows.map((r) => [r.account, r.costCenter ?? null, r.project ?? null]),
+    ],
+    [
+      [
+        ['', ...opts.costCenters],
+        ['', ...opts.projects],
+      ],
+      [en('dims.refused.balanceSheet'), 0],
+      [
+        [
+          ['R74 East (sample)', 'R74 Fit-out (sample)'],
+          ['R79 North (sample)', null],
+        ],
+        [
+          ['R74 East (sample)', 'R74 Fit-out (sample)'],
+          [null, null],
+        ],
+      ],
+      [
+        [expense, 'R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['Cash', null, null],
+      ],
+    ],
+    'journal entry: each line offers the centres and projects a line can take; a centre on the cash line refused by the core at that line, in words, nothing saved; then saved, the expense line keeping its centre and project'
+  );
+
+  // 5. The sales invoice form: the same item twice said at the second line,
+  // nothing sent; one line with a centre and project saved with them.
+  const sentBefore = sent.length;
+  const inv = await mountApp(
+    'NewInvoice.vue',
+    '/new/sales-invoice',
+    { side: 'sales' },
+    mocks
+  );
+  await until(() => inv.byTest('line-pick-cost-center').length === 1);
+  const iat = (id: string) => inv.where('id', id)[0];
+  fire(iat('inv-party'), 'UI Eleven Customer');
+  fire(iat('inv-item-0'), 'UI Eleven Service');
+  fire(iat('inv-rate-0'), '10');
+  await press(inv.byTest('inv-add')[0]);
+  fire(iat('inv-item-1'), 'UI Eleven Service');
+  fire(iat('inv-rate-1'), '5');
+  fire(iat('inv-1-cc'), 'R79 North (sample)');
+  await submit(inv);
+  const twice = [fieldErr(inv, 'items[1].item'), sent.length - sentBefore];
+  await press(inv.byTest('inv-remove')[1]);
+  fire(iat('inv-0-cc'), 'R74 East (sample)');
+  fire(iat('inv-0-pj'), 'R74 Fit-out (sample)');
+  await submit(inv);
+  await until(() => inv.byTest('draft-saved').length > 0);
+  const invSaid = flat(inv.byTest('draft-saved')[0]);
+  inv.unmount();
+  const invBody = sent[sent.length - 1] as Record<string, unknown>;
+  const invRows = (await getFyo().db.getAllRaw('SalesInvoiceItem', {
+    fields: ['parent', 'item', 'costCenter', 'project'],
+    filters: { item: 'UI Eleven Service', costCenter: 'R74 East (sample)' },
+  })) as Record<string, unknown>[];
+  t.deepEqual(
+    [
+      twice,
+      (invBody.items as Record<string, unknown>[]).map((i) => [
+        i.item,
+        i.costCenter ?? null,
+        i.project ?? null,
+      ]),
+      invRows.some(
+        (r) =>
+          invSaid.includes(String(r.parent)) &&
+          r.project === 'R74 Fit-out (sample)'
+      ),
+    ],
+    [
+      [en('draft.issue.itemTwice', { n: 1 }), 0],
+      [['UI Eleven Service', 'R74 East (sample)', 'R74 Fit-out (sample)']],
+      true,
+    ],
+    'sales invoice: the same item on a second line said there (no split offered), nothing sent; one line with a centre and project saved with them'
+  );
+  t.end();
+});
+
 test('ui r75 (#65 P1): the cashier sign-in refusals in words, pinned to the server', async (t) => {
   const cash = await import('../src/lib/cashiers');
   const co = await import('../src/lib/companies');
