@@ -514,15 +514,20 @@ const itemInput = s.object({
     'Whether the item is sold, bought or both.'
   ),
   itemType: s.enum(['Product', 'Service'] as const),
-  incomeAccount: s.string({
-    max: 200,
-    description: 'Leaf Income account credited when sold.',
-  }),
+  // lead r120 item 5: optional in the schema only so a missing one is
+  // refused with its reason (below); it is still required.
+  incomeAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "Leaf Income account credited when sold. Required, also for an item bought only (for: Purchases), where it is never posted to: the core keeps both accounts on every item, and nothing is guessed. Pass your chart's sales revenue account (e.g. 5111 in a Vietnamese chart).",
+    })
+  ),
   expenseAccount: s.optional(
     s.string({
       max: 200,
       description:
-        "Leaf Expense account debited when bought. Required for a non-stock item. Omit it for a stock item (trackItem): the core sets a stock item's purchase account to Inventory Settings' stockReceivedButNotBilled.",
+        "Leaf Expense account debited when bought. Required for a non-stock item, also one sold only (for: Sales), where it is never posted to: the core keeps both accounts on every item, and nothing is guessed. Pass your chart's cost-of-goods account (e.g. 632 in a Vietnamese chart). Omit it for a stock item (trackItem): the core sets a stock item's purchase account to Inventory Settings' stockReceivedButNotBilled.",
     })
   ),
   tax: s.nullable(
@@ -644,13 +649,23 @@ export const createItem: WriteTool = {
     }
 
     const issues: FieldIssue[] = [];
-    await checkAccount(
-      fyo,
-      input.incomeAccount,
-      'Income',
-      'incomeAccount',
-      issues
-    );
+    if (input.incomeAccount === undefined) {
+      issues.push({
+        field: 'incomeAccount',
+        message:
+          input.for === 'Purchases'
+            ? "incomeAccount is required: for an item bought only (for: Purchases) it is never posted to, but the core keeps both accounts on every item and nothing is guessed. Pass your chart's sales revenue account (e.g. 5111 in a Vietnamese chart)"
+            : 'incomeAccount is required: the leaf Income account credited when it is sold',
+      });
+    } else {
+      await checkAccount(
+        fyo,
+        input.incomeAccount,
+        'Income',
+        'incomeAccount',
+        issues
+      );
+    }
     if (input.trackItem) {
       // #18: a stock item's purchase account is the core's: Inventory
       // Settings' stockReceivedButNotBilled (Item.expenseAccount formula).
@@ -671,7 +686,10 @@ export const createItem: WriteTool = {
     } else if (input.expenseAccount === undefined) {
       issues.push({
         field: 'expenseAccount',
-        message: 'expenseAccount is required for a non-stock item',
+        message:
+          input.for === 'Sales'
+            ? "expenseAccount is required for a non-stock item: for an item sold only (for: Sales) it is never posted to, but the core keeps both accounts on every item and nothing is guessed. Pass your chart's cost-of-goods account (e.g. 632 in a Vietnamese chart)"
+            : 'expenseAccount is required for a non-stock item: the leaf Expense account debited when it is bought',
       });
     } else {
       await checkAccount(

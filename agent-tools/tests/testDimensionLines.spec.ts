@@ -265,8 +265,8 @@ test('refusals on the line, the core\'s code in details.reason, nothing drafted'
   );
   t.deepEqual(
     [at.code, at.details?.reason, at.details?.field],
-    ['VALIDATION_ERROR', 'COST_CENTER_GROUP', 'accounts[1].costCenter'],
-    "the core's refusal: VALIDATION_ERROR on the line it names"
+    ['VALIDATION_ERROR', 'COST_CENTER_GROUP', 'lines[1].costCenter'],
+    "the core's refusal: VALIDATION_ERROR on the line it names (a journal's as its tools name it, lines)"
   );
   const inUse = toAgentToolError(new DimensionError('DIMENSION_IN_USE', 'Cost centre X is in use'));
   t.deepEqual([inUse.details?.reason, inUse.details?.field], ['DIMENSION_IN_USE', undefined], 'one naming no line: no field');

@@ -94,6 +94,7 @@ If it's false, confirm it without asking. The threshold is the Human's setting: 
 - **Defaults:** without one, the item's or account's default centre is filled in, and the result shows which. Null can't clear a default.
 - **Check the preview:** the approval's `posting` shows each income and expense row by centre and project. Tell the Human the split you drafted.
 - **Masters:** `create_cost_center` / `create_project` (and `update_…`) are recorded changes. A group centre, a disabled one, or a closed project can't take a line.
+- **Reading by centre or project:** `get_profit_and_loss` and `get_general_ledger` take `costCenter` / `project` (null: the rows without one). `get_profit_and_loss` with `groupBy` gives a column per centre or project.
 
 **Price lists** hold rates per item: `create_price_list`, `update_price_list`, `get_price_list`, `list_price_lists`. Name one as `priceList` on a draft invoice or quote, and a line without a rate takes the list's. Check `rates` in the result: it says which rate each line used. Without a list, or for an item the list does not price, state the rate.
 
