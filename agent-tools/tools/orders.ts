@@ -170,7 +170,8 @@ function orderError(
  * `threshold` (null: none set, never); `companyTotal` (its total in the
  * company currency at its own rate); `approval`: for a draft, its newest
  * open confirm approval (pending or approved, with its effective status:
- * stale, lapsed...), for a confirmed order the one its confirm used; null
+ * stale, lapsed...; one that still matches it first), for a confirmed
+ * order the one its confirm used; null
  * if none. A sales order: null (never signed off).
  */
 export async function signOffOf(fyo: Fyo, o: Order) {
@@ -195,19 +196,32 @@ export async function signOffOf(fyo: Fyo, o: Order) {
   let approval: { id: string; status: string } | null = null;
   const used =
     (o.status ?? 'draft') === 'draft' ? null : await confirmApprovalOf(fyo, o);
-  const record = used
-    ? await getApproval(fyo, used)
-    : (
-        await listApprovalRecords(fyo, {
-          schemaName: PURCHASE_ORDER,
-          name: o.name as string,
-          action: 'confirm',
-        })
-      ).find((a) => a.status === 'pending' || a.status === 'approved') ??
-      null;
-  if (record) {
+  if (used) {
+    const record = await getApproval(fyo, used);
+    if (record) {
+      const d = await describeApproval(fyo, record, { checkPosting: false });
+      approval = { id: d.id, status: d.effectiveStatus };
+    }
+    return { required, threshold, companyTotal, approval };
+  }
+  // A draft (verifier-2 r88 note 1): the open request that still matches
+  // it, newest first (the one confirm_order would use when approved); else
+  // the newest open one, with why it can't be used (stale, lapsed, ...).
+  const open = (
+    await listApprovalRecords(fyo, {
+      schemaName: PURCHASE_ORDER,
+      name: o.name as string,
+      action: 'confirm',
+    })
+  ).filter((a) => a.status === 'pending' || a.status === 'approved');
+  for (const record of open) {
     const d = await describeApproval(fyo, record, { checkPosting: false });
-    approval = { id: d.id, status: d.effectiveStatus };
+    const seen = { id: d.id, status: d.effectiveStatus };
+    approval ??= seen;
+    if (d.effectiveStatus === 'approved' || d.effectiveStatus === 'pending') {
+      approval = seen;
+      break;
+    }
   }
   return { required, threshold, companyTotal, approval };
 }
@@ -718,7 +732,7 @@ export const getOrderTool: ReadTool = {
   name: 'get_order',
   kind: 'read',
   description:
-    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status } of its newest open confirm approval, or of the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, so a services-only order is delivered at once and then follows billing (to bill, then completed).",
+    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, so a services-only order is delivered at once and then follows billing (to bill, then completed).",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const ref = await orderRef(ctx.fyo, input.order, 'order');

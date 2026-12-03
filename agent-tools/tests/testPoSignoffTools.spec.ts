@@ -310,7 +310,24 @@ test('a confirmed order names the approval its confirm used, not a newer open on
   await approve(a1);
   await write('update_draft_order', { name, party: 'NCC Duyệt', date: '2026-05-04', items: items(7) });
   const a2 = (await write('request_approval', { schemaName: 'PurchaseOrder', name, action: 'confirm' })).approval.id;
+  // verifier-2 r88 note 1: a draft names the open request that matches it.
+  t.deepEqual(
+    (await read('get_order', { order: name })).order.signOff.approval,
+    { id: a2, status: 'pending' },
+    'at 7 units: A2, the newer request that matches (A1 is stale)'
+  );
+  await write('update_draft_order', { name, party: 'NCC Duyệt', date: '2026-05-04', items: items(9) });
+  t.deepEqual(
+    (await read('get_order', { order: name })).order.signOff.approval,
+    { id: a2, status: 'stale' },
+    'at 9 units neither matches: the newest, A2, stale'
+  );
   await write('update_draft_order', { name, party: 'NCC Duyệt', date: '2026-05-04', items: items(6) });
+  t.deepEqual(
+    (await read('get_order', { order: name })).order.signOff.approval,
+    { id: a1, status: 'approved' },
+    'back to 6: A1, approved and matching, though A2 is newer (stale now)'
+  );
   const out = await write('confirm_order', { order: name });
   t.deepEqual([out.approval, a2 > a1], [a1, true], 'confirmed under A1 (A2 is newer)');
   t.deepEqual(

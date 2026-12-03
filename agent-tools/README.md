@@ -726,7 +726,9 @@ Sales and purchase orders are core-dev-2's (`models/baseModels/Order`); these ar
     - `required`: whether `confirm_order` needs a Human's approval now (strictly above the threshold). It's null for a foreign order with no rate while a threshold is set.
     - `threshold`: null when none is set (never needed).
     - `companyTotal`: the total in the company currency at the order's own rate.
-    - `approval`: `{ id, status }`, the newest open `confirm` approval of a draft, or the one a confirmed order's confirm used, with its effective status (`pending`, `approved`, `stale`, `lapsed`, `posted` once used); null if none.
+    - `approval`: `{ id, status }` with its effective status (`pending`, `approved`, `stale`, `lapsed`, `posted` once used); null if none.
+      - For a draft: its newest open `confirm` approval that still matches it (the one `confirm_order` uses once approved), else its newest open one, showing why it can't be used.
+      - For a confirmed order: the one its confirm used.
   - **Above the threshold:**
     1. `request_approval { schemaName: "PurchaseOrder", name, action: "confirm" }`.
     2. A Human approves it.
