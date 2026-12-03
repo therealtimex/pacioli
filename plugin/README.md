@@ -179,6 +179,17 @@ The skill tells agents never to open `/setup` or call `/api/setup/*`. It names t
 
 The token is not in the server's start environment: the launcher reads it from the file after the process starts. So `ps eww` does not show it, unlike a token passed in by the host.
 
+## Cashier sign-ins (#65)
+
+A shop with staff gives each cashier their own sign-in for the till. The company's approver makes each one (`POST /api/till/cashiers`), and can list and revoke them. Each sign-in is made for a person, never for an agent: the agent tools refuse it.
+
+- **The sign-in** is `pacioli-cashier-` followed by 64 hex characters. It's shown once, when it's made, and never again. If it's lost, it's revoked and a new one is made.
+- **Where it's kept:** only its SHA-256 digest is stored, in the company's own file (`TillCashier`), so it travels with the company's backups. It's never written to a token file, a log or a URL.
+- **What it can reach:** a cashier signs in (`/api/session` answers `role: "cashier"`). Every other route refuses a cashier (403 `CASHIER_NOT_ALLOWED`), and so do the agent tools, on loopback too. The till opens to cashiers in a later step.
+- **A revoked or unknown sign-in** gets 401 `cashier_token_invalid` from the next request on, whatever the company count. So does the sign-in of an archived company. It is never taken as `main`'s.
+
+More is in `docs/several-companies.md`.
+
 ## Updates and the backup
 
 Reinstalling the plugin with a new `version` (the Marketplace update, or `install-plugin --force`) works like this:

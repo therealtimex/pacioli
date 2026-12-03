@@ -136,6 +136,30 @@ Owner only: each takes `main`'s approver token, and each is recorded in `main`'s
 - **`GET /api/companies`** (the owner's) also lists `archived` (`id`, `name`, `archivedAt`) and `countries`, as the setup page offers them, for the owner's New company form.
 - **Moving a folder aside** while Pacioli is stopped still works, but archive instead: a moved folder's tokens are simply unknown, and with only `main` left a request is taken as `main`'s.
 
+## Cashier sign-ins (#65)
+
+Each company's approver can give each cashier their own draft-only sign-in for the till.
+
+- **Made, listed and revoked** with the company's own approver token. Main's token doesn't reach a further company's cashiers.
+  - `POST /api/till/cashiers` `{fullName, approverId, approverKind?, reason}` answers `{cashier, token}`. The token is shown in that answer only.
+  - `GET /api/till/cashiers` lists `{id, fullName, madeAt, madeBy, revokedAt, revokedBy, revokeReason}`, never a digest.
+  - `POST /api/till/cashiers/<id>/revoke` `{approverId, approverKind?, reason}` takes effect from the next request. It's never undone: a cashier who needs a sign-in again gets a new one.
+  - Each one is recorded in that company's approver log: `cashier_create` and `cashier_revoke`, with the id and name, never the token.
+- **The token** is `pacioli-cashier-` followed by 64 hex characters. Only its SHA-256 is kept, in the company's file (`TillCashier.tokenDigest`). A cashier is never deleted, and its id is `CSH-` followed by 8 hex characters.
+- **Which company:** the token decides it, as the other tokens do. Every open company's cashiers are compared. `X-Pacioli-Company`, if sent, must name the same company.
+- **What a cashier reaches:** `GET /api/session` answers `{company, role: "cashier", cashier: {id, fullName}}` (the approver's answer has `role: "approver"`). Every other route refuses a live cashier with 403 `CASHIER_NOT_ALLOWED`, and so does any route added later unless it opens to cashiers on purpose. The agent tools refuse one too, on loopback as elsewhere. The till routes open to cashiers in the next step (#65 P2), for their own sessions only.
+- **A cashier-shaped token that is no live cashier of an open company** gets 401 `cashier_token_invalid`, whatever the company count. That covers a revoked or unknown sign-in, a malformed one, and one of an archived or unopened company. It is never taken as `main`'s.
+
+| Code | Status | When |
+|---|---|---|
+| `cashier_token_invalid` | 401 | a revoked, unknown or malformed cashier sign-in, or one of a company that isn't open |
+| `CASHIER_NOT_ALLOWED` | 403 | a live cashier on any route but the session (and, from P2, the till) |
+| `CASHIER_TOKEN_INVALID` | 401 | the same as `cashier_token_invalid`, from the till's own check: a backstop, since the company is resolved before it |
+| `cashier_fields` | 400 | `fullName` empty, over 140 characters, or holding control characters |
+| `approver_fields` | 400 | `approverId` or `reason` missing |
+| `cashier_not_found` | 404 | revoking an id the company doesn't have |
+| `cashier_revoked` | 409 | revoking one already revoked |
+
 ## Not yet
 
 - **The limit as a Local App setting** (#64): the plugin manifest has no settings section yet.

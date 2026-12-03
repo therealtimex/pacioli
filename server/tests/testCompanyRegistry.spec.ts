@@ -27,7 +27,13 @@ import {
   resetRefusedTokens,
   resolveCompany,
   setRefusedTokens,
+  unregisterCompany,
 } from '../companies';
+import type { Fyo } from 'fyo';
+import {
+  cashierDigestHex,
+  loadCashiers,
+} from '../../agent-tools/cashierCredential';
 import { Router } from '../http';
 
 const saved = {
@@ -385,6 +391,83 @@ test("#64 (lead r68 item 3): a refused company's token, an open company's and an
       unknown: ['company_token_required', n],
     },
     `each answer after all ${n} compares: the open companies' (2 each) and the refused set's (2)`
+  );
+  t.end();
+});
+
+test('#65: a cashier sign-in costs the same compares, live in either company, revoked or unknown; it is never main by default', async (t) => {
+  // Two further companies whose files hold cashiers (stub files: only the
+  // read of TillCashier is asked). main, acme and beta are open too.
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = 'agent-token-of-main-0123456789';
+  const tok = (c: string) => `pacioli-cashier-${c.repeat(64)}`;
+  const fileOf = (rows: [string, string, boolean][]) =>
+    ({
+      db: {
+        getAllRaw: async () =>
+          rows.map(([name, token, revoked]) => ({
+            name,
+            fullName: name,
+            tokenDigest: cashierDigestHex(token),
+            revokedAt: revoked ? '2026-12-02T10:00:00Z' : null,
+          })),
+      },
+    } as unknown as Fyo);
+  const cashA = fileOf([
+    ['CSH-0000000a', tok('a'), false],
+    ['CSH-0000000b', tok('b'), true],
+  ]);
+  const cashB = fileOf([['CSH-0000000c', tok('c'), false]]);
+  await loadCashiers(cashA);
+  await loadCashiers(cashB);
+  registerCompany({ ...fake('cash-a'), fyo: () => cashA });
+  registerCompany({ ...fake('cash-b'), fyo: () => cashB });
+  const real = crypto.timingSafeEqual;
+  let compares = 0;
+  crypto.timingSafeEqual = ((
+    a: NodeJS.ArrayBufferView,
+    b: NodeJS.ArrayBufferView
+  ) => {
+    compares += 1;
+    return real(a, b);
+  }) as typeof crypto.timingSafeEqual;
+  const tokens = {
+    'cash-a live': tok('a'),
+    'cash-b live': tok('c'),
+    'cash-a revoked': tok('b'),
+    unknown: tok('d'),
+    'malformed (the prefix only)': 'pacioli-cashier-',
+  };
+  const seen: Record<string, [string, number]> = {};
+  try {
+    for (const [who, token] of Object.entries(tokens)) {
+      compares = 0;
+      let answer: string;
+      try {
+        answer = resolveCompany({
+          headers: { authorization: `Bearer ${token}` },
+        } as http.IncomingMessage).id;
+      } catch (e) {
+        answer = (e as { code?: string }).code ?? 'error';
+      }
+      seen[who] = [answer, compares];
+    }
+  } finally {
+    crypto.timingSafeEqual = real;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    unregisterCompany('cash-a');
+    unregisterCompany('cash-b');
+  }
+  const n = (companies().length + 2) * 2 + 3;
+  t.deepEqual(
+    seen,
+    {
+      'cash-a live': ['cash-a', n],
+      'cash-b live': ['cash-b', n],
+      'cash-a revoked': ['cashier_token_invalid', n],
+      unknown: ['cashier_token_invalid', n],
+      'malformed (the prefix only)': ['cashier_token_invalid', n],
+    },
+    `each answer after all ${n} compares: the open companies' tokens (2 each) and every cashier (3)`
   );
   t.end();
 });
