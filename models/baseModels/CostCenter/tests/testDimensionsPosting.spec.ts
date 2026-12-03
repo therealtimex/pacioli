@@ -25,7 +25,11 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
-import { confirmOrder } from 'models/baseModels/Order/orderActions';
+import {
+  cancelOrder,
+  closeOrder,
+  confirmOrder,
+} from 'models/baseModels/Order/orderActions';
 import {
   draftInvoiceFromOrder,
   draftStockTransferFromOrder,
@@ -1236,6 +1240,303 @@ test('lead core2-task r85 (verifier-2 r44 note 2): a leaf on any line or ledger 
     'a group with a centre under it: refused as a leaf'
   );
   t.equal(await stored('CN Trống'), 1, 'it stays a group');
+});
+
+/** A refusal's code and where it points, or 'saved'. */
+async function refusedAt(fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (e) {
+    const x = e as Any;
+    return [x.code ?? x.name, x.table ?? null, x.line ?? null, x.field ?? null];
+  }
+  return 'saved';
+}
+const centreOf = async (name: string, isGroup = true) =>
+  (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, name, {
+      skipDocumentCache: true,
+    })
+  ).setAndSync('isGroup', isGroup);
+const newLeaf = (name: string) =>
+  fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name,
+      parentCostCenter: 'Toàn Công Ty',
+    })
+    .sync();
+async function saveQuote(lines: Record<string, unknown>[]) {
+  const doc = fyo.doc.getNewDoc(ModelNameEnum.SalesQuote, {
+    party: 'KH Phân Bổ',
+    date: day('04-26'),
+    account: acc('131'),
+  });
+  await doc.set('party', 'KH Phân Bổ');
+  for (const l of lines) await doc.append('items', { ...l } as Any);
+  await doc.sync();
+  return doc;
+}
+async function newOrder(
+  schemaName: string,
+  lines: Record<string, unknown>[]
+): Promise<Doc> {
+  const doc = fyo.doc.getNewDoc(schemaName, {
+    party:
+      schemaName === ModelNameEnum.SalesOrder ? 'KH Phân Bổ' : 'NCC Phân Bổ',
+    date: day('04-26'),
+  });
+  for (const l of lines)
+    await doc.append('items', {
+      item: SERVICE,
+      transferQuantity: 1,
+      rate: fyo.pesa(100000),
+      ...l,
+    } as Any);
+  return doc;
+}
+
+test('lead core2-task r86 item 1: a quote line counts as a use: a quote-only centre stays a leaf and is not deleted; five documents named, then a count', async (t) => {
+  await newLeaf('CN Báo Giá');
+  const q = await saveQuote([
+    { item: SERVICE, quantity: 1, rate: 100000, costCenter: 'CN Báo Giá' },
+  ]);
+  const asGroup = await refusal(() => centreOf('CN Báo Giá'));
+  t.ok(
+    asGroup.startsWith(
+      `Cost centre CN Báo Giá is used on 1 line (SalesQuote ${q.name} (draft)), so it stays a leaf`
+    ),
+    `a draft quote's line: made a group, refused (${asGroup.slice(0, 90)}…)`
+  );
+  const del = await refusal(async () =>
+    (
+      await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Báo Giá', {
+        skipDocumentCache: true,
+      })
+    ).delete()
+  );
+  t.ok(
+    del.startsWith('DIMENSION_IN_USE') &&
+      del.includes(`SalesQuote ${q.name} (draft)`),
+    `deleted: refused, naming the quote (${del.slice(0, 90)}…)`
+  );
+  await q.submit();
+  t.ok(
+    (await refusal(() => centreOf('CN Báo Giá'))).includes(
+      `SalesQuote ${q.name} (submitted)`
+    ),
+    'a submitted quote reads as submitted, not posted'
+  );
+
+  // verifier-2 r88 probe c: seven drafts, five named.
+  await newLeaf('CN Bảy');
+  for (let i = 0; i < 7; i++)
+    await invoice(
+      'SalesInvoice',
+      '04-26',
+      [{ item: SERVICE, quantity: 1, rate: 100000, costCenter: 'CN Bảy' }],
+      false
+    );
+  const seven = await refusal(() => centreOf('CN Bảy'));
+  t.ok(
+    seven.startsWith('Cost centre CN Bảy is used on 7 lines (') &&
+      seven.includes(', and 2 more documents), so it stays a leaf') &&
+      (seven.match(/SalesInvoice \S+ \(draft\)/g) ?? []).length === 5,
+    `seven drafts: five named, "and 2 more documents" (${seven.slice(0, 60)}…)`
+  );
+});
+
+test('lead core2-task r86 item 2: an order or quote line on a group, disabled or unknown centre (or unknown project) is refused at save, naming the line', async (t) => {
+  for (const schemaName of [
+    ModelNameEnum.SalesOrder,
+    ModelNameEnum.PurchaseOrder,
+  ]) {
+    t.deepEqual(
+      await refusedAt(async () =>
+        (
+          await newOrder(schemaName, [{}, { costCenter: 'Toàn Công Ty' }])
+        ).sync()
+      ),
+      ['COST_CENTER_GROUP', 'items', 1, 'costCenter'],
+      `${schemaName}: a group centre on line 2, refused on items[1].costCenter`
+    );
+    t.deepEqual(
+      await refusedAt(async () =>
+        (await newOrder(schemaName, [{ costCenter: 'CN Tắt' }])).sync()
+      ),
+      ['COST_CENTER_DISABLED', 'items', 0, 'costCenter'],
+      `${schemaName}: a disabled centre, refused`
+    );
+  }
+  t.deepEqual(
+    await refusedAt(async () =>
+      (
+        await newOrder(ModelNameEnum.SalesOrder, [
+          { costCenter: 'CN Không Có' },
+        ])
+      ).sync()
+    ),
+    ['COST_CENTER_UNKNOWN', 'items', 0, 'costCenter'],
+    'an unknown centre: refused in words, not by the database'
+  );
+  t.deepEqual(
+    await refusedAt(async () =>
+      (
+        await newOrder(ModelNameEnum.SalesOrder, [{ project: 'DA Không Có' }])
+      ).sync()
+    ),
+    ['PROJECT_UNKNOWN', 'items', 0, 'project'],
+    'an unknown project: refused in words'
+  );
+  t.deepEqual(
+    await refusedAt(() =>
+      saveQuote([
+        {
+          item: SERVICE,
+          quantity: 1,
+          rate: 100000,
+          costCenter: 'Toàn Công Ty',
+        },
+      ])
+    ),
+    ['COST_CENTER_GROUP', 'items', 0, 'costCenter'],
+    'a quote: a group centre refused'
+  );
+  t.deepEqual(
+    await refusedAt(() =>
+      saveQuote([
+        { item: SERVICE, quantity: 1, rate: 100000, costCenter: 'CN Tắt' },
+      ])
+    ),
+    ['COST_CENTER_DISABLED', 'items', 0, 'costCenter'],
+    'a quote: a disabled centre refused'
+  );
+  t.equal(
+    await refusal(async () =>
+      (
+        await newOrder(ModelNameEnum.SalesOrder, [{ costCenter: 'CN Hà Nội' }])
+      ).sync()
+    ),
+    'saved',
+    'an enabled leaf: saved'
+  );
+});
+
+test('lead core2-task r86 item 2: an order or quote saved before on a centre since disabled or made a group still opens, confirms, closes and cancels; a changed or new line on it is refused', async (t) => {
+  // Disabled since: the real path.
+  await newLeaf('CN Sẽ Tắt');
+  const so = await newOrder(ModelNameEnum.SalesOrder, [
+    { costCenter: 'CN Sẽ Tắt' },
+  ]);
+  await so.sync();
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Sẽ Tắt', {
+      skipDocumentCache: true,
+    })
+  ).setAndSync('disabled', true);
+  const ref = { schemaName: ModelNameEnum.SalesOrder, name: so.name! } as Any;
+  const open = await fyo.doc.getDoc(ModelNameEnum.SalesOrder, so.name!, {
+    skipDocumentCache: true,
+  });
+  t.equal(
+    (open as Any).items[0].costCenter,
+    'CN Sẽ Tắt',
+    'it opens, its line on the disabled centre'
+  );
+  await (open as Any).items[0].set('transferQuantity', 2);
+  t.equal(
+    await refusal(() => open.sync()),
+    'saved',
+    "another field of that line changed: saved (its centre isn't judged again)"
+  );
+  await open.append('items', {
+    item: SERVICE,
+    transferQuantity: 1,
+    rate: fyo.pesa(100000),
+    costCenter: 'CN Sẽ Tắt',
+  } as Any);
+  t.deepEqual(
+    await refusedAt(() => open.sync()),
+    ['COST_CENTER_DISABLED', 'items', 1, 'costCenter'],
+    'a new line on it: refused'
+  );
+  t.equal(
+    await refusal(() =>
+      confirmOrder(fyo, { ...ref, by: 'dims-test', reason: 'thử' })
+    ),
+    'saved',
+    'it confirms'
+  );
+  t.equal(
+    await refusal(() =>
+      closeOrder(fyo, { ...ref, by: 'dims-test', reason: 'thử' })
+    ),
+    'saved',
+    'it closes'
+  );
+
+  // A group since: stored as before r85 (the line on a centre then made a
+  // group), by a raw write.
+  const so2 = await newOrder(ModelNameEnum.SalesOrder, [
+    { costCenter: 'CN Hà Nội' },
+  ]);
+  await so2.sync();
+  await fyo.db.update('SalesOrderItem', {
+    name: (so2 as Any).items[0].name,
+    costCenter: 'Toàn Công Ty',
+  });
+  const open2 = await fyo.doc.getDoc(ModelNameEnum.SalesOrder, so2.name!, {
+    skipDocumentCache: true,
+  });
+  t.equal(
+    (open2 as Any).items[0].costCenter,
+    'Toàn Công Ty',
+    'one stored on a group opens'
+  );
+  await (open2 as Any).items[0].set('costCenter', 'Cả Nước');
+  t.deepEqual(
+    (await refusedAt(() => open2.sync()))[0],
+    'COST_CENTER_UNKNOWN',
+    "that line's centre changed (to a name that isn't one): judged"
+  );
+  const open3 = await fyo.doc.getDoc(ModelNameEnum.SalesOrder, so2.name!, {
+    skipDocumentCache: true,
+  });
+  await (open3 as Any).items[0].set('project', 'DA Một');
+  t.deepEqual(
+    await refusedAt(() => open3.sync()),
+    ['COST_CENTER_GROUP', 'items', 0, 'costCenter'],
+    "that line's project changed: the line is judged again, its group refused"
+  );
+  t.equal(
+    await refusal(() =>
+      cancelOrder(fyo, {
+        schemaName: ModelNameEnum.SalesOrder,
+        name: so2.name!,
+        by: 'dims-test',
+        reason: 'thử',
+      })
+    ),
+    'saved',
+    'it cancels'
+  );
+
+  const q = await saveQuote([
+    { item: SERVICE, quantity: 1, rate: 100000, costCenter: 'CN Hà Nội' },
+  ]);
+  await fyo.db.update('SalesQuoteItem', {
+    name: (q as Any).items[0].name,
+    costCenter: 'Toàn Công Ty',
+  });
+  const oq = await fyo.doc.getDoc(ModelNameEnum.SalesQuote, q.name!, {
+    skipDocumentCache: true,
+  });
+  await (oq as Any).items[0].set('quantity', 2);
+  t.equal(
+    await refusal(() => oq.sync()),
+    'saved',
+    'a quote stored on a group: opens and saves with its line unchanged'
+  );
+  t.equal(await refusal(() => oq.submit()), 'saved', 'and submits');
 });
 
 test('deleting a centre or project in use: refused in words, naming each use; an unused one is deleted', async (t) => {

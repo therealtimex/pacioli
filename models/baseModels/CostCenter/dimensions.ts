@@ -76,7 +76,21 @@ export const DIMENSION_LINES: Record<string, string> = {
   [ModelNameEnum.StockMovement]: 'StockMovementItem',
   [ModelNameEnum.SalesOrder]: 'SalesOrderItem',
   [ModelNameEnum.PurchaseOrder]: 'PurchaseOrderItem',
+  [ModelNameEnum.SalesQuote]: 'SalesQuoteItem',
 };
+
+/**
+ * Documents that never post (orders, quotes; #42, lead core2-task r86):
+ * their lines are checked at save as a posting document's are, but a line
+ * stored before with the same cost centre and project isn't judged again,
+ * so one saved on a centre since made a group or disabled still opens,
+ * confirms, closes and cancels.
+ */
+const NEVER_POSTS = new Set<string>([
+  ModelNameEnum.SalesOrder,
+  ModelNameEnum.PurchaseOrder,
+  ModelNameEnum.SalesQuote,
+]);
 
 const PROFIT_AND_LOSS = new Set(['Income', 'Expense']);
 
@@ -236,10 +250,30 @@ async function sourceLineKeys(
 }
 
 /**
- * Refuses a line's disabled or group cost centre, closed or disabled
- * project, or (on an invoice or journal line) a dimension on an account
- * that isn't an income or expense account, naming the line. Only for a
- * draft being saved or a document being submitted.
+ * An order's or quote's stored lines, by row name: their cost centre and
+ * project (lineKey with no item); null for any other document or one not
+ * yet stored.
+ */
+async function storedLineKeys(doc: Doc): Promise<Map<string, string> | null> {
+  const table = DIMENSION_LINES[doc.schemaName];
+  if (!NEVER_POSTS.has(doc.schemaName) || !table || doc.notInserted) {
+    return null;
+  }
+  const rows = (await doc.fyo.db.getAllRaw(table, {
+    fields: ['name', 'costCenter', 'project'],
+    filters: { parent: doc.name! },
+  })) as Raw[];
+  return new Map(
+    rows.map((r) => [String(r.name), lineKey(null, r.costCenter, r.project)])
+  );
+}
+
+/**
+ * Refuses a line's unknown, disabled or group cost centre, unknown, closed
+ * or disabled project, or (on an invoice or journal line) a dimension on an
+ * account that isn't an income or expense account, naming the line. Only
+ * for a draft being saved or a document being submitted; an order or quote
+ * at every save, its stored lines unchanged since left alone (NEVER_POSTS).
  *
  * A return's line that reverses a line of its source (#42, lead core-task
  * r70: the document in `returnAgainst` has a line with the same item, cost
@@ -268,10 +302,17 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
     doc.schemaName === ModelNameEnum.SalesInvoice ||
     doc.schemaName === ModelNameEnum.PurchaseInvoice;
   const sourceKeys = await sourceLineKeys(doc, table);
+  const stored = await storedLineKeys(doc);
   for (const [i, row] of rows.entries()) {
     const costCenter = (row.costCenter as string | null) || null;
     const project = (row.project as string | null) || null;
     if (!costCenter && !project) {
+      continue;
+    }
+    if (
+      row.name &&
+      stored?.get(row.name) === lineKey(null, costCenter, project)
+    ) {
       continue;
     }
     const label = `${doc.schemaName} ${doc.name ?? ''}, line ${i + 1} (${String(
@@ -287,14 +328,21 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
           filters: { name: costCenter },
         })) as Raw[]
       )[0];
-      if (c && Number(c.isGroup)) {
+      if (!c) {
+        throw new DimensionError(
+          'COST_CENTER_UNKNOWN',
+          `${label}: cost centre ${costCenter} doesn't exist.`,
+          { table, line: i, field: 'costCenter' }
+        );
+      }
+      if (Number(c.isGroup)) {
         throw new DimensionError(
           'COST_CENTER_GROUP',
           `${label}: cost centre ${costCenter} is a group; a line takes a cost centre under it.`,
           { table, line: i, field: 'costCenter' }
         );
       }
-      if (c && Number(c.disabled) && !onSourceKey) {
+      if (Number(c.disabled) && !onSourceKey) {
         throw new DimensionError(
           'COST_CENTER_DISABLED',
           `${label}: cost centre ${costCenter} is disabled.`,
@@ -309,14 +357,21 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
           filters: { name: project },
         })) as Raw[]
       )[0];
-      if (p && Number(p.disabled) && !onSourceKey) {
+      if (!p) {
+        throw new DimensionError(
+          'PROJECT_UNKNOWN',
+          `${label}: project ${project} doesn't exist.`,
+          { table, line: i, field: 'project' }
+        );
+      }
+      if (Number(p.disabled) && !onSourceKey) {
         throw new DimensionError(
           'PROJECT_DISABLED',
           `${label}: project ${project} is disabled.`,
           { table, line: i, field: 'project' }
         );
       }
-      if (p && p.status === 'closed' && !onSourceKey) {
+      if (p.status === 'closed' && !onSourceKey) {
         throw new DimensionError(
           'PROJECT_CLOSED',
           `${label}: project ${project} is closed.`,
@@ -383,8 +438,8 @@ export async function assertDimensionNotInUse(doc: Doc): Promise<void> {
 }
 
 /**
- * The lines (of every document and order, any state) and the ledger rows
- * that carry a cost centre or project, as stored. Read-only.
+ * The lines (of every document, order and quote, any state) and the
+ * ledger rows that carry a cost centre or project, as stored. Read-only.
  */
 export async function lineUses(
   fyo: Fyo,
@@ -418,7 +473,9 @@ export async function lineUses(
         : Number(d.cancelled)
         ? 'cancelled'
         : Number(d.submitted)
-        ? 'posted'
+        ? parent === ModelNameEnum.SalesQuote
+          ? 'submitted'
+          : 'posted'
         : 'draft';
       documents.push(`${parent} ${String(d.name)} (${state})`);
     }
