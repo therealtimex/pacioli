@@ -9,6 +9,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The approver may close a cashier's session or discard in it, never sell or take a return there (403 `SESSION_CASHIER_ONLY`).
   - The server records who acted: `cashierLogin` and `closedByLogin` on the session, `till:cashier:<id>` in the call log. A cashier's session's batch is drafted by `cashier:<id>` for the approver to decide.
   - Every other route still refuses a cashier.
+  - A till batch's reason says who closed the session (a cashier by name and id) and, when the approver closed a cashier's session, whose sales they are; it named the drafter's id (lead r123b). `draftedBy` is unchanged.
   - A cashier returns till sales only: `till-return-source` and `…/returns` take a posted, uncancelled sale that a till sold (any session's). A non-till sales invoice, a draft, a cancelled one or a return answers 404 as an unknown name. The approver's returns are unchanged.
   - A till write's idempotency key is the actor's and the session's: another cashier or session reusing it gets 409, never someone else's sale.
 - **Cost centres and projects in the core** ([#42](https://github.com/therealtimex/pacioli/issues/42); the tools and pages come with #42's P4).
