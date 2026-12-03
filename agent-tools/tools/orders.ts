@@ -22,6 +22,13 @@
  *   order line. #61: from a foreign-currency order they take exchangeRate,
  *   the day's rate, which the core requires and checks (its refusals on
  *   exchangeRate, or on order for CURRENCY_MISMATCH).
+ * - #53 (lead r109): a purchase order above the sign-off threshold (the
+ *   approver's setting) is confirmed only with a Human's `confirm` approval
+ *   (request_approval { schemaName: "PurchaseOrder", action: "confirm" });
+ *   confirm_order uses it (its key recorded) and names it. get_order and
+ *   list_orders give `signOff`; update_draft_order lists the confirm
+ *   approvals its change made stale (approvalsInvalidated); amend_order's
+ *   AMEND_NEEDS_SIGNOFF is BUSINESS_RULE_VIOLATION in the core's words.
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -44,7 +51,19 @@ import {
   OrderLineProgress,
   orderProgress,
 } from 'models/baseModels/Order/orderProgress';
+import {
+  confirmApprovalOf,
+  signOffRequirement,
+} from 'models/baseModels/Order/orderSignoff';
+import { PostingRefusedError } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
+import {
+  approvalContent,
+  contentMatches,
+  describeApproval,
+  getApproval,
+  listApprovalRecords,
+} from '../approvals';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
 import { outflowWarnings } from '../outflowsPostable';
@@ -104,13 +123,19 @@ function orderError(
         ? 'NOT_FOUND'
         : err.code === 'ORDER_NOT_OPEN'
         ? 'CONFLICT'
-        : err.code === 'NOTHING_LEFT' || err.code === 'CURRENCY_MISMATCH'
+        : err.code === 'NOTHING_LEFT' ||
+          err.code === 'CURRENCY_MISMATCH' ||
+          // #53: the core's list of what changed and both totals, kept.
+          err.code === 'AMEND_NEEDS_SIGNOFF'
         ? 'BUSINESS_RULE_VIOLATION'
         : 'VALIDATION_ERROR';
     const at =
       err.code === 'LOCATION_REQUIRED'
         ? 'location'
         : err.code === 'EXCHANGE_RATE_REQUIRED' ||
+          // #53: a foreign purchase order with no rate while a sign-off
+          // threshold is set.
+          err.code === 'RATE_REQUIRED' ||
           (rateNotTaken && err.code === 'VALIDATION_ERROR')
         ? 'exchangeRate'
         : err.code === 'CURRENCY_MISMATCH'
@@ -125,9 +150,80 @@ function orderError(
     });
   }
   const e = toAgentToolError(err);
+  // #53: the gate's refusal of a confirm (APPROVAL_REQUIRED, ...) is on the
+  // tool's own input, not the posting tools' `name`.
+  if (err instanceof PostingRefusedError)
+    return new AgentToolError(e.code, e.message, {
+      ...(e.details ?? {}),
+      field,
+    });
   return e.details?.field
     ? e
     : new AgentToolError(e.code, e.message, { ...(e.details ?? {}), field });
+}
+
+/**
+ * #53 (lead r109): a purchase order's sign-off. `required`: whether
+ * confirming it needs a Human's approval with the threshold as it is now
+ * (null when it can't be told: a foreign order with no rate while a
+ * threshold is set, which confirm_order refuses, RATE_REQUIRED);
+ * `threshold` (null: none set, never); `companyTotal` (its total in the
+ * company currency at its own rate); `approval`: for a draft, its newest
+ * open confirm approval (pending or approved, with its effective status:
+ * stale, lapsed...; one that still matches it first), for a confirmed
+ * order the one its confirm used; null
+ * if none. A sales order: null (never signed off).
+ */
+export async function signOffOf(fyo: Fyo, o: Order) {
+  if (o.schemaName !== PURCHASE_ORDER) return null;
+  let required: boolean | null = null;
+  let threshold: string | null = null;
+  let companyTotal: string | null = null;
+  try {
+    const r = await signOffRequirement(o);
+    required = r.required;
+    threshold = r.threshold;
+    companyTotal = r.companyTotal;
+  } catch (err) {
+    if (!(err instanceof OrderError) || err.code !== 'RATE_REQUIRED') throw err;
+    const t = (await fyo.db.getSingleValues({
+      fieldname: 'purchaseOrderApprovalAbove',
+      parent: ModelNameEnum.AccountingSettings,
+    })) as { value?: unknown }[];
+    threshold = t[0]?.value ? moneyToString(fyo.pesa(String(t[0].value))) : null;
+  }
+  if (threshold !== null) threshold = moneyToString(fyo.pesa(threshold));
+  let approval: { id: string; status: string } | null = null;
+  const used =
+    (o.status ?? 'draft') === 'draft' ? null : await confirmApprovalOf(fyo, o);
+  if (used) {
+    const record = await getApproval(fyo, used);
+    if (record) {
+      const d = await describeApproval(fyo, record, { checkPosting: false });
+      approval = { id: d.id, status: d.effectiveStatus };
+    }
+    return { required, threshold, companyTotal, approval };
+  }
+  // A draft (verifier-2 r88 note 1): the open request that still matches
+  // it, newest first (the one confirm_order would use when approved); else
+  // the newest open one, with why it can't be used (stale, lapsed, ...).
+  const open = (
+    await listApprovalRecords(fyo, {
+      schemaName: PURCHASE_ORDER,
+      name: o.name as string,
+      action: 'confirm',
+    })
+  ).filter((a) => a.status === 'pending' || a.status === 'approved');
+  for (const record of open) {
+    const d = await describeApproval(fyo, record, { checkPosting: false });
+    const seen = { id: d.id, status: d.effectiveStatus };
+    approval ??= seen;
+    if (d.effectiveStatus === 'approved' || d.effectiveStatus === 'pending') {
+      approval = seen;
+      break;
+    }
+  }
+  return { required, threshold, companyTotal, approval };
 }
 
 const num = (v: unknown) => Number(v ?? 0) || 0;
@@ -254,6 +350,7 @@ async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
   const progress = progressOf(await orderProgress(fyo, o));
   return {
     ...(await serializeOrder(fyo, o)),
+    signOff: await signOffOf(fyo, o),
     progress,
     ...(withDocs ? { documents: await madeFrom(fyo, o) } : {}),
   };
@@ -430,7 +527,7 @@ export const updateDraftOrder: WriteTool = {
   name: 'update_draft_order',
   kind: 'write',
   description:
-    "#47: replace a DRAFT order's party, dates, lines and terms (as create took them). A confirmed order's lines change only with amend_order, which is recorded.",
+    "#47: replace a DRAFT order's party, dates, lines and terms (as create took them). A confirmed order's lines change only with amend_order, which is recorded. #53: a purchase order's confirm approval for the previous content becomes stale (listed in approvalsInvalidated); request a new one before confirm_order.",
   input: updateInput,
   async run(ctx, input: InferShape<typeof updateInput.shape>, call) {
     const { fyo } = ctx;
@@ -454,8 +551,28 @@ export const updateDraftOrder: WriteTool = {
       await doc.sync();
       await call.attach(ref.schemaName, input.name);
     });
+    // #53, as update_draft_invoice: the open confirm approvals the new
+    // content no longer matches.
+    const saved = await loadOrder(fyo, ref);
+    const approvalsInvalidated =
+      ref.schemaName === PURCHASE_ORDER
+        ? (
+            await listApprovalRecords(fyo, {
+              schemaName: ref.schemaName,
+              name: input.name,
+              action: 'confirm',
+            })
+          )
+            .filter(
+              (a) =>
+                (a.status === 'approved' || a.status === 'pending') &&
+                !a.consumedAt &&
+                !contentMatches(a, approvalContent(saved, 'confirm'))
+            )
+            .map((a) => a.id)
+        : [];
     return {
-      result: await orderView(fyo, ref),
+      result: { ...(await orderView(fyo, ref)), approvalsInvalidated },
       reference: { schemaName: ref.schemaName, name: input.name },
     };
   },
@@ -486,13 +603,15 @@ function actionTool(
       // verifier-2 r77 note 2: the action and the call's attach in one
       // transaction, as the documents from an order, so a failed attach
       // leaves the order as it was and a retry runs the action once.
-      let done: { auditRecord: string };
+      let done: { auditRecord: string; approval?: unknown };
       try {
         done = await withDbTransaction(fyo, async () => {
           const d = await act(fyo, {
             ...ref,
             by: input.agentId,
             reason: input.reason,
+            // #53: recorded on the approval a confirm uses (consumedByKey).
+            key: call.key,
           });
           await call.attach(ref.schemaName, input.order);
           return d;
@@ -504,6 +623,14 @@ function actionTool(
         result: {
           order: await orderView(fyo, ref),
           auditRecord: done.auditRecord,
+          // #53: the confirm approval it used (null: none was needed or
+          // current).
+          ...(name === 'confirm_order'
+            ? {
+                approval:
+                  typeof done.approval === 'string' ? done.approval : null,
+              }
+            : {}),
         },
         reference: ref,
       };
@@ -513,7 +640,7 @@ function actionTool(
 
 export const confirmOrderTool = actionTool(
   'confirm_order',
-  '#47: confirm a draft order (sent or accepted): its lines are then locked except by amend_order, and documents can be made from it. Recorded (AuditRecord OrderConfirmed) with the agent and its reason. Not an approval: an order posts nothing.',
+  "#47: confirm a draft order (sent or accepted): its lines are then locked except by amend_order, and documents can be made from it. Recorded (AuditRecord OrderConfirmed) with the agent and its reason. An order posts nothing, and a sales order or a purchase order at or below the sign-off threshold needs no approval. #53: a purchase order whose total in the company currency (get_order signOff.companyTotal) is above the threshold (signOff.threshold, the approver's setting) needs a Human's approval first: request_approval { schemaName: \"PurchaseOrder\", name, action: \"confirm\" }, then confirm_order once it is approved; without one it is refused, APPROVAL_REQUIRED (or APPROVAL_STALE if the order changed after approval), and nothing is confirmed. A foreign purchase order needs its rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). The result names the approval used (`approval`; null when none was needed or current). Once confirmed with an approval, amend_order may only reduce the order.",
   confirmOrder
 );
 export const closeOrderTool = actionTool(
@@ -556,7 +683,7 @@ export const amendOrderTool: WriteTool = {
   name: 'amend_order',
   kind: 'write',
   description:
-    "#47: change a confirmed order's lines (quantity, rate, tax) or add a line; recorded (OrderAmended, before and after) with the agent and its reason. The way out of an over-quantity refusal (ORDER_QUANTITY_REFUSED), besides close_order. A line can't go below what was already delivered or billed.",
+    "#47: change a confirmed order's lines (quantity, rate, tax) or add a line; recorded (OrderAmended, before and after) with the agent and its reason. The way out of an over-quantity refusal (ORDER_QUANTITY_REFUSED), besides close_order. A line can't go below what was already delivered or billed. #53: a purchase order confirmed with a sign-off may only be reduced (a quantity lowered; no new line, no rate raised, no tax changed, its rate unchanged, the total not above the approved one), and one confirmed without may not go above the threshold; anything else is BUSINESS_RULE_VIOLATION (details.reason AMEND_NEEDS_SIGNOFF), the core's message naming what changed and both totals, and nothing changes: order the extra on a second purchase order.",
   input: amendInput,
   async run(ctx, input: InferShape<typeof amendInput.shape>, call) {
     const { fyo } = ctx;
@@ -605,7 +732,7 @@ export const getOrderTool: ReadTool = {
   name: 'get_order',
   kind: 'read',
   description:
-    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed), and the documents made from it with their state. A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, so a services-only order is delivered at once and then follows billing (to bill, then completed).",
+    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, so a services-only order is delivered at once and then follows billing (to bill, then completed).",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const ref = await orderRef(ctx.fyo, input.order, 'order');
@@ -664,6 +791,7 @@ export async function listOrders(
         state: v.progress.state,
         currency: v.currency,
         grandTotal: v.grandTotal,
+        signOff: v.signOff,
         lines: v.progress.lines.map((l) => ({
           orderItem: l.orderItem,
           item: l.item,
@@ -685,7 +813,7 @@ export const listOrdersTool: ReadTool = {
   name: 'list_orders',
   kind: 'read',
   description:
-    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order. Each with party, dates, status, state, total and per line what is left to deliver and to bill.',
+    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order. Each with party, dates, status, state, total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return listOrders(ctx, input);

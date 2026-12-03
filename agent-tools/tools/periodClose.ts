@@ -118,6 +118,9 @@ async function openApprovalsIn(fyo: Fyo, from: string, to: string) {
     const maybe =
       a.status === 'pending' || (a.status === 'approved' && !a.consumedAt);
     if (!maybe) continue;
+    // #53 (lead r109): a purchase order's confirm approval posts nothing,
+    // so it never holds a period open (the core's period lock skips it too).
+    if (a.action === 'confirm') continue;
     const date = await documentDate(fyo, a.schemaName, a.name);
     if (!inPeriod(date)) continue;
     const { effectiveStatus } = await describeApproval(fyo, a, {
