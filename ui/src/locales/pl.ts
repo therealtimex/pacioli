@@ -1005,6 +1005,7 @@ export default language({
     'settings.log.at': 'Kiedy',
     'settings.log.who': 'Kto',
     'settings.log.reason': 'Uzasadnienie',
+    'settings.log.change': 'Zmiana',
     // #35 in #11's steps: a closed period, a batch post that stopped.
     'own.refused.periodLocked':
       'Księgi są zamknięte do {lockDate} włącznie; ten dokument ma datę {date}. Nie można go zatwierdzić ani zaksięgować, dopóki zatwierdzający nie otworzy ponownie okresu. Nic nie zostało zatwierdzone ani zaksięgowane.',

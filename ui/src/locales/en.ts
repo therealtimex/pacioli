@@ -953,6 +953,7 @@ export default language({
     'settings.log.at': 'When',
     'settings.log.who': 'Who',
     'settings.log.reason': 'Reason',
+    'settings.log.change': 'Change',
     // #35 in #11's steps: a closed period, a batch post that stopped.
     'own.refused.periodLocked':
       'The books are closed until {lockDate}, that day included; this is dated {date}. It cannot be approved or posted unless an approver reopens the period. Nothing was approved or posted.',

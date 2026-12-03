@@ -19279,8 +19279,17 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     void (sp.byTest('settings-send')[0]?.props.onClick as () => unknown)();
     await until(() => sp.byTest('settings-notice').length > 0);
     const after = flat(sp.byTest('threshold-state')[0]);
+    await until(() => sp.byTest('actions-table').length > 0);
+    // The newest action's change, as the log labels it.
+    const logged = flat(
+      allNodes(sp.byTest('actions-table')[0]).find(
+        (n) =>
+          n.tag === 'td' &&
+          n.props['data-label'] === translate('en', 'settings.log.change')
+      )
+    );
     sp.unmount();
-    return { before, issues, dialog, after };
+    return { before, issues, dialog, after, logged };
   };
   const set = await setThreshold('100.00', 'r73: purchase orders above 100');
   t.deepEqual(
@@ -19290,6 +19299,7 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
       sent[0],
       set.dialog.includes(translate('en', 'settings.threshold.confirmWhat')),
       set.after,
+      set.logged,
     ],
     [
       [`threshold ${translate('en', 'settings.threshold.badAmount')}`],
@@ -19306,8 +19316,14 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
           amount: usd('100.00'),
         }),
       }),
+      `${translate('en', 'settings.threshold.title')}: ${translate(
+        'en',
+        'settings.threshold.none'
+      )} → ${translate('en', 'settings.threshold.above', {
+        amount: usd('100.00'),
+      })}`,
     ],
-    'the threshold: a bad amount said at the field, nothing sent; then sent as the Human with a reason after a confirmation; the page says it'
+    'the threshold: a bad amount said at the field, nothing sent; then sent as the Human with a reason after a confirmation; the page says it, and its log names the change'
   );
 
   // 2. A purchase order of 3 × 50.00 = 150.00, above it, and its confirm

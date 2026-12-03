@@ -339,8 +339,8 @@ function thresholdChange(a: ApproverAction): string {
         {{ t('settings.log.empty') }}
       </p>
       <!-- Up to 639 px (the 560 px panel, a phone) each action is a card,
-           every fact labelled; the log has one setting so far, so a
-           change reads "Off → On". -->
+           every fact labelled. A second-approver change reads "Off → On";
+           #53's threshold names itself ("Purchase order sign-off: …"). -->
       <table
         v-else-if="actions.length"
         class="tbl tbl-cards tbl-cards-wide"
@@ -353,7 +353,7 @@ function thresholdChange(a: ApproverAction): string {
             <th role="columnheader">{{ t('settings.log.at') }}</th>
             <th role="columnheader">{{ t('settings.log.who') }}</th>
             <th role="columnheader">
-              {{ t('settings.second.title') }}
+              {{ t('settings.log.change') }}
             </th>
             <th role="columnheader">{{ t('settings.log.reason') }}</th>
           </tr>
@@ -376,7 +376,7 @@ function thresholdChange(a: ApproverAction): string {
                 })
               }}
             </td>
-            <td role="cell" :data-label="t('settings.second.title')">
+            <td role="cell" :data-label="t('settings.log.change')">
               {{
                 a.action === 'set_require_second_approver'
                   ? change(a)
