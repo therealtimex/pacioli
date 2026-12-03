@@ -32,7 +32,10 @@
  * - a shipment line takes its own invoice line's discount;
  * - an order made from a quote keeps its lines' centre and project;
  * - a credit note's goods return on centres disabled since (core-dev-2's
- *   core2 r81 probe): on the shipment's centre, the invoice's or its own.
+ *   core2 r81 probe): on the shipment's centre, the invoice's or its own;
+ * - a note's goods return of one centre's line, its cancel and the rest,
+ *   and a hand goods return of a two-rate shipment and its cancel
+ *   (core-dev-2's core2 r82 probes).
  *
  * All names and figures are made up (shared rule 9).
  */
@@ -776,5 +779,180 @@ for (const variant of ['same', 'shipmentEdited'] as const) {
     }
   });
 }
+
+async function noteLeft(name: string) {
+  return (
+    (await fyo.db.getAllRaw('SalesInvoiceItem', {
+      fields: ['costCenter', 'stockNotTransferred'],
+      filters: { parent: name },
+      orderBy: 'idx',
+      order: 'asc',
+    })) as Any[]
+  ).map((r) => [r.costCenter ?? null, Number(r.stockNotTransferred)]);
+}
+
+test(`core-dev-2's core2 r82 probe a: a note on both centres; its goods return of ${SOUTH}'s line only, its cancel, then the rest`, async (t) => {
+  const inv = await invoice('SalesInvoice', '05-20', [
+    { item: STOCK, quantity: 2, rate: 300000, costCenter: NORTH },
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: SOUTH },
+  ]);
+  const s = await shipmentFrom(inv.name!, '2026-05-20');
+  await s.submit();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [NORTH, 0],
+      [SOUTH, 0],
+    ],
+    'all shipped'
+  );
+  const n = (await (inv as Any).getReturnDoc()) as Doc;
+  n.date = day('05-21');
+  await (n.items as Doc[])[0].set('quantity', -1);
+  await n.runFormulas();
+  await n.sync();
+  await n.submit();
+  t.deepEqual(
+    await noteLeft(n.name!),
+    [
+      [NORTH, -1],
+      [SOUTH, -1],
+    ],
+    'note: 1 + 1 to take back'
+  );
+  const out1 = await draftStockReturnForInvoiceReturn(fyo, {
+    invoiceType: 'SalesInvoice',
+    creditNote: n.name!,
+    date: '2026-05-21',
+  });
+  const g1 = await fyo.doc.getDoc(
+    ModelNameEnum.Shipment,
+    (out1.drafts[0] as Any).name
+  );
+  t.deepEqual(
+    linesOf(g1).sort(),
+    [
+      [-1, NORTH],
+      [-1, SOUTH],
+    ].sort(),
+    'drafted: one per centre'
+  );
+  const ni = (g1.items as Doc[]).findIndex((r) => r.costCenter === NORTH);
+  await g1.remove('items', ni);
+  await g1.sync();
+  await g1.submit();
+  t.deepEqual(
+    await noteLeft(n.name!),
+    [
+      [NORTH, -1],
+      [SOUTH, 0],
+    ],
+    `a goods return of ${SOUTH}'s line only clears the note's ${SOUTH} line`
+  );
+  await g1.cancel();
+  t.deepEqual(
+    await noteLeft(n.name!),
+    [
+      [NORTH, -1],
+      [SOUTH, -1],
+    ],
+    `its cancel puts it back on ${SOUTH}`
+  );
+  const out2 = await draftStockReturnForInvoiceReturn(fyo, {
+    invoiceType: 'SalesInvoice',
+    creditNote: n.name!,
+    date: '2026-05-22',
+  });
+  const g2 = await fyo.doc.getDoc(
+    ModelNameEnum.Shipment,
+    (out2.drafts[0] as Any).name
+  );
+  await g2.submit();
+  t.deepEqual(
+    await noteLeft(n.name!),
+    [
+      [NORTH, 0],
+      [SOUTH, 0],
+    ],
+    'the rest: both 0'
+  );
+  t.equal(
+    Number(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['stockNotTransferred'],
+          filters: { name: n.name! },
+        })) as Any[]
+      )[0].stockNotTransferred
+    ),
+    0,
+    'note total 0'
+  );
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [NORTH, 0],
+      [SOUTH, 0],
+    ],
+    'invoice untouched by the note path'
+  );
+  t.deepEqual(
+    await unnetted([s.name!, g2.name!]).then((u) =>
+      u.filter(([k]) => k.includes(SOUTH))
+    ),
+    [],
+    `${SOUTH}: shipped 1, back 1`
+  );
+});
+
+test("core-dev-2's core2 r82 probe b: no centres, 2 + 1 of one item at two rates; a hand goods return of the shipment, then its cancel", async (t) => {
+  const inv = await invoice('SalesInvoice', '05-23', [
+    { item: STOCK, quantity: 2, rate: 300000 },
+    { item: STOCK, quantity: 1, rate: 310000 },
+  ]);
+  const s = await shipmentFrom(inv.name!, '2026-05-23');
+  await s.submit();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [null, 0],
+      [null, 0],
+    ],
+    'all shipped'
+  );
+  const back = (await (s as Any).getReturnDoc()) as Doc;
+  back.date = day('05-24');
+  await back.sync();
+  await back.submit();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [null, 2],
+      [null, 1],
+    ],
+    'goods back: each line its own quantity, capped'
+  );
+  t.equal(
+    Number(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['stockNotTransferred'],
+          filters: { name: inv.name! },
+        })) as Any[]
+      )[0].stockNotTransferred
+    ),
+    3,
+    'invoice total 3'
+  );
+  await back.cancel();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [null, 0],
+      [null, 0],
+    ],
+    'cancel of the return: 0 again'
+  );
+});
 
 closeTestFyo(fyo, __filename);
