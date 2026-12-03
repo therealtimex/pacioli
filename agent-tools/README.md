@@ -733,7 +733,7 @@ Sales and purchase orders are core-dev-2's (`models/baseModels/Order`); these ar
     3. `confirm_order` uses it. Its result names it (`approval`), and the approval records the call's idempotency key (`posted.idempotencyKey`).
 
     Without a current approved one, `confirm_order` is refused (`APPROVAL_REQUIRED`, `APPROVAL_PENDING`, `APPROVAL_STALE`... on `order`, naming the request to make), and nothing is confirmed.
-  - **At or below it:** `confirm_order` confirms with no approval (`approval: null`). Don't ask for one. Core-dev's #53 follow-up refuses such a request (`CONFLICT`).
+  - **At or below it,** or with no threshold set: `confirm_order` confirms with no approval (`approval: null`). A request for one is refused: `CONFLICT` on `name`, `details.reason` `SIGN_OFF_NOT_NEEDED`, with `companyTotal` and `threshold`, and nothing is requested. A pending request stays valid if the threshold moves later.
   - **Changed after the request:** `update_draft_order` lists the stale approval (`approvalsInvalidated`); request again.
   - **A foreign purchase order needs its rate** while a threshold is set: `RATE_REQUIRED`, `VALIDATION_ERROR` on `exchangeRate`, from `request_approval` and `confirm_order`. A rate of 1 counts as none (the schema's default), so an order in a currency pegged 1:1 can't be confirmed while a threshold is set.
   - **Refused at the request** (`CONFLICT`): a sales order, an order that isn't a draft, or any action but `confirm` on an order.

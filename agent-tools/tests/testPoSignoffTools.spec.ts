@@ -253,18 +253,27 @@ test('at or below the threshold: confirmed with no approval, none asked for', as
   t.equal(await approvalsOf(name), 0, 'no approval was made for it');
 });
 
-test('below the threshold, a confirm request (lead r109: refused once core r58 lands)', async (t) => {
-  const name = await po(3);
-  // FLIP at core-dev's #53 follow-up (core r58): the request is then
-  // refused, CONFLICT "no sign-off needed: total X, threshold Y", and no
-  // approval is made. Until then the core takes it, and signOff says it
-  // isn't needed.
-  const req = await write('request_approval', { schemaName: 'PurchaseOrder', name, action: 'confirm' });
-  t.deepEqual(
-    [req.approval.status, req.signOff.required, req.signOff.companyTotal],
-    ['pending', false, '3000000.00'],
-    'requested today, signOff.required false (flips to CONFLICT with core r58)'
-  );
+test('a confirm request when no sign-off is needed: CONFLICT (SIGN_OFF_NOT_NEEDED), nothing requested', async (t) => {
+  // Lead r109/r112, core r58: below the threshold, and equal to it (only
+  // above needs one), the request is refused, naming the total and the
+  // threshold; no approval is made.
+  for (const [quantity, total] of [
+    [3, '3000000.00'],
+    [5, '5000000.00'],
+  ] as const) {
+    const name = await po(quantity);
+    const err = await refused('request_approval', { schemaName: 'PurchaseOrder', name, action: 'confirm' });
+    t.deepEqual(
+      [err.code, err.details?.field, err.details?.reason, err.details?.companyTotal, err.details?.threshold],
+      ['CONFLICT', 'name', 'SIGN_OFF_NOT_NEEDED', total, '5000000.00'],
+      `${total}: CONFLICT on name, SIGN_OFF_NOT_NEEDED, with the total and the threshold`
+    );
+    t.ok(
+      err.message.includes(total) && err.message.includes('5000000.00') && /confirm_order/.test(err.message),
+      `${total}: its words name both and say to confirm it with confirm_order`
+    );
+    t.equal(await approvalsOf(name), 0, `${total}: no approval was made`);
+  }
 });
 
 test('update_draft_order after a request: approvalsInvalidated, stale, confirm_order APPROVAL_STALE', async (t) => {
