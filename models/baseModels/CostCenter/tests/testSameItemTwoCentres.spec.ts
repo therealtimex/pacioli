@@ -38,7 +38,8 @@
  *   with only a project carries dimensions for (i) (verifier-2 r43); the
  *   request's check (dimensionRefusal, as request_approval) agrees, and
  *   the invoice can't be cancelled while the draft exists (core-dev-2's
- *   core2 r84 probe);
+ *   core2 r84 probe); an invoice stored as cancelled gives no exemption
+ *   (verifier-2's r44 probe c);
  * - a credit note's goods return on centres disabled since (core-dev-2's
  *   core2 r81 probe): on the invoice's centre, or the shipment's own
  *   where the invoice line has none;
@@ -1369,6 +1370,32 @@ test(`core-dev-2's core2 r84 probe: the request's check passes a drafted shipmen
     );
   } finally {
     await centre.setAndSync('disabled', false);
+  }
+});
+
+test(`verifier-2's r44 probe c: a shipment linked to an invoice stored as cancelled gets no exemption: its line on a centre disabled since is refused`, async (t) => {
+  const inv = await invoice('SalesInvoice', '07-03', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: RETIRED },
+  ]);
+  const s = await shipmentFrom(inv.name!, '2026-07-04');
+  // A cancel is refused while a shipment made from the invoice exists
+  // (core-dev-2's r84 probe), so the cancelled state is written as
+  // stored, as from before that rule; put back after, so the company's
+  // books stay sound at close.
+  await fyo.db.update('SalesInvoice', { name: inv.name!, cancelled: true });
+  const centre = await fyo.doc.getDoc(ModelNameEnum.CostCenter, RETIRED);
+  await centre.setAndSync('disabled', true);
+  try {
+    const r = await refusal(async () => {
+      await s.submit();
+    });
+    t.ok(
+      r.startsWith('COST_CENTER_DISABLED Shipment ') && r.includes(RETIRED),
+      `the shipment's line refused, its invoice cancelled: ${r}`
+    );
+  } finally {
+    await centre.setAndSync('disabled', false);
+    await fyo.db.update('SalesInvoice', { name: inv.name!, cancelled: false });
   }
 });
 
