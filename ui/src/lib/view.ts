@@ -796,6 +796,9 @@ const neg = (v: unknown) => {
   return u === null ? String(v) : unitsToString(-u);
 };
 
+/** #52: the document view says no shipping bill is recorded for an export. */
+export const SHIPPING_BILL_NONE = 'none';
+
 /** Signed amount (debit positive) to a debit/credit pair. */
 function sided(units: bigint): { debit: string; credit: string } {
   return units >= 0n
@@ -918,6 +921,22 @@ export function documentView(
     field('field.currency', c.currency);
     field('field.exchangeRate', c.exchangeRate);
     if (c.isReturn) field('field.returnAgainst', c.returnAgainst ?? '—');
+    // #52 (India): an export, and (the document view only, not signed
+    // content) its shipping bill: number|date|port, or none recorded yet.
+    if (c.gstExport) {
+      field('field.gstExport', c.gstExport);
+      if ('shippingBill' in c && !c.isReturn) {
+        const b = c.shippingBill as Record<string, unknown> | null;
+        field(
+          'field.shippingBill',
+          b
+            ? `${str(b.billNumber) ?? ''}|${str(b.billDate) ?? ''}|${
+                str(b.portCode) ?? ''
+              }`
+            : SHIPPING_BILL_NONE
+        );
+      }
+    }
     field('field.netTotal', c.netTotal);
     field('field.grandTotal', c.grandTotal);
     field('field.outstandingAmount', c.outstandingAmount);
