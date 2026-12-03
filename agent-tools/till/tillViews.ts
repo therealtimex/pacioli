@@ -16,6 +16,7 @@ import { Fyo } from 'fyo';
 import type { RawValueMap } from 'fyo/core/types';
 import type { QueryFilter } from 'utils/db/types';
 import { Doc } from 'fyo/model/doc';
+import type { Invoice } from 'models/baseModels/Invoice/Invoice';
 import {
   expectedPerMethod,
   sessionDocuments,
@@ -481,36 +482,27 @@ export async function tillReturnSourceView(
     );
   }
   const inv = await fyo.doc.getDoc(ModelNameEnum.SalesInvoice, query.invoice);
-  const returns = await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
-    fields: ['name'],
-    filters: { returnAgainst: query.invoice, cancelled: false },
+  // #66: what is left per line, the core's way (getReturnableByLine: its
+  // posted and draft returns, by item, rate, centre and project, in line
+  // order). By item, every line of an item had the item's returns taken
+  // off it, and a return of 1 took 1 from each line.
+  const left = await (inv as Invoice).getReturnableByLine({
+    includeDrafts: true,
   });
-  const returned = new Map<string, number>();
-  for (const r of returns) {
-    const ret = await fyo.doc.getDoc(
-      ModelNameEnum.SalesInvoice,
-      r.name as string
-    );
-    for (const l of (ret.items as Doc[]) ?? [])
-      returned.set(
-        l.item as string,
-        (returned.get(l.item as string) ?? 0) + Math.abs(Number(l.quantity))
-      );
-  }
   return {
     source: {
       invoice: query.invoice,
       customer: inv.party as string,
       sameSession: (inv.tillSession as string) === query.session,
       posted: Boolean(inv.submitted) && !inv.cancelled,
-      lines: ((inv.items as Doc[]) ?? []).map((l) => {
+      lines: ((inv.items as Doc[]) ?? []).map((l, i) => {
         const sold = Number(l.quantity);
         return {
           item: l.item as string,
           itemName: l.item as string,
           unit: (l.unit as string) || null,
           sold,
-          returnable: Math.max(0, sold - (returned.get(l.item as string) ?? 0)),
+          returnable: Math.max(0, left[i] ?? 0),
           rate: moneyToString(l.rate),
         };
       }),

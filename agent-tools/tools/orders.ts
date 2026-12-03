@@ -79,7 +79,11 @@ import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 import { InvoiceContent, lineSpec, validateContent } from './invoices';
-import { checkRowDimensions, setLineDimensions } from '../lineDimensions';
+import {
+  assertStoredLinesUnique,
+  checkRowDimensions,
+  setLineDimensions,
+} from '../lineDimensions';
 
 export const SALES_ORDER = ModelNameEnum.SalesOrder;
 export const PURCHASE_ORDER = ModelNameEnum.PurchaseOrder;
@@ -948,6 +952,22 @@ function fromOrderTool(
       try {
         made = await withDbTransaction(fyo, async () => {
           const m = await make(fyo, args, ref);
+          // #42 (lead r123): a draft the tools make can always be saved
+          // again unchanged: an invoice line whose order line names no
+          // centre takes the default, which may be another line's centre;
+          // refused as update_draft_invoice refuses it, naming the line and
+          // the default (nothing is kept).
+          if (m.schemaName === 'SalesInvoice' || m.schemaName === 'PurchaseInvoice') {
+            const stored = await fyo.doc.getDoc(m.schemaName, m.name, { skipDocumentCache: true });
+            const ofOrder = new Map(((o.items ?? []) as Doc[]).map((l) => [l.name as string, l]));
+            assertStoredLinesUnique(
+              stored,
+              ((stored.items as Doc[]) ?? []).map((r) => {
+                const line = ofOrder.get(r.orderItem as string);
+                return { costCenter: (line?.costCenter as string) || null, project: (line?.project as string) || null };
+              })
+            );
+          }
           await call.attach(m.schemaName, m.name);
           return m;
         });
