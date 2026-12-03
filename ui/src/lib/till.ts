@@ -894,17 +894,33 @@ export function tillRefusalKey(code: unknown): string | null {
 }
 
 /**
+ * The fields an unknown invoice is named on: the lookup's (`invoice`,
+ * till-return-source) and the send's (`returnAgainst`, POST …/returns).
+ */
+export const RETURN_SOURCE_FIELDS: readonly string[] = [
+  'invoice',
+  'returnAgainst',
+];
+
+/**
  * Lead r85 (agent-dev's r122b): the return form's unknown invoice, its
  * lookup's or its send's `NOT_FOUND` (a mistyped number; for a cashier,
  * anything but a till sale, answered as unknown), in words with the number.
- * The return form only: elsewhere NOT_FOUND keeps the usual text. null for
- * anything else.
+ * The return form only: elsewhere NOT_FOUND keeps the usual text. Lead r87
+ * (verifier-2's r74 note 1): only on the invoice's field, so an unknown
+ * session (`details.field: 'session'`) reads as before. null for anything
+ * else.
  */
 export function returnNotFoundText(
   err: unknown,
   invoice: string
 ): string | null {
-  return err instanceof ApiError && err.code === 'NOT_FOUND'
+  if (!(err instanceof ApiError) || err.code !== 'NOT_FOUND') return null;
+  const field =
+    err.details && typeof err.details === 'object'
+      ? (err.details as { field?: unknown }).field
+      : null;
+  return typeof field === 'string' && RETURN_SOURCE_FIELDS.includes(field)
     ? `${t('till.return.notFound', { invoice })} (NOT_FOUND)`
     : null;
 }

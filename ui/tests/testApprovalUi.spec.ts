@@ -12053,9 +12053,52 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
         (l) => !('till.return.notFound' in TABLES[l])
       ),
       till.returnNotFoundText(
-        new ApiError(404, 'NOT_FOUND', 'Sales invoice "SINV-9" does not exist'),
+        new ApiError(
+          404,
+          'NOT_FOUND',
+          'Sales invoice "SINV-9" does not exist',
+          {
+            field: 'invoice',
+          }
+        ),
         'SINV-9'
       ),
+      till.returnNotFoundText(
+        new ApiError(
+          404,
+          'NOT_FOUND',
+          'returnAgainst: sales invoice SINV-9 does not exist',
+          {
+            field: 'returnAgainst',
+          }
+        ),
+        'SINV-9'
+      ),
+      // Lead r87 (verifier-2's r74 note 1): an unknown session, or no
+      // field named, reads as before.
+      till.returnNotFoundText(
+        new ApiError(404, 'NOT_FOUND', 'Till session "TS-9" does not exist', {
+          field: 'session',
+        }),
+        'SINV-9'
+      ),
+      till.returnNotFoundText(new ApiError(404, 'NOT_FOUND', 'x'), 'SINV-9'),
+      // The fields are the server's: every NOT_FOUND naming the invoice in
+      // the lookup and the send.
+      [
+        ...read('agent-tools/viewHttp.ts').matchAll(
+          /'NOT_FOUND',\s*`Sales invoice[^`]*`,\s*\{ field: '(\w+)' \}/g
+        ),
+        ...read('agent-tools/till/tillViews.ts').matchAll(
+          /'NOT_FOUND',\s*`Sales invoice[^`]*`,\s*\{\s*field: '(\w+)',?\s*\}/g
+        ),
+        ...read('agent-tools/till/tillWrites.ts').matchAll(
+          /'NOT_FOUND',\s*`returnAgainst: sales invoice[^`]*`,\s*\{ field: '(\w+)' \}/g
+        ),
+      ]
+        .map((m) => m[1])
+        .filter((f, i, all) => all.indexOf(f) === i)
+        .sort(),
       till.returnNotFoundText(new ApiError(409, 'SESSION_OPEN', 'x'), 'SINV-9'),
       till.returnNotFoundText(new Error('x'), 'SINV-9'),
       tillRefusalText(new ApiError(404, 'NOT_FOUND', 'x')),
@@ -12073,12 +12116,18 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       `${translate('en', 'till.return.notFound', {
         invoice: 'SINV-9',
       })} (NOT_FOUND)`,
+      `${translate('en', 'till.return.notFound', {
+        invoice: 'SINV-9',
+      })} (NOT_FOUND)`,
+      null,
+      null,
+      [...till.RETURN_SOURCE_FIELDS].sort(),
       null,
       null,
       null,
       [true, true],
     ],
-    'the return form’s unknown invoice in words with its number, in en, vi and pl (its lookup and its send); another refusal, or NOT_FOUND on any other till call, as before'
+    'the return form’s unknown invoice in words with its number, in en, vi and pl (its lookup’s and its send’s field, the server’s); an unknown session, another refusal, or NOT_FOUND on any other till call, as before'
   );
   // #58: that the till and closing pages say them is checked on the
   // mounted pages ("ui #58 (#21): the till pages, mounted …").
