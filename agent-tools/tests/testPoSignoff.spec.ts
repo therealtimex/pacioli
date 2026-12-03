@@ -59,6 +59,7 @@ import {
   purchaseOrderApprovalAbove,
   setPurchaseOrderApprovalAbove,
 } from '../selfApproval';
+import { setPeriodLock } from 'models/closing/periodLock';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -707,6 +708,33 @@ test('0 is a value: every purchase order with a positive total; cleared after 50
     'cleared after 500: the stored value deleted, never again'
   );
   t.equal(await code(() => confirm(small)), 'ok', 'confirms without one');
+});
+
+test('verifier-2 r37 notes: a confirm request in a closed period is not refused; a sales order is never required', async (t) => {
+  await threshold('30000000');
+  await setPeriodLock(fyo, {
+    lockDate: '2026-06-30',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'đóng sổ tháng sáu',
+  });
+  const name = await po(40); // dated 2026-06-10, inside the closed period
+  t.equal(
+    await code(() => ask(name)),
+    'ok',
+    'a confirm posts nothing: requested for a purchase order dated in a closed period'
+  );
+  const so = fyo.doc.getNewDoc(SO, {
+    party: CUSTOMER,
+    date: '2026-07-10',
+  }) as Order;
+  await so.append('items', { item: ITEM, transferQuantity: 50 });
+  await so.sync();
+  t.equal(
+    (await signOffRequirement(await reload(SO, so.name!))).required,
+    false,
+    'a sales order of 55,000,000 above the threshold: not required'
+  );
 });
 
 test('close', async () => {

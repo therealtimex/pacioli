@@ -220,6 +220,10 @@ export async function assertAmendCovered(
     // signed either way, so name it.
     changes.push(fyo.t`lines removed`);
   }
+  // A backstop (verifier-2 r37 note 2): amendOrder takes no rate and a
+  // confirmed order refuses any other save (Order.validate), so the rate
+  // can't change through it today. Kept so a future path that changes the
+  // rate still meets the signed one.
   const signedRate = (signed?.exchangeRate as string | undefined) ?? null;
   const rateNow = order.exchangeRate ? String(order.exchangeRate) : null;
   if (signedRate !== rateNow) {
