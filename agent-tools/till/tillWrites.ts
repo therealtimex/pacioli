@@ -341,9 +341,13 @@ export async function openSession(
         });
         // #65 P2: the cashier's sign-in that opened it, with the session.
         if (actor) {
-          const doc = await fyo.doc.getDoc(ModelNameEnum.TillSession, o.session, {
-            skipDocumentCache: true,
-          });
+          const doc = await fyo.doc.getDoc(
+            ModelNameEnum.TillSession,
+            o.session,
+            {
+              skipDocumentCache: true,
+            }
+          );
           await doc.setAndSync({ cashierLogin: actor.login });
         }
         return o;
@@ -829,7 +833,8 @@ export async function recordReturn(
       const out = await withDbTransaction(fyo, async () => {
         // #65 P2 (lead r122b): a cashier returns a till sale only (any
         // session's); anything else is refused as an unknown name.
-        const unknown = !(await fyo.db.exists(ModelNameEnum.SalesInvoice, source)) ||
+        const unknown =
+          !(await fyo.db.exists(ModelNameEnum.SalesInvoice, source)) ||
           (actor && !(await cashierReturnSource(fyo, actor.login, source)));
         if (unknown) {
           throw new AgentToolError(
@@ -849,7 +854,10 @@ export async function recordReturn(
         // An item asked twice is asked once, summed.
         const asked = new Map<string, number>();
         for (const l of lines)
-          asked.set(l.item, (asked.get(l.item) ?? 0) + Math.abs(Number(l.quantity)));
+          asked.set(
+            l.item,
+            (asked.get(l.item) ?? 0) + Math.abs(Number(l.quantity))
+          );
         // verifier-2 r58: no more than is left to return (posted and draft
         // returns counted, as till-return-source shows it). #66: per line,
         // the item's quantity shared over its lines in line order, each up
@@ -884,10 +892,15 @@ export async function recordReturn(
         // left anything on, in line order (getReturnableByLine without
         // drafts > 0).
         const posted = await (orig as Invoice).getReturnableByLine();
-        const lineOf = posted.map((q, i) => (q > 1e-9 ? i : -1)).filter((i) => i >= 0);
+        const lineOf = posted
+          .map((q, i) => (q > 1e-9 ? i : -1))
+          .filter((i) => i >= 0);
         const rows = ret.items as Doc[];
         const invRows = (orig.items as Doc[]) ?? [];
-        if (rows.length !== lineOf.length || rows.some((r, k) => r.item !== invRows[lineOf[k]]?.item)) {
+        if (
+          rows.length !== lineOf.length ||
+          rows.some((r, k) => r.item !== invRows[lineOf[k]]?.item)
+        ) {
           throw new AgentToolError(
             'BUSINESS_RULE_VIOLATION',
             `${source}: the core's return has ${rows.length} lines for ${lineOf.length} returnable lines. Nothing was recorded.`,
@@ -929,26 +942,46 @@ export async function recordReturn(
           // core's allocateToLines); the item's quantity is shared over its
           // rows in line order. Batch or serial rows keep the item's.
           const plain = (r: Doc) => !r.batch && !r.serialNumber;
-          const room = br.map((r) => (plain(r) ? Math.abs(Number(r.quantity ?? 0)) : 0));
+          const room = br.map((r) =>
+            plain(r) ? Math.abs(Number(r.quantity ?? 0)) : 0
+          );
           const drafts = (await fyo.db.getAllRaw(ModelNameEnum.Shipment, {
             fields: ['name'],
-            filters: { returnAgainst: shp.name!, submitted: false, cancelled: false },
+            filters: {
+              returnAgainst: shp.name!,
+              submitted: false,
+              cancelled: false,
+            },
           })) as { name: string }[];
           const draftLines = drafts.length
             ? ((await fyo.db.getAllRaw(`${ModelNameEnum.Shipment}Item`, {
-                fields: ['item', 'costCenter', 'project', 'quantity', 'batch', 'serialNumber'],
+                fields: [
+                  'item',
+                  'costCenter',
+                  'project',
+                  'quantity',
+                  'batch',
+                  'serialNumber',
+                ],
                 filters: { parent: ['in', drafts.map((d) => d.name)] },
                 orderBy: 'idx',
                 order: 'asc',
               })) as Record<string, unknown>[])
             : [];
-          const keyed = br.map((r) => ({ item: r.item, costCenter: r.costCenter, project: r.project }));
+          const keyed = br.map((r) => ({
+            item: r.item,
+            costCenter: r.costCenter,
+            project: r.project,
+          }));
           const { taken: inDrafts } = allocateToLines(
             keyed,
             room,
             draftLines
               .filter((r) => !r.batch && !r.serialNumber)
-              .map((r) => ({ line: r, quantity: Math.abs(Number(r.quantity ?? 0)) }))
+              .map((r) => ({
+                line: r,
+                quantity: Math.abs(Number(r.quantity ?? 0)),
+              }))
           );
           const free = room.map((r, i) => r - inDrafts[i]);
           const { taken } = allocateToLines(
