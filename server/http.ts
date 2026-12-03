@@ -29,6 +29,7 @@ import http from 'http';
 import { CompanyContext, runInCompany } from '../agent-tools/companyContext';
 import {
   CompanyError,
+  companiesOpening,
   mainCompany,
   readCashiersFor,
   resolveCompany,
@@ -163,6 +164,14 @@ export class Router {
       let company: CompanyContext;
       // #65: a cashier's sign-in is looked up in every open company's
       // cashiers, read first (once per company file).
+      // lead r82: while the companies open, only main is registered, so a
+      // further company's token would be taken as main's: retry instead.
+      if (!route.options.noCompany && companiesOpening())
+        throw new HttpError(
+          503,
+          'core_not_ready',
+          'The companies are still opening; retry shortly'
+        );
       if (!route.options.noCompany) await readCashiersFor(req);
       try {
         company = route.options.noCompany ? mainCompany() : resolveCompany(req);

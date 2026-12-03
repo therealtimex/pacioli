@@ -245,6 +245,17 @@ export function foldersSharingTokens(id: string): string[] {
   return duplicateFolders(ids).get(id) ?? [];
 }
 
+/**
+ * For tests (lead r82): awaited before each further company's file opens at
+ * boot, so a spec can hold the window while the companies open.
+ */
+let beforeFolderOpens: ((id: string) => Promise<void>) | null = null;
+export function setBeforeFolderOpens(
+  hook: ((id: string) => Promise<void>) | null
+): void {
+  beforeFolderOpens = hook;
+}
+
 /** The further companies' folders, opened (boot). */
 export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
@@ -322,6 +333,7 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
       continue;
     }
     try {
+      await beforeFolderOpens?.(id);
       await openCompanyFolder(id, approver, agent);
     } catch (e) {
       console.error(`[pacioli] company ${id} not opened:`, e);

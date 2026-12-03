@@ -36,7 +36,7 @@ Use the URL the status gives (port 7430 unless the Human changed it). Before any
 - If that app id is not there, or its health names another app id, stop and ask the Human which Pacioli to use.
 - If the app is stopped, ask the Human whether to start it (`start-local-app`).
 
-- `GET /api/health` → `{ status: "ok", app: "pacioli", version, company, ... }`; with several companies `company` is `null` and `companies` counts them. `503 { status: "starting" }` while the company file opens.
+- `GET /api/health` → `{ status: "ok", app: "pacioli", version, company, ... }`; with several companies `company` is `null` and `companies` counts them. `503 { status: "starting" }` while the company file opens. `companiesOpening: true` (with `company: null`) while further companies open: calls answer 503 "core_not_ready" until then, so retry shortly.
 - `GET /api/agent-tools` → every tool with its JSON Schema. **Read it first**; it is the authority on tool names and inputs.
 
 ## Calling a tool

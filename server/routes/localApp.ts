@@ -4,7 +4,8 @@
  * as the home URL (the approval UI, server/routes/ui.ts) and GET /api as a
  * JSON index of the endpoints.
  */
-import { companies } from '../companies';
+import packageJson from '../../package.json';
+import { companies, companiesOpening } from '../companies';
 import { companySetupPending } from '../companySetup';
 import { getCoreInfo, isCoreReady } from '../core';
 import { RouteContext, Router, sendJson } from '../http';
@@ -21,6 +22,8 @@ function rtx() {
 function runtime() {
   return { node: process.version, abi: process.versions.modules, platform: process.platform, arch: process.arch };
 }
+
+const approvals = () => ({ approverConfigured: Boolean(process.env.PACIOLI_APPROVER_TOKEN?.trim()) });
 
 /** A plugin install: whether the approver token was shown, and when. */
 function setupField() {
@@ -40,6 +43,13 @@ function health(ctx: RouteContext) {
     return;
   }
 
+  // lead r82 (#46): while the companies open, none is named (only main is
+  // registered yet). Healthy, as the host waits for main only.
+  if (companiesOpening()) {
+    sendJson(ctx.res, 200, { status: 'ok', app: 'pacioli', version: packageJson.pacioliVersion, company: null, companiesOpening: true, approvals: approvals(), ...setupField(), rtx: rtx(), runtime: runtime() });
+    return;
+  }
+
   const info = getCoreInfo();
   // #46: with several companies, none is named without a token.
   const several = companies().length > 1;
@@ -49,7 +59,7 @@ function health(ctx: RouteContext) {
     version: info.pacioliVersion,
     company: several ? null : { name: info.companyName, country: info.countryCode, currency: info.currency },
     ...(several ? { companies: companies().length } : {}),
-    approvals: { approverConfigured: Boolean(process.env.PACIOLI_APPROVER_TOKEN?.trim()) },
+    approvals: approvals(),
     ...setupField(),
     rtx: rtx(),
     runtime: runtime(),

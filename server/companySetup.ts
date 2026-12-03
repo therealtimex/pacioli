@@ -16,6 +16,7 @@ import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import { VN_DATE_FORMAT } from 'regional/vn';
 import path from 'path';
 import { getCountryInfo } from 'utils/misc';
+import { whileCompaniesOpen } from './companies';
 import { openCompanyFolders } from './companyFolders';
 import {
   CoreInfo,
@@ -247,12 +248,16 @@ export async function createCompanyFromSetup(
   }
   const { dbPath } = pending;
   const created = effectiveCompanyOptions(options, pending.defaults);
-  const info = await initCore({ dbPath, newCompany: created });
-  pending = null;
-  // #46 (verifier-2 r45 item 1): the further companies' folders sit beside
-  // main's file, as at a start with a company (server/app.ts), so the owner
-  // can make one without a restart.
-  if (dbPath !== ':memory:') await openCompanyFolders(path.dirname(dbPath));
+  // lead r82: one opening, as at a start (server/app.ts).
+  const info = await whileCompaniesOpen(async () => {
+    const made = await initCore({ dbPath, newCompany: created });
+    pending = null;
+    // #46 (verifier-2 r45 item 1): the further companies' folders sit beside
+    // main's file, as at a start with a company (server/app.ts), so the
+    // owner can make one without a restart.
+    if (dbPath !== ':memory:') await openCompanyFolders(path.dirname(dbPath));
+    return made;
+  });
   return { info, created };
 }
 

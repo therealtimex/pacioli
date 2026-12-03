@@ -2,6 +2,7 @@
  * Pacioli headless server: start/stop the HTTP server around the core.
  */
 import path from 'path';
+import { whileCompaniesOpen } from './companies';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
 import { AddressInfo } from 'net';
@@ -70,13 +71,17 @@ export async function startServer(
   } else {
     resetCompanySetup();
     try {
-      await initCore({
-        dbPath: config.dbPath,
-        newCompany: config.newCompany,
+      // lead r82: one opening, main's file and then the folders, so no
+      // request sees main alone before the further companies are open.
+      await whileCompaniesOpen(async () => {
+        await initCore({
+          dbPath: config.dbPath,
+          newCompany: config.newCompany,
+        });
+        // #46 P2: the further companies, one folder each beside main's file.
+        if (config.dbPath !== ':memory:')
+          await openCompanyFolders(path.dirname(config.dbPath));
       });
-      // #46 P2: the further companies, one folder each beside main's file.
-      if (config.dbPath !== ':memory:')
-        await openCompanyFolders(path.dirname(config.dbPath));
     } catch (error) {
       await closeHttp(server);
       await closeCompanyFolders();
