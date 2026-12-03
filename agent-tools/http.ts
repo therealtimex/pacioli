@@ -21,6 +21,7 @@ import { decodePathPart, parseRequestTarget } from 'utils/requestTarget';
 import { Fyo } from 'fyo';
 import { AgentToolError, httpStatusFor, toAgentToolError } from './errors';
 import { agentToken, approverToken, tokensEqual } from './approvals';
+import { isCashierShaped } from './cashierCredential';
 import { invokeAgentTool } from './invoke';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
@@ -72,6 +73,14 @@ function authorize(
   // The approver credential grants nothing here. Refusing it outright also
   // surfaces a misconfiguration where an agent was handed the approver token.
   const bearer = bearerOf(headers);
+  // #65 (plan-65 A): a cashier's sign-in never reaches the agent tools, on
+  // loopback or not, live or not. Agents use their own credential.
+  if (isCashierShaped(bearer)) {
+    return new AgentToolError(
+      'CASHIER_NOT_ALLOWED',
+      "A cashier sign-in never reaches the agent tools: it is for a person at the till. Agents use their own credential."
+    );
+  }
   // #46: the request's company's approver token; approverToken() reads it
   // (main's is the env one) and, outside a request with several companies
   // open, refuses (agent-dev r89 note 1).

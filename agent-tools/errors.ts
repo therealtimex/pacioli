@@ -47,6 +47,9 @@ export type AgentToolErrorCode =
   | 'METHOD_NOT_ALLOWED'
   | 'FORBIDDEN'
   | 'UNAUTHORIZED'
+  // #65: a cashier's sign-in where it may not go, or one revoked/unknown.
+  | 'CASHIER_NOT_ALLOWED'
+  | 'CASHIER_TOKEN_INVALID'
   | 'PAYLOAD_TOO_LARGE'
   | 'CONFLICT'
   | 'IDEMPOTENCY_KEY_REUSED'
@@ -126,8 +129,10 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
     case 'VALIDATION_ERROR':
       return 400;
     case 'UNAUTHORIZED':
+    case 'CASHIER_TOKEN_INVALID':
       return 401;
     case 'FORBIDDEN':
+    case 'CASHIER_NOT_ALLOWED':
       return 403;
     case 'TOOL_NOT_FOUND':
     case 'NOT_FOUND':
