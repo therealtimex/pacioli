@@ -47,7 +47,14 @@ export class JournalEntryAccount extends Doc {
     // entry is posted (a cancel's save re-runs formulas, see below).
     costCenter: {
       formula: async () => {
-        if (this.costCenter || (await isPostedInDb(this.parentdoc))) {
+        // #42 P3: a closing entry zeroes each account as a whole, so its
+        // lines take no default (an account's default would put the
+        // whole account's close in one centre).
+        if (
+          this.costCenter ||
+          this.parentdoc?.entryType === 'Closing Entry' ||
+          (await isPostedInDb(this.parentdoc))
+        ) {
           return undefined;
         }
         return (

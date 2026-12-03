@@ -334,3 +334,55 @@ export async function assertDimensionNotInUse(doc: Doc): Promise<void> {
     );
   }
 }
+
+/** A cost centre and every centre under it (#42 P3: a group rolls up). */
+export async function costCenterWithDescendants(
+  fyo: Fyo,
+  name: string
+): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+    fields: ['name', 'parentCostCenter'],
+  })) as Raw[];
+  const children = new Map<string, string[]>();
+  for (const r of rows) {
+    const parent = String(r.parentCostCenter ?? '');
+    if (!parent) continue;
+    children.set(parent, [...(children.get(parent) ?? []), String(r.name)]);
+  }
+  const out = new Set<string>();
+  const stack = [name];
+  while (stack.length) {
+    const n = stack.pop()!;
+    if (out.has(n)) continue;
+    out.add(n);
+    stack.push(...(children.get(n) ?? []));
+  }
+  return out;
+}
+
+/**
+ * #42 P3: the test a ledger row passes for a dimension filter (undefined:
+ * any; null: none set; a cost centre: it or a centre under it).
+ */
+export async function dimensionTest(
+  fyo: Fyo,
+  filter?: { costCenter?: string | null; project?: string | null }
+): Promise<(row: { costCenter?: unknown; project?: unknown }) => boolean> {
+  if (!filter) {
+    return () => true;
+  }
+  const centres =
+    typeof filter.costCenter === 'string'
+      ? await costCenterWithDescendants(fyo, filter.costCenter)
+      : null;
+  return (row) => {
+    const c = (row.costCenter as string | null | undefined) || null;
+    const p = (row.project as string | null | undefined) || null;
+    if (filter.costCenter === null && c) return false;
+    if (centres && !(c && centres.has(c))) return false;
+    if (filter.project === null && p) return false;
+    if (typeof filter.project === 'string' && p !== filter.project)
+      return false;
+    return true;
+  };
+}
