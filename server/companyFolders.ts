@@ -27,6 +27,7 @@ import {
   resetRefusedTokens,
   resetCompanies,
   setRefusedTokens,
+  unregisterCompany,
 } from './companies';
 import { NewCompanyOptions, openCompanyFyo } from './core';
 
@@ -45,7 +46,11 @@ let root: string | null = null;
  * company's decisions are signed with its own token, so a decision copied
  * from another company's file is refused at posting, APPROVAL_INVALID.)
  */
-export type BrokenReason = 'incomplete' | 'company_limit' | 'open_failed';
+export type BrokenReason =
+  | 'incomplete'
+  | 'company_limit'
+  | 'open_failed'
+  | 'duplicate_tokens';
 const broken = new Map<string, BrokenReason>();
 
 /** `<dataDir>/companies`, or null for an in-memory `main`. */
@@ -166,6 +171,26 @@ function logHeldToken(id: string, tokens: (string | null)[]): void {
   }
 }
 
+/**
+ * verifier-2 r57: two folders hold one further company's tokens. The one
+ * already open is closed and taken out too; both are listed as broken
+ * (`duplicate_tokens`) and their tokens refused, so neither copy of the
+ * books takes that company's requests.
+ */
+async function closeDuplicate(holder: string, other: string): Promise<void> {
+  const company = companyById(holder);
+  if (!company) return;
+  unregisterCompany(holder);
+  setRefusedTokens(holder, [company.approverToken(), company.agentToken()]);
+  const fyo = company.fyo();
+  if (fyo?.db.isConnected) await fyo.close();
+  broken.set(holder, 'duplicate_tokens');
+  broken.set(other, 'duplicate_tokens');
+  console.error(
+    `[pacioli] companies ${holder} and ${other} hold the same token: neither is opened (move one aside)`
+  );
+}
+
 /** The further companies' folders, opened (boot). */
 export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
@@ -236,6 +261,16 @@ export async function openCompanyFolders(dataDir: string): Promise<void> {
       broken.set(id, 'open_failed');
       logHeldToken(id, [approver, agent]);
       setRefusedTokens(id, [approver, agent]);
+      // verifier-2 r57: a further company's token here means two folders
+      // hold one company's tokens (a copy). Whichever opened first would
+      // take that company's requests into its books, chosen by folder
+      // name; so neither is opened. Main is never taken down: it always
+      // opens first, and a copy of it is only the broken one.
+      if (e instanceof CompanyError && e.code === 'company_token_taken') {
+        const holder =
+          companyHoldingToken(approver) ?? companyHoldingToken(agent);
+        if (holder && holder !== MAIN_COMPANY) await closeDuplicate(holder, id);
+      }
     }
   }
 }

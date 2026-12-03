@@ -1786,6 +1786,102 @@ test("companies (#64, agent-dev r102, lead r71): a folder holding a copy of main
   running = await startServer({ port: 0, dbPath, newCompany: {} });
 });
 
+test('companies (#64, verifier-2 r57): a copy of a further company that sorts first never takes its tokens: with a company file both are broken (duplicate_tokens) and refused; without one the real company answers', async (t) => {
+  const real = path.join(dir, 'companies', 'acme-vn');
+  const copy = path.join(dir, 'companies', '0-acme'); // sorts before acme-vn
+  fs.mkdirSync(copy, { recursive: true, mode: 0o700 });
+  for (const f of ['approver.token', 'agent.token'])
+    fs.copyFileSync(path.join(real, f), path.join(copy, f));
+  for (const f of ['approver.token', 'agent.token'])
+    fs.chmodSync(path.join(copy, f), 0o600);
+  const state = async () => {
+    const list = await call('GET', '/api/companies', MAIN_TOKEN);
+    const session = await call('GET', '/api/session', acme.approverToken);
+    const agentCall = await tool('get_setup_status', acme.agentToken, {});
+    return {
+      open: (list.json.companies as { id: string }[]).map((c) => c.id),
+      broken: (list.json.broken as { id: string; reason: string }[])
+        .filter((b) => b.id === '0-acme' || b.id === 'acme-vn')
+        .map((b) => `${b.id}:${b.reason}`),
+      session: [
+        session.status,
+        code(session) ?? (session.json.company as { id?: string })?.id,
+      ],
+      agent: [
+        agentCall.status,
+        code(agentCall) ??
+          (agentCall.json.result as { company?: { name?: string } })?.company
+            ?.name,
+      ],
+    };
+  };
+
+  // With a company file (a copy of acme's): neither opens.
+  await running.close();
+  fs.copyFileSync(acmeFile(), path.join(copy, 'pacioli.books.db'));
+  const logged: string[] = [];
+  const realError = console.error;
+  console.error = (...args: unknown[]) => {
+    logged.push(args.map(String).join(' '));
+  };
+  try {
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+  } finally {
+    console.error = realError;
+  }
+  const dup = await state();
+  t.deepEqual(
+    [
+      dup.open.includes('0-acme') || dup.open.includes('acme-vn'),
+      dup.broken.sort(),
+      dup.session,
+      dup.agent,
+    ],
+    [
+      false,
+      ['0-acme:duplicate_tokens', 'acme-vn:duplicate_tokens'],
+      [401, 'company_token_required'],
+      [401, 'company_token_required'],
+    ],
+    "with a company file: neither 0-acme nor acme-vn opens (duplicate_tokens); acme's tokens reach neither copy (401)"
+  );
+  t.ok(
+    logged.some((l) =>
+      l.includes(
+        'companies 0-acme and acme-vn hold the same token: neither is opened'
+      )
+    ) &&
+      !logged.some(
+        (l) => l.includes(acme.approverToken) || l.includes(acme.agentToken)
+      ),
+    'the log names both, never the token'
+  );
+  const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
+  t.equal(mainOk.status, 200, "main's own token still works");
+
+  // Without a company file: 0-acme is incomplete; acme's tokens reach acme.
+  await running.close();
+  fs.renameSync(
+    path.join(copy, 'pacioli.books.db'),
+    path.join(dir, '0-acme.books.db.moved')
+  );
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const noFile = await state();
+  t.deepEqual(
+    [
+      noFile.open.includes('acme-vn'),
+      noFile.broken,
+      noFile.session,
+      noFile.agent,
+    ],
+    [true, ['0-acme:incomplete'], [200, 'acme-vn'], [200, 'Công ty Tách Biệt']],
+    "without a company file: 0-acme incomplete; acme's tokens reach acme's own books"
+  );
+  await running.close();
+  fs.renameSync(copy, path.join(dir, '0-acme.moved'));
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+});
+
 test('companies (verifier-2 r45 item 1): a new install made on the setup page; the owner adds a company without a restart', async (t) => {
   await running.close();
   const fresh = path.join(dir, 'fresh');

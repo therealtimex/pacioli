@@ -32,6 +32,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   | `incomplete` | no company file, or a token missing or shorter than 24 characters |
   | `company_limit` | more companies than `PACIOLI_MAX_OPEN_COMPANIES` (below) |
   | `open_failed` | the file didn't open (the error is in the server's log) |
+| `duplicate_tokens` | two folders hold the same further company's token files (a copied folder): neither is opened, the log names both; move one aside and restart |
 
   A broken folder's tokens are refused (401 `company_token_required`), like an archived company's, so they never reach `main`'s books when `main` is the only company open.
 
