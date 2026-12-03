@@ -24,7 +24,9 @@ import {
   mainCompany,
   registerCompany,
   resetCompanies,
+  resetRefusedTokens,
   resolveCompany,
+  setRefusedTokens,
 } from '../companies';
 import { Router } from '../http';
 
@@ -325,6 +327,64 @@ test('#46 (agent-dev r85 note 1): every token costs the same compares, whichever
       'beta agent': ['beta', n],
     },
     `each token picks its company after all ${n} compares (both of each company's)`
+  );
+  t.end();
+});
+
+test("#64 (lead r68 item 3): a refused company's token, an open company's and an unknown one cost the same compares", (t) => {
+  // main, acme and beta are open; 'gone' is refused (archived, or read at
+  // boot and not opened), with its two tokens.
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = 'agent-token-of-main-0123456789';
+  setRefusedTokens('gone', [
+    'approver-token-of-gone-0123456789abcdef',
+    'agent-token-of-gone-0123456789abcdef',
+  ]);
+  const real = crypto.timingSafeEqual;
+  let compares = 0;
+  crypto.timingSafeEqual = ((
+    a: NodeJS.ArrayBufferView,
+    b: NodeJS.ArrayBufferView
+  ) => {
+    compares += 1;
+    return real(a, b);
+  }) as typeof crypto.timingSafeEqual;
+  const tokens = {
+    'main approver': 'approver-token-of-main-0123456789',
+    'acme agent': 'agent-token-of-acme-0123456789abcdef',
+    'gone approver': 'approver-token-of-gone-0123456789abcdef',
+    'gone agent': 'agent-token-of-gone-0123456789abcdef',
+    unknown: 'a-token-nobody-has-0123456789abcdef',
+  };
+  const seen: Record<string, [string, number]> = {};
+  try {
+    for (const [who, token] of Object.entries(tokens)) {
+      compares = 0;
+      let answer: string;
+      try {
+        answer = resolveCompany({
+          headers: { authorization: `Bearer ${token}` },
+        } as http.IncomingMessage).id;
+      } catch (e) {
+        answer = (e as { code?: string }).code ?? 'error';
+      }
+      seen[who] = [answer, compares];
+    }
+  } finally {
+    crypto.timingSafeEqual = real;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    resetRefusedTokens();
+  }
+  const n = companies().length * 2 + 2;
+  t.deepEqual(
+    seen,
+    {
+      'main approver': ['main', n],
+      'acme agent': ['acme', n],
+      'gone approver': ['company_token_required', n],
+      'gone agent': ['company_token_required', n],
+      unknown: ['company_token_required', n],
+    },
+    `each answer after all ${n} compares: the open companies' (2 each) and the refused set's (2)`
   );
   t.end();
 });

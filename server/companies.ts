@@ -130,18 +130,20 @@ function same(a: string | undefined, b: string): boolean {
 }
 
 /**
- * #64 (plan finding B): the SHA-256 digests of archived companies' tokens.
- * Such a token is refused (401) whatever the number of open companies: with
- * only `main` left, a request would otherwise be taken as `main`'s, and an
- * archived company's agent would work in `main`'s books.
+ * #64 (plan finding B; agent-dev r100's gap A): the SHA-256 digests of the
+ * tokens of every further company Pacioli knows but hasn't open: archived,
+ * or read at boot and not opened (incomplete, over the limit, failed to
+ * open). Such a token is refused (401) whatever the number of open
+ * companies: with only `main` left, a request would otherwise be taken as
+ * `main`'s, and that company's agent would work in `main`'s books.
  */
-const archivedTokens = new Map<string, Buffer[]>();
+const refusedTokens = new Map<string, Buffer[]>();
 
-export function setArchivedTokens(
+export function setRefusedTokens(
   id: string,
   tokens: (string | null | undefined)[]
 ): void {
-  archivedTokens.set(
+  refusedTokens.set(
     id,
     tokens
       .filter((t): t is string => !!t && !!t.trim())
@@ -149,20 +151,20 @@ export function setArchivedTokens(
   );
 }
 
-export function clearArchivedTokens(id: string): void {
-  archivedTokens.delete(id);
+export function clearRefusedTokens(id: string): void {
+  refusedTokens.delete(id);
 }
 
-/** For tests and close: no archived tokens. */
-export function resetArchivedTokens(): void {
-  archivedTokens.clear();
+/** For tests and close: no refused tokens. */
+export function resetRefusedTokens(): void {
+  refusedTokens.clear();
 }
 
-/** Whether `token` is an archived company's (every digest compared). */
-function isArchivedToken(token: string): boolean {
+/** Whether `token` is a refused company's (every digest compared). */
+function isRefusedToken(token: string): boolean {
   const d = digest(token);
   let hit = false;
-  for (const list of archivedTokens.values())
+  for (const list of refusedTokens.values())
     for (const a of list) if (timingSafeEqual(a, d)) hit = true;
   return hit;
 }
@@ -171,6 +173,18 @@ function bearer(req: http.IncomingMessage): string | null {
   const h = req.headers.authorization;
   const m = typeof h === 'string' ? /^Bearer\s+(.+)$/i.exec(h.trim()) : null;
   return m ? m[1].trim() : null;
+}
+
+/**
+ * lead r71: the open company whose approver or agent token `token` is, if
+ * any (for the boot log, never the token itself).
+ */
+export function companyHoldingToken(token: string | null): string | null {
+  if (!token) return null;
+  for (const c of companies())
+    if (same(c.approverToken(), token) || same(c.agentToken(), token))
+      return c.id;
+  return null;
 }
 
 /**
@@ -183,32 +197,36 @@ function bearer(req: http.IncomingMessage): string | null {
  */
 export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   const all = companies();
-  let company: CompanyContext | undefined;
-  // #64: an archived company's token is refused like an unknown one with
-  // several companies, and also with only main left (never taken as main's).
   const given = bearer(req);
-  if (given && archivedTokens.size && isArchivedToken(given))
+  // Both checks run before either is read (lead r68 item 3): the refused
+  // set (#64: archived companies, folders read but not opened) and every
+  // open company's tokens (verifier-2 r44 note 3; both of a company's,
+  // agent-dev r85 note 1). So the time tells neither which company matched,
+  // nor which kind of token, nor whether a token once worked.
+  const refused = given ? isRefusedToken(given) : false;
+  const hits = given
+    ? all.map((c) => {
+        const approver = same(c.approverToken(), given);
+        const agent = same(c.agentToken(), given);
+        return approver || agent;
+      })
+    : [];
+  // #64: a refused company's token is refused like an unknown one with
+  // several companies, and also with only main left (never taken as main's).
+  // agent-dev r102: a refused digest never refuses an open company's own
+  // token (a folder holding a copy of main's token files would otherwise
+  // lock main out). Both are computed above, so the time is the same.
+  if (refused && !hits.includes(true))
     throw new CompanyError(
       401,
       'company_token_required',
       "This installation keeps several companies: use the company's own token"
     );
+  let company: CompanyContext | undefined;
   if (all.length === 1) {
     company = all[0];
   } else {
-    const token = bearer(req);
-    if (token) {
-      // Every company's tokens are compared, then the match taken (verifier-
-      // 2 r44 note 3): the time doesn't tell which company matched. Both of
-      // a company's compares run before either is read (agent-dev r85 note
-      // 1), so it doesn't tell an approver token from an agent token either.
-      const hits = all.map((c) => {
-        const approver = same(c.approverToken(), token);
-        const agent = same(c.agentToken(), token);
-        return approver || agent;
-      });
-      company = all[hits.indexOf(true)];
-    }
+    company = all[hits.indexOf(true)];
     if (!company)
       throw new CompanyError(
         401,
