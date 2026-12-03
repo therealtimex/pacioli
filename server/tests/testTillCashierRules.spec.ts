@@ -575,6 +575,46 @@ test('owner-run, as before; the agent token and other routes still refused', asy
   );
 });
 
+test('a rate left out is the item\'s, as till-items shows it (lead r122c): price and sale, a quantity of 1', async (t) => {
+  await tool('update_item', { name: 'TC Dịch Vụ', rate: '100000' });
+  const items = await view(MAIN_TOKEN, 'till-items?search=TC');
+  const shown = (items.json.items as Any[]).find((i) => i.item === 'TC Dịch Vụ')?.rate;
+  t.equal(shown, '100000.00', "till-items: the item's rate");
+  const line = { item: 'TC Dịch Vụ', quantity: 1 };
+  const priced = await till(MAIN_TOKEN, `/${n.ownerSession}/price`, { customer: 'TC Khách', lines: [line] });
+  t.deepEqual(
+    [priced.status, priced.json.priced?.lines?.[0]?.rate, priced.json.priced?.grandTotal],
+    [200, shown, '100000.00'],
+    `price, rate left out, quantity 1: till-items' rate (${JSON.stringify(priced.json).slice(0, 160)})`
+  );
+  const sold = await till(MAIN_TOKEN, `/${n.ownerSession}/sales`, {
+    idempotencyKey: key(),
+    customer: 'TC Khách',
+    draftedBy: 'Owner Desk',
+    lines: [line],
+    payments: [{ method: 'Cash', amount: '100000' }],
+    expectedGrandTotal: '100000',
+  });
+  const [row] = (await mainFyo().db.getAllRaw('SalesInvoiceItem', {
+    fields: ['rate'],
+    filters: { parent: String(sold.json.sale?.invoice) },
+  })) as Any[];
+  t.deepEqual(
+    [sold.status, Number(row?.rate)],
+    [200, 100000],
+    `the sale, rate left out: sold at it (${JSON.stringify(sold.json).slice(0, 160)})`
+  );
+  const two = await till(MAIN_TOKEN, `/${n.ownerSession}/price`, {
+    customer: 'TC Khách',
+    lines: [line, { item: 'TC Dịch Vụ', quantity: 2, rate: '90000' }],
+  });
+  t.deepEqual(
+    two.json.priced?.lines?.map((l: Any) => l.rate),
+    ['100000.00', '90000.00'],
+    'a rate given is kept; the line without one takes the item\'s'
+  );
+});
+
 test("two companies: a cashier works in their own company's till only", async (t) => {
   const made = await call('POST', '/api/companies', MAIN_TOKEN, {
     id: 'acme-vn',

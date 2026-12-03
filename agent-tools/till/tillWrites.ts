@@ -407,8 +407,14 @@ async function draftSaleInvoice(
   });
   await inv.set('party', String(body.customer ?? ''));
   for (const l of saleLines(body.lines)) {
-    await inv.append('items', { item: l.item });
+    // lead r122c (sandbox dogfood): the item is set on the appended row, so
+    // the core's rate formula (dependsOn item) fills a rate left out, as
+    // till-items shows it: the item's, or its price list's. Appended with
+    // the item, the row kept rate 0 unless the quantity changed it (a
+    // quantity of 1, the default, priced at 0).
+    await inv.append('items', {});
     const row = (inv.items as Doc[]).at(-1)!;
+    await row.set('item', l.item);
     await row.set('quantity', Number(l.quantity));
     if (l.rate !== undefined) await row.set('rate', fyo.pesa(l.rate));
     if (l.discountPercent !== undefined)
