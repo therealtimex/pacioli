@@ -19163,6 +19163,63 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
   t.end();
 });
 
+test('ui r75 (#65 P1): the cashier sign-in refusals in words, pinned to the server', async (t) => {
+  const cash = await import('../src/lib/cashiers');
+  const co = await import('../src/lib/companies');
+  // The codes the cashier routes and the company resolver give (HttpError /
+  // CompanyError), and the agent tools' own (AgentErrorCode CASHIER_*).
+  const codes = new Set<string>();
+  for (const f of [
+    'server/cashiers.ts',
+    'server/routes/cashiers.ts',
+    'server/companies.ts',
+  ])
+    for (const m of fs
+      .readFileSync(path.join(root, f), 'utf8')
+      .matchAll(/(?:HttpError|CompanyError)\(\s*\d+,\s*'([a-z_]+)'/g))
+      if (/cashier|approver_fields/.test(m[1])) codes.add(m[1]);
+  for (const m of fs
+    .readFileSync(path.join(root, 'agent-tools/errors.ts'), 'utf8')
+    .matchAll(/\| '(CASHIER_[A-Z_]+)'/g))
+    codes.add(m[1]);
+  t.deepEqual(
+    [...codes].sort(),
+    [
+      'CASHIER_NOT_ALLOWED',
+      'CASHIER_TOKEN_INVALID',
+      'approver_fields',
+      'cashier_fields',
+      'cashier_id',
+      'cashier_not_found',
+      'cashier_revoked',
+      'cashier_token_invalid',
+    ],
+    `the server's cashier codes read (${codes.size})`
+  );
+  t.deepEqual(
+    [...codes].flatMap((c) => {
+      const k = cash.cashierRefusalKey(c);
+      return !k
+        ? [`${c}: no key`]
+        : (['en', 'vi', 'pl'] as const)
+            .filter((l) => !(k in TABLES[l]))
+            .map((l) => `${c}: no ${l}`);
+    }),
+    [],
+    'every cashier refusal is in words, in en, vi and pl (a new code fails here)'
+  );
+  t.deepEqual(
+    [
+      co.COMPANY_REFUSALS.cashier_token_invalid,
+      cash.cashierRefusalKey('CASHIER_TOKEN_INVALID'),
+      cash.cashierRefusalKey('SOMETHING_ELSE'),
+    ],
+    ['cashiers.refused.tokenInvalid', 'cashiers.refused.tokenInvalid', null],
+    'the resolver’s and the till’s invalid-token codes say the same; the company page knows it too; another code keeps the server’s words'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

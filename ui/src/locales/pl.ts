@@ -2556,5 +2556,17 @@ export default language({
       'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
     'companies.refused.duplicateTokens':
       'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
+    'cashiers.refused.tokenInvalid':
+      'Ten login kasjera nie działa: został cofnięty, jest nieznany albo należy do firmy, która nie jest otwarta. Poproś zatwierdzającego o nowy.',
+    'cashiers.refused.notAllowed':
+      'Login kasjera działa tylko przy kasie; to wymaga loginu zatwierdzającego.',
+    'cashiers.refused.fields':
+      'Podaj imię i nazwisko kasjera: najwyżej 140 znaków, bez znaków sterujących.',
+    'cashiers.refused.approverFields':
+      'Działanie wymaga Twojego imienia i powodu.',
+    'cashiers.refused.notFound': 'Nie ma takiego kasjera.',
+    'cashiers.refused.revoked': 'Login tego kasjera jest już cofnięty.',
+    'cashiers.refused.noId':
+      'Nie znaleziono wolnego identyfikatora kasjera; spróbuj ponownie.',
   },
 });

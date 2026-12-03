@@ -2407,5 +2407,15 @@ export default language({
       'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
     'companies.refused.duplicateTokens':
       'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
+    'cashiers.refused.tokenInvalid':
+      'Mã đăng nhập thu ngân này không dùng được: đã bị thu hồi, không rõ, hoặc thuộc công ty chưa mở. Hãy xin người duyệt mã mới.',
+    'cashiers.refused.notAllowed':
+      'Mã thu ngân chỉ dùng cho quầy thu ngân; việc này cần mã của người duyệt.',
+    'cashiers.refused.fields':
+      'Hãy nhập họ tên thu ngân: tối đa 140 ký tự, không có ký tự điều khiển.',
+    'cashiers.refused.approverFields': 'Thao tác cần tên của bạn và lý do.',
+    'cashiers.refused.notFound': 'Không có thu ngân này.',
+    'cashiers.refused.revoked': 'Mã đăng nhập của thu ngân này đã bị thu hồi.',
+    'cashiers.refused.noId': 'Không tìm được mã thu ngân trống; hãy thử lại.',
   },
 });
