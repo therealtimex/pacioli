@@ -26,6 +26,8 @@ export const GST_ISSUE_CODES = [
   'COMPANY_STATE_UNKNOWN',
   'AFTER_TAX_REDUCTION',
   'HSN_MISSING',
+  // #52: an export of goods with no shipping bill recorded (table 6A).
+  'SHIPPING_BILL_MISSING',
 ] as const;
 
 export interface GstIssue {
@@ -112,6 +114,19 @@ export interface Gstr1B2cs extends Tax {
   interState: boolean | null;
   rate: number;
 }
+/** #52: GSTR-1 table 6A, an export invoice at one rate (reports/in/gstReturns.ts). */
+export interface Gstr1Export extends Tax {
+  exportType: 'WPAY' | 'WOPAY';
+  invoice: string;
+  date: string;
+  invoiceValue: string;
+  /** Always 96-Other Countries. */
+  placeOfSupply: string | null;
+  portCode: string | null;
+  shippingBillNo: string | null;
+  shippingBillDate: string | null;
+  rate: number;
+}
 export interface Gstr1Nil {
   interState: boolean;
   registered: boolean;
@@ -131,6 +146,8 @@ export const GSTR1_TABLES = [
   'b2b',
   'b2cl',
   'b2cs',
+  // #52: 6A, exports.
+  'exp',
   'cdnr',
   'cdnur',
   'nil',
@@ -146,6 +163,8 @@ export interface Gstr1 {
   b2b: Gstr1Invoice[];
   b2cl: Gstr1Invoice[];
   b2cs: Gstr1B2cs[];
+  /** #52: 6A, exports (one row per invoice and rate). */
+  exp: Gstr1Export[];
   cdnr: Gstr1Invoice[];
   cdnur: Gstr1Invoice[];
   nil: Gstr1Nil[];
@@ -207,7 +226,7 @@ export function gstIssueKey(code: string): string | null {
  * The GSTR-1 tables Pacioli does not fill (reports/in/gstReturns.ts
  * NOT_FILLED), in words; another table keeps the server's reason.
  */
-export const GSTR1_NOT_FILLED = ['6A/6B/6C', '11', '9A/10', '13', '14/15'];
+export const GSTR1_NOT_FILLED = ['6B/6C', '11', '9A/9C/10', '13', '14/15'];
 export const notFilledKey = (table: string) =>
   GSTR1_NOT_FILLED.includes(table)
     ? `gstr1.notFilled.${table.replace(/\//g, '_')}`

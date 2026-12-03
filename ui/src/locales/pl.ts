@@ -2271,6 +2271,8 @@ export default language({
     'gst.issue.AFTER_TAX_REDUCTION':
       'obniżka po podatku o rupię lub więcej (punkty lojalnościowe, rabat na fakturze): podatek naliczono od wartości sprzed obniżki.',
     'gst.issue.HSN_MISSING': 'pozycja nie ma kodu HSN ani SAC.',
+    'gst.issue.SHIPPING_BILL_MISSING':
+      'eksport towarów nie ma dokumentu wywozu (shipping bill): tabela 6A wymaga kodu portu, numeru i daty.',
     'gst.issue.GST_JOURNAL_ENTRIES':
       'Polecenia księgowania na kontach GST w tym okresie: {count} (Wn {debit}, Ma {credit}). GSTR-3B jest odczytywana tylko z zaksięgowanych faktur, więc ich w niej nie ma: przed złożeniem sprawdź, czy któreś powinno się w niej znaleźć.',
     'gst.refusal.PLACE_OF_SUPPLY_LOCKED':
@@ -2284,6 +2286,7 @@ export default language({
     'gstr1.table.b2cl':
       '5 · B2CL: duże dostawy między stanami dla niezarejestrowanych',
     'gstr1.table.b2cs': '7 · B2CS: pozostałe dostawy dla niezarejestrowanych',
+    'gstr1.table.exp': '6A · EXP: eksport',
     'gstr1.table.cdnr': '9B · CDNR: korekty i noty dla zarejestrowanych',
     'gstr1.table.cdnur': '9B · CDNUR: korekty i noty dla niezarejestrowanych',
     'gstr1.table.nil': '8 · Stawka zerowa, zwolnione i poza GST',
@@ -2296,12 +2299,12 @@ export default language({
     'gstr1.nil.intra.unregistered': 'W obrębie stanu, dla niezarejestrowanych',
     'gstr1.notFilledTitle': 'Tabele, których Pacioli nie wypełnia',
     'gstr1.tableNo': 'Tabela {table}',
-    'gstr1.notFilled.6A_6B_6C':
-      'dostawy ze stawką zerową (eksport, SEZ) i eksport domniemany: Pacioli nie ma rodzaju dostawy eksportowej.',
+    'gstr1.notFilled.6B_6C':
+      'dostawy do jednostek i deweloperów SEZ oraz eksport domniemany: nie są ewidencjonowane osobno (eksport jest w 6A).',
     'gstr1.notFilled.11':
       'otrzymane i rozliczone zaliczki: GST od zaliczek nie jest ewidencjonowany.',
-    'gstr1.notFilled.9A_10':
-      'zmiany: zaksięgowaną fakturę zmienia się tylko korektą lub notą.',
+    'gstr1.notFilled.9A_9C_10':
+      'zmiany: zaksięgowaną fakturę zmienia się tylko korektą lub notą, a notę tylko kolejną notą.',
     'gstr1.notFilled.13': 'wystawione dokumenty: jeszcze nie liczone.',
     'gstr1.notFilled.14_15':
       'dostawy przez operatorów e-commerce: nie są ewidencjonowane.',
