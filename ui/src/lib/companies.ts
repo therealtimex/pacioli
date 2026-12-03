@@ -236,4 +236,6 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   // #64 (tools r73): unarchive refuses a company whose tokens another
   // folder also holds (nothing opened).
   duplicate_tokens: 'companies.refused.duplicateTokens',
+  // #65: a cashier-shaped token that is no live cashier of an open company.
+  cashier_token_invalid: 'cashiers.refused.tokenInvalid',
 };

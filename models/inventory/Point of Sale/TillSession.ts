@@ -20,6 +20,8 @@ import type { Money } from 'pesa';
 export class TillSession extends Doc {
   till?: string | null;
   cashier?: string;
+  /** #65: the cashier's sign-in that opened it (empty: owner-run). */
+  cashierLogin?: string | null;
   status?:
     | 'open'
     | 'closingRequested'
@@ -35,6 +37,8 @@ export class TillSession extends Doc {
   openingDifference?: Money;
   closedAt?: Date | null;
   closedBy?: string | null;
+  /** #65: the cashier's sign-in that closed it (empty: the approver did). */
+  closedByLogin?: string | null;
   closingTotal?: Money;
   closingEntry?: string | null;
   batch?: string | null;

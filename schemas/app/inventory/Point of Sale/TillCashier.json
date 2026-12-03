@@ -1,0 +1,63 @@
+{
+  "name": "TillCashier",
+  "label": "Till Cashier",
+  "naming": "manual",
+  "create": false,
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "fullName",
+      "label": "Full Name",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "tokenDigest",
+      "label": "Token Digest",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true,
+      "hidden": true
+    },
+    {
+      "fieldname": "madeAt",
+      "label": "Made At",
+      "fieldtype": "Datetime",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "madeBy",
+      "label": "Made By",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "revokedAt",
+      "label": "Revoked At",
+      "fieldtype": "Datetime",
+      "readOnly": true
+    },
+    {
+      "fieldname": "revokedBy",
+      "label": "Revoked By",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "revokeReason",
+      "label": "Revoke Reason",
+      "fieldtype": "Text",
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["name", "fullName"]
+}

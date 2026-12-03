@@ -15,7 +15,10 @@
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { currentCompany, MAIN_COMPANY } from '../../agent-tools/companyContext';
-import { authorizeApprover } from '../../agent-tools/approverHttp';
+import {
+  authorizeApprover,
+  authorizeTill,
+} from '../../agent-tools/approverHttp';
 import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
 import { CompanyError, companies, mainCompany } from '../companies';
 import {
@@ -59,9 +62,13 @@ const company = () => currentCompany() ?? mainCompany();
 
 async function session(ctx: RouteContext) {
   try {
-    authorizeApprover(ctx.req.headers);
+    // #65: a cashier signs in too; the role decides what the page offers.
+    const who = authorizeTill(ctx.req.headers);
     const c = company();
-    return { company: await describe(c.id, c.fyo()) };
+    const described = await describe(c.id, c.fyo());
+    return who.kind === 'cashier'
+      ? { company: described, role: 'cashier', cashier: who.cashier }
+      : { company: described, role: 'approver' };
   } catch (e) {
     throw asHttp(e);
   }

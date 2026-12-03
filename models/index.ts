@@ -57,6 +57,7 @@ import { OpeningCash } from './inventory/Point of Sale/OpeningCash';
 import { POSSettings } from './inventory/Point of Sale/POSSettings';
 import { POSProfile } from './baseModels/POSProfile/PosProfile';
 import { POSOpeningShift } from './inventory/Point of Sale/POSOpeningShift';
+import { TillCashier } from './inventory/Point of Sale/TillCashier';
 import { TillSession } from './inventory/Point of Sale/TillSession';
 import { RecurringTemplate } from './baseModels/RecurringTemplate/RecurringTemplate';
 import { Budget } from './baseModels/Budget/Budget';
@@ -131,6 +132,7 @@ export const models = {
   POSSettings,
   POSProfile,
   POSOpeningShift,
+  TillCashier,
   TillSession,
   RecurringTemplate,
   Budget,

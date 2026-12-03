@@ -107,8 +107,10 @@ export function tillError(err: unknown): {
   const mapped = TILL_CODES[key] ?? TILL_CODES[e.code];
   const status = mapped
     ? mapped[1]
-    : e.code === 'UNAUTHORIZED'
+    : e.code === 'UNAUTHORIZED' || e.code === 'CASHIER_TOKEN_INVALID'
     ? 401
+    : e.code === 'CASHIER_NOT_ALLOWED' // #65: a cashier refused here
+    ? 403
     : e.code === 'NOT_FOUND'
     ? 404
     : e.code === 'FORBIDDEN'
