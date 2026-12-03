@@ -2560,6 +2560,14 @@ export default language({
       'A cost centre or project goes only on an income or expense line; this line’s account is neither.',
     'dims.refused.inUse':
       'That cost centre or project is in use, so it can’t be changed that way.',
+    'dims.refused.unknown': 'There is no such cost centre.',
+    'dims.refused.projectUnknown': 'There is no such project.',
+    'dims.refused.defaultUnknown':
+      'The default cost centre given doesn’t exist.',
+    'dims.refused.defaultGroup':
+      'A default cost centre can’t be a group: choose one of the centres under it.',
+    'dims.refused.defaultDisabled':
+      'A default cost centre can’t be a disabled one.',
     'pl.groupBy': 'Columns',
     'pl.groupBy.none': 'By period',
     'pl.groupBy.costCenter': 'By cost centre',

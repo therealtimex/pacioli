@@ -132,6 +132,13 @@ export const DIMENSION_REFUSALS: Record<string, string> = {
   PROJECT_DISABLED: 'dims.refused.projectDisabled',
   DIMENSION_ON_BALANCE_SHEET: 'dims.refused.balanceSheet',
   DIMENSION_IN_USE: 'dims.refused.inUse',
+  // Lead r88 (core-dev-2's r86, a8885085): no such centre or project; an
+  // item's or account's default centre that's unknown, a group or disabled.
+  COST_CENTER_UNKNOWN: 'dims.refused.unknown',
+  PROJECT_UNKNOWN: 'dims.refused.projectUnknown',
+  DEFAULT_COST_CENTER_UNKNOWN: 'dims.refused.defaultUnknown',
+  DEFAULT_COST_CENTER_GROUP: 'dims.refused.defaultGroup',
+  DEFAULT_COST_CENTER_DISABLED: 'dims.refused.defaultDisabled',
 };
 
 export const dimensionRefusalKey = (code: unknown) =>

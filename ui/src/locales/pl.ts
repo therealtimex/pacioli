@@ -2663,6 +2663,14 @@ export default language({
       'Centrum kosztów lub projekt można podać tylko w wierszu przychodu lub kosztu; konto tego wiersza nie jest żadnym z nich.',
     'dims.refused.inUse':
       'To centrum kosztów lub projekt jest w użyciu, więc nie można go tak zmienić.',
+    'dims.refused.unknown': 'Nie ma takiego centrum kosztów.',
+    'dims.refused.projectUnknown': 'Nie ma takiego projektu.',
+    'dims.refused.defaultUnknown':
+      'Podane domyślne centrum kosztów nie istnieje.',
+    'dims.refused.defaultGroup':
+      'Domyślne centrum kosztów nie może być grupą: wybierz jedno z centrów pod nią.',
+    'dims.refused.defaultDisabled':
+      'Domyślne centrum kosztów nie może być wyłączone.',
     'pl.groupBy': 'Kolumny',
     'pl.groupBy.none': 'Według okresów',
     'pl.groupBy.costCenter': 'Według centrów kosztów',

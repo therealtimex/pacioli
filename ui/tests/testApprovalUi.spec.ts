@@ -20250,9 +20250,23 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
       )
       .matchAll(/new DimensionError\(\s*'([A-Z_]+)'/g),
   ].map((m) => m[1]);
+  // Lead r88: core-dev-2's r86 (a8885085) adds five codes; their words
+  // come first, so this holds whichever lands first. Every code the core
+  // throws is worded; a worded code the core doesn't throw (yet) is one of
+  // those five.
+  const R88_CODES = [
+    'COST_CENTER_UNKNOWN',
+    'DEFAULT_COST_CENTER_DISABLED',
+    'DEFAULT_COST_CENTER_GROUP',
+    'DEFAULT_COST_CENTER_UNKNOWN',
+    'PROJECT_UNKNOWN',
+  ];
   t.deepEqual(
     [
-      [...new Set(codes)].sort(),
+      Object.keys(dl.DIMENSION_REFUSALS).filter(
+        (c) => !codes.includes(c) && !R88_CODES.includes(c)
+      ),
+      R88_CODES.filter((c) => !(c in dl.DIMENSION_REFUSALS)),
       [...new Set(codes)].flatMap((c) => {
         const k = dl.dimensionRefusalKey(c);
         return !k
@@ -20273,8 +20287,8 @@ test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI
           .map((k) => `${l}: ${k}`)
       ),
     ],
-    [Object.keys(dl.DIMENSION_REFUSALS).sort(), [], []],
-    'the core’s dimension codes, each in words in en, vi and pl; the form’s new words too'
+    [[], [], [], []],
+    'the core’s dimension codes, each in words in en, vi and pl (and r88’s five, before or after they land); the form’s new words too'
   );
 
   // 4. The journal entry form on the suite's server: the pickers; a centre

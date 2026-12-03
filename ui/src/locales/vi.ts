@@ -2511,6 +2511,14 @@ export default language({
       'Trung tâm chi phí hoặc dự án chỉ dùng cho dòng doanh thu hoặc chi phí; tài khoản của dòng này không phải.',
     'dims.refused.inUse':
       'Trung tâm chi phí hoặc dự án này đang được dùng, nên không thể thay đổi theo cách đó.',
+    'dims.refused.unknown': 'Không có trung tâm chi phí này.',
+    'dims.refused.projectUnknown': 'Không có dự án này.',
+    'dims.refused.defaultUnknown':
+      'Trung tâm chi phí mặc định đã chọn không tồn tại.',
+    'dims.refused.defaultGroup':
+      'Trung tâm chi phí mặc định không thể là một nhóm: hãy chọn một trung tâm bên dưới nó.',
+    'dims.refused.defaultDisabled':
+      'Trung tâm chi phí mặc định không thể là một trung tâm đã bị tắt.',
     'pl.groupBy': 'Cột',
     'pl.groupBy.none': 'Theo kỳ',
     'pl.groupBy.costCenter': 'Theo trung tâm chi phí',
