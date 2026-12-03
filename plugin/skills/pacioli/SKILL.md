@@ -93,6 +93,7 @@ If it's false, confirm it without asking. The threshold is the Human's setting: 
 **Cost centres and projects** (#42):
 - **Only when the Human's books use them:** `list_dimensions` shows them. A line takes `costCenter` / `project` on invoices, journal entries, stock documents and orders.
 - **Defaults:** without one, the item's or account's default centre is filled in, and the result shows which. Null can't clear a default.
+- **One item split across centres:** give it a line per centre or project on the same document (each line's own `costCenter` / `project`). Two lines with the same item, centre and project are refused; combine them. A credit note for one centre's line: `lines[i].line` names it.
 - **Check the preview:** the approval's `posting` shows each income and expense row by centre and project. Tell the Human the split you drafted.
 - **Masters:** `create_cost_center` / `create_project` (and `update_…`) are recorded changes. A group centre, a disabled one, or a closed project can't take a line.
 - **Reading by centre or project:** `get_profit_and_loss` and `get_general_ledger` take `costCenter` / `project` (null: the rows without one). `get_profit_and_loss` with `groupBy` gives a column per centre or project.

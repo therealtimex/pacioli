@@ -31,7 +31,8 @@ import {
   assertLineDimensions,
 } from 'models/baseModels/CostCenter/dimensions';
 import { ModelNameEnum } from 'models/types';
-import { AgentToolError, dimensionPath } from './errors';
+import { dimensionKey } from 'models/inventory/lineAllocation';
+import { AgentToolError, FieldIssue, dimensionPath, validationError } from './errors';
 import { notPostable } from './outflowsPostable';
 import { s } from './spec';
 
@@ -60,6 +61,84 @@ export const dimensionInputs = {
 export interface LineDimensions {
   costCenter?: string | null;
   project?: string | null;
+}
+
+/**
+ * #42 (lead r122 item 5): the lines of one document are unique per item,
+ * cost centre and project. Lines of one item may differ by centre or
+ * project: the core links a credit note's, a transfer's and an order's
+ * lines to the invoice's by item, rate, centre and project
+ * (Invoice.getReturnableByLine, lineAllocation.ts), so each centre's line
+ * is returned, shipped and billed on its own.
+ */
+export const LINES_DIFFER =
+  'Lines of one item may differ by cost centre or project';
+
+const keyWords = (line: LineDimensions) => {
+  const centre = dimensionKey(line.costCenter);
+  const project = dimensionKey(line.project);
+  return `${centre ? `cost centre ${centre}` : 'no cost centre'}, ${
+    project ? `project ${project}` : 'no project'
+  }`;
+};
+
+/**
+ * Lines repeating an earlier line's item, cost centre and project, on
+ * `${table}[j].item`. On the input: a centre left out counts as none here;
+ * the saved draft is checked again with its defaults (storedLineIssues).
+ */
+export function repeatedLineIssues(
+  lines: (LineDimensions & { item: string })[],
+  table = 'items'
+): FieldIssue[] {
+  const first = new Map<string, number>();
+  const issues: FieldIssue[] = [];
+  lines.forEach((line, j) => {
+    const key = [line.item, dimensionKey(line.costCenter) ?? '', dimensionKey(line.project) ?? ''].join('\u0000');
+    const i = first.get(key);
+    if (i === undefined) {
+      first.set(key, j);
+      return;
+    }
+    issues.push({
+      field: `${table}[${j}].item`,
+      message: `Item "${line.item}" is on line ${i + 1} already with the same cost centre and project (${keyWords(line)}); combine the lines. ${LINES_DIFFER}.`,
+    });
+  });
+  return issues;
+}
+
+/**
+ * The saved draft's lines, with the core's defaults filled: a line that
+ * left its centre out takes the item's or account's default, which may be
+ * another line's centre. Refused on `${table}[j].costCenter`; called in the
+ * save's transaction, so nothing is kept.
+ */
+export function assertStoredLinesUnique(doc: Doc, given: LineDimensions[], table = 'items'): void {
+  const rows = (doc.items as Doc[]) ?? [];
+  const first = new Map<string, number>();
+  const issues: FieldIssue[] = [];
+  rows.forEach((row, j) => {
+    const line = { item: row.item as string, costCenter: row.costCenter as string | null, project: row.project as string | null };
+    const key = [line.item, dimensionKey(line.costCenter) ?? '', dimensionKey(line.project) ?? ''].join('\u0000');
+    const i = first.get(key);
+    if (i === undefined) {
+      first.set(key, j);
+      return;
+    }
+    // Only a default can make two saved lines alike (the input's are
+    // unique): name the line that took it, the later one if both did.
+    const at = !dimensionKey(given[j]?.costCenter) ? j : i;
+    issues.push({
+      field: `${table}[${at}].costCenter`,
+      message: `Item "${line.item}" on line ${at + 1} takes cost centre ${String(
+        line.costCenter
+      )} (the item's or account's default), so lines ${i + 1} and ${j + 1} have the same cost centre and project (${keyWords(
+        line
+      )}); give line ${at + 1} its own cost centre, or combine the lines. ${LINES_DIFFER}.`,
+    });
+  });
+  if (issues.length) throw validationError(issues);
 }
 
 /** Set what the line gave (omitted: left to the core's default). */

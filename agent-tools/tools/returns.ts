@@ -13,11 +13,13 @@
  * The note is the core's own return document (`invoice.getReturnDoc()`),
  * cut down to the lines and quantities asked for. Each line keeps the invoice
  * line's rate, tax, account and item discount %; the tool never sets a rate.
- * Returns are counted per invoice line, the core's way
- * (Invoice.getReturnableQuantities: posted credit notes are taken off the
- * lines with the same item and rate first, then the same item). Open draft
- * credit notes are taken off the same way, so two drafts cannot both return
- * the same goods.
+ * Returns are counted per invoice line by the core
+ * (Invoice.getReturnableByLine, #42 lead r122: posted credit notes, and open
+ * drafts, are taken off the lines with the same item, rate, cost centre and
+ * project first, then the same item and rate, then the same item), so two
+ * drafts cannot both return the same goods, and a note for one centre's line
+ * leaves the other centre's line as it was. The tool keeps no copy of that
+ * allocation.
  *
  * The core (lead decisions 2 and 3, 62de75cb / 1c524d39):
  * - makes the note that returns everything still unreturned exact: it takes
@@ -113,71 +115,29 @@ function refusalFor(invoice: Doc): string | null {
   return null;
 }
 
-interface ReturnedRow {
-  item: string;
-  rate: Money;
-  quantity: number;
-}
+type Returnable = Doc & {
+  getReturnableByLine(opts?: { includeDrafts?: boolean; exclude?: string }): Promise<number[]>;
+};
 
 /**
- * Take `rows` (returned quantities) off `remaining`, the core's way: lines
- * with the same item and rate first, then any line with the same item.
+ * What is still returnable on each invoice line: the core's count
+ * (getReturnableByLine) of posted credit notes and, with `includeDrafts`,
+ * open drafts; `exclude` (a note) left out of both.
  */
-function takeOff(lines: Doc[], remaining: number[], rows: ReturnedRow[]) {
-  const pass = (sameRate: boolean) => {
-    for (const ret of rows) {
-      lines.forEach((line, i) => {
-        if (ret.quantity <= EPS || remaining[i] <= EPS || line.item !== ret.item) return;
-        if (sameRate && !(line.rate as Money).eq(ret.rate)) return;
-        const taken = Math.min(remaining[i], ret.quantity);
-        remaining[i] -= taken;
-        ret.quantity -= taken;
-      });
-    }
-  };
-  pass(true);
-  pass(false);
+async function remainingByLine(invoice: Doc, opts: { includeDrafts: boolean; exclude?: string }) {
+  return (invoice as Returnable).getReturnableByLine(opts);
 }
 
-/** Credit notes against `invoice` that are not cancelled. */
-async function notesAgainst(fyo: Fyo, invoice: Doc, opts: { submitted?: boolean; exclude?: string } = {}) {
-  const rows = (await fyo.db.getAllRaw(invoice.schemaName, {
-    fields: ['name', 'submitted', 'cancelled'],
-    filters: { returnAgainst: invoice.name! },
-  })) as { name: string; submitted: unknown; cancelled: unknown }[];
-  return rows
-    .filter((r) => !r.cancelled && r.name !== opts.exclude)
-    .filter((r) => opts.submitted === undefined || Boolean(r.submitted) === opts.submitted)
-    .map((r) => r.name);
-}
+/** A line's cost centre or project: '' and null are none. */
+const dim = (v: unknown) => (typeof v === 'string' && v ? v : null);
 
-async function rowsOf(fyo: Fyo, schemaName: string, names: string[]): Promise<ReturnedRow[]> {
-  if (!names.length) return [];
-  const rows = (await fyo.db.getAllRaw(`${schemaName}Item`, {
-    fields: ['item', 'rate', 'quantity'],
-    filters: { parent: ['in', names] },
-  })) as { item: string; rate: string; quantity: number }[];
-  return rows.map((r) => ({ item: r.item, rate: fyo.pesa(r.rate ?? 0), quantity: Math.abs(Number(r.quantity)) }));
-}
-
-/**
- * What is still returnable on each invoice line: the core's count of posted
- * credit notes (getReturnableQuantities), less open drafts if `includeDrafts`.
- */
-async function remainingByLine(fyo: Fyo, invoice: Doc, opts: { includeDrafts: boolean; exclude?: string }) {
-  const lines = (invoice.items as Doc[]) ?? [];
-  const core = invoice as Doc & { getReturnableQuantities?: (items: unknown[]) => Promise<number[]> };
-  let remaining: number[];
-  if (typeof core.getReturnableQuantities === 'function' && !opts.exclude) {
-    remaining = await core.getReturnableQuantities(lines.map((l) => ({ item: l.item, rate: l.rate, quantity: l.quantity })));
-  } else {
-    remaining = lines.map((l) => Math.abs(Number(l.quantity)));
-    takeOff(lines, remaining, await rowsOf(fyo, invoice.schemaName, await notesAgainst(fyo, invoice, { submitted: true, exclude: opts.exclude })));
-  }
-  if (opts.includeDrafts) {
-    takeOff(lines, remaining, await rowsOf(fyo, invoice.schemaName, await notesAgainst(fyo, invoice, { submitted: false, exclude: opts.exclude })));
-  }
-  return remaining;
+/** "line 2 (cost centre North, project P1)": which line, by its dimensions. */
+function lineWithDimensions(row: Doc, index: number): string {
+  const parts = [
+    dim(row.costCenter) && `cost centre ${String(row.costCenter)}`,
+    dim(row.project) && `project ${String(row.project)}`,
+  ].filter(Boolean);
+  return parts.length ? `${index + 1} (${parts.join(', ')})` : String(index + 1);
 }
 
 interface PlannedLine {
@@ -189,6 +149,9 @@ interface PlannedLine {
   account: string;
   description: string | null;
   itemDiscountPercent: number;
+  /** #42: the invoice line's cost centre and project, which the note keeps. */
+  costCenter: string | null;
+  project: string | null;
 }
 
 /**
@@ -211,6 +174,8 @@ function checkMatches(doc: Doc, invoice: Doc, date: string, lines: PlannedLine[]
     if ((row.tax || null) !== line.tax) problems.push(`items[${i}].tax is ${String(row.tax || null)}`);
     if (row.account !== line.account) problems.push(`items[${i}].account is ${String(row.account)}`);
     if (Number(row.itemDiscountPercent ?? 0) !== line.itemDiscountPercent) problems.push(`items[${i}].itemDiscountPercent is ${String(row.itemDiscountPercent)}`);
+    if (dim(row.costCenter) !== line.costCenter) problems.push(`items[${i}].costCenter is ${String(dim(row.costCenter))}`);
+    if (dim(row.project) !== line.project) problems.push(`items[${i}].project is ${String(dim(row.project))}`);
     if (!exact && row.setItemDiscountAmount) problems.push(`items[${i}] has a discount amount`);
   });
   if (doc.returnAgainst !== invoice.name) problems.push(`returnAgainst is ${String(doc.returnAgainst)}`);
@@ -254,7 +219,7 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
   // draft_stock_return_for_note drafts once the note is posted.
   const rows = (invoice.items as Doc[]) ?? [];
 
-  const remaining = await remainingByLine(fyo, invoice, { includeDrafts: true });
+  const remaining = await remainingByLine(invoice, { includeDrafts: true });
   let wanted: { index: number; quantity: number }[];
   if (!input.lines) {
     wanted = remaining.map((q, index) => ({ index, quantity: q })).filter((w) => w.quantity > EPS);
@@ -281,7 +246,10 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
         issues.push({ field: `${path}.item`, message: `item "${line.item}" is not on ${input.invoice}` });
         return;
       } else if (matches.length > 1) {
-        issues.push({ field: `${path}.line`, message: `item "${line.item}" is on lines ${matches.map((m) => m + 1).join(', ')} of ${input.invoice}; say which with "line"` });
+        issues.push({
+          field: `${path}.line`,
+          message: `item "${line.item}" is on lines ${matches.map((m) => lineWithDimensions(rows[m], m)).join(', ')} of ${input.invoice}; say which with "line"`,
+        });
         return;
       } else {
         index = matches[0];
@@ -315,6 +283,8 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
       account: row.account as string,
       description: (row.description as string) ?? null,
       itemDiscountPercent: Number(row.itemDiscountPercent ?? 0),
+      costCenter: dim(row.costCenter),
+      project: dim(row.project),
     };
   });
 
@@ -341,11 +311,15 @@ async function build(fyo: Fyo, invoice: Doc, date: string, lines: PlannedLine[])
   const doc = await (invoice as ReturnCapable).getReturnDoc();
   if (!doc) throw coreChanged(['the core built no return document'], 'before saving; nothing was saved');
 
-  const coreRemaining = await remainingByLine(fyo, invoice, { includeDrafts: false });
+  const coreRemaining = await remainingByLine(invoice, { includeDrafts: false });
   const indexes = coreRemaining.map((q, i) => (q > EPS ? i : -1)).filter((i) => i >= 0);
   const rows = [...((doc.items as Doc[]) ?? [])];
   const invoiceRows = (invoice.items as Doc[]) ?? [];
-  if (rows.length !== indexes.length || rows.some((r, k) => r.item !== invoiceRows[indexes[k]]?.item)) {
+  const sameLine = (r: Doc, k: number) => {
+    const line = invoiceRows[indexes[k]];
+    return !!line && r.item === line.item && dim(r.costCenter) === dim(line.costCenter) && dim(r.project) === dim(line.project);
+  };
+  if (rows.length !== indexes.length || rows.some((r, k) => !sameLine(r, k))) {
     throw coreChanged(
       [`the core's return document has ${rows.length} lines for ${indexes.length} returnable invoice lines`],
       'before saving; nothing was saved'

@@ -17,6 +17,8 @@
  * taxes, so the item master price is never applied silently.
  */
 import { Fyo } from 'fyo';
+import { dimensionKey } from 'models/inventory/lineAllocation';
+import { assertStoredLinesUnique } from '../lineDimensions';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import { fieldError } from '../errors';
@@ -373,6 +375,14 @@ export const convertQuoteToInvoice: WriteTool = {
           ...(row.description
             ? { description: row.description as string }
             : {}),
+          // #42 (lead r122 item 4): the line's cost centre and project, as
+          // the quote has them (a quote made in the app may carry them).
+          ...(dimensionKey(row.costCenter)
+            ? { costCenter: row.costCenter as string }
+            : {}),
+          ...(dimensionKey(row.project)
+            ? { project: row.project as string }
+            : {}),
         };
       }),
       account: input.receivableAccount,
@@ -409,6 +419,8 @@ export const convertQuoteToInvoice: WriteTool = {
           'while saving; nothing was saved'
         );
       }
+      // #42 (lead r122 item 5): a default centre can make two lines alike.
+      assertStoredLinesUnique(stored, content.items);
       return stored;
     });
     const name = saved.name as string;

@@ -16,6 +16,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **On lines:** invoice, journal, stock and order lines take `costCenter` and `project`. Omitted or null, the core's default fills it, and the result shows it.
     - The core's refusals, which name the line, are given on the line's own input with its code: a group or disabled centre, a closed or disabled project, a balance-sheet journal line. An order's lines get the core's check too.
     - `request_approval` and `request_batch_approval` refuse a draft whose centre or project became unusable after it was saved.
+    - **One item on several lines, one per centre or project** (lead r122, with the core's two-centres linking). Invoice, order and quote lines are unique per item, cost centre and project; the tools refused a second line of any item before. Credit notes count what is left per line with the core's `getReturnableByLine`; receipts and shipments are refused on the line whose centre has nothing left; `notTransferred` is per centre and project; an invoice line from an order takes the order line of its own centre first; `convert_quote_to_invoice` copies the lines' centres and projects.
   - **Reports and the UI** (step 4).
     - `get_profit_and_loss` and `get_general_ledger` take `costCenter`, `project` and `groupBy`: a column per centre or project, then Unassigned; the GL's `byDimension`. The views do too.
     - `GET /api/view/dimensions` lists the centres and projects.

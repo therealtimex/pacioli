@@ -25,10 +25,11 @@
 # #42 P4's testDimensionPreview, testDimensionTools and testDimensionLines;
 # 251 with #42 P3's testDimensionReports, on eaab5dd0; 254 on 0edaf1fb's
 # specs, #65's testTillCashierSchema and testCashiers among them; 255 with
-# #42 P4 step 4's testDimensionFilters).
+# #42 P4 step 4's testDimensionFilters; 257 on 0e66e032's 256, with #42's
+# testTwoCentreLines).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=255
+MIN_SPEC_FILES=257
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
