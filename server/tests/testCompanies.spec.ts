@@ -1562,6 +1562,11 @@ test("companies (#64, agent-dev r100 gap A): a folder read but not opened has it
   fs.writeFileSync(path.join(short, 'agent.token'), `${shortAgent}\n`, {
     mode: 0o600,
   });
+  // verifier-2 r56 note 1: and a short approver token (13 characters).
+  const shortApprover = 'short-appr-01';
+  fs.writeFileSync(path.join(short, 'approver.token'), `${shortApprover}\n`, {
+    mode: 0o600,
+  });
   const savedMax = process.env.PACIOLI_MAX_OPEN_COMPANIES;
   const refusedOn = async (
     token: string,
@@ -1617,6 +1622,11 @@ test("companies (#64, agent-dev r100 gap A): a folder read but not opened has it
       await refusedOn(shortAgent),
       [401, 'company_token_required'],
       "incomplete: short-co's 13-character agent token is 401, not main's books"
+    );
+    t.deepEqual(
+      await refusedOn(shortApprover, '/api/session'),
+      [401, 'company_token_required'],
+      "incomplete: short-co's 13-character approver token is 401 on an approver route, not main's session"
     );
     const mainOk = await tool('get_setup_status', MAIN_AGENT, {});
     t.equal(mainOk.status, 200, "main's own agent token still works");
