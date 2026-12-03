@@ -23,6 +23,14 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import CsvButton from '../components/CsvButton.vue';
+import DimensionFilter from '../components/DimensionFilter.vue';
+import LineDimensions from '../components/LineDimensions.vue';
+import {
+  dimensionQuery,
+  filterOptions,
+  readDimensions,
+  type DimensionQuery,
+} from '../lib/dimensions';
 
 const PAGE = 100;
 const TYPES = ['', 'SalesInvoice', 'PurchaseInvoice', 'Payment', 'JournalEntry', 'Shipment', 'PurchaseReceipt', 'StockMovement'] as const;
@@ -67,9 +75,48 @@ function page(to: number | null) {
   void router.replace({ query: { ...route.query, offset: to ? String(to) : undefined } });
 }
 
+/** #42 P4 step 4: the cost centre or project filter, and the sums by one. */
+const dims = computed(() => dimensionQuery(route.query));
+const GROUP_BY = ['', 'costCenter', 'project'] as const;
+const groupBy = computed(() =>
+  (GROUP_BY as readonly string[]).includes(q('groupBy')) ? q('groupBy') : ''
+);
+const dimOptions = ref<ReturnType<typeof filterOptions>>({
+  costCenters: [],
+  projects: [],
+});
+const hasDims = computed(
+  () => dimOptions.value.costCenters.length + dimOptions.value.projects.length > 0
+);
+onMounted(async () => {
+  try {
+    dimOptions.value = filterOptions(
+      readDimensions(await api.view<Record<string, unknown>>(token(), 'dimensions'))
+    );
+  } catch {
+    /* no filter offered */
+  }
+});
+function setDims(d: DimensionQuery) {
+  void router.replace({
+    query: {
+      ...route.query,
+      costCenter: d.costCenter,
+      project: d.project,
+      unassigned: d.unassigned,
+      offset: undefined,
+    },
+  });
+}
+function setGroupBy(v: string) {
+  void router.replace({ query: { ...route.query, groupBy: v || undefined } });
+}
+
 const params = (format?: string, all = false) => ({
   from: period.value.from,
   to: period.value.to,
+  ...dims.value,
+  groupBy: groupBy.value || undefined,
   account: q('account') || undefined,
   party: q('party') || undefined,
   referenceType: q('referenceType') || undefined,
@@ -204,6 +251,27 @@ const typeName = (
         />
       </div>
     </form>
+    <div v-if="hasDims" class="flex flex-wrap items-end gap-3">
+      <DimensionFilter
+        :query="dims"
+        :options="dimOptions"
+        id-base="gl-dims"
+        @change="setDims"
+      />
+      <div class="space-y-1">
+        <Label for="gl-group-by">{{ t('report.groupBy') }}</Label>
+        <Select
+          id="gl-group-by"
+          :model-value="groupBy"
+          data-test="gl-group-by"
+          @update:model-value="setGroupBy"
+        >
+          <option v-for="g in GROUP_BY" :key="g" :value="g">
+            {{ t(`report.groupBy.${g || 'none'}`) }}
+          </option>
+        </Select>
+      </div>
+    </div>
     <Alert v-if="gl.error.value" tone="error">{{ gl.error.value }}</Alert>
     <Skeleton
       v-if="gl.loading.value && !gl.data.value"
@@ -235,6 +303,54 @@ const typeName = (
           </dd>
         </div>
       </dl>
+      <!-- #42: the period's matching rows per cost centre or project. -->
+      <Card
+        v-if="gl.data.value.byDimension"
+        as="div"
+        class="overflow-x-auto"
+        data-test="gl-by-dimension"
+      >
+        <table class="tbl tbl-cards" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">
+                {{ t(`report.groupBy.${groupBy}`) }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('batch.col.debit') }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('batch.col.credit') }}
+              </th>
+              <th class="num" role="columnheader">
+                {{ t('ledger.col.balance') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <tr
+              v-for="d in gl.data.value.byDimension"
+              :key="d.key ?? ''"
+              role="row"
+              :data-key="d.key ?? ''"
+              data-test="gl-dim-row"
+            >
+              <td role="cell" class="break-words">
+                {{ d.key === null ? t('pl.unassigned') : d.key }}
+              </td>
+              <td class="num" role="cell" :data-label="t('batch.col.debit')">
+                {{ amt(d.debit) }}
+              </td>
+              <td class="num" role="cell" :data-label="t('batch.col.credit')">
+                {{ amt(d.credit) }}
+              </td>
+              <td class="num" role="cell" :data-label="t('ledger.col.balance')">
+                {{ drcr(d.balance) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </Card>
       <p
         v-if="isGroup(gl.data.value.filters)"
         class="text-sm text-text-muted break-words"
@@ -318,6 +434,7 @@ const typeName = (
                 :data-label="t('doc.col.account')"
               >
                 {{ l.account }}
+                <LineDimensions :row="l" />
               </td>
               <td
                 class="break-words"
