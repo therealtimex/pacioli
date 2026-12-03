@@ -2176,10 +2176,10 @@ test("companies (#64, agent-dev r107, lead r73): unarchive never opens one of a 
     "acme's tokens are still 401; main's token works"
   );
 
-  // The copy moved aside: unarchive goes through, as before.
-  await running.close();
+  // The copy moved aside, without a restart: unarchive goes through, and
+  // (verifier-2 r61 note 1, lead r74) the owner's list no longer shows the
+  // copy that has gone as broken.
   fs.renameSync(copy, path.join(dir, 'acme-copy.moved'));
-  running = await startServer({ port: 0, dbPath, newCompany: {} });
   const back = await call(
     'POST',
     '/api/companies/acme-vn/unarchive',
@@ -2189,7 +2189,12 @@ test("companies (#64, agent-dev r107, lead r73): unarchive never opens one of a 
   t.deepEqual(
     [back.status, (back.json.company as { id?: string } | undefined)?.id],
     [200, 'acme-vn'],
-    'with the copy moved aside: unarchived'
+    'with the copy moved aside (no restart): unarchived'
+  );
+  t.deepEqual(
+    await owners(),
+    [['main', 'acme-vn'], [], []],
+    "the owner's list: acme-vn open, nothing archived, and the moved copy is no longer listed as broken"
   );
 });
 
