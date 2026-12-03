@@ -57,6 +57,18 @@ usePageTitle(() =>
 );
 
 const o = computed(() => order.data.value);
+/**
+ * #53: a purchase order's sign-off. A draft above the threshold needs a
+ * Human's approval to be confirmed: "Needs sign-off", with its approval's
+ * state (none yet: said). A confirmed order names the approval it used.
+ */
+const signOff = computed(() => o.value?.signOff ?? null);
+const needsSignOff = computed(
+  () => o.value?.status === 'draft' && signOff.value?.required === true
+);
+const usedApproval = computed(() =>
+  o.value && o.value.status !== 'draft' ? signOff.value?.approval ?? null : null
+);
 const purchase = computed(() => sideOf(o.value?.schemaName ?? '') === 'purchase');
 /** Each line's progress, by its order line. */
 const progress = computed(
@@ -131,7 +143,36 @@ const madeStatus = (s: string) =>
           data-test="order-progress-state"
           >{{ stateWords }}</Badge
         >
+        <Badge
+          v-if="needsSignOff"
+          variant="warning"
+          data-test="order-sign-off"
+          >{{ t('orders.signOff.needed') }}</Badge
+        >
       </header>
+      <p v-if="needsSignOff" class="text-sm" data-test="order-sign-off-state">
+        <template v-if="signOff?.approval">
+          {{
+            t('orders.signOff.approval', {
+              status: t(`status.${signOff.approval.status}`),
+            })
+          }}{{ ' '
+          }}<router-link
+            class="link id"
+            :to="{ name: 'detail', params: { id: signOff.approval.id } }"
+            >{{ signOff.approval.id }}</router-link
+          >
+        </template>
+        <template v-else>{{ t('orders.signOff.none') }}</template>
+      </p>
+      <p v-if="usedApproval" class="text-sm" data-test="order-sign-off-used">
+        {{ t('orders.signOff.used') }}{{ ' '
+        }}<router-link
+          class="link id"
+          :to="{ name: 'detail', params: { id: usedApproval.id } }"
+          >{{ usedApproval.id }}</router-link
+        >
+      </p>
       <PrintButton
         v-if="canPrint(o.schemaName, null)"
         :schema-name="o.schemaName"

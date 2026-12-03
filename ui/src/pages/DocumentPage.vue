@@ -353,6 +353,12 @@ usePageTitle(() =>
             <Badge v-if="a.action === 'cancel'" variant="danger">{{
               t('action.cancel')
             }}</Badge>
+            <Badge
+              v-else-if="a.action === 'confirm'"
+              variant="info"
+              data-test="doc-approval-confirm"
+              >{{ t('action.confirm') }}</Badge
+            >
             <span v-else class="text-sm text-text-muted">{{
               t('action.submit')
             }}</span>

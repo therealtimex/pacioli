@@ -49,7 +49,7 @@ const refusal = (a: AgentAction) => {
   if (!e) return null;
   const env = typeof a.error === 'object' ? a.error : null;
   const key = gstRefusalKey(a.tool, env);
-  const order = key ? null : orderRefusal(env);
+  const order = key ? null : orderRefusal(env, a.tool);
   return {
     ...e,
     words: key ? t(key) : order ? t(order.key) : null,
