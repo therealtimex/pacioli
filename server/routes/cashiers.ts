@@ -5,13 +5,13 @@
  *   GET  /api/till/cashiers               the cashiers, never a digest
  *   POST /api/till/cashiers               { fullName, approverId, approverKind?, reason }
  *                                         → { cashier, token } (the token, once),
- *                                         and for the company's first live
- *                                         cashier agentTokenNowRequired +
- *                                         agentTokenNote (lead r78)
+ *                                         and for the first live cashier
+ *                                         while one company is open,
+ *                                         agentTokenNowRequired +
+ *                                         agentTokenNote (lead r78/r80)
  *   POST /api/till/cashiers/:id/revoke    { approverId, approverKind?, reason }
  */
 import { authorizeApprover } from '../../agent-tools/approverHttp';
-import { currentCompanyId } from '../../agent-tools/companyContext';
 import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
 import {
   ApproverAct,
@@ -75,7 +75,7 @@ export function register(router: Router) {
     const body = bodyOf(ctx);
     const fullName = cashierName(body.fullName);
     const who = approverAct(body);
-    return await makeCashier(ctx.fyo, fullName, who, currentCompanyId());
+    return await makeCashier(ctx.fyo, fullName, who);
   });
   router.post('/api/till/cashiers/:id/revoke', async (ctx) => {
     approverOnly(ctx);

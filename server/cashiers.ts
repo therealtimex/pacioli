@@ -23,8 +23,8 @@ import {
   loadCashiers,
   noteCashier,
 } from '../agent-tools/cashierCredential';
-import { MAIN_COMPANY } from '../agent-tools/companyContext';
 import { recordApproverAction } from '../agent-tools/selfApproval';
+import { companies } from './companies';
 import { HttpError } from './http';
 
 export interface ApproverAct {
@@ -92,25 +92,20 @@ async function freshId(fyo: Fyo): Promise<string> {
   throw new HttpError(500, 'cashier_id', 'No free cashier id; try again');
 }
 
-/** A new cashier: the row, its audit, and the token (answered once). */
 /**
- * lead r78: the words for the Human when a company gets its first live
- * cashier, since nothing else hands the agent its token: from then on the
- * agent tools need it on this machine too (lead r77).
+ * lead r78: the words for the Human when the one open company gets its first
+ * live cashier, since nothing else hands the agent its token: from then on
+ * the agent tools need it on this machine too (lead r77). That company is
+ * always main (main is always open), so the file is main's.
  */
-export function agentTokenNote(companyId: string): string {
-  const file =
-    companyId === MAIN_COMPANY
-      ? '<data folder>/agent.token'
-      : `<data folder>/companies/${companyId}/agent.token`;
-  return `From now on, agents need the agent token on this machine too. Give it to them (${file}).`;
-}
+export const AGENT_TOKEN_NOTE =
+  'From now on, agents need the agent token on this machine too. Give it to them (<data folder>/agent.token).';
 
+/** A new cashier: the row, its audit, and the token (answered once). */
 export async function makeCashier(
   fyo: Fyo,
   fullName: string,
-  who: ApproverAct,
-  companyId: string = MAIN_COMPANY
+  who: ApproverAct
 ): Promise<{
   cashier: CashierRow;
   token: string;
@@ -118,8 +113,11 @@ export async function makeCashier(
   agentTokenNote?: string;
 }> {
   await loadCashiers(fyo);
-  // lead r78: the company's first live cashier (none, or all revoked).
-  const first = !companyHasLiveCashiers(fyo);
+  // lead r78/r80 (verifier-2 r63 note 1): the first live cashier (none, or
+  // all revoked) of the one company open: the only case where the agent
+  // tools answered on loopback without a token. With several companies the
+  // token was required already, so the note would say nothing new.
+  const first = !companyHasLiveCashiers(fyo) && companies().length === 1;
   const token = `${CASHIER_TOKEN_PREFIX}${randomBytes(32).toString('hex')}`;
   const tokenDigest = cashierDigestHex(token);
   const id = await freshId(fyo);
@@ -157,7 +155,7 @@ export async function makeCashier(
     ...(first
       ? {
           agentTokenNowRequired: true as const,
-          agentTokenNote: agentTokenNote(companyId),
+          agentTokenNote: AGENT_TOKEN_NOTE,
         }
       : {}),
   };

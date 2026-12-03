@@ -245,7 +245,7 @@ test('make: the approver only; the fields; the token once; the whole token diges
       ],
       [undefined, undefined],
     ],
-    "the first cashier's answer carries the note (main's agent.token); the second's doesn't"
+    "one company open: the first cashier's answer carries the note (main's agent.token); the second's doesn't"
   );
   madeTokens.push(minh.token);
   mainIds.push(minh.id);
@@ -670,10 +670,12 @@ test('several companies: a cashier belongs to one; archive refuses it, unarchive
     id: (c.json.cashier as { id: string }).id,
     token: c.json.token as string,
   };
-  t.equal(
-    c.json.agentTokenNote,
-    'From now on, agents need the agent token on this machine too. Give it to them (<data folder>/companies/acme-vn/agent.token).',
-    "acme's first cashier: the note names acme's own agent.token"
+  // lead r80 (verifier-2 r63 note 1): with two companies open the agent
+  // token was required already, so acme's first cashier carries no note.
+  t.deepEqual(
+    [c.status, c.json.agentTokenNowRequired, c.json.agentTokenNote],
+    [200, undefined, undefined],
+    "two companies open: acme's first cashier carries no note (the token was needed already)"
   );
   madeTokens.push(acmeCashier.token);
   const acmeSession = await call('GET', '/api/session', acmeCashier.token);
