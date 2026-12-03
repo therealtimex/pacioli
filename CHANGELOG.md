@@ -5,6 +5,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Cashiers at the till** ([#65](https://github.com/therealtimex/pacioli/issues/65) P2). A cashier's sign-in now opens, prices, sells, takes returns, discards and closes at the till, in their own sessions only (403 `SESSION_NOT_YOURS` elsewhere), and reads the till's views of them.
+  - The approver may close a cashier's session or discard in it, never sell or take a return there (403 `SESSION_CASHIER_ONLY`).
+  - The server records who acted: `cashierLogin` and `closedByLogin` on the session, `till:cashier:<id>` in the call log. A cashier's session's batch is drafted by `cashier:<id>` for the approver to decide.
+  - Every other route still refuses a cashier.
+  - A till write's idempotency key is the actor's and the session's: another cashier or session reusing it gets 409, never someone else's sale.
 - **Cost centres and projects in the core** ([#42](https://github.com/therealtimex/pacioli/issues/42); the tools and pages come with #42's P4).
   - **The masters.** `CostCenter` is a tree: a parent is a group, set when the centre is made and never changed after, so no centre is its own descendant; a group with centres under it stays a group. `Project` has an optional party, a status (open or closed) and `disabled`. Deleting either while it is used (on a line, a ledger row, an account's or item's default, or as a parent) is refused in words, naming each use; disable it to retire it.
   - **On the lines.** Invoice, journal, shipment and receipt, stock movement and order lines take a `costCenter` and a `project`; documents made from an order, and #19's drafts between invoices and transfers, keep them. A line names its own, else its item's `defaultCostCenter`, else its account's (an enabled leaf, on an income or expense account only); the project comes from the line only. A default is filled in when the draft is saved or submitted, never on a posted document or a return, and can't be cleared on a line: change the item's or account's default instead. A group or disabled centre, a closed or disabled project, or either on a balance-sheet invoice or journal line is refused at save, naming the line (`table`, `line`, `field` on the error).

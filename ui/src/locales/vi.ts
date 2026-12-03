@@ -32,7 +32,7 @@ export default language({
       'Không kết nối được máy chủ Pacioli. Máy chủ có đang chạy không?',
     'app.signedInAs': 'Đăng nhập: {name}',
 
-    'signin.title': 'Đăng nhập người phê duyệt',
+    'signin.title': 'Đăng nhập',
     'signin.intro':
       'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người phê duyệt. Agent không bao giờ có mã này.',
     'signin.where.file':
@@ -53,7 +53,7 @@ export default language({
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Mã người phê duyệt',
+    'signin.token': 'Mã người phê duyệt hoặc thu ngân',
     'signin.name': 'Tên của bạn',
     'signin.nameHelp': 'Được ghi kèm mỗi quyết định của bạn.',
     'signin.submit': 'Đăng nhập',
@@ -2478,5 +2478,45 @@ export default language({
     'cashiers.refused.notFound': 'Không có thu ngân này.',
     'cashiers.refused.revoked': 'Mã đăng nhập của thu ngân này đã bị thu hồi.',
     'cashiers.refused.noId': 'Không tìm được mã thu ngân trống; hãy thử lại.',
+    'signin.cashier':
+      'Đây là mã đăng nhập của thu ngân: bạn chỉ thấy quầy thu ngân, dưới tên của mình.',
+    'app.signedInAsCashier': 'Thu ngân: {name}',
+    'nav.tillCashiers': 'Thu ngân',
+    'cashiers.title': 'Thu ngân',
+    'cashiers.intro':
+      'Mỗi thu ngân đăng nhập vào quầy bằng mã riêng. Mã này chỉ mở quầy thu ngân: không phê duyệt, không sổ sách. Bạn có thể thu hồi bất cứ lúc nào.',
+    'cashiers.list': 'Thu ngân của công ty này',
+    'cashiers.none':
+      'Chưa có thu ngân nào. Khi chưa thêm, quầy chỉ mở bằng mã đăng nhập của bạn.',
+    'cashiers.col.name': 'Thu ngân',
+    'cashiers.col.made': 'Ngày thêm',
+    'cashiers.col.state': 'Mã đăng nhập',
+    'cashiers.madeBy': '{at}, bởi {by}',
+    'cashiers.active': 'Đang dùng',
+    'cashiers.revokedAt': 'Đã thu hồi {at} bởi {by}: {reason}',
+    'cashiers.revoke': 'Thu hồi',
+    'cashiers.revokeTitle': 'Thu hồi mã đăng nhập của {name}?',
+    'cashiers.revokeWhat':
+      'Từ thao tác tiếp theo, quầy sẽ từ chối mã này. Không thể hoàn tác: muốn cho họ quay lại, hãy thêm lại với mã mới.',
+    'cashiers.revoked': 'Đã thu hồi mã đăng nhập của {name}.',
+    'cashiers.reasonRequired': 'Hãy ghi lý do.',
+    'cashiers.new.title': 'Thêm thu ngân',
+    'cashiers.new.intro':
+      'Bạn nhận mã đăng nhập của họ một lần, ngay sau đó. Hãy tự tay đưa cho họ; Pacioli không bao giờ hiện lại.',
+    'cashiers.new.name': 'Họ và tên thu ngân',
+    'cashiers.new.nameRequired': 'Hãy nhập tên thu ngân.',
+    'cashiers.new.nameBad': 'Dùng từ 1 đến 140 ký tự, trên một dòng.',
+    'cashiers.new.send': 'Thêm thu ngân',
+    'cashiers.made.title': 'Mã đăng nhập của {name}',
+    'cashiers.made.once':
+      'Đây là lần duy nhất mã được hiện. Hãy sao chép ngay và đưa cho thu ngân.',
+    'cashiers.made.token': 'Mã đăng nhập của thu ngân',
+    'cashiers.made.tokenHelp':
+      'Ai có mã này đều dùng được quầy với tư cách thu ngân này. Nếu bị mất, hãy thu hồi và thêm lại.',
+    'cashiers.made.done': 'Tôi đã lưu',
+    'till.refusal.SESSION_NOT_YOURS':
+      'Ca này do một thu ngân khác mở: chỉ người đó mới làm việc được trong ca.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'Đây là ca của thu ngân: người phê duyệt có thể đóng hoặc hủy ca, nhưng không thể bán hàng hay nhận trả hàng trong ca.',
   },
 });

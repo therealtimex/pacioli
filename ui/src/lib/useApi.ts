@@ -1,5 +1,6 @@
 /** The API bound to the session; a refused token ends the session. */
 import { ApiError, createApi, isTokenRefusal } from './api';
+import { cashierRefusalKey } from './cashiers';
 import { session, signOut, t } from './session';
 import { router } from '../router';
 
@@ -19,6 +20,9 @@ export function handleError(err: unknown): string {
       return err.message;
     }
     if (err.status === 0) return t('app.unreachable');
+    // #65: a cashier's refusals (e.g. a page only the approver opens).
+    const words = cashierRefusalKey(err.code);
+    if (words) return `${t(words)} (${err.code})`;
     return `${err.code}: ${err.message}`;
   }
   return err instanceof Error ? err.message : String(err);

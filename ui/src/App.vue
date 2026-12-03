@@ -33,6 +33,9 @@ watch(
     } catch {
       /* amounts fall back to 2 decimals */
     }
+    // #65: a cashier reaches the session and the till only; the rest
+    // would be refused (CASHIER_NOT_ALLOWED).
+    if (session.role === 'cashier') return;
     try {
       const list = await api.companies(token);
       if (session.token === token) session.owner = list.owner;
@@ -115,7 +118,15 @@ function out() {
           <span
             v-if="session.token"
             class="text-sm text-text-muted hidden sm:inline"
-            >{{ t('app.signedInAs', { name: session.name }) }}</span
+            data-test="signed-in-as"
+            >{{
+              t(
+                session.role === 'cashier'
+                  ? 'app.signedInAsCashier'
+                  : 'app.signedInAs',
+                { name: session.name }
+              )
+            }}</span
           >
           <Button
             v-if="session.token"
