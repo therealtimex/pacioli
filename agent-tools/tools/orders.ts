@@ -485,17 +485,11 @@ async function applyOrder(
   // order's own: its rule asked here, read-only, so an order isn't saved
   // with a line every document made from it would be refused for (a group
   // or disabled centre, a closed or disabled project). On items[i].
-  // verifier-2 r90: the rule first asks whether the stored row is posted
-  // (its `submitted`), a column an order doesn't have; an order here is a
-  // draft by the tools' own guard, so it is asked as one not yet stored.
-  await assertLineDimensions(asUnstored(doc));
-}
-
-/** `doc` as one not yet stored (only `notInserted` differs; read-only use). */
-function asUnstored(doc: Doc): Doc {
-  return Object.create(doc, {
-    notInserted: { value: true },
-  }) as Doc;
+  // (core-dev-2's c93cb5ac: isPostedInDb answers false for a schema that
+  // can't be submitted, an order, without reading the database.) Checked
+  // at the draft's save only, not again at confirm: a centre disabled in
+  // between is refused when each document made from it is saved.
+  await assertLineDimensions(doc);
 }
 
 function createOrderTool(schemaName: OrderSchema): WriteTool {

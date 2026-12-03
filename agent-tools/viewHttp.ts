@@ -241,6 +241,7 @@ export const VIEW_ROUTES = [
   'budgets',
   'budget-variance',
   'expense-claims',
+  'dimensions',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -417,11 +418,42 @@ const itemTraceQuery = s.object({
 const stockTieQuery = s.object({
   asOf: s.date('As at, YYYY-MM-DD (inclusive).'),
 });
+/**
+ * #42 P4 step 4: by cost centre and project. A query can't say null, so
+ * `unassigned=costCenter` (or `project`) asks for the rows without one.
+ */
+const dimensionQuery = {
+  costCenter: s.optional(s.string({ max: 140 })),
+  project: s.optional(s.string({ max: 140 })),
+  unassigned: s.optional(s.enum(['costCenter', 'project'] as const)),
+  groupBy: s.optional(s.enum(['costCenter', 'project'] as const)),
+};
+/** The tools' dimension arguments from a view's query (null: unassigned). */
+function dimensionArgs(q: {
+  costCenter?: string;
+  project?: string;
+  unassigned?: 'costCenter' | 'project';
+  groupBy?: 'costCenter' | 'project';
+}): Record<string, unknown> {
+  if (q.unassigned && q[q.unassigned] !== undefined)
+    throw validationError([
+      {
+        field: 'unassigned',
+        message: `asks for the rows with no ${q.unassigned}; don't also name one (${q.unassigned})`,
+      },
+    ]);
+  return defined({
+    costCenter: q.unassigned === 'costCenter' ? null : q.costCenter,
+    project: q.unassigned === 'project' ? null : q.project,
+    groupBy: q.groupBy,
+  });
+}
 const plQuery = s.object({
   ...periodQuery,
   periodicity: s.optional(s.enum(['monthly', 'quarterly', 'yearly'] as const)),
   compare: s.optional(s.enum(PL_COMPARE)),
   includeClosingEntries: s.optional(s.enum(['true', 'false'] as const)),
+  ...dimensionQuery,
   format: viewFormat,
 });
 // The cash flow statement takes the P&L's periods and comparison, not
@@ -460,6 +492,7 @@ const glQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   referenceType: s.optional(s.enum(GL_REFERENCE_TYPES)),
   referenceName: s.optional(s.string({ max: 200 })),
+  ...dimensionQuery,
   limit: s.optional(s.int({ min: 1, max: 5000, description: 'Default 500.' })),
   offset: s.optional(s.int({ min: 0, max: 10_000_000 })),
   format: viewFormat,
@@ -726,6 +759,43 @@ const ROUTES: Record<
     };
   },
 
+  /**
+   * #42 P4 (lead r120, ui-dev's plan-42-p4-ui): the cost centres, flat (a
+   * group before its children; `parentCostCenter` names the parent), and
+   * the projects, disabled ones included and marked: as list_dimensions.
+   */
+  async dimensions(fyo, query) {
+    parse(noQuery, query);
+    type Node = {
+      name: string;
+      parent: string | null;
+      isGroup: boolean;
+      disabled: boolean;
+      children: Node[];
+    };
+    const all = (await read(fyo, 'list_dimensions', {})) as {
+      costCenters: Node[];
+      projects: { name: string; party: string | null; status: string; disabled: boolean }[];
+    };
+    const costCenters: {
+      name: string;
+      parentCostCenter: string | null;
+      isGroup: boolean;
+      disabled: boolean;
+    }[] = [];
+    const walk = (n: Node) => {
+      costCenters.push({
+        name: n.name,
+        parentCostCenter: n.parent,
+        isGroup: n.isGroup,
+        disabled: n.disabled,
+      });
+      n.children.forEach(walk);
+    };
+    all.costCenters.forEach(walk);
+    return { costCenters, projects: all.projects };
+  },
+
   async 'tax-templates'(fyo, query) {
     const q = parse<InferShape<typeof taxTemplatesQuery.shape>>(
       taxTemplatesQuery,
@@ -987,7 +1057,7 @@ const ROUTES: Record<
   async 'profit-and-loss'(fyo, query) {
     const q = parse<InferShape<typeof plQuery.shape>>(plQuery, query);
     period(q.from, q.to);
-    const { from, to, ...rest } = q;
+    const { from, to, costCenter, project, unassigned, groupBy, ...rest } = q;
     return {
       profitAndLoss: await read(fyo, 'get_profit_and_loss', {
         fromDate: from,
@@ -999,6 +1069,7 @@ const ROUTES: Record<
               ? undefined
               : rest.includeClosingEntries === 'true',
         }),
+        ...dimensionArgs({ costCenter, project, unassigned, groupBy }),
       }),
     };
   },
@@ -1024,12 +1095,13 @@ const ROUTES: Record<
       'offset',
     ]);
     period(q.from, q.to);
-    const { from, to, ...rest } = q;
+    const { from, to, costCenter, project, unassigned, groupBy, ...rest } = q;
     return {
       generalLedger: await read(fyo, 'get_general_ledger', {
         fromDate: from,
         toDate: to,
         ...defined(rest),
+        ...dimensionArgs({ costCenter, project, unassigned, groupBy }),
       }),
     };
   },
