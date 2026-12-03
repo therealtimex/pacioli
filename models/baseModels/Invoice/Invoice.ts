@@ -310,11 +310,12 @@ export abstract class Invoice extends Transactional {
 
   async validate() {
     await super.validate();
+    // #42 P2: the lines' cost centres and projects; a quote's too (lead
+    // core2-task r86), its lines stored unchanged left alone.
+    await assertLineDimensions(this);
     if (this.isQuote) {
       return;
     }
-    // #42 P2: the lines' cost centres and projects.
-    await assertLineDimensions(this);
     // The desktop app warned here (a toast) when the loyalty program had
     // expired or was used up; it never blocked the save. Removed with the
     // desktop app (Spike 07).

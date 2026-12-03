@@ -3,7 +3,9 @@
  * #19: on a document's page, its links between invoices and receipts or
  * shipments, as the view gives them (lib/stock.ts `stockLinks`): what it was
  * made from, what was made from it (with status), and, for a posted
- * invoice, what is not yet received or shipped, per item in the stock unit.
+ * invoice, what is not yet received or shipped, per item in the stock unit
+ * (#42, lead r84: per item, cost centre and project; each line shows its
+ * centre and project).
  */
 import { computed } from 'vue';
 import type { LinkedDocument, StockLinks } from '../lib/stock';
@@ -13,6 +15,7 @@ import { num } from '../lib/format';
 import { t } from '../lib/session';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
+import LineDimensions from './LineDimensions.vue';
 
 const props = defineProps<{ links: StockLinks; schemaName: string }>();
 
@@ -90,8 +93,17 @@ const to = (d: LinkedDocument) => ({
             </tr>
           </thead>
           <tbody role="rowgroup">
-            <tr v-for="r in links.notTransferred" :key="r.item" role="row">
-              <td role="cell" class="break-words">{{ r.item }}</td>
+            <tr
+              v-for="r in links.notTransferred"
+              :key="
+                [r.item, r.costCenter ?? '', r.project ?? ''].join('\u0000')
+              "
+              role="row"
+              data-test="links-not-transferred-row"
+            >
+              <td role="cell" class="break-words">
+                {{ r.item }}<LineDimensions :row="r" />
+              </td>
               <td role="cell" class="num">{{ num(r.quantity) }}</td>
             </tr>
           </tbody>

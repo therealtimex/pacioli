@@ -107,6 +107,19 @@ export interface GeneralLedgerLine {
   debit: string;
   credit: string;
   balance: string;
+  /** #42: when set. */
+  costCenter?: string;
+  project?: string;
+}
+
+/** #42: the period's matching rows summed per cost centre or project. */
+export interface DimensionSum {
+  /** null: the rows without one (Unassigned). */
+  key: string | null;
+  label: string;
+  debit: string;
+  credit: string;
+  balance: string;
 }
 
 export interface GeneralLedger {
@@ -130,6 +143,8 @@ export interface GeneralLedger {
   broughtForward: string;
   carriedForward: string;
   lines: GeneralLedgerLine[];
+  /** #42: with groupBy. */
+  byDimension?: DimensionSum[];
   csv?: string;
 }
 
@@ -143,6 +158,8 @@ export interface StatementColumn {
   label: string;
   /** label is an i18n key (a total column), not a period label. */
   labelKey?: boolean;
+  /** #42: label is a name (a cost centre or project), not a date range. */
+  plain?: boolean;
   comparative: boolean;
 }
 
@@ -350,4 +367,53 @@ export function csvFileName(
       .replace(/^-|-$/g, '')
   );
   return `${parts.join('_')}.csv`;
+}
+
+/* ------------------------------------------------------------------ */
+/* #42 P4 step 4: the P&L by cost centre or project                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The P&L with `groupBy` (agent-tools statements.ts
+ * profitAndLossByDimension): a column per cost centre (or project) found
+ * on the range's rows, then Unassigned (`key: null`), then the total; each
+ * account's `amounts` per column and `total`. Same tree as the P&L.
+ */
+export interface GroupedProfitAndLoss {
+  by: 'costCenter' | 'project';
+  fromDate: string;
+  toDate: string;
+  columns: { key: string | null; label: string }[];
+  income: { accounts: StatementAccount[]; total: PeriodAmounts };
+  expense: { accounts: StatementAccount[]; total: PeriodAmounts };
+  netProfit: PeriodAmounts;
+}
+
+/** Whether the view's answer is the grouped one. */
+export const isGrouped = (
+  pl: ProfitAndLoss | GroupedProfitAndLoss
+): pl is GroupedProfitAndLoss =>
+  Array.isArray((pl as GroupedProfitAndLoss).columns);
+
+/** Its columns: each name, Unassigned (an i18n key), then the total. */
+export function groupedPlColumns(g: GroupedProfitAndLoss): StatementColumn[] {
+  return [
+    ...g.columns.map((c, i) => ({
+      key: `g${i}`,
+      label: c.key ?? 'pl.unassigned',
+      labelKey: c.key === null,
+      plain: c.key !== null,
+      comparative: false,
+    })),
+    { key: 'total', label: 'pl.total', labelKey: true, comparative: false },
+  ];
+}
+
+/** Its rows, as plRows: one value per groupedPlColumns column. */
+export function groupedPlRows(g: GroupedProfitAndLoss): StatementRow[] {
+  return plRows({
+    ...(g as unknown as ProfitAndLoss),
+    periods: g.columns.map((c) => ({ label: c.key ?? '' })),
+    comparative: null,
+  } as unknown as ProfitAndLoss);
 }

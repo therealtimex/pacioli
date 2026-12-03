@@ -11,7 +11,7 @@
  *   confirmation showing the request's stored content, decide as the Human,
  *   post), or Ask for approval for someone else to approve.
  */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import {
   emptyLine,
   journalBody,
@@ -24,6 +24,7 @@ import {
   type FormIssue,
 } from '../lib/draftForm';
 import { ApiError } from '../lib/api';
+import { pickerOptions, readDimensions } from '../lib/dimensions';
 import { session, t } from '../lib/session';
 import { amt, today as localToday } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -36,6 +37,7 @@ import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
+import LineDimensionPicker from '../components/LineDimensionPicker.vue';
 
 const today = localToday();
 const form = ref(newJournalForm(today));
@@ -64,6 +66,28 @@ const issueText = (i: FormIssue | undefined) =>
 const formIssues = computed(() =>
   issues.value.filter((i) => !/^(date|lines\[)/.test(i.field))
 );
+
+/**
+ * #42 P4 step 3 (lead r81): each line's cost centre and project pickers,
+ * offering what a line can take (GET /api/view/dimensions); none when the
+ * company has none, or the view can't be read.
+ */
+const dimOptions = ref<{ costCenters: string[]; projects: string[] }>({
+  costCenters: [],
+  projects: [],
+});
+onMounted(async () => {
+  try {
+    dimOptions.value = pickerOptions(
+      readDimensions(
+        await api.view<Record<string, unknown>>(token(), 'dimensions')
+      )
+    );
+  } catch {
+    /* no pickers: the core's defaults apply */
+  }
+});
+const issueOf = (field: string) => issueText(issueAt(field));
 
 function addLine() {
   form.value.lines.push(emptyLine());
@@ -97,7 +121,12 @@ async function save() {
     saved.value = { name: String(d.journalEntry?.name ?? d.name ?? '') };
   } catch (err) {
     if (err instanceof ApiError && err.status === 400) {
-      issues.value = serverIssues(err.details, sentLines(form.value));
+      issues.value = serverIssues(
+        err.details,
+        sentLines(form.value),
+        'lines',
+        err.message
+      );
       if (!issues.value.length) refused.value = t('draft.refused', { message: err.message });
       return focusFirstIssue();
     }
@@ -275,6 +304,14 @@ function startAnother() {
                 >×</Button
               >
             </div>
+            <LineDimensionPicker
+              v-model:cost-center="l.costCenter"
+              v-model:project="l.project"
+              :prefix="`lines[${i}]`"
+              :id-base="`je-${i}`"
+              :options="dimOptions"
+              :issue="issueOf"
+            />
           </fieldset>
           <Button
             variant="outline"

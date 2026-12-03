@@ -1388,10 +1388,13 @@ export async function requestTillSessionBatch(
       'name',
       'till',
       'cashier',
+      'cashierLogin',
       'status',
       'cashAccount',
       'openedAt',
       'closedAt',
+      'closedBy',
+      'closedByLogin',
       'closingEntry',
       'batch',
     ],
@@ -1508,9 +1511,7 @@ export async function requestTillSessionBatch(
       name,
     })),
     agentId: args.agentId ?? `till:${args.draftedBy}`,
-    reason:
-      args.reason ??
-      `Till session ${args.session}, closed by ${args.draftedBy}`,
+    reason: args.reason ?? tillBatchReason(args, s),
     key: args.key,
     resumeId: args.resumeId,
     onCreate: args.onCreate,
@@ -1533,6 +1534,32 @@ export async function requestTillSessionBatch(
   });
   fyo.doc.removeFromCache('TillSession', args.session);
   return out;
+}
+
+/**
+ * #65 (lead r123b, ui-dev r84): the till batch's default reason says who
+ * closed the session (its stored closedBy, with the cashier's id when a
+ * cashier did: closedByLogin), and, when that isn't the session's cashier,
+ * whose sales they are. It named draftedBy, which for a cashier's session
+ * is the cashier whoever closed it, as an id. draftedBy itself is
+ * unchanged (#11's self-approval check reads it). Not signed (the batch
+ * signature and batchHash leave the reason out); a stored batch keeps its
+ * reason.
+ */
+function tillBatchReason(
+  args: { session: string; draftedBy: string; closedBy?: string },
+  s: Record<string, unknown>
+): string {
+  const who = (name: unknown, login: unknown) =>
+    login ? `${String(name)} (${String(login)})` : String(name);
+  const closer = s.closedBy
+    ? who(s.closedBy, s.closedByLogin)
+    : args.closedBy ?? args.draftedBy;
+  const sales =
+    s.cashierLogin && s.closedByLogin !== s.cashierLogin
+      ? `, the sales of cashier ${who(s.cashier, s.cashierLogin)}`
+      : '';
+  return `Till session ${args.session}, closed by ${closer}${sales}`;
 }
 
 /**

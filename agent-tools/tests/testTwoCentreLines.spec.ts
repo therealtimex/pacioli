@@ -413,6 +413,55 @@ test('refused: the same item, centre and project twice; a default centre that re
   await item.setAndSync({ defaultCostCenter: null });
 });
 
+test('the saved check on update_draft_invoice and draft_invoice_from_order: a default that repeats a line (lead r123)', async (t) => {
+  const item = await fyo.doc.getDoc('Item', 'TC Consult', { skipDocumentCache: true });
+  await item.setAndSync({ defaultCostCenter: 'TC East' });
+  // verifier-2 r95 probe 4: update.
+  const d = await write('create_draft_sales_invoice', {
+    party: 'TC Customer',
+    date: '2026-03-21',
+    items: [consult(2, 'TC West'), consult(1, 'TC North')],
+  });
+  const upd = await refused('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: d.name,
+    party: 'TC Customer',
+    date: '2026-03-21',
+    items: [consult(2, 'TC East'), consult(1)],
+  });
+  t.deepEqual(
+    [upd.code, fields(upd), /line 2 takes cost centre TC East \(the item's or account's default\)/.test(upd.message)],
+    ['VALIDATION_ERROR', ['items[1].costCenter'], true],
+    `update_draft_invoice: line 2 takes the default East, as line 1 has: refused (${upd.message})`
+  );
+  const kept = (await fyo.db.getAllRaw('SalesInvoiceItem', {
+    fields: ['costCenter', 'idx'],
+    filters: { parent: d.name },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Any[];
+  t.deepEqual(kept.map((r) => r.costCenter), ['TC West', 'TC North'], 'the stored draft as it was');
+
+  // From an order: A with no centre, then A on East; A's default East.
+  const so = await write('create_draft_sales_order', {
+    party: 'TC Customer',
+    date: '2026-03-21',
+    items: [consult(1), consult(2, 'TC East')],
+  });
+  await write('confirm_order', { order: so.name, reason: 'accepted' });
+  const before = await count('SalesInvoice');
+  const fromOrder = await refused('draft_invoice_from_order', { order: so.name, date: '2026-03-22' });
+  t.deepEqual(
+    [fromOrder.code, fields(fromOrder), /line 1 takes cost centre TC East \(the item's or account's default\), so lines 1 and 2/.test(fromOrder.message)],
+    ['VALIDATION_ERROR', ['items[0].costCenter'], true],
+    `draft_invoice_from_order: the no-centre line takes the default East, like the East line: refused, naming it (${fromOrder.message})`
+  );
+  t.equal(await count('SalesInvoice'), before, 'nothing kept');
+  await item.setAndSync({ defaultCostCenter: null });
+  const ok = await write('draft_invoice_from_order', { order: so.name, date: '2026-03-22' });
+  t.ok(ok.draft?.name, 'without the default: drafted (one line without a centre, one on East)');
+});
+
 test('close', async () => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await closeTestFyo(fyo, __filename);

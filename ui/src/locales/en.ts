@@ -2516,6 +2516,23 @@ export default language({
       'This purchase order is in another currency and has no exchange rate: set its rate so its total can be compared with the sign-off threshold.',
     'dims.costCenter': 'Cost centre: {name}',
     'dims.project': 'Project: {name}',
+    'nav.dimensions': 'Cost centres & projects',
+    'dims.title': 'Cost centres and projects',
+    'dims.intro':
+      'What a line’s cost centre and project can be. The agent makes and changes them with its tools, recorded; this page reads them.',
+    'dims.costCenters': 'Cost centres',
+    'dims.leavesOnly':
+      'A line takes a cost centre that isn’t a group or disabled: groups hold other centres.',
+    'dims.noCostCenters': 'No cost centres yet.',
+    'dims.group': 'group',
+    'dims.disabled': 'disabled',
+    'dims.projects': 'Projects',
+    'dims.noProjects': 'No projects yet.',
+    'dims.col.project': 'Project',
+    'dims.col.party': 'Party',
+    'dims.col.status': 'Status',
+    'dims.open': 'open',
+    'dims.closed': 'closed',
     'cashiers.refused.tokenInvalid':
       'This cashier sign-in doesn’t work: it was revoked, is unknown, or belongs to a company that isn’t open. Ask the approver for a new one.',
     'cashiers.refused.notAllowed':
@@ -2527,6 +2544,47 @@ export default language({
     'cashiers.refused.notFound': 'There is no such cashier.',
     'cashiers.refused.revoked': 'That cashier’s sign-in is already revoked.',
     'cashiers.refused.noId': 'No free cashier id was found; try again.',
+    'draft.col.costCenter': 'Cost centre (optional)',
+    'draft.col.project': 'Project (optional)',
+    'draft.dims.costCenterDefault':
+      'The default (the item’s or account’s, if any)',
+    'draft.dims.projectNone': 'None',
+    'draft.issue.itemTwice':
+      'This item is on line {n} already, with the same cost centre and project: combine the lines, or give this one its own cost centre or project.',
+    'dims.refused.group':
+      'That cost centre is a group: choose one of the centres under it.',
+    'dims.refused.disabled': 'That cost centre is disabled.',
+    'dims.refused.projectClosed': 'That project is closed.',
+    'dims.refused.projectDisabled': 'That project is disabled.',
+    'dims.refused.balanceSheet':
+      'A cost centre or project goes only on an income or expense line; this line’s account is neither.',
+    'dims.refused.inUse':
+      'That cost centre or project is in use, so it can’t be changed that way.',
+    'dims.refused.unknown': 'There is no such cost centre.',
+    'dims.refused.projectUnknown': 'There is no such project.',
+    'dims.refused.defaultUnknown':
+      'The default cost centre given doesn’t exist.',
+    'dims.refused.defaultGroup':
+      'A default cost centre can’t be a group: choose one of the centres under it.',
+    'dims.refused.defaultDisabled':
+      'A default cost centre can’t be a disabled one.',
+    'pl.groupBy': 'Columns',
+    'pl.groupBy.none': 'By period',
+    'pl.groupBy.costCenter': 'By cost centre',
+    'pl.groupBy.project': 'By project',
+    'pl.unassigned': 'Unassigned',
+    'pl.groupedNote.costCenter':
+      'A column for each cost centre found in these dates, then Unassigned (rows without one), then the total. A group’s own figure: choose By period and filter by the group.',
+    'pl.groupedNote.project':
+      'A column for each project found in these dates, then Unassigned (rows without one), then the total.',
+    'report.costCenter': 'Cost centre',
+    'report.project': 'Project',
+    'report.dimAll': 'All',
+    'report.dimNone': 'None set',
+    'report.groupBy': 'Sum by',
+    'report.groupBy.none': 'Nothing',
+    'report.groupBy.costCenter': 'Cost centre',
+    'report.groupBy.project': 'Project',
     'signin.cashier':
       'This is a cashier’s sign-in: you’ll see only the till, under your own name.',
     'app.signedInAsCashier': 'Cashier: {name}',

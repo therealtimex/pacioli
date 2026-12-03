@@ -18,6 +18,7 @@ import {
 } from './accountLabel';
 import { QueryFilter } from 'utils/db/types';
 import { AccountRootType, AccountRootTypeEnum, AccountType } from './types';
+import { assertDefaultCostCenter } from '../CostCenter/dimensions';
 
 export class Account extends Doc {
   rootType?: AccountRootType;
@@ -62,6 +63,9 @@ export class Account extends Doc {
 
   async validate() {
     await super.validate();
+    // #42 (lead core2-task r86b): a default centre set or changed is an
+    // enabled leaf.
+    await assertDefaultCostCenter(this);
     await this.validateAccountNumber();
     await this.validateCurrencyChange();
     // Pacioli (#48): a label never names another account, ignoring case,

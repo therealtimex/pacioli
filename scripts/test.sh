@@ -27,10 +27,11 @@
 # specs, #65's testTillCashierSchema and testCashiers among them; 255 on
 # aafa7cd4's, with #42 P4 step 4's testDimensionFilters; 256 with #65 P2's
 # testTillCashierRules; 257 on 0e66e032's specs, #42's testSameItemTwoCentres
-# among them; 258 with #42's testTwoCentreLines, lead r122).
+# among them; 258 with #42's testTwoCentreLines, lead r122; 259 with #66's
+# testTillReturnsByLine).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=258
+MIN_SPEC_FILES=259
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

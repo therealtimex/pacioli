@@ -31,6 +31,7 @@ import { TaxSummary } from '../TaxSummary/TaxSummary';
 import { OrderError } from './orderDocuments';
 import { isVietnamCompany, taxRowKey } from '../Invoice/vietnamInvoice';
 import type { OrderItem } from './OrderItem';
+import { assertLineDimensions } from '../CostCenter/dimensions';
 
 export type OrderStatus = 'draft' | 'confirmed' | 'closed' | 'cancelled';
 
@@ -172,6 +173,12 @@ export abstract class Order extends Doc {
   };
 
   async validate() {
+    // #42 (lead core2-task r86): a line's cost centre and project, as an
+    // invoice's are, at every save; a line stored unchanged is left alone,
+    // so an order saved before on a centre since made a group or disabled
+    // still confirms, closes and cancels. An amendment's new line is
+    // checked.
+    await assertLineDimensions(this);
     if (this.hasStatusPermit) {
       return;
     }
