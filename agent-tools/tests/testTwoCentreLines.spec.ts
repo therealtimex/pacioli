@@ -462,6 +462,38 @@ test('the saved check on update_draft_invoice and draft_invoice_from_order: a de
   t.ok(ok.draft?.name, 'without the default: drafted (one line without a centre, one on East)');
 });
 
+test('get_order and the order view: each line its costCenter and project, null when unset (lead r124, ui-dev r81)', async (t) => {
+  const so = await write('create_draft_sales_order', {
+    party: 'TC Customer',
+    date: '2026-03-23',
+    items: [consult(1, 'TC West', { project: 'TC Alpha' }), consult(2)],
+  });
+  const want = [
+    ['TC West', 'TC Alpha'],
+    [null, null],
+  ];
+  const got = await read('get_order', { order: so.name });
+  t.deepEqual(
+    got.order.lines.map((l: Any) => [l.costCenter, l.project]),
+    want,
+    'get_order: a line on West and Alpha; a line with neither: null, null (the keys always there)'
+  );
+  const v = (await handleViewRequest(
+    { method: 'GET', route: 'order', params: { name: so.name }, query: {}, headers: { authorization: `Bearer ${APPROVER_TOKEN}` } },
+    { getFyo: () => fyo }
+  )) as Any;
+  t.deepEqual(
+    v.payload.order.lines.map((l: Any) => [l.costCenter, l.project]),
+    want,
+    'GET /api/view/order/:name (the page): the same'
+  );
+  t.deepEqual(
+    (await documentView('SalesOrder', so.name)).lines.map((l: Any) => [l.costCenter, l.project]),
+    want,
+    'GET /api/view/document/SalesOrder/:name: the same'
+  );
+});
+
 test('close', async () => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await closeTestFyo(fyo, __filename);
