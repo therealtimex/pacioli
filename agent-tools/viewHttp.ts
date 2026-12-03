@@ -1306,12 +1306,31 @@ const ROUTES: Record<
     return serializedRead(() => tillItemsView(fyo, q));
   },
 
-  async 'till-return-source'(fyo, query) {
+  async 'till-return-source'(fyo, query, _params, cred) {
     const q = parse<InferShape<typeof tillReturnQuery.shape>>(
       tillReturnQuery,
       query
     );
-    return serializedRead(() => tillReturnSourceView(fyo, q));
+    return serializedRead(async () => {
+      // #65 P2 (verifier-2 r93): a cashier reads a return's source only for
+      // their own session, and only a posted, uncancelled sales invoice;
+      // anything else answers as an unknown name, so a sign-in for the
+      // till can't read drafts or other invoices by counting their names.
+      if (cred.kind === 'cashier') {
+        await assertSessionVisible(fyo, cred, q.session);
+        const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['submitted', 'cancelled'],
+          filters: { name: q.invoice },
+        })) as { submitted?: unknown; cancelled?: unknown }[];
+        if (!row || !Number(row.submitted) || Number(row.cancelled))
+          throw new AgentToolError(
+            'NOT_FOUND',
+            `Sales invoice "${q.invoice}" does not exist`,
+            { field: 'invoice' }
+          );
+      }
+      return tillReturnSourceView(fyo, q);
+    });
   },
 
   async 'stock-value-tie'(fyo, query) {

@@ -320,6 +320,50 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   });
   t.equal(decided.status, 200, `the approver decides it (not a self-approval) (${JSON.stringify(decided.json).slice(0, 200)})`);
   t.ok((await callLog('till_close')).includes(`till:cashier:${lan.id}`), 'the call log names her on the close');
+  // Posted (the till's batch posts from the approval route), her sale is a
+  // return's source anywhere (Q2): Minh, in his own session, reads it.
+  const posted = await call('POST', `/api/approvals/${batch}/post`, MAIN_TOKEN, { postedBy: 'owner-1' });
+  t.equal(posted.status, 200, `the batch posts (${JSON.stringify(posted.json).slice(0, 160)})`);
+  const source = await view(minh.token, `till-return-source?session=${n.minhSession}&invoice=${n.lanSale}`);
+  t.deepEqual(
+    [source.status, Boolean(source.json.customer ?? source.json.source?.customer)],
+    [200, true],
+    "a posted sale of another session: its return source answers a cashier (Q2)"
+  );
+  const notHers = await view(minh.token, `till-return-source?session=${n.lanSession}&invoice=${n.lanSale}`);
+  t.deepEqual([notHers.status, reason(notHers)], [403, 'TILL_SESSION_NOT_YOURS'], "…but only for his own session");
+});
+
+test("a cashier reads no draft or other invoice through the till (verifier-2 r93)", async (t) => {
+  const plain = await tool('create_draft_sales_invoice', {
+    party: 'TC Khách',
+    date: '2026-03-01',
+    items: [{ item: 'TC Dịch Vụ', quantity: 3, rate: '777000', tax: null }],
+  });
+  const draft = plain.json.result.name as string;
+  const asks = [
+    await view(lan.token, `till-return-source?session=${n.lanSession}&invoice=${draft}`),
+    await view(lan.token, `till-return-source?session=${n.lanSession}&invoice=${n.minhSale}`),
+    await view(lan.token, `till-return-source?session=${n.lanSession}&invoice=SINV-9999`),
+  ];
+  t.deepEqual(
+    asks.map((a) => [a.status, code(a), a.json.customer ?? a.json.lines ?? null]),
+    asks.map(() => [404, 'NOT_FOUND', null]),
+    'a draft, an unposted till sale, an unknown name: one 404, no customer, no lines'
+  );
+  t.equal(
+    String(asks[0].json.error).replace(draft, '<name>'),
+    String(asks[2].json.error).replace('SINV-9999', '<name>'),
+    "the draft's refusal reads as an unknown name's (nothing confirmed)"
+  );
+  const receipt = await view(lan.token, `till-receipt/${draft}`);
+  t.deepEqual(
+    [receipt.status, reason(receipt)],
+    [403, 'TILL_SESSION_NOT_YOURS'],
+    "a cashier's receipt of a plain invoice (no till session): 403"
+  );
+  const owner = await view(MAIN_TOKEN, `till-return-source?session=${n.lanSession}&invoice=${draft}`);
+  t.equal(owner.status, 200, "the approver's view, as before");
 });
 
 test('a revoked cashier: 401 from the next request; the approver discards in and closes the open session', async (t) => {
