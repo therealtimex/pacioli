@@ -405,4 +405,71 @@ test('a debit note for 5 of 10 received 6 then 4: receipt returns, latest first'
   );
 });
 
+test('resumed: the source date first, then entered (verifier-2 r86 note)', async (t) => {
+  // Shipped 3 on 5 September, then 3 on 3 September, then 3 on 5 September:
+  // the earlier-dated one entered between two later-dated ones, so entry
+  // order alone isn't latest first. The run gives the second 5 September
+  // shipment, the first one, then the 3 September one; a resumed call the
+  // same.
+  const stock = await write('create_draft_purchase_receipt', {
+    party: 'NR Supplier',
+    date: '2026-09-01',
+    items: [{ item: 'NR Gear', quantity: 9, location: 'NR Store', rate: '10.00' }],
+  });
+  await post('PurchaseReceipt', stock.name);
+  const inv = await write('create_draft_sales_invoice', {
+    party: 'NR Customer',
+    date: '2026-09-02',
+    items: [{ item: 'NR Gear', quantity: 9, rate: '30.00', tax: null }],
+  });
+  await post('SalesInvoice', inv.name);
+  const shipped: string[] = [];
+  for (const d of ['05', '03', '05']) {
+    const s = await write('draft_shipment_from_invoice', {
+      invoice: inv.name,
+      date: `2026-09-${d}`,
+      location: 'NR Store',
+    });
+    if (Number(s.items[0].quantity) !== 3) {
+      await write('update_draft_stock_document', {
+        schemaName: 'Shipment',
+        name: s.name,
+        party: 'NR Customer',
+        date: `2026-09-${d}`,
+        items: [{ item: 'NR Gear', quantity: 3, location: 'NR Store' }],
+      });
+    }
+    await post('Shipment', s.name);
+    shipped.push(s.name);
+  }
+  const n = await write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name,
+    date: '2026-09-20',
+    lines: [{ item: 'NR Gear', quantity: 9 }],
+  });
+  await post('SalesInvoice', n.name);
+  const out = await write('draft_stock_return_for_note', { invoiceType: 'SalesInvoice', note: n.name });
+  const order = [shipped[2], shipped[0], shipped[1]];
+  t.deepEqual(
+    out.drafts.map((x: Any) => x.returnAgainst),
+    order,
+    'the run: the later 5 September shipment, the earlier one, then 3 September (entered between them)'
+  );
+  const resumed = (await draftStockReturnForNote.run(
+    { fyo, store: new AgentCallStore(fyo) },
+    { invoiceType: 'SalesInvoice', note: n.name, agentId: 'note-returns-agent', reason: 'resumed' } as Any,
+    {
+      key: 'note-returns-resumed-4',
+      reference: { schemaName: 'Shipment', name: out.drafts[1].name },
+      attach: async () => undefined,
+    } as Any
+  )) as Any;
+  t.deepEqual(
+    [resumed.result.resumed, resumed.result.drafts.map((x: Any) => x.name)],
+    [true, out.drafts.map((x: Any) => x.name)],
+    "resumed: the same drafts in the run's order (date, then entered), not by entry alone"
+  );
+});
+
 closeTestFyo(fyo, __filename);

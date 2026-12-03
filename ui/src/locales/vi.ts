@@ -2317,5 +2317,77 @@ export default language({
       'Đã mở đủ số công ty được mở cùng lúc. Hãy hỏi người quản lý bản cài đặt này.',
     'companies.refused.noDataDir':
       'Công ty gốc của bản cài đặt này chưa nằm trên tệp, nên chưa tạo thêm công ty được.',
+    'companies.col.actions': 'Thao tác',
+    'companies.col.archivedAt': 'Lưu trữ lúc',
+    'companies.rename': 'Đổi tên',
+    'companies.archive': 'Lưu trữ',
+    'companies.unarchive': 'Mở lại',
+    'companies.reveal': 'Xem mã người duyệt',
+    'companies.archivedTitle': 'Công ty đã lưu trữ',
+    'companies.archivedIntro':
+      'Vẫn giữ trên đĩa, không mở. Khi mở lại, công ty được sao lưu trước rồi mới mở.',
+    'companies.revealed': 'Mã người duyệt của {name}',
+    'companies.revealedNotAgain':
+      'Hãy sao chép ngay: trang này không hiện lại. Rời trang là mã biến mất.',
+    'companies.revealedSaved': 'Tôi đã lưu mã',
+    'companies.new.chooseCountry': 'Chọn quốc gia',
+    'companies.new.countryListHelp':
+      'Tiền tệ, hệ thống tài khoản và năm tài chính theo quốc gia; đổi nếu cần.',
+    'companies.act.title.rename': 'Đổi tên {name}',
+    'companies.act.title.archive': 'Lưu trữ {name}',
+    'companies.act.title.unarchive': 'Mở lại {name}',
+    'companies.act.title.reveal': 'Xem mã người duyệt của {name}',
+    'companies.act.what.rename':
+      'Chỉ đổi tên công ty; mã định danh, sổ sách và các mã truy cập giữ nguyên.',
+    'companies.act.what.archive':
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động và công ty không còn mở. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+    'companies.act.what.unarchive':
+      '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó.',
+    'companies.act.what.reveal':
+      'Mã người duyệt chỉ hiện một lần, trên trang này. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho tác tử.',
+    'companies.act.send.rename': 'Đổi tên',
+    'companies.act.send.archive': 'Lưu trữ',
+    'companies.act.send.unarchive': 'Mở lại',
+    'companies.act.send.reveal': 'Hiện một lần',
+    'companies.act.reason': 'Lý do',
+    'companies.act.reasonHelp':
+      'Ghi vào nhật ký thao tác, kèm tên bạn ({name}).',
+    'companies.act.reasonRequired': 'Hãy nêu lý do.',
+    'companies.rename.name': 'Tên mới',
+    'companies.rename.required': 'Hãy nhập tên.',
+    'companies.rename.tooLong': 'Tối đa 200 ký tự.',
+    'companies.done.archived': 'Đã lưu trữ {name}.',
+    'companies.done.unarchived':
+      'Đã mở lại {name}. Bản sao lưu trước đó: {backup}',
+    'companies.done.unarchivedNoBackup':
+      'Đã mở lại {name}. Không cần sao lưu: {reason}.',
+    'companies.done.renamed': 'Đã đổi tên: {before} nay là {after}.',
+    'companies.pending.approvals': 'Phê duyệt:',
+    'companies.pending.batches': 'Lô:',
+    'companies.pending.where':
+      'Đây là của công ty đó: đăng nhập bằng mã người duyệt của công ty đó để ghi sổ hoặc từ chối, rồi lưu trữ.',
+    'companies.refused.ownerFields': 'Thao tác cần tên của bạn và lý do.',
+    'companies.refused.notFound': 'Không có công ty này.',
+    'companies.refused.archived': 'Công ty này đã được lưu trữ.',
+    'companies.refused.notArchived': 'Công ty này chưa được lưu trữ.',
+    'companies.refused.hasPending':
+      'Công ty này còn chứng từ đã duyệt chưa ghi sổ.',
+    'companies.refused.busy':
+      'Công ty này vẫn đang xử lý yêu cầu; chưa có gì thay đổi. Hãy thử lại sau ít phút.',
+    'companies.refused.mainNotArchivable':
+      'Không thể lưu trữ công ty gốc của bản cài đặt này.',
+    'companies.refused.mainTokenNotShown':
+      'Mã người duyệt của công ty gốc không hiện ở đây.',
+    'companies.refused.confirmRequired': 'Cần bạn xác nhận trước khi hiện mã.',
+    'companies.refused.backupFailed': 'Sao lưu thất bại nên chưa mở gì.',
+    'companies.refused.notReady':
+      'Tệp của công ty này đang mở; hãy thử lại sau.',
+    'companies.refused.incomplete':
+      'Thư mục của công ty này thiếu mã truy cập; chưa mở gì.',
+    'companies.refused.tokenTaken':
+      'Một mã của công ty này đã thuộc công ty khác; mỗi công ty có mã riêng.',
+    'companies.refused.tokenRequired':
+      'Bản cài đặt này có nhiều công ty: hãy đăng nhập bằng mã của chính công ty đó.',
+    'companies.refused.mismatch': 'Mã này là của công ty khác.',
   },
 });
