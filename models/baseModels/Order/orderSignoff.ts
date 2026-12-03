@@ -27,7 +27,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import { orderCompanyTotal } from 'models/posting/postingContent';
+import { moneyString, orderCompanyTotal } from 'models/posting/postingContent';
 import type { Money } from 'pesa';
 import type { Order } from './Order';
 import { OrderError } from './orderDocuments';
@@ -80,14 +80,14 @@ export async function signOffRequirement(
       'RATE_REQUIRED',
       order.fyo.t`Purchase order ${order.name!} is in ${
         order.currency ?? ''
-      } and has no exchange rate: set the order's rate (exchangeRate) so its total can be compared with the sign-off threshold (${
-        threshold.float
-      } ${order.companyCurrency}).`
+      } and has no exchange rate: set the order's rate (exchangeRate) so its total can be compared with the sign-off threshold (${moneyString(
+        threshold
+      )} ${order.companyCurrency}).`
     );
   }
   return {
     required: order.fyo.pesa(companyTotal).gt(threshold),
-    threshold: threshold.store,
+    threshold: moneyString(threshold),
     companyTotal,
   };
 }
@@ -175,9 +175,11 @@ export async function assertAmendCovered(
         'AMEND_NEEDS_SIGNOFF',
         fyo.t`Purchase order ${label} was confirmed without a sign-off; amended, its total (${
           total ?? 'unknown: no rate'
-        } ${order.companyCurrency}) would be above the sign-off threshold (${
-          threshold.store
-        }). Nothing was changed; order the rest on a second purchase order.`
+        } ${
+          order.companyCurrency
+        }) would be above the sign-off threshold (${moneyString(
+          threshold
+        )}). Nothing was changed; order the rest on a second purchase order.`
       );
     }
     return;
