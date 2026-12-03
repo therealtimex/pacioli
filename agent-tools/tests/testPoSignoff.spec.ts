@@ -59,6 +59,7 @@ import {
   purchaseOrderApprovalAbove,
   requiresSecondApprover,
   setPurchaseOrderApprovalAbove,
+  setRequireSecondApprover,
 } from '../selfApproval';
 import { setPeriodLock } from 'models/closing/periodLock';
 import { accountName, setupVnTestFyo } from './vnFixture';
@@ -822,6 +823,57 @@ test('lead r58: the settings POST is one transaction: the second write failing l
     ],
     before,
     'requireSecondApprover, the threshold and the approver actions as they were'
+  );
+});
+
+test("lead r61 (verifier-2 r38 note 1): each setter's own transaction: its ApproverAction write failing leaves the setting, the cached settings and the log as they were", async (t) => {
+  const actions = async () =>
+    (await fyo.db.getAllRaw('ApproverAction', { fields: ['name'] })).length;
+  const cached = () => fyo.singles.AccountingSettings;
+  // The ApproverAction document's sync fails; any other document saves.
+  const failingLog = async (fn: () => Promise<unknown>) => {
+    const real = fyo.doc.getNewDoc.bind(fyo.doc);
+    fyo.doc.getNewDoc = ((schemaName: string, ...rest: Any[]) => {
+      const doc = real(schemaName, ...rest);
+      if (schemaName === 'ApproverAction') {
+        doc.sync = () => Promise.reject(new Error('the log write failed'));
+      }
+      return doc;
+    }) as typeof fyo.doc.getNewDoc;
+    try {
+      return await code(fn);
+    } finally {
+      fyo.doc.getNewDoc = real;
+    }
+  };
+
+  await threshold('30000000');
+  const before = [
+    await purchaseOrderApprovalAbove(fyo),
+    (cached()?.purchaseOrderApprovalAbove as Any)?.float,
+    await requiresSecondApprover(fyo),
+    Boolean(cached()?.requireSecondApprover),
+    await actions(),
+  ];
+  const t1 = await failingLog(() => threshold('777'));
+  const t2 = await failingLog(() =>
+    setRequireSecondApprover(fyo, { value: true, ...approver })
+  );
+  t.deepEqual(
+    [t1 !== 'ok', t2 !== 'ok'],
+    [true, true],
+    `both setters refused (${t1}; ${t2})`
+  );
+  t.deepEqual(
+    [
+      await purchaseOrderApprovalAbove(fyo),
+      (cached()?.purchaseOrderApprovalAbove as Any)?.float,
+      await requiresSecondApprover(fyo),
+      Boolean(cached()?.requireSecondApprover),
+      await actions(),
+    ],
+    before,
+    'the stored and cached threshold, requireSecondApprover and the approver actions as they were'
   );
 });
 
