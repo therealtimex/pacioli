@@ -365,13 +365,33 @@ const PUBLIC = new Set([
   'POST /api/setup/company',
 ]);
 
-test('deny by default: a live cashier gets 403 CASHIER_NOT_ALLOWED on every route but /api/session', async (t) => {
-  const routes = running.router.routes.filter(
+/**
+ * #65 P2 (lead r121): the till's routes and views, opened to a cashier with
+ * the session rules (agent-tools/tests/testTillCashierRules); every other
+ * route stays denied.
+ */
+const TILL = new Set([
+  'POST /api/till/sessions',
+  'POST /api/till/sessions/:name/:what',
+  'POST /api/till/sessions/:name/sales/:invoice/discard',
+  'GET /api/view/tills',
+  'GET /api/view/till-sessions',
+  'GET /api/view/till-sessions/:name',
+  'GET /api/view/till-items',
+  'GET /api/view/till-return-source',
+  'GET /api/view/till-receipt/:invoice',
+]);
+
+test('deny by default: a live cashier gets 403 CASHIER_NOT_ALLOWED on every route but /api/session and the till (P2)', async (t) => {
+  const all = running.router.routes.filter(
     (r) =>
       ['GET', 'POST', 'PATCH'].includes(r.method) &&
       !PUBLIC.has(`${r.method} ${r.pattern}`) &&
       r.pattern !== '/api/session'
   );
+  const till = all.filter((r) => TILL.has(`${r.method} ${r.pattern}`));
+  t.equal(till.length, TILL.size, `the ${TILL.size} till routes and views are all registered`);
+  const routes = all.filter((r) => !TILL.has(`${r.method} ${r.pattern}`));
   const wrong: string[] = [];
   for (const r of routes) {
     const p = r.pattern.replace(/:[a-zA-Z]+/g, 'CSH-00000000');
@@ -387,11 +407,11 @@ test('deny by default: a live cashier gets 403 CASHIER_NOT_ALLOWED on every rout
   t.ok(routes.length >= 40, `${routes.length} routes swept`);
   t.deepEqual(wrong, [], 'each one: 403 CASHIER_NOT_ALLOWED');
   t.ok(
-    routes.some((r) => r.pattern.startsWith('/api/till/sessions')) &&
+    !routes.some((r) => r.pattern.startsWith('/api/till/sessions')) &&
       routes.some((r) => r.pattern === '/api/till/cashiers') &&
       routes.some((r) => r.pattern.startsWith('/api/approvals')) &&
       routes.some((r) => r.pattern.startsWith('/api/view/')),
-    'among them: the till (until P2), the cashiers, approvals, views'
+    'among them: the cashiers, approvals and the other views (the till is P2\'s, out of this sweep)'
   );
 });
 

@@ -93,7 +93,12 @@ import {
   listApprovalRecords,
   POSTABLE_SCHEMAS,
 } from './approvals';
-import { authorizeApprover } from './approverHttp';
+import {
+  TillCredential,
+  authorizeApprover,
+  authorizeTill,
+} from './approverHttp';
+import { assertSessionVisible, notYours } from './till/tillCashier';
 import { getBatch } from './batches';
 import {
   AgentToolError,
@@ -285,12 +290,28 @@ const defined = (values: object) =>
 const read = async (fyo: Fyo, tool: string, input: Record<string, unknown>) =>
   (await invokeAgentTool(fyo, tool, input)).result as Payload;
 
+/**
+ * #65 P2 (lead r121): the till's views take a cashier of this company too
+ * (authorizeTill); every other view stays the approver's (a cashier: 403
+ * CASHIER_NOT_ALLOWED).
+ */
+const TILL_VIEWS: readonly ViewRoute[] = [
+  'tills',
+  'till-items',
+  'till-sessions',
+  'till-session',
+  'till-receipt',
+  'till-return-source',
+];
+
 export async function handleViewRequest(
   request: ViewRequest,
   options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
 ): Promise<{ status: number; payload: unknown }> {
   try {
-    authorizeApprover(request.headers);
+    const cred: TillCredential = TILL_VIEWS.includes(request.route)
+      ? authorizeTill(request.headers)
+      : (authorizeApprover(request.headers), { kind: 'approver' });
     if (request.method !== 'GET') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -308,7 +329,8 @@ export async function handleViewRequest(
     const payload = await ROUTES[request.route](
       fyo,
       query,
-      request.params ?? {}
+      request.params ?? {},
+      cred
     );
     return { status: 200, payload: { success: true, ...payload } };
   } catch (err) {
@@ -614,7 +636,9 @@ const ROUTES: Record<
   (
     fyo: Fyo,
     query: Record<string, string | undefined>,
-    params: Record<string, string | undefined>
+    params: Record<string, string | undefined>,
+    /** #65 P2: who asks (a till view may be a cashier's). */
+    cred: TillCredential
   ) => Promise<Payload>
 > = {
   async accounts(fyo, query) {
@@ -683,14 +707,28 @@ const ROUTES: Record<
     };
   },
 
-  async 'till-receipt'(fyo, query, params) {
+  async 'till-receipt'(fyo, query, params, cred) {
     // #21: a till sale's receipt (print_till_receipt), approver token only,
     // as the other prints. The cash tendered is the stored one (core
     // d5c4621e); `cashTendered`, if still sent, must agree with it.
+    // #65 P2: a cashier, of a sale in their own session only (found
+    // through the invoice).
     const q = parse<InferShape<typeof tillReceiptQuery.shape>>(
       tillReceiptQuery,
       query
     );
+    if (cred.kind === 'cashier') {
+      const invoice = params.invoice ?? '';
+      const [row] = (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['tillSession'],
+        filters: { name: invoice },
+      })) as { tillSession?: unknown }[];
+      if (row) {
+        const session = (row.tillSession as string) || null;
+        if (!session) throw notYours(invoice);
+        await assertSessionVisible(fyo, cred, session);
+      }
+    }
     return {
       receipt: await serialized(() =>
         tillReceiptPdf(fyo, params.invoice ?? '', {
@@ -1166,17 +1204,26 @@ const ROUTES: Record<
     return serializedRead(() => tillsView(fyo));
   },
 
-  async 'till-sessions'(fyo, query) {
+  async 'till-sessions'(fyo, query, _params, cred) {
     const q = parse<InferShape<typeof tillSessionsQuery.shape>>(
       tillSessionsQuery,
       query
     );
-    return serializedRead(() => tillSessionsView(fyo, q));
+    // #65 P2: a cashier sees their own sessions only.
+    return serializedRead(() =>
+      tillSessionsView(fyo, {
+        ...q,
+        ...(cred.kind === 'cashier' ? { cashierLogin: cred.cashier.id } : {}),
+      })
+    );
   },
 
-  async 'till-session'(fyo, query, params) {
+  async 'till-session'(fyo, query, params, cred) {
     parse(noQuery, query);
-    return serializedRead(() => tillSessionView(fyo, params.name ?? ''));
+    return serializedRead(async () => {
+      await assertSessionVisible(fyo, cred, params.name ?? '');
+      return tillSessionView(fyo, params.name ?? '');
+    });
   },
 
   async 'till-items'(fyo, query) {

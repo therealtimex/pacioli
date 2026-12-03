@@ -43,6 +43,14 @@ import { tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
+import type { TillActor } from './tillCashier';
+
+/** #65 P2: who a write is from in the call log (`till:<who>`). */
+const whoOf = (actor: TillActor | undefined, given: unknown) =>
+  actor ? `cashier:${actor.login}` : String(given ?? '');
+/** #65 P2: the name written for a person (a cashier's fullName). */
+const nameOf = (actor: TillActor | undefined, given: unknown) =>
+  actor ? actor.fullName : String(given ?? '');
 
 type Money = ReturnType<Fyo['pesa']>;
 type Row = Record<string, unknown>;
@@ -67,6 +75,10 @@ export const TILL_CODES: Record<string, [string, number]> = {
   TILL_SESSION_DOCUMENTS: ['SESSION_DOCUMENTS', 409],
   TILL_OVER_SHORT_MISMATCH: ['OVER_SHORT_MISMATCH', 409],
   TILL_HUMAN_ONLY: ['HUMAN_ONLY', 403],
+  // #65 P2 (lead r121): a cashier in another's session; the approver
+  // selling in a cashier's.
+  TILL_SESSION_NOT_YOURS: ['SESSION_NOT_YOURS', 403],
+  TILL_SESSION_CASHIER_ONLY: ['SESSION_CASHIER_ONLY', 403],
   SUPERSEDED: ['SUPERSEDED', 409],
   TILL_PAYMENT_REFUSED: ['PAYMENT_REFUSED', 409],
   PRICE_CHANGED: ['PRICE_CHANGED', 409],
@@ -237,6 +249,7 @@ async function sessionRow(fyo: Fyo, session: string) {
       'name',
       'till',
       'cashier',
+      'cashierLogin',
       'status',
       'location',
       'cashAccount',
@@ -290,22 +303,31 @@ async function tillToOpen(fyo: Fyo, named: string | null) {
 
 export async function openSession(
   fyo: Fyo,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor?: TillActor
 ): Promise<Record<string, unknown>> {
   return idempotentTillWrite(
     fyo,
     'open',
-    String(body.openedBy ?? ''),
+    whoOf(actor, body.openedBy),
     body,
     async (call) => {
       const till = await tillToOpen(fyo, (body.till as string) || null);
-      const opened = await withDbTransaction(fyo, () =>
-        openTillSession(fyo, {
+      const opened = await withDbTransaction(fyo, async () => {
+        const o = await openTillSession(fyo, {
           till,
-          cashier: String(body.openedBy ?? ''),
+          cashier: nameOf(actor, body.openedBy),
           openingCount: countRows(body.openingCount),
-        })
-      );
+        });
+        // #65 P2: the cashier's sign-in that opened it, with the session.
+        if (actor) {
+          const doc = await fyo.doc.getDoc(ModelNameEnum.TillSession, o.session, {
+            skipDocumentCache: true,
+          });
+          await doc.setAndSync({ cashierLogin: actor.login });
+        }
+        return o;
+      });
       await call.attach(ModelNameEnum.TillSession, opened.session);
       return {
         result: {
@@ -569,12 +591,13 @@ const units = (fyo: Fyo, v: string) => fyo.pesa(v);
 export async function recordSale(
   fyo: Fyo,
   session: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor?: TillActor
 ) {
   return idempotentTillWrite(
     fyo,
     'sale',
-    String(body.draftedBy ?? ''),
+    whoOf(actor, body.draftedBy),
     body,
     async (call) => {
       const s = await sessionRow(fyo, session);
@@ -724,19 +747,21 @@ export async function discardSale(
   fyo: Fyo,
   session: string,
   invoice: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor?: TillActor
 ) {
+  const by = nameOf(actor, body.discardedBy);
   return idempotentTillWrite(
     fyo,
     'discard',
-    String(body.discardedBy ?? ''),
+    whoOf(actor, body.discardedBy),
     { ...body, session, invoice },
     async () => {
       const out = await withDbTransaction(fyo, () =>
         discardTillSale(fyo, {
           session,
           invoice,
-          by: String(body.discardedBy ?? ''),
+          by,
           reason: String(body.reason ?? ''),
         })
       );
@@ -746,7 +771,7 @@ export async function discardSale(
             invoice,
             discarded: {
               at: new Date().toISOString(),
-              by: String(body.discardedBy ?? ''),
+              by,
               reason: String(body.reason ?? ''),
             },
             documents: out.discarded ?? [],
@@ -760,12 +785,13 @@ export async function discardSale(
 export async function recordReturn(
   fyo: Fyo,
   session: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor?: TillActor
 ) {
   return idempotentTillWrite(
     fyo,
     'return',
-    String(body.draftedBy ?? ''),
+    whoOf(actor, body.draftedBy),
     body,
     async (call) => {
       const s = await sessionRow(fyo, session);
@@ -923,13 +949,21 @@ async function closeInTransaction(
   fyo: Fyo,
   session: string,
   body: Record<string, unknown>,
-  key: string
+  key: string,
+  actor?: TillActor
 ) {
   const s = await sessionRow(fyo, session);
   const count = countRows(body.closingCount);
-  const by = String(body.closedBy ?? '');
+  const by = nameOf(actor, body.closedBy);
   if (!s.closedAt) {
     await recordClosingCount(fyo, { session, closingCount: count, by });
+    // #65 P2: the cashier's sign-in that counted and closed it.
+    if (actor) {
+      const doc = await fyo.doc.getDoc(ModelNameEnum.TillSession, session, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync({ closedByLogin: actor.login });
+    }
   } else {
     // A re-request (a stale, rejected or stuck batch): the count stands.
     const stored = (await fyo.db.getAllRaw('ClosingCash', {
@@ -962,9 +996,13 @@ async function closeInTransaction(
     by,
   });
   const expected = await expectedPerMethod(fyo, session);
+  // #65 P2 (lead r121 item 3): a cashier's session's batch is drafted by
+  // that cashier, whoever closes it; #11's self-approval check reads it.
+  const login = (s.cashierLogin as string) || null;
   const out = await requestTillSessionBatch(fyo, {
     session,
-    draftedBy: by,
+    draftedBy: login ? `cashier:${login}` : by,
+    closedBy: by,
     key,
   });
   // core-dev-2 r12: an empty session (no documents, counted even, no cash
@@ -1036,11 +1074,12 @@ function previewOf(
 export async function previewClose(
   fyo: Fyo,
   session: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor?: TillActor
 ) {
   return serialized(async () => {
     const out = await dryRun(fyo, () =>
-      closeInTransaction(fyo, session, body, `till-preview-${session}`)
+      closeInTransaction(fyo, session, body, `till-preview-${session}`, actor)
     );
     return { preview: previewOf(fyo, out) };
   });
@@ -1049,17 +1088,18 @@ export async function previewClose(
 export async function closeSession(
   fyo: Fyo,
   session: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor?: TillActor
 ) {
   return idempotentTillWrite(
     fyo,
     'close',
-    String(body.closedBy ?? ''),
+    whoOf(actor, body.closedBy),
     { ...body, session },
     async (call) => {
       const key = String(body.idempotencyKey);
       const out = await withDbTransaction(fyo, async () => {
-        const o = await closeInTransaction(fyo, session, body, key);
+        const o = await closeInTransaction(fyo, session, body, key, actor);
         const difference = o.section?.difference ?? o.entry.difference;
         if (
           body.expectedDifference !== undefined &&

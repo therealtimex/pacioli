@@ -1371,6 +1371,11 @@ export async function requestTillSessionBatch(
   args: {
     session: string;
     draftedBy: string;
+    /**
+     * #65 P2: who closes an empty session (default draftedBy). A cashier's
+     * session's batch is drafted by that cashier, whoever closes it.
+     */
+    closedBy?: string;
     key: string;
     agentId?: string;
     reason?: string;
@@ -1432,7 +1437,7 @@ export async function requestTillSessionBatch(
   }
   const closed = await closeEmptyTillSession(fyo, {
     session: args.session,
-    by: args.draftedBy,
+    by: args.closedBy ?? args.draftedBy,
   });
   if (closed) return { batch: null, items: [], created: false, closed };
   if (s.status === 'approved' && prevBatch) {

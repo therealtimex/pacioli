@@ -24,10 +24,11 @@
 # testPoSignoffTools); 250 on 35e1eecc's 247 specs (#42 P2's among them), with
 # #42 P4's testDimensionPreview, testDimensionTools and testDimensionLines;
 # 251 with #42 P3's testDimensionReports, on eaab5dd0); 253 with #65's
-# testTillCashierSchema and testCashiers (spike/tools-65, merged).
+# testTillCashierSchema and testCashiers (spike/tools-65, merged); 255 on
+# 0edaf1fb's 254 specs, with #65 P2's testTillCashierRules.
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=253
+MIN_SPEC_FILES=255
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
