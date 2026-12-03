@@ -20812,7 +20812,11 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         b.draftedBy,
         b.requestedBy,
         flat(bp.byTest('drafted-by')[0]),
-        // The id only inside the stored request reason, shown as signed.
+        // Lead r86 (agent-dev's r123b): the stored request reason names who
+        // closed it (A, by name and id), shown as stored; `cashier:<id>`
+        // is nowhere on the page.
+        b.requestReason,
+        flat(bp.root).includes(b.requestReason),
         flat(bp.root).split(`cashier:${A.cashier.id}`).length - 1,
         b.requestReason.split(`cashier:${A.cashier.id}`).length - 1,
         flat(al.where('data-id', batchId)[0]).includes(
@@ -20828,16 +20832,18 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         `cashier:${A.cashier.id}`,
         `till:cashier:${A.cashier.id}`,
         named,
-        1,
-        1,
+        `Till session ${S}, closed by ${A.cashier.fullName} (${A.cashier.id})`,
         true,
-        1,
+        0,
+        0,
+        true,
+        0,
         [A.cashier.id, A.cashier.id],
         'a',
         translate('en', 'cashiers.someone'),
         null,
       ],
-      'the approver: the batch drafted by cashier:<id>, said with A’s name on its page and in the list (the id only in the stored request reason, as signed); A marked as opener and closer; an id not listed: “a cashier”; anyone else as before'
+      'the approver: the batch drafted by cashier:<id>, said with A’s name on its page and in the list; its stored request reason names A, who closed it, by name and id (never cashier:<id>); A marked as opener and closer; an id not listed: “a cashier”; anyone else as before'
     );
 
     // 7. Approved: the decision's record names A as the drafter too.
