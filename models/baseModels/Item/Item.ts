@@ -14,6 +14,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { barcodeFormat, barcodeSpellings } from 'utils/barcode';
 import { Money } from 'pesa';
 import { AccountRootTypeEnum, AccountTypeEnum } from '../Account/types';
+import { assertDefaultCostCenter } from '../CostCenter/dimensions';
 
 interface UOMConversionItem {
   name: string;
@@ -91,6 +92,9 @@ export class Item extends Doc {
   // code), with every other item's barcode and item code. Stored as typed.
   async validate(): Promise<void> {
     await super.validate();
+    // #42 (lead core2-task r86b): a default centre set or changed is an
+    // enabled leaf.
+    await assertDefaultCostCenter(this);
     const own: [string, string | undefined][] = [
       ['barcode', this.barcode as string | undefined],
       ['itemCode', this.itemCode as string | undefined],

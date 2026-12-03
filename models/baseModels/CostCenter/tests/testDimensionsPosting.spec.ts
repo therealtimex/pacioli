@@ -1539,6 +1539,106 @@ test('lead core2-task r86 item 2: an order or quote saved before on a centre sin
   t.equal(await refusal(() => oq.submit()), 'saved', 'and submits');
 });
 
+test("lead core2-task r86b: an item's or account's default centre, set or changed, is an enabled leaf; one stored before on a group still saves unchanged; a default doesn't block leaf → group", async (t) => {
+  const codeOf = async (fn: () => Promise<unknown>) => {
+    try {
+      await fn();
+    } catch (e) {
+      return `${String((e as Any).code)}: ${(e as Error).message}`;
+    }
+    return 'saved';
+  };
+  const item = (name: string, defaultCostCenter: string) =>
+    fyo.doc
+      .getNewDoc('Item', {
+        name,
+        rate: 100000,
+        for: 'Both',
+        itemType: 'Service',
+        incomeAccount: acc('5113'),
+        defaultCostCenter,
+      })
+      .sync();
+  t.equal(
+    await codeOf(() => item('DV Nhóm', 'Toàn Công Ty')),
+    'DEFAULT_COST_CENTER_GROUP: Item DV Nhóm: its default cost centre (defaultCostCenter) Toàn Công Ty is a group; a default takes a cost centre under it.',
+    'a new item on a group: refused, naming the field'
+  );
+  t.ok(
+    (await codeOf(() => item('DV Tắt', 'CN Tắt'))).startsWith(
+      'DEFAULT_COST_CENTER_DISABLED: Item DV Tắt: its default cost centre (defaultCostCenter) CN Tắt is disabled'
+    ),
+    'a new item on a disabled centre: refused'
+  );
+  t.ok(
+    (await codeOf(() => item('DV Lạ', 'CN Không Có'))).startsWith(
+      'DEFAULT_COST_CENTER_UNKNOWN:'
+    ),
+    'an unknown centre: refused in words'
+  );
+  const account = await fyo.doc.getDoc('Account', acc('6422'), {
+    skipDocumentCache: true,
+  });
+  t.ok(
+    (
+      await codeOf(() =>
+        account.setAndSync('defaultCostCenter', 'Toàn Công Ty')
+      )
+    ).startsWith('DEFAULT_COST_CENTER_GROUP: Account'),
+    "an account's default set to a group: refused"
+  );
+
+  // Decision 3: a default doesn't block leaf → group; the item still saves.
+  await item('DV Mặc Định', 'CN Hà Nội');
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'CN Chỉ Mặc Định',
+      parentCostCenter: 'Toàn Công Ty',
+    })
+    .sync();
+  await (
+    await fyo.doc.getDoc('Item', 'DV Mặc Định', { skipDocumentCache: true })
+  ).setAndSync('defaultCostCenter', 'CN Chỉ Mặc Định');
+  t.equal(
+    await codeOf(async () =>
+      (
+        await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Chỉ Mặc Định', {
+          skipDocumentCache: true,
+        })
+      ).setAndSync('isGroup', true)
+    ),
+    'saved',
+    "a leaf that is only an item's default becomes a group"
+  );
+  const old = await fyo.doc.getDoc('Item', 'DV Mặc Định', {
+    skipDocumentCache: true,
+  });
+  t.equal(
+    old.defaultCostCenter,
+    'CN Chỉ Mặc Định',
+    'the item opens, its default now a group'
+  );
+  t.equal(
+    await codeOf(() => old.setAndSync('rate', fyo.pesa(120000))),
+    'saved',
+    'another field changed: saved (its default not judged again)'
+  );
+  t.ok(
+    (
+      await codeOf(() => old.setAndSync('defaultCostCenter', 'Toàn Công Ty'))
+    ).startsWith('DEFAULT_COST_CENTER_GROUP'),
+    'its default changed to another group: refused'
+  );
+  const again = await fyo.doc.getDoc('Item', 'DV Mặc Định', {
+    skipDocumentCache: true,
+  });
+  t.equal(
+    await codeOf(() => again.setAndSync('defaultCostCenter', 'CN Sài Gòn')),
+    'saved',
+    'changed to an enabled leaf: saved'
+  );
+});
+
 test('deleting a centre or project in use: refused in words, naming each use; an unused one is deleted', async (t) => {
   const del = (schema: string, name: string) =>
     refusal(async () =>

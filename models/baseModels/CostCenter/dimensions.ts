@@ -489,6 +489,60 @@ export async function lineUses(
   return { lines: count, documents, ledgerRows };
 }
 
+/**
+ * #42 (lead core2-task r86b, core-dev's core r74 reading): an item's or
+ * account's `defaultCostCenter` is an enabled leaf when it is set or
+ * changed; refused in words otherwise (DEFAULT_COST_CENTER_UNKNOWN /
+ * _GROUP / _DISABLED), naming the field. A default stored before and
+ * unchanged isn't judged again, so an item or account whose default became
+ * a group or was disabled since (lead r86 decision 3: that doesn't block
+ * leaf → group) still opens and saves; such a default simply stops filling.
+ */
+export async function assertDefaultCostCenter(doc: Doc): Promise<void> {
+  const centre = (doc.defaultCostCenter as string | null | undefined) || null;
+  if (!centre) {
+    return;
+  }
+  if (!doc.notInserted && doc.name) {
+    const stored = (
+      (await doc.fyo.db.getAllRaw(doc.schemaName, {
+        fields: ['defaultCostCenter'],
+        filters: { name: doc.name },
+      })) as Raw[]
+    )[0];
+    if (stored && (stored.defaultCostCenter || null) === centre) {
+      return;
+    }
+  }
+  const c = (
+    (await doc.fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+      fields: ['isGroup', 'disabled'],
+      filters: { name: centre },
+    })) as Raw[]
+  )[0];
+  const what = `${doc.schemaName} ${
+    doc.name ?? ''
+  }: its default cost centre (defaultCostCenter) ${centre}`;
+  if (!c) {
+    throw new DimensionError(
+      'DEFAULT_COST_CENTER_UNKNOWN',
+      `${what} doesn't exist.`
+    );
+  }
+  if (Number(c.isGroup)) {
+    throw new DimensionError(
+      'DEFAULT_COST_CENTER_GROUP',
+      `${what} is a group; a default takes a cost centre under it.`
+    );
+  }
+  if (Number(c.disabled)) {
+    throw new DimensionError(
+      'DEFAULT_COST_CENTER_DISABLED',
+      `${what} is disabled.`
+    );
+  }
+}
+
 /** A cost centre and every centre under it (#42 P3: a group rolls up). */
 export async function costCenterWithDescendants(
   fyo: Fyo,
