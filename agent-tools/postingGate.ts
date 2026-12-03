@@ -41,13 +41,17 @@ import {
   PostingGate,
   PostingRefusedError,
   PostingRequest,
+  SIGN_OFF_NOT_REQUIRED,
 } from 'models/posting/gate';
+import { lapseOf, recordApprovalEvent } from './approvalEvents';
 import {
   ApprovalAction,
   POSTABLE_SCHEMAS,
   approvalContentOf,
   contentHashOf,
   findCurrentApproval,
+  listApprovalRecords,
+  markConsumed,
   livePaymentsError,
   livePaymentsOf,
   tillSessionDocumentError,
@@ -87,12 +91,79 @@ function refused(
   );
 }
 
+/**
+ * #53 (lead r52): a purchase order's `confirm`. Only a PurchaseOrder; allowed
+ * by a current, approved, verifying `confirm` approval of the same origin
+ * (#11), not lapsed (cancelled or deleted order, or one requested before
+ * this order was made). When the threshold doesn't require one
+ * (`request.required` false), the confirm is allowed either way, naming a
+ * current approval if there is one (D4).
+ */
+async function confirmDecision(
+  request: PostingRequest,
+  fyo: Fyo
+): Promise<PostingDecision> {
+  if (request.schemaName !== 'PurchaseOrder') {
+    return refused(
+      request,
+      `${request.schemaName} ${request.name}: only a purchase order is confirmed with an approval. Nothing was confirmed.`
+    );
+  }
+  try {
+    const approval = await findCurrentApproval(fyo, {
+      schemaName: request.schemaName,
+      name: request.name,
+      action: 'confirm',
+      currentContent: approvalContentOf(request.content, 'confirm'),
+      // A confirm posts nothing: no posting is stored or compared.
+      postingNow: () => Promise.resolve([]),
+    });
+    return { allow: true, ref: approval.id };
+  } catch (error) {
+    if (!(error instanceof AgentToolError)) throw error;
+    if (!request.required) return { allow: true, ref: SIGN_OFF_NOT_REQUIRED };
+    return deny(request, error);
+  }
+}
+
 export const approvalsPostingGate: PostingGate = {
   id: APPROVALS_GATE_ID,
+  /** #53: the confirm happened (same transaction): the approval is used. */
+  async confirmed(fyo, ref, by) {
+    await markConsumed(fyo, ref, by);
+  },
+  /**
+   * #53: an order cancelled or deleted (same transaction): each of its
+   * open confirm approvals (pending or approved, unused, not lapsed) lapses.
+   */
+  async orderClosed(fyo, order, how) {
+    const approvals = await listApprovalRecords(fyo, {
+      schemaName: order.schemaName,
+      name: order.name,
+      action: 'confirm',
+    });
+    for (const a of approvals) {
+      if (a.consumedAt || !(a.status === 'pending' || a.status === 'approved'))
+        continue;
+      if (await lapseOf(fyo, a.id)) continue;
+      await recordApprovalEvent(fyo, {
+        approval: a.id,
+        kind: 'lapsed',
+        schemaName: order.schemaName,
+        name: order.name,
+        code: how === 'cancelled' ? 'ORDER_CANCELLED' : 'ORDER_DELETED',
+        message: `${order.schemaName} ${order.name} was ${how}; its confirm approval lapsed.`,
+        agentId: null,
+        callKey: null,
+      });
+    }
+  },
   async check(request: PostingRequest, fyo: Fyo): Promise<PostingDecision> {
     refusals.delete(request.doc);
     const label = `${request.schemaName} ${request.name}`;
     const action: ApprovalAction = request.action;
+    // #53: a purchase order's confirm posts nothing; its own rules.
+    if (action === 'confirm') return confirmDecision(request, fyo);
 
     if (request.derivedFrom) {
       const parent = request.derivedFrom;

@@ -6,7 +6,13 @@
  * shows as posted instead of derived here.
  */
 import { computed } from 'vue';
-import { documentView, type Imbalance, type Snapshot } from '../lib/view';
+import {
+  documentView,
+  SHIPPING_BILL_NONE,
+  type Imbalance,
+  type Snapshot,
+} from '../lib/view';
+import { gstExportKey } from '../lib/gst';
 import { movementTypeKey } from '../lib/stock';
 import type { EnteredUnit } from '../lib/catalog';
 import { session, t } from '../lib/session';
@@ -61,6 +67,20 @@ function fieldValue(key: string, value: string) {
   if (key === 'field.paymentType') {
     const k = paymentTypeKey(value);
     return k ? t(k) : value;
+  }
+  // #52: an export's type in words; its shipping bill, or none yet.
+  if (key === 'field.gstExport') {
+    const k = gstExportKey(value);
+    return k ? t(k) : value;
+  }
+  if (key === 'field.shippingBill') {
+    if (value === SHIPPING_BILL_NONE) return t('gst.shippingBill.none');
+    const [number, date, port] = value.split('|');
+    return t('gst.shippingBill.value', {
+      number,
+      date: date ? day(date) : '—',
+      port: port || '—',
+    });
   }
   if (key === 'field.baseGrandTotal') return amt(value);
   if (moneyFields.has(key)) return amt(value, docCurrency.value);

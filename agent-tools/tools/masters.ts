@@ -1193,6 +1193,17 @@ const settingsInput = s.object({
       }
     )
   ),
+  // #53 (lead r52 change A): the purchase order sign-off threshold is the
+  // approver's setting, never an agent's: accepted here only to refuse it
+  // in words (an unknown field would say less).
+  purchaseOrderApprovalAbove: s.optional(
+    s.nullable(
+      s.money({
+        description:
+          'Refused: the purchase order sign-off threshold is set on the approver surface (POST /api/approvals/settings), never by an agent.',
+      })
+    )
+  ),
 });
 
 /**
@@ -1274,6 +1285,13 @@ export const updateAccountingSettings: WriteTool = {
   input: settingsInput,
   async run(ctx, input: InferShape<typeof settingsInput.shape>, call) {
     const { fyo } = ctx;
+    if (input.purchaseOrderApprovalAbove !== undefined) {
+      throw fieldError(
+        'purchaseOrderApprovalAbove',
+        "the purchase order sign-off threshold is the approver's setting: set it on the approver surface (POST /api/approvals/settings). An agent tool never changes it, so a sign-off cannot be switched off by the agent it binds. Nothing was changed.",
+        'BUSINESS_RULE_VIOLATION'
+      );
+    }
     const given = [
       ...SWITCHES.filter((f) => input[f] !== undefined),
       ...EXCHANGE_FIELDS.filter((f) => input[f] !== undefined),

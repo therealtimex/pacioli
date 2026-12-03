@@ -3,7 +3,9 @@
  * status or a confirmed order's lines change. Each runs in one transaction
  * with its AuditRecord (kinds OrderConfirmed / OrderAmended / OrderClosed /
  * OrderCancelled), naming who and why. No approval: an order posts nothing
- * (lead r16, approval (a)).
+ * (lead r16, approval (a)); except (#53) a purchase order above the
+ * sign-off threshold, whose confirm the gate allows only with a Human's
+ * approval (orderSignoff.ts), named in its OrderConfirmed record.
  *
  *   draft      → confirmed   confirmOrder
  *   confirmed  → confirmed   amendOrder (lines: quantity, rate; new lines)
@@ -17,14 +19,23 @@ import { uniqueRunStamp } from 'models/auditRun';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
+import { checkConfirmGate, getPostingGate } from 'models/posting/gate';
+import { orderContent } from 'models/posting/postingContent';
 import { Order, OrderStatus, withOrderPermit } from './Order';
 import { orderHasPosted, orderProgress } from './orderProgress';
+import { assertAmendCovered, signOffRequirement } from './orderSignoff';
 
 export type OrderRef = {
   schemaName: ModelNameEnum.SalesOrder | ModelNameEnum.PurchaseOrder;
   name: string;
 };
-type Who = { by: string; reason?: string; at?: string | Date };
+type Who = {
+  by: string;
+  reason?: string;
+  at?: string | Date;
+  /** #53: the caller's idempotency key, recorded when an approval is used. */
+  key?: string;
+};
 
 export type AmendLine = {
   /** An existing line (its name); omit to add a line. */
@@ -69,7 +80,7 @@ async function record(
   order: Order,
   action: keyof typeof KIND,
   who: Who,
-  fn: () => Promise<void>
+  fn: () => Promise<void | Record<string, unknown>>
 ) {
   const reason = (who.reason ?? '').trim();
   const by = (who.by ?? '').trim();
@@ -81,8 +92,9 @@ async function record(
     who.at ? new Date(who.at) : new Date()
   )}`;
   const before = snapshot(order);
+  let extra: Record<string, unknown> = {};
   await withDbTransaction(fyo, async () => {
-    await withOrderPermit(order, fn);
+    extra = (await withOrderPermit(order, fn)) ?? {};
     await fyo.doc
       .getNewDoc(ModelNameEnum.AuditRecord, {
         name: `${run}#${order.name!}`,
@@ -93,7 +105,7 @@ async function record(
         targetName: order.name,
         before: JSON.stringify(before),
         after: JSON.stringify(snapshot(order)),
-        note: JSON.stringify({ by, reason }),
+        note: JSON.stringify({ by, reason, ...extra }),
       })
       .sync();
   });
@@ -101,6 +113,7 @@ async function record(
     order: order.name!,
     status: order.status,
     auditRecord: `${run}#${order.name!}`,
+    ...extra,
   };
 }
 
@@ -127,11 +140,28 @@ export async function confirmOrder(fyo: Fyo, ref: OrderRef & Who) {
       fyo.t`Order ${order.name!} has no lines to confirm.`
     );
   }
+  // #53: a purchase order above the sign-off threshold is confirmed only
+  // with an approval the gate allows (fail closed); below it, a current
+  // approval is still used and named (lead r52 D4).
+  const { required } = await signOffRequirement(order);
+  const content = orderContent(order);
   return record(fyo, order, 'confirm', ref, async () => {
+    // A sales order never asks (lead r52 D5).
+    const approval =
+      order.schemaName === ModelNameEnum.PurchaseOrder
+        ? await checkConfirmGate(order, content, required)
+        : null;
     await order.setAndSync({
       status: 'confirmed',
       statusReason: ref.reason ?? '',
     });
+    if (approval) {
+      await getPostingGate(fyo)?.confirmed?.(fyo, approval, {
+        agentId: ref.by,
+        key: ref.key ?? '',
+      });
+    }
+    return approval ? { approval } : {};
   });
 }
 
@@ -150,6 +180,17 @@ export async function amendOrder(
   }
   const progress = new Map(
     (await orderProgress(fyo, order)).map((p) => [p.orderItem, p])
+  );
+  // #53 (lead r52 change B): what each line was, for the sign-off check.
+  const was = new Map(
+    (order.items ?? []).map((l) => [
+      l.name!,
+      {
+        quantity: l.quantity ?? 0,
+        rate: l.rate ?? fyo.pesa(0),
+        tax: l.tax || null,
+      },
+    ])
   );
   return record(fyo, order, 'amend', ref, async () => {
     for (const change of ref.lines) {
@@ -193,6 +234,8 @@ export async function amendOrder(
         await line.set('tax', change.tax);
       }
     }
+    await order.runFormulas();
+    await assertAmendCovered(order, was);
     await order.sync();
   });
 }
@@ -221,5 +264,11 @@ export async function cancelOrder(fyo: Fyo, ref: OrderRef & Who) {
       status: 'cancelled',
       statusReason: ref.reason ?? '',
     });
+    // #53: its open confirm approvals lapse.
+    await getPostingGate(fyo)?.orderClosed?.(
+      fyo,
+      { schemaName: order.schemaName, name: order.name! },
+      'cancelled'
+    );
   });
 }

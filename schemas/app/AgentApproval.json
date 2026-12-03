@@ -40,6 +40,10 @@
         {
           "value": "cancel",
           "label": "Cancel (reverse)"
+        },
+        {
+          "value": "confirm",
+          "label": "Confirm (order)"
         }
       ]
     },

@@ -427,6 +427,84 @@ export function postingContent(doc: Doc): PostingContent {
   }
 }
 
+/**
+ * Pacioli (#53, lead core-task r50/r52/r55): what a `confirm` approval signs
+ * of a purchase order (it posts nothing; the approval core wraps it as
+ * `{ action: 'confirm', document: <this> }`). Not reached from
+ * postingContent(), which still refuses orders. What the Human decides on:
+ * the party, dates, currency and the order's own rate, each line as stored
+ * (the unit as entered and the stock unit, #51), the taxes and totals, and
+ * `companyTotal`, the grand total in the company currency at the order's
+ * rate (what the sign-off threshold is compared with). Optional keys only
+ * when set. Not the status: the confirm itself changes it.
+ */
+export function orderContent(doc: Doc): PostingContent {
+  return {
+    schemaName: doc.schemaName,
+    name: str(doc.name),
+    party: str(doc.party),
+    date: calendarDateString(doc.date),
+    ...(doc.expectedDate
+      ? { expectedDate: calendarDateString(doc.expectedDate) }
+      : {}),
+    currency: str(doc.currency),
+    ...(doc.exchangeRate ? { exchangeRate: str(doc.exchangeRate) } : {}),
+    items: rows(doc.items).map((row) => ({
+      item: str(row.item),
+      ...(row.description ? { description: str(row.description) } : {}),
+      transferUnit: str(row.transferUnit),
+      transferQuantity: str(row.transferQuantity),
+      unit: str(row.unit),
+      quantity: str(row.quantity),
+      unitConversionFactor: str(row.unitConversionFactor),
+      rate: money(row.rate),
+      ...(row.tax ? { tax: str(row.tax) } : {}),
+      amount: money(row.amount),
+      // #42: the line's cost centre and project, only when set.
+      ...(row.costCenter ? { costCenter: str(row.costCenter) } : {}),
+      ...(row.project ? { project: str(row.project) } : {}),
+    })),
+    taxes: rows(doc.taxes).map((row) => ({
+      account: str(row.account),
+      rate: str(row.rate),
+      amount: money(row.amount),
+    })),
+    netTotal: money(doc.netTotal),
+    grandTotal: money(doc.grandTotal),
+    companyTotal: orderCompanyTotal(doc),
+    ...(doc.paymentTermDays
+      ? { paymentTermDays: str(doc.paymentTermDays) }
+      : {}),
+    ...(doc.terms ? { terms: str(doc.terms) } : {}),
+  };
+}
+
+/**
+ * Pacioli (#53, lead r52 D1): an order's grand total in the company
+ * currency, at the order's own rate, rounded half away from zero to the
+ * company currency's minor unit; null for a foreign order with no rate
+ * (none, or the schema's default 1).
+ */
+export function orderCompanyTotal(doc: Doc): string | null {
+  const company = doc.fyo.singles.SystemSettings?.currency ?? 'USD';
+  const currency = (doc.currency as string | undefined) || company;
+  const total = isPesa(doc.grandTotal) ? doc.grandTotal : doc.fyo.pesa(0);
+  let amount = total;
+  if (currency !== company) {
+    // The schema's default rate is 1, which can't be told from a rate
+    // never set: a foreign order at 1 has no rate (RATE_REQUIRED).
+    const rate = Number(doc.exchangeRate ?? 0);
+    if (!(rate > 0) || rate === 1) {
+      return null;
+    }
+    amount = total.mul(rate);
+  }
+  const decimals = getCurrencyMinorUnit(company)?.decimals;
+  return moneyString(
+    decimals === undefined ? amount : roundHalfAwayFromZero(amount, decimals)
+  );
+}
+
 export function contentHashOf(content: PostingContent): string {
   return createHash('sha256').update(canonicalJSON(content)).digest('hex');
 }

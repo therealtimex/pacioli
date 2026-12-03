@@ -24,8 +24,11 @@
  *                                       or { draftedBy, reason, documents: [...] }
  *                                       → an APR or APB recording draftedBy
  *   POST /api/approvals/:id/post        { postedBy } posts an approved UI request
- *   GET  /api/approvals/settings        { requireSecondApprover }
- *   POST /api/approvals/settings        { requireSecondApprover, approverId,
+ *   GET  /api/approvals/settings        { requireSecondApprover,
+ *                                         purchaseOrderApprovalAbove }
+ *   POST /api/approvals/settings        { requireSecondApprover?,
+ *                                         purchaseOrderApprovalAbove?
+ *                                         (#53; null clears it), approverId,
  *                                         approverKind, reason } (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
  *   GET  /api/approvals?selfApproved=1  (also with kind=batch) self-approvals only
@@ -65,7 +68,9 @@ import {
 import { postUiApproval, postUiBatch, requestFromUi } from './approverPost';
 import {
   listApproverActions,
+  purchaseOrderApprovalAbove,
   requiresSecondApprover,
+  setPurchaseOrderApprovalAbove,
   setRequireSecondApprover,
 } from './selfApproval';
 import { serialized } from './invoke';
@@ -160,8 +165,17 @@ const postSpec = s.object({
 });
 
 const settingsSpec = s.object({
-  requireSecondApprover: s.boolean(
-    'On: nobody approves a draft they made in the UI.'
+  requireSecondApprover: s.optional(
+    s.boolean('On: nobody approves a draft they made in the UI.')
+  ),
+  // #53 (lead r52 change A): set here only, never by an agent tool.
+  purchaseOrderApprovalAbove: s.optional(
+    s.nullable(
+      s.money({
+        description:
+          'A purchase order whose total in the company currency is above this needs a sign-off to be confirmed; 0: every one with a positive total; null: never (clears it).',
+      })
+    )
   ),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
@@ -418,11 +432,10 @@ async function handleDrafting(
       status: 200,
       payload: {
         success: true,
-        settings: {
-          requireSecondApprover: await serialized(() =>
-            requiresSecondApprover(fyo)
-          ),
-        },
+        settings: await serialized(async () => ({
+          requireSecondApprover: await requiresSecondApprover(fyo),
+          purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
+        })),
       },
     };
   }
@@ -436,22 +449,53 @@ async function handleDrafting(
     settingsSpec,
     request.body
   );
-  const out = await serialized(() =>
-    setRequireSecondApprover(fyo, {
-      value: input.requireSecondApprover,
-      approverId: input.approverId,
-      approverKind: input.approverKind,
-      reason: input.reason,
-    })
-  );
+  if (
+    input.requireSecondApprover === undefined &&
+    input.purchaseOrderApprovalAbove === undefined
+  ) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      'Give requireSecondApprover or purchaseOrderApprovalAbove',
+      { field: 'requireSecondApprover' }
+    );
+  }
+  const who = {
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    reason: input.reason,
+  };
+  // One write queue turn for both, so they change together.
+  const out = await serialized(async () => {
+    const second =
+      input.requireSecondApprover === undefined
+        ? null
+        : await setRequireSecondApprover(fyo, {
+            value: input.requireSecondApprover,
+            ...who,
+          });
+    const threshold =
+      input.purchaseOrderApprovalAbove === undefined
+        ? null
+        : await setPurchaseOrderApprovalAbove(fyo, {
+            value: input.purchaseOrderApprovalAbove,
+            ...who,
+          });
+    return {
+      settings: {
+        requireSecondApprover: await requiresSecondApprover(fyo),
+        purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
+      },
+      changed: Boolean(second?.changed || threshold?.changed),
+      // The first action recorded (as before when only one is given).
+      actionId: second?.actionId ?? threshold?.actionId ?? null,
+      actionIds: [second?.actionId, threshold?.actionId].filter(
+        (id): id is string => Boolean(id)
+      ),
+    };
+  });
   return {
     status: 200,
-    payload: {
-      success: true,
-      settings: { requireSecondApprover: out.value },
-      changed: out.changed,
-      actionId: out.actionId,
-    },
+    payload: { success: true, ...out },
   };
 }
 
