@@ -447,6 +447,43 @@ test('the action is in the hashed content: confirm and submit/cancel never stand
   }
 });
 
+test('orderContent: the same after a re-sync; the line cost centre and project only when set, and they move the hash', async (t) => {
+  const name = await po(3);
+  const doc = await reload(PO, name);
+  const before = approvalContent(doc, 'confirm');
+  t.notOk(
+    'costCenter' in (before.document as Any).items[0] ||
+      'project' in (before.document as Any).items[0],
+    'no cost centre or project key on a line without them'
+  );
+  await doc.sync();
+  t.equal(
+    contentHashOf(approvalContent(await reload(PO, name), 'confirm')),
+    contentHashOf(before),
+    'saved again unchanged: the same hash'
+  );
+  await fyo.doc.getNewDoc('CostCenter', { name: 'Trung Tâm Ký' }).sync();
+  await fyo.doc.getNewDoc('Project', { name: 'Dự Án Ký' }).sync();
+  const withCentre = await reload(PO, name);
+  await withCentre.items![0].set('costCenter', 'Trung Tâm Ký');
+  await withCentre.sync();
+  const centre = approvalContent(await reload(PO, name), 'confirm');
+  const withProject = await reload(PO, name);
+  await withProject.items![0].set('project', 'Dự Án Ký');
+  await withProject.sync();
+  const project = approvalContent(await reload(PO, name), 'confirm');
+  t.deepEqual(
+    [
+      (centre.document as Any).items[0].costCenter,
+      (project.document as Any).items[0].project,
+      contentHashOf(centre) !== contentHashOf(before),
+      contentHashOf(project) !== contentHashOf(centre),
+    ],
+    ['Trung Tâm Ký', 'Dự Án Ký', true, true],
+    'set: signed, and each moves the hash'
+  );
+});
+
 test('sales orders never need one; a confirm request for one is refused', async (t) => {
   const so = fyo.doc.getNewDoc(SO, {
     party: CUSTOMER,
