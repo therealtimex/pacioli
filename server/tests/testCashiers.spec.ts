@@ -121,6 +121,8 @@ const start = () =>
   });
 
 let lan = { id: '', token: '' };
+/** main's cashiers in the order made (its list). */
+const mainIds: string[] = [];
 let minh = { id: '', token: '' };
 
 test('setup: main, the log captured', async (t) => {
@@ -139,6 +141,13 @@ test('setup: main, the log captured', async (t) => {
   });
   const s = await call('GET', '/api/session', MAIN_TOKEN);
   t.equal((s.json.company as { id: string }).id, 'main', 'main is open');
+  const bare = await tool('get_setup_status', null);
+  const manifest = await call('GET', '/api/agent-tools', null);
+  t.deepEqual(
+    [bare.status, manifest.status],
+    [200, 200],
+    'no cashier yet: the agent tools answer on loopback without a token, as before (lead r77)'
+  );
 });
 
 test('make: the approver only; the fields; the token once; the whole token digested', async (t) => {
@@ -181,6 +190,7 @@ test('make: the approver only; the fields; the token once; the whole token diges
   const token = made.json.token as string;
   lan = { id: cashier.id as string, token };
   madeTokens.push(token);
+  mainIds.push(lan.id);
   t.deepEqual(
     [
       made.status,
@@ -222,6 +232,7 @@ test('make: the approver only; the fields; the token once; the whole token diges
     token: second.json.token as string,
   };
   madeTokens.push(minh.token);
+  mainIds.push(minh.id);
 
   const list = await call('GET', '/api/till/cashiers', MAIN_TOKEN);
   const listed = list.json.cashiers as Record<string, unknown>[];
@@ -268,6 +279,31 @@ test('make: the approver only; the fields; the token once; the whole token diges
       false,
     ],
     "audited cashier_create in the company's log, without the token or its digest"
+  );
+});
+
+/** An agent tool on loopback: its status and code. */
+const loopback = async (token: string | null) => {
+  const a = await tool('get_setup_status', token);
+  return [a.status, code(a) ?? null];
+};
+const NEEDS_TOKEN: [number, unknown] = [401, 'UNAUTHORIZED'];
+
+test('lead r77: with a live cashier, the agent tools need the agent token on loopback too', async (t) => {
+  const bare = await tool('get_setup_status', null);
+  const manifest = await call('GET', '/api/agent-tools', null);
+  t.deepEqual(
+    [
+      [bare.status, code(bare)],
+      /has cashier sign-ins/.test(
+        String((bare.json as { error?: unknown }).error)
+      ),
+      [manifest.status, code(manifest)],
+      await loopback('not-the-agent-token-0123456789abcdef'),
+      await loopback(MAIN_AGENT),
+    ],
+    [NEEDS_TOKEN, true, NEEDS_TOKEN, NEEDS_TOKEN, [200, null]],
+    'no bearer, the manifest, a wrong bearer: 401 saying why; the agent token: 200'
   );
 });
 
@@ -483,6 +519,13 @@ test('revoke: the approver only; from the next request on; never twice', async (
 test('after a restart: read again from the file; the revoked one stays refused', async (t) => {
   await running.close();
   await start();
+  // First, before any cashier's sign-in is seen: the agent tools read the
+  // company's cashiers themselves.
+  t.deepEqual(
+    await loopback(null),
+    NEEDS_TOKEN,
+    'right after the restart: no bearer on loopback is 401 (Minh is live)'
+  );
   const a = await call('GET', '/api/session', minh.token);
   const b = await call('GET', '/api/session', lan.token);
   t.deepEqual(
@@ -495,6 +538,90 @@ test('after a restart: read again from the file; the revoked one stays refused',
       [401, 'cashier_token_invalid'],
     ],
     'Minh signs in; Lan is 401'
+  );
+});
+
+test('lead r77: after the last cashier is revoked, loopback is as before; a new one closes it again', async (t) => {
+  const revoked = await call(
+    'POST',
+    `/api/till/cashiers/${minh.id}/revoke`,
+    MAIN_TOKEN,
+    approver({ reason: 'the last one' })
+  );
+  const open = await loopback(null);
+  const made = await call(
+    'POST',
+    '/api/till/cashiers',
+    MAIN_TOKEN,
+    approver({ fullName: 'Lê Văn Minh' })
+  );
+  minh = {
+    id: (made.json.cashier as { id: string }).id,
+    token: made.json.token as string,
+  };
+  madeTokens.push(minh.token);
+  mainIds.push(minh.id);
+  t.deepEqual(
+    [revoked.status, open, made.status, await loopback(null)],
+    [200, [200, null], 200, NEEDS_TOKEN],
+    'none live: 200 without a token; one made again: 401'
+  );
+});
+
+test('agent-dev r117 note 1: a revoke that fails leaves the cashier as it was, in memory too', async (t) => {
+  const made = await call(
+    'POST',
+    '/api/till/cashiers',
+    MAIN_TOKEN,
+    approver({ fullName: 'Đỗ Thị Hoa' })
+  );
+  const hoa = {
+    id: (made.json.cashier as { id: string }).id,
+    token: made.json.token as string,
+  };
+  madeTokens.push(hoa.token);
+  mainIds.push(hoa.id);
+  // The stored digest in capitals (by hand, outside the server): the
+  // model then refuses the revoke's write, inside its transaction.
+  const set = (upper: boolean) => {
+    const db = new Database(dbPath);
+    const digest = sha(hoa.token);
+    db.prepare('update TillCashier set tokenDigest = ? where name = ?').run(
+      upper ? digest.toUpperCase() : digest,
+      hoa.id
+    );
+    db.close();
+  };
+  set(true);
+  const failed = await call(
+    'POST',
+    `/api/till/cashiers/${hoa.id}/revoke`,
+    MAIN_TOKEN,
+    approver()
+  );
+  const still = await call('GET', '/api/session', hoa.token);
+  const db = new Database(dbPath, { readonly: true });
+  const row = db
+    .prepare('select revokedAt from TillCashier where name = ?')
+    .get(hoa.id) as { revokedAt: string | null };
+  db.close();
+  t.deepEqual(
+    [failed.status >= 400, [still.status, still.json.role], row.revokedAt],
+    [true, [200, 'cashier'], null],
+    'the write refused: nothing stored, and Hoa still signs in (restored in memory)'
+  );
+  set(false);
+  const done = await call(
+    'POST',
+    `/api/till/cashiers/${hoa.id}/revoke`,
+    MAIN_TOKEN,
+    approver()
+  );
+  const after = await call('GET', '/api/session', hoa.token);
+  t.deepEqual(
+    [done.status, [after.status, code(after)]],
+    [200, [401, 'cashier_token_invalid']],
+    'once the file is right: revoked, and refused'
   );
 });
 
@@ -550,7 +677,7 @@ test('several companies: a cashier belongs to one; archive refuses it, unarchive
       [200, 'main'],
       [403, 'company_mismatch'],
       [acmeCashier.id],
-      [lan.id, minh.id],
+      mainIds,
       [403, 'CASHIER_NOT_ALLOWED'],
     ],
     "each cashier is its own company's; the lists are apart; acme's agent tools refuse acme's cashier"
@@ -634,6 +761,41 @@ test('no token in any company file or its journal, and none in the log', async (
     logged.filter((l) => madeTokens.some((tk) => l.includes(tk))),
     [],
     'no token in the log'
+  );
+  await start();
+});
+
+test('agent-dev r117 note 2: a configured approver or agent token of the cashier shape stops the start', async (t) => {
+  await running.close();
+  const shaped = `pacioli-cashier-${'e'.repeat(64)}`;
+  const out: string[] = [];
+  for (const name of ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN']) {
+    const before = process.env[name];
+    process.env[name] = shaped;
+    try {
+      await start();
+      out.push(`${name}: started`);
+      await running.close();
+    } catch (e) {
+      const m = String((e as Error).message);
+      out.push(
+        `${name}: ${
+          m.includes('starts with pacioli-cashier-') && !m.includes(shaped)
+            ? 'refused, naming the prefix'
+            : m
+        }`
+      );
+    } finally {
+      process.env[name] = before;
+    }
+  }
+  t.deepEqual(
+    out,
+    [
+      'PACIOLI_APPROVER_TOKEN: refused, naming the prefix',
+      'PACIOLI_AGENT_TOOL_TOKEN: refused, naming the prefix',
+    ],
+    'each refused before the port is bound, naming the prefix, never the token'
   );
   await start();
 });

@@ -152,27 +152,34 @@ export async function revokeCashier(
       'cashier_revoked',
       `Cashier ${id} was revoked already; a revocation is never undone`
     );
-  await withDbTransaction(fyo, async () => {
-    await doc.setMultiple({
-      revokedAt: new Date(),
-      revokedBy: who.approverId,
-      revokeReason: who.reason,
-    });
-    await doc.sync();
-    await recordApproverAction(fyo, {
-      action: 'cashier_revoke',
-      approverId: who.approverId,
-      approverKind: who.approverKind,
-      reason: who.reason,
-      detail: { cashier: id, fullName: doc.fullName },
-    });
-  });
-  noteCashier(fyo, {
+  // agent-dev r117 note 1: refused in memory first, so no request between
+  // the write and the note gets through; restored if the write fails.
+  const entry = {
     id,
     fullName: String(doc.fullName ?? ''),
     tokenDigest: String(doc.tokenDigest ?? ''),
-    revoked: true,
-  });
+  };
+  noteCashier(fyo, { ...entry, revoked: true });
+  try {
+    await withDbTransaction(fyo, async () => {
+      await doc.setMultiple({
+        revokedAt: new Date(),
+        revokedBy: who.approverId,
+        revokeReason: who.reason,
+      });
+      await doc.sync();
+      await recordApproverAction(fyo, {
+        action: 'cashier_revoke',
+        approverId: who.approverId,
+        approverKind: who.approverKind,
+        reason: who.reason,
+        detail: { cashier: id, fullName: doc.fullName },
+      });
+    });
+  } catch (e) {
+    noteCashier(fyo, { ...entry, revoked: false });
+    throw e;
+  }
   const [row] = (await listCashiers(fyo)).filter((c) => c.id === id);
   return row;
 }

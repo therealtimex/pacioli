@@ -11,6 +11,10 @@ import { closeCore, CoreInfo, getCoreInfo, initCore } from './core';
 import { HOST, ServerConfig } from './config';
 import { Router } from './http';
 import { registerRoutes } from './routes';
+import {
+  CASHIER_TOKEN_PREFIX,
+  isCashierShaped,
+} from '../agent-tools/cashierCredential';
 
 export interface RunningServer {
   server: http.Server;
@@ -34,6 +38,13 @@ export async function startServer(
   config: Pick<ServerConfig, 'port' | 'dbPath' | 'newCompany'> &
     Partial<Pick<ServerConfig, 'companySetup'>>
 ): Promise<RunningServer> {
+  // agent-dev r117 note 2: an approver or agent token is never of a
+  // cashier's shape (it would be refused everywhere as a cashier's).
+  for (const name of ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'])
+    if (isCashierShaped(process.env[name]?.trim()))
+      throw new Error(
+        `${name} starts with ${CASHIER_TOKEN_PREFIX}, the prefix of a cashier's till sign-in: make a new token`
+      );
   const router = new Router();
   registerRoutes(router);
 

@@ -48,7 +48,7 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
 ```
 
 **Which company, and your agent token.** One Pacioli can keep several companies, each with its own books.
-- **One company:** the agent tools answer on the loopback address without a token, as above.
+- **One company:** the agent tools answer on the loopback address without a token, as above, **until the company has cashier sign-ins.** From then on every call needs your agent token, on the loopback address too. A call without it gets 401 (`UNAUTHORIZED`), saying the company has cashier sign-ins. Send your token (below). If you don't have it, ask the Human for *your company's agent token*.
 - **Several companies** (`GET /api/health` answers `"company": null` and `"companies": 2` or more): every call must carry **your company's agent token**, and the token decides whose books you work in:
   ```sh
   curl -s http://localhost:<port>/api/agent-tools/get_setup_status \
