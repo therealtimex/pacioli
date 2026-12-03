@@ -357,7 +357,12 @@ export async function openCompanyFolder(
 
 /** The folders that are not open companies, and why. */
 export function brokenCompanies(): { id: string; reason: BrokenReason }[] {
+  // verifier-2 r61 note 1 (lead r74): a folder moved aside since the boot
+  // (a copy, before an unarchive) is no longer listed. Its tokens stay
+  // refused until a restart: only the list changes.
+  const dataRoot = root;
   return [...broken]
+    .filter(([id]) => !dataRoot || fs.existsSync(path.join(dataRoot, id)))
     .sort(([a], [b]) => (a < b ? -1 : 1))
     .map(([id, reason]) => ({ id, reason }));
 }
