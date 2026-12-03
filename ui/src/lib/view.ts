@@ -211,6 +211,23 @@ export interface Approval {
    */
   posting?: PostingLine[] | null;
   /**
+   * #53, a confirm approval: the order as signed (describeApproval's
+   * confirmedOrderOf), and its status now (null: discarded).
+   */
+  order?: {
+    schemaName: string;
+    name: string;
+    party: string | null;
+    date: string | null;
+    currency: string | null;
+    exchangeRate: string | null;
+    lines: number;
+    netTotal: string | null;
+    grandTotal: string | null;
+    companyTotal: string | null;
+    status: string | null;
+  };
+  /**
    * The first line the draft now posts differently (the approval is then
    * stale), with the amounts as the server words them; null when it posts
    * the same, or when not checked (`postingChecked` false: lists, a
@@ -325,7 +342,8 @@ export function signedPostingState(
     | 'current'
   >
 ): 'none' | 'notRecorded' | 'differs' | 'same' | 'signed' {
-  if (a.action === 'cancel') return 'none';
+  // A cancel reverses what posted; #53's confirm posts nothing.
+  if (a.action === 'cancel' || a.action === 'confirm') return 'none';
   if (!a.posting) return 'notRecorded';
   if (a.postsDifferently) return 'differs';
   // The server compares only a current, unposted draft's posting.
@@ -372,7 +390,11 @@ export function summaryBalanceIssue(
 /** A cancel approval's snapshot wraps the document: { action: 'cancel', document }. */
 export function contentOf(snapshot: Snapshot | undefined | null): Snapshot {
   if (!snapshot) return {};
-  if (snapshot.action === 'cancel' && snapshot.document) {
+  // #53: a confirm approval's snapshot wraps the order the same way.
+  if (
+    (snapshot.action === 'cancel' || snapshot.action === 'confirm') &&
+    snapshot.document
+  ) {
     return snapshot.document as Snapshot;
   }
 
@@ -382,6 +404,17 @@ export function contentOf(snapshot: Snapshot | undefined | null): Snapshot {
 export function isCancelSnapshot(snapshot: Snapshot | undefined | null) {
   return Boolean(snapshot && snapshot.action === 'cancel');
 }
+
+/**
+ * The approval actions (agent-tools/approvals.ts APPROVAL_ACTIONS, pinned in
+ * testApprovalUi): post a draft, cancel a posted document, and (#53)
+ * confirm a purchase order, which posts nothing.
+ */
+export const APPROVAL_ACTIONS = ['submit', 'cancel', 'confirm'] as const;
+export type ApprovalAction = typeof APPROVAL_ACTIONS[number];
+/** An approval's action as the UI tells it apart; anything else: submit. */
+export const actionOf = (a: { action?: string } | null | undefined) =>
+  a?.action === 'cancel' || a?.action === 'confirm' ? a.action : 'submit';
 
 const rowsOf = (v: unknown) =>
   Array.isArray(v) ? (v as Record<string, unknown>[]) : [];

@@ -1409,12 +1409,12 @@ export async function findCurrentApproval(
             .map((a) => a.id)
             .join(
               ', '
-            )}) were requested from the approval UI, for a draft a person made there; that person posts it from the UI. An agent cannot post it. Nothing was posted.`
+            )}) were requested from the approval UI, for a draft a person made there; that person posts it from the UI. An agent cannot post it. ${nothing}`
         : `${schemaName} ${name}: its approvals (${all
             .map((a) => a.id)
             .join(
               ', '
-            )}) were requested by an agent; the agent posts them (submit_document). The approval UI posts only drafts made in the UI. Nothing was posted.`,
+            )}) were requested by an agent; the agent posts them (submit_document). The approval UI posts only drafts made in the UI. ${nothing}`,
       { ...base, approvalIds: all.map((a) => a.id), origin }
     );
   }
@@ -1425,7 +1425,7 @@ export async function findCurrentApproval(
       // #11 (verifier-2 r18 note 2): on the approver path, words for the
       // person in the approval UI, not advice for an agent.
       origin === 'approver'
-        ? `${schemaName} ${name} has no ${action} approval requested from the approval UI. The approval UI posts only drafts a person made and requested there; a draft an agent asked approval for, alone or in a batch, is posted by the agent. Nothing was posted.`
+        ? `${schemaName} ${name} has no ${action} approval requested from the approval UI. The approval UI posts only drafts a person made and requested there; a draft an agent asked approval for, alone or in a batch, is posted by the agent. ${nothing}`
         : `${schemaName} ${name} has no ${action} approval. Call request_approval { schemaName: "${schemaName}", name: "${name}"${action === 'submit' ? '' : `, action: "${action}"`} }; an approver must approve it before ${tool} can ${verb} it. ${nothing}`,
       base
     );
@@ -1468,7 +1468,7 @@ export async function findCurrentApproval(
     if (!signatureValid(token, candidate) || !snapshotValid(candidate)) {
       throw new AgentToolError(
         'APPROVAL_INVALID',
-        `Approval ${candidate.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify (written outside the approver surface, or the token was rotated). Nothing was posted; request a new approval.`,
+        `Approval ${candidate.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify (written outside the approver surface, or the token was rotated). Nothing was ${action === 'confirm' ? 'confirmed' : 'posted'}; request a new approval.`,
         { ...base, approvalId: candidate.id }
       );
     }
@@ -1490,7 +1490,7 @@ export async function findCurrentApproval(
   if (latest?.status === 'pending') {
     throw new AgentToolError(
       'APPROVAL_PENDING',
-      `Approval ${latest.id} for ${schemaName} ${name} is still pending; wait for the approver's decision. Nothing was posted.`,
+      `Approval ${latest.id} for ${schemaName} ${name} is still pending; wait for the approver's decision. ${nothing}`,
       { ...base, approvalId: latest.id }
     );
   }
@@ -1498,7 +1498,7 @@ export async function findCurrentApproval(
   if (latest?.status === 'rejected') {
     throw new AgentToolError(
       'APPROVAL_REJECTED',
-      `Approval ${latest.id} for ${schemaName} ${name} was rejected by ${latest.approverId ?? 'the approver'}: ${latest.decisionReason ?? 'no reason given'}. Nothing was posted.`,
+      `Approval ${latest.id} for ${schemaName} ${name} was rejected by ${latest.approverId ?? 'the approver'}: ${latest.decisionReason ?? 'no reason given'}. ${nothing}`,
       { ...base, approvalId: latest.id, approverId: latest.approverId, decisionReason: latest.decisionReason }
     );
   }
@@ -1515,7 +1515,7 @@ export async function findCurrentApproval(
   const stale = approvals.find((a) => a.status === 'approved' || a.status === 'pending') ?? approvals[0];
   throw new AgentToolError(
     'APPROVAL_STALE',
-    `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${stale.status}) covers: the approval is for content ${stale.contentHash.slice(0, 12)}…, the document as it would post now is ${currentHash.slice(0, 12)}… (the draft was edited, or master data such as a Tax template changed). Call request_approval again for the current content. Nothing was posted.`,
+    `${schemaName} ${name} would not ${verb} what approval ${stale.id} (${stale.status}) covers: the approval is for content ${stale.contentHash.slice(0, 12)}…, the document as it would post now is ${currentHash.slice(0, 12)}… (the draft was edited, or master data such as a Tax template changed). Call request_approval again for the current content. ${nothing}`,
     { ...base, approvalId: stale.id, approvalStatus: stale.status, approvalContentHash: stale.contentHash }
   );
 }
