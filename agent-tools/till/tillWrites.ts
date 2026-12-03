@@ -43,6 +43,7 @@ import { tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
+import { cashierReturnSource } from './tillCashier';
 import type { TillActor } from './tillCashier';
 
 /** #65 P2: who a write is from in the call log (`till:<who>`). */
@@ -406,8 +407,14 @@ async function draftSaleInvoice(
   });
   await inv.set('party', String(body.customer ?? ''));
   for (const l of saleLines(body.lines)) {
-    await inv.append('items', { item: l.item });
+    // lead r122c (sandbox dogfood): the item is set on the appended row, so
+    // the core's rate formula (dependsOn item) fills a rate left out, as
+    // till-items shows it: the item's, or its price list's. Appended with
+    // the item, the row kept rate 0 unless the quantity changed it (a
+    // quantity of 1, the default, priced at 0).
+    await inv.append('items', {});
     const row = (inv.items as Doc[]).at(-1)!;
+    await row.set('item', l.item);
     await row.set('quantity', Number(l.quantity));
     if (l.rate !== undefined) await row.set('rate', fyo.pesa(l.rate));
     if (l.discountPercent !== undefined)
@@ -819,7 +826,11 @@ export async function recordReturn(
       const source = String(body.returnAgainst ?? '');
       const lines = saleLines(body.lines);
       const out = await withDbTransaction(fyo, async () => {
-        if (!(await fyo.db.exists(ModelNameEnum.SalesInvoice, source))) {
+        // #65 P2 (lead r122b): a cashier returns a till sale only (any
+        // session's); anything else is refused as an unknown name.
+        const unknown = !(await fyo.db.exists(ModelNameEnum.SalesInvoice, source)) ||
+          (actor && !(await cashierReturnSource(fyo, actor.login, source)));
+        if (unknown) {
           throw new AgentToolError(
             'NOT_FOUND',
             `returnAgainst: sales invoice ${source} does not exist`,
