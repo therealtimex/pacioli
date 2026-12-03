@@ -821,7 +821,7 @@ const rateSpec = {
     s.money({
       positive: true,
       description:
-        "Only for an order whose currency isn't the company's, and then required (EXCHANGE_RATE_REQUIRED otherwise): the day's rate, the company-currency amount of one unit of the order's currency, as the caller has it. Never the order's own rate, which is for information only. An invoice is made at it; a shipment's or receipt's lines are the order's rates at it, in the company's currency. Refused on an order in the company's currency.",
+        "Only for an order whose currency isn't the company's, and then required (EXCHANGE_RATE_REQUIRED otherwise): the day's rate, the company-currency amount of one unit of the order's currency, as the caller has it. Never the order's own rate, which is for information only. An invoice is made at it; a shipment's or receipt's lines are the order's rates at it, in the company's currency. A rate other than 1 is refused on an order in the company's currency.",
     })
   ),
 };

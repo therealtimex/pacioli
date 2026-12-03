@@ -300,12 +300,14 @@ async function noteReturnsOf(
 
 const NOTE_RETURN_NEXT =
   'request_approval for each return (or request_batch_approval for them all), then submit_document once approved';
+const NOTE_RETURN_RESUMED_NEXT =
+  "This call was resumed after an interruption: notReturned and warnings (OTHER_RETURNS) from its first run aren't repeated (null, not empty). Before asking approval, check the note's lines against these drafts and get_stock_ledger, and look for other returns of the same shipments or receipts; tell the Human what doesn't go back. Then request_approval for each return (or request_batch_approval for them all), then submit_document once approved";
 
 export const draftStockReturnForNote: WriteTool = {
   name: 'draft_stock_return_for_note',
   kind: 'write',
   description:
-    "#61: after a credit or debit note for stocked goods is posted, draft its goods return: one DRAFT return per shipment (or receipt) that delivered the returned invoice, the latest first, each against its source (returnAgainst) and at its cost (a customer return comes back at its shipment's cost, a purchase return goes out at its receipt's rate). Each is capped at what its source delivered less earlier returns, drafts included. Returns `drafts` (each as a stock document, `returnAgainst` and `isReturn`), `notReturned` (what can't go back, each with its message: a line invoiced and never delivered, a part beyond what was delivered, an item with serial numbers) and `warnings` (OTHER_RETURNS: returns made against those sources by hand, from no note; if one was for this note's goods, the two take them back twice, and only the Human can tell before approving). It posts nothing: request_approval (or request_batch_approval), the approver approves, then submit_document. Refused, with nothing drafted (the core's code in details.linkCode): NOT_FOUND; NOT_POSTED (the note is a draft or cancelled: CONFLICT); ALREADY_RETURNED (its goods are drafted or returned already: CONFLICT); NOTHING_TO_RETURN (no stocked lines, or nothing delivered to return: BUSINESS_RULE_VIOLATION); VALIDATION_ERROR (an invoice that returns none: BUSINESS_RULE_VIOLATION).",
+    "#61: after a credit or debit note for stocked goods is posted, draft its goods return: one DRAFT return per shipment (or receipt) that delivered the returned invoice, the latest first, each against its source (returnAgainst) and at its cost (a customer return comes back at its shipment's cost, a purchase return goes out at its receipt's rate). Each is capped at what its source delivered less earlier returns, drafts included. Returns `drafts` (each as a stock document, `returnAgainst` and `isReturn`), `notReturned` (what can't go back, each with its message: a line invoiced and never delivered, a part beyond what was delivered, an item with serial numbers) and `warnings` (OTHER_RETURNS: returns made against those sources by hand, from no note; if one was for this note's goods, the two take them back twice, and only the Human can tell before approving). A call resumed after an interruption (resumed: true) gives its drafts, latest first, with notReturned and warnings null: not repeated, so check the note against get_stock_ledger and other returns of its sources before approving. It posts nothing: request_approval (or request_batch_approval), the approver approves, then submit_document. Refused, with nothing drafted (the core's code in details.linkCode): NOT_FOUND; NOT_POSTED (the note is a draft or cancelled: CONFLICT); ALREADY_RETURNED (its goods are drafted or returned already: CONFLICT); NOTHING_TO_RETURN (no stocked lines, or nothing delivered to return: BUSINESS_RULE_VIOLATION); VALIDATION_ERROR (an invoice that returns none: BUSINESS_RULE_VIOLATION).",
   input: noteReturnInput,
   async run(ctx, raw: InferShape<typeof noteReturnInput.shape>, call) {
     const { fyo } = ctx;
@@ -320,18 +322,41 @@ export const draftStockReturnForNote: WriteTool = {
         (await fyo.db.getAllRaw(transferType, {
           fields: ['name', 'returnAgainst'],
           filters: { backReference: raw.note, cancelled: false },
-          orderBy: 'name',
-          order: 'asc',
         })) as { name: string; returnAgainst: string }[]
       ).filter((r) => r.returnAgainst);
+      // verifier-2 r85 note 1 (lead r105): latest source first, as the core
+      // ordered them (its date, then as entered, then name).
+      const sources = new Map<string, { date: string; created: string }>();
+      for (const r of made) {
+        const src = await loadRaw(fyo, transferType, r.returnAgainst);
+        // As ISO text (a raw read may give a Date, whose String() starts
+        // with the weekday and doesn't sort).
+        const iso = (v: unknown) =>
+          v instanceof Date ? v.toISOString() : String(v ?? '');
+        sources.set(r.returnAgainst, {
+          date: iso(src?.date),
+          created: iso(src?.created),
+        });
+      }
+      const key = (r: { returnAgainst: string }) =>
+        sources.get(r.returnAgainst)!;
+      made.sort(
+        (a, b) =>
+          key(b).date.localeCompare(key(a).date) ||
+          key(b).created.localeCompare(key(a).created) ||
+          b.returnAgainst.localeCompare(a.returnAgainst)
+      );
       return {
         result: {
           note: raw.note,
           drafts: await noteReturnsOf(fyo, transferType, made),
-          notReturned: [],
-          warnings: [],
+          // Not known on a resumed call (the first run's answer was lost,
+          // and the core can't recompute them without drafting): null,
+          // never [], so "nothing" isn't read into it.
+          notReturned: null,
+          warnings: null,
           resumed: true,
-          next: NOTE_RETURN_NEXT,
+          next: NOTE_RETURN_RESUMED_NEXT,
         },
         reference: call.reference,
       };
