@@ -30,7 +30,17 @@ export interface SessionCompany {
   country: string | null;
 }
 
-export type BrokenReason = 'incomplete' | 'company_limit' | 'open_failed';
+/**
+ * Why a folder didn't open (server/companyFolders.ts BrokenReason, pinned
+ * in testApprovalUi): #64 adds a folder holding another one's token.
+ */
+export const BROKEN_REASONS = [
+  'incomplete',
+  'company_limit',
+  'open_failed',
+  'duplicate_tokens',
+] as const;
+export type BrokenReason = typeof BROKEN_REASONS[number];
 
 /** #64: an archived company: never opened, named as when it was archived. */
 export interface ArchivedCompany {
@@ -62,7 +72,7 @@ export const COMPANY_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /** A broken folder's reason in words; an unknown one has no key. */
 export function brokenReasonKey(reason: string): string | null {
-  return ['incomplete', 'company_limit', 'open_failed'].includes(reason)
+  return (BROKEN_REASONS as readonly string[]).includes(reason)
     ? `companies.broken.${reason}`
     : null;
 }
@@ -222,4 +232,5 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   company_token_taken: 'companies.refused.tokenTaken',
   company_token_required: 'companies.refused.tokenRequired',
   company_mismatch: 'companies.refused.mismatch',
+  archive_failed: 'companies.refused.archiveFailed',
 };

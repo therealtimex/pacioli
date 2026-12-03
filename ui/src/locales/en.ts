@@ -2327,6 +2327,8 @@ export default language({
       'not opened: the most companies open at once was reached (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'its file didn’t open (the reason is in the server’s log)',
+    'companies.broken.duplicate_tokens':
+      'its folder holds the same token as another folder, so it wasn’t opened: move all but one aside',
     'companies.made': '{name} is made.',
     'companies.token.approverToken': 'Its approver token',
     'companies.token.approverTokenHelp':
@@ -2436,5 +2438,7 @@ export default language({
     'companies.refused.tokenRequired':
       'This installation keeps several companies: sign in with the company’s own token.',
     'companies.refused.mismatch': 'The token is for another company.',
+    'companies.refused.archiveFailed':
+      'Archiving failed after the company was closed: it stays closed and its tokens are refused. Restart Pacioli to reopen it.',
   },
 });
