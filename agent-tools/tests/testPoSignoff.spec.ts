@@ -902,6 +902,33 @@ test('lead r62: a confirm\'s refusals end in its own words: "Nothing was confirm
   );
   await approve(a.id);
   t.equal(await message(), 'confirmed', 'approved: confirmed');
+
+  // verifier-2 r39 note 1: the likeliest one an agent sees, a rejection.
+  const rejectedOrder = await po(40);
+  const r = await ask(rejectedOrder);
+  await decideApproval(
+    fyo,
+    r.id,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'quá nhiều',
+    },
+    TOKEN
+  );
+  let rejected = '';
+  try {
+    await confirm(rejectedOrder);
+  } catch (e) {
+    rejected = String((e as Error).message);
+  }
+  t.ok(
+    /was rejected by human-1/.test(rejected) &&
+      rejected.endsWith('Nothing was confirmed.') &&
+      !/posted/.test(rejected),
+    `rejected: "${rejected}"`
+  );
 });
 
 test('close', async () => {
