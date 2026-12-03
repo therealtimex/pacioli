@@ -16,8 +16,10 @@
  *   is saved or submitted (so what posts is what an approval signs; a
  *   default that arrives after an approval makes it stale); only an
  *   enabled leaf centre, and only on an income or expense account; never
- *   on a posted document (its stored row: isPostedInDb) or a return. The
- *   project comes from the line only. A defaulted centre can't be cleared
+ *   on a posted document (its stored row: isPostedInDb) or a return, nor
+ *   on a shipment line made from an invoice, which keeps its invoice
+ *   line's centre, none included (lead core-task r71b). The project comes
+ *   from the line only. A defaulted centre can't be cleared
  *   on a line (the formula fills it again): the default is the company's
  *   rule, so to leave such lines unassigned, change the item's or
  *   account's default (lead r72, intended for v1).
@@ -180,28 +182,55 @@ function lineKey(item: unknown, costCenter: unknown, project: unknown) {
   return [part(item), part(costCenter), part(project)].join('\u0000');
 }
 
+/** The invoice a shipment or receipt can be made from (lead r72). */
+const INVOICE_OF_TRANSFER: Record<string, string> = {
+  [ModelNameEnum.Shipment]: ModelNameEnum.SalesInvoice,
+  [ModelNameEnum.PurchaseReceipt]: ModelNameEnum.PurchaseInvoice,
+};
+
 /**
- * The keys (lineKey) of the lines of the document a return reverses, its
- * `returnAgainst` (a credit or debit note's invoice, a goods return's
- * shipment or receipt), read raw; null when `doc` isn't a return.
+ * The keys (lineKey) of the lines of the posted document `doc` carries out
+ * or reverses, read raw; null when there is none:
+ * - a return's `returnAgainst` (a credit or debit note's invoice, a goods
+ *   return's shipment or receipt);
+ * - a shipment's or receipt's `backReference`, the invoice it was made
+ *   from, when that invoice is posted (lead core-task r72: the invoice
+ *   decides; stockLinkChecks refuses a line on any other key).
  */
 async function sourceLineKeys(
   doc: Doc,
   table: 'items' | 'accounts'
 ): Promise<Set<string> | null> {
-  const source = doc.returnAgainst;
-  if (typeof source !== 'string' || !source) {
+  let sourceTable: string | undefined;
+  let source: unknown = doc.returnAgainst;
+  if (typeof source === 'string' && source) {
+    const field = doc.schema.fields.find((f) => f.fieldname === table) as
+      | { target?: string }
+      | undefined;
+    sourceTable = field?.target;
+  } else {
+    const invoiceType = INVOICE_OF_TRANSFER[doc.schemaName];
+    source = doc.backReference;
+    if (!invoiceType || typeof source !== 'string' || !source) {
+      return null;
+    }
+    const invoice = (
+      (await doc.fyo.db.getAllRaw(invoiceType, {
+        fields: ['submitted', 'cancelled'],
+        filters: { name: source },
+      })) as Raw[]
+    )[0];
+    if (!invoice || !Number(invoice.submitted) || Number(invoice.cancelled)) {
+      return null;
+    }
+    sourceTable = `${invoiceType}Item`;
+  }
+  if (!sourceTable) {
     return null;
   }
-  const field = doc.schema.fields.find((f) => f.fieldname === table) as
-    | { target?: string }
-    | undefined;
-  if (!field?.target) {
-    return null;
-  }
-  const rows = (await doc.fyo.db.getAllRaw(field.target, {
+  const rows = (await doc.fyo.db.getAllRaw(sourceTable, {
     fields: ['item', 'costCenter', 'project'],
-    filters: { parent: source },
+    filters: { parent: source as string },
   })) as Raw[];
   return new Set(rows.map((r) => lineKey(r.item, r.costCenter, r.project)));
 }
@@ -216,8 +245,11 @@ async function sourceLineKeys(
  * r70: the document in `returnAgainst` has a line with the same item, cost
  * centre and project) isn't refused for a centre disabled or a project
  * closed or disabled since: the return reverses what posted, and retiring a
- * centre leaves posted books alone, as at a cancel. Its group and
- * balance-sheet checks stay (a line copied from a posted one passes them).
+ * centre leaves posted books alone, as at a cancel. So too a shipment's or
+ * receipt's line on the key of a line of the posted invoice it was made
+ * from (`backReference`; lead core-task r72): the invoice decides, and its
+ * cost of sales follows the sale's centre. Their group and balance-sheet
+ * checks stay (a line copied from a posted one passes them).
  */
 export async function assertLineDimensions(doc: Doc): Promise<void> {
   const fyo = doc.fyo;
@@ -235,7 +267,7 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
     doc.schemaName === ModelNameEnum.JournalEntry ||
     doc.schemaName === ModelNameEnum.SalesInvoice ||
     doc.schemaName === ModelNameEnum.PurchaseInvoice;
-  const reversed = await sourceLineKeys(doc, table);
+  const sourceKeys = await sourceLineKeys(doc, table);
   for (const [i, row] of rows.entries()) {
     const costCenter = (row.costCenter as string | null) || null;
     const project = (row.project as string | null) || null;
@@ -245,7 +277,9 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
     const label = `${doc.schemaName} ${doc.name ?? ''}, line ${i + 1} (${String(
       row.item ?? row.account ?? ''
     )})`.replace(' ,', ',');
-    const reverses = !!reversed?.has(lineKey(row.item, costCenter, project));
+    const onSourceKey = !!sourceKeys?.has(
+      lineKey(row.item, costCenter, project)
+    );
     if (costCenter) {
       const c = (
         (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
@@ -260,7 +294,7 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
           { table, line: i, field: 'costCenter' }
         );
       }
-      if (c && Number(c.disabled) && !reverses) {
+      if (c && Number(c.disabled) && !onSourceKey) {
         throw new DimensionError(
           'COST_CENTER_DISABLED',
           `${label}: cost centre ${costCenter} is disabled.`,
@@ -275,14 +309,14 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
           filters: { name: project },
         })) as Raw[]
       )[0];
-      if (p && Number(p.disabled) && !reverses) {
+      if (p && Number(p.disabled) && !onSourceKey) {
         throw new DimensionError(
           'PROJECT_DISABLED',
           `${label}: project ${project} is disabled.`,
           { table, line: i, field: 'project' }
         );
       }
-      if (p && p.status === 'closed' && !reverses) {
+      if (p && p.status === 'closed' && !onSourceKey) {
         throw new DimensionError(
           'PROJECT_CLOSED',
           `${label}: project ${project} is closed.`,

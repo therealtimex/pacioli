@@ -31,8 +31,23 @@
  *   left, on its own centre;
  * - a shipment line takes its own invoice line's discount;
  * - an order made from a quote keeps its lines' centre and project;
+ * - a shipment or receipt made from a posted invoice posts on its
+ *   invoice line's centre or project disabled or closed since, its cost
+ *   of sales on them (lead r72); a line moved by hand to a disabled
+ *   centre, or an unlinked one on it, is still refused; an invoice line
+ *   with only a project carries dimensions for (i) (verifier-2 r43); the
+ *   request's check (dimensionRefusal, as request_approval) agrees, and
+ *   the invoice can't be cancelled while the draft exists (core-dev-2's
+ *   core2 r84 probe);
  * - a credit note's goods return on centres disabled since (core-dev-2's
- *   core2 r81 probe): on the shipment's centre, the invoice's or its own;
+ *   core2 r81 probe): on the invoice's centre, or the shipment's own
+ *   where the invoice line has none;
+ * - a cancel puts units back no further than the line was shipped (probe
+ *   h); a shipment line on a centre and project no invoice line of its
+ *   item has is refused where the invoice's lines of it carry any (lead
+ *   r71, option (i)); a shipment drafted from an invoice keeps its
+ *   lines' centres, none included, not the item's default set since
+ *   (core-dev-2's core2 r83 probe);
  * - a note's goods return of one centre's line, its cancel and the rest,
  *   and a hand goods return of a two-rate shipment and its cancel
  *   (core-dev-2's core2 r82 probes).
@@ -41,6 +56,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { dimensionRefusal } from 'agent-tools/lineDimensions';
 import { convertQuoteToOrder } from 'models/baseModels/Order/orderDocuments';
 import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
 import { draftStockTransferFromInvoice } from 'models/inventory/stockLinks';
@@ -701,11 +717,160 @@ test(`a hand return of ${NORTH}'s unit, then a credit note for ${SOUTH}'s: its g
   );
 });
 
-for (const variant of ['same', 'shipmentEdited'] as const) {
+test('lead r71 (probe h): a cancel puts units back no further than the line was shipped', async (t) => {
+  const inv = await invoice('SalesInvoice', '05-25', [
+    { item: STOCK, quantity: 2, rate: 300000 },
+    { item: STOCK, quantity: 1, rate: 310000 },
+  ]);
+  const s1 = await shipmentFrom(inv.name!, '2026-05-25');
+  await s1.remove('items', 1);
+  await s1.sync();
+  await s1.submit();
+  const s2 = await shipmentFrom(inv.name!, '2026-05-25');
+  t.deepEqual(
+    linesOf(s2).filter(([q]) => q !== 0),
+    [[1, null]],
+    "the second shipment: the second line's 1"
+  );
+  await s2.submit();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [null, 0],
+      [null, 0],
+    ],
+    'all shipped'
+  );
+  await s1.cancel();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [null, 2],
+      [null, 0],
+    ],
+    'the first cancelled: its 2 back on the first line'
+  );
+  await s2.cancel();
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [null, 2],
+      [null, 1],
+    ],
+    "the second cancelled: its 1 back on the second line, not past the first line's 2 ([3, 0] uncapped)"
+  );
+});
+
+test(`lead r71 (i): a shipment line on a centre no invoice line of the item has is refused, naming the line and the invoice's centres`, async (t) => {
+  const inv = await invoice('SalesInvoice', '05-26', [
+    { item: STOCK, quantity: 2, rate: 300000, costCenter: NORTH },
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: SOUTH },
+  ]);
+  const s1 = await shipmentFrom(inv.name!, '2026-05-26');
+  await s1.remove('items', 1);
+  await (s1.items as Doc[])[0].set('quantity', 1);
+  await s1.sync();
+  await s1.submit();
+  // verifier-2's r42 probe i: 2 on a centre the invoice doesn't have.
+  const off = await shipmentFrom(inv.name!, '2026-05-26');
+  for (const r of off.items as Doc[]) await r.set('costCenter', OTHER);
+  const r = await refusal(async () => {
+    await off.sync();
+    await off.submit();
+  });
+  t.ok(
+    r.includes(
+      `line 1 (${STOCK}) is on cost centre ${OTHER}, no project, which no line of ${STOCK} on ${inv.name!} has (it has: cost centre ${NORTH}, no project; cost centre ${SOUTH}, no project)`
+    ),
+    `refused, naming the line and the invoice's centres: ${r}`
+  );
+  const on = await shipmentFrom(inv.name!, '2026-05-26');
+  await on.remove('items', 1);
+  t.equal(
+    await refusal(async () => {
+      await on.sync();
+      await on.submit();
+    }),
+    'saved',
+    `the same shipment of ${NORTH}'s 1 on ${NORTH}: accepted`
+  );
+  t.deepEqual(
+    await leftToShip(inv.name!),
+    [
+      [NORTH, 0],
+      [SOUTH, 1],
+    ],
+    `${NORTH} all shipped; ${SOUTH}'s 1 left`
+  );
+
+  const plain = await invoice('SalesInvoice', '05-26', [
+    { item: STOCK, quantity: 1, rate: 300000 },
+  ]);
+  const own = await shipmentFrom(plain.name!, '2026-05-26');
+  await (own.items as Doc[])[0].set('costCenter', OTHER);
+  t.equal(
+    await refusal(async () => {
+      await own.sync();
+      await own.submit();
+    }),
+    'saved',
+    `an invoice whose line has no centre: a shipment on ${OTHER} is accepted, as before`
+  );
+});
+
+for (const dflt of [OTHER, NORTH] as const) {
+  test(`core-dev-2's core2 r83 probe: invoice lines on ${NORTH} and on none; the item's default set to ${dflt} after posting; the shipment drafted from it posts on the invoice's centres`, async (t) => {
+    const inv = await invoice('SalesInvoice', '06-01', [
+      { item: STOCK, quantity: 1, rate: 300000, costCenter: NORTH },
+      { item: STOCK, quantity: 1, rate: 300000 },
+    ]);
+    t.deepEqual(
+      await leftToShip(inv.name!),
+      [
+        [NORTH, 1],
+        [null, 1],
+      ],
+      `the invoice's lines: ${NORTH}, none`
+    );
+    const itemDoc = await fyo.doc.getDoc('Item', STOCK);
+    await itemDoc.setAndSync('defaultCostCenter', dflt);
+    try {
+      const s = await shipmentFrom(inv.name!, '2026-06-02');
+      t.deepEqual(
+        linesOf(s),
+        [
+          [1, NORTH],
+          [1, null],
+        ],
+        `drafted: ${NORTH}, and none (not the item's default, ${dflt})`
+      );
+      t.equal(
+        await refusal(async () => {
+          await s.submit();
+        }),
+        'saved',
+        'it posts'
+      );
+    } finally {
+      await itemDoc.setAndSync('defaultCostCenter', null);
+    }
+  });
+}
+
+// lead r71 (i): a shipment made from an invoice whose line carries a
+// centre can't be on another; the shipment on its own centre is now an
+// invoice line without one (the case (i) leaves as it was).
+for (const variant of ['same', 'shipmentOwn'] as const) {
   test(`core-dev-2's core2 r81 probe (${variant}): a credit note's goods return on centres disabled since`, async (t) => {
     const shipCentre = variant === 'same' ? RETIRED : SOUTH;
+    const noteCentre = variant === 'same' ? RETIRED : null;
     const inv = await invoice('SalesInvoice', '05-07', [
-      { item: STOCK, quantity: 1, rate: 300000, costCenter: RETIRED },
+      {
+        item: STOCK,
+        quantity: 1,
+        rate: 300000,
+        ...(noteCentre ? { costCenter: noteCentre } : {}),
+      },
     ]);
     const shp = fyo.doc.getNewDoc(ModelNameEnum.Shipment, {
       party: 'KH Hai Miền',
@@ -726,9 +891,9 @@ for (const variant of ['same', 'shipmentEdited'] as const) {
       const n = (await (inv as Any).getReturnDoc()) as Doc;
       n.date = day('05-09');
       t.equal(
-        (n.items as Any[])[0].costCenter,
-        RETIRED,
-        "the note's line carries the invoice's centre"
+        (n.items as Any[])[0].costCenter ?? null,
+        noteCentre,
+        `the note's line carries the invoice's centre (${String(noteCentre)})`
       );
       t.equal(
         await refusal(async () => {
@@ -953,6 +1118,258 @@ test("core-dev-2's core2 r82 probe b: no centres, 2 + 1 of one item at two rates
     ],
     'cancel of the return: 0 again'
   );
+});
+
+test(`verifier-2's r43 probe 2: an invoice line with a project and no centre carries dimensions; a shipment line adding a centre to it is refused`, async (t) => {
+  const inv = await invoice('SalesInvoice', '06-03', [
+    { item: STOCK, quantity: 2, rate: 300000, project: PROJECT },
+  ]);
+  const off = await shipmentFrom(inv.name!, '2026-06-03');
+  await (off.items as Doc[])[0].set('costCenter', NORTH);
+  const r = await refusal(async () => {
+    await off.sync();
+    await off.submit();
+  });
+  t.ok(
+    r.includes(
+      `line 1 (${STOCK}) is on cost centre ${NORTH}, project ${PROJECT}, which no line of ${STOCK} on ${inv.name!} has (it has: no cost centre, project ${PROJECT})`
+    ),
+    `refused: ${r}`
+  );
+  const on = await shipmentFrom(inv.name!, '2026-06-03');
+  t.deepEqual(
+    (on.items as Doc[]).map((l) => [
+      Number(l.quantity),
+      l.costCenter ?? null,
+      l.project ?? null,
+    ]),
+    [[2, null, PROJECT]],
+    `drafted: 2, no centre, ${PROJECT}`
+  );
+  t.equal(
+    await refusal(async () => {
+      await on.submit();
+    }),
+    'saved',
+    'the drafted shipment posts'
+  );
+});
+
+/** 632's rows of `name`: Dr, centre, project. */
+async function costOfSales(name: string) {
+  return (await rowsOf(name))
+    .filter((r) => r[0] === acc('632'))
+    .map((r) => [r[1], r[3], r[4]]);
+}
+
+test(`lead r72: a centre disabled since the sale; the shipment drafted from the invoice posts on it, its cost of sales on that centre`, async (t) => {
+  const inv = await invoice('SalesInvoice', '06-04', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: RETIRED },
+  ]);
+  const centre = await fyo.doc.getDoc(ModelNameEnum.CostCenter, RETIRED);
+  await centre.setAndSync('disabled', true);
+  try {
+    const s = await shipmentFrom(inv.name!, '2026-06-05');
+    t.equal(
+      await refusal(async () => {
+        await s.submit();
+      }),
+      'saved',
+      `the drafted shipment on ${RETIRED} (disabled) posts`
+    );
+    t.deepEqual(
+      await costOfSales(s.name!),
+      [[200000, RETIRED, null]],
+      `its cost of sales: 200,000 on ${RETIRED}`
+    );
+
+    const other = await invoice('SalesInvoice', '06-04', [
+      { item: STOCK, quantity: 1, rate: 300000, costCenter: NORTH },
+    ]);
+    const hand = await shipmentFrom(other.name!, '2026-06-05');
+    await (hand.items as Doc[])[0].set('costCenter', RETIRED);
+    const r = await refusal(async () => {
+      await hand.sync();
+      await hand.submit();
+    });
+    t.ok(
+      r.startsWith('COST_CENTER_DISABLED') && r.includes(RETIRED),
+      `a linked line moved by hand to ${RETIRED}, which its invoice doesn't have: refused: ${r}`
+    );
+
+    const unlinked = fyo.doc.getNewDoc(ModelNameEnum.Shipment, {
+      party: 'KH Hai Miền',
+      date: day('06-05'),
+    });
+    await unlinked.append('items', {
+      item: STOCK,
+      location: LOC,
+      quantity: 1,
+      rate: 300000,
+      costCenter: RETIRED,
+    });
+    const u = await refusal(async () => {
+      await unlinked.sync();
+      await unlinked.submit();
+    });
+    t.ok(
+      u.startsWith('COST_CENTER_DISABLED') && u.includes(RETIRED),
+      `an unlinked shipment on ${RETIRED}: refused: ${u}`
+    );
+  } finally {
+    await centre.setAndSync('disabled', false);
+  }
+});
+
+test(`lead r72: a project closed since the sale; the shipment drafted from the invoice posts on it`, async (t) => {
+  const inv = await invoice('SalesInvoice', '06-06', [
+    {
+      item: STOCK,
+      quantity: 1,
+      rate: 300000,
+      costCenter: NORTH,
+      project: PROJECT,
+    },
+  ]);
+  const project = await fyo.doc.getDoc(ModelNameEnum.Project, PROJECT);
+  await project.setAndSync('status', 'closed');
+  try {
+    const s = await shipmentFrom(inv.name!, '2026-06-07');
+    t.equal(
+      await refusal(async () => {
+        await s.submit();
+      }),
+      'saved',
+      `the drafted shipment on ${PROJECT} (closed) posts`
+    );
+    t.deepEqual(
+      await costOfSales(s.name!),
+      [[200000, NORTH, PROJECT]],
+      `its cost of sales: 200,000 on ${NORTH}, ${PROJECT}`
+    );
+  } finally {
+    await project.setAndSync('status', 'open');
+  }
+});
+
+test(`lead r72: a receipt made from a posted purchase invoice whose line's centre was disabled since: it posts`, async (t) => {
+  const pinv = await invoice('PurchaseInvoice', '06-08', [
+    {
+      item: STOCK,
+      quantity: 1,
+      rate: 200000,
+      account: acc('6422'),
+      costCenter: RETIRED,
+    },
+  ]);
+  t.equal(
+    (pinv.items as Doc[])[0].costCenter,
+    RETIRED,
+    `the purchase line (on expense account 6422) carries ${RETIRED}`
+  );
+  const centre = await fyo.doc.getDoc(ModelNameEnum.CostCenter, RETIRED);
+  await centre.setAndSync('disabled', true);
+  try {
+    const d = await draftStockTransferFromInvoice(fyo, {
+      invoiceType: 'PurchaseInvoice',
+      invoice: pinv.name!,
+      date: '2026-06-09',
+      location: LOC,
+    });
+    const rc = await fyo.doc.getDoc(ModelNameEnum.PurchaseReceipt, d.name, {
+      skipDocumentCache: true,
+    });
+    t.deepEqual(
+      (rc.items as Doc[]).map((l) => [
+        Number(l.quantity),
+        l.costCenter ?? null,
+      ]),
+      [[1, RETIRED]],
+      `drafted: 1 on ${RETIRED}`
+    );
+    t.equal(
+      await refusal(async () => {
+        await rc.submit();
+      }),
+      'saved',
+      `the receipt on ${RETIRED} (disabled) posts`
+    );
+  } finally {
+    await centre.setAndSync('disabled', false);
+  }
+});
+
+test(`lead r72: a shipment linked to an invoice still a draft gets no exemption: its line on a centre disabled is refused`, async (t) => {
+  const draft = fyo.doc.getNewDoc('SalesInvoice', {
+    party: 'KH Hai Miền',
+    date: day('06-10'),
+    account: acc('131'),
+  });
+  await draft.set('party', 'KH Hai Miền');
+  await draft.append('items', {
+    item: STOCK,
+    quantity: 1,
+    rate: 300000,
+    costCenter: RETIRED,
+  } as Any);
+  await draft.sync();
+  const centre = await fyo.doc.getDoc(ModelNameEnum.CostCenter, RETIRED);
+  await centre.setAndSync('disabled', true);
+  try {
+    const shp = fyo.doc.getNewDoc(ModelNameEnum.Shipment, {
+      party: 'KH Hai Miền',
+      date: day('06-10'),
+      backReference: draft.name,
+    });
+    await shp.append('items', {
+      item: STOCK,
+      location: LOC,
+      quantity: 1,
+      rate: 300000,
+      costCenter: RETIRED,
+    });
+    const r = await refusal(async () => {
+      await shp.sync();
+      await shp.submit();
+    });
+    // The shipment's own line is refused (without the posted check, the
+    // shipment's line passes and the draft invoice's save refuses it).
+    t.ok(
+      r.startsWith('COST_CENTER_DISABLED Shipment ') && r.includes(RETIRED),
+      `the shipment's line refused, the invoice not posted: ${r}`
+    );
+  } finally {
+    await centre.setAndSync('disabled', false);
+  }
+});
+
+test(`core-dev-2's core2 r84 probe: the request's check passes a drafted shipment on a centre disabled since; its invoice can't be cancelled while the draft exists`, async (t) => {
+  const inv = await invoice('SalesInvoice', '07-01', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: RETIRED },
+  ]);
+  const centre = await fyo.doc.getDoc(ModelNameEnum.CostCenter, RETIRED);
+  await centre.setAndSync('disabled', true);
+  try {
+    const s = await shipmentFrom(inv.name!, '2026-07-02');
+    t.deepEqual(linesOf(s), [[1, RETIRED]], 'drafted on the retired centre');
+    t.equal(
+      await dimensionRefusal(s),
+      null,
+      'request-time check (dimensionRefusal, as request_approval): no refusal'
+    );
+    // The posted check can't be outrun: an invoice can't be cancelled while
+    // a shipment made from it exists, even a draft (lead r72b).
+    const i2 = await fyo.doc.getDoc('SalesInvoice', inv.name!);
+    const cr = await refusal(async () => {
+      await i2.cancel();
+    });
+    t.ok(
+      cr.includes('Cannot cancel') && cr.includes(s.name!),
+      'invoice cancel refused while its shipment draft exists'
+    );
+  } finally {
+    await centre.setAndSync('disabled', false);
+  }
 });
 
 closeTestFyo(fyo, __filename);

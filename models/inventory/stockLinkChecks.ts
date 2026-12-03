@@ -9,7 +9,13 @@
  *   within what the invoice has not transferred, by item (posted transfers
  *   counted, through the invoice's stockNotTransferred); and, for each
  *   cost centre and project an invoice line of the item has (#42, lead
- *   core-task r70 §2b), within what such lines have left.
+ *   core-task r70 §2b), within what such lines have left. Where the
+ *   invoice's lines of an item carry a cost centre or project, a transfer
+ *   line of it must have the centre and project of one of them (lead r71,
+ *   option (i)): one on another would be held to the item's total only,
+ *   and its cancel would put the units back in line order, not where they
+ *   came from. A transfer drafted from the invoice copies them; an
+ *   invoice whose lines of the item carry none is unchanged.
  * - An invoice made from a receipt or shipment posts only while that
  *   document is posted.
  */
@@ -79,6 +85,32 @@ export async function transferPastInvoiceProblems(
   }
   const verb = doc.schemaName === ModelNameEnum.Shipment ? 'ship' : 'receive';
   const problems: string[] = [];
+  // lead r71 (i): a line on a centre and project no invoice line of its
+  // item has, where the invoice's lines of it carry any.
+  const named = (r: object) => {
+    const x = r as Record<string, unknown>;
+    const centre = dimensionKey(x.costCenter);
+    const project = dimensionKey(x.project);
+    return `${centre ? `cost centre ${centre}` : 'no cost centre'}, ${
+      project ? `project ${project}` : 'no project'
+    }`;
+  };
+  for (const [i, row] of ((doc.items as Doc[]) ?? []).entries()) {
+    const item = String(row.item);
+    const ofItem = rows.filter((r) => r.item === item);
+    const dimensioned = ofItem.some(
+      (r) => dimensionKey(r.costCenter) || dimensionKey(r.project)
+    );
+    if (!dimensioned || remainingByKey.has(keyOf(row))) {
+      continue;
+    }
+    const has = [...new Set(ofItem.map((r) => named(r)))].join('; ');
+    problems.push(
+      `line ${i + 1} (${item}) is on ${named(
+        row
+      )}, which no line of ${item} on ${invoiceName} has (it has: ${has}); a line made from an invoice keeps its line's cost centre and project`
+    );
+  }
   for (const [item, quantity] of Object.entries(asked)) {
     if (!(item in remaining)) {
       problems.push(

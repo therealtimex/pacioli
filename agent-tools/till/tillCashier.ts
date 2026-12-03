@@ -96,3 +96,33 @@ export async function assertSessionVisible(
   const login = await sessionLogin(fyo, session);
   if (login !== undefined && login !== cred.cashier.id) throw notYours(session);
 }
+
+/**
+ * #65 P2 (lead r122b): what a cashier may return. Only a till sale: a
+ * sales invoice with a `tillSession` (this company's: one company per
+ * file) that isn't itself a return. Any till session's, not only theirs:
+ * a customer brings a receipt to whoever is at the till.
+ * - `posted`: posted and not cancelled, returnable;
+ * - `own-unposted`: a sale of their own session not posted yet (the till's
+ *   own words say to discard it instead);
+ * - null: anything else (a non-till invoice, a draft or cancelled one, a
+ *   return, an unknown name), answered as an unknown name, so a till
+ *   sign-in learns nothing of the company's other sales.
+ * The approver's rule is unchanged: any posted, uncancelled sales invoice.
+ */
+export async function cashierReturnSource(
+  fyo: Fyo,
+  login: string,
+  invoice: string
+): Promise<'posted' | 'own-unposted' | null> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['submitted', 'cancelled', 'tillSession', 'returnAgainst'],
+    filters: { name: invoice },
+  })) as Record<string, unknown>[];
+  if (!row || !row.tillSession || row.returnAgainst) return null;
+  if (Number(row.cancelled)) return null;
+  if (Number(row.submitted)) return 'posted';
+  return (await sessionLogin(fyo, String(row.tillSession))) === login
+    ? 'own-unposted'
+    : null;
+}
