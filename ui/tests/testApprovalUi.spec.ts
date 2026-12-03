@@ -4164,6 +4164,62 @@ test('ui r4: a new UI build on the server is noticed', async (t) => {
     false,
     'nothing loaded to compare: not newer'
   );
+  // Lead r85 (verifier-2's r70 note 1): the tab's side is what its
+  // index.html named, read at start; a lazily loaded page's stylesheet (the
+  // till's) added later is the same build. A document whose tags change:
+  const tags: { sel: string; v: string }[] = assets.map((v) => ({
+    sel: v.endsWith('.css') ? 'link' : 'script',
+    v,
+  }));
+  const doc = {
+    querySelectorAll: (q: string) =>
+      tags
+        .filter((x) => q.startsWith(x.sel))
+        .map((x) => ({ getAttribute: () => x.v })),
+  } as unknown as Document;
+  const b = await import('../src/lib/build');
+  const atStart = b.rememberBuild(doc);
+  tags.push({ sel: 'link', v: './assets/tillPages-AbC123.css' });
+  const fetchBefore = globalThis.fetch;
+  let serve = built;
+  globalThis.fetch = (async () => new Response(serve)) as typeof fetch;
+  try {
+    const tillLoaded = [
+      b.pageAssets(doc).length,
+      b.rememberBuild(doc),
+      await b.checkBuild(true),
+      b.build.newer,
+    ];
+    serve = built.replace(/index-[\w-]+\.js/, 'index-NEWBUILD.js');
+    const rebuilt = [await b.checkBuild(true), b.build.newer];
+    t.deepEqual(
+      [atStart, tillLoaded, rebuilt],
+      [assets, [3, assets, false, false], [true, true]],
+      'the build compared is what index.html named at start: a till page’s stylesheet loaded later is not a new build (no banner); a new hash on the server still is'
+    );
+  } finally {
+    globalThis.fetch = fetchBefore;
+    b.build.newer = false;
+  }
+  // Read at start: main.ts starts the watch (which reads it) before the
+  // app mounts, so before any page is loaded.
+  const mainSrc = fs.readFileSync(path.join(root, 'ui/src/main.ts'), 'utf8');
+  const buildSrc = fs.readFileSync(
+    path.join(root, 'ui/src/lib/build.ts'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      mainSrc.indexOf('watchBuild();') > 0 &&
+        mainSrc.indexOf('watchBuild();') < mainSrc.indexOf('createApp(App)'),
+      /export function watchBuild\(\) \{\s*\/\/[^\n]*\n\s*rememberBuild\(\);/.test(
+        buildSrc
+      ),
+      /isNewerBuild\(rememberBuild\(\), buildAssets\(/.test(buildSrc),
+    ],
+    [true, true, true],
+    'the start list is read before the app mounts, and is the one compared'
+  );
   t.end();
 });
 
@@ -11988,6 +12044,41 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
     tillRefusalText(new ApiError(409, 'OTHER', 'x')),
     null,
     'another: the page’s usual text'
+  );
+  // Lead r85: the return form's NOT_FOUND (its lookup's and its send's),
+  // in words with the number, in every language; elsewhere as usual.
+  t.deepEqual(
+    [
+      (['en', 'vi', 'pl'] as const).filter(
+        (l) => !('till.return.notFound' in TABLES[l])
+      ),
+      till.returnNotFoundText(
+        new ApiError(404, 'NOT_FOUND', 'Sales invoice "SINV-9" does not exist'),
+        'SINV-9'
+      ),
+      till.returnNotFoundText(new ApiError(409, 'SESSION_OPEN', 'x'), 'SINV-9'),
+      till.returnNotFoundText(new Error('x'), 'SINV-9'),
+      tillRefusalText(new ApiError(404, 'NOT_FOUND', 'x')),
+      [
+        /returnNotFoundText\(err, invoice\.value\.trim\(\)\) \?\? handleError\(err\)/.test(
+          read('ui/src/components/till/ReturnForm.vue')
+        ),
+        /returnNotFoundText\(err, String\(body\.returnAgainst \?\? ''\)\) \?\?\s*handleError\(err\)/.test(
+          read('ui/src/pages/Till.vue')
+        ),
+      ],
+    ],
+    [
+      [],
+      `${translate('en', 'till.return.notFound', {
+        invoice: 'SINV-9',
+      })} (NOT_FOUND)`,
+      null,
+      null,
+      null,
+      [true, true],
+    ],
+    'the return form’s unknown invoice in words with its number, in en, vi and pl (its lookup and its send); another refusal, or NOT_FOUND on any other till call, as before'
   );
   // #58: that the till and closing pages say them is checked on the
   // mounted pages ("ui #58 (#21): the till pages, mounted …").
@@ -20685,6 +20776,64 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     await until(() => listA.byTest('till-session-row').length > 0);
     const tillA = await mount('Till.vue', '/till', {}, as(A.token));
     await until(() => tillA.where('id', 'till-scan').length > 0);
+    // Lead r85: a cashier's return of a posted sale that isn't a till sale
+    // is the unknown invoice's NOT_FOUND (agent-dev's r122b), said in the
+    // return form in words with the number. The approver's view finds it.
+    const nonTill = (
+      (await getFyo().db.getAllRaw('SalesInvoice', {
+        fields: [
+          'name',
+          'submitted',
+          'cancelled',
+          'tillSession',
+          'returnAgainst',
+        ],
+      })) as Record<string, unknown>[]
+    ).find(
+      (r) =>
+        Number(r.submitted) &&
+        !Number(r.cancelled) &&
+        !r.tillSession &&
+        !r.returnAgainst
+    )?.name as string | undefined;
+    const approverSees = nonTill
+      ? await api
+          .view<{ source: { invoice: string } }>(
+            APPROVER_TOKEN,
+            'till-return-source',
+            { session: S, invoice: nonTill }
+          )
+          .then((x) => x.source.invoice)
+          .catch((e: unknown) => String(e))
+      : null;
+    const typed = tillA.where('id', 'till-return-invoice')[0];
+    for (const h of [typed?.props.onInput, typed?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value: nonTill } });
+    await settle(2);
+    const lookForm = allNodes(tillA.byTest('till-return')[0]!).find(
+      (n) => n.tag === 'form'
+    );
+    await (lookForm?.props.onSubmit as (e: unknown) => unknown)?.({
+      preventDefault() {},
+    });
+    await until(() => tillA.byTest('till-return-lookup-error').length > 0);
+    t.deepEqual(
+      [
+        Boolean(nonTill),
+        approverSees,
+        flat(tillA.byTest('till-return-lookup-error')[0]),
+      ],
+      [
+        true,
+        nonTill,
+        `${translate('en', 'till.return.notFound', {
+          invoice: String(nonTill),
+        })} (NOT_FOUND)`,
+      ],
+      `cashier A asks to take back ${nonTill}, a posted sale not made at the till: the return form says no till sale of that number, in words (the approver’s lookup finds it)`
+    );
     const used: string[] = [];
     const recorded = new Proxy(api, {
       get(target, prop: string) {

@@ -9,7 +9,12 @@
  */
 import { computed, ref } from 'vue';
 import type { ReturnSource, TillMethod } from '../../lib/till';
-import { isZero, methodLabel, unitLabel } from '../../lib/till';
+import {
+  isZero,
+  methodLabel,
+  returnNotFoundText,
+  unitLabel,
+} from '../../lib/till';
 import { toUnits } from '../../lib/money';
 import { t } from '../../lib/session';
 import { amt } from '../../lib/format';
@@ -58,7 +63,8 @@ async function look() {
     ).source;
     qty.value = {};
   } catch (err) {
-    error.value = handleError(err);
+    error.value =
+      returnNotFoundText(err, invoice.value.trim()) ?? handleError(err);
   } finally {
     looking.value = false;
   }
@@ -124,7 +130,9 @@ defineExpose({
         t('till.return.find')
       }}</Button>
     </form>
-    <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <Alert v-if="error" tone="error" data-test="till-return-lookup-error">{{
+      error
+    }}</Alert>
     <template v-if="source">
       <Alert
         v-if="source.sameSession"

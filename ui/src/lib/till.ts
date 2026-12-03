@@ -894,6 +894,22 @@ export function tillRefusalKey(code: unknown): string | null {
 }
 
 /**
+ * Lead r85 (agent-dev's r122b): the return form's unknown invoice, its
+ * lookup's or its send's `NOT_FOUND` (a mistyped number; for a cashier,
+ * anything but a till sale, answered as unknown), in words with the number.
+ * The return form only: elsewhere NOT_FOUND keeps the usual text. null for
+ * anything else.
+ */
+export function returnNotFoundText(
+  err: unknown,
+  invoice: string
+): string | null {
+  return err instanceof ApiError && err.code === 'NOT_FOUND'
+    ? `${t('till.return.notFound', { invoice })} (NOT_FOUND)`
+    : null;
+}
+
+/**
  * Whether a session's batch can be asked for again (core
  * requestTillSessionBatch): a pending one that changed (stale), a rejected
  * one, or an approved one that can no longer post (some drafts changed);

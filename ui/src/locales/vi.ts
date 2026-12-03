@@ -1776,6 +1776,8 @@ export default language({
     'till.discard.reasonNeeded': 'Hãy ghi lý do, vài chữ là đủ.',
     'till.discard.send': 'Hủy bỏ lượt bán',
     'till.return.title': 'Trả lại hàng của lượt bán trước',
+    'till.return.notFound':
+      'Không có lượt bán tại quầy số {invoice} để nhận trả ở đây: hãy kiểm tra số trên biên nhận.',
     'till.return.invoice': 'Số hóa đơn',
     'till.return.find': 'Tìm',
     'till.return.sameSession':

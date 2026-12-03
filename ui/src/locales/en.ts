@@ -1810,6 +1810,8 @@ export default language({
     'till.discard.reasonNeeded': 'Say why, in a few words.',
     'till.discard.send': 'Discard the sale',
     'till.return.title': 'Return of an earlier sale',
+    'till.return.notFound':
+      'No till sale {invoice} to take back here: check the number on the receipt.',
     'till.return.invoice': 'Invoice number',
     'till.return.find': 'Find',
     'till.return.sameSession':
