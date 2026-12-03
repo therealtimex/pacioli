@@ -52,10 +52,10 @@ import {
   MAIN_COMPANY,
   openCompanyCount,
 } from './companyContext';
-import { AgentToolError } from './errors';
-import { assertDraftPostable } from './outflowsPostable';
+import { AgentToolError, EXPORT_FIELDS } from './errors';
+import { assertDraftPostable, notPostable } from './outflowsPostable';
 import { orderQuantityProblems } from 'models/baseModels/Order/orderChecks';
-import { assertExportPostable } from 'models/regionalModels/in/exports';
+import { ExportError, assertExportPostable } from 'models/regionalModels/in/exports';
 import {
   PostingDifference,
   PostingLine,
@@ -938,6 +938,31 @@ export function tillSessionDocumentError(schemaName: string, name: string, sessi
   );
 }
 
+/**
+ * #52 (lead r51): the core's export refusal as a request refusal, on
+ * `name` (the field request_approval was given), keeping the core's code
+ * and naming the field to fix. Anything else is rethrown as it is.
+ */
+async function assertExportRequestable(doc: Doc): Promise<void> {
+  try {
+    await assertExportPostable(doc);
+  } catch (err) {
+    if (!(err instanceof ExportError)) throw err;
+    throw new AgentToolError(
+      'BUSINESS_RULE_VIOLATION',
+      `name: ${notPostable(doc, err.message)} No approval was requested.`,
+      {
+        field: 'name',
+        coreCode: err.code,
+        fix: EXPORT_FIELDS[err.code],
+        schemaName: doc.schemaName,
+        name: doc.name as string,
+        coreError: err.name,
+      }
+    );
+  }
+}
+
 export async function requestApproval(
   fyo: Fyo,
   args: {
@@ -987,8 +1012,9 @@ export async function requestApproval(
   if (action === 'submit') await assertWithinOrders(fyo, [doc], 'name');
   // #52 (lead r43 B): an Indian export the core would refuse at submit
   // (address, tax, LUT, its note's type) is refused here, before anyone
-  // approves. Read-only; the submit runs the same guard.
-  if (action === 'submit') await assertExportPostable(doc);
+  // approves. Read-only; the submit runs the same guard. On `name`, as the
+  // other refusals here (lead r51); the field to fix is in `fix`.
+  if (action === 'submit') await assertExportRequestable(doc);
   // #63 (lead r94/r96): a stock draft valuation would refuse at posting
   // (the core's own check, read-only) is refused here, before anyone
   // decides on it or is shown a cost that would never be booked.

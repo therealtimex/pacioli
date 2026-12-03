@@ -112,6 +112,8 @@ import Budget from './app/Budget.json';
 import BudgetLine from './app/BudgetLine.json';
 import FixedAsset from './app/FixedAsset.json';
 import AllocationSchedule from './app/AllocationSchedule.json';
+import CostCenter from './app/CostCenter.json';
+import Project from './app/Project.json';
 
 export const coreSchemas: Schema[] = [
   PatchRun as Schema,
@@ -257,4 +259,6 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   BudgetLine as Schema,
   FixedAsset as Schema,
   AllocationSchedule as Schema,
+  CostCenter as Schema,
+  Project as Schema,
 ];

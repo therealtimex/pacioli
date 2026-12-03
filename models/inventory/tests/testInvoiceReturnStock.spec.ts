@@ -17,7 +17,8 @@
  *   it once posted.
  *
  * - Lead r62: a return made by hand is named (OTHER_RETURNS), and gives
- *   its invoice back what it returned, as in Frappe Books; one of a note's
+ *   its invoice back what it returned, as in Frappe Books (a shipment's
+ *   and, lead r65, a receipt's); one of a note's
  *   drafts removed, drafted again: only that part; a serial-numbered item:
  *   said in words.
  *
@@ -409,6 +410,61 @@ for (const method of ['FIFO', 'MovingAverage']) {
       "posted: out at each receipt's rate (4 × 110,000, 1 × 100,000)"
     );
     t.ok((await stockValueTie(fyo, '2026-12-31')).ties, 'the stock tie holds');
+  });
+
+  test(`${shown}: a receipt's return drafted by hand re-opens its purchase invoice, as in Frappe Books; its cancel closes it (verifier-2 r71 note 1, lead r65)`, async (t) => {
+    const pinv = await B.invoice('PurchaseInvoice', 'NCC Trả Hàng', '04-10', [
+      { item: BOUGHT, quantity: 4, rate: 100000 },
+    ]);
+    const r = await B.transfer(
+      'PurchaseReceipt',
+      'NCC Trả Hàng',
+      '04-11',
+      4,
+      100000,
+      { backReference: pinv.name },
+      BOUGHT
+    );
+    // What is left to receive, and the receipt getStockTransfer() would
+    // make (the stock-link views read it).
+    const left = async () => {
+      const inv = (await fyo.doc.getDoc('PurchaseInvoice', pinv.name!, {
+        skipDocumentCache: true,
+      })) as Invoice;
+      const transfer = await inv.getStockTransfer(false);
+      return [
+        (await B.leftOf('PurchaseInvoice', pinv.name!))[0],
+        transfer
+          ? (transfer.items ?? []).map((row) => [
+              transfer.schemaName,
+              row.item,
+              row.quantity,
+            ])
+          : null,
+      ];
+    };
+    t.deepEqual(
+      await left(),
+      [0, null],
+      'received: nothing left to receive, no receipt to make'
+    );
+    const hand = (await (r as Any).getReturnDoc()) as Any;
+    await hand.set('date', day('04-12'));
+    await hand.items[0].set('quantity', -1);
+    await hand.sync();
+    t.equal(hand.backReference, pinv.name, 'getReturnDoc carries the invoice');
+    await hand.submit();
+    t.deepEqual(
+      await left(),
+      [1, [['PurchaseReceipt', BOUGHT, 1]]],
+      'the hand return of 1 posted: 1 left to receive, and getStockTransfer() a receipt for 1, as in Frappe Books'
+    );
+    await hand.cancel();
+    t.deepEqual(
+      await left(),
+      [0, null],
+      'the hand return cancelled: closed again, no receipt to make'
+    );
   });
 
   test(`${shown}: invoiced and never shipped: refused in words; shipped 1 of 4 and credited 3: 1 drafted, 2 in words`, async (t) => {
