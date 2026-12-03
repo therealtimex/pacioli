@@ -291,6 +291,31 @@ export interface PostingLine {
   party: string | null;
   debit: string;
   credit: string;
+  /**
+   * #42: a row's cost centre and project, when the server's preview gives
+   * them (agent-tools/postingPreview.ts sums by account and party only, on
+   * master 35e1eecc: none yet). Shown when set.
+   */
+  costCenter?: string | null;
+  project?: string | null;
+}
+
+/**
+ * #42 P2: a row's cost centre and project, each only when set (as
+ * models/posting/postingContent.ts dimensionsOf signs them).
+ */
+export function dimensionsOf(r: Record<string, unknown> | null | undefined): {
+  costCenter?: string;
+  project?: string;
+} {
+  const s = (v: unknown) =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
+  const costCenter = s(r?.costCenter);
+  const project = s(r?.project);
+  return {
+    ...(costCenter ? { costCenter } : {}),
+    ...(project ? { project } : {}),
+  };
 }
 
 export interface PostingDifference {
@@ -776,6 +801,9 @@ export interface LedgerLine {
   note: string | null;
   /** A journal line against an invoice: the invoice it settles. */
   reference: { schemaName: string; name: string } | null;
+  /** #42: the line's cost centre and project, only when set (signed). */
+  costCenter?: string | null;
+  project?: string | null;
 }
 
 /**
@@ -908,6 +936,8 @@ export function documentView(
           ? 'line.fxAdjustment'
           : null,
         reference: lineReference(r),
+        // #42 P2: in the posting content only when set (so approved).
+        ...dimensionsOf(r),
       });
     }
   } else if (schemaName === 'Payment') {

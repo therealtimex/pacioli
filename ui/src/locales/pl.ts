@@ -2571,8 +2571,6 @@ export default language({
     'confirm.expected': 'Oczekiwane {date}',
     'confirm.rate': '{currency} po kursie {rate} (kurs zamówienia)',
     'confirm.col.unit': 'Jednostka',
-    'confirm.costCenter': 'Centrum kosztów: {name}',
-    'confirm.project': 'Projekt: {name}',
     'confirm.taxRow': 'Podatek {account} ({rate}%)',
     'confirm.total': 'Razem {currency}',
     'confirm.company.above':
@@ -2618,5 +2616,7 @@ export default language({
       'Ta zmiana wymagałaby nowego zatwierdzenia: zamówienie potwierdzone z zatwierdzeniem można tylko zmniejszyć, a potwierdzone bez niego nie może przekroczyć progu. Nic nie zmieniono; resztę zamów drugim zamówieniem zakupu.',
     'orders.refusal.RATE_REQUIRED':
       'To zamówienie zakupu jest w obcej walucie i nie ma kursu: ustaw kurs, aby porównać sumę z progiem zatwierdzenia.',
+    'dims.costCenter': 'Centrum kosztów: {name}',
+    'dims.project': 'Projekt: {name}',
   },
 });

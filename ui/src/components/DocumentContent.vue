@@ -19,6 +19,7 @@ import { session, t } from '../lib/session';
 import { documentTypeName, paymentTypeKey } from '../lib/docTypes';
 import { amt, day, num } from '../lib/format';
 import Alert from './ui/Alert.vue';
+import LineDimensions from './LineDimensions.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -195,6 +196,8 @@ const typeName = (
                     }}</span></router-link
                   ></span
                 >
+                <!-- #42: its cost centre and project, when set. -->
+                <LineDimensions :row="l" />
               </td>
               <td
                 v-if="hasParty"
@@ -328,6 +331,7 @@ const typeName = (
             >
               <td class="break-words" role="cell">
                 <span data-test="stock-line-item">{{ r.item }}</span>
+                <LineDimensions :row="r" />
                 <span
                   v-if="r.batch || r.serialNumber"
                   class="block text-xs text-text-muted"
@@ -463,6 +467,8 @@ const typeName = (
               <td class="break-words" role="cell">
                 <span data-test="item-name">{{ r.item }}</span>
                 {{ ' ' }}
+                <!-- #42: the line's cost centre and project, when set. -->
+                <LineDimensions :row="r" />
                 <!-- The line's own text (an e-invoice's description), whole:
                      wrapped, its line breaks kept. On an approval it comes
                      from the stored snapshot (hashed since Spike 08 r2), never

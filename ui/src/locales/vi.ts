@@ -2422,8 +2422,6 @@ export default language({
     'confirm.expected': 'Dự kiến {date}',
     'confirm.rate': '{currency} theo tỷ giá {rate} (tỷ giá của đơn)',
     'confirm.col.unit': 'Đơn vị',
-    'confirm.costCenter': 'Trung tâm chi phí: {name}',
-    'confirm.project': 'Dự án: {name}',
     'confirm.taxRow': 'Thuế {account} ({rate}%)',
     'confirm.total': 'Tổng {currency}',
     'confirm.company.above':
@@ -2468,5 +2466,7 @@ export default language({
       'Thay đổi này cần phê duyệt mới: đơn đã xác nhận có phê duyệt chỉ được giảm, đơn không có phê duyệt không được vượt ngưỡng. Chưa thay đổi gì; hãy đặt phần còn lại bằng đơn mua hàng khác.',
     'orders.refusal.RATE_REQUIRED':
       'Đơn mua hàng này bằng ngoại tệ và chưa có tỷ giá: hãy đặt tỷ giá để so tổng với ngưỡng phê duyệt.',
+    'dims.costCenter': 'Trung tâm chi phí: {name}',
+    'dims.project': 'Dự án: {name}',
   },
 });

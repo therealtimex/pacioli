@@ -2470,8 +2470,6 @@ export default language({
     'confirm.expected': 'Expected {date}',
     'confirm.rate': '{currency} at {rate} (the order’s own rate)',
     'confirm.col.unit': 'Unit',
-    'confirm.costCenter': 'Cost centre: {name}',
-    'confirm.project': 'Project: {name}',
     'confirm.taxRow': 'Tax {account} ({rate}%)',
     'confirm.total': 'Total {currency}',
     'confirm.company.above':
@@ -2516,5 +2514,7 @@ export default language({
       'This change would need a new sign-off: an order confirmed with one may only be reduced, and one confirmed without may not go above the threshold. Nothing changed; order the rest on a second purchase order.',
     'orders.refusal.RATE_REQUIRED':
       'This purchase order is in another currency and has no exchange rate: set its rate so its total can be compared with the sign-off threshold.',
+    'dims.costCenter': 'Cost centre: {name}',
+    'dims.project': 'Project: {name}',
   },
 });
