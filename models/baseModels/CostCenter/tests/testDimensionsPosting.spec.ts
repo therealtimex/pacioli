@@ -826,9 +826,14 @@ test("verifier-2 r77 note 1: no shipment line has the note line's dimensions (it
   const s = await fyo.doc.getDoc('Shipment', shp.name, {
     skipDocumentCache: true,
   });
-  await (s.items as Doc[])[0].set('costCenter', 'CN Sài Gòn');
-  await s.sync();
   await s.submit();
+  // lead core-task r71 (i): a shipment made from the invoice can no longer
+  // be posted on a centre its invoice line doesn't have; one posted before
+  // that rule is the case here, its line's centre moved as stored.
+  await fyo.db.update('ShipmentItem', {
+    name: (s.items as Doc[])[0].name!,
+    costCenter: 'CN Sài Gòn',
+  });
   const credit = (await (inv as Any).getReturnDoc()) as Any;
   credit.date = day('04-09');
   await credit.runFormulas();
