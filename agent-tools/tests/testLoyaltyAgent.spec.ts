@@ -140,6 +140,8 @@ test('loyalty (agent tools): an expired program does not block a draft or its po
     name: draft.name,
   });
   t.equal(posted.status, 'Unpaid', 'submit_document posts it');
+  // #54: every row, no `reverted` filter, on purpose: Dr = Cr holds for a
+  // voucher's rows with or without a cancel's reversal.
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
     fields: ['debit', 'credit'],
     filters: { referenceName: draft.name },
