@@ -674,7 +674,7 @@ test('VN quote → order → invoice', async (t) => {
   t.equal(row.order, o.order.name, 'the invoice names the order');
 });
 
-test('VN a party in another currency: exchangeRate as for an invoice; documents from it not supported yet', async (t) => {
+test("VN a party in another currency: exchangeRate as for an invoice; documents from it take the day's rate (#61)", async (t) => {
   const noRate = await V.fails('create_draft_sales_order', {
     party: 'KH Euro',
     date: '2026-04-27',
@@ -697,13 +697,16 @@ test('VN a party in another currency: exchangeRate as for an invoice; documents 
     'in EUR at 27,000'
   );
   await V.write('confirm_order', { order: eur.name });
+  // #61 (lead r98): no longer refused by the tools; the day's rate is
+  // required (the core's EXCHANGE_RATE_REQUIRED, on exchangeRate).
   const doc = await V.fails('draft_invoice_from_order', {
     order: eur.name,
     date: '2026-04-28',
   });
-  t.ok(
-    doc.details?.field === 'order' && /aren't supported yet/.test(doc.message),
-    `documents from it: refused, said plainly (${doc.message})`
+  t.deepEqual(
+    [doc.code, doc.details?.field, doc.details?.reason],
+    ['VALIDATION_ERROR', 'exchangeRate', 'EXCHANGE_RATE_REQUIRED'],
+    `documents from it: the day's rate required (${doc.message.slice(0, 60)}…)`
   );
 });
 

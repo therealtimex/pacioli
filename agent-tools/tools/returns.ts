@@ -30,7 +30,9 @@
  * - invoice discounts given as an amount (not a percentage), on the invoice
  *   or a line: a partial return has no defined share of a fixed amount;
  * - discount after tax (core-dev: lead to decide whether it is allowed);
- * - stock-tracked items, loyalty points, pricing rules.
+ * - loyalty points, pricing rules. (Stock-tracked items were refused until
+ *   #61 part 2: the note moves no stock; draft_stock_return_for_note drafts
+ *   its goods' returns once it is posted.)
  *
  * A foreign-currency invoice (#5) is returned in its currency at its rate,
  * only while nothing has settled it (core: Invoice/foreignInvoice.ts).
@@ -247,13 +249,10 @@ async function plan(fyo: Fyo, input: CreditNoteInput) {
     issues.push({ field: 'date', message: `${input.date} is before the invoice date ${invoiceDate}` });
   }
 
+  // #61 part 2 (lead r99/r101): a stock item's note is allowed. The note
+  // moves no stock, as its invoice didn't; its goods go back on the returns
+  // draft_stock_return_for_note drafts once the note is posted.
   const rows = (invoice.items as Doc[]) ?? [];
-  for (const row of rows) {
-    const item = await loadRaw(fyo, 'Item', row.item as string);
-    if (item?.trackItem) {
-      throw fieldError('invoice', `item "${String(row.item)}" is stock-tracked; returns of inventory items are not supported by agent tools yet`, 'BUSINESS_RULE_VIOLATION');
-    }
-  }
 
   const remaining = await remainingByLine(fyo, invoice, { includeDrafts: true });
   let wanted: { index: number; quantity: number }[];
