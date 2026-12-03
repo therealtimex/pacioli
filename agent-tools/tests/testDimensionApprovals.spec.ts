@@ -442,4 +442,59 @@ test('a default that arrives after the approval: stale (never posted unsigned), 
   );
 });
 
+test("verifier-2 r79: a stock movement saved before its item's default: requested, approved and submitted, it posts with it", async (t) => {
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Dim Part',
+      rate: 5,
+      for: 'Both',
+      trackItem: true,
+    })
+    .sync();
+  const pr = fyo.doc.getNewDoc('PurchaseReceipt', {
+    party: 'Dim Supplier',
+    date: new Date('2026-05-01T00:00:00'),
+  });
+  await pr.append('items', {
+    item: 'Dim Part',
+    location: LOC,
+    quantity: 5,
+    rate: 4,
+  });
+  await pr.sync();
+  await T.approveNow('PurchaseReceipt', pr.name!, NEW_TOKEN);
+  await T.submit('PurchaseReceipt', pr.name!);
+  const m = fyo.doc.getNewDoc('StockMovement', {
+    movementType: 'MaterialIssue',
+    date: new Date('2026-05-06T00:00:00'),
+  });
+  await m.append('items', {
+    item: 'Dim Part',
+    fromLocation: LOC,
+    quantity: 1,
+    rate: 4,
+    account: 'Office Rent',
+  } as Any);
+  await m.sync();
+  t.equal(
+    (m.items as Any[])[0].costCenter ?? null,
+    null,
+    'saved with no centre'
+  );
+  await (
+    await fyo.doc.getDoc('Item', 'Dim Part')
+  ).setAndSync('defaultCostCenter', 'East');
+  await T.approveNow('StockMovement', m.name!, NEW_TOKEN);
+  t.equal(
+    await T.submit('StockMovement', m.name!),
+    'posted',
+    'approved after the default arrived, it posts'
+  );
+  t.deepEqual(
+    await T.ledger(m.name!),
+    [['Office Rent', 'East', null]],
+    'Office Rent on East'
+  );
+});
+
 closeTestFyo(fyo, __filename);
