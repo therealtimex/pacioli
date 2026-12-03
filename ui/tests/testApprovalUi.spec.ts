@@ -19446,6 +19446,26 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     [true, true, false, true],
     'the list by action: “Confirm an order” lists confirm approvals only (each marked); “Post” lists none of them'
   );
+  // verifier-2's r66 note 1: the filter is kept in the address. Chosen in
+  // the select, it writes ?action= beside the status; "every action"
+  // removes it.
+  const chooser = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=pending'
+  );
+  await until(() => chooser.byTest('action-filter').length > 0);
+  const choose = async (value: string) => {
+    fire(chooser.byTest('action-filter')[0], value);
+    for (let i = 0; i < 10; i++) await settle(2);
+    return { ...chooser.route().query };
+  };
+  const chosen = [await choose('confirm'), await choose('all')];
+  chooser.unmount();
+  t.deepEqual(
+    chosen,
+    [{ status: 'pending', action: 'confirm' }, { status: 'pending' }],
+    'the action chosen is kept in the address beside the status; “every action” takes it out'
+  );
 
   // 6. Approved, then confirmed by the agent: the order page names the
   // approval it used.
