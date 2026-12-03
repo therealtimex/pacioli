@@ -333,6 +333,32 @@ test('update tools take them too', async (t) => {
     date: '2026-02-11',
     items: [{ item: 'DL Gear', quantity: 1, location: 'DL Store' }],
   });
+  // verifier-2 r90: an order updated with dimensions (the core's rule read
+  // its `submitted`, a column orders don't have: a database error).
+  for (const [side, party] of [
+    ['purchase', 'DL Supplier'],
+    ['sales', 'DL Customer'],
+  ] as const) {
+    const o = await write(`create_draft_${side}_order`, {
+      party,
+      date: '2026-02-10',
+      items: [{ item: 'DL Service', quantity: 1, rate: '10.00', tax: null, costCenter: 'DL East' }],
+    });
+    const line = (extra: Record<string, unknown>) => ({
+      name: o.name,
+      party,
+      date: '2026-02-10',
+      items: [{ item: 'DL Service', quantity: 1, rate: '10.00', tax: null, ...extra }],
+    });
+    const ok = await write('update_draft_order', line({ costCenter: 'DL West', project: 'DL Fit-out' }));
+    t.deepEqual(ok.lines.map(dims), [['DL West', 'DL Fit-out']], `update_draft_order, a ${side} order: a valid centre and project`);
+    const closed = await refused('update_draft_order', line({ project: 'DL Done' }));
+    t.deepEqual(
+      [closed.code, closed.details?.field, closed.details?.reason],
+      ['VALIDATION_ERROR', 'items[0].project', 'PROJECT_CLOSED'],
+      `update_draft_order, a ${side} order: a closed project refused on items[0].project`
+    );
+  }
   const st = await write('update_draft_stock_document', {
     schemaName: 'Shipment',
     name: shp.name,
@@ -357,7 +383,7 @@ test('at the request: a centre disabled after the draft was saved is refused, si
   const one = await refused('request_approval', { schemaName: 'JournalEntry', name: je.name });
   t.deepEqual(
     [one.code, one.details?.field, one.details?.coreCode, one.details?.line],
-    ['BUSINESS_RULE_VIOLATION', 'name', 'COST_CENTER_DISABLED', 'accounts[0].costCenter'],
+    ['BUSINESS_RULE_VIOLATION', 'name', 'COST_CENTER_DISABLED', 'lines[0].costCenter'],
     'request_approval: BUSINESS_RULE_VIOLATION on name, the core\'s code, and the line'
   );
   t.ok(/can't post as it stands/.test(one.message) && /No approval was requested/.test(one.message), 'in words');
@@ -367,7 +393,7 @@ test('at the request: a centre disabled after the draft was saved is refused, si
   const issue = (batch.details?.issues as Any[])?.[0];
   t.deepEqual(
     [batch.code, issue?.field, issue?.coreCode, issue?.line],
-    ['BUSINESS_RULE_VIOLATION', 'documents[0].name', 'COST_CENTER_DISABLED', 'accounts[0].costCenter'],
+    ['BUSINESS_RULE_VIOLATION', 'documents[0].name', 'COST_CENTER_DISABLED', 'lines[0].costCenter'],
     'request_batch_approval: on documents[0].name, with the line'
   );
   t.equal(await count('AgentApproval'), before, 'nothing requested');

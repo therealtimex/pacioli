@@ -117,7 +117,8 @@ export function onJournalLines(err: unknown): unknown {
 
 /**
  * The core's refusal of `doc`'s dimensions now (a draft), else null; `line`
- * is the document's line it names (`accounts[0].costCenter`).
+ * is the line it names as the drafting tool calls it (`items[0].costCenter`;
+ * a journal entry's `lines[0].costCenter`).
  */
 export async function dimensionRefusal(
   doc: Doc
@@ -128,7 +129,17 @@ export async function dimensionRefusal(
     return null;
   } catch (err) {
     if (!(err instanceof DimensionError)) throw err;
-    return { code: err.code, message: err.message, line: dimensionPath(err) };
+    // verifier-2 r90 note 1: a journal entry's line as its tool names it
+    // (`lines`, not the core's `accounts`), as the save-time refusal does.
+    const line = dimensionPath(err);
+    return {
+      code: err.code,
+      message: err.message,
+      line:
+        line && doc.schemaName === 'JournalEntry'
+          ? line.replace(/^accounts\[/, 'lines[')
+          : line,
+    };
   }
 }
 
