@@ -20968,6 +20968,18 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
           translate('en', 'own.draftedAtTill')
         ),
         flat(al.where('data-id', batchId)[0]).split('cashier:').length - 1,
+        // verifier-2 r73: the phone's card layout says the same.
+        ((c) => [
+          c.includes(A.cashier.fullName),
+          c.includes(translate('en', 'own.draftedAtTill')),
+          c.split('cashier:').length - 1,
+        ])(
+          flat(
+            (al.byTest('list-cards')[0]?.children ?? []).find((li) =>
+              flat(li).includes(batchId)
+            )
+          )
+        ),
         sp.byTest('cashier-mark').map((m) => m.props['data-login']),
         sp.byTest('till-session-batch')[0]?.tag,
         cashierName('cashier:CSH-00000000'),
@@ -20981,12 +20993,13 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         1,
         true,
         1,
+        [true, true, 1],
         [A.cashier.id, A.cashier.id],
         'a',
         translate('en', 'cashiers.someone'),
         null,
       ],
-      'the approver: the batch drafted by cashier:<id>, said with A’s name on its page and in the list (the id only in the stored request reason, as signed); A marked as opener and closer; an id not listed: “a cashier”; anyone else as before'
+      'the approver: the batch drafted by cashier:<id>, said with A’s name on its page and in the list, its table and its cards (the id only in the stored request reason, as signed); A marked as opener and closer; an id not listed: “a cashier”; anyone else as before'
     );
 
     // 7. Approved: the decision's record names A as the drafter too.
