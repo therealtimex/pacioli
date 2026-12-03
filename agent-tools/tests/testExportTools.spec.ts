@@ -8,7 +8,7 @@
  *   billing address abroad); refused on a purchase invoice. A change of
  *   gstExport after approval makes the approval stale.
  * - request_approval refuses an export the core would refuse at submit
- *   (BUSINESS_RULE_VIOLATION, details.coreCode, field gstExport), creating no
+ *   (BUSINESS_RULE_VIOLATION on name, details.coreCode, fix gstExport), creating no
  *   approval; request_batch_approval refuses it too (the issue on
  *   documents[i].name, with its coreCode), making no batch.
  * - set_shipping_bill: adds (ShippingBillAdded), corrects (ShippingBillChanged,
@@ -301,9 +301,9 @@ test('request_approval refuses what the core would refuse at submit; a change of
     name: wrongTax.name,
   });
   t.deepEqual(
-    [r1.code, r1.details.coreCode, r1.details.field],
-    ['BUSINESS_RULE_VIOLATION', 'EXPORT_TAX_MISMATCH', 'gstExport'],
-    `WOPAY with IGST 18%: ${r1.message}`
+    [r1.code, r1.details.coreCode, r1.details.field, r1.details.fix],
+    ['BUSINESS_RULE_VIOLATION', 'EXPORT_TAX_MISMATCH', 'name', 'gstExport'],
+    `WOPAY with IGST 18%, on name (lead r51), the field to fix named: ${r1.message}`
   );
   const noLut = await sale(
     ABROAD,
@@ -533,7 +533,16 @@ test('set_shipping_bill: added, corrected, unchanged, repeated; the invoice does
   );
 });
 
+/** The name of each invoice's shipping bill. */
+const billName: Record<string, string> = {};
+
 test('set_shipping_bill refusals, on the field', async (t) => {
+  billName[N.A] = (
+    (await fyo.db.getAllRaw('ShippingBill', {
+      fields: ['name'],
+      filters: { salesInvoice: N.A },
+    })) as Any[]
+  )[0].name;
   const local = await fails('set_shipping_bill', {
     salesInvoice: N.L,
     portCode: 'INXYZ1',
@@ -576,6 +585,44 @@ test('set_shipping_bill refusals, on the field', async (t) => {
     [{ billNumber: 'SB-0002' }],
     "A's bill is as corrected, untouched by the refusal"
   );
+
+  // Lead r51 (agent-dev's reading): the tool reads the stored bill, never
+  // fyo's cached instance. A refused sync already empties the cache (its
+  // transaction's rollback), so the case that bites is an instance someone
+  // else in the process changed and didn't save: here, by hand.
+  const cached = await fyo.doc.getDoc('ShippingBill', billName[N.A]);
+  cached.billNumber = 'SB-UNSAVED';
+  cached.portCode = 'INZZZ9';
+  const stored = {
+    salesInvoice: N.A,
+    portCode: 'INXYZ1',
+    billNumber: 'SB-0002',
+    billDate: '2026-06-13',
+  };
+  const same = await write('set_shipping_bill', stored);
+  t.deepEqual(
+    [same.changed, same.auditRecord, same.before.portCode],
+    [false, null, 'INXYZ1'],
+    'the stored values again, the cached bill changed unsaved: no change, no audit'
+  );
+  const next = await write('set_shipping_bill', {
+    ...stored,
+    billNumber: 'SB-0004',
+  });
+  const audit = (await audits('ShippingBill')).find(
+    (r) => r.kind === 'ShippingBillChanged' && r.before.includes('SB-0002')
+  );
+  t.deepEqual(
+    [
+      next.before.billNumber,
+      next.before.portCode,
+      audit ? JSON.parse(audit.before).portCode : null,
+      audit ? JSON.parse(audit.after).billNumber : null,
+    ],
+    ['SB-0002', 'INXYZ1', 'INXYZ1', 'SB-0004'],
+    'a correction: before is the stored bill, in the result and in its AuditRecord'
+  );
+  await write('set_shipping_bill', stored);
 });
 
 test('get_gstr1 csv: exp and cdnur (UR Type); get_gst_register export columns', async (t) => {

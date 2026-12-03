@@ -28,7 +28,7 @@ import { ExportError } from 'models/regionalModels/in/exports';
 import type { ExportCode } from 'models/regionalModels/in/exports';
 
 /** #52: the input field each export refusal is about. */
-const EXPORT_FIELDS: Record<ExportCode, string> = {
+export const EXPORT_FIELDS: Record<ExportCode, string> = {
   EXPORT_ADDRESS_NOT_FOREIGN: 'gstExport',
   EXPORT_TAX_MISMATCH: 'gstExport',
   EXPORT_LUT_MISSING: 'gstExport',

@@ -127,7 +127,9 @@ export const setShippingBill: WriteTool = {
     if (call.reference?.schemaName === SHIPPING_BILL) {
       const auditRecord = configAuditName(call.key, call.reference.name);
       if (await fyo.db.exists('AuditRecord', auditRecord)) {
-        const doc = await fyo.doc.getDoc(SHIPPING_BILL, call.reference.name);
+        const doc = await fyo.doc.getDoc(SHIPPING_BILL, call.reference.name, {
+          skipDocumentCache: true,
+        });
         return {
           result: {
             bill: { name: doc.name, ...billValues(doc) },
@@ -142,7 +144,11 @@ export const setShippingBill: WriteTool = {
     const existing = await billOf(fyo, input.salesInvoice);
     const doc = (
       existing
-        ? await fyo.doc.getDoc(SHIPPING_BILL, existing)
+        ? // The stored bill, never fyo's cached instance: one changed and
+          // not saved elsewhere would be taken as `before` (lead r51).
+          await fyo.doc.getDoc(SHIPPING_BILL, existing, {
+            skipDocumentCache: true,
+          })
         : fyo.doc.getNewDoc(SHIPPING_BILL, { salesInvoice: input.salesInvoice })
     ) as ShippingBill;
     const before = existing ? billValues(doc) : null;
@@ -194,7 +200,9 @@ export const setShippingBill: WriteTool = {
         // else (a database error) goes to toAgentToolError as it is.
         if (err instanceof ExportError) throw toAgentToolError(err);
         if (err instanceof ValidationError)
-          throw fieldError('salesInvoice', err.message);
+          throw fieldError('salesInvoice', err.message, 'VALIDATION_ERROR', {
+            coreError: err.name,
+          });
         throw err;
       }
       const billName = doc.name as string;
@@ -213,7 +221,9 @@ export const setShippingBill: WriteTool = {
       return { name: billName, auditRecord: record };
     });
 
-    const saved = await fyo.doc.getDoc(SHIPPING_BILL, name);
+    const saved = await fyo.doc.getDoc(SHIPPING_BILL, name, {
+      skipDocumentCache: true,
+    });
     return {
       result: {
         bill: { name, ...billValues(saved) },
