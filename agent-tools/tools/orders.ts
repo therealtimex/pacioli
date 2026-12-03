@@ -19,7 +19,9 @@
  * - draft_invoice_from_order, draft_shipment_from_order /
  *   draft_receipt_from_order, convert_quote_to_order: the core's
  *   orderDocuments functions; what is left by default, or a quantity per
- *   order line.
+ *   order line. #61: from a foreign-currency order they take exchangeRate,
+ *   the day's rate, which the core requires and checks (its refusals on
+ *   exchangeRate, or on order for CURRENCY_MISMATCH).
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
@@ -86,19 +88,33 @@ async function loadOrder(fyo: Fyo, ref: OrderRef): Promise<Order> {
 }
 
 /** A core order refusal as a tool error: its code kept in details.reason. */
-function orderError(err: unknown, field: string): AgentToolError {
+function orderError(
+  err: unknown,
+  field: string,
+  /**
+   * #61: an exchangeRate was given for an order in the company's currency,
+   * which the core refuses (VALIDATION_ERROR) before anything else it
+   * checks; that refusal is on exchangeRate, not lines.
+   */
+  rateNotTaken = false
+): AgentToolError {
   if (err instanceof OrderError) {
     const code =
       err.code === 'NOT_FOUND'
         ? 'NOT_FOUND'
         : err.code === 'ORDER_NOT_OPEN'
         ? 'CONFLICT'
-        : err.code === 'NOTHING_LEFT'
+        : err.code === 'NOTHING_LEFT' || err.code === 'CURRENCY_MISMATCH'
         ? 'BUSINESS_RULE_VIOLATION'
         : 'VALIDATION_ERROR';
     const at =
       err.code === 'LOCATION_REQUIRED'
         ? 'location'
+        : err.code === 'EXCHANGE_RATE_REQUIRED' ||
+          (rateNotTaken && err.code === 'VALIDATION_ERROR')
+        ? 'exchangeRate'
+        : err.code === 'CURRENCY_MISMATCH'
+        ? 'order'
         : ['NOT_THIS_ORDER', 'OVER_ORDER'].includes(err.code) ||
           err.code === 'VALIDATION_ERROR'
         ? 'lines'
@@ -768,17 +784,16 @@ function fromOrderTool(
           },
           reference: call.reference,
         };
+      // #61: a foreign-currency order's documents take the day's rate
+      // (exchangeRate), which the core requires and checks; the tools only
+      // put its refusals on their fields.
       const o = await loadOrder(fyo, ref);
       const company = fyo.singles.SystemSettings?.currency as string;
-      if (o.currency && company && o.currency !== company)
-        throw fieldError(
-          'order',
-          `${ref.name} is in ${
-            o.currency
-          }: documents from a foreign-currency order aren't supported yet (each needs the day's exchange rate). Draft it with create_draft_${
-            ref.schemaName === SALES_ORDER ? 'sales' : 'purchase'
-          }_invoice and exchangeRate.`
-        );
+      const foreign = !!o.currency && !!company && o.currency !== company;
+      const rateNotTaken =
+        !foreign &&
+        args.exchangeRate !== undefined &&
+        Number(args.exchangeRate) !== 1;
       let made: { schemaName: string; name: string; lines: unknown[] };
       try {
         made = await withDbTransaction(fyo, async () => {
@@ -787,7 +802,7 @@ function fromOrderTool(
           return m;
         });
       } catch (err) {
-        throw orderError(err, 'order');
+        throw orderError(err, 'order', rateNotTaken);
       }
       return {
         result: await madeResult(fyo, ref, made),
@@ -800,16 +815,31 @@ function fromOrderTool(
 const asks = (a: Record<string, unknown>) =>
   a.lines as { orderItem: string; quantity: number }[] | undefined;
 
+/** #61: the day's rate for a document from a foreign-currency order. */
+const rateSpec = {
+  exchangeRate: s.optional(
+    s.money({
+      positive: true,
+      description:
+        "Only for an order whose currency isn't the company's, and then required (EXCHANGE_RATE_REQUIRED otherwise): the day's rate, the company-currency amount of one unit of the order's currency, as the caller has it. Never the order's own rate, which is for information only. An invoice is made at it; a shipment's or receipt's lines are the order's rates at it, in the company's currency. Refused on an order in the company's currency.",
+    })
+  ),
+};
+const rateOf = (a: Record<string, unknown>) =>
+  a.exchangeRate === undefined ? undefined : Number(a.exchangeRate);
+
 export const draftInvoiceFromOrderTool = fromOrderTool(
   'draft_invoice_from_order',
-  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left.",
+  "#47: draft the sales or purchase invoice for a confirmed order: what is left to bill on every line, or the lines and quantities given. The order's rates and taxes, its terms and its payment terms (the due date). Linked to the order (order, each line's orderItem); it goes through the approval as usual, and past the order's quantity it is refused at the request and at posting (ORDER_QUANTITY_REFUSED). Refused: a draft, closed or cancelled order, a line of another order, more than is left. #61: an order whose currency isn't the company's takes exchangeRate, the day's rate (refused without it: VALIDATION_ERROR on exchangeRate, reason EXCHANGE_RATE_REQUIRED; never the order's own rate); a rate on an order in the company's currency is refused; an order whose currency isn't its party's can't be invoiced from (BUSINESS_RULE_VIOLATION, reason CURRENCY_MISMATCH: amend the order, or invoice it by hand).",
   [SALES_ORDER, PURCHASE_ORDER],
   (fyo, a, ref) =>
     draftInvoiceFromOrder(fyo, {
       ...ref,
       date: a.date as string,
       lines: asks(a),
-    })
+      exchangeRate: rateOf(a),
+    }),
+  rateSpec
 );
 
 const locationSpec = {
@@ -824,7 +854,7 @@ const locationSpec = {
 
 export const draftShipmentFromOrderTool = fromOrderTool(
   'draft_shipment_from_order',
-  '#47: draft the shipment for a confirmed sales order: what is left to deliver on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is.',
+  '#47: draft the shipment for a confirmed sales order: what is left to deliver on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order\'s own), and its lines are the order\'s rates at it, in the company currency.',
   [SALES_ORDER],
   (fyo, a, ref) =>
     draftStockTransferFromOrder(fyo, {
@@ -832,13 +862,14 @@ export const draftShipmentFromOrderTool = fromOrderTool(
       date: a.date as string,
       location: a.location as string | undefined,
       lines: asks(a),
+      exchangeRate: rateOf(a),
     }),
-  locationSpec
+  { ...locationSpec, ...rateSpec }
 );
 
 export const draftReceiptFromOrderTool = fromOrderTool(
   'draft_receipt_from_order',
-  '#47: draft the purchase receipt for a confirmed purchase order: what is left to receive on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is.',
+  '#47: draft the purchase receipt for a confirmed purchase order: what is left to receive on every line, or the lines and quantities given, at a location. Linked to the order; approved and posted as usual. Refused as draft_invoice_from_order is. #61: from an order in another currency it takes exchangeRate, the rate of the day (required; never the order\'s own), and its lines are the order\'s rates at it, in the company currency.',
   [PURCHASE_ORDER],
   (fyo, a, ref) =>
     draftStockTransferFromOrder(fyo, {
@@ -846,8 +877,9 @@ export const draftReceiptFromOrderTool = fromOrderTool(
       date: a.date as string,
       location: a.location as string | undefined,
       lines: asks(a),
+      exchangeRate: rateOf(a),
     }),
-  locationSpec
+  { ...locationSpec, ...rateSpec }
 );
 
 const quoteInput = s.object({
