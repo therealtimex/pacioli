@@ -30,6 +30,7 @@ import {
   summarizeBatch,
 } from 'agent-tools/batches';
 import { getFyo } from 'server/core';
+import { AGENT_TOKEN_NOTE } from 'server/cashiers';
 import test from 'tape';
 import { ApiError, createApi, isTokenRefusal } from '../src/lib/api';
 import {
@@ -165,6 +166,7 @@ import {
   mountSfc,
   renderSfc,
   settle,
+  testBody,
   textOf,
 } from './sfc';
 import type { TestNode } from './sfc';
@@ -18340,7 +18342,8 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
     ],
     [
       '/till',
-      ['/till', '/till/close', '/till/sessions'],
+      // #65 P3 (r80): Cashiers, the approver's (signed in as approver here).
+      ['/till', '/till/close', '/till/sessions', '/till/cashiers'],
       ['till', 'till-close', 'till-sessions', 'till-session'],
     ],
     'the Till group in the nav, its pages under it; each till route'
@@ -20685,6 +20688,572 @@ test('ui r75 (#65 P1): the cashier sign-in refusals in words, pinned to the serv
     ['cashiers.refused.tokenInvalid', 'cashiers.refused.tokenInvalid', null],
     'the resolver’s and the till’s invalid-token codes say the same; the company page knows it too; another code keeps the server’s words'
   );
+  t.end();
+});
+
+test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cashier’s sign-in, and their menu: the till only', async (t) => {
+  const ses = await import('../src/lib/session');
+  const { when } = await import('../src/lib/format');
+  const cash = await import('../src/lib/cashiers');
+  const before = { token: ses.session.token, name: ses.session.name };
+  // Storage that records what is written (the new sign-in must reach none).
+  const g = globalThis as unknown as { window?: unknown };
+  const hadWindow = 'window' in g;
+  const written: string[] = [];
+  const store = () => ({
+    getItem: () => null,
+    setItem: (k: string, v: string) => written.push(`${k}=${v}`),
+    removeItem: () => undefined,
+  });
+  const stores = { sessionStorage: store(), localStorage: store() };
+  const gs = globalThis as unknown as Record<string, unknown>;
+  const storesBefore = {
+    sessionStorage: gs.sessionStorage,
+    localStorage: gs.localStorage,
+  };
+  Object.assign(gs, stores);
+  if (!hadWindow)
+    g.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+      ...stores,
+    };
+  // A recording clipboard (Copy).
+  const copied: string[] = [];
+  const navBefore = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: {
+      language: 'en',
+      clipboard: { writeText: async (x: string) => void copied.push(x) },
+    },
+  });
+  // The logs: a token printed anywhere would be seen.
+  const logged: string[] = [];
+  const consoleBefore = {
+    log: console.log,
+    warn: console.warn,
+    error: console.error,
+    info: console.info,
+  };
+  // Recorded and passed on (the test's own report goes through them too).
+  for (const k of ['log', 'warn', 'error', 'info'] as const)
+    console[k] = (...a: unknown[]) => {
+      logged.push(a.map(String).join(' '));
+      consoleBefore[k](...a);
+    };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  type N80 = import('./sfc').TestNode;
+  const fire = (n: N80 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const flat = (n: N80 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const press = async (n: N80 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const submit = async (n: N80 | undefined) => {
+    await (n?.props.onSubmit as ((e: unknown) => unknown) | undefined)?.({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const fieldErr = (m: Awaited<ReturnType<typeof mountApp>>, f: string) =>
+    m.byTest('field-error').filter((n) => n.props['data-field'] === f);
+  // The approver's cashier calls, recorded.
+  const sent: [string, unknown[]][] = [];
+  // The server's answers too (whether it sent the agent-token note).
+  const answered: Record<string, unknown>[] = [];
+  const rec = (name: 'newCashier' | 'revokeCashier') =>
+    (async (...a: unknown[]) => {
+      sent.push([name, a.slice(1)]);
+      const out = await (api[name] as (...x: unknown[]) => Promise<unknown>)(
+        ...a
+      );
+      answered.push(out as Record<string, unknown>);
+      return out;
+    }) as never;
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        newCashier: rec('newCashier'),
+        revokeCashier: rec('revokeCashier'),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: (e: unknown) =>
+        e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+    },
+  };
+  const NAME = 'R80 Cashier (sample)';
+  let tok = '';
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const listedBefore = (await api.cashiers(APPROVER_TOKEN)).cashiers;
+
+    // 1. New cashier: no name and no reason said at their fields, nothing
+    // sent; then sent with the approver's name and reason.
+    const page = await mountApp('Cashiers.vue', '/till/cashiers', {}, mocks);
+    await until(() => page.byTest('cashiers-new').length > 0);
+    const byId = (id: string) => page.where('id', id)[0];
+    await submit(page.byTest('cashiers-new')[0]);
+    const empty = [
+      fieldErr(page, 'fullName').length,
+      fieldErr(page, 'reason').length,
+      sent.length,
+    ];
+    fire(byId('cashiers-name'), 'Bad\u0007name');
+    fire(byId('cashiers-reason'), 'r80: a new person at the counter');
+    await submit(page.byTest('cashiers-new')[0]);
+    const bad = [flat(fieldErr(page, 'fullName')[0]), sent.length];
+    fire(byId('cashiers-name'), `  ${NAME}  `);
+    const writtenBefore = written.length;
+    await submit(page.byTest('cashiers-new')[0]);
+    await until(() => page.byTest('cashiers-made').length > 0);
+    tok = String(page.byTest('cashiers-token')[0]?.props.value ?? '');
+    const who = tok ? await api.session(tok) : null;
+    const made = (await api.cashiers(APPROVER_TOKEN)).cashiers.find(
+      (c) => c.fullName === NAME
+    );
+    // verifier-2 r70: the server sends the note only for the one open
+    // company's first live cashier (32145f1e); this suite has opened others,
+    // so the page follows the answer: the note iff agentTokenNowRequired.
+    const answer = answered[0] ?? {};
+    const noteSent = answer.agentTokenNowRequired === true;
+    t.deepEqual(
+      [
+        empty,
+        bad,
+        sent,
+        cash.isCashierToken(tok),
+        who?.role,
+        who?.cashier?.fullName,
+        page.byTest('cashiers-made')[0]?.props.role,
+        flat(page.byTest('cashiers-made-once')[0]),
+        [
+          page.byTest('cashiers-agent-note').length,
+          flat(page.byTest('cashiers-agent-note')[0]),
+        ],
+        page
+          .byTest('cashiers-row')
+          .some((r) => r.props['data-id'] === made?.id),
+      ],
+      [
+        [1, 1, 0],
+        [translate('en', 'cashiers.new.nameBad'), 0],
+        [
+          [
+            'newCashier',
+            [
+              {
+                approverId: 'Demo Owner',
+                approverKind: 'human',
+                reason: 'r80: a new person at the counter',
+                fullName: NAME,
+              },
+            ],
+          ],
+        ],
+        true,
+        'cashier',
+        NAME,
+        'alertdialog',
+        translate('en', 'cashiers.made.once'),
+        noteSent ? [1, String(answer.agentTokenNote)] : [0, ''],
+        true,
+      ],
+      'new cashier: no name, a control character or no reason said at the field, nothing sent; then sent with the approver’s name and reason; the sign-in shown once, in a dialog, "the only time"; it is that cashier’s; the server’s agent-token note iff it sent agentTokenNowRequired; listed'
+    );
+
+    // 2. Copy copies it; nothing written to storage, the URL or the logs;
+    // closing the dialog drops it; a new mount never has it.
+    await press(page.byTest('cashiers-copy')[0]);
+    const pieces = Array.from(
+      { length: Math.max(tok.length - 11, 0) },
+      (_, i) => tok.slice(i, i + 12)
+    );
+    const holdsPiece = (text: string) => pieces.some((x) => text.includes(x));
+    const holdsTok = () =>
+      page.byTest('cashiers-token').some((n) => n.props.value === tok) ||
+      allNodes(testBody).some((n) => Object.values(n.props).includes(tok)) ||
+      textOf(page.root).includes(tok);
+    const shownNow = holdsTok();
+    await press(page.byTest('cashiers-made-close')[0]);
+    const afterClose = [
+      page.byTest('cashiers-made').length,
+      page.byTest('cashiers-token').length,
+      holdsTok(),
+    ];
+    t.deepEqual(
+      [
+        shownNow,
+        copied,
+        written.slice(writtenBefore),
+        written.some(holdsPiece),
+        holdsPiece(decodeURIComponent(String(page.route().fullPath))),
+        logged.some(holdsPiece),
+        afterClose,
+      ],
+      [true, [tok], [], false, false, false, [0, 0, false]],
+      'Copy copies it; no piece of it in storage, the URL or the logs; "I’ve saved it" closes the dialog and the page no longer holds it'
+    );
+
+    // 2b. The note as the server words it: shown with agentTokenNowRequired
+    // (the one open company's first live cashier), never without it. The
+    // answers stubbed (a made-up token, nothing created).
+    const stubbedNote = async (extra: Record<string, unknown>) => {
+      const m = await mountApp(
+        'Cashiers.vue',
+        '/till/cashiers',
+        {},
+        {
+          'lib/useApi': {
+            ...mocks['lib/useApi'],
+            api: {
+              ...api,
+              newCashier: async () => ({
+                cashier: {
+                  id: 'CSH-0000abcd',
+                  fullName: 'R80 Stub (sample)',
+                  madeAt: null,
+                  madeBy: 'Demo Owner',
+                  revokedAt: null,
+                  revokedBy: null,
+                  revokeReason: null,
+                },
+                token: `pacioli-cashier-${'0f'.repeat(32)}`,
+                ...extra,
+              }),
+            },
+          },
+        }
+      );
+      await until(() => m.byTest('cashiers-new').length > 0);
+      fire(m.where('id', 'cashiers-name')[0], 'R80 Stub (sample)');
+      fire(m.where('id', 'cashiers-reason')[0], 'r80: stub');
+      await submit(m.byTest('cashiers-new')[0]);
+      await until(() => m.byTest('cashiers-made').length > 0);
+      const out = [
+        m.byTest('cashiers-made').length,
+        m.byTest('cashiers-agent-note').length,
+        flat(m.byTest('cashiers-agent-note')[0]),
+      ];
+      m.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [
+        await stubbedNote({
+          agentTokenNowRequired: true,
+          agentTokenNote: AGENT_TOKEN_NOTE,
+        }),
+        await stubbedNote({ agentTokenNote: AGENT_TOKEN_NOTE }),
+        await stubbedNote({}),
+      ],
+      [
+        [1, 1, AGENT_TOKEN_NOTE],
+        [1, 0, ''],
+        [1, 0, ''],
+      ],
+      'the agent-token note: the server’s own sentence in the dialog when it sends agentTokenNowRequired; not without the flag, nor when it sends nothing'
+    );
+
+    // 3. The menu by role, the till's owner-run line, the header.
+    const navOf = async (route: string) => {
+      const nav = await mountPage(
+        path.join(root, 'ui/src/components/NavBar.vue'),
+        { route }
+      );
+      const top = allNodes(nav.root)
+        .filter((n) => n.tag === 'a' && n.props['data-nav'])
+        .map((n) => String(n.props.href));
+      const sub = nav
+        .byTest('subnav')
+        .flatMap((n) => allNodes(n))
+        .filter((n) => n.tag === 'a')
+        .map((n) => String(n.props.href));
+      nav.unmount();
+      return { top, sub };
+    };
+    const ownerRun = async () => {
+      const m = await mountPage(
+        path.join(root, 'ui/src/components/till/OwnerRunLine.vue'),
+        {}
+      );
+      const n = m.byTest('till-owner-run').length;
+      m.unmount();
+      return n;
+    };
+    // What the shell asks for besides the session (the approver's only).
+    const shellCalls: string[] = [];
+    const shellApi = {
+      ...api,
+      companies: ((...a: Parameters<typeof api.companies>) => {
+        shellCalls.push('companies');
+        return api.companies(...a);
+      }) as typeof api.companies,
+      view: ((...a: unknown[]) => {
+        shellCalls.push('view');
+        return (api.view as (...x: unknown[]) => unknown)(...a);
+      }) as typeof api.view,
+    };
+    const header = async () => {
+      const app = await mountPage(path.join(root, 'ui/src/App.vue'), {
+        route: '/till',
+        mocks: {
+          'lib/useApi': {
+            api: shellApi,
+            token: () => ses.session.token ?? '',
+            handleError: String,
+          },
+          'lib/build': {
+            checkBuild: async () => undefined,
+            build: { newer: false },
+          },
+        },
+      });
+      await until(() => app.byTest('company').length > 0);
+      for (let i = 0; i < 10; i++) await settle(2);
+      const out = [
+        flat(app.byTest('signed-in-as')[0]),
+        ses.session.owner,
+        [...shellCalls],
+      ];
+      app.unmount();
+      return out;
+    };
+    const approverNav = await navOf('/till');
+    const approverRun = await ownerRun();
+
+    // 4. The cashier signs in with their own sign-in: no name asked; the
+    // till opens, under their name.
+    ses.signOut();
+    const signin = await mountApp(
+      'SignIn.vue',
+      '/signin?next=/approvals',
+      {},
+      {
+        'lib/useApi': {
+          api,
+          token: () => null,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => signin.where('id', 'signin-token').length > 0);
+    fire(signin.where('id', 'signin-token')[0], tok);
+    await settle();
+    const asked = [
+      signin.byTest('signin-cashier').length,
+      signin.where('id', 'signin-name').length,
+    ];
+    const writtenAtSignIn = written.length;
+    await submit(allNodes(signin.root).find((n) => n.tag === 'form'));
+    await until(() => ses.session.token === tok);
+    const landed = String(signin.route().fullPath);
+    signin.unmount();
+    const signedIn = [
+      ses.session.role,
+      ses.session.name,
+      ses.session.cashier?.fullName,
+      landed,
+      written
+        .slice(writtenAtSignIn)
+        .map((w) => JSON.parse(w.slice(w.indexOf('=') + 1)))
+        .map((v) => [v.role, v.name, v.cashier?.fullName]),
+    ];
+    const cashierNav = await navOf('/till');
+    const cashierRun = await ownerRun();
+    const cashierHeader = await header();
+    t.deepEqual(
+      [asked, signedIn],
+      [
+        [1, 0],
+        ['cashier', NAME, NAME, '/till', [['cashier', NAME, NAME]]],
+      ],
+      'sign-in with a cashier’s: no name asked (said instead); signed in as the cashier, under their name; a page they can’t open (next=/approvals) gives the till'
+    );
+    t.deepEqual(
+      [
+        approverNav.sub,
+        approverNav.top.length > 1,
+        cashierNav,
+        approverRun,
+        cashierRun,
+        cashierHeader,
+      ],
+      [
+        ['/till', '/till/close', '/till/sessions', '/till/cashiers'],
+        true,
+        { top: ['/till'], sub: ['/till', '/till/close', '/till/sessions'] },
+        1,
+        0,
+        [translate('en', 'app.signedInAsCashier', { name: NAME }), false, []],
+      ],
+      'the menu: the approver’s has Cashiers; a cashier’s is the till only (Sell, Close, Sessions); "anyone at it can approve" for the approver only; the header names the cashier; the shell asks a cashier’s session for nothing else (the approver’s companies and company view would be refused)'
+    );
+
+    // 5. Where a cashier may go (the router's guard): the till's pages only.
+    t.deepEqual(
+      [
+        '/till',
+        '/till/close',
+        '/till/sessions',
+        '/till/sessions/TS-0001',
+        '/till/cashiers',
+        '/',
+        '/approvals',
+        '/companies',
+        '/till-x',
+      ].map(cash.cashierMayOpen),
+      [true, true, true, true, false, false, false, false, false],
+      'a cashier reaches the till, its closing and its sessions; not Cashiers, nor anything else'
+    );
+    const src = (f: string) =>
+      fs.readFileSync(path.join(root, 'ui', 'src', f), 'utf8');
+    t.ok(
+      /if \(session\.role === 'cashier' && !cashierMayOpen\(to\.path\)\) \{\s*return \{ name: 'till' \};/.test(
+        src('router.ts')
+      ) &&
+        (() => {
+          // In handleError: after a refused token signs out, before the
+          // server's own words.
+          const u = src('lib/useApi.ts');
+          const at = u.search(
+            /const words = cashierRefusalKey\(err\.code\);\s*if \(words\) return `\$\{t\(words\)\} \(\$\{err\.code\}\)`;/
+          );
+          return (
+            at > u.indexOf('if (isTokenRefusal(err))') &&
+            u.indexOf('if (isTokenRefusal(err))') > 0 &&
+            at < u.indexOf('return `${err.code}: ${err.message}`')
+          );
+        })(),
+      'the guard sends a cashier anywhere else to the till (router.ts imports every page, so read); a cashier refusal in words wherever handleError says it'
+    );
+
+    // 6. Revoke: asked with a reason (none: said, nothing sent); then the
+    // sign-in is refused from the next request; the sign-in page says so.
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page2 = await mountApp('Cashiers.vue', '/till/cashiers', {}, mocks);
+    await until(() => page2.byTest('cashiers-row').length > 0);
+    const row = () =>
+      page2.byTest('cashiers-row').find((r) => r.props['data-id'] === made?.id);
+    const revokeBtn = allNodes(row()!).find(
+      (n) => n.props['data-test'] === 'cashiers-revoke'
+    );
+    await press(revokeBtn);
+    const sentBefore = sent.length;
+    await press(page2.byTest('cashiers-revoke-send')[0]);
+    const noReason = [
+      fieldErr(page2, 'revokeReason').length,
+      sent.length - sentBefore,
+    ];
+    fire(page2.where('id', 'cashiers-revoke-reason')[0], 'r80: left the shop');
+    await press(page2.byTest('cashiers-revoke-send')[0]);
+    await until(() => page2.byTest('cashiers-notice').length > 0);
+    const notice = flat(page2.byTest('cashiers-notice')[0]);
+    const state = flat(
+      allNodes(row()!).find((n) => n.props['data-test'] === 'cashiers-state')
+    );
+    const gone = (await api.cashiers(APPROVER_TOKEN)).cashiers.find(
+      (c) => c.id === made?.id
+    );
+    const stillRevocable = allNodes(row()!).some(
+      (n) => n.props['data-test'] === 'cashiers-revoke'
+    );
+    // On a phone (cards): each cell labelled; the revoked one's empty
+    // actions cell left out, nothing that holds something.
+    const cards = cardsOf(page2.byTest('cashiers-table')[0], 'cashiers-row');
+    const cardsSaid = [
+      cards.classes.includes('tbl-cards'),
+      cards.unlabelled,
+      cards.leftOut,
+      cards.leftOutFull,
+    ];
+    const refused = await api.session(tok).then(
+      () => 'accepted',
+      (e: unknown) =>
+        e instanceof ApiError ? `${e.status} ${e.code}` : String(e)
+    );
+    page2.unmount();
+    ses.signOut();
+    const again = await mountApp(
+      'SignIn.vue',
+      '/signin',
+      {},
+      {
+        'lib/useApi': { api, token: () => null, handleError: String },
+      }
+    );
+    await until(() => again.where('id', 'signin-token').length > 0);
+    fire(again.where('id', 'signin-token')[0], tok);
+    await submit(allNodes(again.root).find((n) => n.tag === 'form'));
+    await until(() => again.byTest('signin-error').length > 0);
+    const refusedSaid = flat(again.byTest('signin-error')[0]);
+    again.unmount();
+    t.deepEqual(
+      [
+        noReason,
+        sent.slice(sentBefore),
+        notice,
+        state,
+        [gone?.revokedBy, gone?.revokeReason],
+        [revokeBtn ? 1 : 0, stillRevocable],
+        cardsSaid,
+        refused,
+        refusedSaid,
+        ses.session.token,
+      ],
+      [
+        [1, 0],
+        [
+          [
+            'revokeCashier',
+            [
+              made?.id,
+              {
+                approverId: 'Demo Owner',
+                approverKind: 'human',
+                reason: 'r80: left the shop',
+              },
+            ],
+          ],
+        ],
+        translate('en', 'cashiers.revoked', { name: NAME }),
+        translate('en', 'cashiers.revokedAt', {
+          at: when(gone?.revokedAt ?? null),
+          by: 'Demo Owner',
+          reason: 'r80: left the shop',
+        }),
+        ['Demo Owner', 'r80: left the shop'],
+        [1, false],
+        [true, 0, 1, 0],
+        '401 cashier_token_invalid',
+        translate('en', 'cashiers.refused.tokenInvalid'),
+        null,
+      ],
+      'revoke: asked first; no reason said, nothing sent; then sent with the approver’s name and reason; listed as revoked, by whom and why (on a phone, no empty actions); the sign-in refused from then on, in words on the sign-in page'
+    );
+  } finally {
+    for (const k of ['log', 'warn', 'error', 'info'] as const)
+      console[k] = consoleBefore[k];
+    if (navBefore) Object.defineProperty(globalThis, 'navigator', navBefore);
+    else delete (globalThis as { navigator?: unknown }).navigator;
+    ses.signOut();
+    if (before.token) ses.signIn(before.token, before.name);
+    if (!hadWindow) delete g.window;
+    for (const [k, v] of Object.entries(storesBefore))
+      if (v === undefined) delete gs[k];
+      else gs[k] = v;
+  }
   t.end();
 });
 

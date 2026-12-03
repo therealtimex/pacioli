@@ -41,7 +41,7 @@ export default language({
       'Nie można połączyć się z serwerem Pacioli. Czy jest uruchomiony?',
     'app.signedInAs': 'Zalogowano jako {name}',
 
-    'signin.title': 'Zaloguj się jako zatwierdzający',
+    'signin.title': 'Zaloguj się',
     'signin.intro':
       'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Aby zatwierdzić lub odrzucić, zaloguj się tokenem zatwierdzającego. Agent nigdy nie ma tego tokenu.',
     'signin.where.file':
@@ -63,7 +63,7 @@ export default language({
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Token zatwierdzającego',
+    'signin.token': 'Token zatwierdzającego lub kasjera',
     'signin.name': 'Twoje imię i nazwisko',
     'signin.nameHelp': 'Zapisywane przy każdej Twojej decyzji.',
     'signin.submit': 'Zaloguj',
@@ -2680,5 +2680,45 @@ export default language({
     'report.groupBy.none': 'Bez sumowania',
     'report.groupBy.costCenter': 'Centrum kosztów',
     'report.groupBy.project': 'Projekt',
+    'signin.cashier':
+      'To login kasjera: zobaczysz tylko kasę, pod własnym imieniem i nazwiskiem.',
+    'app.signedInAsCashier': 'Kasjer: {name}',
+    'nav.tillCashiers': 'Kasjerzy',
+    'cashiers.title': 'Kasjerzy',
+    'cashiers.intro':
+      'Każdy kasjer loguje się do kasy własnym loginem. Otwiera on tylko kasę: bez zatwierdzeń, bez ksiąg. Możesz go w każdej chwili cofnąć.',
+    'cashiers.list': 'Kasjerzy tej firmy',
+    'cashiers.none':
+      'Nie ma jeszcze kasjerów. Dopóki go nie dodasz, kasa otwiera się tylko z twoim loginem.',
+    'cashiers.col.name': 'Kasjer',
+    'cashiers.col.made': 'Dodano',
+    'cashiers.col.state': 'Login',
+    'cashiers.madeBy': '{at}, przez {by}',
+    'cashiers.active': 'Aktywny',
+    'cashiers.revokedAt': 'Cofnięty {at} przez {by}: {reason}',
+    'cashiers.revoke': 'Cofnij',
+    'cashiers.revokeTitle': 'Cofnąć login kasjera {name}?',
+    'cashiers.revokeWhat':
+      'Od następnego kroku kasa go odrzuci. Nie da się tego odwrócić: aby przywrócić kasjera, dodaj go ponownie z nowym loginem.',
+    'cashiers.revoked': 'Login kasjera {name} jest cofnięty.',
+    'cashiers.reasonRequired': 'Podaj powód.',
+    'cashiers.new.title': 'Dodaj kasjera',
+    'cashiers.new.intro':
+      'Login kasjera dostaniesz raz, zaraz potem. Przekaż go osobiście; Pacioli nigdy go już nie pokaże.',
+    'cashiers.new.name': 'Imię i nazwisko kasjera',
+    'cashiers.new.nameRequired': 'Wpisz imię i nazwisko kasjera.',
+    'cashiers.new.nameBad': 'Od 1 do 140 znaków, w jednym wierszu.',
+    'cashiers.new.send': 'Dodaj kasjera',
+    'cashiers.made.title': 'Login kasjera {name}',
+    'cashiers.made.once':
+      'Pokazujemy go tylko ten jeden raz. Skopiuj go teraz i przekaż kasjerowi.',
+    'cashiers.made.token': 'Login kasjera',
+    'cashiers.made.tokenHelp':
+      'Każdy, kto go ma, może używać kasy jako ten kasjer. Jeśli zginie, cofnij go i dodaj kasjera ponownie.',
+    'cashiers.made.done': 'Gotowe, mam go',
+    'till.refusal.SESSION_NOT_YOURS':
+      'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'To zmiana kasjera: zatwierdzający może ją zamknąć lub odrzucić, ale nie może na niej sprzedawać ani przyjmować zwrotów.',
   },
 });

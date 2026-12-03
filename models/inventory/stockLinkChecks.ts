@@ -7,13 +7,16 @@
  *
  * - A receipt or shipment made from an invoice (`backReference`) stays
  *   within what the invoice has not transferred, by item (posted transfers
- *   counted, through the invoice's stockNotTransferred).
+ *   counted, through the invoice's stockNotTransferred); and, for each
+ *   cost centre and project an invoice line of the item has (#42, lead
+ *   core-task r70 §2b), within what such lines have left.
  * - An invoice made from a receipt or shipment posts only while that
  *   document is posted.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ModelNameEnum } from 'models/types';
+import { dimensionKey } from './lineAllocation';
 
 const INVOICE_OF: Record<string, string> = {
   [ModelNameEnum.Shipment]: ModelNameEnum.SalesInvoice,
@@ -37,19 +40,44 @@ export async function transferPastInvoiceProblems(
   // new instance in the cache, and the transfer's afterSubmit then updates
   // that one's stockNotTransferred, not the invoice a caller holds.
   const rows = (await fyo.db.getAllRaw(`${invoiceType}Item`, {
-    fields: ['item', 'stockNotTransferred'],
+    fields: ['item', 'stockNotTransferred', 'costCenter', 'project'],
     filters: { parent: invoiceName },
-  })) as { item: string; stockNotTransferred?: unknown }[];
+  })) as {
+    item: string;
+    stockNotTransferred?: unknown;
+    costCenter?: unknown;
+    project?: unknown;
+  }[];
+  // An item's line by its cost centre and project (#42, lead r70 §2b).
+  const keyOf = (line: object) => {
+    const r = line as Record<string, unknown>;
+    return [
+      String(r.item),
+      dimensionKey(r.costCenter) ?? '',
+      dimensionKey(r.project) ?? '',
+    ].join('\u0000');
+  };
   const remaining: Record<string, number> = {};
+  const remainingByKey = new Map<string, number>();
   for (const row of rows) {
-    remaining[row.item] =
-      (remaining[row.item] ?? 0) + Number(row.stockNotTransferred ?? 0);
+    const left = Number(row.stockNotTransferred ?? 0);
+    remaining[row.item] = (remaining[row.item] ?? 0) + left;
+    remainingByKey.set(
+      keyOf(row),
+      (remainingByKey.get(keyOf(row)) ?? 0) + left
+    );
   }
   const asked: Record<string, number> = {};
+  const askedByKey = new Map<string, { row: Doc; quantity: number }>();
   for (const row of (doc.items as Doc[]) ?? []) {
     const item = row.item as string;
     asked[item] = (asked[item] ?? 0) + Number(row.quantity ?? 0);
+    const k = keyOf(row);
+    const a = askedByKey.get(k) ?? { row, quantity: 0 };
+    a.quantity += Number(row.quantity ?? 0);
+    askedByKey.set(k, a);
   }
+  const verb = doc.schemaName === ModelNameEnum.Shipment ? 'ship' : 'receive';
   const problems: string[] = [];
   for (const [item, quantity] of Object.entries(asked)) {
     if (!(item in remaining)) {
@@ -58,9 +86,33 @@ export async function transferPastInvoiceProblems(
       );
     } else if (quantity > remaining[item] + 1e-9) {
       problems.push(
-        `${quantity} of ${item} is more than ${invoiceName} has left to ${
-          doc.schemaName === ModelNameEnum.Shipment ? 'ship' : 'receive'
-        } (${remaining[item]}, in the stock unit)`
+        `${quantity} of ${item} is more than ${invoiceName} has left to ${verb} (${remaining[item]}, in the stock unit)`
+      );
+    }
+  }
+  // Within the item's total, a centre's or project's lines can't take more
+  // than they have left; a transfer line whose centre and project are on
+  // no invoice line of the item is held to the item's total only. An item
+  // already past its total is named once, above.
+  for (const [k, { row, quantity }] of askedByKey) {
+    const item = String(row.item);
+    if (
+      !remainingByKey.has(k) ||
+      !(item in remaining) ||
+      asked[item] > remaining[item] + 1e-9
+    ) {
+      continue;
+    }
+    const left = remainingByKey.get(k)!;
+    if (quantity > left + 1e-9) {
+      const centre = dimensionKey(row.costCenter);
+      const project = dimensionKey(row.project);
+      problems.push(
+        `${quantity} of ${item} on ${
+          centre ? `cost centre ${centre}` : 'no cost centre'
+        }, ${
+          project ? `project ${project}` : 'no project'
+        } is more than ${invoiceName}'s lines of it on them have left to ${verb} (${left}, in the stock unit)`
       );
     }
   }

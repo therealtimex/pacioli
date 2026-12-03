@@ -19,6 +19,8 @@ interface Link {
   also?: string[];
   /** r40 (#24): shown only for an India company (the GST register). */
   india?: boolean;
+  /** #65: the approver's only (a cashier never sees it). */
+  approverOnly?: boolean;
 }
 interface Group extends Link {
   children?: Link[];
@@ -83,6 +85,8 @@ const TILL: Link[] = [
   { to: '/till', key: 'nav.tillSell', exact: true },
   { to: '/till/close', key: 'nav.tillClose' },
   { to: '/till/sessions', key: 'nav.tillSessions' },
+  // #65: the company's cashiers and their sign-ins.
+  { to: '/till/cashiers', key: 'nav.tillCashiers', approverOnly: true },
 ];
 const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
@@ -106,13 +110,21 @@ const under = (to: string) =>
   route.path === to || route.path.startsWith(`${to}/`);
 const within = (l: Link) =>
   (l.exact ? route.path === l.to : under(l.to)) || (l.also ?? []).some(under);
+/** #65: a cashier sees only the till. */
+const groups = computed(() =>
+  session.role === 'cashier' ? GROUPS.filter((g) => g.to === '/till') : GROUPS
+);
 /** The group the current page belongs to, if any. */
 const openGroup = computed(
-  () => GROUPS.find((g) => g.children?.some(within)) ?? null
+  () => groups.value.find((g) => g.children?.some(within)) ?? null
 );
 /** A group's links for this company (the GST register: India only). */
 const shown = (links: Link[]) =>
-  links.filter((l) => !l.india || isIndia(session.companyView?.country));
+  links.filter(
+    (l) =>
+      (!l.india || isIndia(session.companyView?.country)) &&
+      (!l.approverOnly || session.role !== 'cashier')
+  );
 const active = (g: Group) =>
   g.children
     ? openGroup.value === g
@@ -125,7 +137,7 @@ const active = (g: Group) =>
   <nav class="bg-chrome border-b border-border" data-test="nav">
     <div class="nav-row">
       <router-link
-        v-for="g in GROUPS"
+        v-for="g in groups"
         :key="g.key"
         :to="g.to"
         class="nav-link"

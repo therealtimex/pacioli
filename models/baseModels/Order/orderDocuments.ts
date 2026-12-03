@@ -374,6 +374,10 @@ export async function convertQuoteToOrder(
       rate: row.rate,
       tax: row.tax ?? null,
       description: row.description ?? null,
+      // #42 (lead core-task r70 §2g): a quote line's cost centre and
+      // project, as SalesQuote.getInvoice keeps them.
+      costCenter: row.costCenter ?? null,
+      project: row.project ?? null,
     });
   }
   if (!order.items?.length) {
