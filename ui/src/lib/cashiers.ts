@@ -46,3 +46,33 @@ export const CASHIER_REFUSALS: Record<string, string> = {
 /** A cashier refusal's words (an i18n key), or null for another code. */
 export const cashierRefusalKey = (code: string | null | undefined) =>
   (code && CASHIER_REFUSALS[code]) || null;
+
+/**
+ * #65 P2 (lead r82): a cashier's till refusals by `details.reason`, the same
+ * string from a till write (SESSION_NOT_YOURS, SESSION_CASHIER_ONLY) and a
+ * till view (FORBIDDEN): the words of the write's code.
+ */
+export const TILL_REASONS: Record<string, string> = {
+  TILL_SESSION_NOT_YOURS: 'till.refusal.SESSION_NOT_YOURS',
+  TILL_SESSION_CASHIER_ONLY: 'till.refusal.SESSION_CASHIER_ONLY',
+};
+/** `details.reason` when it is one of TILL_REASONS, else null. */
+export function tillReason(details: unknown): string | null {
+  const reason =
+    details && typeof details === 'object'
+      ? (details as { reason?: unknown }).reason
+      : null;
+  return typeof reason === 'string' &&
+    Object.prototype.hasOwnProperty.call(TILL_REASONS, reason)
+    ? reason
+    : null;
+}
+
+/**
+ * #65 P2: the cashier id in a till batch's `draftedBy` (`cashier:<id>`) or
+ * `requestedBy` (`till:cashier:<id>`); null for anyone else.
+ */
+export function cashierIdOf(who: string | null | undefined): string | null {
+  const m = /^(?:till:)?cashier:(CSH-[0-9a-f]{8})$/.exec(who ?? '');
+  return m ? m[1] : null;
+}

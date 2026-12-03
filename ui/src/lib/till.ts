@@ -214,6 +214,10 @@ export interface TillSession {
   closedAt: string | null;
   /** Master 87daa889: who recorded the closing count. */
   closedBy?: string | null;
+  /** #65 P2: the cashier sign-in that opened it (null: the approver's). */
+  cashierLogin?: string | null;
+  /** #65 P2: the cashier sign-in that closed it (null: the approver, or open). */
+  closedByLogin?: string | null;
   /** The till cash account (POSSettings.cashAccount) the session counts. */
   cashAccount?: string;
   location?: string | null;
@@ -247,6 +251,8 @@ export interface TillSessionRow {
   name: string;
   till: string | null;
   cashier: string;
+  /** #65 P2: the cashier sign-in that opened it (null: the approver's). */
+  cashierLogin?: string | null;
   status: TillStatus;
   openedAt: string;
   closedAt: string | null;
