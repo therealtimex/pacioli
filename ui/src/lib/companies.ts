@@ -233,4 +233,7 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   company_token_required: 'companies.refused.tokenRequired',
   company_mismatch: 'companies.refused.mismatch',
   archive_failed: 'companies.refused.archiveFailed',
+  // #64 (tools r73): unarchive refuses a company whose tokens another
+  // folder also holds (nothing opened).
+  duplicate_tokens: 'companies.refused.duplicateTokens',
 };

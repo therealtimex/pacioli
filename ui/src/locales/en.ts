@@ -2440,5 +2440,7 @@ export default language({
     'companies.refused.mismatch': 'The token is for another company.',
     'companies.refused.archiveFailed':
       'Archiving failed after the company was closed: it stays closed and its tokens are refused. Restart Pacioli to reopen it.',
+    'companies.refused.duplicateTokens':
+      'Another folder holds this company’s tokens too, so nothing was opened. Move the copy aside, then unarchive again.',
   },
 });

@@ -2541,5 +2541,7 @@ export default language({
     'companies.refused.mismatch': 'Token jest innej firmy.',
     'companies.refused.archiveFailed':
       'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
+    'companies.refused.duplicateTokens':
+      'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
   },
 });

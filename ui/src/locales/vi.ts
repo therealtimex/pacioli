@@ -2393,5 +2393,7 @@ export default language({
     'companies.refused.mismatch': 'Mã này là của công ty khác.',
     'companies.refused.archiveFailed':
       'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
+    'companies.refused.duplicateTokens':
+      'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
   },
 });
