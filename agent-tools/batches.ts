@@ -82,6 +82,7 @@ import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
 import { notPostable, outflowRefusal } from './outflowsPostable';
+import { dimensionRefusal } from './lineDimensions';
 import {
   ExportError,
   assertExportPostable,
@@ -453,6 +454,18 @@ export interface BatchSummary {
   /** Documents whose ledger effect the summary shows only in part (see note). */
   partial: { schemaName: string; name: string; note: string }[];
   /**
+   * #42 P4: the rows with a cost centre or project, per account and
+   * dimension (from the stored postings), only when there are any.
+   * `accounts` stays per account.
+   */
+  byDimension?: {
+    account: string;
+    costCenter: string | null;
+    project: string | null;
+    debit: string;
+    credit: string;
+  }[];
+  /**
    * Journal lines that settle an invoice (Spike 06 WP10), only when there
    * are any: the entry, the invoice, the party and the amount settled.
    */
@@ -562,6 +575,16 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
   const partial: BatchSummary['partial'] = [];
   const unbalanced: BatchSummary['unbalanced'] = [];
   const settles: NonNullable<BatchSummary['settles']> = [];
+  const perDimension = new Map<
+    string,
+    {
+      account: string;
+      costCenter: string | null;
+      project: string | null;
+      debit: Units;
+      credit: Units;
+    }
+  >();
   let from: string | null = null;
   let to: string | null = null;
   let unitemised = false;
@@ -587,6 +610,22 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
         }
       : ledgerEffectOf(item.snapshot);
     if (!effect.itemised) unitemised = true;
+    for (const l of item.posting ?? []) {
+      if (!l.costCenter && !l.project) continue;
+      const key = `${l.account}\u0000${l.costCenter ?? ''}\u0000${
+        l.project ?? ''
+      }`;
+      const d = perDimension.get(key) ?? {
+        account: l.account,
+        costCenter: l.costCenter ?? null,
+        project: l.project ?? null,
+        debit: ZERO,
+        credit: ZERO,
+      };
+      d.debit += u(l.debit);
+      d.credit += u(l.credit);
+      perDimension.set(key, d);
+    }
     if (effect.partial)
       partial.push({
         schemaName: item.schemaName,
@@ -644,6 +683,24 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
     unbalanced,
     partial,
     ...(settles.length ? { settles } : {}),
+    ...(perDimension.size
+      ? {
+          byDimension: [...perDimension.values()]
+            .sort(
+              (a, b) =>
+                a.account.localeCompare(b.account) ||
+                (a.costCenter ?? '').localeCompare(b.costCenter ?? '') ||
+                (a.project ?? '').localeCompare(b.project ?? '')
+            )
+            .map((d) => ({
+              account: d.account,
+              costCenter: d.costCenter,
+              project: d.project,
+              debit: formatUnits(d.debit),
+              credit: formatUnits(d.credit),
+            })),
+        }
+      : {}),
   };
 }
 
@@ -808,6 +865,16 @@ export async function requestBatchApproval(
         field: `documents[${i}].name`,
         message: notPostable(doc, exportRefusal.message),
         coreCode: exportRefusal.code,
+      });
+    // #42 P4 (lead r114): a centre disabled or a project closed since the
+    // draft was saved, as request_approval refuses it. Read-only.
+    const dimensionRefused = await dimensionRefusal(doc);
+    if (dimensionRefused)
+      notPostableDrafts.push({
+        field: `documents[${i}].name`,
+        message: notPostable(doc, dimensionRefused.message),
+        coreCode: dimensionRefused.code,
+        ...(dimensionRefused.line ? { line: dimensionRefused.line } : {}),
       });
     planned.push({
       schemaName: d.schemaName,

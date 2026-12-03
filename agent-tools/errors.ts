@@ -25,6 +25,14 @@ import { PeriodLockError } from 'models/closing/periodLock';
 import { ClosingError } from 'models/closing/yearEnd';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
+import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
+
+/** #42 P4: `${table}[${line}].${field}` of a line's DimensionError, else null. */
+export function dimensionPath(err: DimensionError): string | null {
+  return err.table && err.line !== undefined && err.field
+    ? `${err.table}[${err.line}].${err.field}`
+    : null;
+}
 import type { ExportCode } from 'models/regionalModels/in/exports';
 
 /** #52: the input field each export refusal is about. */
@@ -355,6 +363,17 @@ export function toAgentToolError(err: unknown): AgentToolError {
     return new AgentToolError('BUSINESS_RULE_VIOLATION', message, {
       ...core,
       field: EXPORT_FIELDS[err.code],
+    });
+  }
+
+  // #42 P4 (lead r116, core2 r75): a line's cost centre or project the
+  // core refused, on the line it names (`items[1].costCenter`; a journal
+  // entry's table is `accounts`, which its tool calls `lines`).
+  if (err instanceof DimensionError) {
+    return new AgentToolError('VALIDATION_ERROR', message, {
+      ...core,
+      reason: err.code,
+      ...(dimensionPath(err) ? { field: dimensionPath(err) } : {}),
     });
   }
 

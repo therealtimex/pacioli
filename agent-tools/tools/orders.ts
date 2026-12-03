@@ -56,6 +56,7 @@ import {
   signOffRequirement,
 } from 'models/baseModels/Order/orderSignoff';
 import { PostingRefusedError } from 'models/posting/gate';
+import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 import { ModelNameEnum } from 'models/types';
 import {
   approvalContent,
@@ -65,13 +66,20 @@ import {
   listApprovalRecords,
 } from '../approvals';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
-import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
+import {
+  PURCHASE_INVOICE,
+  SALES_INVOICE,
+  dimensionsOfRow,
+  loadDoc,
+  loadRaw,
+} from '../helpers';
 import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, ToolContext, WriteTool } from '../types';
 import { InvoiceContent, lineSpec, validateContent } from './invoices';
+import { checkRowDimensions, setLineDimensions } from '../lineDimensions';
 
 export const SALES_ORDER = ModelNameEnum.SalesOrder;
 export const PURCHASE_ORDER = ModelNameEnum.PurchaseOrder;
@@ -263,6 +271,8 @@ export async function serializeOrder(fyo: Fyo, doc: Doc) {
       rate: moneyToString(l.rate),
       tax: (l.tax as string) || null,
       amount: moneyToString(l.amount),
+      // #42 P4: only when set.
+      ...dimensionsOfRow(l),
     })),
     netTotal: moneyToString(o.netTotal),
     taxes: ((o.taxes ?? []) as Doc[]).map((t) => ({
@@ -382,7 +392,7 @@ const orderFields = (side: 'sales' | 'purchase' | 'any') => ({
         : 'When the goods are to be delivered (a sales order) or are expected (a purchase order), YYYY-MM-DD.'
     )
   ),
-  items: s.array(lineSpec(side), { min: 1, max: 200 }),
+  items: s.array(lineSpec(side, true), { min: 1, max: 200 }),
   exchangeRate: s.optional(
     s.money({
       positive: true,
@@ -467,7 +477,25 @@ async function applyOrder(
     await row.set('tax', line.tax ?? '');
     if (line.description !== undefined)
       await row.set('description', line.description);
+    // #42 P4: as given; the documents made from it take them.
+    await setLineDimensions(row, line);
   }
+  await checkRowDimensions(fyo, (doc.items as Doc[]) ?? [], 'items');
+  // The core checks an order's documents' lines at their save, not the
+  // order's own: its rule asked here, read-only, so an order isn't saved
+  // with a line every document made from it would be refused for (a group
+  // or disabled centre, a closed or disabled project). On items[i].
+  // verifier-2 r90: the rule first asks whether the stored row is posted
+  // (its `submitted`), a column an order doesn't have; an order here is a
+  // draft by the tools' own guard, so it is asked as one not yet stored.
+  await assertLineDimensions(asUnstored(doc));
+}
+
+/** `doc` as one not yet stored (only `notInserted` differs; read-only use). */
+function asUnstored(doc: Doc): Doc {
+  return Object.create(doc, {
+    notInserted: { value: true },
+  }) as Doc;
 }
 
 function createOrderTool(schemaName: OrderSchema): WriteTool {
