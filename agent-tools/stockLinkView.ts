@@ -6,6 +6,7 @@
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
 import { AgentToolError, FieldIssue } from './errors';
+import { dimensionKey } from 'models/inventory/lineAllocation';
 import {
   invoiceSourceProblem as coreInvoiceSourceProblem,
   transferPastInvoiceProblems,
@@ -45,14 +46,38 @@ export async function linkedTo(
   }));
 }
 
-/** An invoice's quantity not yet received or shipped per item (stock unit). */
-export function remainingByItem(invoice: Doc): Record<string, number> {
-  const out: Record<string, number> = {};
+export interface NotTransferred {
+  item: string;
+  /** #42: only when the invoice's lines of the item have one. */
+  costCenter?: string;
+  project?: string;
+  quantity: number;
+}
+
+/**
+ * An invoice's quantity not yet received or shipped (stock unit), per item
+ * and, #42 (lead r122 item 2), per cost centre and project: the core links
+ * a transfer to the lines of its own centre and project
+ * (lineAllocation.ts), so one item on two centres has two entries. Lines
+ * with the same item, centre and project are summed; in first-line order.
+ */
+export function remainingByLine(invoice: Doc): NotTransferred[] {
+  const out = new Map<string, NotTransferred>();
   for (const row of (invoice.items as Doc[]) ?? []) {
     const item = row.item as string;
-    out[item] = (out[item] ?? 0) + Number(row.stockNotTransferred ?? 0);
+    const costCenter = dimensionKey(row.costCenter);
+    const project = dimensionKey(row.project);
+    const key = [item, costCenter ?? '', project ?? ''].join('\u0000');
+    const entry = out.get(key) ?? {
+      item,
+      ...(costCenter ? { costCenter } : {}),
+      ...(project ? { project } : {}),
+      quantity: 0,
+    };
+    entry.quantity += Number(row.stockNotTransferred ?? 0);
+    out.set(key, entry);
   }
-  return out;
+  return [...out.values()];
 }
 
 /**
@@ -82,12 +107,9 @@ export async function stockLinksOf(
     const transfers = name ? await linkedTo(fyo, transferType, name) : [];
     if (transfers.length) out.stockTransfers = transfers;
     if (doc.submitted && !doc.cancelled) {
-      const left = Object.entries(remainingByItem(doc)).filter(([, q]) => q);
+      const left = remainingByLine(doc).filter((l) => l.quantity);
       if (left.length || transfers.length || doc.backReference) {
-        out.notTransferred = left.map(([item, quantity]) => ({
-          item,
-          quantity,
-        }));
+        out.notTransferred = left;
       }
     }
   } else if (!doc.backReference && name) {
@@ -104,6 +126,14 @@ export async function stockLinksOf(
  * (models/inventory/stockLinkChecks.ts, the backstop at posting); only the
  * field is added here, the line of the item each problem names (its first
  * line), so the two can't drift. A problem naming no line is on `items`.
+ *
+ * #42 (lead r122 item 2): the core also holds each cost centre and project
+ * to what the invoice's lines of the item on them have left. That problem
+ * is put on the quantity of the first line with that item, centre and
+ * project, matched by the core's exact words for it. And (core-dev's r71,
+ * on master c828bb0f) a line on a centre and project no invoice line of
+ * its item has is refused, naming the line ("line 2 (A) is on …"): put on
+ * that line's costCenter, or its project when the invoice has its centre.
  */
 export async function transferPastInvoice(
   fyo: Fyo,
@@ -111,10 +141,34 @@ export async function transferPastInvoice(
 ): Promise<FieldIssue[]> {
   const problems = await transferPastInvoiceProblems(fyo, doc);
   const firstLine = new Map<string, number>();
-  for (const [i, row] of ((doc.items as Doc[]) ?? []).entries())
+  const byKey = new Map<string, { index: number; quantity: number }>();
+  for (const [i, row] of ((doc.items as Doc[]) ?? []).entries()) {
     if (!firstLine.has(row.item as string))
       firstLine.set(row.item as string, i);
+    const centre = dimensionKey(row.costCenter);
+    const project = dimensionKey(row.project);
+    const key = `of ${String(row.item)} on ${
+      centre ? `cost centre ${centre}` : 'no cost centre'
+    }, ${project ? `project ${project}` : 'no project'} is more than `;
+    const at = byKey.get(key) ?? { index: i, quantity: 0 };
+    at.quantity += Number(row.quantity ?? 0);
+    byKey.set(key, at);
+  }
+  const rows = (doc.items as Doc[]) ?? [];
   return problems.map((message) => {
+    for (const [i, row] of rows.entries()) {
+      const head = `line ${i + 1} (${String(row.item)}) is on `;
+      if (!message.startsWith(head)) continue;
+      const centre = dimensionKey(row.costCenter);
+      const centreWords = centre ? `cost centre ${centre},` : 'no cost centre,';
+      const has = message.slice(message.lastIndexOf('(it has: '));
+      const field = has.includes(centreWords) ? 'project' : 'costCenter';
+      return { field: `items[${i}].${field}`, message };
+    }
+    for (const [key, { index, quantity }] of byKey) {
+      if (message.startsWith(`${quantity} ${key}`))
+        return { field: `items[${index}].quantity`, message };
+    }
     for (const [item, index] of firstLine) {
       if (message.startsWith(`${item} is not on `))
         return { field: `items[${index}].item`, message };

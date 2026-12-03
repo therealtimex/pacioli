@@ -16,8 +16,15 @@
  * tool sets them, then checks the stored document carries exactly what was
  * asked.
  */
-import { checkRowDimensions, dimensionInputs, setLineDimensions } from '../lineDimensions';
+import {
+  assertStoredLinesUnique,
+  checkRowDimensions,
+  dimensionInputs,
+  repeatedLineIssues,
+  setLineDimensions,
+} from '../lineDimensions';
 import { Fyo } from 'fyo';
+import { dimensionKey } from 'models/inventory/lineAllocation';
 import { Doc } from 'fyo/model/doc';
 import { Money } from 'pesa';
 import {
@@ -493,7 +500,8 @@ export async function validateContent(
     }
   }
 
-  const seen = new Set<string>();
+  // #42 (lead r122 item 5): unique per item, cost centre and project.
+  issues.push(...repeatedLineIssues(input.items));
   for (const [i, line] of input.items.entries()) {
     const path = `items[${i}]`;
     const item = await loadRaw(fyo, 'Item', line.item);
@@ -525,17 +533,6 @@ export async function validateContent(
     // makeAutoStockTransfer off, and the gate refuses it); its goods move on
     // the receipt or shipment (draft_receipt_from_invoice ...).
 
-    if (seen.has(line.item)) {
-      // lead r120b item 6: kept. The core matches a credit note's lines to
-      // the invoice's by item, then rate (Invoice.ts allocateReturnLines),
-      // never by cost centre or project, so two lines of one item on two
-      // centres would have a partial note credited to the wrong centre.
-      issues.push({
-        field: `${path}.item`,
-        message: `Item "${line.item}" appears more than once; combine the lines. An item takes one line here, so one item can't be split across cost centres or projects on one document (a credit note's lines are matched to the invoice's by item). To split a sale or purchase today: draft one per centre, or move part of the line's income or expense with a journal entry (debit the account on one centre, credit it on the other)`,
-      });
-    }
-    seen.add(line.item);
 
     const defaultTax = await itemDefaultTax(fyo, item);
     if (line.tax === null && defaultTax) {
@@ -1047,6 +1044,8 @@ function createDraftTool(schemaName: InvoiceSchema): WriteTool {
         if (after.length) {
           throw coreChanged(after, 'while saving; nothing was saved');
         }
+        // #42 (lead r122 item 5): a default centre can make two lines alike.
+        assertStoredLinesUnique(stored, content.items);
         return stored;
       });
       const name = saved.name as string;
@@ -1080,7 +1079,7 @@ const updateInput = s.object({
         s.string({
           max: 200,
           description:
-            "#47: only for a draft made from an order: which of the order's lines this line is (get_order lines[].orderItem). Optional: a line without it takes the order's next unused line of the same item, so a line can be left out, put back or reordered. Leave a line out to bill it on another invoice. Refused on a draft not made from an order.",
+            "#47: only for a draft made from an order: which of the order's lines this line is (get_order lines[].orderItem). Optional: a line without it takes the order's next unused line of the same item, cost centre and project, else of the same item, so a line can be left out, put back or reordered. Leave a line out to bill it on another invoice. Refused on a draft not made from an order.",
         })
       ),
     }),
@@ -1177,13 +1176,23 @@ export const updateDraftInvoice: WriteTool = {
               ? 'SalesOrderItem'
               : 'PurchaseOrderItem',
             {
-              fields: ['name', 'item'],
+              fields: ['name', 'item', 'costCenter', 'project'],
               filters: { parent: fromOrder },
               orderBy: 'idx',
               order: 'asc',
             }
-          )) as { name: string; item: string }[]
-        ).map((r) => ({ item: r.item, orderItem: r.name }))
+          )) as {
+            name: string;
+            item: string;
+            costCenter?: unknown;
+            project?: unknown;
+          }[]
+        ).map((r) => ({
+          item: r.item,
+          orderItem: r.name,
+          costCenter: dimensionKey(r.costCenter),
+          project: dimensionKey(r.project),
+        }))
       : [];
     const lineOrderItems = (input.items as { orderItem?: string }[]).map(
       (l) => l.orderItem
@@ -1215,6 +1224,27 @@ export const updateDraftInvoice: WriteTool = {
       );
       const lineWords = (o: { item: string; orderItem: string }) =>
         `order ${fromOrder} line ${o.orderItem} (${o.item})`;
+      // #42 (lead r122 item 3): a line without orderItem takes the order's
+      // next unused line of its item, cost centre and project; the lines
+      // left take the next unused line of the item. The exact ones go
+      // first, so a line without a centre can't take a centre's order line
+      // that a later line of that centre matches exactly.
+      const free = (x: { orderItem: string }) =>
+        !used.has(x.orderItem) && !named.has(x.orderItem);
+      const exact = new Map<number, string>();
+      content.items.forEach((line, i) => {
+        if (lineOrderItems[i] !== undefined) return;
+        const o = orderLines.find(
+          (x) =>
+            x.item === line.item &&
+            x.costCenter === dimensionKey(line.costCenter) &&
+            x.project === dimensionKey(line.project) &&
+            free(x) &&
+            ![...exact.values()].includes(x.orderItem)
+        );
+        if (o) exact.set(i, o.orderItem);
+      });
+      for (const o of exact.values()) used.add(o);
       matched = content.items.map((line, i) => {
         const given = lineOrderItems[i];
         if (given !== undefined) {
@@ -1241,12 +1271,9 @@ export const updateDraftInvoice: WriteTool = {
           used.add(given);
           return given;
         }
-        const o = orderLines.find(
-          (x) =>
-            x.item === line.item &&
-            !used.has(x.orderItem) &&
-            !named.has(x.orderItem)
-        );
+        const mine = exact.get(i);
+        if (mine) return mine;
+        const o = orderLines.find((x) => x.item === line.item && free(x));
         if (!o) {
           const same = orderLines.filter((x) => x.item === line.item);
           throw fieldError(
@@ -1292,6 +1319,8 @@ export const updateDraftInvoice: WriteTool = {
       if (after.length) {
         throw coreChanged(after, 'while saving; the draft is unchanged');
       }
+      // #42 (lead r122 item 5): a default centre can make two lines alike.
+      assertStoredLinesUnique(stored, content.items);
       return stored;
     });
 

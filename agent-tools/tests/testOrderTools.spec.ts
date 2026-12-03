@@ -485,7 +485,8 @@ test('verifier-2 r77: update_draft_invoice matches order lines by item, so any l
     name: inv.draft.name,
     party: 'KH Đặt Hàng',
     date: '2026-04-23',
-    // An item is on one line of an invoice (validateContent), order or not.
+    // #42 (lead r122): lines are unique per item, cost centre and project
+    // (validateContent), order or not.
     items: [
       { ...serviceLine, quantity: 2 },
       { ...serviceLine, quantity: 1 },
@@ -495,10 +496,10 @@ test('verifier-2 r77: update_draft_invoice matches order lines by item, so any l
     [
       twice.code,
       twice.details?.field,
-      twice.message.includes('appears more than once'),
+      twice.message.includes('with the same cost centre and project'),
     ],
     ['VALIDATION_ERROR', 'items[1].item', true],
-    `the service on two lines: refused, as on any invoice (${twice.message})`
+    `the service on two lines with the same centre and project: refused, as on any invoice (${twice.message})`
   );
   // verifier-2 r77 note 1: the party stays.
   const party = await V.fails('update_draft_invoice', {
