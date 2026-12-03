@@ -623,6 +623,8 @@ test('the repair: rows turned, audited, idempotent', async (t) => {
 test('the books balance', async (t) => {
   t.equal(
     await (async () => {
+      // #54: every row, no `reverted` filter, on purpose: the company's
+      // Dr = Cr holds with or without reversals.
       const all = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
         fields: ['debit', 'credit'],
       })) as Row[];

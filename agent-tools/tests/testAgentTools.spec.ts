@@ -791,10 +791,16 @@ async function post(schemaName: string, name: string) {
   return run('submit_document', { idempotencyKey: k('submit'), ...who, schemaName, name });
 }
 
-async function ledgerOf(names: string[]) {
+/**
+ * The vouchers' ledger rows: live rows only (#54, lead r63), so a cancelled
+ * voucher has none. `withReversals` reads every row, originals and their
+ * reversals, for a check that a cancel nets to zero or that nothing was
+ * ever posted.
+ */
+async function ledgerOf(names: string[], opts: { withReversals?: boolean } = {}) {
   return (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['account', 'debit', 'credit', 'referenceName', 'reverted'],
-    filters: { referenceName: ['in', names] },
+    filters: { referenceName: ['in', names], ...(opts.withReversals ? {} : { reverted: false }) },
   })) as { account: string; debit: string; credit: string; referenceName: string; reverted: number }[];
 }
 
@@ -879,7 +885,7 @@ test('WP2.1 credit notes: full and by line, sales and purchase, through the gate
   const over = await fails('submit_document', { idempotencyKey: k('submit'), ...who, schemaName: 'SalesInvoice', name: extra.name });
   t.equal(over.code, 'BUSINESS_RULE_VIOLATION', 'over-return refused by the core');
   t.ok(over.message.includes('more than is still unreturned'), `the core names what is left: ${over.message}`);
-  t.equal((await ledgerOf([extra.name!])).length, 0, 'nothing posted');
+  t.equal((await ledgerOf([extra.name!], { withReversals: true })).length, 0, 'nothing posted, not even a reversed pair');
 
   // Cancelling a credit note needs its own approval and restores the invoice.
   const creq = await run('request_approval', { idempotencyKey: k('creq'), ...who, schemaName: 'SalesInvoice', name: rest.name, action: 'cancel' });
@@ -1005,6 +1011,8 @@ test('WP2.4 bank: import, duplicates, match, reconcile, drafts from lines throug
   })) as { name: string }[];
   const bank = bankRow.name;
   const expense = expenseRow.name;
+  // #54: every row, no `reverted` filter, on purpose: an all-time sum, in
+  // which a cancel's original and reversal net to zero.
   const bankBalance = async () =>
     netByAccount(
       (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -1270,9 +1278,12 @@ test('cancel_document: a payment larger than the outstanding (Spike 05 WP2.5, co
     "the result: the invoice's outstanding from 0.00 back to 700.00"
   );
   t.equal((await loadInvoice(inv.name)).outstandingAmount.round(2), '700.00', "the invoice's outstanding comes back");
-  const rows = await ledgerOf([first]);
+  const rows = await ledgerOf([first], { withReversals: true });
   t.ok(rows.length > 2 && rows.every((r) => r.reverted), 'the payment and its reversal are marked reverted');
   t.ok(Object.values(netByAccount(rows)).every((v) => Number(v) === 0), 'the cancel reverses exactly what was posted');
+  // #54 (lead r63): ledgerOf reads live rows unless asked; a cancelled
+  // voucher has none.
+  t.deepEqual(await ledgerOf([first]), [], 'live rows: the cancelled payment has none');
   t.equal((await counts()).ledger, before.ledger + 2, 'two reversing rows, nothing else');
 
   const over = await fails('create_draft_payment', {

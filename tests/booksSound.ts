@@ -98,6 +98,43 @@ const live = (r: Row) => !Number(r.reverted);
 const key = (...parts: unknown[]) =>
   parts.map((p) => String(p ?? '')).join('|');
 
+/**
+ * R5's stock accounts: every Stock-typed account, and the stock-in-hand
+ * account (InventorySettings) with its ancestors. Exported for the
+ * as-at-date stock tie (tests/stockTie.ts, #54 lead r63), so the two read
+ * the same accounts. `accounts`: the Account rows, if already read.
+ */
+export async function stockAccountsOf(
+  fyo: Fyo,
+  accounts?: Row[]
+): Promise<Set<string>> {
+  const rows =
+    accounts ??
+    (await raw(fyo, ModelNameEnum.Account, [
+      'name',
+      'accountType',
+      'parentAccount',
+    ]));
+  const stockInHand = (
+    (await fyo.db.getAllRaw('SingleValue', {
+      fields: ['value'],
+      filters: { parent: 'InventorySettings', fieldname: 'stockInHand' },
+    })) as { value?: string | null }[]
+  )[0]?.value;
+  const parentOf = new Map(rows.map((a) => [a.name, a.parentAccount]));
+  const stockAccounts = new Set(
+    rows.filter((a) => a.accountType === 'Stock').map((a) => a.name)
+  );
+  for (
+    let a = stockInHand, depth = 0;
+    a && depth < 100;
+    a = parentOf.get(a), depth++
+  ) {
+    stockAccounts.add(a);
+  }
+  return stockAccounts;
+}
+
 export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
   const problems: BooksProblem[] = [];
   const add = (rule: BooksRule, detail: string) =>
@@ -363,23 +400,7 @@ export async function booksProblems(fyo: Fyo): Promise<BooksProblem[]> {
   }
 
   // R5: the stock ledger's value = the stock accounts' ledger balance.
-  const stockInHand = (
-    (await fyo.db.getAllRaw('SingleValue', {
-      fields: ['value'],
-      filters: { parent: 'InventorySettings', fieldname: 'stockInHand' },
-    })) as { value?: string | null }[]
-  )[0]?.value;
-  const parentOf = new Map(accounts.map((a) => [a.name, a.parentAccount]));
-  const stockAccounts = new Set(
-    accounts.filter((a) => a.accountType === 'Stock').map((a) => a.name)
-  );
-  for (
-    let a = stockInHand, depth = 0;
-    a && depth < 100;
-    a = parentOf.get(a), depth++
-  ) {
-    stockAccounts.add(a);
-  }
+  const stockAccounts = await stockAccountsOf(fyo, accounts);
   // Per voucher too, so a difference names the documents that make it.
   const glBy = new Map<string, ReturnType<Fyo['pesa']>>();
   const sleBy = new Map<string, ReturnType<Fyo['pesa']>>();
