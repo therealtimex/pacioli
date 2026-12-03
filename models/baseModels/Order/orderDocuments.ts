@@ -257,6 +257,9 @@ export async function draftInvoiceFromOrder(
       tax: line.tax ?? null,
       description: line.description ?? null,
       orderItem: line.name,
+      // #42 P2: the order line's cost centre and project, when set.
+      ...(line.costCenter ? { costCenter: line.costCenter } : {}),
+      ...(line.project ? { project: line.project } : {}),
     });
   }
   // A date or item change re-prices invoice lines from the item master
@@ -329,6 +332,9 @@ export async function draftStockTransferFromOrder(
       rate: rateOf(line.rate ?? fyo.pesa(0)),
       description: line.description ?? null,
       orderItem: line.name,
+      // #42 P2: the order line's cost centre and project, when set.
+      ...(line.costCenter ? { costCenter: line.costCenter } : {}),
+      ...(line.project ? { project: line.project } : {}),
     });
   }
   await transfer.sync();

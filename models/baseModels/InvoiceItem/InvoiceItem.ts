@@ -34,10 +34,17 @@ import {
   getStockBalanceEntries,
 } from 'reports/inventory/helpers';
 import { QueryFilter } from 'utils/db/types';
+import {
+  defaultCostCenterFor,
+  isPostedInDb,
+} from 'models/baseModels/CostCenter/dimensions';
 
 export abstract class InvoiceItem extends Doc {
   item?: string;
   account?: string;
+  /** #42: the line's cost centre and project. */
+  costCenter?: string | null;
+  project?: string | null;
   amount?: Money;
   parentdoc?: Invoice;
   rate?: Money;
@@ -156,6 +163,31 @@ export abstract class InvoiceItem extends Doc {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (#42 P2): the line's own cost centre, else its item's
+    // default, else its account's (an income or expense account only),
+    // filled in so what posts is what an approval signs; never changed
+    // once the invoice is posted.
+    costCenter: {
+      formula: async () => {
+        // A credit or debit note's line carries what its invoice's line
+        // had (getReturnDoc copies it), never a default (verifier-2 r75).
+        if (
+          this.costCenter ||
+          this.parentdoc?.returnAgainst ||
+          (await isPostedInDb(this.parentdoc))
+        ) {
+          return undefined;
+        }
+        return (
+          (await defaultCostCenterFor(this.fyo, {
+            item: this.item,
+            account: this.account,
+            hasAccount: true,
+          })) ?? undefined
+        );
+      },
+      dependsOn: ['item', 'account'],
+    },
     description: {
       formula: async () =>
         (await this.fyo.getValue(

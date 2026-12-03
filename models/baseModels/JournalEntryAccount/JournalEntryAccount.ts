@@ -5,6 +5,10 @@ import {
   foreignCurrencyOf,
   settledForeignInvoice,
 } from '../JournalEntry/foreignCurrency';
+import {
+  defaultCostCenterFor,
+  isPostedInDb,
+} from 'models/baseModels/CostCenter/dimensions';
 
 export class JournalEntryAccount extends Doc {
   getAutoDebitCredit(type: 'debit' | 'credit') {
@@ -38,6 +42,23 @@ export class JournalEntryAccount extends Doc {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (#42 P2): the line's own cost centre, else its account's
+    // default (an income or expense account only); never changed once the
+    // entry is posted (a cancel's save re-runs formulas, see below).
+    costCenter: {
+      formula: async () => {
+        if (this.costCenter || (await isPostedInDb(this.parentdoc))) {
+          return undefined;
+        }
+        return (
+          (await defaultCostCenterFor(this.fyo, {
+            account: this.account as string | undefined,
+            hasAccount: true,
+          })) ?? undefined
+        );
+      },
+      dependsOn: ['account'],
+    },
     // Pacioli (#5): a line settling a foreign-currency invoice is in the
     // invoice's currency, as the entry sets it (foreignCurrency.ts
     // applyForeignCurrency). Every save re-runs this formula, also a cancel's,

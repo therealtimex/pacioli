@@ -145,6 +145,20 @@ function paymentContent(doc: Doc): PostingContent {
   };
 }
 
+/**
+ * Pacioli (#42 P2, lead core2-task r68): a line's cost centre and project,
+ * each only when set, as `order`, `dueDate` and `gstExport` are: not in any
+ * SHAPED_* list. A document without them hashes exactly as before, so every
+ * stored approval of shapes 1-4 still matches it; one set, changed or
+ * cleared after an approval moves the hash, and the approval is stale.
+ */
+function dimensionsOf(row: Doc): PostingContent {
+  return {
+    ...(row.costCenter ? { costCenter: str(row.costCenter) } : {}),
+    ...(row.project ? { project: str(row.project) } : {}),
+  };
+}
+
 function invoiceContent(doc: Doc): PostingContent {
   return {
     schemaName: doc.schemaName,
@@ -197,6 +211,8 @@ function invoiceContent(doc: Doc): PostingContent {
       pricingRule: pricingRuleOf(doc, row),
       // Pacioli (#47): the order line it bills, only when set.
       ...(row.orderItem ? { orderItem: str(row.orderItem) } : {}),
+      // Pacioli (#42): its cost centre and project, only when set.
+      ...dimensionsOf(row),
     })),
     taxes: rows(doc.taxes).map((row) => ({
       account: str(row.account),
@@ -285,6 +301,8 @@ function journalEntryContent(doc: Doc): PostingContent {
       // Pacioli (Spike 04 / WP1.3): only on foreign-currency and generated
       // lines, so the hash of every other entry is unchanged.
       ...foreignLineContent(row),
+      // Pacioli (#42): its cost centre and project, only when set.
+      ...dimensionsOf(row),
     })),
     // Pacioli (#36): the source files the document was recorded from,
     // sorted by sha256. Shape 4, always present ([] when none).
@@ -345,6 +363,8 @@ function stockTransferContent(doc: Doc): PostingContent {
       batch: str(row.batch),
       serialNumber: str(row.serialNumber),
       ...(row.orderItem ? { orderItem: str(row.orderItem) } : {}),
+      // Pacioli (#42): its cost centre and project, only when set.
+      ...dimensionsOf(row),
     })),
     grandTotal: money(doc.grandTotal),
     ...stockPosting(doc),
@@ -398,6 +418,8 @@ function stockMovementContent(doc: Doc): PostingContent {
       batch: str(row.batch),
       serialNumber: str(row.serialNumber),
       account: str(row.account),
+      // Pacioli (#42): its cost centre and project, only when set.
+      ...dimensionsOf(row),
     })),
     amount: minor(doc.amount),
     ...stockPosting(doc),

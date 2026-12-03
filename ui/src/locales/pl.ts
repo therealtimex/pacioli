@@ -2441,6 +2441,8 @@ export default language({
       'nie otwarto: osiągnięto limit firm otwartych jednocześnie (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'nie udało się otworzyć pliku (przyczyna jest w dzienniku serwera)',
+    'companies.broken.duplicate_tokens':
+      'folder ma ten sam token co inny folder, więc go nie otwarto: przenieś w inne miejsce wszystkie oprócz jednego',
     'companies.made': 'Utworzono {name}.',
     'companies.token.approverToken': 'Jej token zatwierdzającego',
     'companies.token.approverTokenHelp':
@@ -2550,6 +2552,10 @@ export default language({
     'companies.refused.tokenRequired':
       'Ta instalacja ma kilka firm: zaloguj się tokenem tej firmy.',
     'companies.refused.mismatch': 'Token jest innej firmy.',
+    'companies.refused.archiveFailed':
+      'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
+    'companies.refused.duplicateTokens':
+      'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
     'action.confirm': 'POTWIERDZENIE ZAMÓWIENIA',
     'doc.confirm':
       'Zatwierdzenie pozwala potwierdzić to zamówienie zakupu dokładnie tak, jak pokazano. Nic nie księguje.',

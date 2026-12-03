@@ -45,11 +45,25 @@ export class SalesInvoice extends Invoice {
       fx && base ? base : amount.mul(exchangeRate);
     for (const [i, item] of this.items!.entries()) {
       const amount = posted.lines[i];
+      // #42 P2: the line's cost centre and project (an income row only).
+      const dims = { costCenter: item.costCenter, project: item.project };
       if (this.isReturn) {
-        await posting.debit(item.account!, m(atRate(amount, fx?.lines[i])));
+        await posting.debit(
+          item.account!,
+          m(atRate(amount, fx?.lines[i])),
+          undefined,
+          undefined,
+          dims
+        );
         continue;
       }
-      await posting.credit(item.account!, atRate(amount, fx?.lines[i]));
+      await posting.credit(
+        item.account!,
+        atRate(amount, fx?.lines[i]),
+        undefined,
+        undefined,
+        dims
+      );
     }
 
     if (this.redeemLoyaltyPoints) {

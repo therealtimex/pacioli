@@ -227,8 +227,15 @@ export async function openCompanyFyo(
 ): Promise<Fyo> {
   listenForMainProcessErrors();
   const fyo = createServerFyo();
-  if (newCompany) await createCompany(fyo, dbPath, newCompany);
-  else await openCompany(fyo, dbPath);
+  try {
+    if (newCompany) await createCompany(fyo, dbPath, newCompany);
+    else await openCompany(fyo, dbPath);
+  } catch (e) {
+    // #64: a file that doesn't open leaves no connection behind (it was
+    // left open, holding the file and the process).
+    await fyo.close().catch(() => undefined);
+    throw e;
+  }
   return fyo;
 }
 

@@ -30,6 +30,7 @@ import {
   postedEntryValues,
   postingPreviewOf,
 } from './valuation';
+import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 
 export class StockMovement extends Transfer {
   name?: string;
@@ -140,11 +141,14 @@ export class StockMovement extends Transfer {
         continue;
       }
       const account = await this.lineAccount(row);
+      // #42 P2: the line's cost centre and project, on its adjustment row
+      // (an income or expense account; stock in hand never carries them).
+      const dims = { costCenter: row.costCenter, project: row.project };
       if (receipt) {
         await posting.debit(String(stockInHand), amount);
-        await posting.credit(account, amount);
+        await posting.credit(account, amount, undefined, undefined, dims);
       } else {
-        await posting.debit(account, amount);
+        await posting.debit(account, amount, undefined, undefined, dims);
         await posting.credit(String(stockInHand), amount);
       }
     }
@@ -216,6 +220,8 @@ export class StockMovement extends Transfer {
   async validate() {
     await super.validate();
     await validateLineUnits(this);
+    // #42 P2: the lines' cost centres and projects.
+    await assertLineDimensions(this);
     this.validateManufacture();
     await validateBatch(this);
     await validateSerialNumber(this);
