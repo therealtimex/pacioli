@@ -35,7 +35,10 @@
  *   invoice line's centre or project disabled or closed since, its cost
  *   of sales on them (lead r72); a line moved by hand to a disabled
  *   centre, or an unlinked one on it, is still refused; an invoice line
- *   with only a project carries dimensions for (i) (verifier-2 r43);
+ *   with only a project carries dimensions for (i) (verifier-2 r43); the
+ *   request's check (dimensionRefusal, as request_approval) agrees, and
+ *   the invoice can't be cancelled while the draft exists (core-dev-2's
+ *   core2 r84 probe);
  * - a credit note's goods return on centres disabled since (core-dev-2's
  *   core2 r81 probe): on the invoice's centre, or the shipment's own
  *   where the invoice line has none;
@@ -53,6 +56,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { dimensionRefusal } from 'agent-tools/lineDimensions';
 import { convertQuoteToOrder } from 'models/baseModels/Order/orderDocuments';
 import { draftStockReturnForInvoiceReturn } from 'models/inventory/invoiceReturnStock';
 import { draftStockTransferFromInvoice } from 'models/inventory/stockLinks';
@@ -1333,6 +1337,35 @@ test(`lead r72: a shipment linked to an invoice still a draft gets no exemption:
     t.ok(
       r.startsWith('COST_CENTER_DISABLED Shipment ') && r.includes(RETIRED),
       `the shipment's line refused, the invoice not posted: ${r}`
+    );
+  } finally {
+    await centre.setAndSync('disabled', false);
+  }
+});
+
+test(`core-dev-2's core2 r84 probe: the request's check passes a drafted shipment on a centre disabled since; its invoice can't be cancelled while the draft exists`, async (t) => {
+  const inv = await invoice('SalesInvoice', '07-01', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: RETIRED },
+  ]);
+  const centre = await fyo.doc.getDoc(ModelNameEnum.CostCenter, RETIRED);
+  await centre.setAndSync('disabled', true);
+  try {
+    const s = await shipmentFrom(inv.name!, '2026-07-02');
+    t.deepEqual(linesOf(s), [[1, RETIRED]], 'drafted on the retired centre');
+    t.equal(
+      await dimensionRefusal(s),
+      null,
+      'request-time check (dimensionRefusal, as request_approval): no refusal'
+    );
+    // The posted check can't be outrun: an invoice can't be cancelled while
+    // a shipment made from it exists, even a draft (lead r72b).
+    const i2 = await fyo.doc.getDoc('SalesInvoice', inv.name!);
+    const cr = await refusal(async () => {
+      await i2.cancel();
+    });
+    t.ok(
+      cr.includes('Cannot cancel') && cr.includes(s.name!),
+      'invoice cancel refused while its shipment draft exists'
     );
   } finally {
     await centre.setAndSync('disabled', false);
