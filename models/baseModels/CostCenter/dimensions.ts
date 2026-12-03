@@ -154,6 +154,12 @@ export async function isPostedInDb(doc?: Doc): Promise<boolean> {
   if (!doc || doc.notInserted || !doc.name) {
     return false;
   }
+  // #42 (lead r80, agent-dev's r114, verifier-2's r90): a document that
+  // can't be submitted (an order) is never posted, and has no `submitted`
+  // column to read.
+  if (!doc.schema?.isSubmittable) {
+    return false;
+  }
   const stored = (
     (await doc.fyo.db.getAllRaw(doc.schemaName, {
       fields: ['submitted'],
