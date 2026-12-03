@@ -7,6 +7,30 @@
  * agent-tools error codes), so a new code fails a test, not a page.
  * No Vue, no DOM.
  */
+/** #65: one cashier, as GET /api/till/cashiers lists it (never a digest). */
+export interface Cashier {
+  id: string;
+  fullName: string;
+  madeAt: string | null;
+  madeBy: string | null;
+  revokedAt: string | null;
+  revokedBy: string | null;
+  revokeReason: string | null;
+}
+
+/** A cashier's own sign-in token (the server's form): no name asked. */
+export const isCashierToken = (token: string) =>
+  /^pacioli-cashier-[0-9a-f]{64}$/.test(token.trim());
+
+/**
+ * The pages a cashier reaches: the till, its closing and its sessions (the
+ * server opens the till's routes to them in #65 P2). Anything else sends
+ * them back to the till.
+ */
+export const CASHIER_PAGES = ['/till', '/till/close', '/till/sessions'];
+export const cashierMayOpen = (path: string) =>
+  CASHIER_PAGES.includes(path) || path.startsWith('/till/sessions/');
+
 export const CASHIER_REFUSALS: Record<string, string> = {
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',
   CASHIER_TOKEN_INVALID: 'cashiers.refused.tokenInvalid',

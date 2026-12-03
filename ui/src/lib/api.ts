@@ -416,10 +416,37 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
 
     /** #46: the company this approver token is for. */
     session: (token: string) =>
-      call<{ company: import('./companies').SessionCompany }>(
+      call<{
+        company: import('./companies').SessionCompany;
+        /** #65: who the token is; a cashier's carries their id and name. */
+        role?: 'approver' | 'cashier';
+        cashier?: { id: string; fullName: string };
+      }>(token, 'GET', 'api/session'),
+    /** #65: the company's cashiers (its approver only), never a digest. */
+    cashiers: (token: string) =>
+      call<{ cashiers: import('./cashiers').Cashier[] }>(
         token,
         'GET',
-        'api/session'
+        'api/till/cashiers'
+      ),
+    /**
+     * #65: a new cashier; the answer's token is shown once and kept nowhere.
+     * The company's first live cashier adds agentTokenNowRequired and its
+     * note (a sentence from the server).
+     */
+    newCashier: (token: string, body: OwnerActBody & { fullName: string }) =>
+      call<{
+        cashier: import('./cashiers').Cashier;
+        token: string;
+        agentTokenNowRequired?: boolean;
+        agentTokenNote?: string;
+      }>(token, 'POST', 'api/till/cashiers', body),
+    revokeCashier: (token: string, id: string, body: OwnerActBody) =>
+      call<{ cashier: import('./cashiers').Cashier }>(
+        token,
+        'POST',
+        `api/till/cashiers/${encodeURIComponent(id)}/revoke`,
+        body
       ),
     /** #46: the owner's every company (and broken folders); else its own. */
     companies: (token: string) =>

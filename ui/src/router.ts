@@ -6,6 +6,8 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { session } from './lib/session';
 import { setupNeeded } from './lib/setupGate';
+import { cashierMayOpen } from './lib/cashiers';
+import Cashiers from './pages/Cashiers.vue';
 import Activity from './pages/Activity.vue';
 import ApprovalList from './pages/ApprovalList.vue';
 import NewInvoice from './pages/NewInvoice.vue';
@@ -189,6 +191,8 @@ export const router = createRouter({
       component: () => tillPages().then((m) => m.TillSession),
       props: true,
     },
+    // #65: the company's cashiers (the approver only).
+    { path: '/till/cashiers', name: 'till-cashiers', component: Cashiers },
     // #22: the CSV mappings and imports (in Lists).
     { path: '/csv-imports', name: 'csv-imports', component: CsvImports },
     // #43: budgets against actuals (in Reports), read-only.
@@ -214,7 +218,11 @@ router.beforeEach(async (to) => {
     };
   }
   if (session.token && to.name === 'signin') {
-    return { name: 'home' };
+    return { name: session.role === 'cashier' ? 'till' : 'home' };
+  }
+  // #65: a cashier reaches the till's own pages only (lib/cashiers).
+  if (session.role === 'cashier' && !cashierMayOpen(to.path)) {
+    return { name: 'till' };
   }
   return true;
 });
