@@ -258,7 +258,9 @@ test('an approval in the old posting shape: still holds; A and B swapped after i
   t.deepEqual(
     doc.document.ledgerEntries
       .filter((e: Any) => e.account === acc('6422'))
-      .map((e: Any) => [e.debit, e.costCenter ?? null, e.project ?? null]),
+      .map((e: Any) => [e.debit, e.costCenter ?? null, e.project ?? null])
+      // In a fixed order: rows of one posting share their `created`.
+      .sort((x: Any[], y: Any[]) => String(x[1]).localeCompare(String(y[1]))),
     [
       ['1000000.00', 'CC Bắc', 'DA Thử'],
       ['500000.00', 'CC Nam', null],

@@ -66,7 +66,10 @@ const ledger = async (referenceName: string) =>
       fields: ['account', 'debit', 'credit', 'costCenter', 'project'],
       filters: { referenceName },
     })) as Any[]
-  ).filter((r) => r.costCenter || r.project);
+  )
+    .filter((r) => r.costCenter || r.project)
+    // In a fixed order: the rows come back in none.
+    .sort((a, b) => `${a.account}\u0000${a.costCenter}`.localeCompare(`${b.account}\u0000${b.costCenter}`));
 const dims = (l: Any) => [l.costCenter ?? null, l.project ?? null];
 let expense = '';
 let cash = '';
