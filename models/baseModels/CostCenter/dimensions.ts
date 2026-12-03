@@ -174,11 +174,50 @@ export async function isDraftOrSubmitting(doc: Doc): Promise<boolean> {
   return !(await isPostedInDb(doc));
 }
 
+/** A line's item, cost centre and project, as one key. */
+function lineKey(item: unknown, costCenter: unknown, project: unknown) {
+  const part = (v: unknown) => (typeof v === 'string' && v ? v : '');
+  return [part(item), part(costCenter), part(project)].join('\u0000');
+}
+
+/**
+ * The keys (lineKey) of the lines of the document a return reverses, its
+ * `returnAgainst` (a credit or debit note's invoice, a goods return's
+ * shipment or receipt), read raw; null when `doc` isn't a return.
+ */
+async function sourceLineKeys(
+  doc: Doc,
+  table: 'items' | 'accounts'
+): Promise<Set<string> | null> {
+  const source = doc.returnAgainst;
+  if (typeof source !== 'string' || !source) {
+    return null;
+  }
+  const field = doc.schema.fields.find((f) => f.fieldname === table) as
+    | { target?: string }
+    | undefined;
+  if (!field?.target) {
+    return null;
+  }
+  const rows = (await doc.fyo.db.getAllRaw(field.target, {
+    fields: ['item', 'costCenter', 'project'],
+    filters: { parent: source },
+  })) as Raw[];
+  return new Set(rows.map((r) => lineKey(r.item, r.costCenter, r.project)));
+}
+
 /**
  * Refuses a line's disabled or group cost centre, closed or disabled
  * project, or (on an invoice or journal line) a dimension on an account
  * that isn't an income or expense account, naming the line. Only for a
  * draft being saved or a document being submitted.
+ *
+ * A return's line that reverses a line of its source (#42, lead core-task
+ * r70: the document in `returnAgainst` has a line with the same item, cost
+ * centre and project) isn't refused for a centre disabled or a project
+ * closed or disabled since: the return reverses what posted, and retiring a
+ * centre leaves posted books alone, as at a cancel. Its group and
+ * balance-sheet checks stay (a line copied from a posted one passes them).
  */
 export async function assertLineDimensions(doc: Doc): Promise<void> {
   const fyo = doc.fyo;
@@ -196,6 +235,7 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
     doc.schemaName === ModelNameEnum.JournalEntry ||
     doc.schemaName === ModelNameEnum.SalesInvoice ||
     doc.schemaName === ModelNameEnum.PurchaseInvoice;
+  const reversed = await sourceLineKeys(doc, table);
   for (const [i, row] of rows.entries()) {
     const costCenter = (row.costCenter as string | null) || null;
     const project = (row.project as string | null) || null;
@@ -205,6 +245,7 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
     const label = `${doc.schemaName} ${doc.name ?? ''}, line ${i + 1} (${String(
       row.item ?? row.account ?? ''
     )})`.replace(' ,', ',');
+    const reverses = !!reversed?.has(lineKey(row.item, costCenter, project));
     if (costCenter) {
       const c = (
         (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
@@ -219,7 +260,7 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
           { table, line: i, field: 'costCenter' }
         );
       }
-      if (c && Number(c.disabled)) {
+      if (c && Number(c.disabled) && !reverses) {
         throw new DimensionError(
           'COST_CENTER_DISABLED',
           `${label}: cost centre ${costCenter} is disabled.`,
@@ -234,14 +275,14 @@ export async function assertLineDimensions(doc: Doc): Promise<void> {
           filters: { name: project },
         })) as Raw[]
       )[0];
-      if (p && Number(p.disabled)) {
+      if (p && Number(p.disabled) && !reverses) {
         throw new DimensionError(
           'PROJECT_DISABLED',
           `${label}: project ${project} is disabled.`,
           { table, line: i, field: 'project' }
         );
       }
-      if (p && p.status === 'closed') {
+      if (p && p.status === 'closed' && !reverses) {
         throw new DimensionError(
           'PROJECT_CLOSED',
           `${label}: project ${project} is closed.`,

@@ -510,17 +510,28 @@ async function sourcesOf(
   const returnedFrom = new Map(
     returns.map((r) => [str(r.name), str(r.returnAgainst)])
   );
+  // What they took back, by source, place, cost centre and project.
   const returned = new Map<string, number>();
+  const dimsKey = (r: { costCenter?: unknown; project?: unknown }) =>
+    `${str(r.costCenter)}\u0000${str(r.project)}`;
   if (returns.length) {
     for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
-      fields: ['parent', 'item', 'batch', 'location', 'quantity'],
+      fields: [
+        'parent',
+        'item',
+        'batch',
+        'location',
+        'quantity',
+        'costCenter',
+        'project',
+      ],
       filters: { parent: ['in', [...returnedFrom.keys()]] },
     })) as Raw[]) {
       const k = `${returnedFrom.get(str(r.parent))!}\u0000${placeKey(
         str(r.item),
         str(r.batch),
         str(r.location)
-      )}`;
+      )}\u0000${dimsKey(r)}`;
       returned.set(k, q((returned.get(k) ?? 0) - Number(r.quantity ?? 0)));
     }
   }
@@ -556,14 +567,35 @@ async function sourcesOf(
     });
   }
   // A return's lines come off its source's lines of the same item, batch
-  // and location, the last first.
+  // and location, the last first: those with the return line's own cost
+  // centre and project first (#42, lead core-task r70 §2e), then any.
   for (const s of sources) {
     for (const l of [...s.lines].reverse()) {
-      const k = `${s.name}\u0000${placeKey(l.item, l.batch, l.location)}`;
+      const k = `${s.name}\u0000${placeKey(
+        l.item,
+        l.batch,
+        l.location
+      )}\u0000${dimsKey(l)}`;
       const back = returned.get(k) ?? 0;
       const off = Math.min(back, l.left);
       l.left = q(l.left - off);
       returned.set(k, q(back - off));
+    }
+  }
+  for (const s of sources) {
+    for (const l of [...s.lines].reverse()) {
+      const place = `${s.name}\u0000${placeKey(l.item, l.batch, l.location)}`;
+      for (const [k, back] of returned) {
+        if (!(l.left > 0)) {
+          break;
+        }
+        if (!k.startsWith(`${place}\u0000`) || !(back > 0)) {
+          continue;
+        }
+        const off = Math.min(back, l.left);
+        l.left = q(l.left - off);
+        returned.set(k, q(back - off));
+      }
     }
   }
   // Latest first: by date, then as entered.
