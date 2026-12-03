@@ -1895,6 +1895,8 @@ export default language({
     'till.discard.reasonNeeded': 'Podaj powód w kilku słowach.',
     'till.discard.send': 'Odrzuć sprzedaż',
     'till.return.title': 'Zwrot wcześniejszej sprzedaży',
+    'till.return.notFound':
+      'Brak sprzedaży kasowej {invoice} do zwrotu tutaj: sprawdź numer na potwierdzeniu sprzedaży.',
     'till.return.invoice': 'Numer faktury',
     'till.return.find': 'Znajdź',
     'till.return.sameSession':
