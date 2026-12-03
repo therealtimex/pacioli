@@ -37,6 +37,7 @@ import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import SignedPosting from '../components/SignedPosting.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
+import OrderConfirmCard from '../components/OrderConfirmCard.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -48,12 +49,26 @@ const notice = ref('');
 // #17: the lines as entered, from the live document, only while the stored
 // snapshot still describes it (useEntered); labelled "as entered, not signed".
 const entered = ref<(EnteredUnit | null)[] | null>(null);
+/**
+ * #53: for a confirm approval, the sign-off threshold now (the approver's
+ * setting; null: none), to set the order's company total against it;
+ * undefined when not known (the settings didn't answer).
+ */
+const threshold = ref<string | null | undefined>(undefined);
+const companyCurrency = computed(
+  () => session.companyView?.currency ?? session.company?.currency ?? null
+);
 
 async function load() {
   loading.value = true;
   error.value = '';
   try {
     approval.value = (await api.getApproval(token(), props.id)).approval;
+    if (approval.value.action === 'confirm')
+      threshold.value = await api
+        .approvalSettings(token())
+        .then((s) => s.settings.purchaseOrderApprovalAbove ?? null)
+        .catch(() => undefined);
     entered.value = await fetchEntered(approval.value);
   } catch (err) {
     error.value = handleError(err);
@@ -151,6 +166,8 @@ const posting = computed(() => {
   if (!a || !n) return null;
   return a.action === 'cancel'
     ? { key: 'posting.nextCancel', tool: 'cancel_document' }
+    : a.action === 'confirm'
+    ? { key: 'posting.nextConfirm', tool: 'confirm_order' }
     : { key: 'posting.next', tool: 'submit_document' };
 });
 
@@ -192,13 +209,26 @@ usePageTitle(() =>
           <Badge v-if="approval.action === 'cancel'" variant="danger">
             {{ t('action.cancel') }}
           </Badge>
+          <Badge
+            v-else-if="approval.action === 'confirm'"
+            variant="info"
+            data-test="action-confirm"
+          >
+            {{ t('action.confirm') }}
+          </Badge>
         </div>
         <p class="text-lg font-medium">
           {{ typeName(approval.schemaName, contentOf(approval.snapshot)) }}
           <span class="id whitespace-nowrap">{{ approval.name }}</span>
         </p>
         <p class="font-medium">
-          {{ approval.action === 'cancel' ? t('doc.cancel') : t('doc.post') }}
+          {{
+            approval.action === 'cancel'
+              ? t('doc.cancel')
+              : approval.action === 'confirm'
+              ? t('doc.confirm')
+              : t('doc.post')
+          }}
         </p>
         <p class="text-text-muted">
           {{
@@ -326,7 +356,16 @@ usePageTitle(() =>
             </dd>
           </div>
         </dl>
+        <!-- #53: an order's confirmation: the order as signed, its total
+             against the threshold; it posts nothing. -->
+        <OrderConfirmCard
+          v-if="approval.action === 'confirm'"
+          :approval="approval"
+          :threshold="threshold"
+          :company-currency="companyCurrency"
+        />
         <DocumentContent
+          v-else
           :snapshot="approval.snapshot"
           :warning="imbalance"
           :entered="entered"

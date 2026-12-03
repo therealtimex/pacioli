@@ -18350,6 +18350,35 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
   t.end();
 });
 
+test('ui (r73): browser storage only through window.*, never the bare names', (t) => {
+  // verifier-2's r65 note 1: the tests record window.sessionStorage and
+  // window.localStorage (and now the bare globals); the code itself names
+  // them through window, so no write goes by a name a test doesn't watch.
+  const files: string[] = [];
+  const walk = (d: string) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(vue|ts)$/.test(e.name)) files.push(f);
+    }
+  };
+  walk(path.join(root, 'ui', 'src'));
+  const bare = files.flatMap((f) =>
+    fs
+      .readFileSync(f, 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .split('\n')
+      .filter((line) => !/^\s*\/\//.test(line))
+      .filter((line) =>
+        /(^|[^.\w$'"])(sessionStorage|localStorage)\b/.test(line)
+      )
+      .map((line) => `${path.relative(root, f)}: ${line.trim()}`)
+  );
+  t.deepEqual(bare, [], 'no bare sessionStorage or localStorage in ui/src');
+  t.end();
+});
+
 test('ui r63 (#46): the company you are in, and New company for the owner, on the suite’s server', async (t) => {
   const ses = await import('../src/lib/session');
   // No browser here: storage that records what is written, so the new
@@ -18362,13 +18391,22 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     setItem: (k: string, v: string) => written.push(`${k}=${v}`),
     removeItem: () => undefined,
   });
+  // r73 (verifier-2's r65 note 1): the same recording stores as the bare
+  // globals too: a page writing \`sessionStorage\` without \`window.\` is
+  // seen (in a browser both are the same object).
+  const stores = { sessionStorage: store(), localStorage: store() };
+  const gs = globalThis as unknown as Record<string, unknown>;
+  const storesBefore = {
+    sessionStorage: gs.sessionStorage,
+    localStorage: gs.localStorage,
+  };
+  Object.assign(gs, stores);
   if (!hadWindow)
     g.window = {
       addEventListener() {},
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
-      sessionStorage: store(),
-      localStorage: store(),
+      ...stores,
     };
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
@@ -18636,6 +18674,9 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
   } finally {
     ses.signOut();
     if (!hadWindow) delete g.window;
+    for (const [k, v] of Object.entries(storesBefore))
+      if (v === undefined) delete gs[k];
+      else gs[k] = v;
   }
   t.end();
 });
@@ -18653,13 +18694,22 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
     setItem: (k: string, v: string) => written.push(`${k}=${v}`),
     removeItem: () => undefined,
   });
+  // r73 (verifier-2's r65 note 1): the same recording stores as the bare
+  // globals too: a page writing \`sessionStorage\` without \`window.\` is
+  // seen (in a browser both are the same object).
+  const stores = { sessionStorage: store(), localStorage: store() };
+  const gs = globalThis as unknown as Record<string, unknown>;
+  const storesBefore = {
+    sessionStorage: gs.sessionStorage,
+    localStorage: gs.localStorage,
+  };
+  Object.assign(gs, stores);
   if (!hadWindow)
     g.window = {
       addEventListener() {},
       removeEventListener() {},
       matchMedia: () => ({ matches: false }),
-      sessionStorage: store(),
-      localStorage: store(),
+      ...stores,
     };
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
@@ -19108,6 +19158,9 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
   } finally {
     ses.signOut();
     if (!hadWindow) delete g.window;
+    for (const [k, v] of Object.entries(storesBefore))
+      if (v === undefined) delete gs[k];
+      else gs[k] = v;
   }
 
   // 9. Every refusal the company routes give has words (pinned to the
@@ -19160,6 +19213,370 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
     [],
     'each in words, in en, vi and pl'
   );
+  t.end();
+});
+
+test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the approval card, the order page, the list by action, the refusals in words', async (t) => {
+  const ses = await import('../src/lib/session');
+  const v = await import('../src/lib/view');
+  const ord = await import('../src/lib/orders');
+  const { amt } = await import('../src/lib/format');
+  ses.signIn(APPROVER_TOKEN, 'Demo Approver');
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  type N73 = import('./sfc').TestNode;
+  const flat = (n: N73 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N73 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const usd = (x: string) => amt(x, 'USD');
+  // The company the token is for, as the shell sets it (GET /api/session).
+  ses.session.company = (await api.session(APPROVER_TOKEN)).company as never;
+  // 1. The threshold, on the settings page: an amount in the company
+  // currency, with a reason and a confirmation; a bad amount said at the
+  // field, nothing sent; cleared later (null).
+  const sent: Record<string, unknown>[] = [];
+  const settingsMocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        setApprovalSettings: async (
+          tk: string,
+          body: Parameters<typeof api.setApprovalSettings>[1]
+        ) => {
+          sent.push(body);
+          return api.setApprovalSettings(tk, body);
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const setThreshold = async (amount: string | null, reason: string) => {
+    const sp = await mountApp('Settings.vue', '/settings', {}, settingsMocks);
+    await until(() => sp.byTest('po-threshold').length > 0);
+    const before = flat(sp.byTest('threshold-state')[0]);
+    const issues: string[] = [];
+    if (amount !== null) {
+      fire(sp.byTest('threshold-amount')[0], 'abc');
+      fire(sp.byTest('threshold-reason')[0], reason);
+      await sp.click('threshold-set');
+      issues.push(
+        ...sp
+          .byTest('field-error')
+          .map((n) => `${n.props['data-field']} ${flat(n)}`)
+      );
+      fire(sp.byTest('threshold-amount')[0], amount);
+    } else fire(sp.byTest('threshold-reason')[0], reason);
+    await sp.click(amount === null ? 'threshold-clear' : 'threshold-set');
+    const dialog = flat(sp.byTest('settings-confirm')[0]);
+    void (sp.byTest('settings-send')[0]?.props.onClick as () => unknown)();
+    await until(() => sp.byTest('settings-notice').length > 0);
+    const after = flat(sp.byTest('threshold-state')[0]);
+    await until(() => sp.byTest('actions-table').length > 0);
+    // The newest action's change, as the log labels it.
+    const logged = flat(
+      allNodes(sp.byTest('actions-table')[0]).find(
+        (n) =>
+          n.tag === 'td' &&
+          n.props['data-label'] === translate('en', 'settings.log.change')
+      )
+    );
+    sp.unmount();
+    return { before, issues, dialog, after, logged };
+  };
+  const set = await setThreshold('100.00', 'r73: purchase orders above 100');
+  t.deepEqual(
+    [
+      set.issues,
+      sent.length,
+      sent[0],
+      set.dialog.includes(translate('en', 'settings.threshold.confirmWhat')),
+      set.after,
+      set.logged,
+    ],
+    [
+      [`threshold ${translate('en', 'settings.threshold.badAmount')}`],
+      1,
+      {
+        purchaseOrderApprovalAbove: '100.00',
+        approverId: 'Demo Approver',
+        approverKind: 'human',
+        reason: 'r73: purchase orders above 100',
+      },
+      true,
+      translate('en', 'settings.threshold.state', {
+        state: translate('en', 'settings.threshold.above', {
+          amount: usd('100.00'),
+        }),
+      }),
+      `${translate('en', 'settings.threshold.title')}: ${translate(
+        'en',
+        'settings.threshold.none'
+      )} → ${translate('en', 'settings.threshold.above', {
+        amount: usd('100.00'),
+      })}`,
+    ],
+    'the threshold: a bad amount said at the field, nothing sent; then sent as the Human with a reason after a confirmation; the page says it, and its log names the change'
+  );
+
+  // 2. A purchase order of 3 × 50.00 = 150.00, above it, and its confirm
+  // approval.
+  const po = await agentTool('create_draft_purchase_order', {
+    idempotencyKey: key('r73-po'),
+    party: 'R54 Order Supplier',
+    date: '2026-04-02',
+    expectedDate: '2026-04-25',
+    items: [{ item: 'R54 Fitting', quantity: 3, rate: '50.00', tax: null }],
+  });
+  const poName = po.name as string;
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('r73-req'),
+    schemaName: 'PurchaseOrder',
+    name: poName,
+    action: 'confirm',
+  });
+  const approvalId = String(req.approval.id);
+
+  // 3. The order page: "Needs sign-off", its approval pending, linked.
+  const orderPage = async () => {
+    const m = await mountApp('OrderDetail.vue', `/orders/${poName}`, {
+      name: poName,
+    });
+    await until(() => m.byTest('order-status').length > 0);
+    const out = {
+      badge: flat(m.byTest('order-sign-off')[0]),
+      state: flat(m.byTest('order-sign-off-state')[0]),
+      used: flat(m.byTest('order-sign-off-used')[0]),
+      links: allNodes(m.root)
+        .filter((n) => n.tag === 'a')
+        .map((n) => String(n.props.href))
+        .filter((h) => h.includes(approvalId)),
+    };
+    m.unmount();
+    return out;
+  };
+  const draftPage = await orderPage();
+  t.deepEqual(
+    [draftPage.badge, draftPage.state, draftPage.used, draftPage.links],
+    [
+      translate('en', 'orders.signOff.needed'),
+      `${translate('en', 'orders.signOff.approval', {
+        status: translate('en', 'status.pending'),
+      })} ${approvalId}`,
+      '',
+      [`/a/${approvalId}`],
+    ],
+    'the draft order’s page: “Needs sign-off”, its approval pending, linked'
+  );
+
+  // 4. The approval card: the order as signed, its total against the
+  // threshold, and it posts nothing (no posting preview).
+  const card = await mountApp('ApprovalDetail.vue', `/a/${approvalId}`, {
+    id: approvalId,
+  });
+  await until(() => card.byTest('confirm-company').length > 0);
+  const lines = card
+    .byTest('confirm-line')
+    .map((r) => r.children.filter((c) => c.tag === 'td').map((c) => flat(c)));
+  const cardOut = {
+    title: flat(card.byTest('confirm-title')[0]),
+    badge: flat(card.byTest('action-confirm')[0]),
+    lines,
+    total: flat(card.byTest('confirm-total')[0]),
+    company: flat(card.byTest('confirm-company')[0]),
+    postsNothing: flat(card.byTest('confirm-posts-nothing')[0]),
+    preview: card.byTest('signed-posting').length,
+    documentContent: card.byTest('lines').length,
+    decide: card.byTest('decide').length,
+    what: textOf(card.root).includes(translate('en', 'doc.confirm')),
+  };
+  card.unmount();
+  t.deepEqual(
+    cardOut,
+    {
+      title: translate('en', 'confirm.title', { name: poName }),
+      badge: translate('en', 'action.confirm'),
+      lines: [['R54 Fitting', '3', 'Unit', usd('50.00'), '', usd('150.00')]],
+      total: usd('150.00'),
+      company: translate('en', 'confirm.company.above', {
+        currency: 'USD',
+        total: usd('150.00'),
+        threshold: usd('100.00'),
+      }),
+      postsNothing: translate('en', 'confirm.postsNothing'),
+      preview: 0,
+      documentContent: 0,
+      decide: 1,
+      what: true,
+    },
+    `the approval card: “${cardOut.title}”, the order as signed (each line as entered), its total against the threshold; it posts nothing, no posting preview`
+  );
+
+  // 5. The list by action: confirm shows it; post doesn't.
+  const listAt = async (action: string) => {
+    const m = await mountApp('ApprovalList.vue', `/approvals?action=${action}`);
+    await until(
+      () => m.byTest('list').length > 0 || m.byTest('empty').length > 0
+    );
+    const ids = m.byTest('list')[0]
+      ? allNodes(m.byTest('list')[0])
+          .filter((n) => n.tag === 'tr' && n.props['data-id'])
+          .map((n) => String(n.props['data-id']))
+      : [];
+    const confirmBadges = m.byTest('row-confirm').length;
+    m.unmount();
+    return { ids, confirmBadges };
+  };
+  const confirmRows = await listAt('confirm');
+  const postRows = await listAt('submit');
+  t.deepEqual(
+    [
+      confirmRows.ids.includes(approvalId),
+      confirmRows.ids.length === confirmRows.confirmBadges,
+      postRows.ids.includes(approvalId),
+      postRows.ids.length > 0,
+    ],
+    [true, true, false, true],
+    'the list by action: “Confirm an order” lists confirm approvals only (each marked); “Post” lists none of them'
+  );
+
+  // 6. Approved, then confirmed by the agent: the order page names the
+  // approval it used.
+  await api.decide(APPROVER_TOKEN, approvalId, {
+    decision: 'approve',
+    approverId: 'Demo Approver',
+    reason: 'r73: checked the order',
+  });
+  await agentTool('confirm_order', {
+    idempotencyKey: key('r73-confirm'),
+    order: poName,
+  });
+  const confirmedPage = await orderPage();
+  t.deepEqual(
+    [confirmedPage.badge, confirmedPage.used, confirmedPage.links],
+    [
+      '',
+      `${translate('en', 'orders.signOff.used')} ${approvalId}`,
+      [`/a/${approvalId}`],
+    ],
+    'confirmed: no “Needs sign-off”; the page names the approval it used, linked'
+  );
+
+  // 7. Cleared from the page: null is sent; no threshold now.
+  const cleared = await setThreshold(null, 'r73: no sign-off');
+  t.deepEqual(
+    [sent[sent.length - 1]?.purchaseOrderApprovalAbove, cleared.after],
+    [
+      null,
+      translate('en', 'settings.threshold.state', {
+        state: translate('en', 'settings.threshold.none'),
+      }),
+    ],
+    'cleared: null is sent; no purchase order needs a sign-off'
+  );
+  t.deepEqual(
+    [
+      translate('en', 'settings.threshold.zero'),
+      ord.signOffCompare('0.01', '0'),
+      ord.signOffCompare('0', '0'),
+      ord.signOffCompare('150.00', null),
+      ord.signOffCompare(null, '100'),
+    ],
+    [
+      'every purchase order with a positive total',
+      'above',
+      'notAbove',
+      'noThreshold',
+      'unknown',
+    ],
+    '0 means every purchase order with a positive total (said so); no threshold; an unknown total'
+  );
+
+  // 8. The actions and the refusals, pinned to the server's code; each in
+  // words in en, vi and pl.
+  const approvalsTs = fs.readFileSync(
+    path.join(root, 'agent-tools/approvals.ts'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      ...(
+        /export const APPROVAL_ACTIONS = \[([^\]]*)\]/.exec(approvalsTs)?.[1] ??
+        ''
+      ).matchAll(/'([a-z]+)'/g),
+    ].map((m) => m[1]),
+    [...v.APPROVAL_ACTIONS],
+    'the UI knows every approval action the core takes (APPROVAL_ACTIONS)'
+  );
+  const signoffTs = fs.readFileSync(
+    path.join(root, 'models/baseModels/Order/orderSignoff.ts'),
+    'utf8'
+  );
+  t.deepEqual(
+    ord.SIGN_OFF_REFUSALS.filter(
+      (c) => !`${approvalsTs}\n${signoffTs}`.includes(`'${c}'`)
+    ),
+    [],
+    'each sign-off refusal is one the core gives'
+  );
+  t.deepEqual(
+    [
+      ord.orderRefusal(
+        {
+          code: 'VALIDATION_ERROR',
+          details: { coreCode: 'SIGN_OFF_NOT_NEEDED' },
+        },
+        'request_approval'
+      )?.key,
+      ord.orderRefusal({ code: 'APPROVAL_REQUIRED' }, 'confirm_order')?.key,
+      ord.orderRefusal({ code: 'APPROVAL_REQUIRED' }, 'submit_document'),
+      ord.orderRefusal(
+        {
+          code: 'BUSINESS_RULE_VIOLATION',
+          details: { reason: 'AMEND_NEEDS_SIGNOFF' },
+        },
+        'amend_order'
+      )?.key,
+      ord.orderRefusal(
+        {
+          code: 'VALIDATION_ERROR',
+          details: { reason: 'RATE_REQUIRED', field: 'exchangeRate' },
+        },
+        'confirm_order'
+      )?.key,
+    ],
+    [
+      'orders.refusal.SIGN_OFF_NOT_NEEDED',
+      'orders.refusal.APPROVAL_REQUIRED',
+      null,
+      'orders.refusal.AMEND_NEEDS_SIGNOFF',
+      'orders.refusal.RATE_REQUIRED',
+    ],
+    'the refusals in words, by where the core puts the code; submit_document’s APPROVAL_REQUIRED is not an order’s'
+  );
+  const keys73 = Object.keys(TABLES.en).filter(
+    (k) =>
+      /^(confirm\.|settings\.threshold\.|orders\.signOff\.|list\.action)/.test(
+        k
+      ) ||
+      ['action.confirm', 'doc.confirm', 'posting.nextConfirm'].includes(k) ||
+      ord.SIGN_OFF_REFUSALS.some((c) => k === `orders.refusal.${c}`)
+  );
+  t.deepEqual(
+    (['vi', 'pl'] as const).flatMap((l) =>
+      keys73.filter((k) => !(k in TABLES[l])).map((k) => `${l} ${k}`)
+    ),
+    [],
+    `every #53 word in vi and pl (${keys73.length})`
+  );
+  ses.signOut();
   t.end();
 });
 
