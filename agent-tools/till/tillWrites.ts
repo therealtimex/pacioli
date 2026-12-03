@@ -962,6 +962,14 @@ export async function recordReturn(
             else await br[i].set('quantity', -Math.abs(q));
           }
           await back.set('tillSession', String(s.name));
+          // #67 (lead core2-task r87): the goods go back against this
+          // return's credit note, as the core's note goods returns do
+          // (draftStockReturnForInvoiceReturn), not the sale getReturnDoc
+          // copies. Discarding the return then finds them (discardTillSale
+          // takes the session's drafts by backReference); a second return
+          // of the same sale keeps its own; and at posting they take back
+          // what the note has left to return, not the sale's left to ship.
+          await back.set('backReference', ret.name);
           if ((back.items as Doc[]).length) await back.sync();
           else back = null;
         }
