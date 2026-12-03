@@ -30,6 +30,7 @@ import {
   summarizeBatch,
 } from 'agent-tools/batches';
 import { getFyo } from 'server/core';
+import { AGENT_TOKEN_NOTE } from 'server/cashiers';
 import test from 'tape';
 import { ApiError, createApi, isTokenRefusal } from '../src/lib/api';
 import {
@@ -19931,10 +19932,16 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
     m.byTest('field-error').filter((n) => n.props['data-field'] === f);
   // The approver's cashier calls, recorded.
   const sent: [string, unknown[]][] = [];
+  // The server's answers too (whether it sent the agent-token note).
+  const answered: Record<string, unknown>[] = [];
   const rec = (name: 'newCashier' | 'revokeCashier') =>
     (async (...a: unknown[]) => {
       sent.push([name, a.slice(1)]);
-      return (api[name] as (...x: unknown[]) => Promise<unknown>)(...a);
+      const out = await (api[name] as (...x: unknown[]) => Promise<unknown>)(
+        ...a
+      );
+      answered.push(out as Record<string, unknown>);
+      return out;
     }) as never;
   const mocks = {
     'lib/useApi': {
@@ -19978,7 +19985,11 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
     const made = (await api.cashiers(APPROVER_TOKEN)).cashiers.find(
       (c) => c.fullName === NAME
     );
-    const firstLive = !listedBefore.some((c) => !c.revokedAt);
+    // verifier-2 r70: the server sends the note only for the one open
+    // company's first live cashier (32145f1e); this suite has opened others,
+    // so the page follows the answer: the note iff agentTokenNowRequired.
+    const answer = answered[0] ?? {};
+    const noteSent = answer.agentTokenNowRequired === true;
     t.deepEqual(
       [
         empty,
@@ -19989,7 +20000,10 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
         who?.cashier?.fullName,
         page.byTest('cashiers-made')[0]?.props.role,
         flat(page.byTest('cashiers-made-once')[0]),
-        page.byTest('cashiers-agent-note').length,
+        [
+          page.byTest('cashiers-agent-note').length,
+          flat(page.byTest('cashiers-agent-note')[0]),
+        ],
         page
           .byTest('cashiers-row')
           .some((r) => r.props['data-id'] === made?.id),
@@ -20015,18 +20029,11 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
         NAME,
         'alertdialog',
         translate('en', 'cashiers.made.once'),
-        firstLive ? 1 : 0,
+        noteSent ? [1, String(answer.agentTokenNote)] : [0, ''],
         true,
       ],
-      'new cashier: no name, a control character or no reason said at the field, nothing sent; then sent with the approver’s name and reason; the sign-in shown once, in a dialog, "the only time"; it is that cashier’s; listed'
+      'new cashier: no name, a control character or no reason said at the field, nothing sent; then sent with the approver’s name and reason; the sign-in shown once, in a dialog, "the only time"; it is that cashier’s; the server’s agent-token note iff it sent agentTokenNowRequired; listed'
     );
-    if (firstLive)
-      t.ok(
-        flat(page.byTest('cashiers-agent-note')[0]).startsWith(
-          'From now on, agents need the agent token'
-        ),
-        'the company’s first live cashier: the server’s note on the agent token, in the dialog'
-      );
 
     // 2. Copy copies it; nothing written to storage, the URL or the logs;
     // closing the dialog drops it; a new mount never has it.
@@ -20059,6 +20066,66 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
       ],
       [true, [tok], [], false, false, false, [0, 0, false]],
       'Copy copies it; no piece of it in storage, the URL or the logs; "I’ve saved it" closes the dialog and the page no longer holds it'
+    );
+
+    // 2b. The note as the server words it: shown with agentTokenNowRequired
+    // (the one open company's first live cashier), never without it. The
+    // answers stubbed (a made-up token, nothing created).
+    const stubbedNote = async (extra: Record<string, unknown>) => {
+      const m = await mountApp(
+        'Cashiers.vue',
+        '/till/cashiers',
+        {},
+        {
+          'lib/useApi': {
+            ...mocks['lib/useApi'],
+            api: {
+              ...api,
+              newCashier: async () => ({
+                cashier: {
+                  id: 'CSH-0000abcd',
+                  fullName: 'R80 Stub (sample)',
+                  madeAt: null,
+                  madeBy: 'Demo Owner',
+                  revokedAt: null,
+                  revokedBy: null,
+                  revokeReason: null,
+                },
+                token: `pacioli-cashier-${'0f'.repeat(32)}`,
+                ...extra,
+              }),
+            },
+          },
+        }
+      );
+      await until(() => m.byTest('cashiers-new').length > 0);
+      fire(m.where('id', 'cashiers-name')[0], 'R80 Stub (sample)');
+      fire(m.where('id', 'cashiers-reason')[0], 'r80: stub');
+      await submit(m.byTest('cashiers-new')[0]);
+      await until(() => m.byTest('cashiers-made').length > 0);
+      const out = [
+        m.byTest('cashiers-made').length,
+        m.byTest('cashiers-agent-note').length,
+        flat(m.byTest('cashiers-agent-note')[0]),
+      ];
+      m.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [
+        await stubbedNote({
+          agentTokenNowRequired: true,
+          agentTokenNote: AGENT_TOKEN_NOTE,
+        }),
+        await stubbedNote({ agentTokenNote: AGENT_TOKEN_NOTE }),
+        await stubbedNote({}),
+      ],
+      [
+        [1, 1, AGENT_TOKEN_NOTE],
+        [1, 0, ''],
+        [1, 0, ''],
+      ],
+      'the agent-token note: the server’s own sentence in the dialog when it sends agentTokenNowRequired; not without the flag, nor when it sends nothing'
     );
 
     // 3. The menu by role, the till's owner-run line, the header.
