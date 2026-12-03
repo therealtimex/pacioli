@@ -23,6 +23,7 @@ import {
   defaultCostCenterFor,
   isPostedInDb,
 } from 'models/baseModels/CostCenter/dimensions';
+import { sameLineKey } from './lineAllocation';
 
 export class StockTransferItem extends TransferItem {
   item?: string;
@@ -61,6 +62,19 @@ export class StockTransferItem extends TransferItem {
     return !!this.parentdoc?.isReturn;
   }
 
+  /**
+   * This line's line on the invoice it was made from: the one with its own
+   * item, cost centre and project, else the item's first (#42, lead
+   * core-task r70 §2f: one item on two lines takes each line's discount).
+   */
+  #invoiceLineOf(invoice: SalesInvoice | PurchaseInvoice | undefined) {
+    const lines = invoice?.items ?? [];
+    return (
+      lines.find((l) => sameLineKey(l, this)) ??
+      lines.find((l) => l.item === this.item)
+    );
+  }
+
   async getItemDiscountAmount(): Promise<Money | undefined> {
     const docData = (await this.fyo.doc.getDoc(
       this.parentSchemaName == ModelNameEnum.Shipment
@@ -69,9 +83,7 @@ export class StockTransferItem extends TransferItem {
       this.parentdoc?.backReference
     )) as SalesInvoice | PurchaseInvoice;
 
-    const discountAmount = docData?.items?.find(
-      (val) => val.item === this.item
-    )?.itemDiscountAmount;
+    const discountAmount = this.#invoiceLineOf(docData)?.itemDiscountAmount;
 
     return discountAmount;
   }
@@ -84,9 +96,7 @@ export class StockTransferItem extends TransferItem {
       this.parentdoc?.backReference
     )) as SalesInvoice | PurchaseInvoice;
 
-    const discountPercent = docData?.items?.find(
-      (val) => val.item === this.item
-    )?.itemDiscountPercent;
+    const discountPercent = this.#invoiceLineOf(docData)?.itemDiscountPercent;
 
     return discountPercent;
   }
@@ -372,9 +382,7 @@ export class StockTransferItem extends TransferItem {
               this.parentdoc.backReference
             )) as SalesInvoice;
 
-            const invoiceItem = salesInvoice?.items?.find(
-              (val) => val.item === this.item
-            );
+            const invoiceItem = this.#invoiceLineOf(salesInvoice);
 
             if (invoiceItem?.serialNumber) {
               return invoiceItem.serialNumber as string;

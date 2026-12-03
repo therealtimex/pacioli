@@ -1419,8 +1419,10 @@ export abstract class Invoice extends Transactional {
   /**
    * Pacioli (Spike 03 / WP1.3, finding 2): the quantity of each line of this
    * invoice that is not returned yet. The lines of submitted, uncancelled
-   * returns are taken off the lines with the same item and rate first, then
-   * off any line with the same item, in line order (allocateReturnLines).
+   * returns are taken off the lines with the same item, rate, cost centre
+   * and project first, then the same item and rate, then any line with the
+   * same item, in line order (allocateReturnLines). `docItems` without a
+   * cost centre or project are lines without them (#42, lead r70).
    */
   async getReturnableQuantities(docItems: DocValueMap[]): Promise<number[]> {
     const lines = docItems.map((d) => ({
@@ -1428,10 +1430,53 @@ export abstract class Invoice extends Transactional {
       rate: (d.rate as Money | undefined) ?? this.fyo.pesa(0),
       quantity: Math.abs((d.quantity as number) ?? 0),
       amount: (d.amount as Money | undefined) ?? this.fyo.pesa(0),
+      costCenter: dimensionOf(d.costCenter),
+      project: dimensionOf(d.project),
     }));
     const state = newAllocation(lines);
     for (const ret of await this.getSubmittedReturns()) {
       allocateReturnLines(state, returnLinesOf(ret));
+    }
+
+    return state.remaining;
+  }
+
+  /**
+   * #42 (lead core-task r70): what is still returnable on each line of this
+   * (posted) invoice, for a tool that drafts a note: after its submitted,
+   * uncancelled returns and, with `includeDrafts`, its uncancelled drafts
+   * too; `exclude` (a note's name) is left out of both. The same allocation
+   * as the core's own checks (allocateReturnLines), so a tool keeps no copy
+   * of it.
+   */
+  async getReturnableByLine(
+    opts: { includeDrafts?: boolean; exclude?: string } = {}
+  ): Promise<number[]> {
+    const state = newAllocation(invoiceLinesOf(this));
+    for (const ret of await this.getSubmittedReturns(opts.exclude)) {
+      allocateReturnLines(state, returnLinesOf(ret));
+    }
+    if (opts.includeDrafts && this.name) {
+      const drafts = (await this.fyo.db.getAllRaw(this.schemaName, {
+        fields: ['name'],
+        filters: {
+          returnAgainst: this.name,
+          submitted: false,
+          cancelled: false,
+        },
+        orderBy: 'name',
+        order: 'asc',
+      })) as { name: string }[];
+      for (const { name } of drafts) {
+        if (name === opts.exclude) {
+          continue;
+        }
+        const draft = (await this.fyo.doc.getDoc(
+          this.schemaName,
+          name
+        )) as Invoice;
+        allocateReturnLines(state, returnLinesOf(draft));
+      }
     }
 
     return state.remaining;
@@ -1494,20 +1539,35 @@ export abstract class Invoice extends Transactional {
         .filter(
           (_, i) =>
             state.lines[i].item === line.item &&
-            state.lines[i].rate.eq(line.rate)
+            state.lines[i].rate.eq(line.rate) &&
+            state.lines[i].costCenter === line.costCenter &&
+            state.lines[i].project === line.project
         )
         .reduce((a, b) => a + b, 0);
+    // #42 (lead r70): where the item carries a cost centre or project, on
+    // this return or its invoice, the line is named with them too (a line
+    // without them as such); otherwise as before, by item and rate.
+    const withDimensions = (line: AllocLine) =>
+      [line, ...state.lines.filter((l) => l.item === line.item)].some(
+        (l) => l.costCenter || l.project
+      );
+    const onLine = (line: AllocLine) => {
+      const base = `${line.item} ${line.quantity} at ${line.rate.round(2)}`;
+      if (!withDimensions(line)) {
+        return `${base} (unreturned at that rate: ${unreturned(line)})`;
+      }
+      return `${base}, ${
+        line.costCenter ? `cost centre ${line.costCenter}` : 'no cost centre'
+      }, ${
+        line.project ? `project ${line.project}` : 'no project'
+      } (unreturned on such a line: ${unreturned(line)})`;
+    };
     throw new ValidationError(
       t`${
         this.name ?? 'This return'
       } returns more than is still unreturned on ${this.returnAgainst}: ${over
-        .map(
-          ({ line }) =>
-            `${line.item} ${line.quantity} at ${line.rate.round(
-              2
-            )} (unreturned at that rate: ${unreturned(line)})`
-        )
-        .join(', ')}.`
+        .map(({ line }) => onLine(line))
+        .join('; ')}.`
     );
   }
 
@@ -3280,6 +3340,14 @@ interface AllocLine {
   rate: Money;
   quantity: number;
   amount: Money;
+  /** #42 (lead core-task r70): the line's cost centre and project, or null. */
+  costCenter: string | null;
+  project: string | null;
+}
+
+/** A line's cost centre or project as an allocation key: '' and null are none. */
+function dimensionOf(value: unknown): string | null {
+  return typeof value === 'string' && value ? value : null;
 }
 
 interface Allocation {
@@ -3303,6 +3371,8 @@ function invoiceLinesOf(invoice: Invoice): AllocLine[] {
     rate: row.rate ?? invoice.fyo.pesa(0),
     quantity: Math.abs(row.quantity ?? 0),
     amount: (row.amount ?? invoice.fyo.pesa(0)).abs(),
+    costCenter: dimensionOf(row.costCenter),
+    project: dimensionOf(row.project),
   }));
 }
 
@@ -3319,18 +3389,25 @@ function newAllocation(lines: AllocLine[]): Allocation {
 }
 
 /**
- * Takes `returnLines` off the invoice lines still remaining: the same item
- * and rate first, then (unless `sameRateOnly`) any line with the same item,
- * in line order. The return being checked or completed uses `sameRateOnly`:
- * each of its lines returns units of invoice lines with its own rate (lead
- * decision 3, "on that invoice line"; core-verify r3 R6). The fallback is
- * kept for counting returns already submitted, e.g. legacy notes. Each
- * return line's amount is taken off in proportion to the quantity taken.
+ * Takes `returnLines` off the invoice lines still remaining, in line order:
+ * - **P1:** the same item, rate, cost centre and project (#42, lead
+ *   core-task r70: one item on two lines with different centres is two
+ *   lines to return; no centre matches no centre);
+ * - **P2** (counting only): the same item and rate, any centre and project;
+ * - **P3** (counting only): the same item, any rate.
+ *
+ * The return being checked or completed is `strict`: P1 only. Each of its
+ * lines returns units of invoice lines with its own rate (lead decision 3,
+ * "on that invoice line"; core-verify r3 R6) and its own centre and
+ * project, so a note can't take another centre's units while posting to
+ * its own. P2 and P3 count returns already submitted that P1 can't place
+ * (legacy notes, a line edited by hand). Each return line's amount is taken
+ * off in proportion to the quantity taken.
  */
 function allocateReturnLines(
   state: Allocation,
   returnLines: AllocLine[],
-  sameRateOnly = false
+  strict = false
 ) {
   const left = returnLines.map((r) => r.quantity);
   const leftAmount = returnLines.map((r) => r.amount);
@@ -3338,7 +3415,7 @@ function allocateReturnLines(
     () => []
   );
 
-  const pass = (sameRate: boolean) => {
+  const pass = (sameRate: boolean, sameDimensions: boolean) => {
     returnLines.forEach((ret, j) => {
       state.lines.forEach((line, i) => {
         if (left[j] <= 0 || state.remaining[i] <= 0 || line.item !== ret.item) {
@@ -3346,6 +3423,13 @@ function allocateReturnLines(
         }
 
         if (sameRate && !line.rate.eq(ret.rate)) {
+          return;
+        }
+
+        if (
+          sameDimensions &&
+          (line.costCenter !== ret.costCenter || line.project !== ret.project)
+        ) {
           return;
         }
 
@@ -3364,9 +3448,10 @@ function allocateReturnLines(
     });
   };
 
-  pass(true);
-  if (!sameRateOnly) {
-    pass(false);
+  pass(true, true);
+  if (!strict) {
+    pass(true, false);
+    pass(false, false);
   }
   return { leftover: left, takes };
 }

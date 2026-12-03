@@ -38,6 +38,7 @@ import {
   postingPreviewOf,
 } from './valuation';
 import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
+import { allocateToLines } from './lineAllocation';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 
 export abstract class StockTransfer extends Transfer {
@@ -491,7 +492,6 @@ export abstract class StockTransfer extends Transfer {
       schemaName,
       this.backReference
     )) as Invoice;
-    const transferMap = this._getTransferMap();
 
     // Pacioli (#61 part 2): a return made from a credit or debit note (its
     // backReference) takes back what the note has left to return. The
@@ -502,23 +502,39 @@ export abstract class StockTransfer extends Transfer {
     // ended at +1. Only for a note: a return drafted from a shipment made
     // from an invoice carries that invoice (getReturnDoc copies it), and
     // gives it back what it returned, as in Frappe Books (lead r62).
+    // #42 (lead core-task r70 §2a): each of this transfer's lines moves the
+    // invoice line with its own item, cost centre and project first, then
+    // the item's other lines, in line order (allocateToLines). With one
+    // item on two lines on different centres, a shipment of one centre's
+    // units no longer counts them as the other's (and the next shipment
+    // drafted from the invoice then shipping that centre's units again).
+    const rows = (invoice.items ?? []) as InvoiceItem[];
+    const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+    const notTransferredOf = (row: InvoiceItem) => num(row.stockNotTransferred);
+    const lines = (this.items ?? []).filter((r) => r.item && r.quantity);
     if (this.isReturn && invoice.isReturn) {
-      for (const row of invoice.items ?? []) {
-        const item = row.item!;
-        const left = transferMap[item];
-        const quantity = row.quantity ?? 0;
-        const notTransferred = (row.stockNotTransferred as number) ?? 0;
-        if (typeof left !== 'number' || !(left < 0)) {
-          continue;
+      // A return taking back a note's goods: the note's lines and the
+      // return's are negative; what is left moves toward 0 by what the
+      // return took, and back on its cancel, never past 0 or the line's
+      // quantity.
+      const wanted = lines
+        .filter((r) => num(r.quantity) < 0)
+        .map((r) => ({ line: r, quantity: -num(r.quantity) }));
+      const room = rows.map((row) =>
+        this.isCancelled
+          ? notTransferredOf(row) - num(row.quantity)
+          : -notTransferredOf(row)
+      );
+      const { taken } = allocateToLines(rows, room, wanted);
+      for (const [i, row] of rows.entries()) {
+        if (taken[i] > 0) {
+          await row.set(
+            'stockNotTransferred',
+            this.isCancelled
+              ? notTransferredOf(row) - taken[i]
+              : notTransferredOf(row) + taken[i]
+          );
         }
-        const moved = this.isCancelled
-          ? Math.max(left, Math.min(0, quantity - notTransferred))
-          : Math.max(left, Math.min(0, notTransferred));
-        await row.set(
-          'stockNotTransferred',
-          this.isCancelled ? notTransferred + moved : notTransferred - moved
-        );
-        transferMap[item] = left - moved;
       }
       await invoice.setAndSync(
         'stockNotTransferred',
@@ -527,34 +543,32 @@ export abstract class StockTransfer extends Transfer {
       return;
     }
 
-    for (const row of invoice.items ?? []) {
-      const item = row.item!;
-      const quantity = row.quantity!;
-      const notTransferred = (row.stockNotTransferred as number) ?? 0;
-
-      const transferred = transferMap[item];
-      if (
-        typeof transferred !== 'number' ||
-        typeof notTransferred !== 'number'
-      ) {
+    // An invoice's lines: a shipment (or receipt) takes off what is left to
+    // transfer; its cancel, or a goods return of it, puts it back, never
+    // past the line's quantity.
+    const sign = this.isCancelled ? -1 : 1;
+    for (const takeOff of [true, false]) {
+      const wanted = lines
+        .filter((r) => sign * num(r.quantity) > 0 === takeOff)
+        .map((r) => ({ line: r, quantity: Math.abs(num(r.quantity)) }));
+      if (!wanted.length) {
         continue;
       }
-
-      if (this.isCancelled) {
-        await row.set(
-          'stockNotTransferred',
-          Math.min(notTransferred + transferred, quantity)
-        );
-        transferMap[item] = Math.max(
-          transferred + notTransferred - quantity,
-          0
-        );
-      } else {
-        await row.set(
-          'stockNotTransferred',
-          Math.max(notTransferred - transferred, 0)
-        );
-        transferMap[item] = Math.max(transferred - notTransferred, 0);
+      const room = rows.map((row) =>
+        takeOff
+          ? notTransferredOf(row)
+          : num(row.quantity) - notTransferredOf(row)
+      );
+      const { taken } = allocateToLines(rows, room, wanted);
+      for (const [i, row] of rows.entries()) {
+        if (taken[i] > 0) {
+          await row.set(
+            'stockNotTransferred',
+            takeOff
+              ? notTransferredOf(row) - taken[i]
+              : notTransferredOf(row) + taken[i]
+          );
+        }
       }
     }
 
@@ -603,23 +617,6 @@ export abstract class StockTransfer extends Transfer {
     throw new ValidationError(
       t`Cannot cancel ${this.schema.label} ${this.name} because of the following ${label}: ${returnDocNames}`
     );
-  }
-
-  _getTransferMap() {
-    return (this.items ?? []).reduce((acc, item) => {
-      if (!item.item) {
-        return acc;
-      }
-
-      if (!item.quantity) {
-        return acc;
-      }
-
-      acc[item.item] ??= 0;
-      acc[item.item] += item.quantity;
-
-      return acc;
-    }, {} as Record<string, number>);
   }
 
   override duplicate(): Doc {
@@ -766,6 +763,48 @@ export abstract class StockTransfer extends Transfer {
     return invoice;
   }
 
+  /**
+   * What is left to return on each of `docItems` (this transfer's lines)
+   * that is `plain`, after its submitted, uncancelled returns; 0 for the
+   * others (#42, lead core-task r70 §2d).
+   */
+  async #leftToReturnByLine(
+    docItems: DocValueMap[],
+    plain: (row: DocValueMap) => boolean
+  ): Promise<number[]> {
+    const returns = (await this.fyo.db.getAllRaw(this.schemaName, {
+      fields: ['name'],
+      filters: { returnAgainst: this.name!, submitted: true, cancelled: false },
+    })) as { name: string }[];
+    const back = returns.length
+      ? ((await this.fyo.db.getAllRaw(`${this.schemaName}Item`, {
+          fields: [
+            'item',
+            'costCenter',
+            'project',
+            'quantity',
+            'batch',
+            'serialNumber',
+          ],
+          filters: { parent: ['in', returns.map((r) => r.name)] },
+          orderBy: 'idx',
+          order: 'asc',
+        })) as DocValueMap[])
+      : [];
+    const room = docItems.map((row) =>
+      plain(row) ? Math.abs(Number(row.quantity ?? 0)) : 0
+    );
+    const { taken } = allocateToLines(
+      docItems,
+      room,
+      back.filter(plain).map((row) => ({
+        line: row,
+        quantity: Math.abs(Number(row.quantity ?? 0)),
+      }))
+    );
+    return room.map((r, i) => r - taken[i]);
+  }
+
   async getReturnDoc(): Promise<StockTransfer | undefined> {
     if (!this.name) {
       return;
@@ -784,7 +823,28 @@ export abstract class StockTransfer extends Transfer {
       this.schemaName,
       this.name
     );
-    for (const item of docItems) {
+    // #42 (lead core-task r70 §2d): after a first return, a line without a
+    // batch or serial number gets what is left of its own quantity, the
+    // earlier returns' lines taken off the lines with their own item, cost
+    // centre and project first, then the item's other lines
+    // (allocateToLines). The per-item balance gave the item's first line
+    // all of it, on that line's centre, and skipped the others.
+    const plain = (row: DocValueMap) => !row.batch && !row.serialNumber;
+    const leftOnLine = returnBalanceItemsQty
+      ? await this.#leftToReturnByLine(docItems, plain)
+      : [];
+    for (const [i, item] of docItems.entries()) {
+      if (returnBalanceItemsQty && plain(item)) {
+        // Every line, as before, with what is left of its own quantity (0
+        // when it is all back: valuation then refuses more, naming it).
+        returnDocItems.push({
+          ...item,
+          name: undefined,
+          quantity: leftOnLine[i] > 1e-9 ? -leftOnLine[i] : 0,
+        });
+        continue;
+      }
+
       if (!returnBalanceItemsQty) {
         returnDocItems = docItems;
         returnDocItems.map((row) => {
