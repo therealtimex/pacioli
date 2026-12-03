@@ -683,6 +683,60 @@ test('get_gstr1 csv: exp and cdnur (UR Type); get_gst_register export columns', 
   );
 });
 
+test("a non-export error from the export checks is rethrown as it is: a database error's bound values never reach the answer (verifier-2 r36 note 1, lead r53/r56)", async (t) => {
+  // A database-shaped error carrying a marker, as knex's carry their bound
+  // values (#31 r71). Rethrown, toAgentToolError masks it; wrapped into a
+  // refusal, its text would be returned.
+  const MARKER = 'SECRET-BINDING-53';
+  const dbError = () =>
+    new Error(
+      `select * from \`SalesInvoice\` where \`name\` = '${MARKER}' - SQLITE_ERROR: no such column`
+    );
+  // The module objects the code calls through (CommonJS, live bindings).
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const exportsModule = require('models/regionalModels/in/exports');
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const billModule = require('models/regionalModels/in/ShippingBill');
+  const realCheck = exportsModule.assertExportPostable;
+  const realValidate = billModule.ShippingBill.prototype.validate;
+  const draft = await sale(
+    ABROAD,
+    '2026-06-15',
+    [['Exp Widget', 1, '1000.00', 'IGST-18']],
+    { gstExport: 'WPAY' }
+  );
+  let request: Any = null;
+  let bill: Any = null;
+  try {
+    exportsModule.assertExportPostable = () => Promise.reject(dbError());
+    request = await fails('request_approval', {
+      schemaName: SI,
+      name: draft.name,
+    });
+    billModule.ShippingBill.prototype.validate = () =>
+      Promise.reject(dbError());
+    bill = await fails('set_shipping_bill', {
+      salesInvoice: N.A,
+      portCode: 'INXYZ1',
+      billNumber: 'SB-0005',
+      billDate: '2026-06-13',
+    });
+  } finally {
+    exportsModule.assertExportPostable = realCheck;
+    billModule.ShippingBill.prototype.validate = realValidate;
+  }
+  for (const [label, r] of [
+    ['request_approval', request],
+    ['set_shipping_bill', bill],
+  ] as const) {
+    t.deepEqual(
+      [r?.code, JSON.stringify(r).includes(MARKER)],
+      ['EXECUTION_ERROR', false],
+      `${label}: the database error is masked (${String(r?.message)})`
+    );
+  }
+});
+
 test('close', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await fyo.close();
