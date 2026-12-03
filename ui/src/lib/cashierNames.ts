@@ -1,0 +1,71 @@
+/**
+ * #65 P2 (lead r80 item 5, r82): a cashier's session's batch is drafted by
+ * `cashier:<id>` (and requested by `till:cashier:<id>`). The approval pages
+ * name the cashier from GET /api/till/cashiers, which lists revoked ones
+ * too (a cashier is never deleted); "a cashier" when the id isn't listed or
+ * the list can't be read. Read when a page first shows such an id, and
+ * again for an id it didn't list (a cashier added since), once per id.
+ * Names only: the list never carries a token or a digest.
+ */
+import { reactive } from 'vue';
+import { cashierIdOf } from './cashiers';
+import type { Cashier } from './cashiers';
+import { session, t } from './session';
+import { api } from './useApi';
+
+const read = reactive({
+  /** The sign-in the list was read with (another company, another list). */
+  token: '',
+  byId: {} as Record<string, Cashier>,
+  /** Ids read for and not listed: not read for again with this sign-in. */
+  unlisted: [] as string[],
+});
+let reading: Promise<void> | null = null;
+
+/** Reads the list for `id` unless it is there, or was read for already. */
+function readFor(tk: string, id: string) {
+  if (reading) return;
+  if (read.token === tk && (read.byId[id] || read.unlisted.includes(id)))
+    return;
+  reading = api
+    .cashiers(tk)
+    .then(({ cashiers }) => {
+      read.byId = Object.fromEntries(cashiers.map((c) => [c.id, c]));
+    })
+    .catch(() => {
+      read.byId = {};
+    })
+    .finally(() => {
+      if (read.token !== tk) read.unlisted = [];
+      read.token = tk;
+      if (!read.byId[id]) read.unlisted.push(id);
+      reading = null;
+    });
+}
+
+/** Whether `who` (a batch's draftedBy or requestedBy) is a cashier's. */
+export const isCashierWho = (who: string | null | undefined) =>
+  cashierIdOf(who) !== null;
+
+/**
+ * A cashier's name for `who`, or "a cashier" while unknown; null when `who`
+ * isn't a cashier's (the page shows it as before).
+ */
+export function cashierName(who: string | null | undefined): string | null {
+  const id = cashierIdOf(who);
+  if (!id) return null;
+  // Only the approver reads the list (a cashier never sees approval pages).
+  if (session.token && session.role === 'approver') readFor(session.token, id);
+  return read.byId[id]?.fullName ?? t('cashiers.someone');
+}
+
+/** "Drafted in the approval UI by …", or at the till by a cashier. */
+export function draftedByText(draftedBy: string): string {
+  const name = cashierName(draftedBy);
+  return name === null
+    ? t('own.draftedBy', { name: draftedBy })
+    : t('own.draftedByCashier', { name });
+}
+
+/** A requester as shown: a cashier's name for `till:cashier:<id>`. */
+export const requesterText = (who: string) => cashierName(who) ?? who;
