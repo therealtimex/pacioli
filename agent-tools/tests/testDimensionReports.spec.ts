@@ -271,4 +271,39 @@ test("a year closed: the P&L by centre leaves the close out, so Unassigned isn't
   t.equal(n(counted.netProfit.total), 0, 'and the year nets to 0 once closed');
 });
 
+test('verifier-2 r81: a group inside a group rolls up its descendants at any depth', async (t) => {
+  // North (a group) under Branches, North-1 under North; 2027, so the
+  // year above stays as pinned.
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'North',
+      parentCostCenter: 'Branches',
+      isGroup: true,
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.CostCenter, {
+      name: 'North-1',
+      parentCostCenter: 'North',
+    })
+    .sync();
+  await sale([{ rate: 40, costCenter: 'North-1' }], '2027-02-01');
+  const Y27 = { fromDate: '2027-01-01', toDate: '2027-12-31' };
+  const net = async (costCenter: string) =>
+    n(
+      (
+        await profitAndLoss(fyo, {
+          ...Y27,
+          periodicity: 'Yearly',
+          dimensions: { costCenter },
+        })
+      ).netProfit.total
+    );
+  t.deepEqual(
+    [await net('North-1'), await net('North'), await net('Branches')],
+    [40, 40, 40],
+    'North-1 40; North (its parent) 40; Branches, two levels up, 40'
+  );
+});
+
 closeTestFyo(fyo, __filename);
