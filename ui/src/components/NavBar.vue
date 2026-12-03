@@ -55,6 +55,8 @@ const LISTS: Link[] = [
   { to: '/contacts', key: 'nav.contacts', also: ['/leads'] },
   // r28: settings and masters that name a group account.
   { to: '/group-accounts', key: 'nav.groupRefs' },
+  // #42 P4: cost centres and projects (read-only).
+  { to: '/dimensions', key: 'nav.dimensions' },
   // r30 (#45): what is overdue, by party (a party's statement from there).
   { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
   // r34 (#22): the CSV mappings and what was imported with them.

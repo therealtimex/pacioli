@@ -11712,6 +11712,83 @@ test('ui r27: #19 links between invoices and receipts or shipments; #20 where a 
     );
   }
   session.lang = 'en';
+  // #42 (lead r84): one item on two cost centres is two entries, each with
+  // its centre and project (agent-dev's remainingByLine, the view's own
+  // function, on an invoice's rows); shown as two rows, each with them.
+  const { remainingByLine } = await import('agent-tools/stockLinkView');
+  const twoCentres = remainingByLine({
+    items: [
+      {
+        item: 'Sample item',
+        costCenter: 'East (sample)',
+        project: 'Fit-out (sample)',
+        stockNotTransferred: 2,
+      },
+      {
+        item: 'Sample item',
+        costCenter: 'West (sample)',
+        project: null,
+        stockNotTransferred: 1,
+      },
+      {
+        item: 'Sample item',
+        costCenter: 'East (sample)',
+        project: 'Fit-out (sample)',
+        stockNotTransferred: 1,
+      },
+    ],
+  } as never);
+  const split = stockLinks({
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1001',
+    notTransferred: [
+      ...twoCentres,
+      { item: 'Other (sample)', costCenter: '', project: 7, quantity: 1 },
+    ],
+  });
+  const splitHtml = await renderSfc(card, {
+    links: split,
+    schemaName: 'SalesInvoice',
+  });
+  const splitRows = splitHtml
+    .split('data-test="links-not-transferred-row"')
+    .slice(1)
+    .map((r) =>
+      r
+        .split('</tr>')[0]
+        // The rest of the row's own tag, then its cells' text.
+        .replace(/^[^>]*>/, '')
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    );
+  t.deepEqual(
+    [split?.notTransferred, splitRows],
+    [
+      [
+        {
+          item: 'Sample item',
+          costCenter: 'East (sample)',
+          project: 'Fit-out (sample)',
+          quantity: 3,
+        },
+        { item: 'Sample item', costCenter: 'West (sample)', quantity: 1 },
+        { item: 'Other (sample)', quantity: 1 },
+      ],
+      [
+        `Sample item ${translate('en', 'dims.costCenter', {
+          name: 'East (sample)',
+        })} · ${translate('en', 'dims.project', {
+          name: 'Fit-out (sample)',
+        })} 3`,
+        `Sample item ${translate('en', 'dims.costCenter', {
+          name: 'West (sample)',
+        })} 1`,
+        'Other (sample) 1',
+      ],
+    ],
+    'not yet shipped per item, cost centre and project (the view’s own function): one item on two centres, two rows, each naming its centre and project; an empty or malformed one left out'
+  );
   // #58: the document page mounted (was: DocumentPage read as text): the
   // purchase invoice fixture, with links and without.
   const pinv27 = viewFixture('document-PurchaseInvoice-PINV-1001.json');
@@ -19932,6 +20009,888 @@ test('ui r74 (#42 P4, step 1): the approval card shows each line’s cost centre
     ),
     [],
     'in words in vi and pl'
+  );
+  t.end();
+});
+
+test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on the real dimensions view', async (t) => {
+  const dl = await import('../src/lib/dimensions');
+  const { listDimensions } = await import('../../agent-tools/tools/dimensions');
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  const flat = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  // On the suite's server (r81: through agent-dev's GET /api/view/dimensions,
+  // r120, on master aafa7cd4): a group with a centre and a disabled centre under it; a closed
+  // project for a party, a disabled one. r74 made "R74 East" and "R74
+  // Fit-out" already.
+  const fyo = getFyo();
+  const make = async (schema: string, values: Record<string, unknown>) =>
+    (await fyo.doc
+      .getNewDoc(schema, values as Parameters<typeof fyo.doc.getNewDoc>[1])
+      .sync()) as unknown;
+  await make('CostCenter', { name: 'R79 Group (sample)', isGroup: true });
+  await make('CostCenter', {
+    name: 'R79 North (sample)',
+    parentCostCenter: 'R79 Group (sample)',
+  });
+  await make('CostCenter', {
+    name: 'R79 Old (sample)',
+    parentCostCenter: 'R79 Group (sample)',
+    disabled: true,
+  });
+  await make('Project', {
+    name: 'R79 Done (sample)',
+    status: 'closed',
+    party: 'R54 Order Supplier',
+  });
+  await make('Project', { name: 'R79 Paused (sample)', disabled: true });
+  const core = await listDimensions(fyo);
+  // The route's own answer: as VIEW.md has it, flat (a group before its
+  // children, each naming parentCostCenter), every field the page reads.
+  const viewed = await api.view<Record<string, unknown>>(
+    APPROVER_TOKEN,
+    'dimensions'
+  );
+  const vc = (viewed.costCenters ?? []) as Record<string, unknown>[];
+  const vp = (viewed.projects ?? []) as Record<string, unknown>[];
+  const at = (n: string) => vc.findIndex((c) => c.name === n);
+  t.deepEqual(
+    [
+      Object.keys(viewed).sort(),
+      [...new Set(vc.map((c) => Object.keys(c).sort().join(',')))],
+      [...new Set(vp.map((c) => Object.keys(c).sort().join(',')))],
+      at('R79 Group (sample)') < at('R79 North (sample)') &&
+        at('R79 Group (sample)') < at('R79 Old (sample)'),
+      vc.find((c) => c.name === 'R79 Old (sample)'),
+      dl
+        .treeRows(dl.readDimensions(viewed).costCenters)
+        .map((r) => [r.node.name, r.depth]),
+    ],
+    [
+      ['costCenters', 'projects'],
+      ['disabled,isGroup,name,parentCostCenter'],
+      ['disabled,name,party,status'],
+      true,
+      {
+        name: 'R79 Old (sample)',
+        parentCostCenter: 'R79 Group (sample)',
+        isGroup: false,
+        disabled: true,
+      },
+      dl
+        .treeRows(dl.readDimensions({ dimensions: core }).costCenters)
+        .map((r) => [r.node.name, r.depth]),
+    ],
+    'the view: flat, as VIEW.md says (a group before its children, disabled ones included); read as the same tree as the core’s list'
+  );
+  const asked: string[] = [];
+  const m = await mountApp(
+    'Dimensions.vue',
+    '/dimensions',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) => {
+            if (n === 'dimensions') asked.push(n);
+            return api.view(tk, n, q);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !m.byTest('dims-cost-center').length; i++)
+    await settle(2);
+  const tree = m
+    .byTest('dims-cost-center')
+    .map((n) => [
+      n.props['data-name'],
+      Number(n.props['data-depth']),
+      allNodes(n).some((x) => x.props['data-test'] === 'dims-group'),
+      allNodes(n).some((x) => x.props['data-test'] === 'dims-disabled'),
+    ]);
+  const projects = m.byTest('dims-project').map((r) => [
+    r.props['data-name'],
+    flat(
+      allNodes(r).find((x) => x.props['data-test'] === 'dims-project-status')
+    ),
+    allNodes(r)
+      .filter((x) => x.tag === 'a')
+      .map((x) => String(x.props.href)),
+    allNodes(r).some((x) => x.props['data-test'] === 'dims-disabled'),
+  ]);
+  const said = flat(m.byTest('dims-cost-centers')[0]).includes(
+    en('dims.leavesOnly')
+  );
+  m.unmount();
+  const ours = (n: unknown) => /^R(74|79) /.test(String(n));
+  t.deepEqual(
+    [asked, said, tree.filter((r) => ours(r[0]))],
+    [
+      ['dimensions'],
+      true,
+      [
+        ['R74 East (sample)', 0, false, false],
+        ['R79 Group (sample)', 0, true, false],
+        ['R79 North (sample)', 1, false, false],
+        ['R79 Old (sample)', 1, false, true],
+      ],
+    ],
+    'the cost centres as a tree: a group marked, its centres under it, a disabled one marked; “a line takes a centre that isn’t a group or disabled” said'
+  );
+  t.deepEqual(
+    projects.filter((r) => ours(r[0])),
+    [
+      ['R74 Fit-out (sample)', en('dims.open'), [], false],
+      [
+        'R79 Done (sample)',
+        en('dims.closed'),
+        [
+          `/contacts?party=${encodeURIComponent('R54 Order Supplier').replace(
+            /%20/g,
+            '+'
+          )}`,
+        ],
+        false,
+      ],
+      ['R79 Paused (sample)', en('dims.open'), [], true],
+    ],
+    'the projects: each with its status in words, its party linked, a disabled one marked'
+  );
+  // The core's list (a tree with children) and a flat list read the same.
+  const fromFlat = dl.readDimensions({
+    costCenters: [
+      { name: 'B', parentCostCenter: 'A', isGroup: false, disabled: false },
+      { name: 'A', isGroup: true, disabled: false },
+    ],
+    projects: [{ name: 'P', party: null, status: 'open', disabled: false }],
+  });
+  t.deepEqual(
+    [
+      dl.treeRows(fromFlat.costCenters).map((r) => [r.node.name, r.depth]),
+      dl.postable(fromFlat.costCenters[0]),
+      dl.postable(fromFlat.costCenters[0].children[0]),
+      dl.usableProject(fromFlat.projects[0]),
+    ],
+    [
+      [
+        ['A', 0],
+        ['B', 1],
+      ],
+      false,
+      true,
+      true,
+    ],
+    'a flat list (each naming its parent) reads as the same tree; a group takes no line, a leaf does'
+  );
+  const nav = await navAt(['/dimensions']);
+  t.deepEqual(
+    [nav['/dimensions'].name, nav['/dimensions'].row.includes('/dimensions')],
+    ['dimensions', true],
+    'routed, in Lists'
+  );
+  t.end();
+});
+
+test('ui r81 (#42 P4 step 3): a draft line’s cost centre and project in the UI’s own forms; one item per document said; the core’s refusals at the line, in words', async (t) => {
+  const dl = await import('../src/lib/dimensions');
+  const df = await import('../src/lib/draftForm');
+  const ses = await import('../src/lib/session');
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  type N81 = import('./sfc').TestNode;
+  const flat = (n: N81 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const fire = (n: N81 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const press = async (n: N81 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const submit = async (m: Awaited<ReturnType<typeof mountApp>>) => {
+    const form = allNodes(m.root).find((n) => n.tag === 'form');
+    await (form?.props.onSubmit as ((e: unknown) => unknown) | undefined)?.({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 40; i++) await settle(2);
+  };
+  const fieldErr = (m: Awaited<ReturnType<typeof mountApp>>, f: string) =>
+    flat(m.byTest('field-error').find((n) => n.props['data-field'] === f));
+  const optionsOf = (n: N81 | undefined) =>
+    (n ? allNodes(n) : [])
+      .filter((x) => x.tag === 'option')
+      .map((x) => String(x.props.value));
+  const ours = (n: string) => /^R(74|79) /.test(n);
+
+  // 1. What a line's pickers offer, from the real view: enabled leaves (not
+  // r79's group nor its disabled centre); open, enabled projects (not r79's
+  // closed or disabled one).
+  const opts = dl.pickerOptions(
+    dl.readDimensions(
+      await api.view<Record<string, unknown>>(APPROVER_TOKEN, 'dimensions')
+    )
+  );
+  t.deepEqual(
+    [opts.costCenters.filter(ours), opts.projects.filter(ours)],
+    [['R74 East (sample)', 'R79 North (sample)'], ['R74 Fit-out (sample)']],
+    'the pickers offer enabled leaf centres and open, enabled projects only'
+  );
+
+  // 2. The bodies, the repeated-line check (lead r84: one item may be on
+  // several lines that differ by cost centre or project, never repeating
+  // both), the route's refusal at the line (no blank lines sent, so the
+  // route's index maps back).
+  const line = (
+    o: Partial<import('../src/lib/draftForm').InvoiceLineForm>
+  ) => ({
+    ...df.emptyInvoiceLine(),
+    ...o,
+  });
+  const invForm = {
+    party: 'UI Eleven Customer',
+    date: '2026-03-16',
+    account: '',
+    terms: '',
+    items: [
+      line({
+        item: 'UI Eleven Service',
+        rate: '10',
+        costCenter: 'R74 East (sample)',
+        project: 'R74 Fit-out (sample)',
+      }),
+      line({}),
+      line({
+        item: 'UI Eleven Service',
+        rate: '5',
+        costCenter: 'R79 North (sample)',
+      }),
+    ],
+  };
+  const twinForm = {
+    ...invForm,
+    items: [
+      ...invForm.items,
+      // Line 1's item, centre and project again (spaces aside).
+      line({
+        item: ' UI Eleven Service ',
+        rate: '7',
+        costCenter: ' R74 East (sample)',
+        project: 'R74 Fit-out (sample) ',
+      }),
+      // Neither centre nor project, twice: the second one said.
+      line({ item: 'UI Eleven Other', rate: '1' }),
+      line({ item: 'UI Eleven Other', rate: '2' }),
+    ],
+  };
+  t.deepEqual(
+    [
+      df.invoiceIssues(invForm),
+      df.invoiceIssues(twinForm),
+      (
+        df.invoiceBody(invForm, 'sales', 'Demo Owner', 'r81-k-0001')
+          .items as unknown[]
+      ).map((i) => {
+        const { costCenter, project } = i as Record<string, unknown>;
+        return [costCenter ?? null, project ?? null];
+      }),
+      (
+        df.journalBody(
+          {
+            date: '2026-03-16',
+            userRemark: '',
+            referenceNumber: '',
+            lines: [
+              {
+                ...df.emptyLine(),
+                account: 'A',
+                debit: '1',
+                costCenter: 'R74 East (sample)',
+              },
+              { ...df.emptyLine(), account: 'B', credit: '1', project: ' ' },
+            ],
+          },
+          'Demo Owner',
+          'r81-k-0002'
+        ).lines as Record<string, unknown>[]
+      ).map((l) => [l.costCenter ?? null, l.project ?? null]),
+      df.serverIssues(
+        {
+          field: 'items[1].costCenter',
+          reason: 'COST_CENTER_GROUP',
+          coreCode: 'x',
+        },
+        [0, 2],
+        'items',
+        'the core’s words'
+      ),
+      df.serverIssues(
+        { field: 'lines[0].project', reason: 'SOMETHING_NEW' },
+        [3],
+        'lines',
+        'the core’s words'
+      ),
+    ],
+    [
+      [],
+      [
+        {
+          field: 'items[3].item',
+          key: 'draft.issue.itemTwice',
+          params: { n: 1 },
+        },
+        {
+          field: 'items[5].item',
+          key: 'draft.issue.itemTwice',
+          params: { n: 5 },
+        },
+      ],
+      [
+        ['R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['R79 North (sample)', null],
+      ],
+      [
+        ['R74 East (sample)', null],
+        [null, null],
+      ],
+      [
+        {
+          field: 'items[2].costCenter',
+          key: 'dims.refused.group',
+          message: 'the core’s words',
+        },
+      ],
+      [{ field: 'lines[3].project', message: 'the core’s words' }],
+    ],
+    'one item on two lines of different cost centres: nothing said; a line repeating an earlier line’s item, centre and project said there (spaces aside), before saving; each line sends only the centre and project set; the route’s refusal lands on the page’s line, in words for a known code, else the core’s own'
+  );
+
+  // 3. Every DimensionError code the core gives is in words (a new code
+  // fails here), in en, vi and pl.
+  const codes = [
+    ...fs
+      .readFileSync(
+        path.join(root, 'models/baseModels/CostCenter/dimensions.ts'),
+        'utf8'
+      )
+      .matchAll(/new DimensionError\(\s*'([A-Z_]+)'/g),
+  ].map((m) => m[1]);
+  // Lead r88: core-dev-2's r86 (a8885085) adds five codes; their words
+  // come first, so this holds whichever lands first. Every code the core
+  // throws is worded; a worded code the core doesn't throw (yet) is one of
+  // those five.
+  const R88_CODES = [
+    'COST_CENTER_UNKNOWN',
+    'DEFAULT_COST_CENTER_DISABLED',
+    'DEFAULT_COST_CENTER_GROUP',
+    'DEFAULT_COST_CENTER_UNKNOWN',
+    'PROJECT_UNKNOWN',
+  ];
+  t.deepEqual(
+    [
+      Object.keys(dl.DIMENSION_REFUSALS).filter(
+        (c) => !codes.includes(c) && !R88_CODES.includes(c)
+      ),
+      R88_CODES.filter((c) => !(c in dl.DIMENSION_REFUSALS)),
+      [...new Set(codes)].flatMap((c) => {
+        const k = dl.dimensionRefusalKey(c);
+        return !k
+          ? [`${c}: no key`]
+          : (['en', 'vi', 'pl'] as const)
+              .filter((l) => !(k in TABLES[l]))
+              .map((l) => `${c}: no ${l}`);
+      }),
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        [
+          'draft.col.costCenter',
+          'draft.col.project',
+          'draft.dims.costCenterDefault',
+          'draft.dims.projectNone',
+          'draft.issue.itemTwice',
+        ]
+          .filter((k) => !(k in TABLES[l]))
+          .map((k) => `${l}: ${k}`)
+      ),
+    ],
+    [[], [], [], []],
+    'the core’s dimension codes, each in words in en, vi and pl (and r88’s five, before or after they land); the form’s new words too'
+  );
+
+  // 4. The journal entry form on the suite's server: the pickers; a centre
+  // on the cash line refused by the core at that line, in words; then
+  // saved, the expense line keeping its centre and project.
+  ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+  const expense = (
+    (await getFyo().db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  const sent: unknown[] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        createDraft: (async (...a: Parameters<typeof api.createDraft>) => {
+          sent.push(a[2]);
+          return api.createDraft(...a);
+        }) as typeof api.createDraft,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const je = await mountApp(
+    'NewJournalEntry.vue',
+    '/new/journal-entry',
+    {},
+    mocks
+  );
+  await until(() => je.byTest('line-pick-cost-center').length === 2);
+  const offered = [
+    optionsOf(je.byTest('line-pick-cost-center')[0]),
+    optionsOf(je.byTest('line-pick-project')[0]),
+  ];
+  const at = (id: string) => je.where('id', id)[0];
+  fire(at('je-account-0'), expense);
+  fire(at('je-debit-0'), '12.00');
+  fire(at('je-0-cc'), 'R74 East (sample)');
+  fire(at('je-0-pj'), 'R74 Fit-out (sample)');
+  fire(at('je-account-1'), 'Cash');
+  fire(at('je-credit-1'), '12.00');
+  fire(at('je-1-cc'), 'R79 North (sample)');
+  await submit(je);
+  const refusedAt = [
+    fieldErr(je, 'lines[1].costCenter'),
+    je.byTest('draft-saved').length,
+  ];
+  fire(at('je-1-cc'), '');
+  await submit(je);
+  await until(() => je.byTest('draft-saved').length > 0);
+  const jeName = String(
+    (je.byTest('draft-saved')[0] &&
+      flat(je.byTest('draft-saved')[0]).match(/JV-\d+|\S+-\d+/)?.[0]) ??
+      ''
+  );
+  je.unmount();
+  const jeRows = (await getFyo().db.getAllRaw('JournalEntryAccount', {
+    fields: ['account', 'costCenter', 'project'],
+    filters: { parent: jeName },
+    orderBy: 'idx',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  t.deepEqual(
+    [
+      offered,
+      refusedAt,
+      (sent as Record<string, unknown>[]).map((b) =>
+        (b.lines as Record<string, unknown>[]).map((l) => [
+          l.costCenter ?? null,
+          l.project ?? null,
+        ])
+      ),
+      jeRows.map((r) => [r.account, r.costCenter ?? null, r.project ?? null]),
+    ],
+    [
+      [
+        ['', ...opts.costCenters],
+        ['', ...opts.projects],
+      ],
+      [en('dims.refused.balanceSheet'), 0],
+      [
+        [
+          ['R74 East (sample)', 'R74 Fit-out (sample)'],
+          ['R79 North (sample)', null],
+        ],
+        [
+          ['R74 East (sample)', 'R74 Fit-out (sample)'],
+          [null, null],
+        ],
+      ],
+      [
+        [expense, 'R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['Cash', null, null],
+      ],
+    ],
+    'journal entry: each line offers the centres and projects a line can take; a centre on the cash line refused by the core at that line, in words, nothing saved; then saved, the expense line keeping its centre and project'
+  );
+
+  // 5. The sales invoice form: the same item twice with the same (no)
+  // centre and project said at the second line, nothing sent; then the two
+  // lines on two cost centres: saved, each line with its own.
+  const sentBefore = sent.length;
+  const inv = await mountApp(
+    'NewInvoice.vue',
+    '/new/sales-invoice',
+    { side: 'sales' },
+    mocks
+  );
+  await until(() => inv.byTest('line-pick-cost-center').length === 1);
+  const iat = (id: string) => inv.where('id', id)[0];
+  fire(iat('inv-party'), 'UI Eleven Customer');
+  fire(iat('inv-item-0'), 'UI Eleven Service');
+  fire(iat('inv-rate-0'), '10');
+  await press(inv.byTest('inv-add')[0]);
+  fire(iat('inv-item-1'), 'UI Eleven Service');
+  fire(iat('inv-rate-1'), '5');
+  await submit(inv);
+  const twice = [fieldErr(inv, 'items[1].item'), sent.length - sentBefore];
+  fire(iat('inv-0-cc'), 'R74 East (sample)');
+  fire(iat('inv-0-pj'), 'R74 Fit-out (sample)');
+  fire(iat('inv-1-cc'), 'R79 North (sample)');
+  await submit(inv);
+  await until(() => inv.byTest('draft-saved').length > 0);
+  const invSaid = flat(inv.byTest('draft-saved')[0]);
+  inv.unmount();
+  const invBody = sent[sent.length - 1] as Record<string, unknown>;
+  const invRows = (await getFyo().db.getAllRaw('SalesInvoiceItem', {
+    fields: ['parent', 'item', 'costCenter', 'project'],
+    filters: { item: 'UI Eleven Service' },
+  })) as Record<string, unknown>[];
+  const savedInv = invRows.filter((r) => invSaid.includes(String(r.parent)));
+  t.deepEqual(
+    [
+      twice,
+      (invBody.items as Record<string, unknown>[]).map((i) => [
+        i.item,
+        i.costCenter ?? null,
+        i.project ?? null,
+      ]),
+      savedInv
+        .map((r) => [r.costCenter ?? null, r.project ?? null])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ],
+    [
+      [en('draft.issue.itemTwice', { n: 1 }), 0],
+      [
+        ['UI Eleven Service', 'R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['UI Eleven Service', 'R79 North (sample)', null],
+      ],
+      [
+        ['R74 East (sample)', 'R74 Fit-out (sample)'],
+        ['R79 North (sample)', null],
+      ],
+    ],
+    'sales invoice: the same item again with the same (no) centre and project said at its line, nothing sent; on two cost centres, saved: one invoice, a line per centre, each with its own'
+  );
+  t.end();
+});
+
+test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and GL filtered by one, on the real views', async (t) => {
+  const dl = await import('../src/lib/dimensions');
+  const st = await import('../src/lib/statements');
+  const ses = await import('../src/lib/session');
+  type N4 = import('./sfc').TestNode;
+  const flat = (n: N4 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const fire = (n: N4 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+
+  // 1. The filter in the address: one "none set" at a time; a name and
+  // "none set" of the same never together.
+  const q0 = dl.dimensionQuery({
+    costCenter: 'A',
+    unassigned: 'costCenter',
+    project: ' ',
+    groupBy: 'x',
+  });
+  const q1 = dl.withDimensionSelect(
+    { unassigned: 'project' },
+    'costCenter',
+    '@none'
+  );
+  const q2 = dl.withDimensionSelect(
+    { costCenter: 'A', project: 'P' },
+    'project',
+    ''
+  );
+  const q3 = dl.withDimensionSelect(
+    { unassigned: 'costCenter' },
+    'costCenter',
+    '=B'
+  );
+  t.deepEqual(
+    [
+      q0,
+      q1,
+      q2,
+      q3,
+      dl.dimensionSelectValue(q1, 'costCenter'),
+      dl.dimensionSelectValue(q3, 'costCenter'),
+      dl.dimensionSelectValue(q3, 'project'),
+    ],
+    [
+      { costCenter: 'A' },
+      { unassigned: 'costCenter' },
+      { costCenter: 'A' },
+      { costCenter: 'B' },
+      '@none',
+      '=B',
+      '',
+    ],
+    'the filter: a name, or none set (one at a time: choosing it on one clears it on the other), or all'
+  );
+
+  // 2. Posted in September 2026 (synthetic): an expense on R74 East and
+  // R74 Fit-out, one on R79 North, one with neither.
+  const expense = (
+    (await getFyo().db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { isGroup: false, rootType: 'Expense' },
+      limit: 1,
+    })) as { name: string }[]
+  )[0].name;
+  const postJe = async (
+    date: string,
+    amount: string,
+    dims: Record<string, string>
+  ) => {
+    const d = await agentTool('create_draft_journal_entry', {
+      idempotencyKey: key('r81-je'),
+      date,
+      userRemark: `r81 step 4 (synthetic) ${amount}`,
+      lines: [
+        { account: expense, debit: amount, ...dims },
+        { account: 'Cash', credit: amount },
+      ],
+    });
+    const name = String(d.name ?? d.journalEntry?.name);
+    const asked = await agentTool('request_approval', {
+      idempotencyKey: key('r81-ask'),
+      schemaName: 'JournalEntry',
+      name,
+    });
+    await api.decide(APPROVER_TOKEN, String(asked.approval.id), {
+      decision: 'approve',
+      approverId: 'R81 Owner',
+      reason: 'checked (synthetic, r81)',
+    });
+    await agentTool('submit_document', {
+      idempotencyKey: key('r81-post'),
+      schemaName: 'JournalEntry',
+      name,
+    });
+    return name;
+  };
+  await postJe('2026-09-10', '40.00', {
+    costCenter: 'R74 East (sample)',
+    project: 'R74 Fit-out (sample)',
+  });
+  await postJe('2026-09-11', '25.00', { costCenter: 'R79 North (sample)' });
+  const FROM = '2026-09-01';
+  const TO = '2026-09-30';
+
+  // 3. The grouped P&L as the view gives it, read into the page's rows:
+  // a column per centre, Unassigned, the total; each row's columns add up.
+  const g = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').GroupedProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', {
+      from: FROM,
+      to: TO,
+      groupBy: 'costCenter',
+    })
+  ).profitAndLoss;
+  const cols = st.groupedPlColumns(g);
+  const rows = st.groupedPlRows(g);
+  const sumOk = rows.every((r) => {
+    const parts = r.values.slice(0, -1).map((v) => toUnits(v) ?? 0n);
+    return (
+      parts.reduce((a, b) => a + b, 0n) === (toUnits(r.values.at(-1)!) ?? 0n)
+    );
+  });
+  const expRow = rows.find((r) => r.kind === 'account' && r.label === expense);
+  const at = (name: string) => cols.findIndex((c) => c.label === name);
+  t.deepEqual(
+    [
+      st.isGrouped(g),
+      cols.filter((c) => c.plain).map((c) => c.label),
+      cols.slice(-2).map((c) => [c.label, c.labelKey ?? false]),
+      rows.every((r) => r.values.length === cols.length),
+      sumOk,
+      expRow
+        ? [
+            expRow.values[at('R74 East (sample)')],
+            expRow.values[at('R79 North (sample)')],
+          ]
+        : null,
+    ],
+    [
+      true,
+      g.columns.filter((c) => c.key !== null).map((c) => c.key),
+      [
+        ['pl.unassigned', true],
+        ['pl.total', true],
+      ],
+      true,
+      true,
+      ['40.00', '25.00'],
+    ],
+    'the grouped P&L: a column per cost centre found, Unassigned, the total; each row has every column, and they add up to the total; September’s two centres as posted'
+  );
+
+  // 4. The P&L page: by cost centre, only the dates are sent (no
+  // periodicity, comparison, filter or CSV); the columns are the view's.
+  ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+  const asked: Record<string, unknown>[] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        view: (async (
+          tk: string,
+          n: string,
+          q?: Record<string, string | undefined>
+        ) => {
+          if (n !== 'dimensions') asked.push({ view: n, ...q });
+          return api.view(tk, n, q);
+        }) as typeof api.view,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const strip = (o: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+  const plG = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?from=${FROM}&to=${TO}&groupBy=costCenter`,
+    {},
+    mocks
+  );
+  await until(() => plG.byTest('pl-dim-column').length > 0);
+  const groupedSeen = [
+    strip(asked[asked.length - 1]),
+    plG.byTest('pl-dim-column').map((n) => flat(n)),
+    plG.where('data-periodicity', 'monthly').length,
+    plG.byTest('dim-filter').length,
+    plG.byTest('pl-grouped-note').length,
+    plG.where('data-group-by', 'costCenter').length,
+  ];
+  plG.unmount();
+  // Filtered by the group (its centres too), then "none set" chosen.
+  const plF = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?from=${FROM}&to=${TO}&costCenter=${encodeURIComponent(
+      'R79 Group (sample)'
+    )}`,
+    {},
+    mocks
+  );
+  await until(
+    () =>
+      plF.byTest('dim-filter-cost-center').length > 0 &&
+      plF.byTest('pl-row').length > 0
+  );
+  const filteredSent = strip(asked[asked.length - 1]);
+  const ccSelect = plF.byTest('dim-filter-cost-center')[0];
+  const offered = allNodes(ccSelect)
+    .filter((n) => n.tag === 'option')
+    .map((n) => String(n.props.value))
+    .filter((v) => !v.startsWith('=') || /^=R(74|79) /.test(v));
+  const shownValue = ccSelect?.props.value;
+  fire(ccSelect, '@none');
+  for (let i = 0; i < 20; i++) await settle(2);
+  const afterNone = plF.route().query;
+  plF.unmount();
+  t.deepEqual(
+    [
+      groupedSeen,
+      filteredSent,
+      offered,
+      shownValue,
+      [afterNone.costCenter, afterNone.unassigned],
+    ],
+    [
+      [
+        { view: 'profit-and-loss', from: FROM, to: TO, groupBy: 'costCenter' },
+        g.columns.filter((c) => c.key !== null).map((c) => c.key),
+        0,
+        0,
+        1,
+        1,
+      ],
+      {
+        view: 'profit-and-loss',
+        from: FROM,
+        to: TO,
+        periodicity: 'monthly',
+        costCenter: 'R79 Group (sample)',
+      },
+      [
+        '',
+        '@none',
+        '=R74 East (sample)',
+        '=R79 Group (sample)',
+        '=R79 North (sample)',
+        '=R79 Old (sample)',
+      ],
+      '=R79 Group (sample)',
+      [undefined, 'costCenter'],
+    ],
+    'the P&L page: by cost centre it sends only the dates and shows the view’s columns (no periodicity, filter or CSV), with a note; filtered, it sends the centre (a group, disabled ones offered too); "none set" puts unassigned in the address'
+  );
+
+  // 5. The GL page: filtered by a centre and summed by centre; each line
+  // shows its centre and project.
+  const glPath = `/gl?from=${FROM}&to=${TO}&groupBy=costCenter&costCenter=${encodeURIComponent(
+    'R74 East (sample)'
+  )}`;
+  const gl = await mountApp('GeneralLedger.vue', glPath, {}, mocks);
+  await until(() => gl.byTest('gl-dim-row').length > 0);
+  const glSent = strip(asked[asked.length - 1]);
+  const dimRows = gl.byTest('gl-dim-row').map((r) => [
+    r.props['data-key'],
+    ...r.children
+      .filter((c) => c.tag === 'td')
+      .slice(1)
+      .map((c) => flat(c)),
+  ]);
+  const ourLine = gl
+    .byTest('gl-line')
+    .find((r) =>
+      flat(r).includes(
+        translate('en', 'dims.costCenter', { name: 'R74 East (sample)' })
+      )
+    );
+  gl.unmount();
+  t.deepEqual(
+    [
+      [glSent.costCenter, glSent.groupBy],
+      dimRows.map((r) => r[0]),
+      Boolean(ourLine),
+      ourLine
+        ? flat(ourLine).includes(
+            translate('en', 'dims.project', { name: 'R74 Fit-out (sample)' })
+          )
+        : false,
+    ],
+    [['R74 East (sample)', 'costCenter'], ['R74 East (sample)'], true, true],
+    'the GL page: the filter and the sums by centre sent; the sums as the view gives them (filtered by the centre: that centre only); a line shows its centre and project'
   );
   t.end();
 });

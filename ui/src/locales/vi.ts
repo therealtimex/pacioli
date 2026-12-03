@@ -2470,6 +2470,23 @@ export default language({
       'Đơn mua hàng này bằng ngoại tệ và chưa có tỷ giá: hãy đặt tỷ giá để so tổng với ngưỡng phê duyệt.',
     'dims.costCenter': 'Trung tâm chi phí: {name}',
     'dims.project': 'Dự án: {name}',
+    'nav.dimensions': 'Trung tâm chi phí & dự án',
+    'dims.title': 'Trung tâm chi phí và dự án',
+    'dims.intro':
+      'Các trung tâm chi phí và dự án mà một dòng có thể dùng. Tác tử tạo và sửa bằng công cụ của mình, có ghi nhận; trang này chỉ đọc.',
+    'dims.costCenters': 'Trung tâm chi phí',
+    'dims.leavesOnly':
+      'Một dòng chỉ dùng trung tâm chi phí không phải nhóm và không bị tắt: nhóm chứa các trung tâm khác.',
+    'dims.noCostCenters': 'Chưa có trung tâm chi phí.',
+    'dims.group': 'nhóm',
+    'dims.disabled': 'đã tắt',
+    'dims.projects': 'Dự án',
+    'dims.noProjects': 'Chưa có dự án.',
+    'dims.col.project': 'Dự án',
+    'dims.col.party': 'Đối tác',
+    'dims.col.status': 'Trạng thái',
+    'dims.open': 'đang mở',
+    'dims.closed': 'đã đóng',
     'cashiers.refused.tokenInvalid':
       'Mã đăng nhập thu ngân này không dùng được: đã bị thu hồi, không rõ, hoặc thuộc công ty chưa mở. Hãy xin người duyệt mã mới.',
     'cashiers.refused.notAllowed':
@@ -2480,6 +2497,47 @@ export default language({
     'cashiers.refused.notFound': 'Không có thu ngân này.',
     'cashiers.refused.revoked': 'Mã đăng nhập của thu ngân này đã bị thu hồi.',
     'cashiers.refused.noId': 'Không tìm được mã thu ngân trống; hãy thử lại.',
+    'draft.col.costCenter': 'Trung tâm chi phí (không bắt buộc)',
+    'draft.col.project': 'Dự án (không bắt buộc)',
+    'draft.dims.costCenterDefault':
+      'Mặc định (của mặt hàng hoặc tài khoản, nếu có)',
+    'draft.dims.projectNone': 'Không có',
+    'draft.issue.itemTwice':
+      'Mặt hàng này đã có ở dòng {n}, cùng trung tâm chi phí và dự án: hãy gộp hai dòng, hoặc chọn cho dòng này trung tâm chi phí hay dự án khác.',
+    'dims.refused.group':
+      'Trung tâm chi phí này là một nhóm: hãy chọn một trung tâm bên dưới nó.',
+    'dims.refused.disabled': 'Trung tâm chi phí này đã bị tắt.',
+    'dims.refused.projectClosed': 'Dự án này đã đóng.',
+    'dims.refused.projectDisabled': 'Dự án này đã bị tắt.',
+    'dims.refused.balanceSheet':
+      'Trung tâm chi phí hoặc dự án chỉ dùng cho dòng doanh thu hoặc chi phí; tài khoản của dòng này không phải.',
+    'dims.refused.inUse':
+      'Trung tâm chi phí hoặc dự án này đang được dùng, nên không thể thay đổi theo cách đó.',
+    'dims.refused.unknown': 'Không có trung tâm chi phí này.',
+    'dims.refused.projectUnknown': 'Không có dự án này.',
+    'dims.refused.defaultUnknown':
+      'Trung tâm chi phí mặc định đã chọn không tồn tại.',
+    'dims.refused.defaultGroup':
+      'Trung tâm chi phí mặc định không thể là một nhóm: hãy chọn một trung tâm bên dưới nó.',
+    'dims.refused.defaultDisabled':
+      'Trung tâm chi phí mặc định không thể là một trung tâm đã bị tắt.',
+    'pl.groupBy': 'Cột',
+    'pl.groupBy.none': 'Theo kỳ',
+    'pl.groupBy.costCenter': 'Theo trung tâm chi phí',
+    'pl.groupBy.project': 'Theo dự án',
+    'pl.unassigned': 'Chưa gán',
+    'pl.groupedNote.costCenter':
+      'Mỗi trung tâm chi phí có trong khoảng ngày này một cột, sau đó là Chưa gán (các dòng không có), rồi đến tổng. Số liệu của một nhóm: chọn Theo kỳ và lọc theo nhóm đó.',
+    'pl.groupedNote.project':
+      'Mỗi dự án có trong khoảng ngày này một cột, sau đó là Chưa gán (các dòng không có), rồi đến tổng.',
+    'report.costCenter': 'Trung tâm chi phí',
+    'report.project': 'Dự án',
+    'report.dimAll': 'Tất cả',
+    'report.dimNone': 'Chưa gán',
+    'report.groupBy': 'Cộng theo',
+    'report.groupBy.none': 'Không',
+    'report.groupBy.costCenter': 'Trung tâm chi phí',
+    'report.groupBy.project': 'Dự án',
     'signin.cashier':
       'Đây là mã đăng nhập của thu ngân: bạn chỉ thấy quầy thu ngân, dưới tên của mình.',
     'app.signedInAsCashier': 'Thu ngân: {name}',

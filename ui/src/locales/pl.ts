@@ -2620,6 +2620,23 @@ export default language({
       'To zamówienie zakupu jest w obcej walucie i nie ma kursu: ustaw kurs, aby porównać sumę z progiem zatwierdzenia.',
     'dims.costCenter': 'Centrum kosztów: {name}',
     'dims.project': 'Projekt: {name}',
+    'nav.dimensions': 'Centra kosztów i projekty',
+    'dims.title': 'Centra kosztów i projekty',
+    'dims.intro':
+      'Czym mogą być centrum kosztów i projekt pozycji. Agent tworzy je i zmienia swoimi narzędziami, z zapisem; ta strona je tylko pokazuje.',
+    'dims.costCenters': 'Centra kosztów',
+    'dims.leavesOnly':
+      'Pozycja przyjmuje centrum kosztów, które nie jest grupą ani nie jest wyłączone: grupy zawierają inne centra.',
+    'dims.noCostCenters': 'Brak centrów kosztów.',
+    'dims.group': 'grupa',
+    'dims.disabled': 'wyłączone',
+    'dims.projects': 'Projekty',
+    'dims.noProjects': 'Brak projektów.',
+    'dims.col.project': 'Projekt',
+    'dims.col.party': 'Kontrahent',
+    'dims.col.status': 'Status',
+    'dims.open': 'otwarty',
+    'dims.closed': 'zamknięty',
     'cashiers.refused.tokenInvalid':
       'Ten login kasjera nie działa: został cofnięty, jest nieznany albo należy do firmy, która nie jest otwarta. Poproś zatwierdzającego o nowy.',
     'cashiers.refused.notAllowed':
@@ -2632,6 +2649,47 @@ export default language({
     'cashiers.refused.revoked': 'Login tego kasjera jest już cofnięty.',
     'cashiers.refused.noId':
       'Nie znaleziono wolnego identyfikatora kasjera; spróbuj ponownie.',
+    'draft.col.costCenter': 'Centrum kosztów (opcjonalnie)',
+    'draft.col.project': 'Projekt (opcjonalnie)',
+    'draft.dims.costCenterDefault':
+      'Domyślne (z pozycji lub konta, jeśli jest)',
+    'draft.dims.projectNone': 'Brak',
+    'draft.issue.itemTwice':
+      'Ta pozycja jest już w wierszu {n}, z tym samym centrum kosztów i projektem: połącz wiersze albo nadaj temu wierszowi inne centrum kosztów lub projekt.',
+    'dims.refused.group':
+      'To centrum kosztów jest grupą: wybierz jedno z centrów pod nią.',
+    'dims.refused.disabled': 'To centrum kosztów jest wyłączone.',
+    'dims.refused.projectClosed': 'Ten projekt jest zamknięty.',
+    'dims.refused.projectDisabled': 'Ten projekt jest wyłączony.',
+    'dims.refused.balanceSheet':
+      'Centrum kosztów lub projekt można podać tylko w wierszu przychodu lub kosztu; konto tego wiersza nie jest żadnym z nich.',
+    'dims.refused.inUse':
+      'To centrum kosztów lub projekt jest w użyciu, więc nie można go tak zmienić.',
+    'dims.refused.unknown': 'Nie ma takiego centrum kosztów.',
+    'dims.refused.projectUnknown': 'Nie ma takiego projektu.',
+    'dims.refused.defaultUnknown':
+      'Podane domyślne centrum kosztów nie istnieje.',
+    'dims.refused.defaultGroup':
+      'Domyślne centrum kosztów nie może być grupą: wybierz jedno z centrów pod nią.',
+    'dims.refused.defaultDisabled':
+      'Domyślne centrum kosztów nie może być wyłączone.',
+    'pl.groupBy': 'Kolumny',
+    'pl.groupBy.none': 'Według okresów',
+    'pl.groupBy.costCenter': 'Według centrów kosztów',
+    'pl.groupBy.project': 'Według projektów',
+    'pl.unassigned': 'Nieprzypisane',
+    'pl.groupedNote.costCenter':
+      'Kolumna dla każdego centrum kosztów występującego w tych datach, potem Nieprzypisane (wiersze bez centrum), potem suma. Wynik grupy: wybierz Według okresów i filtruj według grupy.',
+    'pl.groupedNote.project':
+      'Kolumna dla każdego projektu występującego w tych datach, potem Nieprzypisane (wiersze bez projektu), potem suma.',
+    'report.costCenter': 'Centrum kosztów',
+    'report.project': 'Projekt',
+    'report.dimAll': 'Wszystkie',
+    'report.dimNone': 'Bez przypisania',
+    'report.groupBy': 'Sumuj według',
+    'report.groupBy.none': 'Bez sumowania',
+    'report.groupBy.costCenter': 'Centrum kosztów',
+    'report.groupBy.project': 'Projekt',
     'signin.cashier':
       'To login kasjera: zobaczysz tylko kasę, pod własnym imieniem i nazwiskiem.',
     'app.signedInAsCashier': 'Kasjer: {name}',

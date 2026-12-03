@@ -13,7 +13,7 @@
  *   tax, and the confirmation shows the request's stored content.
  * - Then components/OwnDraftActions.vue.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import {
   accountField,
   emptyInvoiceLine,
@@ -28,6 +28,7 @@ import {
   type InvoiceSide,
 } from '../lib/draftForm';
 import { ApiError } from '../lib/api';
+import { pickerOptions, readDimensions } from '../lib/dimensions';
 import { session, t } from '../lib/session';
 import { amt, today as localToday } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -41,6 +42,7 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnDraftActions from '../components/OwnDraftActions.vue';
+import LineDimensionPicker from '../components/LineDimensionPicker.vue';
 
 const props = defineProps<{ side: InvoiceSide }>();
 
@@ -89,6 +91,28 @@ const formIssues = computed(() =>
   )
 );
 
+/**
+ * #42 P4 step 3 (lead r81): each line's cost centre and project pickers,
+ * offering what a line can take (GET /api/view/dimensions); none when the
+ * company has none, or the view can't be read.
+ */
+const dimOptions = ref<{ costCenters: string[]; projects: string[] }>({
+  costCenters: [],
+  projects: [],
+});
+onMounted(async () => {
+  try {
+    dimOptions.value = pickerOptions(
+      readDimensions(
+        await api.view<Record<string, unknown>>(token(), 'dimensions')
+      )
+    );
+  } catch {
+    /* no pickers: the core's defaults apply */
+  }
+});
+const issueOf = (field: string) => issueText(issueAt(field));
+
 function addLine() {
   form.value.items.push(emptyInvoiceLine());
 }
@@ -128,7 +152,12 @@ async function save() {
     saved.value = { name: String(d.invoice?.name ?? d.name ?? '') };
   } catch (err) {
     if (err instanceof ApiError && err.status === 400) {
-      issues.value = serverIssues(err.details, sentItems(form.value), 'items');
+      issues.value = serverIssues(
+        err.details,
+        sentItems(form.value),
+        'items',
+        err.message
+      );
       if (!issues.value.length)
         refused.value = t('draft.refused', { message: err.message });
       return focusFirstIssue();
@@ -346,6 +375,14 @@ function startAnother() {
                 data-test="inv-desc"
               />
             </div>
+            <LineDimensionPicker
+              v-model:cost-center="l.costCenter"
+              v-model:project="l.project"
+              :prefix="`items[${i}]`"
+              :id-base="`inv-${i}`"
+              :options="dimOptions"
+              :issue="issueOf"
+            />
           </fieldset>
           <Button
             variant="outline"
