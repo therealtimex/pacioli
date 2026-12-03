@@ -21,6 +21,8 @@ export class AccountingLedgerEntry extends Doc {
   currency?: string | null;
   foreignDebit?: number | null;
   foreignCredit?: number | null;
+  costCenter?: string | null;
+  project?: string | null;
 
   /**
    * Pacioli (Spike 04 / WP1.6): writes to this table need a live ledger
@@ -57,6 +59,10 @@ export class AccountingLedgerEntry extends Doc {
         currency: this.currency ?? null,
         foreignDebit: this.foreignCredit ?? null,
         foreignCredit: this.foreignDebit ?? null,
+        // #42 P2: a reversal keeps its row's dimensions, so a cancelled
+        // document nets to zero per cost centre and project.
+        costCenter: this.costCenter ?? null,
+        project: this.project ?? null,
         reverted: true,
         reverts: this.name,
       }

@@ -1,0 +1,307 @@
+/**
+ * Pacioli (#42 P2, lead core2-task r65/r68): the rules for a line's cost
+ * centre and project.
+ *
+ * - **On a line** (checked at a draft's save and at submit, never when a
+ *   posted document is saved again, so retiring a centre leaves posted
+ *   books alone): a disabled or group cost centre, or a closed or disabled
+ *   project, is refused, naming the line. On an invoice or journal line
+ *   whose account isn't an income or expense account they are refused
+ *   too: only income and expense rows carry them (LedgerPosting drops them
+ *   anywhere else). A stock line's dimensions go to the income or expense
+ *   rows it posts (a shipment's cost of sales, a stock movement's
+ *   adjustment) and to nothing else.
+ * - **Defaults** (lead decision 3): the line's own, else its item's
+ *   `defaultCostCenter`, else its account's, filled into the line when it
+ *   is saved or submitted (so what posts is what an approval signs; a
+ *   default that arrives after an approval makes it stale); only an
+ *   enabled leaf centre, and only on an income or expense account; never
+ *   on a posted document (its stored row: isPostedInDb) or a return. The
+ *   project comes from the line only. A defaulted centre can't be cleared
+ *   on a line (the formula fills it again): the default is the company's
+ *   rule, so to leave such lines unassigned, change the item's or
+ *   account's default (lead r72, intended for v1).
+ * - **Deleting** a cost centre or project in use is refused in words,
+ *   naming what uses it, before SQLite's FOREIGN KEY error; `disabled` is
+ *   how to retire one (#52's assertNoShippingBill pattern).
+ */
+import type { Fyo } from 'fyo';
+import type { Doc } from 'fyo/model/doc';
+import { ValidationError } from 'fyo/utils/errors';
+import { ModelNameEnum } from 'models/types';
+
+export class DimensionError extends ValidationError {
+  code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = 'DimensionError';
+    this.code = code;
+  }
+}
+
+type Raw = Record<string, unknown>;
+
+/** The line tables that carry dimensions, by parent schema. */
+export const DIMENSION_LINES: Record<string, string> = {
+  [ModelNameEnum.SalesInvoice]: 'SalesInvoiceItem',
+  [ModelNameEnum.PurchaseInvoice]: 'PurchaseInvoiceItem',
+  [ModelNameEnum.JournalEntry]: 'JournalEntryAccount',
+  [ModelNameEnum.Shipment]: 'ShipmentItem',
+  [ModelNameEnum.PurchaseReceipt]: 'PurchaseReceiptItem',
+  [ModelNameEnum.StockMovement]: 'StockMovementItem',
+  [ModelNameEnum.SalesOrder]: 'SalesOrderItem',
+  [ModelNameEnum.PurchaseOrder]: 'PurchaseOrderItem',
+};
+
+const PROFIT_AND_LOSS = new Set(['Income', 'Expense']);
+
+export async function isProfitAndLoss(
+  fyo: Fyo,
+  account: string | null | undefined
+): Promise<boolean> {
+  if (!account) {
+    return false;
+  }
+  const rootType = (await fyo.getValue(
+    ModelNameEnum.Account,
+    account,
+    'rootType'
+  )) as string | undefined;
+  return PROFIT_AND_LOSS.has(String(rootType ?? ''));
+}
+
+async function usableCentre(fyo: Fyo, name: unknown): Promise<string | null> {
+  if (!name) {
+    return null;
+  }
+  const row = (
+    (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+      fields: ['isGroup', 'disabled'],
+      filters: { name: String(name) },
+    })) as Raw[]
+  )[0];
+  return row && !Number(row.isGroup) && !Number(row.disabled)
+    ? String(name)
+    : null;
+}
+
+/**
+ * The cost centre a line takes when it names none: its item's default,
+ * else its account's; only an enabled leaf centre, and none unless the
+ * account (when the line has one) is an income or expense account.
+ */
+export async function defaultCostCenterFor(
+  fyo: Fyo,
+  line: { item?: string | null; account?: string | null; hasAccount: boolean }
+): Promise<string | null> {
+  if (line.hasAccount && !(await isProfitAndLoss(fyo, line.account))) {
+    return null;
+  }
+  if (line.item) {
+    const fromItem = await usableCentre(
+      fyo,
+      await fyo.getValue(ModelNameEnum.Item, line.item, 'defaultCostCenter')
+    );
+    if (fromItem) {
+      return fromItem;
+    }
+  }
+  if (line.account) {
+    return await usableCentre(
+      fyo,
+      await fyo.getValue(
+        ModelNameEnum.Account,
+        line.account,
+        'defaultCostCenter'
+      )
+    );
+  }
+  return null;
+}
+
+/**
+ * Whether `doc` is posted in the database: its stored row, not the
+ * in-memory flag. `submit()` sets the flag before the save's formulas and
+ * validations run, so at a submit the flag says posted while the stored row
+ * is still a draft (core-dev's core r59 reading: a default formula guarded
+ * on the flag skipped a default the approval's projection had filled, so
+ * the approval read stale on every submit).
+ */
+export async function isPostedInDb(doc?: Doc): Promise<boolean> {
+  if (!doc || doc.notInserted || !doc.name) {
+    return false;
+  }
+  const stored = (
+    (await doc.fyo.db.getAllRaw(doc.schemaName, {
+      fields: ['submitted'],
+      filters: { name: doc.name },
+    })) as Raw[]
+  )[0];
+  return !!Number(stored?.submitted ?? 0);
+}
+
+/** Whether `doc` is a draft being saved or is being submitted now. */
+export async function isDraftOrSubmitting(doc: Doc): Promise<boolean> {
+  return !(await isPostedInDb(doc));
+}
+
+/**
+ * Refuses a line's disabled or group cost centre, closed or disabled
+ * project, or (on an invoice or journal line) a dimension on an account
+ * that isn't an income or expense account, naming the line. Only for a
+ * draft being saved or a document being submitted.
+ */
+export async function assertLineDimensions(doc: Doc): Promise<void> {
+  const fyo = doc.fyo;
+  const table =
+    doc.schemaName === ModelNameEnum.JournalEntry ? 'accounts' : 'items';
+  const rows = ((doc as unknown as Record<string, unknown>)[table] ??
+    []) as Doc[];
+  if (!rows.some((r) => r.costCenter || r.project)) {
+    return;
+  }
+  if (!(await isDraftOrSubmitting(doc))) {
+    return;
+  }
+  const byAccount =
+    doc.schemaName === ModelNameEnum.JournalEntry ||
+    doc.schemaName === ModelNameEnum.SalesInvoice ||
+    doc.schemaName === ModelNameEnum.PurchaseInvoice;
+  for (const [i, row] of rows.entries()) {
+    const costCenter = (row.costCenter as string | null) || null;
+    const project = (row.project as string | null) || null;
+    if (!costCenter && !project) {
+      continue;
+    }
+    const label = `${doc.schemaName} ${doc.name ?? ''}, line ${i + 1} (${String(
+      row.item ?? row.account ?? ''
+    )})`.replace(' ,', ',');
+    if (costCenter) {
+      const c = (
+        (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+          fields: ['isGroup', 'disabled'],
+          filters: { name: costCenter },
+        })) as Raw[]
+      )[0];
+      if (c && Number(c.isGroup)) {
+        throw new DimensionError(
+          'COST_CENTER_GROUP',
+          `${label}: cost centre ${costCenter} is a group; a line takes a cost centre under it.`
+        );
+      }
+      if (c && Number(c.disabled)) {
+        throw new DimensionError(
+          'COST_CENTER_DISABLED',
+          `${label}: cost centre ${costCenter} is disabled.`
+        );
+      }
+    }
+    if (project) {
+      const p = (
+        (await fyo.db.getAllRaw(ModelNameEnum.Project, {
+          fields: ['status', 'disabled'],
+          filters: { name: project },
+        })) as Raw[]
+      )[0];
+      if (p && Number(p.disabled)) {
+        throw new DimensionError(
+          'PROJECT_DISABLED',
+          `${label}: project ${project} is disabled.`
+        );
+      }
+      if (p && p.status === 'closed') {
+        throw new DimensionError(
+          'PROJECT_CLOSED',
+          `${label}: project ${project} is closed.`
+        );
+      }
+    }
+    if (byAccount && !(await isProfitAndLoss(fyo, row.account as string))) {
+      throw new DimensionError(
+        'DIMENSION_ON_BALANCE_SHEET',
+        `${label}: ${String(
+          row.account ?? 'its account'
+        )} isn't an income or expense account; a cost centre or project goes on income and expense lines only.`
+      );
+    }
+  }
+}
+
+/**
+ * Refuses (DIMENSION_IN_USE) deleting a cost centre or project that
+ * anything uses, naming each use, before the database would refuse it
+ * (FOREIGN KEY constraint failed). Read-only.
+ */
+export async function assertDimensionNotInUse(doc: Doc): Promise<void> {
+  const fyo = doc.fyo;
+  const name = doc.name;
+  const centre = doc.schemaName === ModelNameEnum.CostCenter;
+  if (!name || (!centre && doc.schemaName !== ModelNameEnum.Project)) {
+    return;
+  }
+  const field = centre ? 'costCenter' : 'project';
+  const uses: string[] = [];
+  for (const [parent, table] of Object.entries(DIMENSION_LINES)) {
+    const lines = (await fyo.db.getAllRaw(table, {
+      fields: ['parent'],
+      filters: { [field]: name },
+    })) as Raw[];
+    const parents = [...new Set(lines.map((l) => String(l.parent)))];
+    if (!parents.length) {
+      continue;
+    }
+    // An order never posts: its state is its status (draft, confirmed,
+    // closed, cancelled).
+    const order =
+      parent === ModelNameEnum.SalesOrder ||
+      parent === ModelNameEnum.PurchaseOrder;
+    const docs = (await fyo.db.getAllRaw(parent, {
+      fields: order ? ['name', 'status'] : ['name', 'submitted', 'cancelled'],
+      filters: { name: ['in', parents] },
+    })) as Raw[];
+    for (const d of docs) {
+      const state = order
+        ? String(d.status ?? 'draft')
+        : Number(d.cancelled)
+        ? 'cancelled'
+        : Number(d.submitted)
+        ? 'posted'
+        : 'draft';
+      uses.push(`${parent} ${String(d.name)} (${state})`);
+    }
+  }
+  const rows = (
+    await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
+      fields: ['name'],
+      filters: { [field]: name },
+    })
+  ).length;
+  if (rows) {
+    uses.push(`${rows} ledger row${rows === 1 ? '' : 's'}`);
+  }
+  if (centre) {
+    for (const schema of [ModelNameEnum.Account, ModelNameEnum.Item]) {
+      for (const r of (await fyo.db.getAllRaw(schema, {
+        fields: ['name'],
+        filters: { defaultCostCenter: name },
+      })) as Raw[]) {
+        uses.push(`${schema} ${String(r.name)}'s default`);
+      }
+    }
+    for (const r of (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+      fields: ['name'],
+      filters: { parentCostCenter: name },
+    })) as Raw[]) {
+      uses.push(`cost centre ${String(r.name)} under it`);
+    }
+  }
+  if (uses.length) {
+    const what = centre ? 'Cost centre' : 'Project';
+    throw new DimensionError(
+      'DIMENSION_IN_USE',
+      `${what} ${name} is in use: ${uses.join(
+        ', '
+      )}. It can't be deleted; disable it (disabled) to retire it.`
+    );
+  }
+}

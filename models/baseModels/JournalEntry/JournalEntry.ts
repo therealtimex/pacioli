@@ -37,6 +37,7 @@ import {
   updateReferencedInvoices,
   validateJournalReferences,
 } from './journalReference';
+import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 
 export class JournalEntry extends Transactional {
   accounts?: Doc[];
@@ -65,10 +66,16 @@ export class JournalEntry extends Transactional {
       // Pacioli (Spike 04 r2, lead decision 1): a line's party posts to its
       // ledger row (journalParty.ts).
       const party = (row.party as string) || undefined;
+      // #42 P2: the line's cost centre and project (on an income or expense
+      // account; validate refuses them on any other).
+      const dims = {
+        costCenter: row.costCenter as string | null | undefined,
+        project: row.project as string | null | undefined,
+      };
       if (!debit.isZero()) {
-        await posting.debit(account, debit, foreign, party);
+        await posting.debit(account, debit, foreign, party, dims);
       } else if (!credit.isZero()) {
-        await posting.credit(account, credit, foreign, party);
+        await posting.credit(account, credit, foreign, party, dims);
       }
     }
 
@@ -107,6 +114,8 @@ export class JournalEntry extends Transactional {
 
   async validate() {
     await super.validate();
+    // #42 P2: the lines' cost centres and projects.
+    await assertLineDimensions(this);
     // Spike 04 r3: the revaluation basis is fixed once written.
     await assertRevaluationBasisUnchanged(this);
     await validateForeignCurrency(this);

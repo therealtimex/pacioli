@@ -61,6 +61,7 @@ import { TillSession } from './inventory/Point of Sale/TillSession';
 import { RecurringTemplate } from './baseModels/RecurringTemplate/RecurringTemplate';
 import { Budget } from './baseModels/Budget/Budget';
 import { CostCenter } from './baseModels/CostCenter/CostCenter';
+import { Project } from './baseModels/Project/Project';
 import { POSClosingShift } from './inventory/Point of Sale/POSClosingShift';
 import { ERPNextSyncSettings } from './baseModels/ERPNextSyncSettings/ERPNextSyncSettings';
 import { ERPNextSyncQueue } from './baseModels/ERPNextSyncQueue/ERPNextSyncQueue';
@@ -134,6 +135,7 @@ export const models = {
   RecurringTemplate,
   Budget,
   CostCenter,
+  Project,
   POSClosingShift,
   // ERPNext Sync
   ERPNextSyncSettings,

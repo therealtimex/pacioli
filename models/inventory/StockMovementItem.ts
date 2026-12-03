@@ -19,10 +19,17 @@ import { StockMovement } from './StockMovement';
 import { TransferItem } from './TransferItem';
 import { MovementTypeEnum } from './types';
 import { Doc } from 'fyo/model/doc';
+import {
+  defaultCostCenterFor,
+  isPostedInDb,
+} from 'models/baseModels/CostCenter/dimensions';
 
 export class StockMovementItem extends TransferItem {
   name?: string;
   item?: string;
+  /** #42: the line's cost centre and project. */
+  costCenter?: string | null;
+  project?: string | null;
   fromLocation?: string;
   toLocation?: string;
 
@@ -145,6 +152,27 @@ export class StockMovementItem extends TransferItem {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (#42 P2): an issue's or receipt's line takes its item's
+    // default cost centre for the adjustment row it posts (a transfer
+    // between locations posts none); never changed once posted.
+    costCenter: {
+      formula: async () => {
+        if (
+          this.costCenter ||
+          this.parentdoc?.movementType === MovementTypeEnum.MaterialTransfer ||
+          (await isPostedInDb(this.parentdoc))
+        ) {
+          return undefined;
+        }
+        return (
+          (await defaultCostCenterFor(this.fyo, {
+            item: this.item,
+            hasAccount: false,
+          })) ?? undefined
+        );
+      },
+      dependsOn: ['item'],
+    },
     rate: {
       formula: async () => {
         if (!this.item) {
