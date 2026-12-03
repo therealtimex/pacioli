@@ -292,6 +292,7 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
 - **Where it's set:** only on the approver surface (`POST /api/approvals/settings`, recorded as `set_purchase_order_approval_above` with from and to). `null` clears it, by deleting the stored value.
 - **Never by an agent tool:** `update_accounting_settings` refuses `purchaseOrderApprovalAbove` (`BUSINESS_RULE_VIOLATION`, naming this surface), so a sign-off can't be switched off by the agent it binds.
 - **A script or test** that writes `AccountingSettings` directly still can: the setting is a Single, as `requireSecondApprover` is. The gate is the guard.
+- **A foreign purchase order at a true rate of 1** reads as having no rate while a threshold is set (`RATE_REQUIRED`): the order's rate defaults to 1, which can't be told from a rate never set.
 
 **What is signed.** A new approval action, `confirm`, for a `PurchaseOrder` only. Its content is `{ action: 'confirm', document: <the order> }` (`orderContent`, `models/posting/postingContent.ts`), signed as every approval is. The action is in the hashed content, so a confirm approval never stands in for a submit or a cancel, nor they for it.
 - **The order:** party, date, expected date, currency and the order's own rate.
@@ -306,7 +307,7 @@ An optional Human sign-off before a purchase order is confirmed. Orders post not
 - **Either way,** the approval used is marked used, in the same transaction, and named in the `OrderConfirmed` audit record (`note.approval`).
 - **A threshold changed while approvals are open:** the setting at the confirm decides.
 
-**Requests.** `request_approval { action: 'confirm' }` takes a draft purchase order with lines. A sales order is `CONFLICT`: sales orders never need a sign-off. A foreign purchase order needs its own rate while a threshold is set: `RATE_REQUIRED` at the request and at the confirm. The schema's default rate of 1 counts as no rate. A confirm isn't a posting, so the period lock and the posting checks don't apply.
+**Requests.** `request_approval { action: 'confirm' }` takes a draft purchase order with lines. A sales order is `CONFLICT`: sales orders never need a sign-off. **So is a purchase order that needs none** (below the threshold, or none set: `CONFLICT`, `reason: SIGN_OFF_NOT_NEEDED`, naming the total and the threshold): an approval asked for "just in case" would be used at the confirm and then hold the order to reductions. A request made while one was needed stays valid if the threshold moves; the confirm judges it with the setting then. A foreign purchase order needs its own rate while a threshold is set: `RATE_REQUIRED` at the request and at the confirm. The schema's default rate of 1 counts as no rate. A confirm isn't a posting, so the period lock and the posting checks don't apply.
 
 **Amending afterwards.**
 - **An order confirmed with an approval** may only be reduced:

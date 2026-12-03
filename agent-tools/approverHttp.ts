@@ -39,6 +39,7 @@
  */
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
 import {
   ApprovalStatus,
   POSTABLE_SCHEMAS,
@@ -464,8 +465,9 @@ async function handleDrafting(
     approverKind: input.approverKind,
     reason: input.reason,
   };
-  // One write queue turn for both, so they change together.
-  const out = await serialized(async () => {
+  // One write queue turn and one transaction for both (lead r58, agent-dev's
+  // note 3): if the second write fails, the first is undone with it.
+  const out = await serialized(() => withDbTransaction(fyo, async () => {
     const second =
       input.requireSecondApprover === undefined
         ? null
@@ -492,7 +494,7 @@ async function handleDrafting(
         (id): id is string => Boolean(id)
       ),
     };
-  });
+  }));
   return {
     status: 200,
     payload: { success: true, ...out },
