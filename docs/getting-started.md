@@ -65,7 +65,7 @@ export PACIOLI_DATA_DIR="$PWD/.pacioli" PACIOLI_PORT=7430
 curl -s http://127.0.0.1:7430/api/health
 ```
 
-The answer has `"status":"ok"` and `"version":"0.1.0"`.
+The answer has `"status":"ok"` and `"version":"0.4.0"`.
 
 The server listens on `127.0.0.1` only. `PACIOLI_COUNTRY` takes any country in `fixtures/countryInfo.json`, for example `"Vietnam"` for the TT133 chart (`docs/vietnam-pack.md`). The other settings are listed in `server/README.md` and `local-app/README.md`.
 
