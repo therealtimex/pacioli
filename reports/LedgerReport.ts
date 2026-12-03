@@ -3,7 +3,13 @@ import { Action } from 'fyo/model/types';
 import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
 import { Report } from 'reports/Report';
-import { GroupedMap, LedgerEntry, RawLedgerEntry } from 'reports/types';
+import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
+import {
+  DimensionFilter,
+  GroupedMap,
+  LedgerEntry,
+  RawLedgerEntry,
+} from 'reports/types';
 import { QueryFilter } from 'utils/db/types';
 import { safeParseInt } from 'utils/index';
 
@@ -23,6 +29,13 @@ export abstract class LedgerReport extends Report {
    * (models/statements/closingEntries.ts).
    */
   excludeClosingEntries = false;
+  /**
+   * Pacioli (#42 P3): only the rows of a cost centre (with the centres
+   * under it) or a project, or (null) those without one. Rows on accounts
+   * other than income and expense never carry one, so they count as
+   * unassigned.
+   */
+  dimensions?: DimensionFilter;
 
   constructor(fyo: Fyo) {
     super(fyo);
@@ -95,6 +108,8 @@ export abstract class LedgerReport extends Report {
       'party',
       'reverted',
       'reverts',
+      'costCenter',
+      'project',
     ];
 
     const filters = await this._getQueryFilters();
@@ -111,6 +126,7 @@ export abstract class LedgerReport extends Report {
     const closing = this.excludeClosingEntries
       ? await closingEntryNamesForStatements(this.fyo)
       : null;
+    const keep = await dimensionTest(this.fyo, this.dimensions);
     this._rawData = entries
       .filter(
         (e) =>
@@ -120,6 +136,7 @@ export abstract class LedgerReport extends Report {
             closing.has(e.referenceName)
           )
       )
+      .filter((e) => keep({ costCenter: e.costCenter, project: e.project }))
       .map((entry) => {
         return {
           name: safeParseInt(entry.name),
@@ -135,6 +152,8 @@ export abstract class LedgerReport extends Report {
           party: entry.party,
           reverted: Boolean(entry.reverted),
           reverts: entry.reverts,
+          costCenter: (entry.costCenter as string | null) ?? null,
+          project: (entry.project as string | null) ?? null,
         } as LedgerEntry;
       });
   }

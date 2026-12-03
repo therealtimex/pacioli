@@ -35,6 +35,7 @@ import {
 import {
   AccountListNode,
   DateRange,
+  DimensionFilter,
   LedgerEntry,
   Periodicity,
 } from 'reports/types';
@@ -242,6 +243,11 @@ export async function profitAndLoss(
     compare?: PlCompare;
     /** Count posted year-end closing entries (default: leave them out). */
     includeClosingEntries?: boolean;
+    /**
+     * #42 P3: only a cost centre's rows (with the centres under it) or a
+     * project's; null: the rows without one ("unassigned").
+     */
+    dimensions?: DimensionFilter;
   }
 ) {
   const { fromDate, toDate, compare } = options;
@@ -277,6 +283,7 @@ export async function profitAndLoss(
   report.toDate = toDate;
   report._dateRanges = [...comp, ...main];
   report.excludeClosingEntries = !options.includeClosingEntries;
+  report.dimensions = options.dimensions;
   await report._setRawData();
   const statement = await report.getStatement();
 
@@ -303,6 +310,97 @@ export async function profitAndLoss(
     income: section(statement.income),
     expense: section(statement.expense),
     netProfit: figures(statement.profit),
+  };
+}
+
+/**
+ * Pacioli (#42 P3, lead core2-task r71): the P&L for fromDate..toDate in
+ * columns by cost centre or project: one column per value found on the
+ * period's income and expense rows, then "unassigned" (rows without one),
+ * then the total. Each column is the P&L itself with that filter, so it
+ * follows the P&L's rules: posted closing entries left out unless asked
+ * (#49), so a year's close, which zeroes each account without a centre,
+ * never swells "unassigned". The columns add up to the total, account by
+ * account. A cost centre column is a leaf (rows go to leaves only); a
+ * group's figure is its children's sum (filter the P&L by the group).
+ */
+export async function profitAndLossByDimension(
+  fyo: Fyo,
+  options: {
+    fromDate: string;
+    toDate: string;
+    by: 'costCenter' | 'project';
+    includeClosingEntries?: boolean;
+  }
+) {
+  const { fromDate, toDate, by } = options;
+  const run = (dimensions?: DimensionFilter) =>
+    profitAndLoss(fyo, {
+      fromDate,
+      toDate,
+      periodicity: 'Yearly',
+      includeClosingEntries: options.includeClosingEntries,
+      dimensions,
+    });
+  // The values on the period's rows (live rows, any account: only income
+  // and expense rows carry one).
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: [by],
+    filters: {
+      reverted: false,
+      date: ['<', addDays(toDate, 1), '>=', fromDate],
+      [by]: ['!=', ''],
+    },
+  })) as Record<string, unknown>[];
+  const values = [
+    ...new Set(
+      rows
+        .map((r) => r[by])
+        .filter((v): v is string => typeof v === 'string' && !!v)
+    ),
+  ].sort((a, b) => a.localeCompare(b));
+  const whole = await run();
+  const columns: { key: string | null; label: string }[] = [
+    ...values.map((v) => ({ key: v, label: v })),
+    { key: null, label: 'Unassigned' },
+  ];
+  const parts: Awaited<ReturnType<typeof profitAndLoss>>[] = [];
+  for (const c of columns) {
+    parts.push(await run({ [by]: c.key }));
+  }
+  const totalsOf = (
+    pick: (pl: Awaited<ReturnType<typeof profitAndLoss>>) => {
+      accounts: ({ account: string } & Figures)[];
+    }
+  ) => {
+    const byAccount = parts.map(
+      (pl) => new Map(pick(pl).accounts.map((a) => [a.account, a.total]))
+    );
+    return pick(whole).accounts.map((a) => {
+      const amounts = byAccount.map((m) => m.get(a.account) ?? zero(fyo));
+      return { ...a, amounts, total: a.total };
+    });
+  };
+  const sectionOf = (key: 'income' | 'expense') => ({
+    accounts: totalsOf((pl) => pl[key]).map(
+      ({ comparative: _c, ...rest }) => rest
+    ),
+    total: {
+      amounts: parts.map((pl) => pl[key].total.total),
+      total: whole[key].total.total,
+    },
+  });
+  return {
+    by,
+    fromDate,
+    toDate,
+    columns: columns.map((c) => ({ key: c.key, label: c.label })),
+    income: sectionOf('income'),
+    expense: sectionOf('expense'),
+    netProfit: {
+      amounts: parts.map((pl) => pl.netProfit.total),
+      total: whole.netProfit.total,
+    },
   };
 }
 
@@ -781,10 +879,12 @@ type GlFilters = {
   party?: string;
   referenceType?: string;
   referenceName?: string;
+  /** #42 P3: by cost centre (with the centres under it) or project. */
+  dimensions?: DimensionFilter;
 };
 
 /** The report's live rows for the filters, oldest first (date, then posting order). */
-async function ledgerRows(
+export async function ledgerRows(
   fyo: Fyo,
   filters: GlFilters,
   fromDate: string | undefined,
@@ -800,6 +900,7 @@ async function ledgerRows(
   report.account = filters.account;
   report.party = filters.party;
   report.referenceName = filters.referenceName;
+  report.dimensions = filters.dimensions;
   await report._setRawData();
   const day = (e: LedgerEntry) => e.date!.toISOString().slice(0, 10);
   return [...report._rawData].sort((a, b) => {
