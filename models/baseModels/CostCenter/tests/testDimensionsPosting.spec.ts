@@ -813,7 +813,7 @@ test('verifier-2 r76: one item on two lines (CN Hà Nội, CN Sài Gòn), only t
   );
 });
 
-test("verifier-2 r77 note 1: no shipment line has the note line's dimensions (its centre changed before posting): the item's other line is taken", async (t) => {
+test("verifier-2 r77 note 1: no shipment line has the note line's dimensions (its centre changed after posting, as stored before lead r71's (i)): the item's other line is taken", async (t) => {
   const inv = await invoice('SalesInvoice', '04-08', [
     { item: STOCK, quantity: 1, rate: 300000, costCenter: 'CN Hà Nội' },
   ]);

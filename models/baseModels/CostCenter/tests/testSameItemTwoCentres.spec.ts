@@ -37,7 +37,9 @@
  * - a cancel puts units back no further than the line was shipped (probe
  *   h); a shipment line on a centre and project no invoice line of its
  *   item has is refused where the invoice's lines of it carry any (lead
- *   r71, option (i));
+ *   r71, option (i)); a shipment drafted from an invoice keeps its
+ *   lines' centres, none included, not the item's default set since
+ *   (core-dev-2's core2 r83 probe);
  * - a note's goods return of one centre's line, its cancel and the rest,
  *   and a hand goods return of a two-rate shipment and its cancel
  *   (core-dev-2's core2 r82 probes).
@@ -806,6 +808,45 @@ test(`lead r71 (i): a shipment line on a centre no invoice line of the item has 
     `an invoice whose line has no centre: a shipment on ${OTHER} is accepted, as before`
   );
 });
+
+for (const dflt of [OTHER, NORTH] as const) {
+  test(`core-dev-2's core2 r83 probe: invoice lines on ${NORTH} and on none; the item's default set to ${dflt} after posting; the shipment drafted from it posts on the invoice's centres`, async (t) => {
+    const inv = await invoice('SalesInvoice', '06-01', [
+      { item: STOCK, quantity: 1, rate: 300000, costCenter: NORTH },
+      { item: STOCK, quantity: 1, rate: 300000 },
+    ]);
+    t.deepEqual(
+      await leftToShip(inv.name!),
+      [
+        [NORTH, 1],
+        [null, 1],
+      ],
+      `the invoice's lines: ${NORTH}, none`
+    );
+    const itemDoc = await fyo.doc.getDoc('Item', STOCK);
+    await itemDoc.setAndSync('defaultCostCenter', dflt);
+    try {
+      const s = await shipmentFrom(inv.name!, '2026-06-02');
+      t.deepEqual(
+        linesOf(s),
+        [
+          [1, NORTH],
+          [1, null],
+        ],
+        `drafted: ${NORTH}, and none (not the item's default, ${dflt})`
+      );
+      t.equal(
+        await refusal(async () => {
+          await s.submit();
+        }),
+        'saved',
+        'it posts'
+      );
+    } finally {
+      await itemDoc.setAndSync('defaultCostCenter', null);
+    }
+  });
+}
 
 // lead r71 (i): a shipment made from an invoice whose line carries a
 // centre can't be on another; the shipment on its own centre is now an
