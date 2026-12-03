@@ -32,6 +32,7 @@ import {
   signOffThreshold,
 } from 'models/baseModels/Order/orderSignoff';
 import { moneyString } from 'models/posting/postingContent';
+import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from './errors';
 
@@ -247,14 +248,17 @@ export async function setRequireSecondApprover(
     return { value: before, changed: false, actionId: null };
   }
 
-  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
-  await settings.setAndSync('requireSecondApprover', input.value);
-  const actionId = await recordApproverAction(fyo, {
-    action: 'set_require_second_approver',
-    approverId: input.approverId,
-    approverKind: input.approverKind,
-    reason: input.reason,
-    detail: { from: before, to: input.value },
+  // Lead r58 (agent-dev's note 3): the setting and its record together.
+  const actionId = await withDbTransaction(fyo, async () => {
+    const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+    await settings.setAndSync('requireSecondApprover', input.value);
+    return recordApproverAction(fyo, {
+      action: 'set_require_second_approver',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: { from: before, to: input.value },
+    });
   });
   return { value: input.value, changed: true, actionId };
 }
@@ -300,19 +304,22 @@ export async function setPurchaseOrderApprovalAbove(
     return { value: before, changed: false, actionId: null };
   }
 
-  const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
-  if (to === null) {
-    await fyo.db.delete(ModelNameEnum.AccountingSettings, THRESHOLD_FIELD);
-    await settings.load();
-  } else {
-    await settings.setAndSync(THRESHOLD_FIELD, fyo.pesa(to));
-  }
-  const actionId = await recordApproverAction(fyo, {
-    action: 'set_purchase_order_approval_above',
-    approverId: input.approverId,
-    approverKind: input.approverKind,
-    reason: input.reason,
-    detail: { from: before, to },
+  // Lead r58 (agent-dev's note 3): the setting and its record together.
+  const actionId = await withDbTransaction(fyo, async () => {
+    const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+    if (to === null) {
+      await fyo.db.delete(ModelNameEnum.AccountingSettings, THRESHOLD_FIELD);
+      await settings.load();
+    } else {
+      await settings.setAndSync(THRESHOLD_FIELD, fyo.pesa(to));
+    }
+    return recordApproverAction(fyo, {
+      action: 'set_purchase_order_approval_above',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: { from: before, to },
+    });
   });
   return { value: to, changed: true, actionId };
 }

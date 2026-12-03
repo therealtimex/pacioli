@@ -1187,9 +1187,10 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
       field: 'name',
     });
   }
+  let requirement: Awaited<ReturnType<typeof signOffRequirement>>;
   try {
     await order.assertPartyCurrency();
-    await signOffRequirement(order);
+    requirement = await signOffRequirement(order);
   } catch (err) {
     if (!(err instanceof OrderError)) throw err;
     throw new AgentToolError('BUSINESS_RULE_VIOLATION', `name: ${err.message} No approval was requested.`, {
@@ -1197,6 +1198,24 @@ async function assertConfirmRequestable(doc: Doc): Promise<void> {
       coreCode: err.code,
       ...(err.code === 'RATE_REQUIRED' ? { fix: 'exchangeRate' } : {}),
     });
+  }
+  // Lead r58 (agent-dev's note 1): no sign-off asked for "just in case". One
+  // that isn't needed would still be used at the confirm (D4) and then lock
+  // the order to reductions (change B). A pending request stays valid if the
+  // threshold moves later: only the request is judged here.
+  if (!requirement.required) {
+    throw new AgentToolError(
+      'CONFLICT',
+      `name: ${label} needs no sign-off: its total is ${requirement.companyTotal ?? 'unknown'} ${String(order.companyCurrency)}, ${
+        requirement.threshold === null ? 'and no threshold is set' : `not above the threshold ${requirement.threshold}`
+      }. Confirm it with confirm_order; no approval was requested.`,
+      {
+        field: 'name',
+        reason: 'SIGN_OFF_NOT_NEEDED',
+        companyTotal: requirement.companyTotal,
+        threshold: requirement.threshold,
+      }
+    );
   }
 }
 

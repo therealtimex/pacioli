@@ -27,7 +27,7 @@
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
-import { orderCompanyTotal } from 'models/posting/postingContent';
+import { moneyString, orderCompanyTotal } from 'models/posting/postingContent';
 import type { Money } from 'pesa';
 import type { Order } from './Order';
 import { OrderError } from './orderDocuments';
@@ -80,14 +80,14 @@ export async function signOffRequirement(
       'RATE_REQUIRED',
       order.fyo.t`Purchase order ${order.name!} is in ${
         order.currency ?? ''
-      } and has no exchange rate: set the order's rate (exchangeRate) so its total can be compared with the sign-off threshold (${
-        threshold.float
-      } ${order.companyCurrency}).`
+      } and has no exchange rate: set the order's rate (exchangeRate) so its total can be compared with the sign-off threshold (${moneyString(
+        threshold
+      )} ${order.companyCurrency}).`
     );
   }
   return {
     required: order.fyo.pesa(companyTotal).gt(threshold),
-    threshold: threshold.store,
+    threshold: moneyString(threshold),
     companyTotal,
   };
 }
@@ -175,9 +175,11 @@ export async function assertAmendCovered(
         'AMEND_NEEDS_SIGNOFF',
         fyo.t`Purchase order ${label} was confirmed without a sign-off; amended, its total (${
           total ?? 'unknown: no rate'
-        } ${order.companyCurrency}) would be above the sign-off threshold (${
-          threshold.store
-        }). Nothing was changed; order the rest on a second purchase order.`
+        } ${
+          order.companyCurrency
+        }) would be above the sign-off threshold (${moneyString(
+          threshold
+        )}). Nothing was changed; order the rest on a second purchase order.`
       );
     }
     return;
@@ -220,6 +222,10 @@ export async function assertAmendCovered(
     // signed either way, so name it.
     changes.push(fyo.t`lines removed`);
   }
+  // A backstop (verifier-2 r37 note 2): amendOrder takes no rate and a
+  // confirmed order refuses any other save (Order.validate), so the rate
+  // can't change through it today. Kept so a future path that changes the
+  // rate still meets the signed one.
   const signedRate = (signed?.exchangeRate as string | undefined) ?? null;
   const rateNow = order.exchangeRate ? String(order.exchangeRate) : null;
   if (signedRate !== rateNow) {
