@@ -1040,6 +1040,35 @@ test("core-dev's core r60 note (lead r77): one stored-row query per save, howeve
   );
 });
 
+test('verifier-2 r84: one instance saved, submitted, its centre disabled, then cancelled: not judged again, and it nets to zero', async (t) => {
+  // The same Doc instance throughout, so the guard's per-save answer is
+  // what decides: a stale "draft" answer would refuse the cancel.
+  const inv = await invoice(
+    'SalesInvoice',
+    '04-21',
+    [{ item: SERVICE, quantity: 1, rate: 5000, costCenter: 'CN Cũ' }],
+    false
+  );
+  await inv.submit();
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Cũ')
+  ).setAndSync('disabled', true);
+  t.equal(
+    await refusal(() => inv.cancel()),
+    'saved',
+    'the same instance cancels with CN Cũ disabled'
+  );
+  const net = await netByDimension([inv.name!]);
+  t.ok(
+    [...net.values()].every((v) => v === 0) &&
+      [...net.keys()].some((k) => k.includes('|CN Cũ|')),
+    'every account and centre nets to zero, CN Cũ included'
+  );
+  await (
+    await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'CN Cũ')
+  ).setAndSync('disabled', false);
+});
+
 test('deleting a centre or project in use: refused in words, naming each use; an unused one is deleted', async (t) => {
   const del = (schema: string, name: string) =>
     refusal(async () =>
