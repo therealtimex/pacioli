@@ -215,6 +215,13 @@
       "description": "When on, a person cannot approve a draft they made in the approval UI; someone else must."
     },
     {
+      "fieldname": "purchaseOrderApprovalAbove",
+      "label": "Purchase Order Sign-off Above",
+      "fieldtype": "Currency",
+      "section": "Features",
+      "description": "When set, a purchase order whose total in the company currency is above this amount is confirmed only with a Human's approval. Empty: never. Set on the approver surface only."
+    },
+    {
       "fieldname": "fiscalYearStart",
       "label": "Fiscal Year Start Date",
       "fieldtype": "Date",
