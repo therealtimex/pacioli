@@ -3,8 +3,9 @@
  * and projects.
  *
  * - CostCenter is a tree: a parent is a group; a centre can't be its own
- *   parent; its parent can't change once saved; a group with centres under
- *   it stays a group.
+ *   parent; its parent can't change once saved, a group's included (moved
+ *   under its own child, it would loop); a group with centres under it
+ *   stays a group.
  * - Project: a party (optional), a status (open, closed), disabled.
  * - `costCenter` and `project` are on every line that posts (invoice,
  *   journal, shipment, receipt, stock movement) and on order lines; on
@@ -140,6 +141,36 @@ test('cost centres are a tree: a parent is a group, fixed once saved; a group wi
     await refusal(() => office.sync()),
     'saved',
     'a group with nothing under it can become a leaf'
+  );
+});
+
+test("a group moved under its own child: refused, so the tree can't loop (verifier-2 r73)", async (t) => {
+  await centre('Khối Cha', { isGroup: true });
+  await centre('Khối Con', { isGroup: true, parentCostCenter: 'Khối Cha' });
+  // The form keeps the parent read-only once saved; code could still set it.
+  const parent = await fyo.doc.getDoc(ModelNameEnum.CostCenter, 'Khối Cha', {
+    skipDocumentCache: true,
+  });
+  await parent.set('parentCostCenter', 'Khối Con');
+  const loop = await refusal(() => parent.sync());
+  t.ok(
+    loop.includes("stays under no parent: a cost centre's parent can't change"),
+    `a group moved under its own child: refused (${loop})`
+  );
+  t.deepEqual(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+        fields: ['name', 'parentCostCenter'],
+        filters: { name: ['in', ['Khối Cha', 'Khối Con']] },
+        orderBy: 'name',
+        order: 'asc',
+      })) as Any[]
+    ).map((r) => [r.name, r.parentCostCenter ?? null]),
+    [
+      ['Khối Cha', null],
+      ['Khối Con', 'Khối Cha'],
+    ],
+    'the stored tree is unchanged: no loop'
   );
 });
 
