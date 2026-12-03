@@ -2618,5 +2618,22 @@ export default language({
       'To zamówienie zakupu jest w obcej walucie i nie ma kursu: ustaw kurs, aby porównać sumę z progiem zatwierdzenia.',
     'dims.costCenter': 'Centrum kosztów: {name}',
     'dims.project': 'Projekt: {name}',
+    'nav.dimensions': 'Centra kosztów i projekty',
+    'dims.title': 'Centra kosztów i projekty',
+    'dims.intro':
+      'Czym mogą być centrum kosztów i projekt pozycji. Agent tworzy je i zmienia swoimi narzędziami, z zapisem; ta strona je tylko pokazuje.',
+    'dims.costCenters': 'Centra kosztów',
+    'dims.leavesOnly':
+      'Pozycja przyjmuje centrum kosztów, które nie jest grupą ani nie jest wyłączone: grupy zawierają inne centra.',
+    'dims.noCostCenters': 'Brak centrów kosztów.',
+    'dims.group': 'grupa',
+    'dims.disabled': 'wyłączone',
+    'dims.projects': 'Projekty',
+    'dims.noProjects': 'Brak projektów.',
+    'dims.col.project': 'Projekt',
+    'dims.col.party': 'Kontrahent',
+    'dims.col.status': 'Status',
+    'dims.open': 'otwarty',
+    'dims.closed': 'zamknięty',
   },
 });

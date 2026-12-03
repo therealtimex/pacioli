@@ -36,6 +36,7 @@ import StockTie from './pages/StockTie.vue';
 import StockTrace from './pages/StockTrace.vue';
 import ReceivedNotBilled from './pages/ReceivedNotBilled.vue';
 import GroupAccounts from './pages/GroupAccounts.vue';
+import Dimensions from './pages/Dimensions.vue';
 import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
 import Quotes from './pages/Quotes.vue';
@@ -144,6 +145,8 @@ export const router = createRouter({
       name: 'group-accounts',
       component: GroupAccounts,
     },
+    // #42 P4: cost centres (a tree) and projects, read-only.
+    { path: '/dimensions', name: 'dimensions', component: Dimensions },
     // v0.3, read-only: #12 quotes, #14 price lists, #17 units.
     { path: '/quotes', name: 'quotes', component: Quotes },
     {

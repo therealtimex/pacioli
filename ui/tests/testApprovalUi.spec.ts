@@ -19793,6 +19793,156 @@ test('ui r74 (#42 P4, step 1): the approval card shows each line’s cost centre
   t.end();
 });
 
+test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on the core’s own list', async (t) => {
+  const dl = await import('../src/lib/dimensions');
+  const { listDimensions } = await import('../../agent-tools/tools/dimensions');
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  const flat = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  // On the suite's server, through the core (the view comes with agent-dev's
+  // r120): a group with a centre and a disabled centre under it; a closed
+  // project for a party, a disabled one. r74 made "R74 East" and "R74
+  // Fit-out" already.
+  const fyo = getFyo();
+  const make = async (schema: string, values: Record<string, unknown>) =>
+    (await fyo.doc
+      .getNewDoc(schema, values as Parameters<typeof fyo.doc.getNewDoc>[1])
+      .sync()) as unknown;
+  await make('CostCenter', { name: 'R79 Group (sample)', isGroup: true });
+  await make('CostCenter', {
+    name: 'R79 North (sample)',
+    parentCostCenter: 'R79 Group (sample)',
+  });
+  await make('CostCenter', {
+    name: 'R79 Old (sample)',
+    parentCostCenter: 'R79 Group (sample)',
+    disabled: true,
+  });
+  await make('Project', {
+    name: 'R79 Done (sample)',
+    status: 'closed',
+    party: 'R54 Order Supplier',
+  });
+  await make('Project', { name: 'R79 Paused (sample)', disabled: true });
+  const core = await listDimensions(fyo);
+  const asked: string[] = [];
+  const m = await mountApp(
+    'Dimensions.vue',
+    '/dimensions',
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) => {
+            if (n !== 'dimensions') return api.view(tk, n, q);
+            asked.push(n);
+            return { dimensions: core };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !m.byTest('dims-cost-center').length; i++)
+    await settle(2);
+  const tree = m
+    .byTest('dims-cost-center')
+    .map((n) => [
+      n.props['data-name'],
+      Number(n.props['data-depth']),
+      allNodes(n).some((x) => x.props['data-test'] === 'dims-group'),
+      allNodes(n).some((x) => x.props['data-test'] === 'dims-disabled'),
+    ]);
+  const projects = m.byTest('dims-project').map((r) => [
+    r.props['data-name'],
+    flat(
+      allNodes(r).find((x) => x.props['data-test'] === 'dims-project-status')
+    ),
+    allNodes(r)
+      .filter((x) => x.tag === 'a')
+      .map((x) => String(x.props.href)),
+    allNodes(r).some((x) => x.props['data-test'] === 'dims-disabled'),
+  ]);
+  const said = flat(m.byTest('dims-cost-centers')[0]).includes(
+    en('dims.leavesOnly')
+  );
+  m.unmount();
+  const ours = (n: unknown) => /^R(74|79) /.test(String(n));
+  t.deepEqual(
+    [asked, said, tree.filter((r) => ours(r[0]))],
+    [
+      ['dimensions'],
+      true,
+      [
+        ['R74 East (sample)', 0, false, false],
+        ['R79 Group (sample)', 0, true, false],
+        ['R79 North (sample)', 1, false, false],
+        ['R79 Old (sample)', 1, false, true],
+      ],
+    ],
+    'the cost centres as a tree: a group marked, its centres under it, a disabled one marked; “a line takes a centre that isn’t a group or disabled” said'
+  );
+  t.deepEqual(
+    projects.filter((r) => ours(r[0])),
+    [
+      ['R74 Fit-out (sample)', en('dims.open'), [], false],
+      [
+        'R79 Done (sample)',
+        en('dims.closed'),
+        [
+          `/contacts?party=${encodeURIComponent('R54 Order Supplier').replace(
+            /%20/g,
+            '+'
+          )}`,
+        ],
+        false,
+      ],
+      ['R79 Paused (sample)', en('dims.open'), [], true],
+    ],
+    'the projects: each with its status in words, its party linked, a disabled one marked'
+  );
+  // The core's list (a tree with children) and a flat list read the same.
+  const fromFlat = dl.readDimensions({
+    costCenters: [
+      { name: 'B', parentCostCenter: 'A', isGroup: false, disabled: false },
+      { name: 'A', isGroup: true, disabled: false },
+    ],
+    projects: [{ name: 'P', party: null, status: 'open', disabled: false }],
+  });
+  t.deepEqual(
+    [
+      dl.treeRows(fromFlat.costCenters).map((r) => [r.node.name, r.depth]),
+      dl.postable(fromFlat.costCenters[0]),
+      dl.postable(fromFlat.costCenters[0].children[0]),
+      dl.usableProject(fromFlat.projects[0]),
+    ],
+    [
+      [
+        ['A', 0],
+        ['B', 1],
+      ],
+      false,
+      true,
+      true,
+    ],
+    'a flat list (each naming its parent) reads as the same tree; a group takes no line, a leaf does'
+  );
+  const nav = await navAt(['/dimensions']);
+  t.deepEqual(
+    [nav['/dimensions'].name, nav['/dimensions'].row.includes('/dimensions')],
+    ['dimensions', true],
+    'routed, in Lists'
+  );
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

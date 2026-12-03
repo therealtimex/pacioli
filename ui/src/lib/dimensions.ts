@@ -1,0 +1,102 @@
+/**
+ * #42 P4 step 2: cost centres and projects, read-only (lead r76: the agent
+ * creates and edits them through its tools). The view (`GET
+ * /api/view/dimensions`, agent-dev's r120) gives them as list_dimensions
+ * does: the cost centres as a tree (each with `children`; `isGroup`,
+ * `disabled`), the projects by name (`party`, `status`, `disabled`). A flat
+ * list (each naming its `parent` or `parentCostCenter`) is read the same.
+ * A line takes a centre that isn't a group or disabled, and a project that
+ * is open and not disabled. No Vue, no DOM.
+ */
+
+export interface CostCenterNode {
+  name: string;
+  parent: string | null;
+  isGroup: boolean;
+  disabled: boolean;
+  children: CostCenterNode[];
+}
+
+export interface ProjectRow {
+  name: string;
+  party: string | null;
+  status: 'open' | 'closed' | string;
+  disabled: boolean;
+}
+
+export interface Dimensions {
+  costCenters: CostCenterNode[];
+  projects: ProjectRow[];
+}
+
+type Raw = Record<string, unknown>;
+const text = (v: unknown) =>
+  typeof v === 'string' && v.trim() ? v.trim() : null;
+
+/** The view's answer, as a tree and a list, whatever its nesting. */
+export function readDimensions(payload: unknown): Dimensions {
+  const p = (payload ?? {}) as Raw;
+  const d = (p.dimensions as Raw | undefined) ?? p;
+  // Every centre, flattened: a node's children name it as their parent.
+  const flat: CostCenterNode[] = [];
+  const walk = (rows: unknown, parent: string | null) => {
+    for (const r of Array.isArray(rows) ? (rows as Raw[]) : []) {
+      const name = text(r.name);
+      if (!name) continue;
+      flat.push({
+        name,
+        parent: text(r.parent) ?? text(r.parentCostCenter) ?? parent,
+        isGroup: Boolean(r.isGroup),
+        disabled: Boolean(r.disabled),
+        children: [],
+      });
+      walk(r.children, name);
+    }
+  };
+  walk(d.costCenters, null);
+  const byName = new Map(flat.map((c) => [c.name, c]));
+  const roots: CostCenterNode[] = [];
+  for (const c of flat) {
+    const parent = c.parent ? byName.get(c.parent) : undefined;
+    if (parent && parent !== c) parent.children.push(c);
+    else roots.push(c);
+  }
+  const byNameOrder = (a: { name: string }, b: { name: string }) =>
+    a.name.localeCompare(b.name);
+  const sort = (nodes: CostCenterNode[]) => {
+    nodes.sort(byNameOrder);
+    nodes.forEach((n) => sort(n.children));
+  };
+  sort(roots);
+  const projects = (Array.isArray(d.projects) ? (d.projects as Raw[]) : [])
+    .filter((r) => text(r.name))
+    .map((r) => ({
+      name: text(r.name)!,
+      party: text(r.party),
+      status: text(r.status) ?? 'open',
+      disabled: Boolean(r.disabled),
+    }))
+    .sort(byNameOrder);
+  return { costCenters: roots, projects };
+}
+
+/** The tree in display order, each with its depth (for indentation). */
+export function treeRows(
+  roots: CostCenterNode[]
+): { node: CostCenterNode; depth: number }[] {
+  const out: { node: CostCenterNode; depth: number }[] = [];
+  const walk = (nodes: CostCenterNode[], depth: number) => {
+    for (const n of nodes) {
+      out.push({ node: n, depth });
+      walk(n.children, depth + 1);
+    }
+  };
+  walk(roots, 0);
+  return out;
+}
+
+/** Whether a line can take this centre: not a group, not disabled. */
+export const postable = (c: CostCenterNode) => !c.isGroup && !c.disabled;
+/** Whether a line can take this project: open, not disabled. */
+export const usableProject = (p: ProjectRow) =>
+  p.status === 'open' && !p.disabled;

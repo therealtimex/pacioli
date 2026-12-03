@@ -2516,5 +2516,22 @@ export default language({
       'This purchase order is in another currency and has no exchange rate: set its rate so its total can be compared with the sign-off threshold.',
     'dims.costCenter': 'Cost centre: {name}',
     'dims.project': 'Project: {name}',
+    'nav.dimensions': 'Cost centres & projects',
+    'dims.title': 'Cost centres and projects',
+    'dims.intro':
+      'What a line’s cost centre and project can be. The agent makes and changes them with its tools, recorded; this page reads them.',
+    'dims.costCenters': 'Cost centres',
+    'dims.leavesOnly':
+      'A line takes a cost centre that isn’t a group or disabled: groups hold other centres.',
+    'dims.noCostCenters': 'No cost centres yet.',
+    'dims.group': 'group',
+    'dims.disabled': 'disabled',
+    'dims.projects': 'Projects',
+    'dims.noProjects': 'No projects yet.',
+    'dims.col.project': 'Project',
+    'dims.col.party': 'Party',
+    'dims.col.status': 'Status',
+    'dims.open': 'open',
+    'dims.closed': 'closed',
   },
 });

@@ -2468,5 +2468,22 @@ export default language({
       'Đơn mua hàng này bằng ngoại tệ và chưa có tỷ giá: hãy đặt tỷ giá để so tổng với ngưỡng phê duyệt.',
     'dims.costCenter': 'Trung tâm chi phí: {name}',
     'dims.project': 'Dự án: {name}',
+    'nav.dimensions': 'Trung tâm chi phí & dự án',
+    'dims.title': 'Trung tâm chi phí và dự án',
+    'dims.intro':
+      'Các trung tâm chi phí và dự án mà một dòng có thể dùng. Tác tử tạo và sửa bằng công cụ của mình, có ghi nhận; trang này chỉ đọc.',
+    'dims.costCenters': 'Trung tâm chi phí',
+    'dims.leavesOnly':
+      'Một dòng chỉ dùng trung tâm chi phí không phải nhóm và không bị tắt: nhóm chứa các trung tâm khác.',
+    'dims.noCostCenters': 'Chưa có trung tâm chi phí.',
+    'dims.group': 'nhóm',
+    'dims.disabled': 'đã tắt',
+    'dims.projects': 'Dự án',
+    'dims.noProjects': 'Chưa có dự án.',
+    'dims.col.project': 'Dự án',
+    'dims.col.party': 'Đối tác',
+    'dims.col.status': 'Trạng thái',
+    'dims.open': 'đang mở',
+    'dims.closed': 'đã đóng',
   },
 });
