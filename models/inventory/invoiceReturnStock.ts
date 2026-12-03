@@ -86,6 +86,11 @@ type Raw = Record<string, unknown>;
 const q = (n: number) => Math.round(n * 1e9) / 1e9;
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
 const lineKey = (item: string, batch: string) => `${item}\u0000${batch}`;
+const wantedKey = (
+  item: string,
+  batch: string,
+  dims: { costCenter: string; project: string }
+) => `${lineKey(item, batch)}\u0000${dims.costCenter}\u0000${dims.project}`;
 const placeKey = (item: string, batch: string, location: string) =>
   `${item}\u0000${batch}\u0000${location}`;
 
@@ -151,9 +156,20 @@ export async function draftStockReturnForInvoiceReturn(
         })) as Raw[])
       : []
   ).reduce((m, r) => m.set(str(r.name), r), new Map<string, Raw>());
+  // #42 (verifier-2 r76): kept apart by the line's cost centre and
+  // project too, so each goes back against the source lines that carry the
+  // same ones (a shipment drafted from the invoice carries them line by
+  // line); see the two passes below.
   const wanted = new Map<
     string,
-    { item: string; batch: string; quantity: number; serial: boolean }
+    {
+      item: string;
+      batch: string;
+      costCenter: string;
+      project: string;
+      quantity: number;
+      serial: boolean;
+    }
   >();
   for (const r of noteRows) {
     const it = items.get(r.item!);
@@ -161,10 +177,12 @@ export async function draftStockReturnForInvoiceReturn(
     if (!Number(it?.trackItem) || !(quantity > 0)) {
       continue;
     }
-    const k = lineKey(r.item!, str(r.batch));
+    const dims = { costCenter: str(r.costCenter), project: str(r.project) };
+    const k = wantedKey(r.item!, str(r.batch), dims);
     const w = wanted.get(k) ?? {
       item: r.item!,
       batch: str(r.batch),
+      ...dims,
       quantity: 0,
       serial: !!Number(it?.hasSerialNumber),
     };
@@ -187,12 +205,30 @@ export async function draftStockReturnForInvoiceReturn(
   ).filter((r) => str(r.returnAgainst));
   if (earlier.length) {
     for (const r of (await fyo.db.getAllRaw(`${transferType}Item`, {
-      fields: ['item', 'batch', 'quantity'],
+      fields: ['item', 'batch', 'quantity', 'costCenter', 'project'],
       filters: { parent: ['in', earlier.map((e) => str(e.name))] },
     })) as Raw[]) {
-      const w = wanted.get(lineKey(str(r.item), str(r.batch)));
-      if (w) {
-        w.quantity = q(w.quantity + Number(r.quantity ?? 0));
+      // What an earlier return took back comes off the line with the same
+      // dimensions first, then off the item's other lines.
+      let back = -Number(r.quantity ?? 0);
+      const exact = wanted.get(
+        wantedKey(str(r.item), str(r.batch), {
+          costCenter: str(r.costCenter),
+          project: str(r.project),
+        })
+      );
+      const same = [...wanted.values()].filter(
+        (w) => w.item === str(r.item) && w.batch === str(r.batch)
+      );
+      for (const w of exact
+        ? [exact, ...same.filter((x) => x !== exact)]
+        : same) {
+        const off = Math.min(back, w.quantity);
+        if (!(off > 0)) {
+          continue;
+        }
+        w.quantity = q(w.quantity - off);
+        back = q(back - off);
       }
     }
     for (const [k, w] of wanted) {
@@ -225,21 +261,36 @@ export async function draftStockReturnForInvoiceReturn(
     }
     let rest = w.quantity;
     let ever = 0;
-    for (const s of sources) {
-      for (const l of [...s.lines].reverse()) {
-        if (l.item !== w.item || (w.batch && l.batch !== w.batch)) {
-          continue;
+    // #42 (verifier-2 r76): first the source lines with the note line's
+    // cost centre and project, then the item's others; each pass latest
+    // source first, its last line first. Without dimensions anywhere, the
+    // first pass is the order as before.
+    const sameDims = (l: SourceLine) =>
+      l.costCenter === w.costCenter && l.project === w.project;
+    for (const pass of [true, false]) {
+      for (const s of sources) {
+        for (const l of [...s.lines].reverse()) {
+          if (
+            l.item !== w.item ||
+            (w.batch && l.batch !== w.batch) ||
+            sameDims(l) !== pass
+          ) {
+            continue;
+          }
+          ever += 1;
+          const take = q(Math.min(rest, l.left));
+          if (!(take > 0)) {
+            continue;
+          }
+          l.left = q(l.left - take);
+          rest = q(rest - take);
+          const p = picked.get(s.name) ?? { source: s, lines: [] };
+          p.lines.push({ ...l, left: take });
+          picked.set(s.name, p);
+          if (!(rest > 0)) {
+            break;
+          }
         }
-        ever += 1;
-        const take = q(Math.min(rest, l.left));
-        if (!(take > 0)) {
-          continue;
-        }
-        l.left = q(l.left - take);
-        rest = q(rest - take);
-        const p = picked.get(s.name) ?? { source: s, lines: [] };
-        p.lines.push({ ...l, left: take });
-        picked.set(s.name, p);
         if (!(rest > 0)) {
           break;
         }

@@ -654,6 +654,73 @@ test("verifier-2 r75: a credit note's goods return carries the shipment line's c
   );
 });
 
+test('verifier-2 r76: one item on two lines (CN Hà Nội, CN Sài Gòn), only the Hà Nội line credited: its goods go back against the Hà Nội shipment line', async (t) => {
+  const inv = await invoice('SalesInvoice', '04-06', [
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: 'CN Hà Nội' },
+    { item: STOCK, quantity: 1, rate: 300000, costCenter: 'CN Sài Gòn' },
+  ]);
+  const shp = await draftStockTransferFromInvoice(fyo, {
+    invoiceType: 'SalesInvoice',
+    invoice: inv.name!,
+    date: '2026-04-06',
+    location: LOC,
+  });
+  const s = await fyo.doc.getDoc('Shipment', shp.name, {
+    skipDocumentCache: true,
+  });
+  t.deepEqual(
+    (s.items as Doc[]).map((r) => [r.quantity, r.costCenter ?? null]),
+    [
+      [1, 'CN Hà Nội'],
+      [1, 'CN Sài Gòn'],
+    ],
+    'the shipment carries both lines'
+  );
+  await s.submit();
+  const credit = (await (inv as Any).getReturnDoc()) as Any;
+  credit.remove('items', 1);
+  credit.date = day('04-07');
+  await credit.runFormulas();
+  await credit.sync();
+  t.deepEqual(
+    (credit.items as Doc[]).map((r) => [r.quantity, r.costCenter ?? null]),
+    [[-1, 'CN Hà Nội']],
+    'the credit note: the Hà Nội line only'
+  );
+  await credit.submit();
+  const out = await draftStockReturnForInvoiceReturn(fyo, {
+    invoiceType: 'SalesInvoice',
+    creditNote: credit.name!,
+  });
+  const back = await fyo.doc.getDoc('Shipment', out.drafts[0].name, {
+    skipDocumentCache: true,
+  });
+  t.deepEqual(
+    (back.items as Doc[]).map((r) => [r.quantity, r.costCenter ?? null]),
+    [[-1, 'CN Hà Nội']],
+    "its goods' return: against the shipment's Hà Nội line, not its last line"
+  );
+  await back.submit();
+  const net = await netByDimension([
+    inv.name!,
+    s.name!,
+    credit.name!,
+    back.name!,
+  ]);
+  const at = (n: string, c: string) => net.get(`${acc(n)}|${c}|null`) ?? 0;
+  t.deepEqual(
+    [
+      [at('5111', 'CN Hà Nội'), at('632', 'CN Hà Nội')],
+      [at('5111', 'CN Sài Gòn'), at('632', 'CN Sài Gòn')],
+    ],
+    [
+      [0, 0],
+      [-300000, 200000],
+    ],
+    'CN Hà Nội: revenue and cost of sales both 0; CN Sài Gòn keeps its sale (300,000) and its cost (200,000)'
+  );
+});
+
 test("a return of a line posted without dimensions stays without them after its item gains a default (a shipment's, an invoice's)", async (t) => {
   const plain = 'Hàng Chưa Gán';
   await fyo.doc
