@@ -10,10 +10,12 @@
 import { computed, onMounted, watch } from 'vue';
 import {
   gstDocTo,
+  gstExportKey,
   gstIssueKey,
   gstr1TableKey,
   notFilledKey,
   stateKey,
+  urTypeKey,
   type Gstr1,
   type Gstr1Invoice,
   type Gstr1Table,
@@ -48,6 +50,15 @@ const csvOfTable = (table: Gstr1Table) => async () =>
     })
   ).gstr1.csv;
 const INVOICE_TABLES = ['b2b', 'b2cl', 'cdnr', 'cdnur'] as const;
+/** #52: an export's type, and a note's UR type, in words (else as given). */
+const exportWords = (v: string) => {
+  const k = gstExportKey(v);
+  return k ? t(k) : v;
+};
+const urTypeWords = (v: string) => {
+  const k = urTypeKey(v);
+  return k ? t(k) : v;
+};
 const invoices = (table: typeof INVOICE_TABLES[number]): Gstr1Invoice[] =>
   g.data.value ? g.data.value[table] : [];
 const issueText = (i: { code: string; message: string }) => {
@@ -137,6 +148,9 @@ watch(
                 <th role="columnheader">
                   {{ t('gst.col.placeOfSupply') }}
                 </th>
+                <th v-if="table === 'cdnur'" role="columnheader">
+                  {{ t('gstr1.col.urType') }}
+                </th>
                 <th role="columnheader" class="num">{{ t('gst.col.rate') }}</th>
                 <th role="columnheader" class="num">
                   {{ t('gst.col.taxableValue') }}
@@ -185,6 +199,15 @@ watch(
                 <td role="cell" :data-label="t('gst.col.placeOfSupply')">
                   {{ row.placeOfSupply ?? t('gst.none') }}
                 </td>
+                <td
+                  v-if="table === 'cdnur'"
+                  role="cell"
+                  :class="{ 'cell-none': !row.urType }"
+                  :data-label="t('gstr1.col.urType')"
+                  data-test="gstr1-ur-type"
+                >
+                  {{ row.urType ? urTypeWords(row.urType) : '' }}
+                </td>
                 <td role="cell" class="num" :data-label="t('gst.col.rate')">
                   {{ t('gst.rate', { rate: row.rate }) }}
                 </td>
@@ -222,6 +245,7 @@ watch(
                 <td role="cell"></td>
                 <td role="cell"></td>
                 <td role="cell"></td>
+                <td v-if="table === 'cdnur'" role="cell"></td>
                 <td
                   role="cell"
                   class="num"
@@ -240,6 +264,137 @@ watch(
                 </td>
                 <td role="cell" class="num" :data-label="t('gst.col.cess')">
                   {{ amt(d.totals[table].cess, d.currency) }}
+                </td>
+                <td role="cell"></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <!-- 6A (#52): exports, one row per invoice and rate, with the
+           shipping bill (port, number, date) when one is recorded. -->
+      <Card class="p-4 space-y-2" data-table="exp" data-test="gstr1-table">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 class="font-semibold">{{ t(gstr1TableKey('exp')) }}</h3>
+          <CsvButton
+            :fetch-csv="csvOfTable('exp')"
+            :file-name="csvFileName('gstr1-exp', from, to)"
+          />
+        </div>
+        <p
+          v-if="!(d.exp ?? []).length"
+          class="text-sm text-text-muted"
+          data-test="gstr1-empty"
+        >
+          {{ t('gstr1.empty') }}
+        </p>
+        <div v-else class="overflow-x-auto">
+          <table class="tbl tbl-cards tbl-cards-wide" role="table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th role="columnheader">{{ t('gst.col.invoice') }}</th>
+                <th role="columnheader">{{ t('gstr1.col.exportType') }}</th>
+                <th role="columnheader">{{ t('gstr1.col.shippingBill') }}</th>
+                <th role="columnheader" class="num">{{ t('gst.col.rate') }}</th>
+                <th role="columnheader" class="num">
+                  {{ t('gst.col.taxableValue') }}
+                </th>
+                <th role="columnheader" class="num">IGST</th>
+                <th role="columnheader" class="num">
+                  {{ t('gst.col.cess') }}
+                </th>
+                <th role="columnheader" class="num">
+                  {{ t('gst.col.invoiceValue') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody role="rowgroup">
+              <tr
+                v-for="(row, k) in d.exp"
+                :key="k"
+                role="row"
+                data-test="gstr1-exp-row"
+              >
+                <td role="cell">
+                  <router-link
+                    class="link id"
+                    :to="gstDocTo('sales', row.invoice)"
+                    >{{ row.invoice }}</router-link
+                  >
+                  <span class="block text-xs text-text-muted tnum">{{
+                    day(row.date)
+                  }}</span>
+                </td>
+                <td role="cell" :data-label="t('gstr1.col.exportType')">
+                  {{ exportWords(row.exportType) }}
+                </td>
+                <td
+                  role="cell"
+                  :data-label="t('gstr1.col.shippingBill')"
+                  data-test="gstr1-exp-bill"
+                >
+                  <template v-if="row.shippingBillNo">{{
+                    t('gst.shippingBill.value', {
+                      number: row.shippingBillNo,
+                      date: row.shippingBillDate
+                        ? day(row.shippingBillDate)
+                        : '—',
+                      port: row.portCode ?? '—',
+                    })
+                  }}</template>
+                  <span v-else class="text-text-muted">{{
+                    t('gst.shippingBill.none')
+                  }}</span>
+                </td>
+                <td role="cell" class="num" :data-label="t('gst.col.rate')">
+                  {{ t('gst.rate', { rate: row.rate }) }}
+                </td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('gst.col.taxableValue')"
+                >
+                  {{ amt(row.taxableValue, d.currency) }}
+                </td>
+                <td role="cell" class="num" data-label="IGST">
+                  {{ amt(row.igst, d.currency, true) }}
+                </td>
+                <td role="cell" class="num" :data-label="t('gst.col.cess')">
+                  {{ amt(row.cess, d.currency, true) }}
+                </td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('gst.col.invoiceValue')"
+                >
+                  {{ amt(row.invoiceValue, d.currency) }}
+                </td>
+              </tr>
+              <tr
+                v-if="d.totals.exp"
+                role="row"
+                class="font-semibold"
+                data-test="gstr1-total"
+              >
+                <td role="cell">
+                  {{ t('gst.total', { count: d.totals.exp.rows }) }}
+                </td>
+                <td role="cell"></td>
+                <td role="cell"></td>
+                <td role="cell"></td>
+                <td
+                  role="cell"
+                  class="num"
+                  :data-label="t('gst.col.taxableValue')"
+                >
+                  {{ amt(d.totals.exp.taxableValue, d.currency) }}
+                </td>
+                <td role="cell" class="num" data-label="IGST">
+                  {{ amt(d.totals.exp.igst, d.currency) }}
+                </td>
+                <td role="cell" class="num" :data-label="t('gst.col.cess')">
+                  {{ amt(d.totals.exp.cess, d.currency) }}
                 </td>
                 <td role="cell"></td>
               </tr>
