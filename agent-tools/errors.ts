@@ -375,7 +375,11 @@ export function toAgentToolError(err: unknown): AgentToolError {
   // core refused, on the line it names (`items[1].costCenter`; a journal
   // entry's `lines[0].project`), whichever path refused it.
   if (err instanceof DimensionError) {
-    return new AgentToolError('VALIDATION_ERROR', message, {
+    // lead r120b item 7: a draft not yet saved has fyo's temporary name
+    // ("SalesInvoice New Sales Invoice 02, line 1 (…)"), which names
+    // nothing the caller has; the line it names is enough.
+    const said = message.replace(/^\S+ New [^,]*, (line \d+)/, '$1');
+    return new AgentToolError('VALIDATION_ERROR', said, {
       ...core,
       reason: err.code,
       ...(dimensionPath(err) ? { field: dimensionPath(err) } : {}),

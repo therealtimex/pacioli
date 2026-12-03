@@ -311,4 +311,36 @@ test('create_item: why an account it never posts to is required', async (t) => {
   t.ok(/credited when it is sold/.test(issue(both, 'incomeAccount')), 'an item sold and bought: the plain reason');
 });
 
+test('one item on two centres: still one line (lead r120b item 6, kept), and the refusal says how to split', async (t) => {
+  await write('create_party', { name: 'DF Supplier', role: 'Supplier' });
+  for (const [tool, party] of [
+    ['create_draft_sales_invoice', 'DF Customer'],
+    ['create_draft_purchase_invoice', 'DF Supplier'],
+  ] as const) {
+    const err = await refused(tool, {
+      party,
+      date: '2026-02-22',
+      items: [
+        { item: 'DF Service', quantity: 2, rate: '10.00', tax: null, costCenter: 'DF East' },
+        { item: 'DF Service', quantity: 1, rate: '10.00', tax: null, costCenter: 'DF West' },
+      ],
+    });
+    const issue = ((err.details?.issues as Any[]) ?? []).find((i: Any) => i.field === 'items[1].item')?.message ?? '';
+    t.ok(
+      /appears more than once/.test(issue) && /can't be split across cost centres/.test(issue) && /journal entry/.test(issue),
+      `${tool}: refused on items[1].item, saying why and how to split today`
+    );
+  }
+});
+
+test("a refusal of a draft not yet saved doesn't name fyo's temporary name (lead r120b item 7)", async (t) => {
+  const err = await refused('create_draft_sales_invoice', {
+    party: 'DF Customer',
+    date: '2026-02-22',
+    items: [{ item: 'DF Service', quantity: 1, rate: '10.00', tax: null, costCenter: 'DF Regions' }],
+  });
+  t.deepEqual([err.details?.field, err.details?.reason], ['items[0].costCenter', 'COST_CENTER_GROUP'], 'on the line');
+  t.ok(/^line 1 \(DF Service\): cost centre DF Regions is a group/.test(err.message) && !/ New /.test(err.message), `in words: "${err.message}"`);
+});
+
 closeTestFyo(fyo, __filename);
