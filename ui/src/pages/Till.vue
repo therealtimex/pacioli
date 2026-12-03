@@ -36,6 +36,7 @@ import {
   pricedAddsUp,
   pricedPartShown,
   methodLabel,
+  returnNotFoundText,
   unitLabel,
   scanQuantity,
   sign,
@@ -474,7 +475,9 @@ async function sendReturn(body: Record<string, unknown>) {
     returnForm.value?.reset();
     await loadSession();
   } catch (err) {
-    returnError.value = handleError(err);
+    returnError.value =
+      returnNotFoundText(err, String(body.returnAgainst ?? '')) ??
+      handleError(err);
   } finally {
     sending.value = false;
   }
