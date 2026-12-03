@@ -39,6 +39,12 @@
  */
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
+import {
+  CashierIdentity,
+  isCashierShaped,
+  liveCashierOf,
+} from './cashierCredential';
+import { currentCompany } from './companyContext';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   ApprovalStatus,
@@ -210,6 +216,15 @@ const listSpec = s.object({
 });
 
 export function authorizeApprover(headers: IncomingMessage['headers']): string {
+  // #65 (plan-65 C): deny by default. A cashier's sign-in reaches only the
+  // routes that ask authorizeTill; every other approver route refuses it,
+  // including any added later.
+  if (isCashierShaped(bearerOf(headers))) {
+    throw new AgentToolError(
+      'CASHIER_NOT_ALLOWED',
+      'A cashier sign-in can only use the till. Anything else needs the approver.'
+    );
+  }
   // #46 (lead r50 item 2): one rule for every company. requireApproverToken
   // reads the request's company's token (main's is the env) and refuses a
   // missing, short (MIN_TOKEN_LENGTH) or agent-equal one the same way.
@@ -235,6 +250,34 @@ export function authorizeApprover(headers: IncomingMessage['headers']): string {
   }
 
   return token;
+}
+
+/** Who a till request is from: the approver, or one of the company's cashiers. */
+export type TillCredential =
+  | { kind: 'approver' }
+  | { kind: 'cashier'; cashier: CashierIdentity };
+
+/**
+ * #65: the till's own check. A live cashier of the request's company is a
+ * cashier; anything else is the approver's check (so the agent token is
+ * refused as there, and a cashier's revoked or unknown sign-in is 401).
+ */
+export function authorizeTill(
+  headers: IncomingMessage['headers']
+): TillCredential {
+  const bearer = bearerOf(headers);
+  if (isCashierShaped(bearer)) {
+    const cashier = liveCashierOf(currentCompany()?.fyo(), bearer);
+    if (!cashier) {
+      throw new AgentToolError(
+        'CASHIER_TOKEN_INVALID',
+        "This cashier sign-in was revoked or isn't known: ask the approver for a new one."
+      );
+    }
+    return { kind: 'cashier', cashier };
+  }
+  authorizeApprover(headers);
+  return { kind: 'approver' };
 }
 
 function parse<T>(spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unknown }, value: unknown): T {

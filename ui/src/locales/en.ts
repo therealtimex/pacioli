@@ -2516,5 +2516,16 @@ export default language({
       'This purchase order is in another currency and has no exchange rate: set its rate so its total can be compared with the sign-off threshold.',
     'dims.costCenter': 'Cost centre: {name}',
     'dims.project': 'Project: {name}',
+    'cashiers.refused.tokenInvalid':
+      'This cashier sign-in doesn’t work: it was revoked, is unknown, or belongs to a company that isn’t open. Ask the approver for a new one.',
+    'cashiers.refused.notAllowed':
+      'A cashier sign-in reaches only the till; this needs the approver’s sign-in.',
+    'cashiers.refused.fields':
+      'Give the cashier’s full name: at most 140 characters, no control characters.',
+    'cashiers.refused.approverFields':
+      'The action needs your name and a reason.',
+    'cashiers.refused.notFound': 'There is no such cashier.',
+    'cashiers.refused.revoked': 'That cashier’s sign-in is already revoked.',
+    'cashiers.refused.noId': 'No free cashier id was found; try again.',
   },
 });

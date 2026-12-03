@@ -81,6 +81,7 @@ import OpeningCash from './app/inventory/Point of Sale/OpeningCash.json';
 import POSSettings from './app/inventory/Point of Sale/POSSettings.json';
 import POSProfile from './app/POSProfile.json';
 import POSOpeningShift from './app/inventory/Point of Sale/POSOpeningShift.json';
+import TillCashier from './app/inventory/Point of Sale/TillCashier.json';
 import TillSession from './app/inventory/Point of Sale/TillSession.json';
 import POSClosingShift from './app/inventory/Point of Sale/POSClosingShift.json';
 import POSShiftAmounts from './app/inventory/Point of Sale/POSShiftAmounts.json';
@@ -225,6 +226,7 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   POSSettings as Schema,
   POSProfile as Schema,
   POSOpeningShift as Schema,
+  TillCashier as Schema,
   TillSession as Schema,
   POSClosingShift as Schema,
   POSShiftAmounts as Schema,

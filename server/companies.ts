@@ -20,6 +20,11 @@ import {
   MAIN_COMPANY,
   setCompanyCounter,
 } from '../agent-tools/companyContext';
+import {
+  isCashierShaped,
+  liveCashierOf,
+  loadCashiers,
+} from '../agent-tools/cashierCredential';
 import { getFyo, isCoreReady } from './core';
 
 export class CompanyError extends Error {
@@ -169,6 +174,25 @@ function isRefusedToken(token: string): boolean {
   return hit;
 }
 
+/**
+ * #65: before a cashier-shaped bearer is resolved, every open company's
+ * cashiers are read (once per company file), so the lookup below is
+ * complete. Other bearers never match a cashier, so they skip this.
+ */
+export async function readCashiersFor(
+  req: http.IncomingMessage
+): Promise<void> {
+  if (!isCashierShaped(bearer(req))) return;
+  await Promise.all(
+    companies().map(async (c) => {
+      const fyo = c.fyo();
+      // Not read (the file still opening, or failing): its cashiers don't
+      // match, so their sign-ins are refused: closed, not open.
+      if (fyo) await loadCashiers(fyo).catch(() => undefined);
+    })
+  );
+}
+
 function bearer(req: http.IncomingMessage): string | null {
   const h = req.headers.authorization;
   const m = typeof h === 'string' ? /^Bearer\s+(.+)$/i.exec(h.trim()) : null;
@@ -222,8 +246,22 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
       'company_token_required',
       "This installation keeps several companies: use the company's own token"
     );
+  // #65 (plan-65 B): a cashier-shaped bearer is a live cashier of one open
+  // company (every company's cashiers compared), or refused, whatever the
+  // company count: never taken as main's.
+  const cashierHits = isCashierShaped(given)
+    ? all.map((c) => liveCashierOf(c.fyo(), given) !== null)
+    : null;
   let company: CompanyContext | undefined;
-  if (all.length === 1) {
+  if (cashierHits) {
+    company = all[cashierHits.indexOf(true)];
+    if (!company)
+      throw new CompanyError(
+        401,
+        'cashier_token_invalid',
+        "This cashier sign-in was revoked or isn't known: ask the approver for a new one"
+      );
+  } else if (all.length === 1) {
     company = all[0];
   } else {
     company = all[hits.indexOf(true)];
