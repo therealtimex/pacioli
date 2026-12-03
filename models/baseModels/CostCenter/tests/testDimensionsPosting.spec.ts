@@ -984,6 +984,62 @@ test("a return of a line posted without dimensions stays without them after its 
   );
 });
 
+test("core-dev's core r60 note (lead r77): one stored-row query per save, however many lines and formula passes", async (t) => {
+  const inv = await invoice(
+    'SalesInvoice',
+    '04-20',
+    // No centre on any line and no default for the item or 5113, so each
+    // line's default formula asks the guard on every pass.
+    Array.from({ length: 20 }, () => ({
+      item: SERVICE,
+      quantity: 1,
+      rate: 1000,
+    })),
+    false
+  );
+  // Count the guard's queries (isPostedInDb's) for this invoice's stored
+  // `submitted`; other checks read it too (the address snapshot, source
+  // files), each in its own way.
+  const db = fyo.db as Any;
+  const real = db.getAllRaw.bind(db);
+  let count = 0;
+  db.getAllRaw = (schemaName: string, options: Any) => {
+    if (
+      schemaName === 'SalesInvoice' &&
+      options?.filters?.name === inv.name &&
+      JSON.stringify(options?.fields) === '["submitted"]' &&
+      (new Error().stack ?? '').includes('isPostedInDb')
+    ) {
+      count += 1;
+    }
+    return real(schemaName, options);
+  };
+  try {
+    await (inv.items as Doc[])[0].set('rate', fyo.pesa(1100));
+    count = 0;
+    await inv.sync();
+    const resave = count;
+    count = 0;
+    await inv.submit();
+    const submit = count;
+    t.deepEqual(
+      [resave, submit],
+      [1, 1],
+      `a 20-line draft: re-saved, ${resave} query; submitted, ${submit}`
+    );
+  } finally {
+    db.getAllRaw = real;
+  }
+  t.deepEqual(
+    (await rowsOf(inv.name!)).map((r) => [r[0], r[1], r[2], r[3]]),
+    [
+      [acc('131'), 20100, 0, null],
+      [acc('5113'), 0, 20100, null],
+    ],
+    'it posted as before: 19 × 1,000 + 1,100 = 20,100, one receivable row, one income row, unassigned'
+  );
+});
+
 test('deleting a centre or project in use: refused in words, naming each use; an unused one is deleted', async (t) => {
   const del = (schema: string, name: string) =>
     refusal(async () =>

@@ -154,14 +154,29 @@ export async function isPostedInDb(doc?: Doc): Promise<boolean> {
   if (!doc || doc.notInserted || !doc.name) {
     return false;
   }
+  // core-dev's core r60 note (lead r77): one query per save, not one per
+  // line per formula pass. A save stamps `modified` with a new Date before
+  // its formulas and validations run (Doc._update), so the answer is kept
+  // for that Date object: every pass of one save shares it, the next save
+  // asks again. Keyed by the object, not its time, so two saves in the
+  // same millisecond (a submit, then a cancel) still ask twice.
+  const stamp = doc.modified as unknown;
+  const hit = postedInDb.get(doc);
+  if (hit && hit.stamp === stamp) {
+    return hit.posted;
+  }
   const stored = (
     (await doc.fyo.db.getAllRaw(doc.schemaName, {
       fields: ['submitted'],
       filters: { name: doc.name },
     })) as Raw[]
   )[0];
-  return !!Number(stored?.submitted ?? 0);
+  const posted = !!Number(stored?.submitted ?? 0);
+  postedInDb.set(doc, { stamp, posted });
+  return posted;
 }
+
+const postedInDb = new WeakMap<Doc, { stamp: unknown; posted: boolean }>();
 
 /** Whether `doc` is a draft being saved or is being submitted now. */
 export async function isDraftOrSubmitting(doc: Doc): Promise<boolean> {
