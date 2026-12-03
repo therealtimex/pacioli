@@ -113,6 +113,11 @@ export interface TillSale {
   isReturn: boolean;
   returnAgainst: string | null;
   payments: { method: string; amount: string }[];
+  /**
+   * The stock document made with it, by its backReference: a sale's
+   * shipment, or (#67) a return's goods return. A name or null; no page
+   * reads it (lead ui r89: checked).
+   */
   shipment: string | null;
   /** A same-session sale undone: its drafts discarded (recorded). */
   discarded: {

@@ -68,6 +68,9 @@ export interface OrderLine {
   rate: string;
   tax: string | null;
   amount: string;
+  /** #42 (agent-dev's r124): the line's cost centre and project; null when unset. */
+  costCenter?: string | null;
+  project?: string | null;
 }
 
 export interface OrderLineProgress {

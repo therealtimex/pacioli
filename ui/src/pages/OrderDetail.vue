@@ -32,6 +32,7 @@ import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import PrintButton from '../components/PrintButton.vue';
+import LineDimensions from '../components/LineDimensions.vue';
 
 const props = defineProps<{ name: string }>();
 const order = useLoad(
@@ -303,6 +304,9 @@ const madeStatus = (s: string) =>
                   <span v-if="l.description" class="item-description">{{
                     l.description
                   }}</span>
+                  <!-- #42 (lead ui r89): the line's centre and project, only
+                       what's set, as the invoice page shows them. -->
+                  <LineDimensions :row="l" />
                 </td>
                 <td
                   class="num"
