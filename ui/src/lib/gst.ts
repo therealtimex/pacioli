@@ -108,6 +108,8 @@ export interface Gstr1Invoice extends Tax {
   rate: number;
   noteType?: 'C';
   against?: string | null;
+  /** cdnur only (#52): the unregistered type of the invoice it is against. */
+  urType?: 'B2CL' | 'EXPWP' | 'EXPWOP';
 }
 export interface Gstr1B2cs extends Tax {
   placeOfSupply: string | null;
@@ -234,6 +236,19 @@ export const notFilledKey = (table: string) =>
 
 /** GSTR-1's table names: "4A B2B" and so on. */
 export const gstr1TableKey = (table: Gstr1Table) => `gstr1.table.${table}`;
+
+/** #52: an export's type (gstExport) in words; another value as given. */
+export const GST_EXPORT_TYPES = ['WPAY', 'WOPAY'] as const;
+export const gstExportKey = (v: unknown) =>
+  (GST_EXPORT_TYPES as readonly unknown[]).includes(v)
+    ? `gst.export.${String(v)}`
+    : null;
+/** #52: cdnur's UR type (B2CL, EXPWP, EXPWOP) in words; another as given. */
+export const UR_TYPES = ['B2CL', 'EXPWP', 'EXPWOP'] as const;
+export const urTypeKey = (v: unknown) =>
+  (UR_TYPES as readonly unknown[]).includes(v)
+    ? `gstr1.urType.${String(v)}`
+    : null;
 
 /** The document page of an invoice or note (credit notes are invoices). */
 export function gstDocTo(
