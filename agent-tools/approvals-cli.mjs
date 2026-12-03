@@ -135,6 +135,13 @@ async function call(method, path, body) {
 const contentOf = (a) => (a.action === 'cancel' || a.action === 'confirm' ? a.snapshot?.document : a.snapshot) ?? {};
 const actionLabel = (a) => (a.action === 'cancel' ? 'CANCEL' : a.action === 'confirm' ? 'confirm' : 'post');
 
+// #42 P4: a line's or posting row's cost centre and project, when set.
+const dims = (r) =>
+  [r.costCenter ? `cost centre ${r.costCenter}` : null, r.project ? `project ${r.project}` : null]
+    .filter(Boolean)
+    .map((x) => `  ${x}`)
+    .join('');
+
 // A journal entry's size: the sum of its debits, added exactly as decimals.
 function jeTotal(c) {
   if (!Array.isArray(c.accounts)) return '';
@@ -206,6 +213,7 @@ function show(a) {
       if (r.referenceName) {
         out[last] += `  settles ${r.referenceType} ${r.referenceName}`;
       }
+      out[last] += dims(r);
     }
     if (a.imbalance) {
       out.push(
@@ -215,11 +223,21 @@ function show(a) {
   } else {
     out.push(`party ${s.party}  date ${s.date}  account ${s.account}  currency ${s.currency ?? ''}`);
     for (const it of s.items ?? []) {
-      out.push(`  ${String(it.item).padEnd(28)} ${String(it.quantity).padStart(6)} × ${String(it.rate).padStart(12)} = ${String(it.amount).padStart(14)}  tax ${it.tax ?? '-'}  → ${it.account}`);
+      out.push(`  ${String(it.item).padEnd(28)} ${String(it.quantity).padStart(6)} × ${String(it.rate).padStart(12)} = ${String(it.amount).padStart(14)}  tax ${it.tax ?? '-'}  → ${it.account}${dims(it)}`);
     }
     out.push(`  net ${s.netTotal}`);
     for (const t of s.taxes ?? []) out.push(`  tax ${t.account} @ ${t.rate}%: ${t.amount}`);
     out.push(`  grand total ${s.grandTotal}`);
+  }
+  // #42 P4: when what it posts is split by cost centre or project, each
+  // row, so the split approved is the split shown.
+  if ((a.posting ?? []).some((r) => r.costCenter || r.project)) {
+    out.push('posts:');
+    for (const r of a.posting) {
+      out.push(
+        `  ${String(r.account).padEnd(32)} debit ${String(r.debit).padStart(14)}  credit ${String(r.credit).padStart(14)}${r.party ? `  party ${r.party}` : ''}${dims(r)}`
+      );
+    }
   }
   return out.join('\n');
 }

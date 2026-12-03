@@ -65,7 +65,13 @@ import {
   listApprovalRecords,
 } from '../approvals';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
-import { PURCHASE_INVOICE, SALES_INVOICE, loadDoc, loadRaw } from '../helpers';
+import {
+  PURCHASE_INVOICE,
+  SALES_INVOICE,
+  dimensionsOfRow,
+  loadDoc,
+  loadRaw,
+} from '../helpers';
 import { outflowWarnings } from '../outflowsPostable';
 import { isStockSchema } from './stock';
 import { dateFromISO, dateToISO, moneyToString } from '../money';
@@ -263,6 +269,8 @@ export async function serializeOrder(fyo: Fyo, doc: Doc) {
       rate: moneyToString(l.rate),
       tax: (l.tax as string) || null,
       amount: moneyToString(l.amount),
+      // #42 P4: only when set.
+      ...dimensionsOfRow(l),
     })),
     netTotal: moneyToString(o.netTotal),
     taxes: ((o.taxes ?? []) as Doc[]).map((t) => ({

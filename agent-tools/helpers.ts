@@ -80,7 +80,16 @@ export async function ledgerEntriesFor(
   referenceName: string
 ) {
   const rows = await fyo.db.getAllRaw('AccountingLedgerEntry', {
-    fields: ['account', 'date', 'debit', 'credit', 'party', 'reverted'],
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'party',
+      'reverted',
+      'costCenter',
+      'project',
+    ],
     filters: { referenceType, referenceName },
     orderBy: 'created',
     order: 'asc',
@@ -93,7 +102,22 @@ export async function ledgerEntriesFor(
     credit: moneyToString(fyo.pesa(r.credit as string)),
     party: (r.party as string) || null,
     reverted: Boolean(r.reverted),
+    // #42 P4: only when set.
+    ...dimensionsOfRow(r),
   }));
+}
+
+/**
+ * #42 P4 (lead r113): a line's or ledger row's cost centre and project,
+ * each only when set, as the signed content has them.
+ */
+export function dimensionsOfRow(
+  row: Doc | Record<string, unknown>
+): { costCenter?: string; project?: string } {
+  return {
+    ...(row.costCenter ? { costCenter: String(row.costCenter) } : {}),
+    ...(row.project ? { project: String(row.project) } : {}),
+  };
 }
 
 /**
@@ -181,6 +205,9 @@ export async function serializeInvoice(fyo: Fyo, doc: Doc) {
     ...(row.batch ? { batch: row.batch as string } : {}),
     ...lineInUnit(row),
     ...linePricing(doc, row),
+    // #42 P4: the line's cost centre and project (the default taken
+    // included), only when set.
+    ...dimensionsOfRow(row),
   }));
 
   const taxes = ((doc.taxes as Doc[]) ?? []).map((row) => ({
@@ -331,6 +358,8 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
       // A receivable or payable line's party (verifier r12 note 3), and the
       // invoice a line settles (core: JournalEntry/journalReference.ts).
       ...(row.party ? { party: row.party as string } : {}),
+      // #42 P4: only when set.
+      ...dimensionsOfRow(row),
       ...(row.referenceName
         ? {
             against: {

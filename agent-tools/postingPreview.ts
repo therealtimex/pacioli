@@ -8,6 +8,14 @@
  * APPROVAL_STALE for both paths (`postsDifferentlyError`). This covers what
  * the content hash does not: master data outside the content, such as the
  * write-off or round-off account, or a stock cost.
+ *
+ * #42 P4 (lead r113/r114): a row is kept apart per cost centre and
+ * project too, each only when set (P2 puts them on income and expense rows
+ * only), so the Human approves the split itself. A document without them
+ * gives the same rows, and hash, as before. An approval stored before
+ * (no dimension key on any row) is compared with the rows summed back
+ * without them; its content hash (shape 5) still covers each line's
+ * dimensions.
  */
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
@@ -26,6 +34,85 @@ export interface PostingLine {
   party: string | null;
   debit: string;
   credit: string;
+  /** #42 P4: only when set. */
+  costCenter?: string;
+  project?: string;
+}
+
+/** #42 P4: a row's key: account, party, and its dimensions when set. */
+function lineKey(l: {
+  account: string;
+  party: string | null;
+  costCenter?: string | null;
+  project?: string | null;
+}): string {
+  const base = `${l.account}\u0000${l.party ?? ''}`;
+  return l.costCenter || l.project
+    ? `${base}\u0001${l.costCenter ?? ''}\u0001${l.project ?? ''}`
+    : base;
+}
+
+/** #42 P4: whether a stored posting has the dimension split (any key). */
+function hasDimensions(posting: PostingLine[]): boolean {
+  return posting.some((l) => 'costCenter' in l || 'project' in l);
+}
+
+/**
+ * #42 P4: `posting` summed back without dimensions, the shape of a posting
+ * stored before them (one row per account and party).
+ */
+export function withoutDimensions(posting: PostingLine[]): PostingLine[] {
+  const rows = new Map<
+    string,
+    { account: string; party: string | null; debit: Units; credit: Units }
+  >();
+  for (const l of posting) {
+    const key = lineKey({ account: l.account, party: l.party });
+    const r = rows.get(key) ?? {
+      account: l.account,
+      party: l.party,
+      debit: ZERO,
+      credit: ZERO,
+    };
+    r.debit += u(l.debit);
+    r.credit += u(l.credit);
+    rows.set(key, r);
+  }
+  return sortLines(
+    [...rows.values()].map((r) => ({
+      account: r.account,
+      party: r.party,
+      debit: formatUnits(r.debit),
+      credit: formatUnits(r.credit),
+    }))
+  );
+}
+
+function sortLines(lines: PostingLine[]): PostingLine[] {
+  const cmp = (a: string | null | undefined, b: string | null | undefined) =>
+    (a ?? '').localeCompare(b ?? '');
+  return lines.sort(
+    (a, b) =>
+      cmp(a.account, b.account) ||
+      cmp(a.party, b.party) ||
+      cmp(a.costCenter, b.costCenter) ||
+      cmp(a.project, b.project)
+  );
+}
+
+/** #42 P4: a row as words: "6420 (party X; cost centre A, project P)". */
+export function lineLabel(l: {
+  account: string;
+  party: string | null;
+  costCenter?: string | null;
+  project?: string | null;
+}): string {
+  const parts = [
+    ...(l.party ? [l.party] : []),
+    ...(l.costCenter ? [`cost centre ${l.costCenter}`] : []),
+    ...(l.project ? [`project ${l.project}`] : []),
+  ];
+  return parts.length ? `${l.account} (${parts.join('; ')})` : l.account;
 }
 
 export function postingHashOf(posting: PostingLine[] | null): string | null {
@@ -49,6 +136,8 @@ export async function postingOf(doc: Doc): Promise<PostingLine[]> {
           party?: string;
           debit?: unknown;
           credit?: unknown;
+          costCenter?: string | null;
+          project?: string | null;
         }[];
       } | null>;
     }
@@ -56,7 +145,14 @@ export async function postingOf(doc: Doc): Promise<PostingLine[]> {
   const d = decimalsOf(fyo);
   const rows = new Map<
     string,
-    { account: string; party: string | null; debit: Units; credit: Units }
+    {
+      account: string;
+      party: string | null;
+      costCenter: string | null;
+      project: string | null;
+      debit: Units;
+      credit: Units;
+    }
   >();
   const units = (v: unknown) =>
     parseUnits(
@@ -67,42 +163,57 @@ export async function postingOf(doc: Doc): Promise<PostingLine[]> {
   for (const e of posting.entries) {
     const account = String(e.account ?? '');
     const party = e.party ? String(e.party) : null;
-    const key = `${account}\u0000${party ?? ''}`;
-    const r = rows.get(key) ?? { account, party, debit: ZERO, credit: ZERO };
+    // #42 P4: the row's dimensions (P2 sets them on income and expense
+    // rows only), each only when set.
+    const costCenter = e.costCenter ? String(e.costCenter) : null;
+    const project = e.project ? String(e.project) : null;
+    const key = lineKey({ account, party, costCenter, project });
+    const r = rows.get(key) ?? {
+      account,
+      party,
+      costCenter,
+      project,
+      debit: ZERO,
+      credit: ZERO,
+    };
     r.debit += units(e.debit);
     r.credit += units(e.credit);
     rows.set(key, r);
   }
-  return [...rows.values()]
-    .filter((r) => r.debit !== ZERO || r.credit !== ZERO)
-    .sort((a, b) =>
-      a.account === b.account
-        ? (a.party ?? '').localeCompare(b.party ?? '')
-        : a.account.localeCompare(b.account)
-    )
-    .map((r) => ({
-      account: r.account,
-      party: r.party,
-      debit: formatUnits(r.debit),
-      credit: formatUnits(r.credit),
-    }));
+  return sortLines(
+    [...rows.values()]
+      .filter((r) => r.debit !== ZERO || r.credit !== ZERO)
+      .map((r) => ({
+        account: r.account,
+        party: r.party,
+        debit: formatUnits(r.debit),
+        credit: formatUnits(r.credit),
+        ...(r.costCenter ? { costCenter: r.costCenter } : {}),
+        ...(r.project ? { project: r.project } : {}),
+      }))
+  );
 }
 
 /**
- * The first line (by account and party) where `now` differs from
- * `approved`, or null when they are equal.
+ * The first line (by account, party and, #42 P4, dimensions) where `now`
+ * differs from `approved`, or null when they are equal. An approved
+ * posting stored without dimensions (before #42 P4) is compared with `now`
+ * summed back without them.
  */
 export function postingDifference(
   approved: PostingLine[],
-  now: PostingLine[],
+  current: PostingLine[],
   format: (amount: string) => string = (a) => a
 ): {
   account: string;
   party: string | null;
+  costCenter?: string;
+  project?: string;
   approved: string;
   now: string;
 } | null {
-  const key = (l: PostingLine) => `${l.account}\u0000${l.party ?? ''}`;
+  const now = hasDimensions(approved) ? current : withoutDimensions(current);
+  const key = lineKey;
   const a = new Map(approved.map((l) => [key(l), l]));
   const b = new Map(now.map((l) => [key(l), l]));
   const side = (l?: PostingLine) =>
@@ -121,6 +232,8 @@ export function postingDifference(
     return {
       account: l.account,
       party: l.party,
+      ...(l.costCenter ? { costCenter: l.costCenter } : {}),
+      ...(l.project ? { project: l.project } : {}),
       approved: side(x),
       now: side(y),
     };
@@ -171,9 +284,9 @@ export function postsDifferentlyError(args: {
     'APPROVAL_STALE',
     `${args.schemaName} ${
       args.name
-    } posts differently than approved in ${where}: ${d.account}${
-      d.party ? ` (${d.party})` : ''
-    } ${d.approved} approved, ${
+    } posts differently than approved in ${where}: ${lineLabel(d)} ${
+      d.approved
+    } approved, ${
       d.now
     } now. Something it depends on changed after the request (a stock entry posted before it, master data). Nothing was posted; ${again}`,
     {

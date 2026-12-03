@@ -44,6 +44,7 @@ import {
 import { isRawDatabaseError } from 'utils/sqlError';
 import {
   conflict,
+  dimensionsOfRow,
   ledgerEntriesFor,
   lineInUnit,
   loadDoc,
@@ -733,6 +734,8 @@ export async function serializeStockDocument(fyo: Fyo, doc: Doc) {
       unit: (row.unit as string) || null,
       rate: moneyToString(row.rate),
       amount: moneyToString(row.amount),
+      // #42 P4: only when set.
+      ...dimensionsOfRow(row),
       ...(row.batch ? { batch: row.batch as string } : {}),
       // #20: one per unit, as given.
       ...(row.serialNumber
