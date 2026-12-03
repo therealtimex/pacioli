@@ -308,10 +308,15 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   );
   const batch = closed.json.batch.id as string;
   const [row] = (await mainFyo().db.getAllRaw('AgentApprovalBatch', {
-    fields: ['draftedBy'],
+    fields: ['draftedBy', 'requestReason'],
     filters: { name: batch },
   })) as Any[];
   t.equal(row.draftedBy, `cashier:${lan.id}`, 'the batch: draftedBy cashier:<id>');
+  t.equal(
+    row.requestReason,
+    `Till session ${n.lanSession}, closed by ${lan.name} (${lan.id})`,
+    "lead r123b: the reason names her, by name and id (she closed her own session)"
+  );
   const decided = await call('POST', `/api/approvals/${batch}/decide`, MAIN_TOKEN, {
     decision: 'approve',
     approverId: 'owner-1',
@@ -472,6 +477,29 @@ test('a cashier returns till sales only, any session\'s (lead r122b); a non-till
   t.equal(posted.status, 200, `its batch posts (${JSON.stringify(posted.json).slice(0, 120)})`);
   const ofReturn = await src(mine, back.json.sale.invoice as string);
   t.deepEqual([ofReturn.status, code(ofReturn)], [404, 'NOT_FOUND'], 'a posted till return is no return source: 404');
+});
+
+test("the approver closes a cashier's session: the batch's reason says so, and whose sales; draftedBy stays the cashier's (lead r123b)", async (t) => {
+  const opened = await till(lan.token, '', open('Quầy 3', 'x'));
+  t.equal(opened.status, 200, 'Lan opens on the third till');
+  const mine = opened.json.session.name as string;
+  const sold = await till(lan.token, `/${mine}/sales`, sale('x'));
+  t.equal(sold.status, 200, 'she sells');
+  const closed = await till(MAIN_TOKEN, `/${mine}/close`, {
+    idempotencyKey: key(),
+    closedBy: 'Owner',
+    closingCount: [{ denomination: '100000', count: 1 }, { denomination: '50000', count: 1 }],
+  });
+  t.equal(closed.status, 200, `the approver closes it (${JSON.stringify(closed.json).slice(0, 120)})`);
+  const [row] = (await mainFyo().db.getAllRaw('AgentApprovalBatch', {
+    fields: ['draftedBy', 'requestReason'],
+    filters: { name: String(closed.json.batch?.id) },
+  })) as Any[];
+  t.deepEqual(
+    [row?.requestReason, row?.draftedBy],
+    [`Till session ${mine}, closed by Owner, the sales of cashier ${lan.name} (${lan.id})`, `cashier:${lan.id}`],
+    "the reason: closed by the approver's text, the cashier's sales by name and id; draftedBy unchanged (#11)"
+  );
 });
 
 test('a revoked cashier: 401 from the next request; the approver discards in and closes the open session', async (t) => {
