@@ -10,7 +10,7 @@ import {
   HiddenMap,
 } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
-import { LedgerPosting } from 'models/Transactional/LedgerPosting';
+import { Dimensions, LedgerPosting } from 'models/Transactional/LedgerPosting';
 import { Defaults } from 'models/baseModels/Defaults/Defaults';
 import { Invoice } from 'models/baseModels/Invoice/Invoice';
 import { addItem, getNumberSeries } from 'models/helpers';
@@ -38,6 +38,7 @@ import {
   postingPreviewOf,
 } from './valuation';
 import { InvoiceItem } from 'models/baseModels/InvoiceItem/InvoiceItem';
+import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 
 export abstract class StockTransfer extends Transfer {
   name?: string;
@@ -251,11 +252,30 @@ export abstract class StockTransfer extends Transfer {
         'costOfGoodsSold'
       )) as string;
 
+      // #42 P2: the cost of sales by the lines' cost centres and projects
+      // (one part, undimensioned, when no line has any: as before).
+      const parts = await this.costByDimensions(amount);
       if (this.isReturn) {
         await posting.debit(stockInHand, amount);
-        await posting.credit(costOfGoodsSold, amount);
+        for (const p of parts) {
+          await posting.credit(
+            costOfGoodsSold,
+            p.amount,
+            undefined,
+            undefined,
+            p.dims
+          );
+        }
       } else {
-        await posting.debit(costOfGoodsSold, amount);
+        for (const p of parts) {
+          await posting.debit(
+            costOfGoodsSold,
+            p.amount,
+            undefined,
+            undefined,
+            p.dims
+          );
+        }
         await posting.credit(stockInHand, amount);
       }
     } else {
@@ -285,6 +305,52 @@ export abstract class StockTransfer extends Transfer {
    * reverses exactly what was posted); one posted before the rule keeps
    * Frappe Books' amount.
    */
+  /**
+   * Pacioli (#42 P2): `amount` (the cost of sales this shipment posts, or a
+   * customer return takes back) split by its lines' cost centre and
+   * project, each part its lines' values, the last part what is left so
+   * the parts add up to `amount` exactly. One part without dimensions when
+   * no line has any, or when the lines' values aren't at hand (a posted
+   * shipment read back: its rows, and their reversal, are already stored).
+   */
+  async costByDimensions(
+    amount: Money
+  ): Promise<{ amount: Money; dims?: Dimensions }[]> {
+    const rows = this.items ?? [];
+    const whole = [{ amount }];
+    if (!rows.some((r) => r.costCenter || r.project)) {
+      return whole;
+    }
+    const posted = await postedEntryValues(this);
+    if (posted.complete || (this.submitted && !this._lineValues)) {
+      return whole;
+    }
+    const values =
+      this._lineValues ??
+      (await documentLineValues(this, this._getTransferDetails()));
+    const outward = this.isSales !== !!this.isReturn;
+    const zero = this.fyo.pesa(0);
+    const parts = new Map<string, { amount: Money; dims: Dimensions }>();
+    for (const [i, row] of rows.entries()) {
+      const value = (outward ? values[i]?.out : values[i]?.in) ?? zero;
+      const dims = {
+        costCenter: row.costCenter || null,
+        project: row.project || null,
+      };
+      const k = `${dims.costCenter ?? ''}\u0000${dims.project ?? ''}`;
+      const p = parts.get(k) ?? { amount: zero, dims };
+      p.amount = p.amount.add(value.abs());
+      parts.set(k, p);
+    }
+    const list = [...parts.values()].filter((p) => !p.amount.isZero());
+    if (!list.length) {
+      return whole;
+    }
+    const others = list.slice(0, -1).reduce((a, p) => a.add(p.amount), zero);
+    list[list.length - 1].amount = amount.sub(others);
+    return list;
+  }
+
   async getPostingAmount(): Promise<Money> {
     const zero = this.fyo.pesa(0);
     const posted = await postedEntryValues(this);
@@ -341,6 +407,8 @@ export abstract class StockTransfer extends Transfer {
   override async validate(): Promise<void> {
     await super.validate();
     await validateLineUnits(this);
+    // #42 P2: the lines' cost centres and projects.
+    await assertLineDimensions(this);
     await validateBatch(this);
     await validateSerialNumber(this);
     await validateSerialNumberStatus(this);
@@ -685,6 +753,9 @@ export abstract class StockTransfer extends Transfer {
         hsnCode,
         description,
         ...(row.orderItem ? { orderItem: row.orderItem } : {}),
+        // #42 P2: the line's cost centre and project, when set.
+        ...(row.costCenter ? { costCenter: row.costCenter } : {}),
+        ...(row.project ? { project: row.project } : {}),
       });
     }
 

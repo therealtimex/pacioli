@@ -37,6 +37,18 @@ export interface ForeignAmount {
   amount: number;
 }
 
+/**
+ * Pacioli (#42 P2): a line's cost centre and project. They reach a ledger
+ * row only on an income or expense account (rootType Income or Expense);
+ * on any other account they are dropped, so a balance-sheet row is never
+ * split by them. Rows are kept apart per account, party and dimensions;
+ * with none, one row per account (and party) as before.
+ */
+export interface Dimensions {
+  costCenter?: string | null;
+  project?: string | null;
+}
+
 export class LedgerPosting {
   fyo: Fyo;
   refDoc: Transactional;
@@ -63,9 +75,15 @@ export class LedgerPosting {
     account: string,
     amount: Money,
     foreign?: ForeignAmount,
-    party?: string
+    party?: string,
+    dimensions?: Dimensions
   ) {
-    const ledgerEntry = this._getLedgerEntry(account, 'debit', party);
+    const ledgerEntry = this._getLedgerEntry(
+      account,
+      'debit',
+      party,
+      await this._dimensionsOn(account, dimensions)
+    );
     await ledgerEntry.set('debit', ledgerEntry.debit!.add(amount));
     this._addForeign(ledgerEntry, 'foreignDebit', foreign);
   }
@@ -74,9 +92,15 @@ export class LedgerPosting {
     account: string,
     amount: Money,
     foreign?: ForeignAmount,
-    party?: string
+    party?: string,
+    dimensions?: Dimensions
   ) {
-    const ledgerEntry = this._getLedgerEntry(account, 'credit', party);
+    const ledgerEntry = this._getLedgerEntry(
+      account,
+      'credit',
+      party,
+      await this._dimensionsOn(account, dimensions)
+    );
     await ledgerEntry.set('credit', ledgerEntry.credit!.add(amount));
     this._addForeign(ledgerEntry, 'foreignCredit', foreign);
   }
@@ -203,14 +227,22 @@ export class LedgerPosting {
   _getLedgerEntry(
     account: string,
     type: TransactionType,
-    party?: string
+    party?: string,
+    dimensions?: Required<Dimensions>
   ): AccountingLedgerEntry {
     let map = this.creditMap;
     if (type === 'debit') {
       map = this.debitMap;
     }
 
-    const key = party ? `${account}\u0000${party}` : account;
+    // #42 P2: with dimensions, a row per account, party and dimensions;
+    // without, the key (and so the rows) as before.
+    const base = party ? `${account}\u0000${party}` : account;
+    const key = dimensions
+      ? `${base}\u0001${dimensions.costCenter ?? ''}\u0001${
+          dimensions.project ?? ''
+        }`
+      : base;
     if (map[key]) {
       return map[key];
     }
@@ -228,6 +260,12 @@ export class LedgerPosting {
         reverted: this.reverted,
         debit: this.fyo.pesa(0),
         credit: this.fyo.pesa(0),
+        ...(dimensions
+          ? {
+              costCenter: dimensions.costCenter,
+              project: dimensions.project,
+            }
+          : {}),
       },
       false
     ) as AccountingLedgerEntry;
@@ -236,6 +274,40 @@ export class LedgerPosting {
     map[key] = ledgerEntry;
 
     return map[key];
+  }
+
+  _rootTypes = new Map<string, string>();
+
+  /**
+   * The dimensions a row on `account` carries: none unless one is given and
+   * the account is an income or expense account.
+   */
+  async _dimensionsOn(
+    account: string,
+    dimensions?: Dimensions
+  ): Promise<Required<Dimensions> | undefined> {
+    const costCenter = dimensions?.costCenter || null;
+    const project = dimensions?.project || null;
+    if (!costCenter && !project) {
+      return undefined;
+    }
+    if (!this._rootTypes.has(account)) {
+      this._rootTypes.set(
+        account,
+        String(
+          (await this.fyo.getValue(
+            ModelNameEnum.Account,
+            account,
+            'rootType'
+          )) ?? ''
+        )
+      );
+    }
+    const rootType = this._rootTypes.get(account);
+    if (rootType !== 'Income' && rootType !== 'Expense') {
+      return undefined;
+    }
+    return { costCenter, project };
   }
 
   _validateIsEqual() {

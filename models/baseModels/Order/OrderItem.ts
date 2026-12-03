@@ -15,6 +15,9 @@ import type { Order } from './Order';
 
 export abstract class OrderItem extends Doc {
   item?: string;
+  /** #42: the line's cost centre and project. */
+  costCenter?: string | null;
+  project?: string | null;
   description?: string;
   transferUnit?: string;
   transferQuantity?: number;

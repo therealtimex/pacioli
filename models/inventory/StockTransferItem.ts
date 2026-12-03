@@ -19,10 +19,14 @@ import {
   generateSerialNumbersForItem,
   getExistingActiveSerialNumbersForItem,
 } from './helpers';
+import { defaultCostCenterFor } from 'models/baseModels/CostCenter/dimensions';
 
 export class StockTransferItem extends TransferItem {
   item?: string;
   location?: string;
+  /** #42: the line's cost centre and project. */
+  costCenter?: string | null;
+  project?: string | null;
 
   unit?: string;
   transferUnit?: string;
@@ -85,6 +89,27 @@ export class StockTransferItem extends TransferItem {
   }
 
   formulas: FormulaMap = {
+    // Pacioli (#42 P2): a shipment line's own cost centre, else its item's
+    // default, for the cost of sales it posts (a receipt posts no income or
+    // expense row); never changed once the shipment is posted.
+    costCenter: {
+      formula: async () => {
+        if (
+          this.costCenter ||
+          this.parentdoc?.submitted ||
+          this.parentdoc?.schemaName !== 'Shipment'
+        ) {
+          return undefined;
+        }
+        return (
+          (await defaultCostCenterFor(this.fyo, {
+            item: this.item,
+            hasAccount: false,
+          })) ?? undefined
+        );
+      },
+      dependsOn: ['item'],
+    },
     description: {
       formula: async () =>
         (await this.fyo.getValue(

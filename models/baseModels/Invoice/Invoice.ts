@@ -95,6 +95,7 @@ import {
   taxExemptionFor,
 } from 'models/regionalModels/us/taxExemption';
 import { calendarDateString } from 'models/posting/postingContent';
+import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
 
 export type TaxDetail = {
   account: string;
@@ -312,6 +313,8 @@ export abstract class Invoice extends Transactional {
     if (this.isQuote) {
       return;
     }
+    // #42 P2: the lines' cost centres and projects.
+    await assertLineDimensions(this);
     // The desktop app warned here (a toast) when the loyalty program had
     // expired or was used up; it never blocked the save. Removed with the
     // desktop app (Spike 07).
@@ -2726,6 +2729,9 @@ export abstract class Invoice extends Transactional {
           hsnCode: row.hsnCode,
           isFreeItem,
           ...(row.orderItem ? { orderItem: row.orderItem } : {}),
+          // #42 P2: the line's cost centre and project, when set.
+          ...(row.costCenter ? { costCenter: row.costCenter } : {}),
+          ...(row.project ? { project: row.project } : {}),
         });
         continue;
       }
@@ -2774,6 +2780,9 @@ export abstract class Invoice extends Transactional {
         description,
         hsnCode,
         ...(row.orderItem ? { orderItem: row.orderItem } : {}),
+        // #42 P2: the line's cost centre and project, when set.
+        ...(row.costCenter ? { costCenter: row.costCenter } : {}),
+        ...(row.project ? { project: row.project } : {}),
       });
     }
 

@@ -3,6 +3,7 @@ import { Doc } from 'fyo/model/doc';
 import { ReadOnlyMap } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import { assertDimensionNotInUse } from './dimensions';
 
 /**
  * Pacioli (#42, lead core2-task r64/r65): a cost centre, a tree as accounts
@@ -20,6 +21,12 @@ export class CostCenter extends Doc {
   readOnly: ReadOnlyMap = {
     parentCostCenter: () => this.inserted,
   };
+
+  /** #42 P2: one in use is refused in words; disable it to retire it. */
+  async beforeDelete() {
+    await assertDimensionNotInUse(this);
+    await super.beforeDelete();
+  }
 
   async validate() {
     await super.validate();
