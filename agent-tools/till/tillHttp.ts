@@ -16,7 +16,8 @@
  */
 import { IncomingMessage } from 'http';
 import { Fyo } from 'fyo';
-import { authorizeApprover } from '../approverHttp';
+import { authorizeTill } from '../approverHttp';
+import { TillOp, actorOf, assertTillAccess } from './tillCashier';
 import { composeBody } from '../spec';
 import {
   closeSession,
@@ -42,7 +43,9 @@ export async function handleTillRequest(
   options: { getFyo: () => Fyo | null }
 ): Promise<{ status: number; payload: unknown }> {
   try {
-    authorizeApprover(request.headers);
+    // #65 P2 (lead r121): the approver, or a live cashier of this company
+    // (P1's authorizeTill); every other credential is refused as before.
+    const cred = authorizeTill(request.headers);
     if (request.method !== 'POST') {
       return {
         status: 405,
@@ -69,17 +72,35 @@ export async function handleTillRequest(
     // lead r49 (NFC): names typed decomposed are composed, as for the tools.
     const body = composeBody(request.body ?? {}) as Record<string, unknown>;
     const [name, what, invoice, action] = request.parts;
+    const op: TillOp | null = !name
+      ? 'open'
+      : what === 'price'
+      ? 'price'
+      : what === 'sales' && !invoice
+      ? 'sale'
+      : what === 'sales' && invoice && action === 'discard'
+      ? 'discard'
+      : what === 'returns'
+      ? 'return'
+      : what === 'close-preview'
+      ? 'close-preview'
+      : what === 'close'
+      ? 'close'
+      : null;
+    // #65 P2: a cashier in their own session only; the approver never
+    // sells or takes returns in a cashier's. The actor is the server's.
+    if (op) await assertTillAccess(fyo, cred, op, name ?? null);
+    const actor = actorOf(cred);
     let out: Record<string, unknown>;
-    if (!name) out = await openSession(fyo, body);
-    else if (what === 'price') out = await priceSale(fyo, name, body);
-    else if (what === 'sales' && !invoice)
-      out = await recordSale(fyo, name, body);
-    else if (what === 'sales' && invoice && action === 'discard')
-      out = await discardSale(fyo, name, invoice, body);
-    else if (what === 'returns') out = await recordReturn(fyo, name, body);
-    else if (what === 'close-preview')
-      out = await previewClose(fyo, name, body);
-    else if (what === 'close') out = await closeSession(fyo, name, body);
+    if (op === 'open') out = await openSession(fyo, body, actor);
+    else if (op === 'price') out = await priceSale(fyo, name, body);
+    else if (op === 'sale') out = await recordSale(fyo, name, body, actor);
+    else if (op === 'discard')
+      out = await discardSale(fyo, name, invoice, body, actor);
+    else if (op === 'return') out = await recordReturn(fyo, name, body, actor);
+    else if (op === 'close-preview')
+      out = await previewClose(fyo, name, body, actor);
+    else if (op === 'close') out = await closeSession(fyo, name, body, actor);
     else
       return {
         status: 404,

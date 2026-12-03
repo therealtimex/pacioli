@@ -2666,5 +2666,9 @@ export default language({
     'cashiers.made.tokenHelp':
       'Każdy, kto go ma, może używać kasy jako ten kasjer. Jeśli zginie, cofnij go i dodaj kasjera ponownie.',
     'cashiers.made.done': 'Gotowe, mam go',
+    'till.refusal.SESSION_NOT_YOURS':
+      'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'To zmiana kasjera: zatwierdzający może ją zamknąć lub odrzucić, ale nie może na niej sprzedawać ani przyjmować zwrotów.',
   },
 });

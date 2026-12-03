@@ -2563,5 +2563,9 @@ export default language({
     'cashiers.made.tokenHelp':
       'Anyone with it can use the till as this cashier. If it’s lost, revoke it and add them again.',
     'cashiers.made.done': 'I’ve saved it',
+    'till.refusal.SESSION_NOT_YOURS':
+      'This session was opened by another cashier: only they can work in it.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'This is a cashier’s session: the approver can close or discard it, but can’t sell or take a return in it.',
   },
 });

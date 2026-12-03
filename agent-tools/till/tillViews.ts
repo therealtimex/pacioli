@@ -131,6 +131,8 @@ const SESSION_FIELDS = [
   'name',
   'till',
   'cashier',
+  'cashierLogin',
+  'closedByLogin',
   'status',
   'location',
   'cashAccount',
@@ -262,11 +264,13 @@ const tieOut = (tie: Awaited<ReturnType<typeof tillSessionTie>>) => ({
 
 export async function tillSessionsView(
   fyo: Fyo,
-  query: { status?: string; till?: string }
+  query: { status?: string; till?: string; cashierLogin?: string }
 ) {
   const filters: QueryFilter = {};
   if (query.status) filters.status = query.status;
   if (query.till) filters.till = query.till;
+  // #65 P2: a cashier's own sessions only (set by the view, never asked).
+  if (query.cashierLogin) filters.cashierLogin = query.cashierLogin;
   const rows = await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
     fields: SESSION_FIELDS,
     filters,
@@ -291,6 +295,8 @@ export async function tillSessionsView(
       name: s.name as string,
       till: (s.till as string) || null,
       cashier: s.cashier as string,
+      // #65 P2: the cashier's sign-in that opened it (null: owner-run).
+      cashierLogin: (s.cashierLogin as string) || null,
       status: s.status as string,
       openedAt: iso(s.openedAt),
       closedAt: iso(s.closedAt),
@@ -342,10 +348,13 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       name,
       till: (s.till as string) || null,
       cashier: s.cashier as string,
+      // #65 P2: the sign-ins that opened and closed it (null: the approver).
+      cashierLogin: (s.cashierLogin as string) || null,
       status,
       openedAt: iso(s.openedAt),
       closedAt: iso(s.closedAt),
       closedBy: (s.closedBy as string) || null,
+      closedByLogin: (s.closedByLogin as string) || null,
       currency: (fyo.singles.SystemSettings?.currency as string) ?? '',
       cashAccount: s.cashAccount as string,
       location: (s.location as string) || null,

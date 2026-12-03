@@ -2514,5 +2514,9 @@ export default language({
     'cashiers.made.tokenHelp':
       'Ai có mã này đều dùng được quầy với tư cách thu ngân này. Nếu bị mất, hãy thu hồi và thêm lại.',
     'cashiers.made.done': 'Tôi đã lưu',
+    'till.refusal.SESSION_NOT_YOURS':
+      'Ca này do một thu ngân khác mở: chỉ người đó mới làm việc được trong ca.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'Đây là ca của thu ngân: người phê duyệt có thể đóng hoặc hủy ca, nhưng không thể bán hàng hay nhận trả hàng trong ca.',
   },
 });
