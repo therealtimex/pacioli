@@ -2630,5 +2630,9 @@ export default language({
     'cashiers.refused.revoked': 'Login tego kasjera jest już cofnięty.',
     'cashiers.refused.noId':
       'Nie znaleziono wolnego identyfikatora kasjera; spróbuj ponownie.',
+    'till.refusal.SESSION_NOT_YOURS':
+      'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'To zmiana kasjera: zatwierdzający może ją zamknąć lub odrzucić, ale nie może na niej sprzedawać ani przyjmować zwrotów.',
   },
 });

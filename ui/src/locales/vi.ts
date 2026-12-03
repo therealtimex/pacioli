@@ -2478,5 +2478,9 @@ export default language({
     'cashiers.refused.notFound': 'Không có thu ngân này.',
     'cashiers.refused.revoked': 'Mã đăng nhập của thu ngân này đã bị thu hồi.',
     'cashiers.refused.noId': 'Không tìm được mã thu ngân trống; hãy thử lại.',
+    'till.refusal.SESSION_NOT_YOURS':
+      'Ca này do một thu ngân khác mở: chỉ người đó mới làm việc được trong ca.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'Đây là ca của thu ngân: người phê duyệt có thể đóng hoặc hủy ca, nhưng không thể bán hàng hay nhận trả hàng trong ca.',
   },
 });

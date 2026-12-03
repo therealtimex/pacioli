@@ -2527,5 +2527,9 @@ export default language({
     'cashiers.refused.notFound': 'There is no such cashier.',
     'cashiers.refused.revoked': 'That cashier’s sign-in is already revoked.',
     'cashiers.refused.noId': 'No free cashier id was found; try again.',
+    'till.refusal.SESSION_NOT_YOURS':
+      'This session was opened by another cashier: only they can work in it.',
+    'till.refusal.SESSION_CASHIER_ONLY':
+      'This is a cashier’s session: the approver can close or discard it, but can’t sell or take a return in it.',
   },
 });
