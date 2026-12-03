@@ -16637,10 +16637,11 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     for (let i = 0; i < 100 && !ok(); i++)
       await new Promise((r) => setTimeout(r, 30));
   };
+  // An input fires input; a select (#64: New company's country) change.
   const fire = (n: import('./sfc').TestNode | undefined, e: unknown) => {
-    const h = n?.props.onInput;
-    for (const f of Array.isArray(h) ? h : [h])
-      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
   };
   const flat = (n: import('./sfc').TestNode | undefined) =>
     n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
@@ -16888,6 +16889,495 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     ses.signOut();
     if (!hadWindow) delete g.window;
   }
+  t.end();
+});
+
+test('ui r66 (#64): the owner renames, archives and unarchives a company and shows its approver token once; New company’s country from the list', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const { today: todayOf } = await import('../src/lib/format');
+  // Storage that records what is written (the shown token must reach none).
+  const g = globalThis as unknown as { window?: unknown };
+  const hadWindow = 'window' in g;
+  const written: string[] = [];
+  const store = () => ({
+    getItem: () => null,
+    setItem: (k: string, v: string) => written.push(`${k}=${v}`),
+    removeItem: () => undefined,
+  });
+  if (!hadWindow)
+    g.window = {
+      addEventListener() {},
+      removeEventListener() {},
+      matchMedia: () => ({ matches: false }),
+      sessionStorage: store(),
+      localStorage: store(),
+    };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  type N64 = import('./sfc').TestNode;
+  const fire = (n: N64 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const flat = (n: N64 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const LEFT = 'r63-left-co-sample';
+  // The owner's calls, recorded; an action may be answered here instead.
+  const sent: [string, string, Record<string, unknown>][] = [];
+  let answer: ((name: string) => Promise<unknown> | null) | null = null;
+  const answers: unknown[] = [];
+  const owner = (name: keyof typeof api) =>
+    (async (tk: string, id: string, body: Record<string, unknown>) => {
+      sent.push([String(name), id, body]);
+      const faked = answer?.(String(name));
+      if (faked) return faked;
+      const out = await (api[name] as (...a: unknown[]) => Promise<unknown>)(
+        tk,
+        id,
+        body
+      );
+      answers.push(out);
+      return out;
+    }) as never;
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        archiveCompany: owner('archiveCompany'),
+        unarchiveCompany: owner('unarchiveCompany'),
+        renameCompany: owner('renameCompany'),
+        companyApproverToken: owner('companyApproverToken'),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const buttonIn = (n: N64 | undefined, id: string) =>
+    (n ? allNodes(n) : []).find((x) => x.props['data-test'] === id);
+  const press = async (n: N64 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const listed = await api.companies(APPROVER_TOKEN);
+
+    // 1. New company's country from the server's list; its defaults follow.
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-new').length > 0);
+    const byId = (id: string) => page.where('id', id)[0];
+    const options = allNodes(byId('companies-country'))
+      .filter((n) => n.tag === 'option' && n.props.value)
+      .map((n) => String(n.props.value));
+    const shownFor = async (name: string) => {
+      fire(byId('companies-country'), name);
+      await settle();
+      return [
+        byId('companies-currency')?.props.value,
+        byId('companies-chart')?.props.value ?? null,
+        byId('companies-fy')?.props.value,
+        byId('companies-fy-end')?.props.value,
+      ];
+    };
+    const want = (name: string) => {
+      const c = listed.countries!.find((x) => x.name === name)!;
+      const f = co.withCountry(co.emptyNewCompany(), c, todayOf());
+      return [
+        f.currency,
+        c.charts.length ? f.chartOfAccounts : null,
+        f.fiscalYearStart,
+        f.fiscalYearEnd,
+      ];
+    };
+    const india = await shownFor('India');
+    const vietnam = await shownFor('Vietnam');
+    t.deepEqual(
+      [
+        options,
+        listed.countries!.length > 2,
+        india,
+        vietnam,
+        india[0] !== vietnam[0] && india[2] !== vietnam[2],
+      ],
+      [
+        listed.countries!.map((c) => c.name),
+        true,
+        want('India'),
+        want('Vietnam'),
+        true,
+      ],
+      `New company: the country is one of the server's (${
+        listed.countries!.length
+      }); choosing it fills its currency, chart and fiscal year (India ${india.join(
+        ' '
+      )}; Vietnam ${vietnam.join(' ')})`
+    );
+
+    // 2. Main has Rename only; another company has all three.
+    const mainRow = rowOf(page, 'main');
+    const leftRow = rowOf(page, LEFT);
+    t.deepEqual(
+      [
+        ['companies-rename', 'companies-reveal', 'companies-archive'].map((b) =>
+          Boolean(buttonIn(mainRow, b))
+        ),
+        ['companies-rename', 'companies-reveal', 'companies-archive'].map((b) =>
+          Boolean(buttonIn(leftRow, b))
+        ),
+      ],
+      [
+        [true, false, false],
+        [true, true, true],
+      ],
+      'main can be renamed only (never archived, its token never shown); another company has rename, show token and archive'
+    );
+
+    // 3. Rename: a reason and a name of at most 200, then sent as the owner.
+    await press(buttonIn(leftRow, 'companies-rename'));
+    const dialog = () => page.byTest('companies-act')[0];
+    const nameField = () => page.byTest('companies-act-name')[0];
+    const reasonField = () => page.byTest('companies-act-reason')[0];
+    const fieldErrors = () =>
+      page
+        .byTest('field-error')
+        .filter((n) =>
+          ['name', 'reason'].includes(String(n.props['data-field']))
+        )
+        .map((n) => [n.props['data-field'], flat(n)]);
+    const opened = [
+      dialog()?.props['data-dismissal'] ?? dialog()?.props.role,
+      nameField()?.props.value,
+    ];
+    fire(nameField(), 'x'.repeat(201));
+    await press(page.byTest('companies-act-send')[0]);
+    const refusedHere = [fieldErrors(), sent.length];
+    fire(nameField(), 'R66 Renamed Co (sample)');
+    fire(reasonField(), 'r66: the name changed');
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-notice').length > 0);
+    t.deepEqual(
+      [
+        opened[1],
+        refusedHere,
+        sent.slice(-1),
+        flat(page.byTest('companies-notice')[0]),
+        flat(rowOf(page, LEFT)).includes('R66 Renamed Co (sample)'),
+      ],
+      [
+        'R63 Left Co (sample)',
+        [
+          [
+            ['name', translate('en', 'companies.rename.tooLong')],
+            ['reason', translate('en', 'companies.act.reasonRequired')],
+          ],
+          0,
+        ],
+        [
+          [
+            'renameCompany',
+            LEFT,
+            {
+              approverId: 'Demo Owner',
+              approverKind: 'human',
+              reason: 'r66: the name changed',
+              companyName: 'R66 Renamed Co (sample)',
+            },
+          ],
+        ],
+        translate('en', 'companies.done.renamed', {
+          before: 'R63 Left Co (sample)',
+          after: 'R66 Renamed Co (sample)',
+        }),
+        true,
+      ],
+      'rename: a name over 200 and no reason are said at their fields, nothing sent; then the name, with the owner’s name and reason; said, and listed'
+    );
+
+    // 4. Show its approver token: asked first, shown once, in the page's
+    // memory only (no storage, no URL), and it is that company's token.
+    const writtenBefore = written.length;
+    await press(buttonIn(rowOf(page, LEFT), 'companies-reveal'));
+    const asked = [
+      dialog()?.props.role,
+      flat(page.byTest('companies-act-what')[0]),
+      page.byTest('companies-revealed').length,
+    ];
+    fire(reasonField(), 'r66: give the token to the bookkeeper');
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-revealed').length > 0);
+    const shownTok = String(
+      page.byTest('companies-revealed-token')[0]?.props.value ?? ''
+    );
+    const whose = shownTok ? (await api.session(shownTok)).company.id : '';
+    t.deepEqual(
+      [
+        asked,
+        shownTok.length >= 32,
+        whose,
+        sent.slice(-1)[0]?.slice(0, 2),
+        written.slice(writtenBefore).filter((w) => w.includes(shownTok)).length,
+        String(page.route().fullPath).includes(shownTok),
+      ],
+      [
+        [
+          'alertdialog',
+          translate('en', 'companies.act.what.reveal', {
+            name: 'R66 Renamed Co (sample)',
+          }),
+          0,
+        ],
+        true,
+        LEFT,
+        ['companyApproverToken', LEFT],
+        0,
+        false,
+      ],
+      'show token: a confirmation first; then shown once, that company’s own; in no storage and not in the URL'
+    );
+    page.unmount();
+    const back = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => back.byTest('companies-row').length > 0);
+    t.deepEqual(
+      [
+        back.byTest('companies-revealed').length,
+        textOf(back.root).includes(shownTok),
+      ],
+      [0, false],
+      'the shown token is gone once the page is left'
+    );
+
+    // 5. Archive refused: the approved work not yet posted, named (that
+    // company's ids, not links into main's), and a busy company, in words.
+    const archiveFails = async (code: string, details?: unknown) => {
+      answer = (name) =>
+        name === 'archiveCompany'
+          ? Promise.reject(new ApiError(409, code, `refused: ${code}`, details))
+          : null;
+      await press(buttonIn(rowOf(back, LEFT), 'companies-archive'));
+      fire(back.byTest('companies-act-reason')[0], 'r66: closing it');
+      await press(back.byTest('companies-act-send')[0]);
+      await until(() => back.byTest('companies-act-error').length > 0);
+      const out = [
+        flat(back.byTest('companies-act-error')[0]).startsWith(
+          `${translate('en', co.COMPANY_REFUSALS[code] ?? code)} (${code})`
+        ),
+        back
+          .byTest('companies-act-pending-approvals')
+          .map((n) => flat(n))
+          .join(''),
+        back
+          .byTest('companies-act-pending-batches')
+          .map((n) => flat(n))
+          .join(''),
+        allNodes(back.byTest('companies-act')[0] ?? back.root).filter(
+          (n) => n.tag === 'a'
+        ).length,
+      ];
+      await press(back.byTest('companies-act-cancel')[0]);
+      answer = null;
+      return out;
+    };
+    t.deepEqual(
+      [
+        await archiveFails('company_has_pending', {
+          approvals: ['APR-0007', 'APR-0009'],
+          batches: ['B-0002'],
+        }),
+        await archiveFails('company_busy'),
+      ],
+      [
+        [true, 'APR-0007, APR-0009', 'B-0002', 0],
+        [true, '', '', 0],
+      ],
+      'archive refused: company_has_pending names that company’s approvals and batches (no link into main’s); company_busy said in words'
+    );
+
+    // 6. Archive, for real: listed as archived, with when; then unarchive:
+    // the backup it made is said, and it is listed again.
+    await press(buttonIn(rowOf(back, LEFT), 'companies-archive'));
+    fire(back.byTest('companies-act-reason')[0], 'r66: archive check');
+    await press(back.byTest('companies-act-send')[0]);
+    await until(() => back.byTest('companies-archived-row').length > 0);
+    const archivedRow = back
+      .byTest('companies-archived-row')
+      .find((n) => n.props['data-company'] === LEFT);
+    const archivedState = [
+      flat(back.byTest('companies-notice')[0]),
+      Boolean(archivedRow),
+      Boolean(rowOf(back, LEFT)),
+      flat(archivedRow).includes('R66 Renamed Co (sample)'),
+    ];
+    await press(buttonIn(archivedRow, 'companies-unarchive'));
+    fire(back.byTest('companies-act-reason')[0], 'r66: unarchive check');
+    await press(back.byTest('companies-act-send')[0]);
+    await until(() => Boolean(rowOf(back, LEFT)));
+    const unarchived = sent.slice(-1)[0];
+    const backupMade = (
+      answers.slice(-1)[0] as {
+        backup: { backup: string | null; reason: string };
+      }
+    ).backup;
+    const notice = flat(back.byTest('companies-notice')[0]);
+    t.deepEqual(
+      [
+        archivedState,
+        unarchived?.slice(0, 2),
+        notice ===
+          (backupMade.backup
+            ? translate('en', 'companies.done.unarchived', {
+                name: 'R66 Renamed Co (sample)',
+                backup: backupMade.backup,
+              })
+            : translate('en', 'companies.done.unarchivedNoBackup', {
+                name: 'R66 Renamed Co (sample)',
+                reason: backupMade.reason,
+              })),
+        Boolean(rowOf(back, LEFT)),
+        back
+          .byTest('companies-archived-row')
+          .some((n) => n.props['data-company'] === LEFT),
+      ],
+      [
+        [
+          translate('en', 'companies.done.archived', {
+            name: 'R66 Renamed Co (sample)',
+          }),
+          true,
+          false,
+          true,
+        ],
+        ['unarchiveCompany', LEFT],
+        true,
+        true,
+        false,
+      ],
+      `archived: said, listed apart with when; unarchived: the backup said ("${notice}"), listed again`
+    );
+    back.unmount();
+
+    // 7. Each action is in main's action log, as the owner, with its reason.
+    const log = (await api.approverActions(APPROVER_TOKEN, 50)).actions;
+    const ofLeft = (action: string) =>
+      log.find(
+        (a) =>
+          a.action === action &&
+          (a.detail as { id?: string } | null)?.id === LEFT
+      );
+    t.deepEqual(
+      [
+        'company_rename',
+        'company_token_shown',
+        'company_archive',
+        'company_unarchive',
+      ].map((a) => [a, ofLeft(a)?.approverId, ofLeft(a)?.reason]),
+      [
+        ['company_rename', 'Demo Owner', 'r66: the name changed'],
+        [
+          'company_token_shown',
+          'Demo Owner',
+          'r66: give the token to the bookkeeper',
+        ],
+        ['company_archive', 'Demo Owner', 'r66: archive check'],
+        ['company_unarchive', 'Demo Owner', 'r66: unarchive check'],
+      ],
+      'each action is in main’s action log, as the owner, with its reason'
+    );
+    t.notOk(
+      JSON.stringify(log).includes(shownTok),
+      'the shown token is not in the action log'
+    );
+
+    // 8. Not the owner: no actions; a forced one is refused (owner_only), in
+    // words. Signed in with the second company's own token.
+    const secondTok = shownTok;
+    ses.signIn(secondTok, 'Demo Owner');
+    const forced = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            companies: async (tk: string) => ({
+              ...(await api.companies(tk)),
+              owner: true,
+            }),
+          },
+          token: () => secondTok,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => forced.byTest('companies-row').length > 0);
+    await press(forced.byTest('companies-rename')[0]);
+    fire(forced.byTest('companies-act-reason')[0], 'r66: not mine to do');
+    await press(forced.byTest('companies-act-send')[0]);
+    await until(() => forced.byTest('companies-act-error').length > 0);
+    const forcedText = flat(forced.byTest('companies-act-error')[0]);
+    forced.unmount();
+    const plain = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': { api, token: () => secondTok, handleError: String },
+      }
+    );
+    await until(() => plain.byTest('companies-not-owner').length > 0);
+    const plainButtons = [
+      'companies-rename',
+      'companies-reveal',
+      'companies-archive',
+      'companies-unarchive',
+    ].map((b) => plain.byTest(b).length);
+    plain.unmount();
+    t.deepEqual(
+      [forcedText, plainButtons],
+      [
+        `${translate('en', 'companies.refused.ownerOnly')} (owner_only)`,
+        [0, 0, 0, 0],
+      ],
+      'not the owner: no actions; a forced one is refused (403 owner_only), in words'
+    );
+  } finally {
+    ses.signOut();
+    if (!hadWindow) delete g.window;
+  }
+
+  // 9. Every refusal the company routes give has words (pinned to the
+  // server's code: a new code fails here), in en, vi and pl.
+  const codes = new Set<string>();
+  for (const f of [
+    'server/routes/companies.ts',
+    'server/companyArchive.ts',
+    'server/companies.ts',
+    'server/companyFolders.ts',
+  ])
+    for (const m of fs
+      .readFileSync(path.join(root, f), 'utf8')
+      .matchAll(/(?:HttpError|CompanyError)\(\s*\d+,\s*'([a-z_]+)'/g))
+      codes.add(m[1]);
+  t.ok(codes.size >= 15, `the server's codes read (${[...codes].join(', ')})`);
+  t.deepEqual(
+    [...codes].flatMap((c) => {
+      const k = co.COMPANY_REFUSALS[c];
+      return !k
+        ? [`${c}: no key`]
+        : (['en', 'vi', 'pl'] as const)
+            .filter((l) => !(k in TABLES[l]))
+            .map((l) => `${c}: no ${l}`);
+    }),
+    [],
+    'every refusal code the company routes give is in words, in en, vi and pl'
+  );
   t.end();
 });
 
