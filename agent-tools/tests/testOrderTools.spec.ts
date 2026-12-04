@@ -714,6 +714,29 @@ test('VN quote → order → invoice', async (t) => {
     [true, false, true],
     'ordered true / false filters by it'
   );
+  // verifier-2 r106: two live orders from one quote; orderedAs is the
+  // newest, not the oldest.
+  const o3 = await V.write('convert_quote_to_order', {
+    quote: q2.name,
+    date: '2026-04-28',
+  });
+  const o4 = await V.write('convert_quote_to_order', {
+    quote: q2.name,
+    date: '2026-04-29',
+  });
+  const got2 = await V.read('get_quote', { name: q2.name });
+  t.deepEqual(
+    [got2.orders.map((x: Any) => [x.name, x.status]), got2.orderedAs],
+    [
+      [
+        [o2.order.name, 'cancelled'],
+        [o3.order.name, 'draft'],
+        [o4.order.name, 'draft'],
+      ],
+      o4.order.name,
+    ],
+    'two live orders from one quote: orders oldest first; orderedAs the newest'
+  );
 });
 
 test("VN a party in another currency: exchangeRate as for an invoice; documents from it take the day's rate (#61)", async (t) => {
