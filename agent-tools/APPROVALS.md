@@ -181,6 +181,19 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 
 The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total` counts before paging. `waitingCount` counts what waits, whatever the filter. Only the page's rows are described.
 
+**The review, per document (#70 B, S2-2 and S2-5):**
+- **A batch's items** (`?items=1`) give each document's `isReturn`, `date`, `party`, `total` and `currency`, from its signed snapshot. The lines stay behind `?snapshots=1`.
+- **A payment** (a single approval's detail, and each payment item of a batch) gives `settles`: per invoice it pays, `schemaName`, `name`, `party`, `date`, `grandTotal`, `currency`, `status`, `outstandingNow`, `thisPayment` and `outstandingAfter`.
+  - These are read live, so they are figures at the time of reading.
+  - `outstandingNow` is null while the invoice is a draft.
+  - `outstandingAfter` is never below 0.
+  - A payment never settles a foreign invoice (#5 settles those by journal entry), so all of it is in the company currency.
+- **A cancel** gives `cancels` (the document as signed: its date, party, total, currency) and `replacement`.
+  - **`replacement`** is the document the agent names as standing instead (`request_approval`'s `replacement`), read live with its `status`; null when none was named.
+  - **Checked when asked:** it must exist, be of the same type, be for the same party, not be the cancelled document, and not be cancelled. Otherwise `VALIDATION_ERROR` on `replacement`, and nothing is requested.
+  - **Stored unsigned** in `AgentApproval.replacement`, as `requestReason` is. It is the agent's pointer: the approver approves the cancel of the named document only, and the page shows the replacement apart from it.
+  - **Asking again** while the cancel is pending, with another replacement, changes it. Once decided, it stays as the approver saw it.
+
 ## A till session's batch (#21, rule B)
 
 A till session (`models/inventory/Point of Sale/tillSessionCore.ts`) posts nothing during the day: its sales, payments, shipments, returns and refunds are drafts carrying the session id. At closing, after the count and the closing entry, **one batch** is requested from the approver surface (`requestTillSessionBatch`, `draftedBy` the cashier):
