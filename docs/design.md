@@ -102,9 +102,11 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 
 ## Widths
 
-Check every page at these three widths:
+Check every page at these widths:
 
+- **A wide window, 1920 px** (or 1440 px with the sidebar hidden): nothing is stretched past its page's width, and there's no centred empty band.
 - **1280 px:** desktop. Tables in full.
+- **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). The approvals list is cards here (its table needs about 60 rem of content), and the general ledger fits: a row's document wraps between its type and number.
 - **560 px:** the RealTimeX Local App panel.
   - The approvals list and bank accounts become cards.
   - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
@@ -113,9 +115,38 @@ Check every page at these three widths:
   - **The financial statements** (profit and loss, balance sheet, general ledger) are cards up to 639 px too (`tbl-cards-wide`). Each figure is labelled with its column: the period, or the comparison's period.
   - **Month end, quotes, prices and units** (v0.3) use the same patterns: the quote list, a quote's lines, the unreconciled bank lines and the lock history are cards up to 639 px (`tbl-cards-wide`); price lists, rates and units are cards below 480 px (`tbl-cards`). A bank line's description wraps anywhere (`cell-text`).
 - **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways.
-- **The navigation** has eight top links: Home, Approvals, Reports, Bank, Lists, Agent activity, Month end and Settings. Reports (the statements, the statutory forms and VAT) and Lists (quotes, prices and units, tax templates, contacts and leads) open their pages in a second row while one of them is shown. Each row scrolls sideways below 1024 px and wraps from 1024 px, so every link is in sight on a laptop.
+- **The navigation** (#71) is a left sidebar from 1024 px, 16 rem wide:
+
+  - Pacioli and the company at the top, then Home and Approvals;
+  - then three groups: Trading (Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
+  - a section's pages show under it while one of them is open;
+  - at the foot, the account (name and role) opens the theme, the language and Sign out;
+  - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
+
+  Below 1024 px, one row: Menu · Pacioli · company. Menu opens the same list as a modal panel from the left:
+
+  - focus starts on the current page's item;
+  - Escape, Close or the backdrop give focus back to Menu;
+  - choosing a page moves focus to its heading.
+
+  A cashier has no menu: the till only, with the account in the bar. Why 1024 and not 768: statements and ledgers need the width.
+
 - **A statutory form's trace** opens under its line, in the table at 640 px and up and as one more card below: per column, the term in words (which accounts, what is measured, which side, by party), then each account (and party) with its amount, the formula, or the statement figure. Every line opens it, a line without figures too: its mapping is what a reviewer checks.
 - **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
+
+**Page widths** (#71). The frame is full width: content starts at the left of the main area, next to the sidebar, with the usual padding. There's no centred column, so nothing moves sideways when the sidebar is hidden or shown, beyond the sidebar's own width. Each page has a width of its own, set per route (`PAGE_WIDTHS` in `ui/src/lib/nav.ts`), left-aligned:
+
+- **Full width:**
+  - the P&L by month or by cost centre, and a cash flow by month: a statement with more than four figure columns. With up to four (the P&L as one total or against last year, the balance sheet, a cash flow as one column) the page is 48 rem, filters and all;
+  - the general ledger and an account's ledger;
+  - the other wide reports (changes in equity, VAT, GST, statutory forms, budgets, stock ledger);
+  - the lists (quotes and orders; Sales and Purchases with #71's N1);
+  - the till: more columns of item buttons, with the pay box about 20 rem on the right.
+- **72 rem:** review and decide, including the decision panel (it goes below the documents under about 60 rem of content); Home; the other reports and lists.
+- **56 rem:** a document page. Approvals is 72 rem until #70's slimmer list, then 56.
+- **48 rem:** forms, settings and month end. Sign-in and creating the company are centred at their width: they stand alone, with nothing beside them.
+
+**Tables are as wide as their columns,** not stretched across the page (`.tbl`). A statement with up to four figure columns (the P&L as one total or against last year, the balance sheet, cash flow) is capped at 48 rem (`tbl-statement`), so each figure stays near its line.
 
 ## Charts
 
@@ -137,7 +168,7 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - empty (empty state);
    - error (a danger alert that says what failed);
    - long content: long party names, long agent reasons, long bank descriptions.
-2. **Dark and Light:** every state in both, at 1280, 560 and 390 px. Nothing overflows sideways.
+2. **Dark and Light:** every state in both, at 1920, 1280, 1024 (sidebar open), 560 and 390 px. Nothing overflows sideways.
 3. **Keyboard only:** decide a batch.
    - Tab to the reason, type it, Tab to Approve, press Enter.
    - Focus is in the confirmation. Esc does not close it, and Tab cycles between Go back and Confirm.

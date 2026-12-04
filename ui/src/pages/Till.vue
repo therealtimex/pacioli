@@ -1202,9 +1202,12 @@ const canSell = computed(
   grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
 }
-@media (min-width: 1024px) {
+/* Product/UX U1 review S3 5: side by side on the content's width (the
+   shell's content container), the pay box about 20 rem; stacked under 60
+   rem of content (1024 px with the sidebar open). */
+@container content (min-width: 60rem) {
   .till-grid {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1fr) 20rem;
     align-items: start;
   }
 }

@@ -2587,5 +2587,20 @@ export default language({
       '{name} đã mở ca này bằng đăng nhập thu ngân của họ: chỉ người đó mới bán hàng hay nhận trả hàng trong ca. Bạn có thể đóng ca, hoặc hủy một lần bán trong ca.',
     'till.sessions.introCashier':
       'Các ca bạn đã mở bằng đăng nhập của mình, mới nhất trước: mỗi ca từ lúc mở đến lúc đóng, rồi quyết định của người phê duyệt.',
+    // #71 S2-6, S4-1 (ui r91 U1): the Menu, the account menu, tab titles.
+    'app.menu': 'Menu',
+    'app.sections': 'Các mục',
+    'app.accountOf': 'Tài khoản: {name}',
+    'app.preferences': 'Ngôn ngữ và giao diện',
+    'page.document': 'Chứng từ',
+    // #71 (ui r94): the sidebar's groups, Hide, the panel's Close, the role.
+    'nav.group.trading': 'Kinh doanh',
+    'nav.group.books': 'Sổ sách',
+    'nav.group.manage': 'Quản lý',
+    'app.hideMenu': 'Ẩn menu',
+    'app.closeMenu': 'Đóng menu',
+    'app.role.owner': 'Chủ sở hữu',
+    'app.role.approver': 'Người duyệt',
+    'app.role.cashier': 'Thu ngân',
   },
 });

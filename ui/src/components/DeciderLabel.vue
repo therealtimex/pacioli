@@ -16,6 +16,23 @@ const props = defineProps<{
 }>();
 const label = computed(() => decisionLabel(props.decision));
 const delegate = computed(() => label.value.kind === 'delegate');
+const full = computed(() =>
+  t('decision.label', { kind: t(label.value.key), id: label.value.id })
+);
+/**
+ * Product/UX U1 review S2 2: the chip breaks between its words ("Human:"
+ * and a name), never inside an id without spaces ("controller@scenario",
+ * "delegate:spend-policy-v1"), not at its hyphens either. When the label
+ * ends with such an id after a space (every language's "{kind}: {id}"),
+ * the id is its own unbreakable piece; otherwise the label as it is.
+ */
+const split = computed(() => {
+  const id = label.value.id;
+  const text = full.value;
+  if (!id || /\s/.test(id) || !text.endsWith(id)) return null;
+  const before = text.slice(0, text.length - id.length);
+  return /\s$/.test(before) ? { before: before.trimEnd(), id } : null;
+});
 </script>
 
 <template>
@@ -26,6 +43,16 @@ const delegate = computed(() => label.value.kind === 'delegate');
     data-test="decider-label"
   >
     <Icon :name="delegate ? 'shield' : 'user'" />
-    <span>{{ t('decision.label', { kind: t(label.key), id: label.id }) }}</span>
+    <span v-if="split"
+      >{{ split.before }} <span class="decider-id">{{ split.id }}</span></span
+    >
+    <span v-else>{{ full }}</span>
   </Badge>
 </template>
+
+<style>
+/* Product/UX U1 review S2 2: an id without spaces never breaks. */
+.decider-id {
+  white-space: nowrap;
+}
+</style>

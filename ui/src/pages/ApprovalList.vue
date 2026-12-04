@@ -24,6 +24,10 @@ import Select from '../components/ui/Select.vue';
 import DeciderLabel from '../components/DeciderLabel.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
+/** A cell's words, each kept whole: "2026-11-27 – 2026-11-28" breaks at
+ *  its spaces only. */
+const pieces = (text: string) => text.split(' ').filter(Boolean);
+
 // #11: "self-approved" lists every posting its drafter approved, for review.
 // r39: "unused" (approved, never used: it authorises nothing), apart from
 // "approved".
@@ -218,12 +222,10 @@ const typeName = (
         {{ filter === 'pending' ? t('list.emptyPending') : t('list.empty') }}
       </EmptyState>
 
-      <!-- Wide: a table. Narrow (panel, phone): cards. -->
-      <Card
-        v-if="shown.length"
-        as="div"
-        class="hidden md:block overflow-x-auto"
-      >
+      <!-- A table when the content is wide enough for its eight columns,
+           else cards: on the content's width, not the window's (Product/UX
+           U1 review S2 2: 1024 px with the sidebar open is cards). -->
+      <Card v-if="shown.length" as="div" class="list-wide overflow-x-auto">
         <table class="tbl" data-test="list">
           <thead>
             <tr>
@@ -323,8 +325,16 @@ const typeName = (
                 <span class="block text-xs text-text-muted">{{ what(r) }}</span>
               </td>
               <td class="num">{{ r.documents }}</td>
-              <td class="whitespace-nowrap">
-                {{ dateRange(r.dateFrom, r.dateTo) }}
+              <!-- Product/UX U1 review S2 2: a range and a time wrap at
+                   their spaces, never inside a date (not at its hyphens),
+                   so the eight columns fit about 60 rem of content. -->
+              <td>
+                <template
+                  v-for="(w, i) in pieces(dateRange(r.dateFrom, r.dateTo))"
+                  :key="i"
+                  ><template v-if="i">{{ ' ' }}</template
+                  ><span class="whitespace-nowrap">{{ w }}</span></template
+                >
               </td>
               <td>
                 {{ requesterText(r.requestedBy) }}
@@ -341,7 +351,12 @@ const typeName = (
                   }}</span
                 >
               </td>
-              <td class="whitespace-nowrap">{{ when(r.requestedAt) }}</td>
+              <td>
+                <template v-for="(w, i) in pieces(when(r.requestedAt))" :key="i"
+                  ><template v-if="i">{{ ' ' }}</template
+                  ><span class="whitespace-nowrap">{{ w }}</span></template
+                >
+              </td>
               <td class="max-w-xs break-words">{{ r.reason }}</td>
             </tr>
           </tbody>
@@ -350,7 +365,7 @@ const typeName = (
 
       <ul
         v-if="shown.length"
-        class="md:hidden space-y-2"
+        class="list-narrow space-y-2"
         data-test="list-cards"
       >
         <li v-for="r in shown" :key="r.id">
@@ -440,3 +455,19 @@ const typeName = (
     </div>
   </main>
 </template>
+
+<style>
+/* The table needs about 60 rem; under that, the cards. Without the shell's
+   content container (a page drawn alone) the cards show. */
+.list-wide {
+  display: none;
+}
+@container content (min-width: 60rem) {
+  .list-wide {
+    display: block;
+  }
+  .list-narrow {
+    display: none;
+  }
+}
+</style>

@@ -492,15 +492,16 @@ test('design: the theme choice is a preference only', (t) => {
   applyTheme('dark', blocked);
   t.equal(attrs.get('data-theme'), 'dark', 'blocked storage: still shown');
 
-  // The only localStorage use in the UI is this key and the language.
+  // The only localStorage use in the UI is this key, the language and
+  // (#71, ui r94) whether the sidebar is hidden (lib/sidebar.ts).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
       uses.push(path.relative(src, f));
   t.deepEqual(
     uses.sort(),
-    ['lib/session.ts', 'lib/theme.ts'],
-    'localStorage only in session.ts (language) and theme.ts'
+    ['lib/session.ts', 'lib/sidebar.ts', 'lib/theme.ts'],
+    'localStorage only in session.ts (language), theme.ts and sidebar.ts (Hide)'
   );
   t.end();
 });
