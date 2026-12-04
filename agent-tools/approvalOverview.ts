@@ -8,10 +8,20 @@
  * live drafts. It is a read shape only: nothing here is hashed or signed.
  * It takes plain content, so approvals.ts and batches.ts can both call it.
  */
+import { Fyo } from 'fyo';
+import { postingContent } from 'models/posting/postingContent';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
-import type { Overview, OverviewKind, OverviewType } from './viewTypes';
+import { dateToISO } from './money';
+import type {
+  DocumentFacts,
+  Overview,
+  OverviewKind,
+  OverviewType,
+  PaymentSettleView,
+  ReplacementView,
+} from './viewTypes';
 
-export type { Overview, OverviewKind, OverviewType };
+export type { DocumentFacts, Overview, OverviewKind, OverviewType };
 
 export interface OverviewEntry {
   schemaName: string;
@@ -175,3 +185,144 @@ export function overviewOf(
     dateRange: { from, to },
   };
 }
+
+/* ------------------------------------------------------------------ */
+/* #70 B: the review, per document                                     */
+/* ------------------------------------------------------------------ */
+
+/** What the review lists per document, from its content as signed. */
+export function documentFacts(
+  schemaName: string,
+  content: Record<string, unknown>,
+  companyCurrency: string
+): DocumentFacts {
+  const total = documentTotal(schemaName, content);
+  return {
+    isReturn: content.isReturn === true,
+    date: text(content.date),
+    party: partiesOf(content)[0] ?? null,
+    total: total === null ? null : formatUnits(total),
+    currency:
+      schemaName === 'JournalEntry' || STOCK.includes(schemaName)
+        ? companyCurrency
+        : text(content.currency) ?? companyCurrency,
+  };
+}
+
+const INVOICES = ['SalesInvoice', 'PurchaseInvoice'];
+
+/**
+ * A payment's invoices, as its signed `for` rows name them, with what each
+ * owes now, read live (null while the invoice is a draft, or when it's
+ * gone or cancelled), and after this payment.
+ *
+ * - **Not posted yet:** after = now − this payment, never below 0; what it
+ *   pays beyond that is `overpayment`.
+ * - **Posted** (verifier-2 r103): the invoice's outstanding already counts
+ *   it, so after = now, and it isn't taken off a second time.
+ *   `paymentPosted` says which, read from the payment itself (posted and
+ *   not cancelled), not from the approval.
+ *
+ * A payment settles invoices in the company currency only: a foreign
+ * invoice is settled by a journal entry (#5).
+ */
+export async function paymentSettles(
+  fyo: Fyo,
+  content: Record<string, unknown>,
+  payment: string
+): Promise<PaymentSettleView[]> {
+  const [pay] = (await fyo.db.getAllRaw('Payment', {
+    fields: ['submitted', 'cancelled'],
+    filters: { name: payment },
+  })) as Record<string, unknown>[];
+  const paymentPosted = Boolean(pay?.submitted) && !pay?.cancelled;
+  const out: PaymentSettleView[] = [];
+  for (const row of rowsOf(content.for)) {
+    const schemaName = text(row.referenceType);
+    const name = text(row.referenceName);
+    if (!schemaName || !name || !INVOICES.includes(schemaName)) continue;
+    const [inv] = (await fyo.db.getAllRaw(schemaName, {
+      fields: [
+        'party',
+        'date',
+        'grandTotal',
+        'currency',
+        'outstandingAmount',
+        'submitted',
+        'cancelled',
+      ],
+      filters: { name },
+    })) as Record<string, unknown>[];
+    const thisPayment = units(row.amount) ?? ZERO;
+    const live = inv && Boolean(inv.submitted) && !inv.cancelled;
+    const now = live ? units(inv.outstandingAmount) ?? ZERO : null;
+    out.push({
+      schemaName,
+      name,
+      party: inv ? text(inv.party) : null,
+      date: inv ? dateToISO(inv.date) : null,
+      grandTotal:
+        inv && units(inv.grandTotal) !== null
+          ? formatUnits(units(inv.grandTotal)!)
+          : null,
+      currency: (inv && text(inv.currency)) || companyCurrencyOf(fyo),
+      status: !inv
+        ? null
+        : inv.cancelled
+        ? 'Cancelled'
+        : inv.submitted
+        ? 'Submitted'
+        : 'Draft',
+      paymentPosted,
+      outstandingNow: now === null ? null : formatUnits(now),
+      thisPayment: formatUnits(thisPayment),
+      outstandingAfter:
+        now === null
+          ? null
+          : paymentPosted
+          ? formatUnits(now)
+          : formatUnits(now > thisPayment ? now - thisPayment : ZERO),
+      overpayment:
+        now !== null && !paymentPosted && thisPayment > now
+          ? formatUnits(thisPayment - now)
+          : null,
+    });
+  }
+  return out;
+}
+
+/** The document a cancel's agent names as its replacement, read live. */
+export async function replacementFacts(
+  fyo: Fyo,
+  ref: { schemaName: string; name: string } | null
+): Promise<ReplacementView | null> {
+  if (!ref) return null;
+  const [row] = (await fyo.db.getAllRaw(ref.schemaName, {
+    fields: ['submitted', 'cancelled'],
+    filters: { name: ref.name },
+  })) as Record<string, unknown>[];
+  if (!row) return { ...ref, status: null, ...EMPTY_FACTS(fyo) };
+  const doc = await fyo.doc.getDoc(ref.schemaName, ref.name, {
+    skipDocumentCache: true,
+  });
+  return {
+    ...ref,
+    status: row.cancelled ? 'Cancelled' : row.submitted ? 'Submitted' : 'Draft',
+    ...documentFacts(
+      ref.schemaName,
+      postingContent(doc) as Record<string, unknown>,
+      companyCurrencyOf(fyo)
+    ),
+  };
+}
+
+const EMPTY_FACTS = (fyo: Fyo): DocumentFacts => ({
+  isReturn: false,
+  date: null,
+  party: null,
+  total: null,
+  currency: companyCurrencyOf(fyo),
+});
+
+const companyCurrencyOf = (fyo: Fyo) =>
+  (fyo.singles.SystemSettings?.currency as string | undefined) ?? '';

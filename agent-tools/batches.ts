@@ -47,7 +47,7 @@ import {
   companyCurrencyOf,
   documentContentOf,
 } from './approvals';
-import { overviewOf } from './approvalOverview';
+import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import type { BatchView } from './viewTypes';
 import {
   assertSelfApprovalAllowed,
@@ -1342,21 +1342,40 @@ export async function describeBatch(
       : {}),
     ...(options.items
       ? {
-          items: items.map((i) => ({
-            id: i.id,
-            position: i.position,
-            schemaName: i.schemaName,
-            name: i.name,
-            contentHash: i.contentHash,
-            posted: i.consumedAt
-              ? {
-                  at: i.consumedAt,
-                  by: i.consumedBy,
-                  idempotencyKey: i.consumedByKey,
-                }
-              : null,
-            ...(options.snapshots ? { snapshot: i.snapshot } : {}),
-          })),
+          items: await Promise.all(
+            items.map(async (i) => ({
+              id: i.id,
+              position: i.position,
+              schemaName: i.schemaName,
+              name: i.name,
+              // #70 B (lead r128, S2-2): date, party, total and currency from
+              // the signed snapshot; a payment's invoices with what each owes
+              // now (read live).
+              ...documentFacts(
+                i.schemaName,
+                documentContentOf(i.snapshot ?? {}) ?? {},
+                companyCurrencyOf(fyo)
+              ),
+              ...(i.schemaName === 'Payment'
+                ? {
+                    settles: await paymentSettles(
+                      fyo,
+                      i.snapshot ?? {},
+                      i.name
+                    ),
+                  }
+                : {}),
+              contentHash: i.contentHash,
+              posted: i.consumedAt
+                ? {
+                    at: i.consumedAt,
+                    by: i.consumedBy,
+                    idempotencyKey: i.consumedByKey,
+                  }
+                : null,
+              ...(options.snapshots ? { snapshot: i.snapshot } : {}),
+            }))
+          ),
         }
       : {}),
   };

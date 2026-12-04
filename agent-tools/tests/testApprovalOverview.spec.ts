@@ -15,6 +15,10 @@
  * - mixed types or currencies have no total, only `byType`;
  * - credit notes net within one type.
  *
+ * B (S2-2, S2-5): a batch's documents with their date, party, total and
+ * currency; a payment's invoices with what each owes now and after it; a
+ * cancel's replacement, as the agent names it (checked, unsigned).
+ *
  * A synthetic US company. All names and figures are made up (rule 9).
  */
 import fs from 'fs';
@@ -197,7 +201,8 @@ test('a single: each kind, its total and currency, its party and date, posted 0 
     paymentMethod: 'Cash',
   });
   n.pay = pay.payment.name;
-  const p = await overviewOf(await ask('Payment', n.pay));
+  n.payAsk = await ask('Payment', n.pay);
+  const p = await overviewOf(n.payAsk);
   t.deepEqual(
     [p.kind, p.total, p.byType[0].paymentType, p.dateRange.from],
     ['payment', { amount: '150.00', currency: 'USD' }, 'Receive', '2026-03-04'],
@@ -265,6 +270,8 @@ test('a batch: the total of one type; parties in order; the date range; credit n
   const b = await sale('OV Alder', '2026-04-01', 2);
   const c = await sale('OV Birch', '2026-04-02', 3);
   const d = await sale('OV Cedar', '2026-04-05', 1, '25.50');
+  n.a = a;
+  n.d = d;
   n.batch = await batch([
     ['SalesInvoice', a],
     ['SalesInvoice', b],
@@ -626,6 +633,306 @@ test('#77 (lead r130): viewTypes.ts has no runtime import, so the browser build 
   t.notOk(
     /\brequire\(|\bimport\(/.test(js),
     'its compiled output requires nothing'
+  );
+});
+
+test('B: a batch lists each document: its date, party, total and currency', async (t) => {
+  const out = await get({ items: '1' }, n.batch);
+  const items = out.payload.batch.items as Any[];
+  t.deepEqual(
+    items.map((i: Any) => [
+      i.schemaName,
+      i.isReturn,
+      i.date,
+      i.party,
+      i.total,
+      i.currency,
+    ]),
+    [
+      ['SalesInvoice', false, '2026-04-03', 'OV Birch', '100.00', 'USD'],
+      ['SalesInvoice', false, '2026-04-01', 'OV Alder', '200.00', 'USD'],
+      ['SalesInvoice', false, '2026-04-02', 'OV Birch', '300.00', 'USD'],
+      ['SalesInvoice', false, '2026-04-05', 'OV Cedar', '25.50', 'USD'],
+    ],
+    'in posting order, each as signed'
+  );
+  t.deepEqual(
+    [items[0].name, items[3].name],
+    [n.a, n.d],
+    "each item's name is its document's (the page links it)"
+  );
+  const till = (await get({ items: '1' }, n.till)).payload.batch.items as Any[];
+  const pay = till.find((i: Any) => i.schemaName === 'Payment');
+  t.deepEqual(
+    pay.settles.map((x: Any) => [x.schemaName, x.party, x.thisPayment]),
+    [['SalesInvoice', 'OV Alder', pay.total]],
+    "a till batch's payment item names the sale it pays"
+  );
+});
+
+test("B: a payment's invoices: what each owes now, this payment, and after it (never below 0)", async (t) => {
+  const detail = await one(n.payAsk);
+  t.deepEqual(
+    detail.settles,
+    [
+      {
+        schemaName: 'SalesInvoice',
+        name: n.si,
+        party: 'OV Alder',
+        date: '2026-03-02',
+        grandTotal: '200.00',
+        currency: 'USD',
+        status: 'Submitted',
+        paymentPosted: false,
+        outstandingNow: '200.00',
+        thisPayment: '150.00',
+        outstandingAfter: '50.00',
+        overpayment: null,
+      },
+    ],
+    'the invoice it settles: owes 200.00 now, 50.00 after this 150.00'
+  );
+  const listed = ((await get({})).payload.approvals as Any[]).find(
+    (r) => r.id === n.payAsk
+  );
+  t.equal(
+    listed.settles,
+    undefined,
+    'the list leaves it out (read live, the detail only)'
+  );
+
+  const other = await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice',
+    invoice: n.si,
+    date: '2026-03-09',
+    amount: '100.00',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  await post('Payment', other.payment.name);
+  const after = (await one(n.payAsk)).settles[0];
+  t.deepEqual(
+    [
+      after.outstandingNow,
+      after.thisPayment,
+      after.outstandingAfter,
+      after.overpayment,
+    ],
+    ['100.00', '150.00', '0.00', '50.00'],
+    'another payment posted since: owes 100.00 now; after this one 0.00, not -50.00; 50.00 beyond what is owed (verifier-2 r103 note 1)'
+  );
+});
+
+test('B (verifier-2 r103): a payment posted is not taken off twice, in a single and in a batch', async (t) => {
+  const settle = (s: Any) => [
+    s.paymentPosted,
+    s.outstandingNow,
+    s.thisPayment,
+    s.outstandingAfter,
+  ];
+  const owes = async (name: string) =>
+    String(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['outstandingAmount'],
+          filters: { name },
+        })) as Any[]
+      )[0].outstandingAmount
+    );
+  const pay = (invoice: string, amount: string) =>
+    write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice,
+      date: '2026-06-02',
+      amount,
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+
+  // A single: 100.00 owed, a payment of 60.00.
+  const inv = await sale('OV Birch', '2026-06-01', 1);
+  await post('SalesInvoice', inv);
+  const p = (await pay(inv, '60.00')).payment.name as string;
+  const id = await ask('Payment', p);
+  t.deepEqual(
+    settle((await one(id)).settles[0]),
+    [false, '100.00', '60.00', '40.00'],
+    'a single, pending: owes 100.00 now, 40.00 after this 60.00'
+  );
+  await approve(id);
+  await write('submit_document', { schemaName: 'Payment', name: p });
+  t.deepEqual(
+    [settle((await one(id)).settles[0]), Number(await owes(inv))],
+    [[true, '40.00', '60.00', '40.00'], 40],
+    'posted: owes 40.00 now, which already counts it; after 40.00, not 0.00'
+  );
+
+  // A batch item: 100.00 owed, a payment of 30.00.
+  const inv2 = await sale('OV Birch', '2026-06-01', 1);
+  await post('SalesInvoice', inv2);
+  const p2 = (await pay(inv2, '30.00')).payment.name as string;
+  const b = await batch([['Payment', p2]]);
+  const item = async () =>
+    ((await get({ items: '1' }, b)).payload.batch.items as Any[])[0].settles[0];
+  t.deepEqual(
+    settle(await item()),
+    [false, '100.00', '30.00', '70.00'],
+    'a batch item, pending: owes 100.00 now, 70.00 after this 30.00'
+  );
+  await decideBatch(
+    fyo,
+    b,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  await write('submit_batch', { batchId: b });
+  t.deepEqual(
+    [settle(await item()), Number(await owes(inv2))],
+    [[true, '70.00', '30.00', '70.00'], 70],
+    'posted: owes 70.00 now; after 70.00, not 40.00'
+  );
+});
+
+test("B: a cancel names its replacement: checked, shown apart from what's approved, unsigned", async (t) => {
+  const old = await sale('OV Cedar', '2026-05-01', 2, '40.00');
+  await post('SalesInvoice', old);
+  const replacement = await sale('OV Cedar', '2026-05-02', 2, '45.00');
+  const other = await sale('OV Alder', '2026-05-02', 1);
+  const refusal = async (input: Record<string, unknown>) => {
+    try {
+      await write('request_approval', input);
+    } catch (err) {
+      return err as Any;
+    }
+    throw new Error('not refused');
+  };
+  const cancel = (r: Record<string, unknown>) => ({
+    schemaName: 'SalesInvoice',
+    name: old,
+    action: 'cancel',
+    replacement: r,
+  });
+  for (const [label, input] of [
+    ['another party', cancel({ schemaName: 'SalesInvoice', name: other })],
+    [
+      'the cancelled document itself',
+      cancel({ schemaName: 'SalesInvoice', name: old }),
+    ],
+    [
+      'another type',
+      cancel({ schemaName: 'PurchaseInvoice', name: replacement }),
+    ],
+    [
+      'a document that does not exist',
+      cancel({ schemaName: 'SalesInvoice', name: 'SINV-9999' }),
+    ],
+    [
+      'on a submit',
+      {
+        schemaName: 'SalesInvoice',
+        name: other,
+        replacement: { schemaName: 'SalesInvoice', name: replacement },
+      },
+    ],
+  ] as const) {
+    const err = await refusal(input as Any);
+    t.deepEqual(
+      [err.code, err.details?.field],
+      ['VALIDATION_ERROR', 'replacement'],
+      `${label}: refused on replacement (${err.message})`
+    );
+  }
+  t.equal(
+    (
+      await fyo.db.getAllRaw('AgentApproval', {
+        fields: ['name'],
+        filters: { referenceName: old, action: 'cancel' },
+      })
+    ).length,
+    0,
+    'no cancel was requested'
+  );
+
+  const req = await write(
+    'request_approval',
+    cancel({ schemaName: 'SalesInvoice', name: replacement })
+  );
+  const id = req.approval.id as string;
+  const detail = await one(id);
+  t.deepEqual(
+    [detail.cancels, detail.replacement],
+    [
+      {
+        schemaName: 'SalesInvoice',
+        name: old,
+        isReturn: false,
+        date: '2026-05-01',
+        party: 'OV Cedar',
+        total: '80.00',
+        currency: 'USD',
+      },
+      {
+        schemaName: 'SalesInvoice',
+        name: replacement,
+        status: 'Draft',
+        isReturn: false,
+        date: '2026-05-02',
+        party: 'OV Cedar',
+        total: '90.00',
+        currency: 'USD',
+      },
+    ],
+    'the detail: what is cancelled, as signed; the replacement, read live'
+  );
+  t.equal(
+    (await one(n.siAsk)).replacement,
+    undefined,
+    'a submit has no replacement field'
+  );
+
+  const second = await sale('OV Cedar', '2026-05-03', 1, '80.00');
+  const again = await write(
+    'request_approval',
+    cancel({ schemaName: 'SalesInvoice', name: second })
+  );
+  t.deepEqual(
+    [
+      again.alreadyRequested,
+      again.approval.id,
+      (await one(id)).replacement.name,
+    ],
+    [true, id, second],
+    'asked again while pending, naming another: the same request now names it'
+  );
+
+  await approve(id);
+  const signedBefore = (await one(id)).decision.signatureValid;
+  const kept = await write(
+    'request_approval',
+    cancel({ schemaName: 'SalesInvoice', name: replacement })
+  );
+  t.deepEqual(
+    [kept.alreadyRequested, (await one(id)).replacement.name],
+    [true, second],
+    'once approved, asking again keeps what the approver saw'
+  );
+  await fyo.db.update('AgentApproval', {
+    name: id,
+    replacement: JSON.stringify({
+      schemaName: 'SalesInvoice',
+      name: replacement,
+    }),
+  } as Any);
+  const tampered = await one(id);
+  t.deepEqual(
+    [signedBefore, tampered.decision.signatureValid, tampered.effectiveStatus],
+    [true, true, 'approved'],
+    'the replacement is not signed: changing it leaves the signature valid (the pointer, not the decision)'
   );
 });
 

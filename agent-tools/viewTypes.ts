@@ -120,6 +120,54 @@ export interface Overview {
 }
 
 /* ------------------------------------------------------------------ */
+/* #70 B: the review, per document                                     */
+/* ------------------------------------------------------------------ */
+
+/** A document as signed: what the review lists for it. */
+export interface DocumentFacts {
+  isReturn: boolean;
+  date: string | null;
+  /** Its party; a journal entry's first row party; null when none. */
+  party: string | null;
+  total: string | null;
+  currency: string;
+}
+
+/** An invoice a payment pays, read live (figures now). */
+export interface PaymentSettleView {
+  schemaName: string;
+  name: string;
+  party: string | null;
+  date: string | null;
+  grandTotal: string | null;
+  currency: string;
+  status: 'Draft' | 'Submitted' | 'Cancelled' | null;
+  /**
+   * Whether this payment has posted (and isn't cancelled). Once it has, the
+   * invoice's outstanding already counts it: after = now.
+   */
+  paymentPosted: boolean;
+  /** null while the invoice is a draft (or gone, or cancelled). */
+  outstandingNow: string | null;
+  thisPayment: string;
+  /**
+   * Not posted: now − this payment, never below 0. Posted: now. null with
+   * outstandingNow.
+   */
+  outstandingAfter: string | null;
+  /** Not posted: what it pays beyond what's owed now; else null. */
+  overpayment: string | null;
+}
+
+/** The document a cancel's agent names; unsigned, read live. */
+export interface ReplacementView extends DocumentFacts {
+  schemaName: string;
+  name: string;
+  /** null: it no longer exists. */
+  status: 'Draft' | 'Submitted' | 'Cancelled' | null;
+}
+
+/* ------------------------------------------------------------------ */
 /* A single approval (APR-…)                                           */
 /* ------------------------------------------------------------------ */
 
@@ -180,6 +228,12 @@ export interface ApprovalView {
     status: string | null;
   };
   overview: Overview;
+  /** #70 B: a cancel's document, as signed. */
+  cancels?: DocumentFacts & { schemaName: string; name: string };
+  /** #70 B: a cancel's replacement as the agent names it; null: none. */
+  replacement?: ReplacementView | null;
+  /** #70 B: a payment's invoices (the detail only). */
+  settles?: PaymentSettleView[];
 }
 
 /* ------------------------------------------------------------------ */
@@ -256,11 +310,13 @@ export interface BatchSummaryView {
 }
 
 /** A document of a batch (`?items=1`), in posting order. */
-export interface BatchItemView {
+export interface BatchItemView extends DocumentFacts {
   id: string;
   position: number;
   schemaName: string;
   name: string;
+  /** #70 B: a payment item's invoices. */
+  settles?: PaymentSettleView[];
   contentHash: string;
   posted: PostedView | null;
   /** With `?snapshots=1`. */

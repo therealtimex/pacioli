@@ -119,7 +119,7 @@ If it's false, confirm it without asking. The threshold is the Human's setting: 
 
 **Loyalty**: set up programs and enrol customers (`create_loyalty_program`, `update_loyalty_program`, `set_customer_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`); an enrolled customer earns points when its invoices post. Read them with `get_customer_loyalty`, with `asOf` set to the invoice date: `redeemable` is what can be redeemed then, since expired points and points other posted redemptions use (even later-dated ones) don't count (`points` is the recorded balance, which keeps them). To redeem, pass `redeemLoyaltyPoints` on a draft sales invoice: their value comes off the total and shows in `loyaltyRedemption`. If the redeemable balance drops before posting, posting is refused as stale.
 
-Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`.
+Cancelling a posted document needs its own approval: `request_approval { ..., action: "cancel" }`, then `cancel_document`. When a corrected document replaces it, draft that first and name it: `replacement: { schemaName, name }` (same type, same party). The Human then sees the two side by side.
 
 ## Reading the books
 

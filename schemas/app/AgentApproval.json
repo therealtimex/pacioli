@@ -188,6 +188,12 @@
       "label": "Posting Idempotency Key",
       "fieldtype": "Data",
       "readOnly": true
+    },
+    {
+      "fieldname": "replacement",
+      "label": "Replacement (the agent names)",
+      "fieldtype": "Text",
+      "readOnly": true
     }
   ],
   "quickEditFields": [
