@@ -22,6 +22,16 @@
  *   shown as the effect of exchange rate changes on cash, so
  *   opening cash + operating + investing + financing + that effect = closing
  *   cash, and closing cash is the balance sheet's cash and bank accounts.
+ * - Unrealised exchange differences on other accounts (r92; IAS 7 §28,
+ *   VAS 24, ASC 230): the rows a revaluation entry posts on any other
+ *   balance-sheet account (a foreign loan, receivable or payable; its
+ *   offset on the revaluation account, 4131, nets to zero within the
+ *   entry) are in the profit but are no cash flow either. They are moved,
+ *   not changed: off the account's own line, so that line shows only the
+ *   cash that moved (a loan's financing line what was received or repaid),
+ *   onto the `unrealisedExchange` adjustment, per account, which adds the
+ *   difference back in operating. An account classified on that line
+ *   itself (TT133 413) stays where it is.
  * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
  *   the disposal entry's movements are moved, not changed. Its cost off
  *   the asset account and the accumulated depreciation it takes off leave
@@ -116,7 +126,13 @@ export async function cashFlowData(
   const netProfit = zero();
   const exchangeOnCash = zero();
   const effects = new Map<string, Money[]>();
+  /** r92: revaluation differences on non-cash accounts, per account. */
+  const unrealised = new Map<string, Money[]>();
   const revaluationUsed = new Set<string>();
+  const onUnrealisedLine = (account: string) => {
+    const cf = classOf(account)?.cashFlow;
+    return cf?.section === 'operating' && cf.line === 'unrealisedExchange';
+  };
 
   for (const r of rows) {
     const c = classOf(r.account);
@@ -139,6 +155,18 @@ export async function cashFlowData(
       }
       if (c?.rootType === 'Income' || c?.rootType === 'Expense') {
         netProfit[i] = netProfit[i].add(cd);
+        return;
+      }
+      if (
+        isJE(r) &&
+        revaluation.has(r.referenceName) &&
+        !onUnrealisedLine(r.account)
+      ) {
+        // r92: unrealised, so not on the account's own line (the header).
+        let u = unrealised.get(r.account);
+        if (!u) unrealised.set(r.account, (u = zero()));
+        u[i] = u[i].add(cd);
+        if (!cd.isZero()) revaluationUsed.add(r.referenceName);
         return;
       }
       let e = effects.get(r.account);
@@ -220,6 +248,7 @@ export async function cashFlowData(
     line.amounts = line.amounts.map((v, i) => v.add(amounts[i]));
   }
   for (const [key, section, m] of [
+    ['unrealisedExchange', 'operating', unrealised],
     ['fixedAssetDisposals', 'investing', proceeds],
     ['disposalGainLoss', 'operating', gainLoss],
   ] as const) {
@@ -228,13 +257,16 @@ export async function cashFlowData(
     for (const account of accounts) {
       m.get(account)!.forEach((v, i) => (total[i] = total[i].add(v)));
     }
-    if (total.every((v) => v.isZero())) continue;
+    // r92: a line whose accounts net to zero still shows them (a loan's
+    // loss and a receivable's equal gain), or their movements land nowhere.
+    if (accounts.every((a) => m.get(a)!.every((v) => v.isZero()))) continue;
     const line = lineFor(key, section);
     for (const account of accounts) {
       const amounts = m.get(account)!;
       if (amounts.every((a) => a.isZero())) continue;
       line.accounts.push({ account, amounts });
     }
+    line.accounts.sort((a, b) => a.account.localeCompare(b.account));
     line.amounts = line.amounts.map((v, i) => v.add(total[i]));
   }
   if (exchangeOnCash.some((v) => !v.isZero())) {
