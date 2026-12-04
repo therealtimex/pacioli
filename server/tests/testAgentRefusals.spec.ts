@@ -32,8 +32,10 @@ import test from 'tape';
 import {
   agentRefusalsView,
   agentRefusalWrites,
+  dismissAgentRefusals,
   INSTALLATION,
   recordAgentRefusal,
+  recordAgentSuccess,
   resetAgentRefusals,
   RING,
   setRefusalClock,
@@ -867,6 +869,176 @@ test('nothing the caller sent and no token is ever kept or shown', async (t) => 
   );
 });
 
+test('verifier-2 r67: a refusal in the same millisecond as a resolve or a dismissal is kept and shown', async (t) => {
+  // Two scopes of their own (folders made for their files), the clock fixed.
+  for (const id of ['synth-tie', 'synth-tie-dismiss'])
+    fs.mkdirSync(path.join(dir, 'companies', id), {
+      recursive: true,
+      mode: 0o700,
+    });
+  const t0 = Date.now() + 10 * WRITE_EVERY_MS;
+  let clock = t0;
+  setRefusalClock(() => clock);
+  const refuse = (id: string) =>
+    recordAgentRefusal(id, {
+      reason: 'cashier_sign_ins',
+      tool: null,
+      keySent: false,
+    });
+  const state = (id: string) => {
+    const v = agentRefusalsView(id);
+    return [v.open, v.count];
+  };
+  try {
+    // A resolve: a refusal, the agent's keyed call, then a refusal, each in t0.
+    refuse('synth-tie');
+    recordAgentSuccess('synth-tie', true);
+    const resolved = state('synth-tie');
+    refuse('synth-tie');
+    const tied = state('synth-tie');
+    clock = t0 + 1;
+    refuse('synth-tie');
+    const next = state('synth-tie');
+    t.deepEqual(
+      [resolved, tied, next],
+      [
+        [false, 1],
+        [true, 1],
+        [true, 2],
+      ],
+      'resolved by the keyed call; the refusal in the same ms after it opens a new episode, and the next one counts it (2, not 1)'
+    );
+
+    // V2-6's order: a refusal at t, the keyed call at t+5, a refusal at t+5, one at t+6.
+    clock = t0 + 100;
+    recordAgentSuccess('synth-tie', true);
+    clock = t0 + 200;
+    refuse('synth-tie');
+    clock = t0 + 205;
+    recordAgentSuccess('synth-tie', true);
+    const after = state('synth-tie');
+    refuse('synth-tie');
+    const same = state('synth-tie');
+    clock = t0 + 206;
+    refuse('synth-tie');
+    t.deepEqual(
+      [after, same, state('synth-tie')],
+      [
+        [false, 1],
+        [true, 1],
+        [true, 2],
+      ],
+      'V2-6: a keyed call and a refusal in one millisecond: the refusal stands'
+    );
+
+    // A dismissal (V2-7's order), in the same millisecond as refusals around it.
+    clock = t0 + 300;
+    refuse('synth-tie-dismiss');
+    dismissAgentRefusals('synth-tie-dismiss');
+    const dismissed = state('synth-tie-dismiss');
+    refuse('synth-tie-dismiss');
+    const sameMs = state('synth-tie-dismiss');
+    clock = t0 + 301;
+    refuse('synth-tie-dismiss');
+    t.deepEqual(
+      [dismissed, sameMs, state('synth-tie-dismiss')],
+      [
+        [false, 1],
+        [true, 1],
+        [true, 2],
+      ],
+      'V2-7: a dismissal and a refusal in one millisecond: the refusal stands'
+    );
+    const v = agentRefusalsView('synth-tie-dismiss');
+    t.deepEqual(
+      [v.dismissedAt, v.last?.at],
+      [new Date(t0 + 301).toISOString(), new Date(t0 + 301).toISOString()],
+      'the stamps are ordered: the dismissal 1 ms after the refusal it covered, the next refusal no earlier than it'
+    );
+  } finally {
+    setRefusalClock(null);
+  }
+});
+
+test('verifier-2 r67: a record read back keeps only what Pacioli writes', async (t) => {
+  const folder = path.join(dir, 'companies', 'synth-tamper');
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const at = '2026-12-03T10:00:00.000Z';
+  fs.writeFileSync(
+    path.join(folder, 'agent-refusals.json'),
+    JSON.stringify({
+      token: MAIN_TOKEN,
+      keyInUseAt: 'not a time',
+      dismissedAt: null,
+      buckets: [
+        {
+          code: 'made_up_code',
+          reason: 'no_key',
+          companyId: '../../etc',
+          firstAt: at,
+          lastAt: at,
+          count: 3,
+          lastTool: '<img src=x onerror=alert(1)>',
+          extra: MAIN_AGENT,
+        },
+        { reason: 'not_a_reason', firstAt: at, lastAt: at, count: 1 },
+        { reason: 'unknown_key', firstAt: at, lastAt: at, count: -4 },
+      ],
+      recent: [
+        {
+          at,
+          code: 'made_up_code',
+          reason: 'no_key',
+          tool: 'rm -rf',
+          keySent: 'yes',
+          companyId: 'Synth-Upper',
+          count: 3,
+          agentId: AGENT_ID,
+        },
+      ],
+    })
+  );
+  const view = agentRefusalsView('synth-tamper');
+  const text = JSON.stringify(view);
+  t.deepEqual(
+    [
+      view.byReason.map((b) => [
+        b.reason,
+        b.code,
+        b.count,
+        b.lastTool,
+        b.companyId,
+      ]),
+      view.recent.map((e) => [
+        e.reason,
+        e.code,
+        e.tool,
+        e.keySent,
+        e.companyId,
+        e.count,
+      ]),
+      view.keyInUseAt,
+      [
+        'made_up_code',
+        'onerror',
+        'rm -rf',
+        '../',
+        'Synth-Upper',
+        'agentId',
+      ].filter((x) => text.includes(x)),
+      leaks(text),
+    ],
+    [
+      [['no_key', 'company_token_required', 3, null, null]],
+      [['no_key', 'company_token_required', null, false, null, 3]],
+      null,
+      [],
+      [],
+    ],
+    'a tampered file: an unknown reason, a bad count, foreign codes, names, folders and fields are dropped; no token, markup or caller text is shown'
+  );
+});
+
 test('bounded and throttled, whatever the rate', async (t) => {
   let clock = Date.now() + 2 * WRITE_EVERY_MS;
   setRefusalClock(() => clock);
@@ -918,6 +1090,8 @@ test('bounded and throttled, whatever the rate', async (t) => {
 test('close', async (t) => {
   await running.close();
   resetAgentRefusals();
+  // verifier-2 r67 note 1: its own temp data folder, not left behind.
+  fs.rmSync(dir, { recursive: true, force: true });
   process.env.PACIOLI_APPROVER_TOKEN = saved.approver;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = saved.agent;
   if (saved.approver === undefined) delete process.env.PACIOLI_APPROVER_TOKEN;

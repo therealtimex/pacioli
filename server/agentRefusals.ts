@@ -291,14 +291,27 @@ const lastAt = (s: Scope): string | null =>
     null
   );
 
-/** Whether the scope's alert is up at `t`. */
+const ms = (v: string | null): number => (v ? Date.parse(v) : -Infinity);
+
+/**
+ * Whether the scope's alert is up at `t`. verifier-2 r67: by the order of
+ * the stamps, never a tie. A resolve (the agent's keyed call) or a
+ * dismissal is stamped strictly after the refusals it covers, and a refusal
+ * no earlier than the last resolve or dismissal, so one in the same
+ * millisecond as either is still counted and still shown.
+ */
 function isOpen(scopeId: string, s: Scope, t: number): boolean {
   const last = lastAt(s);
   if (!last) return false;
-  if (s.dismissedAt && s.dismissedAt >= last) return false;
-  if (scopeId === INSTALLATION)
-    return t - Date.parse(last) < INSTALLATION_AGE_MS;
-  return !(s.keyInUseAt && s.keyInUseAt >= last);
+  const lastMs = ms(last);
+  if (ms(s.dismissedAt) > lastMs) return false;
+  if (scopeId === INSTALLATION) return t - lastMs < INSTALLATION_AGE_MS;
+  return !(ms(s.keyInUseAt) > lastMs);
+}
+
+/** A resolve's or a dismissal's stamp: after every refusal it covers. */
+function stampAfterRefusals(s: Scope): string {
+  return iso(Math.max(now(), ms(lastAt(s)) + 1));
 }
 
 /**
@@ -309,7 +322,8 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
   try {
     const h = hold(scopeId);
     const s = h.scope;
-    const t = now();
+    // Never before the last resolve or dismissal (a tie is the refusal's).
+    const t = Math.max(now(), ms(s.keyInUseAt), ms(s.dismissedAt));
     const at = iso(t);
     // A new episode once the last one was resolved, dismissed or aged out.
     if (s.buckets.length && !isOpen(scopeId, s, t)) s.buckets = [];
@@ -375,9 +389,10 @@ export function recordAgentSuccess(companyId: string, keyed: boolean): void {
     const h = hold(companyId);
     const s = h.scope;
     const before = s.keyInUseAt;
-    s.keyInUseAt = iso(now());
+    s.keyInUseAt = stampAfterRefusals(s);
+    // Written when it resolves an alert (or is the first), not every call.
     const last = lastAt(s);
-    if (!before || (last && before < last)) changed(h);
+    if (!before || (last && ms(before) <= ms(last))) changed(h);
   } catch (e) {
     console.error(
       `[pacioli] could not record the agent's call: ${(e as Error).message}`
@@ -388,7 +403,7 @@ export function recordAgentSuccess(companyId: string, keyed: boolean): void {
 /** The owner (or the company's approver) dismissed the alert. */
 export function dismissAgentRefusals(scopeId: string): string {
   const h = hold(scopeId);
-  h.scope.dismissedAt = iso(now());
+  h.scope.dismissedAt = stampAfterRefusals(h.scope);
   changed(h, true);
   return h.scope.dismissedAt;
 }
