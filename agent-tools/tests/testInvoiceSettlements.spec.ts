@@ -422,6 +422,55 @@ test('a foreign invoice: journal lines and notes in its currency, as foreignInvo
   );
 });
 
+// verifier-2 r105: a redemption already lowers the stored totals (grand
+// total, base grand total, outstanding), so the points must come off the
+// total before them, once.
+test('loyalty points redeemed: the row says where they went; ties before and after it is paid in full', async (t) => {
+  await write('create_party', { name: 'ST Loyal', role: 'Customer' });
+  await write('create_loyalty_program', {
+    name: 'ST Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 365,
+    expenseAccount: 'Cost of Goods Sold',
+  });
+  await write('set_customer_loyalty_program', {
+    party: 'ST Loyal',
+    program: 'ST Club',
+  });
+  await post(
+    'SalesInvoice',
+    await sale('ST Loyal', '2026-03-01', 10, '100.00')
+  );
+  const inv = await sale('ST Loyal', '2026-03-02', 2, '100.00', {
+    redeemLoyaltyPoints: 500,
+  });
+  await post('SalesInvoice', inv);
+  const before = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [rows(before), before.stillOwed, before.owedTies],
+    [[['loyalty', null, null, '5.00']], '195.00', true],
+    '200.00 − 5.00 of points: 195.00 owed (as stored), ties'
+  );
+  const p = (await pay(inv, '2026-03-03', '195.00')).payment.name as string;
+  await post('Payment', p);
+  const after = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [rows(after), after.stillOwed, after.owedTies],
+    [
+      [
+        ['loyalty', null, null, '5.00'],
+        ['payment', p, 'Cash', '195.00'],
+      ],
+      '0.00',
+      true,
+    ],
+    'then paid 195.00 in full: nothing owed, ties'
+  );
+});
+
 test('close', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await closeTestFyo(fyo, __filename);

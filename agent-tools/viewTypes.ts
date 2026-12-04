@@ -441,7 +441,10 @@ export interface InvoiceSettlementsView {
   waitingPayments: WaitingSettlementView[];
   /** Positive; null for a draft. */
   stillOwed: string | null;
-  /** The base grand total less every settlement = stillOwed; null: a draft. */
+  /**
+   * The base grand total (before any loyalty points: the stored totals are
+   * after them) less every settlement = stillOwed; null: a draft.
+   */
   owedTies: boolean | null;
   /** null: nothing owed, or not past due. */
   daysOverdue: number | null;

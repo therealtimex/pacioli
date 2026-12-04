@@ -23,8 +23,9 @@
  *   applied = |note baseGrandTotal| − |note outstanding| − (what was paid
  *             or settled against the note)
  *
- * `owedTies` checks it on the original: its base grand total, less every
- * row here, is its outstanding. core-dev-2 reads this derivation (lead
+ * `owedTies` checks it on the original: its base grand total before any
+ * loyalty points (the stored totals are after them), less every row here,
+ * is its outstanding. core-dev-2 reads this derivation (lead
  * r128).
  *
  * **A foreign invoice** (#5) is settled by journal entries and credit
@@ -338,9 +339,15 @@ export async function invoiceSettlements(
     );
     owedTies = position ? left === u(moneyToString(position.foreign)) : null;
   } else if (posted) {
+    // verifier-2 r105: a redemption already lowers the stored totals, so
+    // the sum starts from the total before the points, and the loyalty row
+    // (where they went) comes off it like any other.
+    const points = settlements
+      .filter((x) => x.kind === 'loyalty')
+      .reduce((s, x) => s + u(x.amount), ZERO);
     let left = settlements.reduce(
       (s, x) => s - u(x.amount),
-      abs(u(inv.baseGrandTotal))
+      abs(u(inv.baseGrandTotal)) + points
     );
     if (isReturn) {
       // A note: what it took off its original, then refunds, leave its
