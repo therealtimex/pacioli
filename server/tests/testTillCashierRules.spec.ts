@@ -71,6 +71,9 @@ async function call(
 }
 const code = (r: Answer) => r.json?.error?.code ?? r.json?.code;
 const reason = (r: Answer) => r.json?.details?.reason ?? r.json?.error?.details?.reason;
+const openedBy = (r: Answer) => r.json?.details?.openedBy ?? r.json?.error?.details?.openedBy;
+/** The refusal's words (lead r138: a code never in them). */
+const words = (r: Answer) => String(typeof r.json?.error === 'string' ? r.json.error : r.json?.error?.message);
 const till = (token: string, parts: string, body: Record<string, unknown>, headers?: Record<string, string>) =>
   call('POST', `/api/till/sessions${parts}`, token, body, headers);
 const view = (token: string, p: string) => call('GET', `/api/view/${p}`, token);
@@ -237,6 +240,16 @@ test('another cashier: refused in that session, its view and its receipts; their
     ],
     "Lan's session view and her sale's receipt: 403, the same reason"
   );
+  // lead r138: the words name who opened it, another cashier by full name;
+  // the code stays in details.reason, never in the words.
+  t.deepEqual(
+    [writes[0], one].map((w) => [openedBy(w), words(w).includes(lan.name), /TILL_|SESSION_NOT/.test(words(w))]),
+    [
+      ['cashier', true, false],
+      ['cashier', true, false],
+    ],
+    "the refusal names Lan, who opened it (openedBy cashier), and carries no code in its words"
+  );
   const list = await view(minh.token, 'till-sessions');
   const all = await view(MAIN_TOKEN, 'till-sessions');
   t.deepEqual(
@@ -396,6 +409,7 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   });
   t.equal(next.status, 200, `the next session opens on Quầy 1 (${JSON.stringify(next.json).slice(0, 200)})`);
   const o = next.json.session;
+  n.ownerSession = o.name;
   t.deepEqual(
     [o.expectedFrom, Number(o.expectedAtOpen), Number(o.openingDifference), o.lastClose?.session],
     [n.lanSession, 150000, 0, n.lanSession],
@@ -415,6 +429,33 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   );
   const notHers = await view(minh.token, `till-return-source?session=${n.lanSession}&invoice=${n.lanSale}`);
   t.deepEqual([notHers.status, reason(notHers)], [403, 'TILL_SESSION_NOT_YOURS'], "…but only for his own session");
+});
+
+test("lead r138: a cashier in a session the owner opened: the words say the owner opened it", async (t) => {
+  const asks = [
+    await till(lan.token, `/${n.ownerSession}/sales`, sale('x')),
+    await view(lan.token, `till-sessions/${n.ownerSession}`),
+  ];
+  t.deepEqual(
+    asks.map((a) => [a.status, reason(a), openedBy(a)]),
+    [
+      [403, 'TILL_SESSION_NOT_YOURS', 'owner'],
+      [403, 'TILL_SESSION_NOT_YOURS', 'owner'],
+    ],
+    "Lan's sale in the owner's session, and its view: 403, the same reason, openedBy owner"
+  );
+  t.deepEqual(
+    asks.map((a) => [
+      /^The owner opened till session /.test(words(a)),
+      words(a).includes('Ask the owner to close it before you open yours.'),
+      /another cashier|TILL_|SESSION_NOT/.test(words(a)),
+    ]),
+    [
+      [true, true, false],
+      [true, true, false],
+    ],
+    'the words: the owner opened it, ask them to close it; not "another cashier", no code'
+  );
 });
 
 test("a cashier reads no draft or other invoice through the till (verifier-2 r93)", async (t) => {
@@ -444,6 +485,11 @@ test("a cashier reads no draft or other invoice through the till (verifier-2 r93
     [receipt.status, reason(receipt)],
     [403, 'TILL_SESSION_NOT_YOURS'],
     "a cashier's receipt of a plain invoice (no till session): 403"
+  );
+  t.deepEqual(
+    [/is not a sale made at the till/.test(words(receipt)), /another cashier|TILL_/.test(words(receipt))],
+    [true, false],
+    'its words (lead r138): not a till sale, not "another cashier"'
   );
   const owner = await view(MAIN_TOKEN, `till-return-source?session=${n.lanSession}&invoice=${draft}`);
   t.equal(owner.status, 200, "the approver's view, as before");

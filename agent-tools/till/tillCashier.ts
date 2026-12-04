@@ -6,7 +6,8 @@
  * - **A cashier acts only in a session they opened** (its `cashierLogin` is
  *   their id). Another session, its writes, its view and its receipts: 403,
  *   `details.reason` TILL_SESSION_NOT_YOURS (the till's page code
- *   SESSION_NOT_YOURS).
+ *   SESSION_NOT_YOURS), with `details.openedBy` owner or cashier; the
+ *   words name who opened it (lead r138).
  * - **The approver in a cashier's session** may close or discard (one left
  *   open, a revoked cashier's), never price, sell or return:
  *   TILL_SESSION_CASHIER_ONLY (SESSION_CASHIER_ONLY). So every sale and
@@ -54,11 +55,54 @@ export async function sessionLogin(
   return (row.cashierLogin as string) || null;
 }
 
-export const notYours = (session: string) =>
+/** Who opened `session`: the owner (no cashier sign-in) or a cashier. */
+export type SessionOpener =
+  | { kind: 'owner' }
+  | { kind: 'cashier'; fullName: string | null };
+
+/** Who opened `session` (undefined: no such session). */
+export async function sessionOpener(
+  fyo: Fyo,
+  session: string
+): Promise<SessionOpener | undefined> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: ['cashierLogin', 'cashier'],
+    filters: { name: session },
+  })) as { cashierLogin?: unknown; cashier?: unknown }[];
+  if (!row) return undefined;
+  if (!row.cashierLogin) return { kind: 'owner' };
+  return {
+    kind: 'cashier',
+    fullName: (row.cashier as string) || null,
+  };
+}
+
+/**
+ * The refusal of a session a cashier didn't open (lead r138). The words
+ * name who opened it, the owner or another cashier by full name; the code
+ * stays in `details.reason`, never in the words, and `details.openedBy`
+ * ('owner' | 'cashier') lets a page choose its own.
+ */
+export const notYours = (session: string, opener: SessionOpener) =>
   new AgentToolError(
     'FORBIDDEN',
-    `Till session ${session} was opened by another cashier: a cashier works only in a session they opened.`,
-    { reason: 'TILL_SESSION_NOT_YOURS', session }
+    opener.kind === 'owner'
+      ? `The owner opened till session ${session}: a cashier works only in a session they opened. Ask the owner to close it before you open yours.`
+      : `Till session ${session} was opened by another cashier${
+          opener.fullName ? `, ${opener.fullName}` : ''
+        }: a cashier works only in a session they opened.`,
+    { reason: 'TILL_SESSION_NOT_YOURS', session, openedBy: opener.kind }
+  );
+
+/**
+ * A cashier's receipt of an invoice that is no till sale (lead r138: the
+ * words say so, not "another cashier"). Same reason as notYours.
+ */
+export const notATillSale = (invoice: string) =>
+  new AgentToolError(
+    'FORBIDDEN',
+    `${invoice} is not a sale made at the till: a cashier prints only the receipts of a session they opened.`,
+    { reason: 'TILL_SESSION_NOT_YOURS', session: null }
   );
 
 /**
@@ -75,7 +119,8 @@ export async function assertTillAccess(
   const login = await sessionLogin(fyo, session);
   if (login === undefined) return;
   if (cred.kind === 'cashier') {
-    if (login !== cred.cashier.id) throw notYours(session);
+    if (login !== cred.cashier.id)
+      throw notYours(session, (await sessionOpener(fyo, session))!);
     return;
   }
   if (login && CASHIER_ONLY.includes(op))
@@ -94,7 +139,8 @@ export async function assertSessionVisible(
 ): Promise<void> {
   if (cred.kind !== 'cashier' || !session) return;
   const login = await sessionLogin(fyo, session);
-  if (login !== undefined && login !== cred.cashier.id) throw notYours(session);
+  if (login !== undefined && login !== cred.cashier.id)
+    throw notYours(session, (await sessionOpener(fyo, session))!);
 }
 
 /**

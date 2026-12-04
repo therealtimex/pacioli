@@ -41,6 +41,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - the opening as measured against it, null for a till's first session;
   - who is signed in (`signedIn`) on `tills`.
 
+### Fixed
+- **A cashier refused in someone else's till session is told who opened it** ([#65](https://github.com/therealtimex/pacioli/issues/65)). The owner ("ask the owner to close it before you open yours") or another cashier, by full name, where it used to say "another cashier" even when the owner had opened it. `details.openedBy` is `owner` or `cashier`; the code stays in `details.reason`, not in the words. A receipt of an invoice that is no till sale says that instead.
+
 ## v0.4.0 (preview), 2026-12-03
 
 Parity with Frappe Books, without its desktop app ([#1](https://github.com/therealtimex/pacioli/issues/1)), and the modules beyond it. Still a **preview**: keep your official books elsewhere and run Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). In short, by issue (the sections after the summary give the details where an entry was written):

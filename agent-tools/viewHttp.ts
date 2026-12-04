@@ -104,7 +104,7 @@ import {
 import {
   assertSessionVisible,
   cashierReturnSource,
-  notYours,
+  notATillSale,
   sessionLogin,
 } from './till/tillCashier';
 import { getBatch } from './batches';
@@ -1001,7 +1001,7 @@ const ROUTES: Record<
       })) as { tillSession?: unknown }[];
       if (row) {
         const session = (row.tillSession as string) || null;
-        if (!session) throw notYours(invoice);
+        if (!session) throw notATillSale(invoice);
         await assertSessionVisible(fyo, cred, session);
       }
     }
