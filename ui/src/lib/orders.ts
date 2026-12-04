@@ -31,7 +31,11 @@ export type OrderState =
   | 'partly done'
   | 'delivered'
   | 'billed'
-  | 'completed';
+  | 'completed'
+  // #75 (agent-dev's step C): an order with nothing to deliver (services
+  // only) is "to bill", then "partly billed", then "completed".
+  | 'to bill'
+  | 'partly billed';
 
 export interface OrderListRow {
   schemaName: OrderSchema;
@@ -155,7 +159,9 @@ export function orderStatusKey(status: string): string | null {
 
 /**
  * The derived state in words; an unknown one has no key. A purchase
- * order's goods are received, not delivered: its own words.
+ * order's goods are received, not delivered: its own words. "To bill" and
+ * "partly billed" (#75) read the same on both sides: nothing to deliver or
+ * receive.
  */
 export function orderStateKey(
   state: string,
@@ -167,6 +173,8 @@ export function orderStateKey(
     delivered: 'delivered',
     billed: 'billed',
     completed: 'completed',
+    'to bill': 'toBill',
+    'partly billed': 'partlyBilled',
   };
   if (!k[state]) return null;
   return side === 'purchase' &&
