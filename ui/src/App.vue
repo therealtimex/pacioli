@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
             type="button"
             class="menu-button"
             :aria-expanded="drawerOpen ? 'true' : 'false'"
-            aria-controls="app-menu"
+            :aria-controls="drawerOpen ? 'app-menu' : undefined"
             data-test="menu-button"
             @click="onMenu"
           >
@@ -246,16 +246,7 @@ onBeforeUnmount(() => {
         data-test="new-build"
       >
         <div
-          class="
-            mx-auto
-            max-w-6xl
-            px-3
-            sm:px-6
-            py-2
-            flex flex-wrap
-            items-center
-            gap-x-3 gap-y-1
-          "
+          class="px-3 sm:px-6 py-2 flex flex-wrap items-center gap-x-3 gap-y-1"
         >
           <span class="font-semibold">{{ t('app.newBuild') }}</span>
           <Button size="sm" data-test="new-build-reload" @click="reload">

@@ -18,10 +18,18 @@ import ThemeSwitch from './ThemeSwitch.vue';
 import Button from './ui/Button.vue';
 import Select from './ui/Select.vue';
 
-withDefaults(defineProps<{ up?: boolean; role?: string }>(), {
-  up: false,
-  role: '',
-});
+withDefaults(
+  defineProps<{
+    up?: boolean;
+    role?: string;
+    /**
+     * Product/UX U1 review S4 9: the sidebar's and the panel's menus are
+     * both in the page below 1024 px, so each has its own id.
+     */
+    menuId?: string;
+  }>(),
+  { up: false, role: '', menuId: 'account-menu' }
+);
 const emit = defineEmits<{ (e: 'sign-out'): void }>();
 const route = useRoute();
 const open = ref(false);
@@ -76,7 +84,7 @@ onUnmounted(() => {
       type="button"
       class="menu-button account-button inline-flex flex-col"
       :aria-expanded="open ? 'true' : 'false'"
-      aria-controls="account-menu"
+      :aria-controls="menuId"
       :aria-label="
         session.token
           ? t('app.accountOf', { name: session.name })
@@ -97,7 +105,7 @@ onUnmounted(() => {
     </button>
     <div
       v-show="open"
-      id="account-menu"
+      :id="menuId"
       class="account-panel"
       data-test="account-panel"
     >

@@ -9,7 +9,13 @@
 import { t } from '../lib/session';
 import { useNav } from '../lib/nav';
 
+/** S4 9: the sidebar's and the panel's lists each have their own ids. */
+const props = withDefaults(defineProps<{ idPrefix?: string }>(), {
+  idPrefix: 'nav',
+});
 const { openGroup, shown, within, active, top, sectionGroups } = useNav();
+const groupId = (key: string) =>
+  `${props.idPrefix}-${key.replace(/[^A-Za-z0-9-]/g, '-')}`;
 </script>
 
 <template>
@@ -28,18 +34,21 @@ const { openGroup, shown, within, active, top, sectionGroups } = useNav();
     </ul>
     <div v-for="ng in sectionGroups" :key="ng.key" class="side-group">
       <p
-        :id="`nav-${ng.key}`"
+        :id="groupId(ng.key)"
         class="side-group-title"
         :data-nav-group="ng.key"
       >
         {{ t(ng.key) }}
       </p>
-      <ul class="side-list" :aria-labelledby="`nav-${ng.key}`">
+      <ul class="side-list" :aria-labelledby="groupId(ng.key)">
         <li v-for="g in ng.sections" :key="g.key">
           <router-link
             :to="g.to"
             class="nav-link"
-            :class="{ 'nav-link-active': active(g) }"
+            :class="{
+              'nav-link-active': active(g) && !g.children,
+              'nav-link-open': active(g) && g.children,
+            }"
             :aria-current="active(g) && !g.children ? 'page' : undefined"
             :data-nav="g.key"
             >{{ t(g.key) }}</router-link
@@ -107,6 +116,12 @@ const { openGroup, shown, within, active, top, sectionGroups } = useNav();
 }
 .nav-link-active {
   background: var(--color-chrome-selected);
+  color: var(--color-text);
+  font-weight: 600;
+}
+/* S4 12: the open section is bold, without the fill: only the current page
+   looks selected. */
+.nav-link-open {
   color: var(--color-text);
   font-weight: 600;
 }

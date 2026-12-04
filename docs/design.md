@@ -138,13 +138,13 @@ Check every page at these widths:
 
   - Pacioli and the company at the top, then Home and Approvals;
   - then three groups: Trading (Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
-  - a section's pages show under it while one of them is open;
+  - a section's pages show under it while one of them is open. The open section is bold, without the fill: only the current page looks selected;
   - at the foot, the account (name and role) opens the theme, the language and Sign out;
   - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
 
   Below 1024 px, one row: Menu · Pacioli · company. Menu opens the same list as a modal panel from the left:
 
-  - focus starts on the current page's item;
+  - focus starts on the current page's item, and the page behind doesn't scroll;
   - Escape, Close or the backdrop give focus back to Menu;
   - choosing a page moves focus to its heading.
 

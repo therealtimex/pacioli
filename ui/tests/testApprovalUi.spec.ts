@@ -17903,6 +17903,28 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
     });
     shellSeen.push(again.byTest('sidebar').length);
     again.unmount();
+    // lead r103 (Product/UX U1 review S4 13): the new-build banner on the
+    // frame's left, like the content, not a centred column.
+    const banner = await mountPage(path.join(root, 'ui/src/App.vue'), {
+      route: '/approvals',
+      mocks: {
+        ...shellMocks,
+        'lib/build': {
+          checkBuild: async () => undefined,
+          build: { newer: true },
+        },
+      },
+    });
+    const bannerBox = allNodes(banner.byTest('new-build')[0]).find(
+      (n) => n.tag === 'div' && n.props['data-test'] !== 'new-build'
+    );
+    const bannerClass = String(bannerBox?.props.class ?? 'missing');
+    shellSeen.push([
+      banner.byTest('new-build').length,
+      /\bmx-auto\b|\bmax-w-/.test(bannerClass),
+      /\bpx-3\b/.test(bannerClass) && /\bsm:px-6\b/.test(bannerClass),
+    ]);
+    banner.unmount();
     // A cashier.
     ses.signIn(APPROVER_TOKEN, 'R94 Cashier', 'cashier');
     const till = await mountPage(path.join(root, 'ui/src/App.vue'), {
@@ -17936,9 +17958,10 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
       [1, 0, 'false', 1],
       0,
       0,
+      [1, false, true],
       [0, 0, 0, 1, 1],
     ],
-    'the shell: the owner’s sidebar (the list, the account, Hide) and the bar’s Menu; Hide removes it and is stored; Menu from 1024 px brings it back and forgets Hide; below 1024 px Menu opens the panel, Close shuts it; the panel open, widening past 1024 px closes it (one listener, removed on unmount); stored hidden, it starts hidden; a cashier has no sidebar, Menu or list, only the account with Sign out'
+    'the shell: the owner’s sidebar (the list, the account, Hide) and the bar’s Menu; Hide removes it and is stored; Menu from 1024 px brings it back and forgets Hide; below 1024 px Menu opens the panel, Close shuts it; the panel open, widening past 1024 px closes it (one listener, removed on unmount); stored hidden, it starts hidden; the new-build banner on the frame’s left with the content’s padding (r103 S4 13); a cashier has no sidebar, Menu or list, only the account with Sign out'
   );
   t.ok(
     roleSeen[0] !== '' && roleSeen[0] === roleSeen[1],
@@ -18631,6 +18654,73 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       ],
       [0, 'nav.approvals', 'page', []],
       'lead r102 in Chromium: the panel open at 390, the window widened to 1280: the panel closes and focus is on the sidebar’s current page (Approvals), not lost'
+    );
+    // lead r103 (Product/UX U1 review S4 9–12), on the trial balance (a
+    // page in Reports): at 390 Menu names the panel only while it's there;
+    // open, no id twice in the page (the sidebar's list and account are
+    // still in it) and the page behind doesn't scroll, back after Escape.
+    // At 1280 only the current page looks selected: Reports, open, is bold
+    // without the fill.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`${server!.url}/#/tb`);
+    await page.waitForSelector('main h1');
+    const closedControls = await page.getAttribute(
+      '[data-test=menu-button]',
+      'aria-controls'
+    );
+    await page.click('[data-test=menu-button]');
+    await page.waitForSelector('#app-menu');
+    const openShell = await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+      const controls = document
+        .querySelector('[data-test=menu-button]')!
+        .getAttribute('aria-controls');
+      const labelledBy = [...document.querySelectorAll('[aria-labelledby]')]
+        .map((e) => e.getAttribute('aria-labelledby')!)
+        .filter((x) => !document.getElementById(x));
+      return {
+        twice: [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))],
+        controls:
+          controls && document.getElementById(controls) ? controls : null,
+        unlabelled: labelledBy,
+        overflow: getComputedStyle(document.documentElement).overflow,
+      };
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#app-menu', { state: 'detached' });
+    const afterClose = await page.evaluate(
+      () => getComputedStyle(document.documentElement).overflow
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${server!.url}/#/tb`);
+    await page.waitForSelector('[data-test=sidebar] [aria-current=page]');
+    await page.mouse.move(1270, 790);
+    const selected = await page.evaluate(() => {
+      const links = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-test=sidebar] .nav-link'
+        ),
+      ];
+      const filled = links.filter(
+        (l) => getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)'
+      );
+      const reports = document.querySelector<HTMLElement>(
+        '[data-test=sidebar] [data-nav="nav.reports"]'
+      )!;
+      return {
+        filled: filled.map((l) => l.getAttribute('aria-current')),
+        reportsBold: Number(getComputedStyle(reports).fontWeight) >= 600,
+      };
+    });
+    t.deepEqual(
+      [closedControls, openShell, afterClose, selected],
+      [
+        null,
+        { twice: [], controls: 'app-menu', unlabelled: [], overflow: 'hidden' },
+        'visible',
+        { filled: ['page'], reportsBold: true },
+      ],
+      'r103 S4 9–12 in Chromium: Menu names the panel only while it is open; open at 390, no id twice and every aria-labelledby found; the page behind locked, unlocked after Escape; at 1280 one row filled (the current page), Reports open and bold without the fill'
     );
     // r95 (#71): page widths in a wide window, 1920 with the sidebar and
     // 1440 with it hidden: each capped page's main is no wider than its cap
