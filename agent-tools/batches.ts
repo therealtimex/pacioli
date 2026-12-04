@@ -48,6 +48,7 @@ import {
   documentContentOf,
 } from './approvals';
 import { overviewOf } from './approvalOverview';
+import type { BatchView } from './viewTypes';
 import {
   assertSelfApprovalAllowed,
   currentOrigin,
@@ -1200,7 +1201,7 @@ export async function describeBatch(
      */
     checkDisabled?: boolean;
   } = {}
-) {
+): Promise<BatchView> {
   const items = await getBatchItems(fyo, batch.id);
   const integrity = batchIntegrityProblem(batch, items);
   const token = approverToken();

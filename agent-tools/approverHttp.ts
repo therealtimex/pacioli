@@ -86,6 +86,14 @@ import {
   setRequireSecondApprover,
 } from './selfApproval';
 import { serialized } from './invoke';
+import type {
+  ApprovalDetailAnswer,
+  ApprovalsListAnswer,
+  BatchDetailAnswer,
+  BatchesListAnswer,
+  InboxAnswer,
+  InboxRow,
+} from './viewTypes';
 import { InferShape, s } from './spec';
 
 export interface ApprovalsRequest {
@@ -220,6 +228,12 @@ const listSpec = s.object({
   limit: s.optional(s.int({ min: 1, max: 1000 })),
 });
 
+/**
+ * #77 (lead r130): a route's answer, checked against its declared view
+ * type (viewTypes.ts), so a change of shape fails the typecheck.
+ */
+const answer = <T>(value: T): T => value;
+
 const allSpec = s.object({
   order: s.optional(s.enum(['asc', 'desc'] as const)),
   limit: s.optional(s.int({ min: 0, max: 500, description: 'Default 50; 0 gives the counts only.' })),
@@ -240,7 +254,10 @@ const allSpec = s.object({
  * Each row is as the old lists give it, with `kind` 'single' or 'batch' and
  * `overview`. Only the page's rows are described.
  */
-async function listAll(fyo: Fyo, q: Record<string, string | undefined>) {
+async function listAll(
+  fyo: Fyo,
+  q: Record<string, string | undefined>
+): Promise<InboxAnswer> {
   const waiting = flagOf(q.waiting);
   const decided = flagOf(q.decided);
   const issues: FieldIssue[] = [];
@@ -264,7 +281,7 @@ async function listAll(fyo: Fyo, q: Record<string, string | undefined>) {
       requestedAt: string;
       status: string;
       waits: boolean;
-      describe: () => Promise<Record<string, unknown>>;
+      describe: () => Promise<InboxRow>;
     };
     const rows: Row[] = [];
     for (const r of await listApprovalRecords(fyo, { selfApproved })) {
@@ -274,7 +291,7 @@ async function listAll(fyo: Fyo, q: Record<string, string | undefined>) {
         status: r.status,
         waits: r.status === 'pending',
         describe: async () => ({
-          kind: 'single',
+          kind: 'single' as const,
           ...(await describeApproval(fyo, r, { checkPosting: false })),
         }),
       });
@@ -471,7 +488,13 @@ export async function handleApprovalsRequest(
         }
         return out;
       });
-      return { status: 200, payload: { success: true, count: batches.length, batches } };
+      return {
+        status: 200,
+        payload: {
+          success: true,
+          ...answer<BatchesListAnswer>({ count: batches.length, batches }),
+        },
+      };
     }
 
     if (request.action === 'decide') {
@@ -485,8 +508,10 @@ export async function handleApprovalsRequest(
         status: 200,
         payload: {
           success: true,
-          replayed: out.replayed,
-          approval: await serialized(() => describeApproval(fyo, out.record)),
+          ...answer<ApprovalDetailAnswer>({
+            replayed: out.replayed,
+            approval: await serialized(() => describeApproval(fyo, out.record)),
+          }),
         },
       };
     }
@@ -503,7 +528,12 @@ export async function handleApprovalsRequest(
       }
       return {
         status: 200,
-        payload: { success: true, approval: await serialized(() => describeApproval(fyo, record)) },
+        payload: {
+          success: true,
+          ...answer<ApprovalDetailAnswer>({
+            approval: await serialized(() => describeApproval(fyo, record)),
+          }),
+        },
       };
     }
 
@@ -527,7 +557,13 @@ export async function handleApprovalsRequest(
       for (const r of records) out.push(await describeApproval(fyo, r, { checkPosting: false }));
       return out;
     });
-    return { status: 200, payload: { success: true, count: approvals.length, approvals } };
+    return {
+      status: 200,
+      payload: {
+        success: true,
+        ...answer<ApprovalsListAnswer>({ count: approvals.length, approvals }),
+      },
+    };
   } catch (err) {
     const e = toAgentToolError(err);
     return {
@@ -680,7 +716,13 @@ async function handleBatch(
     const out = await serialized(() => decideBatch(fyo, id, input, token));
     return {
       status: 200,
-      payload: { success: true, replayed: out.replayed, batch: await serialized(() => describeBatch(fyo, out.batch)) },
+      payload: {
+        success: true,
+        ...answer<BatchDetailAnswer>({
+          replayed: out.replayed,
+          batch: await serialized(() => describeBatch(fyo, out.batch)),
+        }),
+      },
     };
   }
 
@@ -695,6 +737,7 @@ async function handleBatch(
     status: 200,
     payload: {
       success: true,
+      ...answer<BatchDetailAnswer>({
       batch: await serialized(async () =>
         withImportSources(
           fyo,
@@ -709,6 +752,7 @@ async function handleBatch(
           })
         )
       ),
+      }),
     },
   };
 }

@@ -21,6 +21,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
     - `limit` (default 50; 0 for the counts only) and `offset`;
     - `total` before paging, and `waitingCount` for the navigation.
   - The old lists are unchanged apart from `overview`.
+  - **The view shapes, declared by the server** ([#77](https://github.com/therealtimex/pacioli/issues/77)): `agent-tools/viewTypes.ts`, types only with no runtime import, so the UI can import them. The approvals' describers and routes are typed by it.
 
 ## v0.4.0 (preview), 2026-12-03
 

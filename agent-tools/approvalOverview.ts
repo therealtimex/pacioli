@@ -9,49 +9,15 @@
  * It takes plain content, so approvals.ts and batches.ts can both call it.
  */
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
+import type { Overview, OverviewKind, OverviewType } from './viewTypes';
 
-export type OverviewKind =
-  | 'invoice'
-  | 'bill'
-  | 'payment'
-  | 'journal'
-  | 'stock'
-  | 'cancel'
-  | 'orderConfirm'
-  | 'tillSession'
-  | 'batch'
-  | 'document';
+export type { Overview, OverviewKind, OverviewType };
 
 export interface OverviewEntry {
   schemaName: string;
   /** The document's content as signed (a cancel's or confirm's `document`). */
   content: Record<string, unknown>;
   posted: boolean;
-}
-
-export interface OverviewType {
-  schemaName: string;
-  isReturn: boolean;
-  /** A payment's Receive or Pay; null for every other type. */
-  paymentType: string | null;
-  count: number;
-  total: string | null;
-  currency: string;
-}
-
-export interface Overview {
-  kind: OverviewKind;
-  documents: number;
-  postedCount: number;
-  byType: OverviewType[];
-  /**
-   * The documents' total when they're of one type, one direction and one
-   * currency. A till session's is its net takings. Null otherwise: an
-   * invoice and the payment of it never add up into one figure.
-   */
-  total: { amount: string; currency: string } | null;
-  parties: { first: string | null; more: number };
-  dateRange: { from: string | null; to: string | null };
 }
 
 const STOCK = ['Shipment', 'PurchaseReceipt', 'StockMovement'];

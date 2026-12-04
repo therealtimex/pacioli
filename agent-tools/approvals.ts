@@ -74,6 +74,7 @@ import {
 } from './postingPreview';
 import { canonical } from './store';
 import { overviewOf } from './approvalOverview';
+import type { ApprovalView } from './viewTypes';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -732,7 +733,7 @@ export async function describeApproval(
   fyo: Fyo,
   a: ApprovalRecord,
   options: { checkPosting?: boolean } = {}
-) {
+): Promise<ApprovalView> {
   const checkPosting = options.checkPosting ?? true;
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;

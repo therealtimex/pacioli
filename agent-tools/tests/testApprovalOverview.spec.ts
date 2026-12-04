@@ -17,7 +17,10 @@
  *
  * A synthetic US company. All names and figures are made up (rule 9).
  */
+import fs from 'fs';
+import path from 'path';
 import { resolveSetupWizardOptions } from 'server/core';
+import ts from 'typescript';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
@@ -572,6 +575,27 @@ test('the old lists carry the overview too', async (t) => {
     singles.find((r) => r.id === n.siAsk)?.overview.total,
     { amount: '200.00', currency: 'USD' },
     'the same overview as the detail'
+  );
+});
+
+test('#77 (lead r130): viewTypes.ts has no runtime import, so the browser build can import it', async (t) => {
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'viewTypes.ts'),
+    'utf8'
+  );
+  const froms = src.match(/^\s*(import|export)\b[^;]*?\bfrom\s/gm) ?? [];
+  const bare = src.match(/^\s*import\s+['"]/gm) ?? [];
+  t.deepEqual(
+    [...froms.filter((l) => !/^\s*(import|export)\s+type\b/.test(l)), ...bare],
+    [],
+    'every import or re-export in its source is `import type` / `export type`'
+  );
+  const js = ts.transpileModule(src, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  t.notOk(
+    /\brequire\(|\bimport\(/.test(js),
+    'its compiled output requires nothing'
   );
 });
 

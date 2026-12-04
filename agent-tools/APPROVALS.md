@@ -177,6 +177,8 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 | `limit`, `offset` | the page (default 50, at most 500; `limit=0` gives the counts only) |
 | `selfApproved` | as on the other lists |
 
+**The shapes are declared in `agent-tools/viewTypes.ts`** (#77): `ApprovalView`, `BatchView`, `Overview`, `InboxAnswer` and the other answers. It is a types-only module with no runtime import, so the UI can import it. The describers and routes are typed by it, so a change of shape fails the typecheck.
+
 The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total` counts before paging. `waitingCount` counts what waits, whatever the filter. Only the page's rows are described.
 
 ## A till session's batch (#21, rule B)
