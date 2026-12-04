@@ -380,6 +380,20 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
     ['posted', [['Cash', 50000]], [['Cash', 50000]]],
     'posted: takings per method as while open, equal to the batch section'
   );
+  // verifier-2 r107: the Cash method has no account of its own; its row
+  // reads the session's cash account, as the section's byMethod does.
+  const listedAfter = (await view(MAIN_TOKEN, 'till-sessions')).json.sessions.find(
+    (r: Any) => r.name === n.lanSession
+  );
+  t.deepEqual(
+    [
+      after.takings.map((r: Any) => r.account),
+      listedAfter.takings.map((r: Any) => r.account),
+      after.section.byMethod.map((r: Any) => r.account),
+    ],
+    [[after.cashAccount], [after.cashAccount], [after.cashAccount]],
+    "the Cash row's account: the session's cash account, in the view and the list, as in the section"
+  );
 
   // #73 (core-dev-2's d800af6c; lead r128/r129): the opening is measured
   // against the till's last close. Lan's was Quầy 1's first session.
@@ -455,6 +469,49 @@ test("lead r138: a cashier in a session the owner opened: the words say the owne
       [true, true, false],
     ],
     'the words: the owner opened it, ask them to close it; not "another cashier", no code'
+  );
+});
+
+test('verifier-2 r107: a close that takes cash out; the next opening is measured against what it left', async (t) => {
+  const [bank] = (await mainFyo().db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: false },
+    limit: 1,
+  })) as Any[];
+  const closed = await till(MAIN_TOKEN, `/${n.ownerSession}/close`, {
+    idempotencyKey: key(),
+    closedBy: 'Owner',
+    closingCount: [
+      { denomination: '100000', count: 1 },
+      { denomination: '50000', count: 1 },
+    ],
+    cashOut: { account: bank.name, amount: '100000' },
+  });
+  t.equal(closed.status, 200, `the owner's session closes, 100,000 out to the bank (${JSON.stringify(closed.json).slice(0, 200)})`);
+  const batch = closed.json.batch.id as string;
+  const decided = await call('POST', `/api/approvals/${batch}/decide`, MAIN_TOKEN, {
+    decision: 'approve',
+    approverId: 'owner-1',
+    approverKind: 'human',
+    reason: 'counted',
+  });
+  const posted = await call('POST', `/api/approvals/${batch}/post`, MAIN_TOKEN, { postedBy: 'owner-1' });
+  t.deepEqual([decided.status, posted.status], [200, 200], 'approved and posted');
+  const q1 = ((await view(MAIN_TOKEN, 'tills')).json.tills as Any[]).find((x) => x.name === 'Quầy 1');
+  t.deepEqual(
+    [q1.lastClose.session, Number(q1.lastClose.closingTotal), Number(q1.lastClose.cashOut), Number(q1.lastClose.expected)],
+    [n.ownerSession, 150000, 100000, 50000],
+    "Quầy 1's last close: 150,000 counted, 100,000 out, 50,000 left"
+  );
+  const next = await till(MAIN_TOKEN, '', {
+    ...open('Quầy 1', 'Owner'),
+    openingCount: [{ denomination: '50000', count: 1 }],
+  });
+  const o = next.json.session;
+  t.deepEqual(
+    [next.status, o.expectedFrom, Number(o.expectedAtOpen), Number(o.openingDifference)],
+    [200, n.ownerSession, 50000, 0],
+    'the next opening, 50,000 counted: measured against the 50,000 left, not the 150,000 counted'
   );
 });
 

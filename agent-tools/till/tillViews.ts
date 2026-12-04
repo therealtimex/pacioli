@@ -305,12 +305,20 @@ async function salesOf(fyo: Fyo, session: string) {
  * From the session's payments (expectedPerMethod): drafts while open,
  * posted once the batch has; a discarded sale's are gone. `takingsTotal`
  * is the sum of `net`.
+ *
+ * `account`: the method's; a Cash method with none set is the session's
+ * cash account, where its payments post, as the batch section's
+ * `byMethod` gives it (verifier-2 r107).
  */
-async function takingsOf(fyo: Fyo, session: string): Promise<TillTakingsView> {
+async function takingsOf(
+  fyo: Fyo,
+  session: string,
+  cashAccount: string | null
+): Promise<TillTakingsView> {
   const rows = (await expectedPerMethod(fyo, session)).map((r) => ({
     method: r.method,
     type: r.type,
-    account: r.account,
+    account: r.account || (r.type === 'Cash' ? cashAccount : null),
     taken: moneyToString(r.taken),
     refunded: moneyToString(r.refunded),
     net: moneyToString(r.taken.sub(r.refunded)),
@@ -373,7 +381,11 @@ export async function tillSessionsView(
       batch: (s.batch as string) || null,
       ties,
       // #73: per payment method, taken, refunded, net.
-      ...(await takingsOf(fyo, String(s.name))),
+      ...(await takingsOf(
+        fyo,
+        String(s.name),
+        (s.cashAccount as string) || null
+      )),
     });
   }
   return { sessions };
@@ -456,7 +468,7 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       section,
       // #73: per payment method, at every status (expected's taken and
       // refunded while open; the same after).
-      ...(await takingsOf(fyo, name)),
+      ...(await takingsOf(fyo, name, (s.cashAccount as string) || null)),
       tie:
         status === 'posted' || status === 'closed'
           ? tieOut(await tillSessionTie(fyo, name))
