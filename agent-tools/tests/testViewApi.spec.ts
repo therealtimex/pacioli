@@ -41,7 +41,8 @@ const write = (tool: string, input: Record<string, unknown>) =>
 /**
  * #72 (S2-8): a statement view without the drill-down queries it adds (each
  * column's `ledger`, a section's `totalAccount`, the balance sheet's
- * `equity.profitAndLoss`): what is left is the tool's answer as it is.
+ * `equity.profitAndLoss`, a cash flow account row's `moved`): what is left
+ * is the tool's answer as it is.
  * testStatementDrillDown checks the queries themselves.
  */
 function drillDownOff(view: Any): Any {
@@ -51,7 +52,8 @@ function drillDownOff(view: Any): Any {
     return Object.fromEntries(
       Object.entries(v)
         .filter(
-          ([key]) => !['ledger', 'totalAccount', 'profitAndLoss'].includes(key)
+          ([key]) =>
+            !['ledger', 'totalAccount', 'profitAndLoss', 'moved'].includes(key)
         )
         .map(([key, x]) => [key, off(x)])
     );

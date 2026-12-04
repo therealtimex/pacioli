@@ -468,25 +468,128 @@ function bsDrillDown(bs: Payload): Payload {
   };
 }
 
+/** A cash flow column's ledger: its dates, closing entries left out (#49). */
+const cfLedger = (from: unknown, to: unknown): Query => ({
+  from: from as string,
+  to: to as string,
+  closingEntries: 'excluded',
+});
+
+/** Every account row of a cash flow answer (each line's, and unclassified's). */
+function cfAccountRows(cf: Payload): Payload[] {
+  const op = cf.operating as Payload;
+  const lines = [
+    ...((op.adjustments as Payload[]) ?? []),
+    ...((op.workingCapital as Payload[]) ?? []),
+    ...(((cf.investing as Payload).lines as Payload[]) ?? []),
+    ...(((cf.financing as Payload).lines as Payload[]) ?? []),
+  ];
+  return [
+    ...lines.flatMap((l) => (l.accounts as Payload[]) ?? []),
+    ...(((cf.unclassified as Payload).accounts as Payload[]) ?? []),
+  ];
+}
+
 /**
- * The cash flow's `ledger` on each period (D2 (a): its cash lines open the
- * ledger of each of `basis.cashAccounts`; their opening and closing add up
- * to openingCash and closingCash). Account rows don't open one yet.
+ * Each account's ledger movement (debit − credit) in each span, from the
+ * rows the account ledger reads (live, closing entries left out, by the
+ * ledger date's calendar day), so it is that ledger's `movement`.
  */
-function cfDrillDown(cf: Payload): Payload {
+async function movementsOf(
+  fyo: Fyo,
+  accounts: string[],
+  spans: { from: string; to: string }[]
+): Promise<Map<string, Money[]>> {
+  const out = new Map<string, Money[]>();
+  const zeros = () => spans.map(() => fyo.pesa(0));
+  for (const a of accounts) out.set(a, zeros());
+  if (!accounts.length || !spans.length) return out;
+  const closing = await closingEntryNamesForStatements(fyo);
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { account: ['in', accounts], reverted: false } as never,
+  })) as Record<string, unknown>[];
+  const pesa = (v: unknown) => fyo.pesa(String(v ?? 0) || '0');
+  for (const r of rows) {
+    if (
+      r.referenceType === 'JournalEntry' &&
+      closing.has(r.referenceName as string)
+    )
+      continue;
+    const day = ledgerDateToISO(r.date) ?? '';
+    const m = out.get(r.account as string)!;
+    spans.forEach((sp, i) => {
+      if (day >= sp.from && day <= sp.to)
+        m[i] = m[i].add(pesa(r.debit)).sub(pesa(r.credit));
+    });
+  }
+  return out;
+}
+
+/**
+ * The cash flow's drill-down. Each period's `ledger` (and the top-level and
+ * comparative ones) opens the ledger of each of `basis.cashAccounts`, whose
+ * openings and closings add up to openingCash and closingCash (D2 (a)), and
+ * of each account row's `account` (D2 (b), lead r81).
+ *
+ * An account row's figure is its cash effect (credit − debit) less what the
+ * statement shows of it elsewhere: `moved` (per period, total, comparative),
+ * so figure = −`movement` − `moved` for the ledger its period opens. moved
+ * is 0 unless the account's movement is split: a fixed-asset disposal's
+ * cost, accumulated depreciation and gain go to their own lines (and the
+ * gain out of operating), an income or expense account's movement is in net
+ * profit. It reads reports/statements/cashFlow's figures and changes none.
+ */
+async function cfDrillDown(fyo: Fyo, cf: Payload): Promise<Payload> {
   const withLedger = (p: Payload) => ({
     ...p,
-    ledger: { from: p.fromDate as string, to: p.toDate as string },
+    ledger: cfLedger(p.fromDate, p.toDate),
   });
   const cmp = cf.comparative as Payload | null;
+  const span = (p: Payload) => ({
+    from: p.fromDate as string,
+    to: p.toDate as string,
+  });
+  const main = (cf.periods as Payload[]).map(span);
+  const comp = cmp ? (cmp.periods as Payload[]).map(span) : [];
+  const rows = cfAccountRows(cf);
+  const moves = await movementsOf(
+    fyo,
+    [...new Set(rows.map((r) => r.account as string))],
+    [...main, ...comp]
+  );
+  const movedOf = (m: Money[], amounts: unknown) => {
+    const moved = (amounts as string[]).map((a, i) =>
+      m[i].neg().sub(fyo.pesa(a))
+    );
+    return {
+      amounts: moved.map((v) => moneyToString(v)),
+      total: moneyToString(moved.reduce((x, v) => x.add(v), fyo.pesa(0))),
+    };
+  };
+  for (const r of rows) {
+    const m = moves.get(r.account as string)!;
+    const c = r.comparative as Payload | undefined;
+    r.moved = {
+      ...movedOf(m.slice(0, main.length), r.amounts),
+      ...(c ? { comparative: movedOf(m.slice(main.length), c.amounts) } : {}),
+    };
+  }
   return {
     ...cf,
-    ledger: { from: cf.fromDate as string, to: cf.toDate as string },
+    ledger: cfLedger(cf.fromDate, cf.toDate),
     periods: (cf.periods as Payload[]).map(withLedger),
     comparative: cmp
       ? {
           ...cmp,
-          ledger: { from: cmp.fromDate as string, to: cmp.toDate as string },
+          ledger: cfLedger(cmp.fromDate, cmp.toDate),
           periods: (cmp.periods as Payload[]).map(withLedger),
         }
       : null,
@@ -1431,7 +1534,7 @@ const ROUTES: Record<
         format: q.format,
       }),
     });
-    return { cashFlow: q.format === 'csv' ? cf : cfDrillDown(cf) };
+    return { cashFlow: q.format === 'csv' ? cf : await cfDrillDown(fyo, cf) };
   },
 
   async 'changes-in-equity'(fyo, query) {
