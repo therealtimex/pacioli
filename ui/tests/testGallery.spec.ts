@@ -76,11 +76,18 @@ test('gallery #77: one command builds static files; nothing in them calls a serv
         files.some((f) => /^assets\/.*\.css$/.test(f)),
       `the script and styles under assets/ (${files.length} files)`
     );
+    const files_ = refs.filter((r) => !r.startsWith('data:'));
     t.ok(
-      refs.length >= 2 && refs.every((r) => r.startsWith('./')),
-      `index.html refers to its files relatively only (works under /pacioli/): ${refs.join(
+      files_.length >= 2 && files_.every((r) => r.startsWith('./')),
+      `index.html refers to its files relatively only (works under /pacioli/): ${files_.join(
         ', '
       )}`
+    );
+    // The icon inline, so the browser never asks for /favicon.ico (a 404,
+    // reported as a console error: seen on macmini-0xw7's Chromium).
+    t.ok(
+      /<link[^>]*rel="icon"[^>]*href="data:image\/svg\+xml,/.test(html),
+      'the icon is inline (no /favicon.ico request)'
     );
     t.deepEqual(problems, [], 'no fetch, API, token or local path');
     // The check catches what it is for.
