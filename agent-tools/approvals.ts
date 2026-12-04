@@ -46,10 +46,12 @@ import {
   assertSelfApprovalAllowed,
   currentOrigin,
   originOf,
+  recordApproverAction,
   samePrincipal,
   selfApprovalOf,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
+import { withDbTransaction } from 'models/dbTransaction';
 import {
   currentCompany,
   currentCompanyId,
@@ -1439,15 +1441,35 @@ export async function decideApproval(
     selfApproved,
   };
 
-  await update(fyo, id, {
-    status: target,
-    approverId: input.approverId,
-    approverKind: input.approverKind,
-    decisionReason: input.reason,
-    decidedAt,
-    signature: sign(token, signed),
-    keyId: keyIdFor(token),
-    ...(selfApproved ? { selfApproved: true } : {}),
+  // #70 (lead r132, verifier-2 r103 note 2): a cancel's replacement is the
+  // agent's pointer, unsigned, and can change while the cancel waits. The
+  // replacement as it stood at the decision is recorded in the approver
+  // action log with it, in one transaction: what the approver saw.
+  await withDbTransaction(fyo, async () => {
+    await update(fyo, id, {
+      status: target,
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      decisionReason: input.reason,
+      decidedAt,
+      signature: sign(token, signed),
+      keyId: keyIdFor(token),
+      ...(selfApproved ? { selfApproved: true } : {}),
+    });
+    if (approval.action === 'cancel')
+      await recordApproverAction(fyo, {
+        action: 'decide_cancel',
+        approverId: input.approverId,
+        approverKind: input.approverKind,
+        reason: input.reason,
+        detail: {
+          approval: id,
+          schemaName: approval.schemaName,
+          name: approval.name,
+          decision: input.decision,
+          replacement: approval.replacement,
+        },
+      });
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };

@@ -30,11 +30,13 @@
 # among them; 258 with #42's testTwoCentreLines, lead r122; 259 with #66's
 # testTillReturnsByLine; 262 on 523622ee's 261, #67's testTillReturnDiscard
 # and #46's testHealthBootWindow among them, with #70's
-# testApprovalOverview; 264 on f7d3587b's 263, #70's
-# testStatementDrillDown among them, with #68's testAgentRefusals).
+# testApprovalOverview; 264 on 48a93e2e's 263 (#72's testStatementDrillDown
+# came in without a raise), with #69's testInvoiceSettlements; 266 on
+# 6ca5e3b4's 265 (#28's testCashFlowForeign came in without a raise), with
+# #68's testAgentRefusals).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=264
+MIN_SPEC_FILES=266
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

@@ -1,0 +1,478 @@
+/**
+ * Pacioli (#69, lead r127/r128; Product/UX S1-2): an invoice's document
+ * view says how it came to owe what it owes.
+ *
+ * - `settlements`: payments, credit notes (what each took off it, derived;
+ *   lead r128), journal lines, oldest first.
+ * - `waitingPayments`: drafts that would settle it, with their approval.
+ * - `stillOwed`, `owedTies` (the base grand total less every settlement is
+ *   what it owes), `daysOverdue` (as at `asOf`).
+ * - `history`: drafted, each approval requested / decided / posted.
+ *
+ * `owedTies` is pinned on every case:
+ * - a payment, a credit note and a journal line together;
+ * - the note cancelled;
+ * - a note larger than what was left, with a refund (the derivation's hard
+ *   case), on the invoice and on the note;
+ * - a foreign invoice, in its currency.
+ *
+ * A synthetic US company. All names and figures are made up (rule 9).
+ */
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
+import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest } from '../viewHttp';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const APPROVER_TOKEN = 'test-approver-token-invoice-settlements-1';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+let seq = 0;
+const read = async (tool: string, input: Record<string, unknown> = {}) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+const write = (tool: string, input: Record<string, unknown>) =>
+  read(tool, {
+    idempotencyKey: `settlements-${tool}-${++seq}`,
+    agentId: 'settlements-agent',
+    reason: 'settlements test',
+    ...input,
+  });
+const approve = (id: string) =>
+  decideApproval(
+    fyo,
+    id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+async function post(schemaName: string, name: string) {
+  const req = await write('request_approval', { schemaName, name });
+  await approve(req.approval.id);
+  await write('submit_document', { schemaName, name });
+  return req.approval.id as string;
+}
+const view = async (
+  schemaName: string,
+  name: string,
+  query: Record<string, string> = {}
+) =>
+  (
+    (await handleViewRequest(
+      {
+        method: 'GET',
+        route: 'document',
+        params: { schemaName, name },
+        query,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    )) as Any
+  ).payload;
+const svc = (quantity: number, rate: string) => ({
+  item: 'ST Service',
+  quantity,
+  rate,
+  tax: null,
+});
+const sale = async (
+  party: string,
+  date: string,
+  quantity: number,
+  rate: string,
+  extra: Record<string, unknown> = {}
+) =>
+  (
+    await write('create_draft_sales_invoice', {
+      party,
+      date,
+      items: [svc(quantity, rate)],
+      ...extra,
+    })
+  ).name as string;
+const pay = async (
+  invoice: string,
+  date: string,
+  amount: string,
+  extra: Record<string, unknown> = {}
+) =>
+  await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice',
+    invoice,
+    date,
+    amount,
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+    ...extra,
+  });
+const note = async (invoice: string, date: string, quantity: number) =>
+  (
+    await write('create_draft_credit_note', {
+      invoiceType: 'SalesInvoice',
+      invoice,
+      date,
+      lines: [{ item: 'ST Service', quantity }],
+    })
+  ).name as string;
+const rows = (d: Any) =>
+  d.settlements.map((x: Any) => [x.kind, x.name, x.method, x.amount]);
+
+const n: Record<string, string> = {};
+
+test('setup: a US company, a customer (and one in EUR), a service', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'United States',
+    companyName: 'Settlements Co',
+    fiscalYearStart: '2026-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as Any[]
+    )[0].name as string;
+  await write('update_accounting_settings', {
+    enablePartialPayment: true,
+    exchangeGainAccount: await leaf('Income'),
+    exchangeLossAccount: await leaf('Expense'),
+  });
+  await write('create_party', { name: 'ST Alder', role: 'Customer' });
+  await write('create_party', {
+    name: 'ST Euro',
+    role: 'Customer',
+    currency: 'EUR',
+  });
+  await write('create_item', {
+    name: 'ST Service',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: 'Sales',
+    expenseAccount: 'Cost of Goods Sold',
+    tax: null,
+  });
+  t.pass('ready');
+});
+
+test('a draft owes nothing yet: no settlements, stillOwed, owedTies and daysOverdue null', async (t) => {
+  n.inv = await sale('ST Alder', '2026-03-01', 10, '100.00', {
+    dueDate: '2026-03-31',
+  });
+  const d = (await view('SalesInvoice', n.inv)).document;
+  t.deepEqual(
+    [d.settlements, d.waitingPayments, d.stillOwed, d.owedTies, d.daysOverdue],
+    [[], [], null, null, null],
+    'a draft'
+  );
+});
+
+test('a payment, a credit note and a journal line: each what it took off; they tie; one payment waits in a batch', async (t) => {
+  n.invAsk = await post('SalesInvoice', n.inv);
+  n.p1 = (await pay(n.inv, '2026-03-05', '300.00')).payment.name;
+  await post('Payment', n.p1);
+  n.cn = await note(n.inv, '2026-03-10', 2);
+  await post('SalesInvoice', n.cn);
+  const je = await write('create_draft_journal_entry', {
+    date: '2026-03-12',
+    entryType: 'Journal Entry',
+    lines: [
+      { account: 'Cash', debit: '100.00' },
+      {
+        account: 'Debtors',
+        credit: '100.00',
+        party: 'ST Alder',
+        against: { schemaName: 'SalesInvoice', name: n.inv },
+      },
+    ],
+  });
+  n.je = je.name;
+  await post('JournalEntry', n.je);
+  n.p2 = (await pay(n.inv, '2026-03-15', '150.00')).payment.name;
+  const batch = await write('request_batch_approval', {
+    documents: [{ schemaName: 'Payment', name: n.p2 }],
+  });
+  n.batch = batch.batch.id;
+
+  const out = await view('SalesInvoice', n.inv, { asOf: '2026-04-10' });
+  const d = out.document;
+  t.deepEqual(
+    rows(d),
+    [
+      ['payment', n.p1, 'Cash', '300.00'],
+      ['creditNote', n.cn, null, '200.00'],
+      ['journal', n.je, null, '100.00'],
+    ],
+    'oldest first: the payment, the credit note (200.00 of 1,000.00 left 700.00), the journal line'
+  );
+  t.deepEqual(
+    [d.stillOwed, d.outstandingAmount, d.owedTies],
+    ['400.00', '400.00', true],
+    '1,000.00 − 300.00 − 200.00 − 100.00 = 400.00, as outstanding: ties'
+  );
+  t.deepEqual(
+    d.waitingPayments,
+    [
+      {
+        date: '2026-03-15',
+        schemaName: 'Payment',
+        name: n.p2,
+        method: 'Cash',
+        amount: '150.00',
+        approval: { id: n.batch, kind: 'batch', status: 'pending' },
+      },
+    ],
+    'the draft payment waits, in its pending batch'
+  );
+  t.deepEqual(
+    [d.dueDate, d.daysOverdue],
+    ['2026-03-31', 10],
+    'due 31 March, as at 10 April: 10 days overdue'
+  );
+  t.equal(
+    (await view('SalesInvoice', n.inv, { asOf: '2026-03-31' })).document
+      .daysOverdue,
+    null,
+    'on its due date: not overdue (null)'
+  );
+  const bad = await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'document',
+      params: { schemaName: 'SalesInvoice', name: n.inv },
+      query: { asOf: '10/04/2026' },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  t.equal(bad.status, 400, 'asOf not YYYY-MM-DD: refused');
+
+  t.deepEqual(
+    out.history.map((h: Any) => [h.event, h.ref, h.by]),
+    [
+      ['drafted', null, 'settlements-agent'],
+      ['requested', n.invAsk, 'settlements-agent'],
+      ['approved', n.invAsk, 'human-1'],
+      ['posted', n.invAsk, 'settlements-agent'],
+    ],
+    'history: drafted by the agent, requested, approved, posted'
+  );
+  t.equal(
+    out.history[1].effectiveStatus,
+    'posted',
+    'each request with its effective status'
+  );
+
+  await decideBatch(
+    fyo,
+    n.batch,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  t.deepEqual(
+    (await view('SalesInvoice', n.inv)).document.waitingPayments[0].approval,
+    { id: n.batch, kind: 'batch', status: 'approved' },
+    'approved, not posted yet: still waiting, its batch approved'
+  );
+});
+
+test('the credit note cancelled: its line goes, the invoice owes it again, still ties', async (t) => {
+  const req = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: n.cn,
+    action: 'cancel',
+  });
+  await approve(req.approval.id);
+  await write('cancel_document', { schemaName: 'SalesInvoice', name: n.cn });
+  const d = (await view('SalesInvoice', n.inv)).document;
+  t.deepEqual(
+    [rows(d).map((r: Any) => r[0]), d.stillOwed, d.owedTies],
+    [['payment', 'journal'], '600.00', true],
+    'payment and journal line; 600.00 owed; ties'
+  );
+});
+
+test('a note larger than what was left, then a refund: what it took off, on both sides', async (t) => {
+  const inv = await sale('ST Alder', '2026-03-20', 1, '100.00');
+  await post('SalesInvoice', inv);
+  const p = (await pay(inv, '2026-03-21', '70.00')).payment.name;
+  await post('Payment', p);
+  const cn = await note(inv, '2026-03-22', 1);
+  await post('SalesInvoice', cn);
+
+  const d = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [rows(d), d.stillOwed, d.owedTies],
+    [
+      [
+        ['payment', p, 'Cash', '70.00'],
+        ['creditNote', cn, null, '30.00'],
+      ],
+      '0.00',
+      true,
+    ],
+    'the note took 30.00 (what was left), not its 100.00; nothing owed; ties'
+  );
+  const before = (await view('SalesInvoice', cn)).document;
+  t.deepEqual(
+    [
+      before.appliedToOriginal,
+      before.stillOwed,
+      before.settlements,
+      before.owedTies,
+    ],
+    [{ name: inv, amount: '30.00' }, '70.00', [], true],
+    'the note: 30.00 to its invoice, 70.00 owed back, ties'
+  );
+
+  // A refund: create_draft_payment takes no return, so drafted as the till
+  // drafts one (Pay, for the note).
+  const refundDoc = fyo.doc.getNewDoc('Payment', {
+    party: 'ST Alder',
+    date: '2026-03-23',
+    paymentType: 'Pay',
+    paymentMethod: 'Cash',
+    account: 'Cash',
+    paymentAccount: 'Debtors',
+    amount: fyo.pesa('70'),
+  });
+  await refundDoc.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: cn,
+    amount: fyo.pesa('70'),
+  });
+  await refundDoc.sync();
+  const refund = { payment: { name: refundDoc.name as string } };
+  await post('Payment', refund.payment.name);
+  const after = (await view('SalesInvoice', cn)).document;
+  t.deepEqual(
+    [after.appliedToOriginal, rows(after), after.stillOwed, after.owedTies],
+    [
+      { name: inv, amount: '30.00' },
+      [['payment', refund.payment.name, 'Cash', '70.00']],
+      '0.00',
+      true,
+    ],
+    'refunded: still 30.00 to its invoice (the refund is not counted as applied); 70.00 refunded; ties'
+  );
+  const again = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [rows(again)[1], again.owedTies],
+    [['creditNote', cn, null, '30.00'], true],
+    'the invoice is unchanged by the refund: 30.00, ties'
+  );
+});
+
+test('a foreign invoice: journal lines and notes in its currency, as foreignInvoicePosition counts them; ties in EUR', async (t) => {
+  const inv = await sale('ST Euro', '2026-03-02', 1, '100.00', {
+    exchangeRate: '1.1',
+  });
+  await post('SalesInvoice', inv);
+  // The note first: the core takes one on a foreign invoice only before
+  // any settlement.
+  const cn = (
+    await write('create_draft_credit_note', {
+      invoiceType: 'SalesInvoice',
+      invoice: inv,
+      date: '2026-03-04',
+      lines: [{ item: 'ST Service', quantity: 0.1 }],
+    })
+  ).name as string;
+  await post('SalesInvoice', cn);
+  const paid = await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice',
+    invoice: inv,
+    date: '2026-03-06',
+    amount: '40.00',
+    exchangeRate: '1.2',
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  const settlement = (paid.journalEntry ?? paid.draft ?? paid).name as string;
+  await post('JournalEntry', settlement);
+  const d = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    d.settlements.map((x: Any) => [x.kind, x.name, x.foreignAmount]),
+    [
+      ['creditNote', cn, '10.00'],
+      ['journal', settlement, '40.00'],
+    ],
+    'the settlement and the note, each in EUR'
+  );
+  t.deepEqual(
+    [d.foreignOutstanding, d.owedTies],
+    ['50.00', true],
+    '100.00 − 40.00 − 10.00 = 50.00 EUR owed: ties'
+  );
+});
+
+// verifier-2 r105: a redemption already lowers the stored totals (grand
+// total, base grand total, outstanding), so the points must come off the
+// total before them, once.
+test('loyalty points redeemed: the row says where they went; ties before and after it is paid in full', async (t) => {
+  await write('create_party', { name: 'ST Loyal', role: 'Customer' });
+  await write('create_loyalty_program', {
+    name: 'ST Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 365,
+    expenseAccount: 'Cost of Goods Sold',
+  });
+  await write('set_customer_loyalty_program', {
+    party: 'ST Loyal',
+    program: 'ST Club',
+  });
+  await post(
+    'SalesInvoice',
+    await sale('ST Loyal', '2026-03-01', 10, '100.00')
+  );
+  const inv = await sale('ST Loyal', '2026-03-02', 2, '100.00', {
+    redeemLoyaltyPoints: 500,
+  });
+  await post('SalesInvoice', inv);
+  const before = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [rows(before), before.stillOwed, before.owedTies],
+    [[['loyalty', null, null, '5.00']], '195.00', true],
+    '200.00 − 5.00 of points: 195.00 owed (as stored), ties'
+  );
+  const p = (await pay(inv, '2026-03-03', '195.00')).payment.name as string;
+  await post('Payment', p);
+  const after = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [rows(after), after.stillOwed, after.owedTies],
+    [
+      [
+        ['loyalty', null, null, '5.00'],
+        ['payment', p, 'Cash', '195.00'],
+      ],
+      '0.00',
+      true,
+    ],
+    'then paid 195.00 in full: nothing owed, ties'
+  );
+});
+
+test('close', async (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  await closeTestFyo(fyo, __filename);
+  t.end();
+});
