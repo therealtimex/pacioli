@@ -214,15 +214,28 @@ const INVOICES = ['SalesInvoice', 'PurchaseInvoice'];
 /**
  * A payment's invoices, as its signed `for` rows name them, with what each
  * owes now, read live (null while the invoice is a draft, or when it's
- * gone or cancelled), and after this payment (never below 0).
+ * gone or cancelled), and after this payment.
+ *
+ * - **Not posted yet:** after = now − this payment, never below 0; what it
+ *   pays beyond that is `overpayment`.
+ * - **Posted** (verifier-2 r103): the invoice's outstanding already counts
+ *   it, so after = now, and it isn't taken off a second time.
+ *   `paymentPosted` says which, read from the payment itself (posted and
+ *   not cancelled), not from the approval.
  *
  * A payment settles invoices in the company currency only: a foreign
  * invoice is settled by a journal entry (#5).
  */
 export async function paymentSettles(
   fyo: Fyo,
-  content: Record<string, unknown>
+  content: Record<string, unknown>,
+  payment: string
 ): Promise<PaymentSettleView[]> {
+  const [pay] = (await fyo.db.getAllRaw('Payment', {
+    fields: ['submitted', 'cancelled'],
+    filters: { name: payment },
+  })) as Record<string, unknown>[];
+  const paymentPosted = Boolean(pay?.submitted) && !pay?.cancelled;
   const out: PaymentSettleView[] = [];
   for (const row of rowsOf(content.for)) {
     const schemaName = text(row.referenceType);
@@ -260,12 +273,19 @@ export async function paymentSettles(
         : inv.submitted
         ? 'Submitted'
         : 'Draft',
+      paymentPosted,
       outstandingNow: now === null ? null : formatUnits(now),
       thisPayment: formatUnits(thisPayment),
       outstandingAfter:
         now === null
           ? null
+          : paymentPosted
+          ? formatUnits(now)
           : formatUnits(now > thisPayment ? now - thisPayment : ZERO),
+      overpayment:
+        now !== null && !paymentPosted && thisPayment > now
+          ? formatUnits(thisPayment - now)
+          : null,
     });
   }
   return out;

@@ -183,10 +183,12 @@ The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total`
 
 **The review, per document (#70 B, S2-2 and S2-5):**
 - **A batch's items** (`?items=1`) give each document's `isReturn`, `date`, `party`, `total` and `currency`, from its signed snapshot. The lines stay behind `?snapshots=1`.
-- **A payment** (a single approval's detail, and each payment item of a batch) gives `settles`: per invoice it pays, `schemaName`, `name`, `party`, `date`, `grandTotal`, `currency`, `status`, `outstandingNow`, `thisPayment` and `outstandingAfter`.
+- **A payment** (a single approval's detail, and each payment item of a batch) gives `settles`: per invoice it pays, `schemaName`, `name`, `party`, `date`, `grandTotal`, `currency`, `status`, `paymentPosted`, `outstandingNow`, `thisPayment`, `outstandingAfter` and `overpayment`.
   - These are read live, so they are figures at the time of reading.
   - `outstandingNow` is null while the invoice is a draft.
-  - `outstandingAfter` is never below 0.
+  - `paymentPosted` says whether this payment has posted (and isn't cancelled), read from the payment itself.
+  - **Not posted:** `outstandingAfter` = `outstandingNow` − `thisPayment`, never below 0. What it pays beyond what's owed now is `overpayment` (else null).
+  - **Posted:** the invoice's outstanding already counts it, so `outstandingAfter` = `outstandingNow`; it isn't taken off twice. `overpayment` is null.
   - A payment never settles a foreign invoice (#5 settles those by journal entry), so all of it is in the company currency.
 - **A cancel** gives `cancels` (the document as signed: its date, party, total, currency) and `replacement`.
   - **`replacement`** is the document the agent names as standing instead (`request_approval`'s `replacement`), read live with its `status`; null when none was named.

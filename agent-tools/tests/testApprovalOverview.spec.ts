@@ -683,9 +683,11 @@ test("B: a payment's invoices: what each owes now, this payment, and after it (n
         grandTotal: '200.00',
         currency: 'USD',
         status: 'Submitted',
+        paymentPosted: false,
         outstandingNow: '200.00',
         thisPayment: '150.00',
         outstandingAfter: '50.00',
+        overpayment: null,
       },
     ],
     'the invoice it settles: owes 200.00 now, 50.00 after this 150.00'
@@ -710,9 +712,89 @@ test("B: a payment's invoices: what each owes now, this payment, and after it (n
   await post('Payment', other.payment.name);
   const after = (await one(n.payAsk)).settles[0];
   t.deepEqual(
-    [after.outstandingNow, after.thisPayment, after.outstandingAfter],
-    ['100.00', '150.00', '0.00'],
-    'another payment posted since: owes 100.00 now; after this one 0.00, not -50.00'
+    [
+      after.outstandingNow,
+      after.thisPayment,
+      after.outstandingAfter,
+      after.overpayment,
+    ],
+    ['100.00', '150.00', '0.00', '50.00'],
+    'another payment posted since: owes 100.00 now; after this one 0.00, not -50.00; 50.00 beyond what is owed (verifier-2 r103 note 1)'
+  );
+});
+
+test('B (verifier-2 r103): a payment posted is not taken off twice, in a single and in a batch', async (t) => {
+  const settle = (s: Any) => [
+    s.paymentPosted,
+    s.outstandingNow,
+    s.thisPayment,
+    s.outstandingAfter,
+  ];
+  const owes = async (name: string) =>
+    String(
+      (
+        (await fyo.db.getAllRaw('SalesInvoice', {
+          fields: ['outstandingAmount'],
+          filters: { name },
+        })) as Any[]
+      )[0].outstandingAmount
+    );
+  const pay = (invoice: string, amount: string) =>
+    write('create_draft_payment', {
+      invoiceType: 'SalesInvoice',
+      invoice,
+      date: '2026-06-02',
+      amount,
+      cashAccount: 'Cash',
+      paymentMethod: 'Cash',
+    });
+
+  // A single: 100.00 owed, a payment of 60.00.
+  const inv = await sale('OV Birch', '2026-06-01', 1);
+  await post('SalesInvoice', inv);
+  const p = (await pay(inv, '60.00')).payment.name as string;
+  const id = await ask('Payment', p);
+  t.deepEqual(
+    settle((await one(id)).settles[0]),
+    [false, '100.00', '60.00', '40.00'],
+    'a single, pending: owes 100.00 now, 40.00 after this 60.00'
+  );
+  await approve(id);
+  await write('submit_document', { schemaName: 'Payment', name: p });
+  t.deepEqual(
+    [settle((await one(id)).settles[0]), Number(await owes(inv))],
+    [[true, '40.00', '60.00', '40.00'], 40],
+    'posted: owes 40.00 now, which already counts it; after 40.00, not 0.00'
+  );
+
+  // A batch item: 100.00 owed, a payment of 30.00.
+  const inv2 = await sale('OV Birch', '2026-06-01', 1);
+  await post('SalesInvoice', inv2);
+  const p2 = (await pay(inv2, '30.00')).payment.name as string;
+  const b = await batch([['Payment', p2]]);
+  const item = async () =>
+    ((await get({ items: '1' }, b)).payload.batch.items as Any[])[0].settles[0];
+  t.deepEqual(
+    settle(await item()),
+    [false, '100.00', '30.00', '70.00'],
+    'a batch item, pending: owes 100.00 now, 70.00 after this 30.00'
+  );
+  await decideBatch(
+    fyo,
+    b,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  await write('submit_batch', { batchId: b });
+  t.deepEqual(
+    [settle(await item()), Number(await owes(inv2))],
+    [[true, '70.00', '30.00', '70.00'], 70],
+    'posted: owes 70.00 now; after 70.00, not 40.00'
   );
 });
 

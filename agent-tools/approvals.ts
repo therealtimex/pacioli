@@ -918,7 +918,7 @@ export async function describeApproval(
     // #70 B: a payment's invoices with what each owes now and after it
     // (the detail only: read live).
     ...(checkPosting && a.action === 'submit' && a.schemaName === 'Payment'
-      ? { settles: await paymentSettles(fyo, a.snapshot ?? {}) }
+      ? { settles: await paymentSettles(fyo, a.snapshot ?? {}, a.name) }
       : {}),
     // #70 (lead r128, S2-1): kind, total, parties, dates, posted, from the
     // signed snapshot; a read shape only.

@@ -142,11 +142,21 @@ export interface PaymentSettleView {
   grandTotal: string | null;
   currency: string;
   status: 'Draft' | 'Submitted' | 'Cancelled' | null;
+  /**
+   * Whether this payment has posted (and isn't cancelled). Once it has, the
+   * invoice's outstanding already counts it: after = now.
+   */
+  paymentPosted: boolean;
   /** null while the invoice is a draft (or gone, or cancelled). */
   outstandingNow: string | null;
   thisPayment: string;
-  /** Never below 0; null with outstandingNow. */
+  /**
+   * Not posted: now − this payment, never below 0. Posted: now. null with
+   * outstandingNow.
+   */
   outstandingAfter: string | null;
+  /** Not posted: what it pays beyond what's owed now; else null. */
+  overpayment: string | null;
 }
 
 /** The document a cancel's agent names; unsigned, read live. */

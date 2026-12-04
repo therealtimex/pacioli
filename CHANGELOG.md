@@ -24,7 +24,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **The view shapes, declared by the server** ([#77](https://github.com/therealtimex/pacioli/issues/77)): `agent-tools/viewTypes.ts`, types only with no runtime import, so the UI can import them. The approvals' describers and routes are typed by it.
   - **The review:**
     - a batch's items give each document's date, party, total and currency;
-    - a payment gives `settles`: each invoice it pays, with `outstandingNow`, `thisPayment` and `outstandingAfter`;
+    - a payment gives `settles`: each invoice it pays, with `outstandingNow`, `thisPayment`, `outstandingAfter` and `overpayment`, and whether the payment has posted (`paymentPosted`: then it isn't taken off twice);
     - a cancel gives what it cancels, and the `replacement` the agent names. `request_approval` takes `replacement`: same type and party, checked, stored unsigned in the new `AgentApproval.replacement`.
 
 ## v0.4.0 (preview), 2026-12-03

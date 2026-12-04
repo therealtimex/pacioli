@@ -1357,7 +1357,13 @@ export async function describeBatch(
                 companyCurrencyOf(fyo)
               ),
               ...(i.schemaName === 'Payment'
-                ? { settles: await paymentSettles(fyo, i.snapshot ?? {}) }
+                ? {
+                    settles: await paymentSettles(
+                      fyo,
+                      i.snapshot ?? {},
+                      i.name
+                    ),
+                  }
                 : {}),
               contentHash: i.contentHash,
               posted: i.consumedAt
