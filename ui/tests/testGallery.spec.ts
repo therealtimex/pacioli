@@ -196,6 +196,9 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
         width: v('g-width'),
         frameWidth: f.getBoundingClientRect().width,
         src: f.getAttribute('src'),
+        alone: document
+          .querySelector('[data-test=g-alone]')
+          ?.getAttribute('href'),
         title: document.title,
       };
     });
@@ -220,12 +223,14 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
           width: '390',
           frameWidth: 390,
           src: './index.html?frame=1&page=button&scenario=focus&theme=dark&width=390',
+          alone:
+            './index.html?frame=1&page=button&scenario=focus&theme=dark&width=390',
           title: 'Button · Pacioli design gallery',
         },
         ['dark', 'BUTTON'],
         '#page=input&scenario=all&theme=dark&width=1920',
       ],
-      'the review bar reads page, scenario, theme and width from the address, draws the iframe that wide in that theme with the scenario’s focus, and a new choice is written back (a new page starts on all states)'
+      'the review bar reads page, scenario, theme and width from the address, draws the iframe that wide in that theme with the scenario’s focus (and links the same page on its own), and a new choice is written back (a new page starts on all states)'
     );
 
     // Every entry has its required states, or says why not.

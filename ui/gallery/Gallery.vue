@@ -114,8 +114,27 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
           {{ entry.about }}
           <code class="font-mono">ui/src/components/{{ entry.source }}</code>
         </p>
-        <p v-for="n in notApplicable" :key="n.kind" data-test="g-na">
-          No {{ n.kind }} state: {{ n.why }}
+        <div v-if="notApplicable.length">
+          <p>States it doesn’t have:</p>
+          <ul class="list-disc pl-5">
+            <li v-for="n in notApplicable" :key="n.kind" data-test="g-na">
+              <span class="font-semibold">{{ n.kind }}</span
+              >: {{ n.why }}
+            </li>
+          </ul>
+        </div>
+        <!-- A focus ring shows only in the window that has focus: on its
+             own, the page starts focused as its scenario says. -->
+        <p>
+          <a
+            class="text-accent-text underline"
+            :href="frameSrc"
+            target="_blank"
+            rel="noopener"
+            data-test="g-alone"
+            >Open this page on its own</a
+          >
+          (the focus states show their ring there)
         </p>
       </div>
     </header>
