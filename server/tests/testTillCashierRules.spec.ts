@@ -177,6 +177,33 @@ test('a cashier opens and sells: who acted is the server\'s (cashierLogin, fullN
   );
   const receipt = await view(lan.token, `till-receipt/${n.lanSale}`);
   t.equal(receipt.status, 200, 'her own sale\'s receipt');
+
+  // #73 (lead r128, S2-9): takings per method while open; who is signed in.
+  const open = (await view(lan.token, `till-sessions/${n.lanSession}`)).json.session;
+  t.deepEqual(
+    [
+      open.takings.map((r: Any) => [r.method, r.type, Number(r.taken), Number(r.refunded), Number(r.net)]),
+      Number(open.takingsTotal),
+    ],
+    [[['Cash', 'Cash', 50000, 0, 50000]], 50000],
+    'open: one sale in cash, the discarded one not counted; takingsTotal 50,000'
+  );
+  const listed = (await view(lan.token, 'till-sessions')).json.sessions.find(
+    (r: Any) => r.name === n.lanSession
+  );
+  t.equal(Number(listed.takingsTotal), 50000, 'the sessions list: the same takings');
+  const asLan = (await view(lan.token, 'tills')).json.signedIn;
+  const session = (await call('GET', '/api/session', lan.token)).json;
+  t.deepEqual(
+    [asLan.role, asLan.cashier],
+    ['cashier', session.cashier],
+    'tills: signed in as the cashier, as /api/session says'
+  );
+  t.deepEqual(
+    (await view(MAIN_TOKEN, 'tills')).json.signedIn,
+    { role: 'approver' },
+    'tills: the approver signed in'
+  );
 });
 
 test('another cashier: refused in that session, its view and its receipts; their list is their own', async (t) => {
@@ -329,6 +356,57 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   // return's source anywhere (Q2): Minh, in his own session, reads it.
   const posted = await call('POST', `/api/approvals/${batch}/post`, MAIN_TOKEN, { postedBy: 'owner-1' });
   t.equal(posted.status, 200, `the batch posts (${JSON.stringify(posted.json).slice(0, 160)})`);
+  // #73: posted, the takings keep their shape and agree with the section.
+  const after = (await view(MAIN_TOKEN, `till-sessions/${n.lanSession}`)).json.session;
+  t.deepEqual(
+    [
+      after.status,
+      after.takings.map((r: Any) => [r.method, Number(r.net)]),
+      after.section.byMethod.map((r: Any) => [r.method, Number(r.taken) - Number(r.refunded)]),
+    ],
+    ['posted', [['Cash', 50000]], [['Cash', 50000]]],
+    'posted: takings per method as while open, equal to the batch section'
+  );
+
+  // #73 (core-dev-2's d800af6c; lead r128/r129): the opening is measured
+  // against the till's last close. Lan's was Quầy 1's first session.
+  t.deepEqual(
+    [after.expectedFrom, after.expectedAtOpen, after.openingDifference, typeof after.ledgerAtOpen],
+    [null, null, null, 'string'],
+    "a till's first session: nothing to measure against (null, not 0); the ledger balance as information"
+  );
+  const tills = (await view(MAIN_TOKEN, 'tills')).json.tills as Any[];
+  const q1 = tills.find((x) => x.name === 'Quầy 1');
+  t.deepEqual(
+    [q1.lastClose.session, Number(q1.lastClose.closingTotal), Number(q1.lastClose.cashOut), Number(q1.lastClose.expected)],
+    [n.lanSession, 150000, 0, 150000],
+    "tills: Quầy 1's last close, Lan's session: 150,000 counted, nothing out, 150,000 left"
+  );
+  t.equal(
+    tills.find((x) => x.name === 'Quầy 2')?.lastClose ?? null,
+    null,
+    'a till with no closed session: lastClose null'
+  );
+  const next = await till(MAIN_TOKEN, '', {
+    ...open('Quầy 1', 'Owner'),
+    openingCount: [
+      { denomination: '100000', count: 1 },
+      { denomination: '50000', count: 1 },
+    ],
+  });
+  t.equal(next.status, 200, `the next session opens on Quầy 1 (${JSON.stringify(next.json).slice(0, 200)})`);
+  const o = next.json.session;
+  t.deepEqual(
+    [o.expectedFrom, Number(o.expectedAtOpen), Number(o.openingDifference), o.lastClose?.session],
+    [n.lanSession, 150000, 0, n.lanSession],
+    'the open route: measured against Lan\'s close, 150,000: no difference'
+  );
+  const nv = (await view(MAIN_TOKEN, `till-sessions/${o.name}`)).json.session;
+  t.deepEqual(
+    [nv.expectedFrom, Number(nv.expectedAtOpen), Number(nv.openingDifference)],
+    [n.lanSession, 150000, 0],
+    'its session view: the same, through openingOf'
+  );
   const source = await view(minh.token, `till-return-source?session=${n.minhSession}&invoice=${n.lanSale}`);
   t.deepEqual(
     [source.status, Boolean(source.json.customer ?? source.json.source?.customer)],

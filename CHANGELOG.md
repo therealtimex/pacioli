@@ -35,6 +35,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
   A credit note's amount is derived, not stored, so existing notes need nothing.
 
+- **The till's views for the owner's page** ([#73](https://github.com/therealtimex/pacioli/issues/73)), on core-dev-2's opening check:
+  - a session's `takings` per payment method at every status, and `takingsTotal`;
+  - each till's `lastClose`, the cash its last close left in it;
+  - the opening as measured against it, null for a till's first session;
+  - who is signed in (`signedIn`) on `tills`.
+
 ## v0.4.0 (preview), 2026-12-03
 
 Parity with Frappe Books, without its desktop app ([#1](https://github.com/therealtimex/pacioli/issues/1)), and the modules beyond it. Still a **preview**: keep your official books elsewhere and run Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). In short, by issue (the sections after the summary give the details where an entry was written):

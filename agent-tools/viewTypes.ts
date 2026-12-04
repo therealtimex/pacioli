@@ -584,3 +584,50 @@ export interface LedgerView {
   count: number;
   lines: LedgerLineView[];
 }
+
+/* ------------------------------------------------------------------ */
+/* #73 E: the till                                                     */
+/* ------------------------------------------------------------------ */
+
+/** What a till session took per payment method, at every status. */
+export interface TillTakingsRow {
+  method: string;
+  /** The method's type: Cash or Bank (a Card method waits on #74). */
+  type: string;
+  account: string | null;
+  taken: string;
+  refunded: string;
+  /** taken − refunded. */
+  net: string;
+}
+
+export interface TillTakingsView {
+  takings: TillTakingsRow[];
+  takingsTotal: string;
+}
+
+/** Who is signed in at the till, as /api/session says it. */
+export type TillSignedInView =
+  | { role: 'approver' }
+  | { role: 'cashier'; cashier: { id: string; fullName: string } };
+
+/** #73: a till's last posted or closed session, and the cash it left. */
+export interface TillLastCloseView {
+  session: string;
+  closingTotal: string;
+  /** The cash taken out at that close; "0.00" if none. */
+  cashOut: string;
+  /** closingTotal − cashOut: the cash expected in the till at opening. */
+  expected: string;
+}
+
+/**
+ * #73: a session's opening as measured, all null for a till's first
+ * session (core's openingOf).
+ */
+export interface TillOpeningView {
+  expectedFrom: string | null;
+  expectedAtOpen: string | null;
+  /** The opening count − expectedAtOpen. */
+  openingDifference: string | null;
+}

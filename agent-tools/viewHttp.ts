@@ -131,6 +131,7 @@ import { AGENT_TOOL_CALL } from './store';
 import type {
   LedgerView,
   StatementLedgerQuery,
+  TillSignedInView,
   DocumentApprovalRow,
   DocumentBatchRow,
   HistoryEventView,
@@ -1528,9 +1529,20 @@ const ROUTES: Record<
     return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
   },
 
-  async tills(fyo, query) {
+  async tills(fyo, query, _params, cred) {
     parse(noQuery, query);
-    return serializedRead(() => tillsView(fyo));
+    // #73 (lead r128): who is signed in, as /api/session says it.
+    const signedIn: TillSignedInView =
+      cred.kind === 'cashier'
+        ? {
+            role: 'cashier',
+            cashier: { id: cred.cashier.id, fullName: cred.cashier.fullName },
+          }
+        : { role: 'approver' };
+    return {
+      ...(await serializedRead(() => tillsView(fyo))),
+      signedIn,
+    };
   },
 
   async 'till-sessions'(fyo, query, _params, cred) {
