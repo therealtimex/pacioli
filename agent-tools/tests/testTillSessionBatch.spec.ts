@@ -20,6 +20,7 @@ import {
   discardTillSale,
   draftTillClosingEntry,
   openTillSession,
+  openingOf,
   recordClosingCount,
   tillBatchSettles,
 } from 'models/inventory/Point of Sale/tillSessionCore';
@@ -316,7 +317,7 @@ async function paymentFor(
     );
   });
 
-  test('VN: open on 1111 with 700,000 counted against its 54,000 balance', async (t) => {
+  test('VN: open on 1111 with 700,000 counted (its balance 54,000); a first session states no difference (#73)', async (t) => {
     const opened = await openTillSession(fyo, {
       cashier: 'Lan',
       openingCount: [
@@ -327,9 +328,14 @@ async function paymentFor(
     });
     n.session = opened.session;
     t.deepEqual(
-      [opened.cashAccount, opened.ledgerAtOpen.float, opened.difference.float],
-      [n.cash, 54000, 646000],
-      'the float is 646,000 more than the ledger (stated)'
+      [
+        opened.cashAccount,
+        opened.ledgerAtOpen.float,
+        opened.expectedAtOpen,
+        opened.difference,
+      ],
+      [n.cash, 54000, null, null],
+      "#73: the till's first session: no earlier closing count, so no difference is claimed; the ledger's 54,000 is information"
     );
   });
 
@@ -748,7 +754,7 @@ async function paymentFor(
     );
   });
 
-  test('US: open (float 150.00 vs 0.00), two sales in cash, counted 2.00 over; an empty setting refused', async (t) => {
+  test('US: open (float 150.00; a first session, no difference), two sales in cash, counted 2.00 over; an empty setting refused', async (t) => {
     const opened = await openTillSession(fyo, {
       cashier: 'Ada',
       openingCount: [
@@ -757,10 +763,10 @@ async function paymentFor(
       ],
     });
     n.session = opened.session;
-    t.equal(
-      opened.difference.float,
-      150,
-      'the float: 150.00 more than the ledger'
+    t.deepEqual(
+      [opened.expectedAtOpen, opened.difference, opened.ledgerAtOpen.float],
+      [null, null, 0],
+      "#73: the till's first session: no difference claimed (the ledger 0.00, information)"
     );
     for (const q of [2, 4]) {
       const inv = fyo.doc.getNewDoc('SalesInvoice', {
@@ -1593,9 +1599,37 @@ async function paymentFor(
       })
       .sync();
     n.cash = fyo.singles.POSSettings!.cashAccount as string;
-    n.session = (
-      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
-    ).session;
+    const first = await openTillSession(fyo, {
+      cashier: 'Eli',
+      openingCount: count(10),
+    });
+    n.session = first.session;
+    const [firstStored] = (await fyo.db.getAllRaw('TillSession', {
+      fields: ['expectedFrom', 'expectedAtOpen', 'openingDifference'],
+      filters: { name: n.session },
+    })) as Any[];
+    const firstRead = openingOf(fyo, firstStored);
+    t.deepEqual(
+      [
+        first.expectedAtOpen,
+        first.lastClose,
+        first.difference,
+        firstStored.expectedFrom ?? null,
+        firstRead.expectedAtOpen,
+        firstRead.openingDifference,
+        first.message,
+      ],
+      [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "The till's first session: there is no earlier closing count to compare the opening count ($ 10.00) with.",
+      ],
+      "#73: the till's first session: expectedAtOpen and the difference null; stored with no expectedFrom, read back null (openingOf)"
+    );
     const inv = await sale(
       fyo,
       'Walk-in Eli',
@@ -1804,10 +1838,31 @@ async function paymentFor(
       draftTillClosingEntry(fyo, { session, by: 'Eli' })
     );
     t.ok(/TILL_SESSION_POSTED/.test(redraft), `redrafted: ${redraft}`);
-    n.next = (
-      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(10) })
-    ).session;
+    const next = await openTillSession(fyo, {
+      cashier: 'Eli',
+      openingCount: count(10),
+    });
+    n.next = next.session;
     t.ok(n.next && n.next !== session, `the next session opens: ${n.next}`);
+    t.deepEqual(
+      [
+        next.lastClose?.session,
+        next.lastClose?.closingTotal.float,
+        next.lastClose?.cashOut.float,
+        next.expectedAtOpen?.float,
+        next.difference?.float,
+        next.message,
+      ],
+      [
+        session,
+        10,
+        0,
+        10,
+        0,
+        `The opening count equals the last closing count ($ 10.00, session ${session}).`,
+      ],
+      '#73: after a session closed with nothing to post, the next is measured against its closing count'
+    );
   });
 
   test('E: no sales, counted short: the batch holds only the closing entry, a Human approves, it posts; the tie equal', async (t) => {
@@ -1843,9 +1898,22 @@ async function paymentFor(
   });
 
   test('E: no sales, counted even with cash taken out: the closing entry alone, posted', async (t) => {
-    const session = (
-      await openTillSession(fyo, { cashier: 'Eli', openingCount: count(9) })
-    ).session;
+    const opened = await openTillSession(fyo, {
+      cashier: 'Eli',
+      openingCount: count(9),
+    });
+    const session = opened.session;
+    t.deepEqual(
+      [
+        opened.lastClose?.session,
+        opened.lastClose?.cashOut.float,
+        opened.expectedAtOpen?.float,
+        opened.difference?.float,
+      ],
+      [n.next, 0, 9, 0],
+      "#73: after a session counted 1.00 short, the next is measured against its count (9.00): the short isn't cash taken out"
+    );
+    n.out = session;
     await recordClosingCount(fyo, {
       session,
       closingCount: count(9),
@@ -1878,6 +1946,270 @@ async function paymentFor(
       'posted'
     );
     t.ok((await tillSessionTie(fyo, session)).ties, 'the tie: equal');
+  });
+
+  test('E (#73): the next opens against 9.00 − 5.00 taken out = 4.00: counted 6.00, 2.00 more, said in words, stored and recorded; the ledger is information', async (t) => {
+    const opened = await openTillSession(fyo, {
+      cashier: 'Eli',
+      openingCount: count(6),
+    });
+    n.s6 = opened.session;
+    t.deepEqual(
+      [
+        opened.lastClose?.session,
+        opened.lastClose?.closingTotal.float,
+        opened.lastClose?.cashOut.float,
+        opened.expectedAtOpen?.float,
+        opened.difference?.float,
+        opened.message,
+      ],
+      [
+        n.out,
+        9,
+        5,
+        4,
+        2,
+        `The opening count ($ 6.00) is $ 2.00 more than the last closing count less the cash taken out ($ 9.00 − $ 5.00 = $ 4.00, session ${n.out}).`,
+      ],
+      'measured against the cash the last session left in the till'
+    );
+    const [stored] = (await fyo.db.getAllRaw('TillSession', {
+      fields: [
+        'expectedFrom',
+        'expectedAtOpen',
+        'openingDifference',
+        'ledgerAtOpen',
+      ],
+      filters: { name: n.s6 },
+    })) as Any[];
+    const read = openingOf(fyo, stored);
+    t.deepEqual(
+      [
+        stored.expectedFrom,
+        read.expectedAtOpen?.float,
+        read.openingDifference?.float,
+        Number(stored.ledgerAtOpen),
+      ],
+      [n.out, 4, 2, opened.ledgerAtOpen.float],
+      'TillSession: expectedFrom the last session, expectedAtOpen 4.00, openingDifference 2.00; ledgerAtOpen kept'
+    );
+    const [audit] = (await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['after'],
+      filters: { targetName: n.s6, kind: 'TillSessionOpened' },
+    })) as Any[];
+    const after = JSON.parse(String(audit.after));
+    const num = (v: unknown) => (v == null ? v : Number(v));
+    t.deepEqual(
+      [
+        num(after.expectedAtOpen),
+        after.lastClose.session,
+        num(after.lastClose.closingTotal),
+        num(after.lastClose.cashOut),
+        num(after.difference),
+      ],
+      [4, n.out, 9, 5, 2],
+      'the AuditRecord at open: expectedAtOpen, the last close and the difference'
+    );
+  });
+
+  test('E (#73): counted 1.00 short with 3.00 taken out, posted: the header signed as before; the next is measured against 5.00 − 3.00 = 2.00', async (t) => {
+    await recordClosingCount(fyo, {
+      session: n.s6,
+      closingCount: count(5),
+      by: 'Eli',
+    });
+    const bank = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { accountType: 'Bank', isGroup: false },
+      })) as Any[]
+    )[0].name as string;
+    n.bank = bank;
+    const entry = await draftTillClosingEntry(fyo, {
+      session: n.s6,
+      by: 'Eli',
+      cashOut: { account: bank, amount: 3 },
+    });
+    t.deepEqual(
+      [entry.difference.float, entry.cashOut?.amount.float],
+      [-1, 3],
+      '1.00 short, 3.00 out: the entry credits the cash account 4.00'
+    );
+    const req = await requestTillSessionBatch(fyo, {
+      session: n.s6,
+      draftedBy: 'Eli',
+      key: 'opening-73-1',
+    });
+    await human(req.batch.id);
+    t.ok(
+      (await postUiBatch(fyo, req.batch.id, 'Eli')).result.complete,
+      'posted'
+    );
+    const batch = (await getBatch(fyo, req.batch.id))!;
+    t.deepEqual(
+      Object.keys(batch.till ?? {}).sort(),
+      [
+        'cashAccount',
+        'cashShortageAccount',
+        'cashSurplusAccount',
+        'cashier',
+        'closedAt',
+        'closingCount',
+        'closingEntry',
+        'currency',
+        'openedAt',
+        'openingCount',
+        'postedUnder',
+        'session',
+        'till',
+      ],
+      'the signed till header (batch-3) is unchanged: it holds neither expectedAtOpen nor the opening difference'
+    );
+    t.ok(
+      batchSignatureValid(APPROVER_TOKEN, batch),
+      'the batch signature is valid'
+    );
+    const next = await openTillSession(fyo, {
+      cashier: 'Eli',
+      openingCount: count(2),
+    });
+    n.s7 = next.session;
+    t.deepEqual(
+      [
+        next.lastClose?.closingTotal.float,
+        next.lastClose?.cashOut.float,
+        next.expectedAtOpen?.float,
+        next.difference?.float,
+      ],
+      [5, 3, 2, 0],
+      'cash out = the 4.00 credited to the cash account less the 1.00 short'
+    );
+    t.ok(
+      batchSignatureValid(APPROVER_TOKEN, (await getBatch(fyo, req.batch.id))!),
+      'opening the next session leaves the batch signature valid'
+    );
+    const [s6] = (await fyo.db.getAllRaw('TillSession', {
+      fields: ['status', 'expectedFrom', 'expectedAtOpen', 'openingDifference'],
+      filters: { name: n.s6 },
+    })) as Any[];
+    const s6read = openingOf(fyo, s6);
+    t.deepEqual(
+      [
+        s6.status,
+        s6.expectedFrom,
+        s6read.expectedAtOpen?.float,
+        s6read.openingDifference?.float,
+      ],
+      ['posted', n.out, 4, 2],
+      "the opening's figures survive the session's later saves (counted, closing entry, posted)"
+    );
+  });
+
+  test("E (#73): another till on the same cash account, and cash moved outside the till, don't show as this till's opening difference", async (t) => {
+    // The open session s7 closes even (2.00) and closes with nothing to post.
+    await recordClosingCount(fyo, {
+      session: n.s7,
+      closingCount: count(2),
+      by: 'Eli',
+    });
+    const closed = await requestOrClose(fyo, {
+      session: n.s7,
+      draftedBy: 'Eli',
+      key: 'opening-73-2',
+    });
+    t.equal(closed.closed?.session, n.s7, 'closed with nothing to post');
+    await fyo.doc
+      .getNewDoc('POSProfile', { name: 'Back Till', inventory: 'Stores' })
+      .sync();
+    const back = await openTillSession(fyo, {
+      till: 'Back Till',
+      cashier: 'Bo',
+      openingCount: [],
+    });
+    t.deepEqual(
+      [back.expectedAtOpen, back.difference],
+      [null, null],
+      "Back Till's first session: no difference claimed"
+    );
+    const inv = await sale(
+      fyo,
+      'Walk-in Eli',
+      toCalendarDate(new Date())!,
+      'Cycle Tea',
+      1,
+      9,
+      back.session
+    );
+    await paymentFor(fyo, inv, {
+      type: 'Receive',
+      method: 'Cash',
+      cash: n.cash,
+      party: 'Walk-in Eli',
+      amount: 9,
+      session: back.session,
+    });
+    await recordClosingCount(fyo, {
+      session: back.session,
+      closingCount: count(9),
+      by: 'Bo',
+    });
+    const req = await requestTillSessionBatch(fyo, {
+      session: back.session,
+      draftedBy: 'Bo',
+      key: 'opening-73-3',
+    });
+    await human(req.batch.id);
+    t.ok(
+      (await postUiBatch(fyo, req.batch.id, 'Bo')).result.complete,
+      "Back Till's 9.00 sale posted to the shared cash account"
+    );
+    // 4.00 moved from the cash account to the bank outside any till.
+    const je = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: day(toCalendarDate(new Date())!),
+    });
+    await je.append('accounts', { account: n.bank, debit: fyo.pesa(4) });
+    await je.append('accounts', { account: n.cash, credit: fyo.pesa(4) });
+    await je.sync();
+    await tools(fyo).post([je]);
+
+    const front = await openTillSession(fyo, {
+      cashier: 'Eli',
+      openingCount: count(2),
+    });
+    t.deepEqual(
+      [
+        front.lastClose?.session,
+        front.expectedAtOpen?.float,
+        front.difference?.float,
+        front.message,
+      ],
+      [
+        n.s7,
+        2,
+        0,
+        `The opening count equals the last closing count ($ 2.00, session ${n.s7}).`,
+      ],
+      "the company's till: measured against its own last close (2.00), not Back Till's"
+    );
+    t.notOk(
+      front.ledgerAtOpen.eq(front.expectedAtOpen!),
+      `the ledger (${front.ledgerAtOpen.float}) differs (Back Till's 9.00 in, 4.00 out to the bank); before #73 that was the opening difference`
+    );
+    const back2 = await openTillSession(fyo, {
+      till: 'Back Till',
+      cashier: 'Bo',
+      openingCount: count(9),
+    });
+    t.deepEqual(
+      [
+        back2.lastClose?.session,
+        back2.expectedAtOpen?.float,
+        back2.difference?.float,
+      ],
+      [back.session, 9, 0],
+      'Back Till: measured against its own last close (9.00)'
+    );
   });
 
   test('cleanup E', async () => {

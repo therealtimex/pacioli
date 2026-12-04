@@ -34,6 +34,17 @@ export class TillSession extends Doc {
   openedAt?: Date;
   openingTotal?: Money;
   ledgerAtOpen?: Money;
+  /**
+   * #73: the till's last closing count less the cash taken out at that
+   * close (session `expectedFrom`). The opening count is measured against
+   * it (openingDifference). For a till's first session `expectedFrom` is
+   * empty and neither is claimed: both are stored 0, as fyo stores an
+   * empty Currency, and read as null (tillSessionCore.openingOf).
+   */
+  expectedAtOpen?: Money;
+  /** #73: the session expectedAtOpen comes from; empty: the first. */
+  expectedFrom?: string | null;
+  /** The opening count − expectedAtOpen (0, not claimed, when first). */
   openingDifference?: Money;
   closedAt?: Date | null;
   closedBy?: string | null;

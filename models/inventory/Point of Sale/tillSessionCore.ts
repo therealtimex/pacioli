@@ -13,8 +13,11 @@
  * - **Open** (`openTillSession`): the till's cash account
  *   (`POSSettings.cashAccount`, else the first non-group Cash account) must
  *   not be a group, and the till must have no session that hasn't posted.
- *   The opening count is compared with the cash account's ledger balance
- *   and any difference is stated. An `AuditRecord` is kept.
+ *   The opening count is compared with the cash the till's last session
+ *   left in it (#73, `expectedAtOpen`: its closing count less the cash
+ *   taken out at that close) and any difference is stated; a till's first
+ *   session states none. The cash account's ledger balance is kept as
+ *   information (`ledgerAtOpen`). An `AuditRecord` is kept.
  * - **Drafts**: a document is attached to a session only while it is open
  *   (`assertTillSessionAttachable`, from Transactional.validate): a sale
  *   drafted after the closing count belongs to the next session.
@@ -399,12 +402,129 @@ export interface OpenedTillSession {
   session: string;
   cashAccount: string;
   openingTotal: Money;
+  /** The cash account's ledger balance (information only since #73). */
   ledgerAtOpen: Money;
-  /** The opening count − the cash account's ledger balance. */
-  difference: Money;
-  /** "Equal" or the difference said in words. */
+  /** #73: what the till's last session left in it; null: its first. */
+  expectedAtOpen: Money | null;
+  /** The session `expectedAtOpen` comes from, with its two figures. */
+  lastClose: LastClose | null;
+  /** The opening count − expectedAtOpen; null when that is null. */
+  difference: Money | null;
+  /** "Equal", the difference said in words, or "first session". */
   message: string;
   auditRecord: string;
+}
+
+/** #73: a till's last session that posted or closed, at its close. */
+export interface LastClose {
+  session: string;
+  closingTotal: Money;
+  /** The cash taken out at that close (its closing entry); 0 if none. */
+  cashOut: Money;
+  /** closingTotal − cashOut: the cash it left in the till. */
+  expected: Money;
+}
+
+/**
+ * #73 (lead core2-task r89, agent-dev's plan §E.3): the till's last
+ * session that posted or closed with nothing to post, by its closing time,
+ * and the cash it left in the till: its closing count less the cash taken
+ * out at that close. null when the till has had none (its first session).
+ *
+ * Per till (`till`, or none for the company's unnamed till), so two tills
+ * sharing one cash account, or cash moved on that account outside the
+ * till, don't show as an opening difference.
+ *
+ * The cash taken out is read from the session's closing entry: its credits
+ * to the session's cash account are the short (when the count was short)
+ * and the cash out, so cash out = those credits − the short, the short
+ * being expected cash − the closing count (expectedPerMethod).
+ */
+export async function lastCloseOf(
+  fyo: Fyo,
+  till: string | null
+): Promise<LastClose | null> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.TillSession, {
+    fields: [
+      'name',
+      'till',
+      'status',
+      'closedAt',
+      'closingTotal',
+      'closingEntry',
+      'cashAccount',
+    ],
+  })) as Record<string, unknown>[];
+  const done = rows
+    .filter(
+      (r) =>
+        ((r.till as string | null) || null) === till &&
+        (r.status === 'posted' || r.status === 'closed') &&
+        !!r.closedAt
+    )
+    .sort((a, b) => {
+      const at = (r: Record<string, unknown>) =>
+        new Date(String(r.closedAt)).getTime();
+      return at(b) - at(a) || String(b.name).localeCompare(String(a.name));
+    });
+  const last = done[0];
+  if (!last) return null;
+  const session = String(last.name);
+  const closingTotal = money(fyo, last.closingTotal);
+  let cashOut = fyo.pesa(0);
+  if (last.closingEntry) {
+    const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['account', 'credit'],
+      filters: {
+        parent: String(last.closingEntry),
+        account: String(last.cashAccount),
+      },
+    })) as { account: string; credit: string }[];
+    const credits = lines.reduce(
+      (a, r) => a.add(money(fyo, r.credit)),
+      fyo.pesa(0)
+    );
+    if (!credits.isZero()) {
+      const expected = await expectedPerMethod(fyo, session);
+      const expectedCash = expected[0]?.expected ?? fyo.pesa(0);
+      const short = expectedCash.gt(closingTotal)
+        ? expectedCash.sub(closingTotal)
+        : fyo.pesa(0);
+      cashOut = credits.sub(short);
+    }
+  }
+  return {
+    session,
+    closingTotal,
+    cashOut,
+    expected: closingTotal.sub(cashOut),
+  };
+}
+
+/**
+ * #73: a stored session's opening as measured: the cash expected in the
+ * till at opening and the opening difference, both null for a till's first
+ * session (no `expectedFrom`; fyo stores the empty Currency fields as 0).
+ * For readers (the till views); `ledgerAtOpen` is information only.
+ */
+export function openingOf(
+  fyo: Fyo,
+  row: {
+    expectedFrom?: unknown;
+    expectedAtOpen?: unknown;
+    openingDifference?: unknown;
+  }
+): {
+  expectedFrom: string | null;
+  expectedAtOpen: Money | null;
+  openingDifference: Money | null;
+} {
+  const from = (row.expectedFrom as string | null | undefined) || null;
+  return {
+    expectedFrom: from,
+    expectedAtOpen: from ? money(fyo, row.expectedAtOpen) : null,
+    openingDifference: from ? money(fyo, row.openingDifference) : null,
+  };
 }
 
 /**
@@ -455,15 +575,36 @@ export async function openTillSession(
   }
   const openingTotal = countTotal(fyo, input.openingCount ?? []);
   const balance = await ledgerBalance(fyo, cashAccount);
-  const difference = openingTotal.sub(balance);
+  // #73: measured against what the till's last session left in it, not
+  // the cash account's balance (another till's session waiting, or cash
+  // moved on the account outside the till, isn't this till's difference).
+  const lastClose = await lastCloseOf(fyo, till);
+  const expectedAtOpen = lastClose?.expected ?? null;
+  const difference = expectedAtOpen ? openingTotal.sub(expectedAtOpen) : null;
   const at = (input.at ?? new Date()).toISOString();
   const name = await nextSessionName(fyo);
   const fmt = (m: Money) => fyo.format(m, 'Currency');
-  const message = difference.isZero()
-    ? `The opening count equals ${cashAccount}'s balance (${fmt(balance)}).`
-    : `The opening count (${fmt(openingTotal)}) is ${fmt(difference.abs())} ${
-        difference.isPositive() ? 'more' : 'less'
-      } than ${cashAccount}'s balance (${fmt(balance)}).`;
+  const lastCount = !lastClose
+    ? ''
+    : lastClose.cashOut.isZero()
+    ? `the last closing count (${fmt(lastClose.closingTotal)}, session ${
+        lastClose.session
+      })`
+    : `the last closing count less the cash taken out (${fmt(
+        lastClose.closingTotal
+      )} − ${fmt(lastClose.cashOut)} = ${fmt(lastClose.expected)}, session ${
+        lastClose.session
+      })`;
+  const message =
+    !lastClose || !difference
+      ? `The till's first session: there is no earlier closing count to compare the opening count (${fmt(
+          openingTotal
+        )}) with.`
+      : difference.isZero()
+      ? `The opening count equals ${lastCount}.`
+      : `The opening count (${fmt(openingTotal)}) is ${fmt(difference.abs())} ${
+          difference.isPositive() ? 'more' : 'less'
+        } than ${lastCount}.`;
 
   const doc = fyo.doc.getNewDoc(ModelNameEnum.TillSession, {
     name,
@@ -475,7 +616,11 @@ export async function openTillSession(
     openedAt: new Date(at),
     openingTotal,
     ledgerAtOpen: balance,
-    openingDifference: difference,
+    // A Currency can't hold null (fyo stores 0): a first session has no
+    // `expectedFrom`, and both figures are read as null (openingOf).
+    expectedAtOpen: expectedAtOpen ?? fyo.pesa(0),
+    expectedFrom: lastClose?.session ?? null,
+    openingDifference: difference ?? fyo.pesa(0),
   });
   for (const r of input.openingCount ?? []) {
     await doc.append('openingCount', {
@@ -495,7 +640,15 @@ export async function openTillSession(
       cashAccount,
       openingTotal: openingTotal.store,
       ledgerAtOpen: balance.store,
-      difference: difference.store,
+      expectedAtOpen: expectedAtOpen?.store ?? null,
+      lastClose: lastClose
+        ? {
+            session: lastClose.session,
+            closingTotal: lastClose.closingTotal.store,
+            cashOut: lastClose.cashOut.store,
+          }
+        : null,
+      difference: difference?.store ?? null,
     },
     note: { message },
   });
@@ -504,6 +657,8 @@ export async function openTillSession(
     cashAccount,
     openingTotal,
     ledgerAtOpen: balance,
+    expectedAtOpen,
+    lastClose,
     difference,
     message,
     auditRecord,
