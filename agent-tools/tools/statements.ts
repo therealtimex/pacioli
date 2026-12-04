@@ -430,7 +430,7 @@ const dimensionFilterInputs = {
 };
 
 /** The filter given, each name checked (NOT_FOUND on its field); undefined: none. */
-async function dimensionFilterOf(
+export async function dimensionFilterOf(
   fyo: Fyo,
   args: { costCenter?: string | null; project?: string | null }
 ): Promise<DimensionFilter | undefined> {
@@ -455,7 +455,7 @@ async function dimensionFilterOf(
 }
 
 /** The filter as the result echoes it (null: unassigned; absent: none). */
-const filterEcho = (d: DimensionFilter | undefined) => ({
+export const filterEcho = (d: DimensionFilter | undefined) => ({
   costCenter: d && 'costCenter' in d ? d.costCenter ?? 'unassigned' : null,
   project: d && 'project' in d ? d.project ?? 'unassigned' : null,
 });

@@ -7,7 +7,10 @@
  *   GET /api/view/trial-balance?from&to&format   get_trial_balance (plain, default)
  *                                                or get_trial_balance_tt133 (tt133)
  *   GET /api/view/ledger?account&from&to         one account's (or group's) posted
- *                                                lines with a running balance
+ *       [&costCenter|project|unassigned]         lines with a running balance; #72:
+ *       [&closingEntries&since]                  by cost centre or project, closing
+ *                                                entries left out, the opening from
+ *                                                the fiscal year's start
  *   GET /api/view/document/:schemaName/:name     one document, its ledger entries,
  *                                                and the approvals and batches it is in
  *   GET /api/view/stock-ledger?toDate=…[&fromDate&item&location]   get_stock_ledger (#18)
@@ -140,7 +143,19 @@ import {
   signOffOf,
 } from './tools/orders';
 import type { Order } from 'models/baseModels/Order/Order';
-import { BS_COMPARE, GL_REFERENCE_TYPES, PL_COMPARE } from './tools/statements';
+import {
+  BS_COMPARE,
+  dimensionFilterOf,
+  filterEcho,
+  fiscalYearStartOf,
+  GL_REFERENCE_TYPES,
+  PL_COMPARE,
+} from './tools/statements';
+import { closingEntryNamesForStatements } from 'models/statements/closingEntries';
+import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
+import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
+import type { DimensionFilter } from 'reports/types';
+import type { Money } from 'pesa';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
@@ -372,6 +387,12 @@ const ledgerQuery = s.object({
     description: 'Account name or code; a group takes its leaf accounts.',
   }),
   ...periodQuery,
+  // #72 (S2-8): what a statement figure's drill-down needs.
+  costCenter: s.optional(s.string({ max: 140 })),
+  project: s.optional(s.string({ max: 140 })),
+  unassigned: s.optional(s.enum(['costCenter', 'project'] as const)),
+  closingEntries: s.optional(s.enum(['included', 'excluded'] as const)),
+  since: s.optional(s.enum(['all', 'fiscalYear'] as const)),
 });
 const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
 const stockLedgerQuery = s.object({
@@ -1090,9 +1111,18 @@ const ROUTES: Record<
   async ledger(fyo, query) {
     const q = parse<InferShape<typeof ledgerQuery.shape>>(ledgerQuery, query);
     period(q.from, q.to);
+    const { costCenter, project, unassigned } = q;
+    const dimensions = await dimensionFilterOf(
+      fyo,
+      dimensionArgs({ costCenter, project, unassigned })
+    );
     return {
       ledger: await serialized(() =>
-        accountLedger(fyo, q.account, q.from, q.to)
+        accountLedger(fyo, q.account, q.from, q.to, {
+          dimensions,
+          excludeClosingEntries: q.closingEntries === 'excluded',
+          sinceFiscalYear: q.since === 'fiscalYear',
+        })
       ),
     };
   },
@@ -1588,16 +1618,38 @@ const ROUTES: Record<
  * sums them, and dated the same way (the ledger date's calendar day), so the
  * closing balance equals the trial balance's closing for the same period.
  * Balances are net, debit positive.
+ *
+ * #72 (S2-8, lead r79): a statement figure opens this ledger, so it can
+ * select rows as the statements do: by cost centre or project (as
+ * reports/LedgerReport.ts, through dimensionTest: a centre takes those under
+ * it; null: rows without one), without posted closing entries (the rule the
+ * P&L, cash flow and equity statements use, #49), and with the opening
+ * counted from the start of the fiscal year that contains `from` (D1: an
+ * income or expense account's year so far, not every year before it).
+ * Without them it is the trial balance's ledger, as before.
  */
 async function accountLedger(
   fyo: Fyo,
   value: string,
   from: string,
-  to: string
+  to: string,
+  options: {
+    dimensions?: DimensionFilter;
+    excludeClosingEntries?: boolean;
+    sinceFiscalYear?: boolean;
+  } = {}
 ) {
   const accounts = await accountRows(fyo);
   const root = await resolveAccount(fyo, value, accounts);
   const { leaves, posting } = treeOf(root, accounts);
+  const keep = await dimensionTest(fyo, options.dimensions);
+  const closing = options.excludeClosingEntries
+    ? await closingEntryNamesForStatements(fyo)
+    : null;
+  const openingFrom = options.sinceFiscalYear
+    ? await fiscalYearStartOf(fyo, from)
+    : null;
+  const labels = await accountLabels(fyo);
   const base = companyCurrency(fyo);
   const currencies = new Set(
     leaves.map((l) => accounts.get(l)?.currency || base)
@@ -1618,19 +1670,44 @@ async function accountLedger(
           'foreignCredit',
           'referenceType',
           'referenceName',
+          'costCenter',
+          'project',
         ],
         filters: { account: ['in', posting], reverted: false } as never,
       })) as Record<string, unknown>[])
     : [];
 
   const pesa = (v: unknown) => fyo.pesa(String(v ?? 0) || '0');
+  // #72: a group's figures per account it posts on.
+  const byAccount = new Map<
+    string,
+    { opening: Money; debit: Money; credit: Money }
+  >();
+  const sums = (account: string) => {
+    let v = byAccount.get(account);
+    if (!v) {
+      v = { opening: fyo.pesa(0), debit: fyo.pesa(0), credit: fyo.pesa(0) };
+      byAccount.set(account, v);
+    }
+    return v;
+  };
   let opening = fyo.pesa(0);
   let foreignOpening = fyo.pesa(0);
   const inPeriod: (Record<string, unknown> & { day: string })[] = [];
   for (const r of rows) {
     const day = ledgerDateToISO(r.date) ?? '';
     if (day > to) continue;
+    if (!keep({ costCenter: r.costCenter, project: r.project })) continue;
+    if (
+      closing &&
+      r.referenceType === 'JournalEntry' &&
+      closing.has(r.referenceName as string)
+    )
+      continue;
     if (day < from) {
+      if (openingFrom && day < openingFrom) continue;
+      const a = sums(r.account as string);
+      a.opening = a.opening.add(pesa(r.debit)).sub(pesa(r.credit));
       opening = opening.add(pesa(r.debit)).sub(pesa(r.credit));
       foreignOpening = foreignOpening
         .add(pesa(r.foreignDebit))
@@ -1659,11 +1736,15 @@ async function accountLedger(
     const fd = pesa(r.foreignDebit);
     const fc = pesa(r.foreignCredit);
     foreignBalance = foreignBalance.add(fd).sub(fc);
+    const a = sums(r.account as string);
+    a.debit = a.debit.add(d);
+    a.credit = a.credit.add(c);
     return {
       date: r.day,
       referenceType: r.referenceType as string,
       referenceName: r.referenceName as string,
       account: r.account as string,
+      label: labelOf(labels, r.account as string),
       party: (r.party as string) || null,
       remark:
         remarks.get(`${String(r.referenceType)}:${String(r.referenceName)}`) ??
@@ -1681,8 +1762,28 @@ async function accountLedger(
     };
   });
 
+  // #72: a group's leaves, then any group or subgroup with rows of its own
+  // (older books), by name; they add up to the group's figures.
+  const accountBalances = root.isGroup
+    ? posting
+        .filter((n) => leaves.includes(n) || byAccount.has(n))
+        .sort((x, y) => x.localeCompare(y))
+        .map((n) => {
+          const v = byAccount.get(n) ?? sums(n);
+          return {
+            account: n,
+            label: labelOf(labels, n),
+            openingBalance: moneyToString(v.opening),
+            debit: moneyToString(v.debit),
+            credit: moneyToString(v.credit),
+            closingBalance: moneyToString(v.opening.add(v.debit).sub(v.credit)),
+          };
+        })
+    : null;
+
   return {
     account: root.name,
+    label: labelOf(labels, root.name),
     isGroup: root.isGroup,
     accounts: leaves,
     rootType: root.rootType,
@@ -1690,8 +1791,17 @@ async function accountLedger(
     foreignCurrency: foreign ? foreignCurrency : null,
     from,
     to,
+    // #72: how the rows were selected (null: every row; "unassigned": rows
+    // with none), and where the opening starts (null: the first row).
+    filters: {
+      ...filterEcho(options.dimensions),
+      closingEntries: closing ? 'excluded' : 'included',
+      since: openingFrom ? 'fiscalYear' : 'all',
+    },
+    openingFrom,
     openingBalance: moneyToString(opening),
     totals: { debit: moneyToString(debit), credit: moneyToString(credit) },
+    movement: moneyToString(debit.sub(credit)),
     closingBalance: moneyToString(balance),
     ...(foreign
       ? {
@@ -1699,6 +1809,7 @@ async function accountLedger(
           foreignClosingBalance: moneyToString(foreignBalance),
         }
       : {}),
+    ...(accountBalances ? { accountBalances } : {}),
     count: lines.length,
     lines,
   };
