@@ -479,8 +479,12 @@ function bsDrillDown(bs: Payload): Payload {
   };
 }
 
-/** A cash flow column's ledger: its dates, closing entries left out (#49). */
-const cfLedger = (from: unknown, to: unknown): Query => ({
+/**
+ * A cash flow column's ledger: its dates, closing entries left out (#49).
+ * Typed by viewTypes' StatementLedgerQuery (#77), as the P&L's and the
+ * balance sheet's are.
+ */
+const cfLedger = (from: unknown, to: unknown): StatementLedgerQuery => ({
   from: from as string,
   to: to as string,
   closingEntries: 'excluded',
