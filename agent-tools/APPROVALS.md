@@ -195,6 +195,7 @@ The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total`
   - **Checked when asked:** it must exist, be of the same type, be for the same party, not be the cancelled document, and not be cancelled. Otherwise `VALIDATION_ERROR` on `replacement`, and nothing is requested.
   - **Stored unsigned** in `AgentApproval.replacement`, as `requestReason` is. It is the agent's pointer: the approver approves the cancel of the named document only, and the page shows the replacement apart from it.
   - **Asking again** while the cancel is pending, with another replacement, changes it. Once decided, it stays as the approver saw it.
+  - **Recorded at the decision** (lead r132): deciding a cancel writes an approver action, `decide_cancel` (`GET /api/approvals/actions`), in the same transaction. Its `detail` holds the approval, the document, the decision and the replacement as it stood then. The log keeps what the approver saw even if the row changes.
 
 ## A till session's batch (#21, rule B)
 
