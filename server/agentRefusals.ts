@@ -1,0 +1,458 @@
+/**
+ * Pacioli (#68, lead r84/r85; Product/UX S1-1): the owner's record of the
+ * agent's refused calls.
+ *
+ * Once a company has a live cashier, or the installation keeps several
+ * companies, an agent without its key is refused, and nothing told the
+ * owner. Each such refusal on the agent tools is recorded here, so Home and
+ * Agent activity can say so (GET /api/agent-access).
+ *
+ * - Two scopes. A company's (the refusal's company is known: cashier
+ *   sign-ins, the approver key sent to the agent tools, a remote agent's
+ *   missing or wrong key), shown to that company's approver; and the
+ *   installation's (`company_token_required`: no company was resolved),
+ *   shown to the owner only.
+ * - What's kept: Pacioli's own code and reason, the time, a count, whether
+ *   a key was sent, the tool's name when it is a tool of the manifest, and
+ *   for a refused folder's token that folder's id. Never the token or any
+ *   part or digest of it, the body, the caller's agentId or reason, the
+ *   address or the headers: what the caller sends is never written here.
+ * - Bounded whatever the call rate: per scope one bucket per (reason,
+ *   folder) and a ring of the last RING entries, repeats within a minute
+ *   merged into one.
+ * - Kept across restarts in a 0600 JSON file (a company's in its folder,
+ *   main's and the installation's in the data folder), written at most once
+ *   per WRITE_EVERY_MS, by write-then-rename. Never in a books file. With
+ *   `main` in memory (no data folder) it is kept in memory only.
+ * - The caller's answer never changes: recording comes after the refusal
+ *   is decided, and nothing here can throw into the request.
+ */
+/* eslint-disable no-console */
+import fs from 'fs';
+import path from 'path';
+import { MAIN_COMPANY } from '../agent-tools/companyContext';
+import { AGENT_TOOLS } from '../agent-tools/registry';
+import { companiesRoot } from './companyFolders';
+
+export const INSTALLATION = '*installation';
+
+export type RefusalReason =
+  /** 401 UNAUTHORIZED on loopback: the company has cashier sign-ins. */
+  | 'cashier_sign_ins'
+  /** 403 FORBIDDEN: the approver key was sent to the agent tools. */
+  | 'approver_key'
+  /** 401 UNAUTHORIZED off loopback: the key is missing or wrong. */
+  | 'remote_bad_key'
+  /** 401 company_token_required: no key sent. */
+  | 'no_key'
+  /** 401 company_token_required: a key that is no company's. */
+  | 'unknown_key'
+  /** 401 company_token_required: an archived company's key. */
+  | 'archived_company'
+  /** 401 company_token_required: the key of a folder that didn't open. */
+  | 'unopened_company';
+
+const REASONS: Record<RefusalReason, string> = {
+  cashier_sign_ins: 'UNAUTHORIZED',
+  approver_key: 'FORBIDDEN',
+  remote_bad_key: 'UNAUTHORIZED',
+  no_key: 'company_token_required',
+  unknown_key: 'company_token_required',
+  archived_company: 'company_token_required',
+  unopened_company: 'company_token_required',
+};
+
+export const RING = 20;
+export const WRITE_EVERY_MS = 60_000;
+/** An installation alert goes after this long without a new refusal. */
+export const INSTALLATION_AGE_MS = 7 * 24 * 3600_000;
+const FILE = 'agent-refusals.json';
+const INSTALLATION_FILE = 'installation-agent-refusals.json';
+
+export interface Refusal {
+  reason: RefusalReason;
+  /** A tool of the manifest, else null. */
+  tool: string | null;
+  keySent: boolean;
+  /** The refused folder whose key it was (installation scope only). */
+  companyId?: string | null;
+}
+
+interface Bucket {
+  code: string;
+  reason: RefusalReason;
+  companyId: string | null;
+  firstAt: string;
+  lastAt: string;
+  count: number;
+  lastTool: string | null;
+}
+
+interface Entry {
+  at: string;
+  code: string;
+  reason: RefusalReason;
+  tool: string | null;
+  keySent: boolean;
+  companyId: string | null;
+  count: number;
+}
+
+interface Scope {
+  /** The current episode: since the scope was last resolved or dismissed. */
+  buckets: Bucket[];
+  recent: Entry[];
+  /** The last agent call to this company that sent its agent key. */
+  keyInUseAt: string | null;
+  dismissedAt: string | null;
+}
+
+interface Held {
+  scopeId: string;
+  scope: Scope;
+  dirty: boolean;
+  lastWrite: number;
+  timer: NodeJS.Timeout | null;
+  /** Where it is kept, or null (in memory only). */
+  file: string | null;
+}
+
+let now = () => Date.now();
+const held = new Map<string, Held>();
+let writes = 0;
+
+/** For tests: how many times a record was written to its file. */
+export function agentRefusalWrites(): number {
+  return writes;
+}
+
+/** For tests: the clock (ms). */
+export function setRefusalClock(clock: (() => number) | null): void {
+  now = clock ?? (() => Date.now());
+}
+
+/** For tests and close: write what's pending, then forget everything. */
+export function resetAgentRefusals(): void {
+  flushAgentRefusals();
+  for (const h of held.values()) if (h.timer) clearTimeout(h.timer);
+  held.clear();
+}
+
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** The manifest's tool of that name, else null (the caller's text). */
+export function manifestTool(name: unknown): string | null {
+  return typeof name === 'string' &&
+    Object.prototype.hasOwnProperty.call(AGENT_TOOLS, name)
+    ? name
+    : null;
+}
+
+function fileOf(scopeId: string): string | null {
+  const root = companiesRoot();
+  if (!root) return null;
+  if (scopeId === INSTALLATION)
+    return path.join(path.dirname(root), INSTALLATION_FILE);
+  if (scopeId === MAIN_COMPANY) return path.join(path.dirname(root), FILE);
+  return path.join(root, scopeId, FILE);
+}
+
+const empty = (): Scope => ({
+  buckets: [],
+  recent: [],
+  keyInUseAt: null,
+  dismissedAt: null,
+});
+
+const isIso = (v: unknown): v is string =>
+  typeof v === 'string' && !Number.isNaN(Date.parse(v)) && v.length <= 40;
+const isReason = (v: unknown): v is RefusalReason =>
+  typeof v === 'string' && Object.prototype.hasOwnProperty.call(REASONS, v);
+const isCount = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
+const folderId = (v: unknown): string | null =>
+  typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v) ? v : null;
+
+/**
+ * A file read back: only what this module writes is taken (Pacioli's own
+ * reasons and codes, times, counts, manifest tool names, folder ids);
+ * anything else in it is dropped.
+ */
+function parseScope(text: string): Scope {
+  const out = empty();
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return out;
+  }
+  if (!raw || typeof raw !== 'object') return out;
+  const r = raw as Record<string, unknown>;
+  if (isIso(r.keyInUseAt)) out.keyInUseAt = r.keyInUseAt;
+  if (isIso(r.dismissedAt)) out.dismissedAt = r.dismissedAt;
+  for (const b of Array.isArray(r.buckets) ? r.buckets : []) {
+    const x = (b ?? {}) as Record<string, unknown>;
+    if (!isReason(x.reason) || !isIso(x.firstAt) || !isIso(x.lastAt)) continue;
+    if (!isCount(x.count)) continue;
+    out.buckets.push({
+      code: REASONS[x.reason],
+      reason: x.reason,
+      companyId: folderId(x.companyId),
+      firstAt: x.firstAt,
+      lastAt: x.lastAt,
+      count: x.count,
+      lastTool: manifestTool(x.lastTool),
+    });
+  }
+  for (const e of Array.isArray(r.recent) ? r.recent.slice(0, RING) : []) {
+    const x = (e ?? {}) as Record<string, unknown>;
+    if (!isReason(x.reason) || !isIso(x.at) || !isCount(x.count)) continue;
+    out.recent.push({
+      at: x.at,
+      code: REASONS[x.reason],
+      reason: x.reason,
+      tool: manifestTool(x.tool),
+      keySent: x.keySent === true,
+      companyId: folderId(x.companyId),
+      count: x.count,
+    });
+  }
+  return out;
+}
+
+function hold(scopeId: string): Held {
+  let h = held.get(scopeId);
+  if (h) return h;
+  const file = fileOf(scopeId);
+  let scope = empty();
+  if (file) {
+    try {
+      scope = parseScope(fs.readFileSync(file, 'utf8'));
+    } catch {
+      // none yet, or unreadable: start empty
+    }
+  }
+  h = { scopeId, scope, dirty: false, lastWrite: 0, timer: null, file };
+  held.set(scopeId, h);
+  return h;
+}
+
+function write(h: Held): void {
+  h.dirty = false;
+  h.lastWrite = now();
+  // The data folder may be known only now (the setup page made main).
+  h.file = h.file ?? fileOf(h.scopeId);
+  if (!h.file) return;
+  const tmp = `${h.file}.tmp`;
+  try {
+    fs.writeFileSync(tmp, `${JSON.stringify(h.scope)}\n`, { mode: 0o600 });
+    fs.chmodSync(tmp, 0o600);
+    fs.renameSync(tmp, h.file);
+    writes += 1;
+  } catch (e) {
+    console.error(
+      `[pacioli] could not keep the agent's refused calls in ${h.file}: ${
+        (e as Error).message
+      }`
+    );
+  }
+}
+
+/** At most once per WRITE_EVERY_MS; `force` writes now (a dismissal). */
+function changed(h: Held, force = false): void {
+  h.dirty = true;
+  const wait = h.lastWrite + WRITE_EVERY_MS - now();
+  if (force || wait <= 0) {
+    if (h.timer) clearTimeout(h.timer);
+    h.timer = null;
+    write(h);
+    return;
+  }
+  if (h.timer) return;
+  h.timer = setTimeout(() => {
+    h.timer = null;
+    if (h.dirty) write(h);
+  }, wait);
+  h.timer.unref?.();
+}
+
+/** Writes every scope with something pending (server close). */
+export function flushAgentRefusals(): void {
+  for (const h of held.values()) {
+    if (h.timer) clearTimeout(h.timer);
+    h.timer = null;
+    if (h.dirty) write(h);
+  }
+}
+
+const lastAt = (s: Scope): string | null =>
+  s.buckets.reduce<string | null>(
+    (m, b) => (m === null || b.lastAt > m ? b.lastAt : m),
+    null
+  );
+
+/** Whether the scope's alert is up at `t`. */
+function isOpen(scopeId: string, s: Scope, t: number): boolean {
+  const last = lastAt(s);
+  if (!last) return false;
+  if (s.dismissedAt && s.dismissedAt >= last) return false;
+  if (scopeId === INSTALLATION)
+    return t - Date.parse(last) < INSTALLATION_AGE_MS;
+  return !(s.keyInUseAt && s.keyInUseAt >= last);
+}
+
+/**
+ * Records one refused agent call. Never throws: the caller's answer is
+ * decided already and doesn't change.
+ */
+export function recordAgentRefusal(scopeId: string, r: Refusal): void {
+  try {
+    const h = hold(scopeId);
+    const s = h.scope;
+    const t = now();
+    const at = iso(t);
+    // A new episode once the last one was resolved, dismissed or aged out.
+    if (s.buckets.length && !isOpen(scopeId, s, t)) s.buckets = [];
+    const code = REASONS[r.reason];
+    const companyId =
+      scopeId === INSTALLATION ? folderId(r.companyId ?? null) : null;
+    const tool = manifestTool(r.tool);
+    const bucket = s.buckets.find(
+      (b) => b.reason === r.reason && b.companyId === companyId
+    );
+    if (bucket) {
+      bucket.count += 1;
+      bucket.lastAt = at;
+      bucket.lastTool = tool;
+    } else {
+      s.buckets.push({
+        code,
+        reason: r.reason,
+        companyId,
+        firstAt: at,
+        lastAt: at,
+        count: 1,
+        lastTool: tool,
+      });
+    }
+    const head = s.recent[0];
+    if (
+      head &&
+      head.reason === r.reason &&
+      head.tool === tool &&
+      head.keySent === r.keySent &&
+      head.companyId === companyId &&
+      head.at.slice(0, 16) === at.slice(0, 16)
+    ) {
+      head.count += 1;
+    } else {
+      s.recent.unshift({
+        at,
+        code,
+        reason: r.reason,
+        tool,
+        keySent: r.keySent,
+        companyId,
+        count: 1,
+      });
+      if (s.recent.length > RING) s.recent.length = RING;
+    }
+    changed(h);
+  } catch (e) {
+    console.error(
+      `[pacioli] could not record a refused agent call: ${(e as Error).message}`
+    );
+  }
+}
+
+/**
+ * An agent call to `companyId` answered: with its agent key (`keyed`), it
+ * resolves the company's alert. Kept (written) only when it changes that.
+ */
+export function recordAgentSuccess(companyId: string, keyed: boolean): void {
+  if (!keyed) return;
+  try {
+    const h = hold(companyId);
+    const s = h.scope;
+    const before = s.keyInUseAt;
+    s.keyInUseAt = iso(now());
+    const last = lastAt(s);
+    if (!before || (last && before < last)) changed(h);
+  } catch (e) {
+    console.error(
+      `[pacioli] could not record the agent's call: ${(e as Error).message}`
+    );
+  }
+}
+
+/** The owner (or the company's approver) dismissed the alert. */
+export function dismissAgentRefusals(scopeId: string): string {
+  const h = hold(scopeId);
+  h.scope.dismissedAt = iso(now());
+  changed(h, true);
+  return h.scope.dismissedAt;
+}
+
+export interface RefusalView {
+  /** The alert is up: refused since the agent last used its key (or a dismissal). */
+  open: boolean;
+  /** The current episode: every refusal since the last resolve or dismissal. */
+  count: number;
+  firstAt: string | null;
+  last: {
+    at: string;
+    code: string;
+    reason: RefusalReason;
+    tool: string | null;
+    companyId: string | null;
+  } | null;
+  byReason: {
+    code: string;
+    reason: RefusalReason;
+    companyId: string | null;
+    count: number;
+    firstAt: string;
+    lastAt: string;
+    lastTool: string | null;
+  }[];
+  keyInUseAt: string | null;
+  dismissedAt: string | null;
+  recent: Entry[];
+}
+
+export function agentRefusalsView(scopeId: string): RefusalView {
+  const s = hold(scopeId).scope;
+  const byReason = [...s.buckets]
+    .sort((a, b) => (a.lastAt < b.lastAt ? 1 : -1))
+    .map((b) => ({
+      code: b.code,
+      reason: b.reason,
+      companyId: b.companyId,
+      count: b.count,
+      firstAt: b.firstAt,
+      lastAt: b.lastAt,
+      lastTool: b.lastTool,
+    }));
+  const top = byReason[0];
+  return {
+    open: isOpen(scopeId, s, now()),
+    count: byReason.reduce((n, b) => n + b.count, 0),
+    firstAt: byReason.reduce<string | null>(
+      (m, b) => (m === null || b.firstAt < m ? b.firstAt : m),
+      null
+    ),
+    last: top
+      ? {
+          at: top.lastAt,
+          code: top.code,
+          reason: top.reason,
+          tool: top.lastTool,
+          companyId: top.companyId,
+        }
+      : null,
+    byReason,
+    keyInUseAt: s.keyInUseAt,
+    dismissedAt: s.dismissedAt,
+    recent: s.recent.map((e) => ({ ...e })),
+  };
+}

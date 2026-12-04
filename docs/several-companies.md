@@ -51,8 +51,9 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   ```
 
 - **The answer:** the new company (`id`, `name`, `currency`, `country`) and its **two tokens**.
-  - **The tokens are shown once, in this answer.** Keep the approver token like `main`'s, in a password manager.
+  - **The tokens are shown in this answer.** Keep the approver token like `main`'s, in a password manager. The owner can show either again later, on purpose and recorded (below and #64).
   - Give the agent token to that company's agent.
+  - **When this makes the second open company,** the answer also has `agentKeysNowRequired: true`. From now on every agent needs its own company's agent token, `main`'s agent too: until now it could call on the loopback address without one. `POST /api/companies/<id>/unarchive` says the same when it brings the open companies from one to two.
   - Both stay in the company's folder (0600). Anyone who can read that folder can read them, as for `main`.
 - **Refusals:**
 
@@ -79,7 +80,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
 | `main`'s agent | `main`'s agent token: `<data folder>/agent.token` (made once by the launcher, 0600), or `PACIOLI_AGENT_TOOL_TOKEN` if that is set |
 | A further company's agent | that company's agent token: `<data folder>/companies/<id>/agent.token` |
 
-- **With one company,** an agent on the loopback address still needs no token.
+- **With one company,** an agent on the loopback address still needs no token, until the company has a live cashier (#65, below). Sending it anyway always works.
 - **With several companies,** every agent call must carry its company's agent token. Without one, or with a token that is no company's, the answer is **401** `{ "error": { "code": "company_token_required", … } }`: the server's envelope, not the agent tools' `success: false` one. It is never taken as `main`.
 - **An approver token is never an agent credential:** on the agent tools it is refused (403, `FORBIDDEN`).
 - **An agent token can't approve,** and can't reach the approver surface.
@@ -90,6 +91,32 @@ With a single company, nothing on this page changes anything: Pacioli works as i
   - with any other company's: only its own.
 - **Routes that take no token** (`/health`, `/api/health`, the setup routes, the page itself) still answer with several companies, and name none. `GET /api/health` (the one an agent checks) then answers `"company": null` and `"companies": <n>`; the host's `/health` answers `{ "ok": true, "companies": <n> }`.
 - **While the companies open** (at a start, `main` first and then the folders; lead r82): no company is named yet. `GET /api/health` answers 200 `"company": null, "companiesOpening": true`; `/health` answers `{ "ok": true, "companiesOpening": true }`. Every route that takes a token answers 503 `core_not_ready` ("retry shortly") until every folder has opened or been refused, so a further company's token is never taken as `main`'s. It stays healthy because the host's update check waits only for `main`, as before.
+
+## The agent's refused calls, and handing over its key (#68)
+
+Once a company has a live cashier, or the installation keeps several companies, an agent without its key is refused. Pacioli records those refusals, so the owner sees them, and lets the approver show the agent's key to hand it over.
+
+- **What's recorded,** on the agent tools only:
+
+  | Reason | The answer the caller gets (unchanged) | Kept in |
+  |---|---|---|
+  | `cashier_sign_ins` | 401 `UNAUTHORIZED`, `details.reason: "cashier_sign_ins"` (loopback, the company has a live cashier) | the company's record |
+  | `approver_key` | 403 `FORBIDDEN`, `details.reason: "approver_key"` (the approver token sent to the agent tools) | the company's record |
+  | `remote_bad_key` | 401 `UNAUTHORIZED` (not loopback: the agent token missing or wrong) | the company's record |
+  | `no_key` | 401 `company_token_required`, no token sent | the installation's record |
+  | `unknown_key` | 401 `company_token_required`, a token that is no company's | the installation's record |
+  | `archived_company` | 401 `company_token_required`, an archived company's token | the installation's record, with that company's id |
+  | `unopened_company` | 401 `company_token_required`, the token of a folder read at start and not opened | the installation's record, with that folder's id |
+
+- **What's kept:** the time, Pacioli's own code and reason, a count, whether a token was sent, and the tool's name when the manifest has that tool (else nothing). **Never** the token or any part or digest of it, the body, the caller's `agentId` or `reason`, the address or the headers. A token that is no company's is never matched to a company.
+- **Bounded:** each record keeps one count per reason (and per refused folder) and its last 20 entries, repeats within a minute merged into one.
+- **Where:** a 0600 JSON file, `agent-refusals.json`, in the company's folder (`main`'s in the data folder), and `installation-agent-refusals.json` in the data folder. It's written at most once a minute, and never into a company file. With `main` in memory (no data folder) the record isn't kept across a restart.
+- **`GET /api/agent-access`** (the company's approver token) answers the company's record: `open` (refused since its agent last called with its key, and not dismissed), `count` and `firstAt` (of the latest run of refusals: since the resolve or dismissal before it), `last`, `byReason`, `keyInUseAt` (its agent's last call with its key), `dismissedAt` and `recent`. With `main`'s approver token (the owner), `installation` too, with `companies` naming the refused folders it mentions (`archived`, `unopened`). Another company's approver never sees the installation's record.
+- **The alert goes** when the company's agent calls with its key, or on `POST /api/agent-access/dismiss` `{"scope":"company"|"installation","approverId","approverKind?","reason"}` (the installation's: the owner only, else 403 `owner_only`). The dismissal is recorded in that company's approver log: `agent_refusals_dismissed`. The installation's alert also goes 7 days after its last refusal.
+- **Showing the agent's key:**
+  - `POST /api/agent-token` `{"confirm":"show","approverId","approverKind?","reason"}` with a company's approver token answers `{company, agentToken}`: that company's own. It's recorded in that company's approver log: `agent_token_shown`, without the token. Without `"confirm":"show"`: 400 `confirm_required`.
+  - The owner, for any open company (`main` too): `POST /api/companies/<id>/agent-token`, the same body. It answers `{id, agentToken}` and is recorded in `main`'s log (`agent_token_shown`). An archived company's is refused (409 `company_archived`).
+- **One rule for showing keys (S3-8):** a key is shown when it's made. **Agent tokens can be shown again, on purpose, and each time is recorded**: an agent token can't approve or reach the approver surface. `main`'s approver token and cashier sign-ins are never shown again (reset `main`'s on the setup page; revoke a cashier's and make a new one). A further company's approver token can be shown again by the owner, recorded (#64).
 
 ## Approvals and posting, per company
 
@@ -142,7 +169,7 @@ Owner only: each takes `main`'s approver token, and each is recorded in `main`'s
 Each company's approver can give each cashier their own draft-only sign-in for the till.
 
 - **Made, listed and revoked** with the company's own approver token. Main's token doesn't reach a further company's cashiers.
-  - `POST /api/till/cashiers` `{fullName, approverId, approverKind?, reason}` answers `{cashier, token}`. The token is shown in that answer only. While one company is open (main), its first live cashier's answer (none before, or all revoked) also has `agentTokenNowRequired: true` and `agentTokenNote`: "From now on, agents need the agent token on this machine too. Give it to them (`<data folder>/agent.token`)". That's the only case where agents could call without a token before. With several companies open the token is required already, so the answer leaves the note out. The page shows it once.
+  - `POST /api/till/cashiers` `{fullName, approverId, approverKind?, reason}` answers `{cashier, token}`. The token is shown in that answer only. While one company is open (main), its first live cashier's answer (none before, or all revoked) also has `agentTokenNowRequired: true` and `agentTokenNote`: "From now on, agents need this company's agent token on this machine too. Show it (POST /api/agent-token) and give it to your agent." (#68: the agent token is shown on purpose, recorded, not read from a file path). That's the only case where agents could call without a token before. With several companies open the token is required already, so the answer leaves the note out. The page shows it once.
   - `GET /api/till/cashiers` lists `{id, fullName, madeAt, madeBy, revokedAt, revokedBy, revokeReason}`, never a digest.
   - `POST /api/till/cashiers/<id>/revoke` `{approverId, approverKind?, reason}` takes effect from the next request. It's never undone: a cashier who needs a sign-in again gets a new one.
   - Each one is recorded in that company's approver log: `cashier_create` and `cashier_revoke`, with the id and name, never the token.
@@ -161,7 +188,7 @@ Each company's approver can give each cashier their own draft-only sign-in for t
   - **Idempotency keys** are the actor's and the session's: the till hashes a write's key with who acts and the session in its path. So another cashier, or another session, reusing a key gets 409 `IDEMPOTENCY_CONFLICT`, never a replay of someone else's sale or a rerun of their failed one. A retry by the same person in the same session replays as before. A record stored before this (all the approver's) still replays for the approver.
   - **A revoked cashier's** next request is 401 (`cashier_token_invalid`). Their open session stays, for the approver to close.
   - **Another company's cashier** is routed to their own company by their token: naming this company (`X-Pacioli-Company`) is 403 `company_mismatch`, and this company's session names aren't found there.
-- **The agent's token on loopback:** with one company, the agent tools answer on the loopback address without a token. A till's browser runs on the server's machine, though. So **while the company has a live cashier**, a call there without the company's agent token gets 401 `UNAUTHORIZED` ("this company has cashier sign-ins"). That covers no bearer and a wrong one. Before the first cashier, and after the last is revoked, it's as before. With several companies a token is always needed anyway.
+- **The agent's token on loopback:** with one company, the agent tools answer on the loopback address without a token. A till's browser runs on the server's machine, though. So **while the company has a live cashier**, a call there without the company's agent token gets 401 `UNAUTHORIZED` ("this company has cashier sign-ins", `details.reason: "cashier_sign_ins"`). That covers no bearer and a wrong one, and each is recorded for the company's approver (#68, above). Before the first cashier, and after the last is revoked, it's as before. With several companies a token is always needed anyway.
 - **Revoking** goes through `POST /api/till/cashiers/<id>/revoke`. The server keeps each company's cashiers in memory, read once when the company file opens. So a change made to the file outside the server isn't seen until the file reopens (a restart, or an archive and unarchive).
 - **At start**, an approver or agent token that begins with `pacioli-cashier-` stops the start (the launcher and `startServer`): such a token would be refused everywhere as a cashier's.
 - **A cashier-shaped token that is no live cashier of an open company** gets 401 `cashier_token_invalid`, whatever the company count. That covers a revoked or unknown sign-in, a malformed one, and one of an archived or unopened company. It is never taken as `main`'s.

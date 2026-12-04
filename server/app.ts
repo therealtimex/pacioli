@@ -3,6 +3,7 @@
  */
 import path from 'path';
 import { whileCompaniesOpen } from './companies';
+import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
 import { AddressInfo } from 'net';
@@ -84,6 +85,7 @@ export async function startServer(
       });
     } catch (error) {
       await closeHttp(server);
+      resetAgentRefusals();
       await closeCompanyFolders();
       await closeCore();
       throw error;
@@ -109,6 +111,8 @@ export async function startServer(
 
       closed = true;
       await closeHttp(server);
+      // #68: what's pending is written, before the data folder is forgotten.
+      resetAgentRefusals();
       await closeCompanyFolders();
       await closeCore();
       resetCompanySetup();

@@ -35,6 +35,9 @@ import {
   resolveCompany,
 } from './companies';
 import { companySetupPending } from './companySetup';
+import { INSTALLATION, recordAgentRefusal } from './agentRefusals';
+import { isArchived } from './companyFolders';
+import { AGENT_TOOLS_PREFIX } from '../agent-tools/http';
 
 export const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -63,6 +66,12 @@ export interface RouteOptions {
    * main's queue, and `ctx.fyo` is main's.
    */
   noCompany?: boolean;
+  /**
+   * #68: an agent-tools route. A refused company token there
+   * (`company_token_required`) is recorded for the owner
+   * (server/agentRefusals.ts); the answer doesn't change.
+   */
+  agentSurface?: boolean;
 }
 
 interface Route {
@@ -176,8 +185,11 @@ export class Router {
       try {
         company = route.options.noCompany ? mainCompany() : resolveCompany(req);
       } catch (e) {
-        if (e instanceof CompanyError)
+        if (e instanceof CompanyError) {
+          if (route.options.agentSurface && e.refusal)
+            recordTokenRefusal(req, url.pathname, e);
           throw new HttpError(e.status, e.code, e.message);
+        }
         throw e;
       }
       const run = async () => {
@@ -289,6 +301,34 @@ export class Router {
 
     return pathMatched ? 'method-not-allowed' : null;
   }
+}
+
+/**
+ * #68: an agent call refused for its company token goes in the
+ * installation's record (no company was resolved). What it was is
+ * Pacioli's own reason; the tool only if the manifest has it.
+ */
+function recordTokenRefusal(
+  req: http.IncomingMessage,
+  pathname: string,
+  e: CompanyError
+): void {
+  const r = e.refusal;
+  if (!r) return;
+  const tool = pathname.startsWith(`${AGENT_TOOLS_PREFIX}/`)
+    ? pathname.slice(AGENT_TOOLS_PREFIX.length + 1).replace(/\/+$/, '')
+    : null;
+  recordAgentRefusal(INSTALLATION, {
+    reason:
+      r.kind === 'refused_company'
+        ? isArchived(r.companyId)
+          ? 'archived_company'
+          : 'unopened_company'
+        : r.kind,
+    tool,
+    keySent: /^Bearer\s+\S/i.test(String(req.headers.authorization ?? '')),
+    companyId: r.kind === 'refused_company' ? r.companyId : null,
+  });
 }
 
 function compilePattern(pattern: string): { regex: RegExp; keys: string[] } {

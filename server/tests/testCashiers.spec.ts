@@ -241,7 +241,7 @@ test('make: the approver only; the fields; the token once; the whole token diges
     [
       [
         true,
-        'From now on, agents need the agent token on this machine too. Give it to them (<data folder>/agent.token).',
+        "From now on, agents need this company's agent token on this machine too. Show it (POST /api/agent-token) and give it to your agent.",
       ],
       [undefined, undefined],
     ],
