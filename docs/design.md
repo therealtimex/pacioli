@@ -94,6 +94,25 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 | `Skeleton`                                             | Loading                                                                                                                    | Grey blocks plus one "Loading…" status for screen readers. The pulse stops under `prefers-reduced-motion`.                                                                                                                                                                                                                                                                |
 | `Icon`                                                 | Beside a word, never alone                                                                                                 | Pacioli's own line glyphs, hidden from screen readers.                                                                                                                                                                                                                                                                                                                    |
 
+## Gallery
+
+The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `ui/src/components` with sample data, so a prototype matches the app. It uses the app's own styles, never a second copy.
+
+- **Build it:** `yarn gallery:build` writes static files to `ui/gallery/dist` (not committed). Open `index.html` from any folder or path: its assets are relative. `yarn gallery:typecheck` checks it with the UI's types.
+- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`.
+- **No server, no token:** the gallery calls no API, stores nothing and holds no token. The sample company is Larkspur Coffee Roasters (sample), USD, in `ui/gallery/sample/`: synthetic only, and pure data (only `import type`).
+- **The sample data is a contract:** it is typed with the view API's own types (`agent-tools/viewTypes.ts`, types only, and the UI's `lib/views.ts`), so a change of shape fails `yarn gallery:typecheck`. `testApprovalUi` also compares its keys with the suite's server.
+
+**The rule: a new component lands with its gallery entry, its states and its sample data, in the same change.**
+
+- **An entry** is `ui/gallery/entries/<the component's path>.ts` (for `ui/src/components/ui/Button.vue`, `entries/ui/Button.ts`). It names its `source`, imports the component and lists its states. The gallery finds every entry by itself.
+- **A base component** (`components/ui/`) shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why it can't. "Long" is the longest a real page puts there: a sentence that wraps, and one unbroken word that must not push the page sideways at 390 px.
+- **A state with `focus`** names the element that has focus when it starts. A modal dialog is shown `alone`.
+- **Prototype pages** (`ui/gallery/pages/`, from G5) use only components that have an entry, and sample data: a closed set.
+- **The checks:**
+  - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); the closed set; sample data is pure data; no storage or fetch in the gallery.
+  - `ui/tests/testGallery.spec.ts`: the build holds no fetch, API address, token-shaped string or local path; the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll, no console error, and focus where the scenario says.
+
 ## Dark and light
 
 - **Default:** follow the device (`prefers-color-scheme`). `theme.css` holds the light values on `:root` and the dark values under the media query.
@@ -175,8 +194,9 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - Enter records the decision, and focus lands on the notice.
 4. **Facts first:** on a remark-less journal entry, the party or first account is on the line, whole. The agent's words come under it, violet, cut to two lines until opened.
 5. **Roles:** a Human decision and a Delegate decision differ at a glance (colour, border, icon).
-6. **No raw colours, AA contrast, and real spaces:** `ui/tests/testDesign.spec.ts` passes. Two pieces of inline text (a label and a link) need a real space between them, not just a margin, or a screen reader reads them as one word. Vue's default whitespace mode drops the line break between two elements written on separate lines, so write `{{ ' ' }}`.
-7. **The gate:**
+6. **The gallery:** a new component has its gallery entry with its states and sample data (see Gallery), and `ui/tests/testGallery.spec.ts` passes.
+7. **No raw colours, AA contrast, and real spaces:** `ui/tests/testDesign.spec.ts` passes. Two pieces of inline text (a label and a link) need a real space between them, not just a margin, or a screen reader reads them as one word. Vue's default whitespace mode drops the line break between two elements written on separate lines, so write `{{ ' ' }}`.
+8. **The gate:**
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
    - what the page shows is the stored snapshot. That includes an invoice line's description, under its item, whole (wrapped, line breaks kept). An approval recorded before descriptions were in the approved content (Spike 08 r2) has none in its snapshot, so its page shows none, and never takes one from the live draft.

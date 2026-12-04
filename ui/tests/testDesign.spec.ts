@@ -9,7 +9,10 @@
  *   (the device's preference, the Human's choice) are identical;
  * - the font is bundled with its licence and nothing loads from the network;
  * - the theme choice is a preference only: one localStorage key, values
- *   light or dark, never anything else.
+ *   light or dark, never anything else;
+ * - #77, the design gallery (ui/gallery/): every component has an entry
+ *   with its states, prototype pages use only gallery components and
+ *   sample data (a closed set), and the sample data is pure data.
  */
 import fs from 'fs';
 import path from 'path';
@@ -20,6 +23,10 @@ import { applyTheme, storedTheme, THEME_KEY } from '../src/lib/theme';
 const ui = path.resolve(__dirname, '..');
 const src = path.join(ui, 'src');
 const THEME = path.join(src, 'theme.css');
+const gallery = path.join(ui, 'gallery');
+/** The gallery's own sources (its build output aside). */
+const galleryFiles = () =>
+  files(gallery).filter((f) => !f.startsWith(path.join(gallery, 'dist')));
 
 function files(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -57,12 +64,12 @@ function block(css: string, selector: string): Map<string, string> {
 
 test('design: no raw palette class or colour value outside theme.css', (t) => {
   const found: string[] = [];
-  for (const f of files(src)) {
+  for (const f of [...files(src), ...galleryFiles()]) {
     if (f === THEME) continue;
     for (const hit of rawColours(fs.readFileSync(f, 'utf8')))
       found.push(`${path.relative(ui, f)}:${hit}`);
   }
-  t.deepEqual(found, [], 'ui/src uses theme tokens only');
+  t.deepEqual(found, [], 'ui/src and ui/gallery use theme tokens only');
 
   // The check itself catches what it is for.
   t.deepEqual(
@@ -434,7 +441,12 @@ test('design: the font is bundled, licensed, and nothing is fetched', (t) => {
   t.ok(/SIL OPEN FONT LICENSE Version 1\.1/.test(ofl), 'OFL 1.1 beside it');
   t.ok(/Plus Jakarta Sans Project Authors/.test(ofl), 'with its copyright');
   const remote: string[] = [];
-  for (const f of [...files(src), path.join(ui, 'index.html')]) {
+  for (const f of [
+    ...files(src),
+    ...galleryFiles(),
+    path.join(ui, 'index.html'),
+    path.join(gallery, 'index.html'),
+  ]) {
     const text = fs.readFileSync(f, 'utf8');
     for (const m of text.matchAll(
       /url\(\s*['"]?(?:https?:)?\/\/|@import\s+(?:url\()?['"]?(?:https?:)?\/\/|<link[^>]+href=["']https?:/g
@@ -502,6 +514,279 @@ test('design: the theme choice is a preference only', (t) => {
     uses.sort(),
     ['lib/session.ts', 'lib/sidebar.ts', 'lib/theme.ts'],
     'localStorage only in session.ts (language), theme.ts and sidebar.ts (Hide)'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* #77: the Pacioli design gallery (ui/gallery/)                        */
+/* ------------------------------------------------------------------ */
+
+const components = path.join(src, 'components');
+const entriesDir = path.join(gallery, 'entries');
+const STATE_KINDS = [
+  'default',
+  'focus',
+  'disabled',
+  'loading',
+  'error',
+  'long',
+] as const;
+
+/**
+ * Components from before the gallery (G1), each due with the increment
+ * that next works on it (lead r97: G2's shell entries fold into A1). The
+ * list only shrinks: a new component lands with its entry (docs/design.md,
+ * Gallery), and one that gets its entry leaves this list in that change.
+ */
+const PENDING: Record<string, string> = {
+  'AccountMenu.vue': 'A1 (shell)',
+  'MenuDrawer.vue': 'A1 (shell)',
+  'NavBar.vue': 'A1 (shell)',
+  'ShellNav.vue': 'A1 (shell)',
+  'ThemeSwitch.vue': 'A1 (shell)',
+  'StatusBadge.vue': 'A1 (inbox row)',
+  'DecidePanel.vue': 'A2–A3 (review and decide)',
+  'DeciderLabel.vue': 'A2–A3 (review and decide)',
+  'DecisionRecord.vue': 'A2–A3 (review and decide)',
+  'LapsedNote.vue': 'A2–A3 (review and decide)',
+  'OwnDraftActions.vue': 'A2–A3 (review and decide)',
+  'PostsToDisabled.vue': 'A2–A3 (review and decide)',
+  'SignedPosting.vue': 'A2–A3 (review and decide)',
+  'TokenWhere.vue': 'A2–A3 (review and decide)',
+  'OrderConfirmCard.vue': 'A4 (payment, cancel, order)',
+  'DocumentContent.vue': 'D1 (#69 document)',
+  'DocumentLine.vue': 'D1 (#69 document)',
+  'SettlesList.vue': 'D1 (#69 document)',
+  'StockLinksCard.vue': 'D1 (#69 document)',
+  'LineDimensions.vue': 'D1 (#69 document)',
+  'LineDimensionPicker.vue': 'D1 (#69 document)',
+  'PrintButton.vue': 'D1 (#69 document)',
+  'PdfPrint.vue': 'D1 (#69 document)',
+  'PdfFrame.vue': 'D1 (#69 document)',
+  'SourceFileCard.vue': 'D1 (#69 document)',
+  'SourceFiles.vue': 'D1 (#69 document)',
+  'SourceViewer.vue': 'D1 (#69 document)',
+  'ImportSourceNote.vue': 'D1 (#69 document)',
+  'CsvButton.vue': 'R1 (#72 statements)',
+  'PeriodPicker.vue': 'R1 (#72 statements)',
+  'DimensionFilter.vue': 'R1 (#72 statements)',
+  'ChartSvg.vue': 'R2 (#72 statements)',
+  'HomeCharts.vue': 'R2 (#72 statements)',
+  'FormTieAlert.vue': 'R2 (#72 statements)',
+  'Gstr1Tables.vue': 'R2 (#72 statements)',
+  'BankAccounts.vue': 'S1',
+  'till/CashierMark.vue': 'T1 (#73 till)',
+  'till/CountTable.vue': 'T1 (#73 till)',
+  'till/NotRecorded.vue': 'T1 (#73 till)',
+  'till/OwnerRunLine.vue': 'T1 (#73 till)',
+  'till/ReceiptPrint.vue': 'T1 (#73 till)',
+  'till/ReturnForm.vue': 'T1 (#73 till)',
+  'till/SalesList.vue': 'T1 (#73 till)',
+  'till/TillReceipt.vue': 'T1 (#73 till)',
+  'till/TillSectionCard.vue': 'T1 (#73 till)',
+};
+
+/** Each entry file's own facts, read from its text. */
+function entryFacts(text: string) {
+  const na = /notApplicable:\s*\{([\s\S]*?)\n\s*\},?/.exec(text)?.[1] ?? '';
+  return {
+    source: /\bsource:\s*'([^']+)'/.exec(text)?.[1] ?? null,
+    imports: [...text.matchAll(/from\s+'([^']+)'/g)].map((m) => m[1]),
+    kinds: new Set([...text.matchAll(/\bkind:\s*'(\w+)'/g)].map((m) => m[1])),
+    notApplicable: new Set(
+      [...na.matchAll(/^\s*(\w+):\s*['`]/gm)].map((m) => m[1])
+    ),
+  };
+}
+
+/** What an entry still lacks, in words a contributor can act on. */
+function entryProblems(
+  rel: string,
+  text: string,
+  base = rel.startsWith('ui/')
+): string[] {
+  const f = entryFacts(text);
+  const out: string[] = [];
+  const where = `ui/gallery/entries/${rel.replace(/\.vue$/, '.ts')}`;
+  if (f.source !== rel) out.push(`${where}: source should be '${rel}'`);
+  if (!f.imports.some((i) => i.endsWith(`/src/components/${rel}`)))
+    out.push(`${where}: doesn't import ui/src/components/${rel}`);
+  if (base)
+    for (const k of STATE_KINDS)
+      if (!f.kinds.has(k) && !f.notApplicable.has(k))
+        out.push(
+          `${where}: no '${k}' state; add one (kind: '${k}') or say why in notApplicable.${k}`
+        );
+  return out;
+}
+
+/** A prototype page's import that isn't in the closed set, if any. */
+function outsideClosedSet(imports: string[], withEntry: Set<string>): string[] {
+  return imports.filter((i) => {
+    if (i === 'vue' || i === 'vue-router') return false;
+    if (/^\.\.\/(sample|demo|types)\b/.test(i)) return false;
+    const c = /\/src\/components\/(.+\.vue)$/.exec(i)?.[1];
+    return !(c && withEntry.has(c));
+  });
+}
+
+test('design #77: every component has a gallery entry with its states; a new one without fails with what to add', (t) => {
+  const vue = files(components)
+    .filter((f) => f.endsWith('.vue'))
+    .map((f) => path.relative(components, f).split(path.sep).join('/'));
+  const entryOf = (rel: string) =>
+    path.join(entriesDir, rel.replace(/\.vue$/, '.ts'));
+  const withEntry = vue.filter((rel) => fs.existsSync(entryOf(rel)));
+  const missing = vue
+    .filter((rel) => !withEntry.includes(rel) && !(rel in PENDING))
+    .map(
+      (rel) =>
+        `ui/src/components/${rel} has no gallery entry: add ui/gallery/entries/${rel.replace(
+          /\.vue$/,
+          '.ts'
+        )} with its states and sample data, in the same change (docs/design.md, Gallery)`
+    );
+  t.deepEqual(
+    missing,
+    [],
+    `${vue.length} components: each has an entry or is listed as due`
+  );
+  t.deepEqual(
+    Object.keys(PENDING).filter(
+      (rel) => !vue.includes(rel) || withEntry.includes(rel)
+    ),
+    [],
+    'the due list names only components that exist and still have no entry (drop a name once its entry lands)'
+  );
+  const base = vue.filter((rel) => rel.startsWith('ui/'));
+  t.deepEqual(
+    base.filter((rel) => !withEntry.includes(rel)),
+    [],
+    `the ${base.length} base components (ui/src/components/ui) all have entries`
+  );
+  // Every entry file documents a component that exists.
+  const entryFiles = files(entriesDir)
+    .filter((f) => f.endsWith('.ts'))
+    .map((f) => path.relative(entriesDir, f).split(path.sep).join('/'));
+  t.deepEqual(
+    entryFiles.filter((e) => !vue.includes(e.replace(/\.ts$/, '.vue'))),
+    [],
+    'each entry file is named after its component'
+  );
+  const problems = withEntry.flatMap((rel) =>
+    entryProblems(rel, fs.readFileSync(entryOf(rel), 'utf8'))
+  );
+  t.deepEqual(
+    problems,
+    [],
+    'each entry names and imports its component; each base entry shows default, focus, disabled, loading, error and long text, or says why not'
+  );
+
+  // The check catches what it is for.
+  t.deepEqual(
+    entryProblems(
+      'ui/Button.vue',
+      `import Button from '../../../src/components/ui/Button.vue';
+       defineEntry({ source: 'ui/Button.vue', states: [
+         { kind: 'default' }, { kind: 'focus' }, { kind: 'disabled' },
+         { kind: 'loading' }, { kind: 'long' } ],
+         notApplicable: {
+           focus: 'x',
+         },
+       })`
+    ),
+    [
+      "ui/gallery/entries/ui/Button.ts: no 'error' state; add one (kind: 'error') or say why in notApplicable.error",
+    ],
+    'a missing state is named, with what to add'
+  );
+  t.equal(
+    entryProblems('ui/Card.vue', `source: 'ui/Badge.vue'`).length,
+    2 + STATE_KINDS.length,
+    'a wrong source, a missing import and no states: each caught'
+  );
+  t.end();
+});
+
+test('design #77: prototype pages use only gallery components and sample data (a closed set); sample data is pure data; the gallery stores nothing', (t) => {
+  const withEntry = new Set(
+    files(entriesDir)
+      .filter((f) => f.endsWith('.ts'))
+      .map((f) =>
+        path
+          .relative(entriesDir, f)
+          .split(path.sep)
+          .join('/')
+          .replace(/\.ts$/, '.vue')
+      )
+  );
+  const pagesDir = path.join(gallery, 'pages');
+  const pages = fs.existsSync(pagesDir) ? files(pagesDir) : [];
+  const outside = pages.flatMap((f) =>
+    outsideClosedSet(
+      [...fs.readFileSync(f, 'utf8').matchAll(/from\s+'([^']+)'/g)].map(
+        (m) => m[1]
+      ),
+      withEntry
+    ).map((i) => `${path.relative(ui, f)}: ${i}`)
+  );
+  t.deepEqual(
+    outside,
+    [],
+    `${pages.length} prototype pages (ui/gallery/pages/): imports only from gallery components and sample data`
+  );
+  t.deepEqual(
+    outsideClosedSet(
+      [
+        'vue',
+        '../../src/components/ui/Button.vue',
+        '../sample/inbox',
+        '../../src/pages/Approvals.vue',
+        '../../src/lib/useApi',
+        '../../src/components/DecidePanel.vue',
+      ],
+      new Set(['ui/Button.vue'])
+    ),
+    [
+      '../../src/pages/Approvals.vue',
+      '../../src/lib/useApi',
+      '../../src/components/DecidePanel.vue',
+    ],
+    'the closed set refuses an app page, the API client and a component without an entry'
+  );
+
+  // Sample data: only `import type` from outside sample/ (erased), so a
+  // test can load it with no UI runtime (lead r97).
+  const sampleDir = path.join(gallery, 'sample');
+  const runtime = files(sampleDir).flatMap((f) =>
+    [
+      ...fs
+        .readFileSync(f, 'utf8')
+        .matchAll(/^import\s+(?!type\b)[^;]*?from\s+'([^']+)'/gm),
+    ]
+      .map((m) => m[1])
+      .filter((i) => !i.startsWith('./'))
+      .map((i) => `${path.relative(ui, f)}: ${i}`)
+  );
+  t.deepEqual(
+    runtime,
+    [],
+    `${
+      files(sampleDir).length
+    } sample modules: no runtime import from outside sample/`
+  );
+
+  // The gallery keeps nothing: no storage, no cookie, no request.
+  const keeps = galleryFiles().filter((f) =>
+    /localStorage|sessionStorage|document\.cookie|indexedDB|\bfetch\s*\(/.test(
+      fs.readFileSync(f, 'utf8')
+    )
+  );
+  t.deepEqual(
+    keeps.map((f) => path.relative(ui, f)),
+    [],
+    'no storage, cookie or fetch anywhere in ui/gallery'
   );
   t.end();
 });

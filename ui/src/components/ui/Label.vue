@@ -14,5 +14,6 @@ defineProps<{ for?: string }>();
   line-height: 1.25rem;
   font-weight: 500;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 </style>

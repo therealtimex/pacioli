@@ -1,0 +1,133 @@
+<script setup lang="ts">
+/**
+ * The Pacioli design gallery's review bar (#77): the page (a component),
+ * the scenario (one state, or all), the theme and the width. The chosen
+ * page draws in an iframe at that width, so the app's media queries apply
+ * as in a window that wide. The address keeps the choice, so a review can
+ * link straight to it. No server, no token: sample data only.
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, watch } from 'vue';
+import Label from '../src/components/ui/Label.vue';
+import Select from '../src/components/ui/Select.vue';
+import { ALL, ENTRIES, readChoice, writeChoice } from './registry';
+import type { Choice } from './registry';
+import { STATE_KINDS, THEMES, WIDTHS } from './types';
+
+const choice = reactive<Choice>(readChoice(window.location.hash));
+const entry = computed(() => ENTRIES.find((e) => e.id === choice.page));
+const groups = computed(() => [...new Set(ENTRIES.map((e) => e.group))]);
+const frameSrc = computed(
+  () => `./index.html?frame=1&${writeChoice({ ...choice })}`
+);
+const notApplicable = computed(() =>
+  STATE_KINDS.flatMap((k) => {
+    const why = entry.value?.notApplicable?.[k];
+    return why ? [{ kind: k, why }] : [];
+  })
+);
+
+function onPage(v: string) {
+  choice.page = v;
+  choice.scenario = ALL;
+}
+function fromAddress() {
+  Object.assign(choice, readChoice(window.location.hash));
+}
+watch(
+  choice,
+  (c) => {
+    const hash = `#${writeChoice({ ...c })}`;
+    if (window.location.hash !== hash)
+      window.history.replaceState(null, '', hash);
+    document.title = `${entry.value?.title ?? ''} · Pacioli design gallery`;
+  },
+  { immediate: true }
+);
+onMounted(() => window.addEventListener('hashchange', fromAddress));
+onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
+</script>
+
+<template>
+  <div class="min-h-screen bg-bg text-text">
+    <header
+      class="bg-chrome border-b border-border px-4 py-3 space-y-3"
+      data-test="review-bar"
+    >
+      <h1 class="text-lg font-bold">Pacioli design gallery</h1>
+      <div class="flex flex-wrap items-end gap-3">
+        <div class="space-y-1">
+          <Label for="g-page">Page</Label>
+          <Select
+            id="g-page"
+            :model-value="choice.page"
+            data-test="g-page"
+            @update:model-value="onPage"
+          >
+            <optgroup v-for="g in groups" :key="g" :label="g">
+              <option
+                v-for="e in ENTRIES.filter((x) => x.group === g)"
+                :key="e.id"
+                :value="e.id"
+              >
+                {{ e.title }}
+              </option>
+            </optgroup>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="g-scenario">Scenario</Label>
+          <Select
+            id="g-scenario"
+            v-model="choice.scenario"
+            data-test="g-scenario"
+          >
+            <option :value="ALL">All states</option>
+            <option v-for="s in entry?.states ?? []" :key="s.id" :value="s.id">
+              {{ s.label }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="g-theme">Theme</Label>
+          <Select id="g-theme" v-model="choice.theme" data-test="g-theme">
+            <option v-for="th in THEMES" :key="th" :value="th">
+              {{ th === 'light' ? 'Light' : 'Dark' }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="g-width">Width</Label>
+          <Select
+            id="g-width"
+            :model-value="String(choice.width)"
+            data-test="g-width"
+            @update:model-value="(v: string) => (choice.width = Number(v))"
+          >
+            <option v-for="w in WIDTHS" :key="w" :value="String(w)">
+              {{ w === 1024 ? '1024 (sidebar open)' : String(w) }}
+            </option>
+          </Select>
+        </div>
+      </div>
+      <div v-if="entry" class="text-sm text-text-muted space-y-1">
+        <p>
+          {{ entry.about }}
+          <code class="font-mono">ui/src/components/{{ entry.source }}</code>
+        </p>
+        <p v-for="n in notApplicable" :key="n.kind" data-test="g-na">
+          No {{ n.kind }} state: {{ n.why }}
+        </p>
+      </div>
+    </header>
+    <div class="overflow-x-auto" data-test="g-stage">
+      <iframe
+        :key="frameSrc"
+        :src="frameSrc"
+        :title="`${entry?.title ?? ''}, ${choice.width} px, ${choice.theme}`"
+        class="block border-0 bg-bg"
+        :style="{ width: `${choice.width}px`, height: 'calc(100vh - 9rem)' }"
+        data-test="g-frame"
+      />
+    </div>
+  </div>
+</template>

@@ -32,6 +32,8 @@ import {
 import { getFyo } from 'server/core';
 import { AGENT_TOKEN_NOTE } from 'server/cashiers';
 import test from 'tape';
+import { COMPANY as SAMPLE_COMPANY } from '../gallery/sample/company';
+import { INBOX as SAMPLE_INBOX } from '../gallery/sample/inbox';
 import { ApiError, createApi, isTokenRefusal } from '../src/lib/api';
 import {
   emptyInvoiceLine,
@@ -17803,10 +17805,18 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
   const hadWindow = 'window' in g;
   const windowBefore = g.window;
   let wideNow = true;
+  // lead r102: the breakpoint's change listeners, to widen the window.
+  const wideListeners = new Set<(e: { matches: boolean }) => void>();
   g.window = {
     addEventListener() {},
     removeEventListener() {},
-    matchMedia: () => ({ matches: wideNow }),
+    matchMedia: () => ({
+      matches: wideNow,
+      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) =>
+        wideListeners.add(fn),
+      removeEventListener: (_: string, fn: (e: { matches: boolean }) => void) =>
+        wideListeners.delete(fn),
+    }),
     localStorage: store,
     // The session's own store, apart (only the sidebar's key is looked at).
     sessionStorage: {
@@ -17869,7 +17879,22 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
     call(app.byTest('menu-close')[0], 'onClick');
     await settle();
     shellSeen.push(shape());
+    // lead r102 (verifier-2 r77 note): the panel open below 1024 px, then
+    // the window widened past it: the panel closes.
+    call(app.byTest('menu-button')[0], 'onClick');
+    await settle();
+    const openNarrow = app.byTest('menu-panel').length;
+    wideNow = true;
+    for (const fn of wideListeners) fn({ matches: true });
+    await settle();
+    shellSeen.push([
+      openNarrow,
+      app.byTest('menu-panel').length,
+      app.byTest('menu-button')[0]?.props['aria-expanded'],
+      wideListeners.size,
+    ]);
     app.unmount();
+    shellSeen.push(wideListeners.size);
     // Stored hidden: the next start opens without the sidebar.
     kept.set('pacioli.ui.sidebar', 'hidden');
     const again = await mountPage(path.join(root, 'ui/src/App.vue'), {
@@ -17908,10 +17933,12 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
       [1, 1, 1, 2, 2, 1],
       'true',
       [1, 1, 0, 1, 1, 1],
+      [1, 0, 'false', 1],
+      0,
       0,
       [0, 0, 0, 1, 1],
     ],
-    'the shell: the owner’s sidebar (the list, the account, Hide) and the bar’s Menu; Hide removes it and is stored; Menu from 1024 px brings it back and forgets Hide; below 1024 px Menu opens the panel, Close shuts it; stored hidden, it starts hidden; a cashier has no sidebar, Menu or list, only the account with Sign out'
+    'the shell: the owner’s sidebar (the list, the account, Hide) and the bar’s Menu; Hide removes it and is stored; Menu from 1024 px brings it back and forgets Hide; below 1024 px Menu opens the panel, Close shuts it; the panel open, widening past 1024 px closes it (one listener, removed on unmount); stored hidden, it starts hidden; a cashier has no sidebar, Menu or list, only the account with Sign out'
   );
   t.ok(
     roleSeen[0] !== '' && roleSeen[0] === roleSeen[1],
@@ -18172,6 +18199,93 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
     ],
     [true, 1, { tabindex: '-1' }, 3, false, true, true],
     'after navigation the page heading takes focus once rendered (made focusable); a field the page focused keeps it; focus in the header or the Menu is free to move'
+  );
+  t.end();
+});
+
+/**
+ * #77: where a gallery sample's shape and the server's answer differ, as
+ * "path: what". Keys must match both ways; arrays compare their first
+ * items; null on either side matches anything; `snapshot` (shaped by the
+ * document type) is compared at the top only.
+ */
+function shapeDiff(sample: unknown, real: unknown, at = ''): string[] {
+  const obj = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (sample === null || real === null) return [];
+  if (Array.isArray(sample) || Array.isArray(real)) {
+    if (!Array.isArray(sample) || !Array.isArray(real))
+      return [`${at}: a list on one side only`];
+    return sample.length && real.length
+      ? shapeDiff(sample[0], real[0], `${at}[0]`)
+      : [];
+  }
+  if (obj(sample) || obj(real)) {
+    if (!obj(sample) || !obj(real))
+      return [`${at}: an object on one side only`];
+    const out: string[] = [];
+    for (const k of Object.keys(real))
+      if (!(k in sample))
+        out.push(`${at}.${k}: sent by the server, not in the sample`);
+    for (const k of Object.keys(sample))
+      if (!(k in real))
+        out.push(`${at}.${k}: in the sample, not sent by the server`);
+    for (const k of Object.keys(sample))
+      if (k in real && k !== 'snapshot')
+        out.push(...shapeDiff(sample[k], real[k], `${at}.${k}`));
+    return out;
+  }
+  return typeof sample === typeof real
+    ? []
+    : [`${at}: ${typeof sample} in the sample, ${typeof real} from the server`];
+}
+
+test('ui #77 G1: the gallery’s sample data has the server’s shapes (the company view; the inbox with a waiting journal entry)', async (t) => {
+  const get = async (p: string) => {
+    const res = await fetch(`${server!.url}${p}`, {
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    });
+    const body = (await res.json()) as Record<string, unknown>;
+    delete body.success;
+    return body;
+  };
+  const company = await get('/api/view/company');
+  const je = await draftJE('2026-10-31', '420.00', 'gallery shape (synthetic)');
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('gallery-shape'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const inbox = await get('/api/approvals?kind=all&waiting=1&limit=200');
+  const row = (inbox.requests as { id: string }[]).find(
+    (r) => r.id === String(req.approval.id)
+  );
+  const [sampleRow] = SAMPLE_INBOX.requests;
+  t.ok(
+    row,
+    `the waiting journal entry is in the inbox (${String(req.approval.id)})`
+  );
+  t.deepEqual(
+    [
+      shapeDiff({ company: SAMPLE_COMPANY }, company),
+      shapeDiff({ ...SAMPLE_INBOX, requests: [] }, { ...inbox, requests: [] }),
+      shapeDiff(sampleRow, row),
+    ],
+    [[], [], []],
+    'ui/gallery/sample: the company view, the inbox answer and its row have the keys the server sends, no more, no fewer'
+  );
+  // The check catches what it is for.
+  t.deepEqual(
+    shapeDiff(
+      { a: 1, b: { c: '' }, d: [{ e: 1 }] },
+      { a: 1, b: { c: '', x: 1 }, d: [{}], f: 2 }
+    ),
+    [
+      '.f: sent by the server, not in the sample',
+      '.b.x: sent by the server, not in the sample',
+      '.d[0].e: in the sample, not sent by the server',
+    ],
+    'a key the server adds, and one it drops, are each named with their path'
   );
   t.end();
 });
@@ -18490,6 +18604,33 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         ],
       ],
       'ui r94 U1 in Chromium at 390, by keyboard: the panel opens with focus on Approvals; 40 Tabs stay inside it; Escape gives focus back to Menu; its account opens with the language and Escape closes the account only; choosing Reports closes the panel and focuses the trial balance’s heading (no focus ring); no page errors'
+    );
+    // lead r102 (verifier-2 r77 note): the panel open at 390, the window
+    // widened to 1280: the panel closes and focus goes to the sidebar's
+    // current page, not lost on the hidden Menu.
+    await page.goto(`${server!.url}/#/approvals`);
+    await page.waitForSelector('main h1');
+    await page.focus('[data-test=menu-button]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#app-menu');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForSelector('#app-menu', { state: 'detached' });
+    await page.waitForFunction(
+      () => document.activeElement?.closest('[data-test=sidebar]') !== null,
+      undefined,
+      { timeout: 5000 }
+    );
+    t.deepEqual(
+      [
+        await page.locator('#app-menu').count(),
+        await active(),
+        await page.evaluate(
+          () => document.activeElement?.getAttribute('aria-current') ?? ''
+        ),
+        errors,
+      ],
+      [0, 'nav.approvals', 'page', []],
+      'lead r102 in Chromium: the panel open at 390, the window widened to 1280: the panel closes and focus is on the sidebar’s current page (Approvals), not lost'
     );
     // r95 (#71): page widths in a wide window, 1920 with the sidebar and
     // 1440 with it hidden: each capped page's main is no wider than its cap

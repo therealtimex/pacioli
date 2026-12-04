@@ -29,6 +29,7 @@ withDefaults(defineProps<{ icon?: IconName; compact?: boolean }>(), {
   justify-content: center;
   gap: 0.75rem;
   text-align: center;
+  overflow-wrap: anywhere;
   min-height: 420px;
   padding: 4rem 0;
 }

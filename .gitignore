@@ -3,6 +3,7 @@ node_modules
 /dbs
 /dist
 /ui/dist
+/ui/gallery/dist
 /notebook
 
 # local env files

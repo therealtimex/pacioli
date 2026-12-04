@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, watchEffect } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  watchEffect,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, signOut, t } from './lib/session';
 import { api } from './lib/useApi';
@@ -127,21 +135,59 @@ function onMenu() {
   if (wide() && sidebarHidden.value) {
     sidebarHidden.value = false;
     storeSidebarHidden(false);
-    void nextTick(() => {
-      const bar = document.querySelector('[data-test=sidebar]');
-      (
-        bar?.querySelector<HTMLElement>('[aria-current="page"]') ??
-        bar?.querySelector<HTMLElement>('a')
-      )?.focus();
-    });
+    void nextTick(focusSidebarCurrent);
     return;
   }
   drawerOpen.value = true;
+}
+/** Focus the sidebar's current page (its first link if none is current). */
+function focusSidebarCurrent() {
+  const bar = document.querySelector('[data-test=sidebar]');
+  (
+    bar?.querySelector<HTMLElement>('[aria-current="page"]') ??
+    bar?.querySelector<HTMLElement>('a')
+  )?.focus();
 }
 function closeDrawer(back: boolean) {
   drawerOpen.value = false;
   if (back) void nextTick(() => menuButton.value?.focus());
 }
+
+// verifier-2 r77 note, lead r102: the panel is for below 1024 px. Widened
+// past it (a tablet turned to landscape) with the panel open, the panel
+// closes and focus goes where the wide shell has it: the sidebar's current
+// page, or Menu when the sidebar is hidden (Menu shows then).
+type WideQuery = {
+  matches: boolean;
+  addEventListener?: (
+    type: 'change',
+    fn: (e: { matches: boolean }) => void
+  ) => void;
+  removeEventListener?: (
+    type: 'change',
+    fn: (e: { matches: boolean }) => void
+  ) => void;
+};
+let wideQuery: WideQuery | null = null;
+function onWideChange(e: { matches: boolean }) {
+  if (!e.matches || !drawerOpen.value) return;
+  drawerOpen.value = false;
+  void nextTick(() => {
+    if (sidebarHidden.value) menuButton.value?.focus();
+    else focusSidebarCurrent();
+  });
+}
+onMounted(() => {
+  wideQuery =
+    (typeof window !== 'undefined' &&
+      (window.matchMedia?.('(min-width: 1024px)') as WideQuery | undefined)) ||
+    null;
+  wideQuery?.addEventListener?.('change', onWideChange);
+});
+onBeforeUnmount(() => {
+  wideQuery?.removeEventListener?.('change', onWideChange);
+  wideQuery = null;
+});
 </script>
 
 <template>

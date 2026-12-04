@@ -30,10 +30,11 @@
 # among them; 258 with #42's testTwoCentreLines, lead r122; 259 with #66's
 # testTillReturnsByLine; 262 on 523622ee's 261, #67's testTillReturnDiscard
 # and #46's testHealthBootWindow among them, with #70's
-# testApprovalOverview).
+# testApprovalOverview; 264 on 8741f776's 263 specs, with #77's
+# testGallery, the design gallery's build and headless pass).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=262
+MIN_SPEC_FILES=264
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
