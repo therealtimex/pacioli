@@ -25,7 +25,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **The review:**
     - a batch's items give each document's date, party, total and currency;
     - a payment gives `settles`: each invoice it pays, with `outstandingNow`, `thisPayment`, `outstandingAfter` and `overpayment`, and whether the payment has posted (`paymentPosted`: then it isn't taken off twice);
-    - a cancel gives what it cancels, and the `replacement` the agent names. `request_approval` takes `replacement`: same type and party, checked, stored unsigned in the new `AgentApproval.replacement`.
+    - a cancel gives what it cancels, and the `replacement` the agent names. `request_approval` takes `replacement`: same type and party, checked, stored unsigned in the new `AgentApproval.replacement`. Deciding a cancel records the replacement as it stood then in the approver action log (`decide_cancel`).
 
 ## v0.4.0 (preview), 2026-12-03
 
