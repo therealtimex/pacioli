@@ -104,9 +104,45 @@
 - **A foreign-currency account** (or a group whose leaves share one currency other than the company's) also gives `foreignCurrency`, `foreignOpeningBalance` and `foreignClosingBalance`, and on each line `foreignDebit`, `foreignCredit` and `foreignBalance`.
 - There is no paging. A year of a busy account is a few thousand lines.
 
+### From a statement figure (#72)
+
+A statement figure opens this ledger with the query its column gives (see "Drill-down" below). These optional parameters select rows as the statements do:
+- **`costCenter`, `project`, or `unassigned=costCenter|project`:** only the rows of that cost centre (a group centre takes the centres under it) or project, or the rows with none. This is the general ledger's and the P&L's filter. An unknown name gives 404 `NOT_FOUND`, and naming a centre together with `unassigned=costCenter` gives 400.
+- **`closingEntries=excluded`:** leaves out posted closing entries, the ones the P&L, cash flow and equity statements leave out (#49). The default is `included`, as the trial balance counts them.
+- **`since=fiscalYear`:** the opening counts from the start of the fiscal year that contains `from`, so an income or expense account opens at its year so far, not at every year before it. The default is `all`: every row before `from`.
+
+The answer also has:
+- `label` on the account and on each line (#48);
+- `movement` = debits − credits;
+- `filters`: `{ costCenter, project, closingEntries, since }`, where a centre or project is its name, `"unassigned"`, or null for none;
+- `openingFrom`: null, or the fiscal year's start under `since=fiscalYear`;
+- for a group, `accountBalances`: one row per leaf (and per group or subgroup with rows of its own), each with `account`, `label`, `openingBalance`, `debit`, `credit` and `closingBalance`. They add up to the group's figures.
+
+Without the new parameters it is the ledger above, and it equals the trial balance. testStatementDrillDown checks every combination against a recompute from the raw ledger rows.
+
 ## The financial statements
 
-The three routes return the agent tools' results as they are; `format=csv` (default `json`) gives the CSV layout described in [README.md](README.md#financial-statements). All three use live rows only and amounts in the company currency.
+The routes return the agent tools' results; `format=csv` (default `json`) gives the CSV layout described in [README.md](README.md#financial-statements). All use live rows only and amounts in the company currency.
+
+**Defaults (#72).** The views, but not the agent tools, fill in missing dates. "Today" is the server's clock.
+- **Profit and loss, cash flow:** without `to`, today; without `from`, the start of the fiscal year that contains `to`. So with no dates, the year to date.
+- **Balance sheet:** without `date`, today.
+- The dates used are in the answer (`fromDate`, `toDate`, `date`).
+
+**One column (#72).** `periodicity=none` (P&L and cash flow) gives one period, the whole range, whatever its length. `yearly` splits a range longer than a year.
+
+**Drill-down (#72).** In `json`, every column carries `ledger`: the query that opens a row's ledger (`/api/view/ledger?account=<the row's account>&<ledger>`). The ledger adds up to the figure.
+- **Profit and loss:**
+  - Each `periods[i]` and `comparative.periods[i]` has a `ledger`. The whole range has the top-level `ledger`, and the comparison's whole range `comparative.ledger`.
+  - With `groupBy`, each `columns[i]` has a `ledger`: the centre or project, or `unassigned` for Unassigned.
+  - The query carries the dates, the request's centre or project, `closingEntries=excluded` (`included` with `includeClosingEntries=true`) and `since=fiscalYear`.
+  - The figure is the ledger's `movement` for an expense, and −`movement` for income.
+  - `income.totalAccount` and `expense.totalAccount` name the root account whose row equals the section total, when there is one root, else null. Net profit opens no ledger.
+- **Balance sheet:**
+  - `ledger` (and `comparative.ledger`) is `{ from: periodStart, to: date }`. A row's balance is the ledger's `closingBalance` for an asset, and −`closingBalance` for a liability or equity.
+  - The period's profit opens the P&L instead: `equity.profitAndLoss` (and `equity.comparative.profitAndLoss`) is a `/api/view/profit-and-loss` query that counts closing entries, as the balance sheet does. Profit brought forward opens nothing.
+  - `asset.totalAccount` and `liability.totalAccount` work as for the P&L.
+- **Cash flow:** each period's `ledger` (and the top-level and comparative ones) opens the ledgers of `basis.cashAccounts`. Their openings and closings add up to `openingCash` and `closingCash`. Line and account rows don't open a ledger yet: a disposal or a revaluation moves part of an account's movement between lines.
 
 **Profit and loss.** Each period has a `label` for its column (`2026-10` for a calendar month, otherwise `from..to`). A page shows `income.accounts`, then `income.total`, then `expense.accounts`, `expense.total`, and `netProfit`. Each account has `level` (0 for a root) for its indent, `isGroup` (a group includes the accounts under it), `amounts[i]` for `periods[i]` and `total`, and `rootType`, `accountType` and `accountNumber`. With `compare`, the top-level `comparative` gives `compare`, `fromDate`, `toDate` and `periods`, and every account, section total and `netProfit` has `comparative: { amounts, total }` for those periods (0 where the comparison period has nothing); without it, `comparative` is `null`.
 
