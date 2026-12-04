@@ -406,3 +406,181 @@ export interface InboxAnswer {
   limit: number;
   requests: InboxRow[];
 }
+
+/* ------------------------------------------------------------------ */
+/* #69 D: the document view's settlements and history                  */
+/* ------------------------------------------------------------------ */
+
+/** What took an invoice to what it owes (posted rows only). */
+export interface SettlementView {
+  date: string | null;
+  kind: 'payment' | 'creditNote' | 'journal' | 'loyalty';
+  schemaName: string | null;
+  name: string | null;
+  /** The payment's method; null for every other kind. */
+  method: string | null;
+  /** What it took off what's owed, in the company currency. */
+  amount: string;
+  /** A foreign invoice: the same in its currency. */
+  foreignAmount?: string;
+}
+
+/** A draft that would settle it, with its newest open approval. */
+export interface WaitingSettlementView {
+  schemaName: string;
+  name: string;
+  date: string | null;
+  amount: string;
+  method: string | null;
+  approval: { id: string; kind: 'single' | 'batch'; status: string } | null;
+}
+
+/** The fields an invoice's document view gains (#69). */
+export interface InvoiceSettlementsView {
+  settlements: SettlementView[];
+  waitingPayments: WaitingSettlementView[];
+  /** Positive; null for a draft. */
+  stillOwed: string | null;
+  /**
+   * The base grand total (before any loyalty points: the stored totals are
+   * after them) less every settlement = stillOwed; null: a draft.
+   */
+  owedTies: boolean | null;
+  /** null: nothing owed, or not past due. */
+  daysOverdue: number | null;
+  /** A credit note only: what it took off its original. */
+  appliedToOriginal?: { name: string; amount: string } | null;
+}
+
+/** An approval as the document view lists it. */
+export interface DocumentApprovalRow {
+  id: string;
+  action: ApprovalAction;
+  status: ApprovalStatus;
+  effectiveStatus: string;
+  unused: ApprovalView['unused'];
+  current: boolean;
+  requestedBy: string;
+  requestedAt: string | null;
+  requestReason: string;
+  decision: DecisionView | null;
+  posted: PostedView | null;
+  order?: ApprovalView['order'];
+}
+
+/** A batch holding the document, as the document view lists it. */
+export interface DocumentBatchRow {
+  id: string;
+  item: string;
+  position: number;
+  status: BatchStatus;
+  itemCount: number;
+  requestedBy: string;
+  requestedAt: string | null;
+  decision: {
+    approverId: string | null;
+    approverKind: ApproverKind | null;
+    reason: string | null;
+    decidedAt: string | null;
+  } | null;
+  postedFromBatch: boolean;
+}
+
+/** A line of a document's history (#69), oldest first. */
+export interface HistoryEventView {
+  at: string | null;
+  event:
+    | 'drafted'
+    | 'requested'
+    | 'approved'
+    | 'rejected'
+    | 'posted'
+    | 'cancelled'
+    | 'confirmed';
+  by: string | null;
+  /** The APR or APB; null for drafted. */
+  ref: string | null;
+  /** On `requested`: the request's effective status. */
+  effectiveStatus?: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* #72: the account ledger (/api/view/ledger), a statement's drill-down */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The query a statement column's `ledger` carries (#72): add `account` and
+ * it opens /api/view/ledger. The balance sheet's `equity.profitAndLoss`
+ * carries `periodicity` and `includeClosingEntries` for the P&L instead.
+ */
+export interface StatementLedgerQuery {
+  from: string;
+  to: string;
+  costCenter?: string;
+  project?: string;
+  unassigned?: 'costCenter' | 'project';
+  closingEntries?: 'included' | 'excluded';
+  since?: 'all' | 'fiscalYear';
+  periodicity?: 'none';
+  includeClosingEntries?: 'true';
+}
+
+export interface LedgerLineView {
+  date: string;
+  referenceType: string;
+  referenceName: string;
+  account: string;
+  /** #48: its label, else its name. */
+  label: string;
+  party: string | null;
+  remark: string | null;
+  debit: string;
+  credit: string;
+  /** The running balance, debit positive. */
+  balance: string;
+  /** A foreign-currency account's lines only. */
+  foreignDebit?: string;
+  foreignCredit?: string;
+  foreignBalance?: string;
+}
+
+/** GET /api/view/ledger: one account's (or a group's) posted lines. */
+export interface LedgerView {
+  account: string;
+  label: string;
+  isGroup: boolean;
+  /** The leaf accounts it covers. */
+  accounts: string[];
+  rootType: string;
+  currency: string;
+  foreignCurrency: string | null;
+  from: string;
+  to: string;
+  /** #72: how the rows were chosen ("unassigned": rows without one). */
+  filters: {
+    costCenter: string | null;
+    project: string | null;
+    closingEntries: 'included' | 'excluded';
+    since: 'all' | 'fiscalYear';
+  };
+  /** #72: where the opening starts (null: the first row). */
+  openingFrom: string | null;
+  openingBalance: string;
+  totals: { debit: string; credit: string };
+  /** #72: debit − credit in the period: a statement figure's own. */
+  movement: string;
+  closingBalance: string;
+  foreignOpeningBalance?: string;
+  foreignClosingBalance?: string;
+  /** #72: a group's figures per account it posts on. */
+  accountBalances?: {
+    account: string;
+    label: string;
+    openingBalance: string;
+    debit: string;
+    credit: string;
+    closingBalance: string;
+  }[];
+  count: number;
+  lines: LedgerLineView[];
+}

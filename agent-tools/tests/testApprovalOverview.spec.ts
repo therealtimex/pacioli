@@ -911,6 +911,44 @@ test("B: a cancel names its replacement: checked, shown apart from what's approv
   );
 
   await approve(id);
+  // Lead r132 (verifier-2 r103 note 2): the replacement in force at the
+  // decision (changed while pending, from the first to `second`) is in the
+  // approver action log with the decision.
+  const logged = async () =>
+    (
+      (
+        (await handleApprovalsRequest(
+          {
+            method: 'GET',
+            action: 'actions',
+            query: {},
+            body: undefined,
+            headers: auth,
+          },
+          { getFyo: () => fyo }
+        )) as Any
+      ).payload.actions as Any[]
+    ).filter((a) => a.detail?.approval === id);
+  const atDecision = await logged();
+  t.deepEqual(
+    atDecision.map((a) => [
+      a.action,
+      a.approverId,
+      a.detail.decision,
+      a.detail.name,
+      a.detail.replacement,
+    ]),
+    [
+      [
+        'decide_cancel',
+        'human-1',
+        'approve',
+        old,
+        { schemaName: 'SalesInvoice', name: second },
+      ],
+    ],
+    'the decision is logged with the replacement in force then (second, not the first)'
+  );
   const signedBefore = (await one(id)).decision.signatureValid;
   const kept = await write(
     'request_approval',
@@ -933,6 +971,11 @@ test("B: a cancel names its replacement: checked, shown apart from what's approv
     [signedBefore, tampered.decision.signatureValid, tampered.effectiveStatus],
     [true, true, 'approved'],
     'the replacement is not signed: changing it leaves the signature valid (the pointer, not the decision)'
+  );
+  t.deepEqual(
+    (await logged()).map((a) => a.detail.replacement.name),
+    [second],
+    'the row changed after: the log still holds the one the approver saw'
   );
 });
 
