@@ -122,9 +122,17 @@ import {
   companyCurrency,
   ledgerEntriesFor,
   loadDoc,
+  loyaltyRedemption,
   serializeInvoice,
   serializeJournalEntry,
 } from './helpers';
+import { invoiceSettlements } from './invoiceSettlements';
+import { AGENT_TOOL_CALL } from './store';
+import type {
+  DocumentApprovalRow,
+  DocumentBatchRow,
+  HistoryEventView,
+} from './viewTypes';
 import { invokeAgentTool, serialized } from './invoke';
 import {
   accountRows,
@@ -584,6 +592,10 @@ const ledgerQuery = s.object({
   since: s.optional(s.enum(['all', 'fiscalYear'] as const)),
 });
 const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
+// #69: the day `daysOverdue` is counted to (default today).
+const documentQuery = s.object({
+  asOf: s.optional(s.date('As at, YYYY-MM-DD: the day daysOverdue counts to.')),
+});
 const stockLedgerQuery = s.object({
   fromDate: s.optional(s.date('First day (inclusive).')),
   toDate: s.date('Last day (inclusive).'),
@@ -1647,7 +1659,11 @@ const ROUTES: Record<
   },
 
   async document(fyo, query, params) {
-    parse(noQuery, query);
+    // #69: asOf dates daysOverdue (default today).
+    const q = parse<InferShape<typeof documentQuery.shape>>(
+      documentQuery,
+      query
+    );
     const schemaName = params.schemaName ?? '';
     // #53 (lead r109): an order too (its confirm approvals).
     const viewable = [...POSTABLE_SCHEMAS, SALES_ORDER, PURCHASE_ORDER];
@@ -1660,7 +1676,7 @@ const ROUTES: Record<
       ]);
     }
     const name = params.name ?? '';
-    return serialized(() => documentView(fyo, schemaName, name));
+    return serialized(() => documentView(fyo, schemaName, name, q.asOf));
   },
 
   async 'vat-invoices'(fyo, query) {
@@ -2030,7 +2046,8 @@ async function accountLedger(
 async function documentView(
   fyo: Fyo,
   schemaName: string,
-  name: string
+  name: string,
+  asOf?: string
 ): Promise<Payload> {
   const doc = await loadDoc(fyo, schemaName, name, 'name');
   let document: Payload;
@@ -2077,6 +2094,19 @@ async function documentView(
       ...(await serializeInvoice(fyo, doc)),
       // Posted journal entries that settle it (WP10), names sorted.
       settledBy: await settlingJournalEntries(fyo, schemaName, name),
+      // #69 (lead r128, S1-2): the payments, credit notes, journal lines
+      // and loyalty points that took it to what it owes, the drafts that
+      // would settle it, still owed, whether they add up, days overdue.
+      ...(await invoiceSettlements(fyo, schemaName, name, {
+        asOf,
+        loyaltyValue: doc.redeemLoyaltyPoints
+          ? (
+              (await loyaltyRedemption(fyo, doc)) as {
+                loyaltyRedemption?: { value: string };
+              }
+            ).loyaltyRedemption?.value ?? null
+          : null,
+      })),
       // #10: the party's and the company's contact details as the invoice
       // shows them. Current values: an invoice keeps no copy of an address.
       contacts: {
@@ -2094,7 +2124,7 @@ async function documentView(
   // source number, when); read-only, outside the signed content.
   document.importSource = await importSourceOf(fyo, schemaName, name);
 
-  const approvals = [];
+  const approvals: DocumentApprovalRow[] = [];
   for (const record of await listApprovalRecords(fyo, {
     schemaName,
     name,
@@ -2121,10 +2151,10 @@ async function documentView(
   }
 
   const items = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
-    fields: ['name', 'batch', 'position', 'consumedAt'],
+    fields: ['name', 'batch', 'position', 'consumedAt', 'consumedBy'],
     filters: { referenceType: schemaName, referenceName: name },
   })) as Record<string, unknown>[];
-  const batches = [];
+  const batches: DocumentBatchRow[] = [];
   for (const item of items) {
     const b = await getBatch(fyo, item.batch as string);
     if (!b) continue;
@@ -2149,7 +2179,104 @@ async function documentView(
   }
   batches.sort((a, b) => a.id.localeCompare(b.id));
 
-  return { document, approvals, batches };
+  return {
+    document,
+    approvals,
+    batches,
+    history: await documentHistory(fyo, schemaName, name, approvals, batches, items),
+  };
+}
+
+/**
+ * #69 (lead r128, S1-2): the document's history, oldest first.
+ *
+ * - **drafted:** by the first agent call that named it, else by the person
+ *   who drafted it in the UI (an approval's `draftedBy`), else when it was
+ *   made, by no one known.
+ * - **Each single approval and batch:** `requested` (with its effective
+ *   status, so an unused or lapsed one says so), then `approved` or
+ *   `rejected`, then `posted`, `cancelled` (a cancel's) or `confirmed`
+ *   (#53).
+ *
+ * Read from what the view already returns, and the call log.
+ */
+async function documentHistory(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  approvals: DocumentApprovalRow[],
+  batches: DocumentBatchRow[],
+  items: Record<string, unknown>[]
+): Promise<HistoryEventView[]> {
+  type Event = HistoryEventView;
+  const iso = (v: unknown) => {
+    if (!v) return null;
+    const d = v instanceof Date ? v : new Date(String(v));
+    return Number.isNaN(+d) ? null : d.toISOString();
+  };
+  const out: Event[] = [];
+  const [call] = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+    fields: ['agentId', 'created'],
+    filters: { referenceType: schemaName, referenceName: name, status: 'completed' },
+    orderBy: 'created',
+    order: 'asc',
+    limit: 1,
+  })) as Record<string, unknown>[];
+  if (call) {
+    out.push({ at: iso(call.created), event: 'drafted', by: String(call.agentId), ref: null });
+  } else {
+    const records = await listApprovalRecords(fyo, { schemaName, name, limit: 100 });
+    const ui = records.reverse().find((r) => r.draftedBy);
+    const created = await fyo.getValue(schemaName, name, 'created');
+    out.push({ at: iso(created), event: 'drafted', by: ui?.draftedBy ?? null, ref: null });
+  }
+  for (const a of approvals) {
+    out.push({
+      at: a.requestedAt,
+      event: 'requested',
+      by: a.requestedBy,
+      ref: a.id,
+      effectiveStatus: a.effectiveStatus,
+    });
+    if (a.decision)
+      out.push({
+        at: a.decision.decidedAt,
+        event: a.decision.decision === 'reject' ? 'rejected' : 'approved',
+        by: a.decision.approverId,
+        ref: a.id,
+      });
+    if (a.posted)
+      out.push({
+        at: a.posted.at,
+        event:
+          a.action === 'cancel' ? 'cancelled' : a.action === 'confirm' ? 'confirmed' : 'posted',
+        by: a.posted.by,
+        ref: a.id,
+      });
+  }
+  for (const b of batches) {
+    out.push({ at: b.requestedAt, event: 'requested', by: b.requestedBy, ref: b.id, effectiveStatus: b.status });
+    if (b.decision)
+      out.push({
+        at: b.decision.decidedAt,
+        event: b.status === 'rejected' ? 'rejected' : 'approved',
+        by: b.decision.approverId,
+        ref: b.id,
+      });
+    const item = items.find((i) => i.name === b.item);
+    if (item?.consumedAt)
+      out.push({ at: iso(item.consumedAt), event: 'posted', by: (item.consumedBy as string) || null, ref: b.id });
+  }
+  // Oldest first; an unknown time last; the same instant in the order above.
+  return out
+    .map((e, i) => ({ e, i }))
+    .sort(
+      (x, y) =>
+        (x.e.at === null ? 1 : 0) - (y.e.at === null ? 1 : 0) ||
+        (x.e.at ?? '').localeCompare(y.e.at ?? '') ||
+        x.i - y.i
+    )
+    .map(({ e }) => e);
 }
 
 /* ------------------------------------------------------------------ */

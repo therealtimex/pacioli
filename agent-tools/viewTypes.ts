@@ -406,3 +406,97 @@ export interface InboxAnswer {
   limit: number;
   requests: InboxRow[];
 }
+
+/* ------------------------------------------------------------------ */
+/* #69 D: the document view's settlements and history                  */
+/* ------------------------------------------------------------------ */
+
+/** What took an invoice to what it owes (posted rows only). */
+export interface SettlementView {
+  date: string | null;
+  kind: 'payment' | 'creditNote' | 'journal' | 'loyalty';
+  schemaName: string | null;
+  name: string | null;
+  /** The payment's method; null for every other kind. */
+  method: string | null;
+  /** What it took off what's owed, in the company currency. */
+  amount: string;
+  /** A foreign invoice: the same in its currency. */
+  foreignAmount?: string;
+}
+
+/** A draft that would settle it, with its newest open approval. */
+export interface WaitingSettlementView {
+  schemaName: string;
+  name: string;
+  date: string | null;
+  amount: string;
+  method: string | null;
+  approval: { id: string; kind: 'single' | 'batch'; status: string } | null;
+}
+
+/** The fields an invoice's document view gains (#69). */
+export interface InvoiceSettlementsView {
+  settlements: SettlementView[];
+  waitingPayments: WaitingSettlementView[];
+  /** Positive; null for a draft. */
+  stillOwed: string | null;
+  /** The base grand total less every settlement = stillOwed; null: a draft. */
+  owedTies: boolean | null;
+  /** null: nothing owed, or not past due. */
+  daysOverdue: number | null;
+  /** A credit note only: what it took off its original. */
+  appliedToOriginal?: { name: string; amount: string } | null;
+}
+
+/** An approval as the document view lists it. */
+export interface DocumentApprovalRow {
+  id: string;
+  action: ApprovalAction;
+  status: ApprovalStatus;
+  effectiveStatus: string;
+  unused: ApprovalView['unused'];
+  current: boolean;
+  requestedBy: string;
+  requestedAt: string | null;
+  requestReason: string;
+  decision: DecisionView | null;
+  posted: PostedView | null;
+  order?: ApprovalView['order'];
+}
+
+/** A batch holding the document, as the document view lists it. */
+export interface DocumentBatchRow {
+  id: string;
+  item: string;
+  position: number;
+  status: BatchStatus;
+  itemCount: number;
+  requestedBy: string;
+  requestedAt: string | null;
+  decision: {
+    approverId: string | null;
+    approverKind: ApproverKind | null;
+    reason: string | null;
+    decidedAt: string | null;
+  } | null;
+  postedFromBatch: boolean;
+}
+
+/** A line of a document's history (#69), oldest first. */
+export interface HistoryEventView {
+  at: string | null;
+  event:
+    | 'drafted'
+    | 'requested'
+    | 'approved'
+    | 'rejected'
+    | 'posted'
+    | 'cancelled'
+    | 'confirmed';
+  by: string | null;
+  /** The APR or APB; null for drafted. */
+  ref: string | null;
+  /** On `requested`: the request's effective status. */
+  effectiveStatus?: string;
+}

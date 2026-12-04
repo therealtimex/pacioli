@@ -26,6 +26,14 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
     - a batch's items give each document's date, party, total and currency;
     - a payment gives `settles`: each invoice it pays, with `outstandingNow`, `thisPayment`, `outstandingAfter` and `overpayment`, and whether the payment has posted (`paymentPosted`: then it isn't taken off twice);
     - a cancel gives what it cancels, and the `replacement` the agent names. `request_approval` takes `replacement`: same type and party, checked, stored unsigned in the new `AgentApproval.replacement`. Deciding a cancel records the replacement as it stood then in the approver action log (`decide_cancel`).
+- **How an invoice came to owe what it owes** ([#69](https://github.com/therealtimex/pacioli/issues/69)). The document view of a sales or purchase invoice gives:
+  - `settlements`: payments, credit notes (by what each took off it), journal lines, loyalty points;
+  - `waitingPayments`, with their approval;
+  - `stillOwed` and `owedTies` (they add up);
+  - `daysOverdue` as at `?asOf` (default today);
+  - a `history`: drafted, then each approval requested, decided and posted.
+
+  A credit note's amount is derived, not stored, so existing notes need nothing.
 
 ## v0.4.0 (preview), 2026-12-03
 

@@ -22,7 +22,7 @@
 | `GET /api/view/allocations?asOf` | `{ allocations }`, as `get_allocation_schedules` returns it as at `asOf`: each prepaid or deferred schedule's monthly amount, posted and remaining, and how the balance accounts tie. |
 | `GET /api/view/fixed-assets?asOf` | `{ fixedAssets }`, as `get_fixed_asset_register` returns it as at `asOf`: each asset's cost, accumulated depreciation, net book value and status, the totals, and how the register ties to the ledger. |
 | `GET /api/view/changes-in-equity?from&to&compare&format` | `{ changesInEquity }`, as `get_changes_in_equity` returns it for `from`..`to`; `compare` is `previousPeriod` or `previousYear`. See below. |
-| `GET /api/view/document/:schemaName/:name` | `{ document, approvals, batches }`. See below. |
+| `GET /api/view/document/:schemaName/:name?asOf` | `{ document, approvals, batches, history }`. See below. `asOf` (YYYY-MM-DD, default today) dates an invoice's `daysOverdue` (#69). |
 | `GET /api/view/dimensions` | #42: `{ costCenters: [{ name, parentCostCenter, isGroup, disabled }], projects: [{ name, party, status, disabled }] }`, as `list_dimensions` has them: the centres flat, a group before its children, disabled ones included and marked. A line takes a centre that isn't a group or disabled, and an open, enabled project. |
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
 | `GET /api/view/gst-register?kind=sales\|purchase&from&to&format` | `{ gstRegister }`, as `get_gst_register` returns it (India, #24). |
@@ -195,6 +195,22 @@ The routes return the agent tools' results; `format=csv` (default `json`) gives 
 ## One document
 
 `schemaName` is one of `SalesInvoice`, `PurchaseInvoice`, `Payment`, `JournalEntry`, `Shipment`, `PurchaseReceipt` or `StockMovement` (#18), or (#53) `SalesOrder` / `PurchaseOrder`.
+
+- **How an invoice came to owe what it owes** (#69, sales and purchase invoices, credit notes included). It is derived from stored rows; nothing is stored for it.
+  - **`settlements`**, oldest first, each `{ date, kind, schemaName, name, method, amount }`. `amount` is what it took off what's owed, in the company currency. `kind` is one of:
+    - `payment`: a posted payment's row for it; `method` is the payment's method;
+    - `creditNote`: a posted credit note, by what it took off the invoice. That is min(what was owed then, the note's total): the rest stays on the note, owed back. It isn't stored, so it is derived as the note's |total| − its |outstanding| − what was refunded or settled against the note. On a foreign invoice it is the note's whole total, as `foreignInvoicePosition` counts it;
+    - `journal`: a posted journal line naming it, net (a sales invoice's credit − debit, a purchase invoice's debit − credit);
+    - `loyalty`: the loyalty points it redeems.
+  - **On a foreign invoice** (#5), each row also gives `foreignAmount`, in the invoice's currency. Foreign invoices are settled by journal entries, never payments.
+  - **`waitingPayments`:** draft payments (or journal entries) naming it, each `{ date, schemaName, name, method, amount, approval }`. `approval` is its newest open approval, `{ id, kind: "single" | "batch", status }`, or null.
+  - **`stillOwed`:** its outstanding, as a positive figure (null for a draft).
+  - **`owedTies`:** whether the base grand total less every settlement equals `stillOwed`. On a foreign invoice the check is in its currency, against `foreignOutstanding`. Null for a draft.
+  - **`daysOverdue`:** the days past its due date (else its date, as `list_overdue` ages) as at `asOf`. Null when nothing is owed or it isn't past due.
+  - **A credit note also gives `appliedToOriginal`** `{ name, amount }`. Its `settlements` are its refunds, and `owedTies` checks |total| − applied − refunds = what is owed back.
+- **`history`** (#69), oldest first, each `{ at, event, by, ref }`:
+  - `drafted`: by the first agent call that named it, else the person who drafted it in the UI, else unknown (`by` null);
+  - for each single approval and batch: `requested` (with `effectiveStatus`, so an unused or lapsed one says so), `approved` or `rejected`, then `posted`, `cancelled` (a cancel's) or `confirmed` (#53). `ref` is the APR or APB.
 
 - **An order** (#53) is as `get_order` gives it, without its progress and documents (`GET /api/view/order/:name` has those). It includes its `signOff`, and its `approvals` are its `confirm` approvals, each with `order`: what it signed (party, date, currency, `exchangeRate`, line count, `netTotal`, `grandTotal`, `companyTotal`) and the order's `status` now. No ledger entries: an order posts nothing.
 
