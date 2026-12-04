@@ -243,6 +243,8 @@ export async function profitAndLoss(
     compare?: PlCompare;
     /** Count posted year-end closing entries (default: leave them out). */
     includeClosingEntries?: boolean;
+    /** #72: one period, the whole range, whatever its length. */
+    wholeRange?: boolean;
     /**
      * #42 P3: only a cost centre's rows (with the centres under it) or a
      * project's; null: the rows without one ("unassigned").
@@ -252,8 +254,10 @@ export async function profitAndLoss(
 ) {
   const { fromDate, toDate, compare } = options;
   const months = monthsMap[options.periodicity ?? 'Monthly'];
-  const ranges = (from: string, to: string) =>
-    getForwardDateRanges(day(from), day(to).plus({ days: 1 }), months);
+  const ranges = (from: string, to: string): DateRange[] =>
+    options.wholeRange
+      ? [{ fromDate: day(from), toDate: day(to).plus({ days: 1 }) }]
+      : getForwardDateRanges(day(from), day(to).plus({ days: 1 }), months);
 
   const main = ranges(fromDate, toDate);
   const cmp = compare ? comparisonRange(fromDate, toDate, compare) : null;
@@ -465,8 +469,8 @@ const plInput = s.object({
   toDate: s.date('Last day of the last period (inclusive).'),
   periodicity: s.optional(
     s.enum(
-      ['monthly', 'quarterly', 'yearly'] as const,
-      'Length of each period (column), counted from fromDate: "monthly" (default), "quarterly" or "yearly". The last period ends at toDate.'
+      ['monthly', 'quarterly', 'yearly', 'none'] as const,
+      'Length of each period (column), counted from fromDate: "monthly" (default), "quarterly" or "yearly". The last period ends at toDate. "none": one period, the whole range, whatever its length.'
     )
   ),
   includeClosingEntries: s.optional(
@@ -506,7 +510,9 @@ export const getProfitAndLossTool: ReadTool = {
       await profitAndLoss(fyo, {
         fromDate: args.fromDate,
         toDate: args.toDate,
-        periodicity: PERIODICITY[periodicity],
+        // #72: "none" is one period over the whole range.
+        periodicity: PERIODICITY[periodicity] ?? 'Yearly',
+        wholeRange: periodicity === 'none',
         compare: args.compare,
         includeClosingEntries: args.includeClosingEntries,
         dimensions,

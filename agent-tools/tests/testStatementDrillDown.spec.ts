@@ -28,6 +28,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { toCalendarDate } from 'utils/dates';
 import { ledgerDateToISO } from '../money';
 import { handleViewRequest } from '../viewHttp';
 
@@ -517,6 +518,384 @@ test('the drill-down filters are checked', async (t) => {
   t.equal(both.status, 400, 'a centre and "unassigned" together');
   const bad = await view('ledger', { ...base, since: 'forever' });
   t.equal(bad.status, 400, 'an unknown "since"');
+});
+
+/* ------------------------------------------------------------------ */
+/* The statements' drill-down queries                                  */
+/* ------------------------------------------------------------------ */
+
+/** The raw recompute for a column's ledger query (as the view reads it). */
+function filterOf(q: Record<string, string>): Filter {
+  if (q.costCenter) return { costCenter: q.costCenter };
+  if (q.project) return { project: q.project };
+  if (q.unassigned)
+    return { unassigned: q.unassigned as 'costCenter' | 'project' };
+  return {};
+}
+const rawFor = (rows: Raw[], account: string, q: Record<string, string>) =>
+  expected(
+    rows,
+    account,
+    q.from,
+    q.to,
+    filterOf(q),
+    q.closingEntries === 'excluded',
+    q.since === 'fiscalYear'
+  );
+const negate = (m: string) => money(-cents(m));
+
+/**
+ * Every figure of a P&L answer against its column's ledger: the raw
+ * recompute for the query (every figure), and the ledger view's movement
+ * (every figure that isn't zero). Income is credit − debit, so −movement.
+ */
+async function checkProfitAndLoss(
+  rows: Raw[],
+  pl: Any,
+  label: string,
+  wrong: unknown[]
+): Promise<number> {
+  const grouped = Array.isArray(pl.columns);
+  const mainCols: Any[] = grouped ? pl.columns : pl.periods;
+  let n = 0;
+  for (const key of ['income', 'expense'] as const) {
+    const sign = (m: string) => (key === 'income' ? negate(m) : m);
+    const sec = pl[key];
+    const total = sec.totalAccount
+      ? sec.accounts.find((a: Any) => a.account === sec.totalAccount)
+      : null;
+    if (sec.totalAccount && total?.total !== sec.total.total)
+      wrong.push({ label, key, totalAccount: sec.totalAccount });
+    for (const row of sec.accounts) {
+      const cells: [string, Record<string, string>][] = [
+        ...mainCols.map(
+          (c: Any, i: number) => [row.amounts[i], c.ledger] as [string, Any]
+        ),
+        [row.total, pl.ledger],
+      ];
+      if (pl.comparative) {
+        cells.push(
+          ...pl.comparative.periods.map(
+            (c: Any, i: number) =>
+              [row.comparative.amounts[i], c.ledger] as [string, Any]
+          ),
+          [row.comparative.total, pl.comparative.ledger]
+        );
+      }
+      for (const [figure, q] of cells) {
+        n++;
+        const want = await rawFor(rows, row.account, q);
+        if (sign(want.movement) !== figure)
+          wrong.push({ label, account: row.account, q, figure, raw: want });
+        if (figure === '0.00') continue;
+        const l = (await view('ledger', { account: row.account, ...q })).payload
+          .ledger;
+        if (sign(l?.movement) !== figure)
+          wrong.push({ label, account: row.account, q, figure, ledger: l });
+      }
+    }
+  }
+  return n;
+}
+
+test('the P&L: every figure equals its column ledger (periods, comparatives, filters, columns by centre or project, closing entries counted)', async (t) => {
+  const rows = await rawRows();
+  const cases: [string, Record<string, string>][] = [
+    ['2026 monthly', { from: '2026-01-01', to: '2026-12-31' }],
+    [
+      '2026 monthly, closing entries counted',
+      { from: '2026-01-01', to: '2026-12-31', includeClosingEntries: 'true' },
+    ],
+    [
+      '2027 Q1 monthly against 2026',
+      { from: '2027-01-01', to: '2027-03-31', compare: 'previousYear' },
+    ],
+    [
+      '2026 quarterly against the year before',
+      {
+        from: '2026-01-01',
+        to: '2026-12-31',
+        periodicity: 'quarterly',
+        compare: 'previousPeriod',
+      },
+    ],
+    [
+      'June 2026 to March 2027, one column',
+      { from: '2026-06-01', to: '2027-03-31', periodicity: 'none' },
+    ],
+    [
+      '2026, Branches (a group)',
+      { from: '2026-01-01', to: '2026-12-31', costCenter: 'Branches' },
+    ],
+    [
+      '2026, no cost centre',
+      { from: '2026-01-01', to: '2026-12-31', unassigned: 'costCenter' },
+    ],
+    [
+      'year to date against last year, Alpha',
+      {
+        from: '2027-01-01',
+        to: '2027-03-31',
+        periodicity: 'none',
+        compare: 'previousYear',
+        project: 'Alpha',
+      },
+    ],
+    [
+      '2026 by cost centre',
+      { from: '2026-01-01', to: '2026-12-31', groupBy: 'costCenter' },
+    ],
+    [
+      '2026 by project',
+      { from: '2026-01-01', to: '2026-12-31', groupBy: 'project' },
+    ],
+    [
+      '2026 to 2027 by cost centre',
+      { from: '2026-01-01', to: '2027-03-31', groupBy: 'costCenter' },
+    ],
+  ];
+  let n = 0;
+  const wrong: unknown[] = [];
+  for (const [label, q] of cases) {
+    const out = await view('profit-and-loss', q);
+    if (out.status !== 200) {
+      wrong.push({ label, status: out.status, payload: out.payload });
+      continue;
+    }
+    n += await checkProfitAndLoss(
+      rows,
+      out.payload.profitAndLoss,
+      label,
+      wrong
+    );
+  }
+  t.ok(n >= 500, `${n} figures in ${cases.length} P&Ls`);
+  t.deepEqual(wrong, [], 'each equals its ledger and the raw recompute');
+
+  const grouped = (await view('profit-and-loss', cases[8][1])).payload
+    .profitAndLoss;
+  t.deepEqual(
+    grouped.columns.map((c: Any) => [c.label, c.ledger]),
+    [
+      [
+        'East',
+        {
+          from: '2026-01-01',
+          to: '2026-12-31',
+          costCenter: 'East',
+          closingEntries: 'excluded',
+          since: 'fiscalYear',
+        },
+      ],
+      [
+        'West',
+        {
+          from: '2026-01-01',
+          to: '2026-12-31',
+          costCenter: 'West',
+          closingEntries: 'excluded',
+          since: 'fiscalYear',
+        },
+      ],
+      [
+        'Unassigned',
+        {
+          from: '2026-01-01',
+          to: '2026-12-31',
+          unassigned: 'costCenter',
+          closingEntries: 'excluded',
+          since: 'fiscalYear',
+        },
+      ],
+    ],
+    'a column per centre, Unassigned as unassigned=costCenter'
+  );
+  const csv = (await view('profit-and-loss', { ...cases[0][1], format: 'csv' }))
+    .payload.profitAndLoss;
+  t.ok(
+    typeof csv.csv === 'string' && csv.ledger === undefined,
+    'csv: the tool answer as it is'
+  );
+});
+
+test('the balance sheet: every row closes at its balance in the column ledger; the period profit opens the P&L', async (t) => {
+  const rows = await rawRows();
+  let n = 0;
+  const wrong: unknown[] = [];
+  for (const date of ['2026-06-30', '2026-12-31', '2027-02-28']) {
+    const bs = (
+      await view('balance-sheet', { date, compare: 'sameDateLastYear' })
+    ).payload.balanceSheet;
+    for (const key of ['asset', 'liability', 'equity'] as const) {
+      const sign = (m: string) => (key === 'asset' ? m : negate(m));
+      for (const row of bs[key].accounts) {
+        for (const [figure, q] of [
+          [row.balance, bs.ledger],
+          [row.comparativeBalance, bs.comparative.ledger],
+        ] as [string, Record<string, string>][]) {
+          n++;
+          const want = await rawFor(rows, row.account, q);
+          if (sign(want.closing) !== figure)
+            wrong.push({ date, account: row.account, q, figure, raw: want });
+          if (figure === '0.00') continue;
+          const l = (await view('ledger', { account: row.account, ...q }))
+            .payload.ledger;
+          if (sign(l?.closingBalance) !== figure)
+            wrong.push({ date, account: row.account, q, figure, ledger: l });
+        }
+      }
+    }
+    for (const [eq, label] of [
+      [bs.equity, 'current'],
+      [bs.equity.comparative, 'comparative'],
+    ]) {
+      const pl = (await view('profit-and-loss', eq.profitAndLoss)).payload
+        .profitAndLoss;
+      n++;
+      if (pl.netProfit.total !== eq.profitForPeriod)
+        wrong.push({ date, label, q: eq.profitAndLoss, pl: pl.netProfit });
+    }
+    if (bs.asset.totalAccount) {
+      const root = bs.asset.accounts.find(
+        (a: Any) => a.account === bs.asset.totalAccount
+      );
+      n++;
+      if (root.balance !== bs.asset.total)
+        wrong.push({ date, totalAccount: bs.asset.totalAccount });
+    }
+  }
+  t.ok(n >= 50, `${n} balances`);
+  t.deepEqual(wrong, [], 'each equals its ledger and the raw recompute');
+});
+
+test('one column (periodicity none): the sum of the months, for the P&L and the cash flow, over more than a year', async (t) => {
+  const range = { from: '2026-02-01', to: '2027-03-31' };
+  const one = (await view('profit-and-loss', { ...range, periodicity: 'none' }))
+    .payload.profitAndLoss;
+  const months = (await view('profit-and-loss', range)).payload.profitAndLoss;
+  const sum = (amounts: string[]) =>
+    money(amounts.reduce((a, m) => a + cents(m), 0n));
+  const wrong: unknown[] = [];
+  for (const key of ['income', 'expense'] as const)
+    for (const [i, row] of one[key].accounts.entries()) {
+      const m = months[key].accounts[i];
+      if (
+        row.account !== m.account ||
+        row.amounts.length !== 1 ||
+        row.amounts[0] !== sum(m.amounts) ||
+        row.total !== m.total
+      )
+        wrong.push({ key, row, m });
+    }
+  t.deepEqual(
+    [one.periods.length, months.periods.length, one.periodicity],
+    [1, 14, 'none'],
+    'one period against fourteen months'
+  );
+  t.deepEqual(wrong, [], 'each account: its one amount is the months summed');
+
+  const cfOne = (await view('cash-flow', { ...range, periodicity: 'none' }))
+    .payload.cashFlow;
+  const cfMonths = (await view('cash-flow', range)).payload.cashFlow;
+  const bs = (await view('balance-sheet', { date: range.to })).payload
+    .balanceSheet;
+  const cashAtEnd = money(
+    (cfOne.basis.cashAccounts as string[]).reduce(
+      (a, acc) =>
+        a +
+        cents(
+          bs.asset.accounts.find((r: Any) => r.account === acc)?.balance ??
+            '0.00'
+        ),
+      0n
+    )
+  );
+  t.deepEqual(
+    [
+      cfOne.periods.length,
+      cfOne.netChange.amounts[0],
+      cfOne.openingCash.amounts[0],
+      cfOne.closingCash.amounts[0],
+      cfOne.reconciles,
+    ],
+    [
+      1,
+      sum(cfMonths.netChange.amounts),
+      cfMonths.openingCash.amounts[0],
+      cfMonths.closingCash.amounts[13],
+      true,
+    ],
+    'the cash flow in one column: the months summed, opening and closing the same, reconciled'
+  );
+  t.equal(
+    cfOne.closingCash.amounts[0],
+    cashAtEnd,
+    "closing cash is the balance sheet's cash accounts"
+  );
+});
+
+test("the cash flow's periods open the cash accounts' ledgers, which open and close at its cash", async (t) => {
+  const cf = (
+    await view('cash-flow', {
+      from: '2026-01-01',
+      to: '2026-12-31',
+      periodicity: 'quarterly',
+      compare: 'previousPeriod',
+    })
+  ).payload.cashFlow;
+  const cash: string[] = cf.basis.cashAccounts;
+  const wrong: unknown[] = [];
+  let n = 0;
+  for (const [i, p] of (cf.periods as Any[]).entries()) {
+    let opening = 0n;
+    let closing = 0n;
+    for (const account of cash) {
+      const l = (await view('ledger', { account, ...p.ledger })).payload.ledger;
+      opening += cents(l.openingBalance);
+      closing += cents(l.closingBalance);
+    }
+    n++;
+    if (
+      money(opening) !== cf.openingCash.amounts[i] ||
+      money(closing) !== cf.closingCash.amounts[i]
+    )
+      wrong.push({ p, opening: money(opening), closing: money(closing) });
+  }
+  t.deepEqual(
+    [n, cf.comparative.periods.every((p: Any) => p.ledger), cf.ledger],
+    [4, true, { from: '2026-01-01', to: '2026-12-31' }],
+    'four quarters, each with its ledger, and the comparative ones'
+  );
+  t.deepEqual(
+    wrong,
+    [],
+    "each quarter's cash ledgers open and close at its cash"
+  );
+});
+
+test('without dates: the P&L and the cash flow show the year to date, the balance sheet today (the server clock)', async (t) => {
+  const today = toCalendarDate(new Date())!;
+  const yearStart = `${today.slice(0, 4)}-01-01`;
+  const pl = (await view('profit-and-loss', { periodicity: 'none' })).payload
+    .profitAndLoss;
+  const cf = (await view('cash-flow', { periodicity: 'none' })).payload
+    .cashFlow;
+  const bs = (await view('balance-sheet', {})).payload.balanceSheet;
+  t.deepEqual(
+    [pl.fromDate, pl.toDate, cf.fromDate, cf.toDate, bs.date, bs.periodStart],
+    [yearStart, today, yearStart, today, today, yearStart],
+    `${yearStart}..${today}; as at ${today}`
+  );
+  const onlyTo = (
+    await view('profit-and-loss', { to: '2027-02-15', periodicity: 'none' })
+  ).payload.profitAndLoss;
+  t.deepEqual(
+    [onlyTo.fromDate, onlyTo.toDate],
+    ['2027-01-01', '2027-02-15'],
+    'with only `to`: from the start of its fiscal year'
+  );
+  const late = await view('profit-and-loss', { from: '2999-01-01' });
+  t.equal(late.status, 400, 'a `from` after today, without `to`: refused');
 });
 
 test('teardown: the approver token', (t) => {
