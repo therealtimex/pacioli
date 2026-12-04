@@ -85,8 +85,12 @@ export const CHANGES_IN_EQUITY_CSV_COLUMNS = [
 const money = (v: Money) => moneyToString(v);
 const day = (date: string) => DateTime.fromISO(date);
 
-/** The periods of fromDate..toDate in a periodicity, both ends inclusive. */
+/**
+ * The periods of fromDate..toDate in a periodicity, both ends inclusive;
+ * #72: months 0 (periodicity "none") is one period, the whole range.
+ */
 function spansOf(from: string, to: string, months: number): Span[] {
+  if (!months) return [{ fromDate: from, toDate: to }];
   return getForwardDateRanges(day(from), day(to).plus({ days: 1 }), months).map(
     (r) => {
       const p = periodOf(r);
@@ -170,8 +174,8 @@ const cfInput = s.object({
   toDate: s.date('Last day of the last period (inclusive).'),
   periodicity: s.optional(
     s.enum(
-      ['monthly', 'quarterly', 'yearly'] as const,
-      'Length of each period (column), counted from fromDate: "monthly" (default), "quarterly" or "yearly". The last period ends at toDate.'
+      ['monthly', 'quarterly', 'yearly', 'none'] as const,
+      'Length of each period (column), counted from fromDate: "monthly" (default), "quarterly" or "yearly". The last period ends at toDate. "none": one period, the whole range, whatever its length.'
     )
   ),
   compare: s.optional(
@@ -193,7 +197,8 @@ export const getCashFlowStatementTool: ReadTool = {
     const { fyo } = ctx;
     checkPeriod('fromDate', args.fromDate, 'toDate', args.toDate);
     const periodicity = args.periodicity ?? 'monthly';
-    const months = monthsMap[PERIODICITY[periodicity]];
+    const months =
+      periodicity === 'none' ? 0 : monthsMap[PERIODICITY[periodicity]];
     const main = spansOf(args.fromDate, args.toDate, months);
     const cmp = comparisonOf(args.fromDate, args.toDate, args.compare);
     const comp = cmp ? spansOf(cmp.fromDate, cmp.toDate, months) : [];
