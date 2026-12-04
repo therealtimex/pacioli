@@ -73,6 +73,8 @@ import {
   requestPostingOf,
 } from './postingPreview';
 import { canonical } from './store';
+import { overviewOf } from './approvalOverview';
+import type { ApprovalView } from './viewTypes';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -731,7 +733,7 @@ export async function describeApproval(
   fyo: Fyo,
   a: ApprovalRecord,
   options: { checkPosting?: boolean } = {}
-) {
+): Promise<ApprovalView> {
   const checkPosting = options.checkPosting ?? true;
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
@@ -843,7 +845,24 @@ export async function describeApproval(
     // #53 (lead r109): a confirm approval's order, as signed, with its
     // status now; only on a confirm, so the other approvals read as before.
     ...(a.action === 'confirm' ? { order: await confirmedOrderOf(fyo, a, documentStatus) } : {}),
+    // #70 (lead r128, S2-1): kind, total, parties, dates, posted, from the
+    // signed snapshot; a read shape only.
+    overview: overviewOf(
+      [
+        {
+          schemaName: a.schemaName,
+          content: documentContentOf(a.snapshot ?? {}) ?? {},
+          posted: Boolean(a.consumedAt),
+        },
+      ],
+      { companyCurrency: companyCurrencyOf(fyo), action: a.action }
+    ),
   };
+}
+
+/** The company's currency (SystemSettings). */
+export function companyCurrencyOf(fyo: Fyo): string {
+  return (fyo.singles.SystemSettings?.currency as string | undefined) ?? '';
 }
 
 /**

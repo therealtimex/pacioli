@@ -32,6 +32,11 @@
  *                                         approverKind, reason } (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
  *   GET  /api/approvals?selfApproved=1  (also with kind=batch) self-approvals only
+ * #70 (lead r128), the inbox:
+ *   GET  /api/approvals?kind=all        singles and batches in one list, each
+ *                                       with `overview`; waiting=1 | decided=1,
+ *                                       order=asc|desc, limit (50), offset;
+ *                                       → { count, total, waitingCount, requests }
  *
  * Every request needs `Authorization: Bearer <PACIOLI_APPROVER_TOKEN>`.
  * There is no loopback exemption, the agent token is refused, and the
@@ -81,6 +86,14 @@ import {
   setRequireSecondApprover,
 } from './selfApproval';
 import { serialized } from './invoke';
+import type {
+  ApprovalDetailAnswer,
+  ApprovalsListAnswer,
+  BatchDetailAnswer,
+  BatchesListAnswer,
+  InboxAnswer,
+  InboxRow,
+} from './viewTypes';
 import { InferShape, s } from './spec';
 
 export interface ApprovalsRequest {
@@ -215,6 +228,113 @@ const listSpec = s.object({
   limit: s.optional(s.int({ min: 1, max: 1000 })),
 });
 
+/**
+ * #77 (lead r130): a route's answer, checked against its declared view
+ * type (viewTypes.ts), so a change of shape fails the typecheck.
+ */
+const answer = <T>(value: T): T => value;
+
+const allSpec = s.object({
+  order: s.optional(s.enum(['asc', 'desc'] as const)),
+  limit: s.optional(s.int({ min: 0, max: 500, description: 'Default 50; 0 gives the counts only.' })),
+  offset: s.optional(s.int({ min: 0, max: 1_000_000 })),
+});
+
+/**
+ * #70 (lead r128; Product/UX S2-1, S2-3): single approvals and batches in
+ * one list, by when they were asked (`order` asc or desc, default desc),
+ * paged with `limit` (default 50) and `offset`. `total` counts the rows
+ * before paging. `waitingCount` counts what waits for a decision, whatever
+ * the filter: pending, and for a batch not superseded.
+ *
+ * - `waiting=1`: those rows only.
+ * - `decided=1`: approved or rejected.
+ * - `selfApproved` as on the other lists.
+ *
+ * Each row is as the old lists give it, with `kind` 'single' or 'batch' and
+ * `overview`. Only the page's rows are described.
+ */
+async function listAll(
+  fyo: Fyo,
+  q: Record<string, string | undefined>
+): Promise<InboxAnswer> {
+  const waiting = flagOf(q.waiting);
+  const decided = flagOf(q.decided);
+  const issues: FieldIssue[] = [];
+  if (waiting === null) issues.push({ field: 'waiting', message: 'must be 1, 0, true or false' });
+  if (decided === null) issues.push({ field: 'decided', message: 'must be 1, 0, true or false' });
+  if (waiting && decided)
+    issues.push({ field: 'decided', message: 'ask for waiting or decided, not both' });
+  if (issues.length) throw validationError(issues);
+  const opts = parse<InferShape<typeof allSpec.shape>>(allSpec, {
+    ...(q.order ? { order: q.order } : {}),
+    // verifier-2 r101 note 2: an empty value is no value (not 0).
+    ...(q.limit !== undefined && q.limit !== '' ? { limit: Number(q.limit) } : {}),
+    ...(q.offset !== undefined && q.offset !== '' ? { offset: Number(q.offset) } : {}),
+  });
+  const selfApproved = selfApprovedFilter(q);
+  const limit = opts.limit ?? 50;
+  const offset = opts.offset ?? 0;
+
+  return await serialized(async () => {
+    type Row = {
+      id: string;
+      requestedAt: string;
+      status: string;
+      waits: boolean;
+      describe: () => Promise<InboxRow>;
+    };
+    const rows: Row[] = [];
+    for (const r of await listApprovalRecords(fyo, { selfApproved })) {
+      rows.push({
+        id: r.id,
+        requestedAt: r.requestedAt ?? '',
+        status: r.status,
+        waits: r.status === 'pending',
+        describe: async () => ({
+          kind: 'single' as const,
+          ...(await describeApproval(fyo, r, { checkPosting: false })),
+        }),
+      });
+    }
+    for (const b of await listBatches(fyo, { selfApproved })) {
+      rows.push({
+        id: b.id,
+        requestedAt: b.requestedAt ?? '',
+        status: b.status,
+        waits: b.status === 'pending' && !b.supersededBy,
+        describe: () =>
+          describeBatch(fyo, b, {
+            checkCurrent: b.status === 'pending' ? 'quick' : false,
+          }),
+      });
+    }
+    const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
+    rows.sort(
+      (a, b) =>
+        a.requestedAt.localeCompare(b.requestedAt) ||
+        seq(a.id) - seq(b.id) ||
+        a.id.localeCompare(b.id)
+    );
+    if (opts.order !== 'asc') rows.reverse();
+    const kept = waiting
+      ? rows.filter((r) => r.waits)
+      : decided
+      ? rows.filter((r) => r.status === 'approved' || r.status === 'rejected')
+      : rows;
+    const requests = [];
+    for (const r of kept.slice(offset, offset + limit)) requests.push(await r.describe());
+    return {
+      count: requests.length,
+      total: kept.length,
+      waitingCount: rows.filter((r) => r.waits).length,
+      offset,
+      limit,
+      requests,
+    };
+  });
+}
+
 export function authorizeApprover(headers: IncomingMessage['headers']): string {
   // #65 (plan-65 C): deny by default. A cashier's sign-in reaches only the
   // routes that ask authorizeTill; every other approver route refuses it,
@@ -342,6 +462,10 @@ export async function handleApprovalsRequest(
       return { status: 200, payload: { success: true, ...out } };
     }
 
+    if (request.method === 'GET' && !request.id && request.query?.kind === 'all') {
+      return { status: 200, payload: { success: true, ...(await listAll(fyo, request.query)) } };
+    }
+
     if (request.method === 'GET' && !request.id && request.query?.kind === 'batch') {
       const status = request.query.status;
       if (status && !['pending', 'approved', 'rejected'].includes(status)) {
@@ -365,7 +489,13 @@ export async function handleApprovalsRequest(
         }
         return out;
       });
-      return { status: 200, payload: { success: true, count: batches.length, batches } };
+      return {
+        status: 200,
+        payload: {
+          success: true,
+          ...answer<BatchesListAnswer>({ count: batches.length, batches }),
+        },
+      };
     }
 
     if (request.action === 'decide') {
@@ -379,8 +509,10 @@ export async function handleApprovalsRequest(
         status: 200,
         payload: {
           success: true,
-          replayed: out.replayed,
-          approval: await serialized(() => describeApproval(fyo, out.record)),
+          ...answer<ApprovalDetailAnswer>({
+            replayed: out.replayed,
+            approval: await serialized(() => describeApproval(fyo, out.record)),
+          }),
         },
       };
     }
@@ -397,7 +529,12 @@ export async function handleApprovalsRequest(
       }
       return {
         status: 200,
-        payload: { success: true, approval: await serialized(() => describeApproval(fyo, record)) },
+        payload: {
+          success: true,
+          ...answer<ApprovalDetailAnswer>({
+            approval: await serialized(() => describeApproval(fyo, record)),
+          }),
+        },
       };
     }
 
@@ -421,7 +558,13 @@ export async function handleApprovalsRequest(
       for (const r of records) out.push(await describeApproval(fyo, r, { checkPosting: false }));
       return out;
     });
-    return { status: 200, payload: { success: true, count: approvals.length, approvals } };
+    return {
+      status: 200,
+      payload: {
+        success: true,
+        ...answer<ApprovalsListAnswer>({ count: approvals.length, approvals }),
+      },
+    };
   } catch (err) {
     const e = toAgentToolError(err);
     return {
@@ -574,7 +717,13 @@ async function handleBatch(
     const out = await serialized(() => decideBatch(fyo, id, input, token));
     return {
       status: 200,
-      payload: { success: true, replayed: out.replayed, batch: await serialized(() => describeBatch(fyo, out.batch)) },
+      payload: {
+        success: true,
+        ...answer<BatchDetailAnswer>({
+          replayed: out.replayed,
+          batch: await serialized(() => describeBatch(fyo, out.batch)),
+        }),
+      },
     };
   }
 
@@ -589,6 +738,7 @@ async function handleBatch(
     status: 200,
     payload: {
       success: true,
+      ...answer<BatchDetailAnswer>({
       batch: await serialized(async () =>
         withImportSources(
           fyo,
@@ -603,6 +753,7 @@ async function handleBatch(
           })
         )
       ),
+      }),
     },
   };
 }
