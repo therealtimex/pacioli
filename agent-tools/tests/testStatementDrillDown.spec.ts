@@ -590,7 +590,11 @@ async function checkProfitAndLoss(
         if (figure === '0.00') continue;
         const l = (await view('ledger', { account: row.account, ...q })).payload
           .ledger;
-        if (sign(l?.movement) !== figure)
+        // D1: the opening is the year so far (the fiscal year starts 1 January).
+        if (
+          sign(l?.movement) !== figure ||
+          l.openingFrom !== `${q.from.slice(0, 4)}-01-01`
+        )
           wrong.push({ label, account: row.account, q, figure, ledger: l });
       }
     }
