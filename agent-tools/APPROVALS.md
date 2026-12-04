@@ -143,6 +143,44 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 - **Scope.** Batches approve posting (`submit`) only. Cancelling stays one approval per document.
 - **Audit.** `get_batch_approval` / `list_batch_approvals` (agent) and `GET /api/approvals?kind=batch` / `yarn approvals list` / the approval UI (approver) show the request, the summary, the decision and how many documents are posted. Each item records who posted it, when, and with which idempotency key.
 
+## The inbox: what each request is about (#70)
+
+**`overview`.** Every approval and batch carries it, in the lists and the details. It is read from the signed snapshots, so it shows what the approver approves, not the live drafts. It is a read shape only: not in any content hash, `batchHash` or signature.
+
+| Field | What |
+|---|---|
+| `kind` | `invoice` (sales), `bill` (purchase), `payment`, `journal`, `stock`, `cancel`, `orderConfirm` (#53 sign-off), `document`; a batch is `batch`, or `tillSession` for a till session's |
+| `documents`, `postedCount` | how many documents it covers, how many have posted |
+| `byType` | per type, payment direction (`paymentType`) and currency: `count`, `total`, `currency`; credit notes apart (`isReturn`) |
+| `total` | `{ amount, currency }`, or null. See below. |
+| `parties` | `{ first, more }`, in posting order ("X and 4 more"); a journal entry's from its rows |
+| `dateRange` | `{ from, to }` of the documents' dates |
+
+**`total`:**
+- **The documents' total when they share one type, one payment direction and one currency.** Credit notes net in, as negative totals.
+- **Each document's total is:**
+  - an invoice's or a stock transfer's grand total;
+  - a payment's amount;
+  - a journal entry's total debit;
+  - a stock movement's amount;
+  - an order's grand total.
+- **A till session's total is its net takings** (sales less returns), never its invoices plus their payments.
+- **Null otherwise.** The page shows `byType` instead.
+
+**`GET /api/approvals?kind=all`:** singles and batches in one list, by `requestedAt`. Each row is as the old lists give it, plus `kind: "single" | "batch"`.
+
+| Query | |
+|---|---|
+| `waiting=1` | pending, and for a batch not superseded |
+| `decided=1` | approved or rejected (not with `waiting`) |
+| `order` | `asc` or `desc` (default) |
+| `limit`, `offset` | the page (default 50, at most 500; `limit=0` gives the counts only) |
+| `selfApproved` | as on the other lists |
+
+**The shapes are declared in `agent-tools/viewTypes.ts`** (#77): `ApprovalView`, `BatchView`, `Overview`, `InboxAnswer` and the other answers. It is a types-only module with no runtime import, so the UI can import it. The describers and routes are typed by it, so a change of shape fails the typecheck.
+
+The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total` counts before paging. `waitingCount` counts what waits, whatever the filter. Only the page's rows are described.
+
 ## A till session's batch (#21, rule B)
 
 A till session (`models/inventory/Point of Sale/tillSessionCore.ts`) posts nothing during the day: its sales, payments, shipments, returns and refunds are drafts carrying the session id. At closing, after the count and the closing entry, **one batch** is requested from the approver surface (`requestTillSessionBatch`, `draftedBy` the cashier):

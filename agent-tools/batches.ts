@@ -44,7 +44,11 @@ import {
   assertApproverCompany,
   requireApproverToken,
   checked,
+  companyCurrencyOf,
+  documentContentOf,
 } from './approvals';
+import { overviewOf } from './approvalOverview';
+import type { BatchView } from './viewTypes';
 import {
   assertSelfApprovalAllowed,
   currentOrigin,
@@ -1197,7 +1201,7 @@ export async function describeBatch(
      */
     checkDisabled?: boolean;
   } = {}
-) {
+): Promise<BatchView> {
   const items = await getBatchItems(fyo, batch.id);
   const integrity = batchIntegrityProblem(batch, items);
   const token = approverToken();
@@ -1270,6 +1274,15 @@ export async function describeBatch(
   else if (stale && stale.length && batch.status !== 'rejected')
     effectiveStatus = 'stale';
 
+  const tillSection = batch.till
+    ? tillSectionOf(
+        fyo,
+        batch.till,
+        await tillSectionItems(fyo, batch.till, items),
+        await methodTypes(fyo)
+      )
+    : null;
+
   return {
     id: batch.id,
     kind: 'batch',
@@ -1282,17 +1295,22 @@ export async function describeBatch(
     posted,
     summary: {
       ...summarizeBatch(items),
-      ...(batch.till
-        ? {
-            till: tillSectionOf(
-              fyo,
-              batch.till,
-              await tillSectionItems(fyo, batch.till, items),
-              await methodTypes(fyo)
-            ),
-          }
-        : {}),
+      ...(tillSection ? { till: tillSection } : {}),
     },
+    // #70 (lead r128, S2-1): kind, total, parties, dates, posted, from the
+    // signed snapshots; a read shape only (not in batchHash).
+    overview: overviewOf(
+      items.map((i) => ({
+        schemaName: i.schemaName,
+        content: documentContentOf(i.snapshot ?? {}) ?? {},
+        posted: Boolean(i.consumedAt),
+      })),
+      {
+        companyCurrency: companyCurrencyOf(fyo),
+        batch: true,
+        till: tillSection,
+      }
+    ),
     requestedBy: batch.requestedBy,
     requestReason: batch.requestReason,
     requestKey: batch.requestKey,

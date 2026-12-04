@@ -38,6 +38,27 @@ async function run(tool: string, input: Record<string, unknown>): Promise<Any> {
 const write = (tool: string, input: Record<string, unknown>) =>
   run(tool, { idempotencyKey: k(tool), ...who, ...input });
 
+/**
+ * #72 (S2-8): a statement view without the drill-down queries it adds (each
+ * column's `ledger`, a section's `totalAccount`, the balance sheet's
+ * `equity.profitAndLoss`): what is left is the tool's answer as it is.
+ * testStatementDrillDown checks the queries themselves.
+ */
+function drillDownOff(view: Any): Any {
+  const off = (v: Any): Any => {
+    if (Array.isArray(v)) return v.map(off);
+    if (!v || typeof v !== 'object') return v;
+    return Object.fromEntries(
+      Object.entries(v)
+        .filter(
+          ([key]) => !['ledger', 'totalAccount', 'profitAndLoss'].includes(key)
+        )
+        .map(([key, x]) => [key, off(x)])
+    );
+  };
+  return off(view);
+}
+
 async function api(
   route: string,
   token: string | null = APPROVER_TOKEN,
@@ -583,11 +604,13 @@ test('views that are the agent tools: the same answers', async (t) => {
 
   // Spike 08: the financial statements.
   t.deepEqual(
-    (
-      await api(
-        `/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&periodicity=quarterly`
-      )
-    ).body.profitAndLoss,
+    drillDownOff(
+      (
+        await api(
+          `/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&periodicity=quarterly`
+        )
+      ).body.profitAndLoss
+    ),
     await run('get_profit_and_loss', {
       fromDate: '2026-01-01',
       toDate: '2026-12-31',
@@ -596,14 +619,16 @@ test('views that are the agent tools: the same answers', async (t) => {
     'profit-and-loss = get_profit_and_loss'
   );
   t.deepEqual(
-    (await api(`/api/view/profit-and-loss?from=${q.fromDate}&to=${q.toDate}`))
-      .body.profitAndLoss,
+    drillDownOff(
+      (await api(`/api/view/profit-and-loss?from=${q.fromDate}&to=${q.toDate}`))
+        .body.profitAndLoss
+    ),
     await run('get_profit_and_loss', q),
     'profit-and-loss, monthly by default'
   );
   const bs = await api(`/api/view/balance-sheet?date=2026-03-15`);
   t.deepEqual(
-    bs.body.balanceSheet,
+    drillDownOff(bs.body.balanceSheet),
     await run('get_balance_sheet', { date: '2026-03-15' }),
     'balance-sheet = get_balance_sheet'
   );
@@ -693,11 +718,13 @@ test('views that are the agent tools: the same answers', async (t) => {
     'period-close = get_period_close_check'
   );
   t.deepEqual(
-    (
-      await api(
-        '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&includeClosingEntries=true'
-      )
-    ).body.profitAndLoss,
+    drillDownOff(
+      (
+        await api(
+          '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&includeClosingEntries=true'
+        )
+      ).body.profitAndLoss
+    ),
     await run('get_profit_and_loss', {
       fromDate: '2026-01-01',
       toDate: '2026-12-31',
@@ -725,7 +752,7 @@ test('views that are the agent tools: the same answers', async (t) => {
     `/api/view/balance-sheet?date=2026-03-31&compare=previousPeriodEnd`
   );
   t.deepEqual(
-    cmp.body.balanceSheet,
+    drillDownOff(cmp.body.balanceSheet),
     await run('get_balance_sheet', {
       date: '2026-03-31',
       compare: 'previousPeriodEnd',
@@ -741,11 +768,13 @@ test('views that are the agent tools: the same answers', async (t) => {
     'compared with the end of 2025: nothing then'
   );
   t.deepEqual(
-    (
-      await api(
-        `/api/view/balance-sheet?date=2026-03-31&compareDate=2026-02-28`
-      )
-    ).body.balanceSheet,
+    drillDownOff(
+      (
+        await api(
+          `/api/view/balance-sheet?date=2026-03-31&compareDate=2026-02-28`
+        )
+      ).body.balanceSheet
+    ),
     await run('get_balance_sheet', {
       date: '2026-03-31',
       compareDate: '2026-02-28',
@@ -758,7 +787,7 @@ test('views that are the agent tools: the same answers', async (t) => {
     `/api/view/cash-flow?from=2026-01-01&to=2026-12-31&periodicity=quarterly`
   );
   t.deepEqual(
-    cf.body.cashFlow,
+    drillDownOff(cf.body.cashFlow),
     await run('get_cash_flow_statement', {
       fromDate: '2026-01-01',
       toDate: '2026-12-31',
@@ -1119,13 +1148,14 @@ test('wrong input is refused with the field', async (t) => {
     ['/api/view/bank/lines?status=open', 'status'],
     ['/api/view/bank/lines?limit=0', 'limit'],
     ['/api/view/company?x=1', 'x'],
-    ['/api/view/profit-and-loss?from=2026-01-01', 'to'],
+    // #72: without `to`, today; a `from` after it is refused.
+    ['/api/view/profit-and-loss?from=2999-01-01', 'to'],
     [
       '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&periodicity=weekly',
       'periodicity',
     ],
     ['/api/view/profit-and-loss?from=2000-01-01&to=2026-12-31', 'periodicity'],
-    ['/api/view/balance-sheet', 'date'],
+    ['/api/view/balance-sheet?date=2026-02-30', 'date'],
     ['/api/view/period-close?from=2026-02-01&to=2026-01-01', 'to'],
     ['/api/view/statutory-form?asOf=2026-12-31', 'form'],
     ['/api/view/statutory-form?form=VN-B01a-DNN', 'asOf'],
@@ -1138,7 +1168,7 @@ test('wrong input is refused with the field', async (t) => {
       '/api/view/profit-and-loss?from=2026-01-01&to=2026-12-31&includeClosingEntries=yes',
       'includeClosingEntries',
     ],
-    ['/api/view/cash-flow?from=2026-01-01', 'to'],
+    ['/api/view/cash-flow?from=2999-01-01', 'to'],
     // The cash flow has its own query: no includeClosingEntries (merge r4).
     [
       '/api/view/cash-flow?from=2026-01-01&to=2026-12-31&includeClosingEntries=true',
