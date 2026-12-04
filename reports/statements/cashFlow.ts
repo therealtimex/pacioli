@@ -31,7 +31,8 @@
  *   cash that moved (a loan's financing line what was received or repaid),
  *   onto the `unrealisedExchange` adjustment, per account, which adds the
  *   difference back in operating. An account classified on that line
- *   itself (TT133 413) stays where it is.
+ *   itself (TT133 413, whose rows net to zero in each revaluation) shows
+ *   once.
  * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
  *   the disposal entry's movements are moved, not changed. Its cost off
  *   the asset account and the accumulated depreciation it takes off leave
@@ -129,10 +130,6 @@ export async function cashFlowData(
   /** r92: revaluation differences on non-cash accounts, per account. */
   const unrealised = new Map<string, Money[]>();
   const revaluationUsed = new Set<string>();
-  const onUnrealisedLine = (account: string) => {
-    const cf = classOf(account)?.cashFlow;
-    return cf?.section === 'operating' && cf.line === 'unrealisedExchange';
-  };
 
   for (const r of rows) {
     const c = classOf(r.account);
@@ -157,11 +154,7 @@ export async function cashFlowData(
         netProfit[i] = netProfit[i].add(cd);
         return;
       }
-      if (
-        isJE(r) &&
-        revaluation.has(r.referenceName) &&
-        !onUnrealisedLine(r.account)
-      ) {
+      if (isJE(r) && revaluation.has(r.referenceName)) {
         // r92: unrealised, so not on the account's own line (the header).
         let u = unrealised.get(r.account);
         if (!u) unrealised.set(r.account, (u = zero()));
@@ -264,7 +257,10 @@ export async function cashFlowData(
     for (const account of accounts) {
       const amounts = m.get(account)!;
       if (amounts.every((a) => a.isZero())) continue;
-      line.accounts.push({ account, amounts });
+      // An account classified on this line itself shows once (r92).
+      const own = line.accounts.find((a) => a.account === account);
+      if (own) own.amounts = own.amounts.map((v, i) => v.add(amounts[i]));
+      else line.accounts.push({ account, amounts });
     }
     line.accounts.sort((a, b) => a.account.localeCompare(b.account));
     line.amounts = line.amounts.map((v, i) => v.add(total[i]));

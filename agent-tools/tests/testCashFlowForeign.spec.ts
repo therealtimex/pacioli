@@ -612,6 +612,41 @@ const rows = (l: Any) =>
       );
   });
 
+  test('Vietnam: an account classified on unrealisedExchange itself shows on it once, with its revaluation', async (t) => {
+    await write('set_statement_classification', {
+      statement: 'cashFlow',
+      account: acc('3411-07'),
+      section: 'operating',
+      line: 'unrealisedExchange',
+    });
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      periodicity: 'yearly',
+    });
+    t.deepEqual(
+      [
+        rows(line(cf, 'operating', 'unrealisedExchange')),
+        line(cf, 'financing', 'borrowings'),
+      ],
+      [
+        [
+          [acc('131'), '-400000.00'],
+          [acc('331'), '150000.00'],
+          [acc('3411-07'), '138750000.00'],
+        ].sort((a, b) => a[0].localeCompare(b[0])),
+        null,
+      ],
+      'the loan once: the 137,500,000 received and its 1,250,000 loss on one row; no borrowings line'
+    );
+    await tieOut(t, cf, 'VN 2026, the loan on unrealisedExchange');
+    await write('set_statement_classification', {
+      statement: 'cashFlow',
+      account: acc('3411-07'),
+      clear: true,
+    });
+  });
+
   test('cleanup: Vietnam', async () => {
     delete process.env.PACIOLI_APPROVER_TOKEN;
     await fyo.close();
