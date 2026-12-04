@@ -159,8 +159,14 @@ onUnmounted(() => {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 11rem;
+  /* S3 7 (Product/UX U1 review): in a narrow bar (a cashier at 390 px) it
+     shrinks with its box and the name truncates, never past the window. */
+  max-width: min(11rem, 100%);
+  min-width: 0;
   font-weight: 500;
+}
+.account-button > span {
+  max-width: 100%;
 }
 .account-up .account-button {
   max-width: none;

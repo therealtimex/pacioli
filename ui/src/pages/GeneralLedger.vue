@@ -364,7 +364,7 @@ const typeName = (
       </p>
       <Card as="div" class="overflow-x-auto">
         <table
-          class="tbl tbl-cards tbl-cards-wide"
+          class="tbl tbl-cards tbl-cards-wide tbl-cards-content"
           role="table"
           data-test="gl-table"
         >
@@ -409,8 +409,10 @@ const typeName = (
               data-test="gl-line"
             >
               <td class="whitespace-nowrap" role="cell">{{ day(l.date) }}</td>
+              <!-- Product/UX U1 review S2 3: wraps between the type and its
+                   number, so the ledger fits 720 px of content. -->
               <td
-                class="whitespace-nowrap"
+                class="cell-doc"
                 role="cell"
                 :data-label="t('ledger.col.document')"
               >

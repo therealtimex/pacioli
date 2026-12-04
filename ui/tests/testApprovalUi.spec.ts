@@ -3954,6 +3954,20 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
     (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
     'the 767 px rule too, word for word'
   );
+  // lead r103 (Product/UX U1 S2 3): the content-width rule (the general
+  // ledger with the sidebar open at 1024 px).
+  const content = [
+    ...css.matchAll(/@container content \(max-width: 799px\) \{[\s\S]*?\n\}/g),
+  ]
+    .map((m) => m[0])
+    .find((b) => b.includes('.tbl-cards-content'));
+  t.equal(
+    (content ?? '')
+      .replace('@container content (max-width: 799px)', '@media (max-width: W)')
+      .replace(/\.tbl-cards-content/g, 'T'),
+    (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
+    'the content-width rule (under 800 px of content) too, word for word'
+  );
   // r29: the received-not-invoiced receipts' table is checked mounted, in
   // "ui r28: refusal codes in words …" (#58).
 
@@ -18095,14 +18109,18 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
         widths['month-end'],
         widths['new-journal-entry'],
       ],
+      [...navLib.PAGE_CENTRED].sort(),
+      [...navLib.PAGE_CENTRED].map((n) => widths[n]),
     ],
     [
       [],
       [],
       ['48', '56', '72', 'full'],
-      ['full', 'full', 'full', '72', '56', '56', '48', '48', '48'],
+      ['full', 'full', 'full', '72', '72', '56', '48', '48', '48'],
+      ['setup-company', 'signin'],
+      ['48', '48'],
     ],
-    'r95: every named route has its page width (full, 72, 56 or 48 rem): the P&L, the general ledger and the till full; review and decide 72; Approvals and a document 56; settings, month end and forms 48'
+    'r95: every named route has its page width (full, 72, 56 or 48 rem): the P&L, the general ledger and the till full; review and decide 72, and Approvals (lead r103, until #70); a document 56; settings, month end and forms 48; sign-in and setup centred at 48 (r103)'
   );
 
   // 7. The heading after navigation: found once rendered, focused, made
@@ -18229,6 +18247,29 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`${server!.url}/`);
+    // lead r103 (Product/UX U1 review S3 6): sign-in stands alone, centred
+    // at its width (48 rem), not at the frame's left.
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.waitForSelector('[data-test=token]');
+    const signInCentred = await page.evaluate(() => {
+      const c = document
+        .querySelector('[data-test=content]')!
+        .getBoundingClientRect();
+      const m = document.querySelector('main')!.getBoundingClientRect();
+      const rem = parseFloat(
+        getComputedStyle(document.documentElement).fontSize
+      );
+      return {
+        centred: Math.abs(m.left - c.left - (c.right - m.right)) <= 1,
+        width: Math.abs(m.width - 48 * rem) <= 1,
+      };
+    });
+    await page.setViewportSize({ width: 1280, height: 720 });
+    t.deepEqual(
+      signInCentred,
+      { centred: true, width: true },
+      'r103 in Chromium at 1920: sign-in centred in the window at 48 rem'
+    );
     await page.fill('[data-test=token]', APPROVER_TOKEN);
     await page.fill('[data-test=name]', 'Smoke Owner');
     await page.click('button[type=submit]');
@@ -18455,7 +18496,10 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // and starts at the content's left edge; a full page fills the content;
     // the balance sheet's table (four columns or fewer) is within 48 rem.
     const capOf: Record<string, number> = {
-      '/approvals': 56,
+      // lead r103 (Product/UX U1 review S2 2): 72 until #70's list.
+      '/approvals': 72,
+      // S2 1: a statement of four figure columns or fewer: a 48 rem page.
+      '/bs': 48,
       [`/a/${id}`]: 72,
       [`/doc/JournalEntry/${je}`]: 56,
       '/settings': 48,
@@ -18508,6 +18552,14 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           return el ? getComputedStyle(el).maxWidth : 'missing';
         }, sel);
       out.bsCapped = await capPx('[data-test=bs-table]');
+      // r103 (S3 4, statements): the box is as wide as its table.
+      out.bsBoxHugs = await page.evaluate(() => {
+        const tbl = document.querySelector('[data-test=bs-table]')!;
+        const box = tbl.closest('.overflow-x-auto') as HTMLElement;
+        return (
+          Math.abs(box.clientWidth - tbl.getBoundingClientRect().width) <= 2
+        );
+      });
       await page.goto(`${server!.url}/#/pl`);
       await page.waitForSelector('[data-test=pl-table]');
       out.plMonthlyUncapped = (await capPx('[data-test=pl-table]')) !== '768px';
@@ -18540,6 +18592,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       ...Object.fromEntries(Object.keys(capOf).map((r) => [r, true])),
       bsTable: true,
       bsCapped: '768px',
+      bsBoxHugs: true,
       plMonthlyUncapped: true,
       glNotStretched: true,
       sideways: false,
@@ -18547,8 +18600,187 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     t.deepEqual(
       [at1920, at1440],
       [allTrue, allTrue],
-      'r95 in Chromium at 1920 (sidebar) and 1440 (hidden): Approvals and a document within 56 rem, review and decide within 72, settings and month end within 48, each from the content’s left edge; the P&L and the general ledger fill it; the balance sheet’s table within 48 rem (capped; the P&L by month not); the general ledger’s table as wide as its columns; no sideways scroll'
+      'r95 in Chromium at 1920 (sidebar) and 1440 (hidden): a document within 56 rem, Approvals (r103) and review and decide within 72, the balance sheet (r103), settings and month end within 48, each from the content’s left edge; the P&L by month and the general ledger fill it; the balance sheet’s table within 48 rem (capped; the P&L by month not), its box as wide as it (r103); the general ledger’s table as wide as its columns; no sideways scroll'
     );
+
+    // lead r103 (Product/UX U1 review S2 2, S2 3): with the sidebar open at
+    // 1024, 1152 and 1279 (about 720 to 975 px of content), Approvals (all)
+    // and the general ledger never scroll sideways, the page or a table's
+    // box; a Delegate whose id has no spaces decided one approval, and at
+    // 1280 its chip breaks between words only, never inside the id.
+    const dje = await draftJE('2026-11-28', '16.00', 'r103 chip (synthetic)');
+    const dreq = await agentTool('request_approval', {
+      idempotencyKey: key('r103-chip-req'),
+      schemaName: 'JournalEntry',
+      name: dje,
+    });
+    const delegateId = 'delegate:r103-sample-spend-policy-v1';
+    await api.decide(APPROVER_TOKEN, String(dreq.approval.id), {
+      decision: 'reject',
+      approverKind: 'delegate',
+      approverId: delegateId,
+      reason: 'r103: a long Delegate id (synthetic)',
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${server!.url}/#/approvals`);
+    await page.waitForSelector('main h1');
+    if (!(await page.isVisible('[data-test=sidebar]')))
+      await page.click('[data-test=menu-button]');
+    const narrowWalk: Record<string, unknown> = {};
+    for (const w of [1024, 1152, 1279]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      for (const route of ['/approvals?filter=all', '/gl']) {
+        await page.goto(`${server!.url}/#${route}`);
+        await page.waitForSelector(
+          route === '/gl' ? '[data-test=gl-table]' : 'main h1'
+        );
+        narrowWalk[`${w} ${route}`] = await page.evaluate(() => {
+          const d = document.documentElement;
+          const boxes = [...document.querySelectorAll('main .overflow-x-auto')]
+            .filter((b) => b.getClientRects().length)
+            .map((b) => b.scrollWidth - b.clientWidth);
+          return {
+            sidebar:
+              (document.querySelector('[data-test=sidebar]')?.getClientRects()
+                .length ?? 0) > 0,
+            page: d.scrollWidth - d.clientWidth,
+            box: Math.max(0, ...boxes),
+            // The ledger is cards under 800 px of content (1024 with the
+            // sidebar), a table from there (1152, 1279).
+            glCards: (() => {
+              const row = document.querySelector(
+                '[data-test=gl-table] tbody tr'
+              );
+              return row ? getComputedStyle(row).display === 'block' : null;
+            })(),
+          };
+        });
+      }
+    }
+    // At 1279 (the table's tightest, 1023 px of content) and 1280.
+    const chip: Record<number, unknown> = {};
+    for (const w of [1279, 1280]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.goto(`${server!.url}/#/approvals?filter=all`);
+      await page.waitForSelector('[data-test=list] [data-test=decider-label]');
+      chip[w] = await page.evaluate((id) => {
+        const c = [
+          ...document.querySelectorAll(
+            '[data-test=list] [data-test=decider-label]'
+          ),
+        ].find((x) => x.textContent!.includes(id));
+        if (!c) return 'missing';
+        const broken: string[] = [];
+        // The chip, and each row's dates and time (which now wrap between
+        // their dates, never inside one).
+        const cells = [
+          c,
+          ...document.querySelectorAll(
+            '[data-test=list] tbody td:nth-child(5), [data-test=list] tbody td:nth-child(7)'
+          ),
+        ];
+        for (const cell of cells) {
+          // Each piece of a date or time is kept whole on purpose: it only
+          // shows when the table is tight, so check it even when it isn't.
+          if (cell !== c)
+            for (const piece of cell.querySelectorAll('span'))
+              if (getComputedStyle(piece).whiteSpace !== 'nowrap')
+                broken.push(`not kept whole: ${piece.textContent!}`);
+          const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            for (const m of n.textContent!.matchAll(/\S+/g)) {
+              const r = document.createRange();
+              r.setStart(n, m.index!);
+              r.setEnd(n, m.index! + m[0].length);
+              const tops = new Set(
+                [...r.getClientRects()].map((x) => Math.round(x.top))
+              );
+              if (tops.size > 1) broken.push(m[0]);
+            }
+          }
+        }
+        return broken;
+      }, delegateId);
+    }
+    t.deepEqual(
+      [narrowWalk, chip],
+      [
+        Object.fromEntries(
+          Object.keys(narrowWalk).map((k) => [
+            k,
+            {
+              sidebar: true,
+              page: 0,
+              box: 0,
+              glCards: k.endsWith('/gl') ? k.startsWith('1024') : null,
+            },
+          ])
+        ),
+        { 1279: [], 1280: [] },
+      ],
+      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1279 and 1280 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+    );
+
+    // r103 (S3 7): a cashier with a long name at 390: the account button
+    // shrinks and truncates; the bar never overflows the window.
+    const long = await api.newCashier(APPROVER_TOKEN, {
+      fullName: 'Alexandria Montgomery-Featherstonehaugh (sample)',
+      approverId: 'Smoke Owner',
+      approverKind: 'human',
+      reason: 'r103: the cashier’s bar at 390 (synthetic)',
+    });
+    const cashierPage = await browser.newPage({
+      viewport: { width: 390, height: 800 },
+    });
+    const bars: Record<number, unknown> = {};
+    try {
+      await cashierPage.goto(`${server!.url}/`);
+      await cashierPage.fill('[data-test=token]', long.token);
+      if (await cashierPage.locator('[data-test=name]').count())
+        await cashierPage.fill(
+          '[data-test=name]',
+          'Alexandria Montgomery-Featherstonehaugh (sample)'
+        );
+      await cashierPage.click('button[type=submit]');
+      await cashierPage.waitForSelector('[data-test=account-button]');
+      // 390, and 320 (the smallest phone), where a fixed-width button would
+      // overflow whatever the company's name.
+      for (const w of [390, 320]) {
+        await cashierPage.setViewportSize({ width: w, height: 800 });
+        await cashierPage.waitForTimeout(100);
+        bars[w] = await cashierPage.evaluate(() => {
+          const d = document.documentElement;
+          const b = document
+            .querySelector('[data-test=account-button]')!
+            .getBoundingClientRect();
+          const name = document.querySelector(
+            '[data-test=account-button] span'
+          ) as HTMLElement;
+          return {
+            inside: b.right <= d.clientWidth,
+            sideways: d.scrollWidth > d.clientWidth,
+            // Truncated or whole (fonts differ by host), never past the
+            // button.
+            nameInside: name.getBoundingClientRect().right <= b.right + 0.5,
+          };
+        });
+      }
+      const fine = { inside: true, sideways: false, nameInside: true };
+      t.deepEqual(
+        bars,
+        { 390: fine, 320: fine },
+        'r103 in Chromium at 390 and 320: a cashier with a long name: the account button within the window, its name within the button (truncated when it must), no sideways scroll'
+      );
+    } finally {
+      await cashierPage.close();
+      await api
+        .revokeCashier(APPROVER_TOKEN, long.cashier.id, {
+          approverId: 'Smoke Owner',
+          approverKind: 'human',
+          reason: 'r103: test done',
+        })
+        .catch(() => undefined);
+    }
   } finally {
     await browser.close();
     if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
@@ -22346,9 +22578,11 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
     const state = flat(
       allNodes(row()!).find((n) => n.props['data-test'] === 'cashiers-state')
     );
-    const gone = (await api.cashiers(APPROVER_TOKEN)).cashiers.find(
-      (c) => c.id === made?.id
-    );
+    const listedNow = (await api.cashiers(APPROVER_TOKEN)).cashiers;
+    const gone = listedNow.find((c) => c.id === made?.id);
+    // Each revoked cashier's empty actions cell is left out: this one, and
+    // any an earlier test revoked on the suite's server (r103's at 390).
+    const revokedListed = listedNow.filter((c) => c.revokedAt).length;
     const stillRevocable = allNodes(row()!).some(
       (n) => n.props['data-test'] === 'cashiers-revoke'
     );
@@ -22394,6 +22628,7 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
         refused,
         refusedSaid,
         ses.session.token,
+        revokedListed >= 1,
       ],
       [
         [1, 0],
@@ -22418,10 +22653,11 @@ test('ui r80 (#65 P3): the Cashiers page (new: the sign-in once; revoke), a cash
         }),
         ['Demo Owner', 'r80: left the shop'],
         [1, false],
-        [true, 0, 1, 0],
+        [true, 0, revokedListed, 0],
         '401 cashier_token_invalid',
         translate('en', 'cashiers.refused.tokenInvalid'),
         null,
+        true,
       ],
       'revoke: asked first; no reason said, nothing sent; then sent with the approver’s name and reason; listed as revoked, by whom and why (on a phone, no empty actions); the sign-in refused from then on, in words on the sign-in page'
     );

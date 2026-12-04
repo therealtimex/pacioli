@@ -106,7 +106,7 @@ Check every page at these widths:
 
 - **A wide window, 1920 px** (or 1440 px with the sidebar hidden): nothing is stretched past its page's width, and there's no centred empty band.
 - **1280 px:** desktop. Tables in full.
-- **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content).
+- **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). The approvals list is cards here (its table needs about 60 rem of content), and the general ledger fits: a row's document wraps between its type and number.
 - **560 px:** the RealTimeX Local App panel.
   - The approvals list and bank accounts become cards.
   - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
@@ -137,14 +137,14 @@ Check every page at these widths:
 **Page widths** (#71). The frame is full width: content starts at the left of the main area, next to the sidebar, with the usual padding. There's no centred column, so nothing moves sideways when the sidebar is hidden or shown, beyond the sidebar's own width. Each page has a width of its own, set per route (`PAGE_WIDTHS` in `ui/src/lib/nav.ts`), left-aligned:
 
 - **Full width:**
-  - the P&L by month or by cost centre;
+  - the P&L by month or by cost centre, and a cash flow by month: a statement with more than four figure columns. With up to four (the P&L as one total or against last year, the balance sheet, a cash flow as one column) the page is 48 rem, filters and all;
   - the general ledger and an account's ledger;
-  - the other wide reports (balance sheet, cash flow, changes in equity, VAT, GST, statutory forms, budgets, stock ledger);
+  - the other wide reports (changes in equity, VAT, GST, statutory forms, budgets, stock ledger);
   - the lists (quotes and orders; Sales and Purchases with #71's N1);
   - the till: more columns of item buttons, with the pay box about 20 rem on the right.
 - **72 rem:** review and decide, including the decision panel (it goes below the documents under about 60 rem of content); Home; the other reports and lists.
-- **56 rem:** Approvals (both tabs) and a document page.
-- **48 rem:** forms, settings and month end.
+- **56 rem:** a document page. Approvals is 72 rem until #70's slimmer list, then 56.
+- **48 rem:** forms, settings and month end. Sign-in and creating the company are centred at their width: they stand alone, with nothing beside them.
 
 **Tables are as wide as their columns,** not stretched across the page (`.tbl`). A statement with up to four figure columns (the P&L as one total or against last year, the balance sheet, cash flow) is capped at 48 rem (`tbl-statement`), so each figure stays near its line.
 

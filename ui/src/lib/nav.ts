@@ -235,6 +235,15 @@ export const ROUTE_TITLES: Record<string, string> = {
  * on the content (App.vue `data-width`); tables are as wide as their columns.
  */
 export type PageWidth = 'full' | '72' | '56' | '48';
+
+/**
+ * Product/UX U1 review S3 6 (lead r103): sign-in and creating the company
+ * stand alone, centred at their own width, not at the frame's left.
+ */
+export const PAGE_CENTRED: ReadonlySet<string> = new Set([
+  'signin',
+  'setup-company',
+]);
 export const PAGE_WIDTHS: Record<string, PageWidth> = {
   // Full: many columns, or the till's item buttons.
   'profit-and-loss': 'full',
@@ -277,8 +286,10 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'till-close': '72',
   'till-sessions': '72',
   'till-session': '72',
-  // 56 rem: Approvals (both tabs) and one document.
-  list: '56',
+  // Approvals: 72 rem until #70's slimmer list lands (Product/UX U1 review
+  // S2 2, lead r103); then 56.
+  list: '72',
+  // 56 rem: one document.
   document: '56',
   order: '56',
   quote: '56',

@@ -71,6 +71,16 @@ a {
 .tbl-statement:not(:has(tr > :nth-child(6))) {
   max-width: 48rem;
 }
+/* Product/UX U1 review S3 4 (statements; lead r103): from 640 px, where it is
+   a table and not cards, a statement's box is as wide as its table, never
+   wider than the page: no empty band to the right of the figures. A wider
+   table still scrolls inside it. */
+@media (min-width: 640px) {
+  .overflow-x-auto:has(> .tbl-statement) {
+    width: fit-content;
+    max-width: 100%;
+  }
+}
 .tbl th {
   @apply text-xs font-semibold uppercase tracking-wide text-text-muted px-2 py-2 border-b border-border;
 }
@@ -105,6 +115,11 @@ a {
   white-space: pre-line;
   overflow-wrap: anywhere;
   color: var(--color-text-muted);
+}
+/* A ledger row's document: the type and its number wrap between them, the
+   number itself never breaks (Product/UX U1 review S2 3). */
+.cell-doc .id {
+  white-space: nowrap;
 }
 /* A statement's account column: wide enough that a name wraps in a few
    lines, not a word per line, before the figures take the width. Cards
@@ -248,6 +263,44 @@ a {
     display: none;
   }
   .tbl-cards-md td[data-label]::before {
+    content: attr(data-label) ': ';
+    @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
+  }
+}
+
+/* Product/UX U1 review S2 3 (lead r103): the same cards when the page's
+   content is under 800 px, whatever the window: the general ledger at
+   1024 px with the sidebar open (about 720 px of content), so its figures
+   never go off the side. On the shell's content container; the rules are
+   those above, word for word (a UI test checks). */
+@container content (max-width: 799px) {
+  .tbl-cards-content thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .tbl-cards-content,
+  .tbl-cards-content tbody,
+  .tbl-cards-content tfoot,
+  .tbl-cards-content tr,
+  .tbl-cards-content td {
+    display: block;
+  }
+  .tbl-cards-content tr {
+    @apply border-b border-border-subtle py-2;
+  }
+  .tbl-cards-content td {
+    @apply border-0 py-0.5 text-left;
+    min-width: 0;
+    max-width: none;
+  }
+  .tbl-cards-content td.cell-none {
+    display: none;
+  }
+  .tbl-cards-content td[data-label]::before {
     content: attr(data-label) ': ';
     @apply text-xs font-semibold uppercase tracking-wide text-text-muted;
   }

@@ -5,7 +5,7 @@ import { session, signOut, t } from './lib/session';
 import { api } from './lib/useApi';
 import { build } from './lib/build';
 import { focusHeading } from './lib/focusHeading';
-import { PAGE_WIDTHS, ROUTE_TITLES } from './lib/nav';
+import { PAGE_CENTRED, PAGE_WIDTHS, ROUTE_TITLES } from './lib/nav';
 import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
 import type { CompanyView } from './lib/views';
@@ -106,6 +106,7 @@ const hasNav = computed(
 const sidebarHidden = ref(storedSidebarHidden());
 /** r95: this page's content width (lib/nav PAGE_WIDTHS); 72 rem if unset. */
 const pageWidth = computed(() => PAGE_WIDTHS[String(route.name ?? '')] ?? '72');
+const pageCentred = computed(() => PAGE_CENTRED.has(String(route.name ?? '')));
 const drawerOpen = ref(false);
 const menuButton = ref<HTMLButtonElement | null>(null);
 const wide = () =>
@@ -183,11 +184,9 @@ function closeDrawer(back: boolean) {
           >
             · {{ session.company.name }} ({{ session.company.currency }})
           </span>
-          <AccountMenu
-            v-if="!hasNav"
-            class="ml-auto shrink-0"
-            @sign-out="out"
-          />
+          <!-- S3 7: it shrinks (the name truncates) before the bar
+               overflows at 390 px. -->
+          <AccountMenu v-if="!hasNav" class="ml-auto min-w-0" @sign-out="out" />
         </div>
       </header>
       <div
@@ -220,7 +219,12 @@ function closeDrawer(back: boolean) {
       </div>
       <!-- Side-by-side layouts follow this width, not the window's
            (container queries on "content"). -->
-      <div class="shell-content" :data-width="pageWidth" data-test="content">
+      <div
+        class="shell-content"
+        :data-width="pageWidth"
+        :data-centred="pageCentred || undefined"
+        data-test="content"
+      >
         <router-view />
       </div>
     </div>
@@ -264,6 +268,18 @@ function closeDrawer(back: boolean) {
 }
 .shell-content[data-width='48'] main {
   max-width: 48rem;
+}
+/* Product/UX U1 review S2 1 (lead r103): a statement with up to four figure
+   columns (no row with a 6th cell) gets a 48 rem page; full width only with
+   more (the P&L by month or by cost centre, a cash flow by month). */
+.shell-content[data-width='full']
+  main:has(.tbl-statement):not(:has(.tbl-statement tr > :nth-child(6))) {
+  max-width: 48rem;
+}
+/* S3 6: sign-in and new-company setup, centred at their own width. */
+.shell-content[data-centred] main {
+  margin-left: auto;
+  margin-right: auto;
 }
 .sidebar {
   display: none;
