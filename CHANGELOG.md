@@ -4,6 +4,29 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Added
+- **What each approval is about, and one inbox list** ([#70](https://github.com/therealtimex/pacioli/issues/70)).
+  - **`overview` on every approval and batch** (the lists and the details). It says:
+    - `kind`: invoice, bill, payment, journal, stock, cancel, orderConfirm, tillSession, batch or document;
+    - `total`: `{ amount, currency }`;
+    - `parties`: `{ first, more }`;
+    - `dateRange`;
+    - `documents` and `postedCount`;
+    - `byType`: the count and total of each type.
+  - **Where it comes from:** the signed snapshots. Nothing in it is hashed or signed.
+  - **`total` is null** when the documents mix types, payment directions or currencies. A till session's total is its net takings.
+  - **`GET /api/approvals?kind=all`** lists single approvals and batches together:
+    - `waiting=1` or `decided=1`;
+    - `order=asc|desc`;
+    - `limit` (default 50; 0 for the counts only) and `offset`;
+    - `total` before paging, and `waitingCount` for the navigation.
+  - The old lists are unchanged apart from `overview`.
+  - **The view shapes, declared by the server** ([#77](https://github.com/therealtimex/pacioli/issues/77)): `agent-tools/viewTypes.ts`, types only with no runtime import, so the UI can import them. The approvals' describers and routes are typed by it.
+  - **The review:**
+    - a batch's items give each document's date, party, total and currency;
+    - a payment gives `settles`: each invoice it pays, with `outstandingNow`, `thisPayment`, `outstandingAfter` and `overpayment`, and whether the payment has posted (`paymentPosted`: then it isn't taken off twice);
+    - a cancel gives what it cancels, and the `replacement` the agent names. `request_approval` takes `replacement`: same type and party, checked, stored unsigned in the new `AgentApproval.replacement`.
+
 ## v0.4.0 (preview), 2026-12-03
 
 Parity with Frappe Books, without its desktop app ([#1](https://github.com/therealtimex/pacioli/issues/1)), and the modules beyond it. Still a **preview**: keep your official books elsewhere and run Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). In short, by issue (the sections after the summary give the details where an entry was written):

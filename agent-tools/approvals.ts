@@ -73,6 +73,13 @@ import {
   requestPostingOf,
 } from './postingPreview';
 import { canonical } from './store';
+import {
+  documentFacts,
+  overviewOf,
+  paymentSettles,
+  replacementFacts,
+} from './approvalOverview';
+import type { ApprovalView } from './viewTypes';
 
 export const AGENT_APPROVAL = 'AgentApproval';
 /**
@@ -443,6 +450,12 @@ export interface ApprovalRecord {
   consumedAt: string | null;
   consumedBy: string | null;
   consumedByKey: string | null;
+  /**
+   * #70 (lead r128): a cancel's replacement as the agent names it. It is
+   * the agent's pointer, not signed (as requestReason isn't); null when
+   * none was named.
+   */
+  replacement: { schemaName: string; name: string } | null;
 }
 
 function toISO(value: unknown): string | null {
@@ -490,7 +503,53 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
+    replacement: parseReplacement(row.replacement),
   };
+}
+
+function parseReplacement(v: unknown): { schemaName: string; name: string } | null {
+  if (typeof v !== 'string' || !v) return null;
+  try {
+    const r = JSON.parse(v) as Record<string, unknown>;
+    return typeof r.schemaName === 'string' && typeof r.name === 'string'
+      ? { schemaName: r.schemaName, name: r.name }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * #70 (lead r128): the replacement a cancel request names. It must exist,
+ * be of the cancelled document's type, for the same party, not the
+ * cancelled document itself, and not cancelled. Refused on `replacement`;
+ * nothing is requested.
+ */
+async function assertReplacement(
+  fyo: Fyo,
+  cancelled: Doc,
+  action: ApprovalAction,
+  replacement: { schemaName: string; name: string }
+): Promise<void> {
+  const refuse = (message: string) =>
+    new AgentToolError('VALIDATION_ERROR', `replacement: ${message} Nothing was requested.`, {
+      field: 'replacement',
+    });
+  const label = `${replacement.schemaName} ${replacement.name}`;
+  if (action !== 'cancel') throw refuse('only a cancel names a replacement.');
+  if (replacement.schemaName !== cancelled.schemaName)
+    throw refuse(`${label} is not a ${cancelled.schemaName}, as ${cancelled.name} is.`);
+  if (replacement.name === cancelled.name)
+    throw refuse(`${label} is the document being cancelled.`);
+  const [row] = (await fyo.db.getAllRaw(replacement.schemaName, {
+    fields: ['name', 'cancelled', ...(fyo.getField(replacement.schemaName, 'party') ? ['party'] : [])],
+    filters: { name: replacement.name },
+  })) as Record<string, unknown>[];
+  if (!row) throw refuse(`${label} does not exist.`);
+  if (row.cancelled) throw refuse(`${label} is cancelled.`);
+  const party = (cancelled.party as string | undefined) || null;
+  if (((row.party as string | undefined) || null) !== party)
+    throw refuse(`${label} is for ${String(row.party || 'no party')}, not ${party ?? 'no party'} as ${cancelled.name} is.`);
 }
 
 /**
@@ -731,7 +790,7 @@ export async function describeApproval(
   fyo: Fyo,
   a: ApprovalRecord,
   options: { checkPosting?: boolean } = {}
-) {
+): Promise<ApprovalView> {
   const checkPosting = options.checkPosting ?? true;
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
@@ -843,7 +902,42 @@ export async function describeApproval(
     // #53 (lead r109): a confirm approval's order, as signed, with its
     // status now; only on a confirm, so the other approvals read as before.
     ...(a.action === 'confirm' ? { order: await confirmedOrderOf(fyo, a, documentStatus) } : {}),
+    // #70 B (lead r128, S2-5): a cancel's document as signed, and the
+    // replacement the agent names (read live; unsigned, apart from what is
+    // approved).
+    ...(a.action === 'cancel'
+      ? {
+          cancels: {
+            schemaName: a.schemaName,
+            name: a.name,
+            ...documentFacts(a.schemaName, documentContentOf(a.snapshot ?? {}) ?? {}, companyCurrencyOf(fyo)),
+          },
+          replacement: await replacementFacts(fyo, a.replacement),
+        }
+      : {}),
+    // #70 B: a payment's invoices with what each owes now and after it
+    // (the detail only: read live).
+    ...(checkPosting && a.action === 'submit' && a.schemaName === 'Payment'
+      ? { settles: await paymentSettles(fyo, a.snapshot ?? {}, a.name) }
+      : {}),
+    // #70 (lead r128, S2-1): kind, total, parties, dates, posted, from the
+    // signed snapshot; a read shape only.
+    overview: overviewOf(
+      [
+        {
+          schemaName: a.schemaName,
+          content: documentContentOf(a.snapshot ?? {}) ?? {},
+          posted: Boolean(a.consumedAt),
+        },
+      ],
+      { companyCurrency: companyCurrencyOf(fyo), action: a.action }
+    ),
   };
+}
+
+/** The company's currency (SystemSettings). */
+export function companyCurrencyOf(fyo: Fyo): string {
+  return (fyo.singles.SystemSettings?.currency as string | undefined) ?? '';
 }
 
 /**
@@ -1053,6 +1147,8 @@ export async function requestApproval(
      * tools never pass it.
      */
     draftedBy?: string | null;
+    /** #70: a cancel's replacement, as the agent names it (unsigned). */
+    replacement?: { schemaName: string; name: string } | null;
   }
 ): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
   const action: ApprovalAction = args.action ?? 'submit';
@@ -1077,6 +1173,8 @@ export async function requestApproval(
   }
   // #53: what a confirm of this purchase order needs, before anyone decides.
   if (action === 'confirm') await assertConfirmRequestable(doc);
+  const replacement = args.replacement ?? null;
+  if (replacement) await assertReplacement(fyo, doc, action, replacement);
 
   if (action === 'cancel') {
     const payments = await livePaymentsOf(fyo, doc);
@@ -1133,6 +1231,16 @@ export async function requestApproval(
   );
   const open = sameContent.find((a) => a.status === 'pending' || a.status === 'approved');
   if (open) {
+    // #70: a pending cancel takes the replacement named now (the agent's
+    // pointer, unsigned); an approved one keeps what the approver saw.
+    if (
+      replacement &&
+      open.status === 'pending' &&
+      JSON.stringify(open.replacement) !== JSON.stringify(replacement)
+    ) {
+      await update(fyo, open.id, { replacement: JSON.stringify(replacement) });
+      return { record: (await getApproval(fyo, open.id))!, created: false, superseded: [] };
+    }
     return { record: open, created: false, superseded: [] };
   }
 
@@ -1170,6 +1278,7 @@ export async function requestApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(replacement ? { replacement: JSON.stringify(replacement) } : {}),
       },
       false
     )

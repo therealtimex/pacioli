@@ -44,13 +44,23 @@ const requestInput = s.object({
       '"submit" (default): post a draft. "cancel": reverse a posted document. "confirm" (#53): a draft purchase order above the sign-off threshold, before confirm_order.'
     )
   ),
+  // #70 (lead r128): the document that replaces a cancelled one.
+  replacement: s.optional(
+    s.object({
+      schemaName: s.enum(
+        APPROVABLE_SCHEMAS,
+        "The replacement's type: the cancelled document's."
+      ),
+      name: s.string({ max: 200, description: 'The replacement, e.g. "SINV-1013".' }),
+    })
+  ),
 });
 
 export const requestApproval: WriteTool = {
   name: 'request_approval',
   kind: 'write',
   description:
-    'Ask an approver to approve posting a draft exactly as it is now (action "submit", the default), or cancelling a posted document (action "cancel"). Creates a pending approval bound to the hash of the content and the action (its `reason` is shown to the approver). A submit approval also stores what the draft posts (`posting`: debit and credit per account and party), signed with the decision; if something outside the draft (master data such as the write-off account) changes what it posts, the approval is stale and you request again. If an open approval for the same content that still posts the same exists it is returned instead (alreadyRequested: true). A stock draft that valuation would refuse at posting (#63: an outflow dated before later outflows that already took its stock, under FIFO) is refused here, BUSINESS_RULE_VIOLATION in the core\'s words with the date it can take, and nothing is requested; its draft says so in `warnings` (NOT_POSTABLE). Agents cannot approve; poll get_approval until it is approved, then call submit_document (or cancel_document). #53: action "confirm" with schemaName "PurchaseOrder" asks a Human to sign off a draft purchase order above the threshold (get_order signOff.required); the approval signs the order\'s content and its companyTotal, and the result gives `order` (what is signed) and `signOff` (required, threshold, companyTotal); then confirm_order uses it. Refused: a purchase order that needs no sign-off (its total not above the threshold, or none set: CONFLICT, details.reason SIGN_OFF_NOT_NEEDED, naming the total and the threshold; confirm it with confirm_order); a sales order, an order that isn\'t a draft, or any other action on an order (CONFLICT); a foreign purchase order with no rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). An order changed after approval (update_draft_order) makes it stale.',
+    'Ask an approver to approve posting a draft exactly as it is now (action "submit", the default), or cancelling a posted document (action "cancel"). Creates a pending approval bound to the hash of the content and the action (its `reason` is shown to the approver). A submit approval also stores what the draft posts (`posting`: debit and credit per account and party), signed with the decision; if something outside the draft (master data such as the write-off account) changes what it posts, the approval is stale and you request again. If an open approval for the same content that still posts the same exists it is returned instead (alreadyRequested: true). A stock draft that valuation would refuse at posting (#63: an outflow dated before later outflows that already took its stock, under FIFO) is refused here, BUSINESS_RULE_VIOLATION in the core\'s words with the date it can take, and nothing is requested; its draft says so in `warnings` (NOT_POSTABLE). Agents cannot approve; poll get_approval until it is approved, then call submit_document (or cancel_document). #53: action "confirm" with schemaName "PurchaseOrder" asks a Human to sign off a draft purchase order above the threshold (get_order signOff.required); the approval signs the order\'s content and its companyTotal, and the result gives `order` (what is signed) and `signOff` (required, threshold, companyTotal); then confirm_order uses it. Refused: a purchase order that needs no sign-off (its total not above the threshold, or none set: CONFLICT, details.reason SIGN_OFF_NOT_NEEDED, naming the total and the threshold; confirm it with confirm_order); a sales order, an order that isn\'t a draft, or any other action on an order (CONFLICT); a foreign purchase order with no rate while a threshold is set (VALIDATION_ERROR on exchangeRate, RATE_REQUIRED; a rate of 1 counts as none). An order changed after approval (update_draft_order) makes it stale. #70: a cancel may name its `replacement` { schemaName, name }, the document that stands instead (same type, same party, not cancelled; else VALIDATION_ERROR on replacement). The approver sees it as yours, apart from what is approved: it is not signed. Asking again for a pending cancel with another replacement changes it.',
   input: requestInput,
   async run(ctx, input: InferShape<typeof requestInput.shape>, call) {
     const { fyo } = ctx;
@@ -73,6 +83,7 @@ export const requestApproval: WriteTool = {
         agentId: input.agentId,
         reason: input.reason,
         key: call.key,
+        replacement: input.replacement ?? null,
       });
     } catch (err) {
       // #53 (lead r109): a foreign purchase order with no rate while a
