@@ -268,8 +268,9 @@ async function listAll(
   if (issues.length) throw validationError(issues);
   const opts = parse<InferShape<typeof allSpec.shape>>(allSpec, {
     ...(q.order ? { order: q.order } : {}),
-    ...(q.limit !== undefined ? { limit: Number(q.limit) } : {}),
-    ...(q.offset !== undefined ? { offset: Number(q.offset) } : {}),
+    // verifier-2 r101 note 2: an empty value is no value (not 0).
+    ...(q.limit !== undefined && q.limit !== '' ? { limit: Number(q.limit) } : {}),
+    ...(q.offset !== undefined && q.offset !== '' ? { offset: Number(q.offset) } : {}),
   });
   const selfApproved = selfApprovedFilter(q);
   const limit = opts.limit ?? 50;

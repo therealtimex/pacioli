@@ -541,6 +541,36 @@ test('the merged list: singles and batches, waiting or decided, ordered, paged, 
     50,
     'the default page is 50'
   );
+  const empty = (await get({ kind: 'all', limit: '', offset: '' })).payload;
+  t.deepEqual(
+    [empty.limit, empty.offset, empty.count],
+    [50, 0, Math.min(50, all.total)],
+    'limit= and offset= empty: the defaults, not a page of 0 (verifier-2 r101 note 2)'
+  );
+
+  // verifier-2 r101: a pending batch superseded waits for no one. The
+  // till's re-request sets supersededBy on the batch it replaces (C2).
+  const s1 = await sale('OV Alder', '2026-04-20', 1);
+  const old = await batch([['SalesInvoice', s1]]);
+  const before = (await get({ kind: 'all', limit: '0' })).payload.waitingCount;
+  await fyo.db.update('AgentApprovalBatch', {
+    name: old,
+    supersededBy: n.batch,
+  } as Any);
+  const ids = async (q: Record<string, string>) =>
+    (
+      (await get({ kind: 'all', limit: '500', ...q })).payload.requests as Any[]
+    ).map((r) => r.id);
+  t.deepEqual(
+    [
+      (await ids({})).includes(old),
+      (await ids({ waiting: '1' })).includes(old),
+      (await ids({ decided: '1' })).includes(old),
+      (await get({ kind: 'all', limit: '0' })).payload.waitingCount,
+    ],
+    [true, false, false, before - 1],
+    'a pending batch superseded: in the full list only; waitingCount one less'
+  );
 
   const both = await get({ kind: 'all', waiting: '1', decided: '1' });
   t.deepEqual(
