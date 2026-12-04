@@ -129,6 +129,8 @@ import {
 import { invoiceSettlements } from './invoiceSettlements';
 import { AGENT_TOOL_CALL } from './store';
 import type {
+  LedgerView,
+  StatementLedgerQuery,
   DocumentApprovalRow,
   DocumentBatchRow,
   HistoryEventView,
@@ -350,7 +352,7 @@ function plLedger(
   to: string,
   dims: Query,
   includeClosingEntries: boolean
-): Query {
+): StatementLedgerQuery {
   return {
     from,
     to,
@@ -437,11 +439,11 @@ function plDrillDown(
  * sheet counts them). `totalAccount` on assets and liabilities.
  */
 function bsDrillDown(bs: Payload): Payload {
-  const ledger = (c: Payload): Query => ({
+  const ledger = (c: Payload): StatementLedgerQuery => ({
     from: c.periodStart as string,
     to: c.date as string,
   });
-  const profit = (c: Payload): Query => ({
+  const profit = (c: Payload): StatementLedgerQuery => ({
     from: c.periodStart as string,
     to: c.date as string,
     periodicity: 'none',
@@ -1862,7 +1864,7 @@ async function accountLedger(
     excludeClosingEntries?: boolean;
     sinceFiscalYear?: boolean;
   } = {}
-) {
+): Promise<LedgerView> {
   const accounts = await accountRows(fyo);
   const root = await resolveAccount(fyo, value, accounts);
   const { leaves, posting } = treeOf(root, accounts);

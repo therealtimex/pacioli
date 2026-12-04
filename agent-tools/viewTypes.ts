@@ -500,3 +500,84 @@ export interface HistoryEventView {
   /** On `requested`: the request's effective status. */
   effectiveStatus?: string;
 }
+
+/* ------------------------------------------------------------------ */
+/* #72: the account ledger (/api/view/ledger), a statement's drill-down */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The query a statement column's `ledger` carries (#72): add `account` and
+ * it opens /api/view/ledger. The balance sheet's `equity.profitAndLoss`
+ * carries `periodicity` and `includeClosingEntries` for the P&L instead.
+ */
+export interface StatementLedgerQuery {
+  from: string;
+  to: string;
+  costCenter?: string;
+  project?: string;
+  unassigned?: 'costCenter' | 'project';
+  closingEntries?: 'included' | 'excluded';
+  since?: 'all' | 'fiscalYear';
+  periodicity?: 'none';
+  includeClosingEntries?: 'true';
+}
+
+export interface LedgerLineView {
+  date: string;
+  referenceType: string;
+  referenceName: string;
+  account: string;
+  /** #48: its label, else its name. */
+  label: string;
+  party: string | null;
+  remark: string | null;
+  debit: string;
+  credit: string;
+  /** The running balance, debit positive. */
+  balance: string;
+  /** A foreign-currency account's lines only. */
+  foreignDebit?: string;
+  foreignCredit?: string;
+  foreignBalance?: string;
+}
+
+/** GET /api/view/ledger: one account's (or a group's) posted lines. */
+export interface LedgerView {
+  account: string;
+  label: string;
+  isGroup: boolean;
+  /** The leaf accounts it covers. */
+  accounts: string[];
+  rootType: string;
+  currency: string;
+  foreignCurrency: string | null;
+  from: string;
+  to: string;
+  /** #72: how the rows were chosen ("unassigned": rows without one). */
+  filters: {
+    costCenter: string | null;
+    project: string | null;
+    closingEntries: 'included' | 'excluded';
+    since: 'all' | 'fiscalYear';
+  };
+  /** #72: where the opening starts (null: the first row). */
+  openingFrom: string | null;
+  openingBalance: string;
+  totals: { debit: string; credit: string };
+  /** #72: debit − credit in the period: a statement figure's own. */
+  movement: string;
+  closingBalance: string;
+  foreignOpeningBalance?: string;
+  foreignClosingBalance?: string;
+  /** #72: a group's figures per account it posts on. */
+  accountBalances?: {
+    account: string;
+    label: string;
+    openingBalance: string;
+    debit: string;
+    credit: string;
+    closingBalance: string;
+  }[];
+  count: number;
+  lines: LedgerLineView[];
+}
