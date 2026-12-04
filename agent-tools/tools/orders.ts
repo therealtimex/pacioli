@@ -310,18 +310,28 @@ function progressOf(progress: OrderLineProgress[]) {
   }));
   const delivered = lines.every((l) => l.toDeliver < EPS);
   const billed = lines.every((l) => l.toBill < EPS);
+  // #75 (lead r128, S3-5): an order with no stock-tracked line has nothing
+  // to deliver. It was vacuously "delivered" from the start; its state
+  // now follows billing alone.
+  const deliverySide = lines.some((l) => l.deliveryTracked);
   return {
     lines,
-    state:
-      delivered && billed
+    deliverySide,
+    state: !deliverySide
+      ? billed
         ? 'completed'
-        : delivered
-        ? 'delivered'
-        : billed
-        ? 'billed'
-        : lines.some((l) => (l.delivered ?? 0) > EPS || l.billed > EPS)
-        ? 'partly done'
-        : 'open',
+        : lines.some((l) => l.billed > EPS)
+        ? 'partly billed'
+        : 'to bill'
+      : delivered && billed
+      ? 'completed'
+      : delivered
+      ? 'delivered'
+      : billed
+      ? 'billed'
+      : lines.some((l) => (l.delivered ?? 0) > EPS || l.billed > EPS)
+      ? 'partly done'
+      : 'open',
     toDeliver: !delivered,
     toBill: !billed,
   };
@@ -755,7 +765,7 @@ export const getOrderTool: ReadTool = {
   name: 'get_order',
   kind: 'read',
   description:
-    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, so a services-only order is delivered at once and then follows billing (to bill, then completed).",
+    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed; #75: for an order with no stock-tracked line, `deliverySide` false, to bill, partly billed, completed), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, and an order with none of them (`deliverySide` false) follows billing alone: to bill, partly billed, completed (#75).",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const ref = await orderRef(ctx.fyo, input.order, 'order');
@@ -812,6 +822,9 @@ export async function listOrders(
         expectedDate: v.expectedDate,
         status: v.status,
         state: v.progress.state,
+        // #75: false for an order with no stock-tracked line (nothing to
+        // deliver; its state follows billing).
+        deliverySide: v.progress.deliverySide,
         currency: v.currency,
         grandTotal: v.grandTotal,
         signOff: v.signOff,
@@ -836,7 +849,7 @@ export const listOrdersTool: ReadTool = {
   name: 'list_orders',
   kind: 'read',
   description:
-    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order. Each with party, dates, status, state, total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill.',
+    '#47: orders by date: by default the open ones (confirmed, something left to deliver or bill); filter toDeliver / toBill for the backlog, all for every order. Each with party, dates, status, state, deliverySide (#75), total, signOff (#53, as get_order: null on a sales order) and per line what is left to deliver and to bill.',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     return listOrders(ctx, input);

@@ -27,6 +27,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
     - a payment gives `settles`: each invoice it pays, with `outstandingNow`, `thisPayment`, `outstandingAfter` and `overpayment`, and whether the payment has posted (`paymentPosted`: then it isn't taken off twice);
     - a cancel gives what it cancels, and the `replacement` the agent names. `request_approval` takes `replacement`: same type and party, checked, stored unsigned in the new `AgentApproval.replacement`.
 
+### Changed
+- **An order with nothing to deliver says so** ([#75](https://github.com/therealtimex/pacioli/issues/75)).
+  - An order with no stock-tracked line was "delivered" from the start. Its state is now `to bill`, `partly billed` or `completed`, and `progress.deliverySide` is false.
+  - Orders with a stock line are unchanged.
+  - A quote gives the sales orders made from it and `orderedAs`, the order it became. `list_quotes` takes `ordered`.
+
 ## v0.4.0 (preview), 2026-12-03
 
 Parity with Frappe Books, without its desktop app ([#1](https://github.com/therealtimex/pacioli/issues/1)), and the modules beyond it. Still a **preview**: keep your official books elsewhere and run Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). In short, by issue (the sections after the summary give the details where an entry was written):

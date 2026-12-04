@@ -673,6 +673,47 @@ test('VN quote → order → invoice', async (t) => {
     'order',
   ])) as Any;
   t.equal(row.order, o.order.name, 'the invoice names the order');
+
+  // #75 (lead r128, S3-6): the quote says it became an order, naming it.
+  const got = await V.read('get_quote', { name: q.name });
+  t.deepEqual(
+    [got.orders.map((x: Any) => [x.name, x.status]), got.orderedAs],
+    [[[o.order.name, 'confirmed']], o.order.name],
+    'get_quote: the order made from it, and orderedAs names it'
+  );
+  const q2 = await V.write('create_draft_quote', {
+    party: 'KH Đặt Hàng',
+    date: '2026-04-27',
+    items: [{ item: 'Ghế Gỗ', quantity: 1, rate: '250000', tax: null }],
+  });
+  const o2 = await V.write('convert_quote_to_order', {
+    quote: q2.name,
+    date: '2026-04-27',
+  });
+  await V.write('cancel_order', { order: o2.order.name, reason: 'not needed' });
+  const quotes = async (ordered?: boolean) =>
+    (
+      await V.read('list_quotes', ordered === undefined ? {} : { ordered })
+    ).quotes.map((x: Any) => [x.name, x.orderedAs]);
+  t.deepEqual(
+    (await quotes()).filter(([name]: string[]) =>
+      [q.name, q2.name].includes(name)
+    ),
+    [
+      [q2.name, null],
+      [q.name, o.order.name],
+    ],
+    'list_quotes: orderedAs per quote; its only order cancelled, null'
+  );
+  t.deepEqual(
+    [
+      (await quotes(true)).some(([name]: string[]) => name === q.name),
+      (await quotes(true)).some(([name]: string[]) => name === q2.name),
+      (await quotes(false)).some(([name]: string[]) => name === q2.name),
+    ],
+    [true, false, true],
+    'ordered true / false filters by it'
+  );
 });
 
 test("VN a party in another currency: exchangeRate as for an invoice; documents from it take the day's rate (#61)", async (t) => {
@@ -765,18 +806,48 @@ test('US: a sales order for a service, billed in part; list_orders', async (t) =
     ],
   });
   await U.write('confirm_order', { order: o.name });
+  // #75 (lead r128, S3-5): nothing to deliver, so not "delivered".
+  const state = async () => {
+    const p = (await U.read('get_order', { order: o.name })).order.progress;
+    return [p.deliverySide, p.state, p.toDeliver];
+  };
+  t.deepEqual(
+    await state(),
+    [false, 'to bill', false],
+    'confirmed, a service only: to bill, no delivery side'
+  );
   const inv = await U.write('draft_invoice_from_order', {
     order: o.name,
     date: '2026-05-15',
     lines: [{ orderItem: o.lines[0].orderItem, quantity: 10 }],
   });
   await U.postAll([inv.draft]);
+  t.deepEqual(
+    await state(),
+    [false, 'partly billed', false],
+    '10 of 40 billed: partly billed'
+  );
   const toBill = await U.read('list_orders', { filter: 'toBill' });
   const row = toBill.orders.find((x: Any) => x.name === o.name);
   t.deepEqual(
     [o.grandTotal, row?.lines[0].toBill],
     ['6000.00', 30],
     '6,000.00 ordered; 30 hours left to bill'
+  );
+  t.deepEqual(
+    [row?.state, row?.deliverySide],
+    ['partly billed', false],
+    'list_orders: its state and deliverySide'
+  );
+  const rest = await U.write('draft_invoice_from_order', {
+    order: o.name,
+    date: '2026-05-20',
+  });
+  await U.postAll([rest.draft]);
+  t.deepEqual(
+    await state(),
+    [false, 'completed', false],
+    'all billed: completed'
   );
 });
 

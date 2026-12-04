@@ -889,6 +889,7 @@ const ordersQuery = s.object({
 const quotesQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   invoiced: s.optional(s.enum(['true', 'false'] as const)),
+  ordered: s.optional(s.enum(['true', 'false'] as const)),
   limit: s.optional(s.int({ min: 1, max: 500 })),
 });
 
@@ -1153,6 +1154,7 @@ const ROUTES: Record<
       quotes: await read(fyo, 'list_quotes', {
         ...defined({ party: q.party, limit: q.limit }),
         ...(q.invoiced ? { invoiced: q.invoiced === 'true' } : {}),
+        ...(q.ordered ? { ordered: q.ordered === 'true' } : {}),
       }),
     };
   },
