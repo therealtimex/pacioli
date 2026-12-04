@@ -360,7 +360,10 @@ export async function openSession(
             cashAccount: opened.cashAccount,
             openingTotal: moneyToString(opened.openingTotal),
             ledgerAtOpen: moneyToString(opened.ledgerAtOpen),
-            openingDifference: moneyToString(opened.difference),
+            // #73: null for a till's first session (no earlier count).
+            openingDifference: opened.difference
+              ? moneyToString(opened.difference)
+              : null,
             message: opened.message,
           },
         },
