@@ -266,16 +266,16 @@ const meta = () => ({
         opened.cashAccount,
         opened.openingTotal.float,
         opened.ledgerAtOpen.float,
-        opened.difference.float,
+        opened.expectedAtOpen,
+        opened.difference,
       ],
-      ['TILL-0001', 'Cash', 50, 24, 26],
-      'TILL-0001 on Cash: 50 counted, the ledger 24, 26 more'
+      ['TILL-0001', 'Cash', 50, 24, null, null],
+      "TILL-0001 on Cash: 50 counted, the ledger 24 (information); #73: the till's first session, so no difference is claimed"
     );
-    t.ok(
-      /is \$ 26\.00 more than Cash's balance \(\$ 24\.00\)/.test(
-        opened.message
-      ),
-      opened.message
+    t.equal(
+      opened.message,
+      "The till's first session: there is no earlier closing count to compare the opening count ($ 50.00) with.",
+      'said in words'
     );
     const audit = (await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
       fields: ['kind', 'targetName'],
@@ -907,16 +907,16 @@ const meta = () => ({
     );
   });
 
-  test('VN: open on 1111 by default (111 is a group), stating the float against the ledger', async (t) => {
+  test('VN: open on 1111 by default (111 is a group); a first session states no difference (#73)', async (t) => {
     const opened = await openTillSession(fyo, {
       cashier: 'Lan',
       openingCount: [{ denomination: 500000, count: 1 }],
     });
     s.one = opened.session;
     t.deepEqual(
-      [opened.cashAccount, opened.difference.float],
-      [s.cash, 500000],
-      '1111, and 500,000 more than its balance'
+      [opened.cashAccount, opened.ledgerAtOpen.float, opened.difference],
+      [s.cash, 0, null],
+      "1111; #73: the till's first session, so no difference is claimed (its balance 0, information)"
     );
   });
 
