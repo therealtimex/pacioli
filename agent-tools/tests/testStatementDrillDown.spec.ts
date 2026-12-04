@@ -31,10 +31,13 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { toCalendarDate } from 'utils/dates';
 import { ledgerDateToISO } from '../money';
 import { handleViewRequest } from '../viewHttp';
+import { invokeAgentTool } from '../invoke';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-const fyo: Fyo = getTestFyo();
+const first: Fyo = getTestFyo();
+/** The company the helpers and the views read: the first, then (r81) the second. */
+let fyo: Fyo = first;
 const APPROVER_TOKEN = 'test-approver-token-drilldown-0123456789';
 
 test('setup: approver token for this file', (t) => {
@@ -772,6 +775,70 @@ test('the balance sheet: every row closes at its balance in the column ledger; t
   t.deepEqual(wrong, [], 'each equals its ledger and the raw recompute');
 });
 
+/**
+ * r81 (core-dev-2's r90 note): every figure of a cash flow, keyed by
+ * section, line and account (and an account row's `moved`), so a figure
+ * on another line in one column than in months doesn't net out unseen.
+ */
+function cashFlowFigures(cf: Any): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const put = (key: string, f: Any) => {
+    if (f?.amounts) out.set(key, f.amounts);
+  };
+  for (const k of [
+    'netCashFromActivities',
+    'exchangeEffect',
+    'netChange',
+  ] as const)
+    put(k, cf[k]);
+  put('operating.netProfit', cf.operating.netProfit);
+  for (const sec of ['operating', 'investing', 'financing', 'unclassified'])
+    put(`${sec}.total`, cf[sec].total);
+  const lines: [string, Any[]][] = [
+    ['operating.adjustments', cf.operating.adjustments],
+    ['operating.workingCapital', cf.operating.workingCapital],
+    ['investing', cf.investing.lines],
+    ['financing', cf.financing.lines],
+  ];
+  for (const [sec, ls] of lines)
+    for (const l of ls) {
+      put(`${sec}:${l.line}`, l);
+      for (const a of l.accounts) {
+        put(`${sec}:${l.line}/${a.account}`, a);
+        put(`${sec}:${l.line}/${a.account}/moved`, a.moved);
+      }
+    }
+  for (const a of cf.unclassified.accounts) {
+    put(`unclassified/${a.account}`, a);
+    put(`unclassified/${a.account}/moved`, a.moved);
+  }
+  return out;
+}
+
+/** The one-column cash flow against its months, figure by figure (absent: 0). */
+function noneAgainstMonths(one: Any, months: Any) {
+  const a = cashFlowFigures(one);
+  const b = cashFlowFigures(months);
+  const wrong: unknown[] = [];
+  let n = 0;
+  for (const key of new Set([...a.keys(), ...b.keys()])) {
+    n++;
+    const got = a.get(key) ?? ['0.00'];
+    const want = money((b.get(key) ?? []).reduce((x, v) => x + cents(v), 0n));
+    if (got.length !== 1 || got[0] !== want) wrong.push({ key, got, want });
+  }
+  n += 2;
+  if (one.openingCash.amounts[0] !== months.openingCash.amounts[0])
+    wrong.push({ key: 'openingCash' });
+  if (
+    one.closingCash.amounts[0] !==
+    months.closingCash.amounts[months.closingCash.amounts.length - 1]
+  )
+    wrong.push({ key: 'closingCash' });
+  if (!one.reconciles) wrong.push({ key: 'reconciles' });
+  return { n, wrong };
+}
+
 test('one column (periodicity none): the sum of the months, for the P&L and the cash flow, over more than a year', async (t) => {
   const range = { from: '2026-02-01', to: '2027-03-31' };
   const one = (await view('profit-and-loss', { ...range, periodicity: 'none' }))
@@ -814,22 +881,11 @@ test('one column (periodicity none): the sum of the months, for the P&L and the 
       0n
     )
   );
+  const cfCheck = noneAgainstMonths(cfOne, cfMonths);
   t.deepEqual(
-    [
-      cfOne.periods.length,
-      cfOne.netChange.amounts[0],
-      cfOne.openingCash.amounts[0],
-      cfOne.closingCash.amounts[0],
-      cfOne.reconciles,
-    ],
-    [
-      1,
-      sum(cfMonths.netChange.amounts),
-      cfMonths.openingCash.amounts[0],
-      cfMonths.closingCash.amounts[13],
-      true,
-    ],
-    'the cash flow in one column: the months summed, opening and closing the same, reconciled'
+    [cfOne.periods.length, cfCheck.wrong],
+    [1, []],
+    `the cash flow in one column: ${cfCheck.n} figures (every line, account row and moved, unclassified, the exchange effect, the totals) the months summed; opening and closing the same; reconciled`
   );
   t.equal(
     cfOne.closingCash.amounts[0],
@@ -867,7 +923,11 @@ test("the cash flow's periods open the cash accounts' ledgers, which open and cl
   }
   t.deepEqual(
     [n, cf.comparative.periods.every((p: Any) => p.ledger), cf.ledger],
-    [4, true, { from: '2026-01-01', to: '2026-12-31' }],
+    [
+      4,
+      true,
+      { from: '2026-01-01', to: '2026-12-31', closingEntries: 'excluded' },
+    ],
     'four quarters, each with its ledger, and the comparative ones'
   );
   t.deepEqual(
@@ -902,9 +962,337 @@ test('without dates: the P&L and the cash flow show the year to date, the balanc
   t.equal(late.status, 400, 'a `from` after today, without `to`: refused');
 });
 
+/* ------------------------------------------------------------------ */
+/* r81 (D2 (b)): a cash flow's account rows open their ledgers         */
+/* ------------------------------------------------------------------ */
+
+const second: Fyo = getTestFyo();
+const who = { agentId: 'drill-agent', reason: 'drill-down test' };
+let seq = 0;
+async function tool(name: string, input: Record<string, unknown>) {
+  return (
+    await invokeAgentTool(fyo, name, {
+      idempotencyKey: `drill-${name}-${++seq}`,
+      ...who,
+      ...input,
+    })
+  ).result as Any;
+}
+async function submitJe(name: string) {
+  const doc = await fyo.doc.getDoc(ModelNameEnum.JournalEntry, name, {
+    skipDocumentCache: true,
+  });
+  await doc.submit();
+}
+async function entry(date: string, lines: [string, number][]) {
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: at(date),
+  });
+  for (const [account, amount] of lines)
+    await je.append('accounts', {
+      account,
+      debit: fyo.pesa(amount > 0 ? amount : 0),
+      credit: fyo.pesa(amount < 0 ? -amount : 0),
+    } as Any);
+  await je.sync();
+  await je.submit();
+}
+
+test('r81 setup: a second company: equipment sold at a gain in May, a EUR bank revalued at the year end, 2026 closed, 2027 begun', async (t) => {
+  fyo = second;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'United States',
+    companyName: 'Disposal Sample Co',
+    fiscalYearStart: '2026-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  const account = async (
+    name: string,
+    parent: string,
+    extra: Record<string, unknown> = {}
+  ) => {
+    const rootType = await fyo.getValue('Account', parent, 'rootType');
+    await fyo.doc
+      .getNewDoc('Account', {
+        name,
+        parentAccount: parent,
+        rootType,
+        isGroup: false,
+        ...extra,
+      })
+      .sync();
+  };
+  await account('Gain on Disposal', 'Indirect Income');
+  await account('Loss on Disposal', 'Indirect Expenses');
+  await account('Sundry Receipts', 'Indirect Income');
+  await account('Exchange Gain', 'Indirect Income');
+  await account('Exchange Loss', 'Indirect Expenses');
+  await account('Exchange Revaluation', 'Equity');
+  await account(
+    'EUR Bank',
+    (await fyo.getValue('Account', 'Bank', 'parentAccount')) as string,
+    { accountType: 'Bank', currency: 'EUR' }
+  );
+  await tool('update_accounting_settings', {
+    exchangeGainAccount: 'Exchange Gain',
+    exchangeLossAccount: 'Exchange Loss',
+    exchangeRevaluationAccount: 'Exchange Revaluation',
+  });
+
+  await entry('2026-01-02', [
+    ['Cash', 50000],
+    ['Capital Stock', -50000],
+  ]);
+  await entry('2026-03-10', [
+    ['Office Equipments', 12000],
+    ['Cash', -12000],
+  ]);
+  await tool('create_fixed_asset', {
+    code: 'EQ-001',
+    name: 'Survey drone',
+    inServiceDate: '2026-03-10',
+    cost: '12000.00',
+    usefulLifeMonths: 12,
+    assetAccount: 'Office Equipments',
+    accumulatedDepreciationAccount: 'Accumulated Depreciation',
+    depreciationExpenseAccount: 'Depreciation',
+  });
+  const april = await tool('create_draft_depreciation', { month: '2026-04' });
+  await submitJe(april.journalEntry.name);
+  const sold = await tool('create_draft_asset_disposal', {
+    asset: 'EQ-001',
+    date: '2026-05-15',
+    proceeds: '11500.00',
+    proceedsAccount: 'Cash',
+    gainAccount: 'Gain on Disposal',
+    lossAccount: 'Loss on Disposal',
+  });
+  await submitJe(sold.journalEntry.name);
+  t.equal(sold.gain, '500.00', 'sold on 15 May: a gain of 500');
+
+  const statement = await tool('import_bank_statement', {
+    account: 'EUR Bank',
+    content:
+      'date,amount,description,reference\n2026-07-12,500.00,EUR receipt,EUR-IN-1\n',
+    mapping: {
+      date: 'date',
+      amount: 'amount',
+      description: 'description',
+      reference: 'reference',
+    },
+  });
+  const [line] = (
+    (
+      await invokeAgentTool(fyo, 'list_unreconciled_bank_lines', {
+        statement: statement.statement,
+      })
+    ).result as Any
+  ).lines as Any[];
+  const receipt = await tool('create_draft_from_bank_line', {
+    line: line.name,
+    type: 'JournalEntry',
+    account: 'Sundry Receipts',
+    exchangeRate: '1.08',
+  });
+  await submitJe(receipt.draft.name);
+  await entry('2026-08-01', [
+    ['Debtors', 300],
+    ['Sales', -300],
+  ]);
+  const reval = await tool('create_draft_revaluation', {
+    date: '2026-12-31',
+    rates: [{ currency: 'EUR', rate: '1.12' }],
+  });
+  await submitJe(reval.journalEntry.name);
+
+  const plan = await planYearEndClosing(fyo, { toDate: '2026-12-31' });
+  const closes = await draftClosingEntries(fyo, plan);
+  for (const name of closes) await submitJe(name);
+  await entry('2027-02-10', [
+    ['Cash', 100],
+    ['Sales', -100],
+  ]);
+  t.ok(closes.length > 0, `2026 closed (${closes.join(', ')})`);
+});
+
+/**
+ * Every account row of a cash flow, every period (and comparative one):
+ * figure = −movement − moved, against the raw recompute for its period's
+ * query and, where either isn't zero, the ledger it opens.
+ */
+async function checkCashFlowRows(cf: Any, label: string, wrong: unknown[]) {
+  const rows = await rawRows();
+  const op = cf.operating;
+  const lines: [string, Any[]][] = [
+    ['adjustments', op.adjustments],
+    ['workingCapital', op.workingCapital],
+    ['investing', cf.investing.lines],
+    ['financing', cf.financing.lines],
+  ];
+  const accountRows: [string, Any][] = [
+    ...lines.flatMap(([sec, ls]) =>
+      ls.flatMap((l: Any) =>
+        l.accounts.map((a: Any) => [`${sec}:${l.line}`, a] as [string, Any])
+      )
+    ),
+    ...cf.unclassified.accounts.map(
+      (a: Any) => ['unclassified', a] as [string, Any]
+    ),
+  ];
+  let n = 0;
+  const movedRows = new Set<string>();
+  for (const [where, a] of accountRows) {
+    const cells: [string, string, Record<string, string>][] = [
+      ...cf.periods.map(
+        (p: Any, i: number) =>
+          [a.amounts[i], a.moved.amounts[i], p.ledger] as [string, string, Any]
+      ),
+      [a.total, a.moved.total, cf.ledger],
+    ];
+    if (cf.comparative)
+      cells.push(
+        ...cf.comparative.periods.map(
+          (p: Any, i: number) =>
+            [
+              a.comparative.amounts[i],
+              a.moved.comparative.amounts[i],
+              p.ledger,
+            ] as [string, string, Any]
+        ),
+        [a.comparative.total, a.moved.comparative.total, cf.comparative.ledger]
+      );
+    for (const [figure, moved, q] of cells) {
+      n++;
+      if (moved !== '0.00') movedRows.add(`${where}/${a.account}`);
+      const raw = await rawFor(rows, a.account, q);
+      const want = money(-cents(raw.movement) - cents(moved));
+      if (want !== figure)
+        wrong.push({ label, where, account: a.account, q, figure, moved, raw });
+      if (figure === '0.00' && moved === '0.00') continue;
+      const l = (await view('ledger', { account: a.account, ...q })).payload
+        .ledger;
+      if (money(-cents(l?.movement ?? '0') - cents(moved)) !== figure)
+        wrong.push({ label, where, account: a.account, q, figure, moved, l });
+    }
+  }
+  return { n, movedRows };
+}
+
+test('r81 (D2 (b)): every cash flow account row, every period, is −movement − moved of the ledger it opens; only the disposal and the profit move', async (t) => {
+  const cases: [string, Record<string, string>][] = [
+    ['2026 monthly', { from: '2026-01-01', to: '2026-12-31' }],
+    [
+      '2026 quarterly against 2025',
+      {
+        from: '2026-01-01',
+        to: '2026-12-31',
+        periodicity: 'quarterly',
+        compare: 'previousPeriod',
+      },
+    ],
+    [
+      '2027 Q1 monthly against 2026',
+      { from: '2027-01-01', to: '2027-03-31', compare: 'previousYear' },
+    ],
+    [
+      'March 2026 to February 2027, one column',
+      { from: '2026-03-01', to: '2027-02-28', periodicity: 'none' },
+    ],
+  ];
+  let n = 0;
+  const wrong: unknown[] = [];
+  const moved = new Set<string>();
+  for (const [label, q] of cases) {
+    const cf = (await view('cash-flow', q)).payload.cashFlow;
+    const out = await checkCashFlowRows(cf, label, wrong);
+    n += out.n;
+    out.movedRows.forEach((r) => moved.add(r));
+  }
+  t.ok(n >= 200, `${n} account row figures in ${cases.length} cash flows`);
+  t.deepEqual(
+    wrong,
+    [],
+    'each is −movement − moved: the raw recompute and the ledger'
+  );
+  t.deepEqual(
+    [...moved].sort(),
+    [
+      'adjustments:depreciation/Accumulated Depreciation',
+      'adjustments:disposalGainLoss/Gain on Disposal',
+      'investing:fixedAssetDisposals/Accumulated Depreciation',
+      'investing:fixedAssetDisposals/Office Equipments',
+      'investing:fixedAssets/Office Equipments',
+    ],
+    "moved only on the disposal's accounts, where the statement splits them between lines (and its gain, an income account, out of operating)"
+  );
+
+  // 2026 by month: May (index 4) is the disposal's month.
+  const year = (
+    await view('cash-flow', { from: '2026-01-01', to: '2026-12-31' })
+  ).payload.cashFlow;
+  const row = (line: string, account: string) =>
+    year.investing.lines
+      .find((l: Any) => l.line === line)
+      ?.accounts.find((a: Any) => a.account === account);
+  const own = row('fixedAssets', 'Office Equipments');
+  const disposals = row('fixedAssetDisposals', 'Office Equipments');
+  t.deepEqual(
+    [
+      own.amounts[2],
+      own.moved.amounts[2],
+      own.amounts[4],
+      own.moved.amounts[4],
+      disposals.amounts[4],
+      disposals.moved.amounts[4],
+    ],
+    ['-12000.00', '0.00', '0.00', '12000.00', '12000.00', '0.00'],
+    'the equipment: bought in March (−12,000, nothing moved); in May its 12,000 credit shows on the disposals line, so its own line shows 0 and moves 12,000'
+  );
+  const dec = (
+    await view('cash-flow', {
+      from: '2026-12-01',
+      to: '2026-12-31',
+      periodicity: 'none',
+    })
+  ).payload.cashFlow;
+  const decMoved = [...cashFlowFigures(dec).entries()].filter(
+    ([k, v]) => k.endsWith('/moved') && v[0] !== '0.00'
+  );
+  t.deepEqual(
+    [dec.exchangeEffect.amounts[0] !== '0.00', decMoved, dec.reconciles],
+    [true, [], true],
+    `December: the revaluation on the EUR bank is the exchange effect (${dec.exchangeEffect.amounts[0]}), not an account row, so no row moves anything; it reconciles`
+  );
+});
+
+test('r81 (core-dev-2 r90): one column = the months, figure by figure, with a disposal, a revaluation on cash and a closing entry inside', async (t) => {
+  const ranges: [string, string][] = [
+    ['2026-01-01', '2026-12-31'],
+    ['2026-03-01', '2027-02-28'],
+    ['2025-06-01', '2027-01-31'],
+    ['2026-05-01', '2026-12-31'],
+  ];
+  for (const [from, to] of ranges) {
+    const one = (await view('cash-flow', { from, to, periodicity: 'none' }))
+      .payload.cashFlow;
+    const months = (await view('cash-flow', { from, to })).payload.cashFlow;
+    const out = noneAgainstMonths(one, months);
+    t.deepEqual(
+      out.wrong,
+      [],
+      `${from}..${to}: ${out.n} figures against ${months.periods.length} months`
+    );
+  }
+});
+
+test('r81 cleanup: the second company', async () => {
+  await second.close();
+});
+
 test('teardown: the approver token', (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });
 
-closeTestFyo(fyo, __filename);
+closeTestFyo(first, __filename);

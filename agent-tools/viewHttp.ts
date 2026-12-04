@@ -122,9 +122,19 @@ import {
   companyCurrency,
   ledgerEntriesFor,
   loadDoc,
+  loyaltyRedemption,
   serializeInvoice,
   serializeJournalEntry,
 } from './helpers';
+import { invoiceSettlements } from './invoiceSettlements';
+import { AGENT_TOOL_CALL } from './store';
+import type {
+  LedgerView,
+  StatementLedgerQuery,
+  DocumentApprovalRow,
+  DocumentBatchRow,
+  HistoryEventView,
+} from './viewTypes';
 import { invokeAgentTool, serialized } from './invoke';
 import {
   accountRows,
@@ -342,7 +352,7 @@ function plLedger(
   to: string,
   dims: Query,
   includeClosingEntries: boolean
-): Query {
+): StatementLedgerQuery {
   return {
     from,
     to,
@@ -429,11 +439,11 @@ function plDrillDown(
  * sheet counts them). `totalAccount` on assets and liabilities.
  */
 function bsDrillDown(bs: Payload): Payload {
-  const ledger = (c: Payload): Query => ({
+  const ledger = (c: Payload): StatementLedgerQuery => ({
     from: c.periodStart as string,
     to: c.date as string,
   });
-  const profit = (c: Payload): Query => ({
+  const profit = (c: Payload): StatementLedgerQuery => ({
     from: c.periodStart as string,
     to: c.date as string,
     periodicity: 'none',
@@ -468,25 +478,128 @@ function bsDrillDown(bs: Payload): Payload {
   };
 }
 
+/** A cash flow column's ledger: its dates, closing entries left out (#49). */
+const cfLedger = (from: unknown, to: unknown): Query => ({
+  from: from as string,
+  to: to as string,
+  closingEntries: 'excluded',
+});
+
+/** Every account row of a cash flow answer (each line's, and unclassified's). */
+function cfAccountRows(cf: Payload): Payload[] {
+  const op = cf.operating as Payload;
+  const lines = [
+    ...((op.adjustments as Payload[]) ?? []),
+    ...((op.workingCapital as Payload[]) ?? []),
+    ...(((cf.investing as Payload).lines as Payload[]) ?? []),
+    ...(((cf.financing as Payload).lines as Payload[]) ?? []),
+  ];
+  return [
+    ...lines.flatMap((l) => (l.accounts as Payload[]) ?? []),
+    ...(((cf.unclassified as Payload).accounts as Payload[]) ?? []),
+  ];
+}
+
 /**
- * The cash flow's `ledger` on each period (D2 (a): its cash lines open the
- * ledger of each of `basis.cashAccounts`; their opening and closing add up
- * to openingCash and closingCash). Account rows don't open one yet.
+ * Each account's ledger movement (debit − credit) in each span, from the
+ * rows the account ledger reads (live, closing entries left out, by the
+ * ledger date's calendar day), so it is that ledger's `movement`.
  */
-function cfDrillDown(cf: Payload): Payload {
+async function movementsOf(
+  fyo: Fyo,
+  accounts: string[],
+  spans: { from: string; to: string }[]
+): Promise<Map<string, Money[]>> {
+  const out = new Map<string, Money[]>();
+  const zeros = () => spans.map(() => fyo.pesa(0));
+  for (const a of accounts) out.set(a, zeros());
+  if (!accounts.length || !spans.length) return out;
+  const closing = await closingEntryNamesForStatements(fyo);
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'referenceType',
+      'referenceName',
+    ],
+    filters: { account: ['in', accounts], reverted: false } as never,
+  })) as Record<string, unknown>[];
+  const pesa = (v: unknown) => fyo.pesa(String(v ?? 0) || '0');
+  for (const r of rows) {
+    if (
+      r.referenceType === 'JournalEntry' &&
+      closing.has(r.referenceName as string)
+    )
+      continue;
+    const day = ledgerDateToISO(r.date) ?? '';
+    const m = out.get(r.account as string)!;
+    spans.forEach((sp, i) => {
+      if (day >= sp.from && day <= sp.to)
+        m[i] = m[i].add(pesa(r.debit)).sub(pesa(r.credit));
+    });
+  }
+  return out;
+}
+
+/**
+ * The cash flow's drill-down. Each period's `ledger` (and the top-level and
+ * comparative ones) opens the ledger of each of `basis.cashAccounts`, whose
+ * openings and closings add up to openingCash and closingCash (D2 (a)), and
+ * of each account row's `account` (D2 (b), lead r81).
+ *
+ * An account row's figure is its cash effect (credit − debit) less what the
+ * statement shows of it elsewhere: `moved` (per period, total, comparative),
+ * so figure = −`movement` − `moved` for the ledger its period opens. moved
+ * is 0 unless the account's movement is split: a fixed-asset disposal's
+ * cost, accumulated depreciation and gain go to their own lines (and the
+ * gain out of operating), an income or expense account's movement is in net
+ * profit. It reads reports/statements/cashFlow's figures and changes none.
+ */
+async function cfDrillDown(fyo: Fyo, cf: Payload): Promise<Payload> {
   const withLedger = (p: Payload) => ({
     ...p,
-    ledger: { from: p.fromDate as string, to: p.toDate as string },
+    ledger: cfLedger(p.fromDate, p.toDate),
   });
   const cmp = cf.comparative as Payload | null;
+  const span = (p: Payload) => ({
+    from: p.fromDate as string,
+    to: p.toDate as string,
+  });
+  const main = (cf.periods as Payload[]).map(span);
+  const comp = cmp ? (cmp.periods as Payload[]).map(span) : [];
+  const rows = cfAccountRows(cf);
+  const moves = await movementsOf(
+    fyo,
+    [...new Set(rows.map((r) => r.account as string))],
+    [...main, ...comp]
+  );
+  const movedOf = (m: Money[], amounts: unknown) => {
+    const moved = (amounts as string[]).map((a, i) =>
+      m[i].neg().sub(fyo.pesa(a))
+    );
+    return {
+      amounts: moved.map((v) => moneyToString(v)),
+      total: moneyToString(moved.reduce((x, v) => x.add(v), fyo.pesa(0))),
+    };
+  };
+  for (const r of rows) {
+    const m = moves.get(r.account as string)!;
+    const c = r.comparative as Payload | undefined;
+    r.moved = {
+      ...movedOf(m.slice(0, main.length), r.amounts),
+      ...(c ? { comparative: movedOf(m.slice(main.length), c.amounts) } : {}),
+    };
+  }
   return {
     ...cf,
-    ledger: { from: cf.fromDate as string, to: cf.toDate as string },
+    ledger: cfLedger(cf.fromDate, cf.toDate),
     periods: (cf.periods as Payload[]).map(withLedger),
     comparative: cmp
       ? {
           ...cmp,
-          ledger: { from: cmp.fromDate as string, to: cmp.toDate as string },
+          ledger: cfLedger(cmp.fromDate, cmp.toDate),
           periods: (cmp.periods as Payload[]).map(withLedger),
         }
       : null,
@@ -584,6 +697,10 @@ const ledgerQuery = s.object({
   since: s.optional(s.enum(['all', 'fiscalYear'] as const)),
 });
 const viewFormat = s.optional(s.enum(['json', 'csv'] as const));
+// #69: the day `daysOverdue` is counted to (default today).
+const documentQuery = s.object({
+  asOf: s.optional(s.date('As at, YYYY-MM-DD: the day daysOverdue counts to.')),
+});
 const stockLedgerQuery = s.object({
   fromDate: s.optional(s.date('First day (inclusive).')),
   toDate: s.date('Last day (inclusive).'),
@@ -1433,7 +1550,7 @@ const ROUTES: Record<
         format: q.format,
       }),
     });
-    return { cashFlow: q.format === 'csv' ? cf : cfDrillDown(cf) };
+    return { cashFlow: q.format === 'csv' ? cf : await cfDrillDown(fyo, cf) };
   },
 
   async 'changes-in-equity'(fyo, query) {
@@ -1649,7 +1766,11 @@ const ROUTES: Record<
   },
 
   async document(fyo, query, params) {
-    parse(noQuery, query);
+    // #69: asOf dates daysOverdue (default today).
+    const q = parse<InferShape<typeof documentQuery.shape>>(
+      documentQuery,
+      query
+    );
     const schemaName = params.schemaName ?? '';
     // #53 (lead r109): an order too (its confirm approvals).
     const viewable = [...POSTABLE_SCHEMAS, SALES_ORDER, PURCHASE_ORDER];
@@ -1662,7 +1783,7 @@ const ROUTES: Record<
       ]);
     }
     const name = params.name ?? '';
-    return serialized(() => documentView(fyo, schemaName, name));
+    return serialized(() => documentView(fyo, schemaName, name, q.asOf));
   },
 
   async 'vat-invoices'(fyo, query) {
@@ -1848,7 +1969,7 @@ async function accountLedger(
     excludeClosingEntries?: boolean;
     sinceFiscalYear?: boolean;
   } = {}
-) {
+): Promise<LedgerView> {
   const accounts = await accountRows(fyo);
   const root = await resolveAccount(fyo, value, accounts);
   const { leaves, posting } = treeOf(root, accounts);
@@ -2032,7 +2153,8 @@ async function accountLedger(
 async function documentView(
   fyo: Fyo,
   schemaName: string,
-  name: string
+  name: string,
+  asOf?: string
 ): Promise<Payload> {
   const doc = await loadDoc(fyo, schemaName, name, 'name');
   let document: Payload;
@@ -2079,6 +2201,19 @@ async function documentView(
       ...(await serializeInvoice(fyo, doc)),
       // Posted journal entries that settle it (WP10), names sorted.
       settledBy: await settlingJournalEntries(fyo, schemaName, name),
+      // #69 (lead r128, S1-2): the payments, credit notes, journal lines
+      // and loyalty points that took it to what it owes, the drafts that
+      // would settle it, still owed, whether they add up, days overdue.
+      ...(await invoiceSettlements(fyo, schemaName, name, {
+        asOf,
+        loyaltyValue: doc.redeemLoyaltyPoints
+          ? (
+              (await loyaltyRedemption(fyo, doc)) as {
+                loyaltyRedemption?: { value: string };
+              }
+            ).loyaltyRedemption?.value ?? null
+          : null,
+      })),
       // #10: the party's and the company's contact details as the invoice
       // shows them. Current values: an invoice keeps no copy of an address.
       contacts: {
@@ -2096,7 +2231,7 @@ async function documentView(
   // source number, when); read-only, outside the signed content.
   document.importSource = await importSourceOf(fyo, schemaName, name);
 
-  const approvals = [];
+  const approvals: DocumentApprovalRow[] = [];
   for (const record of await listApprovalRecords(fyo, {
     schemaName,
     name,
@@ -2123,10 +2258,10 @@ async function documentView(
   }
 
   const items = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
-    fields: ['name', 'batch', 'position', 'consumedAt'],
+    fields: ['name', 'batch', 'position', 'consumedAt', 'consumedBy'],
     filters: { referenceType: schemaName, referenceName: name },
   })) as Record<string, unknown>[];
-  const batches = [];
+  const batches: DocumentBatchRow[] = [];
   for (const item of items) {
     const b = await getBatch(fyo, item.batch as string);
     if (!b) continue;
@@ -2151,7 +2286,104 @@ async function documentView(
   }
   batches.sort((a, b) => a.id.localeCompare(b.id));
 
-  return { document, approvals, batches };
+  return {
+    document,
+    approvals,
+    batches,
+    history: await documentHistory(fyo, schemaName, name, approvals, batches, items),
+  };
+}
+
+/**
+ * #69 (lead r128, S1-2): the document's history, oldest first.
+ *
+ * - **drafted:** by the first agent call that named it, else by the person
+ *   who drafted it in the UI (an approval's `draftedBy`), else when it was
+ *   made, by no one known.
+ * - **Each single approval and batch:** `requested` (with its effective
+ *   status, so an unused or lapsed one says so), then `approved` or
+ *   `rejected`, then `posted`, `cancelled` (a cancel's) or `confirmed`
+ *   (#53).
+ *
+ * Read from what the view already returns, and the call log.
+ */
+async function documentHistory(
+  fyo: Fyo,
+  schemaName: string,
+  name: string,
+  approvals: DocumentApprovalRow[],
+  batches: DocumentBatchRow[],
+  items: Record<string, unknown>[]
+): Promise<HistoryEventView[]> {
+  type Event = HistoryEventView;
+  const iso = (v: unknown) => {
+    if (!v) return null;
+    const d = v instanceof Date ? v : new Date(String(v));
+    return Number.isNaN(+d) ? null : d.toISOString();
+  };
+  const out: Event[] = [];
+  const [call] = (await fyo.db.getAllRaw(AGENT_TOOL_CALL, {
+    fields: ['agentId', 'created'],
+    filters: { referenceType: schemaName, referenceName: name, status: 'completed' },
+    orderBy: 'created',
+    order: 'asc',
+    limit: 1,
+  })) as Record<string, unknown>[];
+  if (call) {
+    out.push({ at: iso(call.created), event: 'drafted', by: String(call.agentId), ref: null });
+  } else {
+    const records = await listApprovalRecords(fyo, { schemaName, name, limit: 100 });
+    const ui = records.reverse().find((r) => r.draftedBy);
+    const created = await fyo.getValue(schemaName, name, 'created');
+    out.push({ at: iso(created), event: 'drafted', by: ui?.draftedBy ?? null, ref: null });
+  }
+  for (const a of approvals) {
+    out.push({
+      at: a.requestedAt,
+      event: 'requested',
+      by: a.requestedBy,
+      ref: a.id,
+      effectiveStatus: a.effectiveStatus,
+    });
+    if (a.decision)
+      out.push({
+        at: a.decision.decidedAt,
+        event: a.decision.decision === 'reject' ? 'rejected' : 'approved',
+        by: a.decision.approverId,
+        ref: a.id,
+      });
+    if (a.posted)
+      out.push({
+        at: a.posted.at,
+        event:
+          a.action === 'cancel' ? 'cancelled' : a.action === 'confirm' ? 'confirmed' : 'posted',
+        by: a.posted.by,
+        ref: a.id,
+      });
+  }
+  for (const b of batches) {
+    out.push({ at: b.requestedAt, event: 'requested', by: b.requestedBy, ref: b.id, effectiveStatus: b.status });
+    if (b.decision)
+      out.push({
+        at: b.decision.decidedAt,
+        event: b.status === 'rejected' ? 'rejected' : 'approved',
+        by: b.decision.approverId,
+        ref: b.id,
+      });
+    const item = items.find((i) => i.name === b.item);
+    if (item?.consumedAt)
+      out.push({ at: iso(item.consumedAt), event: 'posted', by: (item.consumedBy as string) || null, ref: b.id });
+  }
+  // Oldest first; an unknown time last; the same instant in the order above.
+  return out
+    .map((e, i) => ({ e, i }))
+    .sort(
+      (x, y) =>
+        (x.e.at === null ? 1 : 0) - (y.e.at === null ? 1 : 0) ||
+        (x.e.at ?? '').localeCompare(y.e.at ?? '') ||
+        x.i - y.i
+    )
+    .map(({ e }) => e);
 }
 
 /* ------------------------------------------------------------------ */
