@@ -59,8 +59,17 @@ a {
   text-underline-offset: 2px;
 }
 
+/* r95 (#71): a table is as wide as its columns, not stretched across the
+   page, and never wider than its box. */
 .tbl {
-  @apply w-full text-left border-collapse;
+  @apply text-left border-collapse;
+  width: auto;
+  max-width: 100%;
+}
+/* A statement with up to four figure columns (and its account column) stays
+   within 48 rem, so each figure is near its line. */
+.tbl-statement:not(:has(tr > :nth-child(6))) {
+  max-width: 48rem;
 }
 .tbl th {
   @apply text-xs font-semibold uppercase tracking-wide text-text-muted px-2 py-2 border-b border-border;
@@ -251,4 +260,11 @@ a {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* ui r91 U1: after navigation the page heading takes focus (lib/focusHeading)
+   so a keyboard or screen reader starts there; it isn't a control, so it
+   draws no focus ring. */
+main h1[tabindex='-1']:focus {
+  outline: none;
 }

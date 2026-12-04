@@ -193,7 +193,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
       </p>
       <Card as="div" class="overflow-x-auto">
         <table
-          class="tbl tbl-cards tbl-cards-wide"
+          class="tbl tbl-statement tbl-cards tbl-cards-wide"
           role="table"
           data-test="bs-table"
         >

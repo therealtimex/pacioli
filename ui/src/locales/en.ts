@@ -2636,5 +2636,20 @@ export default language({
       '{name} opened this session with their cashier sign-in: only they sell or take returns in it. You can close it, or discard a sale in it.',
     'till.sessions.introCashier':
       'The sessions you opened with your sign-in, newest first: each from opening to closing, then the approver’s decision.',
+    // #71 S2-6, S4-1 (ui r91 U1): the Menu, the account menu, tab titles.
+    'app.menu': 'Menu',
+    'app.sections': 'Sections',
+    'app.accountOf': 'Account: {name}',
+    'app.preferences': 'Language and theme',
+    'page.document': 'Document',
+    // #71 (ui r94): the sidebar's groups, Hide, the panel's Close, the role.
+    'nav.group.trading': 'Trading',
+    'nav.group.books': 'Books',
+    'nav.group.manage': 'Manage',
+    'app.hideMenu': 'Hide menu',
+    'app.closeMenu': 'Close menu',
+    'app.role.owner': 'Owner',
+    'app.role.approver': 'Approver',
+    'app.role.cashier': 'Cashier',
   },
 });

@@ -2739,5 +2739,20 @@ export default language({
       'Tę zmianę otworzył(a) własnym logowaniem kasjera {name}: tylko ta osoba sprzedaje i przyjmuje zwroty na tej zmianie. Możesz ją zamknąć albo anulować na niej sprzedaż.',
     'till.sessions.introCashier':
       'Zmiany otwarte Twoim logowaniem, od najnowszej: każda od otwarcia do zamknięcia, potem decyzja zatwierdzającego.',
+    // #71 S2-6, S4-1 (ui r91 U1): the Menu, the account menu, tab titles.
+    'app.menu': 'Menu',
+    'app.sections': 'Sekcje',
+    'app.accountOf': 'Konto: {name}',
+    'app.preferences': 'Język i motyw',
+    'page.document': 'Dokument',
+    // #71 (ui r94): the sidebar's groups, Hide, the panel's Close, the role.
+    'nav.group.trading': 'Handel',
+    'nav.group.books': 'Księgi',
+    'nav.group.manage': 'Zarządzanie',
+    'app.hideMenu': 'Ukryj menu',
+    'app.closeMenu': 'Zamknij menu',
+    'app.role.owner': 'Właściciel',
+    'app.role.approver': 'Zatwierdzający',
+    'app.role.cashier': 'Kasjer',
   },
 });

@@ -164,7 +164,7 @@ watch([period, periodicity, compare], () => void cf.load());
         :aria-labelledby="`cf-periodicity-${periodicity}`"
       >
         <table
-          class="tbl tbl-cards tbl-cards-wide tbl-sticky"
+          class="tbl tbl-statement tbl-cards tbl-cards-wide tbl-sticky"
           role="table"
           data-test="cf-table"
         >

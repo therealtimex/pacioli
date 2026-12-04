@@ -17582,6 +17582,582 @@ test('ui r52: a single approval names an account disabled since, before Post (as
   t.end();
 });
 
+test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals, then Trading, Books, Manage; the account at its foot; Hide, remembered); below it one bar and the Menu’s panel (modal; Escape, Close, the backdrop and a choice close it); a cashier has no menu; the account menu; tab titles "Page · Company · Pacioli"; the heading takes focus after navigation', async (t) => {
+  const ses = await import('../src/lib/session');
+  const navLib = await import('../src/lib/nav');
+  const side = await import('../src/lib/sidebar');
+  const titles = await import('../src/lib/usePageTitle');
+  const { focusHeading, focusIsFree } = await import('../src/lib/focusHeading');
+  const { LANGUAGES } = await import('../src/locales');
+  const flat = (n: TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: TestNode | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const escape = { key: 'Escape', stopPropagation() {} };
+  const roleBefore = ses.session.role;
+  const tokenBefore = ses.session.token;
+  const nameBefore = ses.session.name;
+  const restoreSession = () => {
+    // As it was before this test (the suite's pages use the token mock).
+    if (tokenBefore)
+      ses.signIn(tokenBefore, nameBefore, roleBefore ?? 'approver');
+    else ses.signOut();
+  };
+
+  // 1. The list (NavBar), as the owner: Home and Approvals, then the
+  // sections in their groups; an open section's pages under it.
+  const navKeys = (n: TestNode) =>
+    allNodes(n)
+      .filter((x) => x.props['data-nav'])
+      .map((x) => String(x.props['data-nav']));
+  const navGroups = (n: TestNode) =>
+    allNodes(n)
+      .filter((x) => x.props['data-nav-group'])
+      .map((x) => String(x.props['data-nav-group']));
+  const hrefsIn = (n: TestNode | undefined) =>
+    (n ? allNodes(n) : [])
+      .filter((x) => x.tag === 'a')
+      .map((x) => String(x.props.href));
+  const list = await mountPage(
+    path.join(root, 'ui/src/components/NavBar.vue'),
+    { route: '/approvals' }
+  );
+  let listSeen: unknown[] = [];
+  let cashierList: unknown[] = [];
+  try {
+    const owner = [
+      navKeys(list.root),
+      navGroups(list.root),
+      list.byTest('subnav').length,
+      allNodes(list.root)
+        .filter((n) => n.props['aria-current'] === 'page')
+        .map((n) => n.props['data-nav']),
+    ];
+    await list.push('/pl');
+    const sub = list.byTest('subnav')[0];
+    listSeen = [
+      owner,
+      [
+        sub?.props['aria-label'],
+        hrefsIn(sub),
+        hrefsIn(sub).filter(
+          (h, i) =>
+            allNodes(sub!).filter((x) => x.tag === 'a')[i]?.props[
+              'aria-current'
+            ] === 'page'
+        ),
+      ],
+    ];
+    ses.session.role = 'cashier';
+    await list.push('/till');
+    cashierList = [
+      navKeys(list.root),
+      navGroups(list.root),
+      hrefsIn(list.byTest('subnav')[0]),
+    ];
+  } finally {
+    ses.session.role = roleBefore;
+    list.unmount();
+  }
+  const reports = navLib.GROUPS.find((g) => g.key === 'nav.reports')!;
+  t.deepEqual(
+    [
+      listSeen,
+      cashierList,
+      [...navLib.NAV_TOP, ...navLib.NAV_GROUPS.flatMap((g) => g.sections)]
+        .slice()
+        .sort(),
+    ],
+    [
+      [
+        [
+          [
+            'nav.home',
+            'nav.approvals',
+            'nav.till',
+            'nav.bank',
+            'nav.stock',
+            'nav.reports',
+            'nav.monthEnd',
+            'nav.lists',
+            'nav.activity',
+            'nav.settings',
+            'nav.companies',
+          ],
+          ['nav.group.trading', 'nav.group.books', 'nav.group.manage'],
+          0,
+          ['nav.approvals'],
+        ],
+        [
+          translate('en', 'nav.reports'),
+          reports.children!.filter((l) => !l.india).map((l) => l.to),
+          ['/pl'],
+        ],
+      ],
+      [
+        ['nav.till'],
+        ['nav.group.trading'],
+        ['/till', '/till/close', '/till/sessions'],
+      ],
+      navLib.GROUPS.map((g) => g.key).sort(),
+    ],
+    'the list: Home and Approvals, then Trading (Till, Bank, Stock), Books (Reports, Month end), Manage (Lists, Agent activity, Settings, Companies), every section once; on the P&L, Reports’ pages under it, the P&L current; a cashier’s, the till’s pages only'
+  );
+
+  // 2. The Menu's panel (MenuDrawer), open: a modal with Close, the list
+  // and the account, no Hide. Escape, Close and the backdrop close it with
+  // focus back to Menu; a choice closes it without (the heading takes it).
+  const closes: boolean[] = [];
+  const drawer = await mountPage(
+    path.join(root, 'ui/src/components/MenuDrawer.vue'),
+    {
+      route: '/approvals',
+      props: { open: true, onClose: (back: boolean) => closes.push(back) },
+    }
+  );
+  let drawerSeen: unknown[] = [];
+  try {
+    const dialog = allNodes(drawer.root).find((n) => n.props.role === 'dialog');
+    drawerSeen = [
+      drawer.byTest('menu-panel').length,
+      dialog?.props['aria-modal'],
+      dialog?.props['aria-label'],
+      drawer.byTest('nav').length,
+      drawer.byTest('menu-close').length,
+      drawer.byTest('account').length,
+      drawer.byTest('sidebar-hide').length,
+    ];
+    call(drawer.byTest('menu-panel')[0], 'onKeydown', escape);
+    call(drawer.byTest('menu-close')[0], 'onClick');
+    call(drawer.byTest('menu-backdrop')[0], 'onClick');
+    await drawer.push('/pl');
+    await settle();
+  } finally {
+    drawer.unmount();
+  }
+  t.deepEqual(
+    [drawerSeen, closes],
+    [
+      [1, 'true', translate('en', 'app.menu'), 1, 1, 1, 0],
+      [true, true, true, false],
+    ],
+    'the Menu’s panel is a modal dialog (aria-modal) with Close, the list and the account (no Hide); Escape, Close and the backdrop close it giving focus back to Menu; a choice closes it, focus to the new page’s heading'
+  );
+
+  // 3. Hide, remembered on this device (localStorage, as the theme).
+  const kept = new Map<string, string>();
+  const store = {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => void kept.set(k, v),
+    removeItem: (k: string) => void kept.delete(k),
+  };
+  const broken = {
+    getItem: () => {
+      throw new Error('blocked');
+    },
+    setItem: () => {
+      throw new Error('blocked');
+    },
+    removeItem: () => {
+      throw new Error('blocked');
+    },
+  };
+  const hideSeen: unknown[] = [side.storedSidebarHidden(store)];
+  side.storeSidebarHidden(true, store);
+  hideSeen.push([...kept.entries()], side.storedSidebarHidden(store));
+  side.storeSidebarHidden(false, store);
+  hideSeen.push([...kept.entries()]);
+  kept.set(side.SIDEBAR_KEY, 'yes');
+  hideSeen.push(
+    side.storedSidebarHidden(store),
+    side.storedSidebarHidden(broken)
+  );
+  side.storeSidebarHidden(true, broken);
+  t.deepEqual(
+    hideSeen,
+    [false, [['pacioli.ui.sidebar', 'hidden']], true, [], false, false],
+    'Hide is kept under pacioli.ui.sidebar ("hidden"; shown removes it); anything else, or storage that throws, is shown'
+  );
+
+  // 4. The shell (App.vue): the owner has the sidebar and Menu; Hide takes
+  // the sidebar away (stored) and Menu brings it back from 1024 px, or
+  // opens the panel below it. A cashier has no menu: the account in the bar.
+  const g = globalThis as unknown as { window?: unknown };
+  const hadWindow = 'window' in g;
+  const windowBefore = g.window;
+  let wideNow = true;
+  g.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({ matches: wideNow }),
+    localStorage: store,
+    // The session's own store, apart (only the sidebar's key is looked at).
+    sessionStorage: {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    },
+  };
+  const shellMocks = {
+    'lib/useApi': {
+      api,
+      token: () => ses.session.token ?? '',
+      handleError: String,
+    },
+    'lib/build': {
+      checkBuild: async () => undefined,
+      build: { newer: false },
+    },
+  };
+  const shellSeen: unknown[] = [];
+  let roleSeen: string[] = [];
+  try {
+    kept.clear();
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const app = await mountPage(path.join(root, 'ui/src/App.vue'), {
+      route: '/approvals',
+      mocks: shellMocks,
+    });
+    const shape = () => [
+      app.byTest('sidebar').length,
+      app.byTest('menu-button').length,
+      app.byTest('menu-panel').length,
+      app.byTest('nav').length,
+      app.byTest('account').length,
+      app.byTest('sidebar-hide').length,
+    ];
+    shellSeen.push(shape());
+    for (let i = 0; i < 10; i++) await settle(2);
+    // The account at the sidebar's foot: the name and the role.
+    roleSeen = [
+      flat(app.byTest('account-role')[0]),
+      translate(
+        'en',
+        ses.session.owner ? 'app.role.owner' : 'app.role.approver'
+      ),
+    ];
+    call(app.byTest('sidebar-hide')[0], 'onClick');
+    await settle();
+    shellSeen.push(shape(), [...kept.entries()]);
+    call(app.byTest('menu-button')[0], 'onClick');
+    await settle();
+    shellSeen.push(shape(), [...kept.entries()]);
+    wideNow = false;
+    call(app.byTest('menu-button')[0], 'onClick');
+    await settle();
+    shellSeen.push(
+      shape(),
+      app.byTest('menu-button')[0]?.props['aria-expanded']
+    );
+    call(app.byTest('menu-close')[0], 'onClick');
+    await settle();
+    shellSeen.push(shape());
+    app.unmount();
+    // Stored hidden: the next start opens without the sidebar.
+    kept.set('pacioli.ui.sidebar', 'hidden');
+    const again = await mountPage(path.join(root, 'ui/src/App.vue'), {
+      route: '/approvals',
+      mocks: shellMocks,
+    });
+    shellSeen.push(again.byTest('sidebar').length);
+    again.unmount();
+    // A cashier.
+    ses.signIn(APPROVER_TOKEN, 'R94 Cashier', 'cashier');
+    const till = await mountPage(path.join(root, 'ui/src/App.vue'), {
+      route: '/till',
+      mocks: shellMocks,
+    });
+    shellSeen.push([
+      till.byTest('sidebar').length,
+      till.byTest('menu-button').length,
+      till.byTest('nav').length,
+      till.byTest('account').length,
+      till.byTest('signout').length,
+    ]);
+    till.unmount();
+  } finally {
+    if (hadWindow) g.window = windowBefore;
+    else delete g.window;
+    restoreSession();
+  }
+  t.deepEqual(
+    shellSeen,
+    [
+      [1, 1, 0, 1, 1, 1],
+      [0, 1, 0, 0, 0, 0],
+      [['pacioli.ui.sidebar', 'hidden']],
+      [1, 1, 0, 1, 1, 1],
+      [],
+      [1, 1, 1, 2, 2, 1],
+      'true',
+      [1, 1, 0, 1, 1, 1],
+      0,
+      [0, 0, 0, 1, 1],
+    ],
+    'the shell: the owner’s sidebar (the list, the account, Hide) and the bar’s Menu; Hide removes it and is stored; Menu from 1024 px brings it back and forgets Hide; below 1024 px Menu opens the panel, Close shuts it; stored hidden, it starts hidden; a cashier has no sidebar, Menu or list, only the account with Sign out'
+  );
+  t.ok(
+    roleSeen[0] !== '' && roleSeen[0] === roleSeen[1],
+    `the sidebar's account shows the role: "${roleSeen[0]}"`
+  );
+
+  // 5. The account menu: signed out, the language and the theme; signed in,
+  // who, the language, the theme and Sign out; in the sidebar, upward, with
+  // the role.
+  let signOuts = 0;
+  const shown = (n: TestNode | undefined) =>
+    n
+      ? (n as unknown as { style: Record<string, string> }).style.display !==
+        'none'
+      : false;
+  try {
+    ses.session.token = null as unknown as string;
+    const out = await mountPage(
+      path.join(root, 'ui/src/components/AccountMenu.vue'),
+      { route: '/signin' }
+    );
+    const signedOut = [
+      flat(out.byTest('account-button')[0]),
+      out.byTest('signed-in-as').length,
+      out.byTest('signout').length,
+      out.byTest('lang').length,
+      out.byTest('theme').length,
+      shown(out.byTest('account-panel')[0]),
+    ];
+    out.unmount();
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const acct = await mountPage(
+      path.join(root, 'ui/src/components/AccountMenu.vue'),
+      { route: '/', props: { onSignOut: () => signOuts++ } }
+    );
+    const b = () => acct.byTest('account-button')[0];
+    const before = [
+      flat(b()),
+      b()?.props['aria-label'],
+      b()?.props['aria-expanded'],
+      shown(acct.byTest('account-panel')[0]),
+    ];
+    call(b(), 'onClick');
+    await settle();
+    const opened = [
+      b()?.props['aria-expanded'],
+      shown(acct.byTest('account-panel')[0]),
+      flat(acct.byTest('signed-in-as')[0]),
+      allNodes(acct.byTest('lang')[0] ?? acct.root)
+        .filter((n) => n.tag === 'option')
+        .map((n) => n.props.value),
+      acct.byTest('theme').length,
+    ];
+    call(acct.byTest('account')[0], 'onKeydown', escape);
+    await settle();
+    const escaped = [
+      b()?.props['aria-expanded'],
+      shown(acct.byTest('account-panel')[0]),
+    ];
+    call(b(), 'onClick');
+    await settle();
+    await acct.push('/approvals');
+    const navigated = b()?.props['aria-expanded'];
+    call(b(), 'onClick');
+    await settle();
+    call(acct.byTest('signout')[0], 'onClick');
+    await settle();
+    const afterSignOut = [signOuts, b()?.props['aria-expanded']];
+    acct.unmount();
+    const en = (k: string, v: Record<string, string> = {}) =>
+      Object.entries(v).reduce(
+        (s, [key, val]) => s.replace(`{${key}}`, val),
+        pack('en').messages[k]
+      );
+    t.deepEqual(
+      [signedOut, before, opened, escaped, navigated, afterSignOut],
+      [
+        [en('app.preferences'), 0, 0, 1, 1, false],
+        [
+          'Demo Owner',
+          en('app.accountOf', { name: 'Demo Owner' }),
+          'false',
+          false,
+        ],
+        [
+          'true',
+          true,
+          en('app.signedInAs', { name: 'Demo Owner' }),
+          LANGUAGES.map((l) => l.code),
+          1,
+        ],
+        ['false', false],
+        'false',
+        [1, 'false'],
+      ],
+      'the account menu: signed out, "Language and theme" with the language and the theme only; signed in, the name, then who, every language, the theme and Sign out; Escape and navigation close it; Sign out closes it and signs out'
+    );
+    // At the sidebar's foot: upward, the name and the role.
+    const foot = await mountPage(
+      path.join(root, 'ui/src/components/AccountMenu.vue'),
+      { route: '/', props: { up: true, role: 'Owner' } }
+    );
+    t.deepEqual(
+      [
+        String(foot.byTest('account')[0]?.props.class ?? '').includes(
+          'account-up'
+        ),
+        flat(foot.byTest('account-role')[0]),
+        flat(foot.byTest('account-button')[0]).startsWith('Demo Owner'),
+      ],
+      [true, 'Owner', true],
+      'at the sidebar’s foot the account opens upward and shows the name and the role'
+    );
+    foot.unmount();
+  } finally {
+    // As it was before this test (the suite's pages use the token mock).
+    if (tokenBefore)
+      ses.signIn(tokenBefore, nameBefore, roleBefore ?? 'approver');
+    else ses.signOut();
+  }
+
+  // 6. Tab titles: "Page · Company · Pacioli", a page's own over the route's.
+  const doc = { title: 'Pacioli' };
+  const seen: string[] = [];
+  titles.setTitleBase(doc, 'Pacioli', 'Approvals', 'R91 Sample Co');
+  seen.push(doc.title);
+  const hold = titles.titleHold(doc, 'Pacioli');
+  hold.set('Sales invoice SINV-1001');
+  seen.push(doc.title);
+  titles.setTitleBase(doc, 'Pacioli', 'Document', 'R91 Other Co');
+  seen.push(doc.title);
+  hold.release();
+  seen.push(doc.title);
+  titles.setTitleBase(doc, 'Pacioli', 'Sign in', null);
+  seen.push(doc.title);
+  titles.setTitleBase(doc, 'Pacioli', null, null);
+  seen.push(doc.title);
+  t.deepEqual(
+    seen,
+    [
+      'Approvals · R91 Sample Co · Pacioli',
+      'Sales invoice SINV-1001 · R91 Sample Co · Pacioli',
+      'Sales invoice SINV-1001 · R91 Other Co · Pacioli',
+      'Document · R91 Other Co · Pacioli',
+      'Sign in · Pacioli',
+      'Pacioli',
+    ],
+    'S4-1: the route’s page and the company; a page’s own title over it, with the company; released, the route’s again; signed out, no company'
+  );
+  const routerSrc = fs.readFileSync(
+    path.join(root, 'ui/src/router.ts'),
+    'utf8'
+  );
+  const named = [
+    ...new Set(
+      [
+        ...routerSrc
+          .slice(0, routerSrc.indexOf('router.beforeEach'))
+          .matchAll(/\bname:\s*'([^']+)'/g),
+      ].map((m) => m[1])
+    ),
+  ];
+  const untitled = named.filter((n) => !navLib.ROUTE_TITLES[n]);
+  const unknownRoutes = Object.keys(navLib.ROUTE_TITLES).filter(
+    (n) => !named.includes(n)
+  );
+  const unworded = LANGUAGES.flatMap((l) =>
+    Object.values(navLib.ROUTE_TITLES)
+      .filter((k) => !pack(l.code).messages[k])
+      .map((k) => `${l.code}:${k}`)
+  );
+  t.deepEqual(
+    [named.length > 50, untitled, unknownRoutes, unworded],
+    [true, [], [], []],
+    `S4-1: every named route (${
+      named.length
+    }) has its page’s name for the tab, worded in ${LANGUAGES.map(
+      (l) => l.code
+    ).join('/')}`
+  );
+  const widths = navLib.PAGE_WIDTHS;
+  t.deepEqual(
+    [
+      named.filter((n) => !widths[n]),
+      Object.keys(widths).filter((n) => !named.includes(n)),
+      [...new Set(Object.values(widths))].sort(),
+      [
+        widths['profit-and-loss'],
+        widths['general-ledger'],
+        widths.till,
+        widths.detail,
+        widths.list,
+        widths.document,
+        widths.settings,
+        widths['month-end'],
+        widths['new-journal-entry'],
+      ],
+    ],
+    [
+      [],
+      [],
+      ['48', '56', '72', 'full'],
+      ['full', 'full', 'full', '72', '56', '56', '48', '48', '48'],
+    ],
+    'r95: every named route has its page width (full, 72, 56 or 48 rem): the P&L, the general ledger and the till full; review and decide 72; Approvals and a document 56; settings, month end and forms 48'
+  );
+
+  // 7. The heading after navigation: found once rendered, focused, made
+  // focusable; focus a page put on purpose stays.
+  const heading = () => {
+    const attrs: Record<string, string> = {};
+    let focused = 0;
+    return {
+      attrs,
+      get focused() {
+        return focused;
+      },
+      focus: () => void focused++,
+      hasAttribute: (k: string) => k in attrs,
+      setAttribute: (k: string, v: string) => void (attrs[k] = v),
+    };
+  };
+  const h1 = heading();
+  let polls = 0;
+  const body = {};
+  const later = {
+    activeElement: body,
+    body,
+    querySelector: (sel: string) =>
+      sel === 'main h1' && ++polls > 2 ? h1 : null,
+  };
+  const moved = await focusHeading(later, 20, 1);
+  const field = {
+    activeElement: { closest: () => null },
+    body,
+    querySelector: () => heading(),
+  };
+  const inHeader = {
+    activeElement: {
+      closest: (s: string) => (s === 'header, nav' ? {} : null),
+    },
+    body,
+    querySelector: () => null,
+  };
+  t.deepEqual(
+    [
+      moved,
+      h1.focused,
+      h1.attrs,
+      polls,
+      await focusHeading(field, 3, 1),
+      focusIsFree(inHeader),
+      await focusHeading(later, 1, 1),
+    ],
+    [true, 1, { tabindex: '-1' }, 3, false, true, true],
+    'after navigation the page heading takes focus once rendered (made focusable); a field the page focused keeps it; focus in the header or the Menu is free to move'
+  );
+  t.end();
+});
+
 test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a pending approval, approve, see it posted', async (t) => {
   // A Chromium: PACIOLI_CHROMIUM; else, on Linux, Playwright's headless
   // shell (lead r62: the full chrome-linux/chrome exits with SIGTRAP under
@@ -17690,6 +18266,288 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       ],
       ['pending', 'approved', 'posted', 0, 'posted', true, []],
       `${id} (${je}) in Chromium: pending; approved by the Human with a reason, "the agent posts it next"; posted after the agent posts and Check again; no page errors`
+    );
+
+    // ui r91/r94 U1 (#71, S4-1): the sidebar at 1280 and 1024; one bar row
+    // below it (1023, 560, 390); no sideways scroll; the content is the
+    // window less the sidebar; the tab names the page and the company.
+    const company = String((await api.session(APPROVER_TOKEN)).company.name);
+    const measure = () =>
+      page.evaluate(() => {
+        const seen = (sel: string) =>
+          (document.querySelector(sel)?.getClientRects().length ?? 0) > 0;
+        const row = document.querySelector('[data-test=header-row]');
+        const boxes =
+          row && seen('[data-test=header-row]')
+            ? [...row.children]
+                .filter((c) => c.getClientRects().length > 0)
+                .map((c) => c.getBoundingClientRect())
+            : [];
+        const el = document.documentElement;
+        const sideW = seen('[data-test=sidebar]')
+          ? document
+              .querySelector('[data-test=sidebar]')!
+              .getBoundingClientRect().width
+          : 0;
+        const content = document
+          .querySelector('[data-test=content]')!
+          .getBoundingClientRect().width;
+        return {
+          sideways: el.scrollWidth > el.clientWidth,
+          sidebar: sideW,
+          bar: seen('[data-test=header-row]'),
+          oneRow: boxes.every(
+            (b) => b.top < boxes[0].bottom && b.bottom > boxes[0].top
+          ),
+          contentFills: Math.abs(content - (el.clientWidth - sideW)) <= 1,
+          content: Math.round(content),
+          title: document.title,
+        };
+      });
+    const widths: unknown[] = [];
+    for (const width of [1280, 1024, 1023, 560, 390]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`${server!.url}/#/approvals`);
+      await page.waitForSelector('main h1');
+      widths.push(await measure());
+    }
+    const at = (width: number, sidebar: boolean) => ({
+      sideways: false,
+      sidebar: sidebar ? 256 : 0,
+      bar: !sidebar,
+      oneRow: true,
+      contentFills: true,
+      content: width - (sidebar ? 256 : 0),
+      title: `Approvals · ${company} · Pacioli`,
+    });
+    t.deepEqual(
+      widths,
+      [
+        at(1280, true),
+        at(1024, true),
+        at(1023, false),
+        at(560, false),
+        at(390, false),
+      ],
+      'ui r94 U1 in Chromium: the 256 px sidebar at 1280 and 1024 (content 1024 and 768 wide), the bar (one row) at 1023, 560 and 390; no sideways scroll; the tab reads "Approvals · <company> · Pacioli"'
+    );
+    const active = () =>
+      page.evaluate(() => {
+        const a = document.activeElement;
+        return (
+          a?.getAttribute('data-nav') ??
+          a?.getAttribute('data-test') ??
+          a?.tagName ??
+          ''
+        );
+      });
+    // At 1280: Hide gives the page the full width, focus to Menu; it lasts
+    // a reload; Menu brings the sidebar back, focus on the current item.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${server!.url}/#/approvals`);
+    await page.waitForSelector('[data-test=sidebar-hide]');
+    await page.click('[data-test=sidebar-hide]');
+    await page.waitForSelector('[data-test=menu-button]', { state: 'visible' });
+    const hidden = [await active(), (await measure()).content];
+    await page.reload();
+    await page.waitForSelector('main h1');
+    const afterReload = [
+      (await measure()).sidebar,
+      await page.isVisible('[data-test=menu-button]'),
+    ];
+    await page.click('[data-test=menu-button]');
+    await page.waitForSelector('[data-test=sidebar]', { state: 'visible' });
+    const back = [await active(), (await measure()).sidebar];
+    // The account at the sidebar's foot: it opens with the language; a
+    // click outside closes it.
+    await page.click('[data-test=sidebar] [data-test=account-button]');
+    const footLang = await page.isVisible(
+      '[data-test=sidebar] [data-test=lang]'
+    );
+    await page.click('main h1');
+    const footClosed = !(await page.isVisible(
+      '[data-test=sidebar] [data-test=lang]'
+    ));
+    t.deepEqual(
+      [hidden, afterReload, back, footLang, footClosed],
+      [['menu-button', 1280], [0, true], ['nav.approvals', 256], true, true],
+      'ui r94 U1 in Chromium at 1280: Hide gives the content the full width with focus on Menu, and lasts a reload; Menu brings the sidebar back with focus on the current page’s item; the account at its foot opens with the language and closes on a click outside'
+    );
+    // At 390, by keyboard: Menu opens the panel with focus on the current
+    // item; Tab stays inside it; Escape gives focus back to Menu; the
+    // account in it opens, and Escape closes only the account first; a
+    // choice closes the panel and the new page's heading has focus.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`${server!.url}/#/approvals`);
+    await page.waitForSelector('main h1');
+    await page.focus('[data-test=menu-button]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#app-menu');
+    await page.waitForFunction(
+      () => document.activeElement?.closest('#app-menu') !== null
+    );
+    const onOpen = await active();
+    let outside = 0;
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press('Tab');
+      if (
+        await page.evaluate(
+          () => document.activeElement?.closest('#app-menu') === null
+        )
+      )
+        outside++;
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#app-menu', { state: 'detached' });
+    const afterEscape = await active();
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#app-menu');
+    await page.click('#app-menu [data-test=account-button]');
+    const panelLang = await page.isVisible('#app-menu [data-test=lang]');
+    await page.keyboard.press('Escape');
+    const accountClosed = [
+      await page.isVisible('#app-menu [data-test=lang]'),
+      await page.locator('#app-menu').count(),
+      await active(),
+    ];
+    // By keyboard, so the heading's focus counts as keyboard focus (a
+    // focus ring would show if the page drew one).
+    await page.focus('#app-menu [data-nav="nav.reports"]');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/#\/tb$/);
+    await page.waitForFunction(
+      () => document.activeElement?.tagName === 'H1',
+      undefined,
+      { timeout: 5000 }
+    );
+    const chosen = [
+      await page.locator('#app-menu').count(),
+      await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('main'))
+      ),
+      // The heading isn't a control: no focus ring on it.
+      await page.evaluate(
+        () => getComputedStyle(document.activeElement!).outlineStyle
+      ),
+      await page.title(),
+      errors,
+    ];
+    t.deepEqual(
+      [onOpen, outside, afterEscape, panelLang, accountClosed, chosen],
+      [
+        'nav.approvals',
+        0,
+        'menu-button',
+        true,
+        [false, 1, 'account-button'],
+        [
+          0,
+          true,
+          'none',
+          `${pack('en').messages['tb.title']} · ${company} · Pacioli`,
+          [],
+        ],
+      ],
+      'ui r94 U1 in Chromium at 390, by keyboard: the panel opens with focus on Approvals; 40 Tabs stay inside it; Escape gives focus back to Menu; its account opens with the language and Escape closes the account only; choosing Reports closes the panel and focuses the trial balance’s heading (no focus ring); no page errors'
+    );
+    // r95 (#71): page widths in a wide window, 1920 with the sidebar and
+    // 1440 with it hidden: each capped page's main is no wider than its cap
+    // and starts at the content's left edge; a full page fills the content;
+    // the balance sheet's table (four columns or fewer) is within 48 rem.
+    const capOf: Record<string, number> = {
+      '/approvals': 56,
+      [`/a/${id}`]: 72,
+      [`/doc/JournalEntry/${je}`]: 56,
+      '/settings': 48,
+      '/month-end': 48,
+      '/pl': 0,
+      '/gl': 0,
+    };
+    const wideWalk = async () => {
+      const out: Record<string, unknown> = {};
+      for (const [route, cap] of Object.entries(capOf)) {
+        await page.goto(`${server!.url}/#${route}`);
+        await page.waitForSelector('main h1');
+        const m = await page.evaluate(() => {
+          const c = document
+            .querySelector('[data-test=content]')!
+            .getBoundingClientRect();
+          const main = document.querySelector('main')!.getBoundingClientRect();
+          return {
+            left: Math.round(main.left - c.left),
+            width: main.width,
+            content: c.width,
+            rem: parseFloat(
+              getComputedStyle(document.documentElement).fontSize
+            ),
+          };
+        });
+        out[route] =
+          cap === 0
+            ? m.left === 0 && Math.abs(m.width - m.content) <= 1
+            : m.left === 0 &&
+              m.width <= cap * m.rem + 0.5 &&
+              m.width > (cap - 8) * m.rem;
+      }
+      await page.goto(`${server!.url}/#/bs`);
+      await page.waitForSelector('[data-test=bs-table]');
+      out.bsTable = await page.evaluate(
+        () =>
+          document
+            .querySelector('[data-test=bs-table]')!
+            .getBoundingClientRect().width <=
+          48 * parseFloat(getComputedStyle(document.documentElement).fontSize) +
+            0.5
+      );
+      // The cap applies to a statement of four figure columns or fewer (the
+      // balance sheet), not to the P&L by month; a table on a full-width
+      // page is as wide as its columns (the general ledger), not stretched.
+      const capPx = (sel: string) =>
+        page.evaluate((q) => {
+          const el = document.querySelector(q);
+          return el ? getComputedStyle(el).maxWidth : 'missing';
+        }, sel);
+      out.bsCapped = await capPx('[data-test=bs-table]');
+      await page.goto(`${server!.url}/#/pl`);
+      await page.waitForSelector('[data-test=pl-table]');
+      out.plMonthlyUncapped = (await capPx('[data-test=pl-table]')) !== '768px';
+      await page.goto(`${server!.url}/#/gl`);
+      await page.waitForSelector('[data-test=gl-table]');
+      out.glNotStretched = await page.evaluate(() => {
+        const tbl = document.querySelector('[data-test=gl-table]')!;
+        // Against the box's inner width (the card has padding).
+        const box = tbl.parentElement as HTMLElement;
+        const cs = getComputedStyle(box);
+        const inner =
+          box.clientWidth -
+          parseFloat(cs.paddingLeft) -
+          parseFloat(cs.paddingRight);
+        return tbl.getBoundingClientRect().width < inner - 1;
+      });
+      out.sideways = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth
+      );
+      return out;
+    };
+    await page.setViewportSize({ width: 1920, height: 900 });
+    const at1920 = await wideWalk();
+    await page.click('[data-test=sidebar-hide]');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const at1440 = await wideWalk();
+    const allTrue = {
+      ...Object.fromEntries(Object.keys(capOf).map((r) => [r, true])),
+      bsTable: true,
+      bsCapped: '768px',
+      plMonthlyUncapped: true,
+      glNotStretched: true,
+      sideways: false,
+    };
+    t.deepEqual(
+      [at1920, at1440],
+      [allTrue, allTrue],
+      'r95 in Chromium at 1920 (sidebar) and 1440 (hidden): Approvals and a document within 56 rem, review and decide within 72, settings and month end within 48, each from the content’s left edge; the P&L and the general ledger fill it; the balance sheet’s table within 48 rem (capped; the P&L by month not); the general ledger’s table as wide as its columns; no sideways scroll'
     );
   } finally {
     await browser.close();

@@ -268,7 +268,7 @@ watch(
       <!-- Up to 639 px one card per row: the account, then every column
            labelled with its period. -->
       <table
-        class="tbl tbl-cards tbl-cards-wide tbl-sticky"
+        class="tbl tbl-statement tbl-cards tbl-cards-wide tbl-sticky"
         role="table"
         data-test="pl-table"
       >
