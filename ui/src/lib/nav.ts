@@ -1,0 +1,309 @@
+/**
+ * The navigation's sections and their pages (was in NavBar.vue). #71 (ui
+ * r94, the left sidebar): the sidebar from 1024 px and the Menu's panel
+ * below it list the same links: Home and Approvals on top, then the
+ * sections in three groups (NAV_GROUPS). ROUTE_TITLES names every page for
+ * the browser tab (S4-1).
+ */
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { session } from './session';
+import { isIndia } from './gst';
+
+export interface Link {
+  to: string;
+  key: string;
+  exact?: boolean;
+  /** Other pages that belong to this link (a lead's page to Contacts). */
+  also?: string[];
+  /** r40 (#24): shown only for an India company (the GST register). */
+  india?: boolean;
+  /** #65: the approver's only (a cashier never sees it). */
+  approverOnly?: boolean;
+}
+export interface Group extends Link {
+  children?: Link[];
+}
+
+const REPORTS: Link[] = [
+  { to: '/tb', key: 'nav.trialBalance' },
+  { to: '/pl', key: 'nav.profitAndLoss' },
+  { to: '/bs', key: 'nav.balanceSheet' },
+  // r15: #28 and #29.
+  { to: '/cf', key: 'nav.cashFlow' },
+  { to: '/equity', key: 'nav.changesInEquity' },
+  { to: '/gl', key: 'nav.generalLedger' },
+  // r15: #32, #27, the country's own forms.
+  { to: '/forms', key: 'nav.statutoryForms' },
+  { to: '/vat', key: 'nav.vat' },
+  // r40 (#24): India's GST register, for an India company only.
+  { to: '/gst', key: 'nav.gst', india: true },
+  // #43: budgets against actuals.
+  { to: '/budgets', key: 'nav.budgets' },
+];
+const LISTS: Link[] = [
+  { to: '/quotes', key: 'nav.quotes' },
+  // #47: sales and purchase orders.
+  { to: '/orders', key: 'nav.orders' },
+  { to: '/prices', key: 'nav.prices' },
+  // r20: #15 pricing rules and coupons, #16 loyalty.
+  { to: '/pricing', key: 'nav.pricing' },
+  { to: '/loyalty', key: 'nav.loyalty' },
+  // r15: #8, #10 and #13 (r20: a lead's own page).
+  { to: '/tax-templates', key: 'nav.taxTemplates' },
+  { to: '/contacts', key: 'nav.contacts', also: ['/leads'] },
+  // r28: settings and masters that name a group account.
+  { to: '/group-accounts', key: 'nav.groupRefs' },
+  // #42 P4: cost centres and projects (read-only).
+  { to: '/dimensions', key: 'nav.dimensions' },
+  // r30 (#45): what is overdue, by party (a party's statement from there).
+  { to: '/overdue', key: 'nav.overdue', also: ['/statement'] },
+  // r34 (#22): the CSV mappings and what was imported with them.
+  { to: '/csv-imports', key: 'nav.csvImports' },
+];
+// r20: the month's closing, and what it posts each month: depreciation of
+// the fixed assets (#37) and the prepaid and deferred schedules (#38).
+const MONTH_END: Link[] = [
+  { to: '/month-end', key: 'nav.closing' },
+  { to: '/assets', key: 'nav.assets' },
+  { to: '/schedules', key: 'nav.schedules' },
+];
+// r22 (#18): the stock balance, its ledger and its tie to the accounts.
+const STOCK: Link[] = [
+  { to: '/stock/balance', key: 'nav.stockBalance' },
+  { to: '/stock/ledger', key: 'nav.stockLedger' },
+  { to: '/stock/tie', key: 'nav.stockTie' },
+  // r27 (#20): where a batch or serial number is.
+  { to: '/stock/trace', key: 'nav.stockTrace' },
+  // r28: goods received, not yet invoiced (3389), tied to the account.
+  { to: '/stock/received-not-billed', key: 'nav.rnb' },
+];
+// #21: the till, its closing and its sessions (the till page itself is
+// exact: its closing and sessions are pages of their own).
+const TILL: Link[] = [
+  { to: '/till', key: 'nav.tillSell', exact: true },
+  { to: '/till/close', key: 'nav.tillClose' },
+  { to: '/till/sessions', key: 'nav.tillSessions' },
+  // #65: the company's cashiers and their sign-ins.
+  { to: '/till/cashiers', key: 'nav.tillCashiers', approverOnly: true },
+];
+export const GROUPS: Group[] = [
+  { to: '/', key: 'nav.home', exact: true },
+  { to: '/approvals', key: 'nav.approvals' },
+  { to: '/tb', key: 'nav.reports', children: REPORTS },
+  { to: '/bank', key: 'nav.bank' },
+  { to: '/stock/balance', key: 'nav.stock', children: STOCK },
+  { to: '/till', key: 'nav.till', children: TILL },
+  { to: '/quotes', key: 'nav.lists', children: LISTS },
+  { to: '/activity', key: 'nav.activity' },
+  // #35: where the Human closes the month; r20: with its registers.
+  { to: '/month-end', key: 'nav.monthEnd', children: MONTH_END },
+  // #11: Require a second approver, and its action log.
+  { to: '/settings', key: 'nav.settings' },
+  // #46: the company you're in; every company and New company for the owner.
+  { to: '/companies', key: 'nav.companies' },
+];
+
+/**
+ * #71 (ui r94): the sidebar's groups, by section key, in order. Home and
+ * Approvals sit above them (NAV_TOP). Sales and Purchases join Trading with
+ * N1; until then quotes and orders are in Lists.
+ */
+export const NAV_TOP = ['nav.home', 'nav.approvals'];
+export const NAV_GROUPS: { key: string; sections: string[] }[] = [
+  { key: 'nav.group.trading', sections: ['nav.till', 'nav.bank', 'nav.stock'] },
+  { key: 'nav.group.books', sections: ['nav.reports', 'nav.monthEnd'] },
+  {
+    key: 'nav.group.manage',
+    sections: ['nav.lists', 'nav.activity', 'nav.settings', 'nav.companies'],
+  },
+];
+
+/**
+ * Which section and page the route is in, for the bar and the Menu alike.
+ * A cashier sees only the till (#65); the GST register only for an India
+ * company (r40).
+ */
+export function useNav() {
+  const route = useRoute();
+  const under = (to: string) =>
+    route.path === to || route.path.startsWith(`${to}/`);
+  const within = (l: Link) =>
+    (l.exact ? route.path === l.to : under(l.to)) || (l.also ?? []).some(under);
+  const groups = computed(() =>
+    session.role === 'cashier' ? GROUPS.filter((g) => g.to === '/till') : GROUPS
+  );
+  /** The group the current page belongs to, if any. */
+  const openGroup = computed(
+    () => groups.value.find((g) => g.children?.some(within)) ?? null
+  );
+  /** A group's links for this company (the GST register: India only). */
+  const shown = (links: Link[]) =>
+    links.filter(
+      (l) =>
+        (!l.india || isIndia(session.companyView?.country)) &&
+        (!l.approverOnly || session.role !== 'cashier')
+    );
+  const active = (g: Group) =>
+    g.children
+      ? openGroup.value === g
+      : g.exact
+      ? route.path === g.to
+      : within(g);
+  /** Home and Approvals, as far as this person sees them. */
+  const top = computed(() =>
+    groups.value.filter((g) => NAV_TOP.includes(g.key))
+  );
+  /** The groups with the sections this person sees (a cashier: Trading). */
+  const sectionGroups = computed(() =>
+    NAV_GROUPS.map((ng) => ({
+      key: ng.key,
+      sections: ng.sections
+        .map((k) => groups.value.find((g) => g.key === k))
+        .filter((g): g is Group => g !== undefined),
+    })).filter((ng) => ng.sections.length > 0)
+  );
+  return { groups, openGroup, shown, within, active, top, sectionGroups };
+}
+
+/**
+ * S4-1: each page's name for the browser tab ("Page · Company · Pacioli"),
+ * by route name. A page that shows one document or approval names it
+ * itself (usePageTitle), over this.
+ */
+export const ROUTE_TITLES: Record<string, string> = {
+  signin: 'signin.title',
+  'setup-company': 'setup.title',
+  home: 'nav.home',
+  list: 'list.title',
+  'new-journal-entry': 'draft.title.journalEntry',
+  'new-sales-invoice': 'draft.sales.title',
+  'new-purchase-invoice': 'draft.purchase.title',
+  settings: 'settings.title',
+  companies: 'nav.companies',
+  detail: 'list.title',
+  'trial-balance': 'tb.title',
+  'profit-and-loss': 'pl.title',
+  'balance-sheet': 'bs.title',
+  'general-ledger': 'gl.title',
+  ledger: 'ledger.title',
+  document: 'page.document',
+  bank: 'bank.title',
+  vat: 'vat.title',
+  activity: 'activity.title',
+  'cash-flow': 'cf.title',
+  'changes-in-equity': 'ce.title',
+  'statutory-forms': 'forms.title',
+  'tax-templates': 'tax.title',
+  contacts: 'contacts.title',
+  'party-statement': 'statement.title',
+  overdue: 'overdue.title',
+  'month-end': 'close.title',
+  'fixed-assets': 'assets.title',
+  schedules: 'schedules.title',
+  loyalty: 'loyalty.title',
+  'customer-loyalty': 'loyalty.title',
+  pricing: 'pricing.title',
+  lead: 'contacts.title',
+  'stock-balance': 'stock.balance.title',
+  'stock-ledger': 'stock.ledger.title',
+  'stock-tie': 'stock.tie.title',
+  'stock-trace': 'stock.trace.title',
+  'received-not-billed': 'rnb.title',
+  'group-accounts': 'groupRefs.title',
+  dimensions: 'nav.dimensions',
+  quotes: 'quotes.title',
+  quote: 'quotes.heading',
+  orders: 'nav.orders',
+  order: 'nav.orders',
+  prices: 'prices.title',
+  'price-list': 'prices.title',
+  till: 'till.title',
+  'till-close': 'nav.tillClose',
+  'till-sessions': 'nav.tillSessions',
+  'till-session': 'nav.tillSessions',
+  'till-cashiers': 'nav.tillCashiers',
+  'csv-imports': 'csvImports.title',
+  budgets: 'nav.budgets',
+  'gst-register': 'gst.title',
+};
+
+/**
+ * #71 (lead ui r95): the frame is full width and each page's content has a
+ * width of its own, left-aligned (no centred column): `full` for the wide
+ * reports, the lists and the till; 72, 56 or 48 rem otherwise. Set per route
+ * on the content (App.vue `data-width`); tables are as wide as their columns.
+ */
+export type PageWidth = 'full' | '72' | '56' | '48';
+
+/**
+ * Product/UX U1 review S3 6 (lead r103): sign-in and creating the company
+ * stand alone, centred at their own width, not at the frame's left.
+ */
+export const PAGE_CENTRED: ReadonlySet<string> = new Set([
+  'signin',
+  'setup-company',
+]);
+export const PAGE_WIDTHS: Record<string, PageWidth> = {
+  // Full: many columns, or the till's item buttons.
+  'profit-and-loss': 'full',
+  'balance-sheet': 'full',
+  'cash-flow': 'full',
+  'changes-in-equity': 'full',
+  'general-ledger': 'full',
+  ledger: 'full',
+  'stock-ledger': 'full',
+  vat: 'full',
+  'gst-register': 'full',
+  'statutory-forms': 'full',
+  budgets: 'full',
+  quotes: 'full',
+  orders: 'full',
+  till: 'full',
+  // 72 rem: review and decide (with its decision panel), Home, the other
+  // reports and lists.
+  detail: '72',
+  home: '72',
+  bank: '72',
+  activity: '72',
+  'trial-balance': '72',
+  contacts: '72',
+  'party-statement': '72',
+  overdue: '72',
+  'stock-balance': '72',
+  'stock-tie': '72',
+  'stock-trace': '72',
+  'received-not-billed': '72',
+  'group-accounts': '72',
+  dimensions: '72',
+  'csv-imports': '72',
+  prices: '72',
+  pricing: '72',
+  loyalty: '72',
+  'fixed-assets': '72',
+  schedules: '72',
+  'tax-templates': '72',
+  'till-close': '72',
+  'till-sessions': '72',
+  'till-session': '72',
+  // Approvals: 72 rem until #70's slimmer list lands (Product/UX U1 review
+  // S2 2, lead r103); then 56.
+  list: '72',
+  // 56 rem: one document.
+  document: '56',
+  order: '56',
+  quote: '56',
+  'price-list': '56',
+  lead: '56',
+  'customer-loyalty': '56',
+  // 48 rem: forms, settings, month end.
+  signin: '48',
+  'setup-company': '48',
+  'new-journal-entry': '48',
+  'new-sales-invoice': '48',
+  'new-purchase-invoice': '48',
+  settings: '48',
+  'month-end': '48',
+  companies: '48',
+  'till-cashiers': '48',
+};

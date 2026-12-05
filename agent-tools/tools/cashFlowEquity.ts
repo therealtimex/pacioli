@@ -18,13 +18,19 @@ import {
   AccountClassification,
   CASH_FLOW_LINES,
   CASH_FLOW_SECTIONS,
+  CashFlowSection,
   Classification,
+  ClassSource,
+  CompanySetting,
   EQUITY_COMPONENTS,
   EQUITY_MOVEMENTS,
+  EquityComponent,
+  EquityMovement,
   lineInfo,
   loadClassification,
   settingName,
 } from 'models/statements/classification';
+import { ClosingEntry } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
 import { Money } from 'pesa';
 import { getForwardDateRanges, monthsMap } from 'reports/AccountReport';
@@ -40,6 +46,7 @@ import {
   EQUITY_ROW_LABELS,
   EQUITY_ROWS,
   EquityPeriodData,
+  EquityRow,
 } from 'reports/statements/changesInEquity';
 import { Span } from 'reports/statements/ledger';
 import { DateTime } from 'luxon';
@@ -57,8 +64,13 @@ import {
   MAX_PERIODS,
   PERIODICITY,
   periodOf,
+  Pinned,
   PL_COMPARE,
   PlCompare,
+  StatementComparative,
+  StatementFigures,
+  StatementPeriod,
+  StatementPeriodicity,
 } from './statements';
 import { csvLine } from './vnReports';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
@@ -117,7 +129,209 @@ function comparisonOf(
   return cmp;
 }
 
+/* ------------------------------------------------------------------ */
+/* The answers' types (#72, #77; lead core-task r82)                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * What get_cash_flow_statement and get_changes_in_equity return, as types
+ * (types only), pinned to the answers as statements.ts's are: each tool's
+ * `const pinned: Pinned<typeof answer, T> = answer` fails to compile when
+ * the answer and its type differ anywhere. Amounts are exact decimal strings.
+ */
+
+/** Where `basis.accounts` says an account's classification came from. */
+interface BasisAccountBase {
+  account: string;
+  label: string;
+  rootType: string;
+  accountType: string | null;
+  accountNumber: string | null;
+}
+
+/** A cash flow `basis.accounts` row; section null: not classified. */
+export interface CashFlowBasisAccount extends BasisAccountBase {
+  section: CashFlowSection | null;
+  line: string | null;
+  source: ClassSource;
+  from: string | null;
+}
+
+/** A changes in equity `basis.accounts` row. */
+export interface EquityBasisAccount extends BasisAccountBase {
+  component: EquityComponent;
+  movement: EquityMovement;
+  source: ClassSource;
+  from: string;
+}
+
+/** A cash flow account row: its cash effect (credit − debit movement) per period. */
+export interface CashFlowAccountRow extends StatementFigures {
+  account: string;
+  label: string;
+}
+
+/** A cash flow line (`line` is its key) and the accounts on it. */
+export interface CashFlowLine extends StatementFigures {
+  line: string;
+  label: string;
+  accounts: CashFlowAccountRow[];
+}
+
+/** The cash flow's `operating`: net profit, adjustments, working capital, total. */
+export interface CashFlowOperating {
+  netProfit: StatementFigures;
+  adjustments: CashFlowLine[];
+  workingCapital: CashFlowLine[];
+  total: StatementFigures;
+}
+
+/** The cash flow's `investing` or `financing`. */
+export interface CashFlowActivity {
+  lines: CashFlowLine[];
+  total: StatementFigures;
+}
+
+/** The cash flow's `unclassified`: accounts with no classification. */
+export interface CashFlowUnclassified {
+  accounts: CashFlowAccountRow[];
+  total: StatementFigures;
+}
+
+/** The cash flow's figures (openingCash's total is the first period's, closingCash's the last's). */
+export interface CashFlowBody {
+  operating: CashFlowOperating;
+  investing: CashFlowActivity;
+  financing: CashFlowActivity;
+  unclassified: CashFlowUnclassified;
+  netCashFromActivities: StatementFigures;
+  exchangeEffect: StatementFigures;
+  netChange: StatementFigures;
+  openingCash: StatementFigures;
+  closingCash: StatementFigures;
+  reconciles: boolean;
+}
+
+/** The cash flow's `basis`. */
+export interface CashFlowBasis {
+  chart: Classification['chart'];
+  cashAccounts: string[];
+  accounts: CashFlowBasisAccount[];
+  unclassified: string[];
+  settings: CompanySetting[];
+  closingEntries: ClosingEntry[];
+  revaluationEntries: string[];
+}
+
+interface CashFlowHead {
+  fromDate: string;
+  toDate: string;
+  periodicity: StatementPeriodicity;
+  method: 'indirect';
+  currency: string;
+  source: string;
+  periods: StatementPeriod[];
+  comparative: StatementComparative | null;
+}
+
+/** get_cash_flow_statement (format json). */
+export interface CashFlowAnswer extends CashFlowHead, CashFlowBody {
+  basis: CashFlowBasis;
+}
+
+/** get_cash_flow_statement (format csv). */
+export interface CashFlowCsvAnswer extends CashFlowHead {
+  netProfit: StatementFigures;
+  netChange: StatementFigures;
+  openingCash: StatementFigures;
+  closingCash: StatementFigures;
+  reconciles: boolean;
+  rowCount: number;
+  csv: string;
+}
+
+/** A changes in equity column: a component or unclosedProfit. */
+export interface ChangesInEquityColumn {
+  key: Column;
+  label: string;
+}
+
+/** A changes in equity row: one amount per column (by key), and the total. */
+export interface ChangesInEquityRow {
+  row: EquityRow;
+  label: string;
+  amounts: { [column: string]: string };
+  total: string;
+}
+
+/** An equity account's rows: one amount per row key (opening, profit, …, closing). */
+export interface ChangesInEquityAccountRow extends Record<EquityRow, string> {
+  account: string;
+  label: string;
+  rootType: string;
+  component: EquityComponent;
+  movement: EquityMovement;
+}
+
+/** One period of the statement of changes in equity. */
+export interface ChangesInEquityPeriod {
+  fromDate: string;
+  toDate: string;
+  rows: ChangesInEquityRow[];
+  accounts: ChangesInEquityAccountRow[];
+  closingEntries: ClosingEntry[];
+}
+
+/** The changes in equity `comparative` (with compare). */
+export interface ChangesInEquityComparative extends ChangesInEquityPeriod {
+  compare: PlCompare;
+}
+
+/** The changes in equity `basis`. */
+export interface ChangesInEquityBasis {
+  chart: Classification['chart'];
+  accounts: EquityBasisAccount[];
+  settings: CompanySetting[];
+}
+
+interface ChangesInEquityHead {
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  source: string;
+  columns: ChangesInEquityColumn[];
+}
+
+/** get_changes_in_equity (format json). */
+export interface ChangesInEquityAnswer extends ChangesInEquityHead {
+  rows: ChangesInEquityRow[];
+  accounts: ChangesInEquityAccountRow[];
+  closingEntries: ClosingEntry[];
+  comparative: ChangesInEquityComparative | null;
+  basis: ChangesInEquityBasis;
+}
+
+/** get_changes_in_equity (format csv). */
+export interface ChangesInEquityCsvAnswer extends ChangesInEquityHead {
+  openingTotal: string;
+  profit: string;
+  closingTotal: string;
+  comparative: { compare: PlCompare; fromDate: string; toDate: string } | null;
+  rowCount: number;
+  csv: string;
+}
+
 /** How each balance-sheet account is classified, for the report's basis. */
+function basisAccounts(
+  c: Classification,
+  statement: 'cashFlow',
+  labels: Map<string, string>
+): CashFlowBasisAccount[];
+function basisAccounts(
+  c: Classification,
+  statement: 'equity',
+  labels: Map<string, string>
+): EquityBasisAccount[];
 function basisAccounts(
   c: Classification,
   statement: 'cashFlow' | 'equity',
@@ -162,12 +376,6 @@ function basisAccounts(
 /* ------------------------------------------------------------------ */
 /* Cash flow                                                           */
 /* ------------------------------------------------------------------ */
-
-interface Fig {
-  amounts: string[];
-  total: string;
-  comparative?: { amounts: string[]; total: string };
-}
 
 const cfInput = s.object({
   fromDate: s.date('First day of the first period (inclusive).'),
@@ -224,7 +432,7 @@ export const getCashFlowStatementTool: ReadTool = {
       fromDate: args.fromDate,
       toDate: args.toDate,
       periodicity,
-      method: 'indirect',
+      method: 'indirect' as const,
       currency: companyCurrency(fyo),
       source:
         'reports/statements/cashFlow (live ledger rows, classification models/statements/classification); exact pesa sums',
@@ -249,10 +457,12 @@ export const getCashFlowStatementTool: ReadTool = {
       revaluationEntries: data.revaluationEntries,
     };
     if (args.format !== 'csv') {
-      return { ...head, ...out, basis };
+      const answer = { ...head, ...out, basis };
+      const pinned: Pinned<typeof answer, CashFlowAnswer> = answer;
+      return pinned;
     }
 
-    const values = (f: Fig) => [
+    const values = (f: StatementFigures) => [
       ...f.amounts,
       f.total,
       ...(cmp ? [...f.comparative!.amounts, f.comparative!.total] : []),
@@ -270,7 +480,7 @@ export const getCashFlowStatementTool: ReadTool = {
           : []),
       ]),
     ];
-    const lineRows = (section: string, lines: CfLine[]) => {
+    const lineRows = (section: string, lines: CashFlowLine[]) => {
       for (const l of lines) {
         rows.push(csvLine([section, l.line, l.label, '', ...values(l)]));
         for (const a of l.accounts) {
@@ -351,7 +561,7 @@ export const getCashFlowStatementTool: ReadTool = {
     ] as const) {
       rows.push(csvLine(['summary', key, labelText, '', ...values(f)]));
     }
-    return {
+    const answer = {
       ...head,
       netProfit: out.operating.netProfit,
       netChange: out.netChange,
@@ -361,14 +571,10 @@ export const getCashFlowStatementTool: ReadTool = {
       rowCount: rows.length - 1,
       csv: `${rows.join('\n')}\n`,
     };
+    const pinned: Pinned<typeof answer, CashFlowCsvAnswer> = answer;
+    return pinned;
   },
 };
-
-interface CfLine extends Fig {
-  line: string;
-  label: string;
-  accounts: ({ account: string } & Fig)[];
-}
 
 /** The engine's per-period figures as the tool's shape. */
 function cashFlowResult(
@@ -385,7 +591,7 @@ function cashFlowResult(
     main: v.slice(compCount),
     comp: v.slice(0, compCount),
   });
-  const flow = (v: Money[]): Fig => {
+  const flow = (v: Money[]): StatementFigures => {
     const { main, comp } = split(v);
     return {
       amounts: main.map(money),
@@ -395,7 +601,7 @@ function cashFlowResult(
         : {}),
     };
   };
-  const point = (v: Money[], which: 'first' | 'last'): Fig => {
+  const point = (v: Money[], which: 'first' | 'last'): StatementFigures => {
     const { main, comp } = split(v);
     const pick = (xs: Money[]) =>
       money(which === 'first' ? xs[0] : xs[xs.length - 1]);
@@ -412,7 +618,7 @@ function cashFlowResult(
       (a, v) => a.map((x, i) => x.add(v[i])),
       data.periods.map(() => zero)
     );
-  const lineOut = (l: CashFlowLineData): CfLine => ({
+  const lineOut = (l: CashFlowLineData): CashFlowLine => ({
     line: l.key,
     label: l.label,
     ...flow(l.amounts),
@@ -515,7 +721,11 @@ function equityPeriodOut(p: EquityPeriodData, labels: Map<string, string>) {
       rootType: a.rootType,
       component: a.component,
       movement: a.movement,
-      ...Object.fromEntries(EQUITY_ROWS.map((r) => [r, money(a.values[r])])),
+      // One amount per row key, every one of EQUITY_ROWS (typed: a spread
+      // of fromEntries' index signature would drop them from the type).
+      ...(Object.fromEntries(
+        EQUITY_ROWS.map((r) => [r, money(a.values[r])])
+      ) as Record<EquityRow, string>),
     })),
     closingEntries: p.closingEntries,
   };
@@ -560,7 +770,7 @@ export const getChangesInEquityTool: ReadTool = {
       settings: classification.settings.filter((x) => x.statement === 'equity'),
     };
     if (args.format !== 'csv') {
-      return {
+      const answer = {
         ...head,
         rows: current.rows,
         accounts: current.accounts,
@@ -568,6 +778,8 @@ export const getChangesInEquityTool: ReadTool = {
         comparative,
         basis,
       };
+      const pinned: Pinned<typeof answer, ChangesInEquityAnswer> = answer;
+      return pinned;
     }
     const lines = [
       csvLine([
@@ -593,7 +805,7 @@ export const getChangesInEquityTool: ReadTool = {
     if (comparative) put('comparative', comparative.rows);
     const pick = (rows: typeof current.rows, row: string) =>
       rows.find((r) => r.row === row)!.total;
-    return {
+    const answer = {
       ...head,
       openingTotal: pick(current.rows, 'opening'),
       profit: pick(current.rows, 'profit'),
@@ -608,6 +820,8 @@ export const getChangesInEquityTool: ReadTool = {
       rowCount: lines.length - 1,
       csv: `${lines.join('\n')}\n`,
     };
+    const pinned: Pinned<typeof answer, ChangesInEquityCsvAnswer> = answer;
+    return pinned;
   },
 };
 
