@@ -70,43 +70,48 @@ async function startPreview(
   return { base, stop: () => child.kill() };
 }
 
-/** What may not be in a published file (lead r98), as "file: what". */
-function publishProblems(name: string, text: string): string[] {
-  const out: string[] = [];
-  const add = (what: string) => out.push(`${name}: ${what}`);
-  if (/\bfetch\s*\(/.test(text)) add('a fetch');
-  if (/XMLHttpRequest|sendBeacon|new WebSocket|EventSource/.test(text))
-    add('a network call');
-  if (/["'`]\/api\//.test(text)) add('an /api/ address');
-  if (/Bearer\s/.test(text)) add('an Authorization header');
-  // Pacioli's tokens: 64 hex digits (32 random bytes), some with a prefix.
-  if (/[0-9a-f]{32,}/i.test(text)) add('a token-shaped string');
-  if (/\/Users\/|\/home\/|\/private\/|\/tmp\/|[A-Za-z]:\\\\/.test(text))
-    add('a local path');
-  return out;
+/**
+ * G1b (lead r98): what may be published, the one list the Pages workflow
+ * runs on the built folder before uploading it (ui/gallery/check.cjs).
+ */
+const checkPath = path.join(root, 'ui/gallery/check.cjs');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const check = require(checkPath) as {
+  publishProblems: (name: string, text: string) => string[];
+  fileRefs: (html: string) => string[];
+  checkBuild: (dir: string) => string[];
+};
+
+/** Runs check.cjs as the workflow does: its exit code and its lines. */
+function runCheck(dir: string): { code: number; out: string } {
+  try {
+    const out = execFileSync(process.execPath, [checkPath, dir], {
+      cwd: root,
+      stdio: 'pipe',
+    }).toString();
+    return { code: 0, out };
+  } catch (e) {
+    const err = e as { status: number; stderr: Buffer };
+    return { code: err.status, out: err.stderr.toString() };
+  }
 }
 
 test('gallery #77: one command builds static files; nothing in them calls a server, holds a token or names a local path; assets are relative', (t) => {
   const out = buildGallery();
+  const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gallery-bad-'));
   try {
     const files = filesIn(out).map((f) => path.relative(out, f));
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
-    const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
-    const problems = filesIn(out)
-      .filter((f) => /\.(html|js|css)$/.test(f))
-      .flatMap((f) =>
-        publishProblems(path.relative(out, f), fs.readFileSync(f, 'utf8'))
-      );
+    const refs = check.fileRefs(html);
     t.ok(files.includes('index.html'), 'index.html');
     t.ok(
       files.some((f) => /^assets\/.*\.js$/.test(f)) &&
         files.some((f) => /^assets\/.*\.css$/.test(f)),
       `the script and styles under assets/ (${files.length} files)`
     );
-    const files_ = refs.filter((r) => !r.startsWith('data:'));
     t.ok(
-      files_.length >= 2 && files_.every((r) => r.startsWith('./')),
-      `index.html refers to its files relatively only (works under /pacioli/): ${files_.join(
+      refs.length >= 2 && refs.every((r) => r.startsWith('./')),
+      `index.html refers to its files relatively only (works under /pacioli/): ${refs.join(
         ', '
       )}`
     );
@@ -116,20 +121,66 @@ test('gallery #77: one command builds static files; nothing in them calls a serv
       /<link[^>]*rel="icon"[^>]*href="data:image\/svg\+xml,/.test(html),
       'the icon is inline (no /favicon.ico request)'
     );
-    t.deepEqual(problems, [], 'no fetch, API, token or local path');
+    t.deepEqual(
+      check.checkBuild(out),
+      [],
+      'no fetch, API, token or local path (check.cjs, as the workflow runs it)'
+    );
+    const ok = runCheck(out);
+    t.equal(ok.code, 0, `node ui/gallery/check.cjs <the build>: exit 0`);
     // The check catches what it is for.
     t.deepEqual(
-      publishProblems(
-        'x.js',
-        `fetch("/api/approvals",{headers:{Authorization:"Bearer ${'ab'.repeat(
-          32
-        )}"}});x="/Users/someone/books"`
-      ).length,
-      5,
+      check
+        .publishProblems(
+          'x.js',
+          `fetch("/api/approvals",{headers:{Authorization:"Bearer ${'ab'.repeat(
+            32
+          )}"}});x="/Users/someone/books"`
+        )
+        .map((p) => p.replace(/^x\.js: /, '')),
+      [
+        'a fetch',
+        'an /api/ address',
+        'an Authorization header',
+        'a token-shaped string',
+        'a local path',
+      ],
       'a fetch, an /api/ address, a header, a token and a local path are each caught'
+    );
+    // And on a built folder: an absolute asset, the icon gone and a fetch
+    // added each stop the workflow before anything is uploaded.
+    fs.cpSync(out, bad, { recursive: true });
+    const index = path.join(bad, 'index.html');
+    fs.writeFileSync(
+      index,
+      fs
+        .readFileSync(index, 'utf8')
+        .replace('src="./assets/', 'src="/assets/')
+        .replace(/<link[^>]*rel="icon"[^>]*>/, '')
+    );
+    const js = filesIn(bad).find((f) => f.endsWith('.js')) as string;
+    fs.appendFileSync(js, '\nfetch("x");');
+    const found = check.checkBuild(bad).map((p) => p.replace(/ \(.*$/, ''));
+    t.deepEqual(
+      [
+        found.some((p) =>
+          /^index\.html: \/assets\/.* is not relative$/.test(p)
+        ),
+        found.includes('index.html: the icon is not inline'),
+        found.some((p) => /^assets\/.*\.js: a fetch$/.test(p)),
+      ],
+      [true, true, true],
+      `a broken build is refused: ${found.join('; ')}`
+    );
+    const no = runCheck(bad);
+    t.deepEqual(
+      [no.code, no.out.trim().split('\n').length],
+      [1, found.length],
+      'node ui/gallery/check.cjs <a broken build>: exit 1, one line per problem'
     );
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
+    fs.rmSync(bad, { recursive: true, force: true });
   }
   t.end();
 });
@@ -265,6 +316,76 @@ interface ManifestEntry {
   states: { id: string; kind: string; focus: string | null; alone: boolean }[];
   missing: string[];
 }
+
+test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes that touch ui/, checks it, and publishes only its build, with Pages and id-token write only, no secret, on Linux', (t) => {
+  const file = path.join(root, '.github/workflows/gallery-pages.yml');
+  const yml = fs.readFileSync(file, 'utf8');
+  // Comments aside, so a word in one can't satisfy a check.
+  const code = yml
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .map((l) => l.replace(/\s+#.*$/, ''))
+    .join('\n');
+  const block = (key: string) =>
+    (code.match(new RegExp(`^${key}:\\n((?:[ ]{2}.*\\n?)+)`, 'm'))?.[1] ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+  t.deepEqual(
+    block('permissions'),
+    ['contents: read', 'pages: write', 'id-token: write'],
+    'permissions: contents read, pages and id-token write, nothing else'
+  );
+  t.notOk(
+    /permissions:/.test(code.split(/^jobs:/m)[1] ?? ''),
+    'no job widens them'
+  );
+  const on = block('on');
+  t.ok(
+    on.includes('branches: [master]') && on.includes("- 'ui/**'"),
+    `on pushes to master that touch ui/** (${on.join(' ')})`
+  );
+  t.notOk(/pull_request/.test(code), 'never from a pull request');
+  t.notOk(/secrets\./.test(code), 'no secret');
+  const runners = [...code.matchAll(/runs-on:\s*(\S+)/g)].map((m) => m[1]);
+  t.ok(
+    runners.length === 2 && runners.every((r) => /^ubuntu-/.test(r)),
+    `Linux runners only: ${runners.join(', ')}`
+  );
+  const uses = [...code.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
+  t.deepEqual(
+    uses,
+    [
+      'actions/checkout@v4',
+      'actions/setup-node@v4',
+      'actions/upload-pages-artifact@v3',
+      'actions/deploy-pages@v4',
+    ],
+    "GitHub's own actions only, the official Pages ones to publish"
+  );
+  const runs = [...code.matchAll(/run:\s*(.+)/g)].map((m) => m[1].trim());
+  t.deepEqual(
+    runs,
+    [
+      'yarn install --frozen-lockfile',
+      'yarn gallery:build',
+      'node ui/gallery/check.cjs ui/gallery/dist',
+    ],
+    'install, build, then the publish check, before the upload'
+  );
+  const uploaded = [...code.matchAll(/^\s+path:\s*(\S+)/gm)].map((m) => m[1]);
+  t.deepEqual(
+    uploaded,
+    ['ui/gallery/dist'],
+    'only the gallery build is uploaded'
+  );
+  t.ok(
+    code.indexOf('check.cjs') < code.indexOf('upload-pages-artifact') &&
+      /deploy:\n\s+needs: build/.test(code),
+    'checked before the upload; deployed only after the build job'
+  );
+  t.end();
+});
 
 test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 1024, 560 and 390, light and dark: no sideways scroll, no console error, focus where the scenario says; the review bar keeps the choice in the address', async (t) => {
   // A Chromium as the approve-flow smoke finds one (testApprovalUi, ui

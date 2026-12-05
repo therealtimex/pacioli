@@ -1,0 +1,68 @@
+name: Gallery Pages
+
+# #77 G1b (lead ui r98): the Pacioli design gallery on GitHub Pages, under
+# https://therealtimex.github.io/pacioli/. On a push to master that touches
+# the UI, it builds the gallery (yarn gallery:build: static files, the
+# sample company only), checks the built folder (ui/gallery/check.cjs: no
+# network call, token, local path or absolute asset), and publishes only
+# ui/gallery/dist. No secrets; Linux only (the macOS runners are scarce).
+# Pages' source "GitHub Actions" is set in the repository's settings.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'ui/**'
+      # What the build is made with.
+      - 'package.json'
+      - 'yarn.lock'
+      - '.github/workflows/gallery-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push waits rather than cancelling one
+# that is publishing.
+concurrency:
+  group: gallery-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup node (the RealTimeX host's Node)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.2'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Build the gallery
+        run: yarn gallery:build
+
+      - name: Check what will be published
+        run: node ui/gallery/check.cjs ui/gallery/dist
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ui/gallery/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
