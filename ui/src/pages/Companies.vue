@@ -18,6 +18,12 @@
  *   Every action sends the owner's name and a reason (main's action log).
  *   New company's country comes from the server's list; its currency,
  *   chart and fiscal year are filled from it, as on the setup page.
+ * - #68 (lead r85 Q3 option A; Product/UX S1-1, S3-8), the owner: any open
+ *   company's agent key, main's too, after a confirmation, shown like an
+ *   approver token and recorded. Before the first further company the form
+ *   says every agent will need its own company's key; when one open
+ *   company becomes two (made, or unarchived: agentKeysNowRequired) a
+ *   "Connect your agents" step offers main's agent key.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -125,6 +131,7 @@ async function create() {
       token(),
       newCompanyBody(form, countries.value)
     );
+    keysNowRequired.value = made.value.agentKeysNowRequired === true;
     Object.assign(form, emptyNewCompany());
     idTouched.value = false;
     tried.value = false;
@@ -157,7 +164,7 @@ onBeforeUnmount(() => {
 });
 
 // ------------------------------------------------- the owner's actions (#64)
-type ActKind = 'rename' | 'archive' | 'unarchive' | 'reveal';
+type ActKind = 'rename' | 'archive' | 'unarchive' | 'reveal' | 'agentKey';
 const act = ref<{ kind: ActKind; id: string; name: string } | null>(null);
 const actReason = ref('');
 const actName = ref('');
@@ -169,10 +176,20 @@ const actPending = ref<{ approvals: string[]; batches: string[] } | null>(
   null
 );
 const notice = ref('');
-/** A company's approver token: this page's memory only, shown once. */
-const revealed = ref<{ id: string; name: string; approverToken: string } | null>(
-  null
+/** A company's approver or agent token: this page's memory only. */
+const revealed = ref<{
+  id: string;
+  name: string;
+  which: 'approverToken' | 'agentToken';
+  token: string;
+} | null>(null);
+/** #68: one open company became two: every agent needs its own key now. */
+const keysNowRequired = ref(false);
+const mainCompany = computed(
+  () => view.value?.companies.find((c) => c.id === 'main') ?? null
 );
+/** The form's note before the first further company (one open now). */
+const firstFurther = computed(() => view.value?.companies.length === 1);
 const revealCopied = ref('');
 
 function openAct(kind: ActKind, c: { id: string; name: string | null }) {
@@ -211,6 +228,7 @@ async function sendAct() {
       notice.value = t('companies.done.archived', { name: a.name });
     } else if (a.kind === 'unarchive') {
       const r = await api.unarchiveCompany(token(), a.id, body);
+      keysNowRequired.value = r.agentKeysNowRequired === true;
       // The backup it made; none when the launcher didn't need one (the
       // server's reason, e.g. the same build opened it last).
       notice.value = r.backup.backup
@@ -231,11 +249,26 @@ async function sendAct() {
         before: r.before || a.id,
         after: r.after,
       });
+    } else if (a.kind === 'agentKey') {
+      const r = await api.companyAgentToken(token(), a.id, body);
+      notice.value = '';
+      revealCopied.value = '';
+      revealed.value = {
+        id: a.id,
+        name: a.name,
+        which: 'agentToken',
+        token: r.agentToken,
+      };
     } else {
       const r = await api.companyApproverToken(token(), a.id, body);
       notice.value = '';
       revealCopied.value = '';
-      revealed.value = { id: a.id, name: a.name, approverToken: r.approverToken };
+      revealed.value = {
+        id: a.id,
+        name: a.name,
+        which: 'approverToken',
+        token: r.approverToken,
+      };
     }
     act.value = null;
     await list.load();
@@ -252,7 +285,7 @@ async function sendAct() {
 async function copyRevealed() {
   if (!revealed.value) return;
   try {
-    await navigator.clipboard.writeText(revealed.value.approverToken);
+    await navigator.clipboard.writeText(revealed.value.token);
     revealCopied.value = t('setup.claim.copied');
   } catch {
     revealCopied.value = t('setup.claim.copyFailed');
@@ -369,7 +402,15 @@ function switchCompany() {
                     @click="openAct('rename', c)"
                     >{{ t('companies.rename') }}</Button
                   >
-                  <!-- main is never archived, nor its token shown here. -->
+                  <!-- #68: every open company's agent key, main's too. -->
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-test="companies-agent-key"
+                    @click="openAct('agentKey', c)"
+                    >{{ t('companies.agentKey') }}</Button
+                  >
+                  <!-- main is never archived, nor its approver token shown. -->
                   <template v-if="c.id !== 'main'">
                     <Button
                       variant="outline"
@@ -467,17 +508,24 @@ function switchCompany() {
         role="status"
       >
         <h2 class="font-semibold">
-          {{ t('companies.revealed', { name: revealed.name }) }}
+          {{
+            t(
+              revealed.which === 'agentToken'
+                ? 'companies.revealedAgent'
+                : 'companies.revealed',
+              { name: revealed.name }
+            )
+          }}
         </h2>
-        <p class="text-sm">{{ t('setup.claim.once') }}</p>
         <div class="space-y-1">
           <Label for="companies-revealed-token">{{
-            t('companies.token.approverToken')
+            t(`companies.token.${revealed.which}`)
           }}</Label>
           <div class="flex flex-wrap items-center gap-2">
             <Input
               id="companies-revealed-token"
-              :model-value="revealed.approverToken"
+              :model-value="revealed.token"
+              :data-which="revealed.which"
               readonly
               spellcheck="false"
               autocomplete="off"
@@ -491,7 +539,7 @@ function switchCompany() {
               >{{ t('setup.claim.copy') }}</Button
             >
           </div>
-          <HelpText>{{ t('companies.token.approverTokenHelp') }}</HelpText>
+          <HelpText>{{ t(`companies.token.${revealed.which}Help`) }}</HelpText>
         </div>
         <p class="text-sm" role="status">{{ revealCopied }}</p>
         <p class="text-sm">{{ t('companies.revealedNotAgain') }}</p>
@@ -499,6 +547,32 @@ function switchCompany() {
           t('companies.revealedSaved')
         }}</Button>
       </Card>
+
+      <!-- #68: one open company became two (made or unarchived). -->
+      <Alert
+        v-if="keysNowRequired"
+        tone="warn"
+        data-test="companies-agents-now"
+      >
+        <p class="font-semibold">{{ t('companies.agents.stepTitle') }}</p>
+        <p>{{ t('companies.agents.now') }}</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <Button
+            v-if="mainCompany"
+            size="sm"
+            data-test="companies-agents-main"
+            @click="openAct('agentKey', mainCompany)"
+            >{{ t('companies.agents.showMain') }}</Button
+          >
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="companies-agents-done"
+            @click="keysNowRequired = false"
+            >{{ t('companies.agents.done') }}</Button
+          >
+        </div>
+      </Alert>
 
       <Card
         v-if="made"
@@ -513,7 +587,6 @@ function switchCompany() {
             })
           }}
         </h2>
-        <p class="text-sm">{{ t('setup.claim.once') }}</p>
         <div
           v-for="which in ['approverToken', 'agentToken'] as const"
           :key="which"
@@ -559,6 +632,12 @@ function switchCompany() {
       >
         <h2 class="font-semibold">{{ t('companies.new.title') }}</h2>
         <p class="text-sm text-text-muted">{{ t('companies.new.intro') }}</p>
+        <Alert
+          v-if="firstFurther"
+          tone="info"
+          data-test="companies-agents-before"
+          >{{ t('companies.agents.before') }}</Alert
+        >
         <div class="space-y-1" data-field="companyName">
           <Label for="companies-name">{{ t('setup.companyName') }}</Label>
           <Input

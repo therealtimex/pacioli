@@ -177,11 +177,12 @@ With one company and no cashiers, the agent tools also answer a call on `127.0.0
 
 An agent that sends its token from the start, as `tool()` above does, carries on as before.
 
-**When the agent is refused,** Pacioli records it: when, why, and which tool. It never keeps the token or what the call sent. `GET /api/agent-access` (your approver token) answers the record. With several companies, the calls that named no company are shown to the owner only (`main`'s approver token).
+**When the agent is refused,** Pacioli records it: when, why, and which tool. It never keeps the token or what the call sent. Home shows an alert at the top, in words, with one thing to do, and Agent activity lists the refused calls under "Refused before reaching the books". `GET /api/agent-access` (your approver token) answers the same record. With several companies, the calls that named no company are shown to the owner only (`main`'s approver token).
 
 **To hand over the key:**
-- Your company's agent token: `.pacioli/agent.token`, or `POST /api/agent-token` with your approver token and `{"confirm":"show","approverId":"<your name>","reason":"<why>"}`. Each time it's shown is recorded in your approver log, without the token.
-- As the owner, another company's agent token: `POST /api/companies/<id>/agent-token`, the same body.
+- Your company's agent token: the **Connect your agent** page (from the alert, or after adding the first cashier) shows it after you give a reason, with Copy, and says where the agent puts it. Or `.pacioli/agent.token`, or `POST /api/agent-token` with your approver token and `{"confirm":"show","approverId":"<your name>","reason":"<why>"}`. Each time it's shown is recorded in your approver log, without the token.
+- As the owner, any open company's agent token, your first company's too: **Show agent key** on the Companies page.
+- Or `POST /api/companies/<id>/agent-token`, the same body.
 - An agent token can be shown again whenever you need it, and it can't approve. Never give the agent your approver token: the agent tools refuse it (403), and Pacioli records that too.
 
 **The sample month** (`yarn agent:scenario`) needs both tokens in the environment: `PACIOLI_APPROVER_TOKEN` and `PACIOLI_AGENT_TOOL_TOKEN`.

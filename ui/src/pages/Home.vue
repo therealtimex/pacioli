@@ -7,6 +7,13 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import {
+  actionKey,
+  openAlerts,
+  reasonKey,
+  type AccessAlert,
+} from '../lib/agentAccess';
+import { ownerAct } from '../lib/companies';
+import {
   bankAccountInUse,
   referenceLink,
   type AgentActionsView,
@@ -15,10 +22,16 @@ import {
 } from '../lib/views';
 import { session, t, tn } from '../lib/session';
 import { day, when } from '../lib/format';
-import { api, token } from '../lib/useApi';
+import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
+import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
+import Dialog from '../components/ui/Dialog.vue';
+import FieldError from '../components/ui/FieldError.vue';
+import HelpText from '../components/ui/HelpText.vue';
+import Label from '../components/ui/Label.vue';
+import Textarea from '../components/ui/Textarea.vue';
 import BankAccounts from '../components/BankAccounts.vue';
 import HomeCharts from '../components/HomeCharts.vue';
 
@@ -62,6 +75,49 @@ const actions = useLoad(() =>
   api.view<AgentActionsView>(token(), 'agent-actions', { limit: '5' })
 );
 
+// #68: the agent's refused calls (S1-1): one alert per open scope, the
+// company's, then the installation's (the owner's only). A failed read
+// shows nothing here: the rest of Home doesn't wait on it.
+const access = useLoad(() => api.agentAccess(token()));
+const alerts = computed(() => openAlerts(access.data.value));
+const alertWords = (a: AccessAlert) =>
+  t(reasonKey(a.reason)!, { at: when(a.at), name: a.name });
+const dismissing = ref<AccessAlert | null>(null);
+const dismissReason = ref('');
+const dismissTried = ref(false);
+const dismissSending = ref(false);
+const dismissError = ref('');
+function askDismiss(a: AccessAlert) {
+  dismissing.value = a;
+  dismissReason.value = '';
+  dismissTried.value = false;
+  dismissError.value = '';
+}
+function closeDismiss() {
+  if (!dismissSending.value) dismissing.value = null;
+}
+async function sendDismiss() {
+  const a = dismissing.value;
+  if (!a) return;
+  dismissTried.value = true;
+  dismissError.value = '';
+  if (!dismissReason.value.trim()) return;
+  dismissSending.value = true;
+  try {
+    await api.dismissAgentAccess(
+      token(),
+      a.scope,
+      ownerAct(session.name, dismissReason.value)
+    );
+    dismissing.value = null;
+    await access.load();
+  } catch (err) {
+    dismissError.value = handleError(err);
+  } finally {
+    dismissSending.value = false;
+  }
+}
+
 // The charts (#26) start only once the company, what waits for approval
 // and the bank have answered, so they never hold those up.
 const chartsReady = ref(false);
@@ -69,12 +125,48 @@ onMounted(() => {
   const first = [company.load(), waiting.load(), bank.load()];
   void actions.load();
   void lock.load();
+  void access.load();
   void Promise.allSettled(first).then(() => (chartsReady.value = true));
 });
 </script>
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="home">
+    <Alert
+      v-for="a in alerts"
+      :key="a.scope"
+      tone="warn"
+      :data-scope="a.scope"
+      :data-reason="a.reason"
+      data-test="home-agent-alert"
+    >
+      <p data-test="home-agent-alert-words">{{ alertWords(a) }}</p>
+      <p class="text-sm" data-test="home-agent-alert-count">
+        {{ tn('agentAccess.count', a.count, { first: when(a.firstAt) }) }}
+      </p>
+      <div class="mt-2 flex flex-wrap items-center gap-2">
+        <Button
+          :to="{ name: a.action }"
+          size="sm"
+          data-test="home-agent-alert-action"
+          >{{ t(actionKey(a.reason)) }}</Button
+        >
+        <Button
+          variant="outline"
+          size="sm"
+          data-test="home-agent-alert-dismiss"
+          @click="askDismiss(a)"
+          >{{ t('agentAccess.dismiss') }}</Button
+        >
+      </div>
+      <details class="mt-2 text-sm">
+        <summary class="cursor-pointer">{{ t('agentAccess.details') }}</summary>
+        <span class="mono text-xs" data-test="home-agent-alert-code">{{
+          a.code
+        }}</span>
+      </details>
+    </Alert>
+
     <Card class="p-4 sm:p-6 space-y-1" data-test="home-company">
       <Alert v-if="company.error.value" tone="error">{{
         company.error.value
@@ -199,5 +291,60 @@ onMounted(() => {
         </li>
       </ul>
     </Card>
+
+    <Dialog
+      id="home-agent-dismiss"
+      :open="!!dismissing"
+      dismissal="explicit"
+      role="alertdialog"
+      data-test="home-agent-dismiss"
+      @close="closeDismiss"
+    >
+      <template #title>{{ t('agentAccess.dismissTitle') }}</template>
+      <template #description>
+        <p>{{ t('agentAccess.dismissWhat') }}</p>
+      </template>
+      <div class="space-y-1" data-field="reason">
+        <Label for="home-agent-dismiss-reason">{{
+          t('companies.act.reason')
+        }}</Label>
+        <Textarea
+          id="home-agent-dismiss-reason"
+          v-model="dismissReason"
+          rows="2"
+          :aria-invalid="dismissTried && !dismissReason.trim()"
+          data-test="home-agent-dismiss-reason"
+        />
+        <HelpText>{{
+          t('companies.act.reasonHelp', { name: session.name })
+        }}</HelpText>
+        <FieldError
+          v-if="dismissTried && !dismissReason.trim()"
+          field="reason"
+          >{{ t('companies.act.reasonRequired') }}</FieldError
+        >
+        <Alert
+          v-if="dismissError"
+          tone="error"
+          data-test="home-agent-dismiss-error"
+          >{{ dismissError }}</Alert
+        >
+      </div>
+      <template #footer>
+        <Button
+          variant="outline"
+          :disabled="dismissSending"
+          data-test="home-agent-dismiss-cancel"
+          @click="closeDismiss"
+          >{{ t('decide.cancel') }}</Button
+        >
+        <Button
+          :loading="dismissSending"
+          data-test="home-agent-dismiss-send"
+          @click="sendDismiss"
+          >{{ t('agentAccess.dismiss') }}</Button
+        >
+      </template>
+    </Dialog>
   </main>
 </template>

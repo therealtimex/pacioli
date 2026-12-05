@@ -116,6 +116,12 @@ Once a company has a live cashier, or the installation keeps several companies, 
 - **Showing the agent's key:**
   - `POST /api/agent-token` `{"confirm":"show","approverId","approverKind?","reason"}` with a company's approver token answers `{company, agentToken}`: that company's own. It's recorded in that company's approver log: `agent_token_shown`, without the token. Without `"confirm":"show"`: 400 `confirm_required`.
   - The owner, for any open company (`main` too): `POST /api/companies/<id>/agent-token`, the same body. It answers `{id, agentToken}` and is recorded in `main`'s log (`agent_token_shown`). An archived company's is refused (409 `company_archived`).
+- **In the UI (#68 P2):**
+  - **Home** shows one alert per open record (the company's; the installation's for the owner), in words, with one action: **Connect your agent** for the company's reasons, **Companies** for the installation's. The code is under Details. **Dismiss** asks for a reason.
+  - **Agent activity** lists the latest refused calls of both records under "Refused before reaching the books": time, tool, words, count, the code under Details. A failed action's common refusal is in words too, its code under Details.
+  - **Connect your agent** (`#/agent-key`, the company's approver): whether the agent has sent its key, the key after a confirmation with a reason (Copy; in memory only, gone on Hide or when the page is left), and where it goes: the `Authorization: Bearer` header, or RealTimeX secrets (the agent gets the item's name, never the key in a chat).
+  - **Cashiers:** before the first live cashier, the form says the agent will need its key (or that nothing changes, when it already sends it). After it, the dialog's second step links to Connect your agent.
+  - **Companies:** every open company has **Show agent key**, `main` too. Before the first further company the form says every agent will need its own company's key. When one open company becomes two (made or unarchived), **Connect your agents** offers `main`'s agent key.
 - **One rule for showing keys (S3-8):** a key is shown when it's made. **Agent tokens can be shown again, on purpose, and each time is recorded**: an agent token can't approve or reach the approver surface. `main`'s approver token and cashier sign-ins are never shown again (reset `main`'s on the setup page; revoke a cashier's and make a new one). A further company's approver token can be shown again by the owner, recorded (#64).
 
 ## Approvals and posting, per company

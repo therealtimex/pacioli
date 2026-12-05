@@ -1,0 +1,192 @@
+/**
+ * #68 P2 (tools-dev's r84 plan §2–3, lead r85/r88; Product/UX S1-1, S3-8,
+ * S3-11): the agent's refused calls and its key, for the owner, in words.
+ *
+ * The record is the server's (GET /api/agent-access, server/agentRefusals.ts):
+ * Pacioli's own reasons, times, counts, manifest tool names and refused
+ * folder ids; never a token or anything the caller sent. This file turns a
+ * reason into the words and the one action the page offers. No Vue, no DOM.
+ */
+
+/** The reasons the server records (server/agentRefusals.ts RefusalReason). */
+export const REFUSAL_REASONS = [
+  'cashier_sign_ins',
+  'approver_key',
+  'remote_bad_key',
+  'no_key',
+  'unknown_key',
+  'archived_company',
+  'unopened_company',
+] as const;
+export type RefusalReason = typeof REFUSAL_REASONS[number];
+
+export interface RefusalEntry {
+  at: string;
+  code: string;
+  reason: RefusalReason;
+  tool: string | null;
+  keySent: boolean;
+  companyId: string | null;
+  count: number;
+}
+
+export interface RefusalScope {
+  open: boolean;
+  count: number;
+  firstAt: string | null;
+  last: {
+    at: string;
+    code: string;
+    reason: RefusalReason;
+    tool: string | null;
+    companyId: string | null;
+  } | null;
+  byReason: {
+    code: string;
+    reason: RefusalReason;
+    companyId: string | null;
+    count: number;
+    firstAt: string;
+    lastAt: string;
+    lastTool: string | null;
+  }[];
+  keyInUseAt: string | null;
+  dismissedAt: string | null;
+  recent: RefusalEntry[];
+}
+
+/** A refused folder the installation's record names (the owner only). */
+export interface RefusedCompany {
+  id: string;
+  name: string | null;
+  state: 'archived' | 'unopened' | 'unknown';
+}
+
+export interface AgentAccessView {
+  /** main's approver token: the installation's record comes too. */
+  owner: boolean;
+  company: RefusalScope & { id: string };
+  installation?: RefusalScope & { companies: RefusedCompany[] };
+}
+
+export type AccessScope = 'company' | 'installation';
+
+/** Where the alert's one action goes. */
+export type AccessAction = 'agent-key' | 'companies';
+
+const isReason = (r: unknown): r is RefusalReason =>
+  typeof r === 'string' && (REFUSAL_REASONS as readonly string[]).includes(r);
+
+/** The words for a reason (`{at}`, and `{name}` for a refused folder). */
+export function reasonKey(reason: unknown): string | null {
+  return isReason(reason) ? `agentAccess.reason.${reason}` : null;
+}
+
+/**
+ * The one action for a reason (plan §2): the company's own reasons hand the
+ * agent its key (the agent-key page); the installation's go to Companies,
+ * where every company's agent key is shown.
+ */
+export function reasonAction(reason: RefusalReason): AccessAction {
+  return reason === 'cashier_sign_ins' ||
+    reason === 'approver_key' ||
+    reason === 'remote_bad_key'
+    ? 'agent-key'
+    : 'companies';
+}
+
+/** A refused call's words in a list (Agent activity), without its time. */
+export function shortKey(reason: unknown): string | null {
+  return isReason(reason) ? `agentAccess.short.${reason}` : null;
+}
+
+/** The action's words: connect the agent, every agent, or see Companies. */
+export function actionKey(reason: RefusalReason): string {
+  if (reasonAction(reason) === 'agent-key') return 'agentAccess.do.connect';
+  return reason === 'no_key' || reason === 'unknown_key'
+    ? 'agentAccess.do.connectAll'
+    : 'agentAccess.do.companies';
+}
+
+/** The refused folder's name for the words: its name, else its id. */
+export function refusedName(
+  companyId: string | null,
+  companies: RefusedCompany[] = []
+): string {
+  if (!companyId) return '';
+  const c = companies.find((x) => x.id === companyId);
+  return c?.name || companyId;
+}
+
+/** One alert on Home: an open scope, its latest reason, its action. */
+export interface AccessAlert {
+  scope: AccessScope;
+  reason: RefusalReason;
+  code: string;
+  at: string;
+  firstAt: string;
+  count: number;
+  name: string;
+  action: AccessAction;
+}
+
+/**
+ * The open alerts, the company's first, then the installation's (the
+ * owner's only, as the server answers). A scope that is closed, or whose
+ * reason this UI doesn't know, gives none.
+ */
+export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
+  if (!v) return [];
+  const out: AccessAlert[] = [];
+  const add = (
+    scope: AccessScope,
+    s: RefusalScope | undefined,
+    companies: RefusedCompany[] = []
+  ) => {
+    const last = s?.last;
+    if (!s?.open || !last || !isReason(last.reason)) return;
+    out.push({
+      scope,
+      reason: last.reason,
+      code: last.code,
+      at: last.at,
+      firstAt: s.firstAt ?? last.at,
+      count: s.count,
+      name: refusedName(last.companyId, companies),
+      action: reasonAction(last.reason),
+    });
+  };
+  add('company', v.company);
+  if (v.owner) add('installation', v.installation, v.installation?.companies);
+  return out;
+}
+
+/** The latest refused calls of both scopes, newest first (Agent activity). */
+export function recentRefusals(
+  v: AgentAccessView | null
+): (RefusalEntry & { scope: AccessScope; name: string })[] {
+  if (!v) return [];
+  const own = v.company.recent.map((e) => ({
+    ...e,
+    scope: 'company' as const,
+    name: '',
+  }));
+  const inst =
+    v.owner && v.installation
+      ? v.installation.recent.map((e) => ({
+          ...e,
+          scope: 'installation' as const,
+          name: refusedName(e.companyId, v.installation?.companies),
+        }))
+      : [];
+  return [...own, ...inst]
+    .filter((e) => isReason(e.reason))
+    .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+
+/**
+ * Where the agent puts its key, for an agent of the owner's own: the
+ * header it sends. The key itself is never in it (the page shows the key
+ * apart, with Copy).
+ */
+export const AGENT_KEY_HEADER = 'Authorization: Bearer <agent key>';

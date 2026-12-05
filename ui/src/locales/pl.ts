@@ -2450,10 +2450,11 @@ export default language({
     'companies.token.approverToken': 'Jej token zatwierdzającego',
     'companies.token.approverTokenHelp':
       'Twój: logujesz się nim do tej firmy i zatwierdzasz. Nigdy nie dawaj go agentowi.',
-    'companies.token.agentToken': 'Jej token agenta',
-    'companies.token.agentTokenHelp': 'Tylko dla agenta tej firmy.',
+    'companies.token.agentToken': 'Jej klucz agenta',
+    'companies.token.agentTokenHelp':
+      'Tylko dla agenta tej firmy: z nim agent przygotowuje dokumenty, nigdy nie zatwierdza.',
     'companies.notAgain':
-      'Skopiuj oba teraz: ta strona nie pokaże ich ponownie. Po opuszczeniu strony znikną.',
+      'Skopiuj oba teraz. Po opuszczeniu tej strony znikną z niej; każdy możesz pokazać ponownie z listy, a każde pokazanie jest zapisywane.',
     'companies.saved': 'Zapisałem oba',
     'companies.new.title': 'Nowa firma',
     'companies.new.intro':
@@ -2491,7 +2492,7 @@ export default language({
       'Zostają na dysku, nieotwierane. Przywrócenie najpierw robi kopię zapasową firmy, potem ją otwiera.',
     'companies.revealed': 'Token zatwierdzającego firmy {name}',
     'companies.revealedNotAgain':
-      'Skopiuj go teraz: ta strona nie pokaże go ponownie. Gdy ją opuścisz, zniknie.',
+      'Skopiuj go teraz. Gdy opuścisz tę stronę, zniknie z niej; możesz go pokazać ponownie, a każde pokazanie jest zapisywane.',
     'companies.revealedSaved': 'Zapisałem go',
     'companies.new.chooseCountry': 'Wybierz kraj',
     'companies.new.countryListHelp':
@@ -2507,11 +2508,11 @@ export default language({
     'companies.act.what.unarchive':
       'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi tokenami.',
     'companies.act.what.reveal':
-      'Token zatwierdzającego pojawi się raz, tylko na tej stronie. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
+      'Token zatwierdzającego pojawi się tylko na tej stronie, a pokazanie zostanie zapisane. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
     'companies.act.send.rename': 'Zmień nazwę',
     'companies.act.send.archive': 'Archiwizuj',
     'companies.act.send.unarchive': 'Przywróć',
-    'companies.act.send.reveal': 'Pokaż raz',
+    'companies.act.send.reveal': 'Pokaż go',
     'companies.act.reason': 'Powód',
     'companies.act.reasonHelp':
       'Zapisany w dzienniku działań, z Twoim imieniem ({name}).',
@@ -2754,5 +2755,95 @@ export default language({
     'app.role.owner': 'Właściciel',
     'app.role.approver': 'Zatwierdzający',
     'app.role.cashier': 'Kasjer',
+    // #68 P2 (S1-1, S3-8, S3-11): odrzucone wywołania agenta i jego klucz.
+    'agentAccess.reason.cashier_sign_ins':
+      'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
+    'agentAccess.reason.approver_key':
+      'Twój agent wysłał o {at} twój klucz zatwierdzającego i Pacioli go odrzucił. Nigdy nie dawaj agentowi klucza zatwierdzającego: daj mu klucz agenta.',
+    'agentAccess.reason.remote_bad_key':
+      'Agent na innym komputerze został odrzucony o {at}: brak klucza albo klucz jest błędny.',
+    'agentAccess.reason.no_key':
+      'Wywołanie dotarło do Pacioli o {at} bez klucza firmy. Masz kilka firm, więc każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej.',
+    'agentAccess.reason.unknown_key':
+      'Wywołanie o {at} wysłało klucz, który nie należy do żadnej firmy tutaj (stary albo błędnie wpisany).',
+    'agentAccess.reason.archived_company':
+      'Agent firmy {name} (zarchiwizowanej) został odrzucony o {at}: jego firma jest zarchiwizowana.',
+    'agentAccess.reason.unopened_company':
+      'Agent firmy {name} został odrzucony o {at}: folder jego firmy się nie otworzył (zobacz Firmy).',
+    'agentAccess.short.cashier_sign_ins':
+      'Brak klucza agenta: ta firma ma logowania kasjerów',
+    'agentAccess.short.approver_key': 'Agent wysłał klucz zatwierdzającego',
+    'agentAccess.short.remote_bad_key':
+      'Z innego komputera: brak klucza albo klucz błędny',
+    'agentAccess.short.no_key': 'Nie wysłano klucza firmy',
+    'agentAccess.short.unknown_key': 'Klucz żadnej z firm',
+    'agentAccess.short.archived_company':
+      'Klucz firmy {name} (zarchiwizowanej)',
+    'agentAccess.short.unopened_company':
+      'Klucz firmy {name}, której folder się nie otworzył',
+    'agentAccess.count.one': '{count} odrzucone wywołanie od {first}.',
+    'agentAccess.count.few': '{count} odrzucone wywołania od {first}.',
+    'agentAccess.count.many': '{count} odrzuconych wywołań od {first}.',
+    'agentAccess.count.other': '{count} odrzuconego wywołania od {first}.',
+    'agentAccess.do.connect': 'Połącz swojego agenta',
+    'agentAccess.do.connectAll': 'Połącz swoich agentów',
+    'agentAccess.do.companies': 'Otwórz Firmy',
+    'agentAccess.dismiss': 'Odrzuć alert',
+    'agentAccess.dismissTitle': 'Odrzucić ten alert?',
+    'agentAccess.dismissWhat':
+      'Zniknie ze strony głównej, dopóki agent nie zostanie znowu odrzucony. Odrzucone wywołania zostają na liście w Aktywności agenta.',
+    'agentAccess.details': 'Szczegóły',
+    'agentAccess.refusedTitle': 'Odrzucone, zanim dotarły do ksiąg',
+    'agentAccess.refusedIntro':
+      'Wywołania, które Pacioli odrzucił, bo klucza agenta brakowało albo był błędny. Nic nie zostało przygotowane.',
+    'agentAccess.col.what': 'Co się stało',
+    'agentAccess.col.times': 'Razy',
+    'agentKey.title': 'Połącz swojego agenta',
+    'agentKey.intro':
+      'Twój agent przygotowuje księgi firmy {name} własnym kluczem, kluczem agenta. Z nim agent niczego nie zatwierdzi. Nigdy nie dawaj mu swojego klucza zatwierdzającego.',
+    'agentKey.inUse': 'Twój agent ostatnio wysłał swój klucz o {at}.',
+    'agentKey.notSeen':
+      'Pacioli jeszcze nie widział, by twój agent wysłał swój klucz.',
+    'agentKey.key': 'Klucz agenta',
+    'agentKey.keyWhat':
+      'Pokaż go, aby skopiować go dla swojego agenta. Każde pokazanie jest zapisywane, z twoim imieniem i powodem.',
+    'agentKey.show': 'Pokaż klucz agenta',
+    'agentKey.hide': 'Ukryj go',
+    'agentKey.shownAgain':
+      'Pokazany teraz, tylko na tej stronie. Możesz go tu pokazać ponownie; każde pokazanie jest zapisywane.',
+    'agentKey.where': 'Gdzie go umieścić',
+    'agentKey.where.own':
+      'Twój własny agent wysyła go z każdym wywołaniem, w tym nagłówku:',
+    'agentKey.where.realtimex':
+      'W RealTimeX: trzymaj go w sekretach RealTimeX i podaj agentowi nazwę tej pozycji.',
+    'agentKey.where.fileQ': 'Gdzie jest na tym komputerze?',
+    'agentKey.where.file':
+      'W pliku agent.token, w folderze danych Pacioli, obok pliku tokenu zatwierdzającego.',
+    'agentKey.never':
+      'Nigdy nie wklejaj klucza do czatu i nigdy nie dawaj agentowi swojego klucza zatwierdzającego.',
+    'agentKey.confirm.title': 'Pokazać klucz agenta?',
+    'agentKey.confirm.what':
+      'Pojawi się tylko na tej stronie. Kto go ma, przygotowuje dokumenty dla {name}, ale nie zatwierdza. Pokazanie jest zapisywane z twoim imieniem i powodem, nigdy z kluczem.',
+    'agentKey.confirm.send': 'Pokaż go',
+    'cashiers.agent.willNeed':
+      'To pierwszy kasjer: gdy już będzie, twój agent potrzebuje własnego klucza także na tym komputerze. Połączysz go w następnym kroku.',
+    'cashiers.agent.keyInUse':
+      'Twój agent już wysyła swój klucz: dla niego nic się nie zmienia.',
+    'cashiers.agent.stepTitle': 'Dalej: połącz swojego agenta',
+    'cashiers.agent.now':
+      'Od teraz twój agent potrzebuje klucza agenta tej firmy także na tym komputerze. Bez niego jego wywołania są odrzucane.',
+    'companies.agentKey': 'Pokaż klucz agenta',
+    'companies.revealedAgent': 'Klucz agenta firmy {name}',
+    'companies.act.title.agentKey': 'Pokaż klucz agenta firmy {name}',
+    'companies.act.what.agentKey':
+      'Klucz agenta pojawi się tylko na tej stronie, abyś dał go agentowi firmy {name}. Z nim agent przygotowuje dokumenty, ale nie zatwierdza. Możesz go pokazać ponownie; każde pokazanie jest zapisywane.',
+    'companies.act.send.agentKey': 'Pokaż go',
+    'companies.agents.before':
+      'To twoja pierwsza kolejna firma: od tej chwili każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Połączysz ich w następnym kroku.',
+    'companies.agents.stepTitle': 'Połącz swoich agentów',
+    'companies.agents.now':
+      'Masz teraz kilka firm, więc każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Bez niego jego wywołania są odrzucane.',
+    'companies.agents.showMain': 'Pokaż klucz agenta firmy głównej',
+    'companies.agents.done': 'Gotowe',
   },
 });

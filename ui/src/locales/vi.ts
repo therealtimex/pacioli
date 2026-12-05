@@ -2304,9 +2304,10 @@ export default language({
     'companies.token.approverTokenHelp':
       'Của bạn: dùng để đăng nhập vào công ty này và duyệt. Không bao giờ đưa cho agent.',
     'companies.token.agentToken': 'Mã agent của công ty',
-    'companies.token.agentTokenHelp': 'Chỉ dành cho agent của công ty này.',
+    'companies.token.agentTokenHelp':
+      'Chỉ dành cho agent của công ty này: với mã này agent lập nháp, không bao giờ duyệt.',
     'companies.notAgain':
-      'Hãy sao chép cả hai ngay: trang này sẽ không hiện lại. Khi rời trang, chúng sẽ mất.',
+      'Hãy sao chép cả hai ngay. Khi rời trang này chúng biến mất khỏi trang; bạn có thể hiện lại từng mã từ danh sách, và mỗi lần đều được ghi lại.',
     'companies.saved': 'Tôi đã lưu cả hai',
     'companies.new.title': 'Công ty mới',
     'companies.new.intro':
@@ -2345,7 +2346,7 @@ export default language({
       'Vẫn giữ trên đĩa, không mở. Khi mở lại, công ty được sao lưu trước rồi mới mở.',
     'companies.revealed': 'Mã người duyệt của {name}',
     'companies.revealedNotAgain':
-      'Hãy sao chép ngay: trang này không hiện lại. Rời trang là mã biến mất.',
+      'Hãy sao chép ngay. Rời trang này là mã biến mất khỏi trang; bạn có thể hiện lại, và mỗi lần đều được ghi lại.',
     'companies.revealedSaved': 'Tôi đã lưu mã',
     'companies.new.chooseCountry': 'Chọn quốc gia',
     'companies.new.countryListHelp':
@@ -2361,11 +2362,11 @@ export default language({
     'companies.act.what.unarchive':
       '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó.',
     'companies.act.what.reveal':
-      'Mã người duyệt chỉ hiện một lần, trên trang này. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho tác tử.',
+      'Mã người duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
     'companies.act.send.rename': 'Đổi tên',
     'companies.act.send.archive': 'Lưu trữ',
     'companies.act.send.unarchive': 'Mở lại',
-    'companies.act.send.reveal': 'Hiện một lần',
+    'companies.act.send.reveal': 'Hiện mã',
     'companies.act.reason': 'Lý do',
     'companies.act.reasonHelp':
       'Ghi vào nhật ký thao tác, kèm tên bạn ({name}).',
@@ -2602,5 +2603,89 @@ export default language({
     'app.role.owner': 'Chủ sở hữu',
     'app.role.approver': 'Người duyệt',
     'app.role.cashier': 'Thu ngân',
+    // #68 P2 (S1-1, S3-8, S3-11): các lệnh gọi bị từ chối của agent và mã agent.
+    'agentAccess.reason.cashier_sign_ins':
+      'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
+    'agentAccess.reason.approver_key':
+      'Agent của bạn đã gửi mã duyệt của bạn lúc {at}, và Pacioli đã từ chối. Không bao giờ đưa mã duyệt cho agent: hãy đưa mã agent.',
+    'agentAccess.reason.remote_bad_key':
+      'Một agent trên máy khác bị từ chối lúc {at}: mã của nó bị thiếu hoặc sai.',
+    'agentAccess.reason.no_key':
+      'Một lệnh gọi đến Pacioli lúc {at} không kèm mã công ty. Vì bạn có nhiều công ty, mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính.',
+    'agentAccess.reason.unknown_key':
+      'Một lệnh gọi lúc {at} gửi một mã không thuộc công ty nào ở đây (mã cũ hoặc gõ sai).',
+    'agentAccess.reason.archived_company':
+      'Agent của {name} (đã lưu trữ) bị từ chối lúc {at}: công ty của nó đã được lưu trữ.',
+    'agentAccess.reason.unopened_company':
+      'Agent của {name} bị từ chối lúc {at}: thư mục của công ty đó không mở được (xem trang Công ty).',
+    'agentAccess.short.cashier_sign_ins':
+      'Không có mã agent: công ty này có thu ngân đăng nhập',
+    'agentAccess.short.approver_key': 'Agent đã gửi mã duyệt',
+    'agentAccess.short.remote_bad_key': 'Từ máy khác: mã bị thiếu hoặc sai',
+    'agentAccess.short.no_key': 'Không gửi mã công ty',
+    'agentAccess.short.unknown_key': 'Mã không thuộc công ty nào',
+    'agentAccess.short.archived_company': 'Mã của {name} (đã lưu trữ)',
+    'agentAccess.short.unopened_company':
+      'Mã của {name}, công ty có thư mục không mở được',
+    'agentAccess.count.other': '{count} lệnh gọi bị từ chối kể từ {first}.',
+    'agentAccess.do.connect': 'Kết nối agent của bạn',
+    'agentAccess.do.connectAll': 'Kết nối các agent của bạn',
+    'agentAccess.do.companies': 'Mở trang Công ty',
+    'agentAccess.dismiss': 'Bỏ qua',
+    'agentAccess.dismissTitle': 'Bỏ qua cảnh báo này?',
+    'agentAccess.dismissWhat':
+      'Cảnh báo rời khỏi Trang chủ cho đến khi agent bị từ chối lần nữa. Các lệnh gọi bị từ chối vẫn được liệt kê trong Hoạt động của agent.',
+    'agentAccess.details': 'Chi tiết',
+    'agentAccess.refusedTitle': 'Bị từ chối trước khi vào sổ sách',
+    'agentAccess.refusedIntro':
+      'Các lệnh gọi Pacioli đã từ chối vì mã của agent bị thiếu hoặc sai. Không có gì được lập nháp.',
+    'agentAccess.col.what': 'Chuyện gì đã xảy ra',
+    'agentAccess.col.times': 'Số lần',
+    'agentKey.title': 'Kết nối agent của bạn',
+    'agentKey.intro':
+      'Agent của bạn lập nháp sổ sách của {name} bằng mã riêng của nó, mã agent. Với mã này agent không duyệt được gì. Không bao giờ đưa cho nó mã duyệt của bạn.',
+    'agentKey.inUse': 'Lần cuối agent của bạn gửi mã của nó lúc {at}.',
+    'agentKey.notSeen': 'Pacioli chưa thấy agent của bạn gửi mã của nó.',
+    'agentKey.key': 'Mã agent',
+    'agentKey.keyWhat':
+      'Hiện mã để sao chép cho agent của bạn. Mỗi lần hiện đều được ghi lại, kèm tên và lý do của bạn.',
+    'agentKey.show': 'Hiện mã agent',
+    'agentKey.hide': 'Ẩn mã',
+    'agentKey.shownAgain':
+      'Đang hiện, chỉ trên trang này. Bạn có thể hiện lại ở đây; mỗi lần đều được ghi lại.',
+    'agentKey.where': 'Đặt mã ở đâu',
+    'agentKey.where.own':
+      'Agent của riêng bạn gửi mã kèm mỗi lệnh gọi, trong header này:',
+    'agentKey.where.realtimex':
+      'Trong RealTimeX: lưu mã trong mục bí mật (secrets) của RealTimeX, rồi đưa cho agent tên của mục đó.',
+    'agentKey.where.fileQ': 'Mã nằm ở đâu trên máy này?',
+    'agentKey.where.file':
+      'Trong tệp agent.token, ở thư mục dữ liệu của Pacioli, cạnh tệp mã duyệt.',
+    'agentKey.never':
+      'Không bao giờ dán mã vào cuộc trò chuyện, và không bao giờ đưa cho agent mã duyệt của bạn.',
+    'agentKey.confirm.title': 'Hiện mã agent?',
+    'agentKey.confirm.what':
+      'Mã chỉ hiện trên trang này. Ai có mã thì lập nháp được cho {name}, nhưng không duyệt được. Lần hiện được ghi lại kèm tên và lý do của bạn, không bao giờ kèm mã.',
+    'agentKey.confirm.send': 'Hiện mã',
+    'cashiers.agent.willNeed':
+      'Đây là thu ngân đầu tiên: khi họ đã có, agent của bạn cũng cần mã riêng của nó trên máy này. Bạn kết nối agent ở bước tiếp theo.',
+    'cashiers.agent.keyInUse':
+      'Agent của bạn đã gửi mã của nó: không có gì thay đổi với nó.',
+    'cashiers.agent.stepTitle': 'Tiếp theo: kết nối agent của bạn',
+    'cashiers.agent.now':
+      'Từ nay agent của bạn cần mã agent của công ty này cả trên máy này. Không có mã, các lệnh gọi của nó bị từ chối.',
+    'companies.agentKey': 'Xem mã agent',
+    'companies.revealedAgent': 'Mã agent của {name}',
+    'companies.act.title.agentKey': 'Xem mã agent của {name}',
+    'companies.act.what.agentKey':
+      'Mã agent chỉ hiện trên trang này, để bạn đưa cho agent của {name}. Với mã này agent lập nháp được nhưng không duyệt được. Bạn có thể hiện lại; mỗi lần đều được ghi lại.',
+    'companies.act.send.agentKey': 'Hiện mã',
+    'companies.agents.before':
+      'Đây là công ty thứ hai của bạn: từ đó mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Bạn kết nối các agent ở bước tiếp theo.',
+    'companies.agents.stepTitle': 'Kết nối các agent của bạn',
+    'companies.agents.now':
+      'Giờ bạn có nhiều công ty, nên mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Không có mã, các lệnh gọi của nó bị từ chối.',
+    'companies.agents.showMain': 'Xem mã agent của công ty chính',
+    'companies.agents.done': 'Xong',
   },
 });
