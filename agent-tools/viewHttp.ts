@@ -104,7 +104,7 @@ import {
 import {
   assertSessionVisible,
   cashierReturnSource,
-  notYours,
+  notATillSale,
   sessionLogin,
 } from './till/tillCashier';
 import { getBatch } from './batches';
@@ -131,6 +131,7 @@ import { AGENT_TOOL_CALL } from './store';
 import type {
   LedgerView,
   StatementLedgerQuery,
+  TillSignedInView,
   DocumentApprovalRow,
   DocumentBatchRow,
   HistoryEventView,
@@ -478,8 +479,12 @@ function bsDrillDown(bs: Payload): Payload {
   };
 }
 
-/** A cash flow column's ledger: its dates, closing entries left out (#49). */
-const cfLedger = (from: unknown, to: unknown): Query => ({
+/**
+ * A cash flow column's ledger: its dates, closing entries left out (#49).
+ * Typed by viewTypes' StatementLedgerQuery (#77), as the P&L's and the
+ * balance sheet's are.
+ */
+const cfLedger = (from: unknown, to: unknown): StatementLedgerQuery => ({
   from: from as string,
   to: to as string,
   closingEntries: 'excluded',
@@ -1104,7 +1109,7 @@ const ROUTES: Record<
       })) as { tillSession?: unknown }[];
       if (row) {
         const session = (row.tillSession as string) || null;
-        if (!session) throw notYours(invoice);
+        if (!session) throw notATillSale(invoice);
         await assertSessionVisible(fyo, cred, session);
       }
     }
@@ -1633,9 +1638,20 @@ const ROUTES: Record<
     return { stockBalance: await read(fyo, 'get_stock_balance', defined(q)) };
   },
 
-  async tills(fyo, query) {
+  async tills(fyo, query, _params, cred) {
     parse(noQuery, query);
-    return serializedRead(() => tillsView(fyo));
+    // #73 (lead r128): who is signed in, as /api/session says it.
+    const signedIn: TillSignedInView =
+      cred.kind === 'cashier'
+        ? {
+            role: 'cashier',
+            cashier: { id: cred.cashier.id, fullName: cred.cashier.fullName },
+          }
+        : { role: 'approver' };
+    return {
+      ...(await serializedRead(() => tillsView(fyo))),
+      signedIn,
+    };
   },
 
   async 'till-sessions'(fyo, query, _params, cred) {

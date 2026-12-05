@@ -71,6 +71,9 @@ async function call(
 }
 const code = (r: Answer) => r.json?.error?.code ?? r.json?.code;
 const reason = (r: Answer) => r.json?.details?.reason ?? r.json?.error?.details?.reason;
+const openedBy = (r: Answer) => r.json?.details?.openedBy ?? r.json?.error?.details?.openedBy;
+/** The refusal's words (lead r138: a code never in them). */
+const words = (r: Answer) => String(typeof r.json?.error === 'string' ? r.json.error : r.json?.error?.message);
 const till = (token: string, parts: string, body: Record<string, unknown>, headers?: Record<string, string>) =>
   call('POST', `/api/till/sessions${parts}`, token, body, headers);
 const view = (token: string, p: string) => call('GET', `/api/view/${p}`, token);
@@ -177,6 +180,33 @@ test('a cashier opens and sells: who acted is the server\'s (cashierLogin, fullN
   );
   const receipt = await view(lan.token, `till-receipt/${n.lanSale}`);
   t.equal(receipt.status, 200, 'her own sale\'s receipt');
+
+  // #73 (lead r128, S2-9): takings per method while open; who is signed in.
+  const open = (await view(lan.token, `till-sessions/${n.lanSession}`)).json.session;
+  t.deepEqual(
+    [
+      open.takings.map((r: Any) => [r.method, r.type, Number(r.taken), Number(r.refunded), Number(r.net)]),
+      Number(open.takingsTotal),
+    ],
+    [[['Cash', 'Cash', 50000, 0, 50000]], 50000],
+    'open: one sale in cash, the discarded one not counted; takingsTotal 50,000'
+  );
+  const listed = (await view(lan.token, 'till-sessions')).json.sessions.find(
+    (r: Any) => r.name === n.lanSession
+  );
+  t.equal(Number(listed.takingsTotal), 50000, 'the sessions list: the same takings');
+  const asLan = (await view(lan.token, 'tills')).json.signedIn;
+  const session = (await call('GET', '/api/session', lan.token)).json;
+  t.deepEqual(
+    [asLan.role, asLan.cashier],
+    ['cashier', session.cashier],
+    'tills: signed in as the cashier, as /api/session says'
+  );
+  t.deepEqual(
+    (await view(MAIN_TOKEN, 'tills')).json.signedIn,
+    { role: 'approver' },
+    'tills: the approver signed in'
+  );
 });
 
 test('another cashier: refused in that session, its view and its receipts; their list is their own', async (t) => {
@@ -209,6 +239,16 @@ test('another cashier: refused in that session, its view and its receipts; their
       [403, 'FORBIDDEN', 'TILL_SESSION_NOT_YOURS'],
     ],
     "Lan's session view and her sale's receipt: 403, the same reason"
+  );
+  // lead r138: the words name who opened it, another cashier by full name;
+  // the code stays in details.reason, never in the words.
+  t.deepEqual(
+    [writes[0], one].map((w) => [openedBy(w), words(w).includes(lan.name), /TILL_|SESSION_NOT/.test(words(w))]),
+    [
+      ['cashier', true, false],
+      ['cashier', true, false],
+    ],
+    "the refusal names Lan, who opened it (openedBy cashier), and carries no code in its words"
   );
   const list = await view(minh.token, 'till-sessions');
   const all = await view(MAIN_TOKEN, 'till-sessions');
@@ -329,6 +369,72 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   // return's source anywhere (Q2): Minh, in his own session, reads it.
   const posted = await call('POST', `/api/approvals/${batch}/post`, MAIN_TOKEN, { postedBy: 'owner-1' });
   t.equal(posted.status, 200, `the batch posts (${JSON.stringify(posted.json).slice(0, 160)})`);
+  // #73: posted, the takings keep their shape and agree with the section.
+  const after = (await view(MAIN_TOKEN, `till-sessions/${n.lanSession}`)).json.session;
+  t.deepEqual(
+    [
+      after.status,
+      after.takings.map((r: Any) => [r.method, Number(r.net)]),
+      after.section.byMethod.map((r: Any) => [r.method, Number(r.taken) - Number(r.refunded)]),
+    ],
+    ['posted', [['Cash', 50000]], [['Cash', 50000]]],
+    'posted: takings per method as while open, equal to the batch section'
+  );
+  // verifier-2 r107: the Cash method has no account of its own; its row
+  // reads the session's cash account, as the section's byMethod does.
+  const listedAfter = (await view(MAIN_TOKEN, 'till-sessions')).json.sessions.find(
+    (r: Any) => r.name === n.lanSession
+  );
+  t.deepEqual(
+    [
+      after.takings.map((r: Any) => r.account),
+      listedAfter.takings.map((r: Any) => r.account),
+      after.section.byMethod.map((r: Any) => r.account),
+    ],
+    [[after.cashAccount], [after.cashAccount], [after.cashAccount]],
+    "the Cash row's account: the session's cash account, in the view and the list, as in the section"
+  );
+
+  // #73 (core-dev-2's d800af6c; lead r128/r129): the opening is measured
+  // against the till's last close. Lan's was Quầy 1's first session.
+  t.deepEqual(
+    [after.expectedFrom, after.expectedAtOpen, after.openingDifference, typeof after.ledgerAtOpen],
+    [null, null, null, 'string'],
+    "a till's first session: nothing to measure against (null, not 0); the ledger balance as information"
+  );
+  const tills = (await view(MAIN_TOKEN, 'tills')).json.tills as Any[];
+  const q1 = tills.find((x) => x.name === 'Quầy 1');
+  t.deepEqual(
+    [q1.lastClose.session, Number(q1.lastClose.closingTotal), Number(q1.lastClose.cashOut), Number(q1.lastClose.expected)],
+    [n.lanSession, 150000, 0, 150000],
+    "tills: Quầy 1's last close, Lan's session: 150,000 counted, nothing out, 150,000 left"
+  );
+  t.equal(
+    tills.find((x) => x.name === 'Quầy 2')?.lastClose ?? null,
+    null,
+    'a till with no closed session: lastClose null'
+  );
+  const next = await till(MAIN_TOKEN, '', {
+    ...open('Quầy 1', 'Owner'),
+    openingCount: [
+      { denomination: '100000', count: 1 },
+      { denomination: '50000', count: 1 },
+    ],
+  });
+  t.equal(next.status, 200, `the next session opens on Quầy 1 (${JSON.stringify(next.json).slice(0, 200)})`);
+  const o = next.json.session;
+  n.ownerSession = o.name;
+  t.deepEqual(
+    [o.expectedFrom, Number(o.expectedAtOpen), Number(o.openingDifference), o.lastClose?.session],
+    [n.lanSession, 150000, 0, n.lanSession],
+    'the open route: measured against Lan\'s close, 150,000: no difference'
+  );
+  const nv = (await view(MAIN_TOKEN, `till-sessions/${o.name}`)).json.session;
+  t.deepEqual(
+    [nv.expectedFrom, Number(nv.expectedAtOpen), Number(nv.openingDifference)],
+    [n.lanSession, 150000, 0],
+    'its session view: the same, through openingOf'
+  );
   const source = await view(minh.token, `till-return-source?session=${n.minhSession}&invoice=${n.lanSale}`);
   t.deepEqual(
     [source.status, Boolean(source.json.customer ?? source.json.source?.customer)],
@@ -337,6 +443,76 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   );
   const notHers = await view(minh.token, `till-return-source?session=${n.lanSession}&invoice=${n.lanSale}`);
   t.deepEqual([notHers.status, reason(notHers)], [403, 'TILL_SESSION_NOT_YOURS'], "…but only for his own session");
+});
+
+test("lead r138: a cashier in a session the owner opened: the words say the owner opened it", async (t) => {
+  const asks = [
+    await till(lan.token, `/${n.ownerSession}/sales`, sale('x')),
+    await view(lan.token, `till-sessions/${n.ownerSession}`),
+  ];
+  t.deepEqual(
+    asks.map((a) => [a.status, reason(a), openedBy(a)]),
+    [
+      [403, 'TILL_SESSION_NOT_YOURS', 'owner'],
+      [403, 'TILL_SESSION_NOT_YOURS', 'owner'],
+    ],
+    "Lan's sale in the owner's session, and its view: 403, the same reason, openedBy owner"
+  );
+  t.deepEqual(
+    asks.map((a) => [
+      /^The owner opened till session /.test(words(a)),
+      words(a).includes('Ask the owner to close it before you open yours.'),
+      /another cashier|TILL_|SESSION_NOT/.test(words(a)),
+    ]),
+    [
+      [true, true, false],
+      [true, true, false],
+    ],
+    'the words: the owner opened it, ask them to close it; not "another cashier", no code'
+  );
+});
+
+test('verifier-2 r107: a close that takes cash out; the next opening is measured against what it left', async (t) => {
+  const [bank] = (await mainFyo().db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Bank', isGroup: false },
+    limit: 1,
+  })) as Any[];
+  const closed = await till(MAIN_TOKEN, `/${n.ownerSession}/close`, {
+    idempotencyKey: key(),
+    closedBy: 'Owner',
+    closingCount: [
+      { denomination: '100000', count: 1 },
+      { denomination: '50000', count: 1 },
+    ],
+    cashOut: { account: bank.name, amount: '100000' },
+  });
+  t.equal(closed.status, 200, `the owner's session closes, 100,000 out to the bank (${JSON.stringify(closed.json).slice(0, 200)})`);
+  const batch = closed.json.batch.id as string;
+  const decided = await call('POST', `/api/approvals/${batch}/decide`, MAIN_TOKEN, {
+    decision: 'approve',
+    approverId: 'owner-1',
+    approverKind: 'human',
+    reason: 'counted',
+  });
+  const posted = await call('POST', `/api/approvals/${batch}/post`, MAIN_TOKEN, { postedBy: 'owner-1' });
+  t.deepEqual([decided.status, posted.status], [200, 200], 'approved and posted');
+  const q1 = ((await view(MAIN_TOKEN, 'tills')).json.tills as Any[]).find((x) => x.name === 'Quầy 1');
+  t.deepEqual(
+    [q1.lastClose.session, Number(q1.lastClose.closingTotal), Number(q1.lastClose.cashOut), Number(q1.lastClose.expected)],
+    [n.ownerSession, 150000, 100000, 50000],
+    "Quầy 1's last close: 150,000 counted, 100,000 out, 50,000 left"
+  );
+  const next = await till(MAIN_TOKEN, '', {
+    ...open('Quầy 1', 'Owner'),
+    openingCount: [{ denomination: '50000', count: 1 }],
+  });
+  const o = next.json.session;
+  t.deepEqual(
+    [next.status, o.expectedFrom, Number(o.expectedAtOpen), Number(o.openingDifference)],
+    [200, n.ownerSession, 50000, 0],
+    'the next opening, 50,000 counted: measured against the 50,000 left, not the 150,000 counted'
+  );
 });
 
 test("a cashier reads no draft or other invoice through the till (verifier-2 r93)", async (t) => {
@@ -366,6 +542,11 @@ test("a cashier reads no draft or other invoice through the till (verifier-2 r93
     [receipt.status, reason(receipt)],
     [403, 'TILL_SESSION_NOT_YOURS'],
     "a cashier's receipt of a plain invoice (no till session): 403"
+  );
+  t.deepEqual(
+    [/is not a sale made at the till/.test(words(receipt)), /another cashier|TILL_/.test(words(receipt))],
+    [true, false],
+    'its words (lead r138): not a till sale, not "another cashier"'
   );
   const owner = await view(MAIN_TOKEN, `till-return-source?session=${n.lanSession}&invoice=${draft}`);
   t.equal(owner.status, 200, "the approver's view, as before");
