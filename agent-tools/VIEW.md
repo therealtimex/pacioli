@@ -124,6 +124,8 @@ Without the new parameters it is the ledger above, and it equals the trial balan
 
 The routes return the agent tools' results; `format=csv` (default `json`) gives the CSV layout described in [README.md](README.md#financial-statements). All use live rows only and amounts in the company currency.
 
+**Their shapes (#77)** are declared in `agent-tools/viewTypes.ts`, which imports nothing, so a page can import it: each tool's answer (`ProfitAndLossAnswer`, `CashFlowCsvAnswer` and the rest, pinned to core's own types) and each view's (`ProfitAndLossView`, `ProfitAndLossByDimensionView`, `BalanceSheetView`, `CashFlowView`, with the drill-down below). `testStatementKeyWalk` checks real answers against them key by key.
+
 **Defaults (#72).** The views, but not the agent tools, fill in missing dates. "Today" is the server's clock.
 - **Profit and loss, cash flow:** without `to`, today; without `from`, the start of the fiscal year that contains `to`. So with no dates, the year to date.
 - **Balance sheet:** without `date`, today.
