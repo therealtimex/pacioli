@@ -186,6 +186,284 @@ const accountLine = (n: AccountListNode): AccountLine => ({
 });
 
 /* ------------------------------------------------------------------ */
+/* The answers' types (#72, #77; lead core-task r82)                   */
+/* ------------------------------------------------------------------ */
+
+/*
+ * What get_profit_and_loss, get_balance_sheet and get_general_ledger
+ * return, as types, so a caller (the UI, the design gallery) can name a
+ * statement's rows. Types only: no figure, key or runtime path depends on
+ * them. Amounts are exact decimal strings in the company currency.
+ *
+ * Each tool pins its answer to its type:
+ * `const pinned: Pinned<typeof answer, T> = answer` compiles only when the
+ * answer the tool builds and T have the same keys, with the same types,
+ * optional in the same places, at every depth (else `pinned` is `never`).
+ * ts-node type-checks what each spec run loads, so a key added, dropped,
+ * renamed or retyped on one side only fails every spec that loads the tool,
+ * and tsc.
+ */
+
+/** `true` when A and B are the same type (keys, their types, optionality, at every depth). */
+export type Same<A, B> = (<G>() => G extends A ? 1 : 2) extends <
+  G
+>() => G extends B ? 1 : 2
+  ? true
+  : false;
+/** B when A is the same type as B, else never (nothing but never is assignable to it). */
+export type Pinned<A, B> = Same<A, B> extends true ? B : never;
+
+/** A statement column: its label ("Jan 2027", "2027-01-01 – 2027-03-15") and days. */
+export interface StatementPeriod {
+  label: string;
+  fromDate: string;
+  toDate: string;
+}
+
+/** One amount per period, and their total. */
+export interface StatementAmounts {
+  amounts: string[];
+  total: string;
+}
+
+/** A row's or a total's amounts; `comparative` only with compare. */
+export interface StatementFigures extends StatementAmounts {
+  comparative?: StatementAmounts;
+}
+
+/** `periodicity` as asked ("monthly" by default; "none": one column, #72). */
+export type StatementPeriodicity = 'monthly' | 'quarterly' | 'yearly' | 'none';
+
+/** The cost centre or project filter echoed: null: none; "unassigned": rows without one. */
+export interface StatementDimensionFilter {
+  costCenter: string | null;
+  project: string | null;
+}
+
+/** A P&L account row: the account (tree order, `level`, `isGroup`) and its figures. */
+export interface ProfitAndLossAccountRow
+  extends AccountLine,
+    StatementFigures {}
+
+/** The P&L's `income` or `expense`: its account rows and the section total. */
+export interface ProfitAndLossSection {
+  accounts: ProfitAndLossAccountRow[];
+  total: StatementFigures;
+}
+
+/** `comparative` (with compare) on the P&L and the cash flow: the comparison's dates and periods. */
+export interface StatementComparative {
+  compare: PlCompare;
+  fromDate: string;
+  toDate: string;
+  periods: StatementPeriod[];
+}
+
+interface ProfitAndLossHead {
+  fromDate: string;
+  toDate: string;
+  periodicity: StatementPeriodicity;
+  closingEntries: 'included' | 'excluded';
+  currency: string;
+  source: string;
+  /** Only with costCenter or project. */
+  filters?: StatementDimensionFilter;
+  periods: StatementPeriod[];
+  comparative: StatementComparative | null;
+}
+
+/** get_profit_and_loss (no groupBy, format json). */
+export interface ProfitAndLossAnswer extends ProfitAndLossHead {
+  income: ProfitAndLossSection;
+  expense: ProfitAndLossSection;
+  netProfit: StatementFigures;
+}
+
+/** get_profit_and_loss (no groupBy, format csv): the totals and the csv. */
+export interface ProfitAndLossCsvAnswer extends ProfitAndLossHead {
+  totalIncome: StatementFigures;
+  totalExpense: StatementFigures;
+  netProfit: StatementFigures;
+  rowCount: number;
+  csv: string;
+}
+
+/** A groupBy column: a cost centre's or project's name, or null for Unassigned. */
+export interface StatementDimensionColumn {
+  key: string | null;
+  label: string;
+}
+
+/** A grouped P&L account row: one amount per column, and the total. */
+export interface ProfitAndLossByDimensionAccountRow
+  extends AccountLine,
+    StatementAmounts {}
+
+/** A grouped P&L section. */
+export interface ProfitAndLossByDimensionSection {
+  accounts: ProfitAndLossByDimensionAccountRow[];
+  total: StatementAmounts;
+}
+
+interface ProfitAndLossByDimensionHead {
+  fromDate: string;
+  toDate: string;
+  groupBy: 'costCenter' | 'project';
+  closingEntries: 'included' | 'excluded';
+  currency: string;
+  source: string;
+  columns: StatementDimensionColumn[];
+}
+
+/** get_profit_and_loss with groupBy (format json). */
+export interface ProfitAndLossByDimensionAnswer
+  extends ProfitAndLossByDimensionHead {
+  income: ProfitAndLossByDimensionSection;
+  expense: ProfitAndLossByDimensionSection;
+  netProfit: StatementAmounts;
+}
+
+/** get_profit_and_loss with groupBy (format csv). */
+export interface ProfitAndLossByDimensionCsvAnswer
+  extends ProfitAndLossByDimensionHead {
+  totalIncome: StatementAmounts;
+  totalExpense: StatementAmounts;
+  netProfit: StatementAmounts;
+  rowCount: number;
+  csv: string;
+}
+
+/** A balance-sheet account row; `comparativeBalance` only with a comparison. */
+export interface BalanceSheetAccountRow extends AccountLine {
+  balance: string;
+  comparativeBalance?: string;
+}
+
+/** The balance sheet's `asset` or `liability`. */
+export interface BalanceSheetSection {
+  accounts: BalanceSheetAccountRow[];
+  total: string;
+  comparativeTotal?: string;
+}
+
+/** Equity's figures: its accounts, the profit not yet closed, the total. */
+export interface BalanceSheetEquityFigures {
+  accountsTotal: string;
+  profitBroughtForward: string;
+  profitForPeriod: string;
+  total: string;
+}
+
+/** The balance sheet's `equity`; `comparative` only with a comparison. */
+export interface BalanceSheetEquity extends BalanceSheetEquityFigures {
+  accounts: BalanceSheetAccountRow[];
+  comparative?: BalanceSheetEquityFigures;
+}
+
+/** The balance sheet's totals at one date. */
+export interface BalanceSheetTotals {
+  totalAsset: string;
+  totalLiability: string;
+  totalEquity: string;
+  totalLiabilityAndEquity: string;
+  balanced: boolean;
+}
+
+/** The balance sheet's `comparative`: "date" when compareDate was given. */
+export interface BalanceSheetComparative extends BalanceSheetTotals {
+  compare: BsCompare | 'date';
+  date: string;
+  periodStart: string;
+}
+
+interface BalanceSheetHead extends BalanceSheetTotals {
+  date: string;
+  periodStart: string;
+  currency: string;
+  source: string;
+  comparative: BalanceSheetComparative | null;
+}
+
+/** get_balance_sheet (format json). */
+export interface BalanceSheetAnswer extends BalanceSheetHead {
+  asset: BalanceSheetSection;
+  liability: BalanceSheetSection;
+  equity: BalanceSheetEquity;
+}
+
+/** get_balance_sheet (format csv). */
+export interface BalanceSheetCsvAnswer extends BalanceSheetHead {
+  rowCount: number;
+  csv: string;
+}
+
+/** The general ledger's `filters`: what was asked, resolved. */
+export interface GeneralLedgerFilters extends StatementDimensionFilter {
+  account: string | null;
+  /** The account's leaves (itself when it isn't a group); null without account. */
+  accounts: string[] | null;
+  party: string | null;
+  referenceType: string | null;
+  referenceName: string | null;
+}
+
+/** A `byDimension` row (with groupBy): one cost centre or project, or Unassigned (key null). */
+export interface GeneralLedgerDimensionRow {
+  key: string | null;
+  label: string;
+  debit: string;
+  credit: string;
+  balance: string;
+}
+
+/** A general ledger line, with the running balance after it. */
+export interface GeneralLedgerLine {
+  date: string;
+  account: string;
+  label: string;
+  party: string | null;
+  referenceType: string;
+  referenceName: string;
+  remark: string | null;
+  debit: string;
+  credit: string;
+  balance: string;
+  /** Only when set on the row (#42). */
+  costCenter?: string;
+  project?: string;
+}
+
+interface GeneralLedgerHead {
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  source: string;
+  filters: GeneralLedgerFilters;
+  openingBalance: string;
+  totals: { debit: string; credit: string };
+  closingBalance: string;
+  count: number;
+  offset: number;
+  limit: number;
+  nextOffset: number | null;
+  broughtForward: string;
+  carriedForward: string;
+  /** Only with groupBy. */
+  byDimension?: GeneralLedgerDimensionRow[];
+}
+
+/** get_general_ledger (format json): one page of lines. */
+export interface GeneralLedgerAnswer extends GeneralLedgerHead {
+  lines: GeneralLedgerLine[];
+}
+
+/** get_general_ledger (format csv). */
+export interface GeneralLedgerCsvAnswer extends GeneralLedgerHead {
+  rowCount: number;
+  csv: string;
+}
+
+/* ------------------------------------------------------------------ */
 /* Profit and loss                                                     */
 /* ------------------------------------------------------------------ */
 
@@ -374,7 +652,7 @@ export async function profitAndLossByDimension(
   }
   const totalsOf = (
     pick: (pl: Awaited<ReturnType<typeof profitAndLoss>>) => {
-      accounts: ({ account: string } & Figures)[];
+      accounts: (AccountLine & Figures)[];
     }
   ) => {
     const byAccount = parts.map(
@@ -529,7 +807,9 @@ export const getProfitAndLossTool: ReadTool = {
       fromDate: args.fromDate,
       toDate: args.toDate,
       periodicity,
-      closingEntries: args.includeClosingEntries ? 'included' : 'excluded',
+      closingEntries: args.includeClosingEntries
+        ? ('included' as const)
+        : ('excluded' as const),
       currency: companyCurrency(fyo),
       source:
         'reports/ProfitAndLoss (entry selection, periods, account tree); exact pesa sums',
@@ -540,12 +820,14 @@ export const getProfitAndLossTool: ReadTool = {
     };
 
     if (args.format !== 'csv') {
-      return {
+      const answer = {
         ...head,
         income: pl.income,
         expense: pl.expense,
         netProfit: pl.netProfit,
       };
+      const pinned: Pinned<typeof answer, ProfitAndLossAnswer> = answer;
+      return pinned;
     }
 
     type Row = Strings<Figures>;
@@ -583,7 +865,7 @@ export const getProfitAndLossTool: ReadTool = {
       totalRow('expense', 'Total Expense', pl.expense.total),
       totalRow('netProfit', 'Net Profit', pl.netProfit),
     ];
-    return {
+    const answer = {
       ...head,
       totalIncome: pl.income.total,
       totalExpense: pl.expense.total,
@@ -591,6 +873,8 @@ export const getProfitAndLossTool: ReadTool = {
       rowCount: pl.income.accounts.length + pl.expense.accounts.length,
       csv: `${lines.join('\n')}\n`,
     };
+    const pinned: Pinned<typeof answer, ProfitAndLossCsvAnswer> = answer;
+    return pinned;
   },
 };
 
@@ -804,7 +1088,7 @@ export const getBalanceSheetTool: ReadTool = {
       prev === null
         ? null
         : {
-            compare: args.compare ?? 'date',
+            compare: args.compare ?? ('date' as const),
             date: bs.columns[prev].date,
             periodStart: bs.columns[prev].periodStart,
             ...totalsOf(bs.columns[prev]),
@@ -812,7 +1096,7 @@ export const getBalanceSheetTool: ReadTool = {
     const totals = totalsOf(bs.columns[cur]);
 
     if (args.format !== 'csv') {
-      return {
+      const answer = {
         ...head,
         asset,
         liability,
@@ -820,6 +1104,8 @@ export const getBalanceSheetTool: ReadTool = {
         ...totals,
         comparative,
       };
+      const pinned: Pinned<typeof answer, BalanceSheetAnswer> = answer;
+      return pinned;
     }
 
     const withCmp = (current: string, previous?: string) =>
@@ -877,7 +1163,7 @@ export const getBalanceSheetTool: ReadTool = {
         (c) => c.totalLiabilityAndEquity
       ),
     ];
-    return {
+    const answer = {
       ...head,
       ...totals,
       comparative,
@@ -887,6 +1173,8 @@ export const getBalanceSheetTool: ReadTool = {
         equity.accounts.length,
       csv: `${lines.join('\n')}\n`,
     };
+    const pinned: Pinned<typeof answer, BalanceSheetCsvAnswer> = answer;
+    return pinned;
   },
 };
 
@@ -1121,7 +1409,9 @@ export const getGeneralLedgerTool: ReadTool = {
     };
 
     if (args.format !== 'csv') {
-      return { ...head, lines };
+      const answer = { ...head, lines };
+      const pinned: Pinned<typeof answer, GeneralLedgerAnswer> = answer;
+      return pinned;
     }
 
     const last = nextOffset === null;
@@ -1166,7 +1456,13 @@ export const getGeneralLedgerTool: ReadTool = {
         head.carriedForward,
       ]),
     ];
-    return { ...head, rowCount: lines.length, csv: `${csv.join('\n')}\n` };
+    const answer = {
+      ...head,
+      rowCount: lines.length,
+      csv: `${csv.join('\n')}\n`,
+    };
+    const pinned: Pinned<typeof answer, GeneralLedgerCsvAnswer> = answer;
+    return pinned;
   },
 };
 
@@ -1208,19 +1504,25 @@ async function groupedProfitAndLoss(
     fromDate: args.fromDate,
     toDate: args.toDate,
     groupBy: by,
-    closingEntries: args.includeClosingEntries ? 'included' : 'excluded',
+    closingEntries: args.includeClosingEntries
+      ? ('included' as const)
+      : ('excluded' as const),
     currency: companyCurrency(fyo),
     source:
       'agent-tools/tools/statements.ts profitAndLossByDimension (one P&L per column); exact pesa sums',
     columns: pl.columns,
   };
-  if (args.format !== 'csv')
-    return {
+  if (args.format !== 'csv') {
+    const answer = {
       ...head,
       income: pl.income,
       expense: pl.expense,
       netProfit: pl.netProfit,
     };
+    const pinned: Pinned<typeof answer, ProfitAndLossByDimensionAnswer> =
+      answer;
+    return pinned;
+  }
   type Row = { amounts: string[]; total: string };
   const row = (
     section: string,
@@ -1250,7 +1552,7 @@ async function groupedProfitAndLoss(
     totalRow('expense', 'Total Expense', pl.expense.total),
     totalRow('netProfit', 'Net Profit', pl.netProfit),
   ];
-  return {
+  const answer = {
     ...head,
     totalIncome: pl.income.total,
     totalExpense: pl.expense.total,
@@ -1258,6 +1560,9 @@ async function groupedProfitAndLoss(
     rowCount: pl.income.accounts.length + pl.expense.accounts.length,
     csv: `${lines.join('\n')}\n`,
   };
+  const pinned: Pinned<typeof answer, ProfitAndLossByDimensionCsvAnswer> =
+    answer;
+  return pinned;
 }
 
 /** The period's GL rows summed per cost centre or project, Unassigned last. */
