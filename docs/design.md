@@ -125,7 +125,14 @@ Check every page at these widths:
 
 - **A wide window, 1920 px** (or 1440 px with the sidebar hidden): nothing is stretched past its page's width, and there's no centred empty band.
 - **1280 px:** desktop. Tables in full.
-- **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). The approvals list is cards here (its table needs about 60 rem of content), and the general ledger fits: a row's document wraps between its type and number.
+- **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). Here:
+
+  - The approvals list is cards. Its table needs about 60 rem of content, and in it document numbers, dates and the requester wrap only between words, never inside one ("JV-1004" stays whole).
+  - The general ledger is cards too. It is a table from 52 rem of content, where a row's document wraps between its type and its number.
+  - The trial balance fits as a table: a long account name wraps at its spaces.
+
+  Check fits in both themes: light uses the system font and dark uses Plus Jakarta Sans, so the same table differs in width by up to about 20 px.
+
 - **560 px:** the RealTimeX Local App panel.
   - The approvals list and bank accounts become cards.
   - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
@@ -148,7 +155,7 @@ Check every page at these widths:
   - Escape, Close or the backdrop give focus back to Menu;
   - choosing a page moves focus to its heading.
 
-  A cashier has no menu: the till only, with the account in the bar. Why 1024 and not 768: statements and ledgers need the width.
+  A cashier has no menu: the till only, with the account in the bar. On a phone, the company gives way before the name: at a shared till, the name says who is signed in. Why 1024 and not 768: statements and ledgers need the width.
 
 - **A statutory form's trace** opens under its line, in the table at 640 px and up and as one more card below: per column, the term in words (which accounts, what is measured, which side, by party), then each account (and party) with its amount, the formula, or the statement figure. Every line opens it, a line without figures too: its mapping is what a reviewer checks.
 - **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
@@ -166,6 +173,8 @@ Check every page at these widths:
 - **48 rem:** forms, settings and month end. Sign-in and creating the company are centred at their width: they stand alone, with nothing beside them.
 
 **Tables are as wide as their columns,** not stretched across the page (`.tbl`). A statement with up to four figure columns (the P&L as one total or against last year, the balance sheet, cash flow) is capped at 48 rem (`tbl-statement`), so each figure stays near its line.
+
+From 640 px, the box around a table is as wide as the table, never wider than the page, so there's no empty band to the right of the figures. This applies to a statement, the trial balance, Home's bank accounts, and the general ledger while it is a table (`box-hug`, `box-hug-content`).
 
 ## Charts
 

@@ -322,7 +322,14 @@ const typeName = (
                   data-test="row-confirm"
                   >{{ t('action.confirm') }}</Badge
                 >
-                <span class="block text-xs text-text-muted">{{ what(r) }}</span>
+                <!-- Product/UX's U1 recheck 3 (lead r106): the documents
+                     wrap between words, never inside a number ("JV-1004"). -->
+                <span class="block text-xs text-text-muted"
+                  ><template v-for="(w, i) in pieces(what(r))" :key="i"
+                    ><template v-if="i">{{ ' ' }}</template
+                    ><span class="whitespace-nowrap">{{ w }}</span></template
+                  ></span
+                >
               </td>
               <td class="num">{{ r.documents }}</td>
               <!-- Product/UX U1 review S2 2: a range and a time wrap at
@@ -337,7 +344,12 @@ const typeName = (
                 >
               </td>
               <td>
-                {{ requesterText(r.requestedBy) }}
+                <template
+                  v-for="(w, i) in pieces(requesterText(r.requestedBy))"
+                  :key="i"
+                  ><template v-if="i">{{ ' ' }}</template
+                  ><span class="whitespace-nowrap">{{ w }}</span></template
+                >
                 <span
                   v-if="r.draftedBy"
                   class="block text-xs text-text-muted"

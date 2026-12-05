@@ -362,7 +362,7 @@ const typeName = (
           })
         }}
       </p>
-      <Card as="div" class="overflow-x-auto">
+      <Card as="div" class="overflow-x-auto box-hug-content">
         <table
           class="tbl tbl-cards tbl-cards-wide tbl-cards-content"
           role="table"

@@ -225,14 +225,15 @@ onBeforeUnmount(() => {
           <span class="font-bold text-lg shrink-0">{{ t('app.title') }}</span>
           <span
             v-if="session.token && session.company"
-            class="text-text-muted truncate min-w-0"
+            class="bar-company text-text-muted truncate min-w-0"
             data-test="company"
           >
             · {{ session.company.name }} ({{ session.company.currency }})
           </span>
           <!-- S3 7: it shrinks (the name truncates) before the bar
-               overflows at 390 px. -->
-          <AccountMenu v-if="!hasNav" class="ml-auto min-w-0" @sign-out="out" />
+               overflows at 390 px; the company gives way first (the U1
+               recheck 4): at a shared till the name says who is in. -->
+          <AccountMenu v-if="!hasNav" class="bar-account" @sign-out="out" />
         </div>
       </header>
       <div
@@ -320,6 +321,17 @@ onBeforeUnmount(() => {
 }
 .sidebar {
   display: none;
+}
+/* The company shrinks long before the account (U1 recheck 4). The
+   account takes no more than its button's 11 rem, so what's left is the
+   company's. */
+.bar-company {
+  flex-shrink: 1000;
+}
+.bar-account {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 11rem;
 }
 .bar-row {
   display: flex;
