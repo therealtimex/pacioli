@@ -595,8 +595,9 @@ export interface TillTakingsRow {
   /** The method's type: Cash or Bank (a Card method waits on #74). */
   type: string;
   /**
-   * The method's account; a Cash method with none set: the session's cash
-   * account, as the batch section's `byMethod` gives it.
+   * A Cash method's: the session's cash account, where its payments post,
+   * even when the method names an account of its own (the batch section's
+   * `byMethod` account). Any other method's: its own.
    */
   account: string | null;
   taken: string;

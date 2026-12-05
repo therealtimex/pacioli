@@ -306,9 +306,10 @@ async function salesOf(fyo: Fyo, session: string) {
  * posted once the batch has; a discarded sale's are gone. `takingsTotal`
  * is the sum of `net`.
  *
- * `account`: the method's; a Cash method with none set is the session's
- * cash account, where its payments post, as the batch section's
- * `byMethod` gives it (verifier-2 r107).
+ * `account`: a Cash method's is the session's cash account, where its
+ * payments post, even when the method names an account of its own, as the
+ * batch section's `byMethod` gives it (verifier-2 r107, r109); any other
+ * method's is its own.
  */
 async function takingsOf(
   fyo: Fyo,
@@ -318,7 +319,7 @@ async function takingsOf(
   const rows = (await expectedPerMethod(fyo, session)).map((r) => ({
     method: r.method,
     type: r.type,
-    account: r.account || (r.type === 'Cash' ? cashAccount : null),
+    account: r.type === 'Cash' ? cashAccount : r.account,
     taken: moneyToString(r.taken),
     refunded: moneyToString(r.refunded),
     net: moneyToString(r.taken.sub(r.refunded)),
@@ -458,7 +459,12 @@ export async function tillSessionView(fyo: Fyo, name: string) {
           ? (await expectedPerMethod(fyo, name)).map((r) => ({
               method: r.method,
               type: r.type,
-              account: r.account,
+              // As takings: a Cash row is the session's cash account
+              // (verifier-2 r109 note 2).
+              account:
+                r.type === 'Cash'
+                  ? (s.cashAccount as string) || null
+                  : r.account,
               opening: moneyToString(r.opening),
               taken: moneyToString(r.taken),
               refunded: moneyToString(r.refunded),
