@@ -604,6 +604,38 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       'every page’s source file exists (its GitHub link resolves on master), and design.md has its Gallery heading'
     );
 
+    // verifier-2 r79 suggestion 2: junk in the address falls back (the
+    // first page, all states, light, 1280), as design.md says; never a
+    // 7 px frame.
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto(`${base}/#page=nope&scenario=zzz&theme=sepia&width=7`);
+    await page.reload();
+    await page.waitForSelector('[data-test=g-frame]');
+    const junk = await page.evaluate(() => {
+      const v = (s: string) =>
+        (document.querySelector(`[data-test=${s}]`) as HTMLSelectElement).value;
+      return {
+        page: v('g-page'),
+        scenario: v('g-scenario'),
+        theme: v('g-theme'),
+        width: v('g-width'),
+        frameWidth: (
+          document.querySelector('[data-test=g-frame]') as HTMLElement
+        ).getBoundingClientRect().width,
+      };
+    });
+    t.deepEqual(
+      junk,
+      {
+        page: manifest[0].id,
+        scenario: 'all',
+        theme: 'light',
+        width: '1280',
+        frameWidth: 1280,
+      },
+      `junk in the address (a page, scenario, theme and width that don't exist) falls back: ${manifest[0].id}, all states, light, 1280`
+    );
+
     // Every entry has its required states, or says why not.
     t.deepEqual(
       manifest.filter((e) => e.missing.length).map((e) => [e.id, e.missing]),
