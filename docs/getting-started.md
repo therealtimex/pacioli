@@ -81,7 +81,7 @@ cat .pacioli/approver.token
 
 Keep it like a password. An agent that can read this file, or that drives the browser you sign in with, could approve for you. `agent-tools/APPROVALS.md` has the full threat model.
 
-`.pacioli/agent.token` is **the agent's**. It drafts, reads and posts what you approved, and can't approve anything. Give it to your agent: the example below sends it with every call.
+The agent token is **the agent's**. It drafts, reads and posts what you approved, and can't approve anything. Show it in Pacioli on the **Connect your agent** page (or `POST /api/agent-token`, below) and give it to your agent. It's also in `.pacioli/agent.token`, which the example below reads and sends with every call.
 
 ## 5. Open the approval UI
 
@@ -180,7 +180,7 @@ An agent that sends its token from the start, as `tool()` above does, carries on
 **When the agent is refused,** Pacioli records it: when, why, and which tool. It never keeps the token or what the call sent. Home shows an alert at the top, in words, with one thing to do, and Agent activity lists the refused calls under "Refused before reaching the books". `GET /api/agent-access` (your approver token) answers the same record. With several companies, the calls that named no company are shown to the owner only (`main`'s approver token).
 
 **To hand over the key:**
-- Your company's agent token: the **Connect your agent** page (from the alert, or after adding the first cashier) shows it after you give a reason, with Copy, and says where the agent puts it. Or `.pacioli/agent.token`, or `POST /api/agent-token` with your approver token and `{"confirm":"show","approverId":"<your name>","reason":"<why>"}`. Each time it's shown is recorded in your approver log, without the token.
+- Your company's agent token: the **Connect your agent** page (from the alert, or after adding the first cashier) shows it after you give a reason, with Copy, and says where the agent puts it. Or `POST /api/agent-token` with your approver token and `{"confirm":"show","approverId":"<your name>","reason":"<why>"}`. Each time it's shown is recorded in your approver log, without the token. The second way is the file, `.pacioli/agent.token`.
 - As the owner, any open company's agent token, your first company's too: **Show agent key** on the Companies page.
 - Or `POST /api/companies/<id>/agent-token`, the same body.
 - An agent token can be shown again whenever you need it, and it can't approve. Never give the agent your approver token: the agent tools refuse it (403), and Pacioli records that too.
@@ -188,6 +188,19 @@ An agent that sends its token from the start, as `tool()` above does, carries on
 **The sample month** (`yarn agent:scenario`) needs both tokens in the environment: `PACIOLI_APPROVER_TOKEN` and `PACIOLI_AGENT_TOOL_TOKEN`.
 
 More: [`docs/several-companies.md`](several-companies.md).
+
+## Replace the approver key
+
+Replace it when someone else may have it: for example when your agent was given it. Home then says so ("Your agent sent your approver key"). Pacioli refuses that key on the agent tools, but whoever holds it can approve.
+
+1. Take the approver key out of your agent, and give the agent its agent key (**Connect your agent**).
+2. Stop the server.
+3. Move the key's file aside. Keep it until the new key works.
+   - Your first company: `.pacioli/approver.token`. In RealTimeX (the Local App), also move `approver.claimed` from the data folder, so the setup page shows the new key once.
+   - A further company: `.pacioli/companies/<id>/approver.token`. It isn't made again on its own, so write a new one: `openssl rand -hex 32 > .pacioli/companies/<id>/approver.token`, then `chmod 600` it.
+   - If you set `PACIOLI_APPROVER_TOKEN` yourself, change that instead.
+4. Start the server. For your first company the log says `created approver token …`. Sign in again with the new key, and give a further company's new key to whoever approves for it (**Show approver token** on the Companies page).
+5. Approvals given with the old key for drafts not yet posted no longer verify: approve them again. Posted documents don't change. More: `agent-tools/APPROVALS.md`, "Token rotation".
 
 ## 9. Build the Local App
 

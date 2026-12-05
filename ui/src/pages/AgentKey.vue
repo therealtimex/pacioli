@@ -11,14 +11,22 @@
  *   approver's name and reason, never the key), so it can be shown again.
  * - Where to put it: the header an agent of your own sends; in RealTimeX,
  *   its secrets (give the agent the item's name, never the key in a chat).
+ * - lead r90 (Product/UX S3 4, 5): focus goes to the key when it's shown
+ *   and back to "Show the agent key" when it's hidden. While the page is
+ *   open it reads the record again every few seconds (not while the tab is
+ *   hidden); when the agent's key arrives it says "Connected" and the alert
+ *   goes. A failed refresh keeps what the page shows.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
   AGENT_KEY_HEADER,
+  AGENT_POLL_MS,
   openAlerts,
   reasonKey,
+  REPLACE_KEY_DOC,
   type AgentAccessView,
 } from '../lib/agentAccess';
+import { focusAfter } from '../lib/focusHeading';
 import { ownerAct } from '../lib/companies';
 import { when } from '../lib/format';
 import { session, t } from '../lib/session';
@@ -37,7 +45,42 @@ import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('agentKey.title'));
 const access = useLoad<AgentAccessView>(() => api.agentAccess(token()));
-onMounted(access.load);
+/** The agent's key as first seen here; a later one means it just arrived. */
+let firstSeen: string | null | undefined;
+const connectedAt = ref<string | null>(null);
+function noteKey(v: AgentAccessView | null) {
+  if (!v) return;
+  const at = v.company.keyInUseAt ?? null;
+  if (firstSeen === undefined) firstSeen = at;
+  else if (at && (!firstSeen || Date.parse(at) > Date.parse(firstSeen)))
+    connectedAt.value = at;
+}
+let poll: ReturnType<typeof setInterval> | undefined;
+let refreshing = false;
+/** A quiet read: it replaces the view only when it answers. */
+async function refresh() {
+  if (refreshing || document.visibilityState === 'hidden') return;
+  refreshing = true;
+  try {
+    const v = await api.agentAccess(token());
+    access.data.value = v;
+    access.error.value = '';
+    noteKey(v);
+  } catch {
+    // Keep what the page shows; the next read tries again.
+  } finally {
+    refreshing = false;
+  }
+}
+onMounted(async () => {
+  await access.load();
+  noteKey(access.data.value);
+  poll = setInterval(() => void refresh(), AGENT_POLL_MS);
+});
+onBeforeUnmount(() => {
+  if (poll !== undefined) clearInterval(poll);
+  poll = undefined;
+});
 const companyName = computed(
   () => session.company?.name || session.company?.id || ''
 );
@@ -82,6 +125,7 @@ async function show() {
     shown.value = r.agentToken;
     copied.value = '';
     asking.value = false;
+    void focusAfter('#agent-key-token');
   } catch (err) {
     sendError.value = handleError(err);
   } finally {
@@ -98,11 +142,15 @@ async function copy() {
   }
 }
 /** Hidden, or the page left: the key leaves the page. */
-function hide() {
+function clear() {
   shown.value = null;
   copied.value = '';
 }
-onBeforeUnmount(hide);
+function hide() {
+  clear();
+  void focusAfter('[data-test="agent-key-show"]');
+}
+onBeforeUnmount(clear);
 </script>
 
 <template>
@@ -122,10 +170,31 @@ onBeforeUnmount(hide);
       tone="warn"
       data-test="agent-key-alert"
       :data-reason="alert.reason"
-      >{{ t(reasonKey(alert.reason)!, { at: when(alert.at), name: alert.name })
-      }}</Alert
+      ><p>
+        {{ t(reasonKey(alert.reason)!, { at: when(alert.at), name: alert.name }) }}
+      </p>
+      <a
+        v-if="alert.reason === 'approver_key'"
+        :href="REPLACE_KEY_DOC"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="link"
+        data-test="agent-key-replace"
+        >{{ t('agentAccess.howReplace') }}</a
+      ></Alert
     >
-    <p v-if="access.data.value" class="text-sm" data-test="agent-key-in-use">
+    <Alert
+      v-if="connectedAt"
+      tone="ok"
+      role="status"
+      data-test="agent-key-connected"
+      >{{ t('agentKey.connected', { at: when(connectedAt) }) }}</Alert
+    >
+    <p
+      v-else-if="access.data.value"
+      class="text-sm"
+      data-test="agent-key-in-use"
+    >
       {{
         keyInUseAt
           ? t('agentKey.inUse', { at: when(keyInUseAt) })

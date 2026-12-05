@@ -10,8 +10,10 @@ import {
   actionKey,
   openAlerts,
   reasonKey,
+  REPLACE_KEY_DOC,
   type AccessAlert,
 } from '../lib/agentAccess';
+import { focusAfter } from '../lib/focusHeading';
 import { ownerAct } from '../lib/companies';
 import {
   bankAccountInUse,
@@ -52,6 +54,15 @@ const waiting = useLoad(async () => {
   return { batches: b.batches.length, singles: a.approvals.length };
 });
 const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
+// #68 (lead r90, Product/UX S3 3): the heading first, above the alerts; the
+// session's name until the company view answers.
+const homeName = computed(
+  () =>
+    company.data.value?.companyName ||
+    session.company?.name ||
+    session.company?.id ||
+    ''
+);
 // Accounts never used (no statement, no lines, no balance) stay on the Bank page.
 const bankShown = computed(() =>
   (bank.data.value?.accounts ?? []).filter(bankAccountInUse)
@@ -111,6 +122,10 @@ async function sendDismiss() {
     );
     dismissing.value = null;
     await access.load();
+    // lead r90 (S3 4): on to the next alert, or the page's heading.
+    void focusAfter(
+      alerts.value.length ? '[data-test="home-agent-alert"]' : 'main h1'
+    );
   } catch (err) {
     dismissError.value = handleError(err);
   } finally {
@@ -132,6 +147,9 @@ onMounted(() => {
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="home">
+    <h1 v-if="homeName" class="text-2xl font-semibold" data-test="home-name">
+      {{ homeName }}
+    </h1>
     <Alert
       v-for="a in alerts"
       :key="a.scope"
@@ -164,6 +182,15 @@ onMounted(() => {
         <span class="mono text-xs" data-test="home-agent-alert-code">{{
           a.code
         }}</span>
+        <a
+          v-if="a.reason === 'approver_key'"
+          :href="REPLACE_KEY_DOC"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="link block mt-1"
+          data-test="home-agent-alert-replace"
+          >{{ t('agentAccess.howReplace') }}</a
+        >
       </details>
     </Alert>
 
@@ -172,9 +199,6 @@ onMounted(() => {
         company.error.value
       }}</Alert>
       <template v-if="company.data.value">
-        <h1 class="text-2xl font-semibold">
-          {{ company.data.value.companyName }}
-        </h1>
         <p class="text-text-muted">
           {{ company.data.value.country }} · {{ company.data.value.currency }}
           <template v-if="company.data.value.fiscalYearStart">

@@ -77,8 +77,8 @@ With a single company, nothing on this page changes anything: Pacioli works as i
 |---|---|
 | The Human, approving for `main` | `main`'s approver token (`approver.token` in the data folder, shown once on the setup page) |
 | The Human, approving for a further company | that company's approver token (shown once when it was made) |
-| `main`'s agent | `main`'s agent token: `<data folder>/agent.token` (made once by the launcher, 0600), or `PACIOLI_AGENT_TOOL_TOKEN` if that is set |
-| A further company's agent | that company's agent token: `<data folder>/companies/<id>/agent.token` |
+| `main`'s agent | `main`'s agent token: shown on **Connect your agent** (or `POST /api/agent-token`); also `<data folder>/agent.token` (made once by the launcher, 0600), or `PACIOLI_AGENT_TOOL_TOKEN` if that is set |
+| A further company's agent | that company's agent token: shown by the owner (**Show agent key** on Companies, or `POST /api/companies/<id>/agent-token`) or on that company's **Connect your agent**; also `<data folder>/companies/<id>/agent.token` |
 
 - **With one company,** an agent on the loopback address still needs no token, until the company has a live cashier (#65, below). Sending it anyway always works.
 - **With several companies,** every agent call must carry its company's agent token. Without one, or with a token that is no company's, the answer is **401** `{ "error": { "code": "company_token_required", … } }`: the server's envelope, not the agent tools' `success: false` one. It is never taken as `main`.

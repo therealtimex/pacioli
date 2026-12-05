@@ -2660,7 +2660,7 @@ export default language({
     'agentAccess.reason.cashier_sign_ins':
       'Your agent was refused at {at}. This company has cashier sign-ins, so your agent now needs its key on this computer too.',
     'agentAccess.reason.approver_key':
-      'Your agent sent your approver key at {at}, and Pacioli refused it. Never give the agent the approver key: give it the agent key.',
+      'Your agent sent your approver key at {at}. Pacioli refused it here, but anyone holding that key can approve. Take it out of your agent, give the agent its agent key, and replace your approver key.',
     'agentAccess.reason.remote_bad_key':
       'An agent on another computer was refused at {at}: its key is missing or wrong.',
     'agentAccess.reason.no_key':
@@ -2691,6 +2691,7 @@ export default language({
     'agentAccess.dismissWhat':
       'It goes from Home until the agent is refused again. The refused calls stay listed in Agent activity.',
     'agentAccess.details': 'Details',
+    'agentAccess.howReplace': 'How to replace it',
     'agentAccess.refusedTitle': 'Refused before reaching the books',
     'agentAccess.refusedIntro':
       'Calls Pacioli refused because the agent’s key was missing or wrong. Nothing was drafted.',
@@ -2701,6 +2702,7 @@ export default language({
       'Your agent drafts the books of {name} with its own key, the agent key. With it the agent can’t approve anything. Never give it your approver key.',
     'agentKey.inUse': 'Your agent last sent its key at {at}.',
     'agentKey.notSeen': 'Pacioli hasn’t seen your agent send its key yet.',
+    'agentKey.connected': 'Connected: your agent sent its key at {at}.',
     'agentKey.key': 'The agent key',
     'agentKey.keyWhat':
       'Show it to copy it for your agent. Each time it’s shown is recorded, with your name and reason.',

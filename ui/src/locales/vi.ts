@@ -2611,7 +2611,7 @@ export default language({
     'agentAccess.reason.cashier_sign_ins':
       'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
     'agentAccess.reason.approver_key':
-      'Agent của bạn đã gửi mã duyệt của bạn lúc {at}, và Pacioli đã từ chối. Không bao giờ đưa mã duyệt cho agent: hãy đưa mã agent.',
+      'Agent của bạn đã gửi mã duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent, đưa cho agent mã agent của nó, và thay mã duyệt của bạn.',
     'agentAccess.reason.remote_bad_key':
       'Một agent trên máy khác bị từ chối lúc {at}: mã của nó bị thiếu hoặc sai.',
     'agentAccess.reason.no_key':
@@ -2640,6 +2640,7 @@ export default language({
     'agentAccess.dismissWhat':
       'Cảnh báo rời khỏi Trang chủ cho đến khi agent bị từ chối lần nữa. Các lệnh gọi bị từ chối vẫn được liệt kê trong Hoạt động của agent.',
     'agentAccess.details': 'Chi tiết',
+    'agentAccess.howReplace': 'Cách thay mã duyệt',
     'agentAccess.refusedTitle': 'Bị từ chối trước khi vào sổ sách',
     'agentAccess.refusedIntro':
       'Các lệnh gọi Pacioli đã từ chối vì mã của agent bị thiếu hoặc sai. Không có gì được lập nháp.',
@@ -2650,6 +2651,8 @@ export default language({
       'Agent của bạn lập nháp sổ sách của {name} bằng mã riêng của nó, mã agent. Với mã này agent không duyệt được gì. Không bao giờ đưa cho nó mã duyệt của bạn.',
     'agentKey.inUse': 'Lần cuối agent của bạn gửi mã của nó lúc {at}.',
     'agentKey.notSeen': 'Pacioli chưa thấy agent của bạn gửi mã của nó.',
+    'agentKey.connected':
+      'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}.',
     'agentKey.key': 'Mã agent',
     'agentKey.keyWhat':
       'Hiện mã để sao chép cho agent của bạn. Mỗi lần hiện đều được ghi lại, kèm tên và lý do của bạn.',

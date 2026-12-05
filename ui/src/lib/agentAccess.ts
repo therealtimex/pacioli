@@ -190,3 +190,16 @@ export function recentRefusals(
  * apart, with Copy).
  */
 export const AGENT_KEY_HEADER = 'Authorization: Bearer <agent key>';
+
+/**
+ * #68 (lead r90, Product/UX S2 2): how to replace the approver key, in the
+ * docs (the public repository's getting-started guide).
+ */
+export const REPLACE_KEY_DOC =
+  'https://github.com/therealtimex/pacioli/blob/master/docs/getting-started.md#replace-the-approver-key';
+
+/**
+ * #68 (lead r90, Product/UX S3 5): Connect your agent reads the record again
+ * this often while it's open, to notice the agent's key arriving.
+ */
+export const AGENT_POLL_MS = 5000;

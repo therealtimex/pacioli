@@ -2763,7 +2763,7 @@ export default language({
     'agentAccess.reason.cashier_sign_ins':
       'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
     'agentAccess.reason.approver_key':
-      'Twój agent wysłał o {at} twój klucz zatwierdzającego i Pacioli go odrzucił. Nigdy nie dawaj agentowi klucza zatwierdzającego: daj mu klucz agenta.',
+      'Twój agent wysłał o {at} twój klucz zatwierdzającego. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać. Usuń go z agenta, daj agentowi jego klucz agenta i wymień swój klucz zatwierdzającego.',
     'agentAccess.reason.remote_bad_key':
       'Agent na innym komputerze został odrzucony o {at}: brak klucza albo klucz jest błędny.',
     'agentAccess.reason.no_key':
@@ -2797,6 +2797,7 @@ export default language({
     'agentAccess.dismissWhat':
       'Zniknie ze strony głównej, dopóki agent nie zostanie znowu odrzucony. Odrzucone wywołania zostają na liście w Aktywności agenta.',
     'agentAccess.details': 'Szczegóły',
+    'agentAccess.howReplace': 'Jak go wymienić',
     'agentAccess.refusedTitle': 'Odrzucone, zanim dotarły do ksiąg',
     'agentAccess.refusedIntro':
       'Wywołania, które Pacioli odrzucił, bo klucza agenta brakowało albo był błędny. Nic nie zostało przygotowane.',
@@ -2808,6 +2809,7 @@ export default language({
     'agentKey.inUse': 'Twój agent ostatnio wysłał swój klucz o {at}.',
     'agentKey.notSeen':
       'Pacioli jeszcze nie widział, by twój agent wysłał swój klucz.',
+    'agentKey.connected': 'Połączono: twój agent wysłał swój klucz o {at}.',
     'agentKey.key': 'Klucz agenta',
     'agentKey.keyWhat':
       'Pokaż go, aby skopiować go dla swojego agenta. Każde pokazanie jest zapisywane, z twoim imieniem i powodem.',

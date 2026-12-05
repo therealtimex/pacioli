@@ -93,7 +93,7 @@ const tone: Record<string, string> = {
           t('agentAccess.do.connect')
         }}</router-link>
       </p>
-      <table class="tbl tbl-cards" role="table">
+      <table class="tbl tbl-cards tbl-cards-content" role="table">
         <thead role="rowgroup">
           <tr role="row">
             <th role="columnheader">{{ t('activity.col.when') }}</th>
@@ -142,27 +142,54 @@ const tone: Record<string, string> = {
       </table>
     </Card>
     <Alert v-if="error" tone="error">{{ error }}</Alert>
+    <!-- lead r90 (Product/UX S3 7): cards when the content is narrow (the
+         sidebar open at 1024 px, or a phone), as the general ledger does. -->
     <Card as="div" class="overflow-x-auto">
-      <table class="tbl" data-test="activity-table">
-        <thead>
-          <tr>
-            <th>{{ t('activity.col.when') }}</th>
-            <th>{{ t('activity.col.tool') }}</th>
-            <th>{{ t('activity.col.agent') }}</th>
-            <th>{{ t('activity.col.what') }}</th>
-            <th>{{ t('activity.col.reason') }}</th>
-            <th>{{ t('list.col.status') }}</th>
+      <table
+        class="tbl tbl-cards tbl-cards-wide tbl-cards-content"
+        role="table"
+        data-test="activity-table"
+      >
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader">{{ t('activity.col.when') }}</th>
+            <th role="columnheader">{{ t('activity.col.tool') }}</th>
+            <th role="columnheader">{{ t('activity.col.agent') }}</th>
+            <th role="columnheader">{{ t('activity.col.what') }}</th>
+            <th role="columnheader">{{ t('activity.col.reason') }}</th>
+            <th role="columnheader">{{ t('list.col.status') }}</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="!loading && !actions.length">
-            <td colspan="6" class="text-text-muted">{{ t('list.empty') }}</td>
+        <tbody role="rowgroup">
+          <tr v-if="!loading && !actions.length" role="row">
+            <td role="cell" colspan="6" class="text-text-muted">
+              {{ t('list.empty') }}
+            </td>
           </tr>
-          <tr v-for="a in actions" :key="a.idempotencyKey">
-            <td class="whitespace-nowrap">{{ when(a.created) }}</td>
-            <td class="whitespace-nowrap font-medium">{{ a.tool }}</td>
-            <td>{{ a.agentId }}</td>
-            <td class="whitespace-nowrap">
+          <tr v-for="a in actions" :key="a.idempotencyKey" role="row">
+            <td role="cell" class="whitespace-nowrap">
+              {{ when(a.created) }}
+            </td>
+            <td
+              role="cell"
+              class="break-words font-medium"
+              :data-label="t('activity.col.tool')"
+            >
+              {{ a.tool }}
+            </td>
+            <td
+              role="cell"
+              class="break-words"
+              :data-label="t('activity.col.agent')"
+            >
+              {{ a.agentId }}
+            </td>
+            <td
+              role="cell"
+              class="break-words"
+              :class="{ 'cell-none': !a.referenceName }"
+              :data-label="t('activity.col.what')"
+            >
               <router-link
                 v-if="referenceLink(a.referenceType, a.referenceName)"
                 :to="referenceLink(a.referenceType, a.referenceName)!"
@@ -172,7 +199,11 @@ const tone: Record<string, string> = {
               >
               <span v-else>{{ a.referenceName ?? '' }}</span>
             </td>
-            <td class="max-w-md break-words">
+            <td
+              role="cell"
+              class="max-w-md break-words"
+              :data-label="t('activity.col.reason')"
+            >
               {{ a.reason }}
               <span
                 v-if="refusal(a)"
@@ -212,7 +243,11 @@ const tone: Record<string, string> = {
                 </details>
               </span>
             </td>
-            <td :class="tone[a.status] ?? ''">
+            <td
+              role="cell"
+              :class="tone[a.status] ?? ''"
+              :data-label="t('list.col.status')"
+            >
               {{ t(`activity.status.${a.status}`) }}
             </td>
           </tr>
