@@ -33,6 +33,7 @@ import {
   agentRefusalsView,
   agentRefusalWrites,
   dismissAgentRefusals,
+  flushAgentRefusals,
   INSTALLATION,
   recordAgentRefusal,
   recordAgentSuccess,
@@ -1037,6 +1038,74 @@ test('verifier-2 r67: a record read back keeps only what Pacioli writes', async 
     ],
     'a tampered file: an unknown reason, a bad count, foreign codes, names, folders and fields are dropped; no token, markup or caller text is shown'
   );
+});
+
+test('verifier-2 r68 (V2-13): a tied refusal resolved later stays resolved across a restart', async (t) => {
+  // The write condition (lead r88): a keyed call is written when it
+  // resolves an alert, including one whose last refusal tied with it.
+  fs.mkdirSync(path.join(dir, 'companies', 'synth-tie-restart'), {
+    recursive: true,
+    mode: 0o700,
+  });
+  const id = 'synth-tie-restart';
+  const t0 = Date.now() + 20 * WRITE_EVERY_MS;
+  let clock = t0;
+  setRefusalClock(() => clock);
+  const refuse = () =>
+    recordAgentRefusal(id, {
+      reason: 'cashier_sign_ins',
+      tool: null,
+      keySent: false,
+    });
+  try {
+    // A refusal, the keyed call and a refusal in one millisecond: open, 1.
+    refuse();
+    recordAgentSuccess(id, true);
+    refuse();
+    const tied = agentRefusalsView(id);
+    // The minute timer writes it: the file has keyInUseAt = the last refusal.
+    flushAgentRefusals();
+    const onDisk = JSON.parse(
+      fs.readFileSync(
+        path.join(dir, 'companies', id, 'agent-refusals.json'),
+        'utf8'
+      )
+    ) as { keyInUseAt: string; buckets: { lastAt: string }[] };
+    // A later keyed call resolves it; then a restart reads the file back.
+    clock = t0 + 50;
+    recordAgentSuccess(id, true);
+    const resolved = agentRefusalsView(id).open;
+    resetAgentRefusals();
+    const back = agentRefusalsView(id);
+    t.deepEqual(
+      [
+        [tied.open, tied.count],
+        onDisk.keyInUseAt === onDisk.buckets[0]?.lastAt,
+        resolved,
+        back.open,
+        back.keyInUseAt,
+      ],
+      [[true, 1], true, false, false, new Date(t0 + 50).toISOString()],
+      'tied (open, 1) and written so; the later keyed call resolves it, and it is still resolved when read back'
+    );
+
+    // V2-11: a keyed call with nothing to resolve is not written.
+    clock = t0 + 10 * WRITE_EVERY_MS;
+    flushAgentRefusals();
+    const before = agentRefusalWrites();
+    for (let i = 1; i <= 5; i++) {
+      clock += WRITE_EVERY_MS;
+      recordAgentSuccess(id, true);
+    }
+    flushAgentRefusals();
+    t.equal(
+      agentRefusalWrites() - before,
+      0,
+      'five keyed calls with nothing to resolve: nothing written'
+    );
+  } finally {
+    setRefusalClock(null);
+  }
 });
 
 test('bounded and throttled, whatever the rate', async (t) => {
