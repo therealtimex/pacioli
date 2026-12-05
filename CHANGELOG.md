@@ -40,14 +40,18 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - each till's `lastClose`, the cash its last close left in it;
   - the opening as measured against it, null for a till's first session;
   - who is signed in (`signedIn`) on `tills`.
+- **The statements' shapes, for the pages** ([#77](https://github.com/therealtimex/pacioli/issues/77), [#72](https://github.com/therealtimex/pacioli/issues/72)). `agent-tools/viewTypes.ts` declares each statement tool's answer (pinned to core's own types, so a difference fails the typecheck) and each view's, with its drill-down (`ledger`, `totalAccount`, the cash flow's `moved`). It still imports nothing, so the UI can import it. `testStatementKeyWalk` checks real answers against them, key by key.
+- **A revaluation in an invoice's settlements** ([#69](https://github.com/therealtimex/pacioli/issues/69)): a line of an Exchange Rate Revaluation entry is `kind: "revaluation"`, not `journal`.
 
 ### Changed
 - **An order with nothing to deliver says so** ([#75](https://github.com/therealtimex/pacioli/issues/75)).
   - An order with no stock-tracked line was "delivered" from the start. Its state is now `to bill`, `partly billed` or `completed`, and `progress.deliverySide` is false.
   - Orders with a stock line are unchanged.
   - A quote gives the sales orders made from it and `orderedAs`, the order it became. `list_quotes` takes `ordered`.
+- **A closed or cancelled order's state is `closed` or `cancelled`** ([#75](https://github.com/therealtimex/pacioli/issues/75)), stock or not, so it never reads as work left. Its lines keep what was left to deliver and bill.
 
 ### Fixed
+- **A till's Cash row names the till's cash account** ([#73](https://github.com/therealtimex/pacioli/issues/73)), where its payments post, even when the Cash method names an account of its own: in `takings` and the open session's `expected`.
 - **A cashier refused in someone else's till session is told who opened it** ([#65](https://github.com/therealtimex/pacioli/issues/65)). The owner ("ask the owner to close it before you open yours") or another cashier, by full name, where it used to say "another cashier" even when the owner had opened it. `details.openedBy` is `owner` or `cashier`; the code stays in `details.reason`, not in the words. A receipt of an invoice that is no till sale says that instead.
 
 ## v0.4.0 (preview), 2026-12-03
