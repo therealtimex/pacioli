@@ -24190,7 +24190,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     const ARRIVED = '2026-12-05T03:10:00.000Z';
     let reads = 0;
     let arrived = false;
-    let failNext = false;
+    let readsFail = false;
     const ck = await mountApp(
       'AgentKey.vue',
       '/agent-key',
@@ -24199,10 +24199,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ...withFocus({
           agentAccess: async () => {
             reads++;
-            if (failNext) {
-              failNext = false;
-              throw new Error('r90: a failed read');
-            }
+            if (readsFail) throw new Error('r90: a failed read');
             return view(
               arrived
                 ? {
@@ -24228,15 +24225,18 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     const afterShow = [...focused];
     await press(ck.byTest('agent-key-hide')[0]);
     const afterHide = [...focused];
-    // Reads go on; one fails: nothing changes on the page.
+    // Reads go on; while they fail, nothing changes on the page (no error,
+    // the alert and the line kept).
     const readsBefore = reads;
-    failNext = true;
+    readsFail = true;
     await until(() => reads >= readsBefore + 3);
     const duringFail = [
       ck.byTest('agent-key-alert').length,
       ck.byTest('agent-key-connected').length,
       flat(ck.byTest('agent-key-in-use')[0]),
+      textOf(ck.root).includes('r90: a failed read'),
     ];
+    readsFail = false;
     arrived = true;
     await until(() => ck.byTest('agent-key-connected').length > 0);
     const connected = [
@@ -24262,11 +24262,11 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         acc.REPLACE_KEY_DOC,
         ['#agent-key-token'],
         ['#agent-key-token', '[data-test="agent-key-show"]'],
-        [1, 0, ses.t('agentKey.notSeen')],
+        [1, 0, ses.t('agentKey.notSeen'), false],
         [ses.t('agentKey.connected', { at: at(ARRIVED) }), 'status', 0, 0],
         0,
       ],
-      'Connect your agent: How to replace it with the approver key’s alert; focus to the key when shown, back to Show the agent key when hidden; it reads again while open (a failed read changes nothing); when the key arrives, “Connected: …” and the alert goes; no reads once left'
+      'Connect your agent: How to replace it with the approver key’s alert; focus to the key when shown, back to Show the agent key when hidden; it reads again while open (failed reads change nothing, no error); when the key arrives, “Connected: …” and the alert goes; no reads once left'
     );
     t.ok(
       acc.AGENT_POLL_MS > 0 && acc.AGENT_POLL_MS <= 10000,
