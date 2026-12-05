@@ -2370,6 +2370,10 @@ export default language({
     'orders.state.delivered': 'Wydane, nie w pełni zafakturowane',
     'orders.state.billed': 'Zafakturowane, nie w pełni wydane',
     'orders.state.completed': 'Zrealizowane',
+    // #75 (S3-5, lead ui r101): an order with nothing to deliver (services
+    // only), sales or purchase alike.
+    'orders.state.toBill': 'Do zafakturowania',
+    'orders.state.partlyBilled': 'Częściowo zafakturowane',
     'orders.state.purchase.open':
       'Nic jeszcze nie przyjęto ani nie zafakturowano',
     'orders.state.purchase.partlyDone': 'Częściowo przyjęte lub zafakturowane',

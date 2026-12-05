@@ -74,6 +74,29 @@ async function invoicesFrom(fyo: Fyo, quote: string) {
 }
 
 /**
+ * #75 (lead r128, S3-6): the sales orders made from `quote`, oldest first,
+ * with each order's status (draft, confirmed, closed, cancelled).
+ */
+async function ordersFrom(fyo: Fyo, quote: string) {
+  const rows = (await fyo.db.getAllRaw('SalesOrder', {
+    fields: ['name', 'date', 'grandTotal', 'status'],
+    filters: { quote },
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map((r) => ({
+    name: r.name as string,
+    date: dateToISO(r.date),
+    grandTotal: moneyToString(fyo.pesa(r.grandTotal as string)),
+    status: (r.status as string) || 'draft',
+  }));
+}
+
+/** The newest order made from the quote that isn't cancelled; else null. */
+const orderedAs = (orders: { name: string; status: string }[]) =>
+  [...orders].reverse().find((o) => o.status !== 'cancelled')?.name ?? null;
+
+/**
  * A quote's amounts at the currency's minor unit. The core rounds only
  * invoice lines and taxes (Invoice.minorUnitDecimals), so a quote can hold
  * 59.9994 for 18% of 333.33, or 399.99999999984 for 4 Box of 12 at 100.00.
@@ -112,7 +135,15 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
     priceList: (doc.priceList as string) || null,
     postsToLedger: false,
     invoices: await invoicesFrom(fyo, doc.name as string),
+    // #75 (lead r128, S3-6): the orders made from it, and the one it
+    // became (null: none, or all cancelled).
+    ...(await quoteOrders(fyo, doc.name as string)),
   };
+}
+
+async function quoteOrders(fyo: Fyo, quote: string) {
+  const orders = await ordersFrom(fyo, quote);
+  return { orders, orderedAs: orderedAs(orders) };
 }
 
 const quoteFields = {
@@ -461,7 +492,7 @@ export const getQuoteTool: ReadTool = {
   name: 'get_quote',
   kind: 'read',
   description:
-    'One sales quote: customer, date, lines, totals, terms, and the invoices made from it (name, date, grand total, status).',
+    'One sales quote: customer, date, lines, totals, terms, the invoices made from it (name, date, grand total, status), and (#75) the sales orders made from it (name, date, grand total, status) with `orderedAs`, the order it became (the newest not cancelled; null: none).',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     return serializeQuote(
@@ -478,6 +509,11 @@ const listInput = s.object({
       'true: only quotes with a draft or posted invoice; false: only quotes without one.'
     )
   ),
+  ordered: s.optional(
+    s.boolean(
+      'true: only quotes that became an order (one not cancelled); false: only the others.'
+    )
+  ),
   limit: s.optional(
     s.int({
       min: 1,
@@ -491,7 +527,7 @@ export const listQuotesTool: ReadTool = {
   name: 'list_quotes',
   kind: 'read',
   description:
-    'Sales quotes, newest first: name, status, customer, date, grand total, and the invoices made from each. Filter by party, or by invoiced (true or false).',
+    'Sales quotes, newest first: name, status, customer, date, grand total, the invoices made from each, and (#75) the sales orders made from each with `orderedAs`, the order it became (the newest not cancelled; null: none). Filter by party, by invoiced or by ordered (true or false).',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const { fyo } = ctx;
@@ -515,6 +551,12 @@ export const listQuotesTool: ReadTool = {
       const invoices = await invoicesFrom(fyo, r.name as string);
       const invoiced = invoices.some((i) => i.status !== 'Cancelled');
       if (input.invoiced !== undefined && invoiced !== input.invoiced) continue;
+      const ordered = await quoteOrders(fyo, r.name as string);
+      if (
+        input.ordered !== undefined &&
+        (ordered.orderedAs !== null) !== input.ordered
+      )
+        continue;
       quotes.push({
         name: r.name as string,
         status: quoteStatus(r),
@@ -522,6 +564,7 @@ export const listQuotesTool: ReadTool = {
         date: dateToISO(r.date),
         grandTotal: quoteMoney(fyo, fyo.pesa(r.grandTotal as string)),
         invoices,
+        ...ordered,
       });
     }
     const limit = input.limit ?? 100;
