@@ -124,10 +124,10 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 Check every page at these widths:
 
 - **A wide window, 1920 px** (or 1440 px with the sidebar hidden): nothing is stretched past its page's width, and there's no centred empty band.
-- **1280 px:** desktop. Tables in full.
+- **1280 px:** desktop. Tables in full, except the approvals list with the sidebar open (cards, below).
 - **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). Here:
 
-  - The approvals list is cards. Its table needs about 60 rem of content, and in it document numbers, dates and the requester wrap only between words, never inside one ("JV-1004" stays whole).
+  - The approvals list is cards. It is a table from 66 rem of content (a 1312 px window with the sidebar open), and in it document numbers, dates, the requester and a decider's id wrap only between words, never inside one ("JV-1004" and "verifier-invariants" stay whole). Check it in both themes: dark's font is the wider.
   - The general ledger is cards too. It is a table from 52 rem of content, where a row's document wraps between its type and its number.
   - The trial balance fits as a table: a long account name wraps at its spaces.
 

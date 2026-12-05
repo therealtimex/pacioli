@@ -334,7 +334,7 @@ const typeName = (
               <td class="num">{{ r.documents }}</td>
               <!-- Product/UX U1 review S2 2: a range and a time wrap at
                    their spaces, never inside a date (not at its hyphens),
-                   so the eight columns fit about 60 rem of content. -->
+                   so the eight columns fit 66 rem of content. -->
               <td>
                 <template
                   v-for="(w, i) in pieces(dateRange(r.dateFrom, r.dateTo))"
@@ -469,12 +469,17 @@ const typeName = (
 </template>
 
 <style>
-/* The table needs about 60 rem; under that, the cards. Without the shell's
-   content container (a page drawn alone) the cards show. */
+/* The table from 66 rem of content (1312 px with the sidebar open); under
+   that, the cards. Every word and id is kept whole (Product/UX's U1 recheck
+   3, S2 2), so the table can't shrink to fit: 66 rem holds the scenario's
+   requesters ("verifier-invariants") and a long Delegate id in both themes
+   (dark, Plus Jakarta Sans, is the wider). Verifier-2 r80: at 60 rem the
+   table scrolled in its box in dark. Without the shell's content container
+   (a page drawn alone) the cards show. */
 .list-wide {
   display: none;
 }
-@container content (min-width: 60rem) {
+@container content (min-width: 66rem) {
   .list-wide {
     display: block;
   }

@@ -18914,9 +18914,10 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         });
       }
     }
-    // At 1279 (the table's tightest, 1023 px of content) and 1280.
+    // At 1312 (the table's tightest, 1056 px of content: verifier-2 r80
+    // moved the switch to 66 rem) and 1440.
     const chip: Record<number, unknown> = {};
-    for (const w of [1279, 1280]) {
+    for (const w of [1312, 1440]) {
       await page.setViewportSize({ width: w, height: 900 });
       await page.goto(`${server!.url}/#/approvals?filter=all`);
       await page.waitForSelector('[data-test=list] [data-test=decider-label]');
@@ -18985,9 +18986,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
             },
           ])
         ),
-        { 1279: [], 1280: [] },
+        { 1312: [], 1440: [] },
       ],
-      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1279 and 1280 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1312 and 1440 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
     );
 
     // lead r106 (Product/UX's U1 recheck 1, 2 and 5), in both themes (light
@@ -19097,6 +19098,84 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         ])
       ),
       'lead r106 in Chromium, light and dark: the trial balance fits 1024 with the sidebar, a long account name wrapping; the ledger is cards at 1087 (831 px of content), across the page, and a table that fits at 1088 (832); at 1920 the trial balance, the ledger and Home’s bank accounts sit in boxes as wide as their tables'
+    );
+
+    // verifier-2 r80 (lead r106: pin the switch edges in both themes): with
+    // the scenario's requester "verifier-invariants", a Human chip
+    // "verifier-probe" and r103's long Delegate id in the list, the
+    // approvals list is cards to 1055 px of content (1311 with the sidebar)
+    // and a table that fits its box from 1056 (1312), light and dark; the
+    // requester on one line.
+    const vje = await draftJE('2026-11-28', '17.00', 'r80 edge (synthetic)');
+    const vreq = await agentTool('request_approval', {
+      agentId: 'verifier-invariants',
+      idempotencyKey: key('r80-edge-req'),
+      schemaName: 'JournalEntry',
+      name: vje,
+    });
+    await api.decide(APPROVER_TOKEN, String(vreq.approval.id), {
+      decision: 'reject',
+      approverKind: 'human',
+      approverId: 'verifier-probe',
+      reason: 'r80: a Human chip at the edge (synthetic)',
+    });
+    const edge: Record<string, unknown> = {};
+    for (const th of ['light', 'dark']) {
+      for (const w of [1311, 1312]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        await page.goto(`${server!.url}/#/approvals?filter=all`);
+        await page.waitForFunction(() =>
+          document
+            .querySelector('main')
+            ?.textContent?.includes('verifier-probe')
+        );
+        await setTheme(th);
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(100);
+        edge[`${th} ${w}`] = await page.evaluate(() => {
+          const d = document.documentElement;
+          const wide = document.querySelector('main .list-wide') as HTMLElement;
+          const shown = wide.getClientRects().length > 0;
+          const who = [
+            ...wide.querySelectorAll('tbody td:nth-child(6) span'),
+          ].find((x) => x.textContent === 'verifier-invariants');
+          return {
+            sidebar:
+              (document.querySelector('[data-test=sidebar]')?.getClientRects()
+                .length ?? 0) > 0,
+            content: Math.round(
+              document
+                .querySelector('[data-test=content]')!
+                .getBoundingClientRect().width
+            ),
+            table: shown,
+            page: d.scrollWidth - d.clientWidth,
+            box: shown ? wide.scrollWidth - wide.clientWidth : null,
+            oneLine: shown ? who?.getClientRects().length === 1 : null,
+          };
+        });
+      }
+    }
+    await setTheme('light');
+    t.deepEqual(
+      edge,
+      Object.fromEntries(
+        Object.keys(edge).map((k) => {
+          const table = k.endsWith(' 1312');
+          return [
+            k,
+            {
+              sidebar: true,
+              content: table ? 1056 : 1055,
+              table,
+              page: 0,
+              box: table ? 0 : null,
+              oneLine: table ? true : null,
+            },
+          ];
+        })
+      ),
+      'verifier-2 r80 in Chromium, light and dark, the sidebar open: with "verifier-invariants" as a requester, a Human chip and a long Delegate id, the approvals list is cards at 1311 (1055 px of content) and a table that fits its box at 1312 (1056 px, 66 rem), the requester on one line'
     );
 
     // r103 (S3 7): a cashier with a long name at 390: the account button
