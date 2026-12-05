@@ -17,8 +17,11 @@ import type { RawValueMap } from 'fyo/core/types';
 import type { QueryFilter } from 'utils/db/types';
 import { Doc } from 'fyo/model/doc';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
+import type { LastClose } from 'models/inventory/Point of Sale/tillSessionCore';
 import {
   expectedPerMethod,
+  lastCloseOf,
+  openingOf,
   sessionDocuments,
   tillCashAccount,
   tillDenominations,
@@ -31,6 +34,35 @@ import { toCalendarDate } from 'utils/dates';
 import { getBatch, tillSectionOfBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
+import type {
+  TillLastCloseView,
+  TillOpeningView,
+  TillTakingsView,
+} from '../viewTypes';
+
+/** #73: a till's last close, as the views and the open route give it. */
+export function lastCloseView(lc: LastClose | null): TillLastCloseView | null {
+  return lc
+    ? {
+        session: lc.session,
+        closingTotal: moneyToString(lc.closingTotal),
+        cashOut: moneyToString(lc.cashOut),
+        expected: moneyToString(lc.expected),
+      }
+    : null;
+}
+
+/** #73: a stored session's opening, through the core's openingOf. */
+function openingView(fyo: Fyo, row: Record<string, unknown>): TillOpeningView {
+  const o = openingOf(fyo, row);
+  return {
+    expectedFrom: o.expectedFrom,
+    expectedAtOpen: o.expectedAtOpen ? moneyToString(o.expectedAtOpen) : null,
+    openingDifference: o.openingDifference
+      ? moneyToString(o.openingDifference)
+      : null,
+  };
+}
 
 type Row = RawValueMap;
 type PosSettings = Record<string, unknown> | undefined;
@@ -123,6 +155,9 @@ export async function tillsView(fyo: Fyo) {
         : null,
       cashOutAccounts,
       openSession: open?.name ?? null,
+      // #73: the till's last close; its `expected` is the cash the next
+      // opening count is measured against (null: the till's first).
+      lastClose: lastCloseView(await lastCloseOf(fyo, name)),
     });
   }
   return { tills };
@@ -144,6 +179,9 @@ const SESSION_FIELDS = [
   'openingTotal',
   'ledgerAtOpen',
   'openingDifference',
+  // #73: read through openingOf (null for a till's first session).
+  'expectedFrom',
+  'expectedAtOpen',
   'closingTotal',
   'closingEntry',
 ];
@@ -257,6 +295,42 @@ async function salesOf(fyo: Fyo, session: string) {
   return out;
 }
 
+/**
+ * #73 (lead r128, S2-9): what the session took per payment method, at
+ * every status, in one shape:
+ * - `taken`: sales;
+ * - `refunded`: returns;
+ * - `net`: taken − refunded.
+ * `type` is the method's (Cash or Bank; a Card method waits on #74).
+ * From the session's payments (expectedPerMethod): drafts while open,
+ * posted once the batch has; a discarded sale's are gone. `takingsTotal`
+ * is the sum of `net`.
+ *
+ * `account`: the method's; a Cash method with none set is the session's
+ * cash account, where its payments post, as the batch section's
+ * `byMethod` gives it (verifier-2 r107).
+ */
+async function takingsOf(
+  fyo: Fyo,
+  session: string,
+  cashAccount: string | null
+): Promise<TillTakingsView> {
+  const rows = (await expectedPerMethod(fyo, session)).map((r) => ({
+    method: r.method,
+    type: r.type,
+    account: r.account || (r.type === 'Cash' ? cashAccount : null),
+    taken: moneyToString(r.taken),
+    refunded: moneyToString(r.refunded),
+    net: moneyToString(r.taken.sub(r.refunded)),
+    netMoney: r.taken.sub(r.refunded),
+  }));
+  const total = rows.reduce((a, r) => a.add(r.netMoney), fyo.pesa(0));
+  return {
+    takings: rows.map(({ netMoney: _n, ...r }) => r),
+    takingsTotal: moneyToString(total),
+  };
+}
+
 const tieOut = (tie: Awaited<ReturnType<typeof tillSessionTie>>) => ({
   ties: tie.ties,
   posted: tie.posted,
@@ -306,6 +380,12 @@ export async function tillSessionsView(
       total: moneyToString(total),
       batch: (s.batch as string) || null,
       ties,
+      // #73: per payment method, taken, refunded, net.
+      ...(await takingsOf(
+        fyo,
+        String(s.name),
+        (s.cashAccount as string) || null
+      )),
     });
   }
   return { sessions };
@@ -362,8 +442,10 @@ export async function tillSessionView(fyo: Fyo, name: string) {
       batch: (s.batch as string) || null,
       openingCount: await counts('OpeningCash'),
       openingTotal: m(fyo, s.openingTotal),
+      // The cash account's balance at opening, information only (#73).
       ledgerAtOpen: m(fyo, s.ledgerAtOpen),
-      openingDifference: m(fyo, s.openingDifference),
+      // #73: against the till's last close; null for its first session.
+      ...openingView(fyo, s),
       closingCount: await counts('ClosingCash'),
       closingTotal: s.closingTotal == null ? null : m(fyo, s.closingTotal),
       closingEntry: (s.closingEntry as string) || null,
@@ -384,6 +466,9 @@ export async function tillSessionView(fyo: Fyo, name: string) {
             }))
           : null,
       section,
+      // #73: per payment method, at every status (expected's taken and
+      // refunded while open; the same after).
+      ...(await takingsOf(fyo, name, (s.cashAccount as string) || null)),
       tie:
         status === 'posted' || status === 'closed'
           ? tieOut(await tillSessionTie(fyo, name))

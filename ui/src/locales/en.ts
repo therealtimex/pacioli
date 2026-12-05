@@ -2277,6 +2277,10 @@ export default language({
     'orders.state.delivered': 'Delivered, not all billed',
     'orders.state.billed': 'Billed, not all delivered',
     'orders.state.completed': 'Completed',
+    // #75 (S3-5, lead ui r101): an order with nothing to deliver (services
+    // only), sales or purchase alike.
+    'orders.state.toBill': 'To bill',
+    'orders.state.partlyBilled': 'Partly billed',
     'orders.state.purchase.open': 'Nothing received or billed yet',
     'orders.state.purchase.partlyDone': 'Partly received or billed',
     'orders.state.purchase.delivered': 'Received, not all billed',

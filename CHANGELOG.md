@@ -35,6 +35,21 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
   A credit note's amount is derived, not stored, so existing notes need nothing.
 
+- **The till's views for the owner's page** ([#73](https://github.com/therealtimex/pacioli/issues/73)), on core-dev-2's opening check:
+  - a session's `takings` per payment method at every status, and `takingsTotal`;
+  - each till's `lastClose`, the cash its last close left in it;
+  - the opening as measured against it, null for a till's first session;
+  - who is signed in (`signedIn`) on `tills`.
+
+### Changed
+- **An order with nothing to deliver says so** ([#75](https://github.com/therealtimex/pacioli/issues/75)).
+  - An order with no stock-tracked line was "delivered" from the start. Its state is now `to bill`, `partly billed` or `completed`, and `progress.deliverySide` is false.
+  - Orders with a stock line are unchanged.
+  - A quote gives the sales orders made from it and `orderedAs`, the order it became. `list_quotes` takes `ordered`.
+
+### Fixed
+- **A cashier refused in someone else's till session is told who opened it** ([#65](https://github.com/therealtimex/pacioli/issues/65)). The owner ("ask the owner to close it before you open yours") or another cashier, by full name, where it used to say "another cashier" even when the owner had opened it. `details.openedBy` is `owner` or `cashier`; the code stays in `details.reason`, not in the words. A receipt of an invoice that is no till sale says that instead.
+
 ## v0.4.0 (preview), 2026-12-03
 
 Parity with Frappe Books, without its desktop app ([#1](https://github.com/therealtimex/pacioli/issues/1)), and the modules beyond it. Still a **preview**: keep your official books elsewhere and run Pacioli beside them, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). In short, by issue (the sections after the summary give the details where an entry was written):

@@ -766,6 +766,20 @@ test('B (verifier-2 r103): a payment posted is not taken off twice, in a single 
     [[true, '40.00', '60.00', '40.00'], 40],
     'posted: owes 40.00 now, which already counts it; after 40.00, not 0.00'
   );
+  // verifier-2 r104: posted, then cancelled, it counts as not posted again
+  // (paymentPosted reads the payment: posted and not cancelled).
+  const cancel = await write('request_approval', {
+    schemaName: 'Payment',
+    name: p,
+    action: 'cancel',
+  });
+  await approve(cancel.approval.id);
+  await write('cancel_document', { schemaName: 'Payment', name: p });
+  t.deepEqual(
+    [settle((await one(id)).settles[0]), Number(await owes(inv))],
+    [[false, '100.00', '60.00', '40.00'], 100],
+    'the payment cancelled: not posted again, owes 100.00; after it 40.00'
+  );
 
   // A batch item: 100.00 owed, a payment of 30.00.
   const inv2 = await sale('OV Birch', '2026-06-01', 1);

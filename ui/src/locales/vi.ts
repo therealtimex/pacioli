@@ -2234,6 +2234,10 @@ export default language({
     'orders.state.delivered': 'Đã giao đủ, chưa lập đủ hóa đơn',
     'orders.state.billed': 'Đã lập đủ hóa đơn, chưa giao đủ',
     'orders.state.completed': 'Hoàn tất',
+    // #75 (S3-5, lead ui r101): an order with nothing to deliver (services
+    // only), sales or purchase alike.
+    'orders.state.toBill': 'Chờ lập hóa đơn',
+    'orders.state.partlyBilled': 'Đã lập hóa đơn một phần',
     'orders.state.purchase.open': 'Chưa nhận, chưa nhận hóa đơn',
     'orders.state.purchase.partlyDone': 'Đã nhận hàng hoặc hóa đơn một phần',
     'orders.state.purchase.delivered': 'Đã nhận đủ hàng, chưa đủ hóa đơn',

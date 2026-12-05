@@ -40,7 +40,7 @@ import {
 } from '../batches';
 import { AgentToolError, toAgentToolError } from '../errors';
 import { tillReceiptModel } from '../print/tillReceiptModel';
-import { tillReturnSourceView } from './tillViews';
+import { lastCloseView, tillReturnSourceView } from './tillViews';
 import { serialized } from '../invoke';
 import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
@@ -364,6 +364,12 @@ export async function openSession(
             openingDifference: opened.difference
               ? moneyToString(opened.difference)
               : null,
+            // #73: what it is measured against, and the close it's from.
+            expectedAtOpen: opened.expectedAtOpen
+              ? moneyToString(opened.expectedAtOpen)
+              : null,
+            expectedFrom: opened.lastClose?.session ?? null,
+            lastClose: lastCloseView(opened.lastClose),
             message: opened.message,
           },
         },

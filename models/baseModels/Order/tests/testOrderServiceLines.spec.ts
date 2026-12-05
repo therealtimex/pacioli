@@ -96,7 +96,7 @@ test('masters: a service, a stocked item (with stock), a customer', async () => 
   await rec.submit();
 });
 
-test('a services-only order: delivered at once, "to bill", then completed', async (t) => {
+test('a services-only order: nothing to deliver, "to bill", then completed', async (t) => {
   const o = await confirmed([{ item: 'Tư Vấn', quantity: 2 }]);
   const p = await view(o.name!);
   t.deepEqual(
@@ -108,8 +108,10 @@ test('a services-only order: delivered at once, "to bill", then completed', asyn
       p.toDeliver,
       p.toBill,
     ],
-    [false, null, 0, 'delivered', false, true],
-    'confirmed: no delivery side, nothing to deliver; state delivered, to bill'
+    [false, null, 0, 'to bill', false, true],
+    // #75 (lead r128): was 'delivered'; a services-only order now says what
+    // is left, billing.
+    'confirmed: no delivery side, nothing to deliver; state to bill'
   );
   t.match(
     await code(() =>
