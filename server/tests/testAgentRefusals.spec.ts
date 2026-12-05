@@ -1108,6 +1108,78 @@ test('verifier-2 r68 (V2-13): a tied refusal resolved later stays resolved acros
   }
 });
 
+test('lead r88: a stamp from the future is capped when read back; open stays open, closed stays closed', async (t) => {
+  // The clock was a day ahead when these were written, then put right.
+  const DAY = 24 * 3600_000;
+  const ids = [
+    'synth-future-dismissed',
+    'synth-future-open',
+    'synth-future-keyed',
+  ];
+  for (const id of ids)
+    fs.mkdirSync(path.join(dir, 'companies', id), {
+      recursive: true,
+      mode: 0o700,
+    });
+  const [dismissed, open, keyed] = ids;
+  const t0 = Date.now() + 40 * WRITE_EVERY_MS;
+  const at = (n: number) => new Date(n).toISOString();
+  let clock = t0;
+  setRefusalClock(() => clock);
+  const refuse = (id: string) =>
+    recordAgentRefusal(id, {
+      reason: 'cashier_sign_ins',
+      tool: null,
+      keySent: false,
+    });
+  try {
+    recordAgentSuccess(open, true); // the key in use at t0, before the jump
+    clock = t0 + DAY;
+    refuse(dismissed);
+    dismissAgentRefusals(dismissed);
+    refuse(open);
+    refuse(keyed);
+    recordAgentSuccess(keyed, true);
+    resetAgentRefusals(); // written; read back below
+
+    clock = t0; // put right
+    const read = ids.map((id) => {
+      const v = agentRefusalsView(id);
+      return [v.open, v.count, v.last?.at, v.dismissedAt, v.keyInUseAt];
+    });
+    t.deepEqual(
+      read,
+      [
+        [false, 1, at(t0), at(t0 + 1), null],
+        [true, 1, at(t0), null, at(t0)],
+        [false, 1, at(t0), null, at(t0 + 1)],
+      ],
+      'read back a day early: every stamp capped at the read time; the dismissal and the keyed call stay 1 ms after the refusal they covered'
+    );
+
+    clock = t0 + 5;
+    refuse(dismissed);
+    refuse(keyed);
+    clock = t0 + 10;
+    recordAgentSuccess(open, true);
+    const after = ids.map((id) => {
+      const v = agentRefusalsView(id);
+      return [v.open, v.count, v.last?.at, v.keyInUseAt];
+    });
+    t.deepEqual(
+      after,
+      [
+        [true, 1, at(t0 + 5), null],
+        [false, 1, at(t0), at(t0 + 10)],
+        [true, 1, at(t0 + 5), at(t0 + 1)],
+      ],
+      'later refusals keep their own time (not a day ahead) and open a new episode; a keyed call resolves at its own time'
+    );
+  } finally {
+    setRefusalClock(null);
+  }
+});
+
 test('bounded and throttled, whatever the rate', async (t) => {
   let clock = Date.now() + 2 * WRITE_EVERY_MS;
   setRefusalClock(() => clock);

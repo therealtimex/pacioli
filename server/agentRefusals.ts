@@ -217,7 +217,37 @@ function parseScope(text: string): Scope {
       count: x.count,
     });
   }
-  return out;
+  return capFuture(out);
+}
+
+/**
+ * lead r88 (verifier-2 r68 note): a stamp from the future, read back, is
+ * capped at the read time. A clock that was ahead and was put right would
+ * otherwise floor every later refusal at that future time (a refusal is
+ * stamped no earlier than the last resolve or dismissal), and merge them
+ * all into one minute. The order is kept: a resolve or a dismissal that
+ * covered the refusals stays 1 ms after them, so a closed alert stays
+ * closed, and an open one stays open.
+ */
+function capFuture(s: Scope): Scope {
+  const t = now();
+  const rawLast = ms(lastAt(s));
+  const cap = (v: string) => (Date.parse(v) > t ? iso(t) : v);
+  for (const b of s.buckets) {
+    b.firstAt = cap(b.firstAt);
+    b.lastAt = cap(b.lastAt);
+  }
+  for (const e of s.recent) e.at = cap(e.at);
+  const last = ms(lastAt(s));
+  const after = (v: string | null): string | null => {
+    if (v === null) return null;
+    const covered = Date.parse(v) > rawLast;
+    const c = cap(v);
+    return covered && Date.parse(c) <= last ? iso(last + 1) : c;
+  };
+  s.keyInUseAt = after(s.keyInUseAt);
+  s.dismissedAt = after(s.dismissedAt);
+  return s;
 }
 
 function hold(scopeId: string): Held {
