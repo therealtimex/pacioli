@@ -102,12 +102,13 @@ function authorize(
   if (isLoopbackHost(headers)) {
     // #65 (lead r77): a till's browser runs on this machine, so once the
     // company has a live cashier, loopback is no longer only the agent:
-    // the agent tools then need the agent's own token here too.
+    // the agent tools then need the agent's own token here too. #68 (lead
+    // r90): the words send the owner to Connect your agent.
     if (!liveCashiers) return null;
     if (bearer && token && tokensEqual(bearer, token)) return null;
     return new AgentToolError(
       'UNAUTHORIZED',
-      "This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>).",
+      "This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
       // #68 (lead r85): why, for the owner's record (server/agentRefusals.ts).
       { reason: 'cashier_sign_ins' }
     );

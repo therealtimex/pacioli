@@ -223,7 +223,7 @@ const files = () =>
 const CASHIER_ANSWER = {
   success: false,
   error:
-    "This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>).",
+    "This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
   code: 'UNAUTHORIZED',
   details: { reason: 'cashier_sign_ins' },
 };

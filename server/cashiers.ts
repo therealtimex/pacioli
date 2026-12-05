@@ -96,7 +96,7 @@ async function freshId(fyo: Fyo): Promise<string> {
  * lead r78: the words for the Human when the one open company gets its first
  * live cashier, since nothing else hands the agent its token: from then on
  * the agent tools need it on this machine too (lead r77). That company is
- * always main (main is always open), so the file is main's.
+ * always main (main is always open).
  * #68 (lead r85): no file path; the approver shows the token instead.
  */
 export const AGENT_TOKEN_NOTE =
