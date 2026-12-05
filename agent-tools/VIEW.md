@@ -206,6 +206,7 @@ The routes return the agent tools' results; `format=csv` (default `json`) gives 
     - `payment`: a posted payment's row for it; `method` is the payment's method;
     - `creditNote`: a posted credit note, by what it took off the invoice. That is min(what was owed then, the note's total): the rest stays on the note, owed back. It isn't stored, so it is derived as the note's |total| − its |outstanding| − what was refunded or settled against the note. On a foreign invoice it is the note's whole total, as `foreignInvoicePosition` counts it;
     - `journal`: a posted journal line naming it, net (a sales invoice's credit − debit, a purchase invoice's debit − credit);
+    - `revaluation`: the same, for a line of an Exchange Rate Revaluation entry (`create_draft_revaluation` with `invoices`): what restating it at the closing rate moved. Negative when it raised what is owed. No foreign amount moves (`foreignAmount` "0.00");
     - `loyalty`: the loyalty points it redeems.
   - **On a foreign invoice** (#5), each row also gives `foreignAmount`, in the invoice's currency. Foreign invoices are settled by journal entries, never payments.
   - **`waitingPayments`:** draft payments (or journal entries) naming it, each `{ date, schemaName, name, method, amount, approval }`. `approval` is its newest open approval, `{ id, kind: "single" | "batch", status }`, or null.

@@ -414,7 +414,11 @@ export interface InboxAnswer {
 /** What took an invoice to what it owes (posted rows only). */
 export interface SettlementView {
   date: string | null;
-  kind: 'payment' | 'creditNote' | 'journal' | 'loyalty';
+  /**
+   * `revaluation` (lead r141): a line of an Exchange Rate Revaluation entry,
+   * the invoice restated at a closing rate (no foreign amount moves).
+   */
+  kind: 'payment' | 'creditNote' | 'journal' | 'revaluation' | 'loyalty';
   schemaName: string | null;
   name: string | null;
   /** The payment's method; null for every other kind. */
