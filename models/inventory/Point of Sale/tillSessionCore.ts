@@ -305,6 +305,28 @@ async function audit(
 }
 
 /**
+ * #73 (lead r88): an unposted session's state, in words, for the opening
+ * refusal: agents and logs read it, so never the raw status.
+ */
+export const UNPOSTED_SESSION_WORDS: Record<
+  Exclude<TillSessionStatus, 'posted' | 'closed'>,
+  string
+> = {
+  open: 'still open',
+  closingRequested: 'waiting for approval',
+  approved: 'approved, not posted yet',
+  rejected: 'its closing was rejected; close it again',
+};
+
+/** The words for an unposted session's status (never the status itself). */
+export function unpostedSessionWords(status: TillSessionStatus): string {
+  return (
+    (UNPOSTED_SESSION_WORDS as Record<string, string | undefined>)[status] ??
+    'not posted yet'
+  );
+}
+
+/**
  * The till's sessions that haven't posted (at most one, by the rule). A
  * session closed with nothing to post (lead r12) is done, like a posted one.
  */
@@ -569,9 +591,9 @@ export async function openTillSession(
     const s = unposted[0];
     throw new TillSessionError(
       'TILL_SESSION_OPEN',
-      `${till ? `Till ${till}` : 'The till'} already has session ${s.name} (${
-        s.status
-      }); it must post before another opens.`
+      `${till ? `Till ${till}` : 'The till'} already has session ${
+        s.name
+      } (${unpostedSessionWords(s.status)}); it must post before another opens.`
     );
   }
   const openingTotal = countTotal(fyo, input.openingCount ?? []);

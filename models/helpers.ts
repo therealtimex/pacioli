@@ -955,6 +955,39 @@ export async function getReturnQtyTotal(
  * Dates describe the invoice, never the day it happens to be posted.
  * Redeeming already earned points follows its separate rules (#16).
  */
+/**
+ * The program's dates and an invoice's calendar date: why it earns nothing,
+ * or null when the date is within the program. The one date rule for
+ * earning (core r88, from the core r84 reading): loyaltyProgramEarningStatus
+ * and Invoice._createLoyaltyPointEntry both read it, by storedCalendarDate
+ * (#60), so a date held at UTC midnight isn't read a day early west of UTC.
+ */
+export function loyaltyProgramDateRefusal(
+  program: Doc,
+  date: Date | string | null | undefined
+) {
+  const day = storedCalendarDate(date);
+  const fromDate = storedCalendarDate(program.fromDate as Date | string);
+  const toDate = storedCalendarDate(program.toDate as Date | string);
+  if (!day || (fromDate && day < fromDate)) {
+    return {
+      eligible: false,
+      reason: 'PROGRAM_NOT_STARTED',
+      message:
+        'This loyalty program starts after the invoice date; no points are earned.',
+    };
+  }
+  if (toDate && day > toDate) {
+    return {
+      eligible: false,
+      reason: 'PROGRAM_ENDED',
+      message:
+        'This loyalty program ended before the invoice date; no points are earned.',
+    };
+  }
+  return null;
+}
+
 export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
   const usedUp = {
     eligible: false,
@@ -976,25 +1009,8 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
   if (maximumUse > 0 && Number(program.used) >= maximumUse) {
     return usedUp;
   }
-  const day = storedCalendarDate(date);
-  const fromDate = storedCalendarDate(program.fromDate as Date | string);
-  const toDate = storedCalendarDate(program.toDate as Date | string);
-  if (!day || (fromDate && day < fromDate)) {
-    return {
-      eligible: false,
-      reason: 'PROGRAM_NOT_STARTED',
-      message:
-        'This loyalty program starts after the invoice date; no points are earned.',
-    };
-  }
-  if (toDate && day > toDate) {
-    return {
-      eligible: false,
-      reason: 'PROGRAM_ENDED',
-      message:
-        'This loyalty program ended before the invoice date; no points are earned.',
-    };
-  }
+  const outside = loyaltyProgramDateRefusal(program, date);
+  if (outside) return outside;
   return {
     eligible: true,
     reason: null,
