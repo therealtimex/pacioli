@@ -10,6 +10,9 @@
  * - no fetch or other network call, no /api/ address, no Authorization
  *   header, no token-shaped string, no absolute local path, in any HTML,
  *   JS or CSS file;
+ * - no host but the two the gallery may name (lead r117): GitHub (the
+ *   repository's links) and www.w3.org (SVG's namespace); no local
+ *   address (localhost, a loopback or any-address IP, a .local name);
  * - index.html refers to its files relatively only (the site is served
  *   under /pacioli/), and its icon is inline (no /favicon.ico request);
  * - the script and styles are under assets/.
@@ -33,7 +36,29 @@ function publishProblems(name, text) {
   if (/[0-9a-f]{32,}/i.test(text)) add('a token-shaped string');
   if (/\/Users\/|\/home\/|\/private\/|\/tmp\/|[A-Za-z]:\\\\/.test(text))
     add('a local path');
+  for (const host of hostsIn(text))
+    if (!HOSTS.includes(host)) add(`another host (${host})`);
+  if (
+    /\blocalhost\b|\b127\.\d+\.\d+\.\d+\b|\b0\.0\.0\.0\b|\[::1?\]|\b[a-z0-9-]+\.local\b/i.test(
+      text
+    )
+  )
+    add('a local address');
   return out;
+}
+
+/** The hosts a published file may name (lead r117). */
+const HOSTS = ['github.com', 'www.w3.org'];
+
+/** Every host named in an address (scheme://host), lowercased, once. */
+function hostsIn(text) {
+  return [
+    ...new Set(
+      [...text.matchAll(/\b[a-z][a-z0-9+.-]*:\/\/([^/\s"'`()<>?#\\:]+)/gi)].map(
+        (m) => m[1].toLowerCase()
+      )
+    ),
+  ];
 }
 
 /** index.html's src/href values that name files (data: ones aside). */
@@ -81,7 +106,7 @@ function checkBuild(dir) {
   return problems;
 }
 
-module.exports = { publishProblems, fileRefs, checkBuild };
+module.exports = { publishProblems, fileRefs, checkBuild, hostsIn, HOSTS };
 
 if (require.main === module) {
   const dir = process.argv[2];

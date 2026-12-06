@@ -53,7 +53,7 @@ Your books stay on your computer. Pacioli keeps the company file in its own fold
 
 ## Icon (proposal)
 
-`listing/icon.svg`: an open ledger with a check mark, drawn as line glyphs in the style `docs/design.md` describes. The tile is the kit's accent (`#36bffa`) and the lines are its accent foreground (`#0e0f0f`). The tile is solid, so the icon reads the same on light and dark panels. The design system has no logo yet; this is a proposal to replace freely.
+`listing/icon.svg`: an open ledger with a check mark, drawn as line glyphs in the style `docs/design.md` describes. The tile is the accent from `docs/design.md` (`#36bffa`) and the lines are its accent foreground (`#0e0f0f`). The tile is solid, so the icon reads the same on light and dark panels. The design system has no logo yet; this is a proposal to replace freely.
 
 ## Screenshots
 
