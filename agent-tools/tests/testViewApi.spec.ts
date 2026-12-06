@@ -155,6 +155,7 @@ const ROUTES = [
   '/api/view/accounts?account=1121&includeDisabled=false',
   '/api/view/number-series',
   '/api/view/number-series?schemaName=JournalEntry',
+  '/api/view/number-series-history?schemaName=JournalEntry&prefix=JV-&from=2026-01-01&to=2026-12-31',
   '/api/view/contacts',
   '/api/view/tax-templates',
   '/api/view/print/SalesInvoice/SINV-9999',
@@ -179,6 +180,8 @@ test('setup: a synthetic VND company on the headless server', async (t) => {
     },
   });
   const fyo = getFyo();
+  // #81: the history auth check must exercise a successful registered view.
+  t.ok(await fyo.db.exists('NumberSeries', 'JV-'), 'history auth matrix uses an existing series');
   for (const [code, parent, name] of [
     ...VN_SUB_ACCOUNTS,
     ['1122-01', '1122', 'Ngân hàng C (USD)'],
@@ -1242,6 +1245,26 @@ test('wrong input is refused with the field', async (t) => {
     const r = await api(route);
     t.deepEqual([r.status, r.body.code], [404, 'NOT_FOUND'], `${route}: 404`);
   }
+});
+
+test('#81: HTTP series history explains a discard without a document or ledger entry', async (t) => {
+  const name = await je('2026-03-31', 'SERIES-DISCARD', [
+    { account: '64227', debit: '10' },
+    { account: '1121-02', credit: '10' },
+  ]);
+  const before = await getFyo().db.count('AccountingLedgerEntry');
+  await write('discard_draft', { schemaName: 'JournalEntry', name });
+  const response = await api('/api/view/number-series-history?schemaName=JournalEntry&prefix=JV-&from=2026-03-31&to=2026-03-31');
+  t.equal(response.status, 200, 'the history route is registered');
+  const gone = response.body.numberSeriesHistory.numbers.find((r: Any) => r.name === name);
+  t.deepEqual([gone.status, gone.discarded.by, gone.discarded.reason], ['discarded', who.agentId, who.reason]);
+  t.equal((await api(`/api/view/document/JournalEntry/${name}`)).status, 404, 'the discarded number is not a document');
+  t.equal(await getFyo().db.count('AccountingLedgerEntry'), before, 'no ledger rows were posted');
+  const next = await je('2026-03-31', 'SERIES-NEXT', [
+    { account: '64227', debit: '10' },
+    { account: '1121-02', credit: '10' },
+  ]);
+  t.equal(Number(next.slice(3)), Number(name.slice(3)) + 1, 'the next document takes the following number');
 });
 
 test('no route writes anything', async (t) => {

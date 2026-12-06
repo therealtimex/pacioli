@@ -10,13 +10,15 @@
  *   frame never gets the token or a URL;
  * - "Save PDF" keeps the file instead. Nothing is stored.
  */
-import { ref, shallowRef } from 'vue';
+import { nextTick, ref, shallowRef } from 'vue';
 import { ApiError, isTokenRefusal } from '../../lib/api';
 import { downloadBytes } from '../../lib/download';
 import { isPdf, pdfBytes, type PrintResult } from '../../lib/print';
 import { receiptRequest, type Receipt } from '../../lib/till';
 import { t } from '../../lib/session';
 import { api, handleError, token } from '../../lib/useApi';
+import { tillWaitOf } from '../../lib/tillWait';
+import type { TillWait } from '../../lib/tillWait';
 import Alert from '../ui/Alert.vue';
 import Button from '../ui/Button.vue';
 import PdfPrint from '../PdfPrint.vue';
@@ -26,6 +28,8 @@ const props = defineProps<{ receipt: Receipt }>();
 // ------------------------------------------------------------ the PDF
 const busy = ref(false);
 const error = ref('');
+/** #79: a till's refusal (a receipt that isn't the cashier's): a wait. */
+const wait = ref<TillWait | null>(null);
 /** The fetched PDF, handed to PdfPrint. */
 const drawing = shallowRef<Uint8Array | null>(null);
 
@@ -41,14 +45,17 @@ async function fetchPdf(): Promise<PrintResult & { bytesOf: Uint8Array }> {
 }
 
 function failed(err: unknown) {
-  error.value =
-    err instanceof ApiError && !isTokenRefusal(err)
-      ? t('till.print.failed', { message: `${err.code}: ${err.message}` })
-      : err instanceof ApiError
-      ? handleError(err)
-      : t('till.print.failed', {
-          message: err instanceof Error ? err.message : String(err),
-        });
+  // #79: asked before the token check, which would sign the cashier out.
+  wait.value = tillWaitOf(err);
+  error.value = wait.value
+    ? ''
+    : err instanceof ApiError && !isTokenRefusal(err)
+    ? t('till.print.failed', { message: `${err.code}: ${err.message}` })
+    : err instanceof ApiError
+    ? handleError(err)
+    : t('till.print.failed', {
+        message: err instanceof Error ? err.message : String(err),
+      });
   busy.value = false;
   drawing.value = null;
 }
@@ -57,14 +64,19 @@ function failed(err: unknown) {
 const frameFailed = (message: string) => failed(new Error(message));
 
 /** Print tools-dev's PDF: fetched, then drawn and printed by PdfPrint. */
-async function print() {
+async function print(event?: MouseEvent) {
   if (busy.value) return;
+  // Capture before awaiting: currentTarget is cleared after dispatch.
+  const button = event?.currentTarget as HTMLElement | null | undefined;
   busy.value = true;
   error.value = '';
   try {
     drawing.value = (await fetchPdf()).bytesOf;
+    wait.value = null;
   } catch (err) {
     failed(err);
+    await nextTick();
+    button?.focus();
   }
 }
 const printed = () => {
@@ -77,6 +89,7 @@ async function save() {
   error.value = '';
   try {
     const p = await fetchPdf();
+    wait.value = null;
     downloadBytes(p.bytesOf, p.fileName, p.contentType || 'application/pdf');
     busy.value = false;
   } catch (err) {
@@ -108,6 +121,14 @@ defineExpose({ print });
     <Alert v-if="error" tone="error" data-test="till-print-error">{{
       error
     }}</Alert>
+    <Alert
+      v-if="wait"
+      tone="warn"
+      data-test="till-wait"
+      :data-reason="wait.reason"
+    >
+      <p>{{ wait.words }}</p>
+    </Alert>
 
     <PdfPrint
       :bytes="drawing"

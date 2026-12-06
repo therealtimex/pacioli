@@ -30,6 +30,8 @@ import { principalKey } from '../selfApproval';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { parseCsv } from 'models/bank/csv';
 import { InvoiceTaxError } from 'models/baseModels/Invoice/vietnamInvoice';
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -63,6 +65,7 @@ import {
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { AGENT_TOOL_CALL } from '../store';
 import { MAX_IMPORT_CONTENT, companyDecimals } from './imports';
 
 type Side = 'sales' | 'purchase';
@@ -953,7 +956,16 @@ async function importVatInvoices(
       formatUnits(net + sum(cat.lines.map((l) => l.vat)))
     );
     if (Math.abs(grand - expected) > 1e-6) {
-      await doc.delete();
+      await withDbTransaction(fyo, async () => {
+        await recordNumberSeriesDiscard(doc, {
+          by: input.agentId,
+          reason: `Pacioli's total is ${grand}, the invoice's ${expected}; nothing was created`,
+          source: 'import_mismatch',
+          referenceType: AGENT_TOOL_CALL,
+          referenceName: key,
+        });
+        await doc.delete();
+      });
       refuse(
         'core-differs',
         `Pacioli's total is ${grand}, the invoice's ${expected}; nothing was created`

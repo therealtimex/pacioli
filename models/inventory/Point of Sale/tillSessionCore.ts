@@ -36,6 +36,7 @@ import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { ValidationError } from 'fyo/utils/errors';
 import { withDbTransaction } from 'models/dbTransaction';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
 import type { Money } from 'pesa';
@@ -941,6 +942,13 @@ export async function discardTillSale(
       const doc = await fyo.doc.getDoc(d.schemaName, d.name, {
         skipDocumentCache: true,
       });
+      await recordNumberSeriesDiscard(doc, {
+        by: input.by,
+        reason: input.reason ?? null,
+        source: 'discard_till_sale',
+        referenceType: ModelNameEnum.TillSession,
+        referenceName: input.session,
+      });
       await doc.delete();
     }
     return await audit(fyo, {
@@ -1299,12 +1307,21 @@ export async function draftTillClosingEntry(
         );
       }
       // The session links it: unlink first (a foreign key).
-      await fyo.db.update(ModelNameEnum.TillSession, {
-        name: input.session,
-        closingEntry: null,
-      } as Record<string, unknown> as never);
-      fyo.doc.removeFromCache(ModelNameEnum.TillSession, input.session);
-      await doc.delete();
+      await withDbTransaction(fyo, async () => {
+        await fyo.db.update(ModelNameEnum.TillSession, {
+          name: input.session,
+          closingEntry: null,
+        } as Record<string, unknown> as never);
+        fyo.doc.removeFromCache(ModelNameEnum.TillSession, input.session);
+        await recordNumberSeriesDiscard(doc, {
+          by: input.by,
+          reason: 'the closing entry was drafted again',
+          source: 'till_closing_redraft',
+          referenceType: ModelNameEnum.TillSession,
+          referenceName: input.session,
+        });
+        await doc.delete();
+      });
     }
   }
 

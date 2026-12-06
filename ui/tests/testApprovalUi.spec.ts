@@ -12156,16 +12156,21 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       till.TILL_REFUSAL_CODES.filter(
-        (c) => !(`till.refusal.${c}` in TABLES[lang])
+        (c) => !(till.tillRefusalKey(c)! in TABLES[lang])
       ),
       [],
       `${lang}: each in words`
     );
   const { tillRefusalText } = await import('../src/lib/useTillSend');
   t.equal(
+    till.tillRefusalKey('SESSION_OPEN'),
+    'till.wait.sessionOpen',
+    '#80: SESSION_OPEN maps to its wait words; no unused refusal key'
+  );
+  t.equal(
     tillRefusalText(new ApiError(409, 'SESSION_OPEN', 'x')),
-    `${translate('en', 'till.refusal.SESSION_OPEN')} (SESSION_OPEN)`,
-    'a known code: its words and the code'
+    translate('en', 'till.wait.sessionOpen'),
+    '#80: an opening race is a wait without its code'
   );
   t.equal(
     tillRefusalText(
@@ -13459,7 +13464,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       twice.status,
       twice.code,
       tillRefusalText(twice)?.startsWith(
-        translate('en', 'till.refusal.SESSION_OPEN')
+        translate('en', 'till.wait.sessionOpen')
       ),
     ],
     [409, 'SESSION_OPEN', true],
@@ -20120,7 +20125,13 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
       q?: Record<string, string | undefined>
     ) =>
       name === 'tills'
-        ? { tills: tills25.map((x) => ({ ...x, openSession: null })) }
+        ? {
+            tills: tills25.map((x) => ({
+              ...x,
+              openSession: null,
+              waitingSession: null,
+            })),
+          }
         : api.view(tk, name, q),
     till: {
       ...api.till,
@@ -23466,6 +23477,50 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
   const cash = await import('../src/lib/cashiers');
   const tl = await import('../src/lib/till');
   const { tillRefusalText } = await import('../src/lib/useTillSend');
+  const { tillWaitOf } = await import('../src/lib/tillWait');
+  const vue = await import('vue');
+  // #79 (lead r115): the real handleError, its router a stand-in that
+  // records where it sends the page (the real router imports every page).
+  // Loaded as a module of its own (Module#load, not require: a page left
+  // mounted by an earlier test would have the page mock answer require);
+  // the router's cache entry is put back after.
+  const { Module } = await import('module');
+  const routerPath = require.resolve('../src/router');
+  const useApiPath = require.resolve('../src/lib/useApi');
+  const cachedRouter = require.cache[routerPath];
+  const pushes: unknown[] = [];
+  require.cache[routerPath] = {
+    id: routerPath,
+    filename: routerPath,
+    loaded: true,
+    exports: {
+      router: {
+        push: async (to: unknown) => {
+          pushes.push(to);
+        },
+      },
+    },
+  } as unknown as NodeJS.Module;
+  let realUseApi: typeof import('../src/lib/useApi');
+  try {
+    const m = new Module(useApiPath) as InstanceType<typeof Module> & {
+      load(f: string): void;
+    };
+    m.filename = useApiPath;
+    m.paths = (
+      Module as unknown as { _nodeModulePaths(d: string): string[] }
+    )._nodeModulePaths(path.dirname(useApiPath));
+    m.load(useApiPath);
+    realUseApi = m.exports as typeof import('../src/lib/useApi');
+  } finally {
+    if (cachedRouter) require.cache[routerPath] = cachedRouter;
+    else delete require.cache[routerPath];
+  }
+  t.equal(
+    realUseApi.api !== api && typeof realUseApi.handleError === 'function',
+    true,
+    'the real useApi, not a page mock'
+  );
   const before = { token: ses.session.token, name: ses.session.name };
   const g = globalThis as unknown as { window?: unknown };
   const hadWindow = 'window' in g;
@@ -23519,9 +23574,10 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       cash.tillReason({ reason: 'toString' }),
       cash.tillReason({ reason: 'OTHER' }),
       cash.tillReason(null),
-      // The page-wide handler says them too, before the code-and-message
-      // fallback (a till view on any page: the session page's load).
-      /const reason = tillReason\(err\.details\);\s*if \(reason\) return `\$\{t\(tillReasonKey\(err\.details\)!\)\} \(\$\{reason\}\)`;\s*return `\$\{err\.code\}: \$\{err\.message\}`;/.test(
+      // The page-wide handler says them too (a till view on any page: the
+      // session page's load), and asks before the refused-token check
+      // (#79: a till view's FORBIDDEN is never a refused token).
+      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;\s*if \(isTokenRefusal\(err\)\)/.test(
         useApiSrc
       ),
       [
@@ -23536,14 +23592,9 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     [
       ['TILL_SESSION_CASHIER_ONLY', 'TILL_SESSION_NOT_YOURS'],
       ['TILL_SESSION_CASHIER_ONLY', 'TILL_SESSION_NOT_YOURS'],
-      `${translate(
-        'en',
-        'till.refusal.SESSION_NOT_YOURS'
-      )} (TILL_SESSION_NOT_YOURS)`,
-      `${translate(
-        'en',
-        'till.refusal.SESSION_CASHIER_ONLY'
-      )} (SESSION_CASHIER_ONLY)`,
+      // #79 (Product/UX r111 S3): the words only, no code in brackets.
+      translate('en', 'till.refusal.SESSION_NOT_YOURS'),
+      translate('en', 'till.refusal.SESSION_CASHIER_ONLY'),
       null,
       null,
       null,
@@ -23566,8 +23617,8 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     session: 'TS-1',
     openedBy: 'owner',
   });
-  const said = (k: string, code = 'TILL_SESSION_NOT_YOURS') =>
-    `${translate('en', k)} (${code})`;
+  // #79: the words only (the code stays a data attribute on the page).
+  const said = (k: string) => translate('en', k);
   t.deepEqual(
     [
       tillRefusalText(notYours({ session: 'TS-1', openedBy: 'owner' })),
@@ -23583,13 +23634,13 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       }),
       cash.tillReasonKey({ reason: 'OTHER', openedBy: 'owner' }),
       cash.tillReasonKey(null),
-      /const reason = tillReason\(err\.details\);[^]*?return `\$\{t\(tillReasonKey\(err\.details\)!\)\} \(\$\{/.test(
+      /const wait = tillWaitOf\(err\);\s*if \(wait\) return wait\.words;/.test(
         read('ui/src/lib/useTillSend.ts')
       ),
     ],
     [
       said('till.refusal.SESSION_NOT_YOURS_OWNER'),
-      said('till.refusal.SESSION_NOT_YOURS_OWNER', 'SESSION_NOT_YOURS'),
+      said('till.refusal.SESSION_NOT_YOURS_OWNER'),
       said('till.refusal.SESSION_NOT_YOURS'),
       said('till.refusal.NOT_A_TILL_SALE'),
       said('till.refusal.SESSION_NOT_YOURS'),
@@ -23606,11 +23657,30 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     t.deepEqual(
       [
         'till.refusal.SESSION_NOT_YOURS_OWNER',
+        'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW',
         'till.refusal.NOT_A_TILL_SALE',
+        'till.wait.retry',
+        'till.wait.toTill',
       ].filter((k) => !(k in TABLES[lang])),
       [],
-      `${lang}: the owner’s case and the receipt’s in words`
+      `${lang}: the owner’s case (at the till and on the session’s page), the receipt’s, Try again and Go to the till in words`
     );
+  // Lead r118 (Product/UX): the words as asked.
+  t.deepEqual(
+    [
+      translate('en', 'till.refusal.SESSION_NOT_YOURS_OWNER').endsWith(
+        ' Ask the owner to close it and approve its closing, then open your own.'
+      ),
+      translate('en', 'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW'),
+      translate('en', 'till.wait.toTill'),
+    ],
+    [
+      true,
+      'The owner opened this session: a cashier sees only the sessions they opened.',
+      'Go to the till',
+    ],
+    'lead r118: at the till, the owner must close the session and approve its closing; on the session’s page, a cashier sees only the sessions they opened; Go to the till'
+  );
 
   // 2. Two cashiers of the suite's company, A and B (revoked at the end).
   const act = (reason: string) => ({
@@ -23643,6 +23713,43 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     mounted.push(m);
     return m;
   };
+  // #79 (lead r115, Product/UX r111 S3): a till's refusal on a page is a
+  // wait: the warn tone, its words, Try again, the reason kept as a data
+  // attribute only (no code in brackets), and no error box.
+  const waitOf = (m: { root: import('./sfc').TestNode }) => {
+    const nodes = allNodes(m.root);
+    const box = nodes.find((n) => n.props['data-test'] === 'till-wait');
+    return {
+      tone: box?.props['data-tone'] ?? null,
+      reason: box?.props['data-reason'] ?? null,
+      words: box ? flat(allNodes(box).find((n) => n.tag === 'p')) : null,
+      // Try again (reads again), or, on a session's own page, a link to
+      // the till (lead r118: reading it again can't help there).
+      action: box
+        ? allNodes(box).some((n) => n.props['data-test'] === 'till-wait-retry')
+          ? 'retry'
+          : allNodes(box).some(
+              (n) => n.props['data-test'] === 'till-wait-to-till'
+            )
+          ? 'to-till'
+          : null
+        : null,
+      bracketed: /\((TILL_|SESSION_)[A-Z_]+\)/.test(flat(m.root)),
+      errors: nodes.filter((n) => n.props['data-tone'] === 'error').length,
+    };
+  };
+  const waitIs = (
+    k: string,
+    action: 'retry' | 'to-till' | null = 'retry',
+    reason = 'TILL_SESSION_NOT_YOURS'
+  ) => ({
+    tone: 'warn',
+    reason,
+    words: translate('en', k),
+    action,
+    bracketed: false,
+    errors: 0,
+  });
   try {
     // A opens the suite's till (one of the smallest coin: counted at zero
     // it is short, so the closing has a batch). The name typed is ignored.
@@ -23762,16 +23869,17 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         listB.byTest('till-session-row').length,
         flat(listB.byTest('till-sessions-intro')[0]),
         listB.byTest('cashier-mark').length,
-        flat(tillB.root).includes(
-          `${translate(
-            'en',
-            'till.refusal.SESSION_NOT_YOURS'
-          )} (TILL_SESSION_NOT_YOURS)`
-        ),
+        waitOf(tillB),
         tillB.where('id', 'till-scan').length,
       ],
-      [0, translate('en', 'till.sessions.introCashier'), 0, true, 0],
-      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words with the reason'
+      [
+        0,
+        translate('en', 'till.sessions.introCashier'),
+        0,
+        waitIs('till.refusal.SESSION_NOT_YOURS'),
+        0,
+      ],
+      'cashier B: no session of theirs, said as theirs; the till’s open session is another cashier’s, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets, no error)'
     );
 
     // 5. A: their session; the till sells for them; closing goes to their
@@ -24055,31 +24163,11 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         openingCount: opening,
       })
     ).session.name;
-    try {
-      asB();
-      const tillO = await mount('Till.vue', '/till', {}, as(B.token));
-      await until(() =>
-        flat(tillO.root).includes(
-          translate('en', 'till.refusal.SESSION_NOT_YOURS_OWNER')
-        )
-      );
-      t.deepEqual(
-        [
-          flat(tillO.root).includes(
-            `${translate(
-              'en',
-              'till.refusal.SESSION_NOT_YOURS_OWNER'
-            )} (TILL_SESSION_NOT_YOURS)`
-          ),
-          flat(tillO.root).includes(
-            translate('en', 'till.refusal.SESSION_NOT_YOURS')
-          ),
-          tillO.where('id', 'till-scan').length,
-        ],
-        [true, false, 0],
-        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words with the reason; not “another cashier”; no scan`
-      );
-    } finally {
+    // The owner's close, counted as opened: its batch (if any) approved by
+    // a second approver and posted, so the till opens again.
+    let closedO = false;
+    const closeO = async () => {
+      closedO = true;
       asOwner();
       const closing = { closingCount: opening };
       const pv = (await api.till.closePreview(APPROVER_TOKEN, O, closing))
@@ -24099,6 +24187,241 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         });
         await api.postBatch(APPROVER_TOKEN, shut.batch.id, 'Demo Owner');
       }
+    };
+    try {
+      asB();
+      const tillO = await mount('Till.vue', '/till', {}, as(B.token));
+      await until(() => tillO.byTest('till-wait').length > 0);
+      t.deepEqual(
+        [
+          waitOf(tillO),
+          flat(tillO.root).includes(
+            translate('en', 'till.refusal.SESSION_NOT_YOURS')
+          ),
+          tillO.where('id', 'till-scan').length,
+        ],
+        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), false, 0],
+        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words (a wait in the warn tone with Try again, the reason a data attribute, no code in brackets); not “another cashier”; no scan`
+      );
+
+      // 8. #79 (lead r115, verifier-2 r83's note): a till view's refusal
+      // is a 403 FORBIDDEN with details.reason and no field, which
+      // isTokenRefusal takes for a refused token; it never is one. The real
+      // handleError, given the server's own answer to B asking for the
+      // owner's session: B stays signed in, is sent nowhere, and is told
+      // the owner's words. Before #79 it signed B out.
+      const sessionRead = (tk: string) =>
+        api.view(tk, `till-sessions/${encodeURIComponent(O)}`).then(
+          () => null,
+          (e: unknown) => e
+        );
+      const shape = (e: unknown) =>
+        e instanceof ApiError
+          ? [
+              e.status,
+              e.code,
+              (e.details as { reason?: unknown } | undefined)?.reason ?? null,
+              isTokenRefusal(e),
+            ]
+          : String(e);
+      const refused = await sessionRead(B.token);
+      asB();
+      pushes.length = 0;
+      const said79 = realUseApi.handleError(refused);
+      t.deepEqual(
+        [
+          shape(refused),
+          said79,
+          ses.session.token === B.token,
+          ses.session.role,
+          pushes.slice(),
+        ],
+        [
+          [403, 'FORBIDDEN', 'TILL_SESSION_NOT_YOURS', true],
+          translate('en', 'till.refusal.SESSION_NOT_YOURS_OWNER'),
+          true,
+          'cashier',
+          [],
+        ],
+        `#79: the server’s refusal of the owner’s session ${O} to B (403 FORBIDDEN, details.reason, what isTokenRefusal alone takes for a refused token): the real handleError keeps B signed in, sends them nowhere, and says the owner’s words, without the code`
+      );
+
+      // The session's page, as B, through useLoad and the real handleError
+      // (#/till/sessions/<the owner's>): a wait, still signed in.
+      const realApi = {
+        'lib/useApi': { ...realUseApi, api, token: () => B.token },
+      };
+      asB();
+      pushes.length = 0;
+      const pageO = await mount(
+        'TillSession.vue',
+        `/till/sessions/${O}`,
+        { name: O },
+        realApi
+      );
+      await until(() => pageO.byTest('till-wait').length > 0);
+      const toTill = pageO.byTest('till-wait-to-till')[0];
+      const waitO = waitOf(pageO);
+      const hrefO = toTill?.props.href;
+      await pageO.click('till-wait-to-till');
+      t.deepEqual(
+        [
+          waitO,
+          hrefO,
+          pageO.route().name,
+          ses.session.token === B.token,
+          pushes.slice(),
+        ],
+        [
+          waitIs('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW', 'to-till'),
+          '/till',
+          'till',
+          true,
+          [],
+        ],
+        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (warn tone, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
+      );
+
+      // The receipt print page: B asks for the receipt of a sale that isn't
+      // a till sale (the server's own refusal, session null): a wait too.
+      const handed79: number[] = [];
+      const Stub79 = vue.defineComponent({
+        props: ['bytes', 'title'],
+        setup(p) {
+          return () => {
+            if (p.bytes) handed79.push((p.bytes as Uint8Array).length);
+            return vue.h('i', { 'data-test': 'stub-print' });
+          };
+        },
+      });
+      const receiptRefused = await api
+        .view(B.token, `till-receipt/${encodeURIComponent(String(nonTill))}`)
+        .then(
+          () => null,
+          (e: unknown) => e
+        );
+      asB();
+      pushes.length = 0;
+      const rp79 = mountSfc(
+        path.join(root, 'ui/src/components/till/ReceiptPrint.vue'),
+        {
+          receipt: {
+            pdf: `/api/view/till-receipt/${encodeURIComponent(
+              String(nonTill)
+            )}`,
+          },
+        },
+        {
+          '../PdfPrint.vue': { default: Stub79 },
+          '../../lib/useApi': { ...realUseApi, api, token: () => B.token },
+        }
+      );
+      try {
+        rp79.click('till-print');
+        await until(() => rp79.byTest('till-wait') !== null);
+        t.deepEqual(
+          [
+            Boolean(nonTill),
+            shape(receiptRefused),
+            receiptRefused instanceof ApiError &&
+            receiptRefused.details &&
+            typeof receiptRefused.details === 'object' &&
+            'session' in receiptRefused.details
+              ? (receiptRefused.details as { session: unknown }).session
+              : 'none',
+            waitOf(rp79),
+            handed79,
+            ses.session.token === B.token,
+            pushes.slice(),
+          ],
+          [
+            true,
+            [403, 'FORBIDDEN', 'TILL_SESSION_NOT_YOURS', true],
+            null,
+            waitIs('till.refusal.NOT_A_TILL_SALE', null),
+            [],
+            true,
+            [],
+          ],
+          `#79: the receipt page, B asking for ${String(
+            nonTill
+          )} (no till sale): the server’s refusal, said as a wait in the receipt’s words; nothing printed; B still signed in`
+        );
+      } finally {
+        rp79.unmount();
+      }
+
+      // Try again reads the till again: once the owner has closed the
+      // session, B is led on to open their own (Product/UX r111 S3).
+      asB();
+      pushes.length = 0;
+      const tillR = await mount('Till.vue', '/till', {}, realApi);
+      await until(() => tillR.byTest('till-wait').length > 0);
+      const waitBefore = waitOf(tillR);
+      await closeO();
+      asB();
+      await tillR.click('till-wait-retry');
+      await until(() => tillR.byTest('till-open-send').length > 0);
+      t.deepEqual(
+        [
+          waitBefore,
+          tillR.byTest('till-wait').length,
+          tillR.byTest('till-open').length,
+          tillR.byTest('till-open-send').length,
+          ses.session.token === B.token,
+          pushes.slice(),
+        ],
+        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), 0, 1, 1, true, []],
+        `#79: Try again after the owner closed ${O}: the wait goes, and B is shown the form to open their own session`
+      );
+
+      // A refused token still signs out (isTokenRefusal, unchanged): a key
+      // that was never issued, and a cashier's revoked key.
+      const C = await api.newCashier(APPROVER_TOKEN, {
+        fullName: 'R115 Cashier C (sample)',
+        ...act('r115: a key revoked for the test'),
+      });
+      await api.revokeCashier(
+        APPROVER_TOKEN,
+        C.cashier.id,
+        act('r115: a key revoked for the test')
+      );
+      const outs: unknown[] = [];
+      for (const [tk, signIn] of [
+        ['pacioli-r115-not-a-key', asB],
+        [
+          C.token,
+          () =>
+            ses.signIn(C.token, C.cashier.fullName, 'cashier', {
+              id: C.cashier.id,
+              fullName: C.cashier.fullName,
+            }),
+        ],
+      ] as const) {
+        const e = await api.view(tk, 'tills').then(
+          () => null,
+          (x: unknown) => x
+        );
+        signIn();
+        pushes.length = 0;
+        realUseApi.handleError(e);
+        outs.push([
+          e instanceof ApiError && isTokenRefusal(e),
+          e instanceof ApiError && tillWaitOf(e) === null,
+          ses.session.token === null,
+          pushes.slice(),
+        ]);
+      }
+      t.deepEqual(
+        outs,
+        [
+          [true, true, true, [{ name: 'signin' }]],
+          [true, true, true, [{ name: 'signin' }]],
+        ],
+        '#79: a refused token still signs out and goes to sign-in: a key never issued, and a cashier’s revoked key'
+      );
+    } finally {
+      if (!closedO) await closeO();
     }
   } finally {
     for (const m of mounted) m.unmount();

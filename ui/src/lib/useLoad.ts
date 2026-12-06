@@ -10,33 +10,56 @@
  * shown stays until the answer comes (tools-verify2 r72: a cleared list
  * unmounted Companies' shown key, and the focus meant for it, while the
  * list reloaded). If the reload fails, the error shows above what was there.
+ *
+ * #80: a till wait stays mounted while the same source is read again. A
+ * page whose document can change (another session's name, say) must pass
+ * `source`, its key: without one every load counts as the same source, and
+ * a different document would show the previous one's wait until answered.
+ * `keep` is about the data, `source` about the wait: they don't interact.
  */
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { handleError } from './useApi';
+import { tillWaitOf } from './tillWait';
+import type { TillWait } from './tillWait';
 
-export function useLoad<T>(fn: () => Promise<T>) {
+export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
   const data = ref<T | null>(null) as Ref<T | null>;
   const error = ref('');
+  /** #79: a till's refusal (a wait, said in the till's words), else null. */
+  const wait = ref<TillWait | null>(null);
   const loading = ref(false);
   let latest = 0;
+  let previousSource: unknown;
   async function load(opts?: { keep?: boolean }) {
     const seq = ++latest;
+    const currentSource = source?.();
     loading.value = true;
     error.value = '';
-    // Called as an event handler (onMounted(load), @click="load"), opts is
-    // not ours: only a literal keep: true keeps.
+    // #80: a reread keeps the alert mounted until an answer replaces it.
+    // A different document must never inherit the previous one's wait.
+    if (currentSource !== previousSource) wait.value = null;
+    previousSource = currentSource;
+    // #68: called as an event handler (onMounted(load), @click="load"), opts
+    // is not ours: only a literal keep: true keeps what's shown.
     if (opts?.keep !== true) data.value = null;
     try {
       const out = await fn();
-      if (seq === latest) data.value = out;
+      if (seq === latest) {
+        data.value = out;
+        wait.value = null;
+      }
     } catch (err) {
       // Always handled (a 401 signs out), shown only for the latest request.
       const message = handleError(err);
-      if (seq === latest) error.value = message;
+      const w = tillWaitOf(err);
+      if (seq === latest) {
+        wait.value = w;
+        if (!w) error.value = message;
+      }
     } finally {
       if (seq === latest) loading.value = false;
     }
   }
-  return { data, error, loading, load };
+  return { data, error, wait, loading, load };
 }

@@ -4,6 +4,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Added
+- **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). The agent tools and the owner's view API show a series history with who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
+
+### Fixed
+- **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
+- **A cashier refused on a till page stays signed in and is told why** ([#79](https://github.com/therealtimex/pacioli/issues/79)). A till refusal with a reason (a session the owner or another cashier opened, a receipt that isn't theirs) shows the till's own words with Try again, in English, Vietnamese and Polish, instead of signing the cashier out.
+- **A till waiting for its closing says whether it needs approval, posting or a new approval request before the next session can open** ([#80](https://github.com/therealtimex/pacioli/issues/80)), with guidance for the cashier or approver and review, posting or session links for approvers only. Try again keeps keyboard focus while reading; the opening form takes focus once the closing posts, and an opening race focuses Try again. A refused receipt keeps focus on Print receipt, with no second Try again. Missing or unrecognized customer names and missing receivable accounts get guidance beside the Customer field, which keeps focus. All in English, Vietnamese and Polish.
 - **The approver-key alert also closes on a new key** ([#68](https://github.com/therealtimex/pacioli/issues/68)).
   - When the approver key was moved aside and Pacioli made a new one at a start (your first company, `created approver token …` in the log), the alert for the old key closes by itself.
   - A restart, a key file that was only touched, or a data folder copied without its file times leaves it up: the same key would still approve.

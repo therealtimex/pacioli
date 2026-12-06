@@ -17,6 +17,38 @@
  */
 
 /* ------------------------------------------------------------------ */
+/* Number series                                                       */
+/* ------------------------------------------------------------------ */
+
+/** #81: document dates select the range; discard.at is an ISO instant. */
+export interface NumberSeriesHistoryRow {
+  schemaName: string;
+  prefix: string;
+  number: number;
+  name: string;
+  date: string | null;
+  status: 'draft' | 'posted' | 'cancelled' | 'discarded';
+  discarded: {
+    at: string;
+    by: string;
+    reason: string | null;
+    auditRecord: string;
+  } | null;
+}
+
+export interface NumberSeriesHistoryAnswer {
+  schemaName: string;
+  prefix: string;
+  from: string;
+  to: string;
+  numbers: NumberSeriesHistoryRow[];
+}
+
+export type NumberSeriesHistoryView = {
+  numberSeriesHistory: NumberSeriesHistoryAnswer;
+};
+
+/* ------------------------------------------------------------------ */
 /* Shared                                                              */
 /* ------------------------------------------------------------------ */
 
@@ -632,6 +664,14 @@ export interface TillTakingsView {
 export type TillSignedInView =
   | { role: 'approver' }
   | { role: 'cashier'; cashier: { id: string; fullName: string } };
+
+/** #80: a closed session still blocking the next opening until posted. */
+export interface TillWaitingSessionView {
+  name: string;
+  status: 'closingRequested' | 'approved' | 'rejected';
+  /** Included only for an approver; cashiers cannot read approval batches. */
+  batch?: string | null;
+}
 
 /** #73: a till's last posted or closed session, and the cash it left. */
 export interface TillLastCloseView {

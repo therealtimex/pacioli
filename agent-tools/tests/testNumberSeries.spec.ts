@@ -5,6 +5,10 @@
  * not one another prefix produced ("JV-1" + "0001" = "JV-10001").
  */
 import test from 'tape';
+import { Doc } from 'fyo/model/doc';
+import { dateFromISO } from '../money';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
+import { withDbTransaction } from 'models/dbTransaction';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -146,6 +150,89 @@ test('documents take numbers from the series; a discarded draft keeps its number
       documents: 2,
       padZeros: 4,
     }
+  );
+});
+
+test('#81: the series explains a discarded draft alongside its live numbers', async (t) => {
+  const out = (await handleViewRequest(
+    {
+      method: 'GET',
+      // A missing route must fail at runtime on the issue's base, too.
+      route: 'number-series-history' as never,
+      query: {
+        schemaName: 'JournalEntry',
+        prefix: 'JV-',
+        from: '2026-06-01',
+        to: '2026-06-01',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as Any;
+  t.equal(out.status, 200, 'the owner can read the series');
+  if (out.status !== 200) return;
+  const rows = out.payload.numberSeriesHistory.numbers;
+  t.deepEqual(
+    rows.map((r: Any) => [r.name, r.number, r.status]),
+    [
+      [first, 1001, 'posted'],
+      [second, 1002, 'draft'],
+      [third, 1003, 'discarded'],
+    ],
+    'each issued number has an explanation'
+  );
+  const gone = rows[2];
+  t.equal(gone.schemaName, 'JournalEntry');
+  t.equal(gone.prefix, 'JV-');
+  t.equal(gone.date, '2026-06-01');
+  t.equal(gone.discarded.by, who.agentId);
+  t.equal(gone.discarded.reason, who.reason);
+  t.ok(Number.isFinite(Date.parse(gone.discarded.at)), 'discard time is kept');
+  t.ok(gone.discarded.auditRecord, 'durable audit event');
+  const callsBefore = await fyo.db.count('AgentToolCall');
+  const params = {
+    schemaName: 'JournalEntry',
+    prefix: 'JV-',
+    from: '2026-06-01',
+    to: '2026-06-01',
+  };
+  t.deepEqual(
+    await run('get_number_series_history', params),
+    out.payload.numberSeriesHistory,
+    'agent and owner see the same history'
+  );
+  t.equal(
+    await fyo.db.count('AgentToolCall'),
+    callsBefore,
+    'reading writes no action log'
+  );
+  t.deepEqual(
+    (
+      await run('get_number_series_history', {
+        ...params,
+        from: '2026-06-02',
+        to: '2026-06-03',
+      })
+    ).numbers,
+    [],
+    'document date selects the range, not discard time'
+  );
+  for (const [input, field, code] of [
+    [{ ...params, from: '2026-06-02' }, 'to', 'VALIDATION_ERROR'],
+    [{ ...params, to: '2026-02-30' }, 'to', 'VALIDATION_ERROR'],
+    [{ ...params, prefix: 'MISSING-' }, 'prefix', 'NOT_FOUND'],
+    [{ ...params, schemaName: 'SalesInvoice' }, 'prefix', 'NOT_FOUND'],
+  ] as const) {
+    const err = await fails('get_number_series_history', input);
+    t.deepEqual([err.code, err.details?.field], [code, field]);
+  }
+  t.notOk(await fyo.db.exists('JournalEntry', third), 'not a document');
+  t.equal(
+    await fyo.db.count('AccountingLedgerEntry', {
+      filters: { referenceName: third },
+    }),
+    0,
+    'nothing posted for the discarded number'
   );
 });
 
@@ -441,6 +528,72 @@ test('/api/view/number-series', async (t) => {
   )) as Any;
   t.equal(bad.status, 400);
   t.equal(bad.payload.details.field, 'schemaName');
+});
+
+test('#81: payment and credit-note cleanup explains each number the core changed after saving', async (t) => {
+  const invoice = await fyo.doc.getDoc('SalesInvoice', 'INV-A-007');
+  await invoice.submit();
+  for (const [tool, schemaName, prefix] of [
+    ['create_draft_payment', 'Payment', 'PAY-'],
+    ['create_draft_credit_note', 'SalesInvoice', 'INV-A-'],
+  ]) {
+    const sync = Doc.prototype.sync;
+    let name = '';
+    Doc.prototype.sync = async function () {
+      const out = await sync.call(this);
+      if (this.schemaName === schemaName && !this.submitted && !name) {
+        name = this.name!;
+        // Simulate a core save that changed the requested date.
+        await fyo.db.update(schemaName, { name, date: dateFromISO('2026-06-04') });
+        fyo.doc.removeFromCache(schemaName, name);
+      }
+      return out;
+    };
+    let error: AgentToolError;
+    const key = k('core-changed');
+    try {
+      error = await fails(tool, {
+        idempotencyKey: key, ...who,
+        invoiceType: 'SalesInvoice', invoice: invoice.name, date: '2026-06-03',
+        ...(schemaName === 'Payment' ? { amount: '10.00', cashAccount: cash, paymentMethod: 'Cash' } : {}),
+      });
+    } finally {
+      Doc.prototype.sync = sync;
+    }
+    t.equal(error!.code, 'BUSINESS_RULE_VIOLATION', `${tool}: changed save refused`);
+    t.ok(name, 'a numbered draft was saved');
+    t.notOk(await fyo.db.exists(schemaName, name), 'the changed draft was deleted');
+    const events = await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['after', 'source', 'referenceName'],
+      filters: { kind: 'NumberSeriesDiscarded', targetType: schemaName, targetName: name },
+    });
+    t.equal(events.length, 1, 'one event for the deleted number');
+    t.deepEqual([events[0].source, events[0].referenceName], ['core_changed', key]);
+    const history = await run('get_number_series_history', {
+      schemaName, prefix, from: '2026-06-04', to: '2026-06-04',
+    });
+    const row = history.numbers.find((r: Any) => r.name === name);
+    t.deepEqual([row.status, row.discarded.by, row.discarded.reason], ['discarded', who.agentId, 'the core changed the draft after saving']);
+  }
+});
+
+test('#81: blank discard reasons have one representation', async (t) => {
+  for (const reason of [null, '', '   ', '  duplicate  ']) {
+    const name = await draftJE('blank-reason');
+    const doc = await fyo.doc.getDoc('JournalEntry', name);
+    await withDbTransaction(fyo, async () => {
+      await recordNumberSeriesDiscard(doc, {
+        by: 'cashier-test', reason, source: 'discard_till_sale',
+        referenceType: 'TillSession', referenceName: 'synthetic-session',
+      });
+      await doc.delete();
+    });
+    const history = await run('get_number_series_history', {
+      schemaName: 'JournalEntry', prefix: String(doc.numberSeries), from: '2026-06-01', to: '2026-06-01',
+    });
+    const row = history.numbers.find((r: Any) => r.name === name);
+    t.equal(row.discarded.reason, reason?.trim() || null);
+  }
 });
 
 closeTestFyo(fyo, __filename);

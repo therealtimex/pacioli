@@ -1978,10 +1978,16 @@ export abstract class Invoice extends Transactional {
     if (this.redeemLoyaltyPoints) {
       const newUsedCount = used + 1;
 
-      if (maximumUse > 0 && newUsedCount >= maximumUse) {
+      if (
+        maximumUse > 0 &&
+        newUsedCount >= maximumUse &&
+        loyaltyProgramDoc.isEnabled
+      ) {
         await loyaltyProgramDoc.setAndSync({
           used: newUsedCount,
           isEnabled: false,
+          // After isEnabled: the explicit-switch hook clears provenance.
+          disabledByUsage: true,
         });
       } else {
         await loyaltyProgramDoc.setAndSync({
@@ -2006,10 +2012,15 @@ export abstract class Invoice extends Transactional {
     const newUsedCount = used - 1;
 
     if (this.redeemLoyaltyPoints) {
-      if (newUsedCount < maximumUse) {
+      if (
+        maximumUse > 0 &&
+        newUsedCount < maximumUse &&
+        loyaltyProgramDoc.disabledByUsage
+      ) {
         await loyaltyProgramDoc.setAndSync({
           used: newUsedCount,
           isEnabled: true,
+          disabledByUsage: false,
         });
       } else {
         await loyaltyProgramDoc.setAndSync({

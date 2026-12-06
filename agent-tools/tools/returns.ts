@@ -41,6 +41,8 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { Money } from 'pesa';
 import { AgentToolError, FieldIssue, fieldError, validationError } from '../errors';
 import {
@@ -55,6 +57,7 @@ import {
 import { dateFromISO, dateToISO, moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { AGENT_TOOL_CALL } from '../store';
 
 type InvoiceSchema = typeof SALES_INVOICE | typeof PURCHASE_INVOICE;
 
@@ -398,7 +401,16 @@ export const createDraftCreditNote: WriteTool = {
     const saved = await loadDoc(fyo, schemaName, name, 'idempotencyKey');
     const after = checkMatches(saved, invoice, input.date, lines, exact);
     if (after.length) {
-      await saved.delete();
+      await withDbTransaction(fyo, async () => {
+        await recordNumberSeriesDiscard(saved, {
+          by: input.agentId,
+          reason: 'the core changed the draft after saving',
+          source: 'core_changed',
+          referenceType: AGENT_TOOL_CALL,
+          referenceName: call.key,
+        });
+        await saved.delete();
+      });
       await call.detach();
       throw coreChanged(after, 'while saving; the draft was deleted');
     }
