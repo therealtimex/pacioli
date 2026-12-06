@@ -448,11 +448,15 @@ test('a foreign invoice: journal lines and notes in its currency, as foreignInvo
   const drafted = (await view('SalesInvoice', inv)).document;
   t.deepEqual(
     [
-      drafted.waitingPayments.map((x: Any) => [x.kind, x.name]),
+      drafted.waitingPayments.map((x: Any) => [
+        x.kind,
+        x.name,
+        x.foreignAmount,
+      ]),
       drafted.settlements.some((x: Any) => x.name === reval),
     ],
-    [[['revaluation', reval]], false],
-    `drafted: ${reval} waits as a revaluation, not yet in settlements`
+    [[['revaluation', reval, '0.00']], false],
+    `drafted: ${reval} waits as a revaluation, 0.00 EUR (lead r146), not yet in settlements`
   );
   await post('JournalEntry', reval);
   const after = (await view('SalesInvoice', inv)).document;
@@ -483,6 +487,52 @@ test('a foreign invoice: journal lines and notes in its currency, as foreignInvo
     [after.foreignOutstanding, after.owedTies],
     ['50.00', true],
     'still 50.00 EUR owed: ties'
+  );
+});
+
+test("lead r146: a foreign invoice's waiting rows give foreignAmount; posted, the same row in settlements, the same figures; ties in EUR", async (t) => {
+  const inv = await sale('ST Euro', '2026-06-02', 2, '100.00', {
+    exchangeRate: '1.1',
+  });
+  await post('SalesInvoice', inv);
+  const cn = (
+    await write('create_draft_credit_note', {
+      invoiceType: 'SalesInvoice',
+      invoice: inv,
+      date: '2026-06-04',
+      lines: [{ item: 'ST Service', quantity: 0.5 }],
+    })
+  ).name as string;
+  const paid = await pay(inv, '2026-06-06', '80.00', { exchangeRate: '1.2' });
+  const je = (paid.journalEntry ?? paid.draft ?? paid).name as string;
+  const figures = (x: Any) => [x.kind, x.name, x.amount, x.foreignAmount];
+  const waiting = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    waiting.waitingPayments.map((x: Any) => [x.kind, x.name, x.foreignAmount]),
+    [
+      ['creditNote', cn, '50.00'],
+      ['journal', je, '80.00'],
+    ],
+    'drafts: the note (its whole total, 50.00 EUR) and the settlement (80.00 EUR) wait, each with foreignAmount'
+  );
+  t.deepEqual(
+    [waiting.settlements, waiting.foreignOutstanding, waiting.owedTies],
+    [[], '200.00', true],
+    'nothing settled yet: 200.00 EUR owed, ties'
+  );
+  // The core takes a note on a foreign invoice only before any settlement.
+  await post('SalesInvoice', cn);
+  await post('JournalEntry', je);
+  const posted = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [posted.settlements.map(figures), posted.waitingPayments],
+    [waiting.waitingPayments.map(figures), []],
+    'posted: each the same row in settlements (kind, amount, foreignAmount), nothing waits'
+  );
+  t.deepEqual(
+    [posted.foreignOutstanding, posted.owedTies],
+    ['70.00', true],
+    '200.00 − 50.00 − 80.00 = 70.00 EUR owed: ties'
   );
 });
 
