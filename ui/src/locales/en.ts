@@ -1844,6 +1844,9 @@ export default language({
     'till.notRecorded.detail': 'What happened: {detail}',
     'till.notRecorded.key': 'Request {key}',
     'till.notRecorded.retry': 'Try again',
+    // #79: a till's refusal read again (a wait, not an error).
+    'till.wait.retry': 'Try again',
+    'till.wait.toTill': 'Go to the till',
     'till.notRecorded.trying': 'Trying…',
     'till.close.title': 'Close the till',
     'till.close.none': 'No till session is open.',
@@ -2631,7 +2634,10 @@ export default language({
     'till.refusal.SESSION_NOT_YOURS':
       'This session was opened by another cashier: only they can work in it.',
     'till.refusal.SESSION_NOT_YOURS_OWNER':
-      'The owner opened this session: a cashier works only in a session they opened. Ask the owner to close it, then open your own.',
+      'The owner opened this session: a cashier works only in a session they opened. Ask the owner to close it and approve its closing, then open your own.',
+    // Lead r118: the session's own page, open or closed.
+    'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW':
+      'The owner opened this session: a cashier sees only the sessions they opened.',
     'till.refusal.NOT_A_TILL_SALE':
       'This isn’t a sale made at the till: a cashier prints only the receipts of a session they opened.',
     'till.refusal.SESSION_CASHIER_ONLY':

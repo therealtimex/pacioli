@@ -17,6 +17,8 @@ import { isPdf, pdfBytes, type PrintResult } from '../../lib/print';
 import { receiptRequest, type Receipt } from '../../lib/till';
 import { t } from '../../lib/session';
 import { api, handleError, token } from '../../lib/useApi';
+import { tillWaitOf } from '../../lib/tillWait';
+import type { TillWait } from '../../lib/tillWait';
 import Alert from '../ui/Alert.vue';
 import Button from '../ui/Button.vue';
 import PdfPrint from '../PdfPrint.vue';
@@ -26,6 +28,8 @@ const props = defineProps<{ receipt: Receipt }>();
 // ------------------------------------------------------------ the PDF
 const busy = ref(false);
 const error = ref('');
+/** #79: a till's refusal (a receipt that isn't the cashier's): a wait. */
+const wait = ref<TillWait | null>(null);
 /** The fetched PDF, handed to PdfPrint. */
 const drawing = shallowRef<Uint8Array | null>(null);
 
@@ -41,14 +45,17 @@ async function fetchPdf(): Promise<PrintResult & { bytesOf: Uint8Array }> {
 }
 
 function failed(err: unknown) {
-  error.value =
-    err instanceof ApiError && !isTokenRefusal(err)
-      ? t('till.print.failed', { message: `${err.code}: ${err.message}` })
-      : err instanceof ApiError
-      ? handleError(err)
-      : t('till.print.failed', {
-          message: err instanceof Error ? err.message : String(err),
-        });
+  // #79: asked before the token check, which would sign the cashier out.
+  wait.value = tillWaitOf(err);
+  error.value = wait.value
+    ? ''
+    : err instanceof ApiError && !isTokenRefusal(err)
+    ? t('till.print.failed', { message: `${err.code}: ${err.message}` })
+    : err instanceof ApiError
+    ? handleError(err)
+    : t('till.print.failed', {
+        message: err instanceof Error ? err.message : String(err),
+      });
   busy.value = false;
   drawing.value = null;
 }
@@ -61,6 +68,7 @@ async function print() {
   if (busy.value) return;
   busy.value = true;
   error.value = '';
+  wait.value = null;
   try {
     drawing.value = (await fetchPdf()).bytesOf;
   } catch (err) {
@@ -75,6 +83,7 @@ async function save() {
   if (busy.value) return;
   busy.value = true;
   error.value = '';
+  wait.value = null;
   try {
     const p = await fetchPdf();
     downloadBytes(p.bytesOf, p.fileName, p.contentType || 'application/pdf');
@@ -108,6 +117,23 @@ defineExpose({ print });
     <Alert v-if="error" tone="error" data-test="till-print-error">{{
       error
     }}</Alert>
+    <Alert
+      v-if="wait"
+      tone="warn"
+      data-test="till-wait"
+      :data-reason="wait.reason"
+    >
+      <p>{{ wait.words }}</p>
+      <Button
+        class="mt-2"
+        variant="outline"
+        size="sm"
+        :loading="busy"
+        data-test="till-wait-retry"
+        @click="print"
+        >{{ t('till.wait.retry') }}</Button
+      >
+    </Alert>
 
     <PdfPrint
       :bytes="drawing"

@@ -9,16 +9,21 @@
 import { ref } from 'vue';
 import type { Ref } from 'vue';
 import { handleError } from './useApi';
+import { tillWaitOf } from './tillWait';
+import type { TillWait } from './tillWait';
 
 export function useLoad<T>(fn: () => Promise<T>) {
   const data = ref<T | null>(null) as Ref<T | null>;
   const error = ref('');
+  /** #79: a till's refusal (a wait, shown with Try again), else null. */
+  const wait = ref<TillWait | null>(null);
   const loading = ref(false);
   let latest = 0;
   async function load() {
     const seq = ++latest;
     loading.value = true;
     error.value = '';
+    wait.value = null;
     data.value = null;
     try {
       const out = await fn();
@@ -26,10 +31,14 @@ export function useLoad<T>(fn: () => Promise<T>) {
     } catch (err) {
       // Always handled (a 401 signs out), shown only for the latest request.
       const message = handleError(err);
-      if (seq === latest) error.value = message;
+      const w = tillWaitOf(err);
+      if (seq === latest) {
+        if (w) wait.value = w;
+        else error.value = message;
+      }
     } finally {
       if (seq === latest) loading.value = false;
     }
   }
-  return { data, error, loading, load };
+  return { data, error, wait, loading, load };
 }

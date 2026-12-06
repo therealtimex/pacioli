@@ -1810,6 +1810,9 @@ export default language({
     'till.notRecorded.detail': 'Chuyện gì đã xảy ra: {detail}',
     'till.notRecorded.key': 'Yêu cầu {key}',
     'till.notRecorded.retry': 'Thử lại',
+    // #79: a till's refusal read again (a wait, not an error).
+    'till.wait.retry': 'Thử lại',
+    'till.wait.toTill': 'Đến quầy bán hàng',
     'till.notRecorded.trying': 'Đang thử…',
     'till.close.title': 'Đóng ca',
     'till.close.none': 'Không có ca nào đang mở.',
@@ -2582,7 +2585,9 @@ export default language({
     'till.refusal.SESSION_NOT_YOURS':
       'Ca này do một thu ngân khác mở: chỉ người đó mới làm việc được trong ca.',
     'till.refusal.SESSION_NOT_YOURS_OWNER':
-      'Ca này do chủ mở: thu ngân chỉ làm việc trong ca do chính mình mở. Hãy nhờ chủ đóng ca, rồi mở ca của bạn.',
+      'Ca này do chủ mở: thu ngân chỉ làm việc trong ca do chính mình mở. Hãy nhờ chủ đóng ca và duyệt việc đóng ca, rồi mở ca của bạn.',
+    'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW':
+      'Ca này do chủ mở: thu ngân chỉ xem được các ca do chính mình mở.',
     'till.refusal.NOT_A_TILL_SALE':
       'Đây không phải là đơn bán tại quầy: thu ngân chỉ in được biên nhận của ca do chính mình mở.',
     'till.refusal.SESSION_CASHIER_ONLY':
