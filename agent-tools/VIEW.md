@@ -291,11 +291,13 @@ The till's pages write through `POST /api/till/...` on the approver token, as th
 
 The batch is decided and posted through the approval routes (`POST /api/approvals/batches/:id/decide`, `…/post`). A till batch is a Human's: a Delegate is 403.
 
+**The opening in the batch (#73).** The batch's till section (`summary.till` of `GET /api/approvals/APB-…`, on the approver token like the rest of the batch) also gives the session's opening as measured: `expectedFrom` (the session the opening was measured against), `expectedAtOpen` (the cash that session left) and `openingDifference` (the opening count − `expectedAtOpen`), as `till-sessions/:name` gives them, and all null for a till's first session. They are read from the session, not from the signed header: the opening is recorded once, when the session opens, and the batch's hash doesn't cover it.
+
 **Refusals** use the approval routes' envelope, `{ success: false, error, code, details }`, with the core's code in `details.coreCode`. The till codes the page names:
 
 | Code | Status | When |
 |---|---|---|
-| `SESSION_OPEN` | 409 | The till already has an open session |
+| `SESSION_OPEN` | 409 | The till's last session isn't posted yet (open, closing, approved or rejected): it must post, or close with nothing to post, before another opens |
 | `SESSION_NOT_OPEN` | 409 | A sale, return or discard on a session that is not open |
 | `SESSION_NOT_FOUND`, `TILL_NOT_FOUND` | 404 | |
 | `PRICE_CHANGED` | 409 | The total is not `expectedGrandTotal` (what the customer was shown) |

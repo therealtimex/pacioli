@@ -1751,13 +1751,15 @@ const ROUTES: Record<
   async tills(fyo, query, _params, cred) {
     parse(noQuery, query);
     // #73 (lead r128): who is signed in, as /api/session says it.
+    // read-80 note 8 (lead r155): the approver by name, as for the batch
+    // link below, so a credential kind added later is not taken for one.
     const signedIn: TillSignedInView =
-      cred.kind === 'cashier'
-        ? {
+      cred.kind === 'approver'
+        ? { role: 'approver' }
+        : {
             role: 'cashier',
             cashier: { id: cred.cashier.id, fullName: cred.cashier.fullName },
-          }
-        : { role: 'approver' };
+          };
     return {
       ...(await serializedRead(() => tillsView(fyo, cred.kind === 'approver'))),
       signedIn,
