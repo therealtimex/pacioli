@@ -1728,11 +1728,24 @@ export default language({
     'till.customerRequired':
       'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
     'till.wait.closing':
-      'Chủ đã đóng phiên {session}. Khi việc đóng phiên được duyệt và ghi sổ, bạn có thể mở phiên của mình.',
+      'Ca {session} đã đóng và đang chờ chủ duyệt. Khi chủ duyệt và ghi sổ, bạn có thể mở ca của mình.',
     'till.wait.approved':
-      'Việc đóng phiên {session} đã được duyệt. Khi chủ ghi sổ, bạn có thể mở phiên của mình.',
+      'Việc đóng ca {session} đã được duyệt. Khi chủ ghi sổ, bạn có thể mở ca của mình.',
+    'till.wait.rejected':
+      'Chủ đã từ chối việc đóng ca {session}. Hãy hỏi chủ về việc này: bạn có thể mở ca của mình khi việc đóng ca được duyệt và ghi sổ.',
+    'till.wait.closingApprover':
+      'Ca {session} đã đóng. Hãy duyệt việc đóng ca rồi ghi sổ để quầy có thể mở lại.',
+    'till.wait.approvedApprover':
+      'Việc đóng ca {session} đã được duyệt. Hãy ghi sổ để quầy có thể mở lại.',
+    'till.wait.rejectedApprover':
+      'Việc đóng ca {session} đã bị từ chối. Hãy sửa chỗ sai rồi yêu cầu duyệt lại trên trang của ca.',
+    'till.wait.reviewClosing': 'Xem lại việc đóng ca ({batch})',
+    'till.wait.postClosing': 'Ghi sổ việc đóng ca ({batch})',
+    'till.wait.openSession': 'Mở ca {session}',
+    'till.customerUnknown':
+      'Không có khách hàng tên “{name}”. Hãy nhập đúng tên khách hàng hoặc nhờ chủ đặt khách hàng mặc định cho quầy này.',
     'till.wait.sessionOpen':
-      'Quầy này đang chờ phiên hiện tại kết thúc. Khi việc đóng phiên được duyệt và ghi sổ, bạn có thể mở phiên của mình.',
+      'Quầy này đang chờ ca hiện tại kết thúc. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
     'till.coupon': 'Mã giảm giá',
     'till.points': 'Điểm thưởng muốn dùng',
     'till.paper.title': 'Nhập từ biên nhận giấy?',
@@ -1997,8 +2010,6 @@ export default language({
       'Một số chứng từ của ca không thể đưa vào lô như hiện tại. Hãy xem các giao dịch của ca.',
     'till.refusal.SUPERSEDED':
       'Lô này đã được thay bằng một yêu cầu mới hơn: hãy quyết định lô đó.',
-    'till.refusal.SESSION_OPEN':
-      'Quầy này đang có một ca mở: hãy đóng ca trước khi mở ca khác.',
     'till.refusal.SESSION_NOT_OPEN':
       'Ca này đã ghi số kiểm đếm cuối ca: không thể thêm chứng từ nào nữa.',
     'till.refusal.CASH_ACCOUNT_IS_GROUP':

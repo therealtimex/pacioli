@@ -162,10 +162,13 @@ const cur = computed(() => till.value?.currency ?? null);
 const closingSession = computed(() => till.value?.waitingSession ?? null);
 const pageWait = computed<TillWait | null>(() => {
   const closing = closingSession.value;
-  const key =
+  const statusKey =
     closing?.status === 'approved'
       ? 'till.wait.approved'
+      : closing?.status === 'rejected'
+      ? 'till.wait.rejected'
       : 'till.wait.closing';
+  const key = `${statusKey}${session.role === 'approver' ? 'Approver' : ''}`;
   return closing
     ? {
         words: t(key, { session: closing.name }),
@@ -262,8 +265,11 @@ async function openTill() {
     await loadTills();
   } catch (err) {
     const wait = tillWaitOf(err);
-    if (wait) loadWait.value = wait;
-    else refused.value = handleError(err);
+    if (wait) {
+      loadWait.value = wait;
+      await nextTick();
+      document.getElementById('till-wait-retry')?.focus();
+    } else refused.value = handleError(err);
   } finally {
     sending.value = false;
   }
@@ -276,6 +282,15 @@ const active = ref(-1);
 const scanNote = ref('');
 const cart = ref<CartLine[]>([]);
 const customer = ref('');
+const customerError = ref('');
+watch(customer, () => {
+  customerError.value = '';
+});
+async function customerFailed(words: string) {
+  customerError.value = words;
+  await nextTick();
+  document.getElementById('till-customer')?.focus();
+}
 const coupon = ref('');
 const points = ref('');
 const paper = ref({ on: false, number: '', soldAt: '' });
@@ -401,10 +416,10 @@ const issueAt = (line: number, field: string) =>
 async function price() {
   if (!sess.value || !till.value) return;
   saleError.value = '';
-  if (!customer.value.trim()) {
-    saleError.value = t('till.customerRequired');
-    await nextTick();
-    document.getElementById('till-customer')?.focus();
+  customerError.value = '';
+  const name = customer.value.trim();
+  if (!name) {
+    await customerFailed(t('till.customerRequired'));
     return;
   }
   issues.value = cartIssues(cart.value);
@@ -413,7 +428,7 @@ async function price() {
   try {
     priced.value = (
       await api.till.price(token(), sess.value.name, {
-        customer: customer.value.trim(),
+        customer: name,
         coupon: coupon.value.trim() || undefined,
         redeemLoyaltyPoints: points.value.trim() || undefined,
         lines: cartBody(cart.value, till.value.canChangeRate),
@@ -422,7 +437,16 @@ async function price() {
     await nextTick();
     document.getElementById('till-pay-0')?.focus();
   } catch (err) {
-    saleError.value = handleError(err);
+    // The pricing draft cannot resolve an unknown party's account. Keep
+    // this exact refusal at Customer; other accounting errors stay general.
+    if (
+      err instanceof ApiError &&
+      err.code === 'BUSINESS_RULE_VIOLATION' &&
+      err.message === 'Value missing for Account' &&
+      customer.value.trim() === name
+    )
+      await customerFailed(t('till.customerUnknown', { name }));
+    else saleError.value = handleError(err);
   } finally {
     pricing.value = false;
   }
@@ -630,26 +654,46 @@ const canSell = computed(
       :data-reason="pageWait.reason"
     >
       <p>{{ pageWait.words }}</p>
-      <router-link
-        v-if="session.role !== 'cashier' && closingSession?.batch"
-        class="link id"
-        :to="{ name: 'detail', params: { id: closingSession.batch } }"
-        data-test="till-wait-batch"
-        >{{ closingSession.batch }}</router-link
-      >
-      <Button
-        class="mt-2"
-        variant="outline"
-        size="sm"
-        :aria-busy="retrying || undefined"
-        :aria-disabled="retrying || undefined"
-        :data-loading="retrying || undefined"
-        data-test="till-wait-retry"
-        @click="tryAgain"
-        ><Icon v-if="retrying" name="spinner" />{{
-          t('till.wait.retry')
-        }}</Button
-      >
+      <div class="mt-3 flex flex-wrap items-center gap-3">
+        <router-link
+          v-if="
+            session.role === 'approver' && closingSession?.status === 'rejected'
+          "
+          class="link id"
+          :to="{ name: 'till-session', params: { name: closingSession.name } }"
+          data-test="till-wait-session"
+          >{{
+            t('till.wait.openSession', { session: closingSession.name })
+          }}</router-link
+        >
+        <router-link
+          v-else-if="session.role === 'approver' && closingSession?.batch"
+          class="link id"
+          :to="{ name: 'detail', params: { id: closingSession.batch } }"
+          data-test="till-wait-batch"
+          >{{
+            t(
+              closingSession.status === 'approved'
+                ? 'till.wait.postClosing'
+                : 'till.wait.reviewClosing',
+              { batch: closingSession.batch }
+            )
+          }}</router-link
+        >
+        <Button
+          id="till-wait-retry"
+          variant="outline"
+          size="sm"
+          :aria-busy="retrying || undefined"
+          :aria-disabled="retrying || undefined"
+          :data-loading="retrying || undefined"
+          data-test="till-wait-retry"
+          @click="tryAgain"
+          ><Icon v-if="retrying" name="spinner" />{{
+            t('till.wait.retry')
+          }}</Button
+        >
+      </div>
     </Alert>
     <Skeleton
       v-if="!tills && !loadError && !pageWait"
@@ -984,9 +1028,22 @@ const canSell = computed(
               <Input
                 id="till-customer"
                 v-model="customer"
+                :aria-invalid="customerError ? true : undefined"
+                :aria-describedby="
+                  customerError ? 'till-customer-error' : undefined
+                "
                 size="sm"
                 autocomplete="off"
               />
+              <p
+                v-if="customerError"
+                id="till-customer-error"
+                data-test="till-customer-error"
+                role="alert"
+                class="text-sm text-status-danger-fg"
+              >
+                {{ customerError }}
+              </p>
             </div>
             <div class="space-y-1">
               <Label for="till-coupon">{{ t('till.coupon') }}</Label>

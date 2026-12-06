@@ -38,14 +38,60 @@ const customerWords = {
   pl: 'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
 };
 const closingWords = {
-  en: 'The owner closed session TILL-0080. Once its closing is approved and posted, you can open your own.',
-  vi: 'Chủ đã đóng phiên TILL-0080. Khi việc đóng phiên được duyệt và ghi sổ, bạn có thể mở phiên của mình.',
-  pl: 'Właściciel zamknął sesję TILL-0080. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć własną.',
+  cashier: {
+    en: "Session TILL-0080 is closed and waits for the owner's approval. Once the owner approves and posts it, you can open your own.",
+    vi: 'Ca TILL-0080 đã đóng và đang chờ chủ duyệt. Khi chủ duyệt và ghi sổ, bạn có thể mở ca của mình.',
+    pl: 'Zmiana TILL-0080 jest zamknięta i czeka na zatwierdzenie przez właściciela. Gdy właściciel ją zatwierdzi i zaksięguje, możesz otworzyć własną zmianę.',
+  },
+  approver: {
+    en: 'Session TILL-0080 is closed. Approve its closing, then post it, and the till can open again.',
+    vi: 'Ca TILL-0080 đã đóng. Hãy duyệt việc đóng ca rồi ghi sổ để quầy có thể mở lại.',
+    pl: 'Zmiana TILL-0080 jest zamknięta. Zatwierdź jej zamknięcie, a następnie je zaksięguj, aby można było ponownie otworzyć kasę.',
+  },
 };
 const approvedWords = {
-  en: 'The closing of session TILL-0080 is approved. Once the owner posts it, you can open your own.',
-  vi: 'Việc đóng phiên TILL-0080 đã được duyệt. Khi chủ ghi sổ, bạn có thể mở phiên của mình.',
-  pl: 'Zamknięcie sesji TILL-0080 jest zatwierdzone. Gdy właściciel je zaksięguje, możesz otworzyć własną.',
+  cashier: {
+    en: 'The closing of session TILL-0080 is approved. Once the owner posts it, you can open your own.',
+    vi: 'Việc đóng ca TILL-0080 đã được duyệt. Khi chủ ghi sổ, bạn có thể mở ca của mình.',
+    pl: 'Zamknięcie zmiany TILL-0080 jest zatwierdzone. Gdy właściciel je zaksięguje, możesz otworzyć własną zmianę.',
+  },
+  approver: {
+    en: 'The closing of session TILL-0080 is approved. Post it, and the till can open again.',
+    vi: 'Việc đóng ca TILL-0080 đã được duyệt. Hãy ghi sổ để quầy có thể mở lại.',
+    pl: 'Zamknięcie zmiany TILL-0080 jest zatwierdzone. Zaksięguj je, aby można było ponownie otworzyć kasę.',
+  },
+};
+const rejectedWords = {
+  cashier: {
+    en: "The owner rejected the closing of session TILL-0080. Ask the owner about it: you can open your own once it's approved and posted.",
+    vi: 'Chủ đã từ chối việc đóng ca TILL-0080. Hãy hỏi chủ về việc này: bạn có thể mở ca của mình khi việc đóng ca được duyệt và ghi sổ.',
+    pl: 'Właściciel odrzucił zamknięcie zmiany TILL-0080. Zapytaj go o to: możesz otworzyć własną zmianę, gdy zamknięcie zostanie zatwierdzone i zaksięgowane.',
+  },
+  approver: {
+    en: "The closing of session TILL-0080 was rejected. Fix what's wrong, then ask for approval again on the session's page.",
+    vi: 'Việc đóng ca TILL-0080 đã bị từ chối. Hãy sửa chỗ sai rồi yêu cầu duyệt lại trên trang của ca.',
+    pl: 'Zamknięcie zmiany TILL-0080 zostało odrzucone. Popraw błędy, a następnie ponownie poproś o zatwierdzenie na stronie zmiany.',
+  },
+};
+const reviewWords = {
+  en: 'Review the closing (BATCH-0080)',
+  vi: 'Xem lại việc đóng ca (BATCH-0080)',
+  pl: 'Sprawdź zamknięcie (BATCH-0080)',
+};
+const postWords = {
+  en: 'Post the closing (BATCH-0080)',
+  vi: 'Ghi sổ việc đóng ca (BATCH-0080)',
+  pl: 'Zaksięguj zamknięcie (BATCH-0080)',
+};
+const sessionWords = {
+  en: 'Open session TILL-0080',
+  vi: 'Mở ca TILL-0080',
+  pl: 'Otwórz zmianę TILL-0080',
+};
+const unknownCustomerWords = {
+  en: 'No customer is named “Unknown customer”. Type a customer’s exact name, or ask the owner to set a default customer for this till.',
+  vi: 'Không có khách hàng tên “Unknown customer”. Hãy nhập đúng tên khách hàng hoặc nhờ chủ đặt khách hàng mặc định cho quầy này.',
+  pl: 'Nie ma klienta o nazwie „Unknown customer”. Wpisz dokładną nazwę klienta lub poproś właściciela o ustawienie klienta domyślnego dla tej kasy.',
 };
 
 function deferred<T>() {
@@ -103,10 +149,15 @@ function fire(node: TestNode | undefined, event: string, arg: object) {
 
 for (const lang of ['en', 'vi', 'pl'] as const) {
   test(`#80 ${lang}: pricing without a default customer asks for a customer before sending`, async (t) => {
-    const g = globalThis as unknown as { window: unknown };
+    const g = globalThis as unknown as { window: unknown; document: Document };
     const before = g.window;
     g.window = { addEventListener() {}, removeEventListener() {} };
     let priced = 0;
+    let priceError = new ApiError(
+      409,
+      'BUSINESS_RULE_VIOLATION',
+      'Value missing for Account'
+    );
     const page = await mountPage(path.join(pages, 'Till.vue'), {
       route: '/till',
       mocks: mocks(lang, {
@@ -129,16 +180,26 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         till: {
           price: async () => {
             priced++;
-            throw new ApiError(
-              409,
-              'BUSINESS_RULE_VIOLATION',
-              'Value missing for Customer, Account'
-            );
+            throw priceError;
           },
         },
       }),
     });
+    const doc = g.document;
+    const originalGet = doc.getElementById;
+    let focused = '';
+    doc.getElementById = ((id: string) => ({
+      focus: () => {
+        focused = id;
+      },
+    })) as Document['getElementById'];
     try {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      t.equal(
+        sharedSession!.session,
+        require('../src/lib/session').session,
+        'the mounted page uses the real shared session singleton'
+      );
       // A real cart line: add the scanner's answer through the page's controls.
       const scan = page.where('id', 'till-scan')[0];
       fire(scan, 'onInput', { target: { value: '123456' } });
@@ -160,15 +221,73 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         ),
         customerWords[lang]
       );
+      const customer = page.where('id', 'till-customer')[0];
+      t.equal(
+        customer.props['aria-invalid'],
+        true,
+        'the missing customer is invalid'
+      );
+      t.equal(
+        customer.props['aria-describedby'],
+        'till-customer-error',
+        'the field points to its message'
+      );
+      t.equal(
+        page.text('till-customer-error'),
+        customerWords[lang],
+        'guidance is under Customer'
+      );
+      t.equal(focused, 'till-customer', 'the missing customer takes focus');
+      fire(customer, 'onInput', { target: { value: 'Unknown customer' } });
+      await settle();
+      t.equal(
+        page.byTest('till-customer-error').length,
+        0,
+        'editing clears the previous field message'
+      );
+      focused = '';
+      await page.click('till-price');
+      t.equal(priced, 1, 'the typed customer is checked by pricing');
+      t.equal(
+        page.text('till-customer-error'),
+        unknownCustomerWords[lang],
+        'an unknown customer is explained without an internal code'
+      );
+      t.equal(focused, 'till-customer', 'the unknown customer keeps focus');
+      t.equal(
+        customer.props['aria-invalid'],
+        true,
+        'the unknown customer is invalid'
+      );
+      t.notOk(
+        textOf(page.root).includes('BUSINESS_RULE_VIOLATION'),
+        'no internal refusal code shown for Customer'
+      );
+      priceError = new ApiError(
+        409,
+        'BUSINESS_RULE_VIOLATION',
+        'Invalid income account'
+      );
+      await page.click('till-price');
+      t.equal(
+        page.byTest('till-customer-error').length,
+        0,
+        'another pricing refusal is not misreported as a customer name'
+      );
+      t.ok(
+        page.text('till-sale-error').includes('Invalid income account'),
+        'other pricing failures keep their usual handling'
+      );
     } finally {
+      doc.getElementById = originalGet;
       page.unmount();
       g.window = before;
     }
     await settle();
   });
 
-  for (const role of ['cashier', 'approver']) {
-    for (const status of ['closingRequested', 'approved']) {
+  for (const role of ['cashier', 'approver'] as const) {
+    for (const status of ['closingRequested', 'approved', 'rejected']) {
       test(`#80 ${lang} ${role} ${status}: an unposted closing replaces the open form and keeps its retry while loading`, async (t) => {
         const g = globalThis as unknown as {
           window: unknown;
@@ -218,7 +337,11 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           t.ok(
             box &&
               textOf(box).includes(
-                status === 'approved' ? approvedWords[lang] : closingWords[lang]
+                status === 'approved'
+                  ? approvedWords[role][lang]
+                  : status === 'rejected'
+                  ? rejectedWords[role][lang]
+                  : closingWords[role][lang]
               ),
             'the wait explains when the cashier can open'
           );
@@ -229,9 +352,32 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           );
           t.equal(
             page.byTest('till-wait-batch').length,
-            role === 'approver' ? 1 : 0,
-            'only an approver gets the closing review link'
+            role === 'approver' && status !== 'rejected' ? 1 : 0,
+            'only an approver gets the pending or approved closing batch link'
           );
+          t.equal(
+            page.byTest('till-wait-session').length,
+            role === 'approver' && status === 'rejected' ? 1 : 0,
+            'only an approver gets the rejected closing session link'
+          );
+          if (role === 'approver' && status === 'rejected')
+            t.equal(
+              page.one('till-wait-session')?.props.href,
+              '/till/sessions/TILL-0080',
+              'the rejected closing leads to the session page for requesting approval again'
+            );
+          if (role === 'approver')
+            t.equal(
+              page.text(
+                status === 'rejected' ? 'till-wait-session' : 'till-wait-batch'
+              ),
+              status === 'rejected'
+                ? sessionWords[lang]
+                : status === 'approved'
+                ? postWords[lang]
+                : reviewWords[lang],
+              'the link names the next action'
+            );
           const retry = page.one('till-wait-retry');
           if (!retry) {
             t.fail('the wait offers Try again');
@@ -268,7 +414,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
             retry,
             'an unchanged answer keeps the same target'
           );
-          if (status === 'closingRequested') {
+          if (status !== 'approved') {
             answer = deferred<unknown>();
             fire(retry, 'onClick', {});
             await settle();
@@ -285,7 +431,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
             });
             await settle();
             t.ok(
-              page.text('till-wait').includes(approvedWords[lang]),
+              page.text('till-wait').includes(approvedWords[role][lang]),
               'approval changes the words to waiting for posting'
             );
             t.equal(
@@ -324,8 +470,55 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     }
   }
 
-  test(`#80 ${lang}: a racing SESSION_OPEN is a wait without its code`, async (t) => {
+  test(`#80 ${lang}: a counted closing without a batch guides the approver without a dead link`, async (t) => {
     const g = globalThis as unknown as { window: unknown };
+    const before = g.window;
+    g.window = { addEventListener() {}, removeEventListener() {} };
+    const page = await mountPage(path.join(pages, 'Till.vue'), {
+      route: '/till',
+      mocks: mocks(
+        lang,
+        {
+          view: async () => ({
+            tills: [
+              {
+                ...till,
+                openSession: null,
+                waitingSession: {
+                  name: 'TILL-0080',
+                  status: 'closingRequested',
+                  batch: null,
+                },
+              },
+            ],
+          }),
+        },
+        'approver'
+      ),
+    });
+    try {
+      t.ok(
+        page.text('till-wait').includes(closingWords.approver[lang]),
+        'the approver gets approval and posting guidance'
+      );
+      t.equal(
+        page.byTest('till-wait-batch').length,
+        0,
+        'no link to a missing batch'
+      );
+      t.equal(
+        page.byTest('till-open').length,
+        0,
+        'the counted session still blocks opening'
+      );
+    } finally {
+      page.unmount();
+      g.window = before;
+    }
+  });
+
+  test(`#80 ${lang}: a racing SESSION_OPEN is a wait without its code`, async (t) => {
+    const g = globalThis as unknown as { window: unknown; document: Document };
     const before = g.window;
     g.window = { addEventListener() {}, removeEventListener() {} };
     const page = await mountPage(path.join(pages, 'Till.vue'), {
@@ -339,6 +532,14 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         },
       }),
     });
+    const doc = g.document;
+    const originalGet = doc.getElementById;
+    let focused = '';
+    doc.getElementById = ((id: string) => ({
+      focus: () => {
+        focused = id;
+      },
+    })) as Document['getElementById'];
     try {
       fire(page.one('till-open') ?? undefined, 'onSubmit', {
         preventDefault() {},
@@ -358,7 +559,13 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         0,
         'the refused form gives way to the wait'
       );
+      t.equal(
+        focused,
+        'till-wait-retry',
+        'the replacement wait takes keyboard focus'
+      );
     } finally {
+      doc.getElementById = originalGet;
       page.unmount();
       g.window = before;
     }

@@ -12129,12 +12129,17 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       till.TILL_REFUSAL_CODES.filter(
-        (c) => !(`till.refusal.${c}` in TABLES[lang])
+        (c) => !(till.tillRefusalKey(c)! in TABLES[lang])
       ),
       [],
       `${lang}: each in words`
     );
   const { tillRefusalText } = await import('../src/lib/useTillSend');
+  t.equal(
+    till.tillRefusalKey('SESSION_OPEN'),
+    'till.wait.sessionOpen',
+    '#80: SESSION_OPEN maps to its wait words; no unused refusal key'
+  );
   t.equal(
     tillRefusalText(new ApiError(409, 'SESSION_OPEN', 'x')),
     translate('en', 'till.wait.sessionOpen'),

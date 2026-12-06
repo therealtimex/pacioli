@@ -897,7 +897,9 @@ export const TILL_REFUSAL_DETAIL: readonly string[] = [
 export function tillRefusalKey(code: unknown): string | null {
   return typeof code === 'string' &&
     (TILL_REFUSAL_CODES as readonly string[]).includes(code)
-    ? `till.refusal.${code}`
+    ? code === 'SESSION_OPEN'
+      ? 'till.wait.sessionOpen'
+      : `till.refusal.${code}`
     : null;
 }
 
