@@ -1743,7 +1743,7 @@ const ROUTES: Record<
           }
         : { role: 'approver' };
     return {
-      ...(await serializedRead(() => tillsView(fyo))),
+      ...(await serializedRead(() => tillsView(fyo, cred.kind !== 'cashier'))),
       signedIn,
     };
   },

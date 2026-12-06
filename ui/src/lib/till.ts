@@ -32,6 +32,7 @@
 import { ApiError, isTokenRefusal } from './api';
 import { toUnits, unitsToString } from './money';
 import { t } from './session';
+import type { TillWaitingSessionView } from '../../../agent-tools/viewTypes';
 
 // ---------------------------------------------------------------- shapes
 
@@ -94,6 +95,8 @@ export interface Till {
   cashOutAccounts: string[];
   /** The till's open session, if any. */
   openSession: string | null;
+  /** #80: a closed session whose closing has not posted yet. */
+  waitingSession: TillWaitingSessionView | null;
 }
 
 export interface DenominationCount {

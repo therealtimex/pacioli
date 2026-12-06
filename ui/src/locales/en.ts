@@ -1759,6 +1759,7 @@ export default language({
     'till.issue.discount': 'The discount is a percentage from 0 to 100.',
     'till.issue.stock': 'Only {available} {unit} available.',
     'till.customer': 'Customer',
+    'till.customerRequired': 'Choose a customer: this till has no default one.',
     'till.coupon': 'Coupon code',
     'till.points': 'Loyalty points to redeem',
     'till.paper.title': 'Entering a paper receipt?',

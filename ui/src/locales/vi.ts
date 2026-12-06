@@ -1725,6 +1725,8 @@ export default language({
     'till.issue.discount': 'Chiết khấu là phần trăm từ 0 đến 100.',
     'till.issue.stock': 'Chỉ còn {available} {unit}.',
     'till.customer': 'Khách hàng',
+    'till.customerRequired':
+      'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
     'till.coupon': 'Mã giảm giá',
     'till.points': 'Điểm thưởng muốn dùng',
     'till.paper.title': 'Nhập từ biên nhận giấy?',

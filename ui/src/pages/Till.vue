@@ -313,6 +313,12 @@ const issueAt = (line: number, field: string) =>
 async function price() {
   if (!sess.value || !till.value) return;
   saleError.value = '';
+  if (!customer.value.trim()) {
+    saleError.value = t('till.customerRequired');
+    await nextTick();
+    document.getElementById('till-customer')?.focus();
+    return;
+  }
   issues.value = cartIssues(cart.value);
   if (issues.value.length) return;
   pricing.value = true;

@@ -1843,6 +1843,8 @@ export default language({
     'till.issue.discount': 'Rabat to procent od 0 do 100.',
     'till.issue.stock': 'Dostępne tylko {available} {unit}.',
     'till.customer': 'Klient',
+    'till.customerRequired':
+      'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
     'till.coupon': 'Kod kuponu',
     'till.points': 'Punkty lojalnościowe do wykorzystania',
     'till.paper.title': 'Wprowadzasz papierowe potwierdzenie?',
