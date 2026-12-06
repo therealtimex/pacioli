@@ -183,10 +183,14 @@ onMounted(() => {
           data-test="home-agent-alert-action"
           >{{ t('agentAccess.howReplace') }}</a
         >
+        <!-- lead r122 (#83 reading 3a): Companies opens on its "Connect your
+             agents" step (?agents=1) only for that action's reasons (no key,
+             an unknown key); a workspace refusal or a refused folder isn't
+             about connecting agents. -->
         <Button
           v-else
           :to="
-            a.action === 'companies'
+            actionKey(a.reason) === 'agentAccess.do.connectAll'
               ? { name: a.action, query: { agents: '1' } }
               : { name: a.action }
           "

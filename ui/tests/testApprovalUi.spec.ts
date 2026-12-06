@@ -24691,8 +24691,12 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       ses.tn('agentAccess.count', 3, { first: when(FIRST) }),
       r === 'cashier_sign_ins' || r === 'approver_key' || r === 'remote_bad_key'
         ? '/agent-key'
-        : // lead r97 (Product/UX S4 10): Companies with its agents note.
-          '/companies?agents=1',
+        : // lead r97 (Product/UX S4 10): Companies with its agents note, for
+        // the reasons that mean "connect your agents" only (lead r122, #83
+        // reading 3a): a workspace refusal or a refused folder isn't that.
+        r === 'no_key' || r === 'unknown_key'
+        ? '/companies?agents=1'
+        : '/companies',
       ses.t(acc.actionKey(r)),
       false,
       r === 'approver_key'
@@ -24724,6 +24728,37 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       );
       expected.push([expectHome('installation', r, 'Synth A (sample)')]);
     }
+    // lead r122 (#83 reading 3a): the Companies link's agents note, by
+    // reason, read off the rendered alerts (index 4 is the action's href).
+    const hrefOf = (r: Reason) =>
+      (
+        homes[
+          [...COMPANY_REASONS, ...INSTALLATION_REASONS].indexOf(r)
+        ] as unknown[][]
+      )[0][4];
+    t.deepEqual(
+      (
+        [
+          'workspace_required',
+          'workspace_mismatch',
+          'workspace_has_company',
+          'archived_company',
+          'unopened_company',
+          'no_key',
+          'unknown_key',
+        ] as Reason[]
+      ).map((r) => [r, hrefOf(r)]),
+      [
+        ['workspace_required', '/companies'],
+        ['workspace_mismatch', '/companies'],
+        ['workspace_has_company', '/companies'],
+        ['archived_company', '/companies'],
+        ['unopened_company', '/companies'],
+        ['no_key', '/companies?agents=1'],
+        ['unknown_key', '/companies?agents=1'],
+      ],
+      'lead r122 (#83 reading 3a): only "Connect your agents" (no key, an unknown key) opens Companies on that step (?agents=1); a workspace refusal or a refused folder opens Companies without it'
+    );
     t.deepEqual(
       homes,
       expected,
