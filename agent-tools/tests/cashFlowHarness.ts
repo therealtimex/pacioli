@@ -3,10 +3,13 @@
  * an agent's reads and writes, posting through an approved batch, journal
  * entries and revaluations, and `tieOut`, which checks a cash flow against
  * the raw ledger period by period. Moved here unchanged from
- * testCashFlowForeign.spec.ts (#78).
+ * testCashFlowForeign.spec.ts (#78), with tieOut's realised check added.
  */
 import { Fyo } from 'fyo';
+import { rateString } from 'models/baseModels/Invoice/foreignInvoice';
+import { currencyDecimals } from 'models/baseModels/JournalEntry/foreignCurrency';
 import test from 'tape';
+import { roundHalfAwayFromZero } from 'utils/currency';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -77,6 +80,11 @@ export function harness(fyo: Fyo, prefix: string) {
    * each non-cash balance-sheet account's credit − debit lands on its lines
    * in full, its part on unrealisedExchange is the revaluation entries'
    * rows on it, lines are their accounts, operating adds up, reconciles.
+   * #78: an investing or financing account's part on realisedExchange is
+   * minus the exchange difference its lines realised, recomputed here from
+   * the journal entry lines (the transaction-rate amount against the amount
+   * posted), for each live entry whose lines' differences make up its
+   * generated exchange-difference line.
    */
   async function tieOut(t: test.Test, cf: Any, tag: string) {
     const raw = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -106,6 +114,72 @@ export function harness(fyo: Fyo, prefix: string) {
       ).map((a) => [a.name, a.rootType])
     );
     const cash = new Set(cf.basis.cashAccounts as string[]);
+    const sectionOf = new Map(
+      (cf.basis.accounts as Any[]).map((a) => [a.account, a.section])
+    );
+    // #78: each live entry's realised differences on investing and
+    // financing accounts (gain positive), by date.
+    const liveJE = new Map<string, string>();
+    for (const r of raw)
+      if (r.referenceType === 'JournalEntry')
+        liveJE.set(r.referenceName, ledgerDateToISO(r.date)!);
+    const jeLines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: [
+        'parent',
+        'account',
+        'debit',
+        'credit',
+        'foreignDebit',
+        'foreignCredit',
+        'exchangeRate',
+        'transactionAmount',
+        'currency',
+        'fxAdjustment',
+        'isExchangeDifference',
+      ],
+    })) as Any[];
+    const base = currencyDecimals(cf.currency);
+    const byEntry = new Map<string, Any[]>();
+    for (const l of jeLines) {
+      if (!liveJE.has(l.parent) || reval.has(l.parent)) continue;
+      byEntry.set(l.parent, [...(byEntry.get(l.parent) ?? []), l]);
+    }
+    const realised: { date: string; account: string; amount: Any }[] = [];
+    for (const [entry, ls] of byEntry) {
+      if (!ls.some((l) => l.isExchangeDifference)) continue;
+      let generated = m(0);
+      let sum = m(0);
+      const parts: { account: string; amount: Any }[] = [];
+      for (const l of ls) {
+        if (l.isExchangeDifference) {
+          generated = generated.add(m(l.credit ?? 0)).sub(m(l.debit ?? 0));
+          continue;
+        }
+        const fd = Number(l.foreignDebit ?? 0);
+        const fc = Number(l.foreignCredit ?? 0);
+        if (!l.currency || l.fxAdjustment || fd > 0 === fc > 0) continue;
+        const credit = fc > 0;
+        const foreign = roundHalfAwayFromZero(
+          m(credit ? fc : fd),
+          currencyDecimals(l.currency)
+        );
+        const rate = Number(l.exchangeRate ?? 0);
+        const atRate = roundHalfAwayFromZero(
+          rate > 0
+            ? foreign.mul(rateString(rate))
+            : m(l.transactionAmount ?? 0),
+          base
+        );
+        const posted = m((credit ? l.credit : l.debit) ?? 0);
+        const amount = credit ? atRate.sub(posted) : posted.sub(atRate);
+        sum = sum.add(amount);
+        const section = sectionOf.get(l.account);
+        if (section === 'investing' || section === 'financing')
+          parts.push({ account: l.account, amount });
+      }
+      if (!sum.eq(generated)) continue;
+      for (const x of parts) realised.push({ date: liveJE.get(entry)!, ...x });
+    }
     const onLine = new Set(
       (cf.basis.accounts as Any[])
         .filter(
@@ -128,6 +202,11 @@ export function harness(fyo: Fyo, prefix: string) {
       const to = p.toDate as string;
       const want = new Map<string, Any>();
       const wantFx = new Map<string, Any>();
+      const wantRe = new Map<string, Any>();
+      for (const x of realised) {
+        if (x.date < from || x.date > to) continue;
+        wantRe.set(x.account, (wantRe.get(x.account) ?? m(0)).sub(x.amount));
+      }
       for (const r of raw) {
         const day = ledgerDateToISO(r.date)!;
         if (day < from || day > to) continue;
@@ -144,6 +223,7 @@ export function harness(fyo: Fyo, prefix: string) {
       }
       const got = new Map<string, Any>();
       const gotFx = new Map<string, Any>();
+      const gotRe = new Map<string, Any>();
       for (const [sec, lines] of sections)
         for (const l of lines) {
           n++;
@@ -160,6 +240,8 @@ export function harness(fyo: Fyo, prefix: string) {
             got.set(a.account, (got.get(a.account) ?? m(0)).add(v));
             if (l.line === 'unrealisedExchange' && !onLine.has(a.account))
               gotFx.set(a.account, (gotFx.get(a.account) ?? m(0)).add(v));
+            if (l.line === 'realisedExchange')
+              gotRe.set(a.account, (gotRe.get(a.account) ?? m(0)).add(v));
           }
         }
       for (const a of cf.unclassified.accounts)
@@ -167,6 +249,7 @@ export function harness(fyo: Fyo, prefix: string) {
       for (const [w, g, what] of [
         [want, got, 'movement'],
         [wantFx, gotFx, 'revaluation'],
+        [wantRe, gotRe, 'realised'],
       ] as const) {
         for (const acc of new Set([...w.keys(), ...g.keys()])) {
           n++;
@@ -187,7 +270,7 @@ export function harness(fyo: Fyo, prefix: string) {
     t.deepEqual(
       wrong,
       [],
-      `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, lines = accounts, operating adds up`
+      `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, the realised part on realisedExchange, lines = accounts, operating adds up`
     );
     t.ok(cf.reconciles, `${tag}: reconciles`);
   }
