@@ -24620,6 +24620,25 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       lk.byTest('agent-key-in-use').length,
     ];
     lk.unmount();
+    // lead r99 addendum 1: opened fresh after the agent has connected, the
+    // page's alert says what Home says (replace the approver key), not the
+    // leak's words.
+    const lkFresh = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      withFocus({
+        agentAccess: async () =>
+          view({ ...scope('approver_key'), keyInUseAt: ARRIVED }, null),
+      })
+    );
+    await until(() => lkFresh.byTest('agent-key-alert').length > 0);
+    const freshWords = flat(lkFresh.byTest('agent-key-alert')[0]);
+    lkFresh.unmount();
+    t.ok(
+      freshWords.startsWith(ses.t('agentAccess.reason.approver_key_connected')),
+      `the agent key page opened after the agent connected: the alert says “${freshWords}”`
+    );
     // A mixed run: a cashier refusal after the approver key's; the alert
     // tells the approver key's (the one the agent's key doesn't close).
     const mixed = acc.openAlerts(
@@ -24970,13 +24989,15 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     // Not awaited: Send waits for the held reload.
     const sent = press(co.byTest('companies-act-send')[0]);
     // tools-verify2 r72: while the list reloads, the key and the list stay
-    // on the page, and focus waits for the answer.
+    // on the page; lead r99 addendum 1: focus is already on the key, found
+    // there, before the list answers.
     await new Promise((r) => setTimeout(r, 60));
     const whileReloading = [
       co.byTest('companies-revealed').length,
       co.where('id', 'companies-revealed-token').length,
       co.byTest('companies-row').length,
       focused.length,
+      focusChecks.slice(checksBefore),
     ];
     releaseList();
     holdList = null;
@@ -25049,7 +25070,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           'Shown on this page only. You can show them again from the list; each time is recorded.',
           'Shown on this page only. You can show it again from the list; each time is recorded.',
         ],
-        [1, 1, 2, 1],
+        [1, 1, 2, 2, [{ sel: '#companies-revealed-token', found: true }]],
         [{ sel: '#companies-revealed-token', found: true }],
         [
           1,
@@ -25059,7 +25080,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ],
         [1, 1, 2],
       ],
-      'Companies: from the installation alert, Connect your agents with Where to put it; Show agent key with no reason: focus to the field, then to the key shown, found on the page (tools-verify2 r72: while the list reloads the key and the rows stay and focus waits; a failed reload keeps the key under the error); the new company’s keys come before the step; Product/UX’s words'
+      'Companies: from the installation alert, Connect your agents with Where to put it; Show agent key with no reason: focus to the field, then to the key shown, found on the page (tools-verify2 r72: while the list reloads the key and the rows stay; lead r99: focus is on the key before the list answers; a failed reload keeps the key under the error); the new company’s keys come before the step; Product/UX’s words'
     );
 
     // 10e. Cashiers: Revoke with no reason: focus to the field (S4 12).

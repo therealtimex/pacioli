@@ -284,11 +284,13 @@ async function sendAct() {
       };
     }
     act.value = null;
-    // tools-verify2 r72: the list reloads with what's shown kept (a cleared
-    // list unmounted the key card), and focus moves once it has answered.
-    await list.load({ keep: true });
-    // lead r97 (Product/UX r2, S3 4's last part): to the key shown.
+    // lead r97 (Product/UX r2, S3 4's last part): to the key shown, at once
+    // (lead r99 addendum 1): focusAfter waits a turn, so the closing
+    // dialog has handed focus back to the row's button first.
     if (revealed.value) void focusAfter('#companies-revealed-token');
+    // tools-verify2 r72: the list reloads with what's shown kept, so the key
+    // card (and the focus on it) stays while it does.
+    await list.load({ keep: true });
   } catch (err) {
     actError.value = refusal(err);
     actPending.value =

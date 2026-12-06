@@ -193,7 +193,14 @@ onBeforeUnmount(clear);
       data-test="agent-key-alert"
       :data-reason="alert.reason"
       ><p>
-        {{ t(reasonKey(alert.reason)!, { at: when(alert.at), name: alert.name }) }}
+        {{
+          alert.agentConnected
+            ? t('agentAccess.reason.approver_key_connected')
+            : t(reasonKey(alert.reason)!, {
+                at: when(alert.at),
+                name: alert.name,
+              })
+        }}
       </p>
       <a
         v-if="alert.reason === 'approver_key'"
