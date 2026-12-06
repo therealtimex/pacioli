@@ -14108,6 +14108,30 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
         ', '
       )}), not in the till's words`
     );
+    // #73 (lead r127): the till's first session: the server stores no
+    // close to measure against, and the batch page says so (vi).
+    const { amt: amt33 } = await import('../src/lib/format');
+    const open33 = bp33.byTest('till-section-opening');
+    t.deepEqual(
+      [
+        section?.openingDifference,
+        section?.expectedFrom,
+        open33.length,
+        open33[0]?.props['data-tone'],
+        open33[0] ? textOf(open33[0]) : null,
+      ],
+      [
+        null,
+        null,
+        1,
+        'first',
+        pack('vi').messages['till.session.openingFirst'].replace(
+          '{opening}',
+          amt33(section?.openingTotal ?? '', section?.currency)
+        ),
+      ],
+      "the batch page (vi): the till's first session: the server's opening fields are null; the line says there's no earlier count"
+    );
   } finally {
     bp33.unmount();
     ses33.lang = lang33;
@@ -14352,6 +14376,51 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     ['posted', true],
     'over: posted, tied'
   );
+  // #73 (lead r127): the second session's batch page measures the opening
+  // as the server stored it: against S's closing count, in words.
+  {
+    const { amt: amtB } = await import('../src/lib/format');
+    const sec2 = till.tillSectionOf(
+      (await api.getBatch(APPROVER_TOKEN, again.batch!.id)).batch.summary
+    );
+    const bpB = await mountApp('BatchDetail.vue', `/a/${again.batch!.id}`, {
+      id: again.batch!.id,
+    });
+    try {
+      const lineB = bpB.byTest('till-section-opening');
+      const diffB = sec2?.openingDifference ?? '';
+      const m = (x: string) => amtB(x, sec2?.currency);
+      const wordsB =
+        till.sign(diffB) === 0
+          ? `Opening count ${m('50.00')}: the same as ${S}'s closing count.`
+          : `Opening count ${m('50.00')}: ${m(till.magnitude(diffB))} ${
+              till.sign(diffB) > 0 ? 'more' : 'less'
+            } than ${S}'s closing count (${m(sec2?.expectedAtOpen ?? '')}).`;
+      t.deepEqual(
+        [
+          sec2?.expectedFrom,
+          sec2?.expectedAtOpen,
+          diffB,
+          lineB.length,
+          lineB[0]?.props['data-tone'],
+          lineB[0] ? textOf(lineB[0]) : null,
+        ],
+        [
+          S,
+          twoOpened.expectedAtOpen,
+          twoOpened.openingDifference,
+          1,
+          till.sign(diffB) === 0 ? 'same' : 'differs',
+          wordsB,
+        ],
+        `the second session's batch page: the opening 50.00 against ${S}'s closing count (${String(
+          sec2?.expectedAtOpen
+        )}), as the server stored it: "${wordsB}"`
+      );
+    } finally {
+      bpB.unmount();
+    }
+  }
 
   // 12. An empty session: nothing sold, counted even: closed, nothing to post.
   const evenCount = counts({ '50': '1', '1': '1' });
