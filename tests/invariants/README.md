@@ -63,9 +63,14 @@ Everything in one command, from the repository root of a branch that has
 `server/` and `agent-tools/scenario.mjs`:
 
 ```sh
-node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"|India|Japan] [--port 17439] [--keep] \
+node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"|India|Japan|Vietnam] [--port 17439] [--keep] \
      [--compare-tz Pacific/Kiritimati]
 ```
+
+The four countries all pass every check. Vietnam has the TT133 chart, whose
+account names aren't English, so the checks find accounts by their account
+type, never by name (lead r98; run-month Vietnam failed probe 11 until the
+credit note's receivable was found that way).
 
 All 10 invariants, plus 11 and 13 (Spike 03), from one command: add `--compare-tz <TZ>`. Item 13's in-process half runs after the server stops, on a copy of the company (`gate-inprocess.ts`, through the tree's `ts-node`). The month then
 runs again on a second fresh company with the server and scenario under that
