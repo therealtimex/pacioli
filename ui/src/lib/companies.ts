@@ -63,8 +63,13 @@ export interface MadeCompany {
   company: SessionCompany;
   /** Shown once: the Human approves with it. */
   approverToken: string;
-  /** Shown once: given to this company's agent. */
+  /** Shown now: given to this company's agent (#68: can be shown again). */
   agentToken: string;
+  /**
+   * #68: one open company became two: from now on every agent needs its
+   * own company's agent key, main's agent too.
+   */
+  agentKeysNowRequired?: boolean;
 }
 
 /** A company id: lowercase letters, digits and hyphens, at most 40. */

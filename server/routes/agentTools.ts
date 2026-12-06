@@ -5,7 +5,14 @@
  * Responses use the agent-tools envelope ({ success, tool, result | error,
  * code, details }), so the handler writes the response itself.
  */
-import { handleAgentToolsRequest } from '../../agent-tools/http';
+import { bearerOf, handleAgentToolsRequest } from '../../agent-tools/http';
+import { agentToken, tokensEqual } from '../../agent-tools/approvals';
+import { currentCompany } from '../../agent-tools/companyContext';
+import {
+  recordAgentRefusal,
+  recordAgentSuccess,
+  RefusalReason,
+} from '../agentRefusals';
 import { companySetupPending } from '../companySetup';
 import { companyFyo } from '../companies';
 import { setupState } from './setup';
@@ -30,13 +37,63 @@ async function respond(ctx: RouteContext, subpath: string) {
     { method: ctx.method, subpath, body: ctx.body, headers: ctx.req.headers },
     options
   );
+  try {
+    noteForOwner(ctx, subpath, out.status, out.payload);
+  } catch {
+    // the record never reaches the answer
+  }
   sendJson(ctx.res, out.status, out.payload);
+}
+
+/**
+ * #68 (lead r84/r85): the owner's record of the agent's calls. A refusal
+ * that stops the agent (cashier sign-ins, the approver key sent here, a
+ * remote agent's missing or wrong key) goes in the company's record; an
+ * answered call that sent the company's agent key resolves it. Pacioli's
+ * own codes only; the answer is already decided and doesn't change.
+ */
+function noteForOwner(
+  ctx: RouteContext,
+  subpath: string,
+  status: number,
+  payload: unknown
+): void {
+  const company = currentCompany();
+  if (!company) return;
+  const p = (payload ?? {}) as {
+    success?: unknown;
+    code?: unknown;
+    details?: { reason?: unknown } | null;
+  };
+  const bearer = bearerOf(ctx.req.headers);
+  if (status === 200 && p.success === true) {
+    const key = agentToken();
+    recordAgentSuccess(
+      company.id,
+      !!bearer && !!key && tokensEqual(bearer, key)
+    );
+    return;
+  }
+  const why = p.details?.reason;
+  let reason: RefusalReason | null = null;
+  if (p.code === 'UNAUTHORIZED')
+    reason = why === 'cashier_sign_ins' ? 'cashier_sign_ins' : 'remote_bad_key';
+  else if (p.code === 'FORBIDDEN' && why === 'approver_key')
+    reason = 'approver_key';
+  if (!reason) return;
+  recordAgentRefusal(company.id, {
+    reason,
+    // '' is the manifest; 'invoke' names its tool in the body, unread here.
+    tool: subpath || null,
+    keySent: !!bearer,
+  });
 }
 
 export function register(router: Router) {
   // Manifest only; touches no fyo state.
   router.get('/api/agent-tools', (ctx) => respond(ctx, ''), {
     concurrent: true,
+    agentSurface: true,
   });
   // Tool calls stay in the server's request queue (one at a time).
   // #36: a source file comes base64 in the body (10 MB decoded at most);
@@ -44,13 +101,19 @@ export function register(router: Router) {
   router.post(
     '/api/agent-tools/attach_source',
     (ctx) => respond(ctx, 'attach_source'),
-    { maxBodyBytes: ATTACH_SOURCE_MAX_BODY }
+    { maxBodyBytes: ATTACH_SOURCE_MAX_BODY, agentSurface: true }
   );
   // #44: a claim may carry its receipts' files (10 MB decoded in all).
   router.post(
     '/api/agent-tools/create_draft_expense_claim',
     (ctx) => respond(ctx, 'create_draft_expense_claim'),
-    { maxBodyBytes: ATTACH_SOURCE_MAX_BODY }
+    { maxBodyBytes: ATTACH_SOURCE_MAX_BODY, agentSurface: true }
   );
-  router.post('/api/agent-tools/:tool', (ctx) => respond(ctx, ctx.params.tool));
+  router.post(
+    '/api/agent-tools/:tool',
+    (ctx) => respond(ctx, ctx.params.tool),
+    {
+      agentSurface: true,
+    }
+  );
 }

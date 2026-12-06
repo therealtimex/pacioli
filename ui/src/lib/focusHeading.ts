@@ -51,3 +51,31 @@ export async function focusHeading(
   }
   return false;
 }
+
+/**
+ * #68 (lead r90, Product/UX S3 4): after an action, focus `sel` (the key
+ * shown, the button back, the next alert or the page heading). It waits a
+ * turn, so the page has re-rendered and a closing dialog has already put
+ * focus back on its opener; this then moves it on. Something that isn't a
+ * control (a heading, an alert) gets tabindex -1 to take it. Resolves true
+ * when it focused something.
+ */
+export function focusAfter(
+  sel: string,
+  doc: Pick<FocusDoc, 'querySelector'> = document
+): Promise<boolean> {
+  return new Promise((resolve) =>
+    setTimeout(() => {
+      const el = doc.querySelector(sel);
+      if (!isTarget(el)) return resolve(false);
+      const tag = String((el as { tagName?: string }).tagName ?? '');
+      if (
+        !/^(A|BUTTON|INPUT|SELECT|TEXTAREA)$/i.test(tag) &&
+        !el.hasAttribute('tabindex')
+      )
+        el.setAttribute('tabindex', '-1');
+      el.focus();
+      resolve(true);
+    }, 0)
+  );
+}

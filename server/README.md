@@ -80,6 +80,7 @@ the DB gets a copy before patches run.
 
 - `GET /health` → `{ ok, dbPath, companyName, countryCode, currency, pacioliVersion, appVersion, dbVersion, created }` (the versions: `docs/versioning.md`)
 - `GET /` and `GET /assets/<file>` → the approval UI (static files from `PACIOLI_UI_DIR`; see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` → a JSON index, `GET /api/health` → the Local App health check (`local-app/README.md`).
+- Several companies, the agent's refused calls (`GET /api/agent-access`) and showing an agent token (`POST /api/agent-token`): `docs/several-companies.md`.
 - Errors: `{ "error": { "code", "message" } }` with status from `HttpError` or the fyo error's `statusCode` (e.g. `ValidationError` → 417, `NotFoundError` → 404).
 
 ## Adding routes (stable module boundaries)

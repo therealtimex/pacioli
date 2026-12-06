@@ -5,15 +5,21 @@
  *   revoked one's when, by whom and why. Never a token or a digest.
  * - New cashier (POST /api/till/cashiers, the approver's name and a reason):
  *   the cashier's own sign-in is shown once, in a dialog, with a copy
- *   button and "this is the only time it's shown"; with the company's first
- *   cashier the server's note on the agent token (agentTokenNowRequired)
- *   is shown there too. The token lives in the dialog only: closing it
- *   drops it; it is never stored, logged or put in the address.
+ *   button and "this is the only time it's shown". The dialog shows the
+ *   sign-in only. The token lives in the dialog only: closing it drops it;
+ *   it is never stored, logged or put in the address.
+ * - #68 (lead r90, Product/UX S2 1, S3 6): with the company's first cashier
+ *   (agentTokenNowRequired), once "I've saved it" closes the dialog, the
+ *   page says "Next: connect your agent" with the button, and focus goes
+ *   to it; only while the agent hasn't sent its key.
+ * - #68 (S1-1): before the first live cashier, the form says what changes
+ *   for the agent, or that nothing does when it already sends its key.
  * - Revoke (POST …/:id/revoke): a confirmation with a reason; from the next
  *   request the sign-in is refused. It is never undone.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { Cashier } from '../lib/cashiers';
+import { focusAfter } from '../lib/focusHeading';
 import { ownerAct } from '../lib/companies';
 import { when } from '../lib/format';
 import { session, t } from '../lib/session';
@@ -36,6 +42,15 @@ usePageTitle(() => t('cashiers.title'));
 const list = useLoad(async () => (await api.cashiers(token())).cashiers);
 onMounted(list.load);
 const cashiers = computed<Cashier[]>(() => list.data.value ?? []);
+// #68: whether the agent already sends its key (said before the first one).
+const access = useLoad(() => api.agentAccess(token()));
+onMounted(() => void access.load());
+const firstCashier = computed(
+  () => !!list.data.value && !cashiers.value.some((c) => !c.revokedAt)
+);
+const keyInUse = computed(() => !!access.data.value?.company.keyInUseAt);
+/** #68: the next step, on the page once the sign-in's dialog is closed. */
+const agentStep = ref(false);
 
 // ----------------------------------------------------------- new cashier
 const NAME_MAX = 140;
@@ -60,7 +75,8 @@ const issues = computed(() => {
 const made = ref<{
   name: string;
   token: string;
-  note: string | null;
+  /** #68: the first live cashier: the agent now needs its key. */
+  agentKeyNow: boolean;
 } | null>(null);
 const copied = ref('');
 
@@ -77,8 +93,9 @@ async function create() {
     made.value = {
       name: r.cashier.fullName,
       token: r.token,
-      note: r.agentTokenNowRequired ? r.agentTokenNote ?? null : null,
+      agentKeyNow: r.agentTokenNowRequired === true,
     };
+    if (made.value.agentKeyNow) void access.load();
     copied.value = '';
     fullName.value = '';
     reason.value = '';
@@ -100,11 +117,19 @@ async function copyToken() {
   }
 }
 /** Closed (or the page left): the token is gone. */
-function closeMade() {
+function dropMade() {
   made.value = null;
   copied.value = '';
 }
-onBeforeUnmount(closeMade);
+/** "I've saved it": then the agent's step, when it still needs its key. */
+function closeMade() {
+  const next = !!made.value?.agentKeyNow && !keyInUse.value;
+  dropMade();
+  if (!next) return;
+  agentStep.value = true;
+  void focusAfter('[data-test="cashiers-agent-connect"]');
+}
+onBeforeUnmount(dropMade);
 
 // ---------------------------------------------------------------- revoke
 const revoking = ref<Cashier | null>(null);
@@ -153,6 +178,21 @@ async function sendRevoke() {
     <Alert v-if="notice" tone="ok" role="status" data-test="cashiers-notice">{{
       notice
     }}</Alert>
+    <Alert
+      v-if="agentStep && !keyInUse"
+      tone="warn"
+      data-test="cashiers-agent-note"
+    >
+      <h2 class="font-semibold">{{ t('cashiers.agent.stepTitle') }}</h2>
+      <p>{{ t('cashiers.agent.now') }}</p>
+      <Button
+        class="mt-2"
+        size="sm"
+        :to="{ name: 'agent-key' }"
+        data-test="cashiers-agent-connect"
+        >{{ t('agentAccess.do.connect') }}</Button
+      >
+    </Alert>
     <Skeleton
       v-if="list.loading.value && !list.data.value"
       :label="t('app.loading')"
@@ -244,6 +284,15 @@ async function sendRevoke() {
     >
       <h2 class="font-semibold text-lg">{{ t('cashiers.new.title') }}</h2>
       <p class="text-sm text-text-muted">{{ t('cashiers.new.intro') }}</p>
+      <Alert
+        v-if="firstCashier && access.data.value"
+        tone="info"
+        :data-key-in-use="keyInUse ? 'yes' : 'no'"
+        data-test="cashiers-agent-before"
+        >{{
+          keyInUse ? t('cashiers.agent.keyInUse') : t('cashiers.agent.willNeed')
+        }}</Alert
+      >
       <div class="space-y-1" data-field="fullName">
         <Label for="cashiers-name">{{ t('cashiers.new.name') }}</Label>
         <Input
@@ -322,9 +371,6 @@ async function sendRevoke() {
           <HelpText>{{ t('cashiers.made.tokenHelp') }}</HelpText>
         </div>
         <p class="text-sm" role="status">{{ copied }}</p>
-        <Alert v-if="made.note" tone="info" data-test="cashiers-agent-note">{{
-          made.note
-        }}</Alert>
       </div>
       <template #footer>
         <Button data-test="cashiers-made-close" @click="closeMade">{{

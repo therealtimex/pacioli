@@ -84,6 +84,7 @@ function index(ctx: RouteContext) {
         : {}),
       companySetup: 'GET /api/setup/company (whether the company exists; while it does not, the countries offered), POST /api/setup/company (the Human creates it once, with the approver token). Not for agents: they read get_setup_status.',
       approvals: 'GET /api/approvals[?kind=batch], GET /api/approvals/<APR-id|APB-id>, POST /api/approvals/<APR-id|APB-id>/decide (approver token only)',
+      agentAccess: "GET /api/agent-access (the agent's refused calls), POST /api/agent-token (show the company's agent token, recorded): approver token only (#68)",
     },
     docs: ['agent-tools/README.md', 'agent-tools/APPROVALS.md', 'local-app/README.md'],
   });

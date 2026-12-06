@@ -29,7 +29,7 @@ function asHttp(e: unknown): unknown {
 }
 
 /** Who acts: approverId and reason are required (recorded). */
-function approverAct(body: Record<string, unknown>): ApproverAct {
+export function approverAct(body: Record<string, unknown>): ApproverAct {
   const text = (k: string) =>
     typeof body[k] === 'string' ? (body[k] as string).trim() : '';
   const approverId = text('approverId');

@@ -26,6 +26,7 @@ import {
   auditOwner,
   OwnerAct,
   renameCompany,
+  revealAgentToken,
   revealApproverToken,
   unarchiveCompany,
 } from '../companyArchive';
@@ -135,6 +136,7 @@ async function create(ctx: RouteContext) {
         'companyName and country are required'
       );
     const who = ownerAct(body, true);
+    const before = companies().length;
     const made = await createCompanyFolder(id, newCompany as NewCompanyOptions);
     const described = await describe(made.id, made.fyo);
     // #64 (plan finding A): creation is recorded in main's log too.
@@ -148,6 +150,7 @@ async function create(ctx: RouteContext) {
       // to this company's agent (lead r43). Kept 0600 in its folder.
       approverToken: made.approverToken,
       agentToken: made.agentToken,
+      ...agentKeysNowRequired(before),
     };
   } catch (e) {
     throw asHttp(e);
@@ -212,7 +215,11 @@ async function archive(ctx: RouteContext) {
 async function unarchive(ctx: RouteContext) {
   try {
     assertOwner(ctx);
-    return await unarchiveCompany(ctx.params.id, ownerAct(bodyOf(ctx)));
+    const before = companies().length;
+    return {
+      ...(await unarchiveCompany(ctx.params.id, ownerAct(bodyOf(ctx)))),
+      ...agentKeysNowRequired(before),
+    };
   } catch (e) {
     throw asHttp(e);
   }
@@ -252,6 +259,33 @@ async function approverToken(ctx: RouteContext) {
   }
 }
 
+/**
+ * #68 (lead r84/r85): one open company became two. From now on every agent
+ * needs its own company's agent token, main's agent too: until now it
+ * could call on loopback without one.
+ */
+function agentKeysNowRequired(before: number) {
+  return before === 1 && companies().length === 2
+    ? { agentKeysNowRequired: true as const }
+    : {};
+}
+
+async function agentToken(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    const body = bodyOf(ctx);
+    if (body.confirm !== 'show')
+      throw new HttpError(
+        400,
+        'confirm_required',
+        'Send { "confirm": "show" }'
+      );
+    return await revealAgentToken(ctx.params.id, ownerAct(body));
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
 export function register(router: Router) {
   router.get('/api/session', session, { concurrent: true });
   router.get('/api/companies', list, { concurrent: true });
@@ -260,4 +294,5 @@ export function register(router: Router) {
   router.post('/api/companies/:id/unarchive', unarchive);
   router.route('PATCH', '/api/companies/:id', rename);
   router.post('/api/companies/:id/approver-token', approverToken);
+  router.post('/api/companies/:id/agent-token', agentToken);
 }

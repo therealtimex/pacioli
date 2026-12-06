@@ -191,6 +191,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   bank: 'bank.title',
   vat: 'vat.title',
   activity: 'activity.title',
+  'agent-key': 'agentKey.title',
   'cash-flow': 'cf.title',
   'changes-in-equity': 'ce.title',
   'statutory-forms': 'forms.title',
@@ -306,4 +307,5 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'month-end': '48',
   companies: '48',
   'till-cashiers': '48',
+  'agent-key': '48',
 };

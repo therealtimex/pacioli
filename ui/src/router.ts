@@ -9,6 +9,7 @@ import { setupNeeded } from './lib/setupGate';
 import { cashierMayOpen } from './lib/cashiers';
 import Cashiers from './pages/Cashiers.vue';
 import Activity from './pages/Activity.vue';
+import AgentKey from './pages/AgentKey.vue';
 import ApprovalList from './pages/ApprovalList.vue';
 import NewInvoice from './pages/NewInvoice.vue';
 import NewJournalEntry from './pages/NewJournalEntry.vue';
@@ -107,6 +108,8 @@ export const router = createRouter({
     { path: '/bank', name: 'bank', component: Bank },
     { path: '/vat', name: 'vat', component: Vat },
     { path: '/activity', name: 'activity', component: Activity },
+    // #68: connect your agent: its key, shown on purpose, and where it goes.
+    { path: '/agent-key', name: 'agent-key', component: AgentKey },
     // r15, read-only: #28, #29, #32/#27, #8, #10/#13.
     { path: '/cf', name: 'cash-flow', component: CashFlow },
     { path: '/equity', name: 'changes-in-equity', component: ChangesInEquity },
