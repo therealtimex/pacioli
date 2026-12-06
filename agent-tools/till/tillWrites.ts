@@ -46,6 +46,10 @@ import { dateFromISO, moneyToString } from '../money';
 import { AgentCallStore, CallHandle, hashRequest } from '../store';
 import { cashierReturnSource } from './tillCashier';
 import type { TillActor } from './tillCashier';
+import type {
+  TillCustomerRefusalCode,
+  TillCustomerRefusalDetails,
+} from '../viewTypes';
 
 /** #65 P2: who a write is from in the call log (`till:<who>`). */
 const whoOf = (actor: TillActor | undefined, given: unknown) =>
@@ -105,6 +109,12 @@ export const TILL_CODES: Record<string, [string, number]> = {
   // lead r47: the cash handed over (core-dev-2 r13, Payment.cashTendered).
   CASH_TENDERED_NOT_CASH: ['CASH_TENDERED_NOT_CASH', 400],
   CASH_TENDERED_SHORT: ['CASH_TENDERED_SHORT', 400],
+  // lead r160 (#80 follow-up): the customer a sale names, by reason, so
+  // the page never keys on the core's message ("Value missing for
+  // Account" for both an unknown name and a customer without an account).
+  CUSTOMER_REQUIRED: ['CUSTOMER_REQUIRED', 400],
+  CUSTOMER_UNKNOWN: ['CUSTOMER_UNKNOWN', 400],
+  CUSTOMER_NO_RECEIVABLE: ['CUSTOMER_NO_RECEIVABLE', 409],
 };
 
 /** A till refusal: the page's code, its status, the core's code kept. */
@@ -406,13 +416,91 @@ function saleLines(v: unknown): SaleLine[] {
 
 const today = () => toCalendarDate(new Date()) ?? '';
 
+/**
+ * lead r160 (#80 follow-up): the sale's customer, refused by reason before
+ * the core's own message, which is the same ("Value missing for Account")
+ * for a name that is no party and for a party without a receivable
+ * account. `details`: `field: "customer"`, `customer` (as given) and
+ * `tillDefault` (it is the till's default customer). The words are for
+ * whoever asks: a cashier is told to ask the owner; the owner (approver)
+ * is told what sets it, the agent's tools, as no page does yet.
+ */
+async function refuseCustomer(
+  fyo: Fyo,
+  session: Row,
+  customer: string,
+  actor: TillActor | undefined
+): Promise<void> {
+  const cashier = Boolean(actor);
+  // Typed as the page reads them (viewTypes); tillError adds coreCode.
+  const fail = (
+    code: TillCustomerRefusalCode,
+    words: string,
+    details: Omit<TillCustomerRefusalDetails, 'reason' | 'coreCode'>
+  ) => refuse(code, words, details);
+  const till = (session.till as string) || null;
+  const tillCustomer = till
+    ? ((await fyo.getValue(ModelNameEnum.POSProfile, till, 'posCustomer')) as
+        | string
+        | undefined) || null
+    : null;
+  if (!customer.trim()) {
+    throw fail(
+      'CUSTOMER_REQUIRED',
+      'Choose a customer.' +
+        (tillCustomer
+          ? ''
+          : cashier
+          ? ' This till has no default customer; you can ask the owner to set one.'
+          : ' This till has no default customer; your agent can set one with set_till_settings (Pacioli has no page for it yet).'),
+      { field: 'customer', customer, tillDefault: false }
+    );
+  }
+  const tillDefault = tillCustomer === customer;
+  const defaultWords = !tillDefault
+    ? ''
+    : cashier
+    ? " It is this till's default customer: ask the owner to fix it or to set another default."
+    : " It is this till's default customer: your agent can set another with set_till_settings (Pacioli has no page for it yet).";
+  // As the invoice's account formula reads it (Invoice.ts: the party's
+  // defaultAccount); read here, since the party set on a new invoice
+  // doesn't run the formula until it syncs.
+  const [party] = (await fyo.db.getAllRaw(ModelNameEnum.Party, {
+    fields: ['name', 'defaultAccount'],
+    filters: { name: customer },
+  })) as { name: string; defaultAccount: string | null }[];
+  if (!party) {
+    throw fail(
+      'CUSTOMER_UNKNOWN',
+      (cashier
+        ? `There is no customer named "${customer}". Check the exact name, or ask the owner to add the customer.`
+        : `There is no customer named "${customer}". Check the exact name; your agent adds a customer with create_party.`) +
+        defaultWords,
+      { field: 'customer', customer, tillDefault }
+    );
+  }
+  if (!party.defaultAccount) {
+    throw fail(
+      'CUSTOMER_NO_RECEIVABLE',
+      (cashier
+        ? `"${customer}" can't be sold to at the till yet: it has no receivable account. Ask the owner to set one, or sell to another customer.`
+        : `"${customer}" has no receivable account, so the till can't sell to it. Your agent sets one with update_party_account; or sell to another customer.`) +
+        defaultWords,
+      { field: 'customer', customer, tillDefault }
+    );
+  }
+}
+
 /** The invoice of a sale, saved (in the caller's transaction). */
 async function draftSaleInvoice(
   fyo: Fyo,
   session: Row,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor: TillActor | undefined
 ): Promise<Doc> {
   const date = body.soldAt ? String(body.soldAt).slice(0, 10) : today();
+  const customer = String(body.customer ?? '');
+  await refuseCustomer(fyo, session, customer, actor);
   const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
     party: String(body.customer ?? ''),
     date: dateFromISO(date),
@@ -505,14 +593,19 @@ async function pricedOf(fyo: Fyo, inv: Doc, coupon: unknown) {
 export async function priceSale(
   fyo: Fyo,
   session: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  actor?: TillActor
 ) {
   return serialized(async () => {
     const s = await sessionRow(fyo, session);
     const priced = await dryRun(
       fyo,
       async () =>
-        await pricedOf(fyo, await draftSaleInvoice(fyo, s, body), body.coupon)
+        await pricedOf(
+          fyo,
+          await draftSaleInvoice(fyo, s, body, actor),
+          body.coupon
+        )
     );
     return { priced };
   });
@@ -672,7 +765,7 @@ export async function recordSale(
       const tendered = given !== null ? units(fyo, given) : cashPaid;
       const change = tendered.sub(cashPaid);
       const out = await withDbTransaction(fyo, async () => {
-        const inv = await draftSaleInvoice(fyo, s, body);
+        const inv = await draftSaleInvoice(fyo, s, body, actor);
         const total = inv.grandTotal as Money;
         if (
           body.expectedGrandTotal !== undefined &&

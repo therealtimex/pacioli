@@ -705,6 +705,27 @@ export interface TillView {
   lastClose: TillLastCloseView | null;
 }
 
+/**
+ * lead r160 (#80 follow-up): the till's customer refusals, by reason, on
+ * `POST /api/till/sessions/:name/price` and `…/sales`. The page keys on
+ * `code` (or `details.reason`, the same), never on the words.
+ */
+export type TillCustomerRefusalCode =
+  | 'CUSTOMER_REQUIRED'
+  | 'CUSTOMER_UNKNOWN'
+  | 'CUSTOMER_NO_RECEIVABLE';
+
+/** The `details` of a till customer refusal. */
+export interface TillCustomerRefusalDetails {
+  reason: TillCustomerRefusalCode;
+  field: 'customer';
+  /** The customer exactly as the request named it (blank: none). */
+  customer: string;
+  /** It is the till's default customer (a POS profile's `posCustomer`). */
+  tillDefault: boolean;
+  coreCode: TillCustomerRefusalCode;
+}
+
 /** #80: a closed session still blocking the next opening until posted. */
 export interface TillWaitingSessionView {
   name: string;

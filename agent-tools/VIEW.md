@@ -289,7 +289,7 @@ The till's pages write through `POST /api/till/...` on the approver token, as th
 | `POST /api/till/sessions/:name/close-preview` | `closingCount`, `cashOut?: {account, amount}` | `{ preview: { expected, closingTotal, difference, overShort, warnings, section } }`; nothing saved. `warnings` says when expected cash is below zero (refunds above what was taken plus the float) |
 | `POST /api/till/sessions/:name/close` | as the preview, plus `closedBy`, `expectedDifference?` (as previewed) | `{ replayed, session, batch: { id } | null, closingEntry, closed, preview }`: the count, the closing entry (over/short and cash out), and the session's batch, requested. Again after a rejected or stale batch, with the same count, requests it again. **An empty session** (nothing sold, counted even, no cash out) closes with nothing to post: `batch: null`, `closed: { closedAt, closedBy, closingTotal, auditRecord, message }`, status `closed`; closing it again is `SESSION_POSTED` |
 
-The batch is decided and posted through the approval routes (`POST /api/approvals/batches/:id/decide`, `…/post`). A till batch is a Human's: a Delegate is 403.
+The batch is decided and posted through the approval routes (`POST /api/approvals/batches/:id/decide`, `…/post`). A till batch is a Human's: a Delegate is 403. The kind is the one the decision sends (`approverKind`); Pacioli never reads it from the id (APPROVALS.md, "Who may decide").
 
 **The opening in the batch (#73).** The batch's till section (`summary.till` of `GET /api/approvals/APB-…`, on the approver token like the rest of the batch) also gives the session's opening as measured: `expectedFrom` (the session the opening was measured against), `expectedAtOpen` (the cash that session left) and `openingDifference` (the opening count − `expectedAtOpen`), as `till-sessions/:name` gives them, and all null for a till's first session. They are read from the session, not from the signed header: the opening is recorded once, when the session opens, and the batch's hash doesn't cover it.
 
@@ -299,6 +299,9 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 |---|---|---|
 | `SESSION_OPEN` | 409 | The till's last session isn't posted yet (open, closing, approved or rejected): it must post, or close with nothing to post, before another opens |
 | `SESSION_NOT_OPEN` | 409 | A sale, return or discard on a session that is not open |
+| `CUSTOMER_REQUIRED` | 400 | A price or sale names no customer (lead r160) |
+| `CUSTOMER_UNKNOWN` | 400 | A price or sale names a customer that is no party |
+| `CUSTOMER_NO_RECEIVABLE` | 409 | A price or sale names a party with no receivable account |
 | `SESSION_NOT_FOUND`, `TILL_NOT_FOUND` | 404 | |
 | `PRICE_CHANGED` | 409 | The total is not `expectedGrandTotal` (what the customer was shown) |
 | `PAYMENT_MISMATCH` | 400 | The payments don't sum to the total |
@@ -315,6 +318,8 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 | `CASH_ACCOUNT_MISSING`, `CASH_ACCOUNT_IS_GROUP`, `OVER_SHORT_ACCOUNT_MISSING`, `SESSION_LOCKED`, `SESSION_NOT_COUNTED`, `SESSION_POSTED`, `SESSION_DOCUMENTS`, `BATCH_APPROVED`, `OVER_SHORT_MISMATCH`, `SUPERSEDED`, `IN_APPROVAL`, `NOT_IN_SESSION`, `PAYMENT_SHARED`, `SALE_POSTED` | 409 | The core's till refusals, by name |
 
 **The wall.** A session's documents are the till's: `discard_draft`, `update_draft_invoice` and `update_draft_stock_document` refuse them (`CONFLICT`, `details.reason: TILL_SESSION_DOCUMENTS`, `draftCode: DRAFT_IN_TILL_SESSION`). The draft tools take no `tillSession`.
+
+**The sale's customer (lead r160).** A price or a sale that names no customer, a name that is no party, or a party without a receivable account is refused by its own code (`CUSTOMER_REQUIRED`, `CUSTOMER_UNKNOWN`, `CUSTOMER_NO_RECEIVABLE`, also in `details.reason`), never by the core's message (`Value missing for Account`, the same for the last two). `details` (`TillCustomerRefusalDetails`): `field: "customer"`, `customer` as named, and `tillDefault`, true when it is the till's default customer. The words are for whoever asks: a cashier is told to ask the owner; the owner is told what sets it, the agent's `set_till_settings` (a till's default customer), `update_party_account` (a receivable account) or `create_party`, as no page sets these yet.
 
 **The closing wait (#80).** Each `tills` row includes `waitingSession`: null when another session can open (or a session is still open), otherwise `{ name, status }` for the unposted closing (`closingRequested`, `approved` or `rejected`). Approval alone does not clear it: the closing must post. Only an approver also receives `batch` (its id, or null), for a link to the closing review; a cashier receives no batch id or details here. `openSession` still names only an open session. An empty closing with nothing to post (`closed`) leaves no wait.
 

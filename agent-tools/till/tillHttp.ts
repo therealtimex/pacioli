@@ -93,7 +93,7 @@ export async function handleTillRequest(
     const actor = actorOf(cred);
     let out: Record<string, unknown>;
     if (op === 'open') out = await openSession(fyo, body, actor);
-    else if (op === 'price') out = await priceSale(fyo, name, body);
+    else if (op === 'price') out = await priceSale(fyo, name, body, actor);
     else if (op === 'sale') out = await recordSale(fyo, name, body, actor);
     else if (op === 'discard')
       out = await discardSale(fyo, name, invoice, body, actor);
