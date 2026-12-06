@@ -203,7 +203,22 @@ test('usage: an explicit disable after automatic switch-off wins (agent tool)', 
   await sale(lp.name!);
   const redemption = await sale(lp.name!, 10);
   t.deepEqual(await state(lp), [1, false], 'automatically disabled');
+  const reads = async () => [
+    (await read('get_loyalty_program', { name: lp.name! })).earning,
+    (
+      await read('get_customer_loyalty', {
+        party: lp.name!,
+        asOf: '2026-06-15',
+      })
+    ).earning,
+  ];
+  for (const e of await reads()) {
+    earning(t, e, 'PROGRAM_USED_UP');
+  }
   await update(lp.name!, { enabled: false });
+  for (const e of await reads()) {
+    earning(t, e, 'PROGRAM_DISABLED');
+  }
   await redemption.cancel();
   t.deepEqual(
     await state(lp),

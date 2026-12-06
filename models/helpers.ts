@@ -956,7 +956,16 @@ export async function getReturnQtyTotal(
  * Redeeming already earned points follows its separate rules (#16).
  */
 export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
+  const usedUp = {
+    eligible: false,
+    reason: 'PROGRAM_USED_UP',
+    message:
+      'This loyalty program has reached its use limit; invoices earn no points.',
+  };
   if (!program.isEnabled) {
+    // Switched off by its own use count: the limit is the reason. Any other
+    // switch-off is the owner's, which wins even at the limit.
+    if (program.disabledByUsage) return usedUp;
     return {
       eligible: false,
       reason: 'PROGRAM_DISABLED',
@@ -965,12 +974,7 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
   }
   const maximumUse = Number(program.maximumUse) || 0;
   if (maximumUse > 0 && Number(program.used) >= maximumUse) {
-    return {
-      eligible: false,
-      reason: 'PROGRAM_USED_UP',
-      message:
-        'This loyalty program has reached its use limit; invoices earn no points.',
-    };
+    return usedUp;
   }
   const day = storedCalendarDate(date);
   const fromDate = storedCalendarDate(program.fromDate as Date | string);
