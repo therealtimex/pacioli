@@ -1727,6 +1727,10 @@ export default language({
     'till.customer': 'Khách hàng',
     'till.customerRequired':
       'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
+    'till.wait.closing':
+      'Chủ đã đóng phiên {session}. Khi việc đóng phiên được duyệt, bạn có thể mở phiên của mình.',
+    'till.wait.sessionOpen':
+      'Quầy này đang chờ phiên hiện tại kết thúc. Khi việc đóng phiên được duyệt, bạn có thể mở phiên của mình.',
     'till.coupon': 'Mã giảm giá',
     'till.points': 'Điểm thưởng muốn dùng',
     'till.paper.title': 'Nhập từ biên nhận giấy?',

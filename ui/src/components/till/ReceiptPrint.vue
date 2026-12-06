@@ -10,7 +10,7 @@
  *   frame never gets the token or a URL;
  * - "Save PDF" keeps the file instead. Nothing is stored.
  */
-import { ref, shallowRef } from 'vue';
+import { nextTick, ref, shallowRef } from 'vue';
 import { ApiError, isTokenRefusal } from '../../lib/api';
 import { downloadBytes } from '../../lib/download';
 import { isPdf, pdfBytes, type PrintResult } from '../../lib/print';
@@ -64,15 +64,19 @@ function failed(err: unknown) {
 const frameFailed = (message: string) => failed(new Error(message));
 
 /** Print tools-dev's PDF: fetched, then drawn and printed by PdfPrint. */
-async function print() {
+async function print(event?: MouseEvent) {
   if (busy.value) return;
+  // Capture before awaiting: currentTarget is cleared after dispatch.
+  const button = event?.currentTarget as HTMLElement | null | undefined;
   busy.value = true;
   error.value = '';
-  wait.value = null;
   try {
     drawing.value = (await fetchPdf()).bytesOf;
+    wait.value = null;
   } catch (err) {
     failed(err);
+    await nextTick();
+    button?.focus();
   }
 }
 const printed = () => {
@@ -83,9 +87,9 @@ async function save() {
   if (busy.value) return;
   busy.value = true;
   error.value = '';
-  wait.value = null;
   try {
     const p = await fetchPdf();
+    wait.value = null;
     downloadBytes(p.bytesOf, p.fileName, p.contentType || 'application/pdf');
     busy.value = false;
   } catch (err) {
@@ -124,15 +128,6 @@ defineExpose({ print });
       :data-reason="wait.reason"
     >
       <p>{{ wait.words }}</p>
-      <Button
-        class="mt-2"
-        variant="outline"
-        size="sm"
-        :loading="busy"
-        data-test="till-wait-retry"
-        @click="print"
-        >{{ t('till.wait.retry') }}</Button
-      >
     </Alert>
 
     <PdfPrint

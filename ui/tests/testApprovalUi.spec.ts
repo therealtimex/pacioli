@@ -12137,8 +12137,8 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
   const { tillRefusalText } = await import('../src/lib/useTillSend');
   t.equal(
     tillRefusalText(new ApiError(409, 'SESSION_OPEN', 'x')),
-    `${translate('en', 'till.refusal.SESSION_OPEN')} (SESSION_OPEN)`,
-    'a known code: its words and the code'
+    translate('en', 'till.wait.sessionOpen'),
+    '#80: an opening race is a wait without its code'
   );
   t.equal(
     tillRefusalText(
@@ -13432,7 +13432,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       twice.status,
       twice.code,
       tillRefusalText(twice)?.startsWith(
-        translate('en', 'till.refusal.SESSION_OPEN')
+        translate('en', 'till.wait.sessionOpen')
       ),
     ],
     [409, 'SESSION_OPEN', true],
@@ -20093,7 +20093,13 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
       q?: Record<string, string | undefined>
     ) =>
       name === 'tills'
-        ? { tills: tills25.map((x) => ({ ...x, openSession: null })) }
+        ? {
+            tills: tills25.map((x) => ({
+              ...x,
+              openSession: null,
+              waitingSession: null,
+            })),
+          }
         : api.view(tk, name, q),
     till: {
       ...api.till,
@@ -23702,7 +23708,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
   };
   const waitIs = (
     k: string,
-    action: 'retry' | 'to-till' = 'retry',
+    action: 'retry' | 'to-till' | null = 'retry',
     reason = 'TILL_SESSION_NOT_YOURS'
   ) => ({
     tone: 'warn',
@@ -24300,7 +24306,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
             true,
             [403, 'FORBIDDEN', 'TILL_SESSION_NOT_YOURS', true],
             null,
-            waitIs('till.refusal.NOT_A_TILL_SALE'),
+            waitIs('till.refusal.NOT_A_TILL_SALE', null),
             [],
             true,
             [],

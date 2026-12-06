@@ -1845,6 +1845,10 @@ export default language({
     'till.customer': 'Klient',
     'till.customerRequired':
       'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
+    'till.wait.closing':
+      'Właściciel zamknął sesję {session}. Gdy jej zamknięcie zostanie zatwierdzone, możesz otworzyć własną.',
+    'till.wait.sessionOpen':
+      'Ta kasa czeka na zakończenie bieżącej sesji. Gdy jej zamknięcie zostanie zatwierdzone, możesz otworzyć własną.',
     'till.coupon': 'Kod kuponu',
     'till.points': 'Punkty lojalnościowe do wykorzystania',
     'till.paper.title': 'Wprowadzasz papierowe potwierdzenie?',

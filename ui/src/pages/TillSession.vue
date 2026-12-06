@@ -48,7 +48,8 @@ const s = useLoad(
         token(),
         `till-sessions/${encodeURIComponent(props.name)}`
       )
-    ).session
+    ).session,
+  () => props.name
 );
 onMounted(s.load);
 watch(() => props.name, () => void s.load());

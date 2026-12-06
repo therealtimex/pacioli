@@ -22,6 +22,12 @@ export interface TillWait {
 }
 export function tillWaitOf(err: unknown): TillWait | null {
   if (!(err instanceof ApiError)) return null;
+  // #80: another opener can win after the tills view was read. The
+  // refusal means to wait for that session's closing, not try the form.
+  if (err.code === 'SESSION_OPEN') {
+    const key = 'till.wait.sessionOpen';
+    return { words: t(key), reason: err.code, key };
+  }
   const reason = tillReason(err.details);
   if (!reason) return null;
   const key = tillReasonKey(err.details)!;
