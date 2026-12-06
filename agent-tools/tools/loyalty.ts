@@ -18,7 +18,10 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
-import { redeemableLoyaltyPoints } from 'models/helpers';
+import {
+  loyaltyProgramEarningStatus,
+  redeemableLoyaltyPoints,
+} from 'models/helpers';
 import { FieldIssue, validationError } from '../errors';
 import { conflict, loadDoc, loadRaw } from '../helpers';
 import { disabledAccountMessage } from '../imports/accounts';
@@ -28,7 +31,7 @@ import { ReadTool, WriteTool } from '../types';
 
 export const LOYALTY_PROGRAM = 'LoyaltyProgram';
 
-function serializeProgram(doc: Doc) {
+function serializeProgram(doc: Doc, asOf = dateToISO(new Date()) as string) {
   const maximumUse = Number(doc.maximumUse ?? 0);
   return {
     name: doc.name as string,
@@ -45,6 +48,8 @@ function serializeProgram(doc: Doc) {
     expenseAccount: doc.expenseAccount as string,
     maximumUse: maximumUse || null,
     used: Number(doc.used ?? 0),
+    asOf,
+    earning: loyaltyProgramEarningStatus(doc, asOf),
   };
 }
 
@@ -229,13 +234,18 @@ export const updateLoyaltyProgramTool: WriteTool = {
 export const getLoyaltyProgramTool: ReadTool = {
   name: 'get_loyalty_program',
   kind: 'read',
-  description: 'One loyalty program, with the customers enrolled in it.',
+  description:
+    'One loyalty program, its enrolled customers, and whether invoices dated asOf earn: earning gives eligibility, a reason code and an explanation. Default asOf: today.',
   input: s.object({
     name: s.string({ max: 140, description: 'Program name.' }),
+    asOf: s.optional(
+      s.date('Invoice date for earning eligibility. Default today.')
+    ),
   }),
-  async run(ctx, input: { name: string }) {
+  async run(ctx, input: { name: string; asOf?: string }) {
     const program = serializeProgram(
-      await loadDoc(ctx.fyo, LOYALTY_PROGRAM, input.name, 'name')
+      await loadDoc(ctx.fyo, LOYALTY_PROGRAM, input.name, 'name'),
+      input.asOf
     );
     const customers = (await ctx.fyo.db.getAllRaw('Party', {
       fields: ['name'],
@@ -251,9 +261,14 @@ export const listLoyaltyProgramsTool: ReadTool = {
   name: 'list_loyalty_programs',
   kind: 'read',
   description:
-    'The loyalty programs by name, with how many customers each has. includeDisabled to see disabled ones.',
-  input: s.object({ includeDisabled: s.optional(s.boolean('Default false.')) }),
-  async run(ctx, input: { includeDisabled?: boolean }) {
+    'The loyalty programs by name, customer counts and earning eligibility with a reason code and explanation as at asOf (default today). includeDisabled to see disabled ones.',
+  input: s.object({
+    includeDisabled: s.optional(s.boolean('Default false.')),
+    asOf: s.optional(
+      s.date('Invoice date for earning eligibility. Default today.')
+    ),
+  }),
+  async run(ctx, input: { includeDisabled?: boolean; asOf?: string }) {
     const rows = (await ctx.fyo.db.getAllRaw(LOYALTY_PROGRAM, {
       fields: ['name'],
       orderBy: 'name',
@@ -262,7 +277,8 @@ export const listLoyaltyProgramsTool: ReadTool = {
     const programs = [];
     for (const r of rows) {
       const p = serializeProgram(
-        await loadDoc(ctx.fyo, LOYALTY_PROGRAM, r.name, 'name')
+        await loadDoc(ctx.fyo, LOYALTY_PROGRAM, r.name, 'name'),
+        input.asOf
       );
       if (!p.enabled && !input.includeDisabled) continue;
       const customers = (await ctx.fyo.db.getAllRaw('Party', {
@@ -334,7 +350,7 @@ export const getCustomerLoyaltyTool: ReadTool = {
   name: 'get_customer_loyalty',
   kind: 'read',
   description:
-    "A customer's loyalty program and points: `redeemable`, the points that can be redeemed as at `asOf` (expired points left out; this is the balance redemption checks use), `points`, the balance the core records (Party.loyaltyPoints, which keeps expired points), and each entry (invoice, date, points earned or redeemed, tier, expiry).",
+    "A customer's loyalty program and points: `earning` explains whether the program allows earning as at `asOf`, with a reason code; `redeemable` counts points redeemable then (expired points left out; the balance redemption checks use); `points` is Party.loyaltyPoints, which keeps expired points. Lists each entry (invoice, date, points earned or redeemed, tier, expiry).",
   input: s.object({
     party: s.string({ max: 200, description: 'The customer.' }),
     asOf: s.optional(
@@ -366,6 +382,22 @@ export const getCustomerLoyaltyTool: ReadTool = {
       program: (party.loyaltyProgram as string) || null,
       points: Number(party.loyaltyPoints ?? 0),
       asOf,
+      earning: party.loyaltyProgram
+        ? loyaltyProgramEarningStatus(
+            await loadDoc(
+              fyo,
+              LOYALTY_PROGRAM,
+              party.loyaltyProgram as string,
+              'program'
+            ),
+            asOf
+          )
+        : {
+            eligible: false,
+            reason: 'NOT_ENROLLED',
+            message:
+              'This customer is not enrolled in a loyalty program; invoices earn no points.',
+          },
       redeemable: party.loyaltyProgram
         ? await redeemableLoyaltyPoints(fyo, input.party, asOf)
         : 0,

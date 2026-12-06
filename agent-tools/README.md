@@ -1093,6 +1093,20 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
 
 ## Loyalty programs (#16)
 
+`get_loyalty_program`, `list_loyalty_programs` and `get_customer_loyalty` give
+`earning: { eligible, reason, message }` (#82). `asOf` is the invoice date to
+check (default today); the program's enabled setting and use count are its
+current settings. Reasons are `PROGRAM_DISABLED`, `PROGRAM_USED_UP`,
+`PROGRAM_NOT_STARTED`, `PROGRAM_ENDED`, or `NOT_ENROLLED` for a customer with
+no program; an eligible program has `reason: null`, and its tiers still decide
+the points. A disabled program takes precedence over a used-up one.
+
+Cancelling a redemption returns one use. It re-enables a program only when
+the use count switched it off and no later explicit switch or change of limit
+replaced that decision. Unlimited programs (maximum use 0) keep their enabled
+setting. Old disabled programs have no recorded switch provenance and stay
+disabled until explicitly enabled. Existing point entries are never rewritten.
+
 `create_loyalty_program`, `update_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`, `set_customer_loyalty_program` and `get_customer_loyalty` (`agent-tools/tools/loyalty.ts`). Programs and enrolment are master data: no approval.
 
 - **Earning.** A customer enrolled in a program earns on its posted sales invoices. The core copies the program onto each new draft (`Invoice.loyaltyProgram`), and when the invoice posts (still only through an approval) writes a `LoyaltyPointEntry`. The points are the tier's points per unit × the rounded invoice total, at the highest tier whose minimum the total reaches. Earning changes no ledger row. A draft made before the customer was enrolled takes the program when it is saved again, at the latest at the posting save, and earns. Content shape 3 signs `loyaltyProgram`, so an enrolment between approval and posting makes that approval stale.

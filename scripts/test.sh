@@ -37,6 +37,7 @@
 # without a raise); 268 with #77's testGallery (G1c, ui r116).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
+# 269 with #82's testLoyaltyUsage.
 MIN_SPEC_FILES=269
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value

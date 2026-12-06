@@ -951,6 +951,54 @@ export async function getReturnQtyTotal(
   return quantitySum;
 }
 
+/** #82: earning eligibility, shared by posting and agent explanations.
+ * Dates describe the invoice, never the day it happens to be posted.
+ * Redeeming already earned points follows its separate rules (#16).
+ */
+export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
+  if (!program.isEnabled) {
+    return {
+      eligible: false,
+      reason: 'PROGRAM_DISABLED',
+      message: 'This loyalty program is switched off; invoices earn no points.',
+    };
+  }
+  const maximumUse = Number(program.maximumUse) || 0;
+  if (maximumUse > 0 && Number(program.used) >= maximumUse) {
+    return {
+      eligible: false,
+      reason: 'PROGRAM_USED_UP',
+      message:
+        'This loyalty program has reached its use limit; invoices earn no points.',
+    };
+  }
+  const day = storedCalendarDate(date);
+  const fromDate = storedCalendarDate(program.fromDate as Date | string);
+  const toDate = storedCalendarDate(program.toDate as Date | string);
+  if (!day || (fromDate && day < fromDate)) {
+    return {
+      eligible: false,
+      reason: 'PROGRAM_NOT_STARTED',
+      message:
+        'This loyalty program has not started on the invoice date; no points are earned.',
+    };
+  }
+  if (toDate && day > toDate) {
+    return {
+      eligible: false,
+      reason: 'PROGRAM_ENDED',
+      message:
+        'This loyalty program has ended on the invoice date; no points are earned.',
+    };
+  }
+  return {
+    eligible: true,
+    reason: null,
+    message:
+      'This loyalty program allows earning on this date; points depend on the invoice total and its tiers.',
+  };
+}
+
 export async function createLoyaltyPointEntry(doc: Invoice) {
   const loyaltyProgramDoc = (await doc.fyo.doc.getDoc(
     ModelNameEnum.LoyaltyProgram,
@@ -965,15 +1013,12 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
   // could be redeemed again. Earning is judged by the invoice's calendar
   // date, not the day it posts: an invoice dated after toDate earns
   // nothing, one dated within the program earns even if posted later.
-  if (!doc.redeemLoyaltyPoints) {
-    if (!loyaltyProgramDoc.isEnabled) {
-      return;
-    }
-    const toDate = toCalendarDate(loyaltyProgramDoc.toDate as Date | string);
-    const invoiceDate = storedCalendarDate(doc.date as Date | string);
-    if (toDate && invoiceDate && invoiceDate > toDate) {
-      return;
-    }
+  if (
+    !doc.redeemLoyaltyPoints &&
+    !loyaltyProgramEarningStatus(loyaltyProgramDoc, doc.date as Date | string)
+      .eligible
+  ) {
+    return;
   }
 
   // Pacioli (#16, lead core2-task r4): points belong to the sale, so they
@@ -993,15 +1038,6 @@ export async function createLoyaltyPointEntry(doc: Invoice) {
   if (doc.redeemLoyaltyPoints) {
     loyaltyPoint = -(doc.loyaltyPoints || 0);
   } else {
-    // Pacioli (#16): a used-up program (used >= maximumUse) awards no more
-    // points. Frappe Books checked only isEnabled and toDate here, so a
-    // program used up but still enabled kept awarding them.
-    const maximumUse = Number(loyaltyProgramDoc.maximumUse) || 0;
-    const used = Number(loyaltyProgramDoc.used) || 0;
-    if (maximumUse > 0 && used >= maximumUse) {
-      return;
-    }
-
     loyaltyProgramTier = getLoyaltyProgramTier(
       loyaltyProgramDoc,
       doc?.grandTotal as Money
