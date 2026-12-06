@@ -23,213 +23,20 @@
  * revaluation entries' rows on it; the lines add up to their accounts;
  * operating = net profit + adjustments + working capital; it reconciles.
  *
+ * - A third company, GBP only (the r92 pins verifier-2 asked for): a
+ *   revalued liability with no classification, and a revaluation that
+ *   touches no cash, named in basis.revaluationEntries.
+ *
  * All names and figures are made up (shared rule 9).
  */
-import { Fyo } from 'fyo';
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { VN_CHART } from 'tests/vietnam';
-import { decideBatch } from '../batches';
-import { AgentToolError } from '../errors';
-import { invokeAgentTool } from '../invoke';
-import { ledgerDateToISO, moneyToString } from '../money';
 import { approvalsPostingGate } from '../postingGate';
-
-const APPROVER_TOKEN = 'test-approver-token-cashflow-fx-0123456';
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Any = any;
-
-function harness(fyo: Fyo, prefix: string) {
-  const who = { agentId: 'cf-fx-agent', reason: 'cash flow fx test' };
-  let seq = 0;
-  const read = async (tool: string, input: Record<string, unknown>) => {
-    try {
-      return (await invokeAgentTool(fyo, tool, input)).result as Any;
-    } catch (err) {
-      if (err instanceof AgentToolError)
-        err.message = `${tool}: ${err.message}`;
-      throw err;
-    }
-  };
-  const write = (tool: string, input: Record<string, unknown>) =>
-    read(tool, {
-      idempotencyKey: `${prefix}-${tool}-${++seq}`,
-      ...who,
-      ...input,
-    });
-  const post = async (documents: { schemaName: string; name: string }[]) => {
-    const req = await write('request_batch_approval', { documents });
-    await decideBatch(
-      fyo,
-      req.batch.id,
-      {
-        decision: 'approve',
-        approverId: 'human-1',
-        approverKind: 'human',
-        reason: 'checked',
-      },
-      APPROVER_TOKEN
-    );
-    const out = await write('submit_batch', { batchId: req.batch.id });
-    if (out.posted !== documents.length)
-      throw new Error(JSON.stringify(out).slice(0, 600));
-  };
-  const je = async (date: string, ref: string, lines: Any[]) => {
-    const name = (
-      await write('create_draft_journal_entry', {
-        date,
-        referenceNumber: ref,
-        userRemark: `synthetic ${ref}`,
-        lines,
-      })
-    ).name as string;
-    await post([{ schemaName: 'JournalEntry', name }]);
-    return name;
-  };
-  const revalue = async (input: Record<string, unknown>) => {
-    const out = await write('create_draft_revaluation', input);
-    await post([{ schemaName: 'JournalEntry', name: out.journalEntry.name }]);
-    return out;
-  };
-  const m = (v: string | number) => fyo.pesa(String(v));
-  const s = (v: Any) => moneyToString(v);
-
-  /**
-   * Every check on a cash flow against the raw ledger, period by period:
-   * each non-cash balance-sheet account's credit − debit lands on its lines
-   * in full, its part on unrealisedExchange is the revaluation entries'
-   * rows on it, lines are their accounts, operating adds up, reconciles.
-   */
-  async function tieOut(t: test.Test, cf: Any, tag: string) {
-    const raw = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-      fields: [
-        'account',
-        'date',
-        'debit',
-        'credit',
-        'referenceType',
-        'referenceName',
-      ],
-      filters: { reverted: false },
-    })) as Any[];
-    const reval = new Set(
-      (
-        (await fyo.db.getAllRaw('JournalEntry', {
-          fields: ['name'],
-          filters: { entryType: 'Exchange Rate Revaluation' },
-        })) as Any[]
-      ).map((r) => r.name as string)
-    );
-    const roots = new Map(
-      (
-        (await fyo.db.getAllRaw('Account', {
-          fields: ['name', 'rootType'],
-        })) as Any[]
-      ).map((a) => [a.name, a.rootType])
-    );
-    const cash = new Set(cf.basis.cashAccounts as string[]);
-    const onLine = new Set(
-      (cf.basis.accounts as Any[])
-        .filter(
-          (a) => a.section === 'operating' && a.line === 'unrealisedExchange'
-        )
-        .map((a) => a.account as string)
-    );
-    const sections: [string, Any[]][] = [
-      [
-        'operating',
-        [...cf.operating.adjustments, ...cf.operating.workingCapital],
-      ],
-      ['investing', cf.investing.lines],
-      ['financing', cf.financing.lines],
-    ];
-    const wrong: unknown[] = [];
-    let n = 0;
-    cf.periods.forEach((p: Any, i: number) => {
-      const from = p.fromDate as string;
-      const to = p.toDate as string;
-      const want = new Map<string, Any>();
-      const wantFx = new Map<string, Any>();
-      for (const r of raw) {
-        const day = ledgerDateToISO(r.date)!;
-        if (day < from || day > to) continue;
-        if (cash.has(r.account)) continue;
-        if (['Income', 'Expense'].includes(roots.get(r.account))) continue;
-        const cd = m(r.credit ?? 0).sub(r.debit ?? 0);
-        want.set(r.account, (want.get(r.account) ?? m(0)).add(cd));
-        if (
-          r.referenceType === 'JournalEntry' &&
-          reval.has(r.referenceName) &&
-          !onLine.has(r.account)
-        )
-          wantFx.set(r.account, (wantFx.get(r.account) ?? m(0)).add(cd));
-      }
-      const got = new Map<string, Any>();
-      const gotFx = new Map<string, Any>();
-      for (const [sec, lines] of sections)
-        for (const l of lines) {
-          n++;
-          const sum = (l.accounts as Any[]).reduce(
-            (x, a) => x.add(a.amounts[i]),
-            m(0)
-          );
-          const expected =
-            l.line === 'unrealisedExchangeOnCash' ? '0.00' : l.amounts[i];
-          if (s(sum) !== expected)
-            wrong.push({ tag, from, line: `${sec}/${l.line}`, sum: s(sum) });
-          for (const a of l.accounts) {
-            const v = m(a.amounts[i]);
-            got.set(a.account, (got.get(a.account) ?? m(0)).add(v));
-            if (l.line === 'unrealisedExchange' && !onLine.has(a.account))
-              gotFx.set(a.account, (gotFx.get(a.account) ?? m(0)).add(v));
-          }
-        }
-      for (const a of cf.unclassified.accounts)
-        got.set(a.account, (got.get(a.account) ?? m(0)).add(a.amounts[i]));
-      for (const [w, g, what] of [
-        [want, got, 'movement'],
-        [wantFx, gotFx, 'revaluation'],
-      ] as const) {
-        for (const acc of new Set([...w.keys(), ...g.keys()])) {
-          n++;
-          const a = s(w.get(acc) ?? m(0));
-          const b = s(g.get(acc) ?? m(0));
-          if (a !== b) wrong.push({ tag, from, acc, what, ledger: a, cf: b });
-        }
-      }
-      const lineSum = (ls: Any[]) =>
-        ls.reduce((x: Any, l: Any) => x.add(l.amounts[i]), m(0));
-      n++;
-      const op = m(cf.operating.netProfit.amounts[i])
-        .add(lineSum(cf.operating.adjustments))
-        .add(lineSum(cf.operating.workingCapital));
-      if (s(op) !== cf.operating.total.amounts[i])
-        wrong.push({ tag, from, operating: s(op) });
-    });
-    t.deepEqual(
-      wrong,
-      [],
-      `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, lines = accounts, operating adds up`
-    );
-    t.ok(cf.reconciles, `${tag}: reconciles`);
-  }
-
-  return { read, write, post, je, revalue, m, s, tieOut };
-}
-
-const line = (cf: Any, section: string, key: string) => {
-  const lines =
-    section === 'operating'
-      ? [...cf.operating.adjustments, ...cf.operating.workingCapital]
-      : cf[section].lines;
-  return (lines as Any[]).find((l) => l.line === key) ?? null;
-};
-const rows = (l: Any) =>
-  l ? (l.accounts as Any[]).map((a) => [a.account, a.total]) : null;
+import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
 
 /* ------------------------------------------------------------------ */
 /* United States: verifier-2's EUR loan                                */
@@ -648,6 +455,103 @@ const rows = (l: Any) =>
   });
 
   test('cleanup: Vietnam', async () => {
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* r92 owed pins: a revalued account with no classification, and a     */
+/* revaluation that touches no cash (verifier-2's r92 mutations A, B)  */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const h = harness(fyo, 'cffx-gbp');
+  const { read, write, je, revalue, tieOut } = h;
+  let reval = '';
+
+  test('US: a GBP liability with no classification, revalued; no foreign cash', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'GBP Note Sample Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    const root = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name', 'parentAccount', 'rootType', 'isGroup'],
+      })) as Any[]
+    ).find((a) => a.rootType === 'Liability' && a.isGroup && !a.parentAccount)
+      .name as string;
+    const account = async (name: string, parent: string, currency?: string) => {
+      const rootType = await fyo.getValue('Account', parent, 'rootType');
+      await fyo.doc
+        .getNewDoc('Account', {
+          name,
+          parentAccount: parent,
+          rootType,
+          isGroup: false,
+          ...(currency ? { currency } : {}),
+        })
+        .sync();
+    };
+    await account('Exchange Gain', 'Indirect Income');
+    await account('Exchange Loss', 'Indirect Expenses');
+    await account('Exchange Revaluation', 'Equity');
+    // Straight under the liability root: no chart rule, no account type.
+    await account('GBP Note', root, 'GBP');
+    await write('update_accounting_settings', {
+      exchangeGainAccount: 'Exchange Gain',
+      exchangeLossAccount: 'Exchange Loss',
+      exchangeRevaluationAccount: 'Exchange Revaluation',
+    });
+    await je('2026-01-10', 'GBP-NOTE', [
+      { account: 'Cash', debit: '1250' },
+      { account: 'GBP Note', foreignCredit: '1000', exchangeRate: '1.25' },
+    ]);
+    const out = await revalue({
+      date: '2026-03-31',
+      rates: [{ currency: 'GBP', rate: '1.30' }],
+    });
+    reval = out.journalEntry.name;
+    t.equal(out.net, '-50.00', 'the note revalued to 1,300: a 50 loss');
+  });
+
+  test('US Q1: the unclassified note’s 50 on unrealisedExchange, its 1,250 received in unclassified; the revaluation named though it touched no cash', async (t) => {
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2026-01-01',
+      toDate: '2026-03-31',
+      periodicity: 'monthly',
+    });
+    t.deepEqual(
+      {
+        unclassifiedBasis: cf.basis.unclassified,
+        unrealisedExchange: rows(line(cf, 'operating', 'unrealisedExchange')),
+        unclassified: (cf.unclassified.accounts as Any[]).map((a) => [
+          a.account,
+          a.total,
+        ]),
+        operating: cf.operating.total.total,
+        exchangeEffect: cf.exchangeEffect.total,
+        revaluationEntries: cf.basis.revaluationEntries,
+      },
+      {
+        unclassifiedBasis: ['GBP Note'],
+        unrealisedExchange: [['GBP Note', '50.00']],
+        unclassified: [['GBP Note', '1250.00']],
+        operating: '0.00',
+        exchangeEffect: '0.00',
+        revaluationEntries: [reval],
+      },
+      'an account with no classification is moved too (mutation A); a revaluation on non-cash accounts only is in basis (mutation B)'
+    );
+    await tieOut(t, cf, 'GBP 2026 Q1 monthly');
+  });
+
+  test('cleanup: GBP', async () => {
     delete process.env.PACIOLI_APPROVER_TOKEN;
     await fyo.close();
   });

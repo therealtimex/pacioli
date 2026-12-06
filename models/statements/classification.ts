@@ -101,6 +101,13 @@ export const CASH_FLOW_LINES: {
     label: 'Unrealised exchange differences on cash',
   },
   {
+    // #78: moved off operating from the item's own line (cashFlow.ts).
+    key: 'realisedExchange',
+    section: 'operating',
+    kind: 'adjustment',
+    label: 'Realised exchange differences on investing and financing items',
+  },
+  {
     key: 'disposalGainLoss',
     section: 'operating',
     kind: 'adjustment',
