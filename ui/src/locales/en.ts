@@ -1844,6 +1844,8 @@ export default language({
     'till.notRecorded.detail': 'What happened: {detail}',
     'till.notRecorded.key': 'Request {key}',
     'till.notRecorded.retry': 'Try again',
+    // #79: a till's refusal read again (a wait, not an error).
+    'till.wait.retry': 'Try again',
     'till.notRecorded.trying': 'Trying…',
     'till.close.title': 'Close the till',
     'till.close.none': 'No till session is open.',

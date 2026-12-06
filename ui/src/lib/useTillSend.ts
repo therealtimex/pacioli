@@ -13,7 +13,7 @@ import {
   tillKey,
   tillRefusalKey,
 } from './till';
-import { tillReason, tillReasonKey } from './cashiers';
+import { tillWaitOf } from './tillWait';
 import type { OnceSender } from './till';
 import { t } from './session';
 
@@ -36,12 +36,9 @@ function detailOf(err: unknown): string {
 export function tillRefusalText(err: unknown): string | null {
   if (!(err instanceof ApiError)) return null;
   // #65 P2: keyed on details.reason first (a view's FORBIDDEN carries it).
-  const reason = tillReason(err.details);
-  // The write's own code (SESSION_NOT_YOURS), else the reason (a view's).
-  if (reason)
-    return `${t(tillReasonKey(err.details)!)} (${
-      tillRefusalKey(err.code) ? err.code : reason
-    })`;
+  // #79 (Product/UX r111 S3): its words only, without the code; a wait.
+  const wait = tillWaitOf(err);
+  if (wait) return wait.words;
   const k = tillRefusalKey(err.code);
   if (!k) return null;
   const detail =

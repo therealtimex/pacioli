@@ -55,6 +55,8 @@ import { session, t, tn } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { ApiError } from '../lib/api';
 import { api, handleError as baseError, token } from '../lib/useApi';
+import { tillWaitOf } from '../lib/tillWait';
+import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
@@ -87,12 +89,34 @@ const send = useTillSend();
 // ------------------------------------------------------------ the tills
 const tills = ref<Till[] | null>(null);
 const loadError = ref('');
+/**
+ * #79 (Product/UX r111 S3): a till's refusal (the owner's session open, or
+ * another cashier's) is a wait, in the warn tone with "Try again", which
+ * reads the till again: once the session is closed, the cashier is led on
+ * to open their own.
+ */
+const loadWait = ref<TillWait | null>(null);
+function loadFailed(err: unknown) {
+  const w = tillWaitOf(err);
+  if (w) loadWait.value = w;
+  else loadError.value = handleError(err);
+}
 async function loadTills() {
   loadError.value = '';
+  loadWait.value = null;
   try {
     tills.value = (await api.view<{ tills: Till[] }>(token(), 'tills')).tills;
   } catch (err) {
-    loadError.value = handleError(err);
+    loadFailed(err);
+  }
+}
+const retrying = ref(false);
+async function tryAgain() {
+  retrying.value = true;
+  try {
+    await loadTills();
+  } finally {
+    retrying.value = false;
   }
 }
 /** null: the company's one till (no POS profile set up). */
@@ -125,8 +149,9 @@ async function loadSession() {
         `till-sessions/${encodeURIComponent(name)}`
       )
     ).session;
+    loadWait.value = null;
   } catch (err) {
-    loadError.value = handleError(err);
+    loadFailed(err);
   }
 }
 watch(till, () => void loadSession());
@@ -529,8 +554,25 @@ const canSell = computed(
     </header>
     <OwnerRunLine />
     <Alert v-if="loadError" tone="error">{{ loadError }}</Alert>
+    <Alert
+      v-if="loadWait"
+      tone="warn"
+      data-test="till-wait"
+      :data-reason="loadWait.reason"
+    >
+      <p>{{ loadWait.words }}</p>
+      <Button
+        class="mt-2"
+        variant="outline"
+        size="sm"
+        :loading="retrying"
+        data-test="till-wait-retry"
+        @click="tryAgain"
+        >{{ t('till.wait.retry') }}</Button
+      >
+    </Alert>
     <Skeleton
-      v-if="!tills && !loadError"
+      v-if="!tills && !loadError && !loadWait"
       :label="t('app.loading')"
       :lines="3"
     />

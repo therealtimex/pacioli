@@ -1810,6 +1810,8 @@ export default language({
     'till.notRecorded.detail': 'Chuyện gì đã xảy ra: {detail}',
     'till.notRecorded.key': 'Yêu cầu {key}',
     'till.notRecorded.retry': 'Thử lại',
+    // #79: a till's refusal read again (a wait, not an error).
+    'till.wait.retry': 'Thử lại',
     'till.notRecorded.trying': 'Đang thử…',
     'till.close.title': 'Đóng ca',
     'till.close.none': 'Không có ca nào đang mở.',

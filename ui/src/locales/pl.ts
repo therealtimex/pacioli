@@ -1929,6 +1929,8 @@ export default language({
     'till.notRecorded.detail': 'Co się stało: {detail}',
     'till.notRecorded.key': 'Żądanie {key}',
     'till.notRecorded.retry': 'Spróbuj ponownie',
+    // #79: a till's refusal read again (a wait, not an error).
+    'till.wait.retry': 'Spróbuj ponownie',
     'till.notRecorded.trying': 'Próbuję…',
     'till.close.title': 'Zamknij kasę',
     'till.close.none': 'Żadna zmiana nie jest otwarta.',

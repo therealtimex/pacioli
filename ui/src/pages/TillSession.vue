@@ -129,6 +129,24 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
     </h1>
     <OwnerRunLine />
     <Alert v-if="s.error.value" tone="error">{{ s.error.value }}</Alert>
+    <!-- #79: a session the cashier didn't open: a wait, not a sign-out. -->
+    <Alert
+      v-if="s.wait.value"
+      tone="warn"
+      data-test="till-wait"
+      :data-reason="s.wait.value.reason"
+    >
+      <p>{{ s.wait.value.words }}</p>
+      <Button
+        class="mt-2"
+        variant="outline"
+        size="sm"
+        :loading="s.loading.value"
+        data-test="till-wait-retry"
+        @click="s.load()"
+        >{{ t('till.wait.retry') }}</Button
+      >
+    </Alert>
     <Skeleton
       v-if="s.loading.value && !s.data.value"
       :label="t('app.loading')"
