@@ -3,9 +3,15 @@
  * One account's ledger for a period (a group: its whole tree): opening,
  * posted lines with the running balance, closing. Balances as the API states
  * them, checked only against themselves.
+ *
+ * #72 R2: opened from a statement figure, the address carries the
+ * statement's own query (a cost centre or project, closing entries left
+ * out, the opening from the fiscal year). They go to the view, so the
+ * ledger adds up to the figure, and a chip says them; removing it shows
+ * the whole ledger.
  */
 import { computed, onMounted, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { groupOwnAccounts, ledgerProblems, type LedgerView } from '../lib/views';
 import { t } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
@@ -15,11 +21,23 @@ import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
+import Icon from '../components/ui/Icon.vue';
 import PeriodPicker from '../components/PeriodPicker.vue';
 
 const route = useRoute();
+const router = useRouter();
 const period = usePeriod();
 const account = computed(() => (typeof route.query.account === 'string' ? route.query.account : ''));
+/** #72 R2: the statement's query keys the ledger view takes. */
+const FILTER_KEYS = ['costCenter', 'project', 'unassigned', 'closingEntries', 'since'] as const;
+const filterQuery = computed(() => {
+  const out: Record<string, string> = {};
+  for (const k of FILTER_KEYS) {
+    const v = route.query[k];
+    if (typeof v === 'string' && v) out[k] = v;
+  }
+  return out;
+});
 
 const ledger = useLoad(async () =>
   (
@@ -27,9 +45,45 @@ const ledger = useLoad(async () =>
       account: account.value,
       from: period.value.from,
       to: period.value.to,
+      ...filterQuery.value,
     })
   ).ledger
 );
+/**
+ * #72 R2: the chip's words, from the answer's `filters` (what the server
+ * applied), only when the address asked for something.
+ */
+const chip = computed(() => {
+  const l = ledger.data.value;
+  if (!l || !Object.keys(filterQuery.value).length) return null;
+  const f = l.filters;
+  if (!f) return null;
+  const parts: string[] = [];
+  if (f.costCenter)
+    parts.push(
+      f.costCenter === 'unassigned'
+        ? t('ledger.filter.noCostCenter')
+        : t('ledger.filter.costCenter', { name: f.costCenter })
+    );
+  if (f.project)
+    parts.push(
+      f.project === 'unassigned'
+        ? t('ledger.filter.noProject')
+        : t('ledger.filter.project', { name: f.project })
+    );
+  if (f.closingEntries === 'excluded')
+    parts.push(t('ledger.filter.closingExcluded'));
+  if (f.since === 'fiscalYear' && l.openingFrom)
+    parts.push(t('ledger.filter.sinceFiscalYear', { date: day(l.openingFrom) }));
+  if (l.movement !== undefined)
+    parts.push(t('ledger.filter.movement', { amount: amt(l.movement) }));
+  return parts;
+});
+function clearFilters() {
+  const query: Record<string, unknown> = { ...route.query };
+  for (const k of FILTER_KEYS) query[k] = undefined;
+  void router.replace({ query: query as Record<string, string> });
+}
 const problems = computed(() => (ledger.data.value ? ledgerProblems(ledger.data.value, (s) => typeName(s)) : []));
 const fx = computed(() => ledger.data.value?.foreignCurrency ?? null);
 const group = computed(() => Boolean(ledger.data.value?.isGroup));
@@ -39,7 +93,10 @@ const lead = computed(() => (group.value ? 5 : 4));
 const width = computed(() => lead.value + 3 + (fx.value ? 2 : 0));
 
 onMounted(() => account.value && void ledger.load());
-watch([account, period], () => account.value && void ledger.load());
+watch(
+  [account, period, () => JSON.stringify(filterQuery.value)],
+  () => account.value && void ledger.load()
+);
 /** A document's type in words (r23, lib/docTypes); unnamed: as given. */
 const typeName = (
   s: unknown,
@@ -61,6 +118,25 @@ const typeName = (
       >
     </h1>
     <PeriodPicker :from="period.from" :to="period.to" />
+    <p v-if="chip" class="ledger-chip" data-test="ledger-filters">
+      <span class="min-w-0"
+        ><span class="font-semibold">{{ t('ledger.filters') }}</span
+        >{{ ' '
+        }}<span data-test="ledger-filter-parts">{{
+          chip.join(' · ')
+        }}</span></span
+      >
+      <button
+        type="button"
+        class="ledger-chip-clear"
+        :aria-label="t('ledger.filter.clear')"
+        :title="t('ledger.filter.clear')"
+        data-test="ledger-filters-clear"
+        @click="clearFilters"
+      >
+        <Icon name="x" />
+      </button>
+    </p>
     <p
       v-if="ledger.data.value?.isGroup"
       class="text-sm text-text-muted"
@@ -287,3 +363,40 @@ const typeName = (
     </Card>
   </main>
 </template>
+
+<style>
+.ledger-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  padding: 0.25rem 0.375rem 0.25rem 0.875rem;
+  background: var(--color-surface-subtle);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.ledger-chip-clear {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  color: var(--color-text-muted);
+}
+.ledger-chip-clear:hover {
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+.ledger-chip-clear:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--color-focus);
+}
+.ledger-chip-clear .ui-icon {
+  width: 1rem;
+  height: 1rem;
+}
+</style>

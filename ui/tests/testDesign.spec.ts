@@ -568,9 +568,9 @@ const PENDING: Record<string, string> = {
   'SourceFiles.vue': 'D1 (#69 document)',
   'SourceViewer.vue': 'D1 (#69 document)',
   'ImportSourceNote.vue': 'D1 (#69 document)',
-  'CsvButton.vue': 'R1 (#72 statements)',
-  'PeriodPicker.vue': 'R1 (#72 statements)',
-  'DimensionFilter.vue': 'R1 (#72 statements)',
+  // #72 R1: its error words come from lib/useApi, which brings the API
+  // client into the gallery's build (check.cjs); due once that moves.
+  'CsvButton.vue': 'statements follow-up (errors through useApi)',
   'ChartSvg.vue': 'R2 (#72 statements)',
   'HomeCharts.vue': 'R2 (#72 statements)',
   'FormTieAlert.vue': 'R2 (#72 statements)',

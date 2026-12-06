@@ -622,7 +622,6 @@ export default language({
     'pl.netProfit': 'Wynik netto',
     'bs.title': 'Bilans',
     'bs.date': 'Na dzień',
-    'bs.periodStart': 'Początek okresu (opcjonalnie)',
     'bs.compare': 'Porównaj z',
     'bs.compare.none': 'Bez porównania',
     'bs.compare.previousPeriodEnd': 'Koniec poprzedniego okresu',
@@ -687,6 +686,28 @@ export default language({
     'period.from': 'Od',
     'period.to': 'Do',
     'period.apply': 'Pokaż',
+    'period.toBeforeFrom': 'Data „Do” jest wcześniejsza niż „Od”.',
+    'date.placeholder': 'RRRR-MM-DD',
+    'date.pick': 'Wybierz datę',
+    'date.format': 'Wpisz datę w formacie {pattern}, na przykład 2026-12-31.',
+    'statement.columns': 'Kolumny',
+    'statement.columns.none': 'Jedna kolumna',
+    'statement.columns.monthly': 'Według miesięcy',
+    'statement.columns.quarterly': 'Według kwartałów',
+    'statement.columns.yearly': 'Według lat',
+    'statement.columns.costCenter': 'Według centrów kosztów',
+    'statement.columns.project': 'Według projektów',
+    'statement.frame':
+      '{title}: przewija się w bok, gdy jest szersze niż strona',
+    'statement.openLedger': '{amount}: księga konta {account}, {column}',
+    'statement.openPl':
+      '{amount}: rachunek zysków i strat za tym stojący, {column}',
+    'pl.withClosingEntries':
+      'Tu liczone są zapisy zamykające, tak jak w bilansie.',
+    'cf.tieOut':
+      'Środki na początek {opening} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
+    'cf.tieOutBroken':
+      'Środki na początek {opening} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
     'side.dr': 'Wn',
     'side.cr': 'Ma',
     'home.fiscalYear': 'rok obrotowy',
@@ -743,6 +764,16 @@ export default language({
     'ledger.closing': 'Saldo końcowe',
     'ledger.totals': 'Obroty okresu',
     'ledger.empty': 'Brak zapisów na tym koncie w tym okresie.',
+    'ledger.filters': 'Tak, jak liczy sprawozdanie:',
+    'ledger.filter.costCenter': 'centrum kosztów {name}',
+    'ledger.filter.noCostCenter': 'bez centrum kosztów',
+    'ledger.filter.project': 'projekt {name}',
+    'ledger.filter.noProject': 'bez projektu',
+    'ledger.filter.closingExcluded': 'bez zapisów zamykających',
+    'ledger.filter.sinceFiscalYear':
+      'bilans otwarcia od {date}, początku roku obrotowego',
+    'ledger.filter.movement': 'obroty w okresie {amount}',
+    'ledger.filter.clear': 'Pokaż całą księgę',
     'ledger.col.date': 'Data',
     'ledger.col.document': 'Dokument',
     'ledger.col.party': 'Kontrahent',
@@ -1165,10 +1196,6 @@ export default language({
     'cf.title': 'Rachunek przepływów pieniężnych',
     'cf.method':
       'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne i kapitał obrotowy.',
-    'cf.reconciles':
-      'Zmiana netto jest równa zmianie na rachunkach pieniężnych.',
-    'cf.notReconciled':
-      'Zmiana netto nie jest równa zmianie na rachunkach pieniężnych: sprawdź klasyfikację poniżej.',
     'cf.line': 'Pozycja',
     'cf.operating': 'Działalność operacyjna',
     'cf.netProfit': 'Zysk okresu',

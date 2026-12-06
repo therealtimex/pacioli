@@ -18,6 +18,7 @@ const NAMES: IconName[] = [
   'sun',
   'moon',
   'monitor',
+  'calendar',
 ];
 
 const tile = (name: IconName) =>

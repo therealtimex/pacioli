@@ -18844,7 +18844,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       [`/doc/JournalEntry/${je}`]: 56,
       '/settings': 48,
       '/month-end': 48,
-      '/pl': 0,
+      // #72 R1: one column is the P&L's default now; by month is asked.
+      '/pl?periodicity=monthly': 0,
       '/gl': 0,
     };
     const wideWalk = async () => {
@@ -18900,7 +18901,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           Math.abs(box.clientWidth - tbl.getBoundingClientRect().width) <= 2
         );
       });
-      await page.goto(`${server!.url}/#/pl`);
+      await page.goto(`${server!.url}/#/pl?periodicity=monthly`);
       await page.waitForSelector('[data-test=pl-table]');
       out.plMonthlyUncapped = (await capPx('[data-test=pl-table]')) !== '768px';
       await page.goto(`${server!.url}/#/gl`);
@@ -19073,6 +19074,59 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         { 1312: [], 1440: [] },
       ],
       'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1312 and 1440 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+    );
+
+    // #72 R1 (lead r124; the bookkeeper's v0.4.1 note: the P&L by month at
+    // 1280, 1084 px in 976): with the sidebar open, a P&L by month for a
+    // year never moves the page sideways; the table scrolls in its own
+    // frame, the account column staying put, and the frame says what it is.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(
+      `${server!.url}/#/pl?from=2026-01-01&to=2026-12-31&periodicity=monthly`
+    );
+    await page.waitForSelector('[data-test=pl-table] tbody tr');
+    const wide = await page.evaluate(() => {
+      const d = document.documentElement;
+      const frame = document.querySelector(
+        '[data-test=statement-frame]'
+      ) as HTMLElement;
+      const tbl = document.querySelector('[data-test=pl-table]')!;
+      const before = (
+        tbl.querySelector('tbody td:first-child') as HTMLElement
+      ).getBoundingClientRect().left;
+      frame.scrollLeft = frame.scrollWidth;
+      const after = (
+        tbl.querySelector('tbody td:first-child') as HTMLElement
+      ).getBoundingClientRect().left;
+      const scrolls = frame.scrollWidth > frame.clientWidth;
+      return {
+        page: d.scrollWidth - d.clientWidth,
+        // The frame holds the whole table: it scrolls when narrower.
+        frameHolds:
+          frame.scrollWidth >= Math.floor(tbl.getBoundingClientRect().width),
+        accountStays: !scrolls || Math.abs(after - before) < 1,
+        frameInContent:
+          frame.getBoundingClientRect().right <=
+          document.querySelector('main')!.getBoundingClientRect().right + 0.5,
+        role: frame.getAttribute('role'),
+        named: Boolean(frame.getAttribute('aria-label')),
+        widths: `${Math.round(tbl.getBoundingClientRect().width)} px in ${
+          frame.clientWidth
+        }${scrolls ? ', scrolling' : ', fitting'}`,
+      };
+    });
+    const { widths: plWidths, ...wideFacts } = wide;
+    t.deepEqual(
+      wideFacts,
+      {
+        page: 0,
+        frameHolds: true,
+        accountStays: true,
+        frameInContent: true,
+        role: 'region',
+        named: true,
+      },
+      `#72 R1 in Chromium at 1280, the sidebar open: the P&L by month for a year (${plWidths}) scrolls in its own frame, never the page; the account column stays; the frame is a named region`
     );
 
     // lead r106 (Product/UX's U1 recheck 1, 2 and 5), in both themes (light
@@ -22721,10 +22775,11 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
   const groupedSeen = [
     strip(asked[asked.length - 1]),
     plG.byTest('pl-dim-column').map((n) => flat(n)),
-    plG.where('data-periodicity', 'monthly').length,
+    // #72 R1: the bar's Columns says by cost centre; no Compare with.
+    plG.byTest('bar-columns')[0]?.props.value,
     plG.byTest('dim-filter').length,
     plG.byTest('pl-grouped-note').length,
-    plG.where('data-group-by', 'costCenter').length,
+    plG.byTest('bar-compare').length,
   ];
   plG.unmount();
   // Filtered by the group (its centres too), then "none set" chosen.
@@ -22764,16 +22819,16 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
       [
         { view: 'profit-and-loss', from: FROM, to: TO, groupBy: 'costCenter' },
         g.columns.filter((c) => c.key !== null).map((c) => c.key),
-        0,
+        'costCenter',
         0,
         1,
-        1,
+        0,
       ],
       {
         view: 'profit-and-loss',
         from: FROM,
         to: TO,
-        periodicity: 'monthly',
+        periodicity: 'none',
         costCenter: 'R79 Group (sample)',
       },
       [
@@ -22787,7 +22842,7 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
       '=R79 Group (sample)',
       [undefined, 'costCenter'],
     ],
-    'the P&L page: by cost centre it sends only the dates and shows the view’s columns (no periodicity, filter or CSV), with a note; filtered, it sends the centre (a group, disabled ones offered too); "none set" puts unassigned in the address'
+    'the P&L page: by cost centre it sends only the dates and shows the view’s columns (no periodicity, filter, comparison or CSV; Columns says by cost centre, #72), with a note; filtered, it sends the centre with one column (#72 R1, a group, disabled ones offered too); "none set" puts unassigned in the address'
   );
 
   // 5. The GL page: filtered by a centre and summed by centre; each line
@@ -22827,6 +22882,804 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
     [['R74 East (sample)', 'costCenter'], ['R74 East (sample)'], true, true],
     'the GL page: the filter and the sums by centre sent; the sums as the view gives them (filtered by the centre: that centre only); a line shows its centre and project'
   );
+  t.end();
+});
+
+test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to it, on the suite’s server', async (t) => {
+  const st = await import('../src/lib/statements');
+  const rp = await import('../src/lib/reports');
+  type LV = import('../src/lib/views').LedgerView;
+  type N = import('./sfc').TestNode;
+  const u = (v: string | undefined | null) => toUnits(v ?? '') ?? 0n;
+  const ledgerOf = async (q: Record<string, string>) =>
+    (await api.view<{ ledger: LV }>(APPROVER_TOKEN, 'ledger', q)).ledger;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  /** A rendered link's target: its path and query. */
+  const target = (n: N) => {
+    const href = String(n.props.href ?? '');
+    const [p, q = ''] = href.split('?');
+    return { path: p, query: Object.fromEntries(new URLSearchParams(q)) };
+  };
+
+  // 1. The P&L by quarter against the previous year: every account's (and
+  // a section total's root account's) figure in every column is its
+  // ledger's movement for an expense, −movement for income, the ledger
+  // opened with that column's query (VIEW.md, "Drill-down").
+  const PL_Q = {
+    from: '2026-01-01',
+    to: '2026-12-31',
+    periodicity: 'quarterly',
+    compare: 'previousYear',
+  };
+  const pl = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').ProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', PL_Q)
+  ).profitAndLoss;
+  const cols = st.plColumns(pl);
+  const rows = st.plRows(pl);
+  const plOff: string[] = [];
+  let plChecked = 0;
+  let expected = 0;
+  let income = true;
+  for (const r of rows) {
+    if (r.account)
+      for (let j = 0; j < cols.length; j++) {
+        if (r.values[j] === '') continue;
+        const link = st.ledgerLink(r.account, cols[j].ledger);
+        if (!link) {
+          plOff.push(`${r.account} ${cols[j].key}: no link`);
+          continue;
+        }
+        expected++;
+        const l = await ledgerOf(link.query);
+        plChecked++;
+        const fig = income ? -u(l.movement) : u(l.movement);
+        if (fig !== u(r.values[j]))
+          plOff.push(
+            `${r.account} ${cols[j].key}: ${r.values[j]}, ledger ${l.movement}`
+          );
+      }
+    if (r.label === 'pl.totalIncome') income = false;
+  }
+  t.deepEqual(
+    [plChecked > 10, cols.every((c) => Boolean(c.ledger)), plOff],
+    [true, true, []],
+    `the P&L by quarter with the previous year: ${plChecked} figures, each its ledger’s movement (expense) or −movement (income) with its column’s query`
+  );
+
+  // 2. The P&L page, mounted with those settings: a link on every such
+  // figure (none on net profit), each to that ledger.
+  const plp = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?${new URLSearchParams(PL_Q).toString()}`
+  );
+  try {
+    await until(() => plp.byTest('pl-figure-link').length > 0);
+    const links = plp.byTest('pl-figure-link');
+    const netRow = plp
+      .byTest('pl-row')
+      .find((n) => n.props['data-kind'] === 'net');
+    const firstAccount = rows.find((r) => r.account)!;
+    const j0 = firstAccount.values.findIndex((v) => v !== '');
+    t.deepEqual(
+      [
+        links.length,
+        allNodes(netRow!).some(
+          (n) => n.props['data-test'] === 'pl-figure-link'
+        ),
+        target(links[0]),
+        plp.byTest('bar-columns')[0]?.props.value,
+        plp.byTest('bar-compare')[0]?.props.value,
+      ],
+      [
+        expected,
+        false,
+        st.ledgerLink(firstAccount.account, cols[j0].ledger),
+        'quarterly',
+        'previousYear',
+      ],
+      'the P&L page: one link per figure with an account (none on net profit), to its ledger; the bar shows the address'
+    );
+  } finally {
+    plp.unmount();
+  }
+
+  // 3. By cost centre (September, r81's postings): each column's figure is
+  // its ledger's movement with the column's centre, Unassigned too.
+  const g = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').GroupedProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', {
+      from: '2026-09-01',
+      to: '2026-09-30',
+      groupBy: 'costCenter',
+    })
+  ).profitAndLoss;
+  const gcols = st.groupedPlColumns(g);
+  const grows = st.groupedPlRows(g);
+  const gOff: string[] = [];
+  let gChecked = 0;
+  let gIncome = true;
+  const queries = new Set<string>();
+  for (const r of grows) {
+    if (r.account)
+      for (let j = 0; j < gcols.length; j++) {
+        if (r.values[j] === '') continue;
+        const link = st.ledgerLink(r.account, gcols[j].ledger);
+        if (!link) {
+          gOff.push(`${r.account} ${gcols[j].key}: no link`);
+          continue;
+        }
+        queries.add(
+          String(link.query.costCenter ?? link.query.unassigned ?? 'all')
+        );
+        const l = await ledgerOf(link.query);
+        gChecked++;
+        const fig = gIncome ? -u(l.movement) : u(l.movement);
+        if (fig !== u(r.values[j]))
+          gOff.push(
+            `${r.account} ${gcols[j].key}: ${r.values[j]}, ledger ${l.movement}`
+          );
+      }
+    if (r.label === 'pl.totalIncome') gIncome = false;
+  }
+  t.deepEqual(
+    [
+      gChecked > 0,
+      ['R74 East (sample)', 'R79 North (sample)', 'costCenter', 'all'].every(
+        (k) => queries.has(k)
+      ),
+      gOff,
+    ],
+    [true, true, []],
+    `the P&L by cost centre: ${gChecked} figures, each its ledger’s movement for that centre (Unassigned: the rows with none; the total: all)`
+  );
+
+  // 4. The balance sheet at the year's end: an account's balance is its
+  // ledger's closing balance from the period start (an asset) or
+  // −closing (a liability or equity); the profit for the period is the
+  // P&L its link opens.
+  const bs = (
+    await api.view<{
+      balanceSheet: import('../src/lib/statements').BalanceSheet;
+    }>(APPROVER_TOKEN, 'balance-sheet', { date: '2026-12-31' })
+  ).balanceSheet;
+  const bsOff: string[] = [];
+  let bsChecked = 0;
+  for (const [sec, sign] of [
+    [bs.asset, 1n],
+    [bs.liability, -1n],
+    [bs.equity, -1n],
+  ] as const)
+    for (const a of sec.accounts) {
+      const link = st.ledgerLink(a.account, bs.ledger);
+      if (!link) {
+        bsOff.push(`${a.account}: no link`);
+        continue;
+      }
+      const l = await ledgerOf(link.query);
+      bsChecked++;
+      if (sign * u(l.closingBalance) !== u(a.balance))
+        bsOff.push(`${a.account}: ${a.balance}, ledger ${l.closingBalance}`);
+    }
+  const profitRow = st
+    .bsRows(bs)
+    .find((r) => r.label === 'bs.profitForPeriod')!;
+  const pLink = st.profitLink(profitRow.profit);
+  const pl2 = pLink
+    ? (
+        await api.view<{
+          profitAndLoss: import('../src/lib/statements').ProfitAndLoss;
+        }>(APPROVER_TOKEN, 'profit-and-loss', pLink.query)
+      ).profitAndLoss
+    : null;
+  t.deepEqual(
+    [bsChecked > 3, bsOff, pLink?.path, pl2 ? pl2.netProfit.total : null],
+    [true, [], '/pl', bs.equity.profitForPeriod],
+    `the balance sheet: ${bsChecked} balances, each its ledger’s closing from the period start; the profit for the period opens the P&L that gives it`
+  );
+
+  // 5. The cash flow, one column: an account row's figure is −movement −
+  // moved for its ledger (VIEW.md, r81).
+  const cf = (
+    await api.view<{ cashFlow: import('../src/lib/reports').CashFlow }>(
+      APPROVER_TOKEN,
+      'cash-flow',
+      { from: '2026-01-01', to: '2026-12-31', periodicity: 'none' }
+    )
+  ).cashFlow;
+  const cfOff: string[] = [];
+  let cfChecked = 0;
+  for (const line of [
+    ...cf.operating.adjustments,
+    ...cf.operating.workingCapital,
+    ...cf.investing.lines,
+    ...cf.financing.lines,
+  ])
+    for (const a of line.accounts) {
+      const link = st.ledgerLink(a.account, cf.ledger);
+      if (!link) {
+        cfOff.push(`${a.account}: no link`);
+        continue;
+      }
+      const l = await ledgerOf(link.query);
+      cfChecked++;
+      if (-u(l.movement) - u(a.moved?.total) !== u(a.total))
+        cfOff.push(
+          `${a.account}: ${a.total}, ledger ${l.movement}, moved ${a.moved?.total}`
+        );
+    }
+  t.deepEqual(
+    [cf.periods.length, rp.cfColumns(cf).length, cfChecked > 0, cfOff],
+    [1, 1, true, []],
+    `the cash flow in one column: ${cfChecked} account figures, each −movement − moved for its ledger`
+  );
+
+  // 6. The ledger page, opened from a P&L expense figure: it asks with the
+  // statement's query, says it in a chip, and the chip's ✕ shows the whole
+  // ledger.
+  const expRow = rows.filter((r) => r.account).at(-1)!;
+  const jt = cols.findIndex((c) => c.key === 'total');
+  const eLink = st.ledgerLink(expRow.account, cols[jt].ledger)!;
+  const asked: Record<string, unknown>[] = [];
+  const lp = await mountApp(
+    'Ledger.vue',
+    `/ledger?${new URLSearchParams(eLink.query).toString()}`,
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: ((
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) => {
+            if (n === 'ledger') asked.push({ ...q });
+            return api.view(tk, n, q);
+          }) as typeof api.view,
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await until(() => lp.byTest('ledger-filters').length > 0);
+    const parts = textOf(lp.byTest('ledger-filter-parts')[0]).replace(
+      /\s+/g,
+      ' '
+    );
+    const sent = asked[asked.length - 1];
+    const clear = lp.byTest('ledger-filters-clear')[0];
+    (clear?.props.onClick as () => void)?.();
+    for (let i = 0; i < 20; i++) await settle(2);
+    const after = lp.route().query;
+    t.deepEqual(
+      [
+        sent.closingEntries,
+        sent.since,
+        parts.includes('closing entries left out'),
+        parts.includes('the start of the fiscal year'),
+        parts.includes('movement in the period'),
+        [after.closingEntries, after.since, after.account],
+      ],
+      [
+        'excluded',
+        'fiscalYear',
+        true,
+        true,
+        true,
+        [undefined, undefined, expRow.account],
+      ],
+      'the ledger from a P&L figure: asked with closing entries left out and the opening from the fiscal year, said in a chip with the movement; ✕ keeps the account and drops the statement’s query'
+    );
+  } finally {
+    lp.unmount();
+  }
+  t.end();
+});
+
+test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by case', async (t) => {
+  const st = await import('../src/lib/statements');
+  const fmt = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const comp = (f: string) => path.join(root, 'ui/src/components', f);
+  const fire = (
+    n: N | undefined,
+    ev: 'onInput' | 'onChange' | 'onBlur',
+    value?: string
+  ) => {
+    const h = n?.props[ev];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)({ target: { value } });
+  };
+
+  // The model: a whole, real date; the link keeps the view's query whole.
+  t.deepEqual(
+    ['2026-12-31', '2026-02-30', '2026-1-31', '26-12-31', '2028-02-29', ''].map(
+      fmt.isIsoDate
+    ),
+    [true, false, false, false, true, false],
+    'isIsoDate: a whole, real date only'
+  );
+  t.deepEqual(
+    [
+      st.ledgerLink('Sales', {
+        from: '2026-01-01',
+        to: '2026-03-31',
+        closingEntries: 'excluded',
+        since: 'fiscalYear',
+        costCenter: 'Main',
+      }),
+      st.ledgerLink('', { from: '2026-01-01', to: '2026-03-31' }),
+      st.ledgerLink('Sales', undefined),
+      st.profitLink({
+        from: '2026-01-01',
+        to: '2026-12-31',
+        periodicity: 'none',
+        includeClosingEntries: 'true',
+      }),
+    ],
+    [
+      {
+        path: '/ledger',
+        query: {
+          account: 'Sales',
+          from: '2026-01-01',
+          to: '2026-03-31',
+          closingEntries: 'excluded',
+          since: 'fiscalYear',
+          costCenter: 'Main',
+        },
+      },
+      null,
+      null,
+      {
+        path: '/pl',
+        query: {
+          from: '2026-01-01',
+          to: '2026-12-31',
+          periodicity: 'none',
+          includeClosingEntries: 'true',
+        },
+      },
+    ],
+    'ledgerLink: the account and the column’s whole query; nothing without an account or a query (a view before #72); profitLink: the P&L with its own query'
+  );
+
+  // The date field: a half-typed or impossible date isn't applied and,
+  // once whole or left, says the form; a whole date is applied; picked too.
+  const emitted: string[] = [];
+  const df = await mountPage(comp('ui/DateField.vue'), {
+    props: {
+      id: 'c-df',
+      modelValue: '2026-11-30',
+      'onUpdate:modelValue': (v: string) => emitted.push(v),
+    },
+  });
+  try {
+    const input = () =>
+      df.root &&
+      allNodes(df.root).find(
+        (n) => n.tag === 'input' && n.props.type === 'text'
+      );
+    const native = () =>
+      allNodes(df.root).find(
+        (n) => n.tag === 'input' && n.props.type === 'date'
+      );
+    fire(input(), 'onInput', '2026-12-3');
+    await settle(2);
+    const half = [emitted.length, df.byTest('field-error').length];
+    fire(input(), 'onInput', '2026-02-30');
+    await settle(2);
+    const impossible = [
+      emitted.length,
+      textOf(df.byTest('field-error')[0] ?? ({ children: [] } as unknown as N)),
+      input()?.props['aria-invalid'],
+    ];
+    fire(input(), 'onInput', '2026-12-31');
+    await settle(2);
+    fire(native(), 'onChange', '2026-10-01');
+    await settle(2);
+    t.deepEqual(
+      [
+        half,
+        impossible,
+        emitted,
+        df.byTest('field-error').length,
+        input()?.props.placeholder,
+      ],
+      [
+        [0, 0],
+        [0, 'Type the date as YYYY-MM-DD, for example 2026-12-31.', 'true'],
+        ['2026-12-31', '2026-10-01'],
+        0,
+        'YYYY-MM-DD',
+      ],
+      'the date field: half typed, nothing applied or said; 2026-02-30 said, not applied; 2026-12-31 applied; picked 2026-10-01 applied'
+    );
+  } finally {
+    df.unmount();
+  }
+
+  // The period: a whole date applies at once (no Show button); To before
+  // From is said on To and not applied.
+  const pp = await mountPage(comp('PeriodPicker.vue'), {
+    props: { from: '2026-01-01', to: '2026-11-30' },
+    route: '/pl?from=2026-01-01&to=2026-11-30',
+  });
+  try {
+    const field = (id: string) =>
+      allNodes(pp.root).find((n) => n.tag === 'input' && n.props.id === id);
+    fire(field('period-to'), 'onInput', '2026-06-30');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const applied = { ...pp.route().query };
+    fire(field('period-from'), 'onInput', '2026-07-01');
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.deepEqual(
+      [
+        applied.to,
+        pp.route().query.from,
+        textOf(
+          pp.byTest('field-error')[0] ?? ({ children: [] } as unknown as N)
+        ),
+        allNodes(pp.root).some(
+          (n) => n.tag === 'button' && n.props.type === 'submit'
+        ),
+      ],
+      ['2026-06-30', '2026-01-01', 'To is before From.', false],
+      'the period: To 2026-06-30 applied at once; From 2026-07-01 after it said on To and not applied; no Show button'
+    );
+  } finally {
+    pp.unmount();
+  }
+
+  // The P&L page with a hand-made view: one column by default (asked as
+  // none, no dates: the view's year to date shown), Columns and Compare
+  // with go to the address at once, by cost centre drops the comparison.
+  const asked: Record<string, unknown>[] = [];
+  const view = {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-06',
+    periodicity: 'none',
+    currency: 'USD',
+    periods: [
+      {
+        label: '2026-01-01..2026-12-06',
+        fromDate: '2026-01-01',
+        toDate: '2026-12-06',
+        ledger: {
+          from: '2026-01-01',
+          to: '2026-12-06',
+          closingEntries: 'excluded',
+          since: 'fiscalYear',
+        },
+      },
+    ],
+    ledger: {
+      from: '2026-01-01',
+      to: '2026-12-06',
+      closingEntries: 'excluded',
+      since: 'fiscalYear',
+    },
+    comparative: null,
+    income: {
+      accounts: [
+        {
+          account: 'Sales',
+          parentAccount: null,
+          rootType: 'Income',
+          accountType: null,
+          accountNumber: null,
+          level: 0,
+          isGroup: false,
+          amounts: ['300.00'],
+          total: '300.00',
+        },
+      ],
+      total: { amounts: ['300.00'], total: '300.00' },
+      totalAccount: 'Sales',
+    },
+    expense: {
+      accounts: [
+        {
+          account: 'Rent',
+          parentAccount: null,
+          rootType: 'Expense',
+          accountType: null,
+          accountNumber: null,
+          level: 0,
+          isGroup: false,
+          amounts: ['100.00'],
+          total: '100.00',
+        },
+      ],
+      total: { amounts: ['100.00'], total: '100.00' },
+      totalAccount: null,
+    },
+    netProfit: { amounts: ['200.00'], total: '200.00' },
+  };
+  const pm = await mountPage(
+    path.join(root, 'ui/src/pages/ProfitAndLoss.vue'),
+    {
+      route: '/pl',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async (
+              _tk: string,
+              n: string,
+              q?: Record<string, unknown>
+            ) => {
+              if (n === 'profit-and-loss') {
+                asked.push({ ...q });
+                return { profitAndLoss: view };
+              }
+              return {};
+            },
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    }
+  );
+  try {
+    for (let i = 0; i < 20 && !pm.byTest('pl-row').length; i++) await settle(2);
+    const first = asked[0];
+    const fieldVal = (id: string) =>
+      allNodes(pm.root).find((n) => n.tag === 'input' && n.props.id === id)
+        ?.props.value;
+    const hrefs = pm.byTest('pl-figure-link').map((n) => String(n.props.href));
+    const shown = [fieldVal('pl-period-from'), fieldVal('pl-period-to')];
+    const cells = pm
+      .byTest('pl-row')
+      .map((r) => r.children.filter((c) => c.tag === 'td').length);
+    fire(pm.byTest('bar-columns')[0], 'onChange', 'monthly');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const q1 = { ...pm.route().query };
+    fire(pm.byTest('bar-compare')[0], 'onChange', 'previousYear');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const q2 = { ...pm.route().query };
+    fire(pm.byTest('bar-columns')[0], 'onChange', 'costCenter');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const q3 = { ...pm.route().query };
+    t.deepEqual(
+      [
+        [first.from, first.to, first.periodicity],
+        shown,
+        hrefs.length,
+        hrefs.filter((h) => h.includes('account=Rent')).length,
+        hrefs.some(
+          (h) =>
+            h.includes('account=Sales') &&
+            h.includes('since=fiscalYear') &&
+            h.includes('closingEntries=excluded')
+        ),
+        cells,
+        pm.byTest('statement-frame')[0]?.props.role,
+        [q1.periodicity, q1.groupBy],
+        q2.compare,
+        [q3.groupBy, q3.periodicity],
+      ],
+      [
+        [undefined, undefined, 'none'],
+        ['2026-01-01', '2026-12-06'],
+        // One column (#72: not the period and Total, the same figure
+        // twice): Sales, Rent, and the income total through Sales (its
+        // root); not the expense total (no root), not net profit.
+        3,
+        1,
+        true,
+        [2, 2, 2, 2, 2],
+        'region',
+        ['monthly', undefined],
+        'previousYear',
+        ['costCenter', undefined],
+      ],
+      'the P&L page: one column (one figure per row), no dates asked (the view’s year to date shown); a link on each account figure and on the income total (its root), none on net profit; Columns and Compare with apply at once; by cost centre drops the periodicity'
+    );
+  } finally {
+    pm.unmount();
+  }
+
+  // From the balance sheet's profit: the P&L counts closing entries, asks
+  // for them and says so.
+  const asked2: Record<string, unknown>[] = [];
+  const pc = await mountPage(
+    path.join(root, 'ui/src/pages/ProfitAndLoss.vue'),
+    {
+      route:
+        '/pl?from=2026-01-01&to=2026-12-06&periodicity=none&includeClosingEntries=true',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async (
+              _tk: string,
+              n: string,
+              q?: Record<string, unknown>
+            ) => {
+              if (n === 'profit-and-loss') asked2.push({ ...q });
+              return n === 'profit-and-loss' ? { profitAndLoss: view } : {};
+            },
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    }
+  );
+  try {
+    for (let i = 0; i < 20 && !pc.byTest('pl-row').length; i++) await settle(2);
+    t.deepEqual(
+      [asked2[0]?.includeClosingEntries, pc.byTest('pl-with-closing').length],
+      ['true', 1],
+      'the P&L from the balance sheet’s profit: asks with closing entries and says it counts them'
+    );
+  } finally {
+    pc.unmount();
+  }
+
+  // The cash flow, one column with a hand-made view: the tie-out in
+  // figures; an account row's figures and the cash lines (one cash
+  // account) open ledgers; line totals and net change don't.
+  const amounts = (v: string) => ({ amounts: [v], total: v });
+  const cfLedger = {
+    from: '2026-01-01',
+    to: '2026-12-06',
+    closingEntries: 'excluded',
+  };
+  const cfView = (reconciles: boolean, cash: string[]) => ({
+    fromDate: '2026-01-01',
+    toDate: '2026-12-06',
+    periodicity: 'none',
+    method: 'indirect',
+    currency: 'USD',
+    periods: [
+      {
+        label: '2026-01-01..2026-12-06',
+        fromDate: '2026-01-01',
+        toDate: '2026-12-06',
+        ledger: cfLedger,
+      },
+    ],
+    ledger: cfLedger,
+    comparative: null,
+    operating: {
+      netProfit: amounts('200.00'),
+      adjustments: [],
+      workingCapital: [
+        {
+          line: 'receivables',
+          label: 'Trade receivables',
+          ...amounts('-50.00'),
+          accounts: [
+            {
+              account: 'Debtors',
+              ...amounts('-50.00'),
+              moved: amounts('0.00'),
+            },
+          ],
+        },
+      ],
+      total: amounts('150.00'),
+    },
+    investing: { lines: [], total: amounts('0.00') },
+    financing: { lines: [], total: amounts('0.00') },
+    unclassified: { accounts: [], total: amounts('0.00') },
+    netCashFromActivities: amounts('150.00'),
+    exchangeEffect: amounts('0.00'),
+    netChange: amounts('150.00'),
+    openingCash: amounts('1000.00'),
+    closingCash: amounts(reconciles ? '1150.00' : '1160.00'),
+    reconciles,
+    basis: {
+      chart: 'Standard',
+      cashAccounts: cash,
+      accounts: [],
+      unclassified: [],
+      settings: [],
+      closingEntries: [],
+      revaluationEntries: [],
+    },
+  });
+  const cfCase = async (reconciles: boolean, cash: string[]) => {
+    const m = await mountPage(path.join(root, 'ui/src/pages/CashFlow.vue'), {
+      route: '/cf',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async (_tk: string, n: string) =>
+              n === 'cash-flow' ? { cashFlow: cfView(reconciles, cash) } : {},
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    });
+    try {
+      for (let i = 0; i < 20 && !m.byTest('cf-row').length; i++)
+        await settle(2);
+      const hrefs = m.byTest('cf-figure-link').map((n) => String(n.props.href));
+      return [
+        m.text('cf-reconciles'),
+        hrefs.filter((h) => h.includes('account=Debtors')).length,
+        hrefs.filter((h) => h.includes('account=Cash')).length,
+        hrefs.length,
+        m.byTest('bar-columns')[0]?.props.value,
+      ];
+    } finally {
+      m.unmount();
+    }
+  };
+  t.deepEqual(
+    [await cfCase(true, ['Cash']), await cfCase(false, ['Cash', 'Bank'])],
+    [
+      [
+        'Cash at the start 1,000.00 + net change 150.00 = cash at the end 1,150.00, as the cash accounts say.',
+        1,
+        2,
+        3,
+        'none',
+      ],
+      [
+        "Cash at the start 1,000.00 + net change 150.00 isn't the cash at the end, 1,160.00, that the cash accounts say. Check the classification below.",
+        1,
+        0,
+        1,
+        'none',
+      ],
+    ],
+    'the cash flow: one column; the tie-out in figures (and when it doesn’t tie, said with what to check); an account row opens its ledger; the opening and closing cash open the cash account’s only when there is one'
+  );
+
+  // The balance sheet's bar: As at and the comparison apply at once.
+  const bm = await mountPage(path.join(root, 'ui/src/pages/BalanceSheet.vue'), {
+    route: '/bs?date=2026-11-30',
+    mocks: {
+      'lib/useApi': {
+        api: { view: async () => ({ balanceSheet: null }) },
+        token: () => 'tk',
+        handleError: String,
+      },
+    },
+  });
+  try {
+    const asAt = () =>
+      allNodes(bm.root).find(
+        (n) => n.tag === 'input' && n.props.id === 'bs-date'
+      );
+    fire(asAt(), 'onInput', '2026-10-31');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const d = bm.route().query.date;
+    fire(bm.byTest('bar-compare')[0], 'onChange', 'date');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const cmpField = allNodes(bm.root).find(
+      (n) => n.tag === 'input' && n.props.id === 'bs-compare-date'
+    );
+    fire(cmpField, 'onInput', '2025-10-31');
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.deepEqual(
+      [
+        d,
+        bm.route().query.compare,
+        bm.route().query.compareDate,
+        allNodes(bm.root)
+          .filter((n) => n.tag === 'input' && n.props.type === 'text')
+          .map((n) => n.props.id),
+      ],
+      ['2026-10-31', 'date', '2025-10-31', ['bs-date', 'bs-compare-date']],
+      'the balance sheet: As at, compare with a date, and that date each apply at once; no period start to fill in (Product/UX)'
+    );
+  } finally {
+    bm.unmount();
+  }
   t.end();
 });
 

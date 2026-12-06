@@ -178,6 +178,17 @@ export interface LedgerView {
   closingBalance: string;
   foreignOpeningBalance?: string;
   foreignClosingBalance?: string;
+  /** #72: how the rows were chosen (optional: a server before #72). */
+  filters?: {
+    costCenter: string | null;
+    project: string | null;
+    closingEntries: 'included' | 'excluded';
+    since: 'all' | 'fiscalYear';
+  };
+  /** #72: where the opening starts (null: the first row). */
+  openingFrom?: string | null;
+  /** #72: debits − credits in the period: a statement figure's own. */
+  movement?: string;
   count: number;
   lines: LedgerLine[];
 }
