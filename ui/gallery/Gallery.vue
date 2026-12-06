@@ -62,9 +62,13 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
 </script>
 
 <template>
-  <div class="min-h-screen bg-bg text-text">
+  <!-- Lead r117 (Product/UX S4-6): the window's height, the bar at its
+       own height and the frame taking the rest, so the page doesn't scroll
+       as well as the frame. Below 16rem left, the page scrolls instead of
+       the frame shrinking further. -->
+  <div class="g-page bg-bg text-text">
     <header
-      class="bg-chrome border-b border-border px-4 py-3 space-y-3"
+      class="shrink-0 bg-chrome border-b border-border px-4 py-3 space-y-3"
       data-test="review-bar"
     >
       <h1 class="text-lg font-bold">Pacioli design gallery</h1>
@@ -172,15 +176,30 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
         </p>
       </div>
     </header>
-    <div class="overflow-x-auto" data-test="g-stage">
+    <div class="g-stage" data-test="g-stage">
       <iframe
         :key="frameSrc"
         :src="frameSrc"
         :title="`${entry?.title ?? ''}, ${choice.width} px, ${choice.theme}`"
         class="block border-0 bg-bg"
-        :style="{ width: `${choice.width}px`, height: 'calc(100vh - 9rem)' }"
+        :style="{ width: `${choice.width}px`, height: '100%' }"
         data-test="g-frame"
       />
     </div>
   </div>
 </template>
+
+<style>
+.g-page {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+.g-stage {
+  flex: 1 1 auto;
+  min-height: 16rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+</style>

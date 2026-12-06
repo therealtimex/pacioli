@@ -12,6 +12,8 @@ import { defineEntry } from '../../types';
 function demo(p: {
   title: string;
   body: () => ReturnType<typeof h>[] | string;
+  /** The description slot (under the title), when given. */
+  description?: string;
   dismissal?: 'quick' | 'explicit';
   role?: 'dialog' | 'alertdialog';
   wide?: boolean;
@@ -37,6 +39,9 @@ function demo(p: {
           },
           {
             title: () => p.title,
+            ...(p.description
+              ? { description: () => p.description as string }
+              : {}),
             default: p.body,
             footer: () => [
               h(
@@ -79,7 +84,9 @@ const ERROR = demo({
     ),
   ],
 });
-const LONG_DEMO = demo({ title: LONG, body: () => LONG });
+// verifier-2 r84 note 1 (lead r117): the description too, so its
+// overflow-wrap is drawn and checked at 390.
+const LONG_DEMO = demo({ title: LONG, description: LONG, body: () => LONG });
 
 export default defineEntry({
   id: 'dialog',

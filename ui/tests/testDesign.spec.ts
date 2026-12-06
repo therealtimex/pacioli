@@ -813,19 +813,29 @@ function textFiles(dir: string): string[] {
     const p = path.join(dir, e.name);
     if (e.isDirectory())
       return /^(node_modules|dist|\.git)$/.test(e.name) ? [] : textFiles(p);
-    return /\.(vue|ts|mjs|cjs|js|css|md|html|json|ya?ml)$/.test(e.name)
+    return /\.(vue|ts|mjs|cjs|js|css|md|html|json|ya?ml|svg)$/.test(e.name)
       ? [p]
       : [];
   });
 }
 
-test('design (lead r114): no file in docs/ or ui/ names the outside design reference', (t) => {
+test('design (lead r114, r117): no file in docs/, ui/ or plugin/ names the outside design reference', (t) => {
   const root = path.resolve(ui, '..');
-  const hits = [path.join(root, 'docs'), ui]
+  // r117: plugin/ too (the Marketplace listing and its icon's comment).
+  const read = [path.join(root, 'docs'), ui, path.join(root, 'plugin')]
     .flatMap(textFiles)
-    .filter((f) => KIT_NAME.test(fs.readFileSync(f, 'utf8')))
     .map((f) => path.relative(root, f));
+  const hits = read.filter((f) =>
+    KIT_NAME.test(fs.readFileSync(path.join(root, f), 'utf8'))
+  );
   t.deepEqual(hits, [], 'RealTimeX’s design, by its values only');
+  t.deepEqual(
+    ['plugin/LISTING.md', 'plugin/listing/icon.svg'].filter(
+      (f) => !read.includes(f)
+    ),
+    [],
+    'the Marketplace listing and its icon are read too'
+  );
   // The check catches what it is for.
   const p = 'prototype';
   const k = 'kit';

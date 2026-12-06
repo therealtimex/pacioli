@@ -18705,6 +18705,40 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       [0, 'nav.approvals', 'page', []],
       'lead r102 in Chromium: the panel open at 390, the window widened to 1280: the panel closes and focus is on the sidebar’s current page (Approvals), not lost'
     );
+    // verifier-2 r79 suggestion 1: the other half, the sidebar hidden.
+    // Hide at 1280, narrow to 390, open the panel, widen: the panel closes
+    // and focus goes to Menu (shown, with the sidebar hidden), not BODY.
+    await page.click('[data-test=sidebar-hide]');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.focus('[data-test=menu-button]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#app-menu');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForSelector('#app-menu', { state: 'detached' });
+    // Lost focus (BODY) is the failure, said by the check below.
+    await page
+      .waitForFunction(
+        () => document.activeElement !== document.body,
+        undefined,
+        { timeout: 5000 }
+      )
+      .catch(() => undefined);
+    const hiddenHalf = [
+      await page.locator('#app-menu').count(),
+      await page.locator('[data-test=sidebar]').count(),
+      await page.evaluate(
+        () => (document.activeElement as HTMLElement | null)?.dataset.test
+      ),
+      errors,
+    ];
+    // Menu brings the sidebar back (and forgets Hide) for what follows.
+    await page.click('[data-test=menu-button]');
+    await page.waitForSelector('[data-test=sidebar]');
+    t.deepEqual(
+      hiddenHalf,
+      [0, 0, 'menu-button', []],
+      'verifier-2 r79 in Chromium: the sidebar hidden at 1280, the panel open at 390, the window widened to 1280: the panel closes and focus is on Menu, not lost'
+    );
     // lead r103 (Product/UX U1 review S4 9–12), on the trial balance (a
     // page in Reports): at 390 Menu names the panel only while it's there;
     // open, no id twice in the page (the sidebar's list and account are

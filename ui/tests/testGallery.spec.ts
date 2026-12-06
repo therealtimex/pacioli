@@ -47,11 +47,19 @@ function filesIn(dir: string): string[] {
  * port: its address (the first line it prints) and a stop.
  */
 async function startPreview(
-  dir: string
+  dir: string,
+  extra: string[] = []
 ): Promise<{ base: string; stop: () => void }> {
   const child = spawn(
     process.execPath,
-    [path.join(root, 'ui/gallery/preview.mjs'), '--dir', dir, '--port', '0'],
+    [
+      path.join(root, 'ui/gallery/preview.mjs'),
+      '--dir',
+      dir,
+      '--port',
+      '0',
+      ...extra,
+    ],
     { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }
   );
   const base = await new Promise<string>((resolve, reject) => {
@@ -70,43 +78,50 @@ async function startPreview(
   return { base, stop: () => child.kill() };
 }
 
-/** What may not be in a published file (lead r98), as "file: what". */
-function publishProblems(name: string, text: string): string[] {
-  const out: string[] = [];
-  const add = (what: string) => out.push(`${name}: ${what}`);
-  if (/\bfetch\s*\(/.test(text)) add('a fetch');
-  if (/XMLHttpRequest|sendBeacon|new WebSocket|EventSource/.test(text))
-    add('a network call');
-  if (/["'`]\/api\//.test(text)) add('an /api/ address');
-  if (/Bearer\s/.test(text)) add('an Authorization header');
-  // Pacioli's tokens: 64 hex digits (32 random bytes), some with a prefix.
-  if (/[0-9a-f]{32,}/i.test(text)) add('a token-shaped string');
-  if (/\/Users\/|\/home\/|\/private\/|\/tmp\/|[A-Za-z]:\\\\/.test(text))
-    add('a local path');
-  return out;
+/**
+ * G1b (lead r98): what may be published, the one list the Pages workflow
+ * runs on the built folder before uploading it (ui/gallery/check.cjs).
+ */
+const checkPath = path.join(root, 'ui/gallery/check.cjs');
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const check = require(checkPath) as {
+  publishProblems: (name: string, text: string) => string[];
+  fileRefs: (html: string) => string[];
+  checkBuild: (dir: string) => string[];
+  hostsIn: (text: string) => string[];
+  HOSTS: string[];
+};
+
+/** Runs check.cjs as the workflow does: its exit code and its lines. */
+function runCheck(dir: string): { code: number; out: string } {
+  try {
+    const out = execFileSync(process.execPath, [checkPath, dir], {
+      cwd: root,
+      stdio: 'pipe',
+    }).toString();
+    return { code: 0, out };
+  } catch (e) {
+    const err = e as { status: number; stderr: Buffer };
+    return { code: err.status, out: err.stderr.toString() };
+  }
 }
 
 test('gallery #77: one command builds static files; nothing in them calls a server, holds a token or names a local path; assets are relative', (t) => {
   const out = buildGallery();
+  const bad = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gallery-bad-'));
   try {
     const files = filesIn(out).map((f) => path.relative(out, f));
     const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
-    const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
-    const problems = filesIn(out)
-      .filter((f) => /\.(html|js|css)$/.test(f))
-      .flatMap((f) =>
-        publishProblems(path.relative(out, f), fs.readFileSync(f, 'utf8'))
-      );
+    const refs = check.fileRefs(html);
     t.ok(files.includes('index.html'), 'index.html');
     t.ok(
       files.some((f) => /^assets\/.*\.js$/.test(f)) &&
         files.some((f) => /^assets\/.*\.css$/.test(f)),
       `the script and styles under assets/ (${files.length} files)`
     );
-    const files_ = refs.filter((r) => !r.startsWith('data:'));
     t.ok(
-      files_.length >= 2 && files_.every((r) => r.startsWith('./')),
-      `index.html refers to its files relatively only (works under /pacioli/): ${files_.join(
+      refs.length >= 2 && refs.every((r) => r.startsWith('./')),
+      `index.html refers to its files relatively only (works under /pacioli/): ${refs.join(
         ', '
       )}`
     );
@@ -116,20 +131,112 @@ test('gallery #77: one command builds static files; nothing in them calls a serv
       /<link[^>]*rel="icon"[^>]*href="data:image\/svg\+xml,/.test(html),
       'the icon is inline (no /favicon.ico request)'
     );
-    t.deepEqual(problems, [], 'no fetch, API, token or local path');
+    t.deepEqual(
+      check.checkBuild(out),
+      [],
+      'no fetch, API, token or local path (check.cjs, as the workflow runs it)'
+    );
+    const ok = runCheck(out);
+    t.equal(ok.code, 0, `node ui/gallery/check.cjs <the build>: exit 0`);
     // The check catches what it is for.
     t.deepEqual(
-      publishProblems(
-        'x.js',
-        `fetch("/api/approvals",{headers:{Authorization:"Bearer ${'ab'.repeat(
-          32
-        )}"}});x="/Users/someone/books"`
-      ).length,
-      5,
+      check
+        .publishProblems(
+          'x.js',
+          `fetch("/api/approvals",{headers:{Authorization:"Bearer ${'ab'.repeat(
+            32
+          )}"}});x="/Users/someone/books"`
+        )
+        .map((p) => p.replace(/^x\.js: /, '')),
+      [
+        'a fetch',
+        'an /api/ address',
+        'an Authorization header',
+        'a token-shaped string',
+        'a local path',
+      ],
       'a fetch, an /api/ address, a header, a token and a local path are each caught'
+    );
+    // Lead r117: no host but GitHub and SVG's namespace, no local address.
+    t.deepEqual(
+      [
+        check.publishProblems(
+          'x.js',
+          'a="http://www.w3.org/2000/svg";b="https://github.com/therealtimex/pacioli";c=window.localStorage'
+        ),
+        check
+          .publishProblems('x.js', 'a="https://example.com/x"')
+          .map((p) => p.replace(/^x\.js: /, '')),
+        check
+          .publishProblems('x.js', 'a="ws://10.0.0.5:7430/"')
+          .map((p) => p.replace(/^x\.js: /, '')),
+        ...[
+          'localhost:7430',
+          '127.0.0.1',
+          '0.0.0.0',
+          '[::1]',
+          'farm.local',
+        ].map((a) =>
+          check
+            .publishProblems('x.js', `a="${a}"`)
+            .map((p) => p.replace(/^x\.js: /, ''))
+        ),
+      ],
+      [
+        [],
+        ['another host (example.com)'],
+        ['another host (10.0.0.5)'],
+        ['a local address'],
+        ['a local address'],
+        ['a local address'],
+        ['a local address'],
+        ['a local address'],
+      ],
+      'GitHub and www.w3.org pass; another host, a loopback, any-address or IPv6 loopback address and a .local name are each caught'
+    );
+    t.deepEqual(
+      filesIn(out)
+        .filter((f) => /\.(html|js|css)$/.test(f))
+        .flatMap((f) => check.hostsIn(fs.readFileSync(f, 'utf8')))
+        .filter((h, i, a) => a.indexOf(h) === i)
+        .sort(),
+      ['github.com', 'www.w3.org'],
+      'the build names GitHub (the repository’s links) and www.w3.org (SVG) only'
+    );
+    // And on a built folder: an absolute asset, the icon gone and a fetch
+    // added each stop the workflow before anything is uploaded.
+    fs.cpSync(out, bad, { recursive: true });
+    const index = path.join(bad, 'index.html');
+    fs.writeFileSync(
+      index,
+      fs
+        .readFileSync(index, 'utf8')
+        .replace('src="./assets/', 'src="/assets/')
+        .replace(/<link[^>]*rel="icon"[^>]*>/, '')
+    );
+    const js = filesIn(bad).find((f) => f.endsWith('.js')) as string;
+    fs.appendFileSync(js, '\nfetch("x");');
+    const found = check.checkBuild(bad).map((p) => p.replace(/ \(.*$/, ''));
+    t.deepEqual(
+      [
+        found.some((p) =>
+          /^index\.html: \/assets\/.* is not relative$/.test(p)
+        ),
+        found.includes('index.html: the icon is not inline'),
+        found.some((p) => /^assets\/.*\.js: a fetch$/.test(p)),
+      ],
+      [true, true, true],
+      `a broken build is refused: ${found.join('; ')}`
+    );
+    const no = runCheck(bad);
+    t.deepEqual(
+      [no.code, no.out.trim().split('\n').length],
+      [1, found.length],
+      'node ui/gallery/check.cjs <a broken build>: exit 1, one line per problem'
     );
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
+    fs.rmSync(bad, { recursive: true, force: true });
   }
   t.end();
 });
@@ -181,6 +288,9 @@ test('gallery #77 (lead r114, Product/UX S2-1): `yarn gallery:preview` serves th
         '/assets/..%2f..%2fpackage.json',
         '/link.txt',
         '/nothing.html',
+        // verifier-2 r84 note 3: a folder (the file check is load-bearing).
+        '/assets',
+        '/assets/',
       ].map(async (p) => `${p} ${(await request(preview.base, p)).status}`)
     );
     const post = await request(preview.base, '/', 'POST');
@@ -208,13 +318,113 @@ test('gallery #77 (lead r114, Product/UX S2-1): `yarn gallery:preview` serves th
         '/assets/..%2f..%2fpackage.json 404',
         '/link.txt 404',
         '/nothing.html 404',
+        '/assets 404',
+        '/assets/ 404',
       ],
-      'nothing outside the build, through .. or a link; no file that isn’t there'
+      'nothing outside the build, through .. or a link; no file that isn’t there; no folder'
     );
     t.equal(post.status, 405, 'read-only: a POST is refused');
+
+    // verifier-2 r84 notes 3–4 (lead r117): the font's type; a file that
+    // can't be read answers 500 and the server stays up (it used to stop
+    // on the read stream's error).
+    const font = filesIn(path.join(out, 'assets')).find((f) =>
+      f.endsWith('.ttf')
+    );
+    const fontRes = font
+      ? await request(preview.base, `/assets/${path.basename(font)}`, 'HEAD')
+      : null;
+    const locked = path.join(out, 'locked.txt');
+    fs.writeFileSync(locked, 'x');
+    fs.chmodSync(locked, 0o000);
+    // As root (a container) the file stays readable: then it is served.
+    let readable = true;
+    try {
+      fs.accessSync(locked, fs.constants.R_OK);
+    } catch {
+      readable = false;
+    }
+    const lockedGet = await request(preview.base, '/locked.txt');
+    const lockedHead = await request(preview.base, '/locked.txt', 'HEAD');
+    const after = await request(preview.base, '/');
+    fs.chmodSync(locked, 0o600);
+    t.deepEqual(
+      [
+        Boolean(font),
+        fontRes?.status,
+        fontRes?.type,
+        lockedGet.status,
+        lockedHead.status,
+        after.status,
+      ],
+      [true, 200, 'font/ttf', readable ? 200 : 500, readable ? 200 : 500, 200],
+      `the font as font/ttf; a file it can't read: ${
+        readable ? '200 (readable here: run as root)' : '500'
+      }, GET and HEAD, and the server still answers`
+    );
   } finally {
     preview.stop();
     fs.rmSync(out, { recursive: true, force: true });
+  }
+
+  // Lead r117: under a base path, as GitHub Pages serves the gallery
+  // (https://therealtimex.github.io/pacioli/): the page and its files
+  // under /pacioli/ only.
+  const built = buildGallery();
+  const pages = await startPreview(built, ['--base', '/pacioli/']);
+  try {
+    const html2 = fs.readFileSync(path.join(built, 'index.html'), 'utf8');
+    const script2 = [...html2.matchAll(/src="\.\/([^"]+\.js)"/g)].map(
+      (m) => m[1]
+    )[0];
+    const at = async (p: string) => {
+      const r = await request(pages.base, p);
+      return `${p} ${r.status}`;
+    };
+    const bare = await new Promise<{ status: number; location: string }>(
+      (resolve, reject) => {
+        const { hostname, port } = new URL(pages.base);
+        http
+          .get({ host: hostname, port, path: '/pacioli' }, (res) => {
+            res.resume();
+            resolve({
+              status: res.statusCode ?? 0,
+              location: String(res.headers.location ?? ''),
+            });
+          })
+          .on('error', reject);
+      }
+    );
+    t.deepEqual(
+      [
+        /^http:\/\/127\.0\.0\.1:\d+\/pacioli$/.test(pages.base),
+        await at('/pacioli/'),
+        await at('/pacioli/index.html'),
+        await at(`/pacioli/${script2}`),
+        await at('/'),
+        await at('/index.html'),
+        await at(`/${script2}`),
+        await at('/pacioli/../package.json'),
+        await at('/pacioli/%2e%2e/package.json'),
+        bare,
+      ],
+      [
+        true,
+        '/pacioli/ 200',
+        '/pacioli/index.html 200',
+        `/pacioli/${script2} 200`,
+        '/ 404',
+        '/index.html 404',
+        `/${script2} 404`,
+        '/pacioli/../package.json 404',
+        '/pacioli/%2e%2e/package.json 404',
+        { status: 301, location: '/pacioli/' },
+      ],
+      '--base /pacioli/: served there only, as Pages does (/pacioli redirects to /pacioli/); nothing outside the build'
+    );
+  } finally {
+    pages.stop();
+    fs.rmSync(built, { recursive: true, force: true });
   }
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gallery-'));
   try {
@@ -265,6 +475,76 @@ interface ManifestEntry {
   states: { id: string; kind: string; focus: string | null; alone: boolean }[];
   missing: string[];
 }
+
+test('gallery #77 G1b: the Pages workflow builds the gallery on master pushes that touch ui/, checks it, and publishes only its build, with Pages and id-token write only, no secret, on Linux', (t) => {
+  const file = path.join(root, '.github/workflows/gallery-pages.yml');
+  const yml = fs.readFileSync(file, 'utf8');
+  // Comments aside, so a word in one can't satisfy a check.
+  const code = yml
+    .split('\n')
+    .filter((l) => !/^\s*#/.test(l))
+    .map((l) => l.replace(/\s+#.*$/, ''))
+    .join('\n');
+  const block = (key: string) =>
+    (code.match(new RegExp(`^${key}:\\n((?:[ ]{2}.*\\n?)+)`, 'm'))?.[1] ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+  t.deepEqual(
+    block('permissions'),
+    ['contents: read', 'pages: write', 'id-token: write'],
+    'permissions: contents read, pages and id-token write, nothing else'
+  );
+  t.notOk(
+    /permissions:/.test(code.split(/^jobs:/m)[1] ?? ''),
+    'no job widens them'
+  );
+  const on = block('on');
+  t.ok(
+    on.includes('branches: [master]') && on.includes("- 'ui/**'"),
+    `on pushes to master that touch ui/** (${on.join(' ')})`
+  );
+  t.notOk(/pull_request/.test(code), 'never from a pull request');
+  t.notOk(/secrets\./.test(code), 'no secret');
+  const runners = [...code.matchAll(/runs-on:\s*(\S+)/g)].map((m) => m[1]);
+  t.ok(
+    runners.length === 2 && runners.every((r) => /^ubuntu-/.test(r)),
+    `Linux runners only: ${runners.join(', ')}`
+  );
+  const uses = [...code.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
+  t.deepEqual(
+    uses,
+    [
+      'actions/checkout@v4',
+      'actions/setup-node@v4',
+      'actions/upload-pages-artifact@v3',
+      'actions/deploy-pages@v4',
+    ],
+    "GitHub's own actions only, the official Pages ones to publish"
+  );
+  const runs = [...code.matchAll(/run:\s*(.+)/g)].map((m) => m[1].trim());
+  t.deepEqual(
+    runs,
+    [
+      'yarn install --frozen-lockfile',
+      'yarn gallery:build',
+      'node ui/gallery/check.cjs ui/gallery/dist',
+    ],
+    'install, build, then the publish check, before the upload'
+  );
+  const uploaded = [...code.matchAll(/^\s+path:\s*(\S+)/gm)].map((m) => m[1]);
+  t.deepEqual(
+    uploaded,
+    ['ui/gallery/dist'],
+    'only the gallery build is uploaded'
+  );
+  t.ok(
+    code.indexOf('check.cjs') < code.indexOf('upload-pages-artifact') &&
+      /deploy:\n\s+needs: build/.test(code),
+    'checked before the upload; deployed only after the build job'
+  );
+  t.end();
+});
 
 test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 1024, 560 and 390, light and dark: no sideways scroll, no console error, focus where the scenario says; the review bar keeps the choice in the address', async (t) => {
   // A Chromium as the approve-flow smoke finds one (testApprovalUi, ui
@@ -483,6 +763,100 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       'every page’s source file exists (its GitHub link resolves on master), and design.md has its Gallery heading'
     );
 
+    // verifier-2 r79 suggestion 2: junk in the address falls back (the
+    // first page, all states, light, 1280), as design.md says; never a
+    // 7 px frame.
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await page.goto(`${base}/#page=nope&scenario=zzz&theme=sepia&width=7`);
+    await page.reload();
+    await page.waitForSelector('[data-test=g-frame]');
+    const junk = await page.evaluate(() => {
+      const v = (s: string) =>
+        (document.querySelector(`[data-test=${s}]`) as HTMLSelectElement).value;
+      return {
+        page: v('g-page'),
+        scenario: v('g-scenario'),
+        theme: v('g-theme'),
+        width: v('g-width'),
+        frameWidth: (
+          document.querySelector('[data-test=g-frame]') as HTMLElement
+        ).getBoundingClientRect().width,
+      };
+    });
+    t.deepEqual(
+      junk,
+      {
+        page: manifest[0].id,
+        scenario: 'all',
+        theme: 'light',
+        width: '1280',
+        frameWidth: 1280,
+      },
+      `junk in the address (a page, scenario, theme and width that don't exist) falls back: ${manifest[0].id}, all states, light, 1280`
+    );
+
+    // Lead r117 (Product/UX S4-6): the frame takes the height the bar
+    // leaves, so the page itself doesn't scroll (Product/UX measured the
+    // bar at 297 px at 1440 and 549 px at 390). Below 16rem left, the
+    // frame stays 16rem and the page scrolls instead.
+    const heights: unknown[] = [];
+    for (const [w, h] of [
+      [1440, 900],
+      [390, 844],
+      [390, 560],
+    ]) {
+      await page.setViewportSize({ width: w, height: h });
+      await page.goto(`${base}/#page=${manifest[0].id}&width=390`);
+      await page.reload();
+      await page.waitForSelector('[data-test=g-frame]');
+      heights.push(
+        await page.evaluate(() => {
+          const bar = document
+            .querySelector('[data-test=review-bar]')!
+            .getBoundingClientRect();
+          const f = document
+            .querySelector('[data-test=g-frame]')!
+            .getBoundingClientRect();
+          const room = window.innerHeight - bar.height;
+          return {
+            pageScrolls:
+              document.documentElement.scrollHeight > window.innerHeight,
+            frameToBottom:
+              room >= 256
+                ? Math.abs(f.bottom - window.innerHeight) <= 1
+                : Math.abs(f.height - 256) <= 1,
+            frameTall: f.height >= 255,
+            fits: room >= 256,
+          };
+        })
+      );
+    }
+    t.deepEqual(
+      heights,
+      [
+        {
+          pageScrolls: false,
+          frameToBottom: true,
+          frameTall: true,
+          fits: true,
+        },
+        {
+          pageScrolls: false,
+          frameToBottom: true,
+          frameTall: true,
+          fits: true,
+        },
+        {
+          pageScrolls: true,
+          frameToBottom: true,
+          frameTall: true,
+          fits: false,
+        },
+      ],
+      'the frame takes the height the bar leaves (1440 × 900, 390 × 844: the page doesn’t scroll, the frame reaches the window’s bottom); with under 16rem left (390 × 560) the frame stays 16rem and the page scrolls'
+    );
+    await page.setViewportSize({ width: 1920, height: 900 });
+
     // Every entry has its required states, or says why not.
     t.deepEqual(
       manifest.filter((e) => e.missing.length).map((e) => [e.id, e.missing]),
@@ -607,6 +981,34 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
               );
               for (const b of boxes)
                 scroll.push(`${entry.id}/${scenario} ${theme} ${width}: ${b}`);
+              // verifier-2 r84 note 1 (lead r117): a dialog is fixed, and its
+              // header lets text overflow visibly, so neither check above
+              // sees a word running out of it. Inside .ui-dialog, every text
+              // run must end inside the window.
+              const pastWindow = await page.evaluate(() => {
+                const out: string[] = [];
+                for (const d of document.querySelectorAll('.ui-dialog')) {
+                  const walk = document.createTreeWalker(
+                    d,
+                    NodeFilter.SHOW_TEXT
+                  );
+                  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                    if (!n.textContent?.trim()) continue;
+                    const r = document.createRange();
+                    r.selectNodeContents(n);
+                    for (const rect of r.getClientRects())
+                      if (rect.right > window.innerWidth + 1 || rect.left < -1)
+                        out.push(
+                          `${
+                            (n.parentElement?.className ?? '').split(' ')[0]
+                          } text to ${Math.round(rect.right)}px`
+                        );
+                  }
+                }
+                return [...new Set(out)];
+              });
+              for (const b of pastWindow)
+                scroll.push(`${entry.id}/${scenario} ${theme} ${width}: ${b}`);
             }
           }
         }
@@ -664,6 +1066,78 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       lightBg.size === 1 && darkBg.size === 1 && light !== dark,
       `the theme applies: light ${light}, dark ${dark}`
     );
+    // Lead r117: as GitHub Pages serves it, under /pacioli/ (preview.mjs
+    // --base): the bar, the frame and every file load from there; the
+    // links that leave the gallery are absolute (GitHub); the ones that
+    // stay resolve under /pacioli/.
+    const pagesSrv = await startPreview(out, ['--base', '/pacioli/']);
+    try {
+      const pb = pagesSrv.base;
+      const pp = await browser.newPage({
+        viewport: { width: 1280, height: 800 },
+      });
+      const pErrors: string[] = [];
+      const pRequests: string[] = [];
+      const pFailed: string[] = [];
+      pp.on('pageerror', (e) => pErrors.push(e.message));
+      pp.on('console', (m) => {
+        if (m.type() === 'error') pErrors.push(m.text());
+      });
+      pp.on('request', (r) => {
+        if (!r.url().startsWith(`${pb}/`)) pRequests.push(r.url());
+      });
+      pp.on('response', (r) => {
+        if (r.status() >= 400) pFailed.push(`${r.status()} ${r.url()}`);
+      });
+      await pp.goto(`${pb}/#page=dialog&scenario=long&theme=dark&width=390`);
+      await pp.waitForFunction(() => {
+        const f = document.querySelector(
+          '[data-test=g-frame]'
+        ) as HTMLIFrameElement | null;
+        return Boolean(f?.contentDocument?.querySelector('.ui-dialog'));
+      });
+      const seen = await pp.evaluate(() => {
+        const f = document.querySelector(
+          '[data-test=g-frame]'
+        ) as HTMLIFrameElement;
+        const hrefs = (sel: string) =>
+          [...document.querySelectorAll<HTMLAnchorElement>(sel)].map(
+            (a) => a.href
+          );
+        return {
+          frame: f.contentWindow!.location.pathname,
+          leaving: [
+            ...hrefs('[data-test=g-context] a'),
+            ...hrefs('[data-test=g-source]'),
+          ],
+          alone: hrefs('[data-test=g-alone]'),
+          raw: [
+            ...document.querySelectorAll<HTMLAnchorElement>(
+              '[data-test=g-context] a, [data-test=g-source]'
+            ),
+          ].map((a) => a.getAttribute('href') ?? ''),
+        };
+      });
+      t.deepEqual(
+        [
+          seen.frame,
+          seen.leaving.length,
+          seen.raw.every((h) =>
+            h.startsWith('https://github.com/therealtimex/pacioli')
+          ),
+          seen.alone.every((h) => h.startsWith(`${pb}/index.html?frame=1&`)),
+          pFailed,
+          pRequests,
+          pErrors,
+        ],
+        ['/pacioli/index.html', 4, true, true, [], [], []],
+        `under /pacioli/ (${pb}): the frame loads from there; the context and source links are absolute GitHub addresses; “Open this page on its own” stays under /pacioli/; no failed request, nothing from elsewhere, no console error`
+      );
+      await pp.close();
+    } finally {
+      pagesSrv.stop();
+    }
+
     t.deepEqual(errors, [], 'no console error, no page error');
     t.deepEqual(requests, [], 'nothing requested outside the gallery’s files');
   } finally {

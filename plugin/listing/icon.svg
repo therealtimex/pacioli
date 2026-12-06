@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Pacioli">
-  <!-- Proposal: an open ledger with a check mark, line glyphs in the kit's
-       style. The kit's accent (#36bffa) as the tile, its accent foreground
-       (#0e0f0f) for the lines, so it reads on light and dark panels alike. -->
+  <!-- Proposal: an open ledger with a check mark, line glyphs in the style
+       docs/design.md describes. The accent from docs/design.md (#36bffa) as
+       the tile, its accent foreground (#0e0f0f) for the lines, so it reads
+       on light and dark panels alike. -->
   <rect x="8" y="8" width="240" height="240" rx="56" fill="#36bffa"/>
   <g fill="none" stroke="#0e0f0f" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
     <!-- the open book -->
