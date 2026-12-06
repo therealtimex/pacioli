@@ -420,13 +420,18 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     await page.waitForFunction(() =>
       window.location.hash.includes('scenario=focus')
     );
-    await page.waitForFunction(() =>
-      Boolean(
-        document
-          .querySelector<HTMLIFrameElement>('[data-test=g-frame]')
-          ?.contentDocument?.body?.hasAttribute('data-gallery-ready')
-      )
-    );
+    // The new iframe, not the old one still marked ready: the frame on
+    // the focus state, drawn and focused (it marks itself ready after).
+    await page.waitForFunction(() => {
+      const f = document.querySelector<HTMLIFrameElement>(
+        '[data-test=g-frame]'
+      );
+      return Boolean(
+        f?.src.includes('frame=1&page=button&scenario=focus') &&
+          f.contentDocument?.location.search.includes('scenario=focus') &&
+          f.contentDocument.body?.hasAttribute('data-gallery-ready')
+      );
+    });
     const followed = await page.evaluate(() => {
       const doc = document.querySelector<HTMLIFrameElement>(
         '[data-test=g-frame]'
