@@ -14,6 +14,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The approver's pages, the till and calls without the agent key are unchanged. See `docs/several-companies.md`, "One RealTimeX workspace per company".
   - **Before you update:** if one RealTimeX workspace keeps two companies' books, give each company its own workspace first. Otherwise, once the first company is linked to that workspace, the second company's agent key is refused there.
 
+### Changed
+- **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).
+  - **A foreign loan repaid, or a deposit collected,** at a rate other than its book value shows in financing or investing at the cash actually paid. A EUR 1,000 loan booked at 25,000 and repaid at 26,000 is −26,000,000 in borrowings, not −25,000,000. Its realised exchange difference, which is in the profit, is added back in operating on its own line, per account.
+  - **A foreign-currency bank account paid out or sold** at a rate other than its own book rate: its realised difference is now in the effect of exchange rate changes on cash (IAS 7 ¶28; TT133/TT200 line 61), not in operating. Its line is "Realised exchange differences on cash".
+  - **Unchanged:** realised differences on receivables, payables and accruals stay in operating. Posting and the profit don't change.
+  - Earlier periods may read differently: operating, investing, financing and the exchange effect can move between them. Cash at the start and at the end doesn't change.
+
 ### Fixed
 - **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
 - **A cashier refused on a till page stays signed in and is told why** ([#79](https://github.com/therealtimex/pacioli/issues/79)). A till refusal with a reason (a session the owner or another cashier opened, a receipt that isn't theirs) shows the till's own words with Try again, in English, Vietnamese and Polish, instead of signing the cashier out.
