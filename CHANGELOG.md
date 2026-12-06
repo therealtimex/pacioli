@@ -41,7 +41,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - the opening as measured against it, null for a till's first session;
   - who is signed in (`signedIn`) on `tills`.
 - **The statements' shapes, for the pages** ([#77](https://github.com/therealtimex/pacioli/issues/77), [#72](https://github.com/therealtimex/pacioli/issues/72)). `agent-tools/viewTypes.ts` declares each statement tool's answer (pinned to core's own types, so a difference fails the typecheck) and each view's, with its drill-down (`ledger`, `totalAccount`, the cash flow's `moved`). It still imports nothing, so the UI can import it. `testStatementKeyWalk` checks real answers against them, key by key.
-- **A revaluation in an invoice's settlements** ([#69](https://github.com/therealtimex/pacioli/issues/69)): a line of an Exchange Rate Revaluation entry is `kind: "revaluation"`, not `journal`.
+- **A revaluation in an invoice's settlements** ([#69](https://github.com/therealtimex/pacioli/issues/69)): a line of an Exchange Rate Revaluation entry is `kind: "revaluation"`, not `journal`. Waiting rows say what they are too (`kind`: payment, credit note, journal, revaluation), and a draft credit note now waits, for its whole total.
 
 ### Changed
 - **An order with nothing to deliver says so** ([#75](https://github.com/therealtimex/pacioli/issues/75)).
