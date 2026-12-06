@@ -170,7 +170,11 @@ test('#81: the series explains a discarded draft alongside its live numbers', as
   const rows = out.payload.numberSeriesHistory.numbers;
   t.deepEqual(
     rows.map((r: Any) => [r.name, r.number, r.status]),
-    [[first, 1001, 'posted'], [second, 1002, 'draft'], [third, 1003, 'discarded']],
+    [
+      [first, 1001, 'posted'],
+      [second, 1002, 'draft'],
+      [third, 1003, 'discarded'],
+    ],
     'each issued number has an explanation'
   );
   const gone = rows[2];
@@ -181,9 +185,48 @@ test('#81: the series explains a discarded draft alongside its live numbers', as
   t.equal(gone.discarded.reason, who.reason);
   t.ok(Number.isFinite(Date.parse(gone.discarded.at)), 'discard time is kept');
   t.ok(gone.discarded.auditRecord, 'durable audit event');
+  const callsBefore = await fyo.db.count('AgentToolCall');
+  const params = {
+    schemaName: 'JournalEntry',
+    prefix: 'JV-',
+    from: '2026-06-01',
+    to: '2026-06-01',
+  };
+  t.deepEqual(
+    await run('get_number_series_history', params),
+    out.payload.numberSeriesHistory,
+    'agent and owner see the same history'
+  );
+  t.equal(
+    await fyo.db.count('AgentToolCall'),
+    callsBefore,
+    'reading writes no action log'
+  );
+  t.deepEqual(
+    (
+      await run('get_number_series_history', {
+        ...params,
+        from: '2026-06-02',
+        to: '2026-06-03',
+      })
+    ).numbers,
+    [],
+    'document date selects the range, not discard time'
+  );
+  for (const [input, field, code] of [
+    [{ ...params, from: '2026-06-02' }, 'to', 'VALIDATION_ERROR'],
+    [{ ...params, to: '2026-02-30' }, 'to', 'VALIDATION_ERROR'],
+    [{ ...params, prefix: 'MISSING-' }, 'prefix', 'NOT_FOUND'],
+    [{ ...params, schemaName: 'SalesInvoice' }, 'prefix', 'NOT_FOUND'],
+  ] as const) {
+    const err = await fails('get_number_series_history', input);
+    t.deepEqual([err.code, err.details?.field], [code, field]);
+  }
   t.notOk(await fyo.db.exists('JournalEntry', third), 'not a document');
   t.equal(
-    await fyo.db.count('AccountingLedgerEntry', { filters: { referenceName: third } }),
+    await fyo.db.count('AccountingLedgerEntry', {
+      filters: { referenceName: third },
+    }),
     0,
     'nothing posted for the discarded number'
   );

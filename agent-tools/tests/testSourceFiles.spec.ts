@@ -25,6 +25,7 @@ import { DummyAuthDemux } from 'fyo/tests/helpers';
 import { registerPostingGate } from 'models/posting/gate';
 import {
   contentHashOf,
+  moneyString,
   postingContent,
   postingContentHash,
   postingContentInShapeOf,
@@ -140,6 +141,59 @@ test('shape 4 now; in the stored shape, the hash of 1d7ef9b6', async (t) => {
       `${name}: in its stored shape, the hash of 1d7ef9b6`
     );
   }
+});
+
+test('#81: discarding a draft preserves an old posted and an old approved document', async (t) => {
+  const before = await Promise.all([
+    load('SalesInvoice', 'SINV-1003'),
+    load('JournalEntry', 'JV-1001'),
+  ]);
+  t.deepEqual(
+    before.map((d) => Boolean(d.submitted)),
+    [true, false]
+  );
+  const hashes = before.map(postingContentHash);
+  const approval = await read('get_approval', { id: 'APR-0001' });
+  t.equal(approval.effectiveStatus, 'approved', 'old approval opens current');
+  const names = await fyo.db.getAllRaw('JournalEntry', { fields: ['name'] });
+  const draft = await write('create_draft_journal_entry', {
+    date: '2026-10-15',
+    lines: (before[1].accounts as Any[]).map((r) => ({
+      account: r.account,
+      debit: moneyString(r.debit),
+      credit: moneyString(r.credit),
+    })),
+  });
+  await write('discard_draft', {
+    schemaName: 'JournalEntry',
+    name: draft.name,
+  });
+  await read('get_number_series_history', {
+    schemaName: 'JournalEntry',
+    prefix: 'JV-',
+    from: '2026-10-01',
+    to: '2026-10-31',
+  });
+  const after = await Promise.all([
+    load('SalesInvoice', 'SINV-1003'),
+    load('JournalEntry', 'JV-1001'),
+  ]);
+  t.deepEqual(
+    after.map(postingContentHash),
+    hashes,
+    'existing posted and approved content hashes are unchanged'
+  );
+  t.deepEqual(
+    await fyo.db.getAllRaw('JournalEntry', { fields: ['name'] }),
+    names,
+    'old names were never rewritten'
+  );
+  const checked = await read('get_approval', { id: 'APR-0001' });
+  t.deepEqual(
+    [checked.contentHash, checked.effectiveStatus],
+    [approval.contentHash, 'approved'],
+    'the old signed approval remains current'
+  );
 });
 
 test('approvals requested in shape 3 still verify and post', async (t) => {

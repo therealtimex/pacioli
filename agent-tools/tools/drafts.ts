@@ -32,6 +32,7 @@ import { LinkValidationError } from 'fyo/utils/errors';
 import { BankError } from 'models/bank/errors';
 import { releaseDraftedBankLine } from 'models/bank/bankStatement';
 import { withDbTransaction } from 'models/dbTransaction';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import {
   POSTABLE_SCHEMAS,
   approvalContent,
@@ -44,6 +45,7 @@ import { assertNotTillDocument } from '../till/tillWall';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s, writeFields } from '../spec';
 import { WriteTool } from '../types';
+import { AGENT_TOOL_CALL } from '../store';
 import { DATABASE_ERROR_MESSAGE, isRawDatabaseError } from 'utils/sqlError';
 
 const discardInput = s.object({
@@ -126,7 +128,7 @@ export const discardDraft: WriteTool = {
   name: 'discard_draft',
   kind: 'write',
   description:
-    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The name is not reused, so the number series has a gap.",
+    "Delete a draft that must never post (a duplicate, or one drafted wrong). Only a draft that was never submitted, and that no pending or approved approval or batch covers: reject or let the approver reject those first (a rejected or superseded one is fine). Refused with CONFLICT and details.draftCode: DRAFT_SUBMITTED, DRAFT_CANCELLED, DRAFT_IN_APPROVAL (naming the approvals and batches) or DRAFT_LINKED (a bank line links to it other than as its one Drafted line, or another record points to it). A delete the database refuses for another reason is EXECUTION_ERROR with draftCode DISCARD_FAILED and its message in details.cause: nothing is deleted, and a retry with the same key works once the cause is fixed. A draft made from a bank line is discarded and its Drafted line released to Unreconciled in the same transaction (releasedBankLine in the result). The agent action log keeps the draft's content hash and content as it was. The number is never reused; an insert-only series event keeps who discarded it, when and why (get_number_series_history).",
   input: discardInput,
   async run(ctx, input: InferShape<typeof discardInput.shape>, call) {
     const { fyo } = ctx;
@@ -264,6 +266,13 @@ export const discardDraft: WriteTool = {
         }
         const doc = await fyo.doc.getDoc(schemaName, name, {
           skipDocumentCache: true,
+        });
+        await recordNumberSeriesDiscard(doc, {
+          by: input.agentId,
+          reason: input.reason,
+          source: 'discard_draft',
+          referenceType: AGENT_TOOL_CALL,
+          referenceName: call.key,
         });
         await doc.delete();
         // Lead's discard rule: the approvals and batches refused at submit

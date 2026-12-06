@@ -5,6 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). A series history shows who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
 - **What each approval is about, and one inbox list** ([#70](https://github.com/therealtimex/pacioli/issues/70)).
   - **`overview` on every approval and batch** (the lists and the details). It says:
     - `kind`: invoice, bill, payment, journal, stock, cancel, orderConfirm, tillSession, batch or document;

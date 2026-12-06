@@ -118,6 +118,16 @@ test('discard_draft: a free draft is deleted, and the log keeps what it was', as
     'with its lines'
   );
   t.equal(await ledgerCount(), ledgerBefore, 'no ledger row');
+  const events = () =>
+    fyo.db.getAllRaw('AuditRecord', {
+      fields: ['name', 'after'],
+      filters: {
+        kind: 'NumberSeriesDiscarded',
+        targetType: 'JournalEntry',
+        targetName: name,
+      },
+    });
+  t.equal((await events()).length, 1, '#81: one durable discard event');
 
   const call = await fyo.db.get('AgentToolCall', key);
   t.equal(call.status, 'completed');
@@ -143,6 +153,11 @@ test('discard_draft: a free draft is deleted, and the log keeps what it was', as
     'the same key replays the result'
   );
   const again = await fails('discard_draft', discard(name));
+  t.equal(
+    (await events()).length,
+    1,
+    '#81: replay and another key add no events'
+  );
   t.deepEqual(
     [again.code, again.details?.field],
     ['NOT_FOUND', 'name'],
@@ -484,6 +499,13 @@ test('discard_draft: a failed delete leaves the bank line Drafted', async (t) =>
     'refused, with the cause'
   );
   t.ok(await exists(name), 'the draft stays');
+  t.equal(
+    await fyo.db.count('AuditRecord', {
+      filters: { kind: 'NumberSeriesDiscarded', targetName: name },
+    }),
+    0,
+    '#81: a refused delete rolls back its series event'
+  );
   t.deepEqual(
     await lineState(line),
     ['Drafted', name, null],
@@ -639,6 +661,36 @@ test('discard_draft: the database refusing the delete for another reason is DISC
     [retried.discarded.name, retried.releasedBankLine?.name],
     [name, line],
     'with the trigger gone, a retry with the same key discards and releases'
+  );
+});
+
+test('#81: a refused series event leaves the draft and its bank line intact', async (t) => {
+  const knex = await knexOf();
+  const { line, name } = await bankLineDraft();
+  const key = k('event-refusal');
+  await knex.raw(`CREATE TRIGGER zz_block_series_event BEFORE INSERT ON AuditRecord
+    WHEN new.kind = 'NumberSeriesDiscarded'
+    BEGIN SELECT RAISE(ABORT, 'series event refused'); END`);
+  let error: Any;
+  try {
+    error = await fails('discard_draft', discard(name, 'JournalEntry', key));
+  } finally {
+    await knex.raw('DROP TRIGGER zz_block_series_event');
+  }
+  t.equal(error.details?.draftCode, 'DISCARD_FAILED');
+  t.ok(await exists(name), 'draft stays when no event can be kept');
+  t.deepEqual(
+    await lineState(line),
+    ['Drafted', name, null],
+    'bank link rolls back too'
+  );
+  await run('discard_draft', discard(name, 'JournalEntry', key));
+  t.equal(
+    await fyo.db.count('AuditRecord', {
+      filters: { kind: 'NumberSeriesDiscarded', targetName: name },
+    }),
+    1,
+    'retry records exactly one event'
   );
 });
 

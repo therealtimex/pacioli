@@ -36,6 +36,7 @@ import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { ValidationError } from 'fyo/utils/errors';
 import { withDbTransaction } from 'models/dbTransaction';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { ModelNameEnum } from 'models/types';
 import { toCalendarDate } from 'utils/dates';
 import type { Money } from 'pesa';
@@ -940,6 +941,13 @@ export async function discardTillSale(
     for (const d of discarded) {
       const doc = await fyo.doc.getDoc(d.schemaName, d.name, {
         skipDocumentCache: true,
+      });
+      await recordNumberSeriesDiscard(doc, {
+        by: input.by,
+        reason: input.reason ?? null,
+        source: 'discard_till_sale',
+        referenceType: ModelNameEnum.TillSession,
+        referenceName: input.session,
       });
       await doc.delete();
     }

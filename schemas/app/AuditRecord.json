@@ -115,6 +115,10 @@
           "label": "Number Series Changed"
         },
         {
+          "value": "NumberSeriesDiscarded",
+          "label": "Number Series Draft Discarded"
+        },
+        {
           "value": "ContactChanged",
           "label": "Contact Changed"
         },

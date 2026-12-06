@@ -20,6 +20,34 @@
 /* Shared                                                              */
 /* ------------------------------------------------------------------ */
 
+/** #81: document dates select the range; discard.at is an ISO instant. */
+export interface NumberSeriesHistoryRow {
+  schemaName: string;
+  prefix: string;
+  number: number;
+  name: string;
+  date: string | null;
+  status: 'draft' | 'posted' | 'cancelled' | 'discarded';
+  discarded: {
+    at: string;
+    by: string;
+    reason: string | null;
+    auditRecord: string;
+  } | null;
+}
+
+export interface NumberSeriesHistoryAnswer {
+  schemaName: string;
+  prefix: string;
+  from: string;
+  to: string;
+  numbers: NumberSeriesHistoryRow[];
+}
+
+export type NumberSeriesHistoryView = {
+  numberSeriesHistory: NumberSeriesHistoryAnswer;
+};
+
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
 export type ApprovalAction = 'submit' | 'cancel' | 'confirm';
 export type ApproverKind = 'human' | 'delegate';
