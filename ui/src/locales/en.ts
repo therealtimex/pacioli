@@ -2630,6 +2630,10 @@ export default language({
     'cashiers.made.done': 'I’ve saved it',
     'till.refusal.SESSION_NOT_YOURS':
       'This session was opened by another cashier: only they can work in it.',
+    'till.refusal.SESSION_NOT_YOURS_OWNER':
+      'The owner opened this session: a cashier works only in a session they opened. Ask the owner to close it, then open your own.',
+    'till.refusal.NOT_A_TILL_SALE':
+      'This isn’t a sale made at the till: a cashier prints only the receipts of a session they opened.',
     'till.refusal.SESSION_CASHIER_ONLY':
       'This is a cashier’s session: the approver can close or discard it, but can’t sell or take a return in it.',
     'cashiers.someone': 'a cashier',

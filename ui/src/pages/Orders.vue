@@ -12,10 +12,7 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   ORDER_FILTERS,
   linesLeft,
-  orderStateKey,
-  orderStatusKey,
-  orderStatusShown,
-  sideOf,
+  orderShownKey,
   type OrderFilter,
   type OrderListRow,
   type OrderSide,
@@ -65,14 +62,13 @@ function setQuery(next: { side?: OrderSide; show?: OrderFilter }) {
 onMounted(orders.load);
 watch([side, filter], () => void orders.load());
 
-/** Its state in words while confirmed, else its status. */
+/**
+ * Its state in words while confirmed, else its status; words only (#75,
+ * lead r111): a word with no key leaves the cell empty, never raw.
+ */
 function shown(o: OrderListRow) {
-  const s = orderStatusShown(o);
-  const k =
-    s.kind === 'state'
-      ? orderStateKey(s.value, sideOf(o.schemaName))
-      : orderStatusKey(s.value);
-  return k ? t(k) : s.value;
+  const k = orderShownKey(o);
+  return k ? t(k) : '';
 }
 const tone = (o: OrderListRow) =>
   o.status === 'cancelled' || o.status === 'closed'
@@ -209,10 +205,17 @@ const tone = (o: OrderListRow) =>
             >
               {{ o.expectedDate ? day(o.expectedDate) : '—' }}
             </td>
-            <td role="cell" :data-label="t('orders.col.state')">
-              <Badge :variant="tone(o)" data-test="order-state">{{
-                shown(o)
-              }}</Badge>
+            <td
+              role="cell"
+              :class="{ 'cell-none': !shown(o) }"
+              :data-label="t('orders.col.state')"
+            >
+              <Badge
+                v-if="shown(o)"
+                :variant="tone(o)"
+                data-test="order-state"
+                >{{ shown(o) }}</Badge
+              >
             </td>
             <td class="num" role="cell" :data-label="t('orders.col.total')">
               {{ amt(o.grandTotal) }}
