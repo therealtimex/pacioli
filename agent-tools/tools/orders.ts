@@ -288,8 +288,13 @@ export async function serializeOrder(fyo: Fyo, doc: Doc) {
   };
 }
 
-/** Per line, what is left to deliver and to bill, and the order's state. */
-function progressOf(progress: OrderLineProgress[]) {
+/**
+ * Per line, what is left to deliver and to bill, and the order's state.
+ * Lead r141 (verifier-2 r106 note 1): a closed or cancelled order's state
+ * is its status, stock or not, so `state` alone never reads as work left;
+ * the lines and toDeliver / toBill keep the detail.
+ */
+function progressOf(progress: OrderLineProgress[], status: string) {
   // Lead r39: a line with no delivery side (a service, deliveryTracked
   // false) reports delivered null and nothing to deliver; the order's
   // "delivered" counts only tracked lines, so a services-only order follows
@@ -314,10 +319,13 @@ function progressOf(progress: OrderLineProgress[]) {
   // to deliver. It was vacuously "delivered" from the start; its state
   // now follows billing alone.
   const deliverySide = lines.some((l) => l.deliveryTracked);
+  const ended = status === 'closed' || status === 'cancelled';
   return {
     lines,
     deliverySide,
-    state: !deliverySide
+    state: ended
+      ? status
+      : !deliverySide
       ? billed
         ? 'completed'
         : lines.some((l) => l.billed > EPS)
@@ -371,7 +379,7 @@ async function madeFrom(fyo: Fyo, o: Order) {
 
 async function orderView(fyo: Fyo, ref: OrderRef, withDocs = true) {
   const o = await loadOrder(fyo, ref);
-  const progress = progressOf(await orderProgress(fyo, o));
+  const progress = progressOf(await orderProgress(fyo, o), o.status ?? 'draft');
   return {
     ...(await serializeOrder(fyo, o)),
     signOff: await signOffOf(fyo, o),
@@ -765,7 +773,7 @@ export const getOrderTool: ReadTool = {
   name: 'get_order',
   kind: 'read',
   description:
-    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed; #75: for an order with no stock-tracked line, `deliverySide` false, to bill, partly billed, completed), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, and an order with none of them (`deliverySide` false) follows billing alone: to bill, partly billed, completed (#75).",
+    "#47: one order: header, lines, totals, status, and progress per line (ordered, delivered and billed net of posted returns, returned, in drafts; toDeliver, toBill), its state (open, partly done, delivered, billed, completed; #75: for an order with no stock-tracked line, `deliverySide` false, to bill, partly billed, completed; a closed or cancelled order: closed or cancelled, whatever its lines, which keep the detail), and the documents made from it with their state. #53: `signOff` on a purchase order (null on a sales order): `required` (whether confirm_order needs a Human's approval now; null for a foreign order with no rate while a threshold is set), `threshold` (null: none set), `companyTotal` (its total in the company currency at its own rate), `approval` ({ id, status: its effective status }: for a draft, its newest open confirm approval that still matches it, else its newest open one (stale, lapsed...); for a confirmed order, the one its confirm used; null if none). A line with no delivery side (a service, a non-stock item: deliveryTracked false) has delivered null and toDeliver 0; the order's delivered state counts only the other lines, and an order with none of them (`deliverySide` false) follows billing alone: to bill, partly billed, completed (#75).",
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const ref = await orderRef(ctx.fyo, input.order, 'order');

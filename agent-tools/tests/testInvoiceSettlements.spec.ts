@@ -420,6 +420,54 @@ test('a foreign invoice: journal lines and notes in its currency, as foreignInvo
     ['50.00', true],
     '100.00 − 40.00 − 10.00 = 50.00 EUR owed: ties'
   );
+
+  // Lead r141 (core-dev-2's r93 note): revalued at the month end, the
+  // revaluation's line is its own kind, not `journal`; it moves no EUR.
+  const [equity] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { isGroup: true, rootType: 'Equity' },
+    limit: 1,
+  })) as Any[];
+  await write('create_account', {
+    name: 'ST Exchange Revaluation',
+    parentAccount: equity.name,
+    isGroup: false,
+  });
+  await write('update_accounting_settings', {
+    exchangeRevaluationAccount: 'ST Exchange Revaluation',
+  });
+  const reval = (
+    await write('create_draft_revaluation', {
+      date: '2026-03-31',
+      invoices: true,
+      rates: [{ currency: 'EUR', rate: '1.3' }],
+    })
+  ).journalEntry.name as string;
+  await post('JournalEntry', reval);
+  const after = (await view('SalesInvoice', inv)).document;
+  const revalRow = after.settlements.find((x: Any) => x.name === reval);
+  t.deepEqual(
+    [
+      after.settlements.map((x: Any) => [x.kind, x.name]),
+      revalRow?.foreignAmount,
+      Number(revalRow?.amount) < 0,
+    ],
+    [
+      [
+        ['creditNote', cn],
+        ['journal', settlement],
+        ['revaluation', reval],
+      ],
+      '0.00',
+      true,
+    ],
+    `revalued at 1.3: ${reval} is a revaluation row (${revalRow?.amount}, it raised what is owed), 0.00 EUR; the settlement stays journal`
+  );
+  t.deepEqual(
+    [after.foreignOutstanding, after.owedTies],
+    ['50.00', true],
+    'still 50.00 EUR owed: ties'
+  );
 });
 
 // verifier-2 r105: a redemption already lowers the stored totals (grand

@@ -3,7 +3,10 @@
  * it owes. These are the rows its document view lists:
  * - **payments**, by their `PaymentFor` row;
  * - **credit notes**, by what each took off it;
- * - **journal entries**, by the line that names it;
+ * - **journal entries**, by the line that names it; a line of an Exchange
+ *   Rate Revaluation entry is `revaluation` (core-dev-2's r93 note, lead
+ *   r141): what restating the invoice at a closing rate moved, in the
+ *   company currency only;
  * - **loyalty points** redeemed on it.
  *
  * Also: the drafts that would settle it, still owed, whether those add up,
@@ -149,7 +152,7 @@ async function journalRowsFor(fyo: Fyo, schemaName: string, name: string) {
   const out: { entry: Row; line: Row }[] = [];
   for (const line of rows) {
     const [entry] = (await fyo.db.getAllRaw('JournalEntry', {
-      fields: ['name', 'date', 'submitted', 'cancelled'],
+      fields: ['name', 'date', 'submitted', 'cancelled', 'entryType'],
       filters: { name: String(line.parent) },
     })) as Row[];
     if (entry) out.push({ entry, line });
@@ -266,7 +269,10 @@ export async function invoiceSettlements(
     if (live(j.entry))
       settlements.push({
         ...row,
-        kind: 'journal',
+        kind:
+          j.entry.entryType === 'Exchange Rate Revaluation'
+            ? 'revaluation'
+            : 'journal',
         ...(foreign
           ? {
               foreignAmount: formatUnits(

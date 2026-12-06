@@ -641,6 +641,21 @@ test('VN close and cancel stop drafting', async (t) => {
     /cancelled/.test(twice.message),
     `a cancelled order can't be confirmed (${twice.message})`
   );
+  // Lead r141 (verifier-2 r106 note 1): a closed or cancelled order's
+  // state is its status; the lines keep what was left.
+  const all = (await V.read('list_orders', { filter: 'all' })).orders;
+  for (const [name, status] of [
+    [c1, 'closed'],
+    [c2, 'cancelled'],
+  ]) {
+    const p = (await V.read('get_order', { order: name })).order.progress;
+    const row = all.find((x: Any) => x.name === name);
+    t.deepEqual(
+      [p.state, row?.state, p.deliverySide, p.toDeliver, p.lines[0].toDeliver],
+      [status, status, true, true, 2],
+      `${status}, a stock order with 2 left to deliver: state ${status} in get_order and list_orders; its line still says 2 to deliver`
+    );
+  }
 });
 
 test('VN quote → order → invoice', async (t) => {
@@ -871,6 +886,45 @@ test('US: a sales order for a service, billed in part; list_orders', async (t) =
     await state(),
     [false, 'completed', false],
     'all billed: completed'
+  );
+  // Lead r141 (verifier-2 r106 note 1): closed with 3 of 5 hours unbilled,
+  // a services-only order reads "closed", not "partly billed" (nor, with
+  // nothing billed, "to bill"); cancelled reads "cancelled".
+  const mk = async (quantity: number) => {
+    const d = await U.write('create_draft_sales_order', {
+      party: 'Order Customer',
+      date: '2026-06-01',
+      items: [{ item: 'Consulting Hour', quantity, rate: '150.00', tax: null }],
+    });
+    await U.write('confirm_order', { order: d.name });
+    return d;
+  };
+  const part = await mk(5);
+  const two = await U.write('draft_invoice_from_order', {
+    order: part.name,
+    date: '2026-06-02',
+    lines: [{ orderItem: part.lines[0].orderItem, quantity: 2 }],
+  });
+  await U.postAll([two.draft]);
+  await U.write('close_order', { order: part.name, reason: 'done for now' });
+  const untouched = await mk(4);
+  await U.write('close_order', { order: untouched.name, reason: 'not needed' });
+  const dropped = await mk(1);
+  await U.write('cancel_order', { order: dropped.name, reason: 'mistake' });
+  const listed = (await U.read('list_orders', { filter: 'all' })).orders;
+  const seen = async (d: Any) => {
+    const p = (await U.read('get_order', { order: d.name })).order.progress;
+    const row = listed.find((x: Any) => x.name === d.name);
+    return [p.state, row?.state, p.lines[0].toBill];
+  };
+  t.deepEqual(
+    [await seen(part), await seen(untouched), await seen(dropped)],
+    [
+      ['closed', 'closed', 3],
+      ['closed', 'closed', 4],
+      ['cancelled', 'cancelled', 1],
+    ],
+    'closed (2 of 5 billed; none of 4) and cancelled: state is the status in get_order and list_orders; each line still says what was left to bill'
   );
 });
 

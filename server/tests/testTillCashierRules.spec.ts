@@ -98,7 +98,7 @@ const lan = { id: '', token: '', name: 'Nguyễn Thị Lan' };
 const LAN_SALE_KEY = 'till-rules-lan-sale-1-abcdefgh';
 let LAN_OPEN: Record<string, unknown> = {};
 const minh = { id: '', token: '', name: 'Trần Văn Minh' };
-const n = { lanSession: '', lanSale: '', lanSale2: '', minhSession: '', minhSale: '', ownerSession: '', plain: '' };
+const n = { lanSession: '', lanSale: '', lanSale2: '', minhSession: '', minhSale: '', ownerSession: '', ownerNext: '', plain: '' };
 const sale = (draftedBy: string, idempotencyKey = key()) => ({
   idempotencyKey,
   customer: 'TC Khách',
@@ -513,6 +513,45 @@ test('verifier-2 r107: a close that takes cash out; the next opening is measured
     [200, n.ownerSession, 50000, 0],
     'the next opening, 50,000 counted: measured against the 50,000 left, not the 150,000 counted'
   );
+  n.ownerNext = o.name;
+});
+
+test("verifier-2 r109 (lead r141): a Cash method with an account of its own: its rows still read the session's cash account, where the payment posts", async (t) => {
+  const fyo = mainFyo();
+  const session = (await view(MAIN_TOKEN, `till-sessions/${n.ownerNext}`)).json.session;
+  const cashAccount = session.cashAccount as string;
+  const [own] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { accountType: 'Cash', isGroup: false, name: ['!=', cashAccount] },
+    limit: 1,
+  })) as Any[];
+  t.ok(own?.name, `another Cash account to give the method: ${own?.name}`);
+  const method = await fyo.doc.getDoc('PaymentMethod', 'Cash');
+  const before = (method.account as string) ?? null;
+  await method.setAndSync('account', own.name);
+  try {
+    const sold = await till(MAIN_TOKEN, `/${n.ownerNext}/sales`, sale('Owner'));
+    t.equal(sold.status, 200, `a cash sale in the owner's open session (${JSON.stringify(sold.json).slice(0, 200)})`);
+    const pays = (await fyo.db.getAllRaw('Payment', {
+      fields: ['paymentAccount', 'paymentMethod'],
+      filters: { tillSession: n.ownerNext },
+    })) as Any[];
+    const view1 = (await view(MAIN_TOKEN, `till-sessions/${n.ownerNext}`)).json.session;
+    const listed = (await view(MAIN_TOKEN, 'till-sessions')).json.sessions.find((r: Any) => r.name === n.ownerNext);
+    const cashRow = (rows: Any[]) => rows.filter((r) => r.type === 'Cash').map((r) => r.account);
+    t.deepEqual(
+      [cashRow(view1.takings), cashRow(listed.takings), cashRow(view1.expected)],
+      [[cashAccount], [cashAccount], [cashAccount]],
+      `the Cash row's account is the session's ${cashAccount}, not the method's ${own.name}: takings in the view and the list, and the open session's expected`
+    );
+    t.deepEqual(
+      pays.map((p) => [p.paymentMethod, p.paymentAccount]),
+      [['Cash', cashAccount]],
+      `its payment is to ${cashAccount}, as the rows say`
+    );
+  } finally {
+    await (await fyo.doc.getDoc('PaymentMethod', 'Cash')).setAndSync('account', before);
+  }
 });
 
 test("a cashier reads no draft or other invoice through the till (verifier-2 r93)", async (t) => {

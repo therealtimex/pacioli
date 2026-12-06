@@ -209,6 +209,95 @@ import {
   tillSessionsView,
   tillsView,
 } from './till/tillViews';
+import type * as V from './viewTypes';
+import type * as St from './tools/statements';
+import type { Same } from './tools/statements';
+import type * as Cf from './tools/cashFlowEquity';
+import type * as Cl from 'models/statements/classification';
+import type * as Ce from 'reports/statements/changesInEquity';
+import type { ClosingEntry } from 'models/statements/closingEntries';
+
+/**
+ * #77 (lead r141): viewTypes declares the statement answers again, import
+ * free, so the UI can read them without typechecking the tools. Each is
+ * pinned here to core's own (tools/statements.ts, tools/cashFlowEquity.ts,
+ * the classification's): `Is<Same<A, B>>` fails tsc, and every spec that
+ * loads this file, when the two differ anywhere (a key, its type, its
+ * optionality, at any depth). Change one, change the other.
+ */
+type Is<T extends true> = T;
+export type StatementTypesPinned = [
+  Is<Same<V.PlCompare, St.PlCompare>>,
+  Is<Same<V.BsCompare, St.BsCompare>>,
+  Is<Same<V.AccountLine, St.AccountLine>>,
+  Is<Same<V.StatementPeriod, St.StatementPeriod>>,
+  Is<Same<V.StatementAmounts, St.StatementAmounts>>,
+  Is<Same<V.StatementFigures, St.StatementFigures>>,
+  Is<Same<V.StatementPeriodicity, St.StatementPeriodicity>>,
+  Is<Same<V.StatementDimensionFilter, St.StatementDimensionFilter>>,
+  Is<Same<V.ProfitAndLossAccountRow, St.ProfitAndLossAccountRow>>,
+  Is<Same<V.ProfitAndLossSection, St.ProfitAndLossSection>>,
+  Is<Same<V.StatementComparative, St.StatementComparative>>,
+  Is<Same<V.ProfitAndLossAnswer, St.ProfitAndLossAnswer>>,
+  Is<Same<V.ProfitAndLossCsvAnswer, St.ProfitAndLossCsvAnswer>>,
+  Is<Same<V.StatementDimensionColumn, St.StatementDimensionColumn>>,
+  Is<
+    Same<
+      V.ProfitAndLossByDimensionAccountRow,
+      St.ProfitAndLossByDimensionAccountRow
+    >
+  >,
+  Is<
+    Same<V.ProfitAndLossByDimensionSection, St.ProfitAndLossByDimensionSection>
+  >,
+  Is<Same<V.ProfitAndLossByDimensionAnswer, St.ProfitAndLossByDimensionAnswer>>,
+  Is<
+    Same<
+      V.ProfitAndLossByDimensionCsvAnswer,
+      St.ProfitAndLossByDimensionCsvAnswer
+    >
+  >,
+  Is<Same<V.BalanceSheetAccountRow, St.BalanceSheetAccountRow>>,
+  Is<Same<V.BalanceSheetSection, St.BalanceSheetSection>>,
+  Is<Same<V.BalanceSheetEquityFigures, St.BalanceSheetEquityFigures>>,
+  Is<Same<V.BalanceSheetEquity, St.BalanceSheetEquity>>,
+  Is<Same<V.BalanceSheetTotals, St.BalanceSheetTotals>>,
+  Is<Same<V.BalanceSheetComparative, St.BalanceSheetComparative>>,
+  Is<Same<V.BalanceSheetAnswer, St.BalanceSheetAnswer>>,
+  Is<Same<V.BalanceSheetCsvAnswer, St.BalanceSheetCsvAnswer>>,
+  Is<Same<V.GeneralLedgerFilters, St.GeneralLedgerFilters>>,
+  Is<Same<V.GeneralLedgerDimensionRow, St.GeneralLedgerDimensionRow>>,
+  Is<Same<V.GeneralLedgerLine, St.GeneralLedgerLine>>,
+  Is<Same<V.GeneralLedgerAnswer, St.GeneralLedgerAnswer>>,
+  Is<Same<V.GeneralLedgerCsvAnswer, St.GeneralLedgerCsvAnswer>>,
+  Is<Same<V.CashFlowBasisAccount, Cf.CashFlowBasisAccount>>,
+  Is<Same<V.EquityBasisAccount, Cf.EquityBasisAccount>>,
+  Is<Same<V.CashFlowAccountRow, Cf.CashFlowAccountRow>>,
+  Is<Same<V.CashFlowLine, Cf.CashFlowLine>>,
+  Is<Same<V.CashFlowOperating, Cf.CashFlowOperating>>,
+  Is<Same<V.CashFlowActivity, Cf.CashFlowActivity>>,
+  Is<Same<V.CashFlowUnclassified, Cf.CashFlowUnclassified>>,
+  Is<Same<V.CashFlowBody, Cf.CashFlowBody>>,
+  Is<Same<V.CashFlowBasis, Cf.CashFlowBasis>>,
+  Is<Same<V.CashFlowAnswer, Cf.CashFlowAnswer>>,
+  Is<Same<V.CashFlowCsvAnswer, Cf.CashFlowCsvAnswer>>,
+  Is<Same<V.ChangesInEquityColumn, Cf.ChangesInEquityColumn>>,
+  Is<Same<V.ChangesInEquityRow, Cf.ChangesInEquityRow>>,
+  Is<Same<V.ChangesInEquityAccountRow, Cf.ChangesInEquityAccountRow>>,
+  Is<Same<V.ChangesInEquityPeriod, Cf.ChangesInEquityPeriod>>,
+  Is<Same<V.ChangesInEquityComparative, Cf.ChangesInEquityComparative>>,
+  Is<Same<V.ChangesInEquityBasis, Cf.ChangesInEquityBasis>>,
+  Is<Same<V.ChangesInEquityAnswer, Cf.ChangesInEquityAnswer>>,
+  Is<Same<V.ChangesInEquityCsvAnswer, Cf.ChangesInEquityCsvAnswer>>,
+  Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
+  Is<Same<V.EquityComponent, Cl.EquityComponent>>,
+  Is<Same<V.EquityMovement, Cl.EquityMovement>>,
+  Is<Same<V.ClassSource, Cl.ClassSource>>,
+  Is<Same<V.CompanySetting, Cl.CompanySetting>>,
+  Is<Same<V.ClosingEntry, ClosingEntry>>,
+  Is<Same<V.EquityRow, Ce.EquityRow>>,
+  Is<Same<V.EquityColumn, Ce.Column>>
+];
 
 /** #21: the till views read in the tools' queue (no half-applied write). */
 const serializedRead = <T>(fn: () => Promise<T>) => serialized(fn);
@@ -560,7 +649,12 @@ async function movementsOf(
  * is 0 unless the account's movement is split: a fixed-asset disposal's
  * cost, accumulated depreciation and gain go to their own lines (and the
  * gain out of operating), an income or expense account's movement is in net
- * profit. It reads reports/statements/cashFlow's figures and changes none.
+ * profit, and a revaluation's difference on a non-cash balance-sheet account
+ * (a foreign loan, receivable or payable) goes to the `unrealisedExchange`
+ * adjustment, so the account's own row and its row on that adjustment both
+ * show a `moved` (on each, figure + moved is the account's whole −movement).
+ * A revaluation on cash is the exchange effect, not an account row. It reads
+ * reports/statements/cashFlow's figures and changes none.
  */
 async function cfDrillDown(fyo: Fyo, cf: Payload): Promise<Payload> {
   const withLedger = (p: Payload) => ({

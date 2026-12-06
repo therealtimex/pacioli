@@ -636,6 +636,38 @@ test('#77 (lead r130): viewTypes.ts has no runtime import, so the browser build 
   );
 });
 
+test('#77 (lead r141): viewTypes.ts typechecks alone under the UI settings: no other source file, no error', async (t) => {
+  // A type re-export from the tools (even `export type … from`) passes the
+  // pin above, but the UI's vue-tsc would then typecheck the tools and all
+  // they import, under its own settings (202 errors on r141's probe).
+  const file = path.join(__dirname, '..', 'viewTypes.ts');
+  const ui = ts.readConfigFile(
+    path.join(__dirname, '..', '..', 'ui', 'tsconfig.json'),
+    (f) => ts.sys.readFile(f)
+  );
+  const options = ts.parseJsonConfigFileContent(
+    ui.config,
+    ts.sys,
+    path.join(__dirname, '..', '..', 'ui')
+  ).options;
+  const program = ts.createProgram([file], options);
+  t.deepEqual(
+    program
+      .getSourceFiles()
+      .filter((f) => !program.isSourceFileDefaultLibrary(f))
+      .map((f) => path.relative(path.join(__dirname, '..'), f.fileName)),
+    ['viewTypes.ts'],
+    'it reads no other source file'
+  );
+  t.deepEqual(
+    ts
+      .getPreEmitDiagnostics(program)
+      .map((d) => ts.flattenDiagnosticMessageText(d.messageText, '\n')),
+    [],
+    'and has no error under the UI settings (strict)'
+  );
+});
+
 test('B: a batch lists each document: its date, party, total and currency', async (t) => {
   const out = await get({ items: '1' }, n.batch);
   const items = out.payload.batch.items as Any[];

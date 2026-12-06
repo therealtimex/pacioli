@@ -414,7 +414,11 @@ export interface InboxAnswer {
 /** What took an invoice to what it owes (posted rows only). */
 export interface SettlementView {
   date: string | null;
-  kind: 'payment' | 'creditNote' | 'journal' | 'loyalty';
+  /**
+   * `revaluation` (lead r141): a line of an Exchange Rate Revaluation entry,
+   * the invoice restated at a closing rate (no foreign amount moves).
+   */
+  kind: 'payment' | 'creditNote' | 'journal' | 'revaluation' | 'loyalty';
   schemaName: string | null;
   name: string | null;
   /** The payment's method; null for every other kind. */
@@ -595,8 +599,9 @@ export interface TillTakingsRow {
   /** The method's type: Cash or Bank (a Card method waits on #74). */
   type: string;
   /**
-   * The method's account; a Cash method with none set: the session's cash
-   * account, as the batch section's `byMethod` gives it.
+   * A Cash method's: the session's cash account, where its payments post,
+   * even when the method names an account of its own (the batch section's
+   * `byMethod` account). Any other method's: its own.
    */
   account: string | null;
   taken: string;
@@ -634,4 +639,659 @@ export interface TillOpeningView {
   expectedAtOpen: string | null;
   /** The opening count − expectedAtOpen. */
   openingDifference: string | null;
+}
+
+/* ------------------------------------------------------------------ */
+/* #72 / #77 (lead r141): the statements                               */
+/* ------------------------------------------------------------------ */
+
+/*
+ * The tools' answers (get_profit_and_loss, get_balance_sheet,
+ * get_general_ledger, get_cash_flow_statement, get_changes_in_equity), as
+ * core declares them in tools/statements.ts and tools/cashFlowEquity.ts.
+ * They are declared again here, not re-exported: a re-export, even a type
+ * one, makes the UI's typecheck read those modules and everything they
+ * import (fyo, models, reports). viewHttp.ts pins each to core's with
+ * `Same`, so a difference anywhere fails tsc on either side.
+ *
+ * GET /api/view/general-ledger and /api/view/changes-in-equity answer the
+ * tool's answer as it is, and every csv answer is the tool's. The json
+ * P&L, balance sheet and cash flow add their drill-down: the views below.
+ */
+
+/** `compare` on the P&L, the cash flow and changes in equity. */
+export type PlCompare = 'previousPeriod' | 'previousYear';
+/** `compare` on the balance sheet. */
+export type BsCompare = 'previousPeriodEnd' | 'sameDateLastYear';
+
+export interface AccountLine {
+  account: string;
+  /** #48: what to show for it: its label, else its name (the key). */
+  label: string;
+  parentAccount: string | null;
+  rootType: string;
+  accountType: string | null;
+  accountNumber: string | null;
+  level: number;
+  isGroup: boolean;
+}
+
+/** A statement column: its label ("Jan 2027", "2027-01-01 – 2027-03-15") and days. */
+export interface StatementPeriod {
+  label: string;
+  fromDate: string;
+  toDate: string;
+}
+
+/** One amount per period, and their total. */
+export interface StatementAmounts {
+  amounts: string[];
+  total: string;
+}
+
+/** A row's or a total's amounts; `comparative` only with compare. */
+export interface StatementFigures extends StatementAmounts {
+  comparative?: StatementAmounts;
+}
+
+/** `periodicity` as asked ("monthly" by default; "none": one column, #72). */
+export type StatementPeriodicity = 'monthly' | 'quarterly' | 'yearly' | 'none';
+
+/** The cost centre or project filter echoed: null: none; "unassigned": rows without one. */
+export interface StatementDimensionFilter {
+  costCenter: string | null;
+  project: string | null;
+}
+
+/** A P&L account row: the account (tree order, `level`, `isGroup`) and its figures. */
+export interface ProfitAndLossAccountRow
+  extends AccountLine,
+    StatementFigures {}
+
+/** The P&L's `income` or `expense`: its account rows and the section total. */
+export interface ProfitAndLossSection {
+  accounts: ProfitAndLossAccountRow[];
+  total: StatementFigures;
+}
+
+/** `comparative` (with compare) on the P&L and the cash flow: the comparison's dates and periods. */
+export interface StatementComparative {
+  compare: PlCompare;
+  fromDate: string;
+  toDate: string;
+  periods: StatementPeriod[];
+}
+
+interface ProfitAndLossHead {
+  fromDate: string;
+  toDate: string;
+  periodicity: StatementPeriodicity;
+  closingEntries: 'included' | 'excluded';
+  currency: string;
+  source: string;
+  /** Only with costCenter or project. */
+  filters?: StatementDimensionFilter;
+  periods: StatementPeriod[];
+  comparative: StatementComparative | null;
+}
+
+/** get_profit_and_loss (no groupBy, format json). */
+export interface ProfitAndLossAnswer extends ProfitAndLossHead {
+  income: ProfitAndLossSection;
+  expense: ProfitAndLossSection;
+  netProfit: StatementFigures;
+}
+
+/** get_profit_and_loss (no groupBy, format csv): the totals and the csv. */
+export interface ProfitAndLossCsvAnswer extends ProfitAndLossHead {
+  totalIncome: StatementFigures;
+  totalExpense: StatementFigures;
+  netProfit: StatementFigures;
+  rowCount: number;
+  csv: string;
+}
+
+/** A groupBy column: a cost centre's or project's name, or null for Unassigned. */
+export interface StatementDimensionColumn {
+  key: string | null;
+  label: string;
+}
+
+/** A grouped P&L account row: one amount per column, and the total. */
+export interface ProfitAndLossByDimensionAccountRow
+  extends AccountLine,
+    StatementAmounts {}
+
+/** A grouped P&L section. */
+export interface ProfitAndLossByDimensionSection {
+  accounts: ProfitAndLossByDimensionAccountRow[];
+  total: StatementAmounts;
+}
+
+interface ProfitAndLossByDimensionHead {
+  fromDate: string;
+  toDate: string;
+  groupBy: 'costCenter' | 'project';
+  closingEntries: 'included' | 'excluded';
+  currency: string;
+  source: string;
+  columns: StatementDimensionColumn[];
+}
+
+/** get_profit_and_loss with groupBy (format json). */
+export interface ProfitAndLossByDimensionAnswer
+  extends ProfitAndLossByDimensionHead {
+  income: ProfitAndLossByDimensionSection;
+  expense: ProfitAndLossByDimensionSection;
+  netProfit: StatementAmounts;
+}
+
+/** get_profit_and_loss with groupBy (format csv). */
+export interface ProfitAndLossByDimensionCsvAnswer
+  extends ProfitAndLossByDimensionHead {
+  totalIncome: StatementAmounts;
+  totalExpense: StatementAmounts;
+  netProfit: StatementAmounts;
+  rowCount: number;
+  csv: string;
+}
+
+/** A balance-sheet account row; `comparativeBalance` only with a comparison. */
+export interface BalanceSheetAccountRow extends AccountLine {
+  balance: string;
+  comparativeBalance?: string;
+}
+
+/** The balance sheet's `asset` or `liability`. */
+export interface BalanceSheetSection {
+  accounts: BalanceSheetAccountRow[];
+  total: string;
+  comparativeTotal?: string;
+}
+
+/** Equity's figures: its accounts, the profit not yet closed, the total. */
+export interface BalanceSheetEquityFigures {
+  accountsTotal: string;
+  profitBroughtForward: string;
+  profitForPeriod: string;
+  total: string;
+}
+
+/** The balance sheet's `equity`; `comparative` only with a comparison. */
+export interface BalanceSheetEquity extends BalanceSheetEquityFigures {
+  accounts: BalanceSheetAccountRow[];
+  comparative?: BalanceSheetEquityFigures;
+}
+
+/** The balance sheet's totals at one date. */
+export interface BalanceSheetTotals {
+  totalAsset: string;
+  totalLiability: string;
+  totalEquity: string;
+  totalLiabilityAndEquity: string;
+  balanced: boolean;
+}
+
+/** The balance sheet's `comparative`: "date" when compareDate was given. */
+export interface BalanceSheetComparative extends BalanceSheetTotals {
+  compare: BsCompare | 'date';
+  date: string;
+  periodStart: string;
+}
+
+interface BalanceSheetHead extends BalanceSheetTotals {
+  date: string;
+  periodStart: string;
+  currency: string;
+  source: string;
+  comparative: BalanceSheetComparative | null;
+}
+
+/** get_balance_sheet (format json). */
+export interface BalanceSheetAnswer extends BalanceSheetHead {
+  asset: BalanceSheetSection;
+  liability: BalanceSheetSection;
+  equity: BalanceSheetEquity;
+}
+
+/** get_balance_sheet (format csv). */
+export interface BalanceSheetCsvAnswer extends BalanceSheetHead {
+  rowCount: number;
+  csv: string;
+}
+
+/** The general ledger's `filters`: what was asked, resolved. */
+export interface GeneralLedgerFilters extends StatementDimensionFilter {
+  account: string | null;
+  /** The account's leaves (itself when it isn't a group); null without account. */
+  accounts: string[] | null;
+  party: string | null;
+  referenceType: string | null;
+  referenceName: string | null;
+}
+
+/** A `byDimension` row (with groupBy): one cost centre or project, or Unassigned (key null). */
+export interface GeneralLedgerDimensionRow {
+  key: string | null;
+  label: string;
+  debit: string;
+  credit: string;
+  balance: string;
+}
+
+/** A general ledger line, with the running balance after it. */
+export interface GeneralLedgerLine {
+  date: string;
+  account: string;
+  label: string;
+  party: string | null;
+  referenceType: string;
+  referenceName: string;
+  remark: string | null;
+  debit: string;
+  credit: string;
+  balance: string;
+  /** Only when set on the row (#42). */
+  costCenter?: string;
+  project?: string;
+}
+
+interface GeneralLedgerHead {
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  source: string;
+  filters: GeneralLedgerFilters;
+  openingBalance: string;
+  totals: { debit: string; credit: string };
+  closingBalance: string;
+  count: number;
+  offset: number;
+  limit: number;
+  nextOffset: number | null;
+  broughtForward: string;
+  carriedForward: string;
+  /** Only with groupBy. */
+  byDimension?: GeneralLedgerDimensionRow[];
+}
+
+/** get_general_ledger (format json): one page of lines. */
+export interface GeneralLedgerAnswer extends GeneralLedgerHead {
+  lines: GeneralLedgerLine[];
+}
+
+/** get_general_ledger (format csv). */
+export interface GeneralLedgerCsvAnswer extends GeneralLedgerHead {
+  rowCount: number;
+  csv: string;
+}
+
+/** A cash flow section ("cash": the cash accounts themselves). */
+export type CashFlowSection = 'cash' | 'operating' | 'investing' | 'financing';
+/** An equity component (a changes in equity column). */
+export type EquityComponent =
+  | 'capital'
+  | 'sharePremium'
+  | 'otherEquity'
+  | 'retainedEarnings';
+/** How an equity account's movement is shown. */
+export type EquityMovement = 'contributions' | 'distributions' | 'other';
+/** A changes in equity row. */
+export type EquityRow =
+  | 'opening'
+  | 'profit'
+  | 'contributions'
+  | 'distributions'
+  | 'other'
+  | 'profitClosed'
+  | 'closing';
+/** A changes in equity column: a component, or the profit not yet closed. */
+export type EquityColumn = EquityComponent | 'unclosedProfit';
+/** Where a classification came from (null: not classified). */
+export type ClassSource =
+  | 'company'
+  | 'chart'
+  | 'accountType'
+  | 'equity'
+  | 'equityRoot'
+  | null;
+
+/** A classification the company set (Statement Classification). */
+export interface CompanySetting {
+  name: string;
+  statement: 'cashFlow' | 'equity';
+  account: string;
+  section: CashFlowSection | null;
+  line: string | null;
+  component: EquityComponent | null;
+  movement: EquityMovement | null;
+}
+
+/** A closing entry the statement found among the rows. */
+export interface ClosingEntry {
+  name: string;
+  date: string;
+  /** "entryType" (Closing Entry) or "accounts". */
+  recognisedBy: 'entryType' | 'accounts';
+}
+
+/** Where `basis.accounts` says an account's classification came from. */
+interface BasisAccountBase {
+  account: string;
+  label: string;
+  rootType: string;
+  accountType: string | null;
+  accountNumber: string | null;
+}
+
+/** A cash flow `basis.accounts` row; section null: not classified. */
+export interface CashFlowBasisAccount extends BasisAccountBase {
+  section: CashFlowSection | null;
+  line: string | null;
+  source: ClassSource;
+  from: string | null;
+}
+
+/** A changes in equity `basis.accounts` row. */
+export interface EquityBasisAccount extends BasisAccountBase {
+  component: EquityComponent;
+  movement: EquityMovement;
+  source: ClassSource;
+  from: string;
+}
+
+/** A cash flow account row: its cash effect (credit − debit movement) per period. */
+export interface CashFlowAccountRow extends StatementFigures {
+  account: string;
+  label: string;
+}
+
+/** A cash flow line (`line` is its key) and the accounts on it. */
+export interface CashFlowLine extends StatementFigures {
+  line: string;
+  label: string;
+  accounts: CashFlowAccountRow[];
+}
+
+/** The cash flow's `operating`: net profit, adjustments, working capital, total. */
+export interface CashFlowOperating {
+  netProfit: StatementFigures;
+  adjustments: CashFlowLine[];
+  workingCapital: CashFlowLine[];
+  total: StatementFigures;
+}
+
+/** The cash flow's `investing` or `financing`. */
+export interface CashFlowActivity {
+  lines: CashFlowLine[];
+  total: StatementFigures;
+}
+
+/** The cash flow's `unclassified`: accounts with no classification. */
+export interface CashFlowUnclassified {
+  accounts: CashFlowAccountRow[];
+  total: StatementFigures;
+}
+
+/** The cash flow's figures (openingCash's total is the first period's, closingCash's the last's). */
+export interface CashFlowBody {
+  operating: CashFlowOperating;
+  investing: CashFlowActivity;
+  financing: CashFlowActivity;
+  unclassified: CashFlowUnclassified;
+  netCashFromActivities: StatementFigures;
+  exchangeEffect: StatementFigures;
+  netChange: StatementFigures;
+  openingCash: StatementFigures;
+  closingCash: StatementFigures;
+  reconciles: boolean;
+}
+
+/** The cash flow's `basis`. */
+export interface CashFlowBasis {
+  chart: 'TT133' | 'Standard';
+  cashAccounts: string[];
+  accounts: CashFlowBasisAccount[];
+  unclassified: string[];
+  settings: CompanySetting[];
+  closingEntries: ClosingEntry[];
+  revaluationEntries: string[];
+}
+
+interface CashFlowHead {
+  fromDate: string;
+  toDate: string;
+  periodicity: StatementPeriodicity;
+  method: 'indirect';
+  currency: string;
+  source: string;
+  periods: StatementPeriod[];
+  comparative: StatementComparative | null;
+}
+
+/** get_cash_flow_statement (format json). */
+export interface CashFlowAnswer extends CashFlowHead, CashFlowBody {
+  basis: CashFlowBasis;
+}
+
+/** get_cash_flow_statement (format csv). */
+export interface CashFlowCsvAnswer extends CashFlowHead {
+  netProfit: StatementFigures;
+  netChange: StatementFigures;
+  openingCash: StatementFigures;
+  closingCash: StatementFigures;
+  reconciles: boolean;
+  rowCount: number;
+  csv: string;
+}
+
+/** A changes in equity column: a component or unclosedProfit. */
+export interface ChangesInEquityColumn {
+  key: EquityColumn;
+  label: string;
+}
+
+/** A changes in equity row: one amount per column (by key), and the total. */
+export interface ChangesInEquityRow {
+  row: EquityRow;
+  label: string;
+  amounts: { [column: string]: string };
+  total: string;
+}
+
+/** An equity account's rows: one amount per row key (opening, profit, …, closing). */
+export interface ChangesInEquityAccountRow extends Record<EquityRow, string> {
+  account: string;
+  label: string;
+  rootType: string;
+  component: EquityComponent;
+  movement: EquityMovement;
+}
+
+/** One period of the statement of changes in equity. */
+export interface ChangesInEquityPeriod {
+  fromDate: string;
+  toDate: string;
+  rows: ChangesInEquityRow[];
+  accounts: ChangesInEquityAccountRow[];
+  closingEntries: ClosingEntry[];
+}
+
+/** The changes in equity `comparative` (with compare). */
+export interface ChangesInEquityComparative extends ChangesInEquityPeriod {
+  compare: PlCompare;
+}
+
+/** The changes in equity `basis`. */
+export interface ChangesInEquityBasis {
+  chart: 'TT133' | 'Standard';
+  accounts: EquityBasisAccount[];
+  settings: CompanySetting[];
+}
+
+interface ChangesInEquityHead {
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  source: string;
+  columns: ChangesInEquityColumn[];
+}
+
+/** get_changes_in_equity (format json). */
+export interface ChangesInEquityAnswer extends ChangesInEquityHead {
+  rows: ChangesInEquityRow[];
+  accounts: ChangesInEquityAccountRow[];
+  closingEntries: ClosingEntry[];
+  comparative: ChangesInEquityComparative | null;
+  basis: ChangesInEquityBasis;
+}
+
+/** get_changes_in_equity (format csv). */
+export interface ChangesInEquityCsvAnswer extends ChangesInEquityHead {
+  openingTotal: string;
+  profit: string;
+  closingTotal: string;
+  comparative: { compare: PlCompare; fromDate: string; toDate: string } | null;
+  rowCount: number;
+  csv: string;
+}
+
+/*
+ * The *ViewAnswer types are the routes' answers, the envelope's `success`
+ * aside, as the approvals' are.
+ */
+
+/** A statement column with the ledger it opens (add the row's `account`). */
+export interface StatementPeriodView extends StatementPeriod {
+  ledger: StatementLedgerQuery;
+}
+
+/** `comparative` on the P&L and the cash flow views. */
+export interface StatementComparativeView extends StatementComparative {
+  ledger: StatementLedgerQuery;
+  periods: StatementPeriodView[];
+}
+
+/** The root account a section total opens, when the section has just one. */
+export interface WithTotalAccount {
+  totalAccount: string | null;
+}
+
+/** GET /api/view/profit-and-loss (json, no groupBy). */
+export interface ProfitAndLossView
+  extends Omit<
+    ProfitAndLossAnswer,
+    'periods' | 'comparative' | 'income' | 'expense'
+  > {
+  /** The whole range's ledger. */
+  ledger: StatementLedgerQuery;
+  periods: StatementPeriodView[];
+  comparative: StatementComparativeView | null;
+  income: ProfitAndLossSection & WithTotalAccount;
+  expense: ProfitAndLossSection & WithTotalAccount;
+}
+
+/** GET /api/view/profit-and-loss (json, groupBy): a ledger per column. */
+export interface ProfitAndLossByDimensionView
+  extends Omit<
+    ProfitAndLossByDimensionAnswer,
+    'columns' | 'income' | 'expense'
+  > {
+  ledger: StatementLedgerQuery;
+  /** Unassigned (key null) opens the rows without one. */
+  columns: (StatementDimensionColumn & { ledger: StatementLedgerQuery })[];
+  income: ProfitAndLossByDimensionSection & WithTotalAccount;
+  expense: ProfitAndLossByDimensionSection & WithTotalAccount;
+}
+
+export interface ProfitAndLossViewAnswer {
+  profitAndLoss:
+    | ProfitAndLossView
+    | ProfitAndLossByDimensionView
+    | ProfitAndLossCsvAnswer
+    | ProfitAndLossByDimensionCsvAnswer;
+}
+
+/** The balance sheet's equity; `profitAndLoss` opens the P&L of the period's profit. */
+export interface BalanceSheetEquityView
+  extends Omit<BalanceSheetEquity, 'comparative'> {
+  profitAndLoss: StatementLedgerQuery;
+  comparative?: BalanceSheetEquityFigures & {
+    profitAndLoss: StatementLedgerQuery;
+  };
+}
+
+/** GET /api/view/balance-sheet (json). */
+export interface BalanceSheetView
+  extends Omit<
+    BalanceSheetAnswer,
+    'asset' | 'liability' | 'equity' | 'comparative'
+  > {
+  /** From periodStart to the date: a row's ledger closes at its balance. */
+  ledger: StatementLedgerQuery;
+  asset: BalanceSheetSection & WithTotalAccount;
+  liability: BalanceSheetSection & WithTotalAccount;
+  equity: BalanceSheetEquityView;
+  comparative:
+    | (BalanceSheetComparative & { ledger: StatementLedgerQuery })
+    | null;
+}
+
+export interface BalanceSheetViewAnswer {
+  balanceSheet: BalanceSheetView | BalanceSheetCsvAnswer;
+}
+
+export interface GeneralLedgerViewAnswer {
+  generalLedger: GeneralLedgerAnswer | GeneralLedgerCsvAnswer;
+}
+
+/**
+ * What the cash flow shows of an account row's movement elsewhere, per
+ * period, total and comparative: figure = −`movement` − `moved` for the
+ * ledger its period opens (VIEW.md). 0 unless the statement splits the
+ * account (a disposal, net profit, a revaluation on a non-cash account).
+ */
+export interface CashFlowMoved extends StatementAmounts {
+  /** Only with compare. */
+  comparative?: StatementAmounts;
+}
+
+export interface CashFlowAccountRowView extends CashFlowAccountRow {
+  moved: CashFlowMoved;
+}
+
+export interface CashFlowLineView extends Omit<CashFlowLine, 'accounts'> {
+  accounts: CashFlowAccountRowView[];
+}
+
+/** GET /api/view/cash-flow (json). */
+export interface CashFlowView
+  extends Omit<
+    CashFlowAnswer,
+    | 'periods'
+    | 'comparative'
+    | 'operating'
+    | 'investing'
+    | 'financing'
+    | 'unclassified'
+  > {
+  /** Opens each of `basis.cashAccounts`, or an account row's `account`. */
+  ledger: StatementLedgerQuery;
+  periods: StatementPeriodView[];
+  comparative: StatementComparativeView | null;
+  operating: Omit<CashFlowOperating, 'adjustments' | 'workingCapital'> & {
+    adjustments: CashFlowLineView[];
+    workingCapital: CashFlowLineView[];
+  };
+  investing: { lines: CashFlowLineView[]; total: StatementFigures };
+  financing: { lines: CashFlowLineView[]; total: StatementFigures };
+  unclassified: { accounts: CashFlowAccountRowView[]; total: StatementFigures };
+}
+
+export interface CashFlowViewAnswer {
+  cashFlow: CashFlowView | CashFlowCsvAnswer;
+}
+
+export interface ChangesInEquityViewAnswer {
+  changesInEquity: ChangesInEquityAnswer | ChangesInEquityCsvAnswer;
 }
