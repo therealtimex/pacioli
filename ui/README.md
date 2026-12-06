@@ -25,7 +25,7 @@ Layout:
   - `i18n.ts`: translation (`translate`, plurals, dates in sentences, the fallback to English).
   - `session.ts`: the token, kept in `sessionStorage` only.
 - `src/locales/`: one file per language (`en.ts`, `vi.ts`, `pl.ts`), listed in `index.ts`. English is the reference. See "How to add a language" below.
-- `src/components/ui/`: the components that match RealTimeX's prototype kit (Button, Badge, Alert, Card, Dialog, Input, Tabs …).
+- `src/components/ui/`: the components that match RealTimeX's design (Button, Badge, Alert, Card, Dialog, Input, Tabs …).
 - `src/pages/`: sign-in, home, the approvals list, the batch and single details, the read-only views (trial balance, ledger, document, bank, VAT, activity), the draft forms (journal entry, sales and purchase invoice), Settings, Month end, Quotes, and Prices & units. `src/components/`: the decide panel, a saved draft's next step (`OwnDraftActions`), a document's stored content, badges and alerts.
 - Routes are hash routes (`#/a/APB-0001`), so the server serves only `/` and `/assets/*`.
 

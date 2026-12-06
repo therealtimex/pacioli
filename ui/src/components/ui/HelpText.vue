@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The kit's FormHelpText: a hint under a field (point aria-describedby at it). */
+/** RealTimeX's FormHelpText: a hint under a field (point aria-describedby at it). */
 </script>
 
 <template>

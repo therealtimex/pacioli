@@ -38,9 +38,14 @@ const role = computed(() =>
         >{{ session.company.name }}</span
       >
     </div>
-    <NavBar />
+    <NavBar :id-prefix="`nav-${mode}`" />
     <div class="shell-foot">
-      <AccountMenu up :role="role" @sign-out="emit('sign-out')" />
+      <AccountMenu
+        up
+        :role="role"
+        :menu-id="`account-menu-${mode}`"
+        @sign-out="emit('sign-out')"
+      />
       <button
         v-if="mode === 'side'"
         type="button"

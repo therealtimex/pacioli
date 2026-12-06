@@ -4,7 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* The kit's root scale (1rem = 16px): controls, radius and spacing match
+/* RealTimeX's root scale (1rem = 16px): controls, radius and spacing match
    RealTimeX in pixels. Running text is at the control size (14px), as on
    RealTimeX's settings pages. */
 html {
@@ -21,7 +21,7 @@ body {
   line-height: 1.25rem;
 }
 
-/* One focus ring everywhere a control has no ring of its own: the kit's
+/* One focus ring everywhere a control has no ring of its own: RealTimeX's
    2px ring in the text colour, 2px off the surface. */
 :focus-visible {
   outline: 2px solid var(--color-focus);
@@ -120,6 +120,22 @@ a {
    number itself never breaks (Product/UX U1 review S2 3). */
 .cell-doc .id {
   white-space: nowrap;
+}
+/* Product/UX's U1 recheck 5 (lead r106): from 640 px a table's box is as
+   wide as its table (Home's bank accounts, the trial balance), never wider
+   than the page, as a statement's is. The general ledger's only while it
+   is a table (52 rem of content and up). */
+@media (min-width: 640px) {
+  .box-hug {
+    width: fit-content;
+    max-width: 100%;
+  }
+}
+@container content (min-width: 832px) {
+  .box-hug-content {
+    width: fit-content;
+    max-width: 100%;
+  }
 }
 /* A statement's account column: wide enough that a name wraps in a few
    lines, not a word per line, before the figures take the width. Cards
@@ -269,11 +285,12 @@ a {
 }
 
 /* Product/UX U1 review S2 3 (lead r103): the same cards when the page's
-   content is under 800 px, whatever the window: the general ledger at
-   1024 px with the sidebar open (about 720 px of content), so its figures
-   never go off the side. On the shell's content container; the rules are
+   content is under 52 rem (832 px), whatever the window: the general
+   ledger at 1024 px with the sidebar open (about 720 px of content), so its
+   figures never go off the side. 52 rem, not 50: as a table it needs about
+   815 px in Plus Jakarta Sans (the U1 recheck, lead r106). On the shell's content container; the rules are
    those above, word for word (a UI test checks). */
-@container content (max-width: 799px) {
+@container content (max-width: 831px) {
   .tbl-cards-content thead {
     position: absolute;
     width: 1px;

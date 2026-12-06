@@ -32,6 +32,8 @@ import {
 import { getFyo } from 'server/core';
 import { AGENT_TOKEN_NOTE } from 'server/cashiers';
 import test from 'tape';
+import { COMPANY as SAMPLE_COMPANY } from '../gallery/sample/company';
+import { INBOX as SAMPLE_INBOX } from '../gallery/sample/inbox';
 import { ApiError, createApi, isTokenRefusal } from '../src/lib/api';
 import {
   emptyInvoiceLine,
@@ -3975,16 +3977,16 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
   // lead r103 (Product/UX U1 S2 3): the content-width rule (the general
   // ledger with the sidebar open at 1024 px).
   const content = [
-    ...css.matchAll(/@container content \(max-width: 799px\) \{[\s\S]*?\n\}/g),
+    ...css.matchAll(/@container content \(max-width: 831px\) \{[\s\S]*?\n\}/g),
   ]
     .map((m) => m[0])
     .find((b) => b.includes('.tbl-cards-content'));
   t.equal(
     (content ?? '')
-      .replace('@container content (max-width: 799px)', '@media (max-width: W)')
+      .replace('@container content (max-width: 831px)', '@media (max-width: W)')
       .replace(/\.tbl-cards-content/g, 'T'),
     (phone ?? '').replace('479px', 'W').replace(/\.tbl-cards(?!-)/g, 'T'),
-    'the content-width rule (under 800 px of content) too, word for word'
+    'the content-width rule (under 52 rem of content, lead r106) too, word for word'
   );
   // r29: the received-not-invoiced receipts' table is checked mounted, in
   // "ui r28: refusal codes in words …" (#58).
@@ -17821,10 +17823,18 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
   const hadWindow = 'window' in g;
   const windowBefore = g.window;
   let wideNow = true;
+  // lead r102: the breakpoint's change listeners, to widen the window.
+  const wideListeners = new Set<(e: { matches: boolean }) => void>();
   g.window = {
     addEventListener() {},
     removeEventListener() {},
-    matchMedia: () => ({ matches: wideNow }),
+    matchMedia: () => ({
+      matches: wideNow,
+      addEventListener: (_: string, fn: (e: { matches: boolean }) => void) =>
+        wideListeners.add(fn),
+      removeEventListener: (_: string, fn: (e: { matches: boolean }) => void) =>
+        wideListeners.delete(fn),
+    }),
     localStorage: store,
     // The session's own store, apart (only the sidebar's key is looked at).
     sessionStorage: {
@@ -17887,7 +17897,22 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
     call(app.byTest('menu-close')[0], 'onClick');
     await settle();
     shellSeen.push(shape());
+    // lead r102 (verifier-2 r77 note): the panel open below 1024 px, then
+    // the window widened past it: the panel closes.
+    call(app.byTest('menu-button')[0], 'onClick');
+    await settle();
+    const openNarrow = app.byTest('menu-panel').length;
+    wideNow = true;
+    for (const fn of wideListeners) fn({ matches: true });
+    await settle();
+    shellSeen.push([
+      openNarrow,
+      app.byTest('menu-panel').length,
+      app.byTest('menu-button')[0]?.props['aria-expanded'],
+      wideListeners.size,
+    ]);
     app.unmount();
+    shellSeen.push(wideListeners.size);
     // Stored hidden: the next start opens without the sidebar.
     kept.set('pacioli.ui.sidebar', 'hidden');
     const again = await mountPage(path.join(root, 'ui/src/App.vue'), {
@@ -17896,6 +17921,28 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
     });
     shellSeen.push(again.byTest('sidebar').length);
     again.unmount();
+    // lead r103 (Product/UX U1 review S4 13): the new-build banner on the
+    // frame's left, like the content, not a centred column.
+    const banner = await mountPage(path.join(root, 'ui/src/App.vue'), {
+      route: '/approvals',
+      mocks: {
+        ...shellMocks,
+        'lib/build': {
+          checkBuild: async () => undefined,
+          build: { newer: true },
+        },
+      },
+    });
+    const bannerBox = allNodes(banner.byTest('new-build')[0]).find(
+      (n) => n.tag === 'div' && n.props['data-test'] !== 'new-build'
+    );
+    const bannerClass = String(bannerBox?.props.class ?? 'missing');
+    shellSeen.push([
+      banner.byTest('new-build').length,
+      /\bmx-auto\b|\bmax-w-/.test(bannerClass),
+      /\bpx-3\b/.test(bannerClass) && /\bsm:px-6\b/.test(bannerClass),
+    ]);
+    banner.unmount();
     // A cashier.
     ses.signIn(APPROVER_TOKEN, 'R94 Cashier', 'cashier');
     const till = await mountPage(path.join(root, 'ui/src/App.vue'), {
@@ -17926,10 +17973,13 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
       [1, 1, 1, 2, 2, 1],
       'true',
       [1, 1, 0, 1, 1, 1],
+      [1, 0, 'false', 1],
       0,
+      0,
+      [1, false, true],
       [0, 0, 0, 1, 1],
     ],
-    'the shell: the owner’s sidebar (the list, the account, Hide) and the bar’s Menu; Hide removes it and is stored; Menu from 1024 px brings it back and forgets Hide; below 1024 px Menu opens the panel, Close shuts it; stored hidden, it starts hidden; a cashier has no sidebar, Menu or list, only the account with Sign out'
+    'the shell: the owner’s sidebar (the list, the account, Hide) and the bar’s Menu; Hide removes it and is stored; Menu from 1024 px brings it back and forgets Hide; below 1024 px Menu opens the panel, Close shuts it; the panel open, widening past 1024 px closes it (one listener, removed on unmount); stored hidden, it starts hidden; the new-build banner on the frame’s left with the content’s padding (r103 S4 13); a cashier has no sidebar, Menu or list, only the account with Sign out'
   );
   t.ok(
     roleSeen[0] !== '' && roleSeen[0] === roleSeen[1],
@@ -18190,6 +18240,93 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
     ],
     [true, 1, { tabindex: '-1' }, 3, false, true, true],
     'after navigation the page heading takes focus once rendered (made focusable); a field the page focused keeps it; focus in the header or the Menu is free to move'
+  );
+  t.end();
+});
+
+/**
+ * #77: where a gallery sample's shape and the server's answer differ, as
+ * "path: what". Keys must match both ways; arrays compare their first
+ * items; null on either side matches anything; `snapshot` (shaped by the
+ * document type) is compared at the top only.
+ */
+function shapeDiff(sample: unknown, real: unknown, at = ''): string[] {
+  const obj = (v: unknown): v is Record<string, unknown> =>
+    typeof v === 'object' && v !== null && !Array.isArray(v);
+  if (sample === null || real === null) return [];
+  if (Array.isArray(sample) || Array.isArray(real)) {
+    if (!Array.isArray(sample) || !Array.isArray(real))
+      return [`${at}: a list on one side only`];
+    return sample.length && real.length
+      ? shapeDiff(sample[0], real[0], `${at}[0]`)
+      : [];
+  }
+  if (obj(sample) || obj(real)) {
+    if (!obj(sample) || !obj(real))
+      return [`${at}: an object on one side only`];
+    const out: string[] = [];
+    for (const k of Object.keys(real))
+      if (!(k in sample))
+        out.push(`${at}.${k}: sent by the server, not in the sample`);
+    for (const k of Object.keys(sample))
+      if (!(k in real))
+        out.push(`${at}.${k}: in the sample, not sent by the server`);
+    for (const k of Object.keys(sample))
+      if (k in real && k !== 'snapshot')
+        out.push(...shapeDiff(sample[k], real[k], `${at}.${k}`));
+    return out;
+  }
+  return typeof sample === typeof real
+    ? []
+    : [`${at}: ${typeof sample} in the sample, ${typeof real} from the server`];
+}
+
+test('ui #77 G1: the gallery’s sample data has the server’s shapes (the company view; the inbox with a waiting journal entry)', async (t) => {
+  const get = async (p: string) => {
+    const res = await fetch(`${server!.url}${p}`, {
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    });
+    const body = (await res.json()) as Record<string, unknown>;
+    delete body.success;
+    return body;
+  };
+  const company = await get('/api/view/company');
+  const je = await draftJE('2026-10-31', '420.00', 'gallery shape (synthetic)');
+  const req = await agentTool('request_approval', {
+    idempotencyKey: key('gallery-shape'),
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const inbox = await get('/api/approvals?kind=all&waiting=1&limit=200');
+  const row = (inbox.requests as { id: string }[]).find(
+    (r) => r.id === String(req.approval.id)
+  );
+  const [sampleRow] = SAMPLE_INBOX.requests;
+  t.ok(
+    row,
+    `the waiting journal entry is in the inbox (${String(req.approval.id)})`
+  );
+  t.deepEqual(
+    [
+      shapeDiff({ company: SAMPLE_COMPANY }, company),
+      shapeDiff({ ...SAMPLE_INBOX, requests: [] }, { ...inbox, requests: [] }),
+      shapeDiff(sampleRow, row),
+    ],
+    [[], [], []],
+    'ui/gallery/sample: the company view, the inbox answer and its row have the keys the server sends, no more, no fewer'
+  );
+  // The check catches what it is for.
+  t.deepEqual(
+    shapeDiff(
+      { a: 1, b: { c: '' }, d: [{ e: 1 }] },
+      { a: 1, b: { c: '', x: 1 }, d: [{}], f: 2 }
+    ),
+    [
+      '.f: sent by the server, not in the sample',
+      '.b.x: sent by the server, not in the sample',
+      '.d[0].e: in the sample, not sent by the server',
+    ],
+    'a key the server adds, and one it drops, are each named with their path'
   );
   t.end();
 });
@@ -18509,6 +18646,125 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       ],
       'ui r94 U1 in Chromium at 390, by keyboard: the panel opens with focus on Approvals; 40 Tabs stay inside it; Escape gives focus back to Menu; its account opens with the language and Escape closes the account only; choosing Reports closes the panel and focuses the trial balance’s heading (no focus ring); no page errors'
     );
+    // lead r102 (verifier-2 r77 note): the panel open at 390, the window
+    // widened to 1280: the panel closes and focus goes to the sidebar's
+    // current page, not lost on the hidden Menu.
+    await page.goto(`${server!.url}/#/approvals`);
+    await page.waitForSelector('main h1');
+    await page.focus('[data-test=menu-button]');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#app-menu');
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.waitForSelector('#app-menu', { state: 'detached' });
+    await page.waitForFunction(
+      () => document.activeElement?.closest('[data-test=sidebar]') !== null,
+      undefined,
+      { timeout: 5000 }
+    );
+    t.deepEqual(
+      [
+        await page.locator('#app-menu').count(),
+        await active(),
+        await page.evaluate(
+          () => document.activeElement?.getAttribute('aria-current') ?? ''
+        ),
+        errors,
+      ],
+      [0, 'nav.approvals', 'page', []],
+      'lead r102 in Chromium: the panel open at 390, the window widened to 1280: the panel closes and focus is on the sidebar’s current page (Approvals), not lost'
+    );
+    // lead r103 (Product/UX U1 review S4 9–12), on the trial balance (a
+    // page in Reports): at 390 Menu names the panel only while it's there;
+    // open, no id twice in the page (the sidebar's list and account are
+    // still in it) and the page behind doesn't scroll, back after Escape.
+    // At 1280 only the current page looks selected: Reports, open, is bold
+    // without the fill.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`${server!.url}/#/tb`);
+    await page.waitForSelector('main h1');
+    const closedControls = await page.getAttribute(
+      '[data-test=menu-button]',
+      'aria-controls'
+    );
+    await page.click('[data-test=menu-button]');
+    await page.waitForSelector('#app-menu');
+    const openShell = await page.evaluate(() => {
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+      const controls = document
+        .querySelector('[data-test=menu-button]')!
+        .getAttribute('aria-controls');
+      const labelledBy = [...document.querySelectorAll('[aria-labelledby]')]
+        .map((e) => e.getAttribute('aria-labelledby')!)
+        .filter((x) => !document.getElementById(x));
+      return {
+        twice: [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))],
+        controls:
+          controls && document.getElementById(controls) ? controls : null,
+        unlabelled: labelledBy,
+        overflow: getComputedStyle(document.documentElement).overflow,
+      };
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#app-menu', { state: 'detached' });
+    const afterClose = await page.evaluate(
+      () => getComputedStyle(document.documentElement).overflow
+    );
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`${server!.url}/#/tb`);
+    await page.waitForSelector('[data-test=sidebar] [aria-current=page]');
+    await page.mouse.move(1270, 790);
+    const selected = await page.evaluate(() => {
+      const links = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-test=sidebar] .nav-link'
+        ),
+      ];
+      const filled = links.filter(
+        (l) => getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)'
+      );
+      const reports = document.querySelector<HTMLElement>(
+        '[data-test=sidebar] [data-nav="nav.reports"]'
+      )!;
+      return {
+        filled: filled.map((l) => l.getAttribute('aria-current')),
+        reportsBold: Number(getComputedStyle(reports).fontWeight) >= 600,
+      };
+    });
+    // The U1 recheck (lead r106): Till › Sell, a section whose first page
+    // has the section's own address, has one row filled too.
+    await page.goto(`${server!.url}/#/till`);
+    await page.waitForSelector('[data-test=sidebar] [aria-current=page]');
+    await page.mouse.move(1270, 790);
+    const tillSelected = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-test=sidebar] .nav-link'
+        ),
+      ]
+        .filter(
+          (l) =>
+            getComputedStyle(l).backgroundColor !== 'rgba(0, 0, 0, 0)' ||
+            l.getAttribute('aria-current')
+        )
+        .map(
+          (l) => `${l.textContent!.trim()} ${l.getAttribute('aria-current')}`
+        )
+    );
+    t.deepEqual(
+      tillSelected,
+      ['Sell page'],
+      'lead r106 in Chromium: at #/till only Sell is filled and current, not Till too'
+    );
+    t.deepEqual(
+      [closedControls, openShell, afterClose, selected],
+      [
+        null,
+        { twice: [], controls: 'app-menu', unlabelled: [], overflow: 'hidden' },
+        'visible',
+        { filled: ['page'], reportsBold: true },
+      ],
+      'r103 S4 9–12 in Chromium: Menu names the panel only while it is open; open at 390, no id twice and every aria-labelledby found; the page behind locked, unlocked after Escape; at 1280 one row filled (the current page), Reports open and bold without the fill'
+    );
     // r95 (#71): page widths in a wide window, 1920 with the sidebar and
     // 1440 with it hidden: each capped page's main is no wider than its cap
     // and starts at the content's left edge; a full page fills the content;
@@ -18585,8 +18841,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       await page.waitForSelector('[data-test=gl-table]');
       out.glNotStretched = await page.evaluate(() => {
         const tbl = document.querySelector('[data-test=gl-table]')!;
-        // Against the box's inner width (the card has padding).
-        const box = tbl.parentElement as HTMLElement;
+        // Against the page's inner width (lead r106: the box now hugs the
+        // table, so the page is the measure).
+        const box = document.querySelector('main') as HTMLElement;
         const cs = getComputedStyle(box);
         const inner =
           box.clientWidth -
@@ -18663,7 +18920,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
                 .length ?? 0) > 0,
             page: d.scrollWidth - d.clientWidth,
             box: Math.max(0, ...boxes),
-            // The ledger is cards under 800 px of content (1024 with the
+            // The ledger is cards under 52 rem of content (1024 with the
             // sidebar), a table from there (1152, 1279).
             glCards: (() => {
               const row = document.querySelector(
@@ -18675,9 +18932,10 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         });
       }
     }
-    // At 1279 (the table's tightest, 1023 px of content) and 1280.
+    // At 1312 (the table's tightest, 1056 px of content: verifier-2 r80
+    // moved the switch to 66 rem) and 1440.
     const chip: Record<number, unknown> = {};
-    for (const w of [1279, 1280]) {
+    for (const w of [1312, 1440]) {
       await page.setViewportSize({ width: w, height: 900 });
       await page.goto(`${server!.url}/#/approvals?filter=all`);
       await page.waitForSelector('[data-test=list] [data-test=decider-label]');
@@ -18696,14 +18954,26 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           ...document.querySelectorAll(
             '[data-test=list] tbody td:nth-child(5), [data-test=list] tbody td:nth-child(7)'
           ),
+          // lead r106 (the U1 recheck 3): Kind's documents and the
+          // requester too ("JV-1004", "scenario-driver" stay whole).
+          ...document.querySelectorAll(
+            '[data-test=list] tbody td:nth-child(3) > span.block, [data-test=list] tbody td:nth-child(6)'
+          ),
         ];
         for (const cell of cells) {
           // Each piece of a date or time is kept whole on purpose: it only
           // shows when the table is tight, so check it even when it isn't.
-          if (cell !== c)
-            for (const piece of cell.querySelectorAll('span'))
+          if (cell !== c) {
+            const pieces = cell.querySelectorAll(
+              ':scope > span.whitespace-nowrap'
+            );
+            // Every cell with text is made of pieces (each word kept).
+            if (cell.textContent!.trim() && !pieces.length)
+              broken.push(`not in pieces: ${cell.textContent!.trim()}`);
+            for (const piece of pieces)
               if (getComputedStyle(piece).whiteSpace !== 'nowrap')
                 broken.push(`not kept whole: ${piece.textContent!}`);
+          }
           const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
           for (let n = walk.nextNode(); n; n = walk.nextNode()) {
             for (const m of n.textContent!.matchAll(/\S+/g)) {
@@ -18734,9 +19004,196 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
             },
           ])
         ),
-        { 1279: [], 1280: [] },
+        { 1312: [], 1440: [] },
       ],
-      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1279 and 1280 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1312 and 1440 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+    );
+
+    // lead r106 (Product/UX's U1 recheck 1, 2 and 5), in both themes (light
+    // is the system font, dark Plus Jakarta Sans: widths differ): the trial
+    // balance fits 1024 with the sidebar; the ledger is cards to 831 px of
+    // content (1087) and a table that fits from 832 (1088); at 1920 the
+    // boxes of the trial balance, the ledger and Home's bank accounts are as
+    // wide as their tables.
+    const setTheme = (th: string) =>
+      page.evaluate(
+        (x) => document.documentElement.setAttribute('data-theme', x),
+        th
+      );
+    const fits: Record<string, unknown> = {};
+    for (const th of ['light', 'dark']) {
+      for (const [w, route, sel] of [
+        [1024, '/tb', '[data-test=tb-table]'],
+        [1087, '/gl', '[data-test=gl-table]'],
+        [1088, '/gl', '[data-test=gl-table]'],
+        [1920, '/tb', '[data-test=tb-table]'],
+        [1920, '/gl', '[data-test=gl-table]'],
+        [1920, '/', 'main h1'],
+      ] as const) {
+        await page.setViewportSize({ width: w, height: 900 });
+        await page.goto(`${server!.url}/#${route}`);
+        await page.waitForSelector(sel);
+        await setTheme(th);
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(100);
+        fits[`${th} ${w} ${route}`] = await page.evaluate(
+          ({ s, w }) => {
+            const d = document.documentElement;
+            const table = document.querySelector(
+              s === 'main h1' ? '[data-test=bank-accounts]' : s
+            ) as HTMLElement | null;
+            if (!table) return 'no table';
+            // At 1024, an account named as long as a real one can be (the
+            // suite's are short): it wraps, the figures still fit.
+            if (w === 1024) {
+              const a = table.querySelector('[data-test=tb-account]');
+              if (a)
+                a.textContent =
+                  'Office Maintenance and Administrative Expenses (sample)';
+            }
+            const box = table.closest('.overflow-x-auto') as HTMLElement;
+            const main = document.querySelector('main') as HTMLElement;
+            const ms = getComputedStyle(main);
+            const mainInner =
+              main.clientWidth -
+              parseFloat(ms.paddingLeft) -
+              parseFloat(ms.paddingRight);
+            return {
+              sidebar:
+                (document.querySelector('[data-test=sidebar]')?.getClientRects()
+                  .length ?? 0) > 0,
+              page: d.scrollWidth - d.clientWidth,
+              box: box.scrollWidth - box.clientWidth,
+              cards: getComputedStyle(table).display === 'block',
+              // The box hugs: no band wider than a pixel beside the table.
+              band: Math.max(
+                0,
+                Math.round(
+                  box.clientWidth - table.getBoundingClientRect().width
+                ) - 1
+              ),
+              // Cards take the page's width, not their longest line's.
+              fills:
+                getComputedStyle(table).display === 'block'
+                  ? Math.abs(box.offsetWidth - mainInner) <= 1
+                  : null,
+            };
+          },
+          { s: sel, w }
+        );
+      }
+    }
+    // At 390 the trial balance scrolls inside its box; its account column
+    // keeps 9 rem, so a name wraps in a few lines, not a word per line.
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`${server!.url}/#/tb`);
+    await page.waitForSelector('[data-test=tb-table]');
+    const tbAccount390 = await page.evaluate(() =>
+      Math.round(
+        document
+          .querySelector('[data-test=tb-table] tbody td')!
+          .getBoundingClientRect().width
+      )
+    );
+    t.ok(
+      tbAccount390 >= 144,
+      `lead r106 in Chromium: at 390 the trial balance's account column keeps 9 rem (${tbAccount390} px)`
+    );
+    await setTheme('light');
+    t.deepEqual(
+      fits,
+      Object.fromEntries(
+        Object.keys(fits).map((k) => [
+          k,
+          {
+            sidebar: true,
+            page: 0,
+            box: 0,
+            cards: k.includes(' 1087 '),
+            band: 0,
+            fills: k.includes(' 1087 ') ? true : null,
+          },
+        ])
+      ),
+      'lead r106 in Chromium, light and dark: the trial balance fits 1024 with the sidebar, a long account name wrapping; the ledger is cards at 1087 (831 px of content), across the page, and a table that fits at 1088 (832); at 1920 the trial balance, the ledger and Home’s bank accounts sit in boxes as wide as their tables'
+    );
+
+    // verifier-2 r80 (lead r106: pin the switch edges in both themes): with
+    // the scenario's requester "verifier-invariants", a Human chip
+    // "verifier-probe" and r103's long Delegate id in the list, the
+    // approvals list is cards to 1055 px of content (1311 with the sidebar)
+    // and a table that fits its box from 1056 (1312), light and dark; the
+    // requester on one line.
+    const vje = await draftJE('2026-11-28', '17.00', 'r80 edge (synthetic)');
+    const vreq = await agentTool('request_approval', {
+      agentId: 'verifier-invariants',
+      idempotencyKey: key('r80-edge-req'),
+      schemaName: 'JournalEntry',
+      name: vje,
+    });
+    await api.decide(APPROVER_TOKEN, String(vreq.approval.id), {
+      decision: 'reject',
+      approverKind: 'human',
+      approverId: 'verifier-probe',
+      reason: 'r80: a Human chip at the edge (synthetic)',
+    });
+    const edge: Record<string, unknown> = {};
+    for (const th of ['light', 'dark']) {
+      for (const w of [1311, 1312]) {
+        await page.setViewportSize({ width: w, height: 900 });
+        await page.goto(`${server!.url}/#/approvals?filter=all`);
+        await page.waitForFunction(() =>
+          document
+            .querySelector('main')
+            ?.textContent?.includes('verifier-probe')
+        );
+        await setTheme(th);
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(100);
+        edge[`${th} ${w}`] = await page.evaluate(() => {
+          const d = document.documentElement;
+          const wide = document.querySelector('main .list-wide') as HTMLElement;
+          const shown = wide.getClientRects().length > 0;
+          const who = [
+            ...wide.querySelectorAll('tbody td:nth-child(6) span'),
+          ].find((x) => x.textContent === 'verifier-invariants');
+          return {
+            sidebar:
+              (document.querySelector('[data-test=sidebar]')?.getClientRects()
+                .length ?? 0) > 0,
+            content: Math.round(
+              document
+                .querySelector('[data-test=content]')!
+                .getBoundingClientRect().width
+            ),
+            table: shown,
+            page: d.scrollWidth - d.clientWidth,
+            box: shown ? wide.scrollWidth - wide.clientWidth : null,
+            oneLine: shown ? who?.getClientRects().length === 1 : null,
+          };
+        });
+      }
+    }
+    await setTheme('light');
+    t.deepEqual(
+      edge,
+      Object.fromEntries(
+        Object.keys(edge).map((k) => {
+          const table = k.endsWith(' 1312');
+          return [
+            k,
+            {
+              sidebar: true,
+              content: table ? 1056 : 1055,
+              table,
+              page: 0,
+              box: table ? 0 : null,
+              oneLine: table ? true : null,
+            },
+          ];
+        })
+      ),
+      'verifier-2 r80 in Chromium, light and dark, the sidebar open: with "verifier-invariants" as a requester, a Human chip and a long Delegate id, the approvals list is cards at 1311 (1055 px of content) and a table that fits its box at 1312 (1056 px, 66 rem), the requester on one line'
     );
 
     // r103 (S3 7): a cashier with a long name at 390: the account button
@@ -18780,14 +19237,83 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
             // Truncated or whole (fonts differ by host), never past the
             // button.
             nameInside: name.getBoundingClientRect().right <= b.right + 0.5,
+            // lead r106 (the U1 recheck 4): the account takes at most its
+            // 11 rem, so the company keeps the rest (not squeezed to 0).
+            company:
+              (document.querySelector('[data-test=company]') as HTMLElement)
+                .clientWidth >= (d.clientWidth > 360 ? 32 : 1),
           };
         });
       }
-      const fine = { inside: true, sideways: false, nameInside: true };
+      const fine = {
+        inside: true,
+        sideways: false,
+        nameInside: true,
+        company: true,
+      };
       t.deepEqual(
         bars,
         { 390: fine, 320: fine },
-        'r103 in Chromium at 390 and 320: a cashier with a long name: the account button within the window, its name within the button (truncated when it must), no sideways scroll'
+        'r103 in Chromium at 390 and 320: a cashier with a long name: the account button within the window, its name within the button (truncated when it must), no sideways scroll; r106: the company still shows beside it at 390'
+      );
+      // lead r106 (the U1 recheck 4): a short name at 320 (the suite's
+      // company, "UI Test Co", fits beside it at 390), light and dark: the
+      // company truncates, the name is whole (it says who is in at a shared
+      // till).
+      const short = await api.newCashier(APPROVER_TOKEN, {
+        fullName: 'Lee Nguyen (sample)',
+        approverId: 'Smoke Owner',
+        approverKind: 'human',
+        reason: 'r106: the company gives way first (synthetic)',
+      });
+      const shortPage = await browser.newPage({
+        viewport: { width: 320, height: 800 },
+      });
+      const giveWay: Record<string, unknown> = {};
+      try {
+        await shortPage.goto(`${server!.url}/`);
+        await shortPage.fill('[data-test=token]', short.token);
+        if (await shortPage.locator('[data-test=name]').count())
+          await shortPage.fill('[data-test=name]', 'Lee Nguyen (sample)');
+        await shortPage.click('button[type=submit]');
+        await shortPage.waitForSelector('[data-test=account-button]');
+        for (const th of ['light', 'dark']) {
+          await shortPage.evaluate(
+            (x) => document.documentElement.setAttribute('data-theme', x),
+            th
+          );
+          await shortPage.evaluate(() => document.fonts.ready);
+          await shortPage.waitForTimeout(100);
+          giveWay[th] = await shortPage.evaluate(() => {
+            const c = document.querySelector(
+              '[data-test=company]'
+            ) as HTMLElement;
+            const n = document.querySelector(
+              '[data-test=account-button] span'
+            ) as HTMLElement;
+            const d = document.documentElement;
+            return {
+              companyCut: c.scrollWidth > c.clientWidth,
+              nameWhole: n.scrollWidth <= n.clientWidth,
+              sideways: d.scrollWidth > d.clientWidth,
+            };
+          });
+        }
+      } finally {
+        await shortPage.close();
+        await api
+          .revokeCashier(APPROVER_TOKEN, short.cashier.id, {
+            approverId: 'Smoke Owner',
+            approverKind: 'human',
+            reason: 'r106: test done',
+          })
+          .catch(() => undefined);
+      }
+      const gave = { companyCut: true, nameWhole: true, sideways: false };
+      t.deepEqual(
+        giveWay,
+        { light: gave, dark: gave },
+        'lead r106 in Chromium at 320, light and dark: a cashier with a short name: the company truncates and the name is whole'
       );
     } finally {
       await cashierPage.close();

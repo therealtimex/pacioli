@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
- * The kit's Tabs (pill variant), for one choice of what a region shows: the
+ * RealTimeX's Tabs (pill variant), for one choice of what a region shows: the
  * approvals' status, the bank lines' status, the trial balance's format,
  * VAT sales or purchases. A tablist: only the chosen tab is in the Tab
  * order; Left/Right, Home and End move and choose (automatic activation,
- * as in the kit). The caller marks its region role="tabpanel" with
+ * as in RealTimeX). The caller marks its region role="tabpanel" with
  * id=`controls` and aria-labelledby=`${idBase}-${chosen value}`.
  */
 import { nextTick, ref } from 'vue';

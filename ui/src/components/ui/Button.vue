@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
- * The kit's Button: variants primary (the default), destructive, outline,
+ * RealTimeX's Button: variants primary (the default), destructive, outline,
  * secondary, ghost and link; sizes default (40 px), sm (36), lg (44) and
  * icon. Disabled looks the same in every variant. `loading` disables the
- * button and shows a spinner (the kit's data-loading). With `to` it is a
+ * button and shows a spinner (RealTimeX's data-loading). With `to` it is a
  * router link that looks like a button.
  */
 import type { RouteLocationRaw } from 'vue-router';

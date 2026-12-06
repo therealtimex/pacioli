@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The kit's Select trigger, on a native <select> (its value, keyboard and
+ * RealTimeX's Select trigger, on a native <select> (its value, keyboard and
  * change event stay native). For small header controls: language, theme.
  */
 defineProps<{ modelValue: string }>();

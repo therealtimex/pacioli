@@ -22,7 +22,7 @@ const difference = (a: BankAccountView) =>
 
 <template>
   <div>
-    <Card as="div" class="hidden md:block overflow-x-auto">
+    <Card as="div" class="hidden md:block overflow-x-auto box-hug">
       <table class="tbl" data-test="bank-accounts">
         <thead>
           <tr>

@@ -34,10 +34,10 @@
 # came in without a raise), with #69's testInvoiceSettlements; 266 on
 # 38b6ba62's 265, with #77's testStatementKeyWalk, lead r141); 267 with
 # #68's testAgentRefusals (6ca5e3b4's #28 testCashFlowForeign came in
-# without a raise).
+# without a raise); 268 with #77's testGallery (G1c, ui r116).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=267
+MIN_SPEC_FILES=268
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

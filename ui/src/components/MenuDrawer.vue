@@ -6,7 +6,7 @@
  * close it and App gives focus back to Menu; choosing a page closes it and
  * the new page's heading takes focus (lib/focusHeading).
  */
-import { nextTick, ref, watch } from 'vue';
+import { nextTick, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { t } from '../lib/session';
 import ShellNav from './ShellNav.vue';
@@ -30,9 +30,28 @@ function focusables(): HTMLElement[] {
   );
 }
 
+/**
+ * Product/UX U1 review S4 11: while the panel is open the page behind it
+ * doesn't scroll (the root's overflow, put back as it was on close).
+ */
+let lockedFrom: string | null = null;
+function lock(on: boolean) {
+  const root =
+    typeof document === 'undefined' ? undefined : document.documentElement;
+  if (!root?.style) return;
+  if (on && lockedFrom === null) {
+    lockedFrom = root.style.overflow;
+    root.style.overflow = 'hidden';
+  } else if (!on && lockedFrom !== null) {
+    root.style.overflow = lockedFrom;
+    lockedFrom = null;
+  }
+}
+onUnmounted(() => lock(false));
 watch(
   () => props.open,
   (o) => {
+    lock(o);
     if (!o) return;
     void nextTick(() => {
       const el = panel.value;

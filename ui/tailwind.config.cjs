@@ -3,7 +3,7 @@
  * repo-root tailwind.config.js. Unused classes are purged from the build.
  *
  * Colours are semantic names only, each a variable from src/theme.css (dark
- * and light from RealTimeX's prototype kit 1.0.1). Tailwind's own palette
+ * and light from RealTimeX's design values). Tailwind's own palette
  * (gray-*, red-* …) is left out on purpose: a raw palette class builds
  * nothing, and ui/tests/testDesign.spec.ts fails on one. docs/design.md
  * lists the names and what each means.

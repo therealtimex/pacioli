@@ -4,7 +4,7 @@ export default { inheritAttrs: false };
 
 <script setup lang="ts">
 /**
- * The kit's Dialog, as a modal over the page:
+ * RealTimeX's Dialog, as a modal over the page:
  *
  * - opening it moves focus inside (the first control marked `autofocus`,
  *   else the box itself, so a screen reader reads the title first);
@@ -166,6 +166,9 @@ function onOverlay() {
   transform: translate(-50%, -50%);
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Product/UX G1 review S3-2 (lead r114): one column no wider than the
+     box, so a long word breaks instead of widening the body. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   width: 100%;
   max-width: 32rem;
@@ -199,10 +202,16 @@ function onOverlay() {
 }
 .ui-dialog-description {
   color: var(--color-text-muted);
+  overflow-wrap: break-word;
 }
+/* A long word (a party's name, a reference) breaks where it would
+   overflow: the body scrolls down, never sideways (Product/UX G1 review
+   S3-2). break-word, not anywhere: a table in a dialog keeps its figures
+   whole. */
 .ui-dialog-body {
   min-height: 0;
   overflow-y: auto;
+  overflow-wrap: break-word;
   overscroll-behavior: contain;
 }
 .ui-dialog-footer {

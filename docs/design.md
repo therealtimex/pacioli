@@ -1,6 +1,6 @@
 # Pacioli's design system
 
-Pacioli runs as a RealTimeX Local App, in a panel inside RealTimeX. Its approval UI (`ui/`) should look and behave like the app around it. The reference is **RealTimeX's prototype kit 1.0.1**, which is built from the production RealTimeX desktop app. Pacioli takes the kit's values: colours, font, radius, spacing and type scale. Its own Vue components match the kit's look and behaviour. None of the kit's files are copied.
+Pacioli runs as a RealTimeX Local App, in a panel inside RealTimeX. Its approval UI (`ui/`) should look and behave like the app around it. The reference is **RealTimeX's design values**, those of the production RealTimeX desktop app. Pacioli takes those values: colours, font, radius, spacing and type scale. Its own Vue components match RealTimeX's look and behaviour. No RealTimeX file is copied.
 
 ## Principles
 
@@ -16,32 +16,32 @@ All colour values live in one file, `ui/src/theme.css`. A UI test (`ui/tests/tes
 
 Tailwind (`ui/tailwind.config.cjs`) has only these semantic colours, so `bg-surface`, `text-text-muted`, `border-status-danger-border` and so on. The palette is left out, so a raw palette class builds nothing.
 
-| Token                                                   | Means                                      | Dark                                 | Light                                        |
-| ------------------------------------------------------- | ------------------------------------------ | ------------------------------------ | -------------------------------------------- |
-| `bg`                                                    | The page                                   | `#1b1b1e`                            | `#f8fafc`                                    |
-| `surface`                                               | A card                                     | `#1b1b1e` (the border sets it apart) | `#f8fafc`                                    |
-| `surface-subtle`                                        | Group rows, opening and closing rows       | `#0e0f0f`                            | `#edf2fa`                                    |
-| `chrome`, `chrome-hover`, `chrome-selected`             | The header and nav, as RealTimeX's sidebar | `#0e0f0f` / `#3f3f42` / white 30%    | `#edf2fa` / `#dce6f3` / `#d4e5f2`            |
-| `hover`                                                 | A row or tab under the pointer             | white 10%                            | black 5% (kit 10%; see Contrast)             |
-| `text`                                                  | Body text                                  | `#ffffff`                            | `#0e0f0f`                                    |
-| `text-muted`                                            | Labels, secondary lines                    | white 60%                            | `#5c5f60`                                    |
-| `border`                                                | Cards, inputs, outline buttons             | `#3f3f42`                            | `#b9c2cc`                                    |
-| `border-subtle`                                         | Table rows                                 | white 10%                            | `#d3d4d4`                                    |
-| `accent`, `accent-hover`, `accent-fg`                   | The primary button                         | `#36bffa`, `#0ba5ec`, text `#0e0f0f` | the same                                     |
-| `accent-text`                                           | Links                                      | `#36bffa`                            | `#075f86` (kit ring `#0b79a8`; see Contrast) |
-| `status-{info,success,warn,danger}-{surface,fg,border}` | The four states (below)                    | the kit's values                     | the kit's values                             |
-| `role-{human,agent}-{surface,fg,border}`                | Who acts (below)                           | Pacioli's                            | Pacioli's                                    |
+| Token                                                   | Means                                      | Dark                                 | Light                                                |
+| ------------------------------------------------------- | ------------------------------------------ | ------------------------------------ | ---------------------------------------------------- |
+| `bg`                                                    | The page                                   | `#1b1b1e`                            | `#f8fafc`                                            |
+| `surface`                                               | A card                                     | `#1b1b1e` (the border sets it apart) | `#f8fafc`                                            |
+| `surface-subtle`                                        | Group rows, opening and closing rows       | `#0e0f0f`                            | `#edf2fa`                                            |
+| `chrome`, `chrome-hover`, `chrome-selected`             | The header and nav, as RealTimeX's sidebar | `#0e0f0f` / `#3f3f42` / white 30%    | `#edf2fa` / `#dce6f3` / `#d4e5f2`                    |
+| `hover`                                                 | A row or tab under the pointer             | white 10%                            | black 5% (RealTimeX 10%; see Contrast)               |
+| `text`                                                  | Body text                                  | `#ffffff`                            | `#0e0f0f`                                            |
+| `text-muted`                                            | Labels, secondary lines                    | white 60%                            | `#5c5f60`                                            |
+| `border`                                                | Cards, inputs, outline buttons             | `#3f3f42`                            | `#b9c2cc`                                            |
+| `border-subtle`                                         | Table rows                                 | white 10%                            | `#d3d4d4`                                            |
+| `accent`, `accent-hover`, `accent-fg`                   | The primary button                         | `#36bffa`, `#0ba5ec`, text `#0e0f0f` | the same                                             |
+| `accent-text`                                           | Links                                      | `#36bffa`                            | `#075f86` (RealTimeX's ring `#0b79a8`; see Contrast) |
+| `status-{info,success,warn,danger}-{surface,fg,border}` | The four states (below)                    | RealTimeX's values                   | RealTimeX's values                                   |
+| `role-{human,agent}-{surface,fg,border}`                | Who acts (below)                           | Pacioli's                            | Pacioli's                                            |
 
 Component CSS also reads `--color-input`, `--color-secondary`, `--color-destructive(-fg)`, `--color-focus`, `--color-overlay`, `--color-skeleton` and `--color-tabs-*`. Every one is in `theme.css` for both modes.
 
 - **Radius:** `sm` 2 px, `md` 6 px (buttons, the textarea), `lg` 8 px (cards, alerts, inputs, the dialog), `xl` 12 px, `full` (badges).
-- **Type:** `1rem` is 16 px, as in the kit, so controls match RealTimeX in pixels. Running text is 14 px. The scale is:
+- **Type:** `1rem` is 16 px, as in RealTimeX, so controls match it in pixels. Running text is 14 px. The scale is:
   - caption 12 px (`text-xs`);
   - control 14 px (`text-sm`);
   - section 18 px (`text-lg`);
   - title 24 px (`text-2xl`).
 - **Font:**
-  - Dark mode uses Plus Jakarta Sans and light mode the system sans, as the kit does.
+  - Dark mode uses Plus Jakarta Sans and light mode the system sans, as RealTimeX does.
   - The font is bundled in `ui/src/assets/fonts/` with its SIL OFL 1.1 licence beside it. Nothing loads from the network.
   - Monospace is the system monospace.
 - **Focus:** a 2 px ring in the text colour, 2 px off the surface, on every control.
@@ -50,12 +50,12 @@ Component CSS also reads `--color-input`, `--color-secondary`, `--color-destruct
 
 Every text colour on every surface it is drawn on is at least WCAG AA, 4.5:1, in both modes. That includes rows that can be under the pointer: a plain row, a pending row, the selected bank account. `ui/tests/testDesign.spec.ts` computes all of these pairs from `theme.css`, with transparent colours laid over the page, and fails below 4.5:1.
 
-To get there, light mode differs from the kit in three values (Spike 07 r2):
+To get there, light mode differs from RealTimeX's values in three places (Spike 07 r2):
 
-- **`accent-text` and the Human role:** `#075f86` rather than the kit's accent ring `#0b79a8`. The ring measured 4.12:1 as a link on a pending row and 4.39:1 in the 12 px Human badge.
-- **`hover`:** black 5% rather than the kit's 10%. At 10%, a link on a hovered pending row fell to 3.3:1, and muted text to 4.36:1.
+- **`accent-text` and the Human role:** `#075f86` rather than RealTimeX's accent ring `#0b79a8`. The ring measured 4.12:1 as a link on a pending row and 4.39:1 in the 12 px Human badge.
+- **`hover`:** black 5% rather than RealTimeX's 10%. At 10%, a link on a hovered pending row fell to 3.3:1, and muted text to 4.36:1.
 
-Every light text pair is now 4.65:1 or more. Dark mode is unchanged from the kit, and every dark pair already passed.
+Every light text pair is now 4.65:1 or more. Dark mode keeps RealTimeX's values, and every dark pair already passed.
 
 ## Meanings
 
@@ -69,10 +69,10 @@ Every light text pair is now 4.65:1 or more. Dark mode is unchanged from the kit
 
 ## Roles
 
-The kit has no role colours. Pacioli adds two, built from the kit's values (see Gaps), and keeps them apart from the state colours. Role says who acts; state says what happened.
+RealTimeX's design has no role colours. Pacioli adds two, built from RealTimeX's values (see Gaps), and keeps them apart from the state colours. Role says who acts; state says what happened.
 
-- **Human:** the accent (`role-human-*`), drawn from the kit's accent ring and accent tint (in light, the darker `#075f86`, as for links). The badge has a solid border and a person icon: "Human: Demo Approver".
-- **Machine (Delegate or agent):** violet (`role-agent-*`), drawn from the kit's purple (`#7c3aed` in light; in dark, mixed with white so it reads on the dark surface).
+- **Human:** the accent (`role-human-*`), drawn from RealTimeX's accent ring and accent tint (in light, the darker `#075f86`, as for links). The badge has a solid border and a person icon: "Human: Demo Approver".
+- **Machine (Delegate or agent):** violet (`role-agent-*`), drawn from RealTimeX's purple (`#7c3aed` in light; in dark, mixed with white so it reads on the dark surface).
   - A **Delegate** decision is a violet badge with a **dashed** border and a shield icon. It differs from a Human decision by colour, border and icon, not by the word alone.
   - **The agent's words** (the reason it gave when it created a journal entry) are italic violet text under the facts, with a violet rule on the left, titled as the agent's. They are cut to two lines until the document is opened; opening it shows the reason in full, and a screen reader always reads all of it.
 
@@ -94,6 +94,26 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 | `Skeleton`                                             | Loading                                                                                                                    | Grey blocks plus one "Loading…" status for screen readers. The pulse stops under `prefers-reduced-motion`.                                                                                                                                                                                                                                                                |
 | `Icon`                                                 | Beside a word, never alone                                                                                                 | Pacioli's own line glyphs, hidden from screen readers.                                                                                                                                                                                                                                                                                                                    |
 
+## Gallery
+
+The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `ui/src/components` with sample data, so a prototype matches the app. It uses the app's own styles, never a second copy.
+
+- **Build it and open it:** `yarn gallery:build` writes static files to `ui/gallery/dist` (not committed). Then `yarn gallery:preview` serves them to this computer only (127.0.0.1, port 7468, or `--port <n>`; `--port 0` takes a free one) and prints the address to open. Opening `index.html` as a file gives a blank page: the browser refuses its script from `file://`. The preview is a small server on Node's `http` (`ui/gallery/preview.mjs`), read-only, serving the build's own files and nothing else. The assets are relative, so the same files also work under any path (GitHub Pages serves them under `/pacioli/`). `yarn gallery:typecheck` checks the gallery with the UI's types.
+- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. At 1024 the frame also draws the sidebar, as a 256 px band, and puts the page in a 768 px `content` container, so the `@container content` rules (the approvals list's cards, the ledger's) apply as in the app. At the other widths the sidebar is hidden and the container is the whole frame. The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`.
+- **Focus states:** one page can focus one element only, so under All states a focus state looks like its default. Each one links "Show this state alone", which opens the review bar on it with its focus ring, as a modal dialog's link does.
+- **No server, no token:** the gallery calls no API, stores nothing and holds no token. The sample company is Larkspur Coffee Roasters (sample), USD, in `ui/gallery/sample/`: synthetic only, and pure data (only `import type`).
+- **The sample data is a contract:** it is typed with the view API's own types (`agent-tools/viewTypes.ts`, types only, and the UI's `lib/views.ts`), so a change of shape fails `yarn gallery:typecheck`. `testApprovalUi` also compares its keys with the suite's server.
+
+**The rule: a new component lands with its gallery entry, its states and its sample data, in the same change.**
+
+- **An entry** is `ui/gallery/entries/<the component's path>.ts` (for `ui/src/components/ui/Button.vue`, `entries/ui/Button.ts`). It names its `source`, imports the component and lists its states. The gallery finds every entry by itself.
+- **A base component** (`components/ui/`) shows default, focus, disabled, loading, error and long text, or says in `notApplicable` why it can't. "Long" is the longest a real page puts there: a sentence that wraps, and one unbroken word that must not push the page sideways at 390 px.
+- **A state with `focus`** names the element that has focus when it starts. A modal dialog is shown `alone`.
+- **Prototype pages** (`ui/gallery/pages/`, from G5) use only components that have an entry, and sample data: a closed set.
+- **The checks:**
+  - `ui/tests/testDesign.spec.ts`: every component has an entry with its states (components from before the gallery are listed with the round they're due in, and that list only shrinks); the closed set; sample data is pure data; no storage or fetch in the gallery.
+  - `ui/tests/testGallery.spec.ts`: the build holds no fetch, API address, token-shaped string or local path; the headless pass draws every page and scenario in Chromium at the five widths, light and dark, with no sideways scroll (of the page or of any box inside it), no console error, and focus where the scenario says. `yarn gallery:preview` serves that pass.
+
 ## Dark and light
 
 - **Default:** follow the device (`prefers-color-scheme`). `theme.css` holds the light values on `:root` and the dark values under the media query.
@@ -105,8 +125,15 @@ All are in `ui/src/components/ui/`. They write their own CSS from the tokens.
 Check every page at these widths:
 
 - **A wide window, 1920 px** (or 1440 px with the sidebar hidden): nothing is stretched past its page's width, and there's no centred empty band.
-- **1280 px:** desktop. Tables in full.
-- **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). The approvals list is cards here (its table needs about 60 rem of content), and the general ledger fits: a row's document wraps between its type and number.
+- **1280 px:** desktop. Tables in full, except the approvals list with the sidebar open (cards, below).
+- **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). Here:
+
+  - The approvals list is cards. It is a table from 66 rem of content (a 1312 px window with the sidebar open), and in it document numbers, dates, the requester and a decider's id wrap only between words, never inside one ("JV-1004" and "verifier-invariants" stay whole). Check it in both themes: dark's font is the wider.
+  - The general ledger is cards too. It is a table from 52 rem of content, where a row's document wraps between its type and its number.
+  - The trial balance fits as a table: a long account name wraps at its spaces.
+
+  Check fits in both themes: light uses the system font and dark uses Plus Jakarta Sans, so the same table differs in width by up to about 20 px.
+
 - **560 px:** the RealTimeX Local App panel.
   - The approvals list and bank accounts become cards.
   - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
@@ -119,17 +146,17 @@ Check every page at these widths:
 
   - Pacioli and the company at the top, then Home and Approvals;
   - then three groups: Trading (Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
-  - a section's pages show under it while one of them is open;
+  - a section's pages show under it while one of them is open. The open section is bold, without the fill: only the current page looks selected;
   - at the foot, the account (name and role) opens the theme, the language and Sign out;
   - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
 
   Below 1024 px, one row: Menu · Pacioli · company. Menu opens the same list as a modal panel from the left:
 
-  - focus starts on the current page's item;
+  - focus starts on the current page's item, and the page behind doesn't scroll;
   - Escape, Close or the backdrop give focus back to Menu;
   - choosing a page moves focus to its heading.
 
-  A cashier has no menu: the till only, with the account in the bar. Why 1024 and not 768: statements and ledgers need the width.
+  A cashier has no menu: the till only, with the account in the bar. On a phone, the company gives way before the name: at a shared till, the name says who is signed in. Why 1024 and not 768: statements and ledgers need the width.
 
 - **A statutory form's trace** opens under its line, in the table at 640 px and up and as one more card below: per column, the term in words (which accounts, what is measured, which side, by party), then each account (and party) with its amount, the formula, or the statement figure. Every line opens it, a line without figures too: its mapping is what a reviewer checks.
 - **390 px:** phone. Every table of lines is one card per line (`tbl-cards`). Each card shows the first column, then every other fact labelled, with only empty cells left out. Nothing is cut or hidden behind a tap, screen readers still get a table, and the page never scrolls sideways.
@@ -148,6 +175,8 @@ Check every page at these widths:
 
 **Tables are as wide as their columns,** not stretched across the page (`.tbl`). A statement with up to four figure columns (the P&L as one total or against last year, the balance sheet, cash flow) is capped at 48 rem (`tbl-statement`), so each figure stays near its line.
 
+From 640 px, the box around a table is as wide as the table, never wider than the page, so there's no empty band to the right of the figures. This applies to a statement, the trial balance, Home's bank accounts, and the general ledger while it is a table (`box-hug`, `box-hug-content`).
+
 ## Charts
 
 Home's charts (#26) for the fiscal year so far, drawn as SVG by `ui/src/components/ChartSvg.vue`, with no chart library:
@@ -160,7 +189,7 @@ Home's charts (#26) for the fiscal year so far, drawn as SVG by `ui/src/componen
 
 ## Review checklist
 
-Run it the way the kit's guide does, for each page and each state that applies:
+Run it for each page and each state that applies:
 
 1. **States:**
    - default;
@@ -175,8 +204,9 @@ Run it the way the kit's guide does, for each page and each state that applies:
    - Enter records the decision, and focus lands on the notice.
 4. **Facts first:** on a remark-less journal entry, the party or first account is on the line, whole. The agent's words come under it, violet, cut to two lines until opened.
 5. **Roles:** a Human decision and a Delegate decision differ at a glance (colour, border, icon).
-6. **No raw colours, AA contrast, and real spaces:** `ui/tests/testDesign.spec.ts` passes. Two pieces of inline text (a label and a link) need a real space between them, not just a margin, or a screen reader reads them as one word. Vue's default whitespace mode drops the line break between two elements written on separate lines, so write `{{ ' ' }}`.
-7. **The gate:**
+6. **The gallery:** a new component has its gallery entry with its states and sample data (see Gallery), and `ui/tests/testGallery.spec.ts` passes.
+7. **No raw colours, AA contrast, and real spaces:** `ui/tests/testDesign.spec.ts` passes. Two pieces of inline text (a label and a link) need a real space between them, not just a margin, or a screen reader reads them as one word. Vue's default whitespace mode drops the line break between two elements written on separate lines, so write `{{ ' ' }}`.
+8. **The gate:**
    - the token is in `sessionStorage` only;
    - the confirmation repeats the decision, the id, the totals, who decides and the reason;
    - what the page shows is the stored snapshot. That includes an invoice line's description, under its item, whole (wrapped, line breaks kept). An approval recorded before descriptions were in the approved content (Spike 08 r2) has none in its snapshot, so its page shows none, and never takes one from the live draft.
@@ -187,13 +217,13 @@ Run it the way the kit's guide does, for each page and each state that applies:
 
 `node ui/scripts/browser-check.mjs … --theme dark|light --keyboard APB-000n` runs most of this on a synthetic company and reports it.
 
-## Gaps (where the kit has nothing for us yet)
+## Gaps (where RealTimeX's design has nothing for us yet)
 
-- **Role colours.** The kit has no colour for who acts. Pacioli's `role-human` and `role-agent` are built from the kit's accent and purple. Ask the kit owner for role tokens.
+- **Role colours.** RealTimeX's design has no colour for who acts. Pacioli's `role-human` and `role-agent` are built from RealTimeX's accent and purple. Ask RealTimeX's designers for role tokens.
 - **The host's theme.** RealTimeX does not pass its theme to a Local App. A query parameter on the Local App URL, or a message on change, would let the panel follow RealTimeX rather than the operating system.
-- **Input edge and focus.** The kit's Input has no border and no focus ring. In light mode its fill (`#f9f9f9`) barely differs from a card (`#f8fafc`). Pacioli adds a 1 px `border` and the kit's button focus ring to inputs and the textarea.
-- **FieldError colour.** The kit's FieldError uses `text-destructive`, which in dark mode is the destructive _surface_ colour, close to invisible as text. Pacioli uses `status-danger-fg`.
-- **Link colour.** The kit's link button uses `#36bffa` in light mode too (about 2:1 on white). Pacioli uses a darker accent, `#075f86`, for links and the Human role in light (see Contrast).
-- **Tabs.** The kit's Tabs keep production `gray-*` classes. Pacioli takes their resolved values (pill variant) as tokens, and makes the chosen tab bold as well as filled.
-- **Icons.** The kit uses Phosphor. Bundling it would add a dependency, so Pacioli draws a few simple glyphs of its own for now.
+- **Input edge and focus.** RealTimeX's Input has no border and no focus ring. In light mode its fill (`#f9f9f9`) barely differs from a card (`#f8fafc`). Pacioli adds a 1 px `border` and RealTimeX's button focus ring to inputs and the textarea.
+- **FieldError colour.** RealTimeX's FieldError uses `text-destructive`, which in dark mode is the destructive _surface_ colour, close to invisible as text. Pacioli uses `status-danger-fg`.
+- **Link colour.** RealTimeX's link button uses `#36bffa` in light mode too (about 2:1 on white). Pacioli uses a darker accent, `#075f86`, for links and the Human role in light (see Contrast).
+- **Tabs.** RealTimeX's Tabs keep production `gray-*` classes. Pacioli takes their resolved values (pill variant) as tokens, and makes the chosen tab bold as well as filled.
+- **Icons.** RealTimeX uses Phosphor icons. Bundling them would add a dependency, so Pacioli draws a few simple glyphs of its own for now.
 - **Toast, Switch.** Not used yet.

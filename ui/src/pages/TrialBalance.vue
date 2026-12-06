@@ -78,7 +78,7 @@ watch([period, format], () => void tb.load());
       v-if="view"
       id="tb-panel"
       as="div"
-      class="overflow-x-auto"
+      class="overflow-x-auto box-hug"
       role="tabpanel"
       :aria-labelledby="`tb-format-${format}`"
     >
@@ -106,7 +106,10 @@ watch([period, format], () => void tb.load());
             :key="r.account"
             :class="r.isGroup ? 'bg-surface-subtle font-semibold' : ''"
           >
-            <td class="whitespace-nowrap">
+            <!-- Product/UX's U1 recheck 1 (lead r106): a long account name
+                 wraps at its spaces, so the six figures fit 720 px of
+                 content (1024 with the sidebar) in either font. -->
+            <td class="tb-account">
               <span
                 class="inline-block"
                 :class="INDENT[Math.min(r.level, INDENT.length - 1)]"
@@ -150,3 +153,9 @@ watch([period, format], () => void tb.load());
     </Card>
   </main>
 </template>
+
+<style>
+.tb-account {
+  min-width: 9rem;
+}
+</style>
