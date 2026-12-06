@@ -86,6 +86,9 @@ export function harness(fyo: Fyo, prefix: string) {
    * posted), for each live entry whose lines' differences make up its
    * generated exchange-difference line, or 0 when it has none: every live
    * entry is read, not only those with a generated line (verifier-2 r96).
+   * Lead r98: a cash account's own realised difference is on
+   * realisedExchangeOnCash (negated) and in the exchange effect, which is
+   * the revaluation rows on cash plus those differences.
    */
   async function tieOut(t: test.Test, cf: Any, tag: string) {
     const raw = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -146,10 +149,14 @@ export function harness(fyo: Fyo, prefix: string) {
       byEntry.set(l.parent, [...(byEntry.get(l.parent) ?? []), l]);
     }
     const realised: { date: string; account: string; amount: Any }[] = [];
+    // lead r98: the same on cash accounts (gain positive), for the exchange
+    // effect.
+    const realisedCash: { date: string; amount: Any }[] = [];
     for (const [entry, ls] of byEntry) {
       let generated = m(0);
       let sum = m(0);
       const parts: { account: string; amount: Any }[] = [];
+      const cashParts: Any[] = [];
       for (const l of ls) {
         if (l.isExchangeDifference) {
           generated = generated.add(m(l.credit ?? 0)).sub(m(l.debit ?? 0));
@@ -176,9 +183,12 @@ export function harness(fyo: Fyo, prefix: string) {
         const section = sectionOf.get(l.account);
         if (section === 'investing' || section === 'financing')
           parts.push({ account: l.account, amount });
+        if (cash.has(l.account)) cashParts.push(amount);
       }
       if (!sum.eq(generated)) continue;
       for (const x of parts) realised.push({ date: liveJE.get(entry)!, ...x });
+      for (const amount of cashParts)
+        realisedCash.push({ date: liveJE.get(entry)!, amount });
     }
     const onLine = new Set(
       (cf.basis.accounts as Any[])
@@ -207,6 +217,37 @@ export function harness(fyo: Fyo, prefix: string) {
         if (x.date < from || x.date > to) continue;
         wantRe.set(x.account, (wantRe.get(x.account) ?? m(0)).sub(x.amount));
       }
+      // lead r98: the exchange effect is the revaluation rows on cash plus
+      // cash's own realised differences; the latter come out of operating
+      // on realisedExchangeOnCash.
+      let onCash = m(0);
+      for (const x of realisedCash)
+        if (x.date >= from && x.date <= to) onCash = onCash.add(x.amount);
+      let revalCash = m(0);
+      for (const r of raw) {
+        const day = ledgerDateToISO(r.date)!;
+        if (day < from || day > to) continue;
+        if (cash.has(r.account) && reval.has(r.referenceName))
+          revalCash = revalCash.add(m(r.debit ?? 0).sub(r.credit ?? 0));
+      }
+      n += 2;
+      const cashLine = [...cf.operating.adjustments].find(
+        (l: Any) => l.line === 'realisedExchangeOnCash'
+      );
+      if (s(cashLine ? m(cashLine.amounts[i]) : m(0)) !== s(onCash.neg()))
+        wrong.push({
+          tag,
+          from,
+          realisedOnCash: cashLine?.amounts[i] ?? null,
+          ledger: s(onCash.neg()),
+        });
+      if (cf.exchangeEffect.amounts[i] !== s(revalCash.add(onCash)))
+        wrong.push({
+          tag,
+          from,
+          exchangeEffect: cf.exchangeEffect.amounts[i],
+          ledger: s(revalCash.add(onCash)),
+        });
       for (const r of raw) {
         const day = ledgerDateToISO(r.date)!;
         if (day < from || day > to) continue;
@@ -231,8 +272,12 @@ export function harness(fyo: Fyo, prefix: string) {
             (x, a) => x.add(a.amounts[i]),
             m(0)
           );
-          const expected =
-            l.line === 'unrealisedExchangeOnCash' ? '0.00' : l.amounts[i];
+          const expected = [
+            'unrealisedExchangeOnCash',
+            'realisedExchangeOnCash',
+          ].includes(l.line)
+            ? '0.00'
+            : l.amounts[i];
           if (s(sum) !== expected)
             wrong.push({ tag, from, line: `${sec}/${l.line}`, sum: s(sum) });
           for (const a of l.accounts) {
@@ -270,7 +315,7 @@ export function harness(fyo: Fyo, prefix: string) {
     t.deepEqual(
       wrong,
       [],
-      `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, the realised part on realisedExchange, lines = accounts, operating adds up`
+      `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, the realised part on realisedExchange, cash's own realised part on realisedExchangeOnCash and the exchange effect, lines = accounts, operating adds up`
     );
     t.ok(cf.reconciles, `${tag}: reconciles`);
   }

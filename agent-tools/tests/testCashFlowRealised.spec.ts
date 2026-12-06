@@ -17,6 +17,11 @@
  * - United States: a EUR loan revalued at year end (#28 r92), then repaid
  *   in part at a gain and the rest from a EUR bank at a loss; a EUR
  *   deposit collected at a gain.
+ * - Foreign cash's own realised difference (lead r98; IAS 7 ¶28, TT133
+ *   line 61): a EUR bank paid out at a rate other than its book rate. The
+ *   difference is the effect of exchange rates on cash: taken out of
+ *   operating by `realisedExchangeOnCash` and shown in `exchangeEffect`
+ *   (the US EUR bank's 120; a TT133 EUR bank paying an expense and sold).
  *
  * For every period of every statement (yearly, quarterly, monthly) tieOut
  * ties each non-cash account's movement to its lines in full and its part
@@ -420,6 +425,71 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
       );
   });
 
+  // lead r98: foreign cash's own realised difference is the effect of
+  // exchange rates on cash (IAS 7 ¶28; TT133 B03 line 61), not operating.
+  test('Vietnam 2027: a EUR bank paid out and sold at rates other than its book rate: the difference on the exchange effect', async (t) => {
+    const out = await createSubAccount(fyo, {
+      parent: '1122',
+      code: '1122-07',
+      name: 'Ngân hàng D (EUR)',
+      currency: 'EUR',
+    });
+    code.set('1122-07', out.name);
+    await je('2027-06-01', 'MUA-EUR', [
+      { account: acc('1122-07'), foreignDebit: '1000', exchangeRate: '25000' },
+      { account: acc('1121-02'), credit: '25000000' },
+    ]);
+    // Half spent on an expense at 26,000: 12,500,000 off the bank's book,
+    // a 500,000 gain (515-05).
+    await je('2027-07-01', 'CHI-EUR', [
+      { account: acc('6422'), debit: '13000000' },
+      { account: acc('1122-07'), foreignCredit: '500', exchangeRate: '26000' },
+    ]);
+    // The rest sold into VND at 24,000: a 500,000 loss (635-05).
+    await je('2027-08-01', 'BAN-EUR', [
+      { account: acc('1121-02'), debit: '12000000' },
+      { account: acc('1122-07'), foreignCredit: '500', exchangeRate: '24000' },
+    ]);
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2027-06-01',
+      toDate: '2027-08-31',
+      periodicity: 'monthly',
+    });
+    t.deepEqual(
+      {
+        netProfit: cf.operating.netProfit.amounts,
+        realisedExchangeOnCash:
+          line(cf, 'operating', 'realisedExchangeOnCash')?.amounts ?? null,
+        realisedExchange: line(cf, 'operating', 'realisedExchange'),
+        operating: cf.operating.total.amounts,
+        exchangeEffect: cf.exchangeEffect.amounts,
+        netChange: cf.netChange.amounts,
+        reconciles: cf.reconciles,
+      },
+      {
+        netProfit: ['0.00', '-12500000.00', '-500000.00'],
+        realisedExchangeOnCash: ['0.00', '-500000.00', '500000.00'],
+        realisedExchange: null,
+        operating: ['0.00', '-13000000.00', '0.00'],
+        exchangeEffect: ['0.00', '500000.00', '-500000.00'],
+        netChange: ['0.00', '-12500000.00', '-500000.00'],
+        reconciles: true,
+      },
+      'July: the expense at the 13,000,000 paid, the bank’s 500,000 gain on the exchange effect; August: the sale’s 500,000 loss on the exchange effect, operating 0'
+    );
+    await tieOut(t, cf, 'VN 2027-06..08 (EUR bank)');
+    for (const periodicity of ['yearly', 'quarterly', 'monthly'])
+      await tieOut(
+        t,
+        await read('get_cash_flow_statement', {
+          fromDate: '2027-01-01',
+          toDate: '2027-12-31',
+          periodicity,
+        }),
+        `VN 2027 ${periodicity}, with the EUR bank`
+      );
+  });
+
   test('cleanup: Vietnam', async () => {
     await fyo.close();
   });
@@ -526,7 +596,7 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
     ]);
   });
 
-  test('US 2027 by quarter: borrowings at the cash paid, the realised differences out of operating; the EUR bank’s own gain stays', async (t) => {
+  test('US 2027 by quarter: borrowings at the cash paid, the realised differences out of operating; the EUR bank’s own gain on the exchange effect (r98)', async (t) => {
     const cf = await read('get_cash_flow_statement', {
       fromDate: '2027-01-01',
       toDate: '2027-09-30',
@@ -538,6 +608,8 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
       {
         netProfit: cf.operating.netProfit.amounts,
         realisedExchange: amounts(line(cf, 'operating', 'realisedExchange')),
+        realisedExchangeOnCash:
+          line(cf, 'operating', 'realisedExchangeOnCash')?.amounts ?? null,
         operating: cf.operating.total.amounts,
         borrowings: amounts(line(cf, 'financing', 'borrowings')),
         loansGiven: amounts(line(cf, 'investing', 'loansGiven')),
@@ -550,13 +622,14 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
           ['EUR Deposit', '0.00', '0.00', '-50.00'],
           ['EUR Loan', '-100.00', '60.00', '0.00'],
         ],
-        operating: ['0.00', '120.00', '0.00'],
+        realisedExchangeOnCash: ['0.00', '-120.00', '0.00'],
+        operating: ['0.00', '0.00', '0.00'],
         borrowings: [['EUR Loan', '-2300.00', '-3660.00', '0.00']],
         loansGiven: [['EUR Deposit', '0.00', '-1200.00', '1250.00']],
-        exchangeEffect: ['0.00', '0.00', '0.00'],
+        exchangeEffect: ['0.00', '120.00', '0.00'],
         netChange: ['-2300.00', '-4740.00', '1250.00'],
       },
-      'Q1: 2,300 paid, the 100 gain out of operating; Q2: 3,660 paid (EUR 3,000 at 1.22), the loan’s 60 loss added back, the EUR bank’s 120 gain still in operating; Q3: the deposit’s 1,250 received, its 50 gain out'
+      'Q1: 2,300 paid, the 100 gain out of operating; Q2: 3,660 paid (EUR 3,000 at 1.22), the loan’s 60 loss added back, the EUR bank’s own 120 gain (paid out at 1.22 against its 1.18) out of operating and on the exchange effect (r98; IAS 7 ¶28); Q3: the deposit’s 1,250 received, its 50 gain out'
     );
     await tieOut(t, cf, 'US 2027 Q1–Q3');
   });
