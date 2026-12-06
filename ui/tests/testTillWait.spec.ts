@@ -233,6 +233,13 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           true,
           'the retry loading state is visible'
         );
+        t.notOk(
+          retry.props.disabled,
+          'loading does not disable the focused native button'
+        );
+        fire(retry, 'onClick', {});
+        await settle();
+        t.equal(calls, 2, 'activation while loading starts no second read');
         answer.resolve({ tills: [waiting] });
         await settle();
         t.equal(
@@ -314,22 +321,17 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         mocks: mocks(lang, { view: () => answer.promise }),
       }
     );
-    const doc = document;
-    const originalQuery = doc.querySelector;
     let printFocused = false;
-    doc.querySelector = ((selector: string) =>
-      selector.includes('till-print')
-        ? {
-            tagName: 'BUTTON',
-            focus: () => {
-              printFocused = true;
-            },
-            hasAttribute: () => true,
-          }
-        : null) as Document['querySelector'];
+    const click = {
+      currentTarget: {
+        focus: () => {
+          printFocused = true;
+        },
+      },
+    };
     try {
       const print = page.one('till-print');
-      fire(print ?? undefined, 'onClick', {});
+      fire(print ?? undefined, 'onClick', click);
       await settle();
       answer.reject(refusal());
       await settle();
@@ -342,7 +344,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       t.ok(printFocused, 'focus returns to Print receipt after the refusal');
       const wait = page.one('till-wait');
       answer = deferred<never>();
-      fire(print ?? undefined, 'onClick', {});
+      fire(print ?? undefined, 'onClick', click);
       await settle();
       t.equal(
         page.one('till-wait'),
@@ -353,7 +355,79 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       await settle();
       t.equal(page.one('till-wait'), wait, 'the same refusal keeps its alert');
     } finally {
-      doc.querySelector = originalQuery;
+      page.unmount();
+    }
+  });
+
+  test(`#80 ${lang}: useLoad keeps a session wait during reload and clears it for a new session`, async (t) => {
+    const refusal = new ApiError(
+      403,
+      'FORBIDDEN',
+      'session belongs to the owner',
+      {
+        reason: 'TILL_SESSION_NOT_YOURS',
+        openedBy: 'owner',
+      }
+    );
+    // The session page installs the same API/session context as the hook.
+    const page = await mountPage(path.join(pages, 'TillSession.vue'), {
+      props: { name: 'TILL-0080' },
+      route: '/till/sessions/TILL-0080',
+      mocks: mocks(lang, {
+        view: async () => {
+          throw refusal;
+        },
+      }),
+    });
+    try {
+      const { useLoad } = await import('../src/lib/useLoad');
+      let source = 'TILL-0080';
+      let answer = deferred<{ name: string }>();
+      const makeLoad = useLoad as (
+        fn: () => Promise<{ name: string }>,
+        key?: () => unknown
+      ) => ReturnType<typeof useLoad>;
+      const state = makeLoad(
+        () => answer.promise,
+        () => source
+      );
+      const first = state.load();
+      answer.reject(refusal);
+      await first;
+      t.ok(state.wait.value, 'the session wait is recognized');
+      const wait = state.wait.value;
+      answer = deferred<{ name: string }>();
+      const reload = state.load();
+      t.equal(
+        state.wait.value,
+        wait,
+        'the same session keeps its alert while reloading'
+      );
+      answer.reject(refusal);
+      await reload;
+      t.ok(state.wait.value, 'the unchanged refusal still waits');
+      answer = deferred<{ name: string }>();
+      source = 'TILL-0081';
+      const next = state.load();
+      t.equal(
+        state.wait.value,
+        null,
+        'a new session does not show the old session wait'
+      );
+      t.equal(
+        state.data.value,
+        null,
+        'no previous session data under the new name'
+      );
+      answer.resolve({ name: source });
+      await next;
+      t.deepEqual(
+        state.data.value,
+        { name: 'TILL-0081' },
+        'the new answer replaces the wait'
+      );
+      t.equal(state.wait.value, null, 'success clears the wait');
+    } finally {
       page.unmount();
     }
   });
