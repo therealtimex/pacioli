@@ -87,6 +87,7 @@ export function register(router: Router) {
   router.get('/api/view/agent-actions', respond('agent-actions'));
   router.get('/api/view/accounts', respond('accounts'));
   router.get('/api/view/number-series', respond('number-series'));
+  router.get('/api/view/number-series-history', respond('number-series-history'));
   router.get('/api/view/contacts', respond('contacts'));
   router.get('/api/view/tax-templates', respond('tax-templates'));
   router.get('/api/view/payroll-mappings', respond('payroll-mappings'));

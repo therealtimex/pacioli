@@ -4,6 +4,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Added
+- **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). The agent tools and the owner's view API show a series history with who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
+
 ### Fixed
 - **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
 

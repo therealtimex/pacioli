@@ -876,4 +876,47 @@ test('re-import: a changed stated VAT or basis is a conflict, never existing (le
   t.equal(out.created, 0, 'nothing created');
 });
 
+test('#81: a rejected import total keeps its discarded invoice number', async (t) => {
+  const xml = fs.readFileSync(path.join(XML_DIR, '1C26TXX_0000001.xml'), 'utf8')
+    .replace('<SHDon>1</SHDon>', '<SHDon>8181</SHDon>');
+  const sync = Doc.prototype.sync;
+  let name = '';
+  Doc.prototype.sync = async function () {
+    const out = await sync.call(this);
+    if (this.schemaName === 'SalesInvoice' && !this.submitted && !name) {
+      name = this.name!;
+      // Simulate the core returning a saved total that differs from the source.
+      this.grandTotal = (this.grandTotal as ReturnType<typeof fyo.pesa>).add(1);
+    }
+    return out;
+  };
+  const key = k('mismatch');
+  let out;
+  try {
+    out = await run('import_sales_invoices', sales({
+      idempotencyKey: key,
+      files: [{ name: 'synthetic-mismatch.xml', content: xml }],
+    }));
+  } finally {
+    Doc.prototype.sync = sync;
+  }
+  t.equal(out.created, 0);
+  t.equal(out.refused[0].reason, 'core-differs');
+  t.ok(name, 'a numbered invoice was saved');
+  t.notOk(await fyo.db.exists('SalesInvoice', name), 'mismatched draft deleted');
+  const events = await fyo.db.getAllRaw('AuditRecord', {
+    fields: ['after', 'source', 'referenceName'],
+    filters: { kind: 'NumberSeriesDiscarded', targetType: 'SalesInvoice', targetName: name },
+  });
+  t.equal(events.length, 1, 'one event for the deleted invoice');
+  t.deepEqual([events[0].source, events[0].referenceName], ['import_mismatch', key]);
+  const history = await run('get_number_series_history', {
+    schemaName: 'SalesInvoice', prefix: 'SINV-', from: '2026-07-02', to: '2026-07-02',
+  });
+  const row = history.numbers.find((r: {name: string}) => r.name === name);
+  t.equal(row.status, 'discarded');
+  t.equal(row.discarded.by, who.agentId);
+  t.equal(row.discarded.reason, out.refused[0].message, 'the source-total mismatch is explained in its own words');
+});
+
 closeTestFyo(fyo, __filename);

@@ -128,6 +128,11 @@ import {
 } from './helpers';
 import { invoiceSettlements } from './invoiceSettlements';
 import { AGENT_TOOL_CALL } from './store';
+import {
+  numberSeriesHistory,
+  numberSeriesHistoryInput,
+} from './tools/numberSeriesHistory';
+import type { NumberSeriesHistoryView } from './viewTypes';
 import type {
   LedgerView,
   StatementLedgerQuery,
@@ -327,6 +332,7 @@ export const VIEW_ROUTES = [
   'agent-actions',
   'accounts',
   'number-series',
+  'number-series-history',
   'contacts',
   'tax-templates',
   'payroll-mappings',
@@ -1145,6 +1151,16 @@ const ROUTES: Record<
   async 'number-series'(fyo, query) {
     const q = parse<InferShape<typeof seriesQuery.shape>>(seriesQuery, query);
     return { numberSeries: await read(fyo, 'get_number_series', defined(q)) };
+  },
+
+  async 'number-series-history'(fyo, query): Promise<NumberSeriesHistoryView> {
+    const q = parse<InferShape<typeof numberSeriesHistoryInput.shape>>(
+      numberSeriesHistoryInput,
+      query
+    );
+    return {
+      numberSeriesHistory: await serialized(() => numberSeriesHistory(fyo, q)),
+    };
   },
 
   async contacts(fyo, query) {
