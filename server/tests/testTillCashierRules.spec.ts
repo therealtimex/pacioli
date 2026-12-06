@@ -347,6 +347,24 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
     'closedBy her name, closedByLogin her id'
   );
   const batch = closed.json.batch.id as string;
+  // #80: closing is not posting. Both roles can see why the till waits;
+  // only the approver receives the batch link, never its contents here.
+  for (const tk of [MAIN_TOKEN, lan.token, minh.token]) {
+    const q = (await view(tk, 'tills')).json.tills.find((x: Any) => x.name === 'Quầy 1');
+    t.deepEqual(
+      [q.openSession, q.waitingSession],
+      [null, {
+        name: n.lanSession,
+        status: 'closingRequested',
+        ...(tk === MAIN_TOKEN ? { batch } : {}),
+      }],
+      '#80: the closing wait is visible, with a batch link only for the approver'
+    );
+  }
+  const cashierDecision = await call('POST', `/api/approvals/${batch}/decide`, minh.token, {
+    decision: 'approve', approverId: 'cashier', approverKind: 'human', reason: 'not allowed',
+  });
+  t.equal(cashierDecision.status, 403, '#80: the waiting summary grants no cashier approval authority');
   const [row] = (await mainFyo().db.getAllRaw('AgentApprovalBatch', {
     fields: ['draftedBy', 'requestReason'],
     filters: { name: batch },
@@ -364,6 +382,11 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
     reason: 'counted',
   });
   t.equal(decided.status, 200, `the approver decides it (not a self-approval) (${JSON.stringify(decided.json).slice(0, 200)})`);
+  t.equal(
+    (await view(lan.token, 'tills')).json.tills.find((x: Any) => x.name === 'Quầy 1').waitingSession?.status,
+    'approved',
+    '#80: approved but not posted still waits'
+  );
   t.ok((await callLog('till_close')).includes(`till:cashier:${lan.id}`), 'the call log names her on the close');
   // Posted (the till's batch posts from the approval route), her sale is a
   // return's source anywhere (Q2): Minh, in his own session, reads it.
@@ -404,6 +427,7 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   );
   const tills = (await view(MAIN_TOKEN, 'tills')).json.tills as Any[];
   const q1 = tills.find((x) => x.name === 'Quầy 1');
+  t.equal(q1.waitingSession, null, '#80: posting clears the wait');
   t.deepEqual(
     [q1.lastClose.session, Number(q1.lastClose.closingTotal), Number(q1.lastClose.cashOut), Number(q1.lastClose.expected)],
     [n.lanSession, 150000, 0, 150000],
