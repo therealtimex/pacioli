@@ -2586,6 +2586,25 @@ export default language({
       'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
     'companies.refused.duplicateTokens':
       'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
+    // #83 (lead r101): a company and its RealTimeX workspace.
+    'companies.refused.workspaceSlug':
+      'Pacioli nie może zapisać takiej nazwy obszaru roboczego: użyj liter, cyfr, kropek, myślników lub podkreśleń, najwyżej 100 znaków.',
+    'companies.refused.companyBound':
+      'Ta firma jest już połączona z obszarem roboczym. Najpierw go odłącz.',
+    'companies.refused.workspaceHasCompany':
+      'Ten obszar roboczy prowadzi już księgi innej firmy. Jeden obszar roboczy prowadzi jedną firmę.',
+    'companies.refused.companyNotBound':
+      'Ta firma nie jest połączona z żadnym obszarem roboczym.',
+    'companies.refused.workspaceHeader':
+      'Wywołanie podało obszar roboczy, którego Pacioli nie może odczytać.',
+    'companies.refused.workspaceNotSaved':
+      'Pacioli nie zapisał obszaru roboczego. Spróbuj ponownie za chwilę.',
+    'companies.refused.agentKeyInEnv':
+      'Klucz agenta tej firmy jest ustawiony tam, gdzie uruchamia się Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Wymień go tam i uruchom Pacioli ponownie.',
+    'companies.refused.workspaceRequired':
+      'Ta firma jest połączona z obszarem roboczym, a wywołanie żadnego nie podało.',
+    'companies.refused.workspaceMismatch':
+      'Ta firma jest połączona z innym obszarem roboczym.',
     'action.confirm': 'POTWIERDZENIE ZAMÓWIENIA',
     'doc.confirm':
       'Zatwierdzenie pozwala potwierdzić to zamówienie zakupu dokładnie tak, jak pokazano. Nic nie księguje.',
@@ -2814,6 +2833,18 @@ export default language({
       'Klucz firmy {name} (zarchiwizowanej)',
     'agentAccess.short.unopened_company':
       'Klucz firmy {name}, której folder się nie otworzył',
+    // #83 (lead r101): klucz firmy i obszar roboczy RealTimeX.
+    'agentAccess.reason.workspace_required':
+      'Klucz agenta tej firmy przyszedł o {at} bez nazwy jej obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli agent tej firmy wtedy pracował, pominął obszar roboczy: odrzuć ten alert. Jeśli nie, ktoś inny ma ten klucz: wymień go w Firmach.',
+    'agentAccess.reason.workspace_mismatch':
+      'Klucz agenta tej firmy przyszedł o {at} z innego obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli przeniesiono tę firmę do nowego obszaru roboczego, odłącz stary w Firmach. Jeśli nie, klucz jest tam, gdzie nie powinien być: w RealTimeX, Settings → Secrets, ogranicz go do obszaru roboczego tej firmy albo wymień go w Firmach.',
+    'agentAccess.reason.workspace_has_company':
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który prowadzi księgi innej firmy, więc Pacioli go odrzucił: jeden obszar roboczy prowadzi jedną firmę. Daj tej firmie własny obszar roboczy i umieść tam jej klucz agenta (w RealTimeX, Settings → Secrets).',
+    'agentAccess.short.workspace_required':
+      'Bez obszaru roboczego (ta firma ma swój)',
+    'agentAccess.short.workspace_mismatch': 'Z innego obszaru roboczego',
+    'agentAccess.short.workspace_has_company':
+      'Z obszaru roboczego innej firmy',
     'agentAccess.count.one': '{count} odrzucone wywołanie od {first}.',
     'agentAccess.count.few': '{count} odrzucone wywołania od {first}.',
     'agentAccess.count.many': '{count} odrzuconych wywołań od {first}.',
@@ -2826,6 +2857,8 @@ export default language({
       'Twój agent wysyła teraz swój klucz agenta. Wymień swój klucz zatwierdzającego: każdy, kto ma stary, może zatwierdzać. Potem odrzuć ten alert.',
     'agentAccess.dismissReplace':
       'Odrzuć go dopiero, gdy wymienisz swój klucz zatwierdzającego.',
+    'agentAccess.dismissWorkspace':
+      'Odrzuć go dopiero, gdy klucz agenta tej firmy będzie tylko w jej własnym obszarze roboczym.',
     'agentAccess.dismissTitle': 'Odrzucić ten alert?',
     'agentAccess.dismissWhat':
       'Zniknie ze strony głównej, dopóki agent nie zostanie znowu odrzucony. Odrzucone wywołania zostają na liście w Aktywności agenta.',
@@ -2833,7 +2866,7 @@ export default language({
     'agentAccess.howReplace': 'Jak go wymienić',
     'agentAccess.refusedTitle': 'Odrzucone, zanim dotarły do ksiąg',
     'agentAccess.refusedIntro':
-      'Wywołania, które Pacioli odrzucił, bo klucza agenta brakowało albo był błędny. Nic nie zostało przygotowane.',
+      'Wywołania, które Pacioli odrzucił, bo klucza agenta brakowało, był błędny albo przyszedł z niewłaściwego obszaru roboczego. Nic nie zostało przygotowane.',
     'agentAccess.col.what': 'Co się stało',
     'agentAccess.col.times': 'Razy',
     'agentKey.title': 'Połącz swojego agenta',

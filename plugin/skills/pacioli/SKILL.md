@@ -62,6 +62,28 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
   - `get_setup_status` and `get_company_context` name the company the token reaches. Check it is the company the Human gave you before you draft; if it isn't, stop and tell the Human. Don't work in those books.
   - If the Human gave you the company's id, send `X-Pacioli-Company: <id>` too: a token for another company is then refused (403 `"company_mismatch"`), not taken. The header can only confirm the company your token is for; it never chooses one.
 
+**In a RealTimeX workspace for one company** (its `AGENTS.md` names the company's id and the workspace's slug):
+- **A workspace keeps one company's books, and a company is kept by one workspace.** Never work in another company's books from here, and never hold a second company's key.
+- **Your key is in the workspace's secrets,** in the item the Human named (for example `pacioli-agent-<company id>`). Use it only through the helper, so that it is never in a command line, a file or the chat:
+  ```sh
+  rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://pacioli-agent-<company id> -- \
+    node <this skill>/scripts/pacioli-call.js get_company_context \
+      --url http://127.0.0.1:<port> --company <company id> --workspace <workspace slug>
+  ```
+  - The tool's input is a JSON file after the tool's name, or `-` to read it from standard input. The helper prints the whole answer, and exits 0 when the call succeeded, 1 when it was refused, and 2 when the command was wrong (nothing was sent).
+  - It takes the key only from the environment. Never pass it as an option, and never print or copy the secret.
+  - It sends the key only to Pacioli on this computer (`127.0.0.1`, `localhost` or `::1`). Any other address exits 2.
+- **Every call names the workspace** (`--workspace`, which sends `X-Pacioli-Workspace`) and the company (`--company`). Your company's first call that names a workspace binds the company to it.
+- **If you're refused for the workspace,** stop and tell the Human in these words, then wait. Don't retry:
+  - 403 "workspace_mismatch": "Pacioli refused my call: this company's books are kept by another RealTimeX workspace. Check which workspace should keep them on Pacioli's Companies page."
+  - 403 "workspace_has_company": "Pacioli refused my call: this workspace already keeps another company's books, and a workspace keeps one company. Check which company this workspace is for."
+  - 403 "workspace_required": "Pacioli refused my call because it didn't name this workspace. Every call I make will name it." Pacioli shows the Human this refusal until it's dismissed, so tell the Human rather than retry. From then on, send `--workspace` with every call.
+  - Never try another workspace's slug, another company's id, or another key.
+- **Two other answers about the workspace:**
+  - 400 "workspace_header": the slug you sent isn't one. Use the workspace slug exactly as `AGENTS.md` gives it in `--workspace`, then call again.
+  - 503 "workspace_not_saved": Pacioli couldn't record which workspace keeps the company. Nothing was done; call again shortly.
+- **If the key in the secret is refused** (401): in a workspace, say this instead of the 401 words above. The owner may have replaced the key (Companies → Replace agent key) or unlinked the workspace. Stop and tell the Human: "Pacioli refused this workspace's agent key. If you replaced it, please put the new key, shown once, in this workspace's secret."
+
 Success is `{ "success": true, "result": ... }`. Failure is `{ "success": false, "code", "error", "details" }`, where `details.field` names the bad input and `details.issues[]` lists every problem. Fix the input and retry with the **same** key only when nothing was created; see the idempotency table in `references/README.md`.
 
 ## The flow

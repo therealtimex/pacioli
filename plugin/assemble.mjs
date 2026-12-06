@@ -95,6 +95,40 @@ export function artifactMap(fragments, baseUrl) {
   return map;
 }
 
+/**
+ * The skill, its helper (#83) and the agent docs of the same ref as its
+ * references, into <pluginDir>/skills/pacioli. Returns the skill's folder.
+ */
+export function writeSkill(ref, pluginDir) {
+  const skillDir = path.join(pluginDir, 'skills', 'pacioli');
+  fs.mkdirSync(path.join(skillDir, 'references'), { recursive: true });
+  fs.writeFileSync(
+    path.join(skillDir, 'SKILL.md'),
+    git(['show', `${ref}:plugin/skills/pacioli/SKILL.md`])
+  );
+  // #83: the helper that calls a tool with the key from rtxexec's env.
+  fs.mkdirSync(path.join(skillDir, 'scripts'), { recursive: true });
+  const helper = path.join(skillDir, 'scripts', 'pacioli-call.js');
+  fs.writeFileSync(
+    helper,
+    git(['show', `${ref}:plugin/skills/pacioli/scripts/pacioli-call.js`])
+  );
+  // Whatever the umask, and over a file already there.
+  fs.chmodSync(helper, 0o755);
+  for (const doc of [
+    'README.md',
+    'APPROVALS.md',
+    'VIEW.md',
+    'JOURNAL_RECIPES.md',
+  ]) {
+    fs.writeFileSync(
+      path.join(skillDir, 'references', doc),
+      git(['show', `${ref}:agent-tools/${doc}`])
+    );
+  }
+  return skillDir;
+}
+
 export function assemble({
   ref,
   artifactsDir,
@@ -148,24 +182,7 @@ export function assemble({
     JSON.stringify(manifest, null, 2) + '\n'
   );
 
-  // The skill, and the agent docs of the same ref as its references.
-  const skillDir = path.join(pluginDir, 'skills', 'pacioli');
-  fs.mkdirSync(path.join(skillDir, 'references'), { recursive: true });
-  fs.writeFileSync(
-    path.join(skillDir, 'SKILL.md'),
-    git(['show', `${ref}:plugin/skills/pacioli/SKILL.md`])
-  );
-  for (const doc of [
-    'README.md',
-    'APPROVALS.md',
-    'VIEW.md',
-    'JOURNAL_RECIPES.md',
-  ]) {
-    fs.writeFileSync(
-      path.join(skillDir, 'references', doc),
-      git(['show', `${ref}:agent-tools/${doc}`])
-    );
-  }
+  writeSkill(ref, pluginDir);
   for (const file of ['LICENSE', 'NOTICE']) {
     fs.writeFileSync(
       path.join(pluginDir, file),

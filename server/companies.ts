@@ -26,6 +26,12 @@ import {
   loadCashiers,
 } from '../agent-tools/cashierCredential';
 import { getFyo, isCoreReady } from './core';
+import {
+  bindingOf,
+  bindWorkspace,
+  companyBoundTo,
+  workspaceSlugOf,
+} from './workspaceBinding';
 
 /**
  * #68 (lead r85): why `company_token_required` was answered, for the
@@ -39,9 +45,17 @@ export type TokenRefusal =
   | { kind: 'unknown_key' }
   | { kind: 'refused_company'; companyId: string };
 
+/** #83: a workspace refusal, for the company's record; never sent. */
+export type WorkspaceRefusal = {
+  companyId: string;
+  reason: 'workspace_required' | 'workspace_mismatch' | 'workspace_has_company';
+};
+
 export class CompanyError extends Error {
   /** #68: set on `company_token_required` only; never in an answer. */
   refusal?: TokenRefusal;
+  /** #83: set on the three workspace refusals only; never in an answer. */
+  workspaceRefusal?: WorkspaceRefusal;
 
   constructor(
     public status: number,
@@ -273,7 +287,14 @@ function tokenRequired(refusal: TokenRefusal): CompanyError {
  * time), and a request without one is refused rather than taken as `main`.
  * `X-Pacioli-Company`, if sent, must name that same company.
  */
-export function resolveCompany(req: http.IncomingMessage): CompanyContext {
+export function resolveCompany(
+  req: http.IncomingMessage,
+  // #83 (core-dev r87 note 1): the agent tools' routes. The workspace is
+  // checked (and bound) there only: elsewhere the agent key reaches nothing
+  // (the view and approver routes refuse it), so a keyed call there neither
+  // binds nor is refused for its workspace.
+  { agentSurface = false }: { agentSurface?: boolean } = {}
+): CompanyContext {
   const all = companies();
   const given = bearer(req);
   // Both checks run before either is read (lead r68 item 3): the refused
@@ -283,10 +304,14 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   // nor which kind of token, nor whether a token once worked.
   const refusedBy = given ? refusedTokenOwner(given) : null;
   const refused = refusedBy !== null;
+  // #83: whose agent key it is, from these same compares (no extra one:
+  // the count stays the same whatever matched, lead r68 item 3).
+  let agentKeyOf: string | null = null;
   const hits = given
     ? all.map((c) => {
         const approver = same(c.approverToken(), given);
         const agent = same(c.agentToken(), given);
+        if (agent) agentKeyOf = c.id;
         return approver || agent;
       })
     : [];
@@ -326,7 +351,87 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
       'company_mismatch',
       "X-Pacioli-Company doesn't name the company this token is for"
     );
+  // #83: only the company's agent key is held to its workspace. The
+  // approver's pages, a cashier's till and a call without the key (loopback
+  // with one company and no cashiers, as before) are unchanged.
+  if (agentSurface && !cashierHits && agentKeyOf === company.id)
+    checkWorkspace(company.id, req.headers['x-pacioli-workspace']);
   return company;
+}
+
+const WORKSPACE_WORDS = {
+  workspace_required:
+    "This company's books are kept by one RealTimeX workspace: every call with its agent key sends X-Pacioli-Workspace with that workspace's slug. Stop and tell the Human; Companies in Pacioli shows which workspace keeps them.",
+  workspace_mismatch:
+    "This company's books are kept by another RealTimeX workspace, so this one can't use them. Stop and tell the Human; Companies in Pacioli shows which workspace keeps them.",
+  workspace_has_company:
+    "This RealTimeX workspace already keeps another company's books, and a workspace keeps one company's. Stop and tell the Human.",
+} as const;
+
+function workspaceRefused(
+  companyId: string,
+  reason: WorkspaceRefusal['reason']
+): CompanyError {
+  const e = new CompanyError(403, reason, WORKSPACE_WORDS[reason]);
+  e.workspaceRefusal = { companyId, reason };
+  return e;
+}
+
+/**
+ * #83 (lead r101, plan §2): an agent-key call and its workspace.
+ *
+ * | the company is | the call names | answer |
+ * |---|---|---|
+ * | unbound | no workspace | as before |
+ * | unbound | W, bound to none | binds to W (the first call), answered |
+ * | unbound | W, another company's | 403 workspace_has_company |
+ * | bound to W | W | answered, nothing written |
+ * | bound to W | V | 403 workspace_mismatch |
+ * | bound to W | no workspace | 403 workspace_required |
+ *
+ * A header that isn't a slug is 400 `workspace_header`, binding nothing.
+ * Synchronous (the file too), so of two first calls one binds and the
+ * other sees it.
+ */
+function checkWorkspace(companyId: string, header: unknown): void {
+  const sent = typeof header === 'string' && header.trim() !== '';
+  const slug = sent ? workspaceSlugOf(header) : null;
+  if (sent && !slug)
+    throw new CompanyError(
+      400,
+      'workspace_header',
+      'X-Pacioli-Workspace: the workspace slug (letters, digits, ".", "_" and "-", at most 100)'
+    );
+  const bound = bindingOf(companyId);
+  if (bound) {
+    if (!slug) throw workspaceRefused(companyId, 'workspace_required');
+    if (slug !== bound.workspaceSlug)
+      throw workspaceRefused(companyId, 'workspace_mismatch');
+    return;
+  }
+  if (!slug) return;
+  const holder = companyBoundTo(slug);
+  if (holder !== null && holder !== companyId)
+    throw workspaceRefused(companyId, 'workspace_has_company');
+  try {
+    bindWorkspace(companyId, slug, 'first_call');
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] company ${companyId} could not be bound to its workspace: ${
+        (e as Error).message
+      }`
+    );
+    throw new CompanyError(
+      503,
+      'workspace_not_saved',
+      "Pacioli couldn't record this workspace for the company; retry shortly"
+    );
+  }
+  // eslint-disable-next-line no-console
+  console.log(
+    `[pacioli] company ${companyId} bound to workspace ${slug} by its agent's first call`
+  );
 }
 
 /** The Fyo of the request's company (`main`'s outside a request). */

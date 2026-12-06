@@ -43,8 +43,17 @@ import {
   isArchived,
   openCompanyFolder,
   readCompanyTokens,
+  replaceAgentToken,
   setArchived,
 } from './companyFolders';
+import {
+  bindingOf,
+  bindWorkspace,
+  companyBoundTo,
+  unbindWorkspace,
+  WorkspaceBinding,
+  workspaceSlugOf,
+} from './workspaceBinding';
 import { setCoreCompanyName } from './core';
 import { companyInFlight } from './http';
 
@@ -402,4 +411,121 @@ export async function revealAgentToken(
     );
   await auditOwner('agent_token_shown', who, { id });
   return { id, agentToken: token };
+}
+
+/** #83: an open company (main too); archived or unknown is refused. */
+function openCompany(id: string): CompanyContext {
+  const company = id === MAIN_COMPANY ? mainCompany() : companyById(id);
+  if (company) return company;
+  if (isArchived(id))
+    throw new CompanyError(
+      409,
+      'company_archived',
+      `Company ${id} is archived`
+    );
+  throw new CompanyError(404, 'company_not_found', `No company ${id}`);
+}
+
+/**
+ * #83 (lead r101, plan §3): the owner replaces a company's agent key. The
+ * old key is refused from the next request on; the new one is shown once,
+ * for the Human to put in the workspace's secret. The binding stays.
+ * Recorded in `main`'s log (`agent_token_replaced`), never with a key.
+ */
+export async function replaceCompanyAgentToken(
+  id: string,
+  who: OwnerAct
+): Promise<{ id: string; agentToken: string }> {
+  openCompany(id);
+  const agentToken = replaceAgentToken(id);
+  await auditOwner('agent_token_replaced', who, { id });
+  return { id, agentToken };
+}
+
+/**
+ * #83 (plan §2, Q3): the owner binds a company to a workspace before its
+ * agent's first call, so that call can't bind another. Refused when the
+ * company is bound already (unbind first) or the workspace keeps another
+ * company. Recorded (`workspace_bound`).
+ */
+export async function bindCompanyWorkspace(
+  id: string,
+  slugGiven: unknown,
+  who: OwnerAct
+): Promise<{ id: string; workspace: WorkspaceBinding }> {
+  openCompany(id);
+  const slug = workspaceSlugOf(slugGiven);
+  if (!slug)
+    throw new CompanyError(
+      400,
+      'workspace_slug',
+      'workspaceSlug: the workspace slug (letters, digits, ".", "_" and "-", at most 100)'
+    );
+  const bound = bindingOf(id);
+  if (bound)
+    throw new CompanyError(
+      409,
+      'company_bound',
+      `Company ${id} is bound to a workspace already: unbind it first`
+    );
+  const holder = companyBoundTo(slug);
+  if (holder !== null)
+    throw new CompanyError(
+      409,
+      'workspace_has_company',
+      `That workspace keeps company ${holder}'s books; a workspace keeps one company's`
+    );
+  const workspace = bindWorkspace(id, slug, 'owner');
+  await auditOwner('workspace_bound', who, { id, workspaceSlug: slug });
+  return { id, workspace };
+}
+
+/**
+ * #83 (plan §2-3): the owner unbinds a company: its workspace.json goes and
+ * its agent key is replaced, so the old workspace's secret stops working.
+ * The new key is shown once. `main` with a key set in the environment is
+ * unbound and its key kept (`agentKeyReplaced: false`, with why): the
+ * owner replaces it there. Recorded (`workspace_unbound`).
+ */
+export async function unbindCompanyWorkspace(
+  id: string,
+  who: OwnerAct
+): Promise<{
+  id: string;
+  unbound: WorkspaceBinding | null;
+  agentToken: string | null;
+  agentKeyReplaced: boolean;
+  why?: string;
+}> {
+  openCompany(id);
+  const was = bindingOf(id);
+  if (!was)
+    throw new CompanyError(
+      409,
+      'company_not_bound',
+      `Company ${id} isn't bound to a workspace`
+    );
+  let agentToken: string | null = null;
+  let why: string | undefined;
+  try {
+    agentToken = replaceAgentToken(id);
+  } catch (e) {
+    if (!(e instanceof CompanyError) || e.code !== 'agent_key_in_env') throw e;
+    // core-dev r87 note 5: the old workspace still holds a key that works.
+    why =
+      "main's agent key is set in PACIOLI_AGENT_TOOL_TOKEN, so it was kept, and the old workspace's next call would link main to it again. Bind the new workspace ahead until you replace the key there and restart (docs/getting-started.md).";
+  }
+  unbindWorkspace(id);
+  await auditOwner('workspace_unbound', who, {
+    id,
+    workspaceSlug: was.workspaceSlug,
+    agentKeyReplaced: agentToken !== null,
+  });
+  return {
+    id,
+    unbound: was,
+    agentToken,
+    agentKeyReplaced: agentToken !== null,
+    ...(why ? { why } : {}),
+  };
 }

@@ -34,6 +34,7 @@ interface Assemble {
     fragments: Fragment[],
     baseUrl?: string
   ): Record<string, { path: string; sha256: string }>;
+  writeSkill(ref: string, pluginDir: string): string;
 }
 
 const VERSION = '0.1.0';
@@ -148,6 +149,39 @@ test('readFragments refuses a bad fragment', (t) => {
       fs.copyFileSync(path.join(dir, f.file), path.join(dir, 'copy.bin'));
       fs.writeFileSync(path.join(dir, 'z-copy.tar.gz.json'), JSON.stringify(f));
     }
+  );
+  t.end();
+});
+
+test('#83 (agent-dev r154 4c): the assembled skill carries its helper, byte for byte, mode 0755', (t) => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-assemble-'));
+  const skillDir = a.writeSkill('HEAD', out);
+  t.equal(skillDir, path.join(out, 'skills', 'pacioli'));
+  const helper = path.join(skillDir, 'scripts', 'pacioli-call.js');
+  const source = path.join(
+    root,
+    'plugin',
+    'skills',
+    'pacioli',
+    'scripts',
+    'pacioli-call.js'
+  );
+  t.ok(
+    fs.existsSync(helper) &&
+      fs.readFileSync(helper).equals(fs.readFileSync(source)),
+    'scripts/pacioli-call.js, the same bytes as the commit'
+  );
+  t.equal((fs.statSync(helper).mode & 0o777).toString(8), '755', 'mode 0755');
+  t.ok(
+    fs
+      .readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8')
+      .includes('scripts/pacioli-call.js'),
+    'the skill names the helper by the path it has'
+  );
+  t.deepEqual(
+    fs.readdirSync(path.join(skillDir, 'references')).sort(),
+    ['APPROVALS.md', 'JOURNAL_RECIPES.md', 'README.md', 'VIEW.md'],
+    'and its references'
   );
   t.end();
 });

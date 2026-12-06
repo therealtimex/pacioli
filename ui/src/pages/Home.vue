@@ -11,6 +11,7 @@ import {
   openAlerts,
   reasonKey,
   REPLACE_KEY_DOC,
+  WORKSPACE_REASONS,
   type AccessAlert,
 } from '../lib/agentAccess';
 import { focusAfter } from '../lib/focusHeading';
@@ -361,6 +362,15 @@ onMounted(() => {
           data-test="home-agent-dismiss-replace"
         >
           {{ t('agentAccess.dismissReplace') }}
+        </p>
+        <p
+          v-else-if="
+            dismissing && WORKSPACE_REASONS.includes(dismissing.reason)
+          "
+          class="font-semibold"
+          data-test="home-agent-dismiss-workspace"
+        >
+          {{ t('agentAccess.dismissWorkspace') }}
         </p>
         <p>{{ t('agentAccess.dismissWhat') }}</p>
       </template>

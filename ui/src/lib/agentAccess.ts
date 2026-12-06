@@ -17,8 +17,19 @@ export const REFUSAL_REASONS = [
   'unknown_key',
   'archived_company',
   'unopened_company',
+  // #83: the company's agent key and its RealTimeX workspace.
+  'workspace_required',
+  'workspace_mismatch',
+  'workspace_has_company',
 ] as const;
 export type RefusalReason = typeof REFUSAL_REASONS[number];
+
+/** #83: the refusals about the agent key's RealTimeX workspace. */
+export const WORKSPACE_REASONS: readonly RefusalReason[] = [
+  'workspace_required',
+  'workspace_mismatch',
+  'workspace_has_company',
+];
 
 export interface RefusalEntry {
   at: string;

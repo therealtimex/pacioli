@@ -2484,6 +2484,25 @@ export default language({
       'Archiving failed after the company was closed: it stays closed and its tokens are refused. Restart Pacioli to reopen it.',
     'companies.refused.duplicateTokens':
       'Another folder holds this company’s tokens too, so nothing was opened. Move the copy aside, then unarchive again.',
+    // #83 (lead r101): a company and its RealTimeX workspace.
+    'companies.refused.workspaceSlug':
+      'That isn’t a workspace name Pacioli can keep: use letters, digits, dots, dashes or underscores, at most 100 characters.',
+    'companies.refused.companyBound':
+      'This company is linked to a workspace already. Unlink it first.',
+    'companies.refused.workspaceHasCompany':
+      'That workspace already keeps another company’s books. A workspace keeps one company.',
+    'companies.refused.companyNotBound':
+      'This company isn’t linked to a workspace.',
+    'companies.refused.workspaceHeader':
+      'The call named a workspace Pacioli can’t read.',
+    'companies.refused.workspaceNotSaved':
+      'Pacioli couldn’t record the workspace. Try again shortly.',
+    'companies.refused.agentKeyInEnv':
+      'This company’s agent key is set where Pacioli starts, not kept in its data folder, so it can’t be replaced here. Replace it there, then restart Pacioli.',
+    'companies.refused.workspaceRequired':
+      'This company is linked to a workspace, and the call didn’t name one.',
+    'companies.refused.workspaceMismatch':
+      'This company is linked to another workspace.',
     'action.confirm': 'CONFIRM ORDER',
     'doc.confirm':
       'Approving lets this purchase order be confirmed exactly as shown. It posts nothing.',
@@ -2710,6 +2729,18 @@ export default language({
     'agentAccess.short.archived_company': 'The key of {name} (archived)',
     'agentAccess.short.unopened_company':
       'The key of {name}, whose folder didn’t open',
+    // #83 (lead r101): the company's key and the RealTimeX workspace.
+    'agentAccess.reason.workspace_required':
+      'This company’s agent key came at {at} without naming its RealTimeX workspace, so Pacioli refused it. If this company’s agent was working then, it left the workspace out: dismiss this. If not, someone else has the key: replace it on Companies.',
+    'agentAccess.reason.workspace_mismatch':
+      'This company’s agent key came at {at} from another RealTimeX workspace, so Pacioli refused it. If you moved this company to a new workspace, unlink the old one on Companies. If not, the key is somewhere it shouldn’t be: in RealTimeX, Settings → Secrets, keep it to this company’s workspace, or replace it on Companies.',
+    'agentAccess.reason.workspace_has_company':
+      'This company’s agent key came at {at} from a RealTimeX workspace that keeps another company’s books, so Pacioli refused it: a workspace keeps one company. Give this company a workspace of its own, and put its agent key there (in RealTimeX, Settings → Secrets).',
+    'agentAccess.short.workspace_required':
+      'No workspace named (this company has one)',
+    'agentAccess.short.workspace_mismatch': 'From another workspace',
+    'agentAccess.short.workspace_has_company':
+      'From another company’s workspace',
     'agentAccess.count.one': '{count} refused call since {first}.',
     'agentAccess.count.other': '{count} refused calls since {first}.',
     'agentAccess.do.connect': 'Connect your agent',
@@ -2727,9 +2758,11 @@ export default language({
       'Your agent now sends its agent key. Replace your approver key: anyone holding the old one can approve. Then dismiss this alert.',
     'agentAccess.dismissReplace':
       'Dismiss it once you’ve replaced your approver key.',
+    'agentAccess.dismissWorkspace':
+      'Dismiss it once this company’s agent key is only in its own workspace.',
     'agentAccess.refusedTitle': 'Refused before reaching the books',
     'agentAccess.refusedIntro':
-      'Calls Pacioli refused because the agent’s key was missing or wrong. Nothing was drafted.',
+      'Calls Pacioli refused because the agent’s key was missing or wrong, or came from the wrong workspace. Nothing was drafted.',
     'agentAccess.col.what': 'What happened',
     'agentAccess.col.times': 'Times',
     'agentKey.title': 'Connect your agent',

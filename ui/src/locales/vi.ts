@@ -2437,6 +2437,25 @@ export default language({
       'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
     'companies.refused.duplicateTokens':
       'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
+    // #83 (lead r101): a company and its RealTimeX workspace.
+    'companies.refused.workspaceSlug':
+      'Pacioli không thể giữ tên không gian làm việc này: chỉ dùng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới, tối đa 100 ký tự.',
+    'companies.refused.companyBound':
+      'Công ty này đã được liên kết với một không gian làm việc. Hãy bỏ liên kết trước.',
+    'companies.refused.workspaceHasCompany':
+      'Không gian làm việc đó đã giữ sổ của công ty khác. Mỗi không gian làm việc chỉ giữ một công ty.',
+    'companies.refused.companyNotBound':
+      'Công ty này chưa liên kết với không gian làm việc nào.',
+    'companies.refused.workspaceHeader':
+      'Lệnh gọi nêu một không gian làm việc mà Pacioli không đọc được.',
+    'companies.refused.workspaceNotSaved':
+      'Pacioli chưa ghi được không gian làm việc. Hãy thử lại sau ít phút.',
+    'companies.refused.agentKeyInEnv':
+      'Mã agent của công ty này được đặt ở nơi khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy thay ở đó rồi khởi động lại Pacioli.',
+    'companies.refused.workspaceRequired':
+      'Công ty này đã liên kết với một không gian làm việc, nhưng lệnh gọi không nêu không gian làm việc nào.',
+    'companies.refused.workspaceMismatch':
+      'Công ty này đã liên kết với một không gian làm việc khác.',
     'action.confirm': 'XÁC NHẬN ĐƠN',
     'doc.confirm':
       'Duyệt thì đơn mua hàng này được xác nhận đúng như hiển thị. Không ghi sổ gì.',
@@ -2660,6 +2679,18 @@ export default language({
     'agentAccess.short.archived_company': 'Mã của {name} (đã lưu trữ)',
     'agentAccess.short.unopened_company':
       'Mã của {name}, công ty có thư mục không mở được',
+    // #83 (lead r101): mã của công ty và không gian làm việc RealTimeX.
+    'agentAccess.reason.workspace_required':
+      'Mã agent của công ty này được gửi lúc {at} mà không nêu không gian làm việc RealTimeX của nó, nên Pacioli đã từ chối. Nếu lúc đó agent của công ty này đang làm việc, thì nó đã quên nêu không gian làm việc: hãy bỏ qua cảnh báo này. Nếu không, có người khác đang giữ mã: hãy thay mã ở trang Công ty.',
+    'agentAccess.reason.workspace_mismatch':
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX khác, nên Pacioli đã từ chối. Nếu bạn đã chuyển công ty này sang không gian làm việc mới, hãy bỏ liên kết không gian cũ ở trang Công ty. Nếu không, mã đang ở nơi không nên ở: trong RealTimeX, Settings → Secrets, chỉ để mã cho không gian làm việc của công ty này, hoặc thay mã ở trang Công ty.',
+    'agentAccess.reason.workspace_has_company':
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX đang giữ sổ của công ty khác, nên Pacioli đã từ chối: mỗi không gian làm việc chỉ giữ một công ty. Hãy cho công ty này một không gian làm việc riêng, và đặt mã agent của nó ở đó (trong RealTimeX, Settings → Secrets).',
+    'agentAccess.short.workspace_required':
+      'Không nêu không gian làm việc (công ty này đã có)',
+    'agentAccess.short.workspace_mismatch': 'Từ một không gian làm việc khác',
+    'agentAccess.short.workspace_has_company':
+      'Từ không gian làm việc của công ty khác',
     'agentAccess.count.other': '{count} lệnh gọi bị từ chối kể từ {first}.',
     'agentAccess.do.connect': 'Kết nối agent của bạn',
     'agentAccess.do.connectAll': 'Kết nối các agent của bạn',
@@ -2669,6 +2700,8 @@ export default language({
       'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
     'agentAccess.dismissReplace':
       'Chỉ bỏ qua cảnh báo này sau khi bạn đã thay mã duyệt.',
+    'agentAccess.dismissWorkspace':
+      'Chỉ bỏ qua cảnh báo này khi mã agent của công ty này chỉ còn ở không gian làm việc của chính nó.',
     'agentAccess.dismissTitle': 'Bỏ qua cảnh báo này?',
     'agentAccess.dismissWhat':
       'Cảnh báo rời khỏi Trang chủ cho đến khi agent bị từ chối lần nữa. Các lệnh gọi bị từ chối vẫn được liệt kê trong Hoạt động của agent.',
@@ -2676,7 +2709,7 @@ export default language({
     'agentAccess.howReplace': 'Cách thay mã duyệt',
     'agentAccess.refusedTitle': 'Bị từ chối trước khi vào sổ sách',
     'agentAccess.refusedIntro':
-      'Các lệnh gọi Pacioli đã từ chối vì mã của agent bị thiếu hoặc sai. Không có gì được lập nháp.',
+      'Các lệnh gọi Pacioli đã từ chối vì mã của agent bị thiếu hoặc sai, hoặc được gửi từ sai không gian làm việc. Không có gì được lập nháp.',
     'agentAccess.col.what': 'Chuyện gì đã xảy ra',
     'agentAccess.col.times': 'Số lần',
     'agentKey.title': 'Kết nối agent của bạn',

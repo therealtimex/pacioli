@@ -211,6 +211,56 @@ Each company's approver can give each cashier their own draft-only sign-in for t
 | `cashier_not_found` | 404 | revoking an id the company doesn't have |
 | `cashier_revoked` | 409 | revoking one already revoked |
 
+## One RealTimeX workspace per company (#83)
+
+In RealTimeX, each company's agent can work in a workspace of its own, which keeps that company's books and nobody else's. Pacioli records which workspace keeps each company, and refuses the company's agent key from any other.
+
+**The binding:**
+- **What it is:** `workspace.json` in the company's folder (`<data folder>/workspace.json` for `main`, `companies/<id>/workspace.json` for the others), 0600. It holds the workspace's slug, when it was bound, and how (`first_call` or `owner`). It never holds a key, nor any part or digest of one.
+- **One company, one workspace; one workspace, one company.**
+- **How the agent says where it calls from:** `X-Pacioli-Workspace: <slug>`, sent the way `X-Pacioli-Company` is. The skill's helper (`scripts/pacioli-call.js`) sends both.
+- **How a company gets bound:** the first call with the company's agent key that names a workspace binds the company to it. Or the owner binds it ahead, so that a first call from the wrong workspace can't.
+- **A restart** reads the files back. A folder whose `workspace.json` names another company's workspace (a copied folder), or that can't be read, binds nothing. The log says so.
+
+**What each agent-key call gets:**
+
+| The company is | The call names | Answer |
+|---|---|---|
+| not bound | no workspace | as before |
+| not bound | workspace W, which keeps no company | **binds** the company to W, logged, and answered |
+| not bound | W, which keeps another company | **403 `workspace_has_company`** |
+| bound to W | W | answered, with nothing written |
+| bound to W | another workspace | **403 `workspace_mismatch`** |
+| bound to W | no workspace | **403 `workspace_required`** |
+| any | a header that isn't a slug (letters, digits, `.`, `_`, `-`, at most 100; capitals are read as small letters) | **400 `workspace_header`**, binding nothing |
+
+- **Only the agent key is held to its workspace, and only on the agent tools** (`/api/agent-tools/…`). The approver's pages and a cashier's till don't send a workspace and aren't checked. Elsewhere the agent key is refused anyway (403), so a call there neither binds nor is refused for its workspace.
+- **A call without the agent key is unchanged.** Several companies, or cashiers: 401, as above. One company with no cashiers: answered on the loopback address with no key at all, as before.
+- **So with one company and no cashiers, the binding is not a boundary:** a program on this computer that sends no key, or any other key, is answered there as before. Add a cashier or a second company, and every call needs its key.
+- **The key is the boundary.** Each company has its own key, and its secret in RealTimeX is scoped to one workspace. The header catches a key that is in the wrong workspace, as `X-Pacioli-Company` catches a wrong company id. An agent that lied in the header would still need the key.
+- **Each refusal is recorded** in the company's own record of refused calls, without the workspace's slug. Home and Agent activity show it in words, with **Open Companies**. Unlike a missing key, these stay up after the right workspace's next call, until the approver dismisses them: they say the key is somewhere it shouldn't be.
+
+**The owner's routes** (`main`'s approver token, with `approverId` and `reason`; each recorded in `main`'s log, never with a key):
+
+| Route | Body | What it does |
+|---|---|---|
+| `POST /api/companies/<id>/workspace` | `workspaceSlug` | Binds the company ahead of its first call (`boundBy: "owner"`). 409 `company_bound` if it's bound already (unbind first). 409 `workspace_has_company` if the workspace keeps another company. Recorded as `workspace_bound`. |
+| `POST /api/companies/<id>/workspace/unbind` | `confirm: "unbind"` | Deletes `workspace.json` and **replaces the company's agent key**, so the old workspace's secret stops working. The new key is in the answer, once. With `main`'s key set in `PACIOLI_AGENT_TOOL_TOKEN`, the key is kept (`agentKeyReplaced: false`, with `why`), so the old workspace's next call would bind `main` to it again: bind the new workspace ahead until you replace the key there. 409 `company_not_bound` if not bound. Recorded as `workspace_unbound`. |
+| `POST /api/companies/<id>/agent-token/replace` | `confirm: "replace"` | A new agent key for the company, in the answer once. It's written to a new 0600 file renamed over `agent.token`, so no copy of the old key stays. The old key is refused from the next request on, and the binding stays. For `main`, only when the launcher keeps its key in `<data folder>/agent.token`; one set in `PACIOLI_AGENT_TOOL_TOKEN` gets 409 `agent_key_in_env`. Recorded as `agent_token_replaced`. |
+
+- An agent key, or a further company's approver token, gets 403 on all three, from its own workspace too.
+- An archived company can't be bound, unbound or have its key replaced (409 `company_archived`). It keeps its binding: its workspace stays its own, and works again once it's unarchived.
+- **`GET /api/companies`** (the owner's) gives each company's `workspace`: `{ workspaceSlug, boundAt, boundBy }`, or `null`.
+
+**Before you update Pacioli:** if one RealTimeX workspace keeps two companies' books today, give each company its own workspace first. Otherwise the second company's agent key is refused there (`workspace_has_company`) once the first company is linked to it.
+
+**Putting the key in the workspace** (the Human, once per company):
+1. In Pacioli, **Companies → Show agent key** for the company.
+2. In RealTimeX, **Settings → Secrets**: a new item holding the key, named for the company (for example `pacioli-agent-<company id>`), limited to that company's workspace.
+3. The agent uses it only through `rtxexec`, which puts it in `PACIOLI_AGENT_TOOL_TOKEN` for the helper. It's never in a command line, a file or the chat.
+
+**When a workspace goes:** Pacioli can't see a workspace deleted. On Companies, **Unlink** the company from it (its agent key is replaced), then put the new key, shown once, in the new workspace's secret, and delete the old secret in RealTimeX. Until then, a new workspace for that company gets `workspace_mismatch`.
+
 ## Not yet
 
 - **The limit as a Local App setting** (#64): the plugin manifest has no settings section yet.
