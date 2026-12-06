@@ -9,6 +9,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ### Fixed
 - **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
+- **A till waiting for its closing says whether it needs approval, posting or a new approval request before the next session can open** ([#80](https://github.com/therealtimex/pacioli/issues/80)), with guidance for the cashier or approver and review, posting or session links for approvers only. Try again keeps keyboard focus while reading; the opening form takes focus once the closing posts, and an opening race focuses Try again. A refused receipt keeps focus on Print receipt, with no second Try again. Missing or unrecognized customer names and missing receivable accounts get guidance beside the Customer field, which keeps focus. All in English, Vietnamese and Polish.
 
 ## v0.4.1 (preview), 2026-12-06
 

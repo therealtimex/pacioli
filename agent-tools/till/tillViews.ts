@@ -38,6 +38,7 @@ import type {
   TillLastCloseView,
   TillOpeningView,
   TillTakingsView,
+  TillWaitingSessionView,
 } from '../viewTypes';
 
 /** #73: a till's last close, as the views and the open route give it. */
@@ -86,7 +87,7 @@ async function balanceOf(fyo: Fyo, account: string) {
   );
 }
 
-export async function tillsView(fyo: Fyo) {
+export async function tillsView(fyo: Fyo, includeWaitingBatch = false) {
   const pos = fyo.singles.POSSettings as PosSettings;
   const profiles = await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
     fields: [
@@ -130,9 +131,25 @@ export async function tillsView(fyo: Fyo) {
   for (const p of list) {
     const name = (p?.name as string) ?? null;
     const { currency, denominations } = await tillDenominations(fyo, name);
-    const open = (await unpostedSessionsOf(fyo, name)).find(
-      (s) => s.status === 'open'
-    );
+    const unposted = await unpostedSessionsOf(fyo, name);
+    const open = unposted.find((s) => s.status === 'open');
+    const waiting = unposted.find((s) => s.status !== 'open');
+    const waitingSession: TillWaitingSessionView | null = waiting
+      ? {
+          name: waiting.name,
+          status: waiting.status as TillWaitingSessionView['status'],
+          ...(includeWaitingBatch
+            ? {
+                batch:
+                  ((await fyo.getValue(
+                    ModelNameEnum.TillSession,
+                    waiting.name,
+                    'batch'
+                  )) as string) || null,
+              }
+            : {}),
+        }
+      : null;
     tills.push({
       name,
       location: (p?.inventory as string) || (pos?.inventory as string) || null,
@@ -155,6 +172,7 @@ export async function tillsView(fyo: Fyo) {
         : null,
       cashOutAccounts,
       openSession: open?.name ?? null,
+      waitingSession,
       // #73: the till's last close; its `expected` is the cash the next
       // opening count is measured against (null: the till's first).
       lastClose: lastCloseView(await lastCloseOf(fyo, name)),

@@ -1759,6 +1759,26 @@ export default language({
     'till.issue.discount': 'The discount is a percentage from 0 to 100.',
     'till.issue.stock': 'Only {available} {unit} available.',
     'till.customer': 'Customer',
+    'till.customerRequired': 'Choose a customer: this till has no default one.',
+    'till.wait.closing':
+      "Session {session} is closed and waits for the owner's approval. Once the owner approves and posts it, you can open your own.",
+    'till.wait.approved':
+      'The closing of session {session} is approved. Once the owner posts it, you can open your own.',
+    'till.wait.rejected':
+      "The owner rejected the closing of session {session}. Ask the owner about it: you can open your own once it's approved and posted.",
+    'till.wait.closingApprover':
+      'Session {session} is closed. Approve its closing, then post it, and the till can open again.',
+    'till.wait.approvedApprover':
+      'The closing of session {session} is approved. Post it, and the till can open again.',
+    'till.wait.rejectedApprover':
+      "The closing of session {session} was rejected. Fix what's wrong, then ask for approval again on the session's page.",
+    'till.wait.reviewClosing': 'Review the closing ({batch})',
+    'till.wait.postClosing': 'Post the closing ({batch})',
+    'till.wait.openSession': 'Go to session {session}',
+    'till.customerUnknown':
+      "“{name}” can't be sold to at this till. Check that it's a customer's exact name; if it is, ask the owner to set that customer's receivable account, or a default customer for this till.",
+    'till.wait.sessionOpen':
+      'This till is waiting for its current session to finish. Once its closing is approved and posted, you can open a new one.',
     'till.coupon': 'Coupon code',
     'till.points': 'Loyalty points to redeem',
     'till.paper.title': 'Entering a paper receipt?',
@@ -2025,8 +2045,6 @@ export default language({
       'Some of this session’s documents can’t go into its batch as they are. Look at the session’s sales.',
     'till.refusal.SUPERSEDED':
       'This batch was replaced by a newer request: decide that one instead.',
-    'till.refusal.SESSION_OPEN':
-      'This till already has an open session: close it before opening another.',
     'till.refusal.SESSION_NOT_OPEN':
       'This session’s closing count is recorded: nothing more can join it.',
     'till.refusal.CASH_ACCOUNT_IS_GROUP':

@@ -1843,6 +1843,27 @@ export default language({
     'till.issue.discount': 'Rabat to procent od 0 do 100.',
     'till.issue.stock': 'Dostępne tylko {available} {unit}.',
     'till.customer': 'Klient',
+    'till.customerRequired':
+      'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
+    'till.wait.closing':
+      'Zmiana {session} jest zamknięta i czeka na zatwierdzenie przez właściciela. Gdy właściciel ją zatwierdzi i zaksięguje, możesz otworzyć własną zmianę.',
+    'till.wait.approved':
+      'Zamknięcie zmiany {session} jest zatwierdzone. Gdy właściciel je zaksięguje, możesz otworzyć własną zmianę.',
+    'till.wait.rejected':
+      'Właściciel odrzucił zamknięcie zmiany {session}. Zapytaj go o to: możesz otworzyć własną zmianę, gdy zamknięcie zostanie zatwierdzone i zaksięgowane.',
+    'till.wait.closingApprover':
+      'Zmiana {session} jest zamknięta. Zatwierdź jej zamknięcie, a następnie je zaksięguj, aby można było ponownie otworzyć kasę.',
+    'till.wait.approvedApprover':
+      'Zamknięcie zmiany {session} jest zatwierdzone. Zaksięguj je, aby można było ponownie otworzyć kasę.',
+    'till.wait.rejectedApprover':
+      'Zamknięcie zmiany {session} zostało odrzucone. Popraw błędy, a następnie ponownie poproś o zatwierdzenie na stronie zmiany.',
+    'till.wait.reviewClosing': 'Sprawdź zamknięcie ({batch})',
+    'till.wait.postClosing': 'Zaksięguj zamknięcie ({batch})',
+    'till.wait.openSession': 'Przejdź do zmiany {session}',
+    'till.customerUnknown':
+      'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
+    'till.wait.sessionOpen':
+      'Ta kasa czeka na zakończenie bieżącej zmiany. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
     'till.coupon': 'Kod kuponu',
     'till.points': 'Punkty lojalnościowe do wykorzystania',
     'till.paper.title': 'Wprowadzasz papierowe potwierdzenie?',
@@ -2115,8 +2136,6 @@ export default language({
       'Niektórych dokumentów tej zmiany nie można włączyć do partii w obecnej postaci. Sprawdź sprzedaże zmiany.',
     'till.refusal.SUPERSEDED':
       'Tę partię zastąpiło nowsze żądanie: zdecyduj o tamtym.',
-    'till.refusal.SESSION_OPEN':
-      'Ta kasa ma już otwartą zmianę: zamknij ją, zanim otworzysz kolejną.',
     'till.refusal.SESSION_NOT_OPEN':
       'Stan końcowy tej zmiany jest zapisany: nic więcej nie może do niej dołączyć.',
     'till.refusal.CASH_ACCOUNT_IS_GROUP':

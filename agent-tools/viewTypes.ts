@@ -665,6 +665,14 @@ export type TillSignedInView =
   | { role: 'approver' }
   | { role: 'cashier'; cashier: { id: string; fullName: string } };
 
+/** #80: a closed session still blocking the next opening until posted. */
+export interface TillWaitingSessionView {
+  name: string;
+  status: 'closingRequested' | 'approved' | 'rejected';
+  /** Included only for an approver; cashiers cannot read approval batches. */
+  batch?: string | null;
+}
+
 /** #73: a till's last posted or closed session, and the cash it left. */
 export interface TillLastCloseView {
   session: string;
