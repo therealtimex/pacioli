@@ -13,6 +13,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The skill's helper calls a tool with the key from RealTimeX's secrets, so the key is never in a command line, and sends it only to Pacioli on this computer.
   - The approver's pages, the till and calls without the agent key are unchanged. See `docs/several-companies.md`, "One RealTimeX workspace per company".
   - **Before you update:** if one RealTimeX workspace keeps two companies' books, give each company its own workspace first. Otherwise, once the first company is linked to that workspace, the second company's agent key is refused there.
+- **An invoice's page shows how it came to owe what it owes** ([#69](https://github.com/therealtimex/pacioli/issues/69)).
+  - **Payments and credits:** each posted payment, credit note, journal line, revaluation and loyalty redemption, with its date, document and amount. It ends in **Still owed**, with the due date and the days overdue.
+  - A payment or credit note waiting for approval gets its own line, with a link to review it.
+  - A credit note shows what it took off its invoice, its refunds and what is still owed back. A foreign invoice also shows each figure in its own currency.
+  - If the lines don't add up to what is still owed, the page says so.
+  - **History:** drafted, each approval asked (one never used says why), who decided, and posted. It replaces the list of approvals.
 
 ### Fixed
 - **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
