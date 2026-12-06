@@ -241,3 +241,26 @@ export function check(
     }
   }
 }
+
+/**
+ * Every optional key a shape has, by the path `check` gives it (an array's
+ * element as `[]`), whether or not an answer reaches it. Compared with a
+ * walk's `Coverage.optional` (the keys of the objects it visited), it says
+ * which parts of a type no answer reached: an empty array's element type
+ * is never walked (verifier-2's r111 note 1, lead r145).
+ */
+export function optionalKeysOf(s: Shape, p: string, out = new Set<string>()) {
+  if (s.k === 'arr') optionalKeysOf(s.el, `${p}[]`, out);
+  else if (s.k === 'union') for (const o of s.of) optionalKeysOf(o, p, out);
+  else if (s.k === 'obj') {
+    for (const [k, d] of Object.entries(s.props)) {
+      if (d.opt) out.add(`${p}.${k}`);
+      optionalKeysOf(d.s, `${p}.${k}`, out);
+    }
+    // An index signature's values are walked under their own key; no
+    // statement type has an object there today (testStatementKeyWalk
+    // checks the reach, so one added would show).
+    if (s.index) optionalKeysOf(s.index, `${p}.*`, out);
+  }
+  return out;
+}
