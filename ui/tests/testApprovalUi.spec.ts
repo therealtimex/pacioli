@@ -25597,6 +25597,94 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       'Connected … replace your approver key: in en, vi and pl'
     );
 
+    // 9g'. lead r123 (#83, Product/UX on f405a3e8): a workspace run keeps its
+    // worst refusal's words. The key from another workspace (or from one
+    // that keeps another company) wins over a later call that named none;
+    // a leaked approver key still wins over both.
+    const bucket = (
+      reason: Reason,
+      lastAt: string,
+      count = 1
+    ): Scope['byReason'][number] => ({
+      code: reason,
+      reason,
+      companyId: null,
+      count,
+      firstAt: lastAt,
+      lastAt,
+      lastTool: null,
+    });
+    const WS_LATER = '2026-12-05T03:30:00.000Z';
+    const run = (latest: Reason, ...buckets: Scope['byReason']) =>
+      view(
+        scope(latest, {
+          count: buckets.reduce((n, b) => n + b.count, 0),
+          last: {
+            at: WS_LATER,
+            code: latest,
+            reason: latest,
+            tool: null,
+            companyId: null,
+          },
+          byReason: buckets,
+        }),
+        null
+      );
+    const told = (v: ReturnType<typeof run>) =>
+      acc.openAlerts(v).map((a) => [a.reason, a.at, a.count, a.action]);
+    const mismatchThenNone = run(
+      'workspace_required',
+      bucket('workspace_mismatch', AT),
+      bucket('workspace_required', WS_LATER)
+    );
+    t.deepEqual(
+      [
+        told(mismatchThenNone),
+        told(
+          run(
+            'workspace_required',
+            bucket('workspace_has_company', AT),
+            bucket('workspace_required', WS_LATER)
+          )
+        ),
+        told(run('workspace_required', bucket('workspace_required', WS_LATER))),
+        told(
+          run(
+            'workspace_required',
+            bucket('workspace_has_company', FIRST),
+            bucket('workspace_mismatch', AT),
+            bucket('workspace_required', WS_LATER)
+          )
+        ),
+        told(
+          run(
+            'workspace_mismatch',
+            bucket('approver_key', FIRST),
+            bucket('workspace_mismatch', WS_LATER)
+          )
+        ),
+      ],
+      [
+        [['workspace_mismatch', AT, 2, 'companies']],
+        [['workspace_has_company', AT, 2, 'companies']],
+        [['workspace_required', WS_LATER, 1, 'companies']],
+        [['workspace_mismatch', AT, 3, 'companies']],
+        [['approver_key', FIRST, 2, 'agent-key']],
+      ],
+      'lead r123: another workspace, then a call with none: the alert tells another workspace (its time, the run’s count); a workspace with another company likewise; none alone tells none; of the two worse ones, the later; a leaked approver key still wins'
+    );
+    const [mismatchHome] = await home(mismatchThenNone);
+    t.deepEqual(
+      [mismatchHome[1], mismatchHome[2], mismatchHome[3], mismatchHome[4]],
+      [
+        'workspace_mismatch',
+        ses.t('agentAccess.reason.workspace_mismatch', { at: when(AT) }),
+        ses.tn('agentAccess.count', 2, { first: when(FIRST) }),
+        '/companies',
+      ],
+      'lead r123 on Home: Pearl Street’s run (another workspace, then none) shows another workspace’s words, “2 refused calls”, Open Companies without the agents step'
+    );
+
     // 9h. ui-dev r108: left before the first read answers, no reads after.
     let heldReads = 0;
     let release: () => void = () => undefined;
