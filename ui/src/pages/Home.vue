@@ -202,13 +202,17 @@ onMounted(() => {
           >{{ t('agentAccess.dismiss') }}</Button
         >
       </div>
-      <details class="mt-2 text-sm">
+      <!-- lead r99 addendum 2: the alert says the reason in words; a raw
+           code (company_token_required) means nothing to the owner, so
+           Details is there only for what it adds (Agent activity keeps the
+           code). -->
+      <details
+        v-if="a.reason === 'approver_key' && !a.agentConnected"
+        class="mt-2 text-sm"
+        data-test="home-agent-alert-details"
+      >
         <summary class="cursor-pointer">{{ t('agentAccess.details') }}</summary>
-        <span class="mono text-xs" data-test="home-agent-alert-code">{{
-          a.code
-        }}</span>
         <a
-          v-if="a.reason === 'approver_key' && !a.agentConnected"
           :href="REPLACE_KEY_DOC"
           target="_blank"
           rel="noopener noreferrer"

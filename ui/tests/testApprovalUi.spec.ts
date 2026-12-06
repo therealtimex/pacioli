@@ -24343,7 +24343,12 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           flat(by('home-agent-alert-count')),
           String(by('home-agent-alert-action')?.props.href ?? ''),
           flat(by('home-agent-alert-action')),
-          flat(by('home-agent-alert-code')),
+          // lead r99 addendum 2: no raw code anywhere in the alert; Details
+          // only when it holds the approver key's How to replace it.
+          flat(a).includes('X_CODE'),
+          by('home-agent-alert-details')
+            ? flat(by('home-agent-alert-details'))
+            : null,
         ];
       });
       m.unmount();
@@ -24359,7 +24364,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         : // lead r97 (Product/UX S4 10): Companies with its agents note.
           '/companies?agents=1',
       ses.t(acc.actionKey(r)),
-      'X_CODE',
+      false,
+      r === 'approver_key'
+        ? `${ses.t('agentAccess.details')}${ses.t('agentAccess.howReplace')}`
+        : null,
     ];
     const homes: unknown[] = [];
     const expected: unknown[] = [];
@@ -24389,7 +24397,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     t.deepEqual(
       homes,
       expected,
-      'Home: one alert per open scope, for each of the seven reasons: its words with the time (and the refused company’s name), the count since the first, one action (Connect your agent, or Companies), the code under Details only'
+      'Home: one alert per open scope, for each of the seven reasons: its words with the time (and the refused company’s name), the count since the first, one action (Connect your agent, or Companies); no raw code (lead r99 addendum 2), Details only for the approver key’s How to replace it'
     );
     const quiet = await mountApp(
       'Home.vue',
