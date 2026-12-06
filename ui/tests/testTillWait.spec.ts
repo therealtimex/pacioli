@@ -2,6 +2,8 @@
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
+// Loaded with the file, before any test mounts a page: the real helper.
+import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -132,6 +134,11 @@ function mocks(lang: Lang, api: object, role = 'cashier') {
     companyView: null,
   });
   return {
+    // #68 merge: page mocks stay registered for the whole tape process, and
+    // testApprovalUi registers a recording focusAfter for lib/focusHeading.
+    // The till's focus goes through focusAfter now, so this file names the
+    // real module, or a page mounted here would get that recorder.
+    'lib/focusHeading': { ...focusHeading },
     'lib/useApi': {
       api,
       token: () => 'synthetic-token',
