@@ -303,6 +303,123 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
     });
   });
 
+  // verifier-2 r96: posting adds a generated line only for a non-zero
+  // total, so an entry whose differences cancel has none. It is still read.
+  test('Vietnam 2027: differences that cancel within one entry still move (no generated line)', async (t) => {
+    const out = await createSubAccount(fyo, {
+      parent: '3411',
+      code: '3411-08',
+      name: 'Vay ngân hàng E (EUR)',
+      currency: 'EUR',
+    });
+    code.set('3411-08', out.name);
+    // P1: a loan repaid and a deposit collected in one entry, both booked
+    // at 25,000 and settled at 26,000: −1,000,000 and +1,000,000.
+    await je('2027-02-01', 'VAY-4', [
+      { account: acc('1121-02'), debit: '25000000' },
+      { account: acc('3411-07'), foreignCredit: '1000', exchangeRate: '25000' },
+    ]);
+    await je('2027-02-02', 'GUI-EUR-2', [
+      { account: acc('1288-07'), foreignDebit: '1000', exchangeRate: '25000' },
+      { account: acc('1121-02'), credit: '25000000' },
+    ]);
+    docs.netted = await je('2027-03-10', 'TRA-VAY-4', [
+      { account: acc('3411-07'), foreignDebit: '1000', exchangeRate: '26000' },
+      { account: acc('1121-02'), credit: '26000000' },
+      { account: acc('1288-07'), foreignCredit: '1000', exchangeRate: '26000' },
+      { account: acc('1121-02'), debit: '26000000' },
+    ]);
+    // P3: a EUR accrual (operating, at 25,000) and a loan (at 27,000) paid
+    // together at 26,000: the accrual's loss and the loan's gain cancel.
+    await je('2027-04-01', 'CP-EUR-2', [
+      { account: acc('6422'), debit: '25000000' },
+      { account: acc('3388-07'), foreignCredit: '1000', exchangeRate: '25000' },
+    ]);
+    await je('2027-04-02', 'VAY-5', [
+      { account: acc('1121-02'), debit: '27000000' },
+      { account: acc('3411-08'), foreignCredit: '1000', exchangeRate: '27000' },
+    ]);
+    docs.batch = await je('2027-05-10', 'TRA-LO', [
+      { account: acc('3388-07'), foreignDebit: '1000', exchangeRate: '26000' },
+      { account: acc('3411-08'), foreignDebit: '1000', exchangeRate: '26000' },
+      { account: acc('1121-02'), credit: '52000000' },
+    ]);
+    const generated = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['parent'],
+      filters: {
+        parent: ['in', [docs.netted, docs.batch]],
+        isExchangeDifference: true,
+      },
+    })) as Any[];
+    t.equal(generated.length, 0, 'neither entry has a generated line');
+
+    const march = await read('get_cash_flow_statement', {
+      fromDate: '2027-03-01',
+      toDate: '2027-03-31',
+      periodicity: 'none',
+    });
+    t.deepEqual(
+      {
+        netProfit: march.operating.netProfit.total,
+        realisedExchange: rows(line(march, 'operating', 'realisedExchange')),
+        operating: march.operating.total.total,
+        borrowings: rows(line(march, 'financing', 'borrowings')),
+        investments: rows(line(march, 'investing', 'investments')),
+        netChange: march.netChange.total,
+      },
+      {
+        netProfit: '0.00',
+        realisedExchange: [
+          [acc('1288-07'), '-1000000.00'],
+          [acc('3411-07'), '1000000.00'],
+        ].sort((a, b) => a[0].localeCompare(b[0])),
+        operating: '0.00',
+        borrowings: [[acc('3411-07'), '-26000000.00']],
+        investments: [[acc('1288-07'), '26000000.00']],
+        netChange: '0.00',
+      },
+      'P1: borrowings −26,000,000 and investments +26,000,000, the cash at the day’s rate; the two differences out of operating'
+    );
+    await tieOut(t, march, 'VN 2027-03 (P1)');
+
+    const may = await read('get_cash_flow_statement', {
+      fromDate: '2027-05-01',
+      toDate: '2027-05-31',
+      periodicity: 'none',
+    });
+    t.deepEqual(
+      {
+        netProfit: may.operating.netProfit.total,
+        realisedExchange: rows(line(may, 'operating', 'realisedExchange')),
+        otherPayables: rows(line(may, 'operating', 'otherPayables')),
+        operating: may.operating.total.total,
+        borrowings: rows(line(may, 'financing', 'borrowings')),
+        netChange: may.netChange.total,
+      },
+      {
+        netProfit: '0.00',
+        realisedExchange: [[acc('3411-08'), '-1000000.00']],
+        otherPayables: [[acc('3388-07'), '-25000000.00']],
+        operating: '-26000000.00',
+        borrowings: [[acc('3411-08'), '-26000000.00']],
+        netChange: '-52000000.00',
+      },
+      'P3: the loan at the 26,000,000 paid and its 1,000,000 gain taken out; operating −26,000,000, the accrual’s cash'
+    );
+    await tieOut(t, may, 'VN 2027-05 (P3)');
+
+    for (const periodicity of ['yearly', 'quarterly', 'monthly'])
+      await tieOut(
+        t,
+        await read('get_cash_flow_statement', {
+          fromDate: '2027-01-01',
+          toDate: '2027-12-31',
+          periodicity,
+        }),
+        `VN 2027 ${periodicity}`
+      );
+  });
+
   test('cleanup: Vietnam', async () => {
     await fyo.close();
   });

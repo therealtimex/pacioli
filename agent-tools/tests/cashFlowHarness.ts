@@ -84,7 +84,8 @@ export function harness(fyo: Fyo, prefix: string) {
    * minus the exchange difference its lines realised, recomputed here from
    * the journal entry lines (the transaction-rate amount against the amount
    * posted), for each live entry whose lines' differences make up its
-   * generated exchange-difference line.
+   * generated exchange-difference line, or 0 when it has none: every live
+   * entry is read, not only those with a generated line (verifier-2 r96).
    */
   async function tieOut(t: test.Test, cf: Any, tag: string) {
     const raw = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -146,7 +147,6 @@ export function harness(fyo: Fyo, prefix: string) {
     }
     const realised: { date: string; account: string; amount: Any }[] = [];
     for (const [entry, ls] of byEntry) {
-      if (!ls.some((l) => l.isExchangeDifference)) continue;
       let generated = m(0);
       let sum = m(0);
       const parts: { account: string; amount: Any }[] = [];
