@@ -17,9 +17,13 @@ import { t } from './session';
 export interface TillWait {
   words: string;
   reason: string;
+  /** The words' key (tillReasonKey), for a page that says it its own way. */
+  key: string;
 }
 export function tillWaitOf(err: unknown): TillWait | null {
   if (!(err instanceof ApiError)) return null;
   const reason = tillReason(err.details);
-  return reason ? { words: t(tillReasonKey(err.details)!), reason } : null;
+  if (!reason) return null;
+  const key = tillReasonKey(err.details)!;
+  return { words: t(key), reason, key };
 }

@@ -28,6 +28,7 @@ import NotRecorded from '../components/till/NotRecorded.vue';
 import { amt, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
@@ -51,6 +52,15 @@ const s = useLoad(
 );
 onMounted(s.load);
 watch(() => props.name, () => void s.load());
+/**
+ * Lead r118 (Product/UX): on this page the owner's session says only that
+ * a cashier sees the sessions they opened. The server answers the same
+ * once it is closed, so "ask the owner to close it" would go stale here.
+ */
+const waitWords = (w: TillWait) =>
+  w.key === 'till.refusal.SESSION_NOT_YOURS_OWNER'
+    ? t('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW')
+    : w.words;
 const cur = computed(() => s.data.value?.currency ?? null);
 
 // r29: the session's batch, to know whether it can be asked for again
@@ -129,22 +139,23 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
     </h1>
     <OwnerRunLine />
     <Alert v-if="s.error.value" tone="error">{{ s.error.value }}</Alert>
-    <!-- #79: a session the cashier didn't open: a wait, not a sign-out. -->
+    <!-- #79: a session the cashier didn't open: a wait, not a sign-out.
+         Reading it again can't help (the session stays its opener's, open
+         or closed: lead r118), so it leads to the till instead. -->
     <Alert
       v-if="s.wait.value"
       tone="warn"
       data-test="till-wait"
       :data-reason="s.wait.value.reason"
     >
-      <p>{{ s.wait.value.words }}</p>
+      <p>{{ waitWords(s.wait.value) }}</p>
       <Button
         class="mt-2"
         variant="outline"
         size="sm"
-        :loading="s.loading.value"
-        data-test="till-wait-retry"
-        @click="s.load()"
-        >{{ t('till.wait.retry') }}</Button
+        :to="{ name: 'till' }"
+        data-test="till-wait-to-till"
+        >{{ t('till.wait.toTill') }}</Button
       >
     </Alert>
     <Skeleton

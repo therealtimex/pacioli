@@ -23093,11 +23093,30 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     t.deepEqual(
       [
         'till.refusal.SESSION_NOT_YOURS_OWNER',
+        'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW',
         'till.refusal.NOT_A_TILL_SALE',
+        'till.wait.retry',
+        'till.wait.toTill',
       ].filter((k) => !(k in TABLES[lang])),
       [],
-      `${lang}: the owner’s case and the receipt’s in words`
+      `${lang}: the owner’s case (at the till and on the session’s page), the receipt’s, Try again and Go to the till in words`
     );
+  // Lead r118 (Product/UX): the words as asked.
+  t.deepEqual(
+    [
+      translate('en', 'till.refusal.SESSION_NOT_YOURS_OWNER').endsWith(
+        ' Ask the owner to close it and approve its closing, then open your own.'
+      ),
+      translate('en', 'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW'),
+      translate('en', 'till.wait.toTill'),
+    ],
+    [
+      true,
+      'The owner opened this session: a cashier sees only the sessions they opened.',
+      'Go to the till',
+    ],
+    'lead r118: at the till, the owner must close the session and approve its closing; on the session’s page, a cashier sees only the sessions they opened; Go to the till'
+  );
 
   // 2. Two cashiers of the suite's company, A and B (revoked at the end).
   const act = (reason: string) => ({
@@ -23140,18 +23159,30 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       tone: box?.props['data-tone'] ?? null,
       reason: box?.props['data-reason'] ?? null,
       words: box ? flat(allNodes(box).find((n) => n.tag === 'p')) : null,
-      retry: box
+      // Try again (reads again), or, on a session's own page, a link to
+      // the till (lead r118: reading it again can't help there).
+      action: box
         ? allNodes(box).some((n) => n.props['data-test'] === 'till-wait-retry')
-        : false,
+          ? 'retry'
+          : allNodes(box).some(
+              (n) => n.props['data-test'] === 'till-wait-to-till'
+            )
+          ? 'to-till'
+          : null
+        : null,
       bracketed: /\((TILL_|SESSION_)[A-Z_]+\)/.test(flat(m.root)),
       errors: nodes.filter((n) => n.props['data-tone'] === 'error').length,
     };
   };
-  const waitIs = (k: string, reason = 'TILL_SESSION_NOT_YOURS') => ({
+  const waitIs = (
+    k: string,
+    action: 'retry' | 'to-till' = 'retry',
+    reason = 'TILL_SESSION_NOT_YOURS'
+  ) => ({
     tone: 'warn',
     reason,
     words: translate('en', k),
-    retry: true,
+    action,
     bracketed: false,
     errors: 0,
   });
@@ -23665,10 +23696,26 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         realApi
       );
       await until(() => pageO.byTest('till-wait').length > 0);
+      const toTill = pageO.byTest('till-wait-to-till')[0];
+      const waitO = waitOf(pageO);
+      const hrefO = toTill?.props.href;
+      await pageO.click('till-wait-to-till');
       t.deepEqual(
-        [waitOf(pageO), ses.session.token === B.token, pushes.slice()],
-        [waitIs('till.refusal.SESSION_NOT_YOURS_OWNER'), true, []],
-        `#79: B opens the owner’s session ${O} by its address: the owner’s words as a wait (warn tone, Try again, the reason a data attribute, no code), still signed in, not sent to sign-in`
+        [
+          waitO,
+          hrefO,
+          pageO.route().name,
+          ses.session.token === B.token,
+          pushes.slice(),
+        ],
+        [
+          waitIs('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW', 'to-till'),
+          '/till',
+          'till',
+          true,
+          [],
+        ],
+        `#79 (lead r118): B opens the owner’s session ${O} by its address: a wait (warn tone, the reason a data attribute, no code) saying a cashier sees only the sessions they opened, with “Go to the till” (to the till page, not Try again); still signed in, not sent to sign-in`
       );
 
       // The receipt print page: B asks for the receipt of a sale that isn't
