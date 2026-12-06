@@ -201,6 +201,7 @@ Replace it when someone else may have it: for example when your agent was given 
    - If you set `PACIOLI_APPROVER_TOKEN` yourself, change that instead.
 4. Start the server. For your first company the log says `created approver token …`. Sign in again with the new key, and give a further company's new key to whoever approves for it (**Show approver token** on the Companies page).
 5. Approvals given with the old key for drafts not yet posted no longer verify: approve them again. Posted documents don't change. More: `agent-tools/APPROVALS.md`, "Token rotation".
+6. Dismiss the alert on Home, with a reason such as "Replaced it". This alert stays until you do: the agent sending its own key (step 1) doesn't replace the approver key.
 
 ## 9. Build the Local App
 

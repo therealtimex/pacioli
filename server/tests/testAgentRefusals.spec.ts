@@ -398,7 +398,7 @@ test('the approver key sent to the agent tools, and a remote bad key, are record
   );
 });
 
-test('a keyless success does not resolve the alert; a keyed one does; a new refusal starts a new count', async (t) => {
+test('a keyless success does not resolve the alert; a keyed one does (not over an approver_key refusal); a new refusal starts a new count', async (t) => {
   const revoked = await call(
     'POST',
     `/api/till/cashiers/${cashierId}/revoke`,
@@ -417,12 +417,30 @@ test('a keyless success does not resolve the alert; a keyed one does; a new refu
     [200, 200, true, null],
     'cashier revoked: a keyless call answers, and the alert stays up'
   );
+  // lead r94: this run has the approver key in it (the test before), so the
+  // agent's own key doesn't close it; the owner dismisses it.
   const keyed = await read(MAIN_AGENT);
+  const mixed = (await access(MAIN_TOKEN)).company;
+  t.deepEqual(
+    [keyed.status, mixed.open, typeof mixed.keyInUseAt, mixed.count],
+    [200, true, 'string', 9],
+    "the agent's key answered, but the run has an approver_key refusal: still up, keyInUseAt set"
+  );
+  dismissAgentRefusals('main');
+  await remoteTool('get_setup_status', WRONG_KEY);
+  const remote = (await access(MAIN_TOKEN)).company;
+  await read(MAIN_AGENT);
   const after = (await access(MAIN_TOKEN)).company;
   t.deepEqual(
-    [keyed.status, after.open, typeof after.keyInUseAt, after.count],
-    [200, false, 'string', 9],
-    "the agent's key answered: resolved; the episode's count is kept to read"
+    [
+      [remote.open, byReason(remote)],
+      [after.open, after.count],
+    ],
+    [
+      [true, { remote_bad_key: 1 }],
+      [false, 1],
+    ],
+    "dismissed; then a run without the approver key: the agent's key resolves it; the episode's count is kept to read"
   );
   await tool('get_setup_status', MAIN_TOKEN);
   const fresh = (await access(MAIN_TOKEN)).company;
@@ -1174,6 +1192,89 @@ test('lead r88: a stamp from the future is capped when read back; open stays ope
         [true, 1, at(t0 + 5), at(t0 + 1)],
       ],
       'later refusals keep their own time (not a day ahead) and open a new episode; a keyed call resolves at its own time'
+    );
+  } finally {
+    setRefusalClock(null);
+  }
+});
+
+test("lead r94: an approver_key refusal stays up after the agent's key until it is dismissed; other reasons still clear", async (t) => {
+  const ids = ['synth-r94-approver', 'synth-r94-cashier', 'synth-r94-mixed'];
+  for (const id of ids)
+    fs.mkdirSync(path.join(dir, 'companies', id), {
+      recursive: true,
+      mode: 0o700,
+    });
+  const [approver, cashier, mixed] = ids;
+  const t0 = Date.now() + 40 * WRITE_EVERY_MS;
+  let clock = t0;
+  setRefusalClock(() => clock);
+  const refuse = (id: string, reason: 'approver_key' | 'cashier_sign_ins') =>
+    recordAgentRefusal(id, { reason, tool: null, keySent: true });
+  const state = (id: string) => {
+    const v = agentRefusalsView(id);
+    return [v.open, v.count, v.keyInUseAt !== null];
+  };
+  try {
+    refuse(approver, 'approver_key');
+    refuse(cashier, 'cashier_sign_ins');
+    refuse(mixed, 'approver_key');
+    clock = t0 + 5;
+    refuse(mixed, 'cashier_sign_ins');
+    clock = t0 + 10;
+    for (const id of ids) recordAgentSuccess(id, true);
+    const keyed = ids.map(state);
+    // Later keyed calls change nothing; a restart reads it back the same.
+    clock = t0 + 2 * WRITE_EVERY_MS;
+    for (const id of ids) recordAgentSuccess(id, true);
+    resetAgentRefusals();
+    const back = ids.map(state);
+    t.deepEqual(
+      [keyed, back],
+      [
+        [
+          [true, 1, true],
+          [false, 1, true],
+          [true, 2, true],
+        ],
+        [
+          [true, 1, true],
+          [false, 1, true],
+          [true, 2, true],
+        ],
+      ],
+      "after the agent's key: approver_key still up, cashier_sign_ins resolved, the mixed run still up; the same after a restart"
+    );
+    // Dismissed, it closes; a later run without it clears with the key again.
+    clock = t0 + 3 * WRITE_EVERY_MS;
+    dismissAgentRefusals(approver);
+    const dismissed = state(approver);
+    clock += 10;
+    refuse(approver, 'cashier_sign_ins');
+    const next = state(approver);
+    clock += 10;
+    recordAgentSuccess(approver, true);
+    const cleared = state(approver);
+    // A new approver_key refusal after a resolve opens a run the key can't close.
+    clock += 10;
+    refuse(cashier, 'approver_key');
+    clock += 10;
+    recordAgentSuccess(cashier, true);
+    const reopened = agentRefusalsView(cashier);
+    t.deepEqual(
+      [
+        dismissed,
+        next,
+        cleared,
+        [reopened.open, reopened.count, reopened.last?.reason],
+      ],
+      [
+        [false, 1, true],
+        [true, 1, true],
+        [false, 1, true],
+        [true, 1, 'approver_key'],
+      ],
+      'dismissed: closed; a cashier run after it: open, then resolved by the key; a new approver_key run: the key leaves it up'
     );
   } finally {
     setRefusalClock(null);

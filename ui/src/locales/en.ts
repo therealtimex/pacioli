@@ -2703,6 +2703,8 @@ export default language({
     'agentKey.inUse': 'Your agent last sent its key at {at}.',
     'agentKey.notSeen': 'Pacioli hasn’t seen your agent send its key yet.',
     'agentKey.connected': 'Connected: your agent sent its key at {at}.',
+    'agentKey.connectedReplace':
+      'Connected: your agent sent its key at {at}. Now replace your approver key.',
     'agentKey.key': 'The agent key',
     'agentKey.keyWhat':
       'Show it to copy it for your agent. Each time it’s shown is recorded, with your name and reason.',

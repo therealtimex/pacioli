@@ -143,7 +143,12 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
     s: RefusalScope | undefined,
     companies: RefusedCompany[] = []
   ) => {
-    const last = s?.last;
+    // lead r94: a leaked approver key is the one to tell, whatever came
+    // after it (the record stays up for it until it's dismissed).
+    const leaked = s?.byReason?.find((b) => b.reason === 'approver_key');
+    const last = leaked
+      ? { ...leaked, at: leaked.lastAt, tool: leaked.lastTool }
+      : s?.last;
     if (!s?.open || !last || !isReason(last.reason)) return;
     out.push({
       scope,

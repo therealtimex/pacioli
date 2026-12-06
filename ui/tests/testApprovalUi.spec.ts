@@ -24184,7 +24184,8 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
 
     // 9d. Connect your agent: focus after Show and Hide; it reads the record
     // again while open, and says Connected when the key arrives (the alert
-    // goes); a failed read keeps what it shows; the approver key's link.
+    // goes); a failed read keeps what it shows. lead r94: a cashier sign-ins
+    // alert (one the agent's key closes); the approver key's is 9g.
     focused.length = 0;
     const SYNTH_KEY = `synth-agent-${'5a'.repeat(16)}`;
     const ARRIVED = '2026-12-05T03:10:00.000Z';
@@ -24203,11 +24204,11 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
             return view(
               arrived
                 ? {
-                    ...scope('approver_key'),
+                    ...scope('cashier_sign_ins'),
                     open: false,
                     keyInUseAt: ARRIVED,
                   }
-                : scope('approver_key'),
+                : scope('cashier_sign_ins'),
               null
             );
           },
@@ -24217,7 +24218,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       }
     );
     await until(() => ck.byTest('agent-key-alert').length > 0);
-    const ckReplace = ck.byTest('agent-key-replace')[0]?.props.href;
+    const ckReplace = ck.byTest('agent-key-replace').length;
     await press(ck.byTest('agent-key-show')[0]);
     fire(ck.where('id', 'agent-key-reason')[0], 'r90: for my agent');
     await press(ck.byTest('agent-key-send')[0]);
@@ -24259,18 +24260,140 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         reads - readsAtUnmount,
       ],
       [
-        acc.REPLACE_KEY_DOC,
+        0,
         ['#agent-key-token'],
         ['#agent-key-token', '[data-test="agent-key-show"]'],
         [1, 0, ses.t('agentKey.notSeen'), false],
         [ses.t('agentKey.connected', { at: at(ARRIVED) }), 'status', 0, 0],
         0,
       ],
-      'Connect your agent: How to replace it with the approver key’s alert; focus to the key when shown, back to Show the agent key when hidden; it reads again while open (failed reads change nothing, no error); when the key arrives, “Connected: …” and the alert goes; no reads once left'
+      'Connect your agent: no How to replace it for cashier sign-ins; focus to the key when shown, back to Show the agent key when hidden; it reads again while open (failed reads change nothing, no error); when the key arrives, “Connected: …” and the alert goes; no reads once left'
     );
     t.ok(
       acc.AGENT_POLL_MS > 0 && acc.AGENT_POLL_MS <= 10000,
       'every few seconds'
+    );
+
+    // 9g. lead r94 (Product/UX recheck r2): the approver key's alert stays
+    // when the agent connects (the server keeps it open until dismissed);
+    // Connected then says to replace the approver key, with the link kept.
+    let leakArrived = false;
+    const lk = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      {
+        ...withFocus({
+          agentAccess: async () =>
+            view(
+              leakArrived
+                ? { ...scope('approver_key'), keyInUseAt: ARRIVED }
+                : scope('approver_key'),
+              null
+            ),
+        }),
+        'lib/agentAccess': { ...acc, AGENT_POLL_MS: 20 },
+      }
+    );
+    await until(() => lk.byTest('agent-key-alert').length > 0);
+    const lkBefore = lk.byTest('agent-key-replace')[0]?.props.href;
+    leakArrived = true;
+    await until(() => lk.byTest('agent-key-connected').length > 0);
+    const lkAfter = [
+      flat(lk.byTest('agent-key-connected')[0]),
+      lk.byTest('agent-key-connected')[0]?.props.role,
+      lk.byTest('agent-key-alert')[0]?.props['data-reason'],
+      lk.byTest('agent-key-replace')[0]?.props.href,
+      lk.byTest('agent-key-in-use').length,
+    ];
+    lk.unmount();
+    // A mixed run: a cashier refusal after the approver key's; the alert
+    // tells the approver key's (the one the agent's key doesn't close).
+    const mixed = acc.openAlerts(
+      view(
+        scope('cashier_sign_ins', {
+          count: 4,
+          byReason: [
+            {
+              code: 'UNAUTHORIZED',
+              reason: 'cashier_sign_ins',
+              companyId: null,
+              count: 3,
+              firstAt: FIRST,
+              lastAt: AT,
+              lastTool: null,
+            },
+            {
+              code: 'FORBIDDEN',
+              reason: 'approver_key',
+              companyId: null,
+              count: 1,
+              firstAt: FIRST,
+              lastAt: FIRST,
+              lastTool: null,
+            },
+          ],
+          keyInUseAt: ARRIVED,
+        }),
+        null
+      )
+    );
+    t.deepEqual(
+      [
+        lkBefore,
+        lkAfter,
+        mixed.map((a) => [a.reason, a.code, a.at, a.count, a.action]),
+      ],
+      [
+        acc.REPLACE_KEY_DOC,
+        [
+          ses.t('agentKey.connectedReplace', { at: at(ARRIVED) }),
+          'status',
+          'approver_key',
+          acc.REPLACE_KEY_DOC,
+          0,
+        ],
+        [['approver_key', 'FORBIDDEN', FIRST, 4, 'agent-key']],
+      ],
+      'the approver key’s alert: How to replace it; when the agent connects, “Connected: … Now replace your approver key.”, the alert and its link kept; a mixed run tells the approver key’s'
+    );
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).filter(
+        (l) =>
+          !(TABLES[l] as Record<string, string>)['agentKey.connectedReplace']
+      ),
+      [],
+      'Connected … replace your approver key: in en, vi and pl'
+    );
+
+    // 9h. ui-dev r108: left before the first read answers, no reads after.
+    let heldReads = 0;
+    let release: () => void = () => undefined;
+    const held = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      {
+        ...withFocus({
+          agentAccess: async () => {
+            heldReads++;
+            if (heldReads === 1)
+              await new Promise<void>((r) => {
+                release = r;
+              });
+            return view(scope('cashier_sign_ins'), null);
+          },
+        }),
+        'lib/agentAccess': { ...acc, AGENT_POLL_MS: 20 },
+      }
+    );
+    held.unmount();
+    release();
+    await new Promise((r) => setTimeout(r, 150));
+    t.equal(
+      heldReads,
+      1,
+      'Connect your agent left before its first read answered: no reads after (no poll left behind)'
     );
 
     // 9e. Cashiers: the step only while the agent hasn't sent its key; on

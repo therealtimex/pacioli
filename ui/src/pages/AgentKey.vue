@@ -16,6 +16,9 @@
  *   open it reads the record again every few seconds (not while the tab is
  *   hidden); when the agent's key arrives it says "Connected" and the alert
  *   goes. A failed refresh keeps what the page shows.
+ * - lead r94: an approver-key alert stays when the agent connects (the
+ *   server keeps it up until it's dismissed); "Connected" then says to
+ *   replace the approver key, and the alert keeps "How to replace it".
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
@@ -56,6 +59,8 @@ function noteKey(v: AgentAccessView | null) {
     connectedAt.value = at;
 }
 let poll: ReturnType<typeof setInterval> | undefined;
+/** ui-dev r108: left before the first read answered; start no poll then. */
+let left = false;
 let refreshing = false;
 /** A quiet read: it replaces the view only when it answers. */
 async function refresh() {
@@ -74,10 +79,12 @@ async function refresh() {
 }
 onMounted(async () => {
   await access.load();
+  if (left) return;
   noteKey(access.data.value);
   poll = setInterval(() => void refresh(), AGENT_POLL_MS);
 });
 onBeforeUnmount(() => {
+  left = true;
   if (poll !== undefined) clearInterval(poll);
   poll = undefined;
 });
@@ -188,7 +195,14 @@ onBeforeUnmount(clear);
       tone="ok"
       role="status"
       data-test="agent-key-connected"
-      >{{ t('agentKey.connected', { at: when(connectedAt) }) }}</Alert
+      >{{
+        t(
+          alert?.reason === 'approver_key'
+            ? 'agentKey.connectedReplace'
+            : 'agentKey.connected',
+          { at: when(connectedAt) }
+        )
+      }}</Alert
     >
     <p
       v-else-if="access.data.value"

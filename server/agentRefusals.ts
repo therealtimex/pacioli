@@ -336,6 +336,10 @@ function isOpen(scopeId: string, s: Scope, t: number): boolean {
   const lastMs = ms(last);
   if (ms(s.dismissedAt) > lastMs) return false;
   if (scopeId === INSTALLATION) return t - lastMs < INSTALLATION_AGE_MS;
+  // lead r94 (Product/UX recheck r2): the agent's own key doesn't replace a
+  // leaked approver key, so an episode with an approver_key refusal stays up
+  // until the owner dismisses it (with the reason, e.g. "Replaced it").
+  if (s.buckets.some((b) => b.reason === 'approver_key')) return true;
   return !(ms(s.keyInUseAt) > lastMs);
 }
 
@@ -411,7 +415,9 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
 
 /**
  * An agent call to `companyId` answered: with its agent key (`keyed`), it
- * resolves the company's alert. Kept (written) only when it changes that.
+ * resolves the company's alert, unless the episode has an approver_key
+ * refusal (that one waits for a dismissal; see isOpen). Kept (written) only
+ * when it is the first keyed call after a refusal (or the first ever).
  */
 export function recordAgentSuccess(companyId: string, keyed: boolean): void {
   if (!keyed) return;

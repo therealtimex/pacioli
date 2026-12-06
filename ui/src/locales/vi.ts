@@ -2653,6 +2653,8 @@ export default language({
     'agentKey.notSeen': 'Pacioli chưa thấy agent của bạn gửi mã của nó.',
     'agentKey.connected':
       'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}.',
+    'agentKey.connectedReplace':
+      'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}. Giờ hãy thay mã duyệt của bạn.',
     'agentKey.key': 'Mã agent',
     'agentKey.keyWhat':
       'Hiện mã để sao chép cho agent của bạn. Mỗi lần hiện đều được ghi lại, kèm tên và lý do của bạn.',

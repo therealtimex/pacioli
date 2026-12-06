@@ -2810,6 +2810,8 @@ export default language({
     'agentKey.notSeen':
       'Pacioli jeszcze nie widział, by twój agent wysłał swój klucz.',
     'agentKey.connected': 'Połączono: twój agent wysłał swój klucz o {at}.',
+    'agentKey.connectedReplace':
+      'Połączono: twój agent wysłał swój klucz o {at}. Teraz wymień swój klucz zatwierdzającego.',
     'agentKey.key': 'Klucz agenta',
     'agentKey.keyWhat':
       'Pokaż go, aby skopiować go dla swojego agenta. Każde pokazanie jest zapisywane, z twoim imieniem i powodem.',
