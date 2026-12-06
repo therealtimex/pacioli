@@ -1465,6 +1465,114 @@ test('lead r97: stamps read back are ISO, a capped one is written back (the ring
   }
 });
 
+test('verifier-2 r72: a key file changed between two leaks keeps the alert up; a cap alone is written back', async (t) => {
+  const ids = ['synth-r73-between', 'synth-r73-ring'];
+  for (const id of ids)
+    fs.mkdirSync(path.join(dir, 'companies', id), {
+      recursive: true,
+      mode: 0o700,
+    });
+  const [betweenId, ringId] = ids;
+  const recordFile = (id: string) =>
+    path.join(dir, 'companies', id, 'agent-refusals.json');
+  const keyFile = path.join(dir, 'companies', betweenId, 'approver.token');
+  const t0 = Math.floor((Date.now() + 60 * WRITE_EVERY_MS) / 1000) * 1000;
+  let clock = t0;
+  setRefusalClock(() => clock);
+  const at = (n: number) => new Date(n).toISOString();
+  try {
+    // V1: the agent sent the old key, the file changed, and the agent sent
+    // the old key again. The key the agent has still approves: the file is
+    // newer than the first leak but not the last, so the alert stays.
+    fs.writeFileSync(keyFile, 'synth-r73-approver-key\n', { mode: 0o600 });
+    fs.utimesSync(keyFile, new Date(t0), new Date(t0));
+    clock = t0 + 10_000;
+    recordAgentRefusal(betweenId, {
+      reason: 'approver_key',
+      tool: null,
+      keySent: true,
+    });
+    fs.utimesSync(keyFile, new Date(t0 + 15_000), new Date(t0 + 15_000));
+    clock = t0 + 20_000;
+    recordAgentRefusal(betweenId, {
+      reason: 'approver_key',
+      tool: null,
+      keySent: true,
+    });
+    clock = t0 + 25_000;
+    resetAgentRefusals();
+    const between = agentRefusalsView(betweenId);
+    t.deepEqual(
+      [
+        between.open,
+        between.dismissedBy,
+        between.byReason.map((b) => [b.reason, b.count]),
+      ],
+      [true, null, [['approver_key', 2]]],
+      'a key file newer than the first approver-key refusal but older than the last: the alert stays up after the restart (the close goes by the last)'
+    );
+
+    // V2: every stamp already ISO, one ring entry from the future: the cap
+    // alone is written back, and the next restart reads it, writing nothing.
+    const past = t0 - 3600_000;
+    fs.writeFileSync(
+      recordFile(ringId),
+      JSON.stringify({
+        buckets: [
+          {
+            reason: 'cashier_sign_ins',
+            firstAt: at(past),
+            lastAt: at(past + 1000),
+            count: 2,
+          },
+        ],
+        recent: [
+          { at: at(t0 + 24 * 3600_000), reason: 'cashier_sign_ins', count: 1 },
+          { at: at(past), reason: 'cashier_sign_ins', count: 1 },
+        ],
+        keyInUseAt: null,
+        dismissedAt: null,
+      }),
+      { mode: 0o600 }
+    );
+    clock = t0 + 30_000;
+    resetAgentRefusals();
+    const before = agentRefusalWrites();
+    const v = agentRefusalsView(ringId);
+    const written = agentRefusalWrites() - before;
+    const bytes = fs.readFileSync(recordFile(ringId));
+    const ring = (
+      JSON.parse(bytes.toString('utf8')) as { recent: { at: string }[] }
+    ).recent.map((e) => e.at);
+    const mtime = fs.statSync(recordFile(ringId)).mtimeMs;
+    clock = t0 + 40_000;
+    resetAgentRefusals();
+    agentRefusalsView(ringId);
+    const writtenAgain = agentRefusalWrites() - before - written;
+    t.deepEqual(
+      [
+        v.recent.map((e) => e.at),
+        written,
+        ring,
+        writtenAgain,
+        fs.readFileSync(recordFile(ringId)).equals(bytes),
+        fs.statSync(recordFile(ringId)).mtimeMs === mtime,
+      ],
+      [
+        [at(t0 + 30_000), at(past)],
+        1,
+        [at(t0 + 30_000), at(past)],
+        0,
+        true,
+        true,
+      ],
+      'an all-ISO record whose only change is a capped ring entry is written back; the next restart is byte-identical, the file untouched'
+    );
+  } finally {
+    setRefusalClock(null);
+  }
+});
+
 test('bounded and throttled, whatever the rate', async (t) => {
   let clock = Date.now() + 2 * WRITE_EVERY_MS;
   setRefusalClock(() => clock);
