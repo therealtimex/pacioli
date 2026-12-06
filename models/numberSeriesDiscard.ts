@@ -31,7 +31,7 @@ export async function recordNumberSeriesDiscard(
     date: storedCalendarDate(doc.date as Date | undefined),
     at,
     by: actor.by,
-    reason: actor.reason,
+    reason: actor.reason?.trim() || null,
   };
   await doc.fyo.doc
     .getNewDoc(ModelNameEnum.AuditRecord, {
@@ -45,7 +45,7 @@ export async function recordNumberSeriesDiscard(
       targetName: doc.name,
       before: 'null',
       after: JSON.stringify(event),
-      note: `${actor.source} by ${actor.by}: ${actor.reason ?? ''}`,
+      note: `${actor.source} by ${actor.by}: ${event.reason ?? ''}`,
     })
     .sync();
 }

@@ -5,6 +5,10 @@
  * not one another prefix produced ("JV-1" + "0001" = "JV-10001").
  */
 import test from 'tape';
+import { Doc } from 'fyo/model/doc';
+import { dateFromISO } from '../money';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
+import { withDbTransaction } from 'models/dbTransaction';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -524,6 +528,72 @@ test('/api/view/number-series', async (t) => {
   )) as Any;
   t.equal(bad.status, 400);
   t.equal(bad.payload.details.field, 'schemaName');
+});
+
+test('#81: payment and credit-note cleanup explains each number the core changed after saving', async (t) => {
+  const invoice = await fyo.doc.getDoc('SalesInvoice', 'INV-A-007');
+  await invoice.submit();
+  for (const [tool, schemaName, prefix] of [
+    ['create_draft_payment', 'Payment', 'PAY-'],
+    ['create_draft_credit_note', 'SalesInvoice', 'INV-A-'],
+  ]) {
+    const sync = Doc.prototype.sync;
+    let name = '';
+    Doc.prototype.sync = async function () {
+      const out = await sync.call(this);
+      if (this.schemaName === schemaName && !this.submitted && !name) {
+        name = this.name!;
+        // Simulate a core save that changed the requested date.
+        await fyo.db.update(schemaName, { name, date: dateFromISO('2026-06-04') });
+        fyo.doc.removeFromCache(schemaName, name);
+      }
+      return out;
+    };
+    let error: AgentToolError;
+    const key = k('core-changed');
+    try {
+      error = await fails(tool, {
+        idempotencyKey: key, ...who,
+        invoiceType: 'SalesInvoice', invoice: invoice.name, date: '2026-06-03',
+        ...(schemaName === 'Payment' ? { amount: '10.00', cashAccount: cash, paymentMethod: 'Cash' } : {}),
+      });
+    } finally {
+      Doc.prototype.sync = sync;
+    }
+    t.equal(error!.code, 'BUSINESS_RULE_VIOLATION', `${tool}: changed save refused`);
+    t.ok(name, 'a numbered draft was saved');
+    t.notOk(await fyo.db.exists(schemaName, name), 'the changed draft was deleted');
+    const events = await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['after', 'source', 'referenceName'],
+      filters: { kind: 'NumberSeriesDiscarded', targetType: schemaName, targetName: name },
+    });
+    t.equal(events.length, 1, 'one event for the deleted number');
+    t.deepEqual([events[0].source, events[0].referenceName], ['core_changed', key]);
+    const history = await run('get_number_series_history', {
+      schemaName, prefix, from: '2026-06-04', to: '2026-06-04',
+    });
+    const row = history.numbers.find((r: Any) => r.name === name);
+    t.deepEqual([row.status, row.discarded.by, row.discarded.reason], ['discarded', who.agentId, 'the core changed the draft after saving']);
+  }
+});
+
+test('#81: blank discard reasons have one representation', async (t) => {
+  for (const reason of [null, '', '   ', '  duplicate  ']) {
+    const name = await draftJE('blank-reason');
+    const doc = await fyo.doc.getDoc('JournalEntry', name);
+    await withDbTransaction(fyo, async () => {
+      await recordNumberSeriesDiscard(doc, {
+        by: 'cashier-test', reason, source: 'discard_till_sale',
+        referenceType: 'TillSession', referenceName: 'synthetic-session',
+      });
+      await doc.delete();
+    });
+    const history = await run('get_number_series_history', {
+      schemaName: 'JournalEntry', prefix: String(doc.numberSeries), from: '2026-06-01', to: '2026-06-01',
+    });
+    const row = history.numbers.find((r: Any) => r.name === name);
+    t.equal(row.discarded.reason, reason?.trim() || null);
+  }
 });
 
 closeTestFyo(fyo, __filename);

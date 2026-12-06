@@ -23,6 +23,8 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { withDbTransaction } from 'models/dbTransaction';
+import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { Money } from 'pesa';
 import { documentHash } from '../approvals';
 import { companyCurrency } from 'models/baseModels/JournalEntry/foreignCurrency';
@@ -54,7 +56,7 @@ import {
 } from 'models/baseModels/Invoice/foreignInvoice';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { parseUnits, roundHalfAwayFromZero as roundUnits } from '../decimal';
-import { CallHandle } from '../store';
+import { AGENT_TOOL_CALL, CallHandle } from '../store';
 import { DraftLine, companyDecimals, createDraftJournalEntry } from './imports';
 
 const input = s.object({
@@ -343,7 +345,16 @@ export const createDraftPayment: WriteTool = {
     const saved = await loadDoc(fyo, PAYMENT, name, 'idempotencyKey');
     const after = check(saved);
     if (after.length) {
-      await saved.delete();
+      await withDbTransaction(fyo, async () => {
+        await recordNumberSeriesDiscard(saved, {
+          by: args.agentId,
+          reason: 'the core changed the draft after saving',
+          source: 'core_changed',
+          referenceType: AGENT_TOOL_CALL,
+          referenceName: call.key,
+        });
+        await saved.delete();
+      });
       await call.detach();
       throw new AgentToolError(
         'BUSINESS_RULE_VIOLATION',

@@ -17,7 +17,7 @@
  */
 
 /* ------------------------------------------------------------------ */
-/* Shared                                                              */
+/* Number series                                                       */
 /* ------------------------------------------------------------------ */
 
 /** #81: document dates select the range; discard.at is an ISO instant. */
@@ -47,6 +47,10 @@ export interface NumberSeriesHistoryAnswer {
 export type NumberSeriesHistoryView = {
   numberSeriesHistory: NumberSeriesHistoryAnswer;
 };
+
+/* ------------------------------------------------------------------ */
+/* Shared                                                              */
+/* ------------------------------------------------------------------ */
 
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected' | 'superseded';
 export type ApprovalAction = 'submit' | 'cancel' | 'confirm';

@@ -180,6 +180,8 @@ test('setup: a synthetic VND company on the headless server', async (t) => {
     },
   });
   const fyo = getFyo();
+  // #81: the history auth check must exercise a successful registered view.
+  t.ok(await fyo.db.exists('NumberSeries', 'JV-'), 'history auth matrix uses an existing series');
   for (const [code, parent, name] of [
     ...VN_SUB_ACCOUNTS,
     ['1122-01', '1122', 'Ngân hàng C (USD)'],
@@ -218,8 +220,7 @@ test('the auth matrix, on every route', async (t) => {
       ok.status === 200 ||
         ((route.includes('/document/') ||
           route.includes('/print/') ||
-          route.includes('/source') ||
-          route.includes('/number-series-history')) &&
+          route.includes('/source')) &&
           ok.status === 404),
       `${route}: the approver token is accepted (${ok.status})`
     );

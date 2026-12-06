@@ -83,7 +83,11 @@
 
 A discarded number's `discarded` gives `at` (ISO time), `by`, the stated `reason`, and `auditRecord`. The original document date selects the range, so discarding a backdated draft today explains the gap in that document's period. The event is an insert-only `AuditRecord` (`NumberSeriesDiscarded`), committed with the deletion. This includes a till sale's invoice, payment and shipment drafts. The number is never freed, nothing posts, and discarded drafts stay out of document lists and the ledger. Reading writes nothing; it uses the same owner authentication as the other views.
 
+Replacing a till's closing-entry draft also records its old journal number, with reason "the closing entry was drafted again". A payment or credit-note draft deleted because the core changed it after saving records "the core changed the draft after saving"; a VAT import's deleted draft records the source-total mismatch. Each records the caller and commits its event with deletion. Blank or absent discard reasons read as `null`.
+
 Existing company files open without rewriting names or approval content. Events are recorded for discards made from this version onward; this view does not invent explanations for earlier unrecorded gaps or unused numbers skipped by a series configuration change. An unknown series, or one belonging to another document type, gives `404 NOT_FOUND` on `prefix`; invalid or reversed dates give `400 VALIDATION_ERROR`.
+
+Direct model calls and scripts are outside the recorded discard tools: in particular, the legacy `Invoice.afterDelete` payment cascade and `Invoice._deleteCancelledStockTransfers` cleanup do not supply a caller or reason and create no series event of their own. The latter deletes cancelled transfers, not draft discards. Master-data deletions (accounts and statement classifications) consume no number-series number.
 
 ## The ledger
 
