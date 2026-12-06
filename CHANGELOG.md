@@ -15,7 +15,7 @@ The owner's pages after the experience review (the issues from [#68](https://git
   - The agent's key is shown only when the owner asks for it, on its own page.
   - The approver-key alert stays until the owner dismisses it.
 - **A statement figure opens its ledger** ([#72](https://github.com/therealtimex/pacioli/issues/72)): each column of a statement carries the ledger query behind it, and a cash flow account row opens its ledger (`moved`).
-- **The Pacioli design gallery** ([#77](https://github.com/therealtimex/pacioli/issues/77)): the real components, their states and key screens, with sample data, at phone, 1024 and desktop widths, light and dark. Build it with `yarn gallery:build` and view it with `yarn gallery:preview` (see `docs/design.md`).
+- **The Pacioli design gallery** ([#77](https://github.com/therealtimex/pacioli/issues/77)): the real components and their states, with sample data, at phone, 1024 and desktop widths, light and dark. Build it with `yarn gallery:build` and view it with `yarn gallery:preview` (see `docs/design.md`).
 - **What each approval is about, and one inbox list** ([#70](https://github.com/therealtimex/pacioli/issues/70)).
   - **`overview` on every approval and batch** (the lists and the details). It says:
     - `kind`: invoice, bill, payment, journal, stock, cancel, orderConfirm, tillSession, batch or document;
@@ -55,7 +55,7 @@ The owner's pages after the experience review (the issues from [#68](https://git
 - **A revaluation in an invoice's settlements** ([#69](https://github.com/therealtimex/pacioli/issues/69)): a line of an Exchange Rate Revaluation entry is `kind: "revaluation"`, not `journal`. Waiting rows say what they are too (`kind`: payment, credit note, journal, revaluation), and a draft credit note now waits, for its whole total. On a foreign invoice a waiting row gives its `foreignAmount` too, as the row it becomes once posted.
 
 ### Changed
-- **Statements open as one column, year to date** ([#72](https://github.com/therealtimex/pacioli/issues/72)); comparisons are added on request.
+- **One column over a whole range, and the year to date by default** ([#72](https://github.com/therealtimex/pacioli/issues/72)): `periodicity=none` on the profit and loss and the cash flow (the views, `get_profit_and_loss` and `get_cash_flow_statement`) gives one column for the whole range, and either view given no dates covers the year to date. Comparisons stay on request (`compare`). The pages still open on the fiscal year (the P&L by month, the cash flow as one year).
 - **A left sidebar from 1024 px** ([#71](https://github.com/therealtimex/pacioli/issues/71)). Below that, a bar with a Menu. Page widths and tab titles follow the experience review.
 - **The pages say orders' and the till's states in words** ([#75](https://github.com/therealtimex/pacioli/issues/75), [#73](https://github.com/therealtimex/pacioli/issues/73)): a closed or cancelled order never shows a raw state, and the owner's "not yours" case at the till is said plainly.
 - **An order with nothing to deliver says so** ([#75](https://github.com/therealtimex/pacioli/issues/75)).
