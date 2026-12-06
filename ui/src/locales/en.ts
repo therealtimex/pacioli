@@ -2463,6 +2463,25 @@ export default language({
       'Archiving failed after the company was closed: it stays closed and its tokens are refused. Restart Pacioli to reopen it.',
     'companies.refused.duplicateTokens':
       'Another folder holds this company’s tokens too, so nothing was opened. Move the copy aside, then unarchive again.',
+    // #83 (lead r101): a company and its RealTimeX workspace.
+    'companies.refused.workspaceSlug':
+      'That isn’t a workspace name Pacioli can keep: use letters, digits, dots, dashes or underscores, at most 100.',
+    'companies.refused.companyBound':
+      'This company is kept by a workspace already. Unbind it first.',
+    'companies.refused.workspaceHasCompany':
+      'That workspace already keeps another company’s books. A workspace keeps one company.',
+    'companies.refused.companyNotBound':
+      'This company isn’t bound to a workspace.',
+    'companies.refused.workspaceHeader':
+      'The call named a workspace Pacioli can’t read.',
+    'companies.refused.workspaceNotSaved':
+      'Pacioli couldn’t record the workspace. Try again shortly.',
+    'companies.refused.agentKeyInEnv':
+      'This company’s agent key is set where Pacioli starts, not kept in its data folder, so it can’t be replaced here. Replace it there, then restart Pacioli.',
+    'companies.refused.workspaceRequired':
+      'This company is kept by a workspace, and the call didn’t name one.',
+    'companies.refused.workspaceMismatch':
+      'This company is kept by another workspace.',
     'action.confirm': 'CONFIRM ORDER',
     'doc.confirm':
       'Approving lets this purchase order be confirmed exactly as shown. It posts nothing.',
@@ -2686,6 +2705,19 @@ export default language({
     'agentAccess.short.archived_company': 'The key of {name} (archived)',
     'agentAccess.short.unopened_company':
       'The key of {name}, whose folder didn’t open',
+    // #83 (lead r101): the company's key and the RealTimeX workspace.
+    'agentAccess.reason.workspace_required':
+      'Your agent sent this company’s key at {at} without saying which RealTimeX workspace it works in. This company is kept by one workspace, so Pacioli refused it. If it wasn’t that workspace’s agent, replace the agent key on Companies.',
+    'agentAccess.reason.workspace_mismatch':
+      'An agent in another RealTimeX workspace sent this company’s key at {at}. Pacioli refused it. Check which workspaces hold the key, and replace it on Companies if it got out.',
+    'agentAccess.reason.workspace_has_company':
+      'An agent sent this company’s key at {at} from a RealTimeX workspace that keeps another company’s books. Pacioli refused it: a workspace keeps one company. Check which workspace holds this key (Companies).',
+    'agentAccess.short.workspace_required':
+      'No workspace named, though one keeps this company',
+    'agentAccess.short.workspace_mismatch':
+      'From another workspace than this company’s',
+    'agentAccess.short.workspace_has_company':
+      'From a workspace that keeps another company',
     'agentAccess.count.one': '{count} refused call since {first}.',
     'agentAccess.count.other': '{count} refused calls since {first}.',
     'agentAccess.do.connect': 'Connect your agent',

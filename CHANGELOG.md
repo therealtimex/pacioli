@@ -10,6 +10,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, is dismissed once the key is replaced (`docs/getting-started.md`, "Replace the approver key").
   - Once the agent sends its own key, the agent key page says what Home says: replace the approver key.
   - Companies moves focus to a key it shows at once.
+- **One RealTimeX workspace per company, on the server** ([#83](https://github.com/therealtimex/pacioli/issues/83), part 1).
+  - A company's agent key, sent with `X-Pacioli-Workspace`, binds the company to that workspace on its first call. From then on, that key answers only from there.
+  - Pacioli refuses the key from another workspace (`workspace_mismatch`), a workspace that already keeps another company (`workspace_has_company`), and the bound key sent without a workspace (`workspace_required`). Each refusal is recorded, and Home and Agent activity show it in words.
+  - The owner can bind a company ahead, unbind it (which replaces its agent key), or replace an agent key. Each is recorded in the owner's log without the key.
+  - The skill's helper calls a tool with the key from RealTimeX's secrets, so the key is never in a command line.
+  - The approver's pages, the till and calls without the agent key are unchanged. See `docs/several-companies.md`, "One RealTimeX workspace per company".
 
 ## v0.4.1 (preview), 2026-12-06
 

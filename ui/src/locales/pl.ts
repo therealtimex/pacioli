@@ -2564,6 +2564,25 @@ export default language({
       'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
     'companies.refused.duplicateTokens':
       'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
+    // #83 (lead r101): a company and its RealTimeX workspace.
+    'companies.refused.workspaceSlug':
+      'Pacioli nie może zapisać takiej nazwy obszaru roboczego: użyj liter, cyfr, kropek, myślników lub podkreśleń, najwyżej 100.',
+    'companies.refused.companyBound':
+      'Tę firmę prowadzi już obszar roboczy. Najpierw go odłącz.',
+    'companies.refused.workspaceHasCompany':
+      'Ten obszar roboczy prowadzi już księgi innej firmy. Jeden obszar roboczy prowadzi jedną firmę.',
+    'companies.refused.companyNotBound':
+      'Ta firma nie jest powiązana z żadnym obszarem roboczym.',
+    'companies.refused.workspaceHeader':
+      'Wywołanie podało obszar roboczy, którego Pacioli nie może odczytać.',
+    'companies.refused.workspaceNotSaved':
+      'Pacioli nie zapisał obszaru roboczego. Spróbuj ponownie za chwilę.',
+    'companies.refused.agentKeyInEnv':
+      'Klucz agenta tej firmy jest ustawiony tam, gdzie uruchamia się Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Wymień go tam i uruchom Pacioli ponownie.',
+    'companies.refused.workspaceRequired':
+      'Tę firmę prowadzi obszar roboczy, a wywołanie żadnego nie podało.',
+    'companies.refused.workspaceMismatch':
+      'Tę firmę prowadzi inny obszar roboczy.',
     'action.confirm': 'POTWIERDZENIE ZAMÓWIENIA',
     'doc.confirm':
       'Zatwierdzenie pozwala potwierdzić to zamówienie zakupu dokładnie tak, jak pokazano. Nic nie księguje.',
@@ -2790,6 +2809,19 @@ export default language({
       'Klucz firmy {name} (zarchiwizowanej)',
     'agentAccess.short.unopened_company':
       'Klucz firmy {name}, której folder się nie otworzył',
+    // #83 (lead r101): klucz firmy i obszar roboczy RealTimeX.
+    'agentAccess.reason.workspace_required':
+      'Twój agent wysłał klucz tej firmy o {at}, nie podając, w którym obszarze roboczym RealTimeX pracuje. Tę firmę prowadzi jeden obszar roboczy, więc Pacioli go odrzucił. Jeśli to nie był agent tego obszaru, wymień klucz agenta w Firmach.',
+    'agentAccess.reason.workspace_mismatch':
+      'Agent w innym obszarze roboczym RealTimeX wysłał klucz tej firmy o {at}. Pacioli go odrzucił. Sprawdź, które obszary robocze mają ten klucz, i wymień go w Firmach, jeśli wyciekł.',
+    'agentAccess.reason.workspace_has_company':
+      'Agent wysłał klucz tej firmy o {at} z obszaru roboczego RealTimeX, który prowadzi księgi innej firmy. Pacioli go odrzucił: jeden obszar roboczy prowadzi jedną firmę. Sprawdź, który obszar roboczy ma ten klucz (Firmy).',
+    'agentAccess.short.workspace_required':
+      'Bez obszaru roboczego, choć tę firmę prowadzi jeden',
+    'agentAccess.short.workspace_mismatch':
+      'Z innego obszaru roboczego niż obszar tej firmy',
+    'agentAccess.short.workspace_has_company':
+      'Z obszaru roboczego, który prowadzi inną firmę',
     'agentAccess.count.one': '{count} odrzucone wywołanie od {first}.',
     'agentAccess.count.few': '{count} odrzucone wywołania od {first}.',
     'agentAccess.count.many': '{count} odrzuconych wywołań od {first}.',

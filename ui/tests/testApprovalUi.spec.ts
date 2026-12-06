@@ -24208,6 +24208,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     'cashier_sign_ins',
     'approver_key',
     'remote_bad_key',
+    // #83: the company's key from the wrong workspace, or from none.
+    'workspace_required',
+    'workspace_mismatch',
+    'workspace_has_company',
   ];
   const INSTALLATION_REASONS: Reason[] = [
     'no_key',
@@ -24256,6 +24260,9 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           ['unknown_key', 'companies'],
           ['archived_company', 'companies'],
           ['unopened_company', 'companies'],
+          ['workspace_required', 'companies'],
+          ['workspace_mismatch', 'companies'],
+          ['workspace_has_company', 'companies'],
         ],
       ],
       'the UI’s reasons are server/agentRefusals.ts’s, each with its words and action in en, vi and pl; an unknown one has none; the company’s reasons go to Connect your agent, the installation’s to Companies'
@@ -24397,7 +24404,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     t.deepEqual(
       homes,
       expected,
-      'Home: one alert per open scope, for each of the seven reasons: its words with the time (and the refused company’s name), the count since the first, one action (Connect your agent, or Companies); no raw code (lead r99 addendum 2), Details only for the approver key’s How to replace it'
+      'Home: one alert per open scope, for each of the ten reasons (#83 adds three): its words with the time (and the refused company’s name), the count since the first, one action (Connect your agent, or Companies); no raw code (lead r99 addendum 2), Details only for the approver key’s How to replace it'
     );
     const quiet = await mountApp(
       'Home.vue',

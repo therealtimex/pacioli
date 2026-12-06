@@ -243,4 +243,14 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   duplicate_tokens: 'companies.refused.duplicateTokens',
   // #65: a cashier-shaped token that is no live cashier of an open company.
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',
+  // #83: a company and its RealTimeX workspace.
+  workspace_slug: 'companies.refused.workspaceSlug',
+  company_bound: 'companies.refused.companyBound',
+  workspace_has_company: 'companies.refused.workspaceHasCompany',
+  company_not_bound: 'companies.refused.companyNotBound',
+  workspace_header: 'companies.refused.workspaceHeader',
+  workspace_not_saved: 'companies.refused.workspaceNotSaved',
+  agent_key_in_env: 'companies.refused.agentKeyInEnv',
+  workspace_required: 'companies.refused.workspaceRequired',
+  workspace_mismatch: 'companies.refused.workspaceMismatch',
 };

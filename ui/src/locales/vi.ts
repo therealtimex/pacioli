@@ -2415,6 +2415,25 @@ export default language({
       'Đã đóng công ty nhưng lưu trữ thất bại: công ty vẫn đóng và các mã truy cập bị từ chối. Hãy khởi động lại Pacioli để mở lại.',
     'companies.refused.duplicateTokens':
       'Một thư mục khác cũng giữ các mã của công ty này nên chưa mở gì. Hãy chuyển bản sao ra chỗ khác rồi mở lại.',
+    // #83 (lead r101): a company and its RealTimeX workspace.
+    'companies.refused.workspaceSlug':
+      'Pacioli không thể giữ tên không gian làm việc này: chỉ dùng chữ, số, dấu chấm, gạch ngang hoặc gạch dưới, tối đa 100 ký tự.',
+    'companies.refused.companyBound':
+      'Công ty này đã do một không gian làm việc giữ. Hãy bỏ liên kết trước.',
+    'companies.refused.workspaceHasCompany':
+      'Không gian làm việc đó đã giữ sổ của công ty khác. Mỗi không gian làm việc chỉ giữ một công ty.',
+    'companies.refused.companyNotBound':
+      'Công ty này chưa liên kết với không gian làm việc nào.',
+    'companies.refused.workspaceHeader':
+      'Lệnh gọi nêu một không gian làm việc mà Pacioli không đọc được.',
+    'companies.refused.workspaceNotSaved':
+      'Pacioli chưa ghi được không gian làm việc. Hãy thử lại sau ít phút.',
+    'companies.refused.agentKeyInEnv':
+      'Mã agent của công ty này được đặt ở nơi khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy thay ở đó rồi khởi động lại Pacioli.',
+    'companies.refused.workspaceRequired':
+      'Công ty này do một không gian làm việc giữ, nhưng lệnh gọi không nêu không gian làm việc nào.',
+    'companies.refused.workspaceMismatch':
+      'Công ty này do một không gian làm việc khác giữ.',
     'action.confirm': 'XÁC NHẬN ĐƠN',
     'doc.confirm':
       'Duyệt thì đơn mua hàng này được xác nhận đúng như hiển thị. Không ghi sổ gì.',
@@ -2636,6 +2655,19 @@ export default language({
     'agentAccess.short.archived_company': 'Mã của {name} (đã lưu trữ)',
     'agentAccess.short.unopened_company':
       'Mã của {name}, công ty có thư mục không mở được',
+    // #83 (lead r101): mã của công ty và không gian làm việc RealTimeX.
+    'agentAccess.reason.workspace_required':
+      'Lúc {at}, agent của bạn gửi mã của công ty này mà không cho biết nó làm việc trong không gian làm việc RealTimeX nào. Công ty này do một không gian làm việc giữ sổ, nên Pacioli đã từ chối. Nếu đó không phải agent của không gian làm việc ấy, hãy thay mã agent ở trang Công ty.',
+    'agentAccess.reason.workspace_mismatch':
+      'Lúc {at}, một agent trong không gian làm việc RealTimeX khác đã gửi mã của công ty này. Pacioli đã từ chối. Hãy kiểm tra những không gian làm việc nào đang giữ mã, và thay mã ở trang Công ty nếu nó đã lọt ra ngoài.',
+    'agentAccess.reason.workspace_has_company':
+      'Lúc {at}, một agent gửi mã của công ty này từ một không gian làm việc RealTimeX đang giữ sổ của công ty khác. Pacioli đã từ chối: mỗi không gian làm việc chỉ giữ một công ty. Hãy kiểm tra không gian làm việc nào đang giữ mã này (trang Công ty).',
+    'agentAccess.short.workspace_required':
+      'Không nêu không gian làm việc, dù công ty này do một không gian làm việc giữ',
+    'agentAccess.short.workspace_mismatch':
+      'Từ một không gian làm việc khác với của công ty này',
+    'agentAccess.short.workspace_has_company':
+      'Từ một không gian làm việc giữ công ty khác',
     'agentAccess.count.other': '{count} lệnh gọi bị từ chối kể từ {first}.',
     'agentAccess.do.connect': 'Kết nối agent của bạn',
     'agentAccess.do.connectAll': 'Kết nối các agent của bạn',

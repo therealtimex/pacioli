@@ -29,6 +29,7 @@ import {
   setRefusedTokens,
 } from './companies';
 import { NewCompanyOptions, openCompanyFyo } from './core';
+import { setWorkspaceDataDir } from './workspaceBinding';
 
 export const COMPANY_FILE = 'pacioli.books.db';
 export const COMPANY_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -126,18 +127,68 @@ function readToken(file: string): string | null {
   return usable(readAnyToken(file));
 }
 
+/**
+ * #83: an open further company's agent key, changeable (Replace agent
+ * key); the context reads it from here on every request.
+ */
+const agentKeys = new Map<string, { agent: string }>();
+
 function contextOf(
   id: string,
   fyo: Fyo,
   approver: string,
   agent: string
 ): CompanyContext {
+  const held = { agent };
+  agentKeys.set(id, held);
   return {
     id,
     fyo: () => fyo,
     approverToken: () => approver,
-    agentToken: () => agent,
+    agentToken: () => held.agent,
   };
+}
+
+/**
+ * #83 (lead r101, plan §3): a new agent key for an open company. Written
+ * to a new 0600 file, then renamed over `agent.token`, so no copy of the
+ * old key stays and a failed write changes nothing; then used from the
+ * next request on. `main`'s is replaced only when it is the launcher's
+ * `<data folder>/agent.token` (its text is the key in use); a key set in
+ * PACIOLI_AGENT_TOOL_TOKEN can't be, and is refused (409).
+ */
+export function replaceAgentToken(id: string): string {
+  const fresh = freshToken();
+  if (id === MAIN_COMPANY) {
+    const file = root ? path.join(path.dirname(root), 'agent.token') : null;
+    const inUse = process.env.PACIOLI_AGENT_TOOL_TOKEN?.trim();
+    if (!file || !inUse || readAnyToken(file) !== inUse)
+      throw new CompanyError(
+        409,
+        'agent_key_in_env',
+        "main's agent key is set in PACIOLI_AGENT_TOOL_TOKEN, not kept in the data folder's agent.token: replace it there and restart (docs/getting-started.md)"
+      );
+    writeTokenOver(file, fresh);
+    process.env.PACIOLI_AGENT_TOOL_TOKEN = fresh;
+    return fresh;
+  }
+  const held = agentKeys.get(id);
+  if (!held || !companyById(id))
+    throw new CompanyError(404, 'company_not_found', `No open company ${id}`);
+  writeTokenOver(path.join(folderOf(id), 'agent.token'), fresh);
+  held.agent = fresh;
+  return fresh;
+}
+
+function writeTokenOver(file: string, token: string): void {
+  const tmp = `${file}.${randomBytes(6).toString('hex')}.new`;
+  fs.writeFileSync(tmp, `${token}\n`, { flag: 'wx', mode: 0o600 });
+  try {
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 /** A company being opened: its context before its Fyo is ready. */
@@ -259,6 +310,7 @@ export function setBeforeFolderOpens(
 /** The further companies' folders, opened (boot). */
 export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
+  setWorkspaceDataDir(dataDir);
   broken.clear();
   archived.clear();
   resetRefusedTokens();
@@ -444,6 +496,8 @@ export async function createCompanyFolder(
 /** For tests: forget the root and the broken list. */
 export function resetCompanyFolders(): void {
   root = null;
+  setWorkspaceDataDir(null);
+  agentKeys.clear();
   broken.clear();
   archived.clear();
   resetRefusedTokens();

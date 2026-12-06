@@ -10,6 +10,10 @@
  * - `POST /api/companies` (`main`'s approver token only): makes a further
  *   company and returns its two tokens once.
  *
+ * - #83 (lead r101): the owner binds a company to a RealTimeX workspace,
+ *   unbinds it (its agent key replaced), or replaces its agent key; the
+ *   owner's list says which workspace keeps each company.
+ *
  * Agent tokens are refused (403), as on the approver surface.
  */
 import type { Fyo } from 'fyo';
@@ -24,11 +28,14 @@ import { CompanyError, companies, mainCompany } from '../companies';
 import {
   archiveCompany,
   auditOwner,
+  bindCompanyWorkspace,
   OwnerAct,
   renameCompany,
+  replaceCompanyAgentToken,
   revealAgentToken,
   revealApproverToken,
   unarchiveCompany,
+  unbindCompanyWorkspace,
 } from '../companyArchive';
 import {
   archivedCompanies,
@@ -38,6 +45,7 @@ import {
 import { offeredCountries } from '../companySetup';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
+import { bindingOf } from '../workspaceBinding';
 
 function asHttp(e: unknown): unknown {
   if (e instanceof AgentToolError)
@@ -87,8 +95,12 @@ async function list(ctx: RouteContext) {
       };
     return {
       owner: true,
+      // #83: which workspace keeps each company (the owner's list only).
       companies: await Promise.all(
-        companies().map((x) => describe(x.id, x.fyo()))
+        companies().map(async (x) => ({
+          ...(await describe(x.id, x.fyo())),
+          workspace: bindingOf(x.id),
+        }))
       ),
       broken: brokenCompanies(),
       // #64: archived, never opened (named as when they were archived).
@@ -286,6 +298,52 @@ async function agentToken(ctx: RouteContext) {
   }
 }
 
+/** #83: a body confirming an action that shows a key once. */
+function confirmed(body: Record<string, unknown>, word: string): void {
+  if (body.confirm !== word)
+    throw new HttpError(
+      400,
+      'confirm_required',
+      `Send { "confirm": "${word}" }`
+    );
+}
+
+async function replaceAgent(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    const body = bodyOf(ctx);
+    confirmed(body, 'replace');
+    return await replaceCompanyAgentToken(ctx.params.id, ownerAct(body));
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
+async function bindWorkspace(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    const body = bodyOf(ctx);
+    return await bindCompanyWorkspace(
+      ctx.params.id,
+      body.workspaceSlug,
+      ownerAct(body)
+    );
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
+async function unbindWorkspace(ctx: RouteContext) {
+  try {
+    assertOwner(ctx);
+    const body = bodyOf(ctx);
+    confirmed(body, 'unbind');
+    return await unbindCompanyWorkspace(ctx.params.id, ownerAct(body));
+  } catch (e) {
+    throw asHttp(e);
+  }
+}
+
 export function register(router: Router) {
   router.get('/api/session', session, { concurrent: true });
   router.get('/api/companies', list, { concurrent: true });
@@ -295,4 +353,7 @@ export function register(router: Router) {
   router.route('PATCH', '/api/companies/:id', rename);
   router.post('/api/companies/:id/approver-token', approverToken);
   router.post('/api/companies/:id/agent-token', agentToken);
+  router.post('/api/companies/:id/agent-token/replace', replaceAgent);
+  router.post('/api/companies/:id/workspace', bindWorkspace);
+  router.post('/api/companies/:id/workspace/unbind', unbindWorkspace);
 }

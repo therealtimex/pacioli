@@ -155,6 +155,13 @@ export function assemble({
     path.join(skillDir, 'SKILL.md'),
     git(['show', `${ref}:plugin/skills/pacioli/SKILL.md`])
   );
+  // #83: the helper that calls a tool with the key from rtxexec's env.
+  fs.mkdirSync(path.join(skillDir, 'scripts'), { recursive: true });
+  fs.writeFileSync(
+    path.join(skillDir, 'scripts', 'pacioli-call.mjs'),
+    git(['show', `${ref}:plugin/skills/pacioli/scripts/pacioli-call.mjs`]),
+    { mode: 0o755 }
+  );
   for (const doc of [
     'README.md',
     'APPROVALS.md',

@@ -50,7 +50,13 @@ export type RefusalReason =
   /** 401 company_token_required: an archived company's key. */
   | 'archived_company'
   /** 401 company_token_required: the key of a folder that didn't open. */
-  | 'unopened_company';
+  | 'unopened_company'
+  /** #83: 403: the company is bound to a workspace, and the call named none. */
+  | 'workspace_required'
+  /** #83: 403: the company is bound to another workspace than the call's. */
+  | 'workspace_mismatch'
+  /** #83: 403: the call's workspace is bound to another company. */
+  | 'workspace_has_company';
 
 const REASONS: Record<RefusalReason, string> = {
   cashier_sign_ins: 'UNAUTHORIZED',
@@ -60,7 +66,23 @@ const REASONS: Record<RefusalReason, string> = {
   unknown_key: 'company_token_required',
   archived_company: 'company_token_required',
   unopened_company: 'company_token_required',
+  workspace_required: 'workspace_required',
+  workspace_mismatch: 'workspace_mismatch',
+  workspace_has_company: 'workspace_has_company',
 };
+
+/**
+ * Reasons whose run stays up until dismissed: a key where it shouldn't be
+ * (the approver key with the agent, lead r94; #83: the company's agent key
+ * used from another workspace, or without one once bound). The agent's own
+ * good call says nothing about where else that key is.
+ */
+const STAY_UNTIL_DISMISSED: readonly RefusalReason[] = [
+  'approver_key',
+  'workspace_required',
+  'workspace_mismatch',
+  'workspace_has_company',
+];
 
 export const RING = 20;
 export const WRITE_EVERY_MS = 60_000;
@@ -430,7 +452,9 @@ function isOpen(scopeId: string, s: Scope, t: number): boolean {
   // lead r94 (Product/UX recheck r2): the agent's own key doesn't replace a
   // leaked approver key, so an episode with an approver_key refusal stays up
   // until the owner dismisses it (with the reason, e.g. "Replaced it").
-  if (s.buckets.some((b) => b.reason === 'approver_key')) return true;
+  // #83: so does one where the agent key came from the wrong workspace.
+  if (s.buckets.some((b) => STAY_UNTIL_DISMISSED.includes(b.reason)))
+    return true;
   return !(ms(s.keyInUseAt) > lastMs);
 }
 

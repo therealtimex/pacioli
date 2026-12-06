@@ -188,6 +188,13 @@ export class Router {
         if (e instanceof CompanyError) {
           if (route.options.agentSurface && e.refusal)
             recordTokenRefusal(req, url.pathname, e);
+          // #83: the company is known; its own record, as #68's.
+          if (route.options.agentSurface && e.workspaceRefusal)
+            recordAgentRefusal(e.workspaceRefusal.companyId, {
+              reason: e.workspaceRefusal.reason,
+              tool: toolOf(url.pathname),
+              keySent: true,
+            });
           throw new HttpError(e.status, e.code, e.message);
         }
         throw e;
@@ -308,6 +315,13 @@ export class Router {
  * installation's record (no company was resolved). What it was is
  * Pacioli's own reason; the tool only if the manifest has it.
  */
+/** The agent tool a path names (checked against the manifest when kept). */
+function toolOf(pathname: string): string | null {
+  return pathname.startsWith(`${AGENT_TOOLS_PREFIX}/`)
+    ? pathname.slice(AGENT_TOOLS_PREFIX.length + 1).replace(/\/+$/, '')
+    : null;
+}
+
 function recordTokenRefusal(
   req: http.IncomingMessage,
   pathname: string,
@@ -315,9 +329,7 @@ function recordTokenRefusal(
 ): void {
   const r = e.refusal;
   if (!r) return;
-  const tool = pathname.startsWith(`${AGENT_TOOLS_PREFIX}/`)
-    ? pathname.slice(AGENT_TOOLS_PREFIX.length + 1).replace(/\/+$/, '')
-    : null;
+  const tool = toolOf(pathname);
   recordAgentRefusal(INSTALLATION, {
     reason:
       r.kind === 'refused_company'
