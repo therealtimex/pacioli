@@ -6,6 +6,19 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ### Added
 - **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). A series history shows who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
+
+## v0.4.1 (preview), 2026-12-06
+
+The owner's pages after the experience review (the issues from [#68](https://github.com/therealtimex/pacioli/issues/68) to [#77](https://github.com/therealtimex/pacioli/issues/77)), with the views behind them. Still a **preview**: run Pacioli beside your official books, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). These issues stay open until each is checked on this release.
+
+### Added
+- **The owner is told when the agent needs its own key** ([#68](https://github.com/therealtimex/pacioli/issues/68)).
+  - The server records the agent's refused calls.
+  - When a refusal means the agent needs a key of its own (for a cashier's till, or a second company), the owner's pages say so in words, with the steps to connect it.
+  - The agent's key is shown only when the owner asks for it, on its own page.
+  - The approver-key alert stays until the owner dismisses it.
+- **A statement figure opens its ledger** ([#72](https://github.com/therealtimex/pacioli/issues/72)): each column of a statement carries the ledger query behind it, and a cash flow account row opens its ledger (`moved`).
+- **The Pacioli design gallery** ([#77](https://github.com/therealtimex/pacioli/issues/77)): the real components and their states, with sample data, at phone, 1024 and desktop widths, light and dark. Build it with `yarn gallery:build` and view it with `yarn gallery:preview` (see `docs/design.md`).
 - **What each approval is about, and one inbox list** ([#70](https://github.com/therealtimex/pacioli/issues/70)).
   - **`overview` on every approval and batch** (the lists and the details). It says:
     - `kind`: invoice, bill, payment, journal, stock, cancel, orderConfirm, tillSession, batch or document;
@@ -45,6 +58,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **A revaluation in an invoice's settlements** ([#69](https://github.com/therealtimex/pacioli/issues/69)): a line of an Exchange Rate Revaluation entry is `kind: "revaluation"`, not `journal`. Waiting rows say what they are too (`kind`: payment, credit note, journal, revaluation), and a draft credit note now waits, for its whole total. On a foreign invoice a waiting row gives its `foreignAmount` too, as the row it becomes once posted.
 
 ### Changed
+- **One column over a whole range, and the year to date by default** ([#72](https://github.com/therealtimex/pacioli/issues/72)): `periodicity=none` on the profit and loss and the cash flow (the views, `get_profit_and_loss` and `get_cash_flow_statement`) gives one column for the whole range, and either view given no dates covers the year to date. Comparisons stay on request (`compare`). The pages still open on the fiscal year (the P&L by month, the cash flow as one year).
+- **A left sidebar from 1024 px** ([#71](https://github.com/therealtimex/pacioli/issues/71)). Below that, a bar with a Menu. Page widths and tab titles follow the experience review.
+- **The pages say orders' and the till's states in words** ([#75](https://github.com/therealtimex/pacioli/issues/75), [#73](https://github.com/therealtimex/pacioli/issues/73)): a closed or cancelled order never shows a raw state, and the owner's "not yours" case at the till is said plainly.
 - **An order with nothing to deliver says so** ([#75](https://github.com/therealtimex/pacioli/issues/75)).
   - An order with no stock-tracked line was "delivered" from the start. Its state is now `to bill`, `partly billed` or `completed`, and `progress.deliverySide` is false.
   - Orders with a stock line are unchanged.
@@ -52,6 +68,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **A closed or cancelled order's state is `closed` or `cancelled`** ([#75](https://github.com/therealtimex/pacioli/issues/75)), stock or not, so it never reads as work left. Its lines keep what was left to deliver and bill.
 
 ### Fixed
+- **Cash flow: unrealised exchange differences on non-cash accounts are added back** (IAS 7 §28; follow-up to [#28](https://github.com/therealtimex/pacioli/issues/28)). An account classified as unrealised exchange shows once.
 - **A till's Cash row names the till's cash account** ([#73](https://github.com/therealtimex/pacioli/issues/73)), where its payments post, even when the Cash method names an account of its own: in `takings` and the open session's `expected`.
 - **A cashier refused in someone else's till session is told who opened it** ([#65](https://github.com/therealtimex/pacioli/issues/65)). The owner ("ask the owner to close it before you open yours") or another cashier, by full name, where it used to say "another cashier" even when the owner had opened it. `details.openedBy` is `owner` or `cashier`; the code stays in `details.reason`, not in the words. A receipt of an invoice that is no till sale says that instead.
 
