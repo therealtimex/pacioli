@@ -5,7 +5,7 @@ import { reactive } from 'vue';
 import { ApiError } from '../src/lib/api';
 import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
-import { allNodes, mountPage, settle } from './sfc';
+import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 const pages = path.resolve(__dirname, '../src/pages');
@@ -39,6 +39,21 @@ const customerWords = {
   vi: 'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
   pl: 'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
 };
+const closingWords = {
+  en: 'The owner closed session TILL-0080. Once its closing is approved, you can open your own.',
+  vi: 'Chủ đã đóng phiên TILL-0080. Khi việc đóng phiên được duyệt, bạn có thể mở phiên của mình.',
+  pl: 'Właściciel zamknął sesję TILL-0080. Gdy jej zamknięcie zostanie zatwierdzone, możesz otworzyć własną.',
+};
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
 
 function mocks(lang: Lang, api: object, role = 'cashier') {
   return {
@@ -133,5 +148,213 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       g.window = before;
     }
     await settle();
+  });
+
+  for (const role of ['cashier', 'approver']) {
+    test(`#80 ${lang} ${role}: an unposted closing replaces the open form and keeps its retry while loading`, async (t) => {
+      const g = globalThis as unknown as {
+        window: unknown;
+        document: Document;
+      };
+      const beforeWindow = g.window;
+      g.window = { addEventListener() {}, removeEventListener() {} };
+      const waiting = {
+        ...till,
+        openSession: null,
+        waitingSession: {
+          name: 'TILL-0080',
+          status: 'closingRequested',
+          ...(role === 'approver' ? { batch: 'BATCH-0080' } : {}),
+        },
+      };
+      let answer = deferred<unknown>();
+      let calls = 0;
+      const page = await mountPage(path.join(pages, 'Till.vue'), {
+        route: '/till',
+        mocks: mocks(
+          lang,
+          {
+            view: () =>
+              ++calls === 1
+                ? Promise.resolve({ tills: [waiting] })
+                : answer.promise,
+          },
+          role
+        ),
+      });
+      const doc = g.document;
+      const originalGet = doc.getElementById;
+      let headingFocused = false;
+      doc.getElementById = ((id: string) => {
+        const heading = page.where('id', id)[0];
+        return heading
+          ? {
+              focus: () => {
+                headingFocused = heading.tag === 'h2';
+              },
+            }
+          : null;
+      }) as Document['getElementById'];
+      try {
+        const box = page.one('till-wait');
+        t.ok(
+          box && textOf(box).includes(closingWords[lang]),
+          'the wait explains when the cashier can open'
+        );
+        t.equal(
+          page.byTest('till-open').length,
+          0,
+          'no form that the server will refuse'
+        );
+        t.equal(
+          page.byTest('till-wait-batch').length,
+          role === 'approver' ? 1 : 0,
+          'only an approver gets the closing review link'
+        );
+        const retry = page.one('till-wait-retry');
+        if (!retry) {
+          t.fail('the wait offers Try again');
+          return;
+        }
+        fire(retry, 'onClick', {});
+        await settle();
+        t.equal(
+          page.one('till-wait'),
+          box,
+          'the same alert stays while rereading'
+        );
+        t.equal(
+          page.one('till-wait-retry'),
+          retry,
+          'the keyboard target stays mounted'
+        );
+        t.equal(
+          retry.props['aria-busy'],
+          true,
+          'the retry loading state is visible'
+        );
+        answer.resolve({ tills: [waiting] });
+        await settle();
+        t.equal(
+          page.one('till-wait-retry'),
+          retry,
+          'an unchanged answer keeps the same target'
+        );
+        answer = deferred<unknown>();
+        fire(retry, 'onClick', {});
+        await settle();
+        answer.resolve({ tills: [{ ...till, openSession: null }] });
+        await settle();
+        t.equal(page.byTest('till-wait').length, 0, 'posting clears the wait');
+        t.equal(
+          page.byTest('till-open').length,
+          1,
+          'the open form is now available'
+        );
+        t.ok(headingFocused, 'the replacement form heading takes focus');
+      } finally {
+        doc.getElementById = originalGet;
+        page.unmount();
+        g.window = beforeWindow;
+      }
+    });
+  }
+
+  test(`#80 ${lang}: a racing SESSION_OPEN is a wait without its code`, async (t) => {
+    const g = globalThis as unknown as { window: unknown };
+    const before = g.window;
+    g.window = { addEventListener() {}, removeEventListener() {} };
+    const page = await mountPage(path.join(pages, 'Till.vue'), {
+      route: '/till',
+      mocks: mocks(lang, {
+        view: async () => ({ tills: [{ ...till, openSession: null }] }),
+        till: {
+          open: async () => {
+            throw new ApiError(409, 'SESSION_OPEN', 'internal open refusal');
+          },
+        },
+      }),
+    });
+    try {
+      fire(page.one('till-open') ?? undefined, 'onSubmit', {
+        preventDefault() {},
+      });
+      await settle();
+      t.equal(
+        page.one('till-wait')?.props['data-tone'],
+        'warn',
+        'opening refused is shown as a wait'
+      );
+      t.notOk(
+        textOf(page.root).includes('SESSION_OPEN'),
+        'no internal code in the words'
+      );
+      t.equal(
+        page.byTest('till-open').length,
+        0,
+        'the refused form gives way to the wait'
+      );
+    } finally {
+      page.unmount();
+      g.window = before;
+    }
+  });
+
+  test(`#80 ${lang}: a refused receipt keeps Print receipt focused and has no second retry`, async (t) => {
+    let answer = deferred<never>();
+    const refusal = () =>
+      new ApiError(403, 'FORBIDDEN', 'not a till sale', {
+        reason: 'TILL_SESSION_NOT_YOURS',
+        session: null,
+      });
+    const page = await mountPage(
+      path.resolve(pages, '../components/till/ReceiptPrint.vue'),
+      {
+        props: { receipt: { pdf: '/api/view/till-receipt/SINV-0080' } },
+        mocks: mocks(lang, { view: () => answer.promise }),
+      }
+    );
+    const doc = document;
+    const originalQuery = doc.querySelector;
+    let printFocused = false;
+    doc.querySelector = ((selector: string) =>
+      selector.includes('till-print')
+        ? {
+            tagName: 'BUTTON',
+            focus: () => {
+              printFocused = true;
+            },
+            hasAttribute: () => true,
+          }
+        : null) as Document['querySelector'];
+    try {
+      const print = page.one('till-print');
+      fire(print ?? undefined, 'onClick', {});
+      await settle();
+      answer.reject(refusal());
+      await settle();
+      t.ok(page.one('till-wait'), 'the refusal is explained as a wait');
+      t.equal(
+        page.byTest('till-wait-retry').length,
+        0,
+        'Print receipt is the only print retry'
+      );
+      t.ok(printFocused, 'focus returns to Print receipt after the refusal');
+      const wait = page.one('till-wait');
+      answer = deferred<never>();
+      fire(print ?? undefined, 'onClick', {});
+      await settle();
+      t.equal(
+        page.one('till-wait'),
+        wait,
+        'the receipt wait stays during its next read'
+      );
+      answer.reject(refusal());
+      await settle();
+      t.equal(page.one('till-wait'), wait, 'the same refusal keeps its alert');
+    } finally {
+      doc.querySelector = originalQuery;
+      page.unmount();
+    }
   });
 }
