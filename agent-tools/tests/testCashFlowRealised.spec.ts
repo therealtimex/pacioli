@@ -397,6 +397,16 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
       { account: 'Cash', debit: '1250' },
       { account: 'EUR Deposit', foreignCredit: '1000', exchangeRate: '1.25' },
     ]);
+    // A second loan, repaid in part at a rate with four places: EUR 333.33
+    // at 1.2345 is 411.495885, paid as 411.50; its book value 400.00.
+    await je('2027-10-01', 'LOAN-EUR-2', [
+      { account: 'Cash', debit: '1200' },
+      { account: 'EUR Loan', foreignCredit: '1000', exchangeRate: '1.20' },
+    ]);
+    await je('2027-11-01', 'REPAY-3', [
+      { account: 'EUR Loan', foreignDebit: '333.33', exchangeRate: '1.2345' },
+      { account: 'Cash', credit: '411.50' },
+    ]);
   });
 
   test('US 2027 by quarter: borrowings at the cash paid, the realised differences out of operating; the EUR bank’s own gain stays', async (t) => {
@@ -432,6 +442,25 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
       'Q1: 2,300 paid, the 100 gain out of operating; Q2: 3,660 paid (EUR 3,000 at 1.22), the loan’s 60 loss added back, the EUR bank’s 120 gain still in operating; Q3: the deposit’s 1,250 received, its 50 gain out'
     );
     await tieOut(t, cf, 'US 2027 Q1–Q3');
+  });
+
+  test('US Q4 2027: a part repayment at 1.2345, at the 411.50 paid (the transaction amount to the cent)', async (t) => {
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2027-10-01',
+      toDate: '2027-12-31',
+      periodicity: 'none',
+    });
+    t.deepEqual(
+      [
+        cf.operating.netProfit.total,
+        rows(line(cf, 'operating', 'realisedExchange')),
+        cf.operating.total.total,
+        rows(line(cf, 'financing', 'borrowings')),
+      ],
+      ['-11.50', [['EUR Loan', '11.50']], '0.00', [['EUR Loan', '788.50']]],
+      'borrowings 1,200 received − 411.50 paid; the 11.50 loss (411.50 − 400.00) added back'
+    );
+    await tieOut(t, cf, 'US 2027 Q4');
   });
 
   test('US: two years by every periodicity tie out; 2026 keeps the unrealised 500 on its own line', async (t) => {
