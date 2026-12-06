@@ -162,11 +162,15 @@ const cur = computed(() => till.value?.currency ?? null);
 const closingSession = computed(() => till.value?.waitingSession ?? null);
 const pageWait = computed<TillWait | null>(() => {
   const closing = closingSession.value;
+  const key =
+    closing?.status === 'approved'
+      ? 'till.wait.approved'
+      : 'till.wait.closing';
   return closing
     ? {
-        words: t('till.wait.closing', { session: closing.name }),
+        words: t(key, { session: closing.name }),
         reason: 'SESSION_CLOSING',
-        key: 'till.wait.closing',
+        key,
       }
     : loadWait.value;
 });

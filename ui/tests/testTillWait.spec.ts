@@ -1,9 +1,7 @@
 /** #80: till waits, focus and customer guidance, on synthetic data only. */
 import path from 'path';
 import test from 'tape';
-import { reactive } from 'vue';
 import { ApiError } from '../src/lib/api';
-import { translate, translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -60,20 +58,34 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+let sharedSession: typeof import('../src/lib/session') | null = null;
+let savedSession: Record<string, unknown> | null = null;
+let addedNavigator = false;
 function mocks(lang: Lang, api: object, role = 'cashier') {
+  // Use the real session singleton and restore it at file end. A separate
+  // partial session mock can stay bound in cached SFC modules and leak its
+  // language or omit fields that a later UI suite needs (e.g. decider).
+  if (!sharedSession) {
+    if (typeof navigator === 'undefined') {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+      addedNavigator = true;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    sharedSession =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    savedSession = { ...sharedSession.session };
+  }
+  Object.assign(sharedSession.session, {
+    role,
+    name: 'Sample cashier',
+    cashier: { id: 'sample-login', fullName: 'Sample cashier' },
+    lang,
+    companyView: null,
+  });
   return {
-    'lib/session': {
-      session: reactive({
-        role,
-        name: 'Sample cashier',
-        cashier: { id: 'sample-login' },
-        lang,
-        companyView: null,
-      }),
-      t: (key: string, params = {}) => translate(lang, key, params),
-      tn: (key: string, count: number, params = {}) =>
-        translateCount(lang, key, count, params),
-    },
     'lib/useApi': {
       api,
       token: () => 'synthetic-token',
@@ -477,3 +489,10 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     }
   });
 }
+
+test('#80 cleanup: restore the shared session for the next spec', (t) => {
+  if (sharedSession && savedSession)
+    Object.assign(sharedSession.session, savedSession);
+  if (addedNavigator) delete (globalThis as { navigator?: unknown }).navigator;
+  t.end();
+});

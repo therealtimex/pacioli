@@ -1761,9 +1761,11 @@ export default language({
     'till.customer': 'Customer',
     'till.customerRequired': 'Choose a customer: this till has no default one.',
     'till.wait.closing':
-      'The owner closed session {session}. Once its closing is approved, you can open your own.',
+      'The owner closed session {session}. Once its closing is approved and posted, you can open your own.',
+    'till.wait.approved':
+      'The closing of session {session} is approved. Once the owner posts it, you can open your own.',
     'till.wait.sessionOpen':
-      'This till is waiting for its current session to finish. Once its closing is approved, you can open your own.',
+      'This till is waiting for its current session to finish. Once its closing is approved and posted, you can open your own.',
     'till.coupon': 'Coupon code',
     'till.points': 'Loyalty points to redeem',
     'till.paper.title': 'Entering a paper receipt?',

@@ -5,7 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Fixed
-- **A till waiting for its closing shows a wait before the next session can open** ([#80](https://github.com/therealtimex/pacioli/issues/80)), with the closing's review link for approvers only. Try again keeps keyboard focus while reading; the opening form takes focus once the closing posts. A refused receipt keeps focus on Print receipt, with no second Try again. A till without a default customer asks the cashier to choose one before pricing. All in English, Vietnamese and Polish.
+- **A till waiting for its closing says whether it needs approval or posting before the next session can open** ([#80](https://github.com/therealtimex/pacioli/issues/80)), with the closing's review and posting link for approvers only. Try again keeps keyboard focus while reading; the opening form takes focus once the closing posts. A refused receipt keeps focus on Print receipt, with no second Try again. A till without a default customer asks the cashier to choose one before pricing. All in English, Vietnamese and Polish.
 
 ## v0.4.1 (preview), 2026-12-06
 
