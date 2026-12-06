@@ -135,6 +135,7 @@ import {
   listAccountTypeMismatchesTool,
 } from './tools/chart';
 import { getNumberSeriesTool, setNumberSeriesTool } from './tools/numberSeries';
+import { getNumberSeriesHistoryTool } from './tools/numberSeriesHistory';
 import {
   getContactsTool,
   setCompanyContactTool,
@@ -277,6 +278,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     changeAccountTypeTool,
     deleteAccountTool,
     getNumberSeriesTool,
+    getNumberSeriesHistoryTool,
     setNumberSeriesTool,
     getContactsTool,
     setPartyContactTool,

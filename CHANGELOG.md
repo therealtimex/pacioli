@@ -4,18 +4,25 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
-- **The approver-key alert also closes on a new key** ([#68](https://github.com/therealtimex/pacioli/issues/68)).
-  - When the approver key was moved aside and Pacioli made a new one at a start (your first company, `created approver token …` in the log), the alert for the old key closes by itself.
-  - A restart, a key file that was only touched, or a data folder copied without its file times leaves it up: the same key would still approve.
-  - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, is dismissed once the key is replaced (`docs/getting-started.md`, "Replace the approver key").
-  - Once the agent sends its own key, the agent key page says what Home says: replace the approver key.
-  - Companies moves focus to a key it shows at once.
+### Added
+- **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). The agent tools and the owner's view API show a series history with who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
 - **One RealTimeX workspace per company, on the server** ([#83](https://github.com/therealtimex/pacioli/issues/83), part 1).
   - A company's agent key, sent with `X-Pacioli-Workspace`, binds the company to that workspace on its first call. From then on, that key answers only from there.
   - Pacioli refuses the key from another workspace (`workspace_mismatch`), a workspace that already keeps another company (`workspace_has_company`), and the bound key sent without a workspace (`workspace_required`). Each refusal is recorded, and Home and Agent activity show it in words.
   - The owner can bind a company ahead, unbind it (which replaces its agent key), or replace an agent key. Each is recorded in the owner's log without the key.
   - The skill's helper calls a tool with the key from RealTimeX's secrets, so the key is never in a command line.
   - The approver's pages, the till and calls without the agent key are unchanged. See `docs/several-companies.md`, "One RealTimeX workspace per company".
+
+### Changed
+- **The approver-key alert also closes on a new key** ([#68](https://github.com/therealtimex/pacioli/issues/68)).
+  - When the approver key was moved aside and Pacioli made a new one at a start (your first company, `created approver token …` in the log), the alert for the old key closes by itself.
+  - A restart, a key file that was only touched, or a data folder copied without its file times leaves it up: the same key would still approve.
+  - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, is dismissed once the key is replaced (`docs/getting-started.md`, "Replace the approver key").
+  - Once the agent sends its own key, the agent key page says what Home says: replace the approver key.
+  - Companies moves focus to a key it shows at once.
+
+### Fixed
+- **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
 
 ## v0.4.1 (preview), 2026-12-06
 

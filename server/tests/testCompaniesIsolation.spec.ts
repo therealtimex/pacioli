@@ -263,6 +263,15 @@ test('isolation: two Vietnamese companies with the same document names and their
       })
     ).name as string;
     await approveAndPost(c, 'SalesInvoice', c.sinv);
+    const discarded = await ok(c, 'create_draft_sales_invoice', {
+      party: c.party,
+      receivableAccount: r131.name,
+      date: '2026-06-21',
+      items: [{ item: c.item, quantity: 1, rate: c.rate, tax: null }],
+    });
+    await ok(c, 'discard_draft', {
+      schemaName: 'SalesInvoice', name: discarded.name, reason: c.mark,
+    });
   }
   t.deepEqual(
     [cos.main.jv, cos.main.sinv, cos.main.apr],
@@ -286,6 +295,9 @@ function valueFor(
     item: c.item,
     id: c.apr,
     account: '4111',
+    prefix: 'SINV-',
+    from: '2026-01-01',
+    to: '2026-12-31',
     fromDate: '2026-01-01',
     toDate: '2026-12-31',
     date: '2026-12-31',
@@ -301,6 +313,7 @@ function valueFor(
 /** Each must answer with the company's own text: the sweep reads data. */
 const KEY_TOOLS = [
   'get_company_context',
+  'get_number_series_history',
   'get_setup_status',
   'get_trial_balance',
   'get_general_ledger',
@@ -404,6 +417,7 @@ test('isolation: every read tool, with each company agent token', async (t) => {
       answered.length >= 50,
       `${key}: ${answered.length} read tools answered (at least 50)`
     );
+    t.ok(answered.some((r) => r.tool === 'get_number_series_history'), `${key}: number-series history is swept successfully`);
     const own = new Set(
       results[key].filter((r) => r.ok && r.own).map((r) => r.tool)
     );
@@ -426,6 +440,7 @@ test('isolation: every read tool, with each company agent token', async (t) => {
 
 const KEY_VIEWS = [
   '/api/view/company',
+  '/api/view/number-series-history',
   '/api/view/trial-balance',
   '/api/view/ledger',
   '/api/view/general-ledger',
@@ -462,6 +477,8 @@ function viewValue(c: Co, field: string): string | null {
     item: c.item,
     kind: 'sales',
     invoice: c.sinv,
+    schemaName: 'SalesInvoice',
+    prefix: 'SINV-',
   };
   return pool[field] ?? null;
 }

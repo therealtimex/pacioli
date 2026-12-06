@@ -1341,6 +1341,8 @@ async function paymentFor(
   });
 
   test('D: a sale changed to 12.00 with its 9.00 payment is refused at request, naming both; the payment raised (expected cash moves), the closing entry is drafted again and the request accepted', async (t) => {
+    const oldEntry = String(await fyo.getValue('TillSession', n.session, 'closingEntry'));
+    const oldDate = toCalendarDate(await fyo.getValue('JournalEntry', oldEntry, 'date') as Date)!;
     const a = await fyo.doc.getDoc('SalesInvoice', n.a, {
       skipDocumentCache: true,
     });
@@ -1377,10 +1379,35 @@ async function paymentFor(
       /TILL_OVER_SHORT_MISMATCH/.test(stale),
       `the old closing entry no longer matches: ${stale.split('.')[0]}`
     );
+    const remove = fyo.db.delete.bind(fyo.db);
+    fyo.db.delete = async (schemaName, name) => {
+      if (schemaName === 'JournalEntry' && name === oldEntry) throw new Error('test: closing delete refused');
+      return remove(schemaName, name);
+    };
+    try {
+      const failed = await codeOf(() => draftTillClosingEntry(fyo, { session: n.session, by: 'Bea' }));
+      t.ok(failed.includes('closing delete refused'));
+    } finally {
+      fyo.db.delete = remove;
+    }
+    t.equal(await fyo.getValue('TillSession', n.session, 'closingEntry'), oldEntry, '#81: a failed redraft keeps the session link');
+    t.equal(await fyo.db.count('AuditRecord', { filters: { kind: 'NumberSeriesDiscarded', targetName: oldEntry } }), 0, '#81: a failed closing delete rolls back its series event');
     const entry = await draftTillClosingEntry(fyo, {
       session: n.session,
       by: 'Bea',
     });
+    t.notOk(await fyo.db.exists('JournalEntry', oldEntry), '#81: the previous closing draft is deleted');
+    const events = await fyo.db.getAllRaw('AuditRecord', {
+      fields: ['source', 'referenceName'],
+      filters: { kind: 'NumberSeriesDiscarded', targetType: 'JournalEntry', targetName: oldEntry },
+    });
+    t.equal(events.length, 1, '#81: one series event for the redrafted closing');
+    t.deepEqual([events[0].source, events[0].referenceName], ['till_closing_redraft', n.session]);
+    const history = await tools(fyo).read('get_number_series_history', {
+      schemaName: 'JournalEntry', prefix: 'JV-', from: oldDate, to: oldDate,
+    });
+    const gone = history.numbers.find((r: Any) => r.name === oldEntry);
+    t.deepEqual([gone.status, gone.discarded.by, gone.discarded.reason], ['discarded', 'Bea', 'the closing entry was drafted again']);
     t.equal(
       entry.difference.float,
       -4,

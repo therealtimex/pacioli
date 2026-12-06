@@ -1,4 +1,4 @@
-import { DocValue } from 'fyo/core/types';
+import { DocValue, DocValueMap } from 'fyo/core/types';
 import { Doc } from 'fyo/model/doc';
 import { ListViewSettings, ValidationMap } from 'fyo/model/types';
 import { ValidationError } from 'fyo/utils/errors';
@@ -10,7 +10,31 @@ export class LoyaltyProgram extends Doc {
   expiryDuration?: number;
   maximumUse?: number;
   used?: number;
+  disabledByUsage?: boolean;
   status?: 'Active' | 'Expired' | 'Disabled' | 'Maxed';
+
+  override async set(
+    fieldname: string | DocValueMap,
+    value?: DocValue | Doc[] | DocValueMap[],
+    retriggerChildDocApplyChange = false
+  ): Promise<boolean> {
+    // #82: an explicit switch (including false -> false) or a new limit
+    // owns the configuration. A later cancellation must not undo it.
+    const configured =
+      typeof fieldname === 'string' &&
+      value !== undefined &&
+      (fieldname === 'isEnabled' ||
+        (fieldname === 'maximumUse' && value !== this.maximumUse));
+    const changed = await super.set(
+      fieldname,
+      value,
+      retriggerChildDocApplyChange
+    );
+    const cleared = configured
+      ? await super.set('disabledByUsage', false)
+      : false;
+    return changed || cleared;
+  }
 
   validations: ValidationMap = {
     used: (value: DocValue) => {

@@ -376,6 +376,22 @@ const meta = () => ({
       filters: { kind: 'TillSaleDiscarded' },
     })) as Any[];
     t.equal(audit.length, 1, 'an AuditRecord');
+    const seriesEvents = await fyo.db.getAllRaw(ModelNameEnum.AuditRecord, {
+      fields: ['after'],
+      filters: { kind: 'NumberSeriesDiscarded' },
+    });
+    t.deepEqual(
+      seriesEvents
+        .map((r: Any) => {
+          const e = JSON.parse(r.after);
+          return [e.name, e.by, e.reason];
+        })
+        .sort(),
+      [s.payB, s.saleB, s.shpB]
+        .map((name) => [name, 'Kim', 'customer changed their mind'])
+        .sort(),
+      '#81: every discarded till draft keeps who and why'
+    );
     t.ok(
       JSON.parse(audit[0].before).some((d: Any) => d.name === s.saleB) &&
         /changed their mind/.test(audit[0].note),
