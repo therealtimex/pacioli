@@ -220,7 +220,10 @@ In RealTimeX, each company's agent can work in a workspace of its own, which kee
 - **One company, one workspace; one workspace, one company.**
 - **How the agent says where it calls from:** `X-Pacioli-Workspace: <slug>`, sent the way `X-Pacioli-Company` is. The skill's helper (`scripts/pacioli-call.js`) sends both.
 - **How a company gets bound:** the first call with the company's agent key that names a workspace binds the company to it. Or the owner binds it ahead, so that a first call from the wrong workspace can't.
-- **A restart** reads the files back. A folder whose `workspace.json` names another company's workspace (a copied folder), or that can't be read, binds nothing. The log says so.
+- **A restart** reads the files back when it opens the company folders, and logs a problem there, not at the first call.
+  - Two folders naming one workspace (a copied folder): the company bound to it first (`boundAt`) keeps it; the other binds nothing. With the same `boundAt` (a byte copy of the file), the id that sorts first keeps it, and the boot log says it was a tie.
+  - A file that can't be read binds nothing.
+- **Before the setup page is done,** a first call still writes `main`'s binding to `<data folder>/workspace.json`, so it holds after the setup.
 
 **What each agent-key call gets:**
 
@@ -238,21 +241,32 @@ In RealTimeX, each company's agent can work in a workspace of its own, which kee
 - **A call without the agent key is unchanged.** Several companies, or cashiers: 401, as above. One company with no cashiers: answered on the loopback address with no key at all, as before.
 - **So with one company and no cashiers, the binding is not a boundary:** a program on this computer that sends no key, or any other key, is answered there as before. Add a cashier or a second company, and every call needs its key.
 - **The key is the boundary.** Each company has its own key, and its secret in RealTimeX is scoped to one workspace. The header catches a key that is in the wrong workspace, as `X-Pacioli-Company` catches a wrong company id. An agent that lied in the header would still need the key.
-- **Each refusal is recorded** in the company's own record of refused calls, without the workspace's slug. Home and Agent activity show it in words, with **Open Companies**. Unlike a missing key, these stay up after the right workspace's next call, until the approver dismisses them: they say the key is somewhere it shouldn't be.
+- **Each refusal is recorded** in the company's own record of refused calls. The record keeps the workspace the refused call named, when it was a slug (`lastWorkspaceSlug`, and `workspaceSlug` in recent calls), and for `workspace_has_company` the company that workspace keeps (`lastHeldBy`, `heldBy`). Both are the owner's to see, in `main`'s record: a further company's approver reads its own record with the reason and the count but `null` for both, as its Companies list names no workspace and no other company. The agent's answer names neither. Home and Agent activity show it in words, with **Open Companies**. Unlike a missing key, these stay up after the right workspace's next call, until the approver dismisses them: they say the key is somewhere it shouldn't be.
 
 **The owner's routes** (`main`'s approver token, with `approverId` and `reason`; each recorded in `main`'s log, never with a key):
 
 | Route | Body | What it does |
 |---|---|---|
 | `POST /api/companies/<id>/workspace` | `workspaceSlug` | Binds the company ahead of its first call (`boundBy: "owner"`). 409 `company_bound` if it's bound already (unbind first). 409 `workspace_has_company` if the workspace keeps another company. Recorded as `workspace_bound`. |
-| `POST /api/companies/<id>/workspace/unbind` | `confirm: "unbind"` | Deletes `workspace.json` and **replaces the company's agent key**, so the old workspace's secret stops working. The new key is in the answer, once. With `main`'s key set in `PACIOLI_AGENT_TOOL_TOKEN`, the key is kept (`agentKeyReplaced: false`, with `why`), so the old workspace's next call would bind `main` to it again: bind the new workspace ahead until you replace the key there. 409 `company_not_bound` if not bound. Recorded as `workspace_unbound`. |
+| `POST /api/companies/<id>/workspace/unbind` | `confirm: "unbind"` | Deletes `workspace.json` and **replaces the company's agent key**, so the old workspace's secret stops working. The new key is in the answer, once. With `main`'s key set in `PACIOLI_AGENT_TOOL_TOKEN`, the key is kept (`agentKeyReplaced: false`, with `why`), so the old workspace's next call would bind `main` to it again: bind the new workspace ahead until you replace the key there. If `workspace.json` can't be deleted after the key was replaced, the answer still gives the new key, with `unbound: null`, `stillBound` and `why`: the company stays linked, the old key no longer works, and the replacement is recorded as `agent_token_replaced` (`unbindFailed: true`). 409 `company_not_bound` if not bound. Recorded as `workspace_unbound`. |
 | `POST /api/companies/<id>/agent-token/replace` | `confirm: "replace"` | A new agent key for the company, in the answer once. It's written to a new 0600 file renamed over `agent.token`, so no copy of the old key stays. The old key is refused from the next request on, and the binding stays. For `main`, only when the launcher keeps its key in `<data folder>/agent.token`; one set in `PACIOLI_AGENT_TOOL_TOKEN` gets 409 `agent_key_in_env`. Recorded as `agent_token_replaced`. |
 
 - An agent key, or a further company's approver token, gets 403 on all three, from its own workspace too.
+- If the key was replaced or the workspace linked but the record can't be written, the answer is 500 `owner_act_not_recorded`, saying what was done (Show agent key gives a replaced key).
 - An archived company can't be bound, unbound or have its key replaced (409 `company_archived`). It keeps its binding: its workspace stays its own, and works again once it's unarchived.
 - **`GET /api/companies`** (the owner's) gives each company's `workspace`: `{ workspaceSlug, boundAt, boundBy }`, or `null`.
 
 **Before you update Pacioli:** if one RealTimeX workspace keeps two companies' books today, give each company its own workspace first. Otherwise the second company's agent key is refused there (`workspace_has_company`) once the first company is linked to it.
+
+**A company's workspace from the plugin's template** (the Human, once per company): in RealTimeX, **Settings → Plugins → Pacioli → Create workspace**, template **Company books (Pacioli)**.
+- **Fields:** the company's id and name (as on Pacioli's Companies page), Pacioli's address (`http://127.0.0.1:7430` unless you changed it), the agent, and the agent for scheduled tasks.
+- **What it makes:** a new workspace, "Books - <company name>", with its own new slug. It's a one-time copy: a later Pacioli update doesn't change a workspace already made.
+  - `BOOKS.md`: the rules for this company's books, its key's secret item (`pacioli-agent-<company id>`), and the company and workspace every call names. The rules are in `BOOKS.md`, not `AGENTS.md`, because RealTimeX writes its own `AGENTS.md` in a new workspace; the workspace's prompt, `AGENTS.md` (when RealTimeX keeps ours) and the skill point the agent to `BOOKS.md`.
+  - `HEARTBEAT.md`: four scheduled tasks (what waits for approval, new source files, bank lines, the month's close), drafts and messages only. Off until you turn the heartbeat on.
+  - `DELEGATE.md`: a draft mandate for your Delegate, inactive until you read and activate it. It never lets anything approve a draft.
+  - `sources/`: `inbox/` for new documents, `done/` for those drafted, never uploaded or sent outside.
+- **Its settings:** RealTimeX's `accounting` standing permissions (posting to the books always asks first), and only the skills the books need: `pacioli`, `realtimex-secrets`, `realtimex-heartbeat`, `realtimex-human-requests` and `realtimex-authorization`.
+- **The template holds no key.** The key goes in the workspace's secret, as below.
 
 **Putting the key in the workspace** (the Human, once per company):
 1. In Pacioli, **Companies → Show agent key** for the company.

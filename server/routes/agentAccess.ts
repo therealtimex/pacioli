@@ -27,6 +27,7 @@ import {
   agentRefusalsView,
   dismissAgentRefusals,
   INSTALLATION,
+  RefusalView,
 } from '../agentRefusals';
 import { mainCompany } from '../companies';
 import { archivedCompanies, brokenCompanies } from '../companyFolders';
@@ -62,11 +63,34 @@ function refusedCompanies(ids: (string | null)[]) {
   );
 }
 
+/**
+ * A further company's approver need not be the owner: like the Companies
+ * list (P1), its record names no workspace and no other company (verifier
+ * r78 R1). The reason and the count stay; the slug and the holder are the
+ * owner's.
+ */
+function withoutWorkspaces(v: RefusalView): RefusalView {
+  return {
+    ...v,
+    last: v.last ? { ...v.last, workspaceSlug: null, heldBy: null } : null,
+    byReason: v.byReason.map((b) => ({
+      ...b,
+      lastWorkspaceSlug: null,
+      lastHeldBy: null,
+    })),
+    recent: v.recent.map((e) => ({ ...e, workspaceSlug: null, heldBy: null })),
+  };
+}
+
 function view(ctx: RouteContext) {
   approverOnly(ctx);
   const c = company();
+  if (c.id !== MAIN_COMPANY)
+    return {
+      owner: false,
+      company: { id: c.id, ...withoutWorkspaces(agentRefusalsView(c.id)) },
+    };
   const own = { id: c.id, ...agentRefusalsView(c.id) };
-  if (c.id !== MAIN_COMPANY) return { owner: false, company: own };
   const installation = agentRefusalsView(INSTALLATION);
   return {
     owner: true,

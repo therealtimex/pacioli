@@ -129,6 +129,53 @@ export function writeSkill(ref, pluginDir) {
   return skillDir;
 }
 
+/**
+ * #83: copy the workspace templates the manifest names (each provision
+ * template's workingDirectory.source) from `ref` into the plugin folder,
+ * byte for byte: the host renders their {{…}} when it makes a workspace.
+ * Returns the files copied, relative to the plugin folder.
+ */
+export function copyTemplates(ref, manifest, pluginDir) {
+  const copied = [];
+  for (const template of manifest.provisions?.templates ?? []) {
+    const source = template.workingDirectory?.source;
+    if (!source) continue;
+    if (!/^templates\/[a-z0-9-]+$/.test(source)) {
+      throw new Error(
+        `template ${template.key}: source ${source} is not templates/<name>`
+      );
+    }
+    const files = git([
+      'ls-tree',
+      '-r',
+      '--name-only',
+      ref,
+      `plugin/${source}/`,
+    ])
+      .split('\n')
+      .filter(Boolean);
+    if (!files.length)
+      throw new Error(
+        `template ${template.key}: plugin/${source} is empty at ${ref}`
+      );
+    for (const file of files) {
+      const rel = file.slice('plugin/'.length);
+      const target = path.join(pluginDir, rel);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(
+        target,
+        execFileSync('git', ['show', `${ref}:${file}`], {
+          cwd: root,
+          stdio: ['ignore', 'pipe', 'inherit'],
+          maxBuffer: 64 * 1024 * 1024,
+        })
+      );
+      copied.push(rel);
+    }
+  }
+  return copied;
+}
+
 export function assemble({
   ref,
   artifactsDir,
@@ -183,6 +230,8 @@ export function assemble({
   );
 
   writeSkill(ref, pluginDir);
+  // #83: the "Company books" workspace template.
+  const templates = copyTemplates(ref, manifest, pluginDir);
   for (const file of ['LICENSE', 'NOTICE']) {
     fs.writeFileSync(
       path.join(pluginDir, file),
@@ -231,6 +280,7 @@ export function assemble({
       (t) => !fragments.some((f) => f.target === t)
     ),
     artifact: app.artifact,
+    templates,
     bundled: !baseUrl,
     validated,
   };

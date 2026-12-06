@@ -29,7 +29,7 @@ import {
   setRefusedTokens,
 } from './companies';
 import { NewCompanyOptions, openCompanyFyo } from './core';
-import { setWorkspaceDataDir } from './workspaceBinding';
+import { loadWorkspaceBindings, setWorkspaceDataDir } from './workspaceBinding';
 
 export const COMPANY_FILE = 'pacioli.books.db';
 export const COMPANY_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
@@ -311,6 +311,8 @@ export function setBeforeFolderOpens(
 export async function openCompanyFolders(dataDir: string): Promise<void> {
   root = path.join(dataDir, 'companies');
   setWorkspaceDataDir(dataDir);
+  // #83 (verifier r75 note 2): read now, so a copied folder is logged here.
+  loadWorkspaceBindings();
   broken.clear();
   archived.clear();
   resetRefusedTokens();

@@ -35,6 +35,7 @@ interface Assemble {
     baseUrl?: string
   ): Record<string, { path: string; sha256: string }>;
   writeSkill(ref: string, pluginDir: string): string;
+  copyTemplates(ref: string, manifest: unknown, pluginDir: string): string[];
 }
 
 const VERSION = '0.1.0';
@@ -182,6 +183,56 @@ test('#83 (agent-dev r154 4c): the assembled skill carries its helper, byte for 
     fs.readdirSync(path.join(skillDir, 'references')).sort(),
     ['APPROVALS.md', 'JOURNAL_RECIPES.md', 'README.md', 'VIEW.md'],
     'and its references'
+  );
+  t.end();
+});
+
+test('#83: the workspace template goes into the plugin, byte for byte', (t) => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugin', 'manifest.json'), 'utf8')
+  );
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-assemble-'));
+  const copied = a.copyTemplates('HEAD', manifest, out).sort();
+  t.deepEqual(
+    copied,
+    [
+      'templates/company-books/AGENTS.md',
+      'templates/company-books/BOOKS.md',
+      'templates/company-books/DELEGATE.md',
+      'templates/company-books/HEARTBEAT.md',
+      'templates/company-books/sources/README.md',
+      'templates/company-books/sources/done/.keep',
+      'templates/company-books/sources/inbox/.keep',
+    ],
+    'every file of templates/company-books, the empty folders kept by .keep'
+  );
+  for (const rel of copied) {
+    t.ok(
+      fs
+        .readFileSync(path.join(out, rel))
+        .equals(fs.readFileSync(path.join(root, 'plugin', rel))),
+      `${rel}: the same bytes ({{…}} left for the host)`
+    );
+  }
+  const bad = (source: string) => ({
+    provisions: {
+      templates: [{ key: 'x', workingDirectory: { source } }],
+    },
+  });
+  t.throws(
+    () => a.copyTemplates('HEAD', bad('../local-app'), out),
+    /is not templates\/<name>/,
+    'a source outside templates/ is refused'
+  );
+  t.throws(
+    () => a.copyTemplates('HEAD', bad('templates/none-such'), out),
+    /is empty at HEAD/,
+    'a template folder that is not in the commit is refused'
+  );
+  t.deepEqual(
+    a.copyTemplates('HEAD', {}, out),
+    [],
+    'a manifest with no templates copies nothing'
   );
   t.end();
 });

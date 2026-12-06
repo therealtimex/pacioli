@@ -129,6 +129,218 @@ test("#83 the skill's helper passes the host's plugin validator: CommonJS, env r
   t.end();
 });
 
+/* #83: one workspace per company, from the plugin's template. */
+const TEMPLATE_DIR = path.join(root, 'plugin', 'templates', 'company-books');
+const TEMPLATE_VARS = [
+  'COMPANY_ID',
+  'COMPANY_NAME',
+  'PACIOLI_URL',
+  'HEARTBEAT_AGENT',
+  // The host's own, while it renders an instance.
+  'WORKSPACE_SLUG',
+  'WORKSPACE_NAME',
+  'TEMPLATE_KEY',
+];
+
+function templateFiles(dir = TEMPLATE_DIR): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    return e.isDirectory() ? templateFiles(p) : [p];
+  });
+}
+
+test('#83 manifest: a workspace-provision plugin with one "Company books" template; the app as before', (t) => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugin', 'manifest.json'), 'utf8')
+  );
+  t.equal(manifest.kind, 'workspace-provision', 'kind');
+  t.deepEqual(
+    manifest.capabilities.workspace_provisions,
+    ['company-books'],
+    'it advertises the one template'
+  );
+  t.deepEqual(manifest.capabilities.local_apps, ['pacioli'], 'the app kept');
+  t.equal(manifest.local_apps.length, 1, 'one app');
+  t.equal(manifest.provisions.workspaces, undefined, 'no static workspace');
+  const templates = manifest.provisions.templates;
+  t.equal(templates.length, 1, 'one template');
+  const tpl = templates[0];
+  t.equal(tpl.key, 'company-books');
+  t.equal(
+    tpl.standingPermissionsProfile,
+    'accounting',
+    "the host's accounting profile"
+  );
+  t.deepEqual(tpl.workingDirectory, { source: 'templates/company-books' });
+  t.ok(
+    fs.existsSync(path.join(root, 'plugin', tpl.workingDirectory.source)),
+    'its folder exists'
+  );
+  t.deepEqual(tpl.defaultTerminalAgent, { field: 'DEFAULT_AGENT' });
+  const fields = Object.fromEntries(
+    tpl.instanceConfigSchema.map((f: { key: string }) => [f.key, f])
+  );
+  t.deepEqual(
+    Object.keys(fields).sort(),
+    [
+      'COMPANY_ID',
+      'COMPANY_NAME',
+      'DEFAULT_AGENT',
+      'HEARTBEAT_AGENT',
+      'PACIOLI_URL',
+    ],
+    'the instance fields'
+  );
+  t.ok(
+    fields.COMPANY_ID.required && fields.COMPANY_NAME.required,
+    'company id and name required'
+  );
+  t.equal(fields.DEFAULT_AGENT.type, 'terminal-agent-defaults');
+  t.equal(
+    fields.PACIOLI_URL.default,
+    `http://127.0.0.1:${manifest.local_apps[0].config.port}`,
+    "Pacioli's address defaults to the app's port"
+  );
+  // Its words, not the schema's own "key" property.
+  const fieldsText = tpl.instanceConfigSchema
+    .map((f: Record<string, string>) =>
+      [f.key, f.label, f.description, f.default].join(' ')
+    )
+    .join(' ');
+  t.notOk(
+    /token|key\b|secret|password/i.test(fieldsText),
+    'no field asks for a key or secret'
+  );
+  const ext = tpl.skills.external;
+  t.equal(ext.lock, true, 'external skills locked');
+  t.ok(ext.allow.includes('pacioli'), 'the global pacioli skill allowed');
+  t.ok(ext.allow.includes('realtimex-secrets'), 'and rtxexec');
+  t.equal(
+    tpl.skills.workspace,
+    undefined,
+    'no workspace copy of the skill: it follows plugin updates'
+  );
+  t.ok(
+    tpl.settings.openAiPrompt.includes('{{COMPANY_ID}}') &&
+      tpl.settings.openAiPrompt.includes('{{WORKSPACE_SLUG}}'),
+    'the prompt names the company and the workspace'
+  );
+  t.end();
+});
+
+test("#83 template: every {{…}} is a field or the host's own, no key, no real data (lead r101 condition 3)", (t) => {
+  const files = templateFiles();
+  const rel = files.map((f) => path.relative(TEMPLATE_DIR, f)).sort();
+  t.deepEqual(
+    rel,
+    [
+      'AGENTS.md',
+      'BOOKS.md',
+      'DELEGATE.md',
+      'HEARTBEAT.md',
+      'sources/README.md',
+      'sources/done/.keep',
+      'sources/inbox/.keep',
+    ],
+    'the files'
+  );
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugin', 'manifest.json'), 'utf8')
+  );
+  // The manifest's template entry is scanned with the files.
+  const texts: [string, string][] = [
+    ...files.map((f): [string, string] => [
+      path.relative(TEMPLATE_DIR, f),
+      fs.readFileSync(f, 'utf8'),
+    ]),
+    ['manifest provisions', JSON.stringify(manifest.provisions)],
+  ];
+  const vars = new Set<string>();
+  for (const [name, text] of texts) {
+    for (const m of text.matchAll(/\{\{\s*([^}]*?)\s*\}\}/g)) vars.add(m[1]);
+    const hits = [
+      [/\b[0-9a-f]{32,}\b/i, 'a hex key'],
+      [/[A-Za-z0-9_+/=-]{40,}/, 'a long token'],
+      [/Bearer\s+[^\s`*]/i, 'a bearer value'],
+      [
+        /secret:\/\/(?!pacioli-agent-)/,
+        'a secret other than the company key item',
+      ],
+      [/[\w.+-]+@[\w-]+\.[\w.]+/, 'an email address'],
+      [/\d{9,}/, 'a long number (a tax id, account or phone)'],
+      [
+        /\b(8090|207c6660)\b|\.pacioli\/rta|\brta\b|sandbox-vn/i,
+        'our own books',
+      ],
+    ] as const;
+    for (const [re, what] of hits) {
+      t.notOk(re.test(text), `${name}: no ${what}`);
+    }
+  }
+  t.deepEqual(
+    [...vars].filter((v) => !TEMPLATE_VARS.includes(v)),
+    [],
+    `every {{…}} is known: ${[...vars].sort().join(', ')}`
+  );
+  // The rules live in BOOKS.md: RealTimeX's RSI writes AGENTS.md before the
+  // template is copied, and the copier skips a file that exists (the #83 P2
+  // test install; host #3614). AGENTS.md only points at BOOKS.md, and the
+  // prompt, HEARTBEAT.md and the skill name BOOKS.md.
+  const books = fs.readFileSync(path.join(TEMPLATE_DIR, 'BOOKS.md'), 'utf8');
+  t.ok(
+    /^pacioli-template: 1$/m.test(books),
+    'BOOKS.md carries its template version'
+  );
+  for (const v of ['COMPANY_ID', 'WORKSPACE_SLUG', 'PACIOLI_URL'])
+    t.ok(books.includes(`{{${v}}}`), `BOOKS.md names ${v}`);
+  t.ok(
+    books.includes('pacioli-agent-{{COMPANY_ID}}'),
+    "BOOKS.md names the key's secret item, never a key"
+  );
+  const agents = fs.readFileSync(path.join(TEMPLATE_DIR, 'AGENTS.md'), 'utf8');
+  t.deepEqual(
+    [
+      agents.trim().split('\n').length,
+      /Read and follow \.\/BOOKS\.md/.test(agents),
+    ],
+    [1, true],
+    'AGENTS.md is one line that points at BOOKS.md (so nothing is lost when the host keeps its own)'
+  );
+  const heartbeat = fs.readFileSync(
+    path.join(TEMPLATE_DIR, 'HEARTBEAT.md'),
+    'utf8'
+  );
+  const skill = fs.readFileSync(
+    path.join(root, 'plugin', 'skills', 'pacioli', 'SKILL.md'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      /Read BOOKS\.md first/.test(
+        manifest.provisions.templates[0].settings.openAiPrompt
+      ),
+      /follows `BOOKS\.md`/.test(heartbeat),
+      /read `BOOKS\.md` first/.test(skill),
+      /AGENTS\.md/.test(heartbeat + skill),
+    ],
+    [true, true, true, false],
+    'the prompt, HEARTBEAT.md and the skill send the agent to BOOKS.md, none to AGENTS.md'
+  );
+  const delegate = fs.readFileSync(
+    path.join(TEMPLATE_DIR, 'DELEGATE.md'),
+    'utf8'
+  );
+  t.notOk(
+    /batch|as `?delegate`?|approve (?:a |the |any )?draft/i.test(delegate),
+    'DELEGATE.md grants no approval of drafts or batches (lead r101 Q6)'
+  );
+  t.ok(
+    /## Always deny\n\n- anything that approves a draft/.test(delegate),
+    'and denies any approval first'
+  );
+  t.end();
+});
+
 test('skill: frontmatter, and every tool it names exists', (t) => {
   const skill = fs.readFileSync(
     path.join(root, 'plugin', 'skills', 'pacioli', 'SKILL.md'),

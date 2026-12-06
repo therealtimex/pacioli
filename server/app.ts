@@ -9,6 +9,7 @@ import http from 'http';
 import { AddressInfo } from 'net';
 import fs from 'fs';
 import { awaitCompanySetup, resetCompanySetup } from './companySetup';
+import { setWorkspaceDataDir } from './workspaceBinding';
 import { closeCore, CoreInfo, getCoreInfo, initCore } from './core';
 import { HOST, ServerConfig } from './config';
 import { Router } from './http';
@@ -68,6 +69,11 @@ export async function startServer(
     config.companySetup === 'page' &&
     (config.dbPath === ':memory:' || !fs.existsSync(config.dbPath));
   if (setupPending) {
+    // #83 (core-dev r87 note 3): a binding made before setup goes in the
+    // data folder too, not only in memory (openCompanyFolders reads it back).
+    setWorkspaceDataDir(
+      config.dbPath === ':memory:' ? null : path.dirname(config.dbPath)
+    );
     awaitCompanySetup(config.dbPath, config.newCompany);
   } else {
     resetCompanySetup();
