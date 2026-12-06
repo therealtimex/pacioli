@@ -67,7 +67,7 @@ const update = (name: string, fields: Record<string, unknown>) =>
   read('update_loyalty_program', {
     name,
     ...fields,
-    idempotencyKey: `usage-${++seq}`,
+    idempotencyKey: `loyalty-usage-${++seq}`,
     agentId: 'usage-agent',
     reason: 'synthetic usage regression',
   });
@@ -131,11 +131,7 @@ for (const [name, max, disabled] of [
       'existing posted earning is unchanged'
     );
     const reason = disabled ? 'PROGRAM_DISABLED' : 'PROGRAM_USED_UP';
-    earning(
-      t,
-      (await read('get_loyalty_program', { name, asOf: '2026-06-15' })).earning,
-      reason
-    );
+    earning(t, (await read('get_loyalty_program', { name })).earning, reason);
     earning(
       t,
       (await read('get_customer_loyalty', { party: name, asOf: '2026-06-15' }))
