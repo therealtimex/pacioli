@@ -226,6 +226,7 @@ test('a payment, a credit note and a journal line: each what it took off; they t
     [
       {
         date: '2026-03-15',
+        kind: 'payment',
         schemaName: 'Payment',
         name: n.p2,
         method: 'Cash',
@@ -443,6 +444,16 @@ test('a foreign invoice: journal lines and notes in its currency, as foreignInvo
       rates: [{ currency: 'EUR', rate: '1.3' }],
     })
   ).journalEntry.name as string;
+  // Lead r145: drafted, the restatement waits, with its kind.
+  const drafted = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [
+      drafted.waitingPayments.map((x: Any) => [x.kind, x.name]),
+      drafted.settlements.some((x: Any) => x.name === reval),
+    ],
+    [[['revaluation', reval]], false],
+    `drafted: ${reval} waits as a revaluation, not yet in settlements`
+  );
   await post('JournalEntry', reval);
   const after = (await view('SalesInvoice', inv)).document;
   const revalRow = after.settlements.find((x: Any) => x.name === reval);
@@ -464,9 +475,73 @@ test('a foreign invoice: journal lines and notes in its currency, as foreignInvo
     `revalued at 1.3: ${reval} is a revaluation row (${revalRow?.amount}, it raised what is owed), 0.00 EUR; the settlement stays journal`
   );
   t.deepEqual(
+    after.waitingPayments,
+    [],
+    'posted: it no longer waits (it moved to settlements, the same kind)'
+  );
+  t.deepEqual(
     [after.foreignOutstanding, after.owedTies],
     ['50.00', true],
     'still 50.00 EUR owed: ties'
+  );
+});
+
+test('lead r145: each waiting row says what it is (payment, credit note, journal); posted, each lists with the same kind', async (t) => {
+  const inv = await sale('ST Alder', '2026-05-04', 5, '100.00');
+  await post('SalesInvoice', inv);
+  const p = (await pay(inv, '2026-05-06', '50.00')).payment.name as string;
+  const cn = await note(inv, '2026-05-07', 1);
+  const je = (
+    await write('create_draft_journal_entry', {
+      date: '2026-05-08',
+      entryType: 'Journal Entry',
+      lines: [
+        { account: 'Cash', debit: '20.00' },
+        {
+          account: 'Debtors',
+          credit: '20.00',
+          party: 'ST Alder',
+          against: { schemaName: 'SalesInvoice', name: inv },
+        },
+      ],
+    })
+  ).name as string;
+  const waiting = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [
+      waiting.waitingPayments.map((x: Any) => [x.kind, x.name, x.amount]),
+      waiting.settlements,
+    ],
+    [
+      [
+        ['payment', p, '50.00'],
+        ['creditNote', cn, '100.00'],
+        ['journal', je, '20.00'],
+      ],
+      [],
+    ],
+    'drafts: a payment (50.00), a credit note (its whole total, 100.00) and a journal line (20.00) wait, each with its kind'
+  );
+  await post('Payment', p);
+  await post('SalesInvoice', cn);
+  await post('JournalEntry', je);
+  const posted = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    [
+      posted.settlements.map((x: Any) => [x.kind, x.name, x.amount]),
+      posted.waitingPayments,
+      [posted.stillOwed, posted.owedTies],
+    ],
+    [
+      [
+        ['payment', p, '50.00'],
+        ['creditNote', cn, '100.00'],
+        ['journal', je, '20.00'],
+      ],
+      [],
+      ['330.00', true],
+    ],
+    'posted: the same kinds in settlements, nothing waits; 500 − 50 − 100 − 20 = 330.00, ties'
   );
 });
 

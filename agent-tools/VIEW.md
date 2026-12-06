@@ -206,10 +206,11 @@ The routes return the agent tools' results; `format=csv` (default `json`) gives 
     - `payment`: a posted payment's row for it; `method` is the payment's method;
     - `creditNote`: a posted credit note, by what it took off the invoice. That is min(what was owed then, the note's total): the rest stays on the note, owed back. It isn't stored, so it is derived as the note's |total| − its |outstanding| − what was refunded or settled against the note. On a foreign invoice it is the note's whole total, as `foreignInvoicePosition` counts it;
     - `journal`: a posted journal line naming it, net (a sales invoice's credit − debit, a purchase invoice's debit − credit);
-    - `revaluation`: the same, for a line of an Exchange Rate Revaluation entry (`create_draft_revaluation` with `invoices`): what restating it at the closing rate moved. Negative when it raised what is owed. No foreign amount moves (`foreignAmount` "0.00");
+    - `revaluation`: the same, for a line of an Exchange Rate Revaluation entry (`create_draft_revaluation` with `invoices`): what restating it at the closing rate moved. On an invoice it is negative when it raised what is owed. No foreign amount moves (`foreignAmount` "0.00");
     - `loyalty`: the loyalty points it redeems.
   - **On a foreign invoice** (#5), each row also gives `foreignAmount`, in the invoice's currency. Foreign invoices are settled by journal entries, never payments.
-  - **`waitingPayments`:** draft payments (or journal entries) naming it, each `{ date, schemaName, name, method, amount, approval }`. `approval` is its newest open approval, `{ id, kind: "single" | "batch", status }`, or null.
+  - **On a credit note**, every row's `amount` is a magnitude (`abs()`): what it took off what is owed back. A revaluation row there doesn't say by its sign whether it raised or lowered it.
+  - **`waitingPayments`:** the drafts that would settle it, each `{ date, kind, schemaName, name, method, amount, approval }`. `kind` (r145) is what `settlements` will list it as once posted: `payment`, `creditNote` (a draft note, for its whole total: what it takes off is decided when it posts), `journal` or `revaluation` (a restatement waiting to post is still the owner's to approve). `approval` is its newest open approval, `{ id, kind: "single" | "batch", status }`, or null.
   - **`stillOwed`:** its outstanding, as a positive figure (null for a draft).
   - **`owedTies`:** whether the base grand total less every settlement equals `stillOwed`. On a foreign invoice the check is in its currency, against `foreignOutstanding`. Null for a draft.
   - **`daysOverdue`:** the days past its due date (else its date, as `list_overdue` ages) as at `asOf`. Null when nothing is owed or it isn't past due.

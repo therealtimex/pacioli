@@ -17,12 +17,20 @@
  * the account rows' `accountLine`): a key such a helper adds goes out in
  * the JSON and passes tsc. Here it fails: no key the type lacks, every
  * required key present, each value of its type, null only where allowed.
- * Every optional key of the tools' types is seen present at least once.
  *
- * A synthetic US company (after verifier-2's core-verify2 r49 probe): two
- * branches under a group, a project, sales and rent with and without them,
- * 2026 closed with #35's closing entries, 2027 activity. All names and
- * figures are made up (shared rule 9).
+ * The reach (lead r145, verifier-2's r111 note 1): a walk checks only the
+ * objects an answer gives, so an empty array's element type is never
+ * checked. Each walk compares every optional key the types have with the
+ * keys of the objects it visited: all 43 of the tools' and all 146 of the
+ * views' are reached, and each of the tools' 43 is seen present. A change
+ * that empties a section (an investing line no longer listed) fails it.
+ *
+ * A synthetic US company (after verifier-2's core-verify2 r49 and r111
+ * probes): two branches under a group, a project, sales and rent with and
+ * without them; in each year a loan, a building bought for cash, its
+ * depreciation, capital, and an asset no rule or type classifies (so the
+ * cash flow's `unclassified` has a row); 2026 closed with #35's closing
+ * entries. All names and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
 import {
@@ -36,7 +44,15 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { invokeAgentTool } from '../invoke';
 import { handleViewRequest } from '../viewHttp';
-import { anyNodes, check, coverage, Shape, shapeOfExport } from './typeShape';
+import {
+  anyNodes,
+  check,
+  coverage,
+  Coverage,
+  optionalKeysOf,
+  Shape,
+  shapeOfExport,
+} from './typeShape';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
@@ -85,6 +101,52 @@ async function rent(date: string, amount: number, dims: Any = {}) {
   await je.submit();
 }
 
+async function entry(date: string, lines: [string, number, number][]) {
+  const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
+    entryType: 'Journal Entry',
+    date: at(date),
+  });
+  for (const [account, debit, credit] of lines) {
+    await je.append('accounts', {
+      account,
+      debit: fyo.pesa(debit),
+      credit: fyo.pesa(credit),
+    } as Any);
+  }
+  await je.sync();
+  await je.submit();
+}
+
+/**
+ * Lead r145 (verifier-2's r111 note 1): rows in every section, so no array
+ * the types describe comes back empty: a loan (financing), a building
+ * bought for cash (investing), its depreciation (an adjustment), capital
+ * (financing, and equity's contributions), and an asset no rule or type
+ * classifies (unclassified).
+ */
+async function sections(year: string, k: number) {
+  await entry(`${year}-02-15`, [
+    ['Cash', 1000 * k, 0],
+    ['Unsecured Loans', 0, 1000 * k],
+  ]);
+  await entry(`${year}-02-20`, [
+    ['Buildings', 600 * k, 0],
+    ['Cash', 0, 600 * k],
+  ]);
+  await entry(`${year}-03-01`, [
+    ['Cash', 500 * k, 0],
+    ['Capital Stock', 0, 500 * k],
+  ]);
+  await entry(`${year}-03-31`, [
+    ['Depreciation', 10 * k, 0],
+    ['Accumulated Depreciation', 0, 10 * k],
+  ]);
+  await entry(`${year}-04-10`, [
+    ['Walk Suspense', 70 * k, 0],
+    ['Cash', 0, 70 * k],
+  ]);
+}
+
 test('setup: a US company, a group of two branches, a project, 2026 closed, 2027 activity', async (t) => {
   const options = await resolveSetupWizardOptions(fyo, {
     country: 'United States',
@@ -122,6 +184,28 @@ test('setup: a US company, a group of two branches, a project, 2026 closed, 2027
   ]);
   await rent('2026-04-05', 30, { costCenter: 'East', project: 'Alpha' });
   await rent('2026-04-05', 20);
+  // An asset outside every rule: a group straight under the root, no type.
+  const [assets] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Asset', isGroup: true, parentAccount: null },
+  })) as Any[];
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Walk Other Assets',
+      parentAccount: assets.name,
+      rootType: 'Asset',
+      isGroup: true,
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Account', {
+      name: 'Walk Suspense',
+      parentAccount: 'Walk Other Assets',
+      rootType: 'Asset',
+      isGroup: false,
+    })
+    .sync();
+  await sections('2026', 1);
   const plan = await planYearEndClosing(fyo, { toDate: '2026-12-31' });
   for (const name of await draftClosingEntries(fyo, plan)) {
     await (
@@ -132,6 +216,7 @@ test('setup: a US company, a group of two branches, a project, 2026 closed, 2027
   }
   await sale('2027-02-01', [{ rate: 40, costCenter: 'East' }, { rate: 60 }]);
   await rent('2027-05-02', 25, { project: 'Alpha' });
+  await sections('2027', 2);
   t.pass('ready');
 });
 
@@ -392,6 +477,21 @@ const VIEW_CASES: [string, string, string, Record<string, string>][] = [
   ],
 ];
 
+/**
+ * The optional keys the types have that the walk never reached: those of an
+ * object no answer gave (an empty array's elements, an absent optional
+ * object). Each walk names the ones it expects; anything else, such as a
+ * section a change leaves empty, fails it (lead r145).
+ */
+function unreached(types: Iterable<string>, cov: Coverage): string[] {
+  const all = new Set<string>();
+  for (const type of types) optionalKeysOf(shape(type), type, all);
+  return [...all].filter((k) => !cov.optional.has(k)).sort();
+}
+// None today: the company gives every section rows, in both years.
+const UNREACHED_TOOLS: string[] = [];
+const UNREACHED_VIEWS: string[] = [];
+
 test('the types are concrete: no `any` in any shape the walk reads', (t) => {
   const types = new Set([
     ...TOOL_CASES.map(([, type]) => type),
@@ -403,7 +503,7 @@ test('the types are concrete: no `any` in any shape the walk reads', (t) => {
   t.end();
 });
 
-test('every tool answer matches its type, key by key, both ways; every optional key is seen', async (t) => {
+test('every tool answer matches its type, key by key, both ways; every object of the types reached, every optional key seen', async (t) => {
   const cov = coverage();
   for (const [name, type, input] of TOOL_CASES) {
     const errs: string[] = [];
@@ -416,13 +516,21 @@ test('every tool answer matches its type, key by key, both ways; every optional 
     'all 12 answer types walked'
   );
   t.deepEqual(
+    unreached(
+      TOOL_CASES.map(([, type]) => type),
+      cov
+    ),
+    UNREACHED_TOOLS,
+    `the walk reaches every object the types describe (${cov.optional.size} optional keys)`
+  );
+  t.deepEqual(
     [...cov.optional].filter((k) => !cov.seen.has(k)).sort(),
     [],
     `every optional key present at least once (${cov.seen.size} of them)`
   );
 });
 
-test('every view answer matches its view type: the tool answer and its drill-down', async (t) => {
+test('every view answer matches its view type: the tool answer and its drill-down; every object reached', async (t) => {
   const cov = coverage();
   for (const [route, key, type, query] of VIEW_CASES) {
     const payload = await view(route, query);
@@ -449,6 +557,14 @@ test('every view answer matches its view type: the tool answer and its drill-dow
   ]) {
     t.ok(cov.seen.has(k), `${k}: seen present`);
   }
+  t.deepEqual(
+    unreached(
+      VIEW_CASES.map(([, , type]) => type),
+      cov
+    ),
+    UNREACHED_VIEWS,
+    `the walk reaches every object the view types describe (${cov.optional.size} optional keys)`
+  );
 });
 
 test('the walk bites: an extra key, a missing key, a null or a number where a string is typed', async (t) => {

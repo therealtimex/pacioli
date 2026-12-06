@@ -35,7 +35,11 @@ export type OrderState =
   // #75 (agent-dev's step C): an order with nothing to deliver (services
   // only) is "to bill", then "partly billed", then "completed".
   | 'to bill'
-  | 'partly billed';
+  | 'partly billed'
+  // #75 (agent r141, ed4b7246): a closed or cancelled order's state is its
+  // status, so an agent reading the state alone sees no work left.
+  | 'closed'
+  | 'cancelled';
 
 export interface OrderListRow {
   schemaName: OrderSchema;
@@ -150,7 +154,7 @@ export interface OrderView {
 export const sideOf = (schemaName: string): OrderSide =>
   schemaName === 'PurchaseOrder' ? 'purchase' : 'sales';
 
-/** A stored status in words; an unknown one has no key (shown as given). */
+/** A stored status in words; an unknown one has no key (the page shows none). */
 export function orderStatusKey(status: string): string | null {
   return ['draft', 'confirmed', 'closed', 'cancelled'].includes(status)
     ? `orders.status.${status}`
@@ -161,7 +165,8 @@ export function orderStatusKey(status: string): string | null {
  * The derived state in words; an unknown one has no key. A purchase
  * order's goods are received, not delivered: its own words. "To bill" and
  * "partly billed" (#75) read the same on both sides: nothing to deliver or
- * receive.
+ * receive. "Closed" and "cancelled" (#75, lead r111) are the status's own
+ * words, the same on both sides.
  */
 export function orderStateKey(
   state: string,
@@ -176,7 +181,9 @@ export function orderStateKey(
     'to bill': 'toBill',
     'partly billed': 'partlyBilled',
   };
-  if (!k[state]) return null;
+  if (state === 'closed' || state === 'cancelled')
+    return `orders.status.${state}`;
+  if (!Object.prototype.hasOwnProperty.call(k, state)) return null;
   return side === 'purchase' &&
     ['partlyDone', 'delivered', 'billed', 'open'].includes(k[state])
     ? `orders.state.purchase.${k[state]}`
@@ -194,6 +201,24 @@ export function orderStatusShown(o: { status: string; state: string }): {
   return o.status === 'confirmed'
     ? { kind: 'state', value: o.state }
     : { kind: 'status', value: o.status };
+}
+
+/**
+ * #75 (lead r111): the words shown for an order (the list's cell), as an
+ * i18n key: its state while confirmed, else its status; a state with no
+ * words falls back to the status's, and a status with none gives null (the
+ * page then shows nothing: never the server's raw word).
+ */
+export function orderShownKey(o: {
+  schemaName: string;
+  status: string;
+  state: string;
+}): string | null {
+  const s = orderStatusShown(o);
+  return (
+    (s.kind === 'state' && orderStateKey(s.value, sideOf(o.schemaName))) ||
+    orderStatusKey(o.status)
+  );
 }
 
 /**

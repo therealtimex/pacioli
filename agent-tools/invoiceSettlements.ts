@@ -246,6 +246,7 @@ export async function invoiceSettlements(
     else if (draft(p.payment))
       waitingPayments.push({
         ...row,
+        kind: 'payment',
         approval: await openApprovalOf(fyo, 'Payment', row.name),
       });
   }
@@ -259,6 +260,10 @@ export async function invoiceSettlements(
     const foreignNet = sales
       ? u(j.line.foreignCredit) - u(j.line.foreignDebit)
       : u(j.line.foreignDebit) - u(j.line.foreignCredit);
+    const kind =
+      j.entry.entryType === 'Exchange Rate Revaluation'
+        ? ('revaluation' as const)
+        : ('journal' as const);
     const row = {
       date: dateToISO(j.entry.date),
       schemaName: 'JournalEntry',
@@ -269,10 +274,7 @@ export async function invoiceSettlements(
     if (live(j.entry))
       settlements.push({
         ...row,
-        kind:
-          j.entry.entryType === 'Exchange Rate Revaluation'
-            ? 'revaluation'
-            : 'journal',
+        kind,
         ...(foreign
           ? {
               foreignAmount: formatUnits(
@@ -284,6 +286,7 @@ export async function invoiceSettlements(
     else if (draft(j.entry))
       waitingPayments.push({
         ...row,
+        kind,
         approval: await openApprovalOf(fyo, 'JournalEntry', row.name),
       });
   }
@@ -318,6 +321,23 @@ export async function invoiceSettlements(
           : {}),
       });
     }
+    // Lead r145: a draft credit note waits too, for its whole total: what
+    // it takes off is decided when it posts (min(what is owed then, its
+    // total), as above).
+    const drafts = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'date', 'baseGrandTotal'],
+      filters: { returnAgainst: name, submitted: false, cancelled: false },
+    })) as Row[];
+    for (const note of drafts)
+      waitingPayments.push({
+        date: dateToISO(note.date),
+        kind: 'creditNote',
+        schemaName,
+        name: String(note.name),
+        method: null,
+        amount: formatUnits(abs(u(note.baseGrandTotal))),
+        approval: await openApprovalOf(fyo, schemaName, String(note.name)),
+      });
   }
 
   if (options.loyaltyValue && u(options.loyaltyValue) !== ZERO)

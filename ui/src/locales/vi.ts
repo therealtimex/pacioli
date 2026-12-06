@@ -2582,6 +2582,10 @@ export default language({
     'cashiers.made.done': 'Tôi đã lưu',
     'till.refusal.SESSION_NOT_YOURS':
       'Ca này do một thu ngân khác mở: chỉ người đó mới làm việc được trong ca.',
+    'till.refusal.SESSION_NOT_YOURS_OWNER':
+      'Ca này do chủ mở: thu ngân chỉ làm việc trong ca do chính mình mở. Hãy nhờ chủ đóng ca, rồi mở ca của bạn.',
+    'till.refusal.NOT_A_TILL_SALE':
+      'Đây không phải là đơn bán tại quầy: thu ngân chỉ in được biên nhận của ca do chính mình mở.',
     'till.refusal.SESSION_CASHIER_ONLY':
       'Đây là ca của thu ngân: người phê duyệt có thể đóng hoặc hủy ca, nhưng không thể bán hàng hay nhận trả hàng trong ca.',
     'cashiers.someone': 'một thu ngân',
