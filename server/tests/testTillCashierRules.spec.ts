@@ -393,6 +393,7 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   }
   const notPosted = await till(minh.token, '', open('Quầy 1', 'x'));
   t.deepEqual([notPosted.status, code(notPosted)], [409, 'SESSION_OPEN'], '#80: approval alone still refuses another opening');
+  t.ok(words(notPosted).includes(`${n.lanSession} (approved, not posted yet)`) && !words(notPosted).includes('(approved)'), `#73 (lead r88): the session's state in words, never its raw status (${words(notPosted)})`);
   t.ok((await callLog('till_close')).includes(`till:cashier:${lan.id}`), 'the call log names her on the close');
   // Posted (the till's batch posts from the approval route), her sale is a
   // return's source anywhere (Q2): Minh, in his own session, reads it.
