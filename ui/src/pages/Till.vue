@@ -437,8 +437,8 @@ async function price() {
     await nextTick();
     document.getElementById('till-pay-0')?.focus();
   } catch (err) {
-    // The pricing draft cannot resolve an unknown party's account. Keep
-    // this exact refusal at Customer; other accounting errors stay general.
+    // An unknown party or an existing party without a receivable account
+    // gives this same refusal. Keep its guidance at Customer.
     if (
       err instanceof ApiError &&
       err.code === 'BUSINESS_RULE_VIOLATION' &&

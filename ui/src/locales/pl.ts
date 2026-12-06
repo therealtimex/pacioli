@@ -1859,9 +1859,9 @@ export default language({
       'Zamknięcie zmiany {session} zostało odrzucone. Popraw błędy, a następnie ponownie poproś o zatwierdzenie na stronie zmiany.',
     'till.wait.reviewClosing': 'Sprawdź zamknięcie ({batch})',
     'till.wait.postClosing': 'Zaksięguj zamknięcie ({batch})',
-    'till.wait.openSession': 'Otwórz zmianę {session}',
+    'till.wait.openSession': 'Przejdź do zmiany {session}',
     'till.customerUnknown':
-      'Nie ma klienta o nazwie „{name}”. Wpisz dokładną nazwę klienta lub poproś właściciela o ustawienie klienta domyślnego dla tej kasy.',
+      'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
     'till.wait.sessionOpen':
       'Ta kasa czeka na zakończenie bieżącej zmiany. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
     'till.coupon': 'Kod kuponu',

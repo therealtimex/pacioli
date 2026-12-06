@@ -5,7 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Fixed
-- **A till waiting for its closing says whether it needs approval, posting or a new approval request before the next session can open** ([#80](https://github.com/therealtimex/pacioli/issues/80)), with guidance for the cashier or approver and review, posting or session links for approvers only. Try again keeps keyboard focus while reading; the opening form takes focus once the closing posts, and an opening race focuses Try again. A refused receipt keeps focus on Print receipt, with no second Try again. Missing or unknown customer names get guidance beside the Customer field, which keeps focus. All in English, Vietnamese and Polish.
+- **A till waiting for its closing says whether it needs approval, posting or a new approval request before the next session can open** ([#80](https://github.com/therealtimex/pacioli/issues/80)), with guidance for the cashier or approver and review, posting or session links for approvers only. Try again keeps keyboard focus while reading; the opening form takes focus once the closing posts, and an opening race focuses Try again. A refused receipt keeps focus on Print receipt, with no second Try again. Missing or unrecognized customer names and missing receivable accounts get guidance beside the Customer field, which keeps focus. All in English, Vietnamese and Polish.
 
 ## v0.4.1 (preview), 2026-12-06
 

@@ -1774,9 +1774,9 @@ export default language({
       "The closing of session {session} was rejected. Fix what's wrong, then ask for approval again on the session's page.",
     'till.wait.reviewClosing': 'Review the closing ({batch})',
     'till.wait.postClosing': 'Post the closing ({batch})',
-    'till.wait.openSession': 'Open session {session}',
+    'till.wait.openSession': 'Go to session {session}',
     'till.customerUnknown':
-      'No customer is named “{name}”. Type a customer’s exact name, or ask the owner to set a default customer for this till.',
+      "“{name}” can't be sold to at this till. Check that it's a customer's exact name; if it is, ask the owner to set that customer's receivable account, or a default customer for this till.",
     'till.wait.sessionOpen':
       'This till is waiting for its current session to finish. Once its closing is approved and posted, you can open a new one.',
     'till.coupon': 'Coupon code',

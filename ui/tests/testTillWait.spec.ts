@@ -84,14 +84,14 @@ const postWords = {
   pl: 'Zaksięguj zamknięcie (BATCH-0080)',
 };
 const sessionWords = {
-  en: 'Open session TILL-0080',
-  vi: 'Mở ca TILL-0080',
-  pl: 'Otwórz zmianę TILL-0080',
+  en: 'Go to session TILL-0080',
+  vi: 'Đến trang ca TILL-0080',
+  pl: 'Przejdź do zmiany TILL-0080',
 };
-const unknownCustomerWords = {
-  en: 'No customer is named “Unknown customer”. Type a customer’s exact name, or ask the owner to set a default customer for this till.',
-  vi: 'Không có khách hàng tên “Unknown customer”. Hãy nhập đúng tên khách hàng hoặc nhờ chủ đặt khách hàng mặc định cho quầy này.',
-  pl: 'Nie ma klienta o nazwie „Unknown customer”. Wpisz dokładną nazwę klienta lub poproś właściciela o ustawienie klienta domyślnego dla tej kasy.',
+const customerRefusalWords = {
+  en: "“{name}” can't be sold to at this till. Check that it's a customer's exact name; if it is, ask the owner to set that customer's receivable account, or a default customer for this till.",
+  vi: 'Không thể bán cho “{name}” tại quầy này. Hãy kiểm tra đúng tên khách hàng; nếu đúng, hãy nhờ chủ đặt tài khoản phải thu cho khách hàng này, hoặc khách hàng mặc định cho quầy.',
+  pl: 'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
 };
 
 function deferred<T>() {
@@ -250,7 +250,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       t.equal(priced, 1, 'the typed customer is checked by pricing');
       t.equal(
         page.text('till-customer-error'),
-        unknownCustomerWords[lang],
+        customerRefusalWords[lang].replace('{name}', 'Unknown customer'),
         'an unknown customer is explained without an internal code'
       );
       t.equal(focused, 'till-customer', 'the unknown customer keeps focus');
@@ -262,6 +262,32 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       t.notOk(
         textOf(page.root).includes('BUSINESS_RULE_VIOLATION'),
         'no internal refusal code shown for Customer'
+      );
+      // The HTTP suite pins the same refusal for an existing Both party
+      // without a default account: the words must also be true for them.
+      fire(customer, 'onInput', { target: { value: 'Sample both party' } });
+      await settle();
+      focused = '';
+      await page.click('till-price');
+      t.equal(
+        page.text('till-customer-error'),
+        customerRefusalWords[lang].replace('{name}', 'Sample both party'),
+        'an existing customer without a receivable account gets truthful guidance'
+      );
+      t.equal(
+        focused,
+        'till-customer',
+        'the customer without an account keeps focus'
+      );
+      t.equal(
+        customer.props['aria-invalid'],
+        true,
+        'the customer account refusal marks the field'
+      );
+      t.equal(
+        customer.props['aria-describedby'],
+        'till-customer-error',
+        'the customer account refusal describes the field'
       );
       priceError = new ApiError(
         409,

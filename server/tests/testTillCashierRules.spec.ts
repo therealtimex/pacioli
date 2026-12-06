@@ -910,6 +910,24 @@ test('#80: before requesting and after rejection, only the approver reads the cl
     ['BUSINESS_RULE_VIOLATION', 'Value missing for Account'],
     '#80: the unknown-customer pricing refusal matches the field guidance'
   );
+  const bothName = 'Sample both party';
+  await fyo.doc.getNewDoc('Party', { name: bothName, role: 'Both' }).sync();
+  const [both] = (await fyo.db.getAllRaw('Party', {
+    fields: ['name', 'role', 'defaultAccount'], filters: { name: bothName },
+  })) as Any[];
+  t.deepEqual(
+    [both.name, both.role, !!both.defaultAccount],
+    [bothName, 'Both', false],
+    '#80: the customer exists, with no receivable account'
+  );
+  const missingAccount = await till(lan.token, `/${session}/price`, {
+    customer: bothName, lines: [{ item: 'TC Dịch Vụ', quantity: 1 }],
+  });
+  t.deepEqual(
+    [missingAccount.status, code(missingAccount), words(missingAccount)],
+    [400, 'BUSINESS_RULE_VIOLATION', 'Value missing for Account'],
+    '#80: an existing customer without an account gets the same pricing refusal'
+  );
   const sold = await till(lan.token, `/${session}/sales`, sale('x'));
   t.equal(sold.status, 200, 'a sale makes a nonempty closing');
   const closingCount = [

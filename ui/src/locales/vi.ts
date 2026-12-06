@@ -1741,9 +1741,9 @@ export default language({
       'Việc đóng ca {session} đã bị từ chối. Hãy sửa chỗ sai rồi yêu cầu duyệt lại trên trang của ca.',
     'till.wait.reviewClosing': 'Xem lại việc đóng ca ({batch})',
     'till.wait.postClosing': 'Ghi sổ việc đóng ca ({batch})',
-    'till.wait.openSession': 'Mở ca {session}',
+    'till.wait.openSession': 'Đến trang ca {session}',
     'till.customerUnknown':
-      'Không có khách hàng tên “{name}”. Hãy nhập đúng tên khách hàng hoặc nhờ chủ đặt khách hàng mặc định cho quầy này.',
+      'Không thể bán cho “{name}” tại quầy này. Hãy kiểm tra đúng tên khách hàng; nếu đúng, hãy nhờ chủ đặt tài khoản phải thu cho khách hàng này, hoặc khách hàng mặc định cho quầy.',
     'till.wait.sessionOpen':
       'Quầy này đang chờ ca hiện tại kết thúc. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
     'till.coupon': 'Mã giảm giá',
