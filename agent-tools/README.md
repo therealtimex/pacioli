@@ -1093,12 +1093,27 @@ A generic CSV import: a saved mapping, a dry run, and idempotency by content, fo
 
 ## Loyalty programs (#16)
 
+`get_loyalty_program`, `list_loyalty_programs` and `get_customer_loyalty` give
+`earning: { eligible, reason, message }` (#82). `asOf` is the invoice date to
+check (default today); the program's enabled setting and use count are its
+current settings. Reasons are `PROGRAM_DISABLED`, `PROGRAM_USED_UP`,
+`PROGRAM_NOT_STARTED`, `PROGRAM_ENDED`, or `NOT_ENROLLED` for a customer with
+no program; an eligible program has `reason: null`, and its tiers still decide
+the points. A program its use limit switched off reads `PROGRAM_USED_UP`; one
+the owner switched off reads `PROGRAM_DISABLED`, even at its limit.
+
+Cancelling a redemption returns one use. It re-enables a program only when
+the use count switched it off and no later explicit switch or change of limit
+replaced that decision. Unlimited programs (maximum use 0) keep their enabled
+setting. Old disabled programs have no recorded switch provenance and stay
+disabled until explicitly enabled. Existing point entries are never rewritten.
+
 `create_loyalty_program`, `update_loyalty_program`, `get_loyalty_program`, `list_loyalty_programs`, `set_customer_loyalty_program` and `get_customer_loyalty` (`agent-tools/tools/loyalty.ts`). Programs and enrolment are master data: no approval.
 
 - **Earning.** A customer enrolled in a program earns on its posted sales invoices. The core copies the program onto each new draft (`Invoice.loyaltyProgram`), and when the invoice posts (still only through an approval) writes a `LoyaltyPointEntry`. The points are the tier's points per unit × the rounded invoice total, at the highest tier whose minimum the total reaches. Earning changes no ledger row. A draft made before the customer was enrolled takes the program when it is saved again, at the latest at the posting save, and earns. Content shape 3 signs `loyaltyProgram`, so an enrolment between approval and posting makes that approval stale.
 - **Reading.** `get_customer_loyalty` gives `redeemable`, the points that can be redeemed as at `asOf` (give the invoice date; the default is today), from the core's `redeemableLoyaltyPoints`: points expired on or before that day are left out. So are points that any posted redemption, earlier or later dated, uses. Every redemption takes the earliest-expiring points valid on its own date. Every posted redemption counts, earlier or later: `redeemable` is the most a redemption dated `asOf` can take while each posted redemption, replayed in date order on the points valid on its own date, stays covered. So a back-dated redemption can't spend points a later-dated one already used. The core refuses such a redemption on save and at submit, naming the later redemption (`assertLoyaltyRedemptionCovered`). A redeeming invoice earns no points, so the points it would earn don't count either. It also gives `points`, the balance the core records (`Party.loyaltyPoints`, which keeps expired points), and every entry: invoice, date, points, tier, expiry, invoice total.
 - **Checked:** dates in order, tier names once each, a leaf Expense account that is not disabled; only a customer (Customer or Both) is enrolled, only in an enabled program.
-- **The core decides earning against today's date** (`createLoyaltyPointEntry`: a program past its last day earns nothing, and expiry counts from today), not the invoice's date. The invoice's date must also fall within the program.
+- **The core decides earning by the invoice's date** (`createLoyaltyPointEntry`), never the day it posts: the invoice earns only if its date is on or after the program's `fromDate` and on or before its `toDate`, and its points expire `expiryDuration` days after the invoice's date (#60).
 - **Redeeming points on a draft** (the redemption side). `create_draft_sales_invoice` and `update_draft_invoice` take `redeemLoyaltyPoints`, a number of points.
   - **The value:** points × the program's point value comes off the grand total. At posting, the program's expense account is debited that value and the receivable carries the lower total; the core writes a negative points entry. 500 points at 0.01 on a 200.00 invoice: grand total 195.00, Service 200.00 credit, the expense account 5.00 debit, Debtors 195.00 debit.
   - **Reported:** the invoice shows `loyaltyRedemption: { program, points, value, expenseAccount }`.

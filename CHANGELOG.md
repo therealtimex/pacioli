@@ -4,6 +4,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Fixed
+- **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
+
 ## v0.4.1 (preview), 2026-12-06
 
 The owner's pages after the experience review (the issues from [#68](https://github.com/therealtimex/pacioli/issues/68) to [#77](https://github.com/therealtimex/pacioli/issues/77)), with the views behind them. Still a **preview**: run Pacioli beside your official books, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). These issues stay open until each is checked on this release.

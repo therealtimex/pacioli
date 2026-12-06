@@ -32,6 +32,14 @@
       "required": true
     },
     {
+      "fieldname": "disabledByUsage",
+      "label": "Disabled by Use Limit",
+      "fieldtype": "Check",
+      "default": false,
+      "hidden": true,
+      "readOnly": true
+    },
+    {
       "fieldname": "collectionRules",
       "label": "Collection Rules",
       "fieldtype": "Table",
