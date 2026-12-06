@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The kit's Badge: a rounded label. Variants default, outline and the four
+ * RealTimeX's Badge: a rounded label. Variants default, outline and the four
  * status colours (info, success, warning, danger); Pacioli adds the two role
  * colours (human, agent) for who decided or who speaks (docs/design.md).
  * `dashed` draws the border dashed: a Delegate, apart from a Human.

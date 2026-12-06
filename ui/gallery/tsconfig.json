@@ -1,0 +1,14 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client"]
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.vue",
+    "../src/**/*.ts",
+    "../src/**/*.vue",
+    "../../agent-tools/viewTypes.ts"
+  ],
+  "exclude": ["dist"]
+}

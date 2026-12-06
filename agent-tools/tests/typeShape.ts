@@ -154,13 +154,18 @@ export function anyNodes(s: Shape): number {
   }
 }
 
-/** Optional keys by path: every one the types have, and those seen present. */
+/**
+ * What a walk reached, by path: the objects it visited, the optional keys
+ * of those objects, and the optional keys it saw present.
+ */
 export interface Coverage {
+  objects: Set<string>;
   optional: Set<string>;
   seen: Set<string>;
 }
 
 export const coverage = (): Coverage => ({
+  objects: new Set(),
   optional: new Set(),
   seen: new Set(),
 });
@@ -222,6 +227,7 @@ export function check(
         );
         return;
       }
+      cov?.objects.add(p);
       const o = v as Record<string, unknown>;
       for (const k of Object.keys(o)) {
         if (k in s.props) continue;
@@ -243,24 +249,25 @@ export function check(
 }
 
 /**
- * Every optional key a shape has, by the path `check` gives it (an array's
+ * Every object a shape describes, by the path `check` gives it (an array's
  * element as `[]`), whether or not an answer reaches it. Compared with a
- * walk's `Coverage.optional` (the keys of the objects it visited), it says
- * which parts of a type no answer reached: an empty array's element type
- * is never walked (verifier-2's r111 note 1, lead r145).
+ * walk's `Coverage.objects`, it says which parts of a type no answer gave:
+ * an empty array's element, an absent optional object, a null where the
+ * type also allows an object (verifier-2's r111 note 1 and r112 note 1,
+ * lead r145/r146). Objects of required keys only count as much as any.
  */
-export function optionalKeysOf(s: Shape, p: string, out = new Set<string>()) {
-  if (s.k === 'arr') optionalKeysOf(s.el, `${p}[]`, out);
-  else if (s.k === 'union') for (const o of s.of) optionalKeysOf(o, p, out);
+export function objectPathsOf(s: Shape, p: string, out = new Set<string>()) {
+  if (s.k === 'arr') objectPathsOf(s.el, `${p}[]`, out);
+  else if (s.k === 'union') for (const o of s.of) objectPathsOf(o, p, out);
   else if (s.k === 'obj') {
+    out.add(p);
     for (const [k, d] of Object.entries(s.props)) {
-      if (d.opt) out.add(`${p}.${k}`);
-      optionalKeysOf(d.s, `${p}.${k}`, out);
+      objectPathsOf(d.s, `${p}.${k}`, out);
     }
-    // An index signature's values are walked under their own key; no
-    // statement type has an object there today (testStatementKeyWalk
-    // checks the reach, so one added would show).
-    if (s.index) optionalKeysOf(s.index, `${p}.*`, out);
+    // `check` walks an index signature's values under their own keys, so
+    // an object there would read as never reached: none of the statement
+    // types has one today, and one added would show here.
+    if (s.index) objectPathsOf(s.index, `${p}.*`, out);
   }
   return out;
 }

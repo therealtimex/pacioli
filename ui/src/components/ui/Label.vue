@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The kit's Label: a field's name, tied to its control by `for`. */
+/** RealTimeX's Label: a field's name, tied to its control by `for`. */
 defineProps<{ for?: string }>();
 </script>
 
@@ -14,5 +14,6 @@ defineProps<{ for?: string }>();
   line-height: 1.25rem;
   font-weight: 500;
   color: var(--color-text);
+  overflow-wrap: anywhere;
 }
 </style>

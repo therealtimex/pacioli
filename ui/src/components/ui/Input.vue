@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The kit's Input: 40 px (36 px with size sm), the large radius, the
+ * RealTimeX's Input: 40 px (36 px with size sm), the large radius, the
  * settings-input fill. Pacioli adds a 1 px border and a focus ring
  * (docs/design.md, Gaps). Attributes (type, id, data-test …) go on the
  * input; `focus()` is exposed for "go to the first missing field".

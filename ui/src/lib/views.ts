@@ -14,8 +14,20 @@ export interface CompanyView {
   country: string;
   currency: string;
   currencyDecimals?: number;
+  /** #77 (the gallery's shape test): the rest of what the server sends. */
+  currencyFractionUnits?: number | null;
   fiscalYearStart?: string;
   fiscalYearEnd?: string;
+  /** Nothing dated on or before it posts (#35); null when open. */
+  lockDate?: string | null;
+  settings?: {
+    enablePartialPayment: boolean;
+    enableInventory: boolean;
+    enableDiscounting: boolean;
+    enablePriceList: boolean;
+    enablePricingRule: boolean;
+    writeOffAccount: string | null;
+  };
   accounts?: {
     name: string;
     rootType: string;
@@ -23,7 +35,11 @@ export interface CompanyView {
     parentAccount: string | null;
   }[];
   /** Tax templates, for an invoice line's tax (#11 forms). */
-  taxTemplates?: { name: string }[];
+  taxTemplates?: {
+    name: string;
+    details?: { account: string; rate: number }[];
+  }[];
+  paymentMethods?: { name: string; type: string; account: string | null }[];
 }
 
 export interface PlainTrialBalance {

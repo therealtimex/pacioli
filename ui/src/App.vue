@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, watchEffect } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  watchEffect,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { session, signOut, t } from './lib/session';
 import { api } from './lib/useApi';
@@ -127,21 +135,59 @@ function onMenu() {
   if (wide() && sidebarHidden.value) {
     sidebarHidden.value = false;
     storeSidebarHidden(false);
-    void nextTick(() => {
-      const bar = document.querySelector('[data-test=sidebar]');
-      (
-        bar?.querySelector<HTMLElement>('[aria-current="page"]') ??
-        bar?.querySelector<HTMLElement>('a')
-      )?.focus();
-    });
+    void nextTick(focusSidebarCurrent);
     return;
   }
   drawerOpen.value = true;
+}
+/** Focus the sidebar's current page (its first link if none is current). */
+function focusSidebarCurrent() {
+  const bar = document.querySelector('[data-test=sidebar]');
+  (
+    bar?.querySelector<HTMLElement>('[aria-current="page"]') ??
+    bar?.querySelector<HTMLElement>('a')
+  )?.focus();
 }
 function closeDrawer(back: boolean) {
   drawerOpen.value = false;
   if (back) void nextTick(() => menuButton.value?.focus());
 }
+
+// verifier-2 r77 note, lead r102: the panel is for below 1024 px. Widened
+// past it (a tablet turned to landscape) with the panel open, the panel
+// closes and focus goes where the wide shell has it: the sidebar's current
+// page, or Menu when the sidebar is hidden (Menu shows then).
+type WideQuery = {
+  matches: boolean;
+  addEventListener?: (
+    type: 'change',
+    fn: (e: { matches: boolean }) => void
+  ) => void;
+  removeEventListener?: (
+    type: 'change',
+    fn: (e: { matches: boolean }) => void
+  ) => void;
+};
+let wideQuery: WideQuery | null = null;
+function onWideChange(e: { matches: boolean }) {
+  if (!e.matches || !drawerOpen.value) return;
+  drawerOpen.value = false;
+  void nextTick(() => {
+    if (sidebarHidden.value) menuButton.value?.focus();
+    else focusSidebarCurrent();
+  });
+}
+onMounted(() => {
+  wideQuery =
+    (typeof window !== 'undefined' &&
+      (window.matchMedia?.('(min-width: 1024px)') as WideQuery | undefined)) ||
+    null;
+  wideQuery?.addEventListener?.('change', onWideChange);
+});
+onBeforeUnmount(() => {
+  wideQuery?.removeEventListener?.('change', onWideChange);
+  wideQuery = null;
+});
 </script>
 
 <template>
@@ -170,7 +216,7 @@ function closeDrawer(back: boolean) {
             type="button"
             class="menu-button"
             :aria-expanded="drawerOpen ? 'true' : 'false'"
-            aria-controls="app-menu"
+            :aria-controls="drawerOpen ? 'app-menu' : undefined"
             data-test="menu-button"
             @click="onMenu"
           >
@@ -179,14 +225,15 @@ function closeDrawer(back: boolean) {
           <span class="font-bold text-lg shrink-0">{{ t('app.title') }}</span>
           <span
             v-if="session.token && session.company"
-            class="text-text-muted truncate min-w-0"
+            class="bar-company text-text-muted truncate min-w-0"
             data-test="company"
           >
             · {{ session.company.name }} ({{ session.company.currency }})
           </span>
           <!-- S3 7: it shrinks (the name truncates) before the bar
-               overflows at 390 px. -->
-          <AccountMenu v-if="!hasNav" class="ml-auto min-w-0" @sign-out="out" />
+               overflows at 390 px; the company gives way first (the U1
+               recheck 4): at a shared till the name says who is in. -->
+          <AccountMenu v-if="!hasNav" class="bar-account" @sign-out="out" />
         </div>
       </header>
       <div
@@ -200,16 +247,7 @@ function closeDrawer(back: boolean) {
         data-test="new-build"
       >
         <div
-          class="
-            mx-auto
-            max-w-6xl
-            px-3
-            sm:px-6
-            py-2
-            flex flex-wrap
-            items-center
-            gap-x-3 gap-y-1
-          "
+          class="px-3 sm:px-6 py-2 flex flex-wrap items-center gap-x-3 gap-y-1"
         >
           <span class="font-semibold">{{ t('app.newBuild') }}</span>
           <Button size="sm" data-test="new-build-reload" @click="reload">
@@ -283,6 +321,17 @@ function closeDrawer(back: boolean) {
 }
 .sidebar {
   display: none;
+}
+/* The company shrinks long before the account (U1 recheck 4). The
+   account takes no more than its button's 11 rem, so what's left is the
+   company's. */
+.bar-company {
+  flex-shrink: 1000;
+}
+.bar-account {
+  margin-left: auto;
+  min-width: 0;
+  max-width: 11rem;
 }
 .bar-row {
   display: flex;

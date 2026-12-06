@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The kit's Alert: a bordered box in a status colour, with its icon.
+ * RealTimeX's Alert: a bordered box in a status colour, with its icon.
  * Pacioli's tones: error (danger), warn (warning), info, ok (success).
  * Errors and warnings are announced (role alert); the rest are a status.
  */
