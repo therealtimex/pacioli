@@ -149,6 +149,46 @@ test('documents take numbers from the series; a discarded draft keeps its number
   );
 });
 
+test('#81: the series explains a discarded draft alongside its live numbers', async (t) => {
+  const out = (await handleViewRequest(
+    {
+      method: 'GET',
+      // A missing route must fail at runtime on the issue's base, too.
+      route: 'number-series-history' as never,
+      query: {
+        schemaName: 'JournalEntry',
+        prefix: 'JV-',
+        from: '2026-06-01',
+        to: '2026-06-01',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as Any;
+  t.equal(out.status, 200, 'the owner can read the series');
+  if (out.status !== 200) return;
+  const rows = out.payload.numberSeriesHistory.numbers;
+  t.deepEqual(
+    rows.map((r: Any) => [r.name, r.number, r.status]),
+    [[first, 1001, 'posted'], [second, 1002, 'draft'], [third, 1003, 'discarded']],
+    'each issued number has an explanation'
+  );
+  const gone = rows[2];
+  t.equal(gone.schemaName, 'JournalEntry');
+  t.equal(gone.prefix, 'JV-');
+  t.equal(gone.date, '2026-06-01');
+  t.equal(gone.discarded.by, who.agentId);
+  t.equal(gone.discarded.reason, who.reason);
+  t.ok(Number.isFinite(Date.parse(gone.discarded.at)), 'discard time is kept');
+  t.ok(gone.discarded.auditRecord, 'durable audit event');
+  t.notOk(await fyo.db.exists('JournalEntry', third), 'not a document');
+  t.equal(
+    await fyo.db.count('AccountingLedgerEntry', { filters: { referenceName: third } }),
+    0,
+    'nothing posted for the discarded number'
+  );
+});
+
 test('set_number_series: a number already issued or used is refused', async (t) => {
   for (const n of [1, 1001, 1002, 1003]) {
     const err = await fails('set_number_series', {
