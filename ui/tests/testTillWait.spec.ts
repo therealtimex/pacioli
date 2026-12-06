@@ -40,9 +40,14 @@ const customerWords = {
   pl: 'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
 };
 const closingWords = {
-  en: 'The owner closed session TILL-0080. Once its closing is approved, you can open your own.',
-  vi: 'Chủ đã đóng phiên TILL-0080. Khi việc đóng phiên được duyệt, bạn có thể mở phiên của mình.',
-  pl: 'Właściciel zamknął sesję TILL-0080. Gdy jej zamknięcie zostanie zatwierdzone, możesz otworzyć własną.',
+  en: 'The owner closed session TILL-0080. Once its closing is approved and posted, you can open your own.',
+  vi: 'Chủ đã đóng phiên TILL-0080. Khi việc đóng phiên được duyệt và ghi sổ, bạn có thể mở phiên của mình.',
+  pl: 'Właściciel zamknął sesję TILL-0080. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć własną.',
+};
+const approvedWords = {
+  en: 'The closing of session TILL-0080 is approved. Once the owner posts it, you can open your own.',
+  vi: 'Việc đóng phiên TILL-0080 đã được duyệt. Khi chủ ghi sổ, bạn có thể mở phiên của mình.',
+  pl: 'Zamknięcie sesji TILL-0080 jest zatwierdzone. Gdy właściciel je zaksięguje, możesz otworzyć własną.',
 };
 
 function deferred<T>() {
@@ -151,120 +156,160 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
   });
 
   for (const role of ['cashier', 'approver']) {
-    test(`#80 ${lang} ${role}: an unposted closing replaces the open form and keeps its retry while loading`, async (t) => {
-      const g = globalThis as unknown as {
-        window: unknown;
-        document: Document;
-      };
-      const beforeWindow = g.window;
-      g.window = { addEventListener() {}, removeEventListener() {} };
-      const waiting = {
-        ...till,
-        openSession: null,
-        waitingSession: {
-          name: 'TILL-0080',
-          status: 'closingRequested',
-          ...(role === 'approver' ? { batch: 'BATCH-0080' } : {}),
-        },
-      };
-      let answer = deferred<unknown>();
-      let calls = 0;
-      const page = await mountPage(path.join(pages, 'Till.vue'), {
-        route: '/till',
-        mocks: mocks(
-          lang,
-          {
-            view: () =>
-              ++calls === 1
-                ? Promise.resolve({ tills: [waiting] })
-                : answer.promise,
+    for (const status of ['closingRequested', 'approved']) {
+      test(`#80 ${lang} ${role} ${status}: an unposted closing replaces the open form and keeps its retry while loading`, async (t) => {
+        const g = globalThis as unknown as {
+          window: unknown;
+          document: Document;
+        };
+        const beforeWindow = g.window;
+        g.window = { addEventListener() {}, removeEventListener() {} };
+        const waiting = {
+          ...till,
+          openSession: null,
+          waitingSession: {
+            name: 'TILL-0080',
+            status,
+            ...(role === 'approver' ? { batch: 'BATCH-0080' } : {}),
           },
-          role
-        ),
-      });
-      const doc = g.document;
-      const originalGet = doc.getElementById;
-      let headingFocused = false;
-      doc.getElementById = ((id: string) => {
-        const heading = page.where('id', id)[0];
-        return heading
-          ? {
-              focus: () => {
-                headingFocused = heading.tag === 'h2';
-              },
-            }
-          : null;
-      }) as Document['getElementById'];
-      try {
-        const box = page.one('till-wait');
-        t.ok(
-          box && textOf(box).includes(closingWords[lang]),
-          'the wait explains when the cashier can open'
-        );
-        t.equal(
-          page.byTest('till-open').length,
-          0,
-          'no form that the server will refuse'
-        );
-        t.equal(
-          page.byTest('till-wait-batch').length,
-          role === 'approver' ? 1 : 0,
-          'only an approver gets the closing review link'
-        );
-        const retry = page.one('till-wait-retry');
-        if (!retry) {
-          t.fail('the wait offers Try again');
-          return;
+        };
+        let answer = deferred<unknown>();
+        let calls = 0;
+        const page = await mountPage(path.join(pages, 'Till.vue'), {
+          route: '/till',
+          mocks: mocks(
+            lang,
+            {
+              view: () =>
+                ++calls === 1
+                  ? Promise.resolve({ tills: [waiting] })
+                  : answer.promise,
+            },
+            role
+          ),
+        });
+        const doc = g.document;
+        const originalGet = doc.getElementById;
+        let headingFocused = false;
+        doc.getElementById = ((id: string) => {
+          const heading = page.where('id', id)[0];
+          return heading
+            ? {
+                focus: () => {
+                  headingFocused = heading.tag === 'h2';
+                },
+              }
+            : null;
+        }) as Document['getElementById'];
+        try {
+          const box = page.one('till-wait');
+          t.ok(
+            box &&
+              textOf(box).includes(
+                status === 'approved' ? approvedWords[lang] : closingWords[lang]
+              ),
+            'the wait explains when the cashier can open'
+          );
+          t.equal(
+            page.byTest('till-open').length,
+            0,
+            'no form that the server will refuse'
+          );
+          t.equal(
+            page.byTest('till-wait-batch').length,
+            role === 'approver' ? 1 : 0,
+            'only an approver gets the closing review link'
+          );
+          const retry = page.one('till-wait-retry');
+          if (!retry) {
+            t.fail('the wait offers Try again');
+            return;
+          }
+          fire(retry, 'onClick', {});
+          await settle();
+          t.equal(
+            page.one('till-wait'),
+            box,
+            'the same alert stays while rereading'
+          );
+          t.equal(
+            page.one('till-wait-retry'),
+            retry,
+            'the keyboard target stays mounted'
+          );
+          t.equal(
+            retry.props['aria-busy'],
+            true,
+            'the retry loading state is visible'
+          );
+          t.notOk(
+            retry.props.disabled,
+            'loading does not disable the focused native button'
+          );
+          fire(retry, 'onClick', {});
+          await settle();
+          t.equal(calls, 2, 'activation while loading starts no second read');
+          answer.resolve({ tills: [waiting] });
+          await settle();
+          t.equal(
+            page.one('till-wait-retry'),
+            retry,
+            'an unchanged answer keeps the same target'
+          );
+          if (status === 'closingRequested') {
+            answer = deferred<unknown>();
+            fire(retry, 'onClick', {});
+            await settle();
+            answer.resolve({
+              tills: [
+                {
+                  ...waiting,
+                  waitingSession: {
+                    ...waiting.waitingSession,
+                    status: 'approved',
+                  },
+                },
+              ],
+            });
+            await settle();
+            t.ok(
+              page.text('till-wait').includes(approvedWords[lang]),
+              'approval changes the words to waiting for posting'
+            );
+            t.equal(
+              page.one('till-wait-retry'),
+              retry,
+              'approval keeps the same focused retry target'
+            );
+            t.equal(
+              page.byTest('till-open').length,
+              0,
+              'approval alone never offers the open form'
+            );
+          }
+          answer = deferred<unknown>();
+          fire(retry, 'onClick', {});
+          await settle();
+          answer.resolve({ tills: [{ ...till, openSession: null }] });
+          await settle();
+          t.equal(
+            page.byTest('till-wait').length,
+            0,
+            'posting clears the wait'
+          );
+          t.equal(
+            page.byTest('till-open').length,
+            1,
+            'the open form is now available'
+          );
+          t.ok(headingFocused, 'the replacement form heading takes focus');
+        } finally {
+          doc.getElementById = originalGet;
+          page.unmount();
+          g.window = beforeWindow;
         }
-        fire(retry, 'onClick', {});
-        await settle();
-        t.equal(
-          page.one('till-wait'),
-          box,
-          'the same alert stays while rereading'
-        );
-        t.equal(
-          page.one('till-wait-retry'),
-          retry,
-          'the keyboard target stays mounted'
-        );
-        t.equal(
-          retry.props['aria-busy'],
-          true,
-          'the retry loading state is visible'
-        );
-        t.notOk(
-          retry.props.disabled,
-          'loading does not disable the focused native button'
-        );
-        fire(retry, 'onClick', {});
-        await settle();
-        t.equal(calls, 2, 'activation while loading starts no second read');
-        answer.resolve({ tills: [waiting] });
-        await settle();
-        t.equal(
-          page.one('till-wait-retry'),
-          retry,
-          'an unchanged answer keeps the same target'
-        );
-        answer = deferred<unknown>();
-        fire(retry, 'onClick', {});
-        await settle();
-        answer.resolve({ tills: [{ ...till, openSession: null }] });
-        await settle();
-        t.equal(page.byTest('till-wait').length, 0, 'posting clears the wait');
-        t.equal(
-          page.byTest('till-open').length,
-          1,
-          'the open form is now available'
-        );
-        t.ok(headingFocused, 'the replacement form heading takes focus');
-      } finally {
-        doc.getElementById = originalGet;
-        page.unmount();
-        g.window = beforeWindow;
-      }
-    });
+      });
+    }
   }
 
   test(`#80 ${lang}: a racing SESSION_OPEN is a wait without its code`, async (t) => {

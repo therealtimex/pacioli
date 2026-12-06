@@ -382,11 +382,16 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
     reason: 'counted',
   });
   t.equal(decided.status, 200, `the approver decides it (not a self-approval) (${JSON.stringify(decided.json).slice(0, 200)})`);
-  t.equal(
-    (await view(lan.token, 'tills')).json.tills.find((x: Any) => x.name === 'Quầy 1').waitingSession?.status,
-    'approved',
-    '#80: approved but not posted still waits'
-  );
+  for (const tk of [MAIN_TOKEN, lan.token, minh.token]) {
+    const q = (await view(tk, 'tills')).json.tills.find((x: Any) => x.name === 'Quầy 1');
+    t.deepEqual(
+      [q.openSession, q.waitingSession],
+      [null, { name: n.lanSession, status: 'approved', ...(tk === MAIN_TOKEN ? { batch } : {}) }],
+      '#80: approved but not posted still waits; only the approver receives its posting link'
+    );
+  }
+  const notPosted = await till(minh.token, '', open('Quầy 1', 'x'));
+  t.deepEqual([notPosted.status, code(notPosted)], [409, 'SESSION_OPEN'], '#80: approval alone still refuses another opening');
   t.ok((await callLog('till_close')).includes(`till:cashier:${lan.id}`), 'the call log names her on the close');
   // Posted (the till's batch posts from the approval route), her sale is a
   // return's source anywhere (Q2): Minh, in his own session, reads it.
