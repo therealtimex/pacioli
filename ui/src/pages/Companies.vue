@@ -138,7 +138,8 @@ async function create() {
     idTouched.value = false;
     tried.value = false;
     copied.value = '';
-    await list.load();
+    // The new company's keys stay on the page while the list reloads.
+    await list.load({ keep: true });
   } catch (err) {
     sendError.value = refusal(err);
   } finally {
@@ -283,9 +284,11 @@ async function sendAct() {
       };
     }
     act.value = null;
+    // tools-verify2 r72: the list reloads with what's shown kept (a cleared
+    // list unmounted the key card), and focus moves once it has answered.
+    await list.load({ keep: true });
     // lead r97 (Product/UX r2, S3 4's last part): to the key shown.
     if (revealed.value) void focusAfter('#companies-revealed-token');
-    await list.load();
   } catch (err) {
     actError.value = refusal(err);
     actPending.value =

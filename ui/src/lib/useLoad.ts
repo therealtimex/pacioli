@@ -5,6 +5,11 @@
  * clears what the previous one showed (so a document that is not found never
  * leaves the last document on screen under the new name), and an answer to
  * an earlier request that arrives late is dropped.
+ *
+ * `load({ keep: true })` reloads the same thing after an action: what's
+ * shown stays until the answer comes (tools-verify2 r72: a cleared list
+ * unmounted Companies' shown key, and the focus meant for it, while the
+ * list reloaded). If the reload fails, the error shows above what was there.
  */
 import { ref } from 'vue';
 import type { Ref } from 'vue';
@@ -15,11 +20,13 @@ export function useLoad<T>(fn: () => Promise<T>) {
   const error = ref('');
   const loading = ref(false);
   let latest = 0;
-  async function load() {
+  async function load(opts?: { keep?: boolean }) {
     const seq = ++latest;
     loading.value = true;
     error.value = '';
-    data.value = null;
+    // Called as an event handler (onMounted(load), @click="load"), opts is
+    // not ours: only a literal keep: true keeps.
+    if (opts?.keep !== true) data.value = null;
     try {
       const out = await fn();
       if (seq === latest) data.value = out;

@@ -164,6 +164,7 @@ import type {
 import {
   allNodes,
   loadSfc,
+  mountedNodes,
   mountPage,
   mountSfc,
   renderSfc,
@@ -372,6 +373,25 @@ const downloads: unknown[][] = [];
  * Mocked for every page from the first mount, as downloads are.
  */
 const focusedAfter: string[] = [];
+/**
+ * tools-verify2 r72: whether each selector the pages asked focus to move to
+ * was on the rendered page when the real focusAfter would look (a turn
+ * later). Recording the selector alone passed while Companies' reload had
+ * unmounted the key card the selector named.
+ */
+const focusChecks: { sel: string; found: boolean }[] = [];
+/** focusAfter's selectors, looked up in the mounted pages' nodes. */
+function findFocusTarget(sel: string): boolean {
+  const nodes = mountedNodes();
+  let m: RegExpMatchArray | null;
+  if ((m = /^#([\w-]+)$/.exec(sel)))
+    return nodes.some((n) => n.props.id === m![1]);
+  if ((m = /^\[data-test="([\w-]+)"\]$/.exec(sel)))
+    return nodes.some((n) => n.props['data-test'] === m![1]);
+  // The shell's <main> isn't mounted here: the page's own heading.
+  if (sel === 'main h1') return nodes.some((n) => n.tag === 'h1');
+  throw new Error(`focusAfter mock: no lookup for ${sel}`);
+}
 let agentPollMs = agentAccessLib.AGENT_POLL_MS;
 
 /**
@@ -401,9 +421,16 @@ function mountApp(
       },
       'lib/focusHeading': {
         ...focusLib,
-        focusAfter: async (sel: string) => {
+        focusAfter: (sel: string) => {
           focusedAfter.push(sel);
-          return true;
+          // The real one looks a turn later (setTimeout 0): so does this.
+          return new Promise<boolean>((resolve) =>
+            setTimeout(() => {
+              const found = findFocusTarget(sel);
+              focusChecks.push({ sel, found });
+              resolve(found);
+            }, 0)
+          );
         },
       },
       'lib/agentAccess': { ...agentAccessLib, AGENT_POLL_MS: agentPollMs },
@@ -24610,18 +24637,26 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     // Product/UX r2 S3 4); the new company's keys before the step (S4 8);
     // S4 9's words.
     focused.length = 0;
+    // tools-verify2 r72: the list's reload after Send can be held (and can
+    // fail), as a real server's answer takes a moment.
+    let holdList: Promise<void> | null = null;
+    let listDown = false;
     const co = await mountApp(
       'Companies.vue',
       '/companies?agents=1',
       {},
       withFocus({
-        companies: async () => ({
-          owner: true,
-          companies: [main, other],
-          broken: [],
-          archived: [],
-          countries: [],
-        }),
+        companies: async () => {
+          if (holdList) await holdList;
+          if (listDown) throw new Error('r72: the list is down');
+          return {
+            owner: true,
+            companies: [main, other],
+            broken: [],
+            archived: [],
+            countries: [],
+          };
+        },
         companyAgentToken: async (_tok: string, id: string) => ({
           id,
           agentToken: MAIN_KEY,
@@ -24638,10 +24673,43 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     await until(() => focused.length > 0);
     const coNoReason = [...focused];
     fire(co.where('id', 'companies-act-reason')[0], 'r97: for the agent');
-    await press(co.byTest('companies-act-send')[0]);
-    await until(() => co.byTest('companies-revealed').length > 0);
+    let releaseList = () => {};
+    holdList = new Promise<void>((r) => (releaseList = r));
+    const checksBefore = focusChecks.length;
+    // Not awaited: Send waits for the held reload.
+    const sent = press(co.byTest('companies-act-send')[0]);
+    // tools-verify2 r72: while the list reloads, the key and the list stay
+    // on the page, and focus waits for the answer.
+    await new Promise((r) => setTimeout(r, 60));
+    const whileReloading = [
+      co.byTest('companies-revealed').length,
+      co.where('id', 'companies-revealed-token').length,
+      co.byTest('companies-row').length,
+      focused.length,
+    ];
+    releaseList();
+    holdList = null;
+    await sent;
     await until(() => focused.length > 1);
+    await until(() => focusChecks.length > checksBefore);
     const coShown = [...focused];
+    const coShownFound = focusChecks.slice(checksBefore);
+    // The reload fails: the key just shown stays, the list's error above it.
+    focused.length = 0;
+    listDown = true;
+    const checksDown = focusChecks.length;
+    await press(co.byTest('companies-agent-key')[0]);
+    fire(co.where('id', 'companies-act-reason')[0], 'r72: again, list down');
+    await press(co.byTest('companies-act-send')[0]);
+    await until(() => focused.length > 0);
+    await until(() => focusChecks.length > checksDown);
+    const whenDown = [
+      co.byTest('companies-revealed').length,
+      textOf(co.root).includes('Error: r72: the list is down'),
+      focused,
+      focusChecks.slice(checksDown),
+    ];
+    listDown = false;
     co.unmount();
     const companiesSrc = fs.readFileSync(
       path.join(root, 'ui', 'src', 'pages', 'Companies.vue'),
@@ -24655,6 +24723,9 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         companiesSrc.indexOf('data-test="companies-made"') <
           companiesSrc.indexOf('data-test="companies-agents-now"'),
         [ses.t('companies.notAgain'), ses.t('companies.revealedNotAgain')],
+        whileReloading,
+        coShownFound,
+        whenDown,
       ],
       [
         [1, '/agent-key?where=1'],
@@ -24665,8 +24736,16 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           'Shown on this page only. You can show them again from the list; each time is recorded.',
           'Shown on this page only. You can show it again from the list; each time is recorded.',
         ],
+        [1, 1, 2, 1],
+        [{ sel: '#companies-revealed-token', found: true }],
+        [
+          1,
+          true,
+          ['#companies-revealed-token'],
+          [{ sel: '#companies-revealed-token', found: true }],
+        ],
       ],
-      'Companies: from the installation alert, Connect your agents with Where to put it; Show agent key with no reason: focus to the field, then to the key shown; the new company’s keys come before the step; Product/UX’s words'
+      'Companies: from the installation alert, Connect your agents with Where to put it; Show agent key with no reason: focus to the field, then to the key shown, found on the page (tools-verify2 r72: while the list reloads the key and the rows stay and focus waits; a failed reload keeps the key under the error); the new company’s keys come before the step; Product/UX’s words'
     );
 
     // 10e. Cashiers: Revoke with no reason: focus to the field (S4 12).
@@ -24795,6 +24874,18 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       [tables.length, classes, actionRows.length > 0, unlabelled],
       [2, [true, true], true, []],
       'Agent activity: the refused calls and the actions are cards under 800 px of content (tbl-cards-content), every cell after the time labelled'
+    );
+
+    // tools-verify2 r72: every focus move the pages asked for in this test
+    // found its target on the page when it was due.
+    await new Promise((r) => setTimeout(r, 0));
+    t.deepEqual(
+      [
+        focusChecks.length > 10,
+        focusChecks.filter((c) => !c.found).map((c) => c.sel),
+      ],
+      [true, []],
+      'every focusAfter the #68 pages asked for found its target on the rendered page a turn later'
     );
   } finally {
     for (const k of ['log', 'warn', 'error', 'info'] as const)
