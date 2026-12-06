@@ -263,7 +263,11 @@ export const listLoyaltyProgramsTool: ReadTool = {
   description:
     'The loyalty programs by name, customer counts and earning eligibility with a reason code and explanation as at asOf (default today). includeDisabled to see disabled ones.',
   input: s.object({
-    includeDisabled: s.optional(s.boolean('Default false.')),
+    includeDisabled: s.optional(
+      s.boolean(
+        'Default false. Include programs switched off by the owner or by their use limit.'
+      )
+    ),
     asOf: s.optional(
       s.date('Invoice date for earning eligibility. Default today.')
     ),

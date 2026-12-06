@@ -984,7 +984,7 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
       eligible: false,
       reason: 'PROGRAM_NOT_STARTED',
       message:
-        'This loyalty program has not started on the invoice date; no points are earned.',
+        'This loyalty program starts after the invoice date; no points are earned.',
     };
   }
   if (toDate && day > toDate) {
@@ -992,7 +992,7 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
       eligible: false,
       reason: 'PROGRAM_ENDED',
       message:
-        'This loyalty program has ended on the invoice date; no points are earned.',
+        'This loyalty program ended before the invoice date; no points are earned.',
     };
   }
   return {
