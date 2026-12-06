@@ -14157,13 +14157,39 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     '-95.00',
     'the till cash account moved by the session exactly: 5.50 taken − 0.50 short − 100.00 out'
   );
-  const two = (
+  // #73 (lead r125): the Open screen compares with the tills view's
+  // lastClose; the server measures the opening against the same close.
+  const lastClose = (
+    await api.view<{ tills: import('../src/lib/till').Till[] }>(
+      APPROVER_TOKEN,
+      'tills'
+    )
+  ).tills[0].lastClose;
+  const twoOpened = (
     await api.till.open(APPROVER_TOKEN, {
       idempotencyKey: till.tillKey('open'),
       openedBy: 'R33 Cashier',
       openingCount: counts({ '50': '1' }),
     })
-  ).session.name;
+  ).session;
+  t.deepEqual(
+    [
+      lastClose?.session === S,
+      twoOpened.expectedFrom,
+      twoOpened.expectedAtOpen,
+      twoOpened.openingDifference,
+    ],
+    [
+      true,
+      lastClose?.session,
+      lastClose?.expected,
+      till.minus('50.00', lastClose?.expected ?? '0'),
+    ],
+    `the tills view's lastClose is ${String(lastClose?.session)} (${String(
+      lastClose?.expected
+    )} left); the open answer measures the 50.00 count against it, as the Open screen does`
+  );
+  const two = twoOpened.name;
   const twoCount = counts({ '50': '1', '1': '1' });
   const pv2 = (
     await api.till.closePreview(APPROVER_TOKEN, two, {

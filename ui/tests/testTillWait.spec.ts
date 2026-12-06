@@ -755,6 +755,351 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
   });
 }
 
+/* #73 (lead r125, Product/UX S2-1, S2-2, S3, S4): the opening against the
+ * till's last close, not the cash account's balance. Synthetic only. */
+const lastClose = {
+  session: 'TILL-0079',
+  closingTotal: '216.00',
+  cashOut: '0.00',
+  expected: '216.00',
+};
+/** The ledger says 220.00: the old page compared with it. */
+const openTill = {
+  ...till,
+  denominations: ['20', '2'],
+  cashBalance: '220.00',
+  openSession: null,
+  lastClose,
+};
+const openWords = (lang: Lang, a: (v: string) => string) =>
+  ({
+    en: {
+      intro: `Count the cash in the drawer. Pacioli compares it with what the last session left: ${a(
+        '216.00'
+      )}, the closing count of TILL-0079.`,
+      introCashOut: `Count the cash in the drawer. Pacioli compares it with what the last session left: ${a(
+        '216.00'
+      )}, the closing count of TILL-0079 less the ${a('100.00')} taken out.`,
+      introFirst:
+        "Count the cash in the drawer. This is the till's first session, so there's no earlier count to compare it with.",
+      leftBy: 'Left by TILL-0079',
+      more: `${a('4.00')} more`,
+      less: `${a('4.00')} less`,
+      none: 'None',
+      opened: `The opening count is ${a(
+        '4.00'
+      )} more than the last closing count (${a(
+        '216.00'
+      )}, session TILL-0079). It is recorded with the session.`,
+      sessionDiffers: `Opening count ${a('220.00')}: ${a(
+        '4.00'
+      )} more than TILL-0079's closing count (${a('216.00')}).`,
+      sessionSame: `Opening count ${a(
+        '216.00'
+      )}: the same as TILL-0079's closing count.`,
+      race: "This till's last session isn't posted yet. Once its closing is approved and posted, you can open a new one.",
+    },
+    vi: {
+      intro: `Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số tiền ca trước để lại: ${a(
+        '216.00'
+      )}, số đếm khi đóng ca TILL-0079.`,
+      introCashOut: `Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số tiền ca trước để lại: ${a(
+        '216.00'
+      )}, số đếm khi đóng ca TILL-0079 trừ ${a('100.00')} đã rút ra.`,
+      introFirst:
+        'Đếm tiền mặt trong ngăn kéo. Đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
+      leftBy: 'Ca TILL-0079 để lại',
+      more: `nhiều hơn ${a('4.00')}`,
+      less: `ít hơn ${a('4.00')}`,
+      none: 'Không có',
+      opened: `Số tiền đếm khi mở ca nhiều hơn ${a(
+        '4.00'
+      )} so với số đếm khi đóng ca trước (${a(
+        '216.00'
+      )}, ca TILL-0079). Chênh lệch được ghi nhận cùng ca.`,
+      sessionDiffers: `Số đếm khi mở ca ${a('220.00')}: nhiều hơn ${a(
+        '4.00'
+      )} so với số đếm khi đóng ca TILL-0079 (${a('216.00')}).`,
+      sessionSame: `Số đếm khi mở ca ${a(
+        '216.00'
+      )}: bằng số đếm khi đóng ca TILL-0079.`,
+      race: 'Ca trước của quầy này chưa được ghi sổ. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
+    },
+    pl: {
+      intro: `Policz gotówkę w szufladzie. Pacioli porówna ją z tym, co zostawiła ostatnia zmiana: ${a(
+        '216.00'
+      )}, stan przy zamknięciu zmiany TILL-0079.`,
+      introCashOut: `Policz gotówkę w szufladzie. Pacioli porówna ją z tym, co zostawiła ostatnia zmiana: ${a(
+        '216.00'
+      )}, stan przy zamknięciu zmiany TILL-0079 pomniejszony o wypłacone ${a(
+        '100.00'
+      )}.`,
+      introFirst:
+        'Policz gotówkę w szufladzie. To pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
+      leftBy: 'Zostawione przez zmianę TILL-0079',
+      more: `${a('4.00')} więcej`,
+      less: `${a('4.00')} mniej`,
+      none: 'Brak',
+      opened: `Stan przy otwarciu jest o ${a(
+        '4.00'
+      )} wyższy niż ostatni stan przy zamknięciu (${a(
+        '216.00'
+      )}, zmiana TILL-0079). Różnica jest zapisana przy zmianie.`,
+      sessionDiffers: `Stan przy otwarciu ${a('220.00')}: ${a(
+        '4.00'
+      )} więcej niż stan przy zamknięciu zmiany TILL-0079 (${a('216.00')}).`,
+      sessionSame: `Stan przy otwarciu ${a(
+        '216.00'
+      )}: taki sam jak stan przy zamknięciu zmiany TILL-0079.`,
+      race: 'Poprzednia zmiana tej kasy nie jest jeszcze zaksięgowana. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
+    },
+  }[lang]);
+const flatText = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const classOf = (n: TestNode | null | undefined) =>
+  String(n?.props.class ?? '');
+
+for (const lang of ['en', 'vi', 'pl'] as const) {
+  test(`#73 ${lang}: the Open screen measures the count against the last close, not the ledger; once opened, the server's difference in words`, async (t) => {
+    const g = globalThis as unknown as { window: unknown; document: Document };
+    const before = g.window;
+    g.window = { addEventListener() {}, removeEventListener() {} };
+    const { amt } = await import('../src/lib/format');
+    let opened = false;
+    let sent: Record<string, unknown> | null = null;
+    const page = await mountPage(path.join(pages, 'Till.vue'), {
+      route: '/till',
+      mocks: mocks(lang, {
+        view: async (_tk: string, route: string) =>
+          route === 'tills'
+            ? {
+                tills: [
+                  opened ? { ...openTill, openSession: 'TILL-0081' } : openTill,
+                ],
+              }
+            : { session: { ...openSession, name: 'TILL-0081' } },
+        till: {
+          open: async (_tk: string, body: Record<string, unknown>) => {
+            sent = body;
+            opened = true;
+            return {
+              replayed: false,
+              session: {
+                name: 'TILL-0081',
+                cashAccount: 'Cash',
+                openingTotal: '220.00',
+                ledgerAtOpen: '220.00',
+                openingDifference: '4.00',
+                expectedAtOpen: '216.00',
+                expectedFrom: 'TILL-0079',
+                lastClose,
+                message: '',
+              },
+            };
+          },
+        },
+      }),
+    });
+    try {
+      await settle();
+      const a = (v: string) => amt(v, 'USD');
+      const w = openWords(lang, a);
+      const input = (i: number) =>
+        allNodes(page.root).find((n) => n.props.id === `till-open-${i}`);
+      const count = async (twenties: string, twos: string) => {
+        fire(input(0), 'onInput', { target: { value: twenties } });
+        await settle();
+        fire(input(1), 'onInput', { target: { value: twos } });
+        await settle();
+      };
+      const diffRow = () =>
+        allNodes(page.one('till-open-compare') ?? page.root).filter(
+          (n) => n.tag === 'div'
+        )[1];
+      t.deepEqual(
+        [
+          flatText(page.one('till-open-intro')),
+          flatText(page.one('till-open-compare')).startsWith(w.leftBy),
+          flatText(page.one('till-open-expected')),
+        ],
+        [w.intro, true, a('216.00')],
+        'the intro and the first row name what TILL-0079 left: 216.00 (not the ledger’s 220.00)'
+      );
+      await count('10', '8');
+      t.deepEqual(
+        [
+          flatText(page.one('till-open-difference')),
+          classOf(diffRow()).includes('text-status-warn-fg'),
+        ],
+        [w.none, false],
+        'counted 216.00, exactly what the last session left: "None", not amber (the ledger’s 220.00 is not a difference)'
+      );
+      await count('11', '0');
+      t.deepEqual(
+        [
+          flatText(page.one('till-open-difference')),
+          classOf(diffRow()).includes('text-status-warn-fg'),
+        ],
+        [w.more, true],
+        'counted 220.00: "4.00 more", amber'
+      );
+      await count('10', '6');
+      t.equal(
+        flatText(page.one('till-open-difference')),
+        w.less,
+        'counted 212.00: "4.00 less"'
+      );
+      await count('11', '0');
+      fire(page.one('till-open') ?? undefined, 'onSubmit', {
+        preventDefault() {},
+      });
+      for (
+        let i = 0;
+        i < 20 && !page.byTest('till-opened-difference').length;
+        i++
+      )
+        await settle(2);
+      t.deepEqual(
+        [
+          sent !== null &&
+            JSON.stringify((sent as Record<string, unknown>).openingCount),
+          flatText(page.one('till-opened-difference')),
+          page.one('till-opened-difference')?.props['data-tone'] ??
+            page.one('till-opened-difference')?.props.tone,
+        ],
+        [
+          JSON.stringify([
+            { denomination: '20', count: 11 },
+            { denomination: '2', count: 0 },
+          ]),
+          w.opened,
+          'warn',
+        ],
+        'opened with the count; then the server’s openingDifference against TILL-0079 (216.00), in words'
+      );
+    } finally {
+      page.unmount();
+      g.window = before;
+    }
+  });
+
+  test(`#73 ${lang}: a till's first session has nothing to compare with; a close with cash taken out says so`, async (t) => {
+    const g = globalThis as unknown as { window: unknown; document: Document };
+    const before = g.window;
+    g.window = { addEventListener() {}, removeEventListener() {} };
+    const { amt } = await import('../src/lib/format');
+    const w = openWords(lang, (v) => amt(v, 'USD'));
+    const mountWith = (lc: typeof lastClose | null) =>
+      mountPage(path.join(pages, 'Till.vue'), {
+        route: '/till',
+        mocks: mocks(lang, {
+          view: async () => ({ tills: [{ ...openTill, lastClose: lc }] }),
+        }),
+      });
+    const first = await mountWith(null);
+    try {
+      await settle();
+      t.deepEqual(
+        [
+          flatText(first.one('till-open-intro')),
+          first.byTest('till-open-compare').length,
+          first.byTest('till-open-difference').length,
+        ],
+        [w.introFirst, 0, 0],
+        'the first session: said so, no comparison rows'
+      );
+    } finally {
+      first.unmount();
+    }
+    const out = await mountWith({
+      session: 'TILL-0079',
+      closingTotal: '316.00',
+      cashOut: '100.00',
+      expected: '216.00',
+    });
+    try {
+      await settle();
+      t.deepEqual(
+        [
+          flatText(out.one('till-open-intro')),
+          flatText(out.one('till-open-expected')),
+        ],
+        [w.introCashOut, amt('216.00', 'USD')],
+        'closed at 316.00 with 100.00 taken out: compared with 216.00, and the intro says why'
+      );
+    } finally {
+      out.unmount();
+      g.window = before;
+    }
+  });
+
+  test(`#73 ${lang}: the session page says the opening against the last close; the race says the last session isn't posted`, async (t) => {
+    const { amt } = await import('../src/lib/format');
+    const { translate } = await import('../src/lib/i18n');
+    const w = openWords(lang, (v) => amt(v, 'USD'));
+    const sessionWith = async (extra: Record<string, unknown>) => {
+      const page = await mountPage(path.join(pages, 'TillSession.vue'), {
+        props: { name: 'TILL-0081' },
+        route: '/till/sessions/TILL-0081',
+        mocks: mocks(lang, {
+          view: async () => ({
+            session: {
+              ...openSession,
+              name: 'TILL-0081',
+              openingCount: [],
+              openingTotal: '220.00',
+              ledgerAtOpen: '220.00',
+              openingDifference: '4.00',
+              expectedFrom: 'TILL-0079',
+              expectedAtOpen: '216.00',
+              batch: null,
+              expected: null,
+              section: null,
+              tie: null,
+              ...extra,
+            },
+          }),
+        }),
+      });
+      for (let i = 0; i < 20 && !page.byTest('till-session-line').length; i++)
+        await settle(2);
+      const line = page.one('till-session-opening');
+      const out = [
+        flatText(line),
+        line ? line.props['data-differs'] : null,
+        classOf(line).includes('text-status-warn-fg'),
+      ];
+      page.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [
+        await sessionWith({}),
+        await sessionWith({
+          openingTotal: '216.00',
+          openingDifference: '0.00',
+        }),
+        await sessionWith({
+          openingDifference: null,
+          expectedFrom: null,
+          expectedAtOpen: null,
+        }),
+      ],
+      [
+        [w.sessionDiffers, true, true],
+        [w.sessionSame, false, false],
+        ['', null, false],
+      ],
+      'opened 4.00 over TILL-0079’s close: said, amber; at it: said plainly; a first session: no line'
+    );
+    t.equal(
+      translate(lang, 'till.wait.sessionOpen'),
+      w.race,
+      'S4: the race says the last session isn’t posted yet'
+    );
+  });
+}
+
 test('#80 cleanup: restore the shared session for the next spec', (t) => {
   if (sharedSession && savedSession)
     Object.assign(sharedSession.session, savedSession);

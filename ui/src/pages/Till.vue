@@ -27,6 +27,8 @@ import {
   cashTendered,
   countBody,
   countTotal,
+  differenceWords,
+  magnitude,
   minus,
   parseScan,
   paymentsBody,
@@ -239,10 +241,51 @@ const openCounts = ref<Record<string, string>>({});
 const openTotal = computed(() =>
   till.value ? countTotal(countBody(till.value.denominations, openCounts.value)) : '0'
 );
+/**
+ * #73 (lead r125, Product/UX S2-1): the opening is measured against what
+ * the till's last session left in it (`lastClose.expected`, as the core
+ * records it), not the cash account's balance. null: the till's first
+ * session, nothing to compare with.
+ */
+const lastClose = computed(() => till.value?.lastClose ?? null);
 const openDiff = computed(() =>
-  till.value ? minus(openTotal.value, till.value.cashBalance ?? '0') : '0'
+  lastClose.value ? minus(openTotal.value, lastClose.value.expected) : null
 );
-const opened = ref<{ openingDifference: string } | null>(null);
+/** The Open screen's first line: what the count is compared with. */
+const openIntro = computed(() => {
+  const lc = lastClose.value;
+  if (!lc) return t('till.open.introFirst');
+  const params = {
+    amount: amt(lc.expected, cur.value),
+    session: lc.session,
+    cashOut: amt(lc.cashOut, cur.value),
+  };
+  return t(
+    sign(lc.cashOut) !== 0 ? 'till.open.introCashOut' : 'till.open.intro',
+    params
+  );
+});
+/** S2-2: what the server measured once opened (null: a first session). */
+const opened = ref<{
+  openingDifference: string | null;
+  expectedAtOpen: string | null;
+  expectedFrom: string | null;
+} | null>(null);
+const openedWords = computed(() => {
+  const o = opened.value;
+  if (!o || o.openingDifference === null || sign(o.openingDifference) === 0)
+    return '';
+  return t(
+    sign(o.openingDifference) > 0
+      ? 'till.open.differsMore'
+      : 'till.open.differsLess',
+    {
+      amount: amt(magnitude(o.openingDifference), cur.value),
+      expected: amt(o.expectedAtOpen ?? '0', cur.value),
+      session: o.expectedFrom ?? '',
+    }
+  );
+});
 const refused = ref('');
 const sending = ref(false);
 const opener = send.sender('open', (b: Record<string, unknown>) =>
@@ -738,8 +781,8 @@ const canSell = computed(
         data-test="till-no-cash-account"
         >{{ t('till.refusal.CASH_ACCOUNT_MISSING') }}</Alert
       >
-      <p v-else class="text-sm">
-        {{ t('till.open.intro', { account: till.cashAccount }) }}
+      <p v-else class="text-sm" data-test="till-open-intro">
+        {{ openIntro }}
       </p>
       <CountTable
         v-model="openCounts"
@@ -749,23 +792,27 @@ const canSell = computed(
         :disabled="sending"
       />
       <dl
-        v-if="till.cashAccount"
+        v-if="till.cashAccount && lastClose && openDiff !== null"
         class="text-sm tnum space-y-1"
         data-test="till-open-compare"
       >
         <div class="flex justify-between gap-4">
-          <dt>{{ t('till.open.ledger', { account: till.cashAccount }) }}</dt>
-          <dd>{{ amt(till.cashBalance, cur) }}</dd>
+          <dt>{{ t('till.open.leftBy', { session: lastClose.session }) }}</dt>
+          <dd data-test="till-open-expected">
+            {{ amt(lastClose.expected, cur) }}
+          </dd>
         </div>
         <div
           class="flex justify-between gap-4 font-semibold"
           :class="{ 'text-status-warn-fg': sign(openDiff) !== 0 }"
         >
           <dt>{{ t('till.open.difference') }}</dt>
-          <dd data-test="till-open-difference">{{ amt(openDiff, cur) }}</dd>
+          <dd data-test="till-open-difference">
+            {{ differenceWords(openDiff, (v) => amt(v, cur)) }}
+          </dd>
         </div>
       </dl>
-      <HelpText>{{ t('till.open.differenceHelp') }}</HelpText>
+      <HelpText v-if="lastClose">{{ t('till.open.differenceHelp') }}</HelpText>
       <Alert v-if="refused" tone="error" data-test="till-refused">{{
         refused
       }}</Alert>
@@ -776,15 +823,10 @@ const canSell = computed(
 
     <template v-if="till && till.openSession && sess">
       <Alert
-        v-if="opened && sign(opened.openingDifference) !== 0"
+        v-if="openedWords"
         tone="warn"
         data-test="till-opened-difference"
-        >{{
-          t('till.open.differs', {
-            amount: amt(opened.openingDifference, cur),
-            account: till.cashAccount ?? '',
-          })
-        }}</Alert
+        >{{ openedWords }}</Alert
       >
       <p class="text-sm text-text-muted" data-test="till-session-line">
         {{

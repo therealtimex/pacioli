@@ -302,7 +302,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
           cashAccount: string;
           openingTotal: string;
           ledgerAtOpen: string;
-          openingDifference: string;
+          /** #73: against the till's last close; null for its first session. */
+          openingDifference: string | null;
+          expectedAtOpen: string | null;
+          expectedFrom: string | null;
+          lastClose: import('./till').TillLastCloseView | null;
           message: string;
         };
       }>(token, 'sessions', body),
