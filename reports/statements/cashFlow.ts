@@ -33,6 +33,23 @@
  *   difference back in operating. An account classified on that line
  *   itself (TT133 413, whose rows net to zero in each revaluation) shows
  *   once.
+ * - Realised exchange differences on investing and financing items (#78;
+ *   IAS 7 §25–28, VAS 24): a foreign-currency cash flow is recorded at the
+ *   rate on the day it is paid. When a journal entry settles a foreign
+ *   loan, deposit or other investing or financing account at a rate other
+ *   than its book value, the account's line posts the book value and the
+ *   difference is in the profit (the entry's generated exchange-difference
+ *   line, 515 / 635). Each such line's difference, its transaction-rate
+ *   amount less the amount posted (models/baseModels/JournalEntry/
+ *   foreignCurrency.ts), is moved, not changed: onto the account's own line,
+ *   which then shows the cash paid or received at the day's rate (a EUR
+ *   1,000 loan booked at 25,000 and repaid at 26,000: borrowings
+ *   −26,000,000), and off operating by the `realisedExchange` adjustment,
+ *   per account (+1,000,000, the loss added back). Only when the entry's
+ *   lines' differences add up to its generated line, so nothing is moved
+ *   from an entry they no longer explain (an import, an older entry).
+ *   Operating items (receivables, payables, a foreign accrual) and cash
+ *   keep their realised differences in operating, as before.
  * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
  *   the disposal entry's movements are moved, not changed. Its cost off
  *   the asset account and the accumulated depreciation it takes off leave
@@ -55,8 +72,14 @@ import {
   closingEntriesOf,
 } from 'models/statements/closingEntries';
 import { postedDisposals } from 'models/fixedAssets/fixedAssets';
+import { rateString } from 'models/baseModels/Invoice/foreignInvoice';
+import {
+  companyCurrency,
+  currencyDecimals,
+} from 'models/baseModels/JournalEntry/foreignCurrency';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { roundHalfAwayFromZero } from 'utils/currency';
 import { liveRowsUpTo, Span } from './ledger';
 
 export const REVALUATION_ENTRY_TYPE = 'Exchange Rate Revaluation';
@@ -89,6 +112,94 @@ export interface CashFlowData {
 }
 
 const ORDER = new Map(CASH_FLOW_LINES.map((l, i) => [l.key, i]));
+
+interface RealisedPart {
+  entry: string;
+  account: string;
+  /** Gain positive (credit − debit sense). */
+  amount: Money;
+}
+
+/**
+ * #78: the exchange difference each journal entry among `entries` realised
+ * on the accounts `onItem` picks (header): per foreign-currency line, its
+ * transaction-rate amount, `round(foreign × exchangeRate)` (or its
+ * transactionAmount without a rate), less the amount posted; gain
+ * positive. An entry counts only when its lines' differences add up to its
+ * generated exchange-difference line, as posting made them.
+ */
+async function realisedOnItems(
+  fyo: Fyo,
+  entries: Set<string>,
+  onItem: (account: string) => boolean
+): Promise<RealisedPart[]> {
+  const generated = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent'],
+    filters: { isExchangeDifference: true },
+  })) as { parent: string }[];
+  const names = [...new Set(generated.map((g) => g.parent))].filter((n) =>
+    entries.has(n)
+  );
+  type Line = Record<string, unknown>;
+  const byEntry = new Map<string, Line[]>();
+  for (let i = 0; i < names.length; i += 500) {
+    for (const l of (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+      fields: [
+        'parent',
+        'account',
+        'debit',
+        'credit',
+        'foreignDebit',
+        'foreignCredit',
+        'exchangeRate',
+        'transactionAmount',
+        'currency',
+        'fxAdjustment',
+        'isExchangeDifference',
+      ],
+      filters: { parent: ['in', names.slice(i, i + 500)] },
+    })) as Line[]) {
+      const parent = String(l.parent);
+      byEntry.set(parent, [...(byEntry.get(parent) ?? []), l]);
+    }
+  }
+
+  const pesa = (v: unknown) => fyo.pesa(String(v ?? 0));
+  const base = currencyDecimals(companyCurrency(fyo));
+  const out: RealisedPart[] = [];
+  for (const [entry, lines] of byEntry) {
+    let fromGenerated = fyo.pesa(0);
+    let sum = fyo.pesa(0);
+    const parts: RealisedPart[] = [];
+    for (const l of lines) {
+      if (l.isExchangeDifference) {
+        fromGenerated = fromGenerated.add(pesa(l.credit)).sub(pesa(l.debit));
+        continue;
+      }
+      const fd = Number(l.foreignDebit ?? 0);
+      const fc = Number(l.foreignCredit ?? 0);
+      if (!l.currency || l.fxAdjustment || fd > 0 === fc > 0) continue;
+      const credit = fc > 0;
+      const foreign = roundHalfAwayFromZero(
+        pesa(credit ? fc : fd),
+        currencyDecimals(String(l.currency))
+      );
+      const rate = Number(l.exchangeRate ?? 0);
+      const atRate = roundHalfAwayFromZero(
+        rate > 0 ? foreign.mul(rateString(rate)) : pesa(l.transactionAmount),
+        base
+      );
+      const posted = pesa(credit ? l.credit : l.debit);
+      const amount = credit ? atRate.sub(posted) : posted.sub(atRate);
+      sum = sum.add(amount);
+      const account = String(l.account);
+      if (!amount.isZero() && onItem(account))
+        parts.push({ entry, account, amount });
+    }
+    if (sum.eq(fromGenerated)) out.push(...parts);
+  }
+  return out;
+}
 
 /** The figures for each span (oldest or not: each is computed on its own). */
 export async function cashFlowData(
@@ -168,9 +279,6 @@ export async function cashFlowData(
     });
   }
 
-  // Disposals (see the header): moved between lines, the totals unchanged.
-  const proceeds = new Map<string, Money[]>();
-  const gainLoss = new Map<string, Money[]>();
   const into = (
     m: Map<string, Money[]>,
     account: string,
@@ -181,6 +289,35 @@ export async function cashFlowData(
     if (!a) m.set(account, (a = zero()));
     a[i] = a[i].add(v);
   };
+
+  // #78 (see the header): a realised difference on an investing or
+  // financing item, moved onto its line and off operating.
+  const realised = new Map<string, Money[]>();
+  const entryDate = new Map<string, string>();
+  for (const r of rows) {
+    if (isJE(r) && !revaluation.has(r.referenceName))
+      entryDate.set(r.referenceName, r.date);
+  }
+  const onItem = (account: string) => {
+    const section = classOf(account)?.cashFlow?.section;
+    return section === 'investing' || section === 'financing';
+  };
+  for (const part of await realisedOnItems(
+    fyo,
+    new Set(entryDate.keys()),
+    onItem
+  )) {
+    const date = entryDate.get(part.entry)!;
+    periods.forEach((p, i) => {
+      if (date < p.fromDate || date > p.toDate) return;
+      into(effects, part.account, i, part.amount);
+      into(realised, part.account, i, part.amount.neg());
+    });
+  }
+
+  // Disposals (see the header): moved between lines, the totals unchanged.
+  const proceeds = new Map<string, Money[]>();
+  const gainLoss = new Map<string, Money[]>();
   for (const d of await postedDisposals(fyo, last)) {
     if (closing.has(d.entry)) continue;
     periods.forEach((p, i) => {
@@ -242,6 +379,7 @@ export async function cashFlowData(
   }
   for (const [key, section, m] of [
     ['unrealisedExchange', 'operating', unrealised],
+    ['realisedExchange', 'operating', realised],
     ['fixedAssetDisposals', 'investing', proceeds],
     ['disposalGainLoss', 'operating', gainLoss],
   ] as const) {
