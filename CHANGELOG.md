@@ -4,6 +4,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+- **The approver-key alert also closes on a new key** ([#68](https://github.com/therealtimex/pacioli/issues/68)).
+  - When the approver key was moved aside and Pacioli made a new one at a start (your first company, `created approver token …` in the log), the alert for the old key closes by itself.
+  - A restart, a key file that was only touched, or a data folder copied without its file times leaves it up: the same key would still approve.
+  - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, is dismissed once the key is replaced (`docs/getting-started.md`, "Replace the approver key").
+  - Once the agent sends its own key, the agent key page says what Home says: replace the approver key.
+  - Companies moves focus to a key it shows at once.
+
 ## v0.4.1 (preview), 2026-12-06
 
 The owner's pages after the experience review (the issues from [#68](https://github.com/therealtimex/pacioli/issues/68) to [#77](https://github.com/therealtimex/pacioli/issues/77)), with the views behind them. Still a **preview**: run Pacioli beside your official books, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). These issues stay open until each is checked on this release.
