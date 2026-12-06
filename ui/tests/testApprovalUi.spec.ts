@@ -270,6 +270,7 @@ import { titleHold } from '../src/lib/usePageTitle';
 import {
   ORDER_SCHEMAS,
   deliveryTracked,
+  orderShownKey,
   orderStateKey,
   returnedOf,
 } from '../src/lib/orders';
@@ -19321,6 +19322,171 @@ test('ui r54 (#47): the order pages on the suite’s server: the list and the or
   t.end();
 });
 
+test('ui r111 (#75): a closed or cancelled order’s state in the status’s words; no state or status reaches the page raw', async (t) => {
+  // 1. The words (agent r141, ed4b7246: a closed or cancelled order's state
+  // is its status). An unknown word, a prototype name among them, has no key.
+  t.deepEqual(
+    [
+      orderStateKey('closed'),
+      orderStateKey('closed', 'purchase'),
+      orderStateKey('cancelled'),
+      orderStateKey('cancelled', 'purchase'),
+      orderStateKey('something new'),
+      orderStateKey('constructor'),
+      orderStateKey('toString', 'purchase'),
+    ],
+    [
+      'orders.status.closed',
+      'orders.status.closed',
+      'orders.status.cancelled',
+      'orders.status.cancelled',
+      null,
+      null,
+      null,
+    ],
+    'closed and cancelled: the status’s words on both sides; an unknown state, even a prototype name, has none'
+  );
+  const shownCases: [string, string, string][] = [
+    ['SalesOrder', 'confirmed', 'partly done'],
+    ['PurchaseOrder', 'confirmed', 'partly done'],
+    ['SalesOrder', 'closed', 'closed'],
+    ['PurchaseOrder', 'cancelled', 'cancelled'],
+    ['SalesOrder', 'confirmed', 'something new'],
+    ['SalesOrder', 'archived', 'archived'],
+  ];
+  const shownKeys = shownCases.map(([schemaName, status, state]) =>
+    orderShownKey({ schemaName, status, state })
+  );
+  t.deepEqual(
+    shownKeys,
+    [
+      'orders.state.partlyDone',
+      'orders.state.purchase.partlyDone',
+      'orders.status.closed',
+      'orders.status.cancelled',
+      'orders.status.confirmed',
+      null,
+    ],
+    'shown: the state while confirmed, else the status; a state with no words falls back to the status’s; a status with none gives nothing'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      shownKeys.filter((k) => k && !(k in TABLES[lang])),
+      [],
+      `${lang}: each in words`
+    );
+
+  // 2. The pages, mounted on the suite's server, its answers rewritten to
+  // a closed order, a cancelled one, and words the page has no key for.
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const realView = api.view;
+  const all = (
+    await realView<{ orders: import('../src/lib/orders').OrdersView }>(
+      APPROVER_TOKEN,
+      'orders',
+      { side: 'sales', filter: 'all', limit: '500' }
+    )
+  ).orders.orders;
+  t.ok(all.length >= 1, `the suite has a sales order (${all[0]?.name})`);
+  const as111: [string, string][] = [
+    ['closed', 'closed'],
+    ['cancelled', 'cancelled'],
+    ['confirmed', 'something new'],
+    ['archived', 'archived'],
+  ];
+  // The list: the suite's order four times over, as each case (names of
+  // its own); the order page: the suite's order, as each case in turn.
+  const names = as111.map((_, i) => `${all[0].name}-R111-${i + 1}`);
+  let detail: [string, string] | null = null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (api as any).view = async (token: string, route: string, params?: any) => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const r: any = await realView(token, route, params);
+    if (route === 'orders')
+      r.orders.orders.push(
+        ...as111.map(([status, state], i) => ({
+          ...all[0],
+          name: names[i],
+          status,
+          state,
+        }))
+      );
+    if (route.startsWith('order/') && detail)
+      [r.order.status, r.order.progress.state] = detail;
+    return r;
+  };
+  try {
+    const list = await mountApp('Orders.vue', '/orders?show=all');
+    await until(() => list.where('data-order', names[3]).length > 0);
+    const rowOf = (n: string) => list.where('data-order', n)[0];
+    const stateIn = (n: string) =>
+      allNodes(rowOf(n)).find((x) => x.props['data-test'] === 'order-state');
+    const cellOf = (n: string) =>
+      allNodes(rowOf(n)).find(
+        (x) =>
+          x.tag === 'td' &&
+          x.props['data-label'] === translate('en', 'orders.col.state')
+      );
+    t.deepEqual(
+      [
+        ...names.map((n) => {
+          const b = stateIn(n);
+          return b ? textOf(b).trim() : null;
+        }),
+        String(cellOf(names[3])?.props.class ?? '').includes('cell-none'),
+        /something new|archived/.test(textOf(list.root)),
+      ],
+      [
+        translate('en', 'orders.status.closed'),
+        translate('en', 'orders.status.cancelled'),
+        translate('en', 'orders.status.confirmed'),
+        null,
+        true,
+        false,
+      ],
+      'the list: Closed, Cancelled; a confirmed order’s unknown state says Confirmed; an unknown status leaves the cell empty (cell-none); no raw word on the page'
+    );
+    list.unmount();
+    const detailOf = async (d: [string, string]) => {
+      detail = d;
+      const od = await mountApp('OrderDetail.vue', `/orders/${all[0].name}`, {
+        name: all[0].name,
+      });
+      await until(() => od.byTest('order-lines').length > 0);
+      const shown = od.byTest('order-lines').length > 0;
+      const out = [
+        shown,
+        od.byTest('order-status').map((n) => textOf(n).trim()),
+        od.byTest('order-progress-state').map((n) => textOf(n).trim()),
+        /something new|archived/.test(textOf(od.root)),
+      ];
+      od.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [
+        await detailOf(['closed', 'closed']),
+        await detailOf(['cancelled', 'cancelled']),
+        await detailOf(['confirmed', 'something new']),
+        await detailOf(['archived', 'archived']),
+      ],
+      [
+        [true, [translate('en', 'orders.status.closed')], [], false],
+        [true, [translate('en', 'orders.status.cancelled')], [], false],
+        [true, [translate('en', 'orders.status.confirmed')], [], false],
+        [true, [], [], false],
+      ],
+      'the order: Closed, Cancelled (no state badge); a confirmed order’s unknown state shows no state badge; an unknown status no status badge; no raw word on the page'
+    );
+  } finally {
+    api.view = realView;
+  }
+  t.end();
+});
+
 test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run said on each; "Not recorded" blocks until Try again', async (t) => {
   // #58: each till page, mounted against the suite's server (was: its
   // template read as text), says the till is owner-run. No browser here:
@@ -22736,7 +22902,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       cash.tillReason(null),
       // The page-wide handler says them too, before the code-and-message
       // fallback (a till view on any page: the session page's load).
-      /const reason = tillReason\(err\.details\);\s*if \(reason\) return `\$\{t\(TILL_REASONS\[reason\]\)\} \(\$\{reason\}\)`;\s*return `\$\{err\.code\}: \$\{err\.message\}`;/.test(
+      /const reason = tillReason\(err\.details\);\s*if \(reason\) return `\$\{t\(tillReasonKey\(err\.details\)!\)\} \(\$\{reason\}\)`;\s*return `\$\{err\.code\}: \$\{err\.message\}`;/.test(
         useApiSrc
       ),
       [
@@ -22767,6 +22933,65 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     ],
     'the till’s two cashier refusals said by details.reason (the server’s), from a write or a view, on the till pages and every page; a cashier’s id read from draftedBy and requestedBy only'
   );
+  // #73 (lead r111, verifier-2 r109 note 3): "not yours" by who opened the
+  // session (details.openedBy, agent r138): the owner, or another cashier;
+  // a receipt of an invoice that is no till sale (session null, no
+  // openedBy) its own words; anything else another cashier's, as before.
+  const notYours = (details: Record<string, unknown>) =>
+    new ApiError(403, 'FORBIDDEN', 'x', {
+      reason: 'TILL_SESSION_NOT_YOURS',
+      ...details,
+    });
+  const notYoursWrite = new ApiError(403, 'SESSION_NOT_YOURS', 'x', {
+    reason: 'TILL_SESSION_NOT_YOURS',
+    session: 'TS-1',
+    openedBy: 'owner',
+  });
+  const said = (k: string, code = 'TILL_SESSION_NOT_YOURS') =>
+    `${translate('en', k)} (${code})`;
+  t.deepEqual(
+    [
+      tillRefusalText(notYours({ session: 'TS-1', openedBy: 'owner' })),
+      tillRefusalText(notYoursWrite),
+      tillRefusalText(notYours({ session: 'TS-1', openedBy: 'cashier' })),
+      tillRefusalText(notYours({ session: null })),
+      tillRefusalText(notYours({ session: 'TS-1' })),
+      tillRefusalText(notYours({ session: null, openedBy: 'cashier' })),
+      tillRefusalText(notYours({ session: 'TS-1', openedBy: 'someone' })),
+      cash.tillReasonKey({
+        reason: 'TILL_SESSION_CASHIER_ONLY',
+        openedBy: 'owner',
+      }),
+      cash.tillReasonKey({ reason: 'OTHER', openedBy: 'owner' }),
+      cash.tillReasonKey(null),
+      /const reason = tillReason\(err\.details\);[^]*?return `\$\{t\(tillReasonKey\(err\.details\)!\)\} \(\$\{/.test(
+        read('ui/src/lib/useTillSend.ts')
+      ),
+    ],
+    [
+      said('till.refusal.SESSION_NOT_YOURS_OWNER'),
+      said('till.refusal.SESSION_NOT_YOURS_OWNER', 'SESSION_NOT_YOURS'),
+      said('till.refusal.SESSION_NOT_YOURS'),
+      said('till.refusal.NOT_A_TILL_SALE'),
+      said('till.refusal.SESSION_NOT_YOURS'),
+      said('till.refusal.SESSION_NOT_YOURS'),
+      said('till.refusal.SESSION_NOT_YOURS'),
+      'till.refusal.SESSION_CASHIER_ONLY',
+      null,
+      null,
+      true,
+    ],
+    'not yours: the owner’s session says the owner (from a view or a write); another cashier’s as before; a receipt of no till sale says so; without openedBy, or an unknown one, another cashier’s words'
+  );
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      [
+        'till.refusal.SESSION_NOT_YOURS_OWNER',
+        'till.refusal.NOT_A_TILL_SALE',
+      ].filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: the owner’s case and the receipt’s in words`
+    );
 
   // 2. Two cashiers of the suite's company, A and B (revoked at the end).
   const act = (reason: string) => ({
@@ -23196,6 +23421,66 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
       'approved by the owner: the record says A drafted it (not a self-approval)'
     );
     await api.postBatch(APPROVER_TOKEN, batchId, 'Demo Owner');
+
+    // 7. #73 (lead r111): the owner opens the till; B, a cashier, is told
+    // the owner opened it (details.openedBy 'owner', agent r138), not
+    // another cashier. Then the owner closes it, counted as opened.
+    asOwner();
+    const opening = tl.countBody(till84.denominations, {
+      [till84.denominations[till84.denominations.length - 1]]: '1',
+    });
+    const O = (
+      await api.till.open(APPROVER_TOKEN, {
+        idempotencyKey: tl.tillKey('open'),
+        openedBy: 'Demo Owner',
+        openingCount: opening,
+      })
+    ).session.name;
+    try {
+      asB();
+      const tillO = await mount('Till.vue', '/till', {}, as(B.token));
+      await until(() =>
+        flat(tillO.root).includes(
+          translate('en', 'till.refusal.SESSION_NOT_YOURS_OWNER')
+        )
+      );
+      t.deepEqual(
+        [
+          flat(tillO.root).includes(
+            `${translate(
+              'en',
+              'till.refusal.SESSION_NOT_YOURS_OWNER'
+            )} (TILL_SESSION_NOT_YOURS)`
+          ),
+          flat(tillO.root).includes(
+            translate('en', 'till.refusal.SESSION_NOT_YOURS')
+          ),
+          tillO.where('id', 'till-scan').length,
+        ],
+        [true, false, 0],
+        `cashier B at the till while the owner’s session ${O} is open: the owner opened it, said in words with the reason; not “another cashier”; no scan`
+      );
+    } finally {
+      asOwner();
+      const closing = { closingCount: opening };
+      const pv = (await api.till.closePreview(APPROVER_TOKEN, O, closing))
+        .preview;
+      const shut = await api.till.close(APPROVER_TOKEN, O, {
+        ...closing,
+        idempotencyKey: tl.tillKey('close'),
+        closedBy: 'Demo Owner',
+        expectedDifference: pv.difference,
+      });
+      if (shut.batch) {
+        await api.decide(APPROVER_TOKEN, shut.batch.id, {
+          decision: 'approve',
+          approverId: 'R111 Second Approver (sample)',
+          approverKind: 'human',
+          reason: 'r111: the owner’s test session, closed',
+        });
+        await api.postBatch(APPROVER_TOKEN, shut.batch.id, 'Demo Owner');
+      }
+    }
   } finally {
     for (const m of mounted) m.unmount();
     for (const c of [A, B])

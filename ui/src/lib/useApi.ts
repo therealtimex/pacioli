@@ -1,6 +1,6 @@
 /** The API bound to the session; a refused token ends the session. */
 import { ApiError, createApi, isTokenRefusal } from './api';
-import { cashierRefusalKey, TILL_REASONS, tillReason } from './cashiers';
+import { cashierRefusalKey, tillReason, tillReasonKey } from './cashiers';
 import { session, signOut, t } from './session';
 import { router } from '../router';
 
@@ -25,7 +25,7 @@ export function handleError(err: unknown): string {
     if (words) return `${t(words)} (${err.code})`;
     // #65 P2: a till view's FORBIDDEN, keyed on details.reason (lead r82).
     const reason = tillReason(err.details);
-    if (reason) return `${t(TILL_REASONS[reason])} (${reason})`;
+    if (reason) return `${t(tillReasonKey(err.details)!)} (${reason})`;
     return `${err.code}: ${err.message}`;
   }
   return err instanceof Error ? err.message : String(err);

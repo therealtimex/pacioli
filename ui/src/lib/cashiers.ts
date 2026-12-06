@@ -69,6 +69,27 @@ export function tillReason(details: unknown): string | null {
 }
 
 /**
+ * The words (an i18n key) for a till refusal's `details`, or null when its
+ * reason is none of TILL_REASONS. #73 (lead r111, verifier-2 r109 note 3):
+ * TILL_SESSION_NOT_YOURS says who opened the session, from
+ * `details.openedBy` (agent r138): the owner, or another cashier. A receipt
+ * of an invoice that is no till sale has the same reason with `session:
+ * null` and no `openedBy`: its own words. Anything else: another cashier's
+ * words, as before.
+ */
+export function tillReasonKey(details: unknown): string | null {
+  const reason = tillReason(details);
+  if (!reason) return null;
+  if (reason === 'TILL_SESSION_NOT_YOURS') {
+    const d = details as { session?: unknown; openedBy?: unknown };
+    if (d.openedBy === 'owner') return 'till.refusal.SESSION_NOT_YOURS_OWNER';
+    if (d.session === null && d.openedBy === undefined)
+      return 'till.refusal.NOT_A_TILL_SALE';
+  }
+  return TILL_REASONS[reason];
+}
+
+/**
  * #65 P2: the cashier id in a till batch's `draftedBy` (`cashier:<id>`) or
  * `requestedBy` (`till:cashier:<id>`); null for anyone else.
  */

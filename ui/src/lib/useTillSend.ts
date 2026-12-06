@@ -13,7 +13,7 @@ import {
   tillKey,
   tillRefusalKey,
 } from './till';
-import { TILL_REASONS, tillReason } from './cashiers';
+import { tillReason, tillReasonKey } from './cashiers';
 import type { OnceSender } from './till';
 import { t } from './session';
 
@@ -39,7 +39,7 @@ export function tillRefusalText(err: unknown): string | null {
   const reason = tillReason(err.details);
   // The write's own code (SESSION_NOT_YOURS), else the reason (a view's).
   if (reason)
-    return `${t(TILL_REASONS[reason])} (${
+    return `${t(tillReasonKey(err.details)!)} (${
       tillRefusalKey(err.code) ? err.code : reason
     })`;
   const k = tillRefusalKey(err.code);

@@ -2732,6 +2732,10 @@ export default language({
     'cashiers.made.done': 'Gotowe, mam go',
     'till.refusal.SESSION_NOT_YOURS':
       'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',
+    'till.refusal.SESSION_NOT_YOURS_OWNER':
+      'Tę zmianę otworzył właściciel: kasjer pracuje tylko na zmianie, którą sam otworzył. Poproś właściciela o jej zamknięcie, a potem otwórz własną.',
+    'till.refusal.NOT_A_TILL_SALE':
+      'To nie jest sprzedaż z kasy: kasjer drukuje tylko potwierdzenia sprzedaży ze zmiany, którą sam otworzył.',
     'till.refusal.SESSION_CASHIER_ONLY':
       'To zmiana kasjera: zatwierdzający może ją zamknąć lub odrzucić, ale nie może na niej sprzedawać ani przyjmować zwrotów.',
     'cashiers.someone': 'kasjer',

@@ -81,12 +81,13 @@ const progress = computed(
 const statusWords = computed(() => {
   if (!o.value) return '';
   const k = orderStatusKey(o.value.status);
-  return k ? t(k) : o.value.status;
+  return k ? t(k) : '';
 });
 const stateWords = computed(() => {
   if (!o.value || o.value.status !== 'confirmed') return null;
   const k = orderStateKey(o.value.progress.state, sideOf(o.value.schemaName));
-  return k ? t(k) : o.value.progress.state;
+  // #75 (lead r111): a state with no words shows no badge, never raw.
+  return k ? t(k) : null;
 });
 const statusTone = computed(() =>
   o.value?.status === 'draft'
@@ -135,9 +136,12 @@ const madeStatus = (s: string) =>
           {{ documentTypeName(t, o.schemaName) }}
           <span class="id whitespace-nowrap">{{ o.name }}</span>
         </h1>
-        <Badge :variant="statusTone" data-test="order-status">{{
-          statusWords
-        }}</Badge>
+        <Badge
+          v-if="statusWords"
+          :variant="statusTone"
+          data-test="order-status"
+          >{{ statusWords }}</Badge
+        >
         <Badge
           v-if="stateWords"
           :variant="o.progress.state === 'completed' ? 'success' : 'outline'"
