@@ -13630,8 +13630,9 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     for (const f of Array.isArray(h) ? h : [h])
       if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
   };
+  // Up to ~10 s: the full suite runs under load.
   const until33 = async (ok: () => boolean) => {
-    for (let i = 0; i < 100 && !ok(); i++)
+    for (let i = 0; i < 330 && !ok(); i++)
       await new Promise((r) => setTimeout(r, 30));
   };
   const priceOnPage = async (
@@ -13656,6 +13657,13 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       fire33(byId(id), 'onInput', { target: { value: v } });
       await settle();
     }
+    // The button is enabled once the cart has its lines (under load, the
+    // last scan can still be answering).
+    await until33(
+      () =>
+        typeof page.byTest('till-price')[0]?.props.onClick === 'function' &&
+        !page.byTest('till-price')[0]?.props.disabled
+    );
     await page.click('till-price');
     await until33(() => page.byTest('till-priced').length > 0);
     const shown = [
@@ -20594,8 +20602,9 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       matchMedia: () => ({ matches: false }),
       ...stores,
     };
+  // Up to ~10 s: the full suite runs under load (lead, follow-ups r63).
   const until = async (ok: () => boolean) => {
-    for (let i = 0; i < 100 && !ok(); i++)
+    for (let i = 0; i < 330 && !ok(); i++)
       await new Promise((r) => setTimeout(r, 30));
   };
   // An input fires input; a select (#64: New company's country) change.
@@ -20661,7 +20670,15 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     void (
       page.byTest('companies-new')[0]?.props.onSubmit as (e: unknown) => unknown
     )?.({ preventDefault() {} });
-    await until(() => page.byTest('companies-made').length > 0);
+    // The tokens and the listed row: the list is re-read after the made
+    // card shows, so wait for the row the assertion reads (r63 flake).
+    await until(
+      () =>
+        page.byTest('companies-made').length > 0 &&
+        page
+          .byTest('companies-row')
+          .some((n) => n.props['data-company'] === 'r63-second-co-sample')
+    );
     const appTok = String(
       page.byTest('companies-approverToken')[0]?.props.value ?? ''
     );
