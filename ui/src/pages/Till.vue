@@ -55,6 +55,9 @@ import { session, t, tn } from '../lib/session';
 import { amt, when } from '../lib/format';
 import { ApiError } from '../lib/api';
 import { api, handleError as baseError, token } from '../lib/useApi';
+import { tillWaitOf } from '../lib/tillWait';
+import { focusAfter } from '../lib/focusHeading';
+import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
@@ -65,6 +68,7 @@ import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
+import Icon from '../components/ui/Icon.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import OwnerRunLine from '../components/till/OwnerRunLine.vue';
 import CashierMark from '../components/till/CashierMark.vue';
@@ -87,12 +91,63 @@ const send = useTillSend();
 // ------------------------------------------------------------ the tills
 const tills = ref<Till[] | null>(null);
 const loadError = ref('');
+/**
+ * #79 (Product/UX r111 S3): a till's refusal (the owner's session open, or
+ * another cashier's) is a wait, in the warn tone with "Try again", which
+ * reads the till again: once the session is closed, the cashier is led on
+ * to open their own.
+ */
+const loadWait = ref<TillWait | null>(null);
+function loadFailed(err: unknown) {
+  const w = tillWaitOf(err);
+  loadWait.value = w;
+  loadError.value = w ? '' : handleError(err);
+}
+let latestLoad = 0;
 async function loadTills() {
-  loadError.value = '';
+  const seq = ++latestLoad;
   try {
-    tills.value = (await api.view<{ tills: Till[] }>(token(), 'tills')).tills;
+    const rows = (await api.view<{ tills: Till[] }>(token(), 'tills')).tills;
+    const picked =
+      typeof route.query.till === 'string' && route.query.till
+        ? route.query.till
+        : rows[0]?.name ?? null;
+    const selected = rows.find((x) => x.name === picked);
+    let nextSession: TillSession | null = null;
+    let nextWait: TillWait | null = null;
+    let nextError = '';
+    if (selected?.openSession) {
+      try {
+        nextSession = (
+          await api.view<{ session: TillSession }>(
+            token(),
+            `till-sessions/${encodeURIComponent(selected.openSession)}`
+          )
+        ).session;
+      } catch (err) {
+        nextWait = tillWaitOf(err);
+        if (!nextWait) nextError = handleError(err);
+      }
+    }
+    // The view and its session are one answer: don't remove the wait
+    // between those two reads, or let an earlier till replace a new one.
+    if (seq !== latestLoad) return;
+    tills.value = rows;
+    sess.value = nextSession;
+    loadWait.value = nextWait;
+    loadError.value = nextError;
   } catch (err) {
-    loadError.value = handleError(err);
+    if (seq === latestLoad) loadFailed(err);
+  }
+}
+const retrying = ref(false);
+async function tryAgain() {
+  if (retrying.value) return;
+  retrying.value = true;
+  try {
+    await loadTills();
+  } finally {
+    retrying.value = false;
   }
 }
 /** null: the company's one till (no POS profile set up). */
@@ -105,6 +160,32 @@ const till = computed(
   () => tills.value?.find((x) => x.name === tillName.value) ?? null
 );
 const cur = computed(() => till.value?.currency ?? null);
+const closingSession = computed(() => till.value?.waitingSession ?? null);
+const pageWait = computed<TillWait | null>(() => {
+  const closing = closingSession.value;
+  const statusKey =
+    closing?.status === 'approved'
+      ? 'till.wait.approved'
+      : closing?.status === 'rejected'
+      ? 'till.wait.rejected'
+      : 'till.wait.closing';
+  const key = `${statusKey}${session.role === 'approver' ? 'Approver' : ''}`;
+  return closing
+    ? {
+        words: t(key, { session: closing.name }),
+        reason: 'SESSION_CLOSING',
+        key,
+      }
+    : loadWait.value;
+});
+const canOpen = computed(() =>
+  !!till.value && !till.value.openSession && !pageWait.value && !loadError.value
+);
+watch(pageWait, (now, before) => {
+  if (before && !now && canOpen.value)
+    // #80 / #68: the shared helper (waits a turn, then focuses).
+    void focusAfter('#till-open-heading');
+});
 function pickTill(name: string) {
   void router.replace({ query: { ...route.query, till: name } });
 }
@@ -125,11 +206,21 @@ async function loadSession() {
         `till-sessions/${encodeURIComponent(name)}`
       )
     ).session;
+    loadWait.value = null;
+    loadError.value = '';
   } catch (err) {
-    loadError.value = handleError(err);
+    loadFailed(err);
   }
 }
-watch(till, () => void loadSession());
+watch(
+  () => route.query.till,
+  () => {
+    sess.value = null;
+    loadWait.value = null;
+    loadError.value = '';
+    void loadTills();
+  }
+);
 // The scan field has the focus whenever a session is shown anew.
 watch(
   () => sess.value?.name,
@@ -175,7 +266,12 @@ async function openTill() {
     openCounts.value = {};
     await loadTills();
   } catch (err) {
-    refused.value = handleError(err);
+    const wait = tillWaitOf(err);
+    if (wait) {
+      loadWait.value = wait;
+      await nextTick();
+      document.getElementById('till-wait-retry')?.focus();
+    } else refused.value = handleError(err);
   } finally {
     sending.value = false;
   }
@@ -188,6 +284,14 @@ const active = ref(-1);
 const scanNote = ref('');
 const cart = ref<CartLine[]>([]);
 const customer = ref('');
+const customerError = ref('');
+watch(customer, () => {
+  customerError.value = '';
+});
+async function customerFailed(words: string) {
+  customerError.value = words;
+  await focusAfter('#till-customer');
+}
 const coupon = ref('');
 const points = ref('');
 const paper = ref({ on: false, number: '', soldAt: '' });
@@ -313,13 +417,19 @@ const issueAt = (line: number, field: string) =>
 async function price() {
   if (!sess.value || !till.value) return;
   saleError.value = '';
+  customerError.value = '';
+  const name = customer.value.trim();
+  if (!name) {
+    await customerFailed(t('till.customerRequired'));
+    return;
+  }
   issues.value = cartIssues(cart.value);
   if (issues.value.length) return;
   pricing.value = true;
   try {
     priced.value = (
       await api.till.price(token(), sess.value.name, {
-        customer: customer.value.trim(),
+        customer: name,
         coupon: coupon.value.trim() || undefined,
         redeemLoyaltyPoints: points.value.trim() || undefined,
         lines: cartBody(cart.value, till.value.canChangeRate),
@@ -328,7 +438,16 @@ async function price() {
     await nextTick();
     document.getElementById('till-pay-0')?.focus();
   } catch (err) {
-    saleError.value = handleError(err);
+    // An unknown party or an existing party without a receivable account
+    // gives this same refusal. Keep its guidance at Customer.
+    if (
+      err instanceof ApiError &&
+      err.code === 'BUSINESS_RULE_VIOLATION' &&
+      err.message === 'Value missing for Account' &&
+      customer.value.trim() === name
+    )
+      await customerFailed(t('till.customerUnknown', { name }));
+    else saleError.value = handleError(err);
   } finally {
     pricing.value = false;
   }
@@ -529,8 +648,56 @@ const canSell = computed(
     </header>
     <OwnerRunLine />
     <Alert v-if="loadError" tone="error">{{ loadError }}</Alert>
+    <Alert
+      v-if="pageWait"
+      tone="warn"
+      data-test="till-wait"
+      :data-reason="pageWait.reason"
+    >
+      <p>{{ pageWait.words }}</p>
+      <div class="mt-3 flex flex-wrap items-center gap-3">
+        <router-link
+          v-if="
+            session.role === 'approver' && closingSession?.status === 'rejected'
+          "
+          class="link id"
+          :to="{ name: 'till-session', params: { name: closingSession.name } }"
+          data-test="till-wait-session"
+          >{{
+            t('till.wait.openSession', { session: closingSession.name })
+          }}</router-link
+        >
+        <router-link
+          v-else-if="session.role === 'approver' && closingSession?.batch"
+          class="link id"
+          :to="{ name: 'detail', params: { id: closingSession.batch } }"
+          data-test="till-wait-batch"
+          >{{
+            t(
+              closingSession.status === 'approved'
+                ? 'till.wait.postClosing'
+                : 'till.wait.reviewClosing',
+              { batch: closingSession.batch }
+            )
+          }}</router-link
+        >
+        <Button
+          id="till-wait-retry"
+          variant="outline"
+          size="sm"
+          :aria-busy="retrying || undefined"
+          :aria-disabled="retrying || undefined"
+          :data-loading="retrying || undefined"
+          data-test="till-wait-retry"
+          @click="tryAgain"
+          ><Icon v-if="retrying" name="spinner" />{{
+            t('till.wait.retry')
+          }}</Button
+        >
+      </div>
+    </Alert>
     <Skeleton
-      v-if="!tills && !loadError"
+      v-if="!tills && !loadError && !pageWait"
       :label="t('app.loading')"
       :lines="3"
     />
@@ -555,14 +722,14 @@ const canSell = computed(
 
     <!-- Open a session: count the drawer. -->
     <Card
-      v-if="till && !till.openSession"
+      v-if="till && canOpen"
       as="form"
       class="p-4 sm:p-6 space-y-3"
       novalidate
       data-test="till-open"
       @submit.prevent="openTill"
     >
-      <h2 class="font-semibold text-lg">
+      <h2 id="till-open-heading" tabindex="-1" class="font-semibold text-lg">
         {{ t('till.open.title', { till: tillLabel(till.name) }) }}
       </h2>
       <Alert
@@ -862,9 +1029,22 @@ const canSell = computed(
               <Input
                 id="till-customer"
                 v-model="customer"
+                :aria-invalid="customerError ? true : undefined"
+                :aria-describedby="
+                  customerError ? 'till-customer-error' : undefined
+                "
                 size="sm"
                 autocomplete="off"
               />
+              <p
+                v-if="customerError"
+                id="till-customer-error"
+                data-test="till-customer-error"
+                role="alert"
+                class="text-sm text-status-danger-fg"
+              >
+                {{ customerError }}
+              </p>
             </div>
             <div class="space-y-1">
               <Label for="till-coupon">{{ t('till.coupon') }}</Label>

@@ -1843,6 +1843,27 @@ export default language({
     'till.issue.discount': 'Rabat to procent od 0 do 100.',
     'till.issue.stock': 'Dostępne tylko {available} {unit}.',
     'till.customer': 'Klient',
+    'till.customerRequired':
+      'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
+    'till.wait.closing':
+      'Zmiana {session} jest zamknięta i czeka na zatwierdzenie przez właściciela. Gdy właściciel ją zatwierdzi i zaksięguje, możesz otworzyć własną zmianę.',
+    'till.wait.approved':
+      'Zamknięcie zmiany {session} jest zatwierdzone. Gdy właściciel je zaksięguje, możesz otworzyć własną zmianę.',
+    'till.wait.rejected':
+      'Właściciel odrzucił zamknięcie zmiany {session}. Zapytaj go o to: możesz otworzyć własną zmianę, gdy zamknięcie zostanie zatwierdzone i zaksięgowane.',
+    'till.wait.closingApprover':
+      'Zmiana {session} jest zamknięta. Zatwierdź jej zamknięcie, a następnie je zaksięguj, aby można było ponownie otworzyć kasę.',
+    'till.wait.approvedApprover':
+      'Zamknięcie zmiany {session} jest zatwierdzone. Zaksięguj je, aby można było ponownie otworzyć kasę.',
+    'till.wait.rejectedApprover':
+      'Zamknięcie zmiany {session} zostało odrzucone. Popraw błędy, a następnie ponownie poproś o zatwierdzenie na stronie zmiany.',
+    'till.wait.reviewClosing': 'Sprawdź zamknięcie ({batch})',
+    'till.wait.postClosing': 'Zaksięguj zamknięcie ({batch})',
+    'till.wait.openSession': 'Przejdź do zmiany {session}',
+    'till.customerUnknown':
+      'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
+    'till.wait.sessionOpen':
+      'Ta kasa czeka na zakończenie bieżącej zmiany. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
     'till.coupon': 'Kod kuponu',
     'till.points': 'Punkty lojalnościowe do wykorzystania',
     'till.paper.title': 'Wprowadzasz papierowe potwierdzenie?',
@@ -1929,6 +1950,9 @@ export default language({
     'till.notRecorded.detail': 'Co się stało: {detail}',
     'till.notRecorded.key': 'Żądanie {key}',
     'till.notRecorded.retry': 'Spróbuj ponownie',
+    // #79: a till's refusal read again (a wait, not an error).
+    'till.wait.retry': 'Spróbuj ponownie',
+    'till.wait.toTill': 'Przejdź do kasy',
     'till.notRecorded.trying': 'Próbuję…',
     'till.close.title': 'Zamknij kasę',
     'till.close.none': 'Żadna zmiana nie jest otwarta.',
@@ -2112,8 +2136,6 @@ export default language({
       'Niektórych dokumentów tej zmiany nie można włączyć do partii w obecnej postaci. Sprawdź sprzedaże zmiany.',
     'till.refusal.SUPERSEDED':
       'Tę partię zastąpiło nowsze żądanie: zdecyduj o tamtym.',
-    'till.refusal.SESSION_OPEN':
-      'Ta kasa ma już otwartą zmianę: zamknij ją, zanim otworzysz kolejną.',
     'till.refusal.SESSION_NOT_OPEN':
       'Stan końcowy tej zmiany jest zapisany: nic więcej nie może do niej dołączyć.',
     'till.refusal.CASH_ACCOUNT_IS_GROUP':
@@ -2754,7 +2776,9 @@ export default language({
     'till.refusal.SESSION_NOT_YOURS':
       'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',
     'till.refusal.SESSION_NOT_YOURS_OWNER':
-      'Tę zmianę otworzył właściciel: kasjer pracuje tylko na zmianie, którą sam otworzył. Poproś właściciela o jej zamknięcie, a potem otwórz własną.',
+      'Tę zmianę otworzył właściciel: kasjer pracuje tylko na zmianie, którą sam otworzył. Poproś właściciela o jej zamknięcie i zatwierdzenie zamknięcia, a potem otwórz własną.',
+    'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW':
+      'Tę zmianę otworzył właściciel: kasjer widzi tylko zmiany, które sam otworzył.',
     'till.refusal.NOT_A_TILL_SALE':
       'To nie jest sprzedaż z kasy: kasjer drukuje tylko potwierdzenia sprzedaży ze zmiany, którą sam otworzył.',
     'till.refusal.SESSION_CASHIER_ONLY':

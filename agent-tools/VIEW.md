@@ -314,4 +314,6 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 
 **The wall.** A session's documents are the till's: `discard_draft`, `update_draft_invoice` and `update_draft_stock_document` refuse them (`CONFLICT`, `details.reason: TILL_SESSION_DOCUMENTS`, `draftCode: DRAFT_IN_TILL_SESSION`). The draft tools take no `tillSession`.
 
+**The closing wait (#80).** Each `tills` row includes `waitingSession`: null when another session can open (or a session is still open), otherwise `{ name, status }` for the unposted closing (`closingRequested`, `approved` or `rejected`). Approval alone does not clear it: the closing must post. Only an approver also receives `batch` (its id, or null), for a link to the closing review; a cashier receives no batch id or details here. `openSession` still names only an open session. An empty closing with nothing to post (`closed`) leaves no wait.
+
 **The receipt** (`GET /api/view/till-receipt/:invoice?language&cashTendered`, tools-dev's) refuses a sale that is not a till sale (`receiptCode: NOT_A_TILL_SALE`), a cancelled one (`CANCELLED`), a `cashTendered` that disagrees with the stored one or is sent when nothing is stored (`VALIDATION_ERROR` on the field; `CASH_TENDERED_NOT_STORED` for the latter) and a payment shared with another sale (`PAYMENT_SHARED`), in `details.receiptCode`.

@@ -24,6 +24,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { recordClosingCount } from 'models/inventory/Point of Sale/tillSessionCore';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import { hashRequest } from '../../agent-tools/store';
@@ -347,6 +348,24 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
     'closedBy her name, closedByLogin her id'
   );
   const batch = closed.json.batch.id as string;
+  // #80: closing is not posting. Both roles can see why the till waits;
+  // only the approver receives the batch link, never its contents here.
+  for (const tk of [MAIN_TOKEN, lan.token, minh.token]) {
+    const q = (await view(tk, 'tills')).json.tills.find((x: Any) => x.name === 'Quầy 1');
+    t.deepEqual(
+      [q.openSession, q.waitingSession],
+      [null, {
+        name: n.lanSession,
+        status: 'closingRequested',
+        ...(tk === MAIN_TOKEN ? { batch } : {}),
+      }],
+      '#80: the closing wait is visible, with a batch link only for the approver'
+    );
+  }
+  const cashierDecision = await call('POST', `/api/approvals/${batch}/decide`, minh.token, {
+    decision: 'approve', approverId: 'cashier', approverKind: 'human', reason: 'not allowed',
+  });
+  t.equal(cashierDecision.status, 403, '#80: the waiting summary grants no cashier approval authority');
   const [row] = (await mainFyo().db.getAllRaw('AgentApprovalBatch', {
     fields: ['draftedBy', 'requestReason'],
     filters: { name: batch },
@@ -364,6 +383,16 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
     reason: 'counted',
   });
   t.equal(decided.status, 200, `the approver decides it (not a self-approval) (${JSON.stringify(decided.json).slice(0, 200)})`);
+  for (const tk of [MAIN_TOKEN, lan.token, minh.token]) {
+    const q = (await view(tk, 'tills')).json.tills.find((x: Any) => x.name === 'Quầy 1');
+    t.deepEqual(
+      [q.openSession, q.waitingSession],
+      [null, { name: n.lanSession, status: 'approved', ...(tk === MAIN_TOKEN ? { batch } : {}) }],
+      '#80: approved but not posted still waits; only the approver receives its posting link'
+    );
+  }
+  const notPosted = await till(minh.token, '', open('Quầy 1', 'x'));
+  t.deepEqual([notPosted.status, code(notPosted)], [409, 'SESSION_OPEN'], '#80: approval alone still refuses another opening');
   t.ok((await callLog('till_close')).includes(`till:cashier:${lan.id}`), 'the call log names her on the close');
   // Posted (the till's batch posts from the approval route), her sale is a
   // return's source anywhere (Q2): Minh, in his own session, reads it.
@@ -404,6 +433,7 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   );
   const tills = (await view(MAIN_TOKEN, 'tills')).json.tills as Any[];
   const q1 = tills.find((x) => x.name === 'Quầy 1');
+  t.equal(q1.waitingSession, null, '#80: posting clears the wait');
   t.deepEqual(
     [q1.lastClose.session, Number(q1.lastClose.closingTotal), Number(q1.lastClose.cashOut), Number(q1.lastClose.expected)],
     [n.lanSession, 150000, 0, 150000],
@@ -860,6 +890,77 @@ test('a rate left out is the item\'s, as till-items shows it (lead r122c): price
     two.json.priced?.lines?.map((l: Any) => l.rate),
     ['100000.00', '90000.00'],
     'a rate given is kept; the line without one takes the item\'s'
+  );
+});
+
+test('#80: before requesting and after rejection, only the approver reads the closing batch', async (t) => {
+  const fyo = mainFyo();
+  const tillName = 'Quầy chờ';
+  await fyo.doc.getNewDoc('POSProfile', {
+    name: tillName, inventory: 'TC Kho', posUI: 'Classic', itemVisibility: 'Non-Inventory Items',
+  }).sync();
+  const opened = await till(lan.token, '', open(tillName, 'x'));
+  t.equal(opened.status, 200, 'the synthetic till opens');
+  const session = opened.json.session.name as string;
+  const unknown = await till(lan.token, `/${session}/price`, {
+    customer: 'No such customer', lines: [{ item: 'TC Dịch Vụ', quantity: 1 }],
+  });
+  t.deepEqual(
+    [code(unknown), words(unknown)],
+    ['BUSINESS_RULE_VIOLATION', 'Value missing for Account'],
+    '#80: the unknown-customer pricing refusal matches the field guidance'
+  );
+  const bothName = 'Sample both party';
+  await fyo.doc.getNewDoc('Party', { name: bothName, role: 'Both' }).sync();
+  const [both] = (await fyo.db.getAllRaw('Party', {
+    fields: ['name', 'role', 'defaultAccount'], filters: { name: bothName },
+  })) as Any[];
+  t.deepEqual(
+    [both.name, both.role, !!both.defaultAccount],
+    [bothName, 'Both', false],
+    '#80: the customer exists, with no receivable account'
+  );
+  const missingAccount = await till(lan.token, `/${session}/price`, {
+    customer: bothName, lines: [{ item: 'TC Dịch Vụ', quantity: 1 }],
+  });
+  t.deepEqual(
+    [missingAccount.status, code(missingAccount), words(missingAccount)],
+    [400, 'BUSINESS_RULE_VIOLATION', 'Value missing for Account'],
+    '#80: an existing customer without an account gets the same pricing refusal'
+  );
+  const sold = await till(lan.token, `/${session}/sales`, sale('x'));
+  t.equal(sold.status, 200, 'a sale makes a nonempty closing');
+  const closingCount = [
+    { denomination: '100000', count: 1 },
+    { denomination: '50000', count: 1 },
+  ];
+  // Pin the core's counted-but-not-yet-requested state through the HTTP view.
+  await recordClosingCount(fyo, { session, closingCount, by: lan.name });
+  const waiting = async (token: string) =>
+    (await view(token, 'tills')).json.tills.find((q: Any) => q.name === tillName).waitingSession;
+  t.deepEqual(
+    await waiting(MAIN_TOKEN),
+    { name: session, status: 'closingRequested', batch: null },
+    'before the request, the approver gets an explicit null batch'
+  );
+  const requested = await till(MAIN_TOKEN, `/${session}/close`, {
+    idempotencyKey: key(), closingCount, closedBy: 'Owner',
+  });
+  t.equal(requested.status, 200, 'the approver requests the counted closing');
+  const batch = requested.json.batch.id as string;
+  const rejected = await call('POST', `/api/approvals/${batch}/decide`, MAIN_TOKEN, {
+    decision: 'reject', approverId: 'owner-1', approverKind: 'human', reason: 'check the count',
+  });
+  t.equal(rejected.status, 200, 'the closing is rejected');
+  t.deepEqual(
+    await waiting(lan.token),
+    { name: session, status: 'rejected' },
+    'after rejection, the cashier gets the name and status with no batch key'
+  );
+  t.deepEqual(
+    await waiting(MAIN_TOKEN),
+    { name: session, status: 'rejected', batch },
+    'after rejection, the approver gets the rejected batch id'
   );
 });
 

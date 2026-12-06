@@ -1,6 +1,7 @@
 /** The API bound to the session; a refused token ends the session. */
 import { ApiError, createApi, isTokenRefusal } from './api';
-import { cashierRefusalKey, tillReason, tillReasonKey } from './cashiers';
+import { cashierRefusalKey } from './cashiers';
+import { tillWaitOf } from './tillWait';
 import { session, signOut, t } from './session';
 import { router } from '../router';
 
@@ -14,6 +15,12 @@ export function token(): string {
 /** Message for an error; a refused token (isTokenRefusal) signs out and returns to sign-in. */
 export function handleError(err: unknown): string {
   if (err instanceof ApiError) {
+    // #79 (verifier-2 r83 note): a till view's refusal is a 403 FORBIDDEN
+    // with `details.reason` and no `field`, which isTokenRefusal would take
+    // for a refused token. It never is one: the cashier stays signed in and
+    // is told why. So it is asked first.
+    const wait = tillWaitOf(err);
+    if (wait) return wait.words;
     if (isTokenRefusal(err)) {
       signOut(t('signin.expired', { message: err.message }));
       void router.push({ name: 'signin' });
@@ -23,9 +30,6 @@ export function handleError(err: unknown): string {
     // #65: a cashier's refusals (e.g. a page only the approver opens).
     const words = cashierRefusalKey(err.code);
     if (words) return `${t(words)} (${err.code})`;
-    // #65 P2: a till view's FORBIDDEN, keyed on details.reason (lead r82).
-    const reason = tillReason(err.details);
-    if (reason) return `${t(tillReasonKey(err.details)!)} (${reason})`;
     return `${err.code}: ${err.message}`;
   }
   return err instanceof Error ? err.message : String(err);
