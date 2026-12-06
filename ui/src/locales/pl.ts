@@ -1931,6 +1931,9 @@ export default language({
     'till.notRecorded.detail': 'Co się stało: {detail}',
     'till.notRecorded.key': 'Żądanie {key}',
     'till.notRecorded.retry': 'Spróbuj ponownie',
+    // #79: a till's refusal read again (a wait, not an error).
+    'till.wait.retry': 'Spróbuj ponownie',
+    'till.wait.toTill': 'Przejdź do kasy',
     'till.notRecorded.trying': 'Próbuję…',
     'till.close.title': 'Zamknij kasę',
     'till.close.none': 'Żadna zmiana nie jest otwarta.',
@@ -2736,7 +2739,9 @@ export default language({
     'till.refusal.SESSION_NOT_YOURS':
       'Tę zmianę otworzył inny kasjer: tylko on może na niej pracować.',
     'till.refusal.SESSION_NOT_YOURS_OWNER':
-      'Tę zmianę otworzył właściciel: kasjer pracuje tylko na zmianie, którą sam otworzył. Poproś właściciela o jej zamknięcie, a potem otwórz własną.',
+      'Tę zmianę otworzył właściciel: kasjer pracuje tylko na zmianie, którą sam otworzył. Poproś właściciela o jej zamknięcie i zatwierdzenie zamknięcia, a potem otwórz własną.',
+    'till.refusal.SESSION_NOT_YOURS_OWNER_VIEW':
+      'Tę zmianę otworzył właściciel: kasjer widzi tylko zmiany, które sam otworzył.',
     'till.refusal.NOT_A_TILL_SALE':
       'To nie jest sprzedaż z kasy: kasjer drukuje tylko potwierdzenia sprzedaży ze zmiany, którą sam otworzył.',
     'till.refusal.SESSION_CASHIER_ONLY':
