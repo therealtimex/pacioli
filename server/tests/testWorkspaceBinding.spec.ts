@@ -50,17 +50,23 @@ const keys = {
 /** Every key this spec ever held, old ones too. */
 const allKeys: string[] = [MAIN_TOKEN, MAIN_AGENT, WRONG_KEY];
 
-// Seen and passed on (tape reports through console.log too).
+// Seen and passed on (tape reports through console.log too). Installed
+// in the setup test, not at load: tape loads every spec first, and one
+// may restore the console it saved then before this spec's tests run.
 const logged: string[] = [];
 const out = { log: console.log, error: console.error };
-console.log = (...a: unknown[]) => {
-  logged.push(a.map(String).join(' '));
-  out.log(...a);
-};
-console.error = (...a: unknown[]) => {
-  logged.push(a.map(String).join(' '));
-  out.error(...a);
-};
+function captureLog(): void {
+  out.log = console.log;
+  out.error = console.error;
+  console.log = (...a: unknown[]) => {
+    logged.push(a.map(String).join(' '));
+    out.log(...a);
+  };
+  console.error = (...a: unknown[]) => {
+    logged.push(a.map(String).join(' '));
+    out.error(...a);
+  };
+}
 
 interface Answer {
   status: number;
@@ -161,6 +167,7 @@ async function make(id: string, name: string) {
 }
 
 test('setup: main and two further companies, none bound', async (t) => {
+  captureLog();
   process.env.PACIOLI_APPROVER_TOKEN = MAIN_TOKEN;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
   setBackupAppRoot(dir);
