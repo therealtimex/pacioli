@@ -48,8 +48,15 @@
  *   per account (+1,000,000, the loss added back). Only when the entry's
  *   lines' differences add up to its generated line, so nothing is moved
  *   from an entry they no longer explain (an import, an older entry).
- *   Operating items (receivables, payables, a foreign accrual) and cash
- *   keep their realised differences in operating, as before.
+ *   Operating items (receivables, payables, a foreign accrual) keep their
+ *   realised differences in operating, as before.
+ * - Realised exchange differences on foreign-currency cash (lead r98;
+ *   IAS 7 ¶28, TT133/TT200 line 61): a EUR bank paid out or sold at a rate
+ *   other than its book rate posts its book value, and the difference is
+ *   in the profit. It comes from the cash balance's own rate, so it is the
+ *   effect of exchange rate changes on cash, like a revaluation of cash:
+ *   taken out of operating by `realisedExchangeOnCash` and added to the
+ *   exchange effect. Same per-line rule and guard as above.
  * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
  *   the disposal entry's movements are moved, not changed. Its cost off
  *   the asset account and the accumulated depreciation it takes off leave
@@ -122,34 +129,32 @@ interface RealisedPart {
 
 /**
  * #78: the exchange difference each journal entry among `entries` realised
- * on the accounts `onItem` picks (header): per foreign-currency line, its
+ * on the accounts `keep` picks (header: investing and financing items, and
+ * from lead r98 cash): per foreign-currency line, its
  * transaction-rate amount, `round(foreign × exchangeRate)` (or its
  * transactionAmount without a rate), less the amount posted; gain
  * positive. An entry counts only when its lines' differences add up to its
  * generated exchange-difference line, as posting made them, or to 0 when it
  * has none (differences that cancel within the entry).
+ *
+ * The entries read are those with a foreign line on a kept account: any
+ * entry with a part to keep has one. An entry whose differences cancel has
+ * no generated line (posting adds one only for a non-zero total), so the
+ * generated lines can't be the way in (verifier-2 r96, r97 note 1).
  */
-async function realisedOnItems(
+async function realisedOn(
   fyo: Fyo,
   entries: Set<string>,
-  onItem: (account: string) => boolean
+  keep: (account: string) => boolean
 ): Promise<RealisedPart[]> {
-  const generated = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
-    fields: ['parent'],
-    filters: { isExchangeDifference: true },
-  })) as { parent: string }[];
-  // An entry whose differences cancel has no generated line (posting adds
-  // one only for a non-zero total), so read too every entry with a foreign
-  // line on an item account; its missing generated line counts as 0.
   const foreign = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
     fields: ['parent', 'account'],
     filters: { currency: ['!=', ''] },
   })) as { parent: string; account: string }[];
   const names = [
-    ...new Set([
-      ...generated.map((g) => g.parent),
-      ...foreign.filter((f) => onItem(String(f.account))).map((f) => f.parent),
-    ]),
+    ...new Set(
+      foreign.filter((f) => keep(String(f.account))).map((f) => f.parent)
+    ),
   ].filter((n) => entries.has(n));
   type Line = Record<string, unknown>;
   const byEntry = new Map<string, Line[]>();
@@ -204,7 +209,7 @@ async function realisedOnItems(
       const amount = credit ? atRate.sub(posted) : posted.sub(atRate);
       sum = sum.add(amount);
       const account = String(l.account);
-      if (!amount.isZero() && onItem(account))
+      if (!amount.isZero() && keep(account))
         parts.push({ entry, account, amount });
     }
     if (sum.eq(fromGenerated)) out.push(...parts);
@@ -313,14 +318,22 @@ export async function cashFlowData(
     const section = classOf(account)?.cashFlow?.section;
     return section === 'investing' || section === 'financing';
   };
-  for (const part of await realisedOnItems(
+  // Lead r98 (see the header): cash's own realised difference, out of
+  // operating and onto the exchange effect.
+  const realisedOnCash = zero();
+  for (const part of await realisedOn(
     fyo,
     new Set(entryDate.keys()),
-    onItem
+    (account) => onItem(account) || isCash(account)
   )) {
     const date = entryDate.get(part.entry)!;
+    const cash = isCash(part.account);
     periods.forEach((p, i) => {
       if (date < p.fromDate || date > p.toDate) return;
+      if (cash) {
+        realisedOnCash[i] = realisedOnCash[i].add(part.amount);
+        return;
+      }
       into(effects, part.account, i, part.amount);
       into(realised, part.account, i, part.amount.neg());
     });
@@ -418,6 +431,10 @@ export async function cashFlowData(
     const line = lineFor('unrealisedExchangeOnCash', 'operating');
     line.amounts = line.amounts.map((v, i) => v.sub(exchangeOnCash[i]));
   }
+  if (realisedOnCash.some((v) => !v.isZero())) {
+    const line = lineFor('realisedExchangeOnCash', 'operating');
+    line.amounts = line.amounts.map((v, i) => v.sub(realisedOnCash[i]));
+  }
 
   const rank = (l: CashFlowLineData) => ORDER.get(l.key) ?? ORDER.size;
   const sorted = [...lines.values()].sort(
@@ -441,6 +458,6 @@ export async function cashFlowData(
     netProfit,
     lines: sorted,
     unclassified,
-    exchangeEffect: exchangeOnCash,
+    exchangeEffect: exchangeOnCash.map((v, i) => v.add(realisedOnCash[i])),
   };
 }

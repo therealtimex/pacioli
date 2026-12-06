@@ -1133,6 +1133,7 @@ export default language({
       'Unrealised exchange differences on cash',
     'cf.line.realisedExchange':
       'Realised exchange differences on investing and financing items',
+    'cf.line.realisedExchangeOnCash': 'Realised exchange differences on cash',
     'cf.line.disposalGainLoss': 'Gain or loss on disposal of fixed assets',
     'cf.line.receivables': 'Trade receivables',
     'cf.line.otherReceivables': 'Other receivables, advances and deposits',

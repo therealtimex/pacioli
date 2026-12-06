@@ -1193,6 +1193,8 @@ export default language({
       'Niezrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.realisedExchange':
       'Zrealizowane różnice kursowe z działalności inwestycyjnej i finansowej',
+    'cf.line.realisedExchangeOnCash':
+      'Zrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
