@@ -1692,6 +1692,8 @@ export default language({
       'Số đếm khi mở ca {opening}: {difference} so với số đếm khi đóng ca {session} ({expected}).',
     'till.session.openingSame':
       'Số đếm khi mở ca {opening}: bằng số đếm khi đóng ca {session}.',
+    'till.session.openingFirst':
+      'Số đếm khi mở ca {opening}: đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
     'till.count.denomination': 'Mệnh giá',
     'till.count.count': 'Số tờ/xu',
     'till.count.value': 'Thành tiền',

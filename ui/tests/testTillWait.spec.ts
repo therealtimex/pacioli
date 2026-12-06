@@ -797,6 +797,9 @@ const openWords = (lang: Lang, a: (v: string) => string) =>
       sessionSame: `Opening count ${a(
         '216.00'
       )}: the same as TILL-0079's closing count.`,
+      sessionFirst: `Opening count ${a(
+        '220.00'
+      )}: the till's first session, so there's no earlier count to compare it with.`,
       race: "This till's last session isn't posted yet. Once its closing is approved and posted, you can open a new one.",
     },
     vi: {
@@ -823,6 +826,9 @@ const openWords = (lang: Lang, a: (v: string) => string) =>
       sessionSame: `Số đếm khi mở ca ${a(
         '216.00'
       )}: bằng số đếm khi đóng ca TILL-0079.`,
+      sessionFirst: `Số đếm khi mở ca ${a(
+        '220.00'
+      )}: đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.`,
       race: 'Ca trước của quầy này chưa được ghi sổ. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
     },
     pl: {
@@ -851,6 +857,9 @@ const openWords = (lang: Lang, a: (v: string) => string) =>
       sessionSame: `Stan przy otwarciu ${a(
         '216.00'
       )}: taki sam jak stan przy zamknięciu zmiany TILL-0079.`,
+      sessionFirst: `Stan przy otwarciu ${a(
+        '220.00'
+      )}: to pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.`,
       race: 'Poprzednia zmiana tej kasy nie jest jeszcze zaksięgowana. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
     },
   }[lang]);
@@ -1084,18 +1093,101 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           expectedFrom: null,
           expectedAtOpen: null,
         }),
+        await sessionWith({
+          openingDifference: undefined,
+          expectedFrom: undefined,
+          expectedAtOpen: undefined,
+        }),
       ],
       [
         [w.sessionDiffers, true, true],
         [w.sessionSame, false, false],
+        [w.sessionFirst, false, false],
         ['', null, false],
       ],
-      'opened 4.00 over TILL-0079’s close: said, amber; at it: said plainly; a first session: no line'
+      'opened 4.00 over TILL-0079’s close: said, amber; at it: said plainly; a first session: said so (r127), not "the same"; a view without the fields: no line'
     );
     t.equal(
       translate(lang, 'till.wait.sessionOpen'),
       w.race,
       'S4: the race says the last session isn’t posted yet'
+    );
+  });
+
+  test(`#73 ${lang} (lead r127): the batch page's till section says the opening against the last close, from agent r155's fields`, async (t) => {
+    const { amt } = await import('../src/lib/format');
+    const w = openWords(lang, (v) => amt(v, 'USD'));
+    const section = {
+      session: 'TILL-0081',
+      till: 'Sample till',
+      cashier: 'Sample cashier',
+      openedAt: '2026-11-30T01:00:00Z',
+      closedAt: '2026-11-30T11:00:00Z',
+      currency: 'USD',
+      sales: { count: 0, total: '0.00' },
+      returns: { count: 0, total: '0.00' },
+      discounts: '0.00',
+      taxes: '0.00',
+      loyaltyRedeemed: { points: '0', amount: '0.00' },
+      byMethod: [],
+      openingCount: [{ denomination: '20', count: 11 }],
+      openingTotal: '220.00',
+      expectedCash: '220.00',
+      closingCount: [{ denomination: '20', count: 11 }],
+      closingTotal: '220.00',
+      difference: '0.00',
+      overShort: null,
+      cashOut: null,
+      expectedFrom: 'TILL-0079',
+      expectedAtOpen: '216.00',
+      openingDifference: '4.00',
+    };
+    const card = async (extra: Record<string, unknown>, opening = true) => {
+      const page = await mountPage(
+        path.resolve(__dirname, '../src/components/till/TillSectionCard.vue'),
+        {
+          props: {
+            section: { ...section, ...extra },
+            source: 'stored',
+            opening,
+          },
+          route: '/',
+          mocks: mocks(lang, {}),
+        }
+      );
+      const line = page.one('till-section-opening');
+      const out = [
+        flatText(line),
+        line ? line.props['data-tone'] : null,
+        classOf(line).includes('text-status-warn-fg'),
+      ];
+      page.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [
+        await card({}),
+        await card({ openingTotal: '216.00', openingDifference: '0.00' }),
+        await card({
+          openingDifference: null,
+          expectedFrom: null,
+          expectedAtOpen: null,
+        }),
+        await card({
+          openingDifference: undefined,
+          expectedFrom: undefined,
+          expectedAtOpen: undefined,
+        }),
+        await card({}, false),
+      ],
+      [
+        [w.sessionDiffers, 'differs', true],
+        [w.sessionSame, 'same', false],
+        [w.sessionFirst, 'first', false],
+        ['', null, false],
+        ['', null, false],
+      ],
+      'TILL-0081 opened at 220.00, 4.00 over what TILL-0079 left (216.00): said, amber; at it: the same; a first session: "first session", not "no difference"; a batch from before r155: no line; the session page’s card (no opening prop): no line'
     );
   });
 }

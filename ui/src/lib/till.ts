@@ -190,6 +190,15 @@ export interface TillSection {
   /** The closing entry's over/short, signed as the difference (+ over). */
   overShort: { account: string; amount: string } | null;
   cashOut: { account: string; amount: string } | null;
+  /**
+   * #73 (agent r155): the opening against the till's last close, read from
+   * the session (not signed): the session it was measured against, the
+   * cash that close left, and openingTotal − expectedAtOpen. All null for a
+   * till's first session; absent from a server before r155.
+   */
+  expectedFrom?: string | null;
+  expectedAtOpen?: string | null;
+  openingDifference?: string | null;
 }
 
 /**
@@ -543,6 +552,50 @@ export function differenceWords(
     : t(s > 0 ? 'till.diff.more' : 'till.diff.less', {
         amount: amount(magnitude(diff)),
       });
+}
+
+/**
+ * #73 (lead r125 S3, r127): a session's opening against its till's last
+ * close, in words: "Opening count 220.00: 4.00 more than TILL-0007's
+ * closing count (216.00)" (`differs`), "… the same as TILL-0007's closing
+ * count." (`same`), or, when the core measured nothing because this is the
+ * till's first session (all three fields null), "… the till's first
+ * session …" (`first`), never "no difference". Null when the view doesn't
+ * carry the fields at all (a server from before agent r155).
+ */
+export interface OpeningLine {
+  tone: 'differs' | 'same' | 'first';
+  words: string;
+}
+export function openingLineOf(
+  v: {
+    openingTotal: string;
+    openingDifference?: string | null;
+    expectedFrom?: string | null;
+    expectedAtOpen?: string | null;
+  },
+  money: (x: string) => string
+): OpeningLine | null {
+  if (v.openingDifference === undefined) return null;
+  const opening = money(v.openingTotal);
+  if (v.openingDifference === null || !v.expectedFrom)
+    return {
+      tone: 'first',
+      words: t('till.session.openingFirst', { opening }),
+    };
+  const differs = sign(v.openingDifference) !== 0;
+  return {
+    tone: differs ? 'differs' : 'same',
+    words: t(
+      differs ? 'till.session.openingDiffers' : 'till.session.openingSame',
+      {
+        opening,
+        difference: differenceWords(v.openingDifference, money),
+        session: v.expectedFrom,
+        expected: money(v.expectedAtOpen ?? '0'),
+      }
+    ),
+  };
 }
 
 /**

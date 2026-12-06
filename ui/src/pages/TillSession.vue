@@ -15,9 +15,9 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import {
   canRequestAgain,
-  differenceWords,
   sign,
   type CloseResult,
+  openingLineOf,
   tillStatusKey,
   type TillSession,
 } from '../lib/till';
@@ -65,25 +65,16 @@ const waitWords = (w: TillWait) =>
     : w.words;
 const cur = computed(() => s.data.value?.currency ?? null);
 /**
- * #73 (lead r125 S3): "Opening count 220.00: 4.00 more than TILL-0007's
- * closing count (216.00)", amber when it differs; "… the same as …" when
- * not. Nothing for a till's first session (no earlier close).
+ * #73 (lead r125 S3, r127): "Opening count 220.00: 4.00 more than
+ * TILL-0007's closing count (216.00)", amber when it differs; "… the same
+ * as …" when not; "… the till's first session …" when there was no earlier
+ * close (lib/till.ts openingLineOf, shared with the batch page).
  */
-const openingLine = computed(() => {
-  const v = s.data.value;
-  if (!v || v.openingDifference == null || !v.expectedFrom) return null;
-  const differs = sign(v.openingDifference) !== 0;
-  const money = (x: string) => amt(x, cur.value);
-  return {
-    differs,
-    words: t(differs ? 'till.session.openingDiffers' : 'till.session.openingSame', {
-      opening: money(v.openingTotal),
-      difference: differenceWords(v.openingDifference, money),
-      session: v.expectedFrom,
-      expected: money(v.expectedAtOpen ?? '0'),
-    }),
-  };
-});
+const openingLine = computed(() =>
+  s.data.value
+    ? openingLineOf(s.data.value, (x: string) => amt(x, cur.value))
+    : null
+);
 
 // r29: the session's batch, to know whether it can be asked for again
 // (stale, rejected, or approved but no longer able to post) and whether it
@@ -232,12 +223,13 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         v-if="openingLine"
         class="text-sm"
         :class="
-          openingLine.differs
+          openingLine.tone === 'differs'
             ? 'text-status-warn-fg font-semibold'
             : 'text-text-muted'
         "
         data-test="till-session-opening"
-        :data-differs="openingLine.differs"
+        :data-differs="openingLine.tone === 'differs'"
+        :data-tone="openingLine.tone"
       >
         {{ openingLine.words }}
       </p>

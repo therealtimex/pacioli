@@ -1726,6 +1726,8 @@ export default language({
       "Opening count {opening}: {difference} than {session}'s closing count ({expected}).",
     'till.session.openingSame':
       "Opening count {opening}: the same as {session}'s closing count.",
+    'till.session.openingFirst':
+      "Opening count {opening}: the till's first session, so there's no earlier count to compare it with.",
     'till.count.denomination': 'Note or coin',
     'till.count.count': 'How many',
     'till.count.value': 'Value',

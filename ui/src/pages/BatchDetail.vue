@@ -473,6 +473,7 @@ const typeName = (
         v-if="tillSectionOf(batch.summary)"
         :section="tillSectionOf(batch.summary)!"
         source="stored"
+        opening
       />
 
       <Card class="p-4 sm:p-6 space-y-3">

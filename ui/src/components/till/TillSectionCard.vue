@@ -12,6 +12,7 @@ import { computed } from 'vue';
 import {
   countTotal,
   minus,
+  openingLineOf,
   plus,
   sectionProblems,
   sign,
@@ -27,11 +28,21 @@ const props = defineProps<{
   section: TillSection;
   /** stored: on an approval; preview: before the request. */
   source: 'stored' | 'preview';
+  /**
+   * #73 (lead r127): show the opening against the till's last close (the
+   * batch page; the session's page has its own line above).
+   */
+  opening?: boolean;
 }>();
 
 const s = computed(() => props.section);
 const cur = computed(() => s.value.currency);
 const problems = computed(() => sectionProblems(s.value));
+const openingLine = computed(() =>
+  props.opening
+    ? openingLineOf(s.value, (x: string) => amt(x, cur.value))
+    : null
+);
 const diffKey = computed(() =>
   sign(s.value.difference) > 0
     ? 'till.section.over'
@@ -109,6 +120,22 @@ const cashTaken = computed(() =>
       data-test="till-section-difference"
     >
       {{ t(diffKey, { amount: amt(absDiff, cur) }) }}
+    </p>
+
+    <!-- #73 (lead r127): the opening against the till's last close, read
+         from the session (agent r155), not part of the signed section. -->
+    <p
+      v-if="openingLine"
+      class="text-sm tnum"
+      :class="
+        openingLine.tone === 'differs'
+          ? 'text-status-warn-fg font-semibold'
+          : 'text-text-muted'
+      "
+      data-test="till-section-opening"
+      :data-tone="openingLine.tone"
+    >
+      {{ openingLine.words }}
     </p>
 
     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">

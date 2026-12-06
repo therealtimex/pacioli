@@ -1810,6 +1810,8 @@ export default language({
       'Stan przy otwarciu {opening}: {difference} niż stan przy zamknięciu zmiany {session} ({expected}).',
     'till.session.openingSame':
       'Stan przy otwarciu {opening}: taki sam jak stan przy zamknięciu zmiany {session}.',
+    'till.session.openingFirst':
+      'Stan przy otwarciu {opening}: to pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
     'till.count.denomination': 'Nominał',
     'till.count.count': 'Ile sztuk',
     'till.count.value': 'Wartość',
