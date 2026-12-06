@@ -120,6 +120,16 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
       { account: acc('3388-07'), foreignDebit: '400', exchangeRate: '26000' },
       { account: acc('1121-02'), credit: '36400000' },
     ]);
+    // A third loan, repaid by a line with no rate: the company amount
+    // given (26,500,000) is the transaction amount.
+    await je('2026-10-01', 'VAY-3', [
+      { account: acc('1121-02'), debit: '25000000' },
+      { account: acc('3411-07'), foreignCredit: '1000', exchangeRate: '25000' },
+    ]);
+    await je('2026-11-02', 'TRA-VAY-3', [
+      { account: acc('3411-07'), foreignDebit: '1000', debit: '26500000' },
+      { account: acc('1121-02'), credit: '26500000' },
+    ]);
   });
 
   test("Vietnam Q2, the issue's example: financing the 26,000,000 paid; the 1,000,000 loss added back; operating not moved by it", async (t) => {
@@ -185,6 +195,30 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
     await tieOut(t, cf, 'VN Q3');
   });
 
+  test('Vietnam Q4: a repayment line with no rate, at the 26,500,000 given', async (t) => {
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2026-10-01',
+      toDate: '2026-12-31',
+      periodicity: 'none',
+    });
+    t.deepEqual(
+      [
+        cf.operating.netProfit.total,
+        rows(line(cf, 'operating', 'realisedExchange')),
+        cf.operating.total.total,
+        rows(line(cf, 'financing', 'borrowings')),
+      ],
+      [
+        '-1500000.00',
+        [[acc('3411-07'), '1500000.00']],
+        '0.00',
+        [[acc('3411-07'), '-1500000.00']],
+      ],
+      'borrowings 25,000,000 received − 26,500,000 paid; the 1,500,000 loss added back'
+    );
+    await tieOut(t, cf, 'VN Q4');
+  });
+
   test('Vietnam: every periodicity ties out; the year as a comparative equals its own run', async (t) => {
     for (const periodicity of ['yearly', 'quarterly', 'monthly'])
       await tieOut(
@@ -210,12 +244,12 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
       [
         [
           [acc('1288-07'), '1000000.00'],
-          [acc('3411-07'), '1500000.00'],
+          [acc('3411-07'), '3000000.00'],
         ].sort((a, b) => a[0].localeCompare(b[0])),
-        '-1500000.00',
+        '-3000000.00',
         '-10400000.00',
       ],
-      '2026: 2,500,000 added back; borrowings 50,500,000 received − 52,000,000 paid; operating the 10,400,000 the accrual took in cash'
+      '2026: 4,000,000 added back; borrowings 75,500,000 received − 78,500,000 paid; operating the 10,400,000 the accrual took in cash'
     );
     const cmp = await read('get_cash_flow_statement', {
       fromDate: '2027-01-01',

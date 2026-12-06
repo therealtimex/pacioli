@@ -23,6 +23,10 @@
  * revaluation entries' rows on it; the lines add up to their accounts;
  * operating = net profit + adjustments + working capital; it reconciles.
  *
+ * - A third company, GBP only (the r92 pins verifier-2 asked for): a
+ *   revalued liability with no classification, and a revaluation that
+ *   touches no cash, named in basis.revaluationEntries.
+ *
  * All names and figures are made up (shared rule 9).
  */
 import { createSubAccount } from 'models/baseModels/Account/accountCode';
@@ -451,6 +455,103 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
   });
 
   test('cleanup: Vietnam', async () => {
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* r92 owed pins: a revalued account with no classification, and a     */
+/* revaluation that touches no cash (verifier-2's r92 mutations A, B)  */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const h = harness(fyo, 'cffx-gbp');
+  const { read, write, je, revalue, tieOut } = h;
+  let reval = '';
+
+  test('US: a GBP liability with no classification, revalued; no foreign cash', async (t) => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    const options = await resolveSetupWizardOptions(fyo, {
+      country: 'United States',
+      companyName: 'GBP Note Sample Co',
+      fiscalYearStart: '2026-01-01',
+    });
+    await setupInstance(':memory:', options, fyo);
+    const root = (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name', 'parentAccount', 'rootType', 'isGroup'],
+      })) as Any[]
+    ).find((a) => a.rootType === 'Liability' && a.isGroup && !a.parentAccount)
+      .name as string;
+    const account = async (name: string, parent: string, currency?: string) => {
+      const rootType = await fyo.getValue('Account', parent, 'rootType');
+      await fyo.doc
+        .getNewDoc('Account', {
+          name,
+          parentAccount: parent,
+          rootType,
+          isGroup: false,
+          ...(currency ? { currency } : {}),
+        })
+        .sync();
+    };
+    await account('Exchange Gain', 'Indirect Income');
+    await account('Exchange Loss', 'Indirect Expenses');
+    await account('Exchange Revaluation', 'Equity');
+    // Straight under the liability root: no chart rule, no account type.
+    await account('GBP Note', root, 'GBP');
+    await write('update_accounting_settings', {
+      exchangeGainAccount: 'Exchange Gain',
+      exchangeLossAccount: 'Exchange Loss',
+      exchangeRevaluationAccount: 'Exchange Revaluation',
+    });
+    await je('2026-01-10', 'GBP-NOTE', [
+      { account: 'Cash', debit: '1250' },
+      { account: 'GBP Note', foreignCredit: '1000', exchangeRate: '1.25' },
+    ]);
+    const out = await revalue({
+      date: '2026-03-31',
+      rates: [{ currency: 'GBP', rate: '1.30' }],
+    });
+    reval = out.journalEntry.name;
+    t.equal(out.net, '-50.00', 'the note revalued to 1,300: a 50 loss');
+  });
+
+  test('US Q1: the unclassified note’s 50 on unrealisedExchange, its 1,250 received in unclassified; the revaluation named though it touched no cash', async (t) => {
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2026-01-01',
+      toDate: '2026-03-31',
+      periodicity: 'monthly',
+    });
+    t.deepEqual(
+      {
+        unclassifiedBasis: cf.basis.unclassified,
+        unrealisedExchange: rows(line(cf, 'operating', 'unrealisedExchange')),
+        unclassified: (cf.unclassified.accounts as Any[]).map((a) => [
+          a.account,
+          a.total,
+        ]),
+        operating: cf.operating.total.total,
+        exchangeEffect: cf.exchangeEffect.total,
+        revaluationEntries: cf.basis.revaluationEntries,
+      },
+      {
+        unclassifiedBasis: ['GBP Note'],
+        unrealisedExchange: [['GBP Note', '50.00']],
+        unclassified: [['GBP Note', '1250.00']],
+        operating: '0.00',
+        exchangeEffect: '0.00',
+        revaluationEntries: [reval],
+      },
+      'an account with no classification is moved too (mutation A); a revaluation on non-cash accounts only is in basis (mutation B)'
+    );
+    await tieOut(t, cf, 'GBP 2026 Q1 monthly');
+  });
+
+  test('cleanup: GBP', async () => {
     delete process.env.PACIOLI_APPROVER_TOKEN;
     await fyo.close();
   });
