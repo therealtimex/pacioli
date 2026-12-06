@@ -431,6 +431,13 @@ export interface SettlementView {
 
 /** A draft that would settle it, with its newest open approval. */
 export interface WaitingSettlementView {
+  /**
+   * Lead r145: what it is, as `settlements` would list it once posted: a
+   * draft payment, credit note (`amount` its whole total: what it takes off
+   * is decided when it posts), journal entry, or revaluation (still the
+   * owner's to approve).
+   */
+  kind: 'payment' | 'creditNote' | 'journal' | 'revaluation';
   schemaName: string;
   name: string;
   date: string | null;
