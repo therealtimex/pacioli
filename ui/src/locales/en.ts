@@ -2357,7 +2357,7 @@ export default language({
     'companies.token.agentTokenHelp':
       'For this company’s agent only: with it the agent drafts, never approves.',
     'companies.notAgain':
-      'Copy both now. When you leave this page they are gone from it; you can show either again from the list, and each time is recorded.',
+      'Shown on this page only. You can show them again from the list; each time is recorded.',
     'companies.saved': 'I saved both',
     'companies.new.title': 'New company',
     'companies.new.intro':
@@ -2396,7 +2396,7 @@ export default language({
       'Kept on disk, never opened. Unarchiving backs a company up first, then opens it again.',
     'companies.revealed': '{name}’s approver token',
     'companies.revealedNotAgain':
-      'Copy it now. When you leave this page it is gone from it; you can show it again, and each time is recorded.',
+      'Shown on this page only. You can show it again from the list; each time is recorded.',
     'companies.revealedSaved': 'I saved it',
     'companies.new.chooseCountry': 'Choose its country',
     'companies.new.countryListHelp':
@@ -2613,6 +2613,7 @@ export default language({
     'cashiers.revokeWhat':
       'From their next step the till refuses it. This can’t be undone: to let them back, add them again with a new sign-in.',
     'cashiers.revoked': '{name}’s sign-in is revoked.',
+    'cashiers.added': '{name} added.',
     'cashiers.reasonRequired': 'Say why.',
     'cashiers.new.title': 'Add a cashier',
     'cashiers.new.intro':
@@ -2692,6 +2693,12 @@ export default language({
       'It goes from Home until the agent is refused again. The refused calls stay listed in Agent activity.',
     'agentAccess.details': 'Details',
     'agentAccess.howReplace': 'How to replace it',
+    // lead r97 (Product/UX r3, S3 and S4): the approver key's alert once the
+    // agent has called with its own key after the refusal.
+    'agentAccess.reason.approver_key_connected':
+      'Your agent now sends its agent key. Replace your approver key: anyone holding the old one can approve. Then dismiss this alert.',
+    'agentAccess.dismissReplace':
+      'Dismiss it once you’ve replaced your approver key.',
     'agentAccess.refusedTitle': 'Refused before reaching the books',
     'agentAccess.refusedIntro':
       'Calls Pacioli refused because the agent’s key was missing or wrong. Nothing was drafted.',

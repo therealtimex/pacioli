@@ -124,8 +124,15 @@ function dropMade() {
 /** "I've saved it": then the agent's step, when it still needs its key. */
 function closeMade() {
   const next = !!made.value?.agentKeyNow && !keyInUse.value;
+  const name = made.value?.name ?? '';
   dropMade();
-  if (!next) return;
+  if (!next) {
+    // lead r97 (Product/UX r2 S3): no step follows, so say it's done, and
+    // focus that, not the page's body.
+    notice.value = t('cashiers.added', { name });
+    void focusAfter('[data-test="cashiers-notice"]');
+    return;
+  }
   agentStep.value = true;
   void focusAfter('[data-test="cashiers-agent-connect"]');
 }
@@ -149,7 +156,11 @@ async function sendRevoke() {
   if (!c) return;
   revokeTried.value = true;
   revokeError.value = '';
-  if (!revokeReason.value.trim()) return;
+  if (!revokeReason.value.trim()) {
+    // lead r97 (Product/UX S4 12): to the field that says why.
+    void focusAfter('#cashiers-revoke-reason');
+    return;
+  }
   revokeSending.value = true;
   try {
     await api.revokeCashier(

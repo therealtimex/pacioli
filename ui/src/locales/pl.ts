@@ -2458,7 +2458,7 @@ export default language({
     'companies.token.agentTokenHelp':
       'Tylko dla agenta tej firmy: z nim agent przygotowuje dokumenty, nigdy nie zatwierdza.',
     'companies.notAgain':
-      'Skopiuj oba teraz. Po opuszczeniu tej strony znikną z niej; każdy możesz pokazać ponownie z listy, a każde pokazanie jest zapisywane.',
+      'Pokazane tylko na tej stronie. Możesz je pokazać ponownie z listy; każde pokazanie jest zapisywane.',
     'companies.saved': 'Zapisałem oba',
     'companies.new.title': 'Nowa firma',
     'companies.new.intro':
@@ -2496,7 +2496,7 @@ export default language({
       'Zostają na dysku, nieotwierane. Przywrócenie najpierw robi kopię zapasową firmy, potem ją otwiera.',
     'companies.revealed': 'Token zatwierdzającego firmy {name}',
     'companies.revealedNotAgain':
-      'Skopiuj go teraz. Gdy opuścisz tę stronę, zniknie z niej; możesz go pokazać ponownie, a każde pokazanie jest zapisywane.',
+      'Pokazany tylko na tej stronie. Możesz go pokazać ponownie z listy; każde pokazanie jest zapisywane.',
     'companies.revealedSaved': 'Zapisałem go',
     'companies.new.chooseCountry': 'Wybierz kraj',
     'companies.new.countryListHelp':
@@ -2716,6 +2716,7 @@ export default language({
     'cashiers.revokeWhat':
       'Od następnego kroku kasa go odrzuci. Nie da się tego odwrócić: aby przywrócić kasjera, dodaj go ponownie z nowym loginem.',
     'cashiers.revoked': 'Login kasjera {name} jest cofnięty.',
+    'cashiers.added': 'Dodano: {name}.',
     'cashiers.reasonRequired': 'Podaj powód.',
     'cashiers.new.title': 'Dodaj kasjera',
     'cashiers.new.intro':
@@ -2793,6 +2794,10 @@ export default language({
     'agentAccess.do.connectAll': 'Połącz swoich agentów',
     'agentAccess.do.companies': 'Otwórz Firmy',
     'agentAccess.dismiss': 'Odrzuć alert',
+    'agentAccess.reason.approver_key_connected':
+      'Twój agent wysyła teraz swój klucz agenta. Wymień swój klucz zatwierdzającego: każdy, kto ma stary, może zatwierdzać. Potem odrzuć ten alert.',
+    'agentAccess.dismissReplace':
+      'Odrzuć go dopiero, gdy wymienisz swój klucz zatwierdzającego.',
     'agentAccess.dismissTitle': 'Odrzucić ten alert?',
     'agentAccess.dismissWhat':
       'Zniknie ze strony głównej, dopóki agent nie zostanie znowu odrzucony. Odrzucone wywołania zostają na liście w Aktywności agenta.',

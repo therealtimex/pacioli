@@ -196,12 +196,12 @@ Replace it when someone else may have it: for example when your agent was given 
 1. Take the approver key out of your agent, and give the agent its agent key (**Connect your agent**).
 2. Stop the server.
 3. Move the key's file aside. Keep it until the new key works.
-   - Your first company: `.pacioli/approver.token`. In RealTimeX (the Local App), also move `approver.claimed` from the data folder, so the setup page shows the new key once.
+   - Your first company: the data folder's `approver.token` (`.pacioli/` if you started as in §3; the file `PACIOLI_APPROVER_TOKEN_FILE` names, if you set it). In RealTimeX (the Local App), also move `approver.claimed` from the data folder, so the setup page shows the new key once.
    - A further company: `.pacioli/companies/<id>/approver.token`. It isn't made again on its own, so write a new one: `openssl rand -hex 32 > .pacioli/companies/<id>/approver.token`, then `chmod 600` it.
    - If you set `PACIOLI_APPROVER_TOKEN` yourself, change that instead.
 4. Start the server. For your first company the log says `created approver token …`. Sign in again with the new key, and give a further company's new key to whoever approves for it (**Show approver token** on the Companies page).
 5. Approvals given with the old key for drafts not yet posted no longer verify: approve them again. Posted documents don't change. More: `agent-tools/APPROVALS.md`, "Token rotation".
-6. Dismiss the alert on Home, with a reason such as "Replaced it". This alert stays until you do: the agent sending its own key (step 1) doesn't replace the approver key.
+6. The alert on Home closes by itself at this start, since the key's file is newer than the refusal. Otherwise (you set `PACIOLI_APPROVER_TOKEN` yourself, so there is no file), dismiss it, with a reason such as "Replaced it". The agent sending its own key (step 1) doesn't close it: that doesn't replace the approver key.
 
 ## 9. Build the Local App
 

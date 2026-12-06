@@ -26,7 +26,7 @@
  *   "Connect your agents" step offers main's agent key.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import {
   brokenReasonKey,
@@ -47,6 +47,7 @@ import { fiscalYearEnd, fiscalYearStartFrom } from '../lib/setup';
 import { today, when } from '../lib/format';
 import { session, signOut, t } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
+import { focusAfter } from '../lib/focusHeading';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
@@ -63,6 +64,7 @@ import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('companies.title'));
 const router = useRouter();
+const route = useRoute();
 const list = useLoad(async () => api.companies(token()));
 onMounted(list.load);
 const view = computed<CompaniesView | null>(() => list.data.value);
@@ -183,8 +185,12 @@ const revealed = ref<{
   which: 'approverToken' | 'agentToken';
   token: string;
 } | null>(null);
-/** #68: one open company became two: every agent needs its own key now. */
-const keysNowRequired = ref(false);
+/**
+ * #68: one open company became two: every agent needs its own key now.
+ * lead r97 (Product/UX S4 10): also when Home's installation alert sent the
+ * owner here (?agents=1).
+ */
+const keysNowRequired = ref(!!route.query.agents);
 const mainCompany = computed(
   () => view.value?.companies.find((c) => c.id === 'main') ?? null
 );
@@ -219,7 +225,13 @@ async function sendAct() {
   actTried.value = true;
   actError.value = '';
   actPending.value = null;
-  if (Object.keys(actIssues.value).length) return;
+  if (Object.keys(actIssues.value).length) {
+    // lead r97 (Product/UX S4 12): to the first field that says what's missing.
+    void focusAfter(
+      actIssues.value.name ? '#companies-act-name' : '#companies-act-reason'
+    );
+    return;
+  }
   const body = ownerAct(session.name, actReason.value);
   actSending.value = true;
   try {
@@ -271,6 +283,8 @@ async function sendAct() {
       };
     }
     act.value = null;
+    // lead r97 (Product/UX r2, S3 4's last part): to the key shown.
+    if (revealed.value) void focusAfter('#companies-revealed-token');
     await list.load();
   } catch (err) {
     actError.value = refusal(err);
@@ -548,32 +562,6 @@ function switchCompany() {
         }}</Button>
       </Card>
 
-      <!-- #68: one open company became two (made or unarchived). -->
-      <Alert
-        v-if="keysNowRequired"
-        tone="warn"
-        data-test="companies-agents-now"
-      >
-        <p class="font-semibold">{{ t('companies.agents.stepTitle') }}</p>
-        <p>{{ t('companies.agents.now') }}</p>
-        <div class="mt-2 flex flex-wrap gap-2">
-          <Button
-            v-if="mainCompany"
-            size="sm"
-            data-test="companies-agents-main"
-            @click="openAct('agentKey', mainCompany)"
-            >{{ t('companies.agents.showMain') }}</Button
-          >
-          <Button
-            variant="outline"
-            size="sm"
-            data-test="companies-agents-done"
-            @click="keysNowRequired = false"
-            >{{ t('companies.agents.done') }}</Button
-          >
-        </div>
-      </Alert>
-
       <Card
         v-if="made"
         class="p-4 space-y-3"
@@ -622,6 +610,41 @@ function switchCompany() {
           t('companies.saved')
         }}</Button>
       </Card>
+
+      <!-- #68: one open company became two (made or unarchived); lead r97
+           (Product/UX S4 8): after the new company's keys. -->
+      <Alert
+        v-if="keysNowRequired"
+        tone="warn"
+        data-test="companies-agents-now"
+      >
+        <p class="font-semibold">{{ t('companies.agents.stepTitle') }}</p>
+        <p>{{ t('companies.agents.now') }}</p>
+        <p class="text-sm">
+          <router-link
+            :to="{ name: 'agent-key', query: { where: '1' } }"
+            class="link"
+            data-test="companies-agents-where"
+            >{{ t('agentKey.where') }}</router-link
+          >
+        </p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          <Button
+            v-if="mainCompany"
+            size="sm"
+            data-test="companies-agents-main"
+            @click="openAct('agentKey', mainCompany)"
+            >{{ t('companies.agents.showMain') }}</Button
+          >
+          <Button
+            variant="outline"
+            size="sm"
+            data-test="companies-agents-done"
+            @click="keysNowRequired = false"
+            >{{ t('companies.agents.done') }}</Button
+          >
+        </div>
+      </Alert>
 
       <Card
         as="form"

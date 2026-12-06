@@ -1281,6 +1281,190 @@ test("lead r94: an approver_key refusal stays up after the agent's key until it 
   }
 });
 
+test('lead r97: stamps read back are ISO, a capped one is written back (the ring too); an approver_key run closes itself once the key file is newer', async (t) => {
+  const ids = ['synth-r97-iso', 'synth-r97-key', 'synth-r97-cashier'];
+  for (const id of ids)
+    fs.mkdirSync(path.join(dir, 'companies', id), {
+      recursive: true,
+      mode: 0o700,
+    });
+  const [isoId, keyId, otherId] = ids;
+  const recordFile = (id: string) =>
+    path.join(dir, 'companies', id, 'agent-refusals.json');
+  const keyFile = (id: string) =>
+    path.join(dir, 'companies', id, 'approver.token');
+  const KEY_TEXT = `synth-r97-approver-${'7c'.repeat(16)}`;
+  const t0 = Math.floor((Date.now() + 60 * WRITE_EVERY_MS) / 1000) * 1000;
+  let clock = t0;
+  setRefusalClock(() => clock);
+  const at = (n: number) => new Date(n).toISOString();
+  const setKeyTime = (file: string, n: number) =>
+    fs.utimesSync(file, new Date(n), new Date(n));
+  const savedKeyFile = process.env.PACIOLI_APPROVER_TOKEN_FILE;
+  const logged: string[] = [];
+  const log = console.log;
+  // Seen and passed on (tape reports through console.log too).
+  console.log = (...a: unknown[]) => {
+    logged.push(a.map(String).join(' '));
+    log(...a);
+  };
+  try {
+    // verifier-2 r69 notes 1–3: a hand-made file, stamps in another date
+    // format, a bucket and a ring entry from the future.
+    const past = t0 - 3600_000;
+    const future = t0 + 24 * 3600_000;
+    fs.writeFileSync(
+      recordFile(isoId),
+      JSON.stringify({
+        buckets: [
+          {
+            reason: 'cashier_sign_ins',
+            firstAt: new Date(past).toUTCString(),
+            lastAt: at(future),
+            count: 3,
+          },
+        ],
+        recent: [
+          { at: at(future), reason: 'cashier_sign_ins', count: 1 },
+          {
+            at: new Date(past).toUTCString(),
+            reason: 'cashier_sign_ins',
+            count: 2,
+          },
+        ],
+        keyInUseAt: null,
+        dismissedAt: null,
+      }),
+      { mode: 0o600 }
+    );
+    resetAgentRefusals();
+    const writesBefore = agentRefusalWrites();
+    const v = agentRefusalsView(isoId);
+    const written = agentRefusalWrites() - writesBefore;
+    const onDisk = JSON.parse(fs.readFileSync(recordFile(isoId), 'utf8')) as {
+      buckets: { firstAt: string; lastAt: string }[];
+      recent: { at: string }[];
+    };
+    resetAgentRefusals();
+    const again = agentRefusalsView(isoId);
+    const writtenAgain = agentRefusalWrites() - writesBefore - written;
+    t.deepEqual(
+      [
+        [v.firstAt, v.byReason[0]?.lastAt, v.recent.map((e) => e.at)],
+        written,
+        [
+          onDisk.buckets[0]?.firstAt,
+          onDisk.buckets[0]?.lastAt,
+          onDisk.recent.map((e) => e.at),
+        ],
+        [again.byReason[0]?.lastAt, again.recent.map((e) => e.at)],
+        writtenAgain,
+      ],
+      [
+        [at(past), at(t0), [at(t0), at(past)]],
+        1,
+        [at(past), at(t0), [at(t0), at(past)]],
+        [at(t0), [at(t0), at(past)]],
+        0,
+      ],
+      'read back: every stamp in ISO, the future ones capped (the ring’s too), and written back so; the next restart reads that and writes nothing'
+    );
+
+    // lead r97 item 5: an approver_key run closes itself when the record is
+    // first read after a start with the key's file newer than the refusal.
+    const refuse = (id: string, reason: 'approver_key' | 'cashier_sign_ins') =>
+      recordAgentRefusal(id, { reason, tool: null, keySent: true });
+    const state = (id: string) => {
+      const s = agentRefusalsView(id);
+      return [s.open, s.dismissedBy];
+    };
+    fs.writeFileSync(keyFile(keyId), `${KEY_TEXT}\n`, { mode: 0o600 });
+    setKeyTime(keyFile(keyId), t0);
+    clock = t0 + 10_000;
+    refuse(keyId, 'approver_key');
+    resetAgentRefusals();
+    const noReplacement = state(keyId);
+    // The key replaced: its file is newer than the refusal.
+    setKeyTime(keyFile(keyId), t0 + 20_000);
+    clock = t0 + 25_000;
+    resetAgentRefusals();
+    const replaced = state(keyId);
+    const replacedOnDisk = (
+      JSON.parse(fs.readFileSync(recordFile(keyId), 'utf8')) as {
+        dismissedBy?: string;
+      }
+    ).dismissedBy;
+    resetAgentRefusals();
+    const stillClosed = state(keyId);
+    // The agent then sends the new key: a refusal after the file, kept up.
+    clock = t0 + 30_000;
+    refuse(keyId, 'approver_key');
+    resetAgentRefusals();
+    const newRun = state(keyId);
+    // Another reason isn't closed by a newer key file.
+    fs.writeFileSync(keyFile(otherId), `${KEY_TEXT}\n`, { mode: 0o600 });
+    clock = t0 + 40_000;
+    refuse(otherId, 'cashier_sign_ins');
+    setKeyTime(keyFile(otherId), t0 + 50_000);
+    resetAgentRefusals();
+    const otherReason = state(otherId);
+    // main: its key file is PACIOLI_APPROVER_TOKEN_FILE (the launcher's);
+    // without it (the key given in the environment) nothing is closed.
+    const mainKey = path.join(dir, 'synth-r97-main-approver.token');
+    fs.writeFileSync(mainKey, `${KEY_TEXT}\n`, { mode: 0o600 });
+    clock = t0 + 60_000;
+    refuse('main', 'approver_key');
+    setKeyTime(mainKey, t0 + 70_000);
+    delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
+    resetAgentRefusals();
+    const mainNoFile = state('main');
+    process.env.PACIOLI_APPROVER_TOKEN_FILE = mainKey;
+    resetAgentRefusals();
+    const mainFile = state('main');
+    const records = [isoId, keyId, otherId]
+      .map((id) => fs.readFileSync(recordFile(id), 'utf8'))
+      .concat(fs.readFileSync(path.join(dir, 'agent-refusals.json'), 'utf8'));
+    t.deepEqual(
+      [
+        noReplacement,
+        replaced,
+        replacedOnDisk,
+        stillClosed,
+        newRun,
+        otherReason,
+        mainNoFile,
+        mainFile,
+      ],
+      [
+        [true, null],
+        [false, 'key_replaced'],
+        'key_replaced',
+        [false, 'key_replaced'],
+        [true, 'key_replaced'],
+        [true, null],
+        [true, 'approver'],
+        [false, 'key_replaced'],
+      ],
+      'a restart without a replacement: still up; with the key file newer: closed as key_replaced (kept so); the new key sent by the agent opens a run that stays; another reason isn’t closed; main by PACIOLI_APPROVER_TOKEN_FILE only'
+    );
+    t.deepEqual(
+      [
+        logged.filter((l) => l.includes('approver key was replaced')).length,
+        logged.some((l) => l.includes(KEY_TEXT)),
+        records.some((r) => r.includes(KEY_TEXT) || r.includes('7c7c7c7c')),
+      ],
+      [2, false, false],
+      'each close is logged once, and the key is never in the log or the record'
+    );
+  } finally {
+    console.log = log;
+    setRefusalClock(null);
+    if (savedKeyFile === undefined)
+      delete process.env.PACIOLI_APPROVER_TOKEN_FILE;
+    else process.env.PACIOLI_APPROVER_TOKEN_FILE = savedKeyFile;
+  }
+});
+
 test('bounded and throttled, whatever the rate', async (t) => {
   let clock = Date.now() + 2 * WRITE_EVERY_MS;
   setRefusalClock(() => clock);

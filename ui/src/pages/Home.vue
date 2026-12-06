@@ -92,7 +92,9 @@ const actions = useLoad(() =>
 const access = useLoad(() => api.agentAccess(token()));
 const alerts = computed(() => openAlerts(access.data.value));
 const alertWords = (a: AccessAlert) =>
-  t(reasonKey(a.reason)!, { at: when(a.at), name: a.name });
+  a.agentConnected
+    ? t('agentAccess.reason.approver_key_connected')
+    : t(reasonKey(a.reason)!, { at: when(a.at), name: a.name });
 const dismissing = ref<AccessAlert | null>(null);
 const dismissReason = ref('');
 const dismissTried = ref(false);
@@ -112,7 +114,11 @@ async function sendDismiss() {
   if (!a) return;
   dismissTried.value = true;
   dismissError.value = '';
-  if (!dismissReason.value.trim()) return;
+  if (!dismissReason.value.trim()) {
+    // lead r97 (Product/UX S4 12): to the field that says why.
+    void focusAfter('#home-agent-dismiss-reason');
+    return;
+  }
   dismissSending.value = true;
   try {
     await api.dismissAgentAccess(
@@ -163,8 +169,27 @@ onMounted(() => {
         {{ tn('agentAccess.count', a.count, { first: when(a.firstAt) }) }}
       </p>
       <div class="mt-2 flex flex-wrap items-center gap-2">
+        <!-- lead r97 (Product/UX r3 S3): once the agent sends its own key,
+             replacing the approver key is what's left: the button. A link
+             out (the docs), so Button's look on an anchor. -->
+        <a
+          v-if="a.agentConnected"
+          :href="REPLACE_KEY_DOC"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="ui-btn"
+          data-variant="primary"
+          data-size="sm"
+          data-test="home-agent-alert-action"
+          >{{ t('agentAccess.howReplace') }}</a
+        >
         <Button
-          :to="{ name: a.action }"
+          v-else
+          :to="
+            a.action === 'companies'
+              ? { name: a.action, query: { agents: '1' } }
+              : { name: a.action }
+          "
           size="sm"
           data-test="home-agent-alert-action"
           >{{ t(actionKey(a.reason)) }}</Button
@@ -183,7 +208,7 @@ onMounted(() => {
           a.code
         }}</span>
         <a
-          v-if="a.reason === 'approver_key'"
+          v-if="a.reason === 'approver_key' && !a.agentConnected"
           :href="REPLACE_KEY_DOC"
           target="_blank"
           rel="noopener noreferrer"
@@ -326,6 +351,13 @@ onMounted(() => {
     >
       <template #title>{{ t('agentAccess.dismissTitle') }}</template>
       <template #description>
+        <p
+          v-if="dismissing?.reason === 'approver_key'"
+          class="font-semibold"
+          data-test="home-agent-dismiss-replace"
+        >
+          {{ t('agentAccess.dismissReplace') }}
+        </p>
         <p>{{ t('agentAccess.dismissWhat') }}</p>
       </template>
       <div class="space-y-1" data-field="reason">
