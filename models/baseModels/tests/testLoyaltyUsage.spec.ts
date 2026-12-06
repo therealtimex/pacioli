@@ -59,7 +59,10 @@ const entries = (invoice: string) =>
     orderBy: 'name',
     order: 'asc',
   });
-const state = (lp: Doc) => [Number(lp.used), Boolean(lp.isEnabled)];
+const state = async (lp: Doc) => {
+  const stored = await fyo.db.get(ModelNameEnum.LoyaltyProgram, lp.name!);
+  return [Number(stored.used), Boolean(stored.isEnabled)];
+};
 const read = async (tool: string, input: Record<string, unknown>) =>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (await invokeAgentTool(fyo, tool, input)).result as any;
@@ -148,7 +151,7 @@ test('usage: cancelling below a limit preserves a manual switch-off', async (t) 
   await lp.setAndSync('isEnabled', false);
   await redemption.cancel();
   t.deepEqual(
-    state(lp),
+    await state(lp),
     [0, false],
     'one use returned, manual switch remains off'
   );
@@ -161,7 +164,7 @@ test('usage: a redemption cannot take ownership of an already disabled program',
   const redemption = await sale(lp.name!, 10);
   await redemption.cancel();
   t.deepEqual(
-    state(lp),
+    await state(lp),
     [0, false],
     'manual switch remains off after crossing the limit'
   );
@@ -172,7 +175,7 @@ test('usage: an automatic switch-off survives reload and cancelling returns one 
   await sale(lp.name!);
   const first = await sale(lp.name!, 10);
   const second = await sale(lp.name!, 10);
-  t.deepEqual(state(lp), [2, false], 'last use switches off');
+  t.deepEqual(await state(lp), [2, false], 'last use switches off');
   const debit = await entries(second.name!);
   t.equal(
     Number(debit[0]?.loyaltyPoints),
@@ -183,23 +186,27 @@ test('usage: an automatic switch-off survives reload and cancelling returns one 
   lp = await fyo.doc.getDoc(ModelNameEnum.LoyaltyProgram, 'Automatic Limit');
   await first.cancel();
   t.deepEqual(
-    state(lp),
+    await state(lp),
     [1, true],
     'cancelling either redemption frees one use and re-enables'
   );
   await second.cancel();
-  t.deepEqual(state(lp), [0, true], 'the second cancel returns the other use');
+  t.deepEqual(
+    await state(lp),
+    [0, true],
+    'the second cancel returns the other use'
+  );
 });
 
 test('usage: an explicit disable after automatic switch-off wins (agent tool)', async (t) => {
   const lp = await program('Manual After Automatic', 1);
   await sale(lp.name!);
   const redemption = await sale(lp.name!, 10);
-  t.deepEqual(state(lp), [1, false], 'automatically disabled');
+  t.deepEqual(await state(lp), [1, false], 'automatically disabled');
   await update(lp.name!, { enabled: false });
   await redemption.cancel();
   t.deepEqual(
-    state(lp),
+    await state(lp),
     [0, false],
     'even false to false records manual intent'
   );
@@ -213,14 +220,22 @@ for (const enabled of [true, false]) {
     const first = await sale(lp.name!, 10);
     const second = await sale(lp.name!, 10);
     t.deepEqual(
-      state(lp),
+      await state(lp),
       [2, enabled],
       'redemption counts cannot switch an unlimited program'
     );
     await first.cancel();
-    t.deepEqual(state(lp), [1, enabled], 'one use returned without switching');
+    t.deepEqual(
+      await state(lp),
+      [1, enabled],
+      'one use returned without switching'
+    );
     await second.cancel();
-    t.deepEqual(state(lp), [0, enabled], 'all uses returned without switching');
+    t.deepEqual(
+      await state(lp),
+      [0, enabled],
+      'all uses returned without switching'
+    );
   });
 }
 
@@ -230,7 +245,7 @@ test('usage: changing a limit does not let a later cancel undo the configuration
   const redemption = await sale(lp.name!, 10);
   await update(lp.name!, { maximumUse: 3 });
   await redemption.cancel();
-  t.deepEqual(state(lp), [0, false], 'changed configuration stays off');
+  t.deepEqual(await state(lp), [0, false], 'changed configuration stays off');
 });
 
 test('usage: old disabled programs without switch provenance stay disabled', async (t) => {
@@ -245,7 +260,11 @@ test('usage: old disabled programs without switch provenance stay disabled', asy
     ModelNameEnum.LoyaltyProgram,
     'Old Disabled'
   );
-  t.deepEqual(state(stored), [0, false], 'unknown legacy intent is preserved');
+  t.deepEqual(
+    await state(stored),
+    [0, false],
+    'unknown legacy intent is preserved'
+  );
 });
 
 test('usage: earning explanations use the invoice date and leave old entries intact', async (t) => {
