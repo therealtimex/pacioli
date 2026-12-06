@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The kit's FieldError: a required field left empty, said next to the
+ * RealTimeX's FieldError: a required field left empty, said next to the
  * field and announced once.
  */
 defineProps<{ field: string }>();

@@ -4,10 +4,10 @@
  * ui/tailwind.config.cjs (bg-surface, text-muted, border-status-danger-border
  * …) or var(--color-…) in component CSS. docs/design.md says what each means.
  *
- * Values from RealTimeX's prototype kit 1.0.1 (Default dark and Default
- * light), so Pacioli inside the RealTimeX panel looks like the app around
- * it. The "role" colours are Pacioli's own, built from the kit's violet and
- * accent (the kit has no role colours yet; see docs/design.md, "Gaps").
+ * Values from RealTimeX's design (its default dark and default light),
+ * so Pacioli inside the RealTimeX panel looks like the app around it. The
+ * "role" colours are Pacioli's own, built from RealTimeX's violet and
+ * accent (RealTimeX has no role colours yet; see docs/design.md, "Gaps").
  *
  * Modes: light by default; dark when the device prefers it, unless the
  * Human picked a mode (data-theme on <html>, lib/theme.ts). The dark block
@@ -27,9 +27,10 @@
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
-  /* Light differs from the kit in three values, for WCAG AA
-     (4.5:1) on every text pair: hover 5% (kit 10%), accent text and the
-     human role #075f86 (kit #0b79a8). ui/tests/testDesign.spec.ts checks. */
+  /* Light differs from RealTimeX's values in three places, for WCAG AA
+     (4.5:1) on every text pair: hover 5% (RealTimeX 10%), accent text and
+     the human role #075f86 (RealTimeX #0b79a8). ui/tests/testDesign.spec.ts
+     checks. */
   /* Surfaces */
   --color-bg: #f8fafc;
   --color-surface: #f8fafc;
@@ -62,7 +63,7 @@
   --color-tabs-fg: #4b5563;
   --color-tabs-active-bg: #ffffff;
   --color-tabs-active-fg: #111827;
-  /* Status: the kit's four, unchanged */
+  /* Status: RealTimeX's four, unchanged */
   --color-status-info-fg: #076e9e;
   --color-status-info-surface: #d9f0fb;
   --color-status-info-border: #3b8eb5;

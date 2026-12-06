@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A small line icon, in the current text colour. Pacioli's own glyphs, drawn
- * on a 24 px grid in the weight of the kit's Phosphor icons (the Phosphor set
+ * on a 24 px grid in the weight of RealTimeX's Phosphor icons (the Phosphor set
  * itself is not bundled: no new dependency this round; docs/design.md, Gaps).
  * Decorative: the text beside it says the same, so it is hidden from screen
  * readers.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The kit's Card: a bordered surface with the large radius. Padding is the
+ * RealTimeX's Card: a bordered surface with the large radius. Padding is the
  * caller's (p-4 on a phone, more from sm). `as` renders another element or
  * component (a router-link for a card that opens something).
  */

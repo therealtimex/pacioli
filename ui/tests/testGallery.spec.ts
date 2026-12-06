@@ -12,10 +12,9 @@
  * UI side only: it serves the built files itself (no Pacioli server, no
  * company, no token) and imports nothing from ui/src at run time.
  */
-import { execFileSync } from 'child_process';
+import { execFileSync, spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import http from 'http';
-import type { AddressInfo } from 'net';
 import os from 'os';
 import path from 'path';
 import test from 'tape';
@@ -41,6 +40,34 @@ function filesIn(dir: string): string[] {
     const p = path.join(dir, e.name);
     return e.isDirectory() ? filesIn(p) : [p];
   });
+}
+
+/**
+ * `yarn gallery:preview` (ui/gallery/preview.mjs) on a build, on a free
+ * port: its address (the first line it prints) and a stop.
+ */
+async function startPreview(
+  dir: string
+): Promise<{ base: string; stop: () => void }> {
+  const child = spawn(
+    process.execPath,
+    [path.join(root, 'ui/gallery/preview.mjs'), '--dir', dir, '--port', '0'],
+    { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] }
+  );
+  const base = await new Promise<string>((resolve, reject) => {
+    let out = '';
+    let err = '';
+    child.stdout.on('data', (d: Buffer) => {
+      out += String(d);
+      const line = out.split('\n')[0];
+      if (out.includes('\n')) resolve(line.replace(/\/$/, ''));
+    });
+    child.stderr.on('data', (d: Buffer) => (err += String(d)));
+    child.on('exit', (code) =>
+      reject(new Error(`preview exited ${String(code)}: ${err}`))
+    );
+  });
+  return { base, stop: () => child.kill() };
 }
 
 /** What may not be in a published file (lead r98), as "file: what". */
@@ -84,7 +111,7 @@ test('gallery #77: one command builds static files; nothing in them calls a serv
       )}`
     );
     // The icon inline, so the browser never asks for /favicon.ico (a 404,
-    // reported as a console error: seen on macmini-0xw7's Chromium).
+    // reported as a console error).
     t.ok(
       /<link[^>]*rel="icon"[^>]*href="data:image\/svg\+xml,/.test(html),
       'the icon is inline (no /favicon.ico request)'
@@ -104,6 +131,131 @@ test('gallery #77: one command builds static files; nothing in them calls a serv
   } finally {
     fs.rmSync(out, { recursive: true, force: true });
   }
+  t.end();
+});
+
+/** One request as sent (no URL clean-up of `..`): status, type, body. */
+function request(
+  base: string,
+  pathname: string,
+  method = 'GET'
+): Promise<{ status: number; type: string; body: string }> {
+  const { hostname, port } = new URL(base);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { host: hostname, port, path: pathname, method },
+      (res) => {
+        let body = '';
+        res.on('data', (d: Buffer) => (body += String(d)));
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            type: String(res.headers['content-type'] ?? ''),
+            body,
+          })
+        );
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('gallery #77 (lead r114, Product/UX S2-1): `yarn gallery:preview` serves the build to this computer only, its own files only; design.md says to use it', async (t) => {
+  const out = buildGallery();
+  // A link inside the build that leads out of it.
+  fs.symlinkSync(path.join(root, 'package.json'), path.join(out, 'link.txt'));
+  const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
+  const script = [...html.matchAll(/src="\.\/([^"]+\.js)"/g)].map(
+    (m) => m[1]
+  )[0];
+  const preview = await startPreview(out);
+  try {
+    const home = await request(preview.base, '/');
+    const index = await request(preview.base, '/index.html');
+    const js = await request(preview.base, `/${script}`);
+    const refused = await Promise.all(
+      [
+        '/../package.json',
+        '/%2e%2e/package.json',
+        '/assets/..%2f..%2fpackage.json',
+        '/link.txt',
+        '/nothing.html',
+      ].map(async (p) => `${p} ${(await request(preview.base, p)).status}`)
+    );
+    const post = await request(preview.base, '/', 'POST');
+    t.ok(
+      /^http:\/\/127\.0\.0\.1:\d+$/.test(preview.base),
+      `on loopback only: ${preview.base}`
+    );
+    t.deepEqual(
+      [
+        home.status,
+        /^text\/html/.test(home.type),
+        home.body.includes('<div id="app">'),
+        index.body === home.body,
+        js.status,
+        /^text\/javascript/.test(js.type),
+      ],
+      [200, true, true, true, 200, true],
+      `serves the gallery page and its script (${script})`
+    );
+    t.deepEqual(
+      refused,
+      [
+        '/../package.json 404',
+        '/%2e%2e/package.json 404',
+        '/assets/..%2f..%2fpackage.json 404',
+        '/link.txt 404',
+        '/nothing.html 404',
+      ],
+      'nothing outside the build, through .. or a link; no file that isn’t there'
+    );
+    t.equal(post.status, 405, 'read-only: a POST is refused');
+  } finally {
+    preview.stop();
+    fs.rmSync(out, { recursive: true, force: true });
+  }
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-gallery-'));
+  try {
+    const run = spawnSync(
+      process.execPath,
+      [
+        path.join(root, 'ui/gallery/preview.mjs'),
+        '--dir',
+        empty,
+        '--port',
+        '0',
+      ],
+      { encoding: 'utf8' }
+    );
+    t.deepEqual(
+      [run.status, /run yarn gallery:build first/.test(run.stderr)],
+      [2, true],
+      'with no build it says to build first (exit 2)'
+    );
+  } finally {
+    fs.rmSync(empty, { recursive: true, force: true });
+  }
+  const source = fs.readFileSync(
+    path.join(root, 'ui/gallery/preview.mjs'),
+    'utf8'
+  );
+  const pkg = JSON.parse(
+    fs.readFileSync(path.join(root, 'package.json'), 'utf8')
+  ) as { scripts: Record<string, string> };
+  const design = fs.readFileSync(path.join(root, 'docs/design.md'), 'utf8');
+  t.deepEqual(
+    [
+      pkg.scripts['gallery:preview'],
+      /\.listen\(port, '127\.0\.0\.1'/.test(source),
+      /^import .* from '(?!node:)/m.test(source),
+      design.includes('yarn gallery:preview'),
+      /from any folder/i.test(design),
+    ],
+    ['node ui/gallery/preview.mjs', true, false, true, false],
+    'the script, loopback in the source, Node’s own modules only; design.md sends a reviewer to it, no longer to opening the file'
+  );
   t.end();
 });
 
@@ -138,30 +290,16 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     return;
   }
   const out = buildGallery();
-  const server = http.createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://x');
-    const rel = decodeURIComponent(url.pathname).replace(/^\/+/, '');
-    const file = path.resolve(out, rel || 'index.html');
-    if (!file.startsWith(out) || !fs.existsSync(file)) {
-      res.writeHead(404).end();
-      return;
-    }
-    const type =
-      { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }[
-        path.extname(file)
-      ] ?? 'application/octet-stream';
-    res.writeHead(200, { 'content-type': type });
-    fs.createReadStream(file).pipe(res);
-  });
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  // Served as a reviewer serves it: `yarn gallery:preview` (lead r114).
+  const preview = await startPreview(out);
+  const base = preview.base;
   let browser: import('playwright').Browser;
   try {
     browser = await chromium.launch(
       linuxShell ? {} : { executablePath: chromiumPath }
     );
   } catch (err) {
-    server.close();
+    preview.stop();
     fs.rmSync(out, { recursive: true, force: true });
     if (linuxShell && /Executable doesn't exist/i.test(String(err))) {
       t.skip(noChromium);
@@ -207,6 +345,18 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
           .querySelector('[data-test=g-alone]')
           ?.getAttribute('href'),
         title: document.title,
+        context: [...document.querySelectorAll('[data-test=g-context] a')].map(
+          (a) =>
+            `${a.textContent?.trim() ?? ''} ${a.getAttribute('href') ?? ''}`
+        ),
+        source: `${
+          document.querySelector('[data-test=g-source]')?.textContent?.trim() ??
+          ''
+        } ${
+          document
+            .querySelector('[data-test=g-source]')
+            ?.getAttribute('href') ?? ''
+        }`,
       };
     });
     // The frame draws in the address's theme (dark here), focused as the
@@ -233,11 +383,99 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
           alone:
             './index.html?frame=1&page=button&scenario=focus&theme=dark&width=390',
           title: 'Button · Pacioli design gallery',
+          // Product/UX G1 S3-5 (lead r114): a visitor's context.
+          context: [
+            'Repository https://github.com/therealtimex/pacioli',
+            'How the gallery works https://github.com/therealtimex/pacioli/blob/master/docs/design.md#gallery',
+            'Issue #77 https://github.com/therealtimex/pacioli/issues/77',
+          ],
+          source:
+            'ui/src/components/ui/Button.vue https://github.com/therealtimex/pacioli/blob/master/ui/src/components/ui/Button.vue',
         },
         ['dark', 'BUTTON'],
         '#page=input&scenario=all&theme=dark&width=1920',
       ],
-      'the review bar reads page, scenario, theme and width from the address, draws the iframe that wide in that theme with the scenario’s focus (and links the same page on its own), and a new choice is written back (a new page starts on all states)'
+      'the review bar links the repository, design.md’s Gallery section, issue #77 and the component’s source on GitHub; it reads page, scenario, theme and width from the address, draws the iframe that wide in that theme with the scenario’s focus (and links the same page on its own), and a new choice is written back (a new page starts on all states)'
+    );
+
+    // Product/UX G1 S3-4 (lead r114): under All states a focus state
+    // looks like Default (one page focuses one element). Its "Show this
+    // state alone" opens the review bar on it, and the ring shows there.
+    // The bar's own link says only what is true.
+    await page.goto(`${base}/#page=button&scenario=all&theme=light&width=1280`);
+    // (A new hash re-keys the iframe: wait for the new one.)
+    await page.waitForFunction(() => {
+      const f = document.querySelector<HTMLIFrameElement>(
+        '[data-test=g-frame]'
+      );
+      return Boolean(
+        f?.src.includes('page=button&scenario=all') &&
+          f.contentDocument?.body?.hasAttribute('data-gallery-ready')
+      );
+    });
+    const allFrame = page
+      .frames()
+      .find((f) => f.url().includes('frame=1&page=button&scenario=all'));
+    await allFrame?.click('[data-g-state="focus"] a[data-g-show-alone]');
+    await page.waitForFunction(() =>
+      window.location.hash.includes('scenario=focus')
+    );
+    await page.waitForFunction(() =>
+      Boolean(
+        document
+          .querySelector<HTMLIFrameElement>('[data-test=g-frame]')
+          ?.contentDocument?.body?.hasAttribute('data-gallery-ready')
+      )
+    );
+    const followed = await page.evaluate(() => {
+      const doc = document.querySelector<HTMLIFrameElement>(
+        '[data-test=g-frame]'
+      )?.contentDocument;
+      const a = doc?.activeElement;
+      return {
+        hash: window.location.hash,
+        scenario: (
+          document.querySelector('[data-test=g-scenario]') as HTMLSelectElement
+        ).value,
+        focused: a?.tagName ?? '',
+        ring: Boolean(a?.matches(':focus-visible')),
+        barLink: (
+          document.querySelector('[data-test=g-alone]')?.parentElement
+            ?.textContent ?? ''
+        )
+          .replace(/\s+/g, ' ')
+          .trim(),
+      };
+    });
+    t.deepEqual(
+      followed,
+      {
+        hash: '#page=button&scenario=focus&theme=light&width=1280',
+        scenario: 'focus',
+        focused: 'BUTTON',
+        ring: true,
+        barLink:
+          'Open this page on its own (in a new tab, without the review bar, as wide as your window)',
+      },
+      'All states → "Show this state alone" on Button’s focus state: the review bar on it, the button focused with its ring; the bar’s link claims nothing about rings'
+    );
+
+    // Each source link leads to a file that is there, and design.md has
+    // the Gallery heading the docs link's #gallery points at.
+    t.deepEqual(
+      [
+        manifest
+          .filter(
+            (e) =>
+              !fs.existsSync(path.join(root, 'ui/src/components', e.source))
+          )
+          .map((e) => e.source),
+        /^## Gallery$/m.test(
+          fs.readFileSync(path.join(root, 'docs/design.md'), 'utf8')
+        ),
+      ],
+      [[], true],
+      'every page’s source file exists (its GitHub link resolves on master), and design.md has its Gallery heading'
     );
 
     // Every entry has its required states, or says why not.
@@ -249,52 +487,172 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
 
     // The pass.
     const scroll: string[] = [];
+    const shell: string[] = [];
+    const aloneLinks: string[] = [];
+    let focusStates = 0;
+    for (const e of manifest)
+      focusStates += e.states.filter((x) => x.focus).length;
     const focus: string[] = [];
     let views = 0;
     const darkBg = new Set<string>();
     const lightBg = new Set<string>();
+    // The frame as the review bar draws it: "1024 (sidebar open)" has
+    // the sidebar band and a 768 px `content` box (lead r114); the
+    // other widths are one load at 1280, resized.
     for (const entry of manifest)
-      for (const scenario of ['all', ...entry.states.map((s) => s.id)]) {
-        const state = entry.states.find((s) => s.id === scenario);
-        await page.setViewportSize({ width: 1280, height: 800 });
-        await page.goto(
-          `${base}/index.html?frame=1&page=${entry.id}&scenario=${scenario}&theme=light&width=1280`
-        );
-        await page.waitForSelector('body[data-gallery-ready]');
-        if (state?.focus) {
-          const ok = await page.evaluate((sel) => {
-            const a = document.activeElement;
-            return Boolean(a && a !== document.body && a.matches(sel));
-          }, state.focus);
-          if (!ok) focus.push(`${entry.id}/${scenario}: ${state.focus}`);
-        }
-        for (const theme of THEMES) {
-          await page.evaluate(
-            (th) => document.documentElement.setAttribute('data-theme', th),
-            theme
+      for (const scenario of ['all', ...entry.states.map((s) => s.id)])
+        for (const frameWidth of [1280, 1024]) {
+          const state = entry.states.find((s) => s.id === scenario);
+          await page.setViewportSize({ width: frameWidth, height: 800 });
+          await page.goto(
+            `${base}/index.html?frame=1&page=${entry.id}&scenario=${scenario}&theme=light&width=${frameWidth}`
           );
-          (theme === 'dark' ? darkBg : lightBg).add(
+          await page.waitForSelector('body[data-gallery-ready]');
+          // Under All states, each focus state and each modal dialog
+          // links "Show this state alone" to the review bar on it.
+          if (scenario === 'all' && frameWidth === 1280)
+            for (const st of entry.states.filter((x) => x.focus || x.alone)) {
+              const link = await page.evaluate((id) => {
+                const a = document.querySelector(
+                  `[data-g-state="${id}"] a[data-g-show-alone]`
+                );
+                return a
+                  ? `${a.getAttribute('href')} ${a.getAttribute('target')}`
+                  : 'none';
+              }, st.id);
+              const want = `./#page=${entry.id}&scenario=${st.id}&theme=light&width=1280 _top`;
+              if (link !== want)
+                aloneLinks.push(`${entry.id}/${st.id}: ${link}`);
+            }
+          if (state?.focus && frameWidth === 1280) {
+            const ok = await page.evaluate((sel) => {
+              const a = document.activeElement;
+              return Boolean(a && a !== document.body && a.matches(sel));
+            }, state.focus);
+            if (!ok) focus.push(`${entry.id}/${scenario}: ${state.focus}`);
+          }
+          for (const theme of THEMES) {
             await page.evaluate(
-              () => getComputedStyle(document.body).backgroundColor
-            )
-          );
-          for (const width of WIDTHS) {
-            await page.setViewportSize({ width, height: 800 });
-            views++;
-            const over = await page.evaluate(() => {
-              const d = document.documentElement;
-              return d.scrollWidth - d.clientWidth;
-            });
-            if (over > 0)
-              scroll.push(
-                `${entry.id}/${scenario} ${theme} ${width}: ${over}px wider`
+              (th) => document.documentElement.setAttribute('data-theme', th),
+              theme
+            );
+            (theme === 'dark' ? darkBg : lightBg).add(
+              await page.evaluate(
+                () => getComputedStyle(document.body).backgroundColor
+              )
+            );
+            for (const width of WIDTHS.filter((w) =>
+              frameWidth === 1024 ? w === 1024 : w !== 1024
+            )) {
+              await page.setViewportSize({ width, height: 800 });
+              views++;
+              const box = await page.evaluate(() => [
+                Boolean(document.querySelector('[data-g-sidebar]')),
+                Math.round(
+                  document
+                    .querySelector('[data-g-content]')
+                    ?.getBoundingClientRect().width ?? -1
+                ),
+                getComputedStyle(
+                  document.querySelector('[data-g-content]') ?? document.body
+                ).getPropertyValue('container-name'),
+              ]);
+              const want = [
+                width === 1024,
+                width === 1024 ? 768 : width,
+                'content',
+              ];
+              if (JSON.stringify(box) !== JSON.stringify(want))
+                shell.push(
+                  `${entry.id}/${scenario} ${theme} ${width}: ${JSON.stringify(
+                    box
+                  )}`
+                );
+              const over = await page.evaluate(() => {
+                const d = document.documentElement;
+                return d.scrollWidth - d.clientWidth;
+              });
+              if (over > 0)
+                scroll.push(
+                  `${entry.id}/${scenario} ${theme} ${width}: ${over}px wider`
+                );
+              // Product/UX G1 review S3-2 (lead r114): a box inside the page
+              // that scrolls or cuts its content sideways counts too (a
+              // dialog's body with a long word), not only the page. A form
+              // control scrolling its own value is how controls work, and
+              // text for screen readers only is clipped to 1 px on purpose.
+              const boxes = await page.evaluate(() =>
+                [...document.querySelectorAll<HTMLElement>('body *')]
+                  .filter((el) => {
+                    if (!el.getClientRects().length) return false;
+                    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
+                      return false;
+                    if (el.getBoundingClientRect().width <= 1) return false;
+                    const ox = getComputedStyle(el).overflowX;
+                    return (
+                      ox !== 'visible' && el.scrollWidth - el.clientWidth > 1
+                    );
+                  })
+                  .map(
+                    (el) =>
+                      `${el.tagName.toLowerCase()}.${[...el.classList]
+                        .slice(0, 2)
+                        .join('.')} ${el.scrollWidth - el.clientWidth}px`
+                  )
               );
+              for (const b of boxes)
+                scroll.push(`${entry.id}/${scenario} ${theme} ${width}: ${b}`);
+            }
           }
         }
-      }
     t.ok(views >= 15 * 2 * 2 * 5, `${views} views drawn`);
-    t.deepEqual(scroll, [], 'no sideways scroll at any width, either theme');
+    t.deepEqual(
+      scroll,
+      [],
+      'no sideways scroll at any width, either theme: neither the page nor a box inside it'
+    );
     t.deepEqual(focus, [], 'focus where each scenario says');
+    t.deepEqual(
+      aloneLinks,
+      [],
+      `under All states, each of the ${focusStates} focus states and each modal dialog links "Show this state alone" (lead r114, Product/UX G1 S3-4)`
+    );
+    t.deepEqual(
+      shell,
+      [],
+      'every view’s page sits in a `content` container: 768 px beside the 256 px sidebar band at 1024 (sidebar open), the whole frame at the other widths'
+    );
+    // The app's `@container content` rules apply in the frame (lead r114,
+    // Product/UX G1 S3-3): a table on the ledger's rule (styles.css,
+    // cards under 52 rem of content) is cards at "1024 (sidebar open)",
+    // as in the app, and a table at 1280 (the sidebar hidden).
+    const drawn: string[] = [];
+    for (const width of [1024, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(
+        `${base}/index.html?frame=1&page=card&scenario=all&theme=light&width=${width}`
+      );
+      await page.waitForSelector('body[data-gallery-ready]');
+      drawn.push(
+        await page.evaluate((w) => {
+          const main = document.querySelector('[data-gallery-frame]');
+          const tbl = document.createElement('table');
+          tbl.className = 'tbl-cards-content';
+          tbl.innerHTML =
+            '<thead><tr><th>Account</th><th>Debit</th></tr></thead><tbody><tr><td>Cash</td><td>10.00</td></tr></tbody>';
+          main?.append(tbl);
+          const thead = tbl.querySelector('thead') as HTMLElement;
+          return `${w}: ${
+            getComputedStyle(thead).position === 'absolute' ? 'cards' : 'table'
+          }`;
+        }, width)
+      );
+    }
+    t.deepEqual(
+      drawn,
+      ['1024: cards', '1280: table'],
+      'the content rules apply in the frame: cards at 1024 (sidebar open), a table at 1280'
+    );
     const [light] = [...lightBg];
     const [dark] = [...darkBg];
     t.ok(
@@ -305,7 +663,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     t.deepEqual(requests, [], 'nothing requested outside the gallery’s files');
   } finally {
     await browser.close();
-    server.close();
+    preview.stop();
     fs.rmSync(out, { recursive: true, force: true });
   }
   t.end();

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The kit's Skeleton: grey blocks where content is loading. `lines` blocks
+ * RealTimeX's Skeleton: grey blocks where content is loading. `lines` blocks
  * of the given height class; one "Loading…" status for screen readers.
  */
 withDefaults(defineProps<{ lines?: number; label: string }>(), { lines: 3 });

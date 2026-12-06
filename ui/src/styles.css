@@ -4,7 +4,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* The kit's root scale (1rem = 16px): controls, radius and spacing match
+/* RealTimeX's root scale (1rem = 16px): controls, radius and spacing match
    RealTimeX in pixels. Running text is at the control size (14px), as on
    RealTimeX's settings pages. */
 html {
@@ -21,7 +21,7 @@ body {
   line-height: 1.25rem;
 }
 
-/* One focus ring everywhere a control has no ring of its own: the kit's
+/* One focus ring everywhere a control has no ring of its own: RealTimeX's
    2px ring in the text colour, 2px off the surface. */
 :focus-visible {
   outline: 2px solid var(--color-focus);

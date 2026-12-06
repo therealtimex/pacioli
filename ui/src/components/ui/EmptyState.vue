@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The kit's EmptyState (compact): an icon, what is empty, and what to do. */
+/** RealTimeX's EmptyState (compact): an icon, what is empty, and what to do. */
 import Icon from './Icon.vue';
 import type { IconName } from './types';
 

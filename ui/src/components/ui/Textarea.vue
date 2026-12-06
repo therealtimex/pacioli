@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The kit's Textarea: like Input, at least 80 px, the medium radius. */
+/** RealTimeX's Textarea: like Input, at least 80 px, the medium radius. */
 import { ref } from 'vue';
 
 defineProps<{ modelValue: string }>();

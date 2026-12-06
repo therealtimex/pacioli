@@ -1,6 +1,6 @@
 /**
- * Pacioli's design system (Spike 07 WP2), checked the way RealTimeX's
- * prototype kit lints its pages (docs/design.md):
+ * Pacioli's design system (Spike 07 WP2), checked as RealTimeX checks its
+ * own pages (docs/design.md):
  *
  * - colours come from ui/src/theme.css only: no Tailwind palette class
  *   (gray-*, red-* …) and no hex, rgb() or hsl() value anywhere else in
@@ -787,6 +787,58 @@ test('design #77: prototype pages use only gallery components and sample data (a
     keeps.map((f) => path.relative(ui, f)),
     [],
     'no storage, cookie or fetch anywhere in ui/gallery'
+  );
+  t.end();
+});
+
+/**
+ * Lead r114: the repository holds RealTimeX's design values only and never
+ * names the outside reference they came from: not its name, nor its short
+ * forms (with "the", or possessive), also across a wrapped comment line.
+ * Written in pieces, so this file doesn't match itself.
+ */
+const GAP = String.raw`(?:\s|\*|//|#)+`;
+const KIT_NAME = new RegExp(
+  [
+    String.raw`\bprototype${GAP}kit\b`,
+    String.raw`\bthe${GAP}kit\b`,
+    String.raw`\bkit['’]s\b`,
+  ].join('|'),
+  'i'
+);
+
+/** Every text file under a folder, the build output and modules aside. */
+function textFiles(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory())
+      return /^(node_modules|dist|\.git)$/.test(e.name) ? [] : textFiles(p);
+    return /\.(vue|ts|mjs|cjs|js|css|md|html|json|ya?ml)$/.test(e.name)
+      ? [p]
+      : [];
+  });
+}
+
+test('design (lead r114): no file in docs/ or ui/ names the outside design reference', (t) => {
+  const root = path.resolve(ui, '..');
+  const hits = [path.join(root, 'docs'), ui]
+    .flatMap(textFiles)
+    .filter((f) => KIT_NAME.test(fs.readFileSync(f, 'utf8')))
+    .map((f) => path.relative(root, f));
+  t.deepEqual(hits, [], 'RealTimeX’s design, by its values only');
+  // The check catches what it is for.
+  const p = 'prototype';
+  const k = 'kit';
+  t.deepEqual(
+    [
+      `RealTimeX's ${p} ${k} 1.0.1`,
+      `RealTimeX's ${p}\n * ${k} lints its pages`,
+      `as in the ${k}`,
+      `The ${k}’s Button`,
+      `RealTimeX's design values, RealTimeX's Button, a Survey ${k} item, ${p} pages`,
+    ].map((x) => KIT_NAME.test(x)),
+    [true, true, true, true, false],
+    'the name (also wrapped) and its short forms are caught; RealTimeX’s design and the gallery’s prototype pages are not'
   );
   t.end();
 });

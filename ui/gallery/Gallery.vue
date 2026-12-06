@@ -13,6 +13,20 @@ import { ALL, ENTRIES, readChoice, writeChoice } from './registry';
 import type { Choice } from './registry';
 import { STATE_KINDS, THEMES, WIDTHS } from './types';
 
+/**
+ * Where a visitor reads more (lead r114, Product/UX G1 S3-5): the
+ * repository, the gallery's own section of docs/design.md, issue #77, and
+ * each component's source on master.
+ */
+const REPO = 'https://github.com/therealtimex/pacioli';
+const LINKS = {
+  repo: REPO,
+  docs: `${REPO}/blob/master/docs/design.md#gallery`,
+  issue: `${REPO}/issues/77`,
+};
+const sourceUrl = (source: string) =>
+  `${REPO}/blob/master/ui/src/components/${source}`;
+
 const choice = reactive<Choice>(readChoice(window.location.hash));
 const entry = computed(() => ENTRIES.find((e) => e.id === choice.page));
 const groups = computed(() => [...new Set(ENTRIES.map((e) => e.group))]);
@@ -54,6 +68,18 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
       data-test="review-bar"
     >
       <h1 class="text-lg font-bold">Pacioli design gallery</h1>
+      <p class="text-sm text-text-muted" data-test="g-context">
+        Pacioli is open-source, agent-first accounting: an agent drafts, a
+        person approves. This gallery draws its real components with sample
+        data, in each state, theme and width.
+        <a class="text-accent-text underline" :href="LINKS.repo">Repository</a>
+        ·
+        <a class="text-accent-text underline" :href="LINKS.docs"
+          >How the gallery works</a
+        >
+        ·
+        <a class="text-accent-text underline" :href="LINKS.issue">Issue #77</a>
+      </p>
       <div class="flex flex-wrap items-end gap-3">
         <div class="space-y-1">
           <Label for="g-page">Page</Label>
@@ -112,7 +138,14 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
       <div v-if="entry" class="text-sm text-text-muted space-y-1">
         <p>
           {{ entry.about }}
-          <code class="font-mono">ui/src/components/{{ entry.source }}</code>
+          <a
+            class="text-accent-text underline"
+            :href="sourceUrl(entry.source)"
+            data-test="g-source"
+            ><code class="font-mono"
+              >ui/src/components/{{ entry.source }}</code
+            ></a
+          >
         </p>
         <div v-if="notApplicable.length">
           <p>States it doesn’t have:</p>
@@ -123,8 +156,9 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
             </li>
           </ul>
         </div>
-        <!-- A focus ring shows only in the window that has focus: on its
-             own, the page starts focused as its scenario says. -->
+        <!-- The frame in a tab of its own: no review bar, the window's own
+             width. A focus state shows its ring here and there alike; under
+             All states each one links "Show this state alone" (lead r114). -->
         <p>
           <a
             class="text-accent-text underline"
@@ -134,7 +168,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', fromAddress));
             data-test="g-alone"
             >Open this page on its own</a
           >
-          (the focus states show their ring there)
+          (in a new tab, without the review bar, as wide as your window)
         </p>
       </div>
     </header>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The kit's Label: a field's name, tied to its control by `for`. */
+/** RealTimeX's Label: a field's name, tied to its control by `for`. */
 defineProps<{ for?: string }>();
 </script>
 
