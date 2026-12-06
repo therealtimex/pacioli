@@ -481,6 +481,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         company: { id: string; name: string | null };
         /** null when none was needed; `reason` says why. */
         backup: { backup: string | null; reason: string };
+        /** #68: back to two open companies: every agent needs its key. */
+        agentKeysNowRequired?: boolean;
       }>(
         token,
         'POST',
@@ -504,6 +506,52 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'POST',
         `api/companies/${encodeURIComponent(id)}/approver-token`,
+        { ...body, confirm: 'show' }
+      ),
+
+    /**
+     * #68: a company's agent token, for the owner (main too); the caller
+     * shows it on purpose and keeps it in memory only. Recorded in main's
+     * action log, never with the token.
+     */
+    companyAgentToken: (token: string, id: string, body: OwnerActBody) =>
+      call<{ id: string; agentToken: string }>(
+        token,
+        'POST',
+        `api/companies/${encodeURIComponent(id)}/agent-token`,
+        { ...body, confirm: 'show' }
+      ),
+    /**
+     * #68: the agent's refused calls, the company's (its approver); the
+     * owner also gets the installation's.
+     */
+    agentAccess: (token: string) =>
+      call<import('./agentAccess').AgentAccessView>(
+        token,
+        'GET',
+        'api/agent-access'
+      ),
+    /** #68: the alert dismissed, with who and why (the approver log). */
+    dismissAgentAccess: (
+      token: string,
+      scope: import('./agentAccess').AccessScope,
+      body: OwnerActBody
+    ) =>
+      call<{ scope: string; dismissedAt: string }>(
+        token,
+        'POST',
+        'api/agent-access/dismiss',
+        { ...body, scope }
+      ),
+    /**
+     * #68: this company's agent token, shown on purpose to its approver and
+     * recorded (never with the token); kept in memory only by the caller.
+     */
+    agentToken: (token: string, body: OwnerActBody) =>
+      call<{ company: string; agentToken: string }>(
+        token,
+        'POST',
+        'api/agent-token',
         { ...body, confirm: 'show' }
       ),
 

@@ -44,16 +44,18 @@ export PACIOLI_PORT=7430
 PACIOLI_COMPANY_NAME="Example Co" PACIOLI_COUNTRY="United States" yarn start
 ```
 
-The first start creates three things in `.pacioli/`:
+The first start creates these in `.pacioli/`:
 - the company file `pacioli.books.db`, with a chart of accounts for the country;
-- an approver token, `approver.token`;
+- an approver token, `approver.token`: yours;
+- an agent token, `agent.token`: your agent's;
 - a `backups/` folder.
 
 You should see:
 
 ```
 [pacioli] created approver token …/.pacioli/approver.token (mode 0600)
-[pacioli] local app: node v24.22.2 (ABI 137), port 7430, company …/.pacioli/pacioli.books.db, approver token from …/.pacioli/approver.token
+[pacioli] created agent token …/.pacioli/agent.token (mode 0600)
+[pacioli] local app: node v24.22.2 (ABI 137), port 7430, company …/.pacioli/pacioli.books.db, approver token from …/.pacioli/approver.token, agent token from …/.pacioli/agent.token
 [pacioli] created "Example Co" (us, USD) at …/.pacioli/pacioli.books.db
 [pacioli] listening on http://127.0.0.1:7430
 ```
@@ -79,6 +81,8 @@ cat .pacioli/approver.token
 
 Keep it like a password. An agent that can read this file, or that drives the browser you sign in with, could approve for you. `agent-tools/APPROVALS.md` has the full threat model.
 
+The agent token is **the agent's**. It drafts, reads and posts what you approved, and can't approve anything. Show it in Pacioli on the **Connect your agent** page (or `POST /api/agent-token`, below) and give it to your agent. It's also in `.pacioli/agent.token`, which the example below reads and sends with every call.
+
 ## 5. Open the approval UI
 
 Open <http://127.0.0.1:7430/>. Sign in with the token and your name. The list is empty for now.
@@ -90,16 +94,19 @@ An agent calls the tool API with plain HTTP. Every write takes:
 - an `agentId`;
 - a `reason`, which is stored with the write.
 
-Money is a decimal string. Here a small shell function stands in for the agent:
+Money is a decimal string. Here a small shell function stands in for the agent. It sends the agent token with every call (`Authorization: Bearer …`):
 
 ```sh
+export PACIOLI_AGENT_TOOL_TOKEN="$(cat .pacioli/agent.token)"
 tool() {
   curl -s -X POST -H 'content-type: application/json' \
+    -H "authorization: Bearer $PACIOLI_AGENT_TOOL_TOKEN" \
     -d "$2" "http://127.0.0.1:$PACIOLI_PORT/api/agent-tools/$1"
   echo
 }
 
-curl -s http://127.0.0.1:$PACIOLI_PORT/api/agent-tools | head -c 300; echo   # the manifest: every tool and its input
+curl -s -H "authorization: Bearer $PACIOLI_AGENT_TOOL_TOKEN" \
+  http://127.0.0.1:$PACIOLI_PORT/api/agent-tools | head -c 300; echo   # the manifest: every tool and its input
 tool get_company_context '{}' | head -c 300; echo
 
 tool create_party '{"idempotencyKey":"demo-party-1","agentId":"demo-agent","reason":"New customer",
@@ -161,6 +168,40 @@ tool get_trial_balance '{"fromDate":"2026-01-01","toDate":"2026-12-31"}' | grep 
 Both invoices are posted: receivables are 1680.00 (`totalOutstanding`), and the trial balance prints `"balanced":true`. The UI shows the batch as posted, and its pages show the trial balance, the documents and the agent's actions. A repeated `submit_batch` with the same key returns the same result and posts nothing more.
 
 To start over, stop the server (Ctrl-C) and move `.pacioli/` aside.
+
+## When you add a cashier or a company
+
+With one company and no cashiers, the agent tools also answer a call on `127.0.0.1` that sends no token. That stops in two cases, and an agent that sends no token is refused from then on:
+- **You add a cashier** (the Cashiers page). A till's browser runs on this computer, so a call here must prove it's the agent: without the agent token it gets 401 `UNAUTHORIZED`.
+- **You add a second company** (the Companies page). Every agent must then send its own company's agent token, your first company's agent too: without one, a call gets 401 `company_token_required`. The new company's tokens are shown when you make it.
+
+An agent that sends its token from the start, as `tool()` above does, carries on as before.
+
+**When the agent is refused,** Pacioli records it: when, why, and which tool. It never keeps the token or what the call sent. Home shows an alert at the top, in words, with one thing to do, and Agent activity lists the refused calls under "Refused before reaching the books". `GET /api/agent-access` (your approver token) answers the same record. With several companies, the calls that named no company are shown to the owner only (`main`'s approver token).
+
+**To hand over the key:**
+- Your company's agent token: the **Connect your agent** page (from the alert, or after adding the first cashier) shows it after you give a reason, with Copy, and says where the agent puts it. Or `POST /api/agent-token` with your approver token and `{"confirm":"show","approverId":"<your name>","reason":"<why>"}`. Each time it's shown is recorded in your approver log, without the token. The second way is the file, `.pacioli/agent.token`.
+- As the owner, any open company's agent token, your first company's too: **Show agent key** on the Companies page.
+- Or `POST /api/companies/<id>/agent-token`, the same body.
+- An agent token can be shown again whenever you need it, and it can't approve. Never give the agent your approver token: the agent tools refuse it (403), and Pacioli records that too.
+
+**The sample month** (`yarn agent:scenario`) needs both tokens in the environment: `PACIOLI_APPROVER_TOKEN` and `PACIOLI_AGENT_TOOL_TOKEN`.
+
+More: [`docs/several-companies.md`](several-companies.md).
+
+## Replace the approver key
+
+Replace it when someone else may have it: for example when your agent was given it. Home then says so ("Your agent sent your approver key"). Pacioli refuses that key on the agent tools, but whoever holds it can approve.
+
+1. Take the approver key out of your agent, and give the agent its agent key (**Connect your agent**).
+2. Stop the server.
+3. Move the key's file aside. Keep it until the new key works.
+   - Your first company: `.pacioli/approver.token`. In RealTimeX (the Local App), also move `approver.claimed` from the data folder, so the setup page shows the new key once.
+   - A further company: `.pacioli/companies/<id>/approver.token`. It isn't made again on its own, so write a new one: `openssl rand -hex 32 > .pacioli/companies/<id>/approver.token`, then `chmod 600` it.
+   - If you set `PACIOLI_APPROVER_TOKEN` yourself, change that instead.
+4. Start the server. For your first company the log says `created approver token …`. Sign in again with the new key, and give a further company's new key to whoever approves for it (**Show approver token** on the Companies page).
+5. Approvals given with the old key for drafts not yet posted no longer verify: approve them again. Posted documents don't change. More: `agent-tools/APPROVALS.md`, "Token rotation".
+6. Dismiss the alert on Home, with a reason such as "Replaced it". This alert stays until you do: the agent sending its own key (step 1) doesn't replace the approver key.
 
 ## 9. Build the Local App
 

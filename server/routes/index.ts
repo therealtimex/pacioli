@@ -5,6 +5,7 @@
  * under server/routes/ and add one line below.
  */
 import type { Router } from '../http';
+import * as agentAccess from './agentAccess';
 import * as agentTools from './agentTools';
 import * as approvals from './approvals';
 import * as cashiers from './cashiers';
@@ -22,6 +23,7 @@ export function registerRoutes(router: Router) {
   health.register(router);
   localApp.register(router);
   agentTools.register(router);
+  agentAccess.register(router);
   approvals.register(router);
   companies.register(router);
   till.register(router);

@@ -27,7 +27,22 @@ import {
 } from '../agent-tools/cashierCredential';
 import { getFyo, isCoreReady } from './core';
 
+/**
+ * #68 (lead r85): why `company_token_required` was answered, for the
+ * owner's record of refused agent calls (server/agentRefusals.ts). Never
+ * sent: the router answers with the status, code and message only.
+ * `companyId` is the refused folder whose token it was (archived, or read at
+ * boot and not opened).
+ */
+export type TokenRefusal =
+  | { kind: 'no_key' }
+  | { kind: 'unknown_key' }
+  | { kind: 'refused_company'; companyId: string };
+
 export class CompanyError extends Error {
+  /** #68: set on `company_token_required` only; never in an answer. */
+  refusal?: TokenRefusal;
+
   constructor(
     public status: number,
     public code: string,
@@ -191,12 +206,15 @@ export function resetRefusedTokens(): void {
   refusedTokens.clear();
 }
 
-/** Whether `token` is a refused company's (every digest compared). */
-function isRefusedToken(token: string): boolean {
+/**
+ * The refused company whose token `token` is, if any (every digest
+ * compared, whatever matched: #68 keeps the folder's id for the owner).
+ */
+function refusedTokenOwner(token: string): string | null {
   const d = digest(token);
-  let hit = false;
-  for (const list of refusedTokens.values())
-    for (const a of list) if (timingSafeEqual(a, d)) hit = true;
+  let hit: string | null = null;
+  for (const [id, list] of refusedTokens)
+    for (const a of list) if (timingSafeEqual(a, d)) hit = id;
   return hit;
 }
 
@@ -237,6 +255,16 @@ export function companyHoldingToken(token: string | null): string | null {
   return null;
 }
 
+function tokenRequired(refusal: TokenRefusal): CompanyError {
+  const e = new CompanyError(
+    401,
+    'company_token_required',
+    "This installation keeps several companies: use the company's own token"
+  );
+  e.refusal = refusal;
+  return e;
+}
+
 /**
  * The company a request is for, from its token. With one company it is
  * always `main`, whatever the token: the routes' own auth then refuses a
@@ -253,7 +281,8 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   // open company's tokens (verifier-2 r44 note 3; both of a company's,
   // agent-dev r85 note 1). So the time tells neither which company matched,
   // nor which kind of token, nor whether a token once worked.
-  const refused = given ? isRefusedToken(given) : false;
+  const refusedBy = given ? refusedTokenOwner(given) : null;
+  const refused = refusedBy !== null;
   const hits = given
     ? all.map((c) => {
         const approver = same(c.approverToken(), given);
@@ -267,11 +296,7 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   // token (a folder holding a copy of main's token files would otherwise
   // lock main out). Both are computed above, so the time is the same.
   if (refused && !hits.includes(true))
-    throw new CompanyError(
-      401,
-      'company_token_required',
-      "This installation keeps several companies: use the company's own token"
-    );
+    throw tokenRequired({ kind: 'refused_company', companyId: refusedBy });
   // #65 (plan-65 B): a cashier-shaped bearer is a live cashier of one open
   // company (every company's cashiers compared), or refused, whatever the
   // company count: never taken as main's.
@@ -292,11 +317,7 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   } else {
     company = all[hits.indexOf(true)];
     if (!company)
-      throw new CompanyError(
-        401,
-        'company_token_required',
-        "This installation keeps several companies: use the company's own token"
-      );
+      throw tokenRequired(given ? { kind: 'unknown_key' } : { kind: 'no_key' });
   }
   const named = req.headers['x-pacioli-company'];
   if (typeof named === 'string' && named.trim() !== company.id)

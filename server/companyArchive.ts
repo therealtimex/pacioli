@@ -371,3 +371,35 @@ export async function revealApproverToken(
   await auditOwner('company_token_shown', who, { id });
   return { id, approverToken: token };
 }
+
+/**
+ * #68 (lead r84/r85, option A): a company's agent token, for the owner to
+ * give that company's agent. Any open company, `main` too; never an
+ * archived one. Recorded in `main`'s log (`agent_token_shown`), never with
+ * the token. An agent key can't approve or reach the approver surface, so
+ * showing it again on purpose widens nothing.
+ */
+export async function revealAgentToken(
+  id: string,
+  who: OwnerAct
+): Promise<{ id: string; agentToken: string }> {
+  const company = id === MAIN_COMPANY ? mainCompany() : companyById(id);
+  if (!company) {
+    if (isArchived(id))
+      throw new CompanyError(
+        409,
+        'company_archived',
+        `Company ${id} is archived`
+      );
+    throw new CompanyError(404, 'company_not_found', `No company ${id}`);
+  }
+  const token = company.agentToken()?.trim();
+  if (!token)
+    throw new CompanyError(
+      409,
+      'incomplete',
+      `Company ${id} has no agent token`
+    );
+  await auditOwner('agent_token_shown', who, { id });
+  return { id, agentToken: token };
+}

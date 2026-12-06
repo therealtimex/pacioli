@@ -2353,10 +2353,11 @@ export default language({
     'companies.token.approverToken': 'Its approver token',
     'companies.token.approverTokenHelp':
       'Yours: you sign in to this company and approve with it. Never give it to an agent.',
-    'companies.token.agentToken': 'Its agent token',
-    'companies.token.agentTokenHelp': 'For this company’s agent only.',
+    'companies.token.agentToken': 'Its agent key',
+    'companies.token.agentTokenHelp':
+      'For this company’s agent only: with it the agent drafts, never approves.',
     'companies.notAgain':
-      'Copy both now: this page won’t show them again. When you leave it, they are gone.',
+      'Copy both now. When you leave this page they are gone from it; you can show either again from the list, and each time is recorded.',
     'companies.saved': 'I saved both',
     'companies.new.title': 'New company',
     'companies.new.intro':
@@ -2395,7 +2396,7 @@ export default language({
       'Kept on disk, never opened. Unarchiving backs a company up first, then opens it again.',
     'companies.revealed': '{name}’s approver token',
     'companies.revealedNotAgain':
-      'Copy it now: this page won’t show it again. When you leave it, it is gone.',
+      'Copy it now. When you leave this page it is gone from it; you can show it again, and each time is recorded.',
     'companies.revealedSaved': 'I saved it',
     'companies.new.chooseCountry': 'Choose its country',
     'companies.new.countryListHelp':
@@ -2411,11 +2412,11 @@ export default language({
     'companies.act.what.unarchive':
       '{name} is backed up first, then opened again with its own tokens.',
     'companies.act.what.reveal':
-      'Its approver token is shown once, on this page only. Whoever has it approves for {name}: never give it to an agent.',
+      'Its approver token is shown on this page only, and the showing is recorded. Whoever has it approves for {name}: never give it to an agent.',
     'companies.act.send.rename': 'Rename',
     'companies.act.send.archive': 'Archive',
     'companies.act.send.unarchive': 'Unarchive',
-    'companies.act.send.reveal': 'Show it once',
+    'companies.act.send.reveal': 'Show it',
     'companies.act.reason': 'Reason',
     'companies.act.reasonHelp':
       'Recorded in the action log, with your name ({name}).',
@@ -2655,5 +2656,95 @@ export default language({
     'app.role.owner': 'Owner',
     'app.role.approver': 'Approver',
     'app.role.cashier': 'Cashier',
+    // #68 P2 (S1-1, S3-8, S3-11): the agent's refused calls and its key.
+    'agentAccess.reason.cashier_sign_ins':
+      'Your agent was refused at {at}. This company has cashier sign-ins, so your agent now needs its key on this computer too.',
+    'agentAccess.reason.approver_key':
+      'Your agent sent your approver key at {at}. Pacioli refused it here, but anyone holding that key can approve. Take it out of your agent, give the agent its agent key, and replace your approver key.',
+    'agentAccess.reason.remote_bad_key':
+      'An agent on another computer was refused at {at}: its key is missing or wrong.',
+    'agentAccess.reason.no_key':
+      'A call reached Pacioli at {at} without a company key. Since you keep several companies, every agent needs its own company’s key, your main company’s agent too.',
+    'agentAccess.reason.unknown_key':
+      'A call at {at} sent a key that belongs to no company here (an old or mistyped key).',
+    'agentAccess.reason.archived_company':
+      'The agent of {name} (archived) was refused at {at}: its company is archived.',
+    'agentAccess.reason.unopened_company':
+      'The agent of {name} was refused at {at}: its company’s folder didn’t open (see Companies).',
+    'agentAccess.short.cashier_sign_ins':
+      'No agent key: this company has cashier sign-ins',
+    'agentAccess.short.approver_key': 'The approver key sent by the agent',
+    'agentAccess.short.remote_bad_key':
+      'From another computer: the key missing or wrong',
+    'agentAccess.short.no_key': 'No company key sent',
+    'agentAccess.short.unknown_key': 'A key that is no company’s',
+    'agentAccess.short.archived_company': 'The key of {name} (archived)',
+    'agentAccess.short.unopened_company':
+      'The key of {name}, whose folder didn’t open',
+    'agentAccess.count.one': '{count} refused call since {first}.',
+    'agentAccess.count.other': '{count} refused calls since {first}.',
+    'agentAccess.do.connect': 'Connect your agent',
+    'agentAccess.do.connectAll': 'Connect your agents',
+    'agentAccess.do.companies': 'Open Companies',
+    'agentAccess.dismiss': 'Dismiss',
+    'agentAccess.dismissTitle': 'Dismiss this alert?',
+    'agentAccess.dismissWhat':
+      'It goes from Home until the agent is refused again. The refused calls stay listed in Agent activity.',
+    'agentAccess.details': 'Details',
+    'agentAccess.howReplace': 'How to replace it',
+    'agentAccess.refusedTitle': 'Refused before reaching the books',
+    'agentAccess.refusedIntro':
+      'Calls Pacioli refused because the agent’s key was missing or wrong. Nothing was drafted.',
+    'agentAccess.col.what': 'What happened',
+    'agentAccess.col.times': 'Times',
+    'agentKey.title': 'Connect your agent',
+    'agentKey.intro':
+      'Your agent drafts the books of {name} with its own key, the agent key. With it the agent can’t approve anything. Never give it your approver key.',
+    'agentKey.inUse': 'Your agent last sent its key at {at}.',
+    'agentKey.notSeen': 'Pacioli hasn’t seen your agent send its key yet.',
+    'agentKey.connected': 'Connected: your agent sent its key at {at}.',
+    'agentKey.connectedReplace':
+      'Connected: your agent sent its key at {at}. Now replace your approver key.',
+    'agentKey.key': 'The agent key',
+    'agentKey.keyWhat':
+      'Show it to copy it for your agent. Each time it’s shown is recorded, with your name and reason.',
+    'agentKey.show': 'Show the agent key',
+    'agentKey.hide': 'Hide it',
+    'agentKey.shownAgain':
+      'Shown now, on this page only. You can show it again here; each time is recorded.',
+    'agentKey.where': 'Where to put it',
+    'agentKey.where.own':
+      'An agent of your own sends it with every call, as this header:',
+    'agentKey.where.realtimex':
+      'In RealTimeX: keep it in RealTimeX secrets, and give the agent the item’s name.',
+    'agentKey.where.fileQ': 'Where is it on this computer?',
+    'agentKey.where.file':
+      'In the file agent.token, in Pacioli’s data folder, next to the approver token’s file.',
+    'agentKey.never':
+      'Never paste the key into a chat, and never give the agent your approver key.',
+    'agentKey.confirm.title': 'Show the agent key?',
+    'agentKey.confirm.what':
+      'It’s shown on this page only. Whoever has it can draft for {name}, but not approve. The showing is recorded with your name and reason, never the key.',
+    'agentKey.confirm.send': 'Show it',
+    'cashiers.agent.willNeed':
+      'This is the first cashier: once they exist, your agent needs its own key on this computer too. You connect it in the next step.',
+    'cashiers.agent.keyInUse':
+      'Your agent already sends its key: nothing changes for it.',
+    'cashiers.agent.stepTitle': 'Next: connect your agent',
+    'cashiers.agent.now':
+      'From now on your agent needs this company’s agent key on this computer too. Without it, its calls are refused.',
+    'companies.agentKey': 'Show agent key',
+    'companies.revealedAgent': '{name}’s agent key',
+    'companies.act.title.agentKey': 'Show {name}’s agent key',
+    'companies.act.what.agentKey':
+      'Its agent key is shown on this page only, for you to give to {name}’s agent. With it the agent drafts but can’t approve. You can show it again; each time is recorded.',
+    'companies.act.send.agentKey': 'Show it',
+    'companies.agents.before':
+      'This is your first further company: from then on every agent needs its own company’s key, your main company’s agent too. You connect them in the next step.',
+    'companies.agents.stepTitle': 'Connect your agents',
+    'companies.agents.now':
+      'You now keep several companies, so every agent needs its own company’s key, your main company’s agent too. Without it, its calls are refused.',
+    'companies.agents.showMain': 'Show your main company’s agent key',
+    'companies.agents.done': 'Done',
   },
 });
