@@ -126,7 +126,8 @@ interface RealisedPart {
  * transaction-rate amount, `round(foreign × exchangeRate)` (or its
  * transactionAmount without a rate), less the amount posted; gain
  * positive. An entry counts only when its lines' differences add up to its
- * generated exchange-difference line, as posting made them.
+ * generated exchange-difference line, as posting made them, or to 0 when it
+ * has none (differences that cancel within the entry).
  */
 async function realisedOnItems(
   fyo: Fyo,
@@ -137,9 +138,19 @@ async function realisedOnItems(
     fields: ['parent'],
     filters: { isExchangeDifference: true },
   })) as { parent: string }[];
-  const names = [...new Set(generated.map((g) => g.parent))].filter((n) =>
-    entries.has(n)
-  );
+  // An entry whose differences cancel has no generated line (posting adds
+  // one only for a non-zero total), so read too every entry with a foreign
+  // line on an item account; its missing generated line counts as 0.
+  const foreign = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'account'],
+    filters: { currency: ['!=', ''] },
+  })) as { parent: string; account: string }[];
+  const names = [
+    ...new Set([
+      ...generated.map((g) => g.parent),
+      ...foreign.filter((f) => onItem(String(f.account))).map((f) => f.parent),
+    ]),
+  ].filter((n) => entries.has(n));
   type Line = Record<string, unknown>;
   const byEntry = new Map<string, Line[]>();
   for (let i = 0; i < names.length; i += 500) {
