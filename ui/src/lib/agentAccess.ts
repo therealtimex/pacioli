@@ -154,6 +154,18 @@ export const keyedSince = (keyInUseAt: string | null, at: string): boolean =>
   !!keyInUseAt && Date.parse(keyInUseAt) > Date.parse(at);
 
 /**
+ * The refusals an alert keeps telling, whatever came after them in its run,
+ * worst first. lead r94: a leaked approver key. lead r123 (#83, Product/UX
+ * on f405a3e8): the company's key from another workspace, or from one that
+ * keeps another company, over a later call that named no workspace. Within
+ * a tier, the latest of its reasons.
+ */
+const KEPT_TIERS: readonly (readonly RefusalReason[])[] = [
+  ['approver_key'],
+  ['workspace_mismatch', 'workspace_has_company'],
+];
+
+/**
  * The open alerts, the company's first, then the installation's (the
  * owner's only, as the server answers). A scope that is closed, or whose
  * reason this UI doesn't know, gives none.
@@ -166,11 +178,21 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
     s: RefusalScope | undefined,
     companies: RefusedCompany[] = []
   ) => {
-    // lead r94: a leaked approver key is the one to tell, whatever came
-    // after it (the record stays up for it until it's dismissed).
-    const leaked = s?.byReason?.find((b) => b.reason === 'approver_key');
-    const last = leaked
-      ? { ...leaked, at: leaked.lastAt, tool: leaked.lastTool }
+    // lead r94, r123: the worst refusal of the run is the one to tell,
+    // whatever came after it (the server keeps these runs up until they're
+    // dismissed: STAY_UNTIL_DISMISSED).
+    let kept: RefusalScope['byReason'][number] | undefined;
+    for (const tier of KEPT_TIERS) {
+      for (const b of s?.byReason ?? [])
+        if (
+          tier.includes(b.reason) &&
+          (!kept || Date.parse(b.lastAt) > Date.parse(kept.lastAt))
+        )
+          kept = b;
+      if (kept) break;
+    }
+    const last = kept
+      ? { ...kept, at: kept.lastAt, tool: kept.lastTool }
       : s?.last;
     if (!s?.open || !last || !isReason(last.reason)) return;
     out.push({
