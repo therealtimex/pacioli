@@ -10,8 +10,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - A company's agent key, sent with `X-Pacioli-Workspace`, binds the company to that workspace on its first call. From then on, that key answers only from there.
   - Pacioli refuses the key from another workspace (`workspace_mismatch`), a workspace that already keeps another company (`workspace_has_company`), and the bound key sent without a workspace (`workspace_required`). Each refusal is recorded, and Home and Agent activity show it in words.
   - The owner can bind a company ahead, unbind it (which replaces its agent key), or replace an agent key. Each is recorded in the owner's log without the key.
-  - The skill's helper calls a tool with the key from RealTimeX's secrets, so the key is never in a command line.
+  - The skill's helper calls a tool with the key from RealTimeX's secrets, so the key is never in a command line, and sends it only to Pacioli on this computer.
   - The approver's pages, the till and calls without the agent key are unchanged. See `docs/several-companies.md`, "One RealTimeX workspace per company".
+  - **Before you update:** if one RealTimeX workspace keeps two companies' books, give each company its own workspace first. Otherwise, once the first company is linked to that workspace, the second company's agent key is refused there.
 
 ### Fixed
 - **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.

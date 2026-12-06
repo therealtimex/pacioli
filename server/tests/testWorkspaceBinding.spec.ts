@@ -22,6 +22,7 @@
  */
 import { execFile } from 'child_process';
 import fs from 'fs';
+import http from 'http';
 import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
@@ -339,6 +340,44 @@ test('only the agent key is held to its workspace', async (t) => {
   );
 });
 
+test('off the agent tools, an agent key neither binds nor is refused for its workspace (core-dev r87 note 1)', async (t) => {
+  const mainBefore = (await record(MAIN_TOKEN)).byReason;
+  const aBefore = (await record(keys.a.approver)).byReason;
+  const bind = await call(
+    'POST',
+    '/api/companies/main/workspace',
+    MAIN_AGENT,
+    act({ workspaceSlug: 'synth-ws-m9' }),
+    { 'x-pacioli-workspace': 'synth-ws-m9' }
+  );
+  t.deepEqual(
+    [bind.status, code(bind), binding('main')],
+    [403, 'FORBIDDEN', null],
+    "main's agent key naming a new workspace on an owner route: 403, and main stays unbound"
+  );
+  const view = await call('GET', '/api/view/company', keys.a.agent, undefined, {
+    'x-pacioli-workspace': WS_B,
+  });
+  t.deepEqual(
+    [view.status, code(view)],
+    [403, 'FORBIDDEN'],
+    "A's key from B's workspace on a view route: refused as an agent key there, not for its workspace"
+  );
+  t.deepEqual(
+    [
+      (await record(MAIN_TOKEN)).byReason,
+      (await record(keys.a.approver)).byReason,
+    ],
+    [mainBefore, aBefore],
+    'nothing recorded for either'
+  );
+  t.deepEqual(
+    await seen(MAIN_AGENT),
+    [200, null, 'Synth Main (sample)'],
+    'main still answers its agent with no workspace (unbound)'
+  );
+});
+
 test('two first calls at once: one binds, the other is refused', async (t) => {
   const [x, y] = await Promise.all([
     agent(MAIN_AGENT, 'synth-ws-m1'),
@@ -523,11 +562,13 @@ test("main's key: replaced only when it's the data folder's agent.token; unbind 
       unbind.status,
       unbind.json.agentKeyReplaced,
       unbind.json.agentToken,
-      typeof unbind.json.why,
+      /Bind the new workspace ahead until you replace the key/.test(
+        String(unbind.json.why)
+      ),
       binding('main'),
     ],
-    [200, false, null, 'string', null],
-    'unbound; its key kept, with why'
+    [200, false, null, true, null],
+    'unbound; its key kept, with why: bind the new workspace ahead (core-dev r87 note 5)'
   );
   t.deepEqual(
     (await actions())[0],
@@ -854,7 +895,7 @@ const HELPER = path.resolve(
   'skills',
   'pacioli',
   'scripts',
-  'pacioli-call.mjs'
+  'pacioli-call.js'
 );
 /** The skill's helper, as rtxexec runs it: the key only in its env. */
 function helper(
@@ -935,6 +976,75 @@ test("the skill's helper: the key from the environment only, the company and wor
     .map((r) => r.stdout + r.stderr)
     .join('\n');
   t.notOk(printed.includes(keys.c.agent), 'the key never printed');
+});
+
+test('the helper (agent-dev r154): a large answer arrives whole; the key is masked, sent only to this computer', async (t) => {
+  // A stand-in for Pacioli on loopback: one tool answers 200 KB (more than a
+  // pipe takes at once), another echoes the Authorization header it got.
+  const big = JSON.stringify({ success: true, result: 'x'.repeat(200_000) });
+  const stub = http.createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(
+      req.url === '/api/agent-tools/big_answer'
+        ? big
+        : JSON.stringify({
+            success: true,
+            result: { authorization: req.headers.authorization ?? null },
+          })
+    );
+  });
+  await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+  const port = (stub.address() as { port: number }).port;
+  const key = keys.c.agent;
+  const env = { PACIOLI_AGENT_TOOL_TOKEN: key };
+  try {
+    const whole = await helper(
+      ['big_answer', '--url', `http://127.0.0.1:${port}`],
+      env
+    );
+    t.deepEqual(
+      [whole.status, whole.stdout.length, whole.stdout === `${big}\n`],
+      [0, big.length + 1, true],
+      '4a: 200 KB through a pipe arrives whole, exit 0'
+    );
+    const echoed = await helper(
+      ['echo_key', '--url', `http://localhost:${port}`],
+      env
+    );
+    t.deepEqual(
+      [echoed.status, /"Bearer \[agent key\]"/.test(echoed.stdout)],
+      [0, true],
+      '4b: an answer that carries the key prints [agent key] (localhost is this computer)'
+    );
+    const inOption = await helper(['echo_key', `--key=${key}`], env);
+    t.deepEqual(
+      [inOption.status, inOption.stderr.includes('--key=[agent key]')],
+      [2, true],
+      '2c: an unknown option with the key in it is masked'
+    );
+    const away = await Promise.all(
+      [
+        'http://192.0.2.1:7430',
+        'https://127.0.0.1.example.com',
+        `http://127.0.0.2:${port}`,
+      ].map((url) => helper(['echo_key', '--url', url], env))
+    );
+    t.deepEqual(
+      away.map((r) => [r.status, /on this computer/.test(r.stderr)]),
+      [
+        [2, true],
+        [2, true],
+        [2, true],
+      ],
+      '2b: another host (even 127.0.0.2, or a name that starts 127.0.0.1): 2, before any connection'
+    );
+    const printed = [whole, echoed, inOption, ...away]
+      .map((r) => r.stdout + r.stderr)
+      .join('\n');
+    t.notOk(printed.includes(key), 'the key is in nothing printed');
+  } finally {
+    await new Promise((r) => stub.close(r));
+  }
 });
 
 test('no key is ever in a log, a record, a binding or the owner log', async (t) => {

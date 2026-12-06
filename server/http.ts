@@ -183,7 +183,9 @@ export class Router {
         );
       if (!route.options.noCompany) await readCashiersFor(req);
       try {
-        company = route.options.noCompany ? mainCompany() : resolveCompany(req);
+        company = route.options.noCompany
+          ? mainCompany()
+          : resolveCompany(req, { agentSurface: !!route.options.agentSurface });
       } catch (e) {
         if (e instanceof CompanyError) {
           if (route.options.agentSurface && e.refusal)

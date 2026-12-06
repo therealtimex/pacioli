@@ -103,6 +103,32 @@ test('plugin manifest: version, the app, the port', (t) => {
   t.end();
 });
 
+test("#83 the skill's helper passes the host's plugin validator: CommonJS, env read named", (t) => {
+  // The validator (realtimex-plugin-developer validate-plugin.cjs) reads
+  // every .js/.mjs in the plugin as plugin code; P1's .mjs failed it.
+  const dir = path.join(root, 'plugin', 'skills', 'pacioli', 'scripts');
+  t.deepEqual(fs.readdirSync(dir), ['pacioli-call.js'], 'one helper, .js');
+  const src = fs.readFileSync(path.join(dir, 'pacioli-call.js'), 'utf8');
+  t.notOk(
+    /^\s*(import\s+[\w{*"']|export\s+(default|const|function|class|let|var|\{))/m.test(
+      src
+    ),
+    'no ES module syntax'
+  );
+  t.ok(
+    /^\s*\/\/\s*realtimex-plugin-validator:\s*allow-process-env\s+--\s*(.{20,})\s*$/m.test(
+      src
+    ),
+    'its environment read is the named exception (the key from rtxexec)'
+  );
+  t.notOk(/\bconsole\./.test(src), 'no console calls');
+  t.ok(
+    (fs.statSync(path.join(dir, 'pacioli-call.js')).mode & 0o111) !== 0,
+    'executable'
+  );
+  t.end();
+});
+
 test('skill: frontmatter, and every tool it names exists', (t) => {
   const skill = fs.readFileSync(
     path.join(root, 'plugin', 'skills', 'pacioli', 'SKILL.md'),

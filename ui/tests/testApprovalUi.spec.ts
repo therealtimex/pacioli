@@ -25684,6 +25684,81 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       'the r97 words in en, vi and pl'
     );
 
+    // #83 (Product/UX S4-6, lead r105): the three workspace alerts' Dismiss
+    // dialog says when to dismiss; the approver key's keeps its own line.
+    const dismissLines = async (reason: Reason) => {
+      const m = await mountApp(
+        'Home.vue',
+        '/',
+        {},
+        withFocus({
+          agentAccess: async () =>
+            view(scope(reason, { keyInUseAt: null }), null),
+        })
+      );
+      await until(() => m.byTest('home-agent-alert').length > 0);
+      await press(m.byTest('home-agent-alert-dismiss')[0]);
+      const out = [
+        flat(m.byTest('home-agent-dismiss-workspace')[0]),
+        m.byTest('home-agent-dismiss-replace').length,
+      ];
+      m.unmount();
+      return out;
+    };
+    const onceOwn = ses.t('agentAccess.dismissWorkspace');
+    t.deepEqual(
+      [
+        await dismissLines('workspace_required'),
+        await dismissLines('workspace_mismatch'),
+        await dismissLines('workspace_has_company'),
+        await dismissLines('approver_key'),
+        await dismissLines('cashier_sign_ins'),
+      ],
+      [
+        [onceOwn, 0],
+        [onceOwn, 0],
+        [onceOwn, 0],
+        ['', 1],
+        ['', 0],
+      ],
+      'Home: a workspace alert’s Dismiss dialog says “Dismiss it once this company’s agent key is only in its own workspace”; not for the approver key or other reasons'
+    );
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        ['agentAccess.dismissWorkspace']
+          .filter((k) => !(TABLES[l] as Record<string, string>)[k])
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'its words in en, vi and pl'
+    );
+    t.ok(
+      (['en', 'vi', 'pl'] as const).every((l) => {
+        const w = TABLES[l] as Record<string, string>;
+        const named = {
+          en: /^This company’s agent key/,
+          vi: /^Mã agent của công ty này/,
+          pl: /^Klucz agenta tej firmy/,
+        }[l];
+        return acc.WORKSPACE_REASONS.every((r) =>
+          named.test(w[`agentAccess.reason.${r}`])
+        );
+      }),
+      'the three alerts name the key: this company’s agent key (Product/UX S2-2)'
+    );
+    t.ok(
+      (['en', 'vi', 'pl'] as const).every((l) =>
+        ({
+          en: /missing or wrong, or came from the wrong workspace\./,
+          vi: /thiếu hoặc sai, hoặc được gửi từ sai không gian làm việc\./,
+          pl: /brakowało, był błędny albo przyszedł z niewłaściwego obszaru roboczego\./,
+        }[l].test(
+          (TABLES[l] as Record<string, string>)['agentAccess.refusedIntro']
+        ))
+      ),
+      'Agent activity’s intro also names the wrong workspace (lead r106)'
+    );
+
     // 10b. Connect your agent: Connected only on a change (ui-dev r108 nit);
     // RealTimeX first, then the header, and ?where=1 focuses it (S4 11);
     // Show with no reason: focus to the field (S4 12).

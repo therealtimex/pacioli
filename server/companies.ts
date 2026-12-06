@@ -287,7 +287,14 @@ function tokenRequired(refusal: TokenRefusal): CompanyError {
  * time), and a request without one is refused rather than taken as `main`.
  * `X-Pacioli-Company`, if sent, must name that same company.
  */
-export function resolveCompany(req: http.IncomingMessage): CompanyContext {
+export function resolveCompany(
+  req: http.IncomingMessage,
+  // #83 (core-dev r87 note 1): the agent tools' routes. The workspace is
+  // checked (and bound) there only: elsewhere the agent key reaches nothing
+  // (the view and approver routes refuse it), so a keyed call there neither
+  // binds nor is refused for its workspace.
+  { agentSurface = false }: { agentSurface?: boolean } = {}
+): CompanyContext {
   const all = companies();
   const given = bearer(req);
   // Both checks run before either is read (lead r68 item 3): the refused
@@ -347,7 +354,7 @@ export function resolveCompany(req: http.IncomingMessage): CompanyContext {
   // #83: only the company's agent key is held to its workspace. The
   // approver's pages, a cashier's till and a call without the key (loopback
   // with one company and no cashiers, as before) are unchanged.
-  if (!cashierHits && agentKeyOf === company.id)
+  if (agentSurface && !cashierHits && agentKeyOf === company.id)
     checkWorkspace(company.id, req.headers['x-pacioli-workspace']);
   return company;
 }

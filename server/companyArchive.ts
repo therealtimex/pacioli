@@ -511,7 +511,9 @@ export async function unbindCompanyWorkspace(
     agentToken = replaceAgentToken(id);
   } catch (e) {
     if (!(e instanceof CompanyError) || e.code !== 'agent_key_in_env') throw e;
-    why = e.message;
+    // core-dev r87 note 5: the old workspace still holds a key that works.
+    why =
+      "main's agent key is set in PACIOLI_AGENT_TOOL_TOKEN, so it was kept, and the old workspace's next call would link main to it again. Bind the new workspace ahead until you replace the key there and restart (docs/getting-started.md).";
   }
   unbindWorkspace(id);
   await auditOwner('workspace_unbound', who, {

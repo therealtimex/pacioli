@@ -4,7 +4,7 @@
  * the key ever being on a command line or in a file.
  *
  *   rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://pacioli-agent-<company id> -- \
- *     node <skill>/scripts/pacioli-call.mjs <tool> [input.json | -] \
+ *     node <skill>/scripts/pacioli-call.js <tool> [input.json | -] \
  *       [--url http://127.0.0.1:<port>] [--company <id>] [--workspace <slug>]
  *
  * - The key comes only from PACIOLI_AGENT_TOOL_TOKEN (rtxexec puts the
@@ -13,17 +13,31 @@
  * - `--company` sends X-Pacioli-Company and `--workspace` sends
  *   X-Pacioli-Workspace. Each can also come from PACIOLI_COMPANY and
  *   PACIOLI_WORKSPACE. `--url` (or PACIOLI_URL) is the app's address,
- *   http://127.0.0.1:7430 if not given.
- * - Prints the answer's body. Exits 0 when the call succeeded, 1 when it was
- *   refused or failed, and 2 when the command itself is wrong. The key never
- *   appears in what it prints.
+ *   http://127.0.0.1:7430 if not given. Pacioli is a Local App on this
+ *   computer, so the key goes only to 127.0.0.1, localhost or ::1: any other
+ *   host exits 2 before a connection is made (agent-dev r154 2b).
+ * - Prints the answer's body, all of it, then ends (agent-dev r154 2a: an
+ *   exit straight after a write to a pipe cut a large answer off). Exits 0
+ *   when the call succeeded, 1 when it was refused or failed, and 2 when the
+ *   command itself is wrong. The key never appears in what it prints.
+ *
+ * CommonJS, so that the host's plugin validator reads it as it reads plugin
+ * code; it is a command the agent runs, not plugin code the host loads.
  */
-import fs from 'fs';
+// realtimex-plugin-validator: allow-process-env -- a command run under rtxexec, which hands it the workspace's secret in PACIOLI_AGENT_TOOL_TOKEN; no plugin configuration is read here
+'use strict';
+const fs = require('fs');
+
+// Read first, so that every message can mask it (agent-dev r154 2c).
+const key = (process.env.PACIOLI_AGENT_TOOL_TOKEN ?? '').trim();
+const mask = (text) =>
+  key ? String(text).split(key).join('[agent key]') : String(text);
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 function usage(message) {
   process.stderr.write(
-    `pacioli-call: ${message}\n` +
-      'usage: rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://<item> -- node pacioli-call.mjs <tool> [input.json | -] [--url <url>] [--company <id>] [--workspace <slug>]\n'
+    `pacioli-call: ${mask(message)}\n` +
+      'usage: rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://<item> -- node pacioli-call.js <tool> [input.json | -] [--url <url>] [--company <id>] [--workspace <slug>]\n'
   );
   process.exit(2);
 }
@@ -62,8 +76,11 @@ try {
 }
 if (base.protocol !== 'http:' && base.protocol !== 'https:')
   usage('--url must be http or https');
+if (!LOOPBACK.has(base.hostname))
+  usage(
+    `--url must be Pacioli on this computer (127.0.0.1, localhost or ::1), not ${base.hostname}: the key goes nowhere else`
+  );
 
-const key = (process.env.PACIOLI_AGENT_TOOL_TOKEN ?? '').trim();
 if (!key)
   usage(
     'PACIOLI_AGENT_TOOL_TOKEN is empty: run this through rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://<item>, with the item the Human named'
@@ -79,7 +96,6 @@ if (inputFrom) {
   }
 }
 
-const mask = (text) => text.split(key).join('[agent key]');
 const headers = {
   'content-type': 'application/json',
   authorization: `Bearer ${key}`,
@@ -88,21 +104,25 @@ if (options.company) headers['x-pacioli-company'] = options.company.trim();
 if (options.workspace)
   headers['x-pacioli-workspace'] = options.workspace.trim();
 
-try {
-  const res = await fetch(
-    new URL(`/api/agent-tools/${tool}`, base).toString(),
-    { method: 'POST', headers, body }
-  );
-  const text = await res.text();
-  process.stdout.write(`${mask(text)}\n`);
-  let ok = res.ok;
+async function call() {
   try {
-    ok = ok && JSON.parse(text).success !== false;
-  } catch {
-    // not JSON: the status decides
+    const res = await fetch(
+      new URL(`/api/agent-tools/${tool}`, base).toString(),
+      { method: 'POST', headers, body }
+    );
+    const text = await res.text();
+    let ok = res.ok;
+    try {
+      ok = ok && JSON.parse(text).success !== false;
+    } catch {
+      // not JSON: the status decides
+    }
+    // No process.exit() here: it would drop what a pipe hasn't taken yet.
+    process.exitCode = ok ? 0 : 1;
+    process.stdout.write(`${mask(text)}\n`);
+  } catch (e) {
+    process.exitCode = 1;
+    process.stderr.write(`pacioli-call: ${mask(e.message ?? e)}\n`);
   }
-  process.exit(ok ? 0 : 1);
-} catch (e) {
-  process.stderr.write(`pacioli-call: ${mask(String(e.message ?? e))}\n`);
-  process.exit(1);
 }
+void call();
