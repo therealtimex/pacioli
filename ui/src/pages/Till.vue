@@ -56,6 +56,7 @@ import { amt, when } from '../lib/format';
 import { ApiError } from '../lib/api';
 import { api, handleError as baseError, token } from '../lib/useApi';
 import { tillWaitOf } from '../lib/tillWait';
+import { focusAfter } from '../lib/focusHeading';
 import type { TillWait } from '../lib/tillWait';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
@@ -182,7 +183,8 @@ const canOpen = computed(() =>
 );
 watch(pageWait, (now, before) => {
   if (before && !now && canOpen.value)
-    void nextTick(() => document.getElementById('till-open-heading')?.focus());
+    // #80 / #68: the shared helper (waits a turn, then focuses).
+    void focusAfter('#till-open-heading');
 });
 function pickTill(name: string) {
   void router.replace({ query: { ...route.query, till: name } });
@@ -288,8 +290,7 @@ watch(customer, () => {
 });
 async function customerFailed(words: string) {
   customerError.value = words;
-  await nextTick();
-  document.getElementById('till-customer')?.focus();
+  await focusAfter('#till-customer');
 }
 const coupon = ref('');
 const points = ref('');

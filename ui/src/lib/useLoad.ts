@@ -4,9 +4,18 @@
  * The data shown is always the answer to the latest request: a new load
  * clears what the previous one showed (so a document that is not found never
  * leaves the last document on screen under the new name), and an answer to
- * an earlier request that arrives late is dropped. A till wait stays
- * mounted while rereading the same source; pages whose source can change
- * pass its key so a different document never shows the previous wait.
+ * an earlier request that arrives late is dropped.
+ *
+ * `load({ keep: true })` reloads the same thing after an action: what's
+ * shown stays until the answer comes (tools-verify2 r72: a cleared list
+ * unmounted Companies' shown key, and the focus meant for it, while the
+ * list reloaded). If the reload fails, the error shows above what was there.
+ *
+ * #80: a till wait stays mounted while the same source is read again. A
+ * page whose document can change (another session's name, say) must pass
+ * `source`, its key: without one every load counts as the same source, and
+ * a different document would show the previous one's wait until answered.
+ * `keep` is about the data, `source` about the wait: they don't interact.
  */
 import { ref } from 'vue';
 import type { Ref } from 'vue';
@@ -17,12 +26,12 @@ import type { TillWait } from './tillWait';
 export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
   const data = ref<T | null>(null) as Ref<T | null>;
   const error = ref('');
-  /** #79: a till's refusal (a wait, shown with Try again), else null. */
+  /** #79: a till's refusal (a wait, said in the till's words), else null. */
   const wait = ref<TillWait | null>(null);
   const loading = ref(false);
   let latest = 0;
   let previousSource: unknown;
-  async function load() {
+  async function load(opts?: { keep?: boolean }) {
     const seq = ++latest;
     const currentSource = source?.();
     loading.value = true;
@@ -31,7 +40,9 @@ export function useLoad<T>(fn: () => Promise<T>, source?: () => unknown) {
     // A different document must never inherit the previous one's wait.
     if (currentSource !== previousSource) wait.value = null;
     previousSource = currentSource;
-    data.value = null;
+    // #68: called as an event handler (onMounted(load), @click="load"), opts
+    // is not ours: only a literal keep: true keeps what's shown.
+    if (opts?.keep !== true) data.value = null;
     try {
       const out = await fn();
       if (seq === latest) {

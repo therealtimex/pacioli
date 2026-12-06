@@ -166,6 +166,7 @@ import type {
 import {
   allNodes,
   loadSfc,
+  mountedNodes,
   mountPage,
   mountSfc,
   renderSfc,
@@ -375,6 +376,25 @@ const downloads: unknown[][] = [];
  * Mocked for every page from the first mount, as downloads are.
  */
 const focusedAfter: string[] = [];
+/**
+ * tools-verify2 r72: whether each selector the pages asked focus to move to
+ * was on the rendered page when the real focusAfter would look (a turn
+ * later). Recording the selector alone passed while Companies' reload had
+ * unmounted the key card the selector named.
+ */
+const focusChecks: { sel: string; found: boolean }[] = [];
+/** focusAfter's selectors, looked up in the mounted pages' nodes. */
+function findFocusTarget(sel: string): boolean {
+  const nodes = mountedNodes();
+  let m: RegExpMatchArray | null;
+  if ((m = /^#([\w-]+)$/.exec(sel)))
+    return nodes.some((n) => n.props.id === m![1]);
+  if ((m = /^\[data-test="([\w-]+)"\]$/.exec(sel)))
+    return nodes.some((n) => n.props['data-test'] === m![1]);
+  // The shell's <main> isn't mounted here: the page's own heading.
+  if (sel === 'main h1') return nodes.some((n) => n.tag === 'h1');
+  throw new Error(`focusAfter mock: no lookup for ${sel}`);
+}
 let agentPollMs = agentAccessLib.AGENT_POLL_MS;
 
 /**
@@ -404,9 +424,16 @@ function mountApp(
       },
       'lib/focusHeading': {
         ...focusLib,
-        focusAfter: async (sel: string) => {
+        focusAfter: (sel: string) => {
           focusedAfter.push(sel);
-          return true;
+          // The real one looks a turn later (setTimeout 0): so does this.
+          return new Promise<boolean>((resolve) =>
+            setTimeout(() => {
+              const found = findFocusTarget(sel);
+              focusChecks.push({ sel, found });
+              resolve(found);
+            }, 0)
+          );
         },
       },
       'lib/agentAccess': { ...agentAccessLib, AGENT_POLL_MS: agentPollMs },
@@ -24639,7 +24666,12 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           flat(by('home-agent-alert-count')),
           String(by('home-agent-alert-action')?.props.href ?? ''),
           flat(by('home-agent-alert-action')),
-          flat(by('home-agent-alert-code')),
+          // lead r99 addendum 2: no raw code anywhere in the alert; Details
+          // only when it holds the approver key's How to replace it.
+          flat(a).includes('X_CODE'),
+          by('home-agent-alert-details')
+            ? flat(by('home-agent-alert-details'))
+            : null,
         ];
       });
       m.unmount();
@@ -24652,9 +24684,13 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       ses.tn('agentAccess.count', 3, { first: when(FIRST) }),
       r === 'cashier_sign_ins' || r === 'approver_key' || r === 'remote_bad_key'
         ? '/agent-key'
-        : '/companies',
+        : // lead r97 (Product/UX S4 10): Companies with its agents note.
+          '/companies?agents=1',
       ses.t(acc.actionKey(r)),
-      'X_CODE',
+      false,
+      r === 'approver_key'
+        ? `${ses.t('agentAccess.details')}${ses.t('agentAccess.howReplace')}`
+        : null,
     ];
     const homes: unknown[] = [];
     const expected: unknown[] = [];
@@ -24684,7 +24720,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     t.deepEqual(
       homes,
       expected,
-      'Home: one alert per open scope, for each of the seven reasons: its words with the time (and the refused company’s name), the count since the first, one action (Connect your agent, or Companies), the code under Details only'
+      'Home: one alert per open scope, for each of the seven reasons: its words with the time (and the refused company’s name), the count since the first, one action (Connect your agent, or Companies); no raw code (lead r99 addendum 2), Details only for the approver key’s How to replace it'
     );
     const quiet = await mountApp(
       'Home.vue',
@@ -25441,6 +25477,25 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       lk.byTest('agent-key-in-use').length,
     ];
     lk.unmount();
+    // lead r99 addendum 1: opened fresh after the agent has connected, the
+    // page's alert says what Home says (replace the approver key), not the
+    // leak's words.
+    const lkFresh = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      withFocus({
+        agentAccess: async () =>
+          view({ ...scope('approver_key'), keyInUseAt: ARRIVED }, null),
+      })
+    );
+    await until(() => lkFresh.byTest('agent-key-alert').length > 0);
+    const freshWords = flat(lkFresh.byTest('agent-key-alert')[0]);
+    lkFresh.unmount();
+    t.ok(
+      freshWords.startsWith(ses.t('agentAccess.reason.approver_key_connected')),
+      `the agent key page opened after the agent connected: the alert says “${freshWords}”`
+    );
     // A mixed run: a cashier refusal after the approver key's; the alert
     // tells the approver key's (the one the agent's key doesn't close).
     const mixed = acc.openAlerts(
@@ -25530,6 +25585,396 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       'Connect your agent left before its first read answered: no reads after (no poll left behind)'
     );
 
+    // 10. lead r97: the follow-up after the merge (the r89 list, Product/UX
+    // r3, verifier-2's r71 notes), pinned.
+    const LATER = '2026-12-05T03:20:00.000Z';
+    // 10a. Home: the approver key's alert once the agent has called with its
+    // key after the refusal (Product/UX r3 S3), its Dismiss dialog (S4), and
+    // Dismiss with no reason (S4 12).
+    const homeAlert = async (reason: Reason, keyInUseAt: string | null) => {
+      focused.length = 0;
+      const m = await mountApp(
+        'Home.vue',
+        '/',
+        {},
+        withFocus({
+          agentAccess: async () => view(scope(reason, { keyInUseAt }), null),
+        })
+      );
+      await until(() => m.byTest('home-agent-alert').length > 0);
+      const action = m.byTest('home-agent-alert-action')[0];
+      const out: unknown[] = [
+        flat(m.byTest('home-agent-alert-words')[0]),
+        String(action?.props.href ?? ''),
+        action?.props.target ?? null,
+        flat(action),
+        m.byTest('home-agent-alert-replace').length,
+        m.byTest('home-agent-alert-dismiss').length,
+      ];
+      await press(m.byTest('home-agent-alert-dismiss')[0]);
+      out.push(flat(m.byTest('home-agent-dismiss-replace')[0]));
+      await press(m.byTest('home-agent-dismiss-send')[0]);
+      await until(() => focused.length > 0);
+      out.push([...focused]);
+      m.unmount();
+      return out;
+    };
+    const leakedWords = ses.t(acc.reasonKey('approver_key')!, {
+      at: when(AT),
+      name: '',
+    });
+    t.deepEqual(
+      [
+        await homeAlert('approver_key', LATER),
+        await homeAlert('approver_key', FIRST),
+        await homeAlert('cashier_sign_ins', LATER),
+      ],
+      [
+        [
+          ses.t('agentAccess.reason.approver_key_connected'),
+          acc.REPLACE_KEY_DOC,
+          '_blank',
+          ses.t('agentAccess.howReplace'),
+          0,
+          1,
+          ses.t('agentAccess.dismissReplace'),
+          ['#home-agent-dismiss-reason'],
+        ],
+        [
+          leakedWords,
+          '/agent-key',
+          null,
+          ses.t('agentAccess.do.connect'),
+          1,
+          1,
+          ses.t('agentAccess.dismissReplace'),
+          ['#home-agent-dismiss-reason'],
+        ],
+        [
+          ses.t(acc.reasonKey('cashier_sign_ins')!, { at: when(AT), name: '' }),
+          '/agent-key',
+          null,
+          ses.t('agentAccess.do.connect'),
+          0,
+          1,
+          '',
+          ['#home-agent-dismiss-reason'],
+        ],
+      ],
+      'Home: the approver key’s alert after the agent’s key: “Your agent now sends its agent key …”, its button How to replace it (the docs, a new tab) next to Dismiss, not under Details; before it, as in r94; its Dismiss dialog says to dismiss once replaced (not for other reasons); Dismiss with no reason: focus to the field'
+    );
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        [
+          'agentAccess.reason.approver_key_connected',
+          'agentAccess.dismissReplace',
+          'cashiers.added',
+        ]
+          .filter((k) => !(TABLES[l] as Record<string, string>)[k])
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'the r97 words in en, vi and pl'
+    );
+
+    // 10b. Connect your agent: Connected only on a change (ui-dev r108 nit);
+    // RealTimeX first, then the header, and ?where=1 focuses it (S4 11);
+    // Show with no reason: focus to the field (S4 12).
+    focused.length = 0;
+    let stamp = FIRST;
+    let akReads = 0;
+    const ak = await mountApp(
+      'AgentKey.vue',
+      '/agent-key?where=1',
+      {},
+      {
+        ...withFocus({
+          agentAccess: async () => {
+            akReads++;
+            return view({ ...closed(), keyInUseAt: stamp }, null);
+          },
+        }),
+        'lib/agentAccess': { ...acc, AGENT_POLL_MS: 20 },
+      }
+    );
+    await until(() => ak.byTest('agent-key-in-use').length > 0);
+    await until(() => focused.length > 0);
+    const where = [
+      [...focused],
+      ak.where('id', 'agent-key-where').length,
+      indexOf(ak, 'agent-key-realtimex') < indexOf(ak, 'agent-key-header'),
+    ];
+    stamp = LATER;
+    const akFrom = akReads;
+    await until(() => akReads >= akFrom + 3);
+    const already = [
+      ak.byTest('agent-key-connected').length,
+      flat(ak.byTest('agent-key-in-use')[0]),
+    ];
+    focused.length = 0;
+    await press(ak.byTest('agent-key-show')[0]);
+    await press(ak.byTest('agent-key-send')[0]);
+    await until(() => focused.length > 0);
+    const akReason = [...focused];
+    ak.unmount();
+    t.deepEqual(
+      [where, already, akReason],
+      [
+        [['#agent-key-where'], 1, true],
+        [0, ses.t('agentKey.inUse', { at: at(LATER) })],
+        ['#agent-key-reason'],
+      ],
+      'Connect your agent: from Companies (?where=1) focus goes to Where to put it, RealTimeX before the header; an agent already connected sending its key again: no “Connected”, the in-use line moves on; Show with no reason: focus to the field'
+    );
+
+    // 10c. verifier-2 r71 note 1 (X2, X3): never two reads at once; none
+    // while the tab is hidden.
+    let x2Reads = 0;
+    let x2Release: () => void = () => undefined;
+    const x2 = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      {
+        ...withFocus({
+          agentAccess: async () => {
+            x2Reads++;
+            if (x2Reads === 2)
+              await new Promise<void>((r) => {
+                x2Release = r;
+              });
+            return view(scope('cashier_sign_ins'), null);
+          },
+        }),
+        'lib/agentAccess': { ...acc, AGENT_POLL_MS: 20 },
+      }
+    );
+    await until(() => x2Reads >= 2);
+    await new Promise((r) => setTimeout(r, 150));
+    const whileHeld = x2Reads;
+    x2Release();
+    await until(() => x2Reads >= 3);
+    x2.unmount();
+    const docStub = (
+      globalThis as unknown as { document: Record<string, unknown> }
+    ).document;
+    let x3Reads = 0;
+    const x3 = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      {
+        ...withFocus({
+          agentAccess: async () => {
+            x3Reads++;
+            return view(scope('cashier_sign_ins'), null);
+          },
+        }),
+        'lib/agentAccess': { ...acc, AGENT_POLL_MS: 20 },
+      }
+    );
+    await until(() => x3Reads >= 1);
+    docStub.visibilityState = 'hidden';
+    let whileHidden = -1;
+    try {
+      const x3From = x3Reads;
+      await new Promise((r) => setTimeout(r, 150));
+      whileHidden = x3Reads - x3From;
+    } finally {
+      docStub.visibilityState = 'visible';
+    }
+    const x3Back = x3Reads;
+    await until(() => x3Reads > x3Back);
+    x3.unmount();
+    t.deepEqual(
+      [whileHeld, whileHidden],
+      [2, 0],
+      'Connect your agent: a read still running when the next tick comes starts no other (2 reads while the second is held); none while the tab is hidden, and reads again once it shows'
+    );
+
+    // 10d. Companies: from Home's installation alert (?agents=1) the Connect
+    // your agents note, with Where to put it (S4 10, 11); Show agent key
+    // with no reason: focus to the field, then to the key shown (S4 12,
+    // Product/UX r2 S3 4); the new company's keys before the step (S4 8);
+    // S4 9's words.
+    focused.length = 0;
+    // tools-verify2 r72: the list's reload after Send can be held (and can
+    // fail), as a real server's answer takes a moment.
+    let holdList: Promise<void> | null = null;
+    let listDown = false;
+    const co = await mountApp(
+      'Companies.vue',
+      '/companies?agents=1',
+      {},
+      withFocus({
+        companies: async () => {
+          if (holdList) await holdList;
+          if (listDown) throw new Error('r72: the list is down');
+          return {
+            owner: true,
+            companies: [main, other],
+            broken: [],
+            archived: [],
+            countries: [],
+          };
+        },
+        companyAgentToken: async (_tok: string, id: string) => ({
+          id,
+          agentToken: MAIN_KEY,
+        }),
+        newCompany: async () => ({
+          company: { id: 'r99-new-co', name: 'R99 New Co (sample)' },
+          approverToken: 'r99-approver-'.padEnd(64, 'a'),
+          agentToken: 'r99-agent-'.padEnd(64, 'b'),
+          agentKeysNowRequired: false,
+        }),
+      })
+    );
+    await until(() => co.byTest('companies-row').length > 0);
+    const fromAlert = [
+      co.byTest('companies-agents-now').length,
+      String(co.byTest('companies-agents-where')[0]?.props.href ?? ''),
+    ];
+    await press(co.byTest('companies-agent-key')[0]);
+    await press(co.byTest('companies-act-send')[0]);
+    await until(() => focused.length > 0);
+    const coNoReason = [...focused];
+    fire(co.where('id', 'companies-act-reason')[0], 'r97: for the agent');
+    let releaseList = () => {};
+    holdList = new Promise<void>((r) => (releaseList = r));
+    const checksBefore = focusChecks.length;
+    // Not awaited: Send waits for the held reload.
+    const sent = press(co.byTest('companies-act-send')[0]);
+    // tools-verify2 r72: while the list reloads, the key and the list stay
+    // on the page; lead r99 addendum 1: focus is already on the key, found
+    // there, before the list answers.
+    await new Promise((r) => setTimeout(r, 60));
+    const whileReloading = [
+      co.byTest('companies-revealed').length,
+      co.where('id', 'companies-revealed-token').length,
+      co.byTest('companies-row').length,
+      focused.length,
+      focusChecks.slice(checksBefore),
+    ];
+    releaseList();
+    holdList = null;
+    await sent;
+    await until(() => focused.length > 1);
+    await until(() => focusChecks.length > checksBefore);
+    const coShown = [...focused];
+    const coShownFound = focusChecks.slice(checksBefore);
+    // The reload fails: the key just shown stays, the list's error above it.
+    focused.length = 0;
+    listDown = true;
+    const checksDown = focusChecks.length;
+    await press(co.byTest('companies-agent-key')[0]);
+    fire(co.where('id', 'companies-act-reason')[0], 'r72: again, list down');
+    await press(co.byTest('companies-act-send')[0]);
+    await until(() => focused.length > 0);
+    await until(() => focusChecks.length > checksDown);
+    const whenDown = [
+      co.byTest('companies-revealed').length,
+      textOf(co.root).includes('Error: r72: the list is down'),
+      focused,
+      focusChecks.slice(checksDown),
+    ];
+    listDown = false;
+    // lead r99 (verifier-2 r73 note 1): New company reloads the list with
+    // keep too: while it's held, the new company's keys, the form and the
+    // rows stay on the page.
+    fire(co.where('id', 'companies-name')[0], 'R99 New Co (sample)');
+    fire(co.where('id', 'companies-id')[0], 'r99-new-co');
+    fire(co.where('id', 'companies-country')[0], 'Vietnam');
+    holdList = new Promise<void>((r) => (releaseList = r));
+    const createSent = (
+      co.byTest('companies-new')[0]?.props.onSubmit as
+        | ((e: unknown) => Promise<unknown>)
+        | undefined
+    )?.({ preventDefault() {} });
+    await new Promise((r) => setTimeout(r, 60));
+    const whileCreating = [
+      co.byTest('companies-made').length,
+      co.byTest('companies-new').length,
+      co.byTest('companies-row').length,
+    ];
+    releaseList();
+    holdList = null;
+    await createSent;
+    co.unmount();
+    const companiesSrc = fs.readFileSync(
+      path.join(root, 'ui', 'src', 'pages', 'Companies.vue'),
+      'utf8'
+    );
+    t.deepEqual(
+      [
+        fromAlert,
+        coNoReason,
+        coShown,
+        companiesSrc.indexOf('data-test="companies-made"') <
+          companiesSrc.indexOf('data-test="companies-agents-now"'),
+        [ses.t('companies.notAgain'), ses.t('companies.revealedNotAgain')],
+        whileReloading,
+        coShownFound,
+        whenDown,
+        whileCreating,
+      ],
+      [
+        [1, '/agent-key?where=1'],
+        ['#companies-act-reason'],
+        ['#companies-act-reason', '#companies-revealed-token'],
+        true,
+        [
+          'Shown on this page only. You can show them again from the list; each time is recorded.',
+          'Shown on this page only. You can show it again from the list; each time is recorded.',
+        ],
+        [1, 1, 2, 2, [{ sel: '#companies-revealed-token', found: true }]],
+        [{ sel: '#companies-revealed-token', found: true }],
+        [
+          1,
+          true,
+          ['#companies-revealed-token'],
+          [{ sel: '#companies-revealed-token', found: true }],
+        ],
+        [1, 1, 2],
+      ],
+      'Companies: from the installation alert, Connect your agents with Where to put it; Show agent key with no reason: focus to the field, then to the key shown, found on the page (tools-verify2 r72: while the list reloads the key and the rows stay; lead r99: focus is on the key before the list answers; a failed reload keeps the key under the error); the new company’s keys come before the step; Product/UX’s words'
+    );
+
+    // 10e. Cashiers: Revoke with no reason: focus to the field (S4 12).
+    focused.length = 0;
+    const cr = await mountApp(
+      'Cashiers.vue',
+      '/till/cashiers',
+      {},
+      withFocus({
+        cashiers: async () => ({
+          cashiers: [
+            {
+              id: 'CSH-0000r097',
+              fullName: 'R97 Stub (sample)',
+              madeAt: AT,
+              madeBy: 'Demo Owner',
+              revokedAt: null,
+              revokedBy: null,
+              revokeReason: null,
+            },
+          ],
+        }),
+        agentAccess: async () => view(closed(), null),
+      })
+    );
+    await until(() => cr.byTest('cashiers-revoke').length > 0);
+    await press(cr.byTest('cashiers-revoke')[0]);
+    await press(cr.byTest('cashiers-revoke-send')[0]);
+    await until(() => focused.length > 0);
+    const crFocus = [...focused];
+    cr.unmount();
+    t.deepEqual(
+      crFocus,
+      ['#cashiers-revoke-reason'],
+      'Cashiers: Revoke with no reason: focus to the field'
+    );
+
     // 9e. Cashiers: the step only while the agent hasn't sent its key; on
     // the page, after the dialog, focus on Connect your agent.
     const cashierStep = async (keyInUseAt: string | null) => {
@@ -25571,6 +26016,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         m.byTest('cashiers-made').length,
         m.byTest('cashiers-agent-note').length,
         [...focused],
+        flat(m.byTest('cashiers-notice')[0]),
       ];
       m.unmount();
       return out;
@@ -25578,10 +26024,16 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     t.deepEqual(
       [await cashierStep(null), await cashierStep(AT)],
       [
-        [0, 0, 1, ['[data-test="cashiers-agent-connect"]']],
-        [0, 0, 0, []],
+        [0, 0, 1, ['[data-test="cashiers-agent-connect"]'], ''],
+        [
+          0,
+          0,
+          0,
+          ['[data-test="cashiers-notice"]'],
+          ses.t('cashiers.added', { name: 'R90 Stub (sample)' }),
+        ],
       ],
-      'Cashiers: the sign-in’s dialog holds no step; after it, Next: connect your agent on the page with focus on its button, only while the agent hasn’t sent its key'
+      'Cashiers: the sign-in’s dialog holds no step; after it, Next: connect your agent on the page with focus on its button, only while the agent hasn’t sent its key; with no step (lead r97), “{name} added” on the page, with focus on it'
     );
 
     // 9f. Agent activity: both tables turn into cards when the content is
@@ -25614,6 +26066,18 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       [tables.length, classes, actionRows.length > 0, unlabelled],
       [2, [true, true], true, []],
       'Agent activity: the refused calls and the actions are cards under 800 px of content (tbl-cards-content), every cell after the time labelled'
+    );
+
+    // tools-verify2 r72: every focus move the pages asked for in this test
+    // found its target on the page when it was due.
+    await new Promise((r) => setTimeout(r, 0));
+    t.deepEqual(
+      [
+        focusChecks.length > 10,
+        focusChecks.filter((c) => !c.found).map((c) => c.sel),
+      ],
+      [true, []],
+      'every focusAfter the #68 pages asked for found its target on the rendered page a turn later'
     );
   } finally {
     for (const k of ['log', 'warn', 'error', 'info'] as const)

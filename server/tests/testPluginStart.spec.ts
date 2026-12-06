@@ -12,7 +12,7 @@
  * environment names, and the data folder under the fake HOME's
  * .realtimex.ai/Resources/local-apps/<app id>, where the real host puts it.
  */
-import { ChildProcess, spawn } from 'child_process';
+import { ChildProcess, spawn, spawnSync } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import { AddressInfo } from 'net';
@@ -783,6 +783,126 @@ test('plugin start (#46, lead r60): an approver.token other users can read stops
     dev.kill('SIGTERM');
   });
   t.deepEqual(fs.readdirSync(rta), [], '~/.pacioli/rta untouched');
+});
+
+// #68 (lead r99): the approver key's alert closes by itself only when the
+// launcher made main a new key at this start. A restart, a touched key file
+// or a data folder copied without its times (cp -R) leaves it up.
+test('#68 (lead r99): the approver-key alert closes on a key the launcher made, not on a restart, a touch or a copy', async (t) => {
+  const data = path.join(scratch, 'dev-r99');
+  fs.mkdirSync(data, { recursive: true, mode: 0o700 });
+  const keyFile = (dir: string) => path.join(dir, 'approver.token');
+  const startDev = async (dir: string, extra: Record<string, string> = {}) => {
+    const port = await freePort();
+    const child = spawn(process.execPath, ['local-app/start.js'], {
+      cwd: root,
+      env: {
+        ...env({ RTX_PORT: String(port) }),
+        PACIOLI_DATA_DIR: dir,
+        ...extra,
+      },
+    });
+    let out = '';
+    child.stdout?.on('data', (d: Buffer) => (out += d.toString()));
+    child.stderr?.on('data', (d: Buffer) => (out += d.toString()));
+    const base = `http://127.0.0.1:${port}`;
+    const up = (await healthy(base)) !== null;
+    const key = fs.readFileSync(keyFile(dir), 'utf8').trim();
+    const auth = { authorization: `Bearer ${key}` };
+    return {
+      up,
+      output: () => out,
+      leak: async () =>
+        (
+          await get(
+            `${base}/api/agent-tools/get_setup_status`,
+            auth,
+            'POST',
+            {}
+          )
+        ).status,
+      state: async () => {
+        const r = await get(`${base}/api/agent-access`, auth);
+        const c = (r.json().company ?? {}) as Record<string, unknown>;
+        return [r.status, c.open, c.dismissedBy ?? null];
+      },
+      stop: () =>
+        new Promise<void>((resolve) => {
+          child.on('exit', () => resolve());
+          child.kill('SIGTERM');
+        }),
+    };
+  };
+  const steps: unknown[] = [];
+  const closedSays = /approver key was replaced/;
+  try {
+    // The first start makes the key; the agent sends it: the alert is up.
+    let run = await startDev(data);
+    steps.push([
+      'first',
+      run.up,
+      /created approver token/.test(run.output()),
+      await run.leak(),
+      await run.state(),
+    ]);
+    await run.stop();
+    // A restart, nothing changed; a new-key time handed in from outside is
+    // the launcher's to set, so it's ignored.
+    run = await startDev(data, {
+      PACIOLI_APPROVER_TOKEN_CREATED_AT: new Date(
+        Date.now() + 3600_000
+      ).toISOString(),
+    });
+    steps.push(['restart', await run.state(), closedSays.test(run.output())]);
+    await run.stop();
+    // The key file touched (newer than the refusal), same key.
+    const later = new Date(Date.now() + 60_000);
+    fs.utimesSync(keyFile(data), later, later);
+    run = await startDev(data);
+    steps.push(['touch', await run.state(), closedSays.test(run.output())]);
+    await run.stop();
+    // The data folder copied without its times, started from the copy.
+    const copy = path.join(scratch, 'dev-r99-copy');
+    const cp = spawnSync('cp', ['-R', data, copy]);
+    run = await startDev(copy);
+    steps.push([
+      'cp -R',
+      cp.status,
+      await run.state(),
+      closedSays.test(run.output()),
+    ]);
+    await run.stop();
+    // A real replacement: the key moved aside, the launcher makes a new one.
+    const oldKey = fs.readFileSync(keyFile(data), 'utf8');
+    fs.renameSync(keyFile(data), `${keyFile(data)}.old`);
+    run = await startDev(data);
+    steps.push([
+      'replaced',
+      /created approver token/.test(run.output()),
+      fs.readFileSync(keyFile(data), 'utf8') !== oldKey,
+      await run.state(),
+      closedSays.test(run.output()),
+      run.output().includes(oldKey.trim()),
+    ]);
+    await run.stop();
+    // And it stays closed on the next start (no new key made then).
+    run = await startDev(data);
+    steps.push(['after', await run.state(), closedSays.test(run.output())]);
+    await run.stop();
+  } finally {
+    t.deepEqual(
+      steps,
+      [
+        ['first', true, true, 403, [200, true, null]],
+        ['restart', [200, true, null], false],
+        ['touch', [200, true, null], false],
+        ['cp -R', 0, [200, true, null], false],
+        ['replaced', true, true, [200, false, 'key_replaced'], true, false],
+        ['after', [200, false, 'key_replaced'], false],
+      ],
+      'the agent sends the approver key: up; a restart (a new-key time from outside ignored), a touched key file and a copy without times (cp -R) leave it up; the key moved aside and made again by the launcher closes it (key_replaced), and it stays closed; the old key is never printed'
+    );
+  }
 });
 
 test('plugin start: close', async (t) => {

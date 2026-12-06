@@ -98,6 +98,10 @@ interface Entry {
   count: number;
 }
 
+/** Who closed the alert last: its approver, or Pacioli on a new approver key. */
+export type DismissedBy = 'approver' | 'key_replaced';
+const DISMISSED_BY: readonly DismissedBy[] = ['approver', 'key_replaced'];
+
 interface Scope {
   /** The current episode: since the scope was last resolved or dismissed. */
   buckets: Bucket[];
@@ -105,6 +109,7 @@ interface Scope {
   /** The last agent call to this company that sent its agent key. */
   keyInUseAt: string | null;
   dismissedAt: string | null;
+  dismissedBy: DismissedBy | null;
 }
 
 interface Held {
@@ -162,10 +167,43 @@ const empty = (): Scope => ({
   recent: [],
   keyInUseAt: null,
   dismissedAt: null,
+  dismissedBy: null,
 });
 
+/**
+ * lead r99: when Pacioli itself made the company a new approver key at this
+ * start, else null. Only main's is ever made again: the launcher writes
+ * approver.token when there is none, and says so (with the time) in
+ * PACIOLI_APPROVER_TOKEN_CREATED_AT, which it sets or clears at every start.
+ * A further company's key is made once, with its new folder (no record yet),
+ * and never replaced by Pacioli: an owner who replaces it dismisses the
+ * alert. A key file's time is never read: a touched or copied file is the
+ * same key.
+ */
+function approverKeyCreatedAt(scopeId: string): number | null {
+  if (scopeId !== MAIN_COMPANY) return null;
+  const v = process.env.PACIOLI_APPROVER_TOKEN_CREATED_AT?.trim();
+  return v && isIso(v) ? Date.parse(v) : null;
+}
+
+/**
+ * A stamp: something Date.parse reads that has a four-digit year and a time
+ * of day (ISO as Pacioli writes it, or another full date format, put back in
+ * ISO by asIso). verifier-2 r72 note 2: a bare "1" or "2026" isn't one.
+ */
 const isIso = (v: unknown): v is string =>
-  typeof v === 'string' && !Number.isNaN(Date.parse(v)) && v.length <= 40;
+  typeof v === 'string' &&
+  v.length <= 40 &&
+  /\d{4}/.test(v) &&
+  /\d{1,2}:\d{2}/.test(v) &&
+  !Number.isNaN(Date.parse(v));
+/**
+ * verifier-2 r69 note 3: a stamp read back is written the one way Pacioli
+ * writes it (ISO, UTC, ms), so the string order the record relies on holds
+ * for a file in another date format.
+ */
+const asIso = (v: unknown): string | null =>
+  isIso(v) ? iso(Date.parse(v)) : null;
 const isReason = (v: unknown): v is RefusalReason =>
   typeof v === 'string' && Object.prototype.hasOwnProperty.call(REASONS, v);
 const isCount = (v: unknown): v is number =>
@@ -176,20 +214,34 @@ const folderId = (v: unknown): string | null =>
 /**
  * A file read back: only what this module writes is taken (Pacioli's own
  * reasons and codes, times, counts, manifest tool names, folder ids);
- * anything else in it is dropped.
+ * anything else in it is dropped. `rewrite`: what is kept differs from the
+ * file (a stamp capped or put in ISO), so it is written back (verifier-2 r69
+ * note 1): a restart then reads the capped time, not the future one again.
  */
-function parseScope(text: string): Scope {
+function parseScope(text: string): { scope: Scope; rewrite: boolean } {
   const out = empty();
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    return out;
+    return { scope: out, rewrite: false };
   }
-  if (!raw || typeof raw !== 'object') return out;
+  if (!raw || typeof raw !== 'object') return { scope: out, rewrite: false };
   const r = raw as Record<string, unknown>;
-  if (isIso(r.keyInUseAt)) out.keyInUseAt = r.keyInUseAt;
-  if (isIso(r.dismissedAt)) out.dismissedAt = r.dismissedAt;
+  // A stamp kept in another form than the file's (not already ISO).
+  let reformatted = false;
+  const stamp = (v: unknown): string | null => {
+    const s = asIso(v);
+    if (s !== null && s !== v) reformatted = true;
+    return s;
+  };
+  out.keyInUseAt = stamp(r.keyInUseAt);
+  out.dismissedAt = stamp(r.dismissedAt);
+  out.dismissedBy = out.dismissedAt
+    ? DISMISSED_BY.includes(r.dismissedBy as DismissedBy)
+      ? (r.dismissedBy as DismissedBy)
+      : 'approver'
+    : null;
   for (const b of Array.isArray(r.buckets) ? r.buckets : []) {
     const x = (b ?? {}) as Record<string, unknown>;
     if (!isReason(x.reason) || !isIso(x.firstAt) || !isIso(x.lastAt)) continue;
@@ -198,8 +250,8 @@ function parseScope(text: string): Scope {
       code: REASONS[x.reason],
       reason: x.reason,
       companyId: folderId(x.companyId),
-      firstAt: x.firstAt,
-      lastAt: x.lastAt,
+      firstAt: stamp(x.firstAt)!,
+      lastAt: stamp(x.lastAt)!,
       count: x.count,
       lastTool: manifestTool(x.lastTool),
     });
@@ -208,7 +260,7 @@ function parseScope(text: string): Scope {
     const x = (e ?? {}) as Record<string, unknown>;
     if (!isReason(x.reason) || !isIso(x.at) || !isCount(x.count)) continue;
     out.recent.push({
-      at: x.at,
+      at: stamp(x.at)!,
       code: REASONS[x.reason],
       reason: x.reason,
       tool: manifestTool(x.tool),
@@ -217,7 +269,8 @@ function parseScope(text: string): Scope {
       count: x.count,
     });
   }
-  return capFuture(out);
+  const capped = capFuture(out);
+  return { scope: out, rewrite: reformatted || capped };
 }
 
 /**
@@ -229,10 +282,15 @@ function parseScope(text: string): Scope {
  * covered the refusals stays 1 ms after them, so a closed alert stays
  * closed, and an open one stays open.
  */
-function capFuture(s: Scope): Scope {
+function capFuture(s: Scope): boolean {
   const t = now();
   const rawLast = ms(lastAt(s));
-  const cap = (v: string) => (Date.parse(v) > t ? iso(t) : v);
+  let capped = false;
+  const cap = (v: string) => {
+    if (Date.parse(v) <= t) return v;
+    capped = true;
+    return iso(t);
+  };
   for (const b of s.buckets) {
     b.firstAt = cap(b.firstAt);
     b.lastAt = cap(b.lastAt);
@@ -247,7 +305,7 @@ function capFuture(s: Scope): Scope {
   };
   s.keyInUseAt = after(s.keyInUseAt);
   s.dismissedAt = after(s.dismissedAt);
-  return s;
+  return capped;
 }
 
 function hold(scopeId: string): Held {
@@ -255,16 +313,45 @@ function hold(scopeId: string): Held {
   if (h) return h;
   const file = fileOf(scopeId);
   let scope = empty();
+  let rewrite = false;
   if (file) {
     try {
-      scope = parseScope(fs.readFileSync(file, 'utf8'));
+      ({ scope, rewrite } = parseScope(fs.readFileSync(file, 'utf8')));
     } catch {
       // none yet, or unreadable: start empty
     }
   }
   h = { scopeId, scope, dirty: false, lastWrite: 0, timer: null, file };
   held.set(scopeId, h);
+  if (!closeIfKeyReplaced(h) && rewrite) changed(h);
   return h;
+}
+
+/**
+ * lead r97 (Product/UX r2 proposal, decided), narrowed by lead r99: the
+ * approver key's alert closes by itself only on a real replacement. When
+ * the record is first read after a start (the only time a key can have
+ * changed), an open run with an approver_key refusal is closed as
+ * `key_replaced` if Pacioli made a new key at this start, after the run's
+ * last approver_key refusal (approverKeyCreatedAt): recorded like a
+ * dismissal (dismissedAt, by key_replaced). A touched or copied key file,
+ * or a key Pacioli didn't make, leaves it open, for the owner to dismiss. A
+ * refusal after the new key (the agent sent the new one) starts a new run.
+ * The key is never read, logged or kept here. True when it closed it.
+ */
+function closeIfKeyReplaced(h: Held): boolean {
+  const s = h.scope;
+  const leaked = s.buckets.find((b) => b.reason === 'approver_key');
+  if (!leaked || !isOpen(h.scopeId, s, now())) return false;
+  const createdAt = approverKeyCreatedAt(h.scopeId);
+  if (createdAt === null || !(createdAt > ms(leaked.lastAt))) return false;
+  s.dismissedAt = stampAfterRefusals(s);
+  s.dismissedBy = 'key_replaced';
+  console.log(
+    `[pacioli] ${h.scopeId}: the approver key was replaced after the agent sent the old one; that alert is closed`
+  );
+  changed(h, true);
+  return true;
 }
 
 function write(h: Held): void {
@@ -335,6 +422,10 @@ function isOpen(scopeId: string, s: Scope, t: number): boolean {
   if (!last) return false;
   const lastMs = ms(last);
   if (ms(s.dismissedAt) > lastMs) return false;
+  // ui-dev r112: the installation's age rule comes before the approver
+  // key's below. Fine as it is: the installation scope never holds an
+  // approver_key refusal (only company_token_required ones, no company
+  // resolved); an approver key sent to the agent tools is the company's.
   if (scopeId === INSTALLATION) return t - lastMs < INSTALLATION_AGE_MS;
   // lead r94 (Product/UX recheck r2): the agent's own key doesn't replace a
   // leaked approver key, so an episode with an approver_key refusal stays up
@@ -440,6 +531,7 @@ export function recordAgentSuccess(companyId: string, keyed: boolean): void {
 export function dismissAgentRefusals(scopeId: string): string {
   const h = hold(scopeId);
   h.scope.dismissedAt = stampAfterRefusals(h.scope);
+  h.scope.dismissedBy = 'approver';
   changed(h, true);
   return h.scope.dismissedAt;
 }
@@ -468,6 +560,8 @@ export interface RefusalView {
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
+  /** Who closed it last: its approver, or Pacioli when the key was replaced. */
+  dismissedBy: DismissedBy | null;
   recent: Entry[];
 }
 
@@ -504,6 +598,7 @@ export function agentRefusalsView(scopeId: string): RefusalView {
     byReason,
     keyInUseAt: s.keyInUseAt,
     dismissedAt: s.dismissedAt,
+    dismissedBy: s.dismissedBy,
     recent: s.recent.map((e) => ({ ...e })),
   };
 }

@@ -2333,7 +2333,7 @@ export default language({
     'companies.token.agentTokenHelp':
       'Chỉ dành cho agent của công ty này: với mã này agent lập nháp, không bao giờ duyệt.',
     'companies.notAgain':
-      'Hãy sao chép cả hai ngay. Khi rời trang này chúng biến mất khỏi trang; bạn có thể hiện lại từng mã từ danh sách, và mỗi lần đều được ghi lại.',
+      'Chỉ hiện trên trang này. Bạn có thể hiện lại từ danh sách; mỗi lần đều được ghi lại.',
     'companies.saved': 'Tôi đã lưu cả hai',
     'companies.new.title': 'Công ty mới',
     'companies.new.intro':
@@ -2372,7 +2372,7 @@ export default language({
       'Vẫn giữ trên đĩa, không mở. Khi mở lại, công ty được sao lưu trước rồi mới mở.',
     'companies.revealed': 'Mã người duyệt của {name}',
     'companies.revealedNotAgain':
-      'Hãy sao chép ngay. Rời trang này là mã biến mất khỏi trang; bạn có thể hiện lại, và mỗi lần đều được ghi lại.',
+      'Chỉ hiện trên trang này. Bạn có thể hiện lại từ danh sách; mỗi lần đều được ghi lại.',
     'companies.revealedSaved': 'Tôi đã lưu mã',
     'companies.new.chooseCountry': 'Chọn quốc gia',
     'companies.new.countryListHelp':
@@ -2586,6 +2586,7 @@ export default language({
     'cashiers.revokeWhat':
       'Từ thao tác tiếp theo, quầy sẽ từ chối mã này. Không thể hoàn tác: muốn cho họ quay lại, hãy thêm lại với mã mới.',
     'cashiers.revoked': 'Đã thu hồi mã đăng nhập của {name}.',
+    'cashiers.added': 'Đã thêm {name}.',
     'cashiers.reasonRequired': 'Hãy ghi lý do.',
     'cashiers.new.title': 'Thêm thu ngân',
     'cashiers.new.intro':
@@ -2664,6 +2665,10 @@ export default language({
     'agentAccess.do.connectAll': 'Kết nối các agent của bạn',
     'agentAccess.do.companies': 'Mở trang Công ty',
     'agentAccess.dismiss': 'Bỏ qua',
+    'agentAccess.reason.approver_key_connected':
+      'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
+    'agentAccess.dismissReplace':
+      'Chỉ bỏ qua cảnh báo này sau khi bạn đã thay mã duyệt.',
     'agentAccess.dismissTitle': 'Bỏ qua cảnh báo này?',
     'agentAccess.dismissWhat':
       'Cảnh báo rời khỏi Trang chủ cho đến khi agent bị từ chối lần nữa. Các lệnh gọi bị từ chối vẫn được liệt kê trong Hoạt động của agent.',

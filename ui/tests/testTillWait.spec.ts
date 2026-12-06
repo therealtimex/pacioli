@@ -2,6 +2,8 @@
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
+// Loaded with the file, before any test mounts a page: the real helper.
+import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
@@ -132,12 +134,38 @@ function mocks(lang: Lang, api: object, role = 'cashier') {
     companyView: null,
   });
   return {
+    // #68 merge: page mocks stay registered for the whole tape process, and
+    // testApprovalUi registers a recording focusAfter for lib/focusHeading.
+    // The till's focus goes through focusAfter now, so this file names the
+    // real module, or a page mounted here would get that recorder.
+    'lib/focusHeading': { ...focusHeading },
     'lib/useApi': {
       api,
       token: () => 'synthetic-token',
       handleError: (e: unknown) =>
         e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
     },
+  };
+}
+
+/**
+ * #68 merge: the till's open heading and customer field take focus through
+ * focusAfter, which looks the target up with querySelector('#id') and needs
+ * setAttribute and hasAttribute. Answer it from this file's getElementById
+ * stub, so each test still sees which id took focus. Returns the restore.
+ */
+function queryById(doc: Document): () => void {
+  const original = doc.querySelector;
+  doc.querySelector = ((sel: string) => {
+    if (!sel.startsWith('#')) return original.call(doc, sel);
+    const el = doc.getElementById(sel.slice(1)) as unknown as Record<
+      string,
+      unknown
+    > | null;
+    return el ? { hasAttribute: () => true, setAttribute() {}, ...el } : null;
+  }) as Document['querySelector'];
+  return () => {
+    doc.querySelector = original;
   };
 }
 
@@ -193,6 +221,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         focused = id;
       },
     })) as Document['getElementById'];
+    const unquery = queryById(doc);
     try {
       // eslint-disable-next-line @typescript-eslint/no-var-requires
       t.equal(
@@ -305,6 +334,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         'other pricing failures keep their usual handling'
       );
     } finally {
+      unquery();
       doc.getElementById = originalGet;
       page.unmount();
       g.window = before;
@@ -358,6 +388,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
               }
             : null;
         }) as Document['getElementById'];
+        const unquery = queryById(doc);
         try {
           const box = page.one('till-wait');
           t.ok(
@@ -488,6 +519,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           );
           t.ok(headingFocused, 'the replacement form heading takes focus');
         } finally {
+          unquery();
           doc.getElementById = originalGet;
           page.unmount();
           g.window = beforeWindow;

@@ -277,6 +277,17 @@ let loadPatched = false;
  * r54 note 2). The objects stay, for the pages that bound them.
  */
 let mountsOpen = 0;
+/** The roots of the pages mounted now (mountPage), for mountedNodes. */
+const liveRoots = new Set<TestNode>();
+/**
+ * #68 (tools-verify2 r72): every node of the pages mounted now and what they
+ * teleported to "body", as rendered at this moment. A focus mock looks a
+ * selector up here, to see whether the target was on the page when focus
+ * was due to move to it.
+ */
+export function mountedNodes(): TestNode[] {
+  return [...[...liveRoots].flatMap(allNodes), ...allNodes(testBody).slice(1)];
+}
 function installPageMocks(mocks: Record<string, Record<string, unknown>>) {
   for (const [rel, value] of Object.entries(mocks)) {
     const key = path.resolve(SRC, rel);
@@ -379,6 +390,7 @@ export async function mountPage(
   await router.push(opts.route ?? '/');
   await router.isReady();
   const root = node('element', 'root');
+  liveRoots.add(root);
   const app = testRenderer.createApp(loadSfc(file), opts.props ?? {});
   app.config.warnHandler = () => undefined;
   app.use(router);
@@ -440,6 +452,7 @@ export async function mountPage(
       unmounted = true;
       mountsOpen--;
       app.unmount();
+      liveRoots.delete(root);
     },
   };
 }

@@ -21,9 +21,11 @@
  *   replace the approver key, and the alert keeps "How to replace it".
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import {
   AGENT_KEY_HEADER,
   AGENT_POLL_MS,
+  keyedSince,
   openAlerts,
   reasonKey,
   REPLACE_KEY_DOC,
@@ -47,16 +49,23 @@ import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 
 usePageTitle(() => t('agentKey.title'));
+const route = useRoute();
 const access = useLoad<AgentAccessView>(() => api.agentAccess(token()));
-/** The agent's key as first seen here; a later one means it just arrived. */
-let firstSeen: string | null | undefined;
+/**
+ * lead r97 (ui-dev r108 nit): "Connected" only when the agent goes from not
+ * connected to connected while the page is open. Connected: it has sent its
+ * key, and after the refusal of this company's open alert, if there is one.
+ * An agent already connected, sending its key again, isn't news.
+ */
+let wasConnected: boolean | undefined;
 const connectedAt = ref<string | null>(null);
 function noteKey(v: AgentAccessView | null) {
   if (!v) return;
   const at = v.company.keyInUseAt ?? null;
-  if (firstSeen === undefined) firstSeen = at;
-  else if (at && (!firstSeen || Date.parse(at) > Date.parse(firstSeen)))
-    connectedAt.value = at;
+  const open = openAlerts(v).find((a) => a.scope === 'company');
+  const now = !!at && (!open || keyedSince(at, open.at));
+  if (wasConnected === false && now) connectedAt.value = at;
+  wasConnected = now;
 }
 let poll: ReturnType<typeof setInterval> | undefined;
 /** ui-dev r108: left before the first read answered; start no poll then. */
@@ -81,6 +90,8 @@ onMounted(async () => {
   await access.load();
   if (left) return;
   noteKey(access.data.value);
+  // From Companies' "Where to put it" (lead r97, S4 11).
+  if (route.query.where) void focusAfter('#agent-key-where');
   poll = setInterval(() => void refresh(), AGENT_POLL_MS);
 });
 onBeforeUnmount(() => {
@@ -122,7 +133,11 @@ function closeAsk() {
 async function show() {
   tried.value = true;
   sendError.value = '';
-  if (!reason.value.trim()) return;
+  if (!reason.value.trim()) {
+    // lead r97 (Product/UX S4 12): to the field that says why.
+    void focusAfter('#agent-key-reason');
+    return;
+  }
   sending.value = true;
   try {
     const r = await api.agentToken(
@@ -178,7 +193,14 @@ onBeforeUnmount(clear);
       data-test="agent-key-alert"
       :data-reason="alert.reason"
       ><p>
-        {{ t(reasonKey(alert.reason)!, { at: when(alert.at), name: alert.name }) }}
+        {{
+          alert.agentConnected
+            ? t('agentAccess.reason.approver_key_connected')
+            : t(reasonKey(alert.reason)!, {
+                at: when(alert.at),
+                name: alert.name,
+              })
+        }}
       </p>
       <a
         v-if="alert.reason === 'approver_key'"
@@ -253,8 +275,13 @@ onBeforeUnmount(clear);
       }}</Button>
     </Card>
 
+    <!-- lead r97 (Product/UX S4 11): RealTimeX first, then an agent of
+         your own; Companies links here (?where=1). -->
     <Card class="p-4 sm:p-6 space-y-3" data-test="agent-key-where">
-      <h2 class="font-semibold text-lg">{{ t('agentKey.where') }}</h2>
+      <h2 id="agent-key-where" class="font-semibold text-lg">
+        {{ t('agentKey.where') }}
+      </h2>
+      <p data-test="agent-key-realtimex">{{ t('agentKey.where.realtimex') }}</p>
       <p>{{ t('agentKey.where.own') }}</p>
       <code
         class="
@@ -270,7 +297,6 @@ onBeforeUnmount(clear);
         data-test="agent-key-header"
         >{{ AGENT_KEY_HEADER }}</code
       >
-      <p data-test="agent-key-realtimex">{{ t('agentKey.where.realtimex') }}</p>
       <details class="text-sm text-text-muted">
         <summary class="cursor-pointer">
           {{ t('agentKey.where.fileQ') }}

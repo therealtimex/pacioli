@@ -52,6 +52,8 @@ export interface RefusalScope {
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
+  /** Who closed it last (lead r97): its approver, or Pacioli on a new key. */
+  dismissedBy?: 'approver' | 'key_replaced' | null;
   recent: RefusalEntry[];
 }
 
@@ -128,7 +130,17 @@ export interface AccessAlert {
   count: number;
   name: string;
   action: AccessAction;
+  /**
+   * lead r97 (Product/UX r3 S3): the approver key's alert, and the agent
+   * has called with its own key since that refusal; what's left is
+   * replacing the approver key.
+   */
+  agentConnected: boolean;
 }
+
+/** After `at`: the agent called with its key since that refusal. */
+export const keyedSince = (keyInUseAt: string | null, at: string): boolean =>
+  !!keyInUseAt && Date.parse(keyInUseAt) > Date.parse(at);
 
 /**
  * The open alerts, the company's first, then the installation's (the
@@ -159,6 +171,8 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
       count: s.count,
       name: refusedName(last.companyId, companies),
       action: reasonAction(last.reason),
+      agentConnected:
+        last.reason === 'approver_key' && keyedSince(s.keyInUseAt, last.at),
     });
   };
   add('company', v.company);
