@@ -660,4 +660,106 @@ test('the walk bites: an extra key, a missing key, a null or a number where a st
   }
 });
 
+/**
+ * The reach's other side (verifier-2's r113 note 1, lead r149): the walks
+ * above pin what `check` visited, but a path `objectPathsOf` stopped
+ * listing would only leave them less to check. So its list is pinned here
+ * on a made-up shape with each kind of path the statement types have: an
+ * array of objects (with an optional object in its element), an optional
+ * object, a union of two objects and null (dropping any one member loses a
+ * path), and a nested object of required keys only.
+ */
+test('objectPathsOf lists every object path of a shape: array elements, optional objects, each union member, required-only nesting', (t) => {
+  const str: Shape = { k: 'prim', t: 'string' };
+  const num: Shape = { k: 'prim', t: 'number' };
+  const obj = (
+    name: string,
+    props: Record<string, [Shape, boolean?]>
+  ): Shape => ({
+    k: 'obj',
+    name,
+    props: Object.fromEntries(
+      Object.entries(props).map(([k, [s, opt]]) => [k, { opt: !!opt, s }])
+    ),
+    index: null,
+  });
+  const root = obj('Root', {
+    lines: [
+      {
+        k: 'arr',
+        el: obj('Line', {
+          amount: [str],
+          detail: [obj('Detail', { note: [str] }), true],
+        }),
+      },
+    ],
+    extra: [obj('Extra', { n: [num] }), true],
+    basis: [
+      {
+        k: 'union',
+        of: [
+          obj('A', { a: [obj('AInner', { x: [str] })] }),
+          { k: 'null' },
+          obj('B', { b: [obj('BInner', { y: [num] })] }),
+        ],
+      },
+    ],
+    meta: [obj('Meta', { inner: [obj('Inner', { code: [str] })] })],
+  });
+  const ALL = [
+    'Root',
+    'Root.basis',
+    'Root.basis.a',
+    'Root.basis.b',
+    'Root.extra',
+    'Root.lines[]',
+    'Root.lines[].detail',
+    'Root.meta',
+    'Root.meta.inner',
+  ];
+  t.deepEqual([...objectPathsOf(root, 'Root')].sort(), ALL, 'the exact list');
+
+  // `check` names the paths the same way: values that give every branch
+  // visit exactly the listed paths, and no error.
+  const full = coverage();
+  const errs: string[] = [];
+  const meta = { inner: { code: 'm' } };
+  for (const v of [
+    {
+      lines: [{ amount: '1', detail: { note: 'n' } }],
+      extra: { n: 1 },
+      basis: { a: { x: 'x' } },
+      meta,
+    },
+    { lines: [], basis: { b: { y: 2 } }, meta },
+  ]) {
+    check(v, root, 'Root', errs, full);
+  }
+  t.deepEqual(errs, [], 'both values fit the shape');
+  t.deepEqual(
+    [...full.objects].sort(),
+    ALL,
+    'a walk of every branch visits each listed path'
+  );
+
+  // An answer with an empty array, no optional object and a null leaves
+  // those paths unvisited: the reach would name them.
+  const thin = coverage();
+  check({ lines: [], basis: null, meta }, root, 'Root', errs, thin);
+  t.deepEqual(errs, [], 'the thin value fits too');
+  t.deepEqual(
+    ALL.filter((p) => !thin.objects.has(p)),
+    [
+      'Root.basis',
+      'Root.basis.a',
+      'Root.basis.b',
+      'Root.extra',
+      'Root.lines[]',
+      'Root.lines[].detail',
+    ],
+    'the thin value leaves the array element, the optional object and the union members unreached'
+  );
+  t.end();
+});
+
 closeTestFyo(fyo, __filename);
