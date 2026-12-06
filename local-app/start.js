@@ -161,6 +161,10 @@ async function main() {
 
   /* approver token */
   let tokenSource = 'env PACIOLI_APPROVER_TOKEN';
+  // #68 (lead r99): set only when this start made main a new approver key;
+  // the server then closes an alert for the old one leaked to the agent
+  // tools before now (server/agentRefusals.ts). Never taken from outside.
+  delete process.env.PACIOLI_APPROVER_TOKEN_CREATED_AT;
   if (!process.env.PACIOLI_APPROVER_TOKEN?.trim()) {
     const tokenFile = pluginMode
       ? path.join(dataDir, 'approver.token')
@@ -175,6 +179,7 @@ async function main() {
         { flag: 'wx', mode: 0o600 }
       );
       console.log(`[pacioli] created approver token ${tokenFile} (mode 0600)`);
+      process.env.PACIOLI_APPROVER_TOKEN_CREATED_AT = new Date().toISOString();
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;
     }

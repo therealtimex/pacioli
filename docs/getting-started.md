@@ -201,7 +201,16 @@ Replace it when someone else may have it: for example when your agent was given 
    - If you set `PACIOLI_APPROVER_TOKEN` yourself, change that instead.
 4. Start the server. For your first company the log says `created approver token …`. Sign in again with the new key, and give a further company's new key to whoever approves for it (**Show approver token** on the Companies page).
 5. Approvals given with the old key for drafts not yet posted no longer verify: approve them again. Posted documents don't change. More: `agent-tools/APPROVALS.md`, "Token rotation".
-6. The alert on Home closes by itself at this start, since the key's file is newer than the refusal. Otherwise (you set `PACIOLI_APPROVER_TOKEN` yourself, so there is no file), dismiss it, with a reason such as "Replaced it". The agent sending its own key (step 1) doesn't close it: that doesn't replace the approver key.
+6. **The alert on Home:**
+   - **Your first company:** it closes by itself at this start, but only because Pacioli made the new key (the log's `created approver token …`).
+   - **A further company, or a key you set in `PACIOLI_APPROVER_TOKEN`:** Pacioli didn't make the key, so it can't tell. Dismiss the alert once you've replaced the key, with a reason such as "Replaced it".
+   - **What doesn't close it:**
+     - a restart;
+     - a key file that was only touched or saved unchanged;
+     - a data folder copied or restored without its file times;
+     - the agent sending its own key (step 1).
+
+     The same key would still approve, so the alert stays until the key is new or you dismiss it.
 
 ## 9. Build the Local App
 

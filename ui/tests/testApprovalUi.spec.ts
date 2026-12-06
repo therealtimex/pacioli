@@ -24946,6 +24946,12 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           id,
           agentToken: MAIN_KEY,
         }),
+        newCompany: async () => ({
+          company: { id: 'r99-new-co', name: 'R99 New Co (sample)' },
+          approverToken: 'r99-approver-'.padEnd(64, 'a'),
+          agentToken: 'r99-agent-'.padEnd(64, 'b'),
+          agentKeysNowRequired: false,
+        }),
       })
     );
     await until(() => co.byTest('companies-row').length > 0);
@@ -24995,6 +25001,27 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       focusChecks.slice(checksDown),
     ];
     listDown = false;
+    // lead r99 (verifier-2 r73 note 1): New company reloads the list with
+    // keep too: while it's held, the new company's keys, the form and the
+    // rows stay on the page.
+    fire(co.where('id', 'companies-name')[0], 'R99 New Co (sample)');
+    fire(co.where('id', 'companies-id')[0], 'r99-new-co');
+    fire(co.where('id', 'companies-country')[0], 'Vietnam');
+    holdList = new Promise<void>((r) => (releaseList = r));
+    const createSent = (
+      co.byTest('companies-new')[0]?.props.onSubmit as
+        | ((e: unknown) => Promise<unknown>)
+        | undefined
+    )?.({ preventDefault() {} });
+    await new Promise((r) => setTimeout(r, 60));
+    const whileCreating = [
+      co.byTest('companies-made').length,
+      co.byTest('companies-new').length,
+      co.byTest('companies-row').length,
+    ];
+    releaseList();
+    holdList = null;
+    await createSent;
     co.unmount();
     const companiesSrc = fs.readFileSync(
       path.join(root, 'ui', 'src', 'pages', 'Companies.vue'),
@@ -25011,6 +25038,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         whileReloading,
         coShownFound,
         whenDown,
+        whileCreating,
       ],
       [
         [1, '/agent-key?where=1'],
@@ -25029,6 +25057,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           ['#companies-revealed-token'],
           [{ sel: '#companies-revealed-token', found: true }],
         ],
+        [1, 1, 2],
       ],
       'Companies: from the installation alert, Connect your agents with Where to put it; Show agent key with no reason: focus to the field, then to the key shown, found on the page (tools-verify2 r72: while the list reloads the key and the rows stay and focus waits; a failed reload keeps the key under the error); the new company’s keys come before the step; Product/UX’s words'
     );

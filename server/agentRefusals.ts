@@ -171,22 +171,32 @@ const empty = (): Scope => ({
 });
 
 /**
- * lead r97 (Product/UX r2 proposal): the file the company's approver key is
- * read from at start, when Pacioli knows it: main's is
- * PACIOLI_APPROVER_TOKEN_FILE (the launcher sets it; not when the key is
- * given in PACIOLI_APPROVER_TOKEN itself), a further company's is its
- * folder's approver.token. Only its time is read, never the key.
+ * lead r99: when Pacioli itself made the company a new approver key at this
+ * start, else null. Only main's is ever made again: the launcher writes
+ * approver.token when there is none, and says so (with the time) in
+ * PACIOLI_APPROVER_TOKEN_CREATED_AT, which it sets or clears at every start.
+ * A further company's key is made once, with its new folder (no record yet),
+ * and never replaced by Pacioli: an owner who replaces it dismisses the
+ * alert. A key file's time is never read: a touched or copied file is the
+ * same key.
  */
-function approverKeyFileOf(scopeId: string): string | null {
-  if (scopeId === INSTALLATION) return null;
-  if (scopeId === MAIN_COMPANY)
-    return process.env.PACIOLI_APPROVER_TOKEN_FILE?.trim() || null;
-  const root = companiesRoot();
-  return root ? path.join(root, scopeId, 'approver.token') : null;
+function approverKeyCreatedAt(scopeId: string): number | null {
+  if (scopeId !== MAIN_COMPANY) return null;
+  const v = process.env.PACIOLI_APPROVER_TOKEN_CREATED_AT?.trim();
+  return v && isIso(v) ? Date.parse(v) : null;
 }
 
+/**
+ * A stamp: something Date.parse reads that has a four-digit year and a time
+ * of day (ISO as Pacioli writes it, or another full date format, put back in
+ * ISO by asIso). verifier-2 r72 note 2: a bare "1" or "2026" isn't one.
+ */
 const isIso = (v: unknown): v is string =>
-  typeof v === 'string' && !Number.isNaN(Date.parse(v)) && v.length <= 40;
+  typeof v === 'string' &&
+  v.length <= 40 &&
+  /\d{4}/.test(v) &&
+  /\d{1,2}:\d{2}/.test(v) &&
+  !Number.isNaN(Date.parse(v));
 /**
  * verifier-2 r69 note 3: a stamp read back is written the one way Pacioli
  * writes it (ISO, UTC, ms), so the string order the record relies on holds
@@ -318,28 +328,23 @@ function hold(scopeId: string): Held {
 }
 
 /**
- * lead r97 (Product/UX r2 proposal, decided): the approver key's alert
- * closes by itself once the key changes. When the record is first read
- * after a start (the only time a key can have changed), an open run with an
- * approver_key refusal is closed as `key_replaced` if the key's file is
- * newer than that refusal: recorded like a dismissal (dismissedAt, by
- * key_replaced). A refusal after the new key (the agent sent the new one)
- * is newer than the file, so its run stays open. Only the file's time is
- * read; the key is never read, logged or kept here. True when it closed it.
+ * lead r97 (Product/UX r2 proposal, decided), narrowed by lead r99: the
+ * approver key's alert closes by itself only on a real replacement. When
+ * the record is first read after a start (the only time a key can have
+ * changed), an open run with an approver_key refusal is closed as
+ * `key_replaced` if Pacioli made a new key at this start, after the run's
+ * last approver_key refusal (approverKeyCreatedAt): recorded like a
+ * dismissal (dismissedAt, by key_replaced). A touched or copied key file,
+ * or a key Pacioli didn't make, leaves it open, for the owner to dismiss. A
+ * refusal after the new key (the agent sent the new one) starts a new run.
+ * The key is never read, logged or kept here. True when it closed it.
  */
 function closeIfKeyReplaced(h: Held): boolean {
   const s = h.scope;
   const leaked = s.buckets.find((b) => b.reason === 'approver_key');
   if (!leaked || !isOpen(h.scopeId, s, now())) return false;
-  const keyFile = approverKeyFileOf(h.scopeId);
-  if (!keyFile) return false;
-  let changedAt: number;
-  try {
-    changedAt = fs.statSync(keyFile).mtimeMs;
-  } catch {
-    return false;
-  }
-  if (!(changedAt > ms(leaked.lastAt))) return false;
+  const createdAt = approverKeyCreatedAt(h.scopeId);
+  if (createdAt === null || !(createdAt > ms(leaked.lastAt))) return false;
   s.dismissedAt = stampAfterRefusals(s);
   s.dismissedBy = 'key_replaced';
   console.log(
