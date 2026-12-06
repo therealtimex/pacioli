@@ -36,7 +36,10 @@
  * - a live credit note, for its whole total;
  * - each live journal line naming it, net.
  * Each row has its company amount and `foreignAmount`. `owedTies` is in
- * the invoice's currency, against `foreignOutstanding`.
+ * the invoice's currency, against `foreignOutstanding`. A waiting row
+ * (a draft journal line or credit note) gives its `foreignAmount` the same
+ * way, so it reads as the row it becomes once posted (lead r146). A draft
+ * payment can't name a foreign invoice (`assertNotForeignInvoice`).
  */
 import { Fyo } from 'fyo';
 import {
@@ -271,22 +274,15 @@ export async function invoiceSettlements(
       method: null,
       amount: formatUnits(isReturn ? abs(net) : net),
     };
-    if (live(j.entry))
-      settlements.push({
-        ...row,
-        kind,
-        ...(foreign
-          ? {
-              foreignAmount: formatUnits(
-                isReturn ? abs(foreignNet) : foreignNet
-              ),
-            }
-          : {}),
-      });
+    const inForeign = foreign
+      ? { foreignAmount: formatUnits(isReturn ? abs(foreignNet) : foreignNet) }
+      : {};
+    if (live(j.entry)) settlements.push({ ...row, kind, ...inForeign });
     else if (draft(j.entry))
       waitingPayments.push({
         ...row,
         kind,
+        ...inForeign,
         approval: await openApprovalOf(fyo, 'JournalEntry', row.name),
       });
   }
@@ -323,9 +319,10 @@ export async function invoiceSettlements(
     }
     // Lead r145: a draft credit note waits too, for its whole total: what
     // it takes off is decided when it posts (min(what is owed then, its
-    // total), as above).
+    // total), as above). On a foreign invoice, its whole total in the
+    // invoice's currency too, as the posted row (lead r146).
     const drafts = (await fyo.db.getAllRaw(schemaName, {
-      fields: ['name', 'date', 'baseGrandTotal'],
+      fields: ['name', 'date', 'grandTotal', 'baseGrandTotal'],
       filters: { returnAgainst: name, submitted: false, cancelled: false },
     })) as Row[];
     for (const note of drafts)
@@ -336,6 +333,9 @@ export async function invoiceSettlements(
         name: String(note.name),
         method: null,
         amount: formatUnits(abs(u(note.baseGrandTotal))),
+        ...(foreign
+          ? { foreignAmount: formatUnits(abs(u(note.grandTotal))) }
+          : {}),
         approval: await openApprovalOf(fyo, schemaName, String(note.name)),
       });
   }

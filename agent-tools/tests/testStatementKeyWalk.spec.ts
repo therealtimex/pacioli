@@ -18,19 +18,24 @@
  * the JSON and passes tsc. Here it fails: no key the type lacks, every
  * required key present, each value of its type, null only where allowed.
  *
- * The reach (lead r145, verifier-2's r111 note 1): a walk checks only the
- * objects an answer gives, so an empty array's element type is never
- * checked. Each walk compares every optional key the types have with the
- * keys of the objects it visited: all 43 of the tools' and all 146 of the
- * views' are reached, and each of the tools' 43 is seen present. A change
- * that empties a section (an investing line no longer listed) fails it.
+ * The reach (lead r145/r146, verifier-2's r111 and r112 notes 1): a walk
+ * checks only the objects an answer gives, so an empty array's element
+ * type, or an optional object never given, is never checked. Each walk
+ * compares every object path the types describe, those of required keys
+ * only included, with the objects it visited: every one is reached, or
+ * named in UNREACHED_* with its reason (none today). A change that empties
+ * a section (an investing line no longer listed) fails it. The tools' walk
+ * also sees each optional key present at least once.
  *
  * A synthetic US company (after verifier-2's core-verify2 r49 and r111
  * probes): two branches under a group, a project, sales and rent with and
  * without them; in each year a loan, a building bought for cash, its
  * depreciation, capital, and an asset no rule or type classifies (so the
- * cash flow's `unclassified` has a row); 2026 closed with #35's closing
- * entries. All names and figures are made up (shared rule 9).
+ * cash flow's `unclassified` has a row); a cash flow and an equity
+ * classification setting the company made (each the default it replaces,
+ * so no figure moves; `basis.settings`); 2026 closed with #35's closing
+ * entries (a 2027 comparison's `comparative.closingEntries`). All names
+ * and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
 import {
@@ -49,7 +54,7 @@ import {
   check,
   coverage,
   Coverage,
-  optionalKeysOf,
+  objectPathsOf,
   Shape,
   shapeOfExport,
 } from './typeShape';
@@ -205,6 +210,34 @@ test('setup: a US company, a group of two branches, a project, 2026 closed, 2027
       isGroup: false,
     })
     .sync();
+  // One setting per statement, each the classification it already has
+  // (basis.settings has rows; no figure moves).
+  for (const [statement, account, more] of [
+    [
+      'cashFlow',
+      'Unsecured Loans',
+      { section: 'financing', line: 'borrowings' },
+    ],
+    [
+      'equity',
+      'Capital Stock',
+      { component: 'capital', movement: 'contributions' },
+    ],
+  ] as [string, string, Record<string, string>][]) {
+    const out = await invokeAgentTool(fyo, 'set_statement_classification', {
+      statement,
+      account,
+      ...more,
+      idempotencyKey: `keywalk-setting-${statement}`,
+      agentId: 'keywalk',
+      reason: 'basis.settings rows for the key walk',
+    });
+    t.equal(
+      (out.result as Any).account,
+      account,
+      `${statement} setting on ${account}`
+    );
+  }
   await sections('2026', 1);
   const plan = await planYearEndClosing(fyo, { toDate: '2026-12-31' });
   for (const name of await draftClosingEntries(fyo, plan)) {
@@ -368,6 +401,12 @@ const TOOL_CASES: [string, string, Record<string, unknown>][] = [
     'ChangesInEquityAnswer',
     { ...H27, compare: 'previousYear' },
   ],
+  // The comparative is 2026, with its closing entries.
+  [
+    'get_changes_in_equity',
+    'ChangesInEquityAnswer',
+    { fromDate: '2027-01-01', toDate: '2027-12-31', compare: 'previousYear' },
+  ],
   [
     'get_changes_in_equity',
     'ChangesInEquityCsvAnswer',
@@ -421,6 +460,12 @@ const VIEW_CASES: [string, string, string, Record<string, string>][] = [
   [
     'profit-and-loss',
     'profitAndLoss',
+    'ProfitAndLossCsvAnswer',
+    { ...Q26, costCenter: 'Branches', format: 'csv' },
+  ],
+  [
+    'profit-and-loss',
+    'profitAndLoss',
     'ProfitAndLossByDimensionCsvAnswer',
     { ...Q26, groupBy: 'project', format: 'csv' },
   ],
@@ -447,7 +492,7 @@ const VIEW_CASES: [string, string, string, Record<string, string>][] = [
     'general-ledger',
     'generalLedger',
     'GeneralLedgerCsvAnswer',
-    { ...Q26, format: 'csv' },
+    { ...Q26, groupBy: 'project', format: 'csv' },
   ],
   ['cash-flow', 'cashFlow', 'CashFlowView', Q26],
   [
@@ -467,7 +512,7 @@ const VIEW_CASES: [string, string, string, Record<string, string>][] = [
     'changes-in-equity',
     'changesInEquity',
     'ChangesInEquityAnswer',
-    { ...QH27, compare: 'previousYear' },
+    { from: '2027-01-01', to: '2027-12-31', compare: 'previousYear' },
   ],
   [
     'changes-in-equity',
@@ -475,20 +520,29 @@ const VIEW_CASES: [string, string, string, Record<string, string>][] = [
     'ChangesInEquityCsvAnswer',
     { ...Q26, format: 'csv' },
   ],
+  [
+    'changes-in-equity',
+    'changesInEquity',
+    'ChangesInEquityCsvAnswer',
+    { ...QH27, compare: 'previousYear', format: 'csv' },
+  ],
 ];
 
 /**
- * The optional keys the types have that the walk never reached: those of an
- * object no answer gave (an empty array's elements, an absent optional
- * object). Each walk names the ones it expects; anything else, such as a
- * section a change leaves empty, fails it (lead r145).
+ * The object paths the types describe that the walk never visited: an
+ * object no answer gave (an empty array's element, an absent optional
+ * object, a null where an object is also allowed), whatever its keys.
+ * Each walk names the ones it expects, with the reason; anything else,
+ * such as a section a change leaves empty, fails it (lead r145/r146).
  */
-function unreached(types: Iterable<string>, cov: Coverage): string[] {
+function unreached(types: Iterable<string>, cov: Coverage) {
   const all = new Set<string>();
-  for (const type of types) optionalKeysOf(shape(type), type, all);
-  return [...all].filter((k) => !cov.optional.has(k)).sort();
+  for (const type of types) objectPathsOf(shape(type), type, all);
+  const missed = [...all].filter((k) => !cov.objects.has(k)).sort();
+  return { all: all.size, missed };
 }
-// None today: the company gives every section rows, in both years.
+// None today: the company gives every section rows in both years, a
+// setting per statement, and a comparison over the closed 2026.
 const UNREACHED_TOOLS: string[] = [];
 const UNREACHED_VIEWS: string[] = [];
 
@@ -503,7 +557,7 @@ test('the types are concrete: no `any` in any shape the walk reads', (t) => {
   t.end();
 });
 
-test('every tool answer matches its type, key by key, both ways; every object of the types reached, every optional key seen', async (t) => {
+test('every tool answer matches its type, key by key, both ways; every object path of the types reached; every optional key seen', async (t) => {
   const cov = coverage();
   for (const [name, type, input] of TOOL_CASES) {
     const errs: string[] = [];
@@ -515,13 +569,16 @@ test('every tool answer matches its type, key by key, both ways; every object of
     12,
     'all 12 answer types walked'
   );
+  const reach = unreached(
+    TOOL_CASES.map(([, type]) => type),
+    cov
+  );
   t.deepEqual(
-    unreached(
-      TOOL_CASES.map(([, type]) => type),
-      cov
-    ),
+    reach.missed,
     UNREACHED_TOOLS,
-    `the walk reaches every object the types describe (${cov.optional.size} optional keys)`
+    `every object path the types describe is reached (${
+      reach.all - reach.missed.length
+    } of ${reach.all}; ${cov.optional.size} optional keys)`
   );
   t.deepEqual(
     [...cov.optional].filter((k) => !cov.seen.has(k)).sort(),
@@ -530,7 +587,7 @@ test('every tool answer matches its type, key by key, both ways; every object of
   );
 });
 
-test('every view answer matches its view type: the tool answer and its drill-down; every object reached', async (t) => {
+test('every view answer matches its view type: the tool answer and its drill-down; every object path reached', async (t) => {
   const cov = coverage();
   for (const [route, key, type, query] of VIEW_CASES) {
     const payload = await view(route, query);
@@ -557,13 +614,16 @@ test('every view answer matches its view type: the tool answer and its drill-dow
   ]) {
     t.ok(cov.seen.has(k), `${k}: seen present`);
   }
+  const reach = unreached(
+    VIEW_CASES.map(([, , type]) => type),
+    cov
+  );
   t.deepEqual(
-    unreached(
-      VIEW_CASES.map(([, , type]) => type),
-      cov
-    ),
+    reach.missed,
     UNREACHED_VIEWS,
-    `the walk reaches every object the view types describe (${cov.optional.size} optional keys)`
+    `every object path the view types describe is reached (${
+      reach.all - reach.missed.length
+    } of ${reach.all}; ${cov.optional.size} optional keys)`
   );
 });
 

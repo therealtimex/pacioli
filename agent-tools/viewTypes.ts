@@ -442,6 +442,12 @@ export interface WaitingSettlementView {
   name: string;
   date: string | null;
   amount: string;
+  /**
+   * A foreign invoice (lead r146): the same in its currency, as the row
+   * `settlements` will list once posted (a draft note's whole total, a
+   * journal line's foreign net).
+   */
+  foreignAmount?: string;
   method: string | null;
   approval: { id: string; kind: 'single' | 'batch'; status: string } | null;
 }
