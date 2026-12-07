@@ -596,4 +596,39 @@ test('#81: blank discard reasons have one representation', async (t) => {
   }
 });
 
+test('#81 (core r88): a number discarded twice keeps both events; the first keeps its name', async (t) => {
+  // As a number issued again would be (its series edited outside
+  // set_number_series): the same name discarded a second time.
+  const name = await draftJE('twice');
+  const doc = await fyo.doc.getDoc('JournalEntry', name);
+  for (const reason of ['first', 'second']) {
+    await withDbTransaction(fyo, async () => {
+      await recordNumberSeriesDiscard(doc, {
+        by: 'cashier-test', reason, source: 'discard_till_sale',
+        referenceType: 'TillSession', referenceName: 'synthetic-session',
+      });
+    });
+  }
+  await doc.delete();
+  const events = await fyo.db.getAllRaw('AuditRecord', {
+    fields: ['name', 'after'],
+    filters: { kind: 'NumberSeriesDiscarded', targetName: name },
+    orderBy: 'name',
+    order: 'asc',
+  });
+  t.deepEqual(
+    events.map((e: Any) => [e.name, JSON.parse(String(e.after)).reason]),
+    [[`number-series-discard:JournalEntry:${name}`, 'first'], [`number-series-discard:JournalEntry:${name}:2`, 'second']],
+    'two events: the plain name, then :2'
+  );
+  const history = await run('get_number_series_history', {
+    schemaName: 'JournalEntry', prefix: String(doc.numberSeries), from: '2026-06-01', to: '2026-06-01',
+  });
+  t.deepEqual(
+    history.numbers.filter((r: Any) => r.name === name).map((r: Any) => [r.status, r.discarded.reason, r.discarded.auditRecord]),
+    [['discarded', 'first', `number-series-discard:JournalEntry:${name}`], ['discarded', 'second', `number-series-discard:JournalEntry:${name}:2`]],
+    'the history lists both, in the order discarded'
+  );
+});
+
 closeTestFyo(fyo, __filename);

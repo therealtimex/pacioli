@@ -16,6 +16,7 @@
  * All names are made up (shared rule 9).
  */
 import {
+  loyaltyProgramEarningStatus,
   loyaltyRedemptionShortfalls,
   redeemableLoyaltyPoints,
 } from 'models/helpers';
@@ -23,7 +24,7 @@ import { ModelNameEnum } from 'models/types';
 import test from 'tape';
 import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { Doc } from 'fyo/model/doc';
-import { toCalendarDate } from 'utils/dates';
+import { parseCalendarDate, toCalendarDate } from 'utils/dates';
 
 const fyo = getTestFyo();
 setupTestFyo(fyo, __filename);
@@ -270,6 +271,56 @@ test('backdate: the read-only check lists books posted before this rule', async 
     'Old Books listed: replayed in date order, R2 (day −15) takes lot B and R1 (day −5) is 400 short; no one else'
   );
   t.equal(await fyo.db.count(ModelNameEnum.LoyaltyPointEntry), before, 'nothing changed');
+});
+
+test("core r88 (core r84 reading): one date rule for earning: an invoice earns exactly when loyaltyProgramEarningStatus says it may", async (t) => {
+  // The invoice's own guard and loyaltyProgramEarningStatus both read
+  // loyaltyProgramDateRefusal now. A program from day −20 to day −10;
+  // invoices on the day before, the first day, the last day, the day after.
+  const lp = fyo.doc.getNewDoc(ModelNameEnum.LoyaltyProgram, {
+    name: 'Edge Day Program',
+    isEnabled: true,
+    expenseAccount: 'Loyalty Expense',
+    fromDate: parseCalendarDate(day(-20)),
+    toDate: parseCalendarDate(day(-10)),
+    expiryDuration: 30,
+  });
+  await lp.append('collectionRules', { tierName: 'Silver', collectionFactor: 0.5, minimumTotalSpent: 1 });
+  await lp.sync();
+  const got: [string, number[], boolean][] = [];
+  for (const [label, d] of [
+    ['the day before', day(-21)],
+    ['the first day', day(-20)],
+    ['the last day', day(-10)],
+    ['the day after', day(-9)],
+  ] as const) {
+    const party = `Edge Day ${label}`;
+    await fyo.doc.getNewDoc(ModelNameEnum.Party, { name: party, role: 'Customer' }).sync();
+    await (await fyo.doc.getDoc(ModelNameEnum.Party, party)).setAndSync('loyaltyProgram', 'Edge Day Program');
+    const date = parseCalendarDate(d);
+    const sinv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, { account: 'Debtors', party, date });
+    await sinv.set('party', party);
+    await sinv.set('date', date);
+    await sinv.append('items', { item: 'Backdate Pen', rate: 800, quantity: 1 });
+    await sinv.sync();
+    await sinv.submit();
+    const points = (await fyo.db.getAllRaw(ModelNameEnum.LoyaltyPointEntry, {
+      fields: ['loyaltyPoints'],
+      filters: { invoice: sinv.name! },
+    })) as { loyaltyPoints: number }[];
+    const program = await fyo.doc.getDoc(ModelNameEnum.LoyaltyProgram, 'Edge Day Program');
+    got.push([label, points.map((p) => Number(p.loyaltyPoints)), loyaltyProgramEarningStatus(program, sinv.date as Date).eligible]);
+  }
+  t.deepEqual(
+    got,
+    [
+      ['the day before', [], false],
+      ['the first day', [400], true],
+      ['the last day', [400], true],
+      ['the day after', [], false],
+    ],
+    `earned exactly where the status says eligible: the first and last days earn 400, the days outside nothing (${process.env.TZ ?? 'local time'})`
+  );
 });
 
 closeTestFyo(fyo, __filename);
