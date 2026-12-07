@@ -5,7 +5,6 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
-- **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). The agent tools and the owner's view API show a series history with who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
 - **One RealTimeX workspace per company, on the server** ([#83](https://github.com/therealtimex/pacioli/issues/83), part 1).
   - A company's agent key, sent with `X-Pacioli-Workspace`, binds the company to that workspace on its first call. From then on, that key answers only from there.
   - Pacioli refuses the key from another workspace (`workspace_mismatch`), a workspace that already keeps another company (`workspace_has_company`), and the bound key sent without a workspace (`workspace_required`). Each refusal is recorded, and Home and Agent activity show it in words.
@@ -14,6 +13,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The approver's pages, the till and calls without the agent key are unchanged. See `docs/several-companies.md`, "One RealTimeX workspace per company".
   - **Before you update:** if one RealTimeX workspace keeps two companies' books, give each company its own workspace first. Otherwise, once the first company is linked to that workspace, the second company's agent key is refused there.
 
+## v0.4.2 (preview), 2026-12-06
+
+Fixes from the v0.4.1 checks: the till's cashier refusals and closing waits ([#79](https://github.com/therealtimex/pacioli/issues/79), [#80](https://github.com/therealtimex/pacioli/issues/80)), discarded draft numbers ([#81](https://github.com/therealtimex/pacioli/issues/81)), loyalty switch-offs through a cancel ([#82](https://github.com/therealtimex/pacioli/issues/82)) and the approver-key alert ([#68](https://github.com/therealtimex/pacioli/issues/68)). Still a **preview**: run Pacioli beside your official books, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). These issues stay open until each is checked on this release.
+
+### Added
+- **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). The agent tools and the owner's view API show a series history with who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
+
 ### Fixed
 - **Cancelling a loyalty redemption no longer switches back on a program the owner switched off** ([#82](https://github.com/therealtimex/pacioli/issues/82)). It returns one use and switches the program back on only when its use limit switched it off; unlimited programs keep their setting. Agents now say why an invoice earns no points, with a reason code: a program its use limit switched off reads as used up, one the owner switched off as switched off. Programs already switched off before this update stay off until explicitly enabled. Points already posted stay unchanged.
 - **A cashier refused on a till page stays signed in and is told why** ([#79](https://github.com/therealtimex/pacioli/issues/79)). A till refusal with a reason (a session the owner or another cashier opened, a receipt that isn't theirs) shows the till's own words with Try again, in English, Vietnamese and Polish, instead of signing the cashier out.
@@ -21,7 +27,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **The approver-key alert also closes on a new key** ([#68](https://github.com/therealtimex/pacioli/issues/68)).
   - When the approver key was moved aside and Pacioli made a new one at a start (your first company, `created approver token …` in the log), the alert for the old key closes by itself.
   - A restart, a key file that was only touched, or a data folder copied without its file times leaves it up: the same key would still approve.
-  - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, is dismissed once the key is replaced (`docs/getting-started.md`, "Replace the approver key").
+  - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, stays until you dismiss it once you've replaced the key (`docs/getting-started.md`, "Replace the approver key").
   - Once the agent sends its own key, the agent key page says what Home says: replace the approver key.
   - Companies moves focus to a key it shows at once.
 
