@@ -725,6 +725,7 @@ export default language({
     'ledger.filter.sinceFiscalYear':
       'opening from {date}, the start of the fiscal year',
     'ledger.filter.movement': 'movement in the period {amount}',
+    'ledger.filter.inCashFlow': '(in the cash flow: {amount})',
     'ledger.filter.clear': 'Show the whole ledger',
     'ledger.col.date': 'Date',
     'ledger.col.document': 'Document',

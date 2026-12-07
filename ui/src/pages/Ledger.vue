@@ -9,10 +9,15 @@
  * out, the opening from the fiscal year). They go to the view, so the
  * ledger adds up to the figure, and a chip says them; removing it shows
  * the whole ledger.
+ *
+ * Lead r130 (Product/UX S3): the chip says the movement as the balance
+ * column does (Dr/Cr), with a cash-flow figure as that statement shows it;
+ * the back link names the statement it came from (`via`, `back`).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { groupOwnAccounts, ledgerProblems, type LedgerView } from '../lib/views';
+import { ledgerBack } from '../lib/statements';
 import { t } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day, drcr, nonZero } from '../lib/format';
@@ -75,10 +80,28 @@ const chip = computed(() => {
     parts.push(t('ledger.filter.closingExcluded'));
   if (f.since === 'fiscalYear' && l.openingFrom)
     parts.push(t('ledger.filter.sinceFiscalYear', { date: day(l.openingFrom) }));
-  if (l.movement !== undefined)
-    parts.push(t('ledger.filter.movement', { amount: amt(l.movement) }));
+  if (l.movement !== undefined) {
+    const moved = t('ledger.filter.movement', { amount: drcr(l.movement) });
+    parts.push(
+      back.value.figure !== null
+        ? `${moved} ${t('ledger.filter.inCashFlow', {
+            amount: amt(back.value.figure),
+          })}`
+        : moved
+    );
+  }
   return parts;
 });
+/** Lead r130: back to the statement it was opened from, or the trial balance. */
+const back = computed(() => ledgerBack(route.query, period.value));
+const BACK_WORDS = {
+  pl: 'pl.title',
+  bs: 'bs.title',
+  cf: 'cf.title',
+} as const;
+const backWords = computed(() =>
+  t(back.value.via ? BACK_WORDS[back.value.via] : 'nav.trialBalance')
+);
 function clearFilters() {
   const query: Record<string, unknown> = { ...route.query };
   for (const k of FILTER_KEYS) query[k] = undefined;
@@ -107,9 +130,11 @@ const typeName = (
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4" data-test="ledger">
     <router-link
-      :to="{ path: '/tb', query: { from: period.from, to: period.to } }"
+      :to="back.to"
       class="link"
-      >← {{ t('nav.trialBalance') }}</router-link
+      data-test="ledger-back"
+      :data-via="back.via ?? 'tb'"
+      >← {{ backWords }}</router-link
     >
     <h1 class="text-2xl font-semibold break-words">
       {{ t('ledger.title') }}: {{ ledger.data.value?.account ?? account }}

@@ -23659,7 +23659,10 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
       [
         expected,
         false,
-        st.ledgerLink(firstAccount.account, cols[j0].ledger),
+        st.ledgerLink(firstAccount.account, cols[j0].ledger, {
+          via: 'pl',
+          back: PL_Q,
+        }),
         'quarterly',
         'previousYear',
       ],
@@ -23805,7 +23808,20 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   // ledger.
   const expRow = rows.filter((r) => r.account).at(-1)!;
   const jt = cols.findIndex((c) => c.key === 'total');
-  const eLink = st.ledgerLink(expRow.account, cols[jt].ledger)!;
+  // Lead r130: opened from the P&L, with its query, so the way back is it.
+  const plBack = { from: '2026-01-01', to: '2026-12-31', periodicity: 'none' };
+  const eLink = st.ledgerLink(expRow.account, cols[jt].ledger, {
+    via: 'pl',
+    back: plBack,
+  })!;
+  const eLedger = await ledgerOf(
+    Object.fromEntries(
+      Object.entries(eLink.query).filter(
+        ([k]) => !['via', 'back', 'figure'].includes(k)
+      )
+    )
+  );
+  const fmt = await import('../src/lib/format');
   const asked: Record<string, unknown>[] = [];
   const lp = await mountApp(
     'Ledger.vue',
@@ -23836,6 +23852,34 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
       ' '
     );
     const sent = asked[asked.length - 1];
+    const backLink = lp.byTest('ledger-back')[0];
+    // Lead r130 (S3 1, S3 2): the movement as the balance column says it,
+    // and the way back to the P&L, for the same period.
+    t.deepEqual(
+      [
+        parts.includes(
+          translate('en', 'ledger.filter.movement', {
+            amount: fmt.drcr(eLedger.movement),
+          })
+        ),
+        /\b(Dr|Cr)\b/.test(parts),
+        Object.keys(sent).filter((k) => ['via', 'back', 'figure'].includes(k)),
+        backLink?.props.href,
+        backLink?.props['data-via'],
+        backLink && textOf(backLink).trim(),
+      ],
+      [
+        true,
+        true,
+        [],
+        `/pl?${new URLSearchParams(plBack).toString()}`,
+        'pl',
+        `← ${translate('en', 'pl.title')}`,
+      ],
+      `lead r130: the chip says the movement as the balance column does ("${fmt.drcr(
+        eLedger.movement
+      )}"); the view isn't asked the link's origin; "← Profit and loss" goes back to the same period`
+    );
     const clear = lp.byTest('ledger-filters-clear')[0];
     (clear?.props.onClick as () => void)?.();
     for (let i = 0; i < 20; i++) await settle(2);
@@ -23861,6 +23905,259 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
     );
   } finally {
     lp.unmount();
+  }
+
+  // Lead r130: a cash-flow figure's ledger says the figure as the cash flow
+  // shows it, beside the movement; its way back is the cash flow.
+  const cfAccount = [
+    ...cf.operating.adjustments,
+    ...cf.operating.workingCapital,
+    ...cf.investing.lines,
+    ...cf.financing.lines,
+  ]
+    .flatMap((line) => line.accounts)
+    .find((a) => u(a.total) !== 0n)!;
+  const cfBack = { from: '2026-01-01', to: '2026-12-31', periodicity: 'none' };
+  const cLink = st.ledgerLink(cfAccount.account, cf.ledger, {
+    via: 'cf',
+    back: cfBack,
+    figure: cfAccount.total,
+  })!;
+  const cp = await mountApp(
+    'Ledger.vue',
+    `/ledger?${new URLSearchParams(cLink.query).toString()}`,
+    {}
+  );
+  try {
+    await until(() => cp.byTest('ledger-filters').length > 0);
+    const cparts = textOf(cp.byTest('ledger-filter-parts')[0]).replace(
+      /\s+/g,
+      ' '
+    );
+    const cBack = cp.byTest('ledger-back')[0];
+    t.deepEqual(
+      [
+        cparts.includes(
+          translate('en', 'ledger.filter.inCashFlow', {
+            amount: fmt.amt(cfAccount.total),
+          }).replace(/\s+/g, ' ')
+        ),
+        cBack?.props.href,
+        cBack && textOf(cBack).trim(),
+      ],
+      [
+        true,
+        `/cf?${new URLSearchParams(cfBack).toString()}`,
+        `← ${translate('en', 'cf.title')}`,
+      ],
+      `lead r130: from the cash flow (${
+        cfAccount.account
+      }): "(in the cash flow: ${fmt.amt(
+        cfAccount.total
+      )})" beside the movement; "← Cash flow statement" goes back`
+    );
+  } finally {
+    cp.unmount();
+  }
+
+  /** A link's query as a comparable key: non-empty values, sorted. */
+  const qKey = (q: Record<string, unknown>) =>
+    JSON.stringify(
+      Object.entries(q)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => [k, String(v)])
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    );
+  const withoutOrigin = (q: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(q).filter(([k]) => !['via', 'back', 'figure'].includes(k))
+    );
+
+  // verifier-2 r24 Y5: the P&L by cost centre, mounted. The Unassigned
+  // column's figures link to the ledger of the rows with no centre; that
+  // ledger's chip says so, its movement is the figure, and its way back is
+  // the same P&L. The whole year: September's postings all have a centre,
+  // so its Unassigned figures are all 0.00.
+  const G_Q = { from: '2026-01-01', to: '2026-12-31', groupBy: 'costCenter' };
+  const gy = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').GroupedProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', G_Q)
+  ).profitAndLoss;
+  const ycols = st.groupedPlColumns(gy);
+  const yrows = st.groupedPlRows(gy);
+  const jU = ycols.findIndex((c) => c.label === 'pl.unassigned');
+  const wantU = new Map<string, { value: string; income: boolean }>();
+  let uIncome = true;
+  for (const r of yrows) {
+    if (r.account && jU >= 0 && r.values[jU] !== '') {
+      const l = st.ledgerLink(r.account, ycols[jU].ledger, {
+        via: 'pl',
+        back: G_Q,
+      })!;
+      wantU.set(qKey(l.query), { value: r.values[jU], income: uIncome });
+    }
+    if (r.label === 'pl.totalIncome') uIncome = false;
+  }
+  const gp = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?${new URLSearchParams(G_Q).toString()}`
+  );
+  let uLink: { path: string; query: Record<string, string> } | undefined;
+  try {
+    await until(() =>
+      gp
+        .byTest('pl-figure-link')
+        .some((n) => target(n).query.unassigned === 'costCenter')
+    );
+    const gotU = gp
+      .byTest('pl-figure-link')
+      .map(target)
+      .filter((x) => x.query.unassigned === 'costCenter');
+    // A figure that moves: a 0.00 one would match any empty ledger.
+    uLink = gotU.find((x) => u(wantU.get(qKey(x.query))?.value) !== 0n);
+    t.deepEqual(
+      [
+        jU >= 0,
+        wantU.size > 0,
+        gotU.map((x) => x.path).every((p) => p === '/ledger'),
+        [...new Set(gotU.map((x) => qKey(x.query)))].sort(),
+      ],
+      [true, true, true, [...wantU.keys()].sort()],
+      `verifier-2 r24 Y5: the P&L page by cost centre: ${gotU.length} Unassigned figures, each linking to its ledger of the rows with no centre (a total to its root’s), with the page as the way back`
+    );
+  } finally {
+    gp.unmount();
+  }
+  const uWant = uLink ? wantU.get(qKey(uLink.query)) : undefined;
+  t.ok(
+    uWant,
+    `verifier-2 r24 Y5: a non-zero Unassigned figure on the page links to one of the view's Unassigned ledgers`
+  );
+  if (uLink && uWant) {
+    const uLedger = await ledgerOf(withoutOrigin(uLink.query));
+    const up = await mountApp(
+      'Ledger.vue',
+      `/ledger?${new URLSearchParams(uLink.query).toString()}`,
+      {}
+    );
+    try {
+      await until(() => up.byTest('ledger-filters').length > 0);
+      const uparts = textOf(up.byTest('ledger-filter-parts')[0]).replace(
+        /\s+/g,
+        ' '
+      );
+      const uBack = up.byTest('ledger-back')[0];
+      t.deepEqual(
+        [
+          uparts.includes(translate('en', 'ledger.filter.noCostCenter')),
+          (uWant.income ? -u(uLedger.movement) : u(uLedger.movement)) ===
+            u(uWant.value),
+          uBack?.props.href,
+          uBack && textOf(uBack).trim(),
+        ],
+        [
+          true,
+          true,
+          `/pl?${new URLSearchParams(G_Q).toString()}`,
+          `← ${translate('en', 'pl.title')}`,
+        ],
+        `verifier-2 r24 Y5: the Unassigned ledger (${uLink.query.account}, ${uWant.value}) says "no cost centre", moves by the figure, and goes back to the P&L by cost centre`
+      );
+    } finally {
+      up.unmount();
+    }
+  }
+
+  // verifier-2 r24 Y6: the balance sheet compared with a date, mounted.
+  // Every account's figure in either column links to its ledger with that
+  // column's query; a comparative one's ledger closes, at the comparison
+  // date, at that figure (an asset) or its negative.
+  const BS_Q = {
+    date: '2026-12-31',
+    compare: 'date',
+    compareDate: '2026-06-30',
+  };
+  const bsc = (
+    await api.view<{
+      balanceSheet: import('../src/lib/statements').BalanceSheet;
+    }>(APPROVER_TOKEN, 'balance-sheet', {
+      date: BS_Q.date,
+      compareDate: BS_Q.compareDate,
+    })
+  ).balanceSheet;
+  const wantBs = new Map<
+    string,
+    { value: string; sign: bigint; comparative: boolean }
+  >();
+  for (const [sec, sign] of [
+    [bsc.asset, 1n],
+    [bsc.liability, -1n],
+    [bsc.equity, -1n],
+  ] as const)
+    for (const a of sec.accounts) {
+      const cur = st.ledgerLink(a.account, bsc.ledger, {
+        via: 'bs',
+        back: BS_Q,
+      });
+      if (cur)
+        wantBs.set(qKey(cur.query), {
+          value: a.balance,
+          sign,
+          comparative: false,
+        });
+      const cmp = a.comparativeBalance
+        ? st.ledgerLink(a.account, bsc.comparative?.ledger, {
+            via: 'bs',
+            back: BS_Q,
+          })
+        : null;
+      if (cmp)
+        wantBs.set(qKey(cmp.query), {
+          value: a.comparativeBalance!,
+          sign,
+          comparative: true,
+        });
+    }
+  const bsp = await mountApp(
+    'BalanceSheet.vue',
+    `/bs?${new URLSearchParams(BS_Q).toString()}`
+  );
+  try {
+    await until(() => bsp.byTest('bs-figure-link').length > 0);
+    const gotBs = bsp
+      .byTest('bs-figure-link')
+      .map(target)
+      .filter((x) => x.path === '/ledger');
+    const bsOff2: string[] = [];
+    let cmpChecked = 0;
+    for (const x of gotBs) {
+      const w = wantBs.get(qKey(x.query));
+      if (!w) {
+        bsOff2.push(`${x.query.account}: not a column's link`);
+        continue;
+      }
+      if (!w.comparative) continue;
+      const l = await ledgerOf(withoutOrigin(x.query));
+      cmpChecked++;
+      if (w.sign * u(l.closingBalance) !== u(w.value))
+        bsOff2.push(
+          `${x.query.account} at ${x.query.to}: ${w.value}, ledger ${l.closingBalance}`
+        );
+    }
+    t.deepEqual(
+      [
+        bsc.comparative?.date,
+        bsc.comparative?.ledger?.to,
+        [...new Set(gotBs.map((x) => qKey(x.query)))].length,
+        cmpChecked > 3,
+        bsOff2,
+      ],
+      [BS_Q.compareDate, BS_Q.compareDate, wantBs.size, true, []],
+      `verifier-2 r24 Y6: the balance sheet against ${BS_Q.compareDate}, mounted: ${gotBs.length} account links, both columns (a total links to its root account’s ledger too); ${cmpChecked} comparative ledgers each close at their figure on the comparison date`
+    );
+  } finally {
+    bsp.unmount();
   }
   t.end();
 });
@@ -23888,6 +24185,61 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
     ),
     [true, false, false, false, true, false],
     'isIsoDate: a whole, real date only'
+  );
+  // Lead r130: a link carries where it came from; the ledger's way back.
+  const per = { from: '2026-01-01', to: '2026-03-31' };
+  t.deepEqual(
+    [
+      st.ledgerLink('Cash', per, {
+        via: 'cf',
+        back: { from: '2026-01-01', periodicity: 'none', compare: '' },
+        figure: '-190050.10',
+      })?.query,
+      st.ledgerLink('Sales', per, {
+        via: 'pl',
+        back: { to: '2026-03-31' },
+        figure: '5.00',
+      })?.query,
+      st.ledgerBack(
+        { via: 'pl', back: 'from=2026-01-01&periodicity=monthly' },
+        per
+      ),
+      st.ledgerBack({ via: 'bs', back: 'date=2026-03-31' }, per),
+      st.ledgerBack({ via: 'cf', back: '', figure: '-190050.10' }, per),
+      st.ledgerBack({ via: 'cf', figure: '1e3' }, per).figure,
+      st.ledgerBack({ via: 'pl', figure: '5.00' }, per).figure,
+      st.ledgerBack({ via: 'toString' }, per),
+      st.ledgerBack({}, per),
+    ],
+    [
+      {
+        account: 'Cash',
+        ...per,
+        via: 'cf',
+        back: 'from=2026-01-01&periodicity=none',
+        figure: '-190050.10',
+      },
+      { account: 'Sales', ...per, via: 'pl', back: 'to=2026-03-31' },
+      {
+        via: 'pl',
+        to: {
+          path: '/pl',
+          query: { from: '2026-01-01', periodicity: 'monthly' },
+        },
+        figure: null,
+      },
+      {
+        via: 'bs',
+        to: { path: '/bs', query: { date: '2026-03-31' } },
+        figure: null,
+      },
+      { via: 'cf', to: { path: '/cf', query: {} }, figure: '-190050.10' },
+      null,
+      null,
+      { via: null, to: { path: '/tb', query: per }, figure: null },
+      { via: null, to: { path: '/tb', query: per }, figure: null },
+    ],
+    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal'
   );
   t.deepEqual(
     [

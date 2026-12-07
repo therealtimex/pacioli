@@ -203,13 +203,79 @@ export interface StatementColumn {
  */
 export function ledgerLink(
   account: string | null | undefined,
-  q: LedgerQuery | null | undefined
+  q: LedgerQuery | null | undefined,
+  origin?: LedgerOrigin | null
 ): { path: string; query: Record<string, string> } | null {
   if (!account || !q) return null;
   const query: Record<string, string> = { account };
   for (const [k, v] of Object.entries(q))
     if (typeof v === 'string' && v !== '') query[k] = v;
+  if (origin) {
+    // Lead r130 (Product/UX S3 2): where the ledger was opened from, so its
+    // back link returns there, to the same period; a cash-flow figure too.
+    query.via = origin.via;
+    query.back = backOf(origin.back);
+    if (origin.via === 'cf' && origin.figure) query.figure = origin.figure;
+  }
   return { path: '/ledger', query };
+}
+
+/** The statements a ledger can be opened from (lead r130), by its path. */
+export const LEDGER_ORIGINS = { pl: '/pl', bs: '/bs', cf: '/cf' } as const;
+export type LedgerVia = keyof typeof LEDGER_ORIGINS;
+export interface LedgerOrigin {
+  via: LedgerVia;
+  /** The statement's own address query (its period, columns, filters). */
+  back: Record<string, unknown>;
+  /** A cash-flow figure as the statement shows it (its sign). */
+  figure?: string;
+}
+
+/** A statement's query as one string (only its string values). */
+function backOf(q: Record<string, unknown>): string {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q))
+    if (typeof v === 'string' && v !== '') p.set(k, v);
+  return p.toString();
+}
+
+/**
+ * The ledger's way back (lead r130): to the statement it was opened from,
+ * with that statement's query, or to the trial balance for the period. An
+ * unknown `via` is the trial balance; `figure` only from a cash flow, and
+ * only a decimal.
+ */
+export function ledgerBack(
+  query: Record<string, unknown>,
+  period: { from: string; to: string }
+): {
+  via: LedgerVia | null;
+  to: { path: string; query: Record<string, string> };
+  figure: string | null;
+} {
+  const via =
+    typeof query.via === 'string' &&
+    Object.prototype.hasOwnProperty.call(LEDGER_ORIGINS, query.via)
+      ? (query.via as LedgerVia)
+      : null;
+  if (!via)
+    return {
+      via: null,
+      to: { path: '/tb', query: { from: period.from, to: period.to } },
+      figure: null,
+    };
+  const back: Record<string, string> = {};
+  if (typeof query.back === 'string')
+    for (const [k, v] of new URLSearchParams(query.back)) back[k] = v;
+  const f = query.figure;
+  return {
+    via,
+    to: { path: LEDGER_ORIGINS[via], query: back },
+    figure:
+      via === 'cf' && typeof f === 'string' && /^-?\d+(\.\d+)?$/.test(f)
+        ? f
+        : null,
+  };
 }
 
 /** #72 R2: the P&L behind a balance sheet's profit for the period. */

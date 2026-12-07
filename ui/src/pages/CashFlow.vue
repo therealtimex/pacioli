@@ -100,8 +100,16 @@ function setBar(key: string, value: string) {
     });
 }
 /** #72 R2: a figure's ledger (its account, its column's query), or null. */
-const link = (account: string | undefined, j: number) =>
-  ledgerLink(account, columns.value[j]?.ledger);
+const link = (
+  account: string | undefined,
+  j: number,
+  figure?: string
+) =>
+  ledgerLink(account, columns.value[j]?.ledger, {
+    via: 'cf',
+    back: route.query,
+    figure,
+  });
 onMounted(cf.load);
 watch(
   [() => dateQ('from'), () => dateQ('to'), periodicity, compare],
@@ -246,7 +254,7 @@ watch(
                 >
                   <router-link
                     v-if="r.values[j] !== '' && link(r.account, j)"
-                    :to="link(r.account, j)!"
+                    :to="link(r.account, j, r.values[j])!"
                     class="fig-link"
                     :aria-label="
                       t('statement.openLedger', {
