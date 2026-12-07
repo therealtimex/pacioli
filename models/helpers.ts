@@ -30,6 +30,7 @@ import { Invoice } from './baseModels/Invoice/Invoice';
 import { Lead } from './baseModels/Lead/Lead';
 import { LoyaltyProgram } from './baseModels/LoyaltyProgram/LoyaltyProgram';
 import { Money } from 'pesa';
+import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { Party } from './baseModels/Party/Party';
 import { PricingRule } from './baseModels/PricingRule/PricingRule';
 import { Router } from 'vue-router';
@@ -1100,7 +1101,30 @@ export async function getAddedLPWithGrandTotal(
 
   const conversionFactor = loyaltyProgramDoc.conversionFactor as number;
 
-  return fyo.pesa((loyaltyPoints || 0) * conversionFactor);
+  return loyaltyAmountOf(fyo, loyaltyPoints, conversionFactor);
+}
+
+/**
+ * Pacioli (#88, lead core2-task r103): the value of `loyaltyPoints` at
+ * `conversionFactor`, rounded half away from zero to the company currency's
+ * minor unit. A point value finer than that unit (333 points at 0.015 USD
+ * = 4.995) stored a grand total, balance and ledger rows of 95.005 / 4.995,
+ * amounts no one can pay (verifier-2 saw the posted rows read 95.00 / 5.00):
+ * the invoice, the approval card and the ledger now all use 5.00. Redemption is refused on foreign-currency invoices, so the
+ * company currency is the invoice's. Whole-unit values (VND) are unchanged.
+ */
+export function loyaltyAmountOf(
+  fyo: Fyo,
+  loyaltyPoints: number,
+  conversionFactor: number
+): Money {
+  const amount = fyo.pesa((loyaltyPoints || 0) * (conversionFactor || 0));
+  const decimals = getCurrencyMinorUnit(
+    fyo.singles.SystemSettings?.currency as string | undefined
+  )?.decimals;
+  return decimals === undefined
+    ? amount
+    : roundHalfAwayFromZero(amount, decimals);
 }
 
 export function getLoyaltyProgramTier(
