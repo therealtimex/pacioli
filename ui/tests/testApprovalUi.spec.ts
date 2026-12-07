@@ -30617,6 +30617,43 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
         /data-tone="warn"/.test(earlier),
       `${lang}: approved, not posted, an earlier key: said so (a warning), and to approve it again; not "invalid"`
     );
+    // #87 S2 (Product/UX r168): the sentence names who can ask again.
+    const via = (againVia: string, tillSession: string | null = null) =>
+      renderSfc(record, {
+        decision: decision('earlierKey', null),
+        effectiveStatus: 'unverifiable',
+        againVia,
+        tillSession,
+      });
+    const agent = text(await via('agent'));
+    t.ok(
+      agent.includes(translate(lang, 'decision.approveAgainAgent')) &&
+        !agent.includes(translate(lang, 'decision.approveAgain')) &&
+        // The second sentence starts with a space: the two don't run together.
+        /data-test="decision-ask-again"[^>]*> \S/.test(await via('agent')),
+      `${lang}: an agent's request: ask the agent to request approval again`
+    );
+    const uiHtml = await via('ui');
+    t.ok(
+      text(uiHtml).includes(translate(lang, 'decision.signatureEarlierKey')) &&
+        !/data-test="decision-ask-again"/.test(uiHtml),
+      `${lang}: a UI draft: the key line only (the alert above has the button)`
+    );
+    const tillHtml = await via('till', 'TILL-0007');
+    t.ok(
+      text(tillHtml).includes(
+        `${translate(lang, 'decision.approveAgainTill')} TILL-0007`
+      ) &&
+        /data-test="decision-till-link"[^>]*>TILL-0007</.test(tillHtml) &&
+        !text(tillHtml).includes(translate(lang, 'decision.approveAgain')),
+      `${lang}: a till batch: ask again on its till session page, the session linked`
+    );
+    const noSession = text(await via('till', null));
+    t.ok(
+      noSession.includes(translate(lang, 'decision.approveAgain')) &&
+        !noSession.includes(translate(lang, 'decision.approveAgainTill')),
+      `${lang}: a till batch whose session isn't known: the general sentence`
+    );
     const postedEarlier = await renderSfc(record, {
       decision: decision('earlierKey', null),
       effectiveStatus: 'posted',

@@ -591,6 +591,14 @@ const typeName = (
         :decision="batch.decision"
         :drafted-by="batch.draftedBy"
         :effective-status="batch.effectiveStatus"
+        :again-via="
+          tillSectionOf(batch.summary)
+            ? 'till'
+            : batch.draftedBy
+            ? null
+            : 'agent'
+        "
+        :till-session="tillSectionOf(batch.summary)?.session ?? null"
       />
 
       <!-- r29: a superseded batch offers nothing: its replacement is decided. -->

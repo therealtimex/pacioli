@@ -542,6 +542,10 @@ export default language({
       'Quyết định này không ghi khóa phê duyệt, và khóa hiện tại không xác minh được: Pacioli không thể kiểm tra chữ ký này.',
     'decision.approveAgain':
       'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại và phê duyệt yêu cầu mới.',
+    'decision.approveAgainAgent':
+      'Ở trạng thái này nó không được ghi sổ: hãy nhờ tác tử yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
+    'decision.approveAgainTill':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu duyệt lại trên trang của ca, rồi phê duyệt lô mới. Ca của nó:',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
 
     'block.integrity': 'lô không qua kiểm tra toàn vẹn',
