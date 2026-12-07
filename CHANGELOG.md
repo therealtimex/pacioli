@@ -10,6 +10,29 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The owner changes it in the approval settings (`timeZone`, recorded); `null` goes back to the country's.
   - The company view and the agent's `get_company_context` return `timeZone` and `timeZoneSource` (`set`, `country` or `fallback`), so pages and agents use one zone. The pages use it in a later part.
   - Company files made before this update read their zone from their country; nothing is written until the owner saves one. Posting dates, due dates and the ledger are calendar dates and are unchanged.
+- **The owner's act closes a company's workspace alert, and a tie links neither** ([#83](https://github.com/therealtimex/pacioli/issues/83), part 4).
+  - The owner's **Replace agent key**, **Link to a workspace** or **Unlink** on Companies closes that company's workspace alert; a later refusal opens it again. A refusal from before the company's current link says **Before you linked it:** on its row.
+  - The owner's Home has one line for each further company whose agent key was refused for its workspace, with **Open Companies** to its row.
+  - A row's count of refused calls says since when, as it counts every workspace reason.
+  - Two company folders naming one workspace from the same time (a byte copy) no longer go by id order: neither is linked, the boot log, both rows on Companies and the owner's Home say so, and the owner links the right one. When a workspace's link changes, another folder's copy of its file is removed, so a restart can't link that copy to it.
+  - Vietnamese and Polish name RealTimeX's **Settings → Secrets** in their own words, with the English in brackets.
+
+### Changed
+- **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).
+  - **A foreign loan repaid, or a deposit collected,** at a rate other than its book value shows in financing or investing at the cash actually paid. A EUR 1,000 loan booked at 25,000 and repaid at 26,000 is −26,000,000 in borrowings, not −25,000,000. Its realised exchange difference, which is in the profit, is added back in operating on its own line, per account.
+  - **A foreign-currency bank account paid out or sold** at a rate other than its own book rate: its realised difference is now in the effect of exchange rate changes on cash (IAS 7 ¶28; TT133/TT200 line 61), not in operating. Its line is "Realised exchange differences on cash".
+  - The loan and deposit half is already in v0.4.3, which has no note of it; the foreign-currency bank half is new here.
+  - **Unchanged:** realised differences on receivables, payables and accruals stay in operating. Posting and the profit don't change.
+  - Earlier periods may read differently: operating, investing, financing and the exchange effect can move between them. Cash at the start and at the end doesn't change.
+
+### Fixed
+- **A redeeming invoice's refusal says when its loyalty program is used up** ([#86](https://github.com/therealtimex/pacioli/issues/86)). Posting a draft whose program reached its use limit after the draft was made is refused as before, but the reason now reads "loyalty program Club is used up (2 of 2 uses)" instead of "is disabled". A program the owner switched off still reads "is disabled".
+- **Opening balances no longer read as the year's cash flows** ([#85](https://github.com/therealtimex/pacioli/issues/85)). An opening entry (entry type Opening Entry) dated the first day of a period holds the balances the books start from.
+  - **The cash flow** now counts its cash in the cash at the start of that period, and its other lines aren't movements: opening capital is no longer shown as owner contributions, and opening stock, receivables or payables no longer as working-capital changes. The same holds for every column and comparison period.
+  - **The statement of changes in equity** counts it in the opening balance, not as owner contributions or other movements.
+  - An income or expense balance carried in such an opening isn't the period's profit on either statement. The profit and loss itself is unchanged.
+  - An opening entry dated later in a period is still read like any other entry.
+  - Both statements and their agent tools name the opening entries counted (`basis.openingEntries` on the cash flow, `openingEntries` on the statement of changes in equity).
 
 ## v0.4.3 (preview), 2026-12-07
 

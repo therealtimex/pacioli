@@ -396,7 +396,7 @@ export async function pricingDrift(
  * #16: why a draft's loyalty redemption no longer holds, or []: the
  * customer no longer has the points redeemable as at the invoice date
  * (another redemption posted since, or points expired), or the program was
- * disabled.
+ * disabled (by the owner, or by the core at its use limit: "used up").
  */
 export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return [];
@@ -416,10 +416,26 @@ export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
     drift.push(`loyalty program ${program} no longer exists`);
     return drift;
   }
-  const raw = (await fyo.db.get('LoyaltyProgram', program, ['isEnabled'])) as {
+  const raw = (await fyo.db.get('LoyaltyProgram', program, [
+    'isEnabled',
+    'disabledByUsage',
+    'used',
+    'maximumUse',
+  ])) as {
     isEnabled?: boolean;
+    disabledByUsage?: boolean;
+    used?: number;
+    maximumUse?: number;
   };
-  if (!raw.isEnabled) drift.push(`loyalty program ${program} is disabled`);
+  // #86 (lead r102): a program the core switched off at its use limit says
+  // so, with its count; one the owner switched off is "disabled".
+  const used = Number(raw.used ?? 0);
+  const maximumUse = Number(raw.maximumUse ?? 0);
+  if (!raw.isEnabled && raw.disabledByUsage)
+    drift.push(
+      `loyalty program ${program} is used up (${used} of ${maximumUse} uses)`
+    );
+  else if (!raw.isEnabled) drift.push(`loyalty program ${program} is disabled`);
   // A changed expense account is not drift: the core re-reads it on the
   // posting save and the approval signs it (loyaltyExpenseAccount, shape 3),
   // so the gate refuses an approval for the old one and posts to the new one

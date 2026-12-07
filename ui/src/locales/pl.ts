@@ -1257,7 +1257,7 @@ export default language({
     'docPage.contacts': 'Kontakty: {party}',
     'cf.title': 'Rachunek przepływów pieniężnych',
     'cf.method':
-      'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne i kapitał obrotowy.',
+      'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne, zyski i straty, których przepływy wykazano w działalności inwestycyjnej lub finansowej, oraz kapitał obrotowy.',
     'cf.line': 'Pozycja',
     'cf.operating': 'Działalność operacyjna',
     'cf.netProfit': 'Zysk okresu',
@@ -1281,7 +1281,9 @@ export default language({
     'cf.line.unrealisedExchangeOnCash':
       'Niezrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.realisedExchange':
-      'Zrealizowane różnice kursowe z działalności inwestycyjnej i finansowej',
+      'Zrealizowane różnice kursowe od kredytów, pożyczek i inwestycji',
+    'cf.line.realisedExchangeOnCash':
+      'Zrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
@@ -2959,9 +2961,9 @@ export default language({
     'agentAccess.reason.workspace_required':
       'Klucz agenta tej firmy przyszedł o {at} bez nazwy jej obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli agent tej firmy wtedy pracował, pominął obszar roboczy: odrzuć ten alert. Jeśli nie, ktoś inny ma ten klucz: wymień go w Firmach.',
     'agentAccess.reason.workspace_mismatch':
-      'Klucz agenta tej firmy przyszedł o {at} z innego obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli przeniesiono tę firmę do nowego obszaru roboczego, odłącz stary w Firmach. Jeśli nie, klucz jest tam, gdzie nie powinien być: w RealTimeX, Settings → Secrets, ogranicz go do obszaru roboczego tej firmy albo wymień go w Firmach.',
+      'Klucz agenta tej firmy przyszedł o {at} z innego obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli przeniesiono tę firmę do nowego obszaru roboczego, odłącz stary w Firmach. Jeśli nie, klucz jest tam, gdzie nie powinien być: w RealTimeX, Ustawienia → Sekrety [Settings → Secrets], ogranicz go do obszaru roboczego tej firmy albo wymień go w Firmach.',
     'agentAccess.reason.workspace_has_company':
-      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który prowadzi księgi innej firmy, więc Pacioli go odrzucił: jeden obszar roboczy prowadzi jedną firmę. Daj tej firmie własny obszar roboczy i umieść tam jej klucz agenta (w RealTimeX, Settings → Secrets).',
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który prowadzi księgi innej firmy, więc Pacioli go odrzucił: jeden obszar roboczy prowadzi jedną firmę. Daj tej firmie własny obszar roboczy i umieść tam jej klucz agenta (w RealTimeX, Ustawienia → Sekrety [Settings → Secrets]).',
     'agentAccess.short.workspace_required':
       'Bez obszaru roboczego (ta firma ma swój)',
     'agentAccess.short.workspace_mismatch': 'Z innego obszaru roboczego',
@@ -3067,15 +3069,15 @@ export default language({
     'companies.act.what.replaceKeyUnlinked':
       '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
     'companies.act.then.replaceKey':
-      'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets) w miejsce starego.',
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]) w miejsce starego.',
     'companies.act.then.replaceKeyUnlinked':
-      'Potem wstaw nowy klucz do sekretu obszaru roboczego jej agenta w RealTimeX (Settings → Secrets) w miejsce starego.',
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego jej agenta w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]) w miejsce starego.',
     'companies.act.send.replaceKey': 'Wymień go',
     'companies.act.title.unlink': 'Odłącz {name} od {slug}',
     'companies.act.what.unlink':
       '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, pokazany raz na tej stronie, więc stary obszar przestaje działać. Zapisane w Twoim dzienniku.',
     'companies.act.then.unlink':
-      'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Settings → Secrets), i usuń sekret starego obszaru.',
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Ustawienia → Sekrety [Settings → Secrets]), i usuń sekret starego obszaru.',
     'companies.act.send.unlink': 'Odłącz',
     'companies.act.title.link': 'Połącz {name} z obszarem roboczym',
     'companies.act.what.link':
@@ -3090,13 +3092,30 @@ export default language({
     'companies.done.unlinkStillLinked':
       'Klucz agenta firmy {name} został wymieniony (jest poniżej), ale Pacioli nie mogło usunąć połączenia, więc wciąż jest połączona z obszarem roboczym {slug}. Wstaw nowy klucz do sekretu tego obszaru albo spróbuj Odłącz jeszcze raz.',
     'companies.replaced.putIn':
-      'Wstaw go do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets): element Login {item}, w polu API key / Token, w miejsce starego klucza, który już nie działa.',
+      'Wstaw go do sekretu obszaru roboczego {slug} w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]): element Login {item}, w polu API key / Token, w miejsce starego klucza, który już nie działa.',
     'companies.replaced.putInNew':
-      'Wstaw go do sekretu obszaru roboczego, który będzie prowadził księgi tej firmy (RealTimeX, Settings → Secrets): element Login {item}, klucz w polu API key / Token, ograniczony do tego obszaru. Stary klucz już nie działa.',
+      'Wstaw go do sekretu obszaru roboczego, który będzie prowadził księgi tej firmy (RealTimeX, Ustawienia → Sekrety [Settings → Secrets]): element Login {item}, klucz w polu API key / Token, ograniczony do tego obszaru. Stary klucz już nie działa.',
     'companies.workspace.refusedCount.one': '({count} odrzucone wywołanie)',
     'companies.workspace.refusedCount.few': '({count} odrzucone wywołania)',
     'companies.workspace.refusedCount.many': '({count} odrzuconych wywołań)',
     'companies.workspace.refusedCount.other': '({count} odrzuconego wywołania)',
+    'companies.workspace.refusedSince.one':
+      '({count} odrzucone wywołanie od {since})',
+    'companies.workspace.refusedSince.few':
+      '({count} odrzucone wywołania od {since})',
+    'companies.workspace.refusedSince.many':
+      '({count} odrzuconych wywołań od {since})',
+    'companies.workspace.refusedSince.other':
+      '({count} odrzuconego wywołania od {since})',
+    'companies.workspace.refusedBefore.owner':
+      'Przed połączeniem przez Ciebie:',
+    'companies.workspace.refusedBefore.first_call': 'Przed połączeniem:',
+    'companies.workspace.contest':
+      'Niepołączona: ta firma i {others} mają ustawiony obszar roboczy {slug} z tej samej chwili (często to skopiowany folder firmy), więc Pacioli nie łączy żadnej i odrzuca wywołania z tego obszaru. Połącz firmę, która prowadzi tam księgi; druga potrzebuje własnego obszaru roboczego.',
+    'agentAccess.other.refused':
+      'Agent firmy {name} został odrzucony z powodu obszaru roboczego.',
+    'agentAccess.other.contest':
+      'Firma {name} i inna firma mają ustawiony ten sam obszar roboczy, więc żadna nie jest połączona.',
     'companies.agents.before':
       'To twoja pierwsza kolejna firma: od tej chwili każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Połączysz ich w następnym kroku.',
     'companies.agents.stepTitle': 'Połącz swoich agentów',

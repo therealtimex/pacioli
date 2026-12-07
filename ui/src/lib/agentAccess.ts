@@ -63,8 +63,14 @@ export interface RefusalScope {
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
-  /** Who closed it last (lead r97): its approver, or Pacioli on a new key. */
-  dismissedBy?: 'approver' | 'key_replaced' | null;
+  /** Who closed it last (lead r97): its approver, Pacioli on a new key, or (#83 P4) the owner's Replace, Link or Unlink. */
+  dismissedBy?:
+    | 'approver'
+    | 'key_replaced'
+    | 'agent_key_replaced'
+    | 'workspace_linked'
+    | 'workspace_unlinked'
+    | null;
   recent: RefusalEntry[];
 }
 

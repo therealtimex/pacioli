@@ -48,3 +48,30 @@ export interface Span {
   fromDate: string;
   toDate: string;
 }
+
+/**
+ * #85: the opening entries (journal entries of entryType "Opening Entry"),
+ * by name with their date. An opening entry dated a period's first day
+ * holds the balances the books start from that day: the cash flow and the
+ * statement of changes in equity count its rows in the period's opening,
+ * not as its movements (rows dated before the first day already are).
+ */
+export const OPENING_ENTRY_TYPE = 'Opening Entry';
+
+export async function openingEntriesOf(fyo: Fyo): Promise<Set<string>> {
+  const rows = (await fyo.db.getAllRaw('JournalEntry', {
+    fields: ['name'],
+    filters: { entryType: OPENING_ENTRY_TYPE },
+  })) as { name: string }[];
+  return new Set(rows.map((r) => r.name));
+}
+
+/** #85: whether row `r` opens `span`: an opening entry's row on its first day. */
+export const opensSpan = (
+  r: Pick<StatementRow, 'date' | 'referenceType' | 'referenceName'>,
+  span: Span,
+  opening: Set<string>
+) =>
+  r.date === span.fromDate &&
+  r.referenceType === 'JournalEntry' &&
+  opening.has(r.referenceName);
