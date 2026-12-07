@@ -1107,7 +1107,7 @@ export default language({
     'docPage.contacts': 'Contacts of {party}',
     'cf.title': 'Cash flow statement',
     'cf.method':
-      'Indirect method: from the profit, adjusted for non-cash items and working capital.',
+      'Indirect method: from the profit, adjusted for non-cash items, gains and losses whose cash is shown under investing or financing, and working capital.',
     'cf.reconciles': 'The net change equals the change in the cash accounts.',
     'cf.notReconciled':
       'The net change does not equal the change in the cash accounts: check the classification below.',
@@ -1132,7 +1132,7 @@ export default language({
     'cf.line.unrealisedExchangeOnCash':
       'Unrealised exchange differences on cash',
     'cf.line.realisedExchange':
-      'Realised exchange differences on investing and financing items',
+      'Realised exchange differences on loans and investments',
     'cf.line.realisedExchangeOnCash': 'Realised exchange differences on cash',
     'cf.line.disposalGainLoss': 'Gain or loss on disposal of fixed assets',
     'cf.line.receivables': 'Trade receivables',

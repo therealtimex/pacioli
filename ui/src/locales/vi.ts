@@ -1085,7 +1085,7 @@ export default language({
     'docPage.contacts': 'Liên hệ của {party}',
     'cf.title': 'Báo cáo lưu chuyển tiền tệ',
     'cf.method':
-      'Phương pháp gián tiếp: từ lợi nhuận, điều chỉnh các khoản không bằng tiền và vốn lưu động.',
+      'Phương pháp gián tiếp: từ lợi nhuận, điều chỉnh các khoản không bằng tiền, các khoản lãi, lỗ có dòng tiền thuộc hoạt động đầu tư hoặc tài chính, và vốn lưu động.',
     'cf.reconciles':
       'Lưu chuyển tiền thuần khớp với biến động của các tài khoản tiền.',
     'cf.notReconciled':
@@ -1111,9 +1111,9 @@ export default language({
     'cf.line.unrealisedExchangeOnCash':
       'Chênh lệch tỷ giá chưa thực hiện của tiền',
     'cf.line.realisedExchange':
-      'Chênh lệch tỷ giá đã thực hiện của hoạt động đầu tư, tài chính',
+      'Chênh lệch tỷ giá đã thực hiện của các khoản vay, cho vay và đầu tư',
     'cf.line.realisedExchangeOnCash': 'Chênh lệch tỷ giá đã thực hiện của tiền',
-    'cf.line.disposalGainLoss': 'Lãi, lỗ từ hoạt động đầu tư',
+    'cf.line.disposalGainLoss': 'Lãi, lỗ thanh lý, nhượng bán TSCĐ',
     'cf.line.receivables': 'Phải thu khách hàng',
     'cf.line.otherReceivables': 'Phải thu khác, tạm ứng và ký quỹ',
     'cf.line.inventories': 'Hàng tồn kho',

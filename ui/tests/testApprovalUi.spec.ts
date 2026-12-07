@@ -7853,12 +7853,12 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
       TABLES.en['cf.line.fixedAssetDisposals'],
     ],
     [
-      'Lãi, lỗ từ hoạt động đầu tư',
+      'Lãi, lỗ thanh lý, nhượng bán TSCĐ',
       'Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
       MODEL_CASH_FLOW_LINES.find((l) => l.key === 'disposalGainLoss')?.label,
       MODEL_CASH_FLOW_LINES.find((l) => l.key === 'fixedAssetDisposals')?.label,
     ],
-    'Vietnamese: TT133 B03 codes 05 and 22; English: the view’s own labels'
+    'Vietnamese: the disposal line as English says it (Product/UX, #78), and TT133 B03 code 22; English: the view’s own labels'
   );
   t.deepEqual(
     cfRows({
