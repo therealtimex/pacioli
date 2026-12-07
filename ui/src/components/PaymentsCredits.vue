@@ -3,7 +3,8 @@
  * #69 D1 (ui r124): an invoice's payments and credits, from the document
  * view (lib/settlements). Each posted row with its date, document, how and
  * amount; then Still owed, with the due date and days overdue; then each
- * draft that waits to settle it, with a link to review its approval.
+ * draft not posted yet, with its approval's state and a link to it (lead
+ * r129: waitingState).
  *
  * A credit note lists its refunds, after what it took off its original,
  * and what it still owes back.
@@ -12,6 +13,7 @@ import { computed } from 'vue';
 import {
   reviewKey,
   settlementKindKey,
+  waitingState,
   type Settlements,
 } from '../lib/settlements';
 import { t, tn } from '../lib/session';
@@ -203,21 +205,37 @@ const owed = computed(() => {
           >{{ amt(w.foreignAmount, s.foreignCurrency) }}
           {{ s.foreignCurrency }}</span
         >
-        <template v-if="w.approval">
-          <StatusBadge :status="w.approval.status" />
-          <Button
-            :to="{ name: 'detail', params: { id: w.approval.id } }"
-            variant="outline"
-            size="sm"
-            data-test="doc-waiting-review"
-            >{{ t(reviewKey(w.kind)) }}</Button
-          >
-        </template>
         <span
-          v-else
-          class="text-sm text-text-muted"
-          data-test="doc-waiting-unasked"
-          >{{ t('settle.notAsked') }}</span
+          v-if="waitingState(w).key"
+          class="text-sm"
+          :class="w.approval ? '' : 'text-text-muted'"
+          data-test="doc-waiting-state"
+          :data-state="w.approval?.status ?? 'none'"
+          >{{ t(waitingState(w).key!) }}</span
+        >
+        <StatusBadge
+          v-else-if="w.approval"
+          :status="w.approval.status"
+          data-test="doc-waiting-state"
+          :data-state="w.approval.status"
+        />
+        <Button
+          v-if="w.approval && waitingState(w).link"
+          :to="{ name: 'detail', params: { id: w.approval.id } }"
+          variant="outline"
+          size="sm"
+          :data-test="
+            waitingState(w).link === 'review'
+              ? 'doc-waiting-review'
+              : 'doc-waiting-see'
+          "
+          >{{
+            t(
+              waitingState(w).link === 'review'
+                ? reviewKey(w.kind)
+                : 'settle.seeApproval'
+            )
+          }}</Button
         >
       </li>
     </ul>

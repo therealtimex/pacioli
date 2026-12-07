@@ -4,7 +4,7 @@
  * the gallery's Payments and credits and History entries. Synthetic only
  * (shared rule 9); pure data, typed with the view API's own types.
  *
- * The bookkeeper's v0.4.1 case: an invoice of 330.00, a credit note of
+ * A sample case: an invoice of 330.00, a credit note of
  * 110.00 and a part payment of 100.00 posted, a payment of 20.00 waiting
  * for its approval: 120.00 still owed.
  */
@@ -189,7 +189,7 @@ export const INVOICE_HISTORY: {
     {
       at: '2026-11-10T05:00:00.000Z',
       event: 'approved',
-      by: 'pacioli-books',
+      by: 'delegate-sample',
       ref: 'APB-0002',
     },
     {
@@ -223,7 +223,7 @@ export const INVOICE_HISTORY: {
       position: 1,
       itemCount: 3,
       decision: {
-        approverId: 'pacioli-books',
+        approverId: 'delegate-sample',
         approverKind: 'delegate',
         reason: 'within the delegate mandate',
         decidedAt: '2026-11-10T05:00:00.000Z',

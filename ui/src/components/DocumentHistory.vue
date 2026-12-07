@@ -2,10 +2,16 @@
 /**
  * #69 D1 (ui r124): a document's history, oldest first, from the view's
  * `history` (lib/settlements historyOf): drafted, each approval asked (its
- * status now, so one never used says "Not used", with why), decided (who,
- * Human or Delegate), posted, cancelled or confirmed.
+ * status when the later lines don't tell it, so one never used says "Not
+ * used", with why), decided (who, Human or Delegate), posted, cancelled or
+ * confirmed.
  */
-import { historyEventKey, type HistoryRow } from '../lib/settlements';
+import {
+  historyEventKey,
+  historyShowsStatus,
+  withoutStatusLead,
+  type HistoryRow,
+} from '../lib/settlements';
 import { unusedWords } from '../lib/view';
 import { t } from '../lib/session';
 import { when } from '../lib/format';
@@ -38,7 +44,13 @@ const unusedNote = (r: HistoryRow) => {
         documentStatus: props.documentStatus,
       } as Parameters<typeof unusedWords>[0])
     : null;
-  return w ? t(w.key, { document: props.label, by: w.by ?? '' }) : '';
+  // Lead r129 (S3.1): the badge beside it says "Not used": not again here.
+  return w
+    ? withoutStatusLead(
+        t(w.key, { document: props.label, by: w.by ?? '' }),
+        t('status.unused')
+      )
+    : '';
 };
 </script>
 
@@ -83,8 +95,8 @@ const unusedNote = (r: HistoryRow) => {
             }}</span
           >
           <StatusBadge
-            v-if="r.effectiveStatus"
-            :status="r.effectiveStatus"
+            v-if="historyShowsStatus(r.effectiveStatus)"
+            :status="r.effectiveStatus!"
             data-test="doc-history-status"
           />
         </template>

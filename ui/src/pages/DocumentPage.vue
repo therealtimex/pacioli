@@ -214,6 +214,7 @@ usePageTitle(() =>
             (isStockSchema(d.schemaName) && !d.submitted)
           "
           :entered="entered"
+          :hide-outstanding="Boolean(pays && showPays)"
         />
       </Card>
 

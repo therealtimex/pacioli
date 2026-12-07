@@ -46,6 +46,35 @@ export function reviewKey(kind: string): string {
     : 'settle.review.approval';
 }
 
+/**
+ * Lead r129 (Product/UX S2 on D1): a waiting draft's own state, under the
+ * list's "Not posted yet:". Pending: waiting for your approval, with the
+ * review link; approved: the agent posts it next; rejected: said; another
+ * status the UI doesn't name: its badge. Approved, rejected and another
+ * status link to the approval. No approval (`approval: null`: never asked,
+ * or its approval was rejected, VIEW.md): "No approval open", no link.
+ */
+export interface WaitingState {
+  /** The row's words; null: another status (its badge says it). */
+  key: string | null;
+  /** Which link: review the draft's approval, see it, or none. */
+  link: 'review' | 'see' | null;
+}
+
+export function waitingState(w: {
+  approval: { status: string } | null;
+}): WaitingState {
+  const status = w.approval?.status;
+  if (!status) return { key: 'settle.noApproval', link: null };
+  if (status === 'pending')
+    return { key: 'settle.waitingPending', link: 'review' };
+  if (status === 'approved')
+    return { key: 'settle.waitingApproved', link: 'see' };
+  if (status === 'rejected')
+    return { key: 'settle.waitingRejected', link: 'see' };
+  return { key: null, link: 'see' };
+}
+
 export interface Settlements {
   rows: SettlementView[];
   waiting: WaitingSettlementView[];
@@ -145,6 +174,30 @@ const EVENTS = [
 /** A history event in words; one the UI doesn't know: null (shown as given). */
 export function historyEventKey(event: string): string | null {
   return EVENTS.includes(event) ? `history.${event}` : null;
+}
+
+/**
+ * Lead r129 (Product/UX S3.1): on a history's "requested" line, the
+ * approval's status badge only when the later lines don't tell it: still
+ * pending, never used, lapsed or stale. Approved, rejected and posted are
+ * their own lines below.
+ */
+const UNTOLD = ['pending', 'unused', 'lapsed', 'stale'];
+export function historyShowsStatus(status: string | null | undefined): boolean {
+  return Boolean(status && UNTOLD.includes(status));
+}
+
+/**
+ * Lead r129 (S3.1): an unused approval's why without its "Not used: "
+ * lead (the badge beside it says so). Every language writes the unused
+ * sentences as the badge's word, ": ", then the sentence (pinned); one that
+ * doesn't is shown whole.
+ */
+export function withoutStatusLead(sentence: string, badge: string): string {
+  const lead = `${badge}: `;
+  if (!badge || !sentence.startsWith(lead)) return sentence;
+  const rest = sentence.slice(lead.length);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
 /**
