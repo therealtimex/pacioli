@@ -4,6 +4,9 @@
  *
  * - `GET /api/session` (an approver token): the company that token is for,
  *   so the approval UI signs in by token and names the company.
+ *   #84 (lead core2 r105 item 1): with its time zone (`timeZone`,
+ *   `timeZoneSource`, as `get_company_context` has them), for a cashier
+ *   too, who can't read `/api/view/company`.
  * - `GET /api/companies` (an approver token): with `main`'s, the
  *   installation owner's, every company (id and name, and folders that
  *   didn't open); with any other company's, only that company.
@@ -43,7 +46,11 @@ import {
   createCompanyFolder,
 } from '../companyFolders';
 import { offeredCountries } from '../companySetup';
-import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
+import {
+  companyTimeZone,
+  timeZoneName,
+  timeZoneRefusal,
+} from 'models/companyTimeZone';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
@@ -141,7 +148,15 @@ async function session(ctx: RouteContext) {
     // #65: a cashier signs in too; the role decides what the page offers.
     const who = authorizeTill(ctx.req.headers);
     const c = company();
-    const described = await describe(c.id, c.fyo());
+    const fyo = c.fyo();
+    // #84 (lead core2 r105): the zone the pages show times in, from the one
+    // source `get_company_context` reads (session's company only).
+    const described = {
+      ...(await describe(c.id, fyo)),
+      ...(fyo
+        ? await companyTimeZone(fyo)
+        : { timeZone: null, timeZoneSource: null }),
+    };
     return who.kind === 'cashier'
       ? { company: described, role: 'cashier', cashier: who.cashier }
       : { company: described, role: 'approver' };
