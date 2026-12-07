@@ -14,6 +14,13 @@ export interface SetupCountry {
   /** "MM-DD", or null for the calendar year. */
   fiscalYearStart: string | null;
   dateFormat: string;
+  /**
+   * #84: the zone setup gives the company; null when the country has no
+   * single one (the page asks; optional). Absent from an older server.
+   */
+  timeZone?: string | null;
+  /** #84: the country's zones, when the server gives them (the field's list). */
+  timeZones?: string[];
   charts: string[];
   defaultChart: string | null;
 }
@@ -34,6 +41,8 @@ export interface SetupForm {
   /** Editable too: either day fills the other (one year). */
   fiscalYearEnd: string;
   chartOfAccounts: string;
+  /** #84: the zone picked for a country with no single one ('' for none). */
+  timeZone: string;
 }
 
 /** `POST /api/setup/claim`: the approver token, shown once (plugin mode). */
@@ -129,6 +138,7 @@ export function formFor(
     fiscalYearStart: fy.start,
     fiscalYearEnd: fy.end,
     chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
+    timeZone: '',
   };
 }
 
@@ -203,6 +213,8 @@ export function setupBody(form: SetupForm) {
     fiscalYearStart: form.fiscalYearStart,
     fiscalYearEnd: form.fiscalYearEnd,
     ...(form.chartOfAccounts ? { chartOfAccounts: form.chartOfAccounts } : {}),
+    // #84: only when picked; without one the server takes the country's.
+    ...(form.timeZone.trim() ? { timeZone: form.timeZone.trim() } : {}),
   };
 }
 
@@ -229,6 +241,7 @@ export function setupField(field: string | undefined): keyof SetupForm | null {
       'fiscalYearStart',
       'fiscalYearEnd',
       'chartOfAccounts',
+      'timeZone',
     ] as const
   ).includes(field as keyof SetupForm)
     ? (field as keyof SetupForm)

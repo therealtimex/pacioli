@@ -136,6 +136,7 @@ export const emptyNewCompany = (): NewCompanyForm => ({
   fiscalYearStart: '',
   fiscalYearEnd: '',
   chartOfAccounts: '',
+  timeZone: '',
 });
 
 /**
@@ -155,6 +156,7 @@ export function withCountry(
     fiscalYearStart: fy.start,
     fiscalYearEnd: fy.end,
     chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
+    timeZone: '',
   };
 }
 
