@@ -466,6 +466,13 @@ usePageTitle(() =>
         :posted="approval.posted"
         :drafted-by="approval.draftedBy"
         :effective-status="approval.effectiveStatus"
+        :again-via="
+          canRequestOwnAgain(approval)
+            ? 'ui'
+            : approval.draftedBy
+            ? null
+            : 'agent'
+        "
       />
 
       <DecidePanel

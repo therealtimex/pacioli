@@ -594,6 +594,10 @@ export default language({
       'Przy tej decyzji nie zapisano klucza zatwierdzającego, a dzisiejszy klucz jej nie potwierdza: Pacioli nie może sprawdzić tego podpisu.',
     'decision.approveAgain':
       'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie i zatwierdź nowe żądanie.',
+    'decision.approveAgainAgent':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź nowe żądanie.',
+    'decision.approveAgainTill':
+      'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź nowy pakiet. Jego zmiana:',
     'decision.posted': 'Zaksięgowano {at}, {by}',
 
     'block.integrity': 'pakiet nie przechodzi kontroli integralności',

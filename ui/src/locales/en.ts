@@ -557,6 +557,10 @@ export default language({
       "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
     'decision.approveAgain':
       "It doesn't post as it stands: request approval again, and approve the new request.",
+    'decision.approveAgainAgent':
+      "It doesn't post as it stands: ask the agent to request approval again, then approve the new request.",
+    'decision.approveAgainTill':
+      "It doesn't post as it stands: ask for approval again on its till session page, then approve the new batch. Its till session:",
     'decision.posted': 'Posted at {at} by {by}',
 
     'block.integrity': 'the batch fails its integrity check',
