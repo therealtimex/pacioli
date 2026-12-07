@@ -23,7 +23,7 @@ import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   canRequestOwnAgain,
   refusalText,
-  requestReason,
+  requestAgainBody,
 } from '../lib/ownDraft';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
@@ -170,17 +170,16 @@ const askedAgain = ref<Approval | null>(null);
 
 async function requestOwnAgain() {
   const a = approval.value;
-  if (!a) return;
+  if (!a?.draftedBy) return;
   askingAgain.value = true;
   askAgainError.value = '';
   try {
+    // #87 (verifier-2 r118): the draft's maker, not whoever asks.
     askedAgain.value = (
-      await api.requestApproval(token(), {
-        draftedBy: session.name,
-        reason: requestReason(session.name, a.name),
-        schemaName: a.schemaName,
-        name: a.name,
-      })
+      await api.requestApproval(
+        token(),
+        requestAgainBody({ ...a, draftedBy: a.draftedBy }, session.name)
+      )
     ).approval;
   } catch (err) {
     askAgainError.value =
