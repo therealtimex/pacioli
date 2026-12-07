@@ -137,10 +137,14 @@ function check(value: unknown): Checked {
   if (!resolved) return notIana;
   const spelled = spellingOf(v);
   if (spelled) return { timeZone: spelled };
-  // core-verify r51 note 1 (lead r102): a name in neither list (a link such
-  // as `us/pacific`, which Intl takes in any case) takes IANA's case from
-  // the runtime when that is the same name; else it is refused, naming the
-  // place it stands for.
+  // core-verify r51 note 1 (lead r102): a name in neither list (a link
+  // such as `us/pacific`, which Intl takes in any case) takes IANA's case
+  // from the runtime when that is the same name; else it is refused, naming
+  // the zone it stands for. On Node 22.16 and 24.22 no name reaches the
+  // first branch (checked over /usr/share/zoneinfo: one the runtime
+  // resolves to itself is in supportedValuesOf, but Etc/GMT±n and the rule
+  // names, refused above); it stays so a later runtime never answers "use
+  // X" for X itself.
   if (resolved.toLowerCase() === v.toLowerCase()) return { timeZone: resolved };
   return { refused: `is an alias: use the name it stands for (${resolved})` };
 }
