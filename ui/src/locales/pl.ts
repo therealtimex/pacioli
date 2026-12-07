@@ -262,6 +262,10 @@ export default language({
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
     'signedPosting.differs':
       '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.pricingTitle':
+      'Księgowanie odrzuciłoby ten szkic w obecnej postaci.',
+    'signedPosting.pricing':
+      'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie.',
     'signedPosting.nothing': 'nic',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -599,6 +603,8 @@ export default language({
     'block.unbalancedDoc': 'dokument się nie bilansuje',
     'block.snapshot': 'zapisana treść nie zgadza się ze swoim skrótem',
     'block.stale': 'dokument zmienił się od wniosku',
+    'block.pricingDrift':
+      'cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby',
 
     // Read-only views (WP5)
     'nav.home': 'Start',

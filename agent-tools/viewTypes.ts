@@ -249,6 +249,14 @@ export interface ApprovalView {
     now: string;
   } | null;
   postsToDisabled?: PostsToDisabledView[];
+  /**
+   * #86 (lead r165): why posting would refuse it though its content and
+   * rows are unchanged (a pricing rule, coupon or loyalty program changed,
+   * switched off or used up), in the posting check's words. Only on the
+   * detail of a current, unposted submit draft, and only when non-empty;
+   * the approval is then `stale`.
+   */
+  pricingDrift?: string[];
   unused: {
     because: 'posted' | 'cancelled' | 'discarded';
     by: string | null;
@@ -404,7 +412,13 @@ export interface BatchView {
   lapsed: LapsedView | null;
   submitRefusals: SubmitRefusalView[];
   /** Pending drafts no longer as approved: missing, changed, submitted… */
-  notCurrent?: { schemaName: string; name: string; status: string }[];
+  /** #86: status `pricing changed` carries `pricingDrift` (the why). */
+  notCurrent?: {
+    schemaName: string;
+    name: string;
+    status: string;
+    pricingDrift?: string[];
+  }[];
   postsToDisabled?: PostsToDisabledView[];
   staleBecause?: string;
   /** With `?items=1` (or `?snapshots=1`). */

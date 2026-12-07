@@ -242,6 +242,10 @@ export default language({
     'signedPosting.differsTitle': 'The draft now posts differently.',
     'signedPosting.differs':
       '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.pricingTitle':
+      'Posting would refuse this draft as it stands.',
+    'signedPosting.pricing':
+      'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again.',
     'signedPosting.nothing': 'nothing',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -562,6 +566,8 @@ export default language({
     'block.unbalancedDoc': 'the document does not balance',
     'block.snapshot': 'the stored content does not match its hash',
     'block.stale': 'the document changed since the request',
+    'block.pricingDrift':
+      'its pricing or loyalty redemption changed since the request',
 
     // Read-only views (WP5)
     'nav.home': 'Home',

@@ -15192,6 +15192,95 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
   t.end();
 });
 
+test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since the request: said on its detail, Approve withheld', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const why = ['loyalty program Club is disabled'];
+  const base = {
+    id: 'APR-1',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    action: 'submit',
+    posting: [
+      { account: 'Debtors', party: 'Loyal', debit: '150.00', credit: '0.00' },
+      { account: 'Sales', party: null, debit: '0.00', credit: '150.00' },
+    ],
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+    snapshotValid: true,
+  };
+  const drifted = { ...base, effectiveStatus: 'stale', pricingDrift: why };
+  t.deepEqual(
+    [
+      v.signedPostingState(base as never),
+      v.signedPostingState(drifted as never),
+      v.signedPostingState({
+        ...drifted,
+        postsDifferently: {
+          account: 'Sales',
+          party: null,
+          approved: 'Cr $150.00',
+          now: 'Cr $140.00',
+        },
+      } as never),
+    ],
+    ['same', 'pricing', 'differs'],
+    'the rows the same but the pricing changed: "pricing", not "same"; rows that differ say so first'
+  );
+  t.deepEqual(
+    [
+      v.approvalApproveBlockers(base as never),
+      v.approvalApproveBlockers(drifted as never),
+      v.approvalApproveBlockers({
+        ...drifted,
+        status: 'approved',
+      } as never),
+    ],
+    [[], ['block.pricingDrift'], []],
+    'pending with drift: Approve withheld, saying why; approved: nothing to approve'
+  );
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const html = await renderSfc(file, { approval: drifted });
+      t.ok(
+        /data-test="pricing-drift"/.test(html) &&
+          /data-state="pricing"/.test(html) &&
+          plain(html).includes(translate(lang, 'signedPosting.pricingTitle')) &&
+          plain(html).includes(
+            translate(lang, 'signedPosting.pricing', { why: why.join('; ') })
+          ) &&
+          !plain(html).includes(translate(lang, 'signedPosting.same')) &&
+          (html.match(/data-test="signed-posting-line"/g) ?? []).length === 2,
+        `${lang}: why, stale, ask the agent to update it; the signed rows, not "still posts exactly this"`
+      );
+      const fresh = await renderSfc(file, { approval: base });
+      t.notOk(/pricing-drift/.test(fresh), `${lang}: fresh: no warning`);
+      t.ok(
+        translate(lang, 'block.pricingDrift') !== 'block.pricingDrift',
+        `${lang}: the Approve blocker in words`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+  t.end();
+});
+
 test('ui r36: what a single approval signed it posts, on its detail; a draft that now posts differently said', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');

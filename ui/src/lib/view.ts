@@ -163,7 +163,13 @@ export interface Batch {
   /** #11: approved by the person who drafted it (signed, v3). */
   selfApproved?: boolean;
   decision: Decision | null;
-  notCurrent?: { schemaName: string; name: string; status: string }[];
+  notCurrent?: {
+    schemaName: string;
+    name: string;
+    status: string;
+    /** #86: with status `pricing changed`, why. */
+    pricingDrift?: string[];
+  }[];
   items?: BatchItem[];
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
@@ -210,6 +216,12 @@ export interface Approval {
    * round gives it on a single approval's detail).
    */
   postsToDisabled?: PostsToDisabled[];
+  /**
+   * #86 (lead r165): posting would refuse it though its rows are the same
+   * (a pricing rule, coupon or loyalty program changed, switched off or
+   * used up); the server's words. The approval is then `stale`.
+   */
+  pricingDrift?: string[];
   /**
    * r36 (core-dev-2 r13, master d5c4621e): what it posts, per account and
    * party, signed with the decision (v4/v5); null for a cancel and for an
@@ -358,6 +370,8 @@ export function signedPartyNote(a: {
  * - `none`: a cancel (it reverses what posted), nothing to show;
  * - `notRecorded`: an approval made before postings were signed;
  * - `differs`: the draft now posts differently (stale: ask again);
+ * - `pricing` (#86): its rows are the same, but posting would refuse it
+ *   (a pricing rule, coupon or loyalty program changed): stale;
  * - `same`: checked, it still posts exactly this;
  * - `signed`: shown, not checked now (posted, or no longer a draft).
  */
@@ -371,12 +385,15 @@ export function signedPostingState(
     | 'posted'
     | 'documentStatus'
     | 'current'
+    | 'pricingDrift'
   >
-): 'none' | 'notRecorded' | 'differs' | 'same' | 'signed' {
+): 'none' | 'notRecorded' | 'differs' | 'pricing' | 'same' | 'signed' {
   // A cancel reverses what posted; #53's confirm posts nothing.
   if (a.action === 'cancel' || a.action === 'confirm') return 'none';
   if (!a.posting) return 'notRecorded';
   if (a.postsDifferently) return 'differs';
+  // #86: never "still posts exactly this" for a draft posting would refuse.
+  if (a.pricingDrift?.length) return 'pricing';
   // The server compares only a current, unposted draft's posting.
   return a.postingChecked &&
     !a.posted &&
@@ -585,6 +602,9 @@ export function approvalApproveBlockers(a: Approval): string[] {
   if (a.effectiveStatus === 'invalid' && a.snapshotValid !== false)
     out.push('block.invalid');
   if (a.status === 'pending' && a.current === false) out.push('block.stale');
+  // #86: approving is refused (APPROVAL_STALE) while posting would refuse it.
+  if (a.status === 'pending' && a.pricingDrift?.length)
+    out.push('block.pricingDrift');
   if (a.status === 'pending' && a.postsToDisabled?.length)
     out.push('block.postsToDisabled');
   if (approvalImbalance(a)) out.push('block.unbalancedDoc');

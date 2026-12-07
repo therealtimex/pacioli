@@ -52,6 +52,8 @@ import {
 } from './approvals';
 import type { SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
+import { pricingDrift } from './tools/pricingApply';
+import { ModelNameEnum } from 'models/types';
 import type { BatchView } from './viewTypes';
 import {
   assertSelfApprovalAllowed,
@@ -1239,8 +1241,7 @@ export async function describeBatch(
   const signatureCheck = token ? batchSignatureCheck(token, batch) : null;
   const posted = items.filter((i) => i.consumedAt).length;
 
-  let stale: { schemaName: string; name: string; status: string }[] | null =
-    null;
+  let stale: NotCurrentItem[] | null = null;
   // agent-dev's review of 8220d3d2: an unposted item that posts to an account
   // disabled since it was approved. It is not stale (its content and posting
   // are as approved), but Post would stop at it: say so before.
@@ -1282,11 +1283,18 @@ export async function describeBatch(
       ) {
         // Unchanged rows: still a draft, posting what it was approved for.
         projection.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
+        // #86: unless its pricing or redemption no longer holds (rows alike).
+        const drift = await itemPricingDrift(fyo, i);
+        if (drift.length) stale.push(pricingChanged(i, drift));
         continue;
       }
       const state = await itemState(fyo, i, projection);
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });
+      else {
+        const drift = await itemPricingDrift(fyo, i);
+        if (drift.length) stale.push(pricingChanged(i, drift));
+      }
     }
   }
 
@@ -1747,6 +1755,53 @@ async function syncTillSessionStatus(fyo: Fyo, batch: BatchRecord) {
  * posted. Adds this draft's rows, from the content it was approved for, to
  * `pending` for the items after it.
  */
+/** An unposted item that isn't as approved, and why (#86: the drift). */
+type NotCurrentItem = {
+  schemaName: string;
+  name: string;
+  status: string;
+  pricingDrift?: string[];
+};
+
+/**
+ * #86 (lead r165, core-dev-2's r101 proposal): whether a batch item's
+ * signed content leans on pricing that can change without its rows: a
+ * line's pricing rule, a coupon, or a loyalty redemption.
+ */
+function pricingDependent(snapshot: Record<string, unknown>): boolean {
+  const c = documentContentOf(snapshot) ?? {};
+  const lines = Array.isArray(c.items)
+    ? (c.items as Record<string, unknown>[])
+    : [];
+  return (
+    c.redeemLoyaltyPoints === true ||
+    (Array.isArray(c.coupons) && c.coupons.length > 0) ||
+    lines.some((l) => Boolean(l?.pricingRule))
+  );
+}
+
+/**
+ * #86: why an unposted sales invoice item's pricing or loyalty redemption
+ * no longer holds (posting's own check, pricingDrift), or [] when it does,
+ * or when its content leans on none.
+ */
+async function itemPricingDrift(fyo: Fyo, item: BatchItem): Promise<string[]> {
+  if (item.consumedAt || item.schemaName !== ModelNameEnum.SalesInvoice)
+    return [];
+  if (!pricingDependent(item.snapshot)) return [];
+  if (!(await fyo.db.exists(item.schemaName, item.name))) return [];
+  const doc = await loadProjected(fyo, item.schemaName, item.name);
+  if (doc.submitted || doc.cancelled) return [];
+  return pricingDrift(fyo, doc);
+}
+
+const pricingChanged = (i: BatchItem, drift: string[]): NotCurrentItem => ({
+  schemaName: i.schemaName,
+  name: i.name,
+  status: 'pricing changed',
+  pricingDrift: drift,
+});
+
 async function itemState(
   fyo: Fyo,
   item: BatchItem,
@@ -1879,8 +1934,7 @@ export async function decideBatch(
       if (!doc.submitted && !doc.cancelled)
         await assertAccountsEnabledFor(doc, 'id');
     }
-    const notCurrent: { schemaName: string; name: string; status: string }[] =
-      [];
+    const notCurrent: NotCurrentItem[] = [];
     const projection: Projection = { foreign: [], stock: [] };
     for (const i of items) {
       const state = await itemState(fyo, i, projection);
@@ -1890,6 +1944,12 @@ export async function decideBatch(
           name: i.name,
           status: state,
         });
+      else {
+        // #86 (lead r165): nor one whose pricing or loyalty redemption
+        // posting would refuse (APPROVAL_STALE there too).
+        const drift = await itemPricingDrift(fyo, i);
+        if (drift.length) notCurrent.push(pricingChanged(i, drift));
+      }
     }
     if (notCurrent.length) {
       throw new AgentToolError(
@@ -1898,7 +1958,12 @@ export async function decideBatch(
           items.length
         } documents no longer match what was requested (${notCurrent
           .slice(0, 5)
-          .map((n) => `${n.schemaName} ${n.name}: ${n.status}`)
+          .map(
+            (n) =>
+              `${n.schemaName} ${n.name}: ${n.status}${
+                n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
+              }`
+          )
           .join(', ')}${
           notCurrent.length > 5 ? ', …' : ''
         }). Nothing was approved; ${

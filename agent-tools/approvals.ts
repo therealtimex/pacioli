@@ -76,6 +76,7 @@ import {
   requestPostingOf,
 } from './postingPreview';
 import { canonical } from './store';
+import { pricingDrift } from './tools/pricingApply';
 import {
   documentFacts,
   overviewOf,
@@ -881,6 +882,12 @@ export async function describeApproval(
     name: string;
     accounts: string[];
   }[] = [];
+  // #86 (lead r165, core-dev-2's r101 proposal): what posting would refuse
+  // as APPROVAL_STALE though the content and its rows are unchanged: a
+  // pricing rule, coupon or loyalty program changed, switched off or used
+  // up since the request (pricingDrift, the posting check's own words).
+  // Same reach as postsToDisabled: the details, not the lists.
+  let drift: string[] = [];
   if (await fyo.db.exists(a.schemaName, a.name)) {
     const doc = await loadProjected(fyo, a.schemaName, a.name);
     const content = approvalContent(doc, a.action);
@@ -903,6 +910,8 @@ export async function describeApproval(
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
         postsToDisabled.push({ schemaName: a.schemaName, name: a.name, accounts });
+      if (a.schemaName === ModelNameEnum.SalesInvoice)
+        drift = await pricingDrift(fyo, doc);
     }
   }
 
@@ -921,7 +930,10 @@ export async function describeApproval(
     effectiveStatus = 'lapsed';
   } else if (unused) {
     effectiveStatus = 'unused';
-  } else if ((a.status === 'approved' || a.status === 'pending') && (!current || postsDifferently)) {
+  } else if (
+    (a.status === 'approved' || a.status === 'pending') &&
+    (!current || postsDifferently || drift.length)
+  ) {
     effectiveStatus = 'stale';
   } else if (a.status === 'approved' && uncheckable(signatureCheck)) {
     // #87 (lead r164): approved under a key today's can't check: it posts
@@ -974,6 +986,9 @@ export async function describeApproval(
     posting: a.posting,
     postsDifferently,
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
+    // #86: why posting would refuse it though it reads unchanged; only
+    // when there is something to say.
+    ...(drift.length ? { pricingDrift: drift } : {}),
     unused,
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
@@ -1518,6 +1533,16 @@ export async function decideApproval(
     );
     if (difference) throw postsDifferentlyAtDecision(approval, difference);
   }
+  // #86 (lead r165): nor is a draft approved whose pricing or loyalty
+  // redemption posting would refuse (APPROVAL_STALE there too).
+  if (
+    input.decision === 'approve' &&
+    approval.action === 'submit' &&
+    approval.schemaName === ModelNameEnum.SalesInvoice
+  ) {
+    const drift = await pricingDrift(fyo, doc);
+    if (drift.length) throw pricingDriftAtDecision(approval, drift);
+  }
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
@@ -1566,6 +1591,25 @@ export async function decideApproval(
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };
+}
+
+/**
+ * #86 (lead r165): the decision's refusal for a draft whose pricing or
+ * loyalty redemption no longer holds; the posting check's own words.
+ */
+export function pricingDriftAtDecision(
+  approval: { schemaName: string; name: string; id: string },
+  drift: string[]
+): AgentToolError {
+  return new AgentToolError(
+    'APPROVAL_STALE',
+    `${approval.schemaName} ${approval.name}: its pricing or loyalty ` +
+      `redemption changed since approval ${approval.id} was requested ` +
+      `(${drift.join('; ')}), and posting would refuse it. Nothing was ` +
+      'approved. The agent updates the draft with update_draft_invoice ' +
+      '(which re-applies the rules), then requests approval again.',
+    { field: 'id', approvalId: approval.id, pricingDrift: drift }
+  );
 }
 
 function postsDifferentlyAtDecision(

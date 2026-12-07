@@ -241,6 +241,10 @@ export default language({
     'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
     'signedPosting.differs':
       '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.pricingTitle':
+      'Ở trạng thái này, bản nháp sẽ bị từ chối khi ghi sổ.',
+    'signedPosting.pricing':
+      'Các dòng vẫn như cũ, nhưng giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu: {why}. Phê duyệt này đã cũ: hãy yêu cầu agent cập nhật bản nháp và yêu cầu phê duyệt lại.',
     'signedPosting.nothing': 'không có',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -547,6 +551,8 @@ export default language({
     'block.unbalancedDoc': 'chứng từ không cân',
     'block.snapshot': 'nội dung lưu trữ không khớp mã băm',
     'block.stale': 'chứng từ đã thay đổi sau yêu cầu',
+    'block.pricingDrift':
+      'giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu',
 
     // Read-only views (WP5)
     'nav.home': 'Tổng quan',
