@@ -2705,7 +2705,7 @@ export default language({
     'companies.refused.workspaceNotSaved':
       'Pacioli nie zapisał obszaru roboczego. Spróbuj ponownie za chwilę.',
     'companies.refused.agentKeyInEnv':
-      'Klucz agenta tej firmy jest ustawiony tam, gdzie uruchamia się Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Wymień go tam i uruchom Pacioli ponownie.',
+      'Klucz agenta firmy głównej jest ustawiony w PACIOLI_AGENT_TOOL_TOKEN, w środowisku, z którym uruchomiono Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Zmień go tam i uruchom Pacioli ponownie.',
     'companies.refused.ownerActNotRecorded':
       'Zostało to zrobione, ale Pacioli nie mógł zapisać tego w dzienniku właściciela. Odśwież Firmy, aby zobaczyć stan; jeśli klucz agenta wymieniono, Pokaż klucz agenta poda nowy.',
     'companies.refused.workspaceRequired':
@@ -2959,6 +2959,10 @@ export default language({
     'agentAccess.do.connect': 'Połącz swojego agenta',
     'agentAccess.do.connectAll': 'Połącz swoich agentów',
     'agentAccess.do.companies': 'Otwórz Firmy',
+    'agentAccess.askOwner':
+      'Tylko właściciel instalacji może wymienić lub odłączyć klucz agenta tej firmy: poproś go o to na stronie Firmy, a potem odrzuć ten alert.',
+    'agentAccess.askOwnerHasCompany':
+      'Jeśli wolisz, by właściciel połączył firmę z nowym obszarem roboczym, poproś go o to na stronie Firmy.',
     'agentAccess.dismiss': 'Odrzuć alert',
     'agentAccess.reason.approver_key_connected':
       'Twój agent wysyła teraz swój klucz agenta. Wymień swój klucz zatwierdzającego: każdy, kto ma stary, może zatwierdzać. Potem odrzuć ten alert.',
@@ -3019,6 +3023,65 @@ export default language({
     'companies.act.what.agentKey':
       'Klucz agenta pojawi się tylko na tej stronie, abyś dał go agentowi firmy {name}. Z nim agent przygotowuje dokumenty, ale nie zatwierdza. Możesz go pokazać ponownie; każde pokazanie jest zapisywane.',
     'companies.act.send.agentKey': 'Pokaż go',
+    'companies.col.workspace': 'Obszar roboczy RealTimeX',
+    'companies.workspace.sinceFirstCall':
+      'Połączona {at}, przy pierwszym wywołaniu jej agenta z niego',
+    'companies.workspace.sinceOwner': 'Połączona {at}, przez Ciebie',
+    'companies.workspace.none':
+      'Jeszcze niepołączona: zatrzyma ją pierwszy obszar roboczy, z którego jej agent wyśle pierwsze wywołanie.',
+    'companies.workspace.how':
+      'Klucz agenta każdej firmy działa z jednego obszaru roboczego RealTimeX: pierwszego, z którego jej agent wyśle pierwsze wywołanie, albo tego, z którym ją połączysz. Obszar roboczy prowadzi księgi jednej firmy.',
+    'companies.workspace.oneCompany':
+      'Przy jednej firmie i bez kasjerów Pacioli odpowiada na wywołania na tym komputerze bez żadnego klucza, więc połączenie nikogo nie zatrzymuje, dopóki nie dodasz firmy albo kasjera.',
+    'companies.workspace.refused.workspace_mismatch':
+      'Jej klucz agenta przyszedł z innego obszaru roboczego, ostatnio {at}.',
+    'companies.workspace.refused.workspace_has_company':
+      'Jej klucz agenta przyszedł z obszaru roboczego, który prowadzi księgi innej firmy, ostatnio {at}.',
+    'companies.workspace.refused.workspace_required':
+      'Jej klucz agenta przyszedł bez podania obszaru roboczego, ostatnio {at}.',
+    'companies.workspace.slug': 'Slug obszaru roboczego',
+    'companies.workspace.slugHelp':
+      'Jego identyfikator w RealTimeX: litery, cyfry, kropki, myślniki lub podkreślenia, najwyżej 100 znaków. Obszar roboczy utworzony z szablonu Pacioli podaje go w BOOKS.md; w innym przypadku zapytaj agenta w tym obszarze o jego slug.',
+    'companies.workspace.slugRequired': 'Podaj slug obszaru roboczego.',
+    'companies.replaceKey': 'Wymień klucz agenta',
+    'companies.unlink': 'Odłącz',
+    'companies.link': 'Połącz z obszarem roboczym',
+    'companies.act.title.replaceKey': 'Wymień klucz agenta firmy {name}',
+    'companies.act.what.replaceKey':
+      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Połączenie z obszarem roboczym zostaje. Zapisane w Twoim dzienniku.',
+    'companies.act.what.replaceKeyUnlinked':
+      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
+    'companies.act.then.replaceKey':
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets) w miejsce starego.',
+    'companies.act.then.replaceKeyUnlinked':
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego jej agenta w RealTimeX (Settings → Secrets) w miejsce starego.',
+    'companies.act.send.replaceKey': 'Wymień go',
+    'companies.act.title.unlink': 'Odłącz {name} od {slug}',
+    'companies.act.what.unlink':
+      '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, pokazany raz na tej stronie, więc stary obszar przestaje działać. Zapisane w Twoim dzienniku.',
+    'companies.act.then.unlink':
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Settings → Secrets), i usuń sekret starego obszaru.',
+    'companies.act.send.unlink': 'Odłącz',
+    'companies.act.title.link': 'Połącz {name} z obszarem roboczym',
+    'companies.act.what.link':
+      'Klucz agenta firmy {name} będzie działał tylko z tego obszaru roboczego, jeszcze zanim jej agent wyśle z niego pierwsze wywołanie. Klucz się nie zmienia. Zapisane w Twoim dzienniku.',
+    'companies.act.send.link': 'Połącz',
+    'companies.done.linked':
+      '{name} jest połączona z obszarem roboczym {slug}.',
+    'companies.done.unlinked':
+      '{name} jest odłączona od obszaru roboczego {slug}. Jej nowy klucz agenta jest poniżej.',
+    'companies.done.unlinkedKeyKept':
+      '{name} jest odłączona od obszaru roboczego {slug}, ale jej klucz agenta jest ustawiony w PACIOLI_AGENT_TOOL_TOKEN tam, gdzie uruchamia się Pacioli, więc został zachowany: następne wywołanie z tego obszaru połączy ją znowu. Połącz teraz nowy obszar. Potem ustaw nowy klucz w PACIOLI_AGENT_TOOL_TOKEN, uruchom Pacioli ponownie i wstaw ten klucz do sekretu nowego obszaru.',
+    'companies.done.unlinkStillLinked':
+      'Klucz agenta firmy {name} został wymieniony (jest poniżej), ale Pacioli nie mogło usunąć połączenia, więc wciąż jest połączona z obszarem roboczym {slug}. Wstaw nowy klucz do sekretu tego obszaru albo spróbuj Odłącz jeszcze raz.',
+    'companies.replaced.putIn':
+      'Wstaw go do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets): element Login {item}, w polu API key / Token, w miejsce starego klucza, który już nie działa.',
+    'companies.replaced.putInNew':
+      'Wstaw go do sekretu obszaru roboczego, który będzie prowadził księgi tej firmy (RealTimeX, Settings → Secrets): element Login {item}, klucz w polu API key / Token, ograniczony do tego obszaru. Stary klucz już nie działa.',
+    'companies.workspace.refusedCount.one': '({count} odrzucone wywołanie)',
+    'companies.workspace.refusedCount.few': '({count} odrzucone wywołania)',
+    'companies.workspace.refusedCount.many': '({count} odrzuconych wywołań)',
+    'companies.workspace.refusedCount.other': '({count} odrzuconego wywołania)',
     'companies.agents.before':
       'To twoja pierwsza kolejna firma: od tej chwili każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Połączysz ich w następnym kroku.',
     'companies.agents.stepTitle': 'Połącz swoich agentów',

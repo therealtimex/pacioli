@@ -45,7 +45,42 @@ import {
 import { offeredCountries } from '../companySetup';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
+import { agentRefusalsView, RefusalReason } from '../agentRefusals';
 import { bindingOf } from '../workspaceBinding';
+
+/** #83 P3: the refusals that say a company's agent key is out of place. */
+const WORKSPACE_REASONS: readonly RefusalReason[] = [
+  'workspace_mismatch',
+  'workspace_has_company',
+  'workspace_required',
+];
+
+/**
+ * #83 P3 (lead r106, r108): a further company's workspace refusal reaches
+ * only its own approver, who can't replace or unlink its key; the owner's
+ * list flags it on the company's row. The alert's tells: a key from another
+ * workspace (or one keeping another company) over one that named none,
+ * then the latest. Only while the company's alert is up; no slug, no key.
+ */
+function workspaceRefusal(id: string): {
+  reason: RefusalReason;
+  count: number;
+  lastAt: string;
+} | null {
+  const v = agentRefusalsView(id);
+  if (!v.open) return null;
+  const ours = v.byReason.filter((b) => WORKSPACE_REASONS.includes(b.reason));
+  if (!ours.length) return null;
+  const worst = ours.filter((b) => b.reason !== 'workspace_required');
+  const pick = (worst.length ? worst : ours).reduce((a, b) =>
+    Date.parse(b.lastAt) > Date.parse(a.lastAt) ? b : a
+  );
+  return {
+    reason: pick.reason,
+    count: ours.reduce((n, b) => n + b.count, 0),
+    lastAt: pick.lastAt,
+  };
+}
 
 function asHttp(e: unknown): unknown {
   if (e instanceof AgentToolError)
@@ -100,6 +135,8 @@ async function list(ctx: RouteContext) {
         companies().map(async (x) => ({
           ...(await describe(x.id, x.fyo())),
           workspace: bindingOf(x.id),
+          // #83 P3: the owner sees a further company's workspace refusal.
+          workspaceRefusal: workspaceRefusal(x.id),
         }))
       ),
       broken: brokenCompanies(),

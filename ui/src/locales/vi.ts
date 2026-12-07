@@ -2551,7 +2551,7 @@ export default language({
     'companies.refused.workspaceNotSaved':
       'Pacioli chưa ghi được không gian làm việc. Hãy thử lại sau ít phút.',
     'companies.refused.agentKeyInEnv':
-      'Mã agent của công ty này được đặt ở nơi khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy thay ở đó rồi khởi động lại Pacioli.',
+      'Mã agent của công ty chính được đặt trong PACIOLI_AGENT_TOOL_TOKEN, trong môi trường dùng để khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy đổi ở đó rồi khởi động lại Pacioli.',
     'companies.refused.ownerActNotRecorded':
       'Việc này đã được thực hiện, nhưng Pacioli không ghi được vào nhật ký của chủ sở hữu. Hãy tải lại trang Công ty để xem tình trạng; nếu mã agent đã được thay, Xem mã agent sẽ cho bạn mã mới.',
     'companies.refused.workspaceRequired':
@@ -2797,6 +2797,10 @@ export default language({
     'agentAccess.do.connect': 'Kết nối agent của bạn',
     'agentAccess.do.connectAll': 'Kết nối các agent của bạn',
     'agentAccess.do.companies': 'Mở trang Công ty',
+    'agentAccess.askOwner':
+      'Chỉ chủ sở hữu bản cài đặt mới thay hoặc bỏ liên kết được mã agent của công ty này: hãy nhờ họ làm trên trang Công ty, rồi bấm Bỏ qua.',
+    'agentAccess.askOwnerHasCompany':
+      'Nếu bạn muốn chủ sở hữu liên kết công ty với một không gian làm việc mới, hãy nhờ họ trên trang Công ty.',
     'agentAccess.dismiss': 'Bỏ qua',
     'agentAccess.reason.approver_key_connected':
       'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
@@ -2857,6 +2861,63 @@ export default language({
     'companies.act.what.agentKey':
       'Mã agent chỉ hiện trên trang này, để bạn đưa cho agent của {name}. Với mã này agent lập nháp được nhưng không duyệt được. Bạn có thể hiện lại; mỗi lần đều được ghi lại.',
     'companies.act.send.agentKey': 'Hiện mã',
+    'companies.col.workspace': 'Không gian làm việc RealTimeX',
+    'companies.workspace.sinceFirstCall':
+      'Liên kết lúc {at}, bởi lệnh gọi đầu tiên của agent từ đó',
+    'companies.workspace.sinceOwner': 'Liên kết lúc {at}, do bạn',
+    'companies.workspace.none':
+      'Chưa liên kết: không gian làm việc đầu tiên mà agent gọi từ đó sẽ giữ công ty này.',
+    'companies.workspace.how':
+      'Mã agent của mỗi công ty chỉ dùng được từ một không gian làm việc RealTimeX: không gian đầu tiên mà agent gọi từ đó, hoặc không gian bạn liên kết. Mỗi không gian làm việc giữ sổ sách của một công ty.',
+    'companies.workspace.oneCompany':
+      'Khi chỉ có một công ty và không có thu ngân, Pacioli trả lời các lệnh gọi trên máy này mà không cần mã, nên liên kết chưa chặn được ai cho đến khi bạn thêm công ty hoặc thu ngân.',
+    'companies.workspace.refused.workspace_mismatch':
+      'Mã agent của công ty này được gửi từ một không gian làm việc khác, lần gần nhất lúc {at}.',
+    'companies.workspace.refused.workspace_has_company':
+      'Mã agent của công ty này được gửi từ không gian làm việc giữ sổ sách của công ty khác, lần gần nhất lúc {at}.',
+    'companies.workspace.refused.workspace_required':
+      'Mã agent của công ty này được gửi mà không nêu không gian làm việc, lần gần nhất lúc {at}.',
+    'companies.workspace.slug': 'Slug của không gian làm việc',
+    'companies.workspace.slugHelp':
+      'Mã của nó trong RealTimeX: chữ cái, chữ số, dấu chấm, gạch ngang hoặc gạch dưới, tối đa 100 ký tự. Không gian làm việc tạo từ mẫu của Pacioli ghi nó trong BOOKS.md; nếu không, hãy hỏi agent trong không gian đó slug của nó.',
+    'companies.workspace.slugRequired':
+      'Hãy nhập slug của không gian làm việc.',
+    'companies.replaceKey': 'Thay mã agent',
+    'companies.unlink': 'Bỏ liên kết',
+    'companies.link': 'Liên kết với không gian làm việc',
+    'companies.act.title.replaceKey': 'Thay mã agent của {name}',
+    'companies.act.what.replaceKey':
+      '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Liên kết không gian làm việc vẫn giữ. Được ghi vào nhật ký của bạn.',
+    'companies.act.what.replaceKeyUnlinked':
+      '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Công ty chưa liên kết với không gian làm việc nào. Được ghi vào nhật ký của bạn.',
+    'companies.act.then.replaceKey':
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc {slug} trong RealTimeX (Settings → Secrets), thay cho mã cũ.',
+    'companies.act.then.replaceKeyUnlinked':
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc của agent trong RealTimeX (Settings → Secrets), thay cho mã cũ.',
+    'companies.act.send.replaceKey': 'Thay mã',
+    'companies.act.title.unlink': 'Bỏ liên kết {name} khỏi {slug}',
+    'companies.act.what.unlink':
+      '{name} không còn liên kết với không gian làm việc {slug} và nhận mã agent mới, chỉ hiện một lần trên trang này, nên không gian cũ không dùng được nữa. Được ghi vào nhật ký của bạn.',
+    'companies.act.then.unlink':
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc giữ sổ sách của {name} từ nay (RealTimeX, Settings → Secrets), và xoá secret của không gian cũ.',
+    'companies.act.send.unlink': 'Bỏ liên kết',
+    'companies.act.title.link': 'Liên kết {name} với không gian làm việc',
+    'companies.act.what.link':
+      'Mã agent của {name} sẽ chỉ dùng được từ không gian làm việc này, ngay cả trước khi agent gọi từ đó. Mã giữ nguyên. Được ghi vào nhật ký của bạn.',
+    'companies.act.send.link': 'Liên kết',
+    'companies.done.linked':
+      '{name} đã được liên kết với không gian làm việc {slug}.',
+    'companies.done.unlinked':
+      '{name} đã bỏ liên kết khỏi không gian làm việc {slug}. Mã agent mới ở bên dưới.',
+    'companies.done.unlinkedKeyKept':
+      '{name} đã bỏ liên kết khỏi không gian làm việc {slug}, nhưng mã agent được đặt trong PACIOLI_AGENT_TOOL_TOKEN ở nơi khởi động Pacioli nên vẫn được giữ: lệnh gọi tiếp theo từ không gian đó sẽ liên kết lại. Hãy liên kết không gian mới ngay. Sau đó đặt mã mới trong PACIOLI_AGENT_TOOL_TOKEN, khởi động lại Pacioli và đặt mã đó vào secret của không gian mới.',
+    'companies.done.unlinkStillLinked':
+      'Mã agent của {name} đã được thay (ở bên dưới), nhưng Pacioli không gỡ được liên kết nên công ty vẫn liên kết với không gian làm việc {slug}. Hãy đặt mã mới vào secret của không gian đó, hoặc thử Bỏ liên kết lần nữa.',
+    'companies.replaced.putIn':
+      'Hãy đặt mã vào secret của không gian làm việc {slug} trong RealTimeX (Settings → Secrets): mục Login {item}, ở trường API key / Token, thay cho mã cũ, mã cũ không còn dùng được.',
+    'companies.replaced.putInNew':
+      'Hãy đặt mã vào secret của không gian làm việc sẽ giữ sổ sách công ty này (RealTimeX, Settings → Secrets): một mục Login {item}, mã ở trường API key / Token, chỉ dùng cho không gian đó. Mã cũ không còn dùng được.',
+    'companies.workspace.refusedCount.other': '({count} lệnh gọi bị từ chối)',
     'companies.agents.before':
       'Đây là công ty thứ hai của bạn: từ đó mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Bạn kết nối các agent ở bước tiếp theo.',
     'companies.agents.stepTitle': 'Kết nối các agent của bạn',
