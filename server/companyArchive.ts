@@ -491,7 +491,11 @@ export async function bindCompanyWorkspace(
   id: string,
   slugGiven: unknown,
   who: OwnerAct
-): Promise<{ id: string; workspace: WorkspaceBinding }> {
+): Promise<{
+  id: string;
+  workspace: WorkspaceBinding;
+  settled?: { id: string; workspace: WorkspaceBinding };
+}> {
   openCompany(id);
   const slug = workspaceSlugOf(slugGiven);
   if (!slug)
@@ -519,7 +523,7 @@ export async function bindCompanyWorkspace(
   if (contest && !contest.includes(id))
     throw new CompanyError(
       409,
-      'workspace_has_company',
+      'workspace_contested',
       `Companies ${contest.join(
         ' and '
       )} name that workspace from the same time: link one of them to it, or give this company another`
@@ -545,19 +549,23 @@ export async function bindCompanyWorkspace(
   }
   closeWorkspaceAlert(id, 'workspace_linked');
   const left = wasTied?.with.length === 1 ? wasTied.with[0] : null;
-  if (
+  const leftLink = left ? bindingOf(left) : null;
+  const settled =
     left &&
+    leftLink &&
     wasTied?.workspaceSlug !== slug &&
-    bindingOf(left)?.workspaceSlug === wasTied?.workspaceSlug
-  )
-    closeWorkspaceAlert(left, 'workspace_linked');
+    leftLink.workspaceSlug === wasTied?.workspaceSlug
+      ? { id: left, workspace: leftLink }
+      : undefined;
+  if (settled) closeWorkspaceAlert(settled.id, 'workspace_linked');
   await recordDone(
     'workspace_bound',
     who,
     { id, workspaceSlug: slug },
     `Company ${id} was linked to workspace ${slug}`
   );
-  return { id, workspace };
+  // lead r113 (S4-3): the notice says the one left is linked too.
+  return settled ? { id, workspace, settled } : { id, workspace };
 }
 
 /**

@@ -8,14 +8,19 @@ import { computed, onMounted, ref } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import {
   actionKey,
+  alertReasonKey,
   openAlerts,
-  reasonKey,
   REPLACE_KEY_DOC,
   WORKSPACE_REASONS,
   type AccessAlert,
 } from '../lib/agentAccess';
 import { focusAfter } from '../lib/focusHeading';
-import { ownerAct, workspaceAttention } from '../lib/companies';
+import {
+  listNames,
+  ownerAct,
+  workspaceAttention,
+} from '../lib/companies';
+import { pack } from '../locales';
 import {
   bankAccountInUse,
   referenceLink,
@@ -91,7 +96,7 @@ const actions = useLoad(() =>
 // company's, then the installation's (the owner's only). A failed read
 // shows nothing here: the rest of Home doesn't wait on it.
 const access = useLoad(() => api.agentAccess(token()));
-const alerts = computed(() => openAlerts(access.data.value));
+const allAlerts = computed(() => openAlerts(access.data.value));
 /**
  * #83 P3 (Product/UX S2-1, lead r106): a workspace alert's "Open Companies"
  * lands on this company's row, where the owner replaces or unlinks its key.
@@ -128,10 +133,33 @@ const attention = computed(() =>
       )
     : []
 );
+/**
+ * lead r113 (Product/UX's P4 look, S3): the owner's own alert from a tied
+ * workspace isn't shown while the tie's line below names this company: the
+ * tie line says what to do (link one), the alert's "give it a workspace of
+ * its own" would contradict it.
+ */
+const alerts = computed(() =>
+  allAlerts.value.filter(
+    (a) =>
+      !(
+        a.scope === 'company' &&
+        a.tied &&
+        attention.value.some(
+          (x) =>
+            x.why === 'contest' &&
+            x.ids.includes(access.data.value?.company.id ?? '')
+        )
+      )
+  )
+);
 const alertWords = (a: AccessAlert) =>
   a.agentConnected
     ? t('agentAccess.reason.approver_key_connected')
-    : t(reasonKey(a.reason)!, { at: when(a.at), name: a.name });
+    : t(alertReasonKey(a)!, { at: when(a.at), name: a.name });
+/** lead r113 (S4-1): a tie's companies as the language lists them. */
+const namesWords = (names: string[]) =>
+  listNames(names, pack(session.lang).locale);
 const dismissing = ref<AccessAlert | null>(null);
 const dismissReason = ref('');
 const dismissTried = ref(false);
@@ -233,7 +261,9 @@ onMounted(() => {
         >
           {{
             t(
-              a.reason === 'workspace_has_company'
+              a.tied
+                ? 'agentAccess.askOwnerTied'
+                : a.reason === 'workspace_has_company'
                 ? 'agentAccess.askOwnerHasCompany'
                 : 'agentAccess.askOwner'
             )
@@ -282,14 +312,22 @@ onMounted(() => {
       data-test="home-workspace-others"
     >
       <ul class="space-y-1">
+        <!-- lead r113 (S4-1): one line per tie, naming its companies and
+             workspace; (S4-2) a refusal before a first call's link says so. -->
         <li
           v-for="x in attention"
-          :key="x.id"
+          :key="x.slug ?? x.id"
           :data-company="x.id"
           :data-why="x.why"
           data-test="home-workspace-other"
         >
-          {{ t(`agentAccess.other.${x.why}`, { name: x.name ?? x.id }) }}{{ ' '
+          {{
+            t(`agentAccess.other.${x.why}`, {
+              name: x.names[0],
+              names: namesWords(x.names),
+              slug: x.slug ?? '',
+            })
+          }}{{ ' '
           }}<RouterLink
             class="link"
             :to="{ name: 'companies', query: { company: x.id } }"

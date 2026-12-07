@@ -2452,13 +2452,13 @@ export default language({
     'nav.companies': 'Companies',
     'companies.title': 'Companies',
     'companies.intro':
-      'Each company has its own books and its own two tokens: an approver token for you, an agent token for its agent.',
+      'Each company has its own books and its own two keys: an approver key for you, an agent key for its agent.',
     'companies.current': 'You are signed in to',
     'companies.switchHow':
-      'To work in another company, sign out and sign in with that company’s approver token. Pacioli keeps no token for another company.',
+      'To work in another company, sign out and sign in with that company’s approver key. Pacioli keeps no key for another company.',
     'companies.switch': 'Sign out to switch company',
     'companies.notOwner':
-      'Only the installation owner (the first company’s approver token) sees every company and makes new ones.',
+      'Only the installation owner (the first company’s approver key) sees every company and makes new ones.',
     'companies.list': 'Every company',
     'companies.col.name': 'Company',
     'companies.col.id': 'Id',
@@ -2467,15 +2467,15 @@ export default language({
     'companies.thisOne': 'this one',
     'companies.brokenTitle': 'Folders that didn’t open',
     'companies.broken.incomplete':
-      'incomplete: its folder is missing its file or its tokens',
+      'incomplete: its folder is missing its file or its keys',
     'companies.broken.company_limit':
       'not opened: the most companies open at once was reached (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'its file didn’t open (the reason is in the server’s log)',
     'companies.broken.duplicate_tokens':
-      'its folder holds the same token as another folder, so it wasn’t opened: move all but one aside',
+      'its folder holds the same key as another folder, so it wasn’t opened: move all but one aside',
     'companies.made': '{name} is made.',
-    'companies.token.approverToken': 'Its approver token',
+    'companies.token.approverToken': 'Its approver key',
     'companies.token.approverTokenHelp':
       'Yours: you sign in to this company and approve with it. Never give it to an agent.',
     'companies.token.agentToken': 'Its agent key',
@@ -2486,7 +2486,7 @@ export default language({
     'companies.saved': 'I saved both',
     'companies.new.title': 'New company',
     'companies.new.intro':
-      'A company of its own on this installation, with its own books and tokens.',
+      'A company of its own on this installation, with its own books and keys.',
     'companies.new.id': 'Its id',
     'companies.new.idHelp':
       'Lowercase letters, digits and hyphens, at most 40; it names the company’s folder.',
@@ -2501,7 +2501,7 @@ export default language({
       'Optional: the country’s currency by default.',
     'companies.new.send': 'Make the company',
     'companies.refused.ownerOnly':
-      'Only the installation owner (the first company’s approver token) makes companies.',
+      'Only the installation owner (the first company’s approver key) makes companies.',
     'companies.refused.id':
       'That id can’t be used: lowercase letters, digits and hyphens, at most 40, not “main”.',
     'companies.refused.exists': 'A company with that id exists already.',
@@ -2515,11 +2515,11 @@ export default language({
     'companies.rename': 'Rename',
     'companies.archive': 'Archive',
     'companies.unarchive': 'Unarchive',
-    'companies.reveal': 'Show approver token',
+    'companies.reveal': 'Show approver key',
     'companies.archivedTitle': 'Archived companies',
     'companies.archivedIntro':
       'Kept on disk, never opened. Unarchiving backs a company up first, then opens it again.',
-    'companies.revealed': '{name}’s approver token',
+    'companies.revealed': '{name}’s approver key',
     'companies.revealedNotAgain':
       'Shown on this page only. You can show it again from the list; each time is recorded.',
     'companies.revealedSaved': 'I saved it',
@@ -2529,15 +2529,15 @@ export default language({
     'companies.act.title.rename': 'Rename {name}',
     'companies.act.title.archive': 'Archive {name}',
     'companies.act.title.unarchive': 'Unarchive {name}',
-    'companies.act.title.reveal': 'Show {name}’s approver token',
+    'companies.act.title.reveal': 'Show {name}’s approver key',
     'companies.act.what.rename':
-      'The company’s name only; its id, books and tokens stay.',
+      'The company’s name only; its id, books and keys stay.',
     'companies.act.what.archive':
-      '{name} closes: its tokens stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
+      '{name} closes: its keys stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
     'companies.act.what.unarchive':
-      '{name} is backed up first, then opened again with its own tokens.',
+      '{name} is backed up first, then opened again with its own keys.',
     'companies.act.what.reveal':
-      'Its approver token is shown on this page only, and the showing is recorded. Whoever has it approves for {name}: never give it to an agent.',
+      'Its approver key is shown on this page only, and the showing is recorded. Whoever has it approves for {name}: never give it to an agent.',
     'companies.act.send.rename': 'Rename',
     'companies.act.send.archive': 'Archive',
     'companies.act.send.unarchive': 'Unarchive',
@@ -2558,7 +2558,7 @@ export default language({
     'companies.pending.approvals': 'Approvals:',
     'companies.pending.batches': 'Batches:',
     'companies.pending.where':
-      'They are that company’s: sign in with its approver token to post them, or reject them, then archive it.',
+      'They are that company’s: sign in with its approver key to post them, or reject them, then archive it.',
     'companies.refused.ownerFields': 'The action needs your name and a reason.',
     'companies.refused.notFound': 'There is no such company.',
     'companies.refused.archived': 'That company is archived.',
@@ -2570,24 +2570,24 @@ export default language({
     'companies.refused.mainNotArchivable':
       'This installation’s own company can’t be archived.',
     'companies.refused.mainTokenNotShown':
-      'This installation’s own approver token isn’t shown here.',
+      'This installation’s own approver key isn’t shown here.',
     'companies.refused.confirmRequired':
-      'Showing a token needs your confirmation.',
+      'Showing a key needs your confirmation.',
     'companies.refused.backupFailed':
       'The backup failed, so nothing was opened.',
     'companies.refused.notReady':
       'That company’s file is still opening; try again shortly.',
     'companies.refused.incomplete':
-      'That company’s folder is missing a token; nothing was opened.',
+      'That company’s folder is missing a key; nothing was opened.',
     'companies.refused.tokenTaken':
-      'A token of that company is another company’s; each company has its own.',
+      'A key of that company is another company’s; each company has its own.',
     'companies.refused.tokenRequired':
-      'This installation keeps several companies: sign in with the company’s own token.',
-    'companies.refused.mismatch': 'The token is for another company.',
+      'This installation keeps several companies: sign in with the company’s own key.',
+    'companies.refused.mismatch': 'The key is for another company.',
     'companies.refused.archiveFailed':
-      'Archiving failed after the company was closed: it stays closed and its tokens are refused. Restart Pacioli to reopen it.',
+      'Archiving failed after the company was closed: it stays closed and its keys are refused. Restart Pacioli to reopen it.',
     'companies.refused.duplicateTokens':
-      'Another folder holds this company’s tokens too, so nothing was opened. Move the copy aside, then unarchive again.',
+      'Another folder holds this company’s keys too, so nothing was opened. Move the copy aside, then unarchive again.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'That isn’t a workspace name Pacioli can keep: use letters, digits, dots, dashes or underscores, at most 100 characters.',
@@ -2919,12 +2919,12 @@ export default language({
     'companies.act.send.agentKey': 'Show it',
     'companies.col.workspace': 'RealTimeX workspace',
     'companies.workspace.sinceFirstCall':
-      'Linked {at}, by its agent’s first call from it',
+      'Linked {at}, by its agent’s first call naming it',
     'companies.workspace.sinceOwner': 'Linked {at}, by you',
     'companies.workspace.none':
-      'Not linked yet: the first workspace its agent calls from keeps it.',
+      'Not linked yet: its agent’s first call that names a workspace links it to that one. Pacioli’s skill names the workspace it calls from.',
     'companies.workspace.how':
-      'Each company’s agent key works from one RealTimeX workspace: the first one its agent calls from, or the one you link it to. A workspace keeps one company’s books.',
+      'Each company’s agent key works from one RealTimeX workspace: the one you link it to, or the one its agent’s first call names (Pacioli’s skill names the workspace it calls from). A call that names no workspace links nothing. A workspace keeps one company’s books.',
     'companies.workspace.oneCompany':
       'With one company and no cashiers, Pacioli answers calls on this computer without any key, so the link keeps no one out until you add a company or a cashier.',
     'companies.workspace.refused.workspace_mismatch':
@@ -2958,7 +2958,7 @@ export default language({
     'companies.act.send.unlink': 'Unlink',
     'companies.act.title.link': 'Link {name} to a workspace',
     'companies.act.what.link':
-      '{name}’s agent key will work from this workspace only, even before its agent’s first call from it. The key stays the same. Recorded in your log.',
+      '{name}’s agent key will work from this workspace only, even before its agent’s first call naming it. The key stays the same. Recorded in your log.',
     'companies.act.send.link': 'Link',
     'companies.done.linked': '{name} is linked to workspace {slug}.',
     'companies.done.unlinked':
@@ -2983,8 +2983,32 @@ export default language({
       'Not linked: this company and {others} are both set to workspace {slug}, from the same moment (often a copied company folder), so Pacioli links neither and refuses that workspace’s calls. Link the company that keeps its books there; the other needs a workspace of its own.',
     'agentAccess.other.refused':
       '{name}’s agent was refused for its workspace.',
+    // lead r113 (Product/UX's P4 look: S3, S4-1, S4-2, S4-3).
     'agentAccess.other.contest':
-      '{name} and another company are set to the same workspace, so neither is linked.',
+      '{names} are set to the same workspace, {slug}, so none of them is linked.',
+    'agentAccess.other.refusedBefore':
+      '{name}’s agent was refused for its workspace before it was linked.',
+    'agentAccess.reason.workspace_tied':
+      'This company’s agent key came at {at} from a RealTimeX workspace that two companies here are set to, so Pacioli refused it until the owner links one of them.',
+    'agentAccess.askOwnerTied': 'Ask the owner on Companies.',
+    'agentAccess.short.workspace_tied':
+      'From a workspace two companies are set to',
+    'companies.workspace.refused.workspace_tied':
+      'Its agent key came from a workspace two companies were set to, last at {at}.',
+    'companies.workspace.contestRefused.one':
+      '({count} refused call from it, at {since})',
+    'companies.workspace.contestRefused.other':
+      '({count} refused calls from it since {since})',
+    'companies.workspace.sinceSettled.owner':
+      'Linked {at}, by you, as the only company left set to it',
+    'companies.workspace.sinceSettled.first_call':
+      'Linked {at}, as the only company left set to it when the other company’s agent called from another workspace',
+    'companies.act.what.linkTied':
+      '{name} and {others} are both set to workspace {slug}. Link {name} to {slug}, and {others} needs a workspace of its own. Link it to another workspace, and {others} is linked to {slug}, as the only company left set to it.',
+    'companies.done.linkSettled':
+      '{name} is now linked to workspace {slug}, as the only company left set to it.',
+    'companies.refused.workspaceContested':
+      'Two other companies are set to that workspace: link one of them to it, or give this company another.',
     'companies.agents.before':
       'This is your first further company: from then on every agent needs its own company’s key, your main company’s agent too. You connect them in the next step.',
     'companies.agents.stepTitle': 'Connect your agents',

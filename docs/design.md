@@ -170,7 +170,7 @@ Check every page at these widths:
   - the other wide reports (changes in equity, VAT, GST, statutory forms, budgets, stock ledger);
   - the lists (quotes and orders; Sales and Purchases with #71's N1);
   - the till: more columns of item buttons, with the pay box about 20 rem on the right.
-- **72 rem:** review and decide, including the decision panel (it goes below the documents under about 60 rem of content); Home; the other reports and lists.
+- **72 rem:** review and decide, including the decision panel (it goes below the documents under about 60 rem of content); Home; the other reports and lists; Companies, whose table has each company's workspace and refusals beside its buttons (lead r113).
 - **56 rem:** a document page. Approvals is 72 rem until #70's slimmer list, then 56.
 - **48 rem:** forms, settings and month end. Sign-in and creating the company are centred at their width: they stand alone, with nothing beside them.
 

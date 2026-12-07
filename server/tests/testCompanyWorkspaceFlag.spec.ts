@@ -103,6 +103,12 @@ interface Listed {
     count: number;
     firstAt?: string;
     lastAt: string;
+    reasons?: {
+      reason: string;
+      count: number;
+      firstAt: string;
+      lastAt: string;
+    }[];
   } | null;
 }
 /** The owner's list: id → [linked workspace, flag reason, flag count]. */
@@ -295,6 +301,41 @@ test("#83 P4 (Product/UX on 727d3146): the flag's count spans its reasons, so it
     ['workspace_mismatch', 2, true, true],
     "B's row: the worse reason, both counted, since the first of them (the mismatch's time)"
   );
+  // lead r113 (Product/UX's release check): the episode keeps its told
+  // reason, so each reason also comes with its own count and times.
+  t.deepEqual(
+    await agent(keys.b.agent),
+    [403, 'workspace_required'],
+    'naming none again'
+  );
+  const again = await call('GET', '/api/companies', MAIN_TOKEN);
+  const b2 = (again.json.companies as Listed[]).find(
+    (x) => x.id === 'synth-b'
+  )!;
+  const rs = b2.workspaceRefusal?.reasons ?? [];
+  t.deepEqual(
+    [
+      b2.workspaceRefusal?.reason,
+      b2.workspaceRefusal?.count,
+      rs.map((x) => [x.reason, x.count]),
+      Date.parse(rs[0]?.firstAt) === first,
+      Date.parse(rs[1]?.firstAt) >= t1 &&
+        Date.parse(rs[1]?.lastAt) >= Date.parse(rs[1]?.firstAt),
+      rs[0]?.lastAt === b2.workspaceRefusal?.lastAt,
+    ],
+    [
+      'workspace_mismatch',
+      3,
+      [
+        ['workspace_mismatch', 1],
+        ['workspace_required', 2],
+      ],
+      true,
+      true,
+      true,
+    ],
+    "B's reasons: the told one first with its own count and time, then naming none with its two"
+  );
 });
 
 test("#83 P4 (S3-4): an owner's Replace, Link or Unlink closes that company's workspace alert; a later refusal opens it again", async (t) => {
@@ -377,6 +418,57 @@ test('#83 P4 (S3-4): an alert that also has the approver key sent stays up after
     [replaced.status, await alertOf(keys.a.approver)],
     [200, [true, 'agent_key_replaced']],
     "the alert stays up: a new agent key doesn't answer a sent approver key"
+  );
+});
+
+test('lead r113: three reasons in one run: the told one first, then the others latest first, each with its own count', async (t) => {
+  const listed = async () =>
+    (await call('GET', '/api/companies', MAIN_TOKEN)).json
+      .companies as (Listed & {
+      workspace: { workspaceSlug: string } | null;
+    })[];
+  const held = (await listed()).find((c) => c.workspace)?.workspace
+    ?.workspaceSlug as string;
+  const e = await make('synth-e', 'Synth E (sample)');
+  const pause = () => new Promise((r) => setTimeout(r, 20));
+  const calls = [
+    await agent(e.agent, held),
+    (await pause(), await agent(e.agent, 'synth-ws-flag-e')),
+    (await pause(), await agent(e.agent, 'synth-ws-flag-x')),
+    (await pause(), await agent(e.agent)),
+  ];
+  const r = (await listed()).find((c) => c.id === 'synth-e')!;
+  t.deepEqual(
+    [
+      typeof held,
+      calls,
+      r.workspaceRefusal?.reason,
+      r.workspaceRefusal?.count,
+      (r.workspaceRefusal?.reasons ?? []).map((x) => [
+        x.reason,
+        x.count,
+        (x as { tied?: boolean }).tied,
+      ]),
+      (r.workspaceRefusal as { tied?: boolean } | undefined)?.tied,
+    ],
+    [
+      'string',
+      [
+        [403, 'workspace_has_company'],
+        [200, null],
+        [403, 'workspace_mismatch'],
+        [403, 'workspace_required'],
+      ],
+      'workspace_mismatch',
+      3,
+      [
+        ['workspace_mismatch', 1, false],
+        ['workspace_required', 1, false],
+        ['workspace_has_company', 1, false],
+      ],
+      false,
+    ],
+    'E: from a held workspace (before its first call), linked by its first call, then from another, then naming none: told the mismatch (the worse and later), then naming none (latest), then the held one'
   );
 });
 

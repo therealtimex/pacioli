@@ -55,6 +55,12 @@ export interface CompanyWorkspace {
   boundAt: string;
   /** The agent's first call from it, or the owner ahead (Link). */
   boundBy: 'first_call' | 'owner' | string;
+  /**
+   * lead r113 (S4-3): linked as the only company left set to it when its
+   * tie ended; `boundBy` says whose act (the owner's Link, or the other
+   * company's first call) ended it, at `boundAt`.
+   */
+  settled?: boolean;
 }
 
 /**
@@ -68,6 +74,71 @@ export interface CompanyWorkspaceRefusal {
   /** #83 P4: the earliest of them ("since"). */
   firstAt?: string;
   lastAt: string;
+  /**
+   * lead r113 (S3): the told reason came from a workspace two companies
+   * are set to (a tie), which keeps no company's books.
+   */
+  tied?: boolean;
+  /**
+   * lead r113: each reason with its own count and times, the told one
+   * first. Absent from an older server: then the row says the told one.
+   */
+  reasons?: {
+    reason: CompanyWorkspaceRefusal['reason'];
+    count: number;
+    firstAt: string;
+    lastAt: string;
+    tied?: boolean;
+  }[];
+}
+
+/** One of the row's sentences: a reason, its count and times. */
+export interface RefusalLine {
+  reason: string;
+  count: number;
+  firstAt?: string;
+  lastAt: string;
+  tied?: boolean;
+}
+
+/** lead r113: the row's sentences, one per reason (or the told one). */
+export function refusalLines(r: CompanyWorkspaceRefusal): RefusalLine[] {
+  return r.reasons?.length ? r.reasons : [r];
+}
+
+/**
+ * lead r113 (Product/UX's P4 look, S3): while the company is in a tie, a
+ * refusal from the tied workspace is the tie line's (with its count), not a
+ * sentence of its own saying that workspace keeps another company.
+ */
+export function shownRefusalLines(
+  r: CompanyWorkspaceRefusal,
+  inTie: boolean
+): RefusalLine[] {
+  return refusalLines(r).filter((x) => !(inTie && x.tied));
+}
+
+/** lead r113 (S3): the refusals from the tied workspace, for the tie line. */
+export function tieRefusals(
+  r: CompanyWorkspaceRefusal | null | undefined
+): { count: number; firstAt: string } | null {
+  const tied = r ? refusalLines(r).filter((x) => x.tied) : [];
+  if (!tied.length) return null;
+  return {
+    count: tied.reduce((n, x) => n + x.count, 0),
+    firstAt: tied.reduce((m, x) => {
+      const f = x.firstAt ?? x.lastAt;
+      return Date.parse(f) < Date.parse(m) ? f : m;
+    }, tied[0].firstAt ?? tied[0].lastAt),
+  };
+}
+
+/** lead r113: the latest refusal of any reason ("before the link" reads it). */
+export function latestRefusalAt(r: CompanyWorkspaceRefusal): string {
+  return refusalLines(r).reduce(
+    (m, x) => (Date.parse(x.lastAt) > Date.parse(m) ? x.lastAt : m),
+    r.lastAt
+  );
 }
 
 /**
@@ -270,6 +341,29 @@ export const workspaceRefusalKey = (reason: string): string =>
   }`;
 
 /**
+ * lead r113 (S3): a line's words; one from a tied workspace says so (it
+ * keeps no company's books), once the tie is over and the line shows.
+ */
+export const refusalLineKey = (x: { reason: string; tied?: boolean }): string =>
+  x.tied && x.reason === 'workspace_has_company'
+    ? 'companies.workspace.refused.workspace_tied'
+    : workspaceRefusalKey(x.reason);
+
+/**
+ * lead r113 (S4-3): the row's "Linked …" words: by the owner, by the
+ * agent's first call, or as the only company left set to it when a tie
+ * ended (by the owner's Link, or by the other company's first call).
+ */
+export const sinceKey = (w: Pick<CompanyWorkspace, 'boundBy' | 'settled'>) =>
+  w.settled
+    ? w.boundBy === 'owner'
+      ? 'companies.workspace.sinceSettled.owner'
+      : 'companies.workspace.sinceSettled.first_call'
+    : w.boundBy === 'owner'
+    ? 'companies.workspace.sinceOwner'
+    : 'companies.workspace.sinceFirstCall';
+
+/**
  * #83 P4 (S3-4): the refusal came before the company's current link, so
  * the row says so ("Before you linked it:").
  */
@@ -288,19 +382,79 @@ export function refusedBeforeLink(
  * alert: a further company with a workspace refusal, and any company in a
  * contest (main too: its tie isn't a refusal).
  */
+/** A line of the owner's Home about further companies' workspaces. */
+export interface AttentionLine {
+  /** The row it opens on Companies (a tie's first company). */
+  id: string;
+  /** The companies it names: their ids, and names where they have one. */
+  ids: string[];
+  names: string[];
+  /** A tie's workspace; null for a refusal. */
+  slug: string | null;
+  /**
+   * `refused`; `refusedBefore` (lead r113 S4-2: every refusal came before
+   * its current link, by its first call: the alert stays until dismissed);
+   * `contest`, once per tie (S4-1), naming its companies and workspace.
+   */
+  why: 'refused' | 'refusedBefore' | 'contest';
+}
+
 export function workspaceAttention(
   list: readonly ListedCompany[],
   mainId: string
-): { id: string; name: string | null; why: 'refused' | 'contest' }[] {
-  const out: { id: string; name: string | null; why: 'refused' | 'contest' }[] =
-    [];
+): AttentionLine[] {
+  const out: AttentionLine[] = [];
+  const nameOf = (id: string) => list.find((x) => x.id === id)?.name || id;
+  const ties = new Set<string>();
   for (const c of list) {
-    if (c.workspaceContest)
-      out.push({ id: c.id, name: c.name, why: 'contest' });
-    else if (c.id !== mainId && c.workspaceRefusal)
-      out.push({ id: c.id, name: c.name, why: 'refused' });
+    const tie = c.workspaceContest;
+    if (tie) {
+      if (ties.has(tie.workspaceSlug)) continue;
+      ties.add(tie.workspaceSlug);
+      const ids = list
+        .map((x) => x.id)
+        .filter((id) => id === c.id || tie.with.includes(id));
+      for (const id of tie.with) if (!ids.includes(id)) ids.push(id);
+      out.push({
+        id: c.id,
+        ids,
+        names: ids.map(nameOf),
+        slug: tie.workspaceSlug,
+        why: 'contest',
+      });
+    } else if (c.id !== mainId && c.workspaceRefusal)
+      out.push({
+        id: c.id,
+        ids: [c.id],
+        names: [nameOf(c.id)],
+        slug: null,
+        why: refusedBeforeLink(
+          { lastAt: latestRefusalAt(c.workspaceRefusal) },
+          c.workspace
+        )
+          ? 'refusedBefore'
+          : 'refused',
+      });
   }
   return out;
+}
+
+/** Names as the language lists them ("A and B", "A và B", "A i B"). */
+export function listNames(names: readonly string[], locale: string): string {
+  // ES2021's Intl.ListFormat; the UI's types are ES2020.
+  const LF = (
+    Intl as unknown as {
+      ListFormat?: new (l: string, o: { style: string; type: string }) => {
+        format(x: readonly string[]): string;
+      };
+    }
+  ).ListFormat;
+  try {
+    if (!LF) return names.join(', ');
+    return new LF(locale, { style: 'long', type: 'conjunction' }).format(names);
+  } catch {
+    return names.join(', ');
+  }
 }
 
 /**
@@ -355,6 +509,8 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   workspace_slug: 'companies.refused.workspaceSlug',
   company_bound: 'companies.refused.companyBound',
   workspace_has_company: 'companies.refused.workspaceHasCompany',
+  // lead r113 (S3): the owner's Link to a workspace two others are set to.
+  workspace_contested: 'companies.refused.workspaceContested',
   company_not_bound: 'companies.refused.companyNotBound',
   workspace_header: 'companies.refused.workspaceHeader',
   workspace_not_saved: 'companies.refused.workspaceNotSaved',

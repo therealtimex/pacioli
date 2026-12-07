@@ -7,7 +7,7 @@
  * code under Details.
  */
 import { computed, onMounted, ref } from 'vue';
-import { recentRefusals, shortKey } from '../lib/agentAccess';
+import { entryShortKey, recentRefusals } from '../lib/agentAccess';
 import { refusalKey } from '../lib/refusals';
 import { useLoad } from '../lib/useLoad';
 import {
@@ -120,7 +120,7 @@ const tone: Record<string, string> = {
               class="break-words"
               :data-label="t('agentAccess.col.what')"
             >
-              {{ t(shortKey(e.reason)!, { name: e.name }) }}
+              {{ t(entryShortKey(e)!, { name: e.name }) }}
               <details class="text-sm text-text-muted">
                 <summary class="cursor-pointer">
                   {{ t('agentAccess.details') }}

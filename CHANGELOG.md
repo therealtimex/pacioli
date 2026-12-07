@@ -24,6 +24,17 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - A row's count of refused calls says since when, as it counts every workspace reason.
   - Two company folders naming one workspace from the same time (a byte copy) no longer go by id order: neither is linked, the boot log, both rows on Companies and the owner's Home say so, and the owner links the right one. When a workspace's link changes, another folder's copy of its file is removed, so a restart can't link that copy to it.
   - Vietnamese and Polish name RealTimeX's **Settings → Secrets** in their own words, with the English in brackets.
+- **Companies says "key" throughout, each refused reason with its own count, and the tool manifest read without a key no longer raises the owner's alert** ([#83](https://github.com/therealtimex/pacioli/issues/83), lead r113).
+  - The page says **key** everywhere it said token (approver key, agent key), in English, Vietnamese and Polish.
+  - A company's row says each reason its agent key was refused for, with its own time and count, instead of the first reason with all of them.
+  - Dates on Companies stay on one line, and the table uses the page's width.
+  - The words say that only a call naming a workspace links a company to it; a call that names none links nothing.
+  - `GET /api/agent-tools` without a key is still refused with several companies (401), but it isn't recorded as the agent's refused call: a check after each restart sent it, and the owner's Home counted one refusal about a minute after every restart. With a wrong key it's recorded as before, and so is every tool call.
+- **A tie between two companies reads as one thing to do** ([#83](https://github.com/therealtimex/pacioli/issues/83), lead r113, Product/UX's P4 look).
+  - A call from a workspace two companies are set to is recorded as from a tie. During the tie, the company's row is the tie line only, with the calls it refused ("(2 refused calls from it since …)"), and the owner's Home has one line per tie naming both companies and the workspace. The owner's own alert from a tie isn't shown above that line. A further company's approver is told the key came from a workspace two companies are set to, and to ask the owner. The agent's answer says so too (the code is unchanged).
+  - The owner's Link of a third company to a tied workspace is refused with its own words (409 `workspace_contested`).
+  - When a tie ends, the company left is linked as the only company left set to that workspace, now, by that act, and its row says so; it no longer shows the copied file's time. **Link** on a tied company says what happens to the other, and the notice after it says the other is linked too.
+  - The owner's Home says "…was refused for its workspace before it was linked" when every refusal came before a first call linked the company.
 
 ### Changed
 - **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).
