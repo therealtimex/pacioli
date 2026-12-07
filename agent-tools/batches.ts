@@ -79,9 +79,11 @@ import {
 import {
   ClosedTillSession,
   closeEmptyTillSession,
+  openingOf,
   sessionDocuments,
   tillPaymentProblems,
 } from 'models/inventory/Point of Sale/tillSessionCore';
+import { moneyToString } from './money';
 import { Units, ZERO, formatUnits, parseUnits } from './decimal';
 import { eventsView, lapseOf } from './approvalEvents';
 import { AgentToolError } from './errors';
@@ -1275,12 +1277,15 @@ export async function describeBatch(
     effectiveStatus = 'stale';
 
   const tillSection = batch.till
-    ? tillSectionOf(
-        fyo,
-        batch.till,
-        await tillSectionItems(fyo, batch.till, items),
-        await methodTypes(fyo)
-      )
+    ? {
+        ...tillSectionOf(
+          fyo,
+          batch.till,
+          await tillSectionItems(fyo, batch.till, items),
+          await methodTypes(fyo)
+        ),
+        ...(await sessionOpeningOf(fyo, batch.till.session)),
+      }
     : null;
 
   return {
@@ -1635,6 +1640,34 @@ export async function tillSectionOfBatch(
     await tillSectionItems(fyo, batch.till, await getBatchItems(fyo, batch.id)),
     await methodTypes(fyo)
   );
+}
+
+/**
+ * #73 (lead r155): the session's opening as measured, for the batch's till
+ * section: read from the session, not the signed header (the opening is
+ * recorded once, when the session opens). All null for a till's first
+ * session, or a session no longer there.
+ */
+async function sessionOpeningOf(
+  fyo: Fyo,
+  session: string
+): Promise<{
+  expectedFrom: string | null;
+  expectedAtOpen: string | null;
+  openingDifference: string | null;
+}> {
+  const [row] = (await fyo.db.getAllRaw('TillSession', {
+    fields: ['expectedFrom', 'expectedAtOpen', 'openingDifference'],
+    filters: { name: session },
+  })) as Record<string, unknown>[];
+  const o = openingOf(fyo, row ?? {});
+  return {
+    expectedFrom: o.expectedFrom,
+    expectedAtOpen: o.expectedAtOpen ? moneyToString(o.expectedAtOpen) : null,
+    openingDifference: o.openingDifference
+      ? moneyToString(o.openingDifference)
+      : null,
+  };
 }
 
 /** #21: the session follows its batch (approved, rejected, posted). */

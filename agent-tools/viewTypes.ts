@@ -277,8 +277,13 @@ export interface TillCountRowView {
   count: number;
 }
 
-/** #21: a till session's batch section (from the signed header and items). */
-export interface TillSectionView {
+/**
+ * #21: a till session's batch section (from the signed header and items).
+ * #73 (lead r155): plus the session's opening as measured (TillOpeningView),
+ * read from the session itself: what the opening count was measured
+ * against, and the difference; all null for a till's first session.
+ */
+export interface TillSectionView extends TillOpeningView {
   session: string;
   till: string | null;
   cashier: string;
@@ -664,6 +669,41 @@ export interface TillTakingsView {
 export type TillSignedInView =
   | { role: 'approver' }
   | { role: 'cashier'; cashier: { id: string; fullName: string } };
+
+/**
+ * A till, as `GET /api/view/tills` gives it (read-80 note 7, lead r155):
+ * a POSProfile, or with none set up the company's one till (`name: null`).
+ */
+export interface TillView {
+  name: string | null;
+  location: string | null;
+  /** The profile's default customer; null: the cashier picks one. */
+  customer: string | null;
+  /** null: no till cash account set (opening is refused, said in words). */
+  cashAccount: string | null;
+  currency: string;
+  /** Notes and coins, largest first, as decimal strings. */
+  denominations: string[];
+  /** A Cash method's account is the till cash account. */
+  methods: { name: string; type: string; account: string | null }[];
+  canChangeRate: boolean;
+  canEditDiscount: boolean;
+  weightBarcode: {
+    prefix: string;
+    itemCodeDigits: number;
+    weightDigits: number;
+  } | null;
+  /** The till cash account's ledger balance now. */
+  cashBalance: string | null;
+  /** Accounts the closing may move cash out to (a safe, the bank). */
+  cashOutAccounts: string[];
+  /** The till's open session, if any. */
+  openSession: string | null;
+  /** #80: the unposted closing that blocks the next opening, or null. */
+  waitingSession: TillWaitingSessionView | null;
+  /** #73: the till's last posted or closed session (null: none yet). */
+  lastClose: TillLastCloseView | null;
+}
 
 /** #80: a closed session still blocking the next opening until posted. */
 export interface TillWaitingSessionView {

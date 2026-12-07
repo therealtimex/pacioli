@@ -1525,10 +1525,12 @@ async function probe(opts) {
       await approve(ca.id);
       const cs = await call(base, 'submit_document', { ...w('cn-sub', `Verifier probe: post credit note ${note.name}`), schemaName: 'SalesInvoice', name: note.name });
       const rows = aleFor(note.name);
-      const recv = rows.filter((r) => /debtor|receivable/i.test(r.account));
+      // By account type, not by name: TT133's receivable is "131 - Phải thu…" (lead r98).
+      const receivable = withDb(opts.db, (db) => new Set(all(db, `select name from Account where accountType='Receivable'`).map((a) => a.name)));
+      const recv = rows.filter((r) => receivable.has(r.account));
       const outAfter = withDb(opts.db, (db) => all(db, 'select outstandingAmount o from SalesInvoice where name=?', inv.name)[0]?.o);
       const g = dec(cs.body.result?.grandTotal);
-      check('11', `probe: approved credit note ${note.name} posts reversed (receivable credit == |grandTotal|, no negative rows), invoice outstanding drops by it`, cs.status === 200 && g < 0n && rows.length > 0 && rows.every((r) => dec(r.debit) >= 0n && dec(r.credit) >= 0n) && sum(recv.map((r) => dec(r.credit) - dec(r.debit))) === -g && dec(outBefore) + g === dec(outAfter), `${cs.status} ${cs.body.code ?? ''} grand ${cs.body.result?.grandTotal} rows ${rows.length} outstanding ${outBefore} -> ${outAfter}`);
+      check('11', `probe: approved credit note ${note.name} posts reversed (receivable credit == |grandTotal|, no negative rows), invoice outstanding drops by it`, cs.status === 200 && g < 0n && rows.length > 0 && rows.every((r) => dec(r.debit) >= 0n && dec(r.credit) >= 0n) && sum(recv.map((r) => dec(r.credit) - dec(r.debit))) === -g && dec(outBefore) + g === dec(outAfter), `${cs.status} ${cs.body.code ?? ''} grand ${cs.body.result?.grandTotal} rows ${rows.length} receivable credit ${fmt(sum(recv.map((r) => dec(r.credit) - dec(r.debit))))} on ${[...new Set(recv.map((r) => r.account))].join(', ') || 'no receivable account'} outstanding ${outBefore} -> ${outAfter}`);
     }
   }
 

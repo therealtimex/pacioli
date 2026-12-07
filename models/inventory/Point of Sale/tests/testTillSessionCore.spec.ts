@@ -36,6 +36,8 @@ import {
   recordClosingCount,
   sessionDocuments,
   tillDenominations,
+  TillSessionStatus,
+  unpostedSessionWords,
 } from '../tillSessionCore';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -295,11 +297,53 @@ const meta = () => ({
         openingCount: [],
       })
     );
+    t.equal(
+      again,
+      'TILL_SESSION_OPEN The till already has session TILL-0001 (still open); it must post before another opens.',
+      'refused, the status in words'
+    );
+  });
+
+  test('#73 (lead r88): the opening refusal words each unposted status, never the raw one', async (t) => {
+    const want: [TillSessionStatus, string][] = [
+      ['open', 'still open'],
+      ['closingRequested', 'waiting for approval'],
+      ['approved', 'approved, not posted yet'],
+      ['rejected', 'its closing was rejected; close it again'],
+    ];
+    const got: [string, string][] = [];
+    for (const [status] of want) {
+      await fyo.db.update(ModelNameEnum.TillSession, {
+        name: 'TILL-0001',
+        status,
+      });
+      got.push([
+        status,
+        await refusal(() =>
+          openTillSession(fyo, { cashier: 'Lee', openingCount: [] })
+        ),
+      ]);
+    }
+    await fyo.db.update(ModelNameEnum.TillSession, {
+      name: 'TILL-0001',
+      status: 'open',
+    });
+    t.deepEqual(
+      got,
+      want.map(([status, words]) => [
+        status,
+        `TILL_SESSION_OPEN The till already has session TILL-0001 (${words}); it must post before another opens.`,
+      ]),
+      'open, closingRequested, approved, rejected: each in words'
+    );
     t.ok(
-      /^TILL_SESSION_OPEN The till already has session TILL-0001 \(open\)/.test(
-        again
-      ),
-      `refused: ${again}`
+      got.every(([status, text]) => !text.includes(`(${status})`)),
+      'no raw status in the text'
+    );
+    t.equal(
+      unpostedSessionWords('unknown' as TillSessionStatus),
+      'not posted yet',
+      'a status with no words still never shows itself'
     );
   });
 

@@ -393,6 +393,7 @@ test('Lan closes: closedByLogin, her name; the batch drafted by cashier:<id>, th
   }
   const notPosted = await till(minh.token, '', open('Quầy 1', 'x'));
   t.deepEqual([notPosted.status, code(notPosted)], [409, 'SESSION_OPEN'], '#80: approval alone still refuses another opening');
+  t.ok(words(notPosted).includes(`${n.lanSession} (approved, not posted yet)`) && !words(notPosted).includes('(approved)'), `#73 (lead r88): the session's state in words, never its raw status (${words(notPosted)})`);
   t.ok((await callLog('till_close')).includes(`till:cashier:${lan.id}`), 'the call log names her on the close');
   // Posted (the till's batch posts from the approval route), her sale is a
   // return's source anywhere (Q2): Minh, in his own session, reads it.
@@ -961,6 +962,86 @@ test('#80: before requesting and after rejection, only the approver reads the cl
     await waiting(MAIN_TOKEN),
     { name: session, status: 'rejected', batch },
     'after rejection, the approver gets the rejected batch id'
+  );
+});
+
+test("#73 (lead r155): the batch the approver decides shows the opening as measured; null for a till's first session", async (t) => {
+  const fyo = mainFyo();
+  const tillName = 'Quầy đếm';
+  await fyo.doc.getNewDoc('POSProfile', {
+    name: tillName, inventory: 'TC Kho', posUI: 'Classic', itemVisibility: 'Non-Inventory Items',
+  }).sync();
+  const count = (hundreds: number, fifties: number) => [
+    ...(hundreds ? [{ denomination: '100000', count: hundreds }] : []),
+    ...(fifties ? [{ denomination: '50000', count: fifties }] : []),
+  ];
+  const tillOf = (b: Answer) => b.json?.batch?.summary?.till ?? null;
+  const opening = (b: Answer) => {
+    const s = tillOf(b);
+    return s && [s.expectedFrom, s.expectedAtOpen === null ? null : Number(s.expectedAtOpen), s.openingDifference === null ? null : Number(s.openingDifference)];
+  };
+
+  // Lan's session: the till's first. 100,000 in, a 50,000 cash sale, 150,000 counted.
+  const first = await till(lan.token, '', open(tillName, 'x'));
+  const a = first.json.session?.name as string;
+  const soldA = await till(lan.token, `/${a}/sales`, sale('x'));
+  const closedA = await till(lan.token, `/${a}/close`, { idempotencyKey: key(), closedBy: 'x', closingCount: count(1, 1) });
+  const batchA = closedA.json.batch?.id as string;
+  t.deepEqual(
+    [first.status, soldA.status, closedA.status, typeof batchA],
+    [200, 200, 200, 'string'],
+    `the first session opens, sells and closes into a batch (${JSON.stringify(closedA.json).slice(0, 160)})`
+  );
+  const viewA = await call('GET', `/api/approvals/${batchA}`, MAIN_TOKEN);
+  t.deepEqual(
+    [viewA.status, tillOf(viewA)?.session, opening(viewA)],
+    [200, a, [null, null, null]],
+    "the first session's batch: nothing to measure against, all null (not 0)"
+  );
+  const decided = await call('POST', `/api/approvals/${batchA}/decide`, MAIN_TOKEN, {
+    decision: 'approve', approverId: 'owner-1', approverKind: 'human', reason: 'counted',
+  });
+  const posted = await call('POST', `/api/approvals/${batchA}/post`, MAIN_TOKEN, { postedBy: 'owner-1' });
+  t.deepEqual([decided.status, posted.status], [200, 200], 'approved and posted: 150,000 left in the till');
+
+  // Her next session opens 50,000 over what her close left (Minh's
+  // sign-in was revoked above).
+  const second = await till(lan.token, '', { ...open(tillName, 'x'), openingCount: count(2, 0) });
+  const b = second.json.session?.name as string;
+  t.deepEqual(
+    [second.status, second.json.session?.expectedFrom, Number(second.json.session?.openingDifference)],
+    [200, a, 50000],
+    `the next session opens 200,000 against the 150,000 left: 50,000 over (${JSON.stringify(second.json).slice(0, 160)})`
+  );
+  const soldB = await till(lan.token, `/${b}/sales`, sale('x'));
+  const closedB = await till(lan.token, `/${b}/close`, { idempotencyKey: key(), closedBy: 'x', closingCount: count(2, 1) });
+  const batchB = closedB.json.batch?.id as string;
+  t.deepEqual([soldB.status, closedB.status, typeof batchB], [200, 200, 'string'], 'it sells and closes into a batch');
+  const viewB = await call('GET', `/api/approvals/${batchB}`, MAIN_TOKEN);
+  t.deepEqual(
+    [viewB.status, tillOf(viewB)?.session, opening(viewB)],
+    [200, b, [a, 150000, 50000]],
+    "its batch: measured against her first close, 150,000 expected, 50,000 over, as the approver decides it"
+  );
+  const sessionView = (await view(MAIN_TOKEN, `till-sessions/${b}`)).json.session;
+  t.deepEqual(
+    [sessionView.expectedFrom, sessionView.expectedAtOpen, sessionView.openingDifference],
+    [tillOf(viewB).expectedFrom, tillOf(viewB).expectedAtOpen, tillOf(viewB).openingDifference],
+    'the same strings as the session view gives'
+  );
+  const listed = (await call('GET', '/api/approvals?kind=batch&status=pending', MAIN_TOKEN)).json.batches?.find(
+    (x: Any) => x.id === batchB
+  );
+  t.deepEqual(
+    listed && [listed.summary.till.expectedFrom, Number(listed.summary.till.openingDifference)],
+    [a, 50000],
+    'the batch list gives it too'
+  );
+  const asCashier = await call('GET', `/api/approvals/${batchB}`, lan.token);
+  t.deepEqual(
+    [asCashier.status, JSON.stringify(asCashier.json).includes('openingDifference')],
+    [403, false],
+    'the batch view stays the approver\'s: a cashier is refused, with no section'
   );
 });
 

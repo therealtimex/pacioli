@@ -2,7 +2,7 @@
   "id": "com.realtimex.pacioli",
   "name": "pacioli",
   "displayName": "Pacioli",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "Agent-first accounting. Agents draft invoices, payments and journal entries; only the Human approves; only approved drafts post to the books.",
   "author": {
     "name": "Pacioli contributors",

@@ -95,7 +95,19 @@ export async function numberSeriesHistory(
     to,
     numbers: numbers
       .filter((r) => r.date !== null && r.date >= from && r.date <= to)
-      .sort((a, b) => a.number - b.number || a.name.localeCompare(b.name)),
+      .sort(
+        (a, b) =>
+          a.number - b.number ||
+          a.name.localeCompare(b.name) ||
+          // core r88: a number discarded twice, in the order discarded (the
+          // event names :2, :3, ... break a tie within one millisecond).
+          (a.discarded?.at ?? '').localeCompare(b.discarded?.at ?? '') ||
+          (a.discarded?.auditRecord ?? '').localeCompare(
+            b.discarded?.auditRecord ?? '',
+            undefined,
+            { numeric: true }
+          )
+      ),
   };
 }
 

@@ -38,6 +38,7 @@ import type {
   TillLastCloseView,
   TillOpeningView,
   TillTakingsView,
+  TillView,
   TillWaitingSessionView,
 } from '../viewTypes';
 
@@ -87,7 +88,10 @@ async function balanceOf(fyo: Fyo, account: string) {
   );
 }
 
-export async function tillsView(fyo: Fyo, includeWaitingBatch = false) {
+export async function tillsView(
+  fyo: Fyo,
+  includeWaitingBatch = false
+): Promise<{ tills: TillView[] }> {
   const pos = fyo.singles.POSSettings as PosSettings;
   const profiles = await fyo.db.getAllRaw(ModelNameEnum.POSProfile, {
     fields: [
@@ -127,7 +131,8 @@ export async function tillsView(fyo: Fyo, includeWaitingBatch = false) {
   )
     .map((r) => r.name as string)
     .filter((n) => n !== cashAccount);
-  const tills = [];
+  // read-80 note 7: typed, so tsc refuses a key the row type doesn't name.
+  const tills: TillView[] = [];
   for (const p of list) {
     const name = (p?.name as string) ?? null;
     const { currency, denominations } = await tillDenominations(fyo, name);
