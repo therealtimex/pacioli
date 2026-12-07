@@ -993,8 +993,10 @@ export function loyaltyProgramEarningStatus(program: Doc, date: Date | string) {
   const usedUp = {
     eligible: false,
     reason: 'PROGRAM_USED_UP',
+    // Product/UX #82 S4 1 (lead r103): `used` counts redemptions, so the
+    // limit is said in those words; "used up" as loyaltyDrift says it.
     message:
-      'This loyalty program has reached its use limit; invoices earn no points.',
+      'This loyalty program is used up: it has been redeemed as many times as it allows; invoices earn no points.',
   };
   if (!program.isEnabled) {
     // Switched off by its own use count: the limit is the reason. Any other
