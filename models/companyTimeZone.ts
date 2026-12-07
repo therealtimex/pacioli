@@ -212,15 +212,23 @@ export function countryTimeZone(
 }
 
 /**
- * The zone to store when a company is set up: the one given (checked by
- * the caller), else the country's when it has one; null (nothing stored)
- * when the country has none, so the owner is asked rather than told UTC.
+ * The zone to store when a company is set up: only the one given (checked
+ * by the caller); null otherwise, nothing stored. #84 (lead core2 r106,
+ * verifier ui-verify r26 note 2): a zone from the country isn't stored, so
+ * it reads `country`, as a file made before #84 does, and "Use the
+ * country's" means something. Companies set up between P1 and r106 keep
+ * their stored row (no migration).
  */
-export function setupTimeZone(
-  country: string,
-  given?: string | null
-): string | null {
-  if (given) return given;
+export function setupTimeZone(given?: string | null): string | null {
+  return given ? given : null;
+}
+
+/**
+ * The zone a new company of this country (its name, e.g. `Vietnam`) reads
+ * from its country, or null when it has several or none (the owner picks).
+ * Shown at setup; never stored by setup.
+ */
+export function countryZoneFor(country: string): string | null {
   const derived = countryTimeZone(getCountryCodeFromCountry(country));
   return derived.timeZoneSource === 'country' ? derived.timeZone : null;
 }
