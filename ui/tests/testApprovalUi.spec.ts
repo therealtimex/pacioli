@@ -23306,14 +23306,22 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   // verifier-2 r24 Y5: the P&L by cost centre, mounted. The Unassigned
   // column's figures link to the ledger of the rows with no centre; that
   // ledger's chip says so, its movement is the figure, and its way back is
-  // the same P&L.
-  const G_Q = { from: '2026-09-01', to: '2026-09-30', groupBy: 'costCenter' };
-  const jU = gcols.findIndex((c) => c.label === 'pl.unassigned');
+  // the same P&L. The whole year: September's postings all have a centre,
+  // so its Unassigned figures are all 0.00.
+  const G_Q = { from: '2026-01-01', to: '2026-12-31', groupBy: 'costCenter' };
+  const gy = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').GroupedProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', G_Q)
+  ).profitAndLoss;
+  const ycols = st.groupedPlColumns(gy);
+  const yrows = st.groupedPlRows(gy);
+  const jU = ycols.findIndex((c) => c.label === 'pl.unassigned');
   const wantU = new Map<string, { value: string; income: boolean }>();
   let uIncome = true;
-  for (const r of grows) {
+  for (const r of yrows) {
     if (r.account && jU >= 0 && r.values[jU] !== '') {
-      const l = st.ledgerLink(r.account, gcols[jU].ledger, {
+      const l = st.ledgerLink(r.account, ycols[jU].ledger, {
         via: 'pl',
         back: G_Q,
       })!;
@@ -23336,7 +23344,8 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
       .byTest('pl-figure-link')
       .map(target)
       .filter((x) => x.query.unassigned === 'costCenter');
-    uLink = gotU[0];
+    // A figure that moves: a 0.00 one would match any empty ledger.
+    uLink = gotU.find((x) => u(wantU.get(qKey(x.query))?.value) !== 0n);
     t.deepEqual(
       [
         jU >= 0,
@@ -23350,8 +23359,12 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   } finally {
     gp.unmount();
   }
-  if (uLink) {
-    const uWant = wantU.get(qKey(uLink.query))!;
+  const uWant = uLink ? wantU.get(qKey(uLink.query)) : undefined;
+  t.ok(
+    uWant,
+    `verifier-2 r24 Y5: a non-zero Unassigned figure on the page links to one of the view's Unassigned ledgers`
+  );
+  if (uLink && uWant) {
     const uLedger = await ledgerOf(withoutOrigin(uLink.query));
     const up = await mountApp(
       'Ledger.vue',
