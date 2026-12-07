@@ -209,7 +209,10 @@ function setBar(key: string, value: string) {
 }
 /** #72 R2: a figure's ledger (its account, its column's query), or null. */
 const link = (account: string | undefined, j: number) =>
-  ledgerLink(account, columns.value[j]?.ledger);
+  ledgerLink(account, columns.value[j]?.ledger, {
+    via: 'pl',
+    back: route.query,
+  });
 onMounted(pl.load);
 watch(
   [

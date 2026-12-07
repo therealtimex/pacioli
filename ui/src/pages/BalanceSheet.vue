@@ -62,7 +62,8 @@ function figureLink(r: BalanceRow, comparative: boolean) {
     return profitLink(comparative ? r.comparativeProfit : r.profit);
   return ledgerLink(
     r.account,
-    comparative ? b.comparative?.ledger : b.ledger
+    comparative ? b.comparative?.ledger : b.ledger,
+    { via: 'bs', back: route.query }
   );
 }
 

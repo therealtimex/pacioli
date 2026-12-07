@@ -706,6 +706,7 @@ export default language({
     'ledger.filter.closingExcluded': 'không tính bút toán khóa sổ',
     'ledger.filter.sinceFiscalYear': 'số dư đầu từ {date}, đầu năm tài chính',
     'ledger.filter.movement': 'phát sinh trong kỳ {amount}',
+    'ledger.filter.inCashFlow': '(trong báo cáo lưu chuyển tiền tệ: {amount})',
     'ledger.filter.clear': 'Xem toàn bộ sổ cái',
     'ledger.col.date': 'Ngày',
     'ledger.col.document': 'Chứng từ',

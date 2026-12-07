@@ -773,6 +773,7 @@ export default language({
     'ledger.filter.sinceFiscalYear':
       'bilans otwarcia od {date}, początku roku obrotowego',
     'ledger.filter.movement': 'obroty w okresie {amount}',
+    'ledger.filter.inCashFlow': '(w rachunku przepływów pieniężnych: {amount})',
     'ledger.filter.clear': 'Pokaż całą księgę',
     'ledger.col.date': 'Data',
     'ledger.col.document': 'Dokument',
