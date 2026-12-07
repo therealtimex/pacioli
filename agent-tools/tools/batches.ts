@@ -107,7 +107,7 @@ export const getBatchApprovalTool: ReadTool = {
   name: 'get_batch_approval',
   kind: 'read',
   description:
-    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision, how many documents are posted, `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch).',
+    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch).',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const batch = await getBatch(ctx.fyo, input.id);

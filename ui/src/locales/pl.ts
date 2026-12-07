@@ -1047,6 +1047,10 @@ export default language({
     'own.draftedInUi': 'przygotowane w interfejsie',
     'own.draftedBy': 'Przygotowane w interfejsie zatwierdzeń przez: {name}',
     'own.reasonLabel': 'Podane uzasadnienie',
+    'own.requestAgainText':
+      'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
+    'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'own.requestedAgain': 'Ponownie poproszono o zatwierdzenie:',
     'own.requestFailed': 'Nie poproszono o zatwierdzenie: {message}',
     'own.failed': 'Nie zatwierdzono ani nie zaksięgowano: {message}',
     'own.note.self':

@@ -12402,10 +12402,37 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       till.canRequestAgain({ status: 'open', closedAt: null }, null),
       till.canRequestAgain({ ...counted, status: 'posted' }, null),
       till.canRequestAgain({ ...counted, status: 'closed' }, null),
+      // #87 (verifier-2 r117): approved under a replaced approver key.
+      till.canRequestAgain(
+        { ...counted, status: 'approved' },
+        b({ status: 'approved', effectiveStatus: 'unverifiable' })
+      ),
     ],
-    [true, true, true, false, false, false, false, false, false, false],
-    'asked again: stale, rejected, or approved but no longer able to post; never a current one, a superseded one, an open, a posted or an empty closed session'
+    [true, true, true, false, false, false, false, false, false, false, true],
+    'asked again: stale, rejected, or approved but no longer able to post (some drafts changed, or #87: decided under a replaced key); never a current one, a superseded one, an open, a posted or an empty closed session'
   );
+  // #87 (verifier-2 r117 note 2): a UI draft approved under a replaced key
+  // is asked for again from its approval page.
+  {
+    const { canRequestOwnAgain } = await import('../src/lib/ownDraft');
+    const own = {
+      draftedBy: 'Lan',
+      action: 'submit',
+      effectiveStatus: 'unverifiable',
+      posted: null,
+    };
+    t.deepEqual(
+      [
+        canRequestOwnAgain(own),
+        canRequestOwnAgain({ ...own, draftedBy: null }),
+        canRequestOwnAgain({ ...own, effectiveStatus: 'approved' }),
+        canRequestOwnAgain({ ...own, action: 'cancel' }),
+        canRequestOwnAgain({ ...own, posted: { at: 'x', by: 'y' } }),
+      ],
+      [true, false, false, false, false],
+      "a UI draft's unverifiable approval: asked again from its page; an agent's (the agent asks), a current one, a cancel, a posted one: not"
+    );
+  }
   t.equal(
     view.postingNotice({
       decision: { decision: 'approve' },

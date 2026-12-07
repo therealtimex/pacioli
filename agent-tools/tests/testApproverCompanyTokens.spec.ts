@@ -902,6 +902,20 @@ test('#87 (lead r164) a batch decided with a replaced key: earlierKey, refused a
   ).batch.id as string;
   t.notEqual(second, first, 'request_batch_approval: a new batch');
   await inMain(() => approveBatch(second, KEY_NEW));
+  // verifier-2 r117 note 3 (V3): with no approver token configured, the
+  // tool's own check refuses (nothing to check the signature with).
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  const noToken = await refused(() =>
+    inMain(() => write(a, 'submit_batch', { batchId: second }))
+  );
+  useKey(KEY_NEW);
+  t.equal(
+    noToken?.code,
+    'APPROVAL_INVALID',
+    'no approver token configured: submit_batch refused'
+  );
+  t.equal(noToken?.details?.signature, undefined, 'not said as an earlier key');
+  t.equal(await ledgerRows(a), before, 'still no ledger row written');
   await inMain(() => write(a, 'submit_batch', { batchId: second }));
   for (const name of names)
     t.ok(await isSubmitted(a, name), `${name} posts with the new batch`);
