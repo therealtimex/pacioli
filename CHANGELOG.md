@@ -10,6 +10,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The owner changes it in the approval settings (`timeZone`, recorded); `null` goes back to the country's.
   - The company view and the agent's `get_company_context` return `timeZone` and `timeZoneSource` (`set`, `country` or `fallback`), so pages and agents use one zone. The pages use it in a later part.
   - Company files made before this update read their zone from their country; nothing is written until the owner saves one. Posting dates, due dates and the ledger are calendar dates and are unchanged.
+- **The owner's act closes a company's workspace alert, and a tie links neither** ([#83](https://github.com/therealtimex/pacioli/issues/83), part 4).
+  - The owner's **Replace agent key**, **Link to a workspace** or **Unlink** on Companies closes that company's workspace alert; a later refusal opens it again. A refusal from before the company's current link says **Before you linked it:** on its row.
+  - The owner's Home has one line for each further company whose agent key was refused for its workspace, with **Open Companies** to its row.
+  - A row's count of refused calls says since when, as it counts every workspace reason.
+  - Two company folders naming one workspace from the same time (a byte copy) no longer go by id order: neither is linked, the boot log, both rows on Companies and the owner's Home say so, and the owner links the right one. When a workspace's link changes, another folder's copy of its file is removed, so a restart can't link that copy to it.
+  - Vietnamese and Polish name RealTimeX's **Settings → Secrets** in their own words, with the English in brackets.
 
 ## v0.4.3 (preview), 2026-12-07
 

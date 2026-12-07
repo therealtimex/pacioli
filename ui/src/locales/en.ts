@@ -2972,6 +2972,18 @@ export default language({
       'Put it in the secret of the workspace that will keep this company’s books (RealTimeX, Settings → Secrets): a Login item {item}, the key in its API key / Token field, limited to that workspace. The old key no longer works.',
     'companies.workspace.refusedCount.one': '({count} refused call)',
     'companies.workspace.refusedCount.other': '({count} refused calls)',
+    'companies.workspace.refusedSince.one':
+      '({count} refused call since {since})',
+    'companies.workspace.refusedSince.other':
+      '({count} refused calls since {since})',
+    'companies.workspace.refusedBefore.owner': 'Before you linked it:',
+    'companies.workspace.refusedBefore.first_call': 'Before it was linked:',
+    'companies.workspace.contest':
+      'Not linked: this company and {others} are both set to workspace {slug}, from the same moment (often a copied company folder), so Pacioli links neither and refuses that workspace’s calls. Link the company that keeps its books there; the other needs a workspace of its own.',
+    'agentAccess.other.refused':
+      '{name}’s agent was refused for its workspace.',
+    'agentAccess.other.contest':
+      '{name} and another company are set to the same workspace, so neither is linked.',
     'companies.agents.before':
       'This is your first further company: from then on every agent needs its own company’s key, your main company’s agent too. You connect them in the next step.',
     'companies.agents.stepTitle': 'Connect your agents',

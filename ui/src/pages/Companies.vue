@@ -56,8 +56,10 @@ import {
   renameIssue,
   suggestedId,
   withCountry,
+  refusedBeforeLink,
   workspaceRefusalKey,
   workspaceSlugIssue,
+  type CompanyWorkspaceRefusal,
   type CompaniesView,
   type MadeCompany,
   type NewCompanyForm,
@@ -106,6 +108,21 @@ const brokenWords = (reason: string) => {
   const k = brokenReasonKey(reason);
   return k ? t(k) : reason;
 };
+/**
+ * #83 P4 (Product/UX on 727d3146): the count spans the alert's reasons, so
+ * more than one says since when, not "of this reason".
+ */
+const refusedCountWords = (r: CompanyWorkspaceRefusal) =>
+  r.count > 1 && r.firstAt
+    ? tn('companies.workspace.refusedSince', r.count, {
+        since: when(r.firstAt),
+      })
+    : tn('companies.workspace.refusedCount', r.count);
+/** #83 P4: the other companies of a contest, by name where it has one. */
+const contestNames = (ids: readonly string[]) =>
+  ids
+    .map((id) => view.value?.companies.find((x) => x.id === id)?.name ?? id)
+    .join(', ');
 
 // ------------------------------------------------------------ new company
 /** #64: the server's countries (the owner's list); none from an older one. */
@@ -597,16 +614,41 @@ function switchCompany() {
                   :data-reason="c.workspaceRefusal.reason"
                   data-test="companies-workspace-refused"
                 >
-                  {{
+                  <!-- #83 P4 (S3-4): an owner's act closes the alert; a
+                       refusal from before the current link says so. -->
+                  <template
+                    v-if="
+                      c.workspace &&
+                      refusedBeforeLink(c.workspaceRefusal, c.workspace)
+                    "
+                    ><span data-test="companies-workspace-refused-before">{{
+                      t(
+                        c.workspace.boundBy === 'owner'
+                          ? 'companies.workspace.refusedBefore.owner'
+                          : 'companies.workspace.refusedBefore.first_call'
+                      )
+                    }}</span
+                    >{{ ' ' }}</template
+                  >{{
                     t(workspaceRefusalKey(c.workspaceRefusal.reason), {
                       at: when(c.workspaceRefusal.lastAt),
                     })
-                  }}{{ ' '
-                  }}{{
-                    tn(
-                      'companies.workspace.refusedCount',
-                      c.workspaceRefusal.count
-                    )
+                  }}{{ ' ' }}{{ refusedCountWords(c.workspaceRefusal) }}
+                </p>
+                <!-- #83 P4 (verifier r79 note 1): two folders set to one
+                     workspace from the same moment: neither is linked. -->
+                <p
+                  v-if="c.workspaceContest"
+                  class="mt-1 text-sm text-status-warn-fg"
+                  role="note"
+                  :data-slug="c.workspaceContest.workspaceSlug"
+                  data-test="companies-workspace-contest"
+                >
+                  {{
+                    t('companies.workspace.contest', {
+                      slug: c.workspaceContest.workspaceSlug,
+                      others: contestNames(c.workspaceContest.with),
+                    })
                   }}
                 </p>
               </td>

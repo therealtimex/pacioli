@@ -63,14 +63,27 @@ export interface CompanyWorkspace {
  */
 export interface CompanyWorkspaceRefusal {
   reason: 'workspace_mismatch' | 'workspace_has_company' | 'workspace_required';
+  /** Every workspace refusal of the alert, whatever its reason. */
   count: number;
+  /** #83 P4: the earliest of them ("since"). */
+  firstAt?: string;
   lastAt: string;
+}
+
+/**
+ * #83 P4 (verifier r79 note 1): the company's folder names a workspace
+ * that `with`'s folders name from the same time; none is linked to it.
+ */
+export interface CompanyWorkspaceContest {
+  workspaceSlug: string;
+  with: string[];
 }
 
 /** A company as the owner's list gives it (#83: its workspace). */
 export interface ListedCompany extends SessionCompany {
   workspace?: CompanyWorkspace | null;
   workspaceRefusal?: CompanyWorkspaceRefusal | null;
+  workspaceContest?: CompanyWorkspaceContest | null;
 }
 
 export interface CompaniesView {
@@ -253,6 +266,40 @@ export const workspaceRefusalKey = (reason: string): string =>
       ? reason
       : 'workspace_required'
   }`;
+
+/**
+ * #83 P4 (S3-4): the refusal came before the company's current link, so
+ * the row says so ("Before you linked it:").
+ */
+export function refusedBeforeLink(
+  refusal: Pick<CompanyWorkspaceRefusal, 'lastAt'> | null | undefined,
+  workspace: Pick<CompanyWorkspace, 'boundAt'> | null | undefined
+): boolean {
+  if (!refusal || !workspace) return false;
+  const r = Date.parse(refusal.lastAt);
+  const l = Date.parse(workspace.boundAt);
+  return Number.isFinite(r) && Number.isFinite(l) && r < l;
+}
+
+/**
+ * #83 P4 (S3-5): the companies Home names to the owner besides its own
+ * alert: a further company with a workspace refusal, and any company in a
+ * contest (main too: its tie isn't a refusal).
+ */
+export function workspaceAttention(
+  list: readonly ListedCompany[],
+  mainId: string
+): { id: string; name: string | null; why: 'refused' | 'contest' }[] {
+  const out: { id: string; name: string | null; why: 'refused' | 'contest' }[] =
+    [];
+  for (const c of list) {
+    if (c.workspaceContest)
+      out.push({ id: c.id, name: c.name, why: 'contest' });
+    else if (c.id !== mainId && c.workspaceRefusal)
+      out.push({ id: c.id, name: c.name, why: 'refused' });
+  }
+  return out;
+}
 
 /**
  * #83 P3 (Product/UX S2-1): Home's "Open Companies" for a workspace alert
