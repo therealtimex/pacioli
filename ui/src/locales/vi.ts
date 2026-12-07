@@ -1698,14 +1698,29 @@ export default language({
     'till.salesCount.other': '{count} lượt bán',
     'till.open.title': 'Mở {till}',
     'till.open.intro':
-      'Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số dư của {account} trên sổ.',
-    'till.open.ledger': '{account} trên sổ',
-    'till.open.difference': 'Đếm được − trên sổ',
+      'Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số tiền ca trước để lại: {amount}, số đếm khi đóng ca {session}.',
+    'till.open.difference': 'Chênh lệch',
     'till.open.differenceHelp':
       'Chênh lệch được ghi nhận cùng lúc mở ca, không ghi sổ. Chưa có gì được ghi sổ cho đến khi việc đóng ca được phê duyệt.',
     'till.open.send': 'Mở ca',
-    'till.open.differs':
-      'Số tiền đếm khi mở ca chênh lệch {amount} so với {account} trên sổ. Chênh lệch được ghi nhận cùng ca.',
+    'till.open.introCashOut':
+      'Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số tiền ca trước để lại: {amount}, số đếm khi đóng ca {session} trừ {cashOut} đã rút ra.',
+    'till.open.introFirst':
+      'Đếm tiền mặt trong ngăn kéo. Đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
+    'till.open.leftBy': 'Ca {session} để lại',
+    'till.open.differsMore':
+      'Số tiền đếm khi mở ca nhiều hơn {amount} so với số tiền ca {session} để lại ({expected}). Chênh lệch được ghi nhận cùng ca.',
+    'till.open.differsLess':
+      'Số tiền đếm khi mở ca ít hơn {amount} so với số tiền ca {session} để lại ({expected}). Chênh lệch được ghi nhận cùng ca.',
+    'till.diff.more': 'nhiều hơn {amount}',
+    'till.diff.less': 'ít hơn {amount}',
+    'till.diff.none': 'Không có',
+    'till.session.openingDiffers':
+      'Số đếm khi mở ca {opening}: {difference} so với số tiền ca {session} để lại ({expected}).',
+    'till.session.openingSame':
+      'Số đếm khi mở ca {opening}: bằng số tiền ca {session} để lại.',
+    'till.session.openingFirst':
+      'Số đếm khi mở ca {opening}: đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
     'till.count.denomination': 'Mệnh giá',
     'till.count.count': 'Số tờ/xu',
     'till.count.value': 'Thành tiền',
@@ -1772,7 +1787,7 @@ export default language({
     'till.customerUnknown':
       'Không thể bán cho “{name}” tại quầy này. Hãy kiểm tra đúng tên khách hàng; nếu đúng, hãy nhờ chủ đặt tài khoản phải thu cho khách hàng này, hoặc khách hàng mặc định cho quầy.',
     'till.wait.sessionOpen':
-      'Quầy này đang chờ ca hiện tại kết thúc. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
+      'Ca trước của quầy này chưa được ghi sổ. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
     'till.coupon': 'Mã giảm giá',
     'till.points': 'Điểm thưởng muốn dùng',
     'till.paper.title': 'Nhập từ biên nhận giấy?',

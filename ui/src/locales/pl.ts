@@ -1818,14 +1818,29 @@ export default language({
     'till.salesCount.other': '{count} sprzedaży',
     'till.open.title': 'Otwórz {till}',
     'till.open.intro':
-      'Policz gotówkę w szufladzie. Pacioli porówna ją z saldem konta {account} w księgach.',
-    'till.open.ledger': '{account} w księgach',
-    'till.open.difference': 'Policzono − księgi',
+      'Policz gotówkę w szufladzie. Pacioli porówna ją z tym, co zostawiła ostatnia zmiana: {amount}, stan przy zamknięciu zmiany {session}.',
+    'till.open.difference': 'Różnica',
     'till.open.differenceHelp':
       'Różnica jest zapisywana przy otwarciu, nie księgowana. Nic nie jest księgowane, dopóki zamknięcie zmiany nie zostanie zatwierdzone.',
     'till.open.send': 'Otwórz kasę',
-    'till.open.differs':
-      'Stan przy otwarciu różni się od konta {account} w księgach o {amount}. Różnica jest zapisana przy zmianie.',
+    'till.open.introCashOut':
+      'Policz gotówkę w szufladzie. Pacioli porówna ją z tym, co zostawiła ostatnia zmiana: {amount}, stan przy zamknięciu zmiany {session} pomniejszony o wypłacone {cashOut}.',
+    'till.open.introFirst':
+      'Policz gotówkę w szufladzie. To pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
+    'till.open.leftBy': 'Zostawione przez zmianę {session}',
+    'till.open.differsMore':
+      'Stan przy otwarciu: o {amount} więcej niż zostawiła zmiana {session} ({expected}). Różnica jest zapisana przy zmianie.',
+    'till.open.differsLess':
+      'Stan przy otwarciu: o {amount} mniej niż zostawiła zmiana {session} ({expected}). Różnica jest zapisana przy zmianie.',
+    'till.diff.more': '{amount} więcej',
+    'till.diff.less': '{amount} mniej',
+    'till.diff.none': 'Brak',
+    'till.session.openingDiffers':
+      'Stan przy otwarciu {opening}: o {difference} niż zostawiła zmiana {session} ({expected}).',
+    'till.session.openingSame':
+      'Stan przy otwarciu {opening}: tyle samo, ile zostawiła zmiana {session}.',
+    'till.session.openingFirst':
+      'Stan przy otwarciu {opening}: to pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
     'till.count.denomination': 'Nominał',
     'till.count.count': 'Ile sztuk',
     'till.count.value': 'Wartość',
@@ -1892,7 +1907,7 @@ export default language({
     'till.customerUnknown':
       'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
     'till.wait.sessionOpen':
-      'Ta kasa czeka na zakończenie bieżącej zmiany. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
+      'Poprzednia zmiana tej kasy nie jest jeszcze zaksięgowana. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
     'till.coupon': 'Kod kuponu',
     'till.points': 'Punkty lojalnościowe do wykorzystania',
     'till.paper.title': 'Wprowadzasz papierowe potwierdzenie?',
