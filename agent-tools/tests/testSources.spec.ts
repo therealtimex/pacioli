@@ -1307,19 +1307,37 @@ test('the markup scan takes linear time (verifier-2 r9)', async (t) => {
     date: '2026-06-02',
     items: [{ item: 'Source Service', quantity: 1, rate: '100', tax: null }],
   });
-  const start = performance.now();
-  const res = await http('/api/agent-tools/attach_source', {
-    token: AGENT_TOKEN,
-    method: 'POST',
-    body: JSON.stringify(
-      attach({
-        name: d.name,
-        fileName: 'slow.csv',
-        mediaType: 'text/csv',
-        contentBase64: b64(Buffer.from('<a '.repeat(700_000))),
-      })
-    ),
-  });
+  const body = JSON.stringify(
+    attach({
+      name: d.name,
+      fileName: 'slow.csv',
+      mediaType: 'text/csv',
+      contentBase64: b64(Buffer.from('<a '.repeat(700_000))),
+    })
+  );
+  const send = () =>
+    http('/api/agent-tools/attach_source', {
+      token: AGENT_TOKEN,
+      method: 'POST',
+      body,
+    });
+  // The cases above held the event loop for seconds (more under load). The
+  // keep-alive socket this request is pooled on can be closed by the server
+  // as idle (5 s) just as it goes out, and the request meets the reset:
+  // `fetch failed`, ECONNRESET (lead's suite on Node 22 at load ~86). A
+  // reset before any answer is sent again once, with the same idempotency
+  // key, on a new socket; the time bound is the answered attempt's.
+  let start = performance.now();
+  let res: Awaited<ReturnType<typeof http>>;
+  try {
+    res = await send();
+  } catch (err) {
+    const code = (err as Any)?.cause?.code;
+    if (!['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET'].includes(code)) throw err;
+    t.comment(`the pooled socket was reset (${code}): sent again`);
+    start = performance.now();
+    res = await send();
+  }
   const ms = performance.now() - start;
   t.equal(res.status, 200, '2 MB of "<a " over HTTP: accepted');
   t.ok(ms < 3000, `2 MB over HTTP: ${ms.toFixed(0)} ms`);
