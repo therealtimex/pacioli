@@ -22580,6 +22580,253 @@ test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open 
   t.end();
 });
 
+test('tools r119 (lead r118 “then”, Product/UX on 54959bc4): Companies is cards below 640 px; a click outside an open Actions panel closes it, focus not moved; a finished Rename gives focus back to its Actions; a refused sign-in puts focus on the key field; the till’s refusal asks for the approver key', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const renamed: [string, string][] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => view,
+        renameCompany: async (
+          _tk: string,
+          id: string,
+          body: { companyName: string }
+        ) => {
+          renamed.push([id, body.companyName]);
+          return { id, before: 'Synth A (sample)', after: body.companyName };
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // S3 1: the table turns to cards below 640 px (tbl-cards-wide), not 480.
+    const tableClass = String(page.byTest('companies-table')[0]?.props.class);
+    // The outside click: the page's pointerdown listener on the document,
+    // and its box looked up there, through the rendered nodes.
+    const doc = globalThis.document as unknown as {
+      addEventListener: (ev: string, h: unknown) => void;
+      removeEventListener: (ev: string, h: unknown) => void;
+      querySelector: (sel: string) => unknown;
+    };
+    const saved = { ...doc };
+    const saw = { add: doc.addEventListener, remove: doc.removeEventListener };
+    const downs = new Set<(e: unknown) => void>();
+    const outside: unknown[] = [];
+    try {
+      doc.addEventListener = (ev, h) => {
+        if (ev === 'pointerdown') downs.add(h as (e: unknown) => void);
+      };
+      doc.removeEventListener = (ev, h) => {
+        if (ev === 'pointerdown') downs.delete(h as (e: unknown) => void);
+      };
+      doc.querySelector = (sel) =>
+        (
+          page.root as unknown as { querySelector: (q: string) => unknown }
+        ).querySelector(sel);
+      const down = async (target: N | undefined) => {
+        focusedAfter.length = 0;
+        for (const h of [...downs]) h({ target });
+        await settle(4);
+        outside.push([state(), downs.size, [...focusedAfter]]);
+      };
+      call(button('synth-a'), 'onClick');
+      await settle(2);
+      outside.push([state(), downs.size]);
+      await down(
+        allNodes(panel('synth-a')!).find(
+          (n) => n.props['data-test'] === 'companies-rename'
+        )
+      );
+      await down(button('synth-a'));
+      await down(button('synth-b'));
+    } finally {
+      doc.addEventListener = saw.add;
+      doc.removeEventListener = saw.remove;
+      doc.querySelector = saved.querySelector;
+    }
+    const A = [
+      ['false', false],
+      ['true', true],
+      ['false', false],
+    ];
+    const NONE = [
+      ['false', false],
+      ['false', false],
+      ['false', false],
+    ];
+    t.deepEqual(
+      [tableClass.split(/\s+/).sort(), outside],
+      [
+        ['tbl', 'tbl-cards-wide'],
+        [
+          [A, 1],
+          [A, 1, []],
+          [A, 1, []],
+          [NONE, 0, []],
+        ],
+      ],
+      'cards below 640 px; the open panel listens for a pointerdown: on its own item or its Actions button it stays open, elsewhere it closes, focus not moved, and the listener goes'
+    );
+    // A finished Rename: focus back to that row's Actions button.
+    const fire = (n: N | undefined, value: string) => {
+      for (const h of [n?.props.onInput, n?.props.onChange])
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)({ target: { value } });
+    };
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    call(
+      allNodes(panel('synth-a')!).find(
+        (n) => n.props['data-test'] === 'companies-rename'
+      ),
+      'onClick'
+    );
+    await until(() => page.byTest('companies-act-name').length > 0);
+    fire(page.byTest('companies-act-name')[0], 'Synth A Renamed (sample)');
+    fire(page.byTest('companies-act-reason')[0], 'r119: the name changed');
+    focusedAfter.length = 0;
+    call(page.byTest('companies-act-send')[0], 'onClick');
+    await until(() => page.byTest('companies-act-send').length === 0);
+    await settle(6);
+    t.deepEqual(
+      [renamed, [...focusedAfter]],
+      [
+        [['synth-a', 'Synth A Renamed (sample)']],
+        ['#companies-actions-button-synth-a'],
+      ],
+      'a finished Rename gives focus back to that row’s Actions button, as Cancel does'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  // S4 1: a refused sign-in puts focus back on the key field (the button
+  // was disabled while the key was checked, so focus fell to the page). The
+  // suite's real server refuses a made-up key.
+  ses.signOut();
+  const sp = await mountApp(
+    'SignIn.vue',
+    '/signin',
+    {},
+    { 'lib/useApi': { api, token: () => null, handleError: String } }
+  );
+  await until(() => sp.where('id', 'signin-token').length > 0);
+  const fill = async (id: string, v: string) => {
+    const f0 = sp.where('id', id)[0];
+    for (const h of [f0?.props.onInput, f0?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value: v } });
+    await settle(2);
+  };
+  await fill('signin-name', 'Synth Owner');
+  await fill('signin-token', 'synthetic-wrong-approver-key-r119');
+  focusedAfter.length = 0;
+  const form = allNodes(sp.root).find((n) => n.tag === 'form');
+  await (form?.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  for (let i = 0; i < 20; i++) await settle(2);
+  const refused = [flat(sp.byTest('signin-error')[0]), [...focusedAfter]];
+  sp.unmount();
+  t.deepEqual(
+    refused,
+    [ses.t('signin.wrongToken'), ['#signin-token']],
+    'a refused sign-in puts focus back on the key field'
+  );
+  // S4 2: the till refused to a cashier sign-in asks for the approver key.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        (TABLES[l] as Record<string, string>)['cashiers.refused.notAllowed']
+    ),
+    [
+      'A cashier sign-in reaches only the till; this needs the approver key.',
+      'Mã thu ngân chỉ dùng cho quầy thu ngân; việc này cần mã người duyệt.',
+      'Login kasjera działa tylko przy kasie; to wymaga klucza zatwierdzającego.',
+    ],
+    'a cashier sign-in refused: “this needs the approver key” (vi “mã người duyệt”, pl “klucz zatwierdzającego”)'
+  );
+  t.end();
+});
+
 test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", never "token"; Vietnamese has one form; a refused sign-in says no server sentence', async (t) => {
   // What stays: the setting names, the file names, and RealTimeX's own
   // "API key / Token" field.

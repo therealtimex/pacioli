@@ -2689,7 +2689,7 @@ export default language({
     'cashiers.refused.tokenInvalid':
       'This cashier sign-in doesn’t work: it was revoked, is unknown, or belongs to a company that isn’t open. Ask the approver for a new one.',
     'cashiers.refused.notAllowed':
-      'A cashier sign-in reaches only the till; this needs the approver’s sign-in.',
+      'A cashier sign-in reaches only the till; this needs the approver key.',
     'cashiers.refused.fields':
       'Give the cashier’s full name: at most 140 characters, no control characters.',
     'cashiers.refused.approverFields':
