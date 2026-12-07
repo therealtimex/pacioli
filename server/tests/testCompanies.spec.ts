@@ -379,6 +379,9 @@ test('companies: a token is one company: session, list, a view, an agent tool', 
         name: 'Công ty Tách Biệt',
         currency: 'VND',
         country: 'vn',
+        // #84 (core2 r105 item 1): its zone, stored at setup.
+        timeZone: 'Asia/Ho_Chi_Minh',
+        timeZoneSource: 'set',
       },
     ],
     "acme's session"
@@ -1103,11 +1106,12 @@ test("companies (#64): the owner's list gives countries; archive refuses non-own
         'fiscalYearStart',
         'name',
         'timeZone',
+        'timeZones',
       ],
       ['vn', 'VND', true],
       [],
     ],
-    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone #84); none archived"
+    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone and the country's zones #84); none archived"
   );
   const asAcme = await call('GET', '/api/companies', acme.approverToken);
   t.notOk(

@@ -25,6 +25,7 @@
  */
 import { Fyo } from 'fyo';
 import { Doc } from 'fyo/model/doc';
+import { companyTimeZone } from 'models/companyTimeZone';
 import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { formatUnits, parseUnits, Units, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
@@ -48,15 +49,6 @@ export interface TillReceiptOptions {
 export interface TillReceipt extends ReceiptModel {
   /** The invoice's state: a till sale is a draft until its session posts. */
   status: 'draft' | 'submitted';
-}
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-/** The local date and time a Date stands for, as ISO without a zone. */
-function localIso(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 function units(v: string): Units {
@@ -291,13 +283,21 @@ export async function tillReceiptModel(
   };
 
   const country = (fyo.singles.AccountingSettings?.country as string) ?? null;
+  // #84 (lead core2 r105 item 3): the sale's instant (UTC, `Z`), never
+  // the machine's wall clock; the receipt prints it in the company's zone,
+  // named. With no stored time, the invoice's date only.
   const created = doc.created as Date | string | undefined;
-  const at =
+  const createdAt =
     created instanceof Date
-      ? localIso(created)
+      ? created
       : typeof created === 'string' && created
-      ? localIso(new Date(created))
+      ? new Date(created)
+      : null;
+  const at =
+    createdAt && !Number.isNaN(createdAt.getTime())
+      ? createdAt.toISOString()
       : pm.date ?? '';
+  const { timeZone } = await companyTimeZone(fyo);
 
   return {
     status: pm.status === 'submitted' ? 'submitted' : 'draft',
@@ -311,6 +311,7 @@ export async function tillReceiptModel(
     session,
     till: till?.till ?? '',
     at,
+    timeZone,
     customer: pm.party?.name ?? '',
     currency: pm.currency,
     lines: pm.lines.map((l, i) => ({

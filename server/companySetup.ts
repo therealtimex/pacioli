@@ -14,6 +14,7 @@ import { AgentToolError } from 'agent-tools/errors';
 import { DEFAULT_DATE_FORMAT } from 'fyo/utils/consts';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import {
+  countryTimeZones,
   setupTimeZone,
   timeZoneName,
   timeZoneRefusal,
@@ -83,6 +84,11 @@ export interface OfferedCountry {
   dateFormat: string | null;
   /** #84: the zone setup gives it, or null when it has several (none). */
   timeZone: string | null;
+  /**
+   * #84 (lead core2 r105 item 2): the country's own zones (its setup zone
+   * first, then countryInfo's), so the page can list them before the rest.
+   */
+  timeZones: string[];
   charts: string[];
   defaultChart: string;
 }
@@ -114,6 +120,7 @@ export function offeredCountries(): OfferedCountry[] {
         // setup sets dd/MM/yyyy (regional/vn.ts).
         dateFormat: storedDateFormat(name),
         timeZone: setupTimeZone(name),
+        timeZones: countryTimeZones(code),
         charts: [...own.map((x) => x.name), standard],
         defaultChart: own[0]?.name ?? standard,
       };
