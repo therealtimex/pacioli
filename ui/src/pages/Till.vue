@@ -251,6 +251,13 @@ const lastClose = computed(() => till.value?.lastClose ?? null);
 const openDiff = computed(() =>
   lastClose.value ? minus(openTotal.value, lastClose.value.expected) : null
 );
+/**
+ * #73 (lead r130, Product/UX S3): nothing counted yet, so no difference to
+ * show (not "244.00 less" in amber before the first note is typed).
+ */
+const openTyped = computed(() =>
+  Object.values(openCounts.value).some((v) => String(v ?? '').trim() !== '')
+);
 /** The Open screen's first line: what the count is compared with. */
 const openIntro = computed(() => {
   const lc = lastClose.value;
@@ -803,6 +810,7 @@ const canSell = computed(
           </dd>
         </div>
         <div
+          v-if="openTyped"
           class="flex justify-between gap-4 font-semibold"
           :class="{ 'text-status-warn-fg': sign(openDiff) !== 0 }"
         >

@@ -1718,16 +1718,16 @@ export default language({
       "Count the cash in the drawer. This is the till's first session, so there's no earlier count to compare it with.",
     'till.open.leftBy': 'Left by {session}',
     'till.open.differsMore':
-      'The opening count is {amount} more than the last closing count ({expected}, session {session}). It is recorded with the session.',
+      'The opening count is {amount} more than what {session} left ({expected}). It is recorded with the session.',
     'till.open.differsLess':
-      'The opening count is {amount} less than the last closing count ({expected}, session {session}). It is recorded with the session.',
+      'The opening count is {amount} less than what {session} left ({expected}). It is recorded with the session.',
     'till.diff.more': '{amount} more',
     'till.diff.less': '{amount} less',
     'till.diff.none': 'None',
     'till.session.openingDiffers':
-      "Opening count {opening}: {difference} than {session}'s closing count ({expected}).",
+      'Opening count {opening}: {difference} than {session} left ({expected}).',
     'till.session.openingSame':
-      "Opening count {opening}: the same as {session}'s closing count.",
+      'Opening count {opening}: the same as what {session} left.',
     'till.session.openingFirst':
       "Opening count {opening}: the till's first session, so there's no earlier count to compare it with.",
     'till.count.denomination': 'Note or coin',

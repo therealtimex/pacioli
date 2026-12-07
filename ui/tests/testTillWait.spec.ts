@@ -771,6 +771,66 @@ const openTill = {
   openSession: null,
   lastClose,
 };
+/**
+ * #73 (lead r130, Product/UX S2): after a close with cash taken out.
+ * TILL-0012 closed at 148.00 with 48.00 out, so it left 100.00: the words
+ * say "left", never "closing count" (which was 148.00). The lead's words.
+ */
+const leftWords = (lang: Lang, a: (v: string) => string) =>
+  ({
+    en: {
+      opened: `The opening count is ${a(
+        '4.00'
+      )} more than what TILL-0012 left (${a(
+        '100.00'
+      )}). It is recorded with the session.`,
+      differs: `Opening count ${a('104.00')}: ${a(
+        '4.00'
+      )} more than TILL-0012 left (${a('100.00')}).`,
+      same: `Opening count ${a('100.00')}: the same as what TILL-0012 left.`,
+    },
+    vi: {
+      opened: `Số tiền đếm khi mở ca nhiều hơn ${a(
+        '4.00'
+      )} so với số tiền ca TILL-0012 để lại (${a(
+        '100.00'
+      )}). Chênh lệch được ghi nhận cùng ca.`,
+      differs: `Số đếm khi mở ca ${a('104.00')}: nhiều hơn ${a(
+        '4.00'
+      )} so với số tiền ca TILL-0012 để lại (${a('100.00')}).`,
+      same: `Số đếm khi mở ca ${a(
+        '100.00'
+      )}: bằng số tiền ca TILL-0012 để lại.`,
+    },
+    pl: {
+      opened: `Stan przy otwarciu: o ${a(
+        '4.00'
+      )} więcej niż zostawiła zmiana TILL-0012 (${a(
+        '100.00'
+      )}). Różnica jest zapisana przy zmianie.`,
+      differs: `Stan przy otwarciu ${a('104.00')}: o ${a(
+        '4.00'
+      )} więcej niż zostawiła zmiana TILL-0012 (${a('100.00')}).`,
+      same: `Stan przy otwarciu ${a(
+        '100.00'
+      )}: tyle samo, ile zostawiła zmiana TILL-0012.`,
+    },
+  }[lang]);
+/** The session's fields after TILL-0012's cash-out close. */
+const afterCashOut = {
+  more: {
+    openingTotal: '104.00',
+    openingDifference: '4.00',
+    expectedFrom: 'TILL-0012',
+    expectedAtOpen: '100.00',
+  },
+  same: {
+    openingTotal: '100.00',
+    openingDifference: '0.00',
+    expectedFrom: 'TILL-0012',
+    expectedAtOpen: '100.00',
+  },
+};
 const openWords = (lang: Lang, a: (v: string) => string) =>
   ({
     en: {
@@ -788,15 +848,15 @@ const openWords = (lang: Lang, a: (v: string) => string) =>
       none: 'None',
       opened: `The opening count is ${a(
         '4.00'
-      )} more than the last closing count (${a(
+      )} more than what TILL-0079 left (${a(
         '216.00'
-      )}, session TILL-0079). It is recorded with the session.`,
+      )}). It is recorded with the session.`,
       sessionDiffers: `Opening count ${a('220.00')}: ${a(
         '4.00'
-      )} more than TILL-0079's closing count (${a('216.00')}).`,
+      )} more than TILL-0079 left (${a('216.00')}).`,
       sessionSame: `Opening count ${a(
         '216.00'
-      )}: the same as TILL-0079's closing count.`,
+      )}: the same as what TILL-0079 left.`,
       sessionFirst: `Opening count ${a(
         '220.00'
       )}: the till's first session, so there's no earlier count to compare it with.`,
@@ -817,15 +877,15 @@ const openWords = (lang: Lang, a: (v: string) => string) =>
       none: 'Không có',
       opened: `Số tiền đếm khi mở ca nhiều hơn ${a(
         '4.00'
-      )} so với số đếm khi đóng ca trước (${a(
+      )} so với số tiền ca TILL-0079 để lại (${a(
         '216.00'
-      )}, ca TILL-0079). Chênh lệch được ghi nhận cùng ca.`,
+      )}). Chênh lệch được ghi nhận cùng ca.`,
       sessionDiffers: `Số đếm khi mở ca ${a('220.00')}: nhiều hơn ${a(
         '4.00'
-      )} so với số đếm khi đóng ca TILL-0079 (${a('216.00')}).`,
+      )} so với số tiền ca TILL-0079 để lại (${a('216.00')}).`,
       sessionSame: `Số đếm khi mở ca ${a(
         '216.00'
-      )}: bằng số đếm khi đóng ca TILL-0079.`,
+      )}: bằng số tiền ca TILL-0079 để lại.`,
       sessionFirst: `Số đếm khi mở ca ${a(
         '220.00'
       )}: đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.`,
@@ -846,17 +906,17 @@ const openWords = (lang: Lang, a: (v: string) => string) =>
       more: `${a('4.00')} więcej`,
       less: `${a('4.00')} mniej`,
       none: 'Brak',
-      opened: `Stan przy otwarciu jest o ${a(
+      opened: `Stan przy otwarciu: o ${a(
         '4.00'
-      )} wyższy niż ostatni stan przy zamknięciu (${a(
+      )} więcej niż zostawiła zmiana TILL-0079 (${a(
         '216.00'
-      )}, zmiana TILL-0079). Różnica jest zapisana przy zmianie.`,
-      sessionDiffers: `Stan przy otwarciu ${a('220.00')}: ${a(
+      )}). Różnica jest zapisana przy zmianie.`,
+      sessionDiffers: `Stan przy otwarciu ${a('220.00')}: o ${a(
         '4.00'
-      )} więcej niż stan przy zamknięciu zmiany TILL-0079 (${a('216.00')}).`,
+      )} więcej niż zostawiła zmiana TILL-0079 (${a('216.00')}).`,
       sessionSame: `Stan przy otwarciu ${a(
         '216.00'
-      )}: taki sam jak stan przy zamknięciu zmiany TILL-0079.`,
+      )}: tyle samo, ile zostawiła zmiana TILL-0079.`,
       sessionFirst: `Stan przy otwarciu ${a(
         '220.00'
       )}: to pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.`,
@@ -930,9 +990,10 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           flatText(page.one('till-open-intro')),
           flatText(page.one('till-open-compare')).startsWith(w.leftBy),
           flatText(page.one('till-open-expected')),
+          page.byTest('till-open-difference').length,
         ],
-        [w.intro, true, a('216.00')],
-        'the intro and the first row name what TILL-0079 left: 216.00 (not the ledger’s 220.00)'
+        [w.intro, true, a('216.00'), 0],
+        'the intro and the first row name what TILL-0079 left: 216.00 (not the ledger’s 220.00); nothing counted yet, so no Difference row (lead r130 S3: not "216.00 less" in amber)'
       );
       await count('10', '8');
       t.deepEqual(
@@ -1107,6 +1168,20 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       ],
       'opened 4.00 over TILL-0079’s close: said, amber; at it: said plainly; a first session: said so (r127), not "the same"; a view without the fields: no line'
     );
+    const lw = leftWords(lang, (v) => amt(v, 'USD'));
+    t.deepEqual(
+      [
+        await sessionWith(afterCashOut.more),
+        await sessionWith(afterCashOut.same),
+        translate(lang, 'till.open.differsMore', {
+          amount: amt('4.00', 'USD'),
+          expected: amt('100.00', 'USD'),
+          session: 'TILL-0012',
+        }),
+      ],
+      [[lw.differs, true, true], [lw.same, false, false], lw.opened],
+      'lead r130: after TILL-0012 closed at 148.00 with 48.00 out, it left 100.00: "4.00 more than TILL-0012 left (100.00)", "the same as what TILL-0012 left", and after opening "…more than what TILL-0012 left (100.00)", never its "closing count"'
+    );
     t.equal(
       translate(lang, 'till.wait.sessionOpen'),
       w.race,
@@ -1188,6 +1263,18 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         ['', null, false],
       ],
       'TILL-0081 opened at 220.00, 4.00 over what TILL-0079 left (216.00): said, amber; at it: the same; a first session: "first session", not "no difference"; a batch from before r155: no line; the session page’s card (no opening prop): no line'
+    );
+    const lw = leftWords(lang, (v) => amt(v, 'USD'));
+    t.deepEqual(
+      [
+        await card({ ...afterCashOut.more, cashOut: null }),
+        await card({ ...afterCashOut.same, cashOut: null }),
+      ],
+      [
+        [lw.differs, 'differs', true],
+        [lw.same, 'same', false],
+      ],
+      'lead r130: the batch section after TILL-0012’s cash-out close: "4.00 more than TILL-0012 left (100.00)"; "the same as what TILL-0012 left"'
     );
   });
 }

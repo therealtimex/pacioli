@@ -14385,7 +14385,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     'over: posted, tied'
   );
   // #73 (lead r127): the second session's batch page measures the opening
-  // as the server stored it: against S's closing count, in words.
+  // as the server stored it: against what S left, in words (lead r130).
   {
     const { amt: amtB } = await import('../src/lib/format');
     const sec2 = till.tillSectionOf(
@@ -14400,10 +14400,10 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       const m = (x: string) => amtB(x, sec2?.currency);
       const wordsB =
         till.sign(diffB) === 0
-          ? `Opening count ${m('50.00')}: the same as ${S}'s closing count.`
+          ? `Opening count ${m('50.00')}: the same as what ${S} left.`
           : `Opening count ${m('50.00')}: ${m(till.magnitude(diffB))} ${
               till.sign(diffB) > 0 ? 'more' : 'less'
-            } than ${S}'s closing count (${m(sec2?.expectedAtOpen ?? '')}).`;
+            } than ${S} left (${m(sec2?.expectedAtOpen ?? '')}).`;
       t.deepEqual(
         [
           sec2?.expectedFrom,
@@ -14421,7 +14421,7 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
           till.sign(diffB) === 0 ? 'same' : 'differs',
           wordsB,
         ],
-        `the second session's batch page: the opening 50.00 against ${S}'s closing count (${String(
+        `the second session's batch page: the opening 50.00 against what ${S} left (${String(
           sec2?.expectedAtOpen
         )}), as the server stored it: "${wordsB}"`
       );

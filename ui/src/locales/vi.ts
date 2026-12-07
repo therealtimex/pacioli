@@ -1684,16 +1684,16 @@ export default language({
       'Đếm tiền mặt trong ngăn kéo. Đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
     'till.open.leftBy': 'Ca {session} để lại',
     'till.open.differsMore':
-      'Số tiền đếm khi mở ca nhiều hơn {amount} so với số đếm khi đóng ca trước ({expected}, ca {session}). Chênh lệch được ghi nhận cùng ca.',
+      'Số tiền đếm khi mở ca nhiều hơn {amount} so với số tiền ca {session} để lại ({expected}). Chênh lệch được ghi nhận cùng ca.',
     'till.open.differsLess':
-      'Số tiền đếm khi mở ca ít hơn {amount} so với số đếm khi đóng ca trước ({expected}, ca {session}). Chênh lệch được ghi nhận cùng ca.',
+      'Số tiền đếm khi mở ca ít hơn {amount} so với số tiền ca {session} để lại ({expected}). Chênh lệch được ghi nhận cùng ca.',
     'till.diff.more': 'nhiều hơn {amount}',
     'till.diff.less': 'ít hơn {amount}',
     'till.diff.none': 'Không có',
     'till.session.openingDiffers':
-      'Số đếm khi mở ca {opening}: {difference} so với số đếm khi đóng ca {session} ({expected}).',
+      'Số đếm khi mở ca {opening}: {difference} so với số tiền ca {session} để lại ({expected}).',
     'till.session.openingSame':
-      'Số đếm khi mở ca {opening}: bằng số đếm khi đóng ca {session}.',
+      'Số đếm khi mở ca {opening}: bằng số tiền ca {session} để lại.',
     'till.session.openingFirst':
       'Số đếm khi mở ca {opening}: đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
     'till.count.denomination': 'Mệnh giá',

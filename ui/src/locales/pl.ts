@@ -1802,16 +1802,16 @@ export default language({
       'Policz gotówkę w szufladzie. To pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
     'till.open.leftBy': 'Zostawione przez zmianę {session}',
     'till.open.differsMore':
-      'Stan przy otwarciu jest o {amount} wyższy niż ostatni stan przy zamknięciu ({expected}, zmiana {session}). Różnica jest zapisana przy zmianie.',
+      'Stan przy otwarciu: o {amount} więcej niż zostawiła zmiana {session} ({expected}). Różnica jest zapisana przy zmianie.',
     'till.open.differsLess':
-      'Stan przy otwarciu jest o {amount} niższy niż ostatni stan przy zamknięciu ({expected}, zmiana {session}). Różnica jest zapisana przy zmianie.',
+      'Stan przy otwarciu: o {amount} mniej niż zostawiła zmiana {session} ({expected}). Różnica jest zapisana przy zmianie.',
     'till.diff.more': '{amount} więcej',
     'till.diff.less': '{amount} mniej',
     'till.diff.none': 'Brak',
     'till.session.openingDiffers':
-      'Stan przy otwarciu {opening}: {difference} niż stan przy zamknięciu zmiany {session} ({expected}).',
+      'Stan przy otwarciu {opening}: o {difference} niż zostawiła zmiana {session} ({expected}).',
     'till.session.openingSame':
-      'Stan przy otwarciu {opening}: taki sam jak stan przy zamknięciu zmiany {session}.',
+      'Stan przy otwarciu {opening}: tyle samo, ile zostawiła zmiana {session}.',
     'till.session.openingFirst':
       'Stan przy otwarciu {opening}: to pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
     'till.count.denomination': 'Nominał',
