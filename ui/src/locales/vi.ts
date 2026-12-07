@@ -1812,8 +1812,8 @@ export default language({
     'till.issue.discount': 'Chiết khấu là phần trăm từ 0 đến 100.',
     'till.issue.stock': 'Chỉ còn {available} {unit}.',
     'till.customer': 'Khách hàng',
-    'till.customerRequired':
-      'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
+    'till.customerRequiredDefault':
+      'Hãy chọn khách hàng. Khách hàng mặc định của quầy này là “{name}”.',
     'till.wait.closing':
       'Ca {session} đã đóng và đang chờ chủ duyệt. Khi chủ duyệt và ghi sổ, bạn có thể mở ca của mình.',
     'till.wait.approved':

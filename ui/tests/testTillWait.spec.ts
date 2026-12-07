@@ -34,11 +34,28 @@ const openSession = {
   currency: 'USD',
   sales: [],
 };
-const customerWords = {
-  en: 'Choose a customer: this till has no default one.',
-  vi: 'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
-  pl: 'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
+// Lead r132: no customer chosen, at a till without a default: a cashier is
+// told to ask the owner, the owner the tool (the CUSTOMER_REQUIRED words).
+const requiredWords = {
+  cashier: {
+    en: 'Choose a customer. If this till should have a default one, ask the owner to set it.',
+    vi: 'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
+    pl: 'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
+  },
+  approver: {
+    en: 'Choose a customer. Your agent can give this till a default one with set_till_settings.',
+    vi: 'Hãy chọn khách hàng. Agent của bạn có thể đặt khách hàng mặc định cho quầy này bằng set_till_settings.',
+    pl: 'Wybierz klienta. Twój agent może ustawić klienta domyślnego tej kasy (set_till_settings).',
+  },
 };
+// Lead r132 (Product/UX S3): at a till with a default, prefilled and then
+// cleared: both roles are told its name (the lead's words).
+const defaultWords = {
+  en: 'Choose a customer. This till’s default is “{name}”.',
+  vi: 'Hãy chọn khách hàng. Khách hàng mặc định của quầy này là “{name}”.',
+  pl: 'Wybierz klienta. Klient domyślny tej kasy to „{name}”.',
+};
+const customerWords = requiredWords.cashier;
 const closingWords = {
   cashier: {
     en: "Session TILL-0080 is closed and waits for the owner's approval. Once the owner approves and posts it, you can open your own.",
@@ -363,6 +380,117 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
   });
 
   for (const role of ['cashier', 'approver'] as const) {
+    test(`lead r132 ${lang} ${role}: no customer chosen is said by whether the till has a default, on the page and from the server`, async (t) => {
+      const g = globalThis as unknown as {
+        window: unknown;
+        document: Document;
+      };
+      const before = g.window;
+      g.window = { addEventListener() {}, removeEventListener() {} };
+      const said: Record<string, unknown> = {};
+      for (const dflt of ['Sample walk-in', null] as const) {
+        let priced = 0;
+        const page = await mountPage(path.join(pages, 'Till.vue'), {
+          route: '/till',
+          mocks: mocks(
+            lang,
+            {
+              view: async (_tk: string, route: string) =>
+                route === 'tills'
+                  ? { tills: [{ ...till, customer: dflt }] }
+                  : route === 'till-items'
+                  ? {
+                      items: [
+                        {
+                          item: 'Sample tea',
+                          itemName: 'Sample tea',
+                          unit: null,
+                          rate: '5.00',
+                          available: null,
+                        },
+                      ],
+                    }
+                  : {
+                      // The owner sells only in a session of their own
+                      // (#65 P2: a cashier's is that cashier's).
+                      session:
+                        role === 'approver'
+                          ? { ...openSession, cashierLogin: null }
+                          : openSession,
+                    },
+              till: {
+                price: async () => {
+                  priced++;
+                  throw customerRefusal('CUSTOMER_REQUIRED', '');
+                },
+              },
+            },
+            role
+          ),
+        });
+        const doc = g.document;
+        const originalGet = doc.getElementById;
+        doc.getElementById = (() => ({
+          focus() {},
+        })) as unknown as Document['getElementById'];
+        const unquery = queryById(doc);
+        try {
+          const scan = page.where('id', 'till-scan')[0];
+          fire(scan, 'onInput', { target: { value: '123456' } });
+          await settle();
+          fire(scan, 'onKeydown', { key: 'Enter', preventDefault() {} });
+          await settle();
+          const customer = page.where('id', 'till-customer')[0];
+          const prefilled = customer.props.modelValue ?? customer.props.value;
+          // The cashier clears the prefilled default (or there is none).
+          fire(customer, 'onInput', { target: { value: '' } });
+          await settle();
+          await page.click('till-price');
+          const own = page.text('till-customer-error');
+          // Product/UX S4-1: under both fields, the box's full width.
+          const wide = String(
+            page.byTest('till-customer-error')[0]?.props.class ?? ''
+          ).includes('sm:col-span-2');
+          // The server's CUSTOMER_REQUIRED: a typed name passes the page's
+          // own check, and the mocked price route refuses it.
+          fire(customer, 'onInput', { target: { value: 'x' } });
+          await settle();
+          await page.click('till-price');
+          const server = page.text('till-customer-error');
+          said[dflt ?? 'none'] = { prefilled, own, server, priced, wide };
+        } finally {
+          unquery();
+          doc.getElementById = originalGet;
+          page.unmount();
+        }
+        await settle();
+      }
+      g.window = before;
+      const dw = defaultWords[lang].replace('{name}', 'Sample walk-in');
+      t.deepEqual(
+        said,
+        {
+          'Sample walk-in': {
+            prefilled: 'Sample walk-in',
+            own: dw,
+            server: dw,
+            priced: 1,
+            wide: true,
+          },
+          none: {
+            prefilled: '',
+            own: requiredWords[role][lang],
+            server: requiredWords[role][lang],
+            priced: 1,
+            wide: true,
+          },
+        },
+        `lead r132 (${role}): with a default, prefilled then cleared: "${dw}", from the page's own check (nothing sent) and from the server's CUSTOMER_REQUIRED alike; without one: the ${
+          role === 'approver' ? 'owner' : 'cashier'
+        }'s CUSTOMER_REQUIRED words`
+      );
+    });
+
     for (const status of ['closingRequested', 'approved', 'rejected']) {
       test(`#80 ${lang} ${role} ${status}: an unposted closing replaces the open form and keeps its retry while loading`, async (t) => {
         const g = globalThis as unknown as {
@@ -1385,6 +1513,34 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       tillRefusalText(customerRefusal('CUSTOMER_UNKNOWN', 'Sample both party')),
       `${cashier[1]} (CUSTOMER_UNKNOWN)`,
       'elsewhere on the page (a sale): the same words with the code'
+    );
+    // Lead r132: CUSTOMER_REQUIRED at a till with a default names it, for
+    // both roles; without one (null or blank), the role's own words; other
+    // codes are unchanged by a default.
+    const dw = defaultWords[lang].replace('{name}', 'Sample walk-in');
+    const req = customerRefusal('CUSTOMER_REQUIRED', '');
+    t.deepEqual(
+      [
+        customerRefusalText(req, 'cashier', 'Sample walk-in'),
+        customerRefusalText(req, 'approver', 'Sample walk-in'),
+        customerRefusalText(req, 'cashier', null),
+        customerRefusalText(req, 'approver', '  '),
+        customerRefusalText(
+          customerRefusal('CUSTOMER_UNKNOWN', 'Sample both party'),
+          'cashier',
+          'Sample walk-in'
+        ),
+        tillRefusalText(req, 'Sample walk-in'),
+      ],
+      [
+        dw,
+        dw,
+        requiredWords.cashier[lang],
+        requiredWords.approver[lang],
+        cashier[1],
+        `${dw} (CUSTOMER_REQUIRED)`,
+      ],
+      `lead r132: CUSTOMER_REQUIRED at a till with a default: "${dw}" for both roles; without one, each role's words; CUSTOMER_UNKNOWN unchanged; on a sale, with the code`
     );
     mocks(lang, {}, 'approver');
     t.equal(

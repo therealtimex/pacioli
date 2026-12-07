@@ -1935,8 +1935,8 @@ export default language({
     'till.issue.discount': 'Rabat to procent od 0 do 100.',
     'till.issue.stock': 'Dostępne tylko {available} {unit}.',
     'till.customer': 'Klient',
-    'till.customerRequired':
-      'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
+    'till.customerRequiredDefault':
+      'Wybierz klienta. Klient domyślny tej kasy to „{name}”.',
     'till.wait.closing':
       'Zmiana {session} jest zamknięta i czeka na zatwierdzenie przez właściciela. Gdy właściciel ją zatwierdzi i zaksięguje, możesz otworzyć własną zmianę.',
     'till.wait.approved':
