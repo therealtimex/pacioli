@@ -1,4 +1,3 @@
-/* eslint-disable -- a spec in waiting: *.spec.ts files are eslint-ignored; this line goes with the rename. */
 /**
  * #86 (lead r102): an approval's freshness covers what posting checks for a
  * loyalty redemption. A redeeming sales-invoice draft whose program is

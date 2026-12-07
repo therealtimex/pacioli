@@ -806,8 +806,11 @@ test('#86 used up after the request (the core disables it at its limit): stale',
   const a = await run('get_approval', { id });
   t.deepEqual(
     [a.effectiveStatus, a.pricingDrift],
-    ['stale', [OFF]],
-    'the waiting draft: stale, with why'
+    [
+      'stale',
+      [`loyalty program Club is used up (${used + 1} of ${used + 1} uses)`],
+    ],
+    'the waiting draft: stale, with why (core-dev-2 86b64ac4: "used up")'
   );
   t.equal(
     ((await decideOne(id)).payload as Any).code,
