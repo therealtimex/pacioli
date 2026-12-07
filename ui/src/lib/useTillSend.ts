@@ -7,6 +7,7 @@
 import { reactive } from 'vue';
 import { ApiError } from './api';
 import {
+  customerRefusalText,
   failureKind,
   onceSender,
   TILL_REFUSAL_DETAIL,
@@ -15,7 +16,7 @@ import {
 } from './till';
 import { tillWaitOf } from './tillWait';
 import type { OnceSender } from './till';
-import { t } from './session';
+import { session, t } from './session';
 
 export type TillWhat = 'sale' | 'open' | 'close' | 'discard' | 'return';
 
@@ -39,6 +40,9 @@ export function tillRefusalText(err: unknown): string | null {
   // #79 (Product/UX r111 S3): its words only, without the code; a wait.
   const wait = tillWaitOf(err);
   if (wait) return wait.words;
+  // #80 (lead r161): a customer refusal, worded for who asks, with its code.
+  const customer = customerRefusalText(err, session.role);
+  if (customer) return `${customer} (${err.code})`;
   const k = tillRefusalKey(err.code);
   if (!k) return null;
   const detail =

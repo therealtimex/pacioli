@@ -1744,8 +1744,10 @@ export default language({
     'till.wait.reviewClosing': 'Xem lại việc đóng ca ({batch})',
     'till.wait.postClosing': 'Ghi sổ việc đóng ca ({batch})',
     'till.wait.openSession': 'Đến trang ca {session}',
-    'till.customerUnknown':
-      'Không thể bán cho “{name}” tại quầy này. Hãy kiểm tra đúng tên khách hàng; nếu đúng, hãy nhờ chủ đặt tài khoản phải thu cho khách hàng này, hoặc khách hàng mặc định cho quầy.',
+    'till.customerDefault':
+      'Đây là khách hàng mặc định của quầy: hãy nhờ chủ sửa lại hoặc đặt khách hàng mặc định khác.',
+    'till.customerDefaultOwner':
+      'Đây là khách hàng mặc định của quầy: agent của bạn có thể đặt khách hàng khác bằng set_till_settings.',
     'till.wait.sessionOpen':
       'Quầy này đang chờ ca hiện tại kết thúc. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
     'till.coupon': 'Mã giảm giá',
@@ -2034,6 +2036,18 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Giao dịch bán này đã ghi sổ: hãy làm trả hàng thay vì hủy.',
     'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
+    'till.refusal.CUSTOMER_REQUIRED':
+      'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
+    'till.refusal.CUSTOMER_REQUIRED_OWNER':
+      'Hãy chọn khách hàng. Agent của bạn có thể đặt khách hàng mặc định cho quầy này bằng set_till_settings.',
+    'till.refusal.CUSTOMER_UNKNOWN':
+      'Không có khách hàng nào tên “{name}”. Hãy kiểm tra lại tên, hoặc nhờ chủ thêm khách hàng này.',
+    'till.refusal.CUSTOMER_UNKNOWN_OWNER':
+      'Không có khách hàng nào tên “{name}”. Hãy kiểm tra lại tên; agent của bạn thêm khách hàng bằng create_party.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE':
+      '“{name}” chưa có tài khoản phải thu, nên quầy chưa bán cho khách hàng này được. Hãy nhờ chủ đặt tài khoản, hoặc chọn khách hàng khác.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE_OWNER':
+      '“{name}” chưa có tài khoản phải thu, nên quầy chưa bán cho khách hàng này được. Agent của bạn đặt tài khoản bằng update_party_account; hoặc chọn khách hàng khác.',
     'till.refusal.SESSION_LOCKED':
       'Ca này đã kiểm đếm để đóng ca: không thể hủy giao dịch bán lúc này.',
     'till.refusal.SESSION_NOT_COUNTED':

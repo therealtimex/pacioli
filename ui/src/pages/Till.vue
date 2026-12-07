@@ -25,6 +25,7 @@ import {
   cartBody,
   cartIssues,
   cashTendered,
+  customerRefusalText,
   countBody,
   countTotal,
   minus,
@@ -438,15 +439,11 @@ async function price() {
     await nextTick();
     document.getElementById('till-pay-0')?.focus();
   } catch (err) {
-    // An unknown party or an existing party without a receivable account
-    // gives this same refusal. Keep its guidance at Customer.
-    if (
-      err instanceof ApiError &&
-      err.code === 'BUSINESS_RULE_VIOLATION' &&
-      err.message === 'Value missing for Account' &&
-      customer.value.trim() === name
-    )
-      await customerFailed(t('till.customerUnknown', { name }));
+    // #80 (lead r161): the customer refusals by code (details.field
+    // 'customer'): no such customer, no receivable account, none chosen.
+    // Their guidance stays at Customer, worded for who asks.
+    const words = customerRefusalText(err, session.role);
+    if (words && customer.value.trim() === name) await customerFailed(words);
     else saleError.value = handleError(err);
   } finally {
     pricing.value = false;
