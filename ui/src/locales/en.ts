@@ -988,6 +988,10 @@ export default language({
     'own.draftedInUi': 'drafted in the UI',
     'own.draftedBy': 'Drafted in the approval UI by {name}',
     'own.reasonLabel': 'Reason given',
+    'own.requestAgainText':
+      "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
+    'own.requestAgain': 'Request approval again',
+    'own.requestedAgain': 'Asked for approval again:',
     'own.requestFailed': 'Not asked for approval: {message}',
     'own.failed': 'Not approved or posted: {message}',
     'own.note.self':

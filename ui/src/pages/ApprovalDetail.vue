@@ -4,6 +4,7 @@
  * decision, and (r36) what it signed it posts, checked against the draft.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import {
   approvalApproveBlockers,
   approvalImbalance,
@@ -19,7 +20,11 @@ import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
-import { refusalText } from '../lib/ownDraft';
+import {
+  canRequestOwnAgain,
+  refusalText,
+  requestReason,
+} from '../lib/ownDraft';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -149,6 +154,41 @@ async function postOwn() {
         : handleError(err);
   } finally {
     postingOwn.value = false;
+  }
+}
+
+/**
+ * #87 (verifier-2 r117 note 2): drafted here and approved under an approver
+ * key replaced since: asked for again from here (canRequestOwnAgain).
+ */
+const ownAgain = computed(() =>
+  approval.value ? canRequestOwnAgain(approval.value) : false
+);
+const askingAgain = ref(false);
+const askAgainError = ref('');
+const askedAgain = ref<Approval | null>(null);
+
+async function requestOwnAgain() {
+  const a = approval.value;
+  if (!a) return;
+  askingAgain.value = true;
+  askAgainError.value = '';
+  try {
+    askedAgain.value = (
+      await api.requestApproval(token(), {
+        draftedBy: session.name,
+        reason: requestReason(session.name, a.name),
+        schemaName: a.schemaName,
+        name: a.name,
+      })
+    ).approval;
+  } catch (err) {
+    askAgainError.value =
+      err instanceof ApiError && !isTokenRefusal(err)
+        ? refusalText(err, 'own.requestFailed', t)
+        : handleError(err);
+  } finally {
+    askingAgain.value = false;
   }
 }
 
@@ -292,6 +332,38 @@ usePageTitle(() =>
           </Button>
         </div>
       </Alert>
+      <Alert
+        v-if="ownAgain && !askedAgain"
+        tone="warn"
+        data-test="own-request-again"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ t('own.requestAgainText') }}</span>
+          <Button
+            size="sm"
+            :loading="askingAgain"
+            data-test="own-request-again-send"
+            @click="requestOwnAgain"
+          >
+            {{ t('own.requestAgain') }}
+          </Button>
+        </div>
+      </Alert>
+      <Alert v-if="askedAgain" tone="ok" data-test="own-requested-again">
+        {{ t('own.requestedAgain') }}
+        <RouterLink
+          :to="{ name: 'detail', params: { id: askedAgain.id } }"
+          class="underline"
+          data-test="own-requested-again-link"
+          >{{ askedAgain.id }}</RouterLink
+        >
+      </Alert>
+      <Alert
+        v-if="askAgainError"
+        tone="error"
+        data-test="own-request-again-error"
+        >{{ askAgainError }}</Alert
+      >
       <Alert v-if="postError" tone="error" data-test="own-post-error">{{
         postError
       }}</Alert>

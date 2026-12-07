@@ -487,6 +487,76 @@ test('another person approves a UI draft: not a self-approval', async (t) => {
   );
 });
 
+test('#87 (verifier-2 r117 note 2): a UI draft approved under a replaced key: unverifiable; requested again from the UI, approved, posted', async (t) => {
+  const je = await draftJE('16.00', 'approved, then the key replaced');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  await decide(first, 'Minh Tran', 'human');
+  // A made-up replacement key (rule 9: synthetic).
+  const REPLACED = 'test-approver-token-self-replaced-9876';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const shown = (await approver('GET', { id: first }, undefined, REPLACED))
+      .payload.approval;
+    t.deepEqual(
+      [shown.effectiveStatus, shown.decision.signatureCheck],
+      ['unverifiable', 'earlierKey'],
+      'unverifiable, an earlier key'
+    );
+    const post = await approver(
+      'POST',
+      { id: first, action: 'post' },
+      { postedBy: 'Lan Nguyen' },
+      REPLACED
+    );
+    t.deepEqual(
+      [post.status >= 400, post.payload.code],
+      [true, 'APPROVAL_INVALID'],
+      'posting it from the UI: refused'
+    );
+    t.notOk(await submitted(je), 'not posted');
+    const again = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        reason: `UI draft ${je} again`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.equal(again.status, 201, 'the UI request again: a new request');
+    const second = again.payload.approval.id as string;
+    t.notEqual(second, first, 'not the old one');
+    await approver(
+      'POST',
+      { id: second, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: 'approve by Minh Tran',
+      },
+      REPLACED
+    );
+    t.equal(
+      (
+        await approver(
+          'POST',
+          { id: second, action: 'post' },
+          { postedBy: 'Lan Nguyen' },
+          REPLACED
+        )
+      ).status,
+      200,
+      "approved with today's key: posted from the UI"
+    );
+    t.ok(await submitted(je), 'posted');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+});
+
 test('a Delegate cannot self-approve', async (t) => {
   const je = await draftJE('16.00', 'delegate self');
   const id = (await requestUi(je, 'pacioli-lead')).payload.approval

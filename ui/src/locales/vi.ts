@@ -967,6 +967,10 @@ export default language({
     'own.draftedInUi': 'lập trên giao diện',
     'own.draftedBy': 'Do {name} lập trên giao diện duyệt',
     'own.reasonLabel': 'Lý do',
+    'own.requestAgainText':
+      'Lập tại đây và được duyệt bằng khóa người duyệt trước đây: chưa thể ghi sổ như hiện tại. Hãy xin duyệt lại, rồi duyệt yêu cầu mới.',
+    'own.requestAgain': 'Xin duyệt lại',
+    'own.requestedAgain': 'Đã xin duyệt lại:',
     'own.requestFailed': 'Chưa gửi xin duyệt: {message}',
     'own.failed': 'Chưa duyệt hoặc chưa ghi sổ: {message}',
     'own.note.self':

@@ -1068,7 +1068,8 @@ export function returnNotFoundText(
 /**
  * Whether a session's batch can be asked for again (core
  * requestTillSessionBatch): a pending one that changed (stale), a rejected
- * one, or an approved one that can no longer post (some drafts changed);
+ * one, or an approved one that can no longer post (some drafts changed,
+ * or #87: decided under an approver key replaced since, `unverifiable`);
  * a superseded one never (its replacement is the one to decide), and a
  * current pending or approved one isn't asked again.
  */
@@ -1088,6 +1089,9 @@ export function canRequestAgain(
     return false;
   if (batch.effectiveStatus === 'stale' || batch.status === 'rejected')
     return true;
+  // #87 (verifier-2 r117): approved under an approver key replaced since,
+  // it posts nothing until a new request is approved.
+  if (batch.effectiveStatus === 'unverifiable') return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
 

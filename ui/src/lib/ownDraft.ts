@@ -135,3 +135,24 @@ export function requestReason(draftedBy: string, summary: string): string {
     what ? `: ${what}` : ''
   }`.slice(0, 2000);
 }
+
+/**
+ * #87 (verifier-2 r117 note 2): a draft made in the approval UI, approved
+ * under an approver key replaced since (`unverifiable`), posts nothing until
+ * it is approved again. Its page asks for approval again (the core makes a
+ * new request; the old one stays as decided), since no other page can: the
+ * new-draft pages only make new drafts.
+ */
+export function canRequestOwnAgain(a: {
+  draftedBy?: string | null;
+  action?: string;
+  effectiveStatus?: string;
+  posted?: unknown;
+}): boolean {
+  return Boolean(
+    a.draftedBy &&
+      a.action === 'submit' &&
+      a.effectiveStatus === 'unverifiable' &&
+      !a.posted
+  );
+}
