@@ -300,6 +300,97 @@ const pick = (r: Any) =>
     );
   });
 
+  test('US: an opening entry’s foreign lines realise nothing on its first day, even when their stored rates differ', async (t) => {
+    // A second opening on 2027-01-01: a EUR bank and a EUR loan at 1.10.
+    const parentOf = async (a: string) =>
+      (await fyo.getValue('Account', a, 'parentAccount')) as string;
+    for (const [name, parent, extra] of [
+      ['Exchange Gain', 'Indirect Income', {}],
+      ['Exchange Loss', 'Indirect Expenses', {}],
+      [
+        'EUR Bank',
+        await parentOf('Bank'),
+        { accountType: 'Bank', currency: 'EUR' },
+      ],
+      ['EUR Loan', await parentOf('Secured Loans'), { currency: 'EUR' }],
+    ] as const) {
+      const rootType = await fyo.getValue('Account', parent, 'rootType');
+      await fyo.doc
+        .getNewDoc('Account', {
+          name,
+          parentAccount: parent,
+          rootType,
+          isGroup: false,
+          ...extra,
+        })
+        .sync();
+    }
+    await write('update_accounting_settings', {
+      exchangeGainAccount: 'Exchange Gain',
+      exchangeLossAccount: 'Exchange Loss',
+    });
+    const ob2 = (
+      await write('create_draft_journal_entry', {
+        date: '2027-01-01',
+        entryType: 'Opening Entry',
+        referenceNumber: 'OB-2027-EUR',
+        userRemark: 'synthetic EUR opening balances',
+        lines: [
+          { account: 'EUR Bank', foreignDebit: '1000', exchangeRate: '1.10' },
+          { account: 'EUR Loan', foreignCredit: '1000', exchangeRate: '1.10' },
+        ],
+      })
+    ).name as string;
+    await post([{ schemaName: 'JournalEntry', name: ob2 }]);
+    // As verifier-2's P8 (r99): stored rates that no longer explain the
+    // amounts posted, here both at 1.20, so the bank's −100 and the loan's
+    // +100 cancel (no generated line) and the guard keeps them. Only the
+    // first-day rule keeps them off the statement.
+    const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['name', 'exchangeRate'],
+      filters: { parent: ob2 },
+    })) as Any[];
+    for (const l of lines)
+      await fyo.db.update('JournalEntryAccount', {
+        name: l.name,
+        exchangeRate: 1.2,
+      });
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2027-01-01',
+      toDate: '2027-01-31',
+      periodicity: 'monthly',
+    });
+    t.deepEqual(
+      {
+        openingCash: cf.openingCash.amounts,
+        realisedExchangeOnCash: amountsOf(
+          line(cf, 'operating', 'realisedExchangeOnCash')
+        ),
+        realisedExchange: amountsOf(line(cf, 'operating', 'realisedExchange')),
+        borrowings: amountsOf(line(cf, 'financing', 'borrowings')),
+        exchangeEffect: cf.exchangeEffect.amounts,
+        netChange: cf.netChange.amounts,
+        openingEntries: cf.basis.openingEntries,
+      },
+      {
+        openingCash: ['12300.00'],
+        realisedExchangeOnCash: null,
+        realisedExchange: null,
+        borrowings: null,
+        exchangeEffect: ['0.00'],
+        netChange: ['0.00'],
+        openingEntries: [ob2],
+      },
+      'January 2027 opens with 2026’s 11,200 and the EUR bank’s 1,100; the opening moves nothing, its lines’ differences included'
+    );
+    await tieOut(t, cf, 'US 2027-01, the EUR opening');
+    for (const l of lines)
+      await fyo.db.update('JournalEntryAccount', {
+        name: l.name,
+        exchangeRate: l.exchangeRate,
+      });
+  });
+
   test('cleanup: US', async () => {
     await fyo.close();
   });
