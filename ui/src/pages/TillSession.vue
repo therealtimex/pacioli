@@ -17,6 +17,7 @@ import {
   canRequestAgain,
   sign,
   type CloseResult,
+  openingLineOf,
   tillStatusKey,
   type TillSession,
 } from '../lib/till';
@@ -63,6 +64,17 @@ const waitWords = (w: TillWait) =>
     ? t('till.refusal.SESSION_NOT_YOURS_OWNER_VIEW')
     : w.words;
 const cur = computed(() => s.data.value?.currency ?? null);
+/**
+ * #73 (lead r125 S3, r127): "Opening count 220.00: 4.00 more than
+ * TILL-0007's closing count (216.00)", amber when it differs; "… the same
+ * as …" when not; "… the till's first session …" when there was no earlier
+ * close (lib/till.ts openingLineOf, shared with the batch page).
+ */
+const openingLine = computed(() =>
+  s.data.value
+    ? openingLineOf(s.data.value, (x: string) => amt(x, cur.value))
+    : null
+);
 
 // r29: the session's batch, to know whether it can be asked for again
 // (stale, rejected, or approved but no longer able to post) and whether it
@@ -204,6 +216,22 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
         }}<span v-if="s.data.value.cashAccount">{{
           t('till.session.cashAccount', { account: s.data.value.cashAccount })
         }}</span>
+      </p>
+
+      <!-- #73 (lead r125 S3): the opening against the till's last close. -->
+      <p
+        v-if="openingLine"
+        class="text-sm"
+        :class="
+          openingLine.tone === 'differs'
+            ? 'text-status-warn-fg font-semibold'
+            : 'text-text-muted'
+        "
+        data-test="till-session-opening"
+        :data-differs="openingLine.tone === 'differs'"
+        :data-tone="openingLine.tone"
+      >
+        {{ openingLine.words }}
       </p>
 
       <Alert

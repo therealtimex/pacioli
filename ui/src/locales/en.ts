@@ -1734,14 +1734,29 @@ export default language({
     'till.salesCount.other': '{count} sales',
     'till.open.title': 'Open {till}',
     'till.open.intro':
-      'Count the cash in the drawer. Pacioli compares it with the balance of {account} in the ledger.',
-    'till.open.ledger': '{account} in the ledger',
-    'till.open.difference': 'Counted − ledger',
+      'Count the cash in the drawer. Pacioli compares it with what the last session left: {amount}, the closing count of {session}.',
+    'till.open.difference': 'Difference',
     'till.open.differenceHelp':
       'A difference is recorded with the opening, not posted. Nothing posts until the session’s closing is approved.',
     'till.open.send': 'Open the till',
-    'till.open.differs':
-      'The opening count differs from {account} in the ledger by {amount}. It is recorded with the session.',
+    'till.open.introCashOut':
+      'Count the cash in the drawer. Pacioli compares it with what the last session left: {amount}, the closing count of {session} less the {cashOut} taken out.',
+    'till.open.introFirst':
+      "Count the cash in the drawer. This is the till's first session, so there's no earlier count to compare it with.",
+    'till.open.leftBy': 'Left by {session}',
+    'till.open.differsMore':
+      'The opening count is {amount} more than what {session} left ({expected}). It is recorded with the session.',
+    'till.open.differsLess':
+      'The opening count is {amount} less than what {session} left ({expected}). It is recorded with the session.',
+    'till.diff.more': '{amount} more',
+    'till.diff.less': '{amount} less',
+    'till.diff.none': 'None',
+    'till.session.openingDiffers':
+      'Opening count {opening}: {difference} than {session} left ({expected}).',
+    'till.session.openingSame':
+      'Opening count {opening}: the same as what {session} left.',
+    'till.session.openingFirst':
+      "Opening count {opening}: the till's first session, so there's no earlier count to compare it with.",
     'till.count.denomination': 'Note or coin',
     'till.count.count': 'How many',
     'till.count.value': 'Value',
@@ -1807,7 +1822,7 @@ export default language({
     'till.customerUnknown':
       "“{name}” can't be sold to at this till. Check that it's a customer's exact name; if it is, ask the owner to set that customer's receivable account, or a default customer for this till.",
     'till.wait.sessionOpen':
-      'This till is waiting for its current session to finish. Once its closing is approved and posted, you can open a new one.',
+      "This till's last session isn't posted yet. Once its closing is approved and posted, you can open a new one.",
     'till.coupon': 'Coupon code',
     'till.points': 'Loyalty points to redeem',
     'till.paper.title': 'Entering a paper receipt?',

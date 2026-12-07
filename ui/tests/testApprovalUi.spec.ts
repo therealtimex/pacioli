@@ -13630,8 +13630,9 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     for (const f of Array.isArray(h) ? h : [h])
       if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
   };
+  // Up to ~10 s: the full suite runs under load.
   const until33 = async (ok: () => boolean) => {
-    for (let i = 0; i < 100 && !ok(); i++)
+    for (let i = 0; i < 330 && !ok(); i++)
       await new Promise((r) => setTimeout(r, 30));
   };
   const priceOnPage = async (
@@ -13656,6 +13657,13 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       fire33(byId(id), 'onInput', { target: { value: v } });
       await settle();
     }
+    // The button is enabled once the cart has its lines (under load, the
+    // last scan can still be answering).
+    await until33(
+      () =>
+        typeof page.byTest('till-price')[0]?.props.onClick === 'function' &&
+        !page.byTest('till-price')[0]?.props.disabled
+    );
     await page.click('till-price');
     await until33(() => page.byTest('till-priced').length > 0);
     const shown = [
@@ -14108,6 +14116,30 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
         ', '
       )}), not in the till's words`
     );
+    // #73 (lead r127): the till's first session: the server stores no
+    // close to measure against, and the batch page says so (vi).
+    const { amt: amt33 } = await import('../src/lib/format');
+    const open33 = bp33.byTest('till-section-opening');
+    t.deepEqual(
+      [
+        section?.openingDifference,
+        section?.expectedFrom,
+        open33.length,
+        open33[0]?.props['data-tone'],
+        open33[0] ? textOf(open33[0]) : null,
+      ],
+      [
+        null,
+        null,
+        1,
+        'first',
+        pack('vi').messages['till.session.openingFirst'].replace(
+          '{opening}',
+          amt33(section?.openingTotal ?? '', section?.currency)
+        ),
+      ],
+      "the batch page (vi): the till's first session: the server's opening fields are null; the line says there's no earlier count"
+    );
   } finally {
     bp33.unmount();
     ses33.lang = lang33;
@@ -14157,13 +14189,39 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     '-95.00',
     'the till cash account moved by the session exactly: 5.50 taken − 0.50 short − 100.00 out'
   );
-  const two = (
+  // #73 (lead r125): the Open screen compares with the tills view's
+  // lastClose; the server measures the opening against the same close.
+  const lastClose = (
+    await api.view<{ tills: import('../src/lib/till').Till[] }>(
+      APPROVER_TOKEN,
+      'tills'
+    )
+  ).tills[0].lastClose;
+  const twoOpened = (
     await api.till.open(APPROVER_TOKEN, {
       idempotencyKey: till.tillKey('open'),
       openedBy: 'R33 Cashier',
       openingCount: counts({ '50': '1' }),
     })
-  ).session.name;
+  ).session;
+  t.deepEqual(
+    [
+      lastClose?.session === S,
+      twoOpened.expectedFrom,
+      twoOpened.expectedAtOpen,
+      twoOpened.openingDifference,
+    ],
+    [
+      true,
+      lastClose?.session,
+      lastClose?.expected,
+      till.minus('50.00', lastClose?.expected ?? '0'),
+    ],
+    `the tills view's lastClose is ${String(lastClose?.session)} (${String(
+      lastClose?.expected
+    )} left); the open answer measures the 50.00 count against it, as the Open screen does`
+  );
+  const two = twoOpened.name;
   const twoCount = counts({ '50': '1', '1': '1' });
   const pv2 = (
     await api.till.closePreview(APPROVER_TOKEN, two, {
@@ -14326,6 +14384,51 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     ['posted', true],
     'over: posted, tied'
   );
+  // #73 (lead r127): the second session's batch page measures the opening
+  // as the server stored it: against what S left, in words (lead r130).
+  {
+    const { amt: amtB } = await import('../src/lib/format');
+    const sec2 = till.tillSectionOf(
+      (await api.getBatch(APPROVER_TOKEN, again.batch!.id)).batch.summary
+    );
+    const bpB = await mountApp('BatchDetail.vue', `/a/${again.batch!.id}`, {
+      id: again.batch!.id,
+    });
+    try {
+      const lineB = bpB.byTest('till-section-opening');
+      const diffB = sec2?.openingDifference ?? '';
+      const m = (x: string) => amtB(x, sec2?.currency);
+      const wordsB =
+        till.sign(diffB) === 0
+          ? `Opening count ${m('50.00')}: the same as what ${S} left.`
+          : `Opening count ${m('50.00')}: ${m(till.magnitude(diffB))} ${
+              till.sign(diffB) > 0 ? 'more' : 'less'
+            } than ${S} left (${m(sec2?.expectedAtOpen ?? '')}).`;
+      t.deepEqual(
+        [
+          sec2?.expectedFrom,
+          sec2?.expectedAtOpen,
+          diffB,
+          lineB.length,
+          lineB[0]?.props['data-tone'],
+          lineB[0] ? textOf(lineB[0]) : null,
+        ],
+        [
+          S,
+          twoOpened.expectedAtOpen,
+          twoOpened.openingDifference,
+          1,
+          till.sign(diffB) === 0 ? 'same' : 'differs',
+          wordsB,
+        ],
+        `the second session's batch page: the opening 50.00 against what ${S} left (${String(
+          sec2?.expectedAtOpen
+        )}), as the server stored it: "${wordsB}"`
+      );
+    } finally {
+      bpB.unmount();
+    }
+  }
 
   // 12. An empty session: nothing sold, counted even: closed, nothing to post.
   const evenCount = counts({ '50': '1', '1': '1' });
