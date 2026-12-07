@@ -463,7 +463,10 @@ const typeName = (
             v-for="n in batch.notCurrent.slice(0, 20)"
             :key="`${n.schemaName} ${n.name}`"
           >
-            {{ typeName(n.schemaName) }} {{ n.name }}: {{ n.status }}
+            {{ typeName(n.schemaName) }} {{ n.name }}: {{ n.status
+            }}<template v-if="n.pricingDrift?.length">
+              ({{ n.pricingDrift.join('; ') }})</template
+            >
           </li>
         </ul>
       </Alert>
@@ -587,6 +590,7 @@ const typeName = (
         v-if="batch.decision"
         :decision="batch.decision"
         :drafted-by="batch.draftedBy"
+        :effective-status="batch.effectiveStatus"
       />
 
       <!-- r29: a superseded batch offers nothing: its replacement is decided. -->

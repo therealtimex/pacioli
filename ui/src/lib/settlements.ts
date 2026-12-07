@@ -182,7 +182,7 @@ export function historyEventKey(event: string): string | null {
  * pending, never used, lapsed or stale. Approved, rejected and posted are
  * their own lines below.
  */
-const UNTOLD = ['pending', 'unused', 'lapsed', 'stale'];
+const UNTOLD = ['pending', 'unused', 'lapsed', 'stale', 'unverifiable'];
 export function historyShowsStatus(status: string | null | undefined): boolean {
   return Boolean(status && UNTOLD.includes(status));
 }

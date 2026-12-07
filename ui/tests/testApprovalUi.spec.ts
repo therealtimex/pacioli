@@ -12402,10 +12402,67 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       till.canRequestAgain({ status: 'open', closedAt: null }, null),
       till.canRequestAgain({ ...counted, status: 'posted' }, null),
       till.canRequestAgain({ ...counted, status: 'closed' }, null),
+      // #87 (verifier-2 r117): approved under a replaced approver key.
+      till.canRequestAgain(
+        { ...counted, status: 'approved' },
+        b({ status: 'approved', effectiveStatus: 'unverifiable' })
+      ),
     ],
-    [true, true, true, false, false, false, false, false, false, false],
-    'asked again: stale, rejected, or approved but no longer able to post; never a current one, a superseded one, an open, a posted or an empty closed session'
+    [true, true, true, false, false, false, false, false, false, false, true],
+    'asked again: stale, rejected, or approved but no longer able to post (some drafts changed, or #87: decided under a replaced key); never a current one, a superseded one, an open, a posted or an empty closed session'
   );
+  // #87 (verifier-2 r117 note 2): a UI draft approved under a replaced key
+  // is asked for again from its approval page.
+  {
+    const { canRequestOwnAgain } = await import('../src/lib/ownDraft');
+    const own = {
+      draftedBy: 'Lan',
+      action: 'submit',
+      effectiveStatus: 'unverifiable',
+      posted: null,
+    };
+    t.deepEqual(
+      [
+        canRequestOwnAgain(own),
+        canRequestOwnAgain({ ...own, draftedBy: null }),
+        canRequestOwnAgain({ ...own, effectiveStatus: 'approved' }),
+        canRequestOwnAgain({ ...own, action: 'cancel' }),
+        canRequestOwnAgain({ ...own, posted: { at: 'x', by: 'y' } }),
+      ],
+      [true, false, false, false, false],
+      "a UI draft's unverifiable approval: asked again from its page; an agent's (the agent asks), a current one, a cancel, a posted one: not"
+    );
+    // #87 (verifier-2 r118): asked again by someone else, the request
+    // names the draft's maker, not the person signed in.
+    const { requestAgainBody } = await import('../src/lib/ownDraft');
+    const a = {
+      draftedBy: 'Lan Nguyen',
+      schemaName: 'JournalEntry',
+      name: 'JV-1001',
+    };
+    t.deepEqual(
+      requestAgainBody(a, 'Minh Tran'),
+      {
+        draftedBy: 'Lan Nguyen',
+        reason:
+          'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again by Minh Tran',
+        schemaName: 'JournalEntry',
+        name: 'JV-1001',
+      },
+      "asked again by Minh: Lan's draft stays Lan's; the reason names who asked"
+    );
+    t.deepEqual(
+      [
+        requestAgainBody(a, 'lan nguyen').draftedBy,
+        requestAgainBody(a, 'lan nguyen').reason,
+      ],
+      [
+        'Lan Nguyen',
+        'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again',
+      ],
+      'asked again by the drafter: no second name'
+    );
+  }
   t.equal(
     view.postingNotice({
       decision: { decision: 'approve' },
@@ -15189,6 +15246,95 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
     ['80mm', '210mm', '215.9mm'],
     'a page’s width from points: an 80 mm receipt, A4 (210 mm), US Letter'
   );
+  t.end();
+});
+
+test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since the request: said on its detail, Approve withheld', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const why = ['loyalty program Club is disabled'];
+  const base = {
+    id: 'APR-1',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    action: 'submit',
+    posting: [
+      { account: 'Debtors', party: 'Loyal', debit: '150.00', credit: '0.00' },
+      { account: 'Sales', party: null, debit: '0.00', credit: '150.00' },
+    ],
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+    snapshotValid: true,
+  };
+  const drifted = { ...base, effectiveStatus: 'stale', pricingDrift: why };
+  t.deepEqual(
+    [
+      v.signedPostingState(base as never),
+      v.signedPostingState(drifted as never),
+      v.signedPostingState({
+        ...drifted,
+        postsDifferently: {
+          account: 'Sales',
+          party: null,
+          approved: 'Cr $150.00',
+          now: 'Cr $140.00',
+        },
+      } as never),
+    ],
+    ['same', 'pricing', 'differs'],
+    'the rows the same but the pricing changed: "pricing", not "same"; rows that differ say so first'
+  );
+  t.deepEqual(
+    [
+      v.approvalApproveBlockers(base as never),
+      v.approvalApproveBlockers(drifted as never),
+      v.approvalApproveBlockers({
+        ...drifted,
+        status: 'approved',
+      } as never),
+    ],
+    [[], ['block.pricingDrift'], []],
+    'pending with drift: Approve withheld, saying why; approved: nothing to approve'
+  );
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const html = await renderSfc(file, { approval: drifted });
+      t.ok(
+        /data-test="pricing-drift"/.test(html) &&
+          /data-state="pricing"/.test(html) &&
+          plain(html).includes(translate(lang, 'signedPosting.pricingTitle')) &&
+          plain(html).includes(
+            translate(lang, 'signedPosting.pricing', { why: why.join('; ') })
+          ) &&
+          !plain(html).includes(translate(lang, 'signedPosting.same')) &&
+          (html.match(/data-test="signed-posting-line"/g) ?? []).length === 2,
+        `${lang}: why, stale, ask the agent to update it; the signed rows, not "still posts exactly this"`
+      );
+      const fresh = await renderSfc(file, { approval: base });
+      t.notOk(/pricing-drift/.test(fresh), `${lang}: fresh: no warning`);
+      t.ok(
+        translate(lang, 'block.pricingDrift') !== 'block.pricingDrift',
+        `${lang}: the Approve blocker in words`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
   t.end();
 });
 
@@ -30429,6 +30575,109 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
   );
   cnPage.unmount();
   t.end();
+});
+
+test('#87 (lead r164): a decision with an earlier approver key is said as one, not as tampered', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  // SSR escapes the words' apostrophes ("can't"): decode before comparing.
+  const text = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const decision = (
+    signatureCheck: string,
+    signatureValid: boolean | null
+  ) => ({
+    decision: 'approve',
+    approverId: 'Lan',
+    approverKind: 'human',
+    reason: 'checked',
+    decidedAt: '2026-04-20T10:00:00Z',
+    keyId: '0123456789abcdef',
+    signatureValid,
+    signatureCheck,
+  });
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const earlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(earlier).includes(translate(lang, 'decision.signatureEarlierKey')) &&
+        text(earlier).includes(translate(lang, 'decision.approveAgain')) &&
+        !text(earlier).includes(translate(lang, 'decision.signatureInvalid')) &&
+        /data-check="earlierKey"/.test(earlier) &&
+        /data-tone="warn"/.test(earlier),
+      `${lang}: approved, not posted, an earlier key: said so (a warning), and to approve it again; not "invalid"`
+    );
+    const postedEarlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'posted',
+    });
+    t.ok(
+      text(postedEarlier).includes(
+        translate(lang, 'decision.signatureEarlierKey')
+      ) &&
+        !text(postedEarlier).includes(translate(lang, 'decision.approveAgain')),
+      `${lang}: posted with an earlier key: said so, nothing to approve again`
+    );
+    const noKey = await renderSfc(record, {
+      decision: decision('noKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(noKey).includes(translate(lang, 'decision.signatureNoKey')) &&
+        !text(noKey).includes(translate(lang, 'decision.signatureInvalid')),
+      `${lang}: no key recorded: unchecked, not "invalid"`
+    );
+    const tampered = await renderSfc(record, {
+      decision: decision('invalid', false),
+      effectiveStatus: 'invalid',
+    });
+    t.ok(
+      text(tampered).includes(translate(lang, 'decision.signatureInvalid')) &&
+        !/data-test="decision-signature-uncheckable"/.test(tampered),
+      `${lang}: failing under its own key: still "SIGNATURE INVALID"`
+    );
+    const shown = await renderSfc(badge, {
+      status: 'approved',
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      /data-status="unverifiable"/.test(shown) &&
+        text(shown).includes(translate(lang, 'status.unverifiable')),
+      `${lang}: the badge says "${translate(lang, 'status.unverifiable')}"`
+    );
+  }
+  session.lang = 'en';
+  t.equal(translate('en', 'status.unverifiable'), 'Approve again');
+  t.equal(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'unverifiable',
+    }),
+    null,
+    'no "the agent posts it next" for one that posts nothing'
+  );
+  t.notEqual(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'approved',
+    }),
+    null,
+    'control: an approved one still says it'
+  );
 });
 
 test('cleanup: approval UI server', async (t) => {

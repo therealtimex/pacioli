@@ -55,7 +55,9 @@ import {
   livePaymentsError,
   livePaymentsOf,
   tillSessionDocumentError,
+  uncheckableWords,
 } from './approvals';
+import type { SignatureCheck } from './approvals';
 import { findBatchItemFor } from './batches';
 import { AgentToolError } from './errors';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
@@ -290,7 +292,10 @@ export const approvalsPostingGate: PostingGate = {
       }
       if (
         batch &&
-        (batch.pending.length || batch.stale.length || batch.invalid.length)
+        (batch.pending.length ||
+          batch.stale.length ||
+          batch.invalid.length ||
+          batch.uncheckable.length)
       ) {
         // Its batch is pending, stale or doesn't verify: say which.
         return deny(
@@ -306,7 +311,8 @@ export const approvalsPostingGate: PostingGate = {
               }
             ),
             batch,
-            currentHash
+            currentHash,
+            session
           )
         );
       }
@@ -400,6 +406,7 @@ function batchRefusal(
   batch: {
     pending: string[];
     invalid: string[];
+    uncheckable?: { batchId: string; check: SignatureCheck }[];
     stale: string[];
     lapsed: string[];
     unedited?: {
@@ -412,7 +419,9 @@ function batchRefusal(
       } | null;
     }[];
   },
-  currentHash: string
+  currentHash: string,
+  /** #87: the till session, when it's a till document (its own batch). */
+  till: string | null = null
 ): AgentToolError {
   const details = error.details ?? {};
   const label = `${String(details.schemaName)} ${String(details.documentName)}`;
@@ -431,8 +440,31 @@ function batchRefusal(
       'APPROVAL_INVALID',
       `${label} is in approval batch ${batch.invalid.join(
         ', '
-      )}, marked approved, but its decision signature or its documents do not verify (written outside the approver surface, or the token was rotated). Nothing was posted; request a new batch.`,
+      )}, marked approved, but its decision signature or its documents do not verify under the key it names (written outside the approver surface, or changed since). Nothing was posted; request a new batch.`,
       { ...details, batchIds: batch.invalid, currentContentHash: currentHash }
+    );
+  }
+  // #87 (lead r164): approved under a key today's can't check. The gate is
+  // unchanged (it posts nothing); the words say why and how to go on.
+  const uncheckable = batch.uncheckable?.[0];
+  if (uncheckable) {
+    return new AgentToolError(
+      'APPROVAL_INVALID',
+      `${label} is in approval batch ${
+        uncheckable.batchId
+      }, approved, but the batch ${uncheckableWords(
+        uncheckable.check
+      )}. Nothing was posted. It needs approving again: ${
+        till
+          ? `the cashier requests till session ${till}'s batch again (closing)`
+          : 'request a new batch (request_batch_approval) or a single approval'
+      }, and an approver approves that one.`,
+      {
+        ...details,
+        batchIds: batch.uncheckable!.map((u) => u.batchId),
+        signature: uncheckable.check,
+        currentContentHash: currentHash,
+      }
     );
   }
   if (batch.lapsed.length) {

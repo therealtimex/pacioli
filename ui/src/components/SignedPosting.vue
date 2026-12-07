@@ -63,6 +63,16 @@ const diffAccount = computed(() =>
       })
     }}
   </Alert>
+  <!-- #86: the rows are the same, but posting would refuse the draft. -->
+  <Alert v-if="state === 'pricing'" tone="error" data-test="pricing-drift">
+    <strong>{{ t('signedPosting.pricingTitle') }}</strong>
+    {{ ' ' }}
+    {{
+      t('signedPosting.pricing', {
+        why: (approval.pricingDrift ?? []).join('; '),
+      })
+    }}
+  </Alert>
   <Card
     v-if="state !== 'none'"
     class="p-4 sm:p-6 space-y-2"

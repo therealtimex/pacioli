@@ -487,6 +487,76 @@ test('another person approves a UI draft: not a self-approval', async (t) => {
   );
 });
 
+test('#87 (verifier-2 r117 note 2): a UI draft approved under a replaced key: unverifiable; requested again from the UI, approved, posted', async (t) => {
+  const je = await draftJE('16.00', 'approved, then the key replaced');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  await decide(first, 'Minh Tran', 'human');
+  // A made-up replacement key (rule 9: synthetic).
+  const REPLACED = 'test-approver-token-self-replaced-9876';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const shown = (await approver('GET', { id: first }, undefined, REPLACED))
+      .payload.approval;
+    t.deepEqual(
+      [shown.effectiveStatus, shown.decision.signatureCheck],
+      ['unverifiable', 'earlierKey'],
+      'unverifiable, an earlier key'
+    );
+    const post = await approver(
+      'POST',
+      { id: first, action: 'post' },
+      { postedBy: 'Lan Nguyen' },
+      REPLACED
+    );
+    t.deepEqual(
+      [post.status >= 400, post.payload.code],
+      [true, 'APPROVAL_INVALID'],
+      'posting it from the UI: refused'
+    );
+    t.notOk(await submitted(je), 'not posted');
+    const again = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        reason: `UI draft ${je} again`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.equal(again.status, 201, 'the UI request again: a new request');
+    const second = again.payload.approval.id as string;
+    t.notEqual(second, first, 'not the old one');
+    await approver(
+      'POST',
+      { id: second, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: 'approve by Minh Tran',
+      },
+      REPLACED
+    );
+    t.equal(
+      (
+        await approver(
+          'POST',
+          { id: second, action: 'post' },
+          { postedBy: 'Lan Nguyen' },
+          REPLACED
+        )
+      ).status,
+      200,
+      "approved with today's key: posted from the UI"
+    );
+    t.ok(await submitted(je), 'posted');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+});
+
 test('a Delegate cannot self-approve', async (t) => {
   const je = await draftJE('16.00', 'delegate self');
   const id = (await requestUi(je, 'pacioli-lead')).payload.approval
@@ -690,6 +760,128 @@ test('Require a second approver: recorded, refuses self-approval, and blocks an 
     'the earlier self-approval posts again'
   );
   t.ok(await submitted(early));
+});
+
+test('#87 (verifier-2 r118): asked again by someone else, a UI draft keeps its drafter; with a second approver required, the drafter cannot approve it', async (t) => {
+  const setSecond = (value: boolean, token: string) =>
+    approver(
+      'POST',
+      { action: 'settings' },
+      {
+        requireSecondApprover: value,
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: value ? 'two people (r118 pin)' : 'back to one (r118 pin)',
+      },
+      token
+    );
+  t.equal(
+    (await setSecond(true, APPROVER_TOKEN)).status,
+    200,
+    'second approver on'
+  );
+  const je = await draftJE('22.00', 'drafted by Lan, asked again by Minh');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  t.equal((await decide(first, 'Minh Tran')).status, 200, 'Minh approves');
+  // A made-up replacement key (rule 9: synthetic).
+  const REPLACED = 'test-approver-token-self-r118-replaced-5432';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    // As the r164 page sent it: the signed-in person (Minh) as draftedBy.
+    const again = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Minh Tran',
+        reason: `UI draft ${je} again`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.equal(again.status, 201, 'a new request');
+    const second = again.payload.approval;
+    t.deepEqual(
+      [second.draftedBy, second.requestedBy],
+      ['Lan Nguyen', 'Minh Tran'],
+      'the drafter stays Lan; Minh is recorded as who asked'
+    );
+    // As the page sends it now (the approval's own draftedBy): the same one.
+    const page = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        reason: `UI draft ${je} again; asked again by Minh Tran`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.deepEqual(
+      [page.status, page.payload.approval.id],
+      [200, second.id],
+      "the page's body: the same pending request"
+    );
+    const self = await approver(
+      'POST',
+      { id: second.id, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Lan Nguyen',
+        approverKind: 'human',
+        reason: 'approve by Lan Nguyen',
+      },
+      REPLACED
+    );
+    t.deepEqual(
+      [self.status, self.payload.code],
+      [403, 'SECOND_APPROVER_REQUIRED'],
+      'Lan, the drafter, cannot approve it'
+    );
+    t.equal(
+      (await getApproval(fyo, second.id))!.status,
+      'pending',
+      'nothing decided'
+    );
+    t.notOk(await submitted(je), 'not posted');
+    const other = await approver(
+      'POST',
+      { id: second.id, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: 'approve by Minh Tran',
+      },
+      REPLACED
+    );
+    t.deepEqual(
+      [other.status, other.payload.approval.selfApproved],
+      [200, false],
+      'Minh approves it'
+    );
+    t.equal(
+      (
+        await approver(
+          'POST',
+          { id: second.id, action: 'post' },
+          { postedBy: 'Lan Nguyen' },
+          REPLACED
+        )
+      ).status,
+      200,
+      'and it posts'
+    );
+    t.ok(await submitted(je), 'posted');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    t.equal(
+      (await setSecond(false, APPROVER_TOKEN)).status,
+      200,
+      'second approver off'
+    );
+  }
 });
 
 test('the two paths stay apart', async (t) => {

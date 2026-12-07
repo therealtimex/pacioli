@@ -242,6 +242,10 @@ export default language({
     'signedPosting.differsTitle': 'The draft now posts differently.',
     'signedPosting.differs':
       '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.pricingTitle':
+      'Posting would refuse this draft as it stands.',
+    'signedPosting.pricing':
+      'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again.',
     'signedPosting.nothing': 'nothing',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -377,6 +381,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Inactive (not received)',
     'stock.serialStatus.Delivered': 'Delivered',
     'status.invalid': 'INVALID',
+    'status.unverifiable': 'Approve again',
 
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
@@ -450,6 +455,7 @@ export default language({
     'doc.total': 'Total',
     'line.exchangeDifference': 'exchange difference',
     'line.fxAdjustment': 'FX adjustment',
+    'line.loyaltyPoints': 'loyalty points redeemed: {count}',
     'partial.writeoff':
       'Write-off or payment taxes are not itemised in these lines.',
     'partial.discount': 'Discounts are not itemised in these lines.',
@@ -545,6 +551,12 @@ export default language({
     'decision.signatureInvalid':
       'SIGNATURE INVALID: this decision was not made through the approver surface.',
     'decision.signatureUnknown': 'Signature not checked',
+    'decision.signatureEarlierKey':
+      "Decided with an earlier approver key, replaced since: Pacioli can't check this signature with today's key.",
+    'decision.signatureNoKey':
+      "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
+    'decision.approveAgain':
+      "It doesn't post as it stands: request approval again, and approve the new request.",
     'decision.posted': 'Posted at {at} by {by}',
 
     'block.integrity': 'the batch fails its integrity check',
@@ -554,6 +566,8 @@ export default language({
     'block.unbalancedDoc': 'the document does not balance',
     'block.snapshot': 'the stored content does not match its hash',
     'block.stale': 'the document changed since the request',
+    'block.pricingDrift':
+      'its pricing or loyalty redemption changed since the request',
 
     // Read-only views (WP5)
     'nav.home': 'Home',
@@ -980,6 +994,10 @@ export default language({
     'own.draftedInUi': 'drafted in the UI',
     'own.draftedBy': 'Drafted in the approval UI by {name}',
     'own.reasonLabel': 'Reason given',
+    'own.requestAgainText':
+      "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
+    'own.requestAgain': 'Request approval again',
+    'own.requestedAgain': 'Asked for approval again:',
     'own.requestFailed': 'Not asked for approval: {message}',
     'own.failed': 'Not approved or posted: {message}',
     'own.note.self':

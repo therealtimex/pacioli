@@ -77,8 +77,19 @@ export interface DecisionView {
   reason: string | null;
   decidedAt: string | null;
   keyId: string | null;
-  /** null when no approver token is configured to check it. */
+  /**
+   * true or false when today's approver key can tell; null when it can't:
+   * no approver token configured, or (#87) signed with an earlier key or
+   * none recorded (`signatureCheck` says which).
+   */
   signatureValid: boolean | null;
+  /**
+   * #87 (lead r164): `valid`; `invalid` (fails under the key it names,
+   * today's); `earlierKey` (names a key replaced since: today's can't
+   * check it); `noKey` (names none, and today's doesn't verify it). null
+   * when no approver token is configured. Only `valid` posts.
+   */
+  signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
 }
 
 /** Posting under a request: when, by whom, with which key. */
@@ -238,6 +249,14 @@ export interface ApprovalView {
     now: string;
   } | null;
   postsToDisabled?: PostsToDisabledView[];
+  /**
+   * #86 (lead r165): why posting would refuse it though its content and
+   * rows are unchanged (a pricing rule, coupon or loyalty program changed,
+   * switched off or used up), in the posting check's words. Only on the
+   * detail of a current, unposted submit draft, and only when non-empty;
+   * the approval is then `stale`.
+   */
+  pricingDrift?: string[];
   unused: {
     because: 'posted' | 'cancelled' | 'discarded';
     by: string | null;
@@ -393,7 +412,13 @@ export interface BatchView {
   lapsed: LapsedView | null;
   submitRefusals: SubmitRefusalView[];
   /** Pending drafts no longer as approved: missing, changed, submitted… */
-  notCurrent?: { schemaName: string; name: string; status: string }[];
+  /** #86: status `pricing changed` carries `pricingDrift` (the why). */
+  notCurrent?: {
+    schemaName: string;
+    name: string;
+    status: string;
+    pricingDrift?: string[];
+  }[];
   postsToDisabled?: PostsToDisabledView[];
   staleBecause?: string;
   /** With `?items=1` (or `?snapshots=1`). */

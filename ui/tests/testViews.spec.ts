@@ -585,5 +585,28 @@ test('r162 (#69): a redeeming sales invoice lists its loyalty line and balances;
     3,
     'a total over the lines: no line, the imbalance shows'
   );
+  // lead r164 (Product/UX S4): the line names why it's there.
+  const loyal = v.lines[3];
+  t.deepEqual(
+    [loyal.note, loyal.noteParams],
+    ['line.loyaltyPoints', { count: '500' }],
+    'the loyalty line says how many points were redeemed'
+  );
+  t.deepEqual(
+    v.lines.slice(0, 3).map((l) => l.note),
+    [null, null, null],
+    'the other lines carry no note'
+  );
+  // verifier-2 r115 note 2: the foreign guard (the core never redeems on a
+  // foreign invoice; nothing is guessed if such content arrived).
+  const f = documentView(
+    sale({ currency: 'USD', exchangeRate: '25000' }),
+    'VND'
+  );
+  t.deepEqual(
+    [f.lines.some((l) => l.account === '6421'), f.partial],
+    [false, 'partial.foreign'],
+    'a foreign redeeming content: no loyalty line, partial.foreign'
+  );
   t.end();
 });

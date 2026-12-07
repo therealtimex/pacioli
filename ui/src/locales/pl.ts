@@ -262,6 +262,10 @@ export default language({
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
     'signedPosting.differs':
       '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.pricingTitle':
+      'Księgowanie odrzuciłoby ten szkic w obecnej postaci.',
+    'signedPosting.pricing':
+      'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie.',
     'signedPosting.nothing': 'nic',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -415,6 +419,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Nieaktywny (nieprzyjęty)',
     'stock.serialStatus.Delivered': 'Wydany',
     'status.invalid': 'NIEPRAWIDŁOWE',
+    'status.unverifiable': 'Zatwierdź ponownie',
 
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
@@ -489,6 +494,7 @@ export default language({
     'doc.total': 'Razem',
     'line.exchangeDifference': 'różnica kursowa',
     'line.fxAdjustment': 'korekta kursowa',
+    'line.loyaltyPoints': 'wykorzystane punkty lojalnościowe: {count}',
     'partial.writeoff':
       'Odpisy i podatki od płatności nie są wyszczególnione w tych zapisach.',
     'partial.discount': 'Rabaty nie są wyszczególnione w tych zapisach.',
@@ -582,6 +588,12 @@ export default language({
     'decision.signatureInvalid':
       'PODPIS NIEPRAWIDŁOWY: ta decyzja nie została podjęta przez interfejs zatwierdzającego.',
     'decision.signatureUnknown': 'Podpisu nie sprawdzono',
+    'decision.signatureEarlierKey':
+      'Decyzja podjęta wcześniejszym kluczem zatwierdzającego, wymienionym od tego czasu: Pacioli nie może sprawdzić tego podpisu dzisiejszym kluczem.',
+    'decision.signatureNoKey':
+      'Przy tej decyzji nie zapisano klucza zatwierdzającego, a dzisiejszy klucz jej nie potwierdza: Pacioli nie może sprawdzić tego podpisu.',
+    'decision.approveAgain':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie i zatwierdź nowe żądanie.',
     'decision.posted': 'Zaksięgowano {at}, {by}',
 
     'block.integrity': 'pakiet nie przechodzi kontroli integralności',
@@ -591,6 +603,8 @@ export default language({
     'block.unbalancedDoc': 'dokument się nie bilansuje',
     'block.snapshot': 'zapisana treść nie zgadza się ze swoim skrótem',
     'block.stale': 'dokument zmienił się od wniosku',
+    'block.pricingDrift':
+      'cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby',
 
     // Read-only views (WP5)
     'nav.home': 'Start',
@@ -1033,6 +1047,10 @@ export default language({
     'own.draftedInUi': 'przygotowane w interfejsie',
     'own.draftedBy': 'Przygotowane w interfejsie zatwierdzeń przez: {name}',
     'own.reasonLabel': 'Podane uzasadnienie',
+    'own.requestAgainText':
+      'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
+    'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'own.requestedAgain': 'Ponownie poproszono o zatwierdzenie:',
     'own.requestFailed': 'Nie poproszono o zatwierdzenie: {message}',
     'own.failed': 'Nie zatwierdzono ani nie zaksięgowano: {message}',
     'own.note.self':

@@ -58,6 +58,7 @@ import {
   furtherCompaniesOpen,
   MAIN_COMPANY,
   openCompanyCount,
+  otherCompaniesApproverTokens,
 } from './companyContext';
 import { AgentToolError, EXPORT_FIELDS } from './errors';
 import { assertDraftPostable, notPostable } from './outflowsPostable';
@@ -75,6 +76,7 @@ import {
   requestPostingOf,
 } from './postingPreview';
 import { canonical } from './store';
+import { pricingDrift } from './tools/pricingApply';
 import {
   documentFacts,
   overviewOf,
@@ -627,6 +629,76 @@ export function signatureValid(token: string, a: ApprovalRecord): boolean {
   return timingSafeEqual(expected, Buffer.from(a.signature, 'hex'));
 }
 
+/**
+ * #87 (lead r164): what a decision's signature says under today's approver
+ * key, for an approval or a batch.
+ * - `valid`: it verifies.
+ * - `invalid`: it fails under the key it names, today's (`keyId`): not made
+ *   through the approver surface, or changed since. Also one signed with
+ *   another open company's key (a copy from that company's file, lead r42).
+ * - `earlierKey`: it names another key, not an open company's: one this
+ *   company's approver used before the key was replaced. Today's key
+ *   can't check it, so it is neither valid nor called tampered.
+ * - `noKey`: it names no key (a row written without one) and neither
+ *   today's key nor another open company's verifies it. Which key signed
+ *   it can't be told, so it is unchecked, not tampered.
+ *
+ * Only `valid` posts: the gates check under today's key and refuse the
+ * rest (earlierKey and noKey with words to approve it again). `keyId` is
+ * not signed, so a row edited to name some other key reads `earlierKey`
+ * rather than `invalid`: it still posts nothing.
+ */
+export type SignatureCheck = 'valid' | 'invalid' | 'earlierKey' | 'noKey';
+
+export function signatureCheckOf(
+  token: string,
+  keyId: string | null,
+  verifiesWith: (token: string) => boolean
+): SignatureCheck {
+  if (verifiesWith(token)) return 'valid';
+  if (keyId === keyIdFor(token)) return 'invalid';
+  const others = otherCompaniesApproverTokens().filter((t) => t !== token);
+  if (keyId) {
+    return others.some((t) => keyIdFor(t) === keyId) ? 'invalid' : 'earlierKey';
+  }
+  return others.some((t) => verifiesWith(t)) ? 'invalid' : 'noKey';
+}
+
+/** #87: signed with a key today's can't check (earlierKey or noKey). */
+export function uncheckable(check: SignatureCheck | null): boolean {
+  return check === 'earlierKey' || check === 'noKey';
+}
+
+/** #87: an approval's signature under `token` (null: not decided). */
+export function approvalSignatureCheck(
+  token: string,
+  a: ApprovalRecord
+): SignatureCheck | null {
+  if (!a.decidedAt) return null;
+  return signatureCheckOf(token, a.keyId, (t) => signatureValid(t, a));
+}
+
+/**
+ * #87: the decision view's `signatureValid`: true or false only when
+ * today's key can tell; null when it can't (no key configured, or signed
+ * with an earlier key or none).
+ */
+export function signatureValidOf(check: SignatureCheck | null): boolean | null {
+  if (check === 'valid') return true;
+  if (check === 'invalid') return false;
+  return null;
+}
+
+/**
+ * #87: the refusal's sentence for an approval or batch whose signature
+ * today's key can't check.
+ */
+export function uncheckableWords(check: SignatureCheck): string {
+  return check === 'earlierKey'
+    ? "was decided with an earlier approver key, replaced since, so Pacioli can't check its signature with today's key"
+    : "records no approver key with its decision and today's key doesn't verify it, so Pacioli can't check its signature";
+}
+
 /* ------------------------------------------------------------------ */
 /* Store                                                               */
 /* ------------------------------------------------------------------ */
@@ -810,6 +882,12 @@ export async function describeApproval(
     name: string;
     accounts: string[];
   }[] = [];
+  // #86 (lead r165, core-dev-2's r101 proposal): what posting would refuse
+  // as APPROVAL_STALE though the content and its rows are unchanged: a
+  // pricing rule, coupon or loyalty program changed, switched off or used
+  // up since the request (pricingDrift, the posting check's own words).
+  // Same reach as postsToDisabled: the details, not the lists.
+  let drift: string[] = [];
   if (await fyo.db.exists(a.schemaName, a.name)) {
     const doc = await loadProjected(fyo, a.schemaName, a.name);
     const content = approvalContent(doc, a.action);
@@ -832,17 +910,19 @@ export async function describeApproval(
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
         postsToDisabled.push({ schemaName: a.schemaName, name: a.name, accounts });
+      if (a.schemaName === ModelNameEnum.SalesInvoice)
+        drift = await pricingDrift(fyo, doc);
     }
   }
 
   const token = approverToken();
-  const signature = a.decidedAt && token ? signatureValid(token, a) : null;
+  const signatureCheck = token ? approvalSignatureCheck(token, a) : null;
   const snapshotOk = snapshotValid(a);
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, a.id);
   const unused = await unusedOf(fyo, a, documentStatus);
   let effectiveStatus: string = a.status;
-  if (!snapshotOk || signature === false) {
+  if (!snapshotOk || signatureCheck === 'invalid') {
     effectiveStatus = 'invalid';
   } else if (a.consumedAt) {
     effectiveStatus = 'posted';
@@ -850,8 +930,16 @@ export async function describeApproval(
     effectiveStatus = 'lapsed';
   } else if (unused) {
     effectiveStatus = 'unused';
-  } else if ((a.status === 'approved' || a.status === 'pending') && (!current || postsDifferently)) {
+  } else if (
+    (a.status === 'approved' || a.status === 'pending') &&
+    (!current || postsDifferently || drift.length)
+  ) {
     effectiveStatus = 'stale';
+  } else if (a.status === 'approved' && uncheckable(signatureCheck)) {
+    // #87 (lead r164): approved under a key today's can't check: it posts
+    // nothing (the gate checks under today's key), so it is approved again.
+    // After posted, lapsed, unused and stale, so those still read as such.
+    effectiveStatus = 'unverifiable';
   }
 
   return {
@@ -881,7 +969,8 @@ export async function describeApproval(
           reason: a.decisionReason,
           decidedAt: a.decidedAt,
           keyId: a.keyId,
-          signatureValid: signature,
+          signatureValid: signatureValidOf(signatureCheck),
+          signatureCheck,
         }
       : null,
     posted: a.consumedAt
@@ -897,6 +986,9 @@ export async function describeApproval(
     posting: a.posting,
     postsDifferently,
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
+    // #86: why posting would refuse it though it reads unchanged; only
+    // when there is something to say.
+    ...(drift.length ? { pricingDrift: drift } : {}),
     unused,
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
@@ -1154,7 +1246,14 @@ export async function requestApproval(
   }
 ): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
   const action: ApprovalAction = args.action ?? 'submit';
-  const draftedBy = args.draftedBy?.trim() || null;
+  // #87 (verifier-2 r118): a UI draft's maker is the person its first UI
+  // request recorded. Asking again, whoever asks (the caller stays in
+  // requestedBy), keeps that person, so the second-approver rule reads
+  // who drafted it, not who clicked.
+  const claimed = args.draftedBy?.trim() || null;
+  const draftedBy = claimed
+    ? (await firstDrafter(fyo, args.schemaName, args.name)) ?? claimed
+    : null;
   const doc = await loadProjected(fyo, args.schemaName, args.name);
   // #21 (lead r11 C1): a till session's document is approved and posted
   // with its session's batch only (Human only, the till header signed).
@@ -1231,7 +1330,23 @@ export async function requestApproval(
   const sameContent = existing.filter(
     (a) => a.contentHash === contentHash && samePosting(a)
   );
-  const open = sameContent.find((a) => a.status === 'pending' || a.status === 'approved');
+  // #87 (lead r164): an approval decided under a key today's can't check
+  // posts nothing, so it doesn't stand for this request: asking again
+  // makes a new one to approve (the old one stays as it was decided).
+  // Without a token to check with (none set, or none to use here), an
+  // approved one stands as before; the gate refuses it anyway.
+  let token: string | null = null;
+  try {
+    token = approverToken();
+  } catch {
+    token = null;
+  }
+  const open = sameContent.find(
+    (a) =>
+      a.status === 'pending' ||
+      (a.status === 'approved' &&
+        !(token && uncheckable(approvalSignatureCheck(token, a))))
+  );
   if (open) {
     // #70: a pending cancel takes the replacement named now (the agent's
     // pointer, unsigned); an approved one keeps what the approver saw.
@@ -1287,6 +1402,24 @@ export async function requestApproval(
     .sync();
 
   return { record: (await getApproval(fyo, id))!, created: true, superseded };
+}
+
+/**
+ * #87 (verifier-2 r118): who drafted a document in the approval UI: the
+ * draftedBy of its first approval request that recorded one (any action,
+ * any status), or null when no UI request was made for it.
+ */
+async function firstDrafter(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string | null> {
+  const rows = await listApprovalRecords(fyo, { schemaName, name });
+  // Newest first: the last one with a draftedBy is the first recorded.
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i].draftedBy) return rows[i].draftedBy;
+  }
+  return null;
 }
 
 /**
@@ -1425,6 +1558,16 @@ export async function decideApproval(
     );
     if (difference) throw postsDifferentlyAtDecision(approval, difference);
   }
+  // #86 (lead r165): nor is a draft approved whose pricing or loyalty
+  // redemption posting would refuse (APPROVAL_STALE there too).
+  if (
+    input.decision === 'approve' &&
+    approval.action === 'submit' &&
+    approval.schemaName === ModelNameEnum.SalesInvoice
+  ) {
+    const drift = await pricingDrift(fyo, doc);
+    if (drift.length) throw pricingDriftAtDecision(approval, drift);
+  }
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
@@ -1473,6 +1616,25 @@ export async function decideApproval(
   });
 
   return { record: (await getApproval(fyo, id))!, replayed: false };
+}
+
+/**
+ * #86 (lead r165): the decision's refusal for a draft whose pricing or
+ * loyalty redemption no longer holds; the posting check's own words.
+ */
+export function pricingDriftAtDecision(
+  approval: { schemaName: string; name: string; id: string },
+  drift: string[]
+): AgentToolError {
+  return new AgentToolError(
+    'APPROVAL_STALE',
+    `${approval.schemaName} ${approval.name}: its pricing or loyalty ` +
+      `redemption changed since approval ${approval.id} was requested ` +
+      `(${drift.join('; ')}), and posting would refuse it. Nothing was ` +
+      'approved. The agent updates the draft with update_draft_invoice ' +
+      '(which re-applies the rules), then requests approval again.',
+    { field: 'id', approvalId: approval.id, pricingDrift: drift }
+  );
 }
 
 function postsDifferentlyAtDecision(
@@ -1594,12 +1756,23 @@ export async function findCurrentApproval(
   let postsDifferently: { id: string; difference: PostingDifference } | null =
     null;
   let now: PostingLine[] | null = null;
+  // #87 (lead r164): approved under a key today's can't check. Passed over
+  // (a newer request may be pending or approved), and refused below with
+  // words to approve it again if nothing else posts.
+  let uncheckableApproval: { id: string; check: SignatureCheck } | null = null;
   for (const candidate of approvedAll) {
     const token = requireApproverToken(fyo);
-    if (!signatureValid(token, candidate) || !snapshotValid(candidate)) {
+    const check = signatureCheckOf(token, candidate.keyId, (t) =>
+      signatureValid(t, candidate)
+    );
+    if (uncheckable(check) && snapshotValid(candidate)) {
+      uncheckableApproval ??= { id: candidate.id, check };
+      continue;
+    }
+    if (check !== 'valid' || !snapshotValid(candidate)) {
       throw new AgentToolError(
         'APPROVAL_INVALID',
-        `Approval ${candidate.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify (written outside the approver surface, or the token was rotated). Nothing was ${action === 'confirm' ? 'confirmed' : 'posted'}; request a new approval.`,
+        `Approval ${candidate.id} for ${schemaName} ${name} is marked approved but its decision signature or stored snapshot does not verify under the key it names (written outside the approver surface, or changed since). Nothing was ${action === 'confirm' ? 'confirmed' : 'posted'}; request a new approval.`,
         { ...base, approvalId: candidate.id }
       );
     }
@@ -1641,6 +1814,29 @@ export async function findCurrentApproval(
       approvalId: postsDifferently.id,
       difference: postsDifferently.difference,
     });
+  }
+
+  if (uncheckableApproval) {
+    // #87 (lead r164): the gate is unchanged: only a signature today's key
+    // verifies posts. Same code as a signature that fails; the words and
+    // `signature` say it's a replaced key, and how to go on.
+    throw new AgentToolError(
+      'APPROVAL_INVALID',
+      `Approval ${uncheckableApproval.id} for ${schemaName} ${name} ${uncheckableWords(
+        uncheckableApproval.check
+      )}. ${nothing} It needs approving again: ${
+        origin === 'approver'
+          ? 'request approval for it again from the approval UI'
+          : `call request_approval { schemaName: "${schemaName}", name: "${name}"${
+              action === 'submit' ? '' : `, action: "${action}"`
+            } }, which makes a new request`
+      }, and an approver approves that one.`,
+      {
+        ...base,
+        approvalId: uncheckableApproval.id,
+        signature: uncheckableApproval.check,
+      }
+    );
   }
 
   const stale = approvals.find((a) => a.status === 'approved' || a.status === 'pending') ?? approvals[0];
