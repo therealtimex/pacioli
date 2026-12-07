@@ -14,6 +14,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The skill's helper calls a tool with the key from RealTimeX's secrets, so the key is never in a command line, and sends it only to Pacioli on this computer.
   - The approver's pages, the till and calls without the agent key are unchanged. See `docs/several-companies.md`, "One RealTimeX workspace per company".
   - **Before you update:** if one RealTimeX workspace keeps two companies' books, give each company its own workspace first. Otherwise, once the first company is linked to that workspace, the second company's agent key is refused there.
+- **An invoice's page shows how it came to owe what it owes** ([#69](https://github.com/therealtimex/pacioli/issues/69)).
+  - **Payments and credits:** each posted payment, credit note, journal line, revaluation and loyalty redemption, with its date, document and amount. It ends in **Still owed**, with the due date and the days overdue.
+  - A payment or credit note not posted yet gets its own line, which says where it stands: waiting for your approval (with a link to review it), approved and next for your agent to post, rejected, or no approval open.
+  - The header's outstanding amount is left out when the card says Still owed. Elsewhere it's labelled "Still owed" with the company's currency, which it is in, even on a foreign invoice.
+  - A credit note shows what it took off its invoice, its refunds and what is still owed back. A foreign invoice also shows each figure in its own currency.
+  - If the lines don't add up to what is still owed, the page says so.
+  - **History**, on every document's page: drafted, each approval asked (one never used says why), who decided, and posted. It replaces the list of approvals.
 
 ### Fixed
 - **The till's Open screen compares the count with what the last session left** ([#73](https://github.com/therealtimex/pacioli/issues/73)), as the session records it, instead of the cash account's balance. A drawer counted at exactly what the last session left no longer shows a difference. The screen names the session and the amount it left (less any cash taken out at that close), and says the difference in words ("4.00 more", "4.00 less", "None") once something is counted. A till's first session says there's nothing to compare with. Once opened, the difference against the last close is said; the session page and the closing approval's till section say it too ("Opening count 104.00: 4.00 more than TILL-0012 left (100.00)", or that it was the till's first session). In English, Vietnamese and Polish.

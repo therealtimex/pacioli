@@ -119,6 +119,13 @@ a {
     min-width: 8.75rem;
   }
 }
+/* A name or method in running text (#69 D1: who acted, how it was paid):
+   wraps inside a long word only when it must, so it never pushes the page
+   sideways at 390 px. */
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
 /* A ledger row's remark (often a bank or e-invoice text): whole, wrapped,
    its line breaks kept. */
 .cell-remark {

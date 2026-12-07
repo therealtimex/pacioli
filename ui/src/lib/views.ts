@@ -357,6 +357,8 @@ export interface DocumentViewPayload {
     decision: DocumentDecision | null;
     postedFromBatch: boolean;
   }[];
+  /** #69: drafted, each approval asked and decided, posted (lib/settlements). */
+  history?: unknown;
 }
 
 /** How the page shows a document's status: posted unless draft or cancelled. */

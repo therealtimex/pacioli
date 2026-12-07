@@ -27300,6 +27300,965 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
   t.end();
 });
 
+test('ui r124 (#69 D1): the invoice page on the suite’s server: payments and credits, Still owed, the waiting payment, its history (the bookkeeper’s sample)', async (t) => {
+  const { amt } = await import('../src/lib/format');
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('r124-party'),
+    name: 'R124 Blue Door Cafe',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r124-item'),
+    name: 'R124 Catering',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: await leaf('Expense'),
+    tax: null,
+  });
+  // A part payment needs partial payments on: on for this test only.
+  const partialBefore = Boolean(
+    await fyo.getValue('AccountingSettings', 'enablePartialPayment')
+  );
+  if (!partialBefore)
+    await agentTool('update_accounting_settings', {
+      idempotencyKey: key('r124-partial-on'),
+      enablePartialPayment: true,
+    });
+  try {
+    const approve = async (id: string) =>
+      api.decide(APPROVER_TOKEN, id, {
+        decision: 'approve',
+        approverId: 'R124 Owner',
+        reason: 'checked (synthetic, r124)',
+      });
+    const postSingle = async (schemaName: string, name: string) => {
+      const req = await agentTool('request_approval', {
+        idempotencyKey: key('r124-req'),
+        schemaName,
+        name,
+      });
+      await approve(String(req.approval.id));
+      await agentTool('submit_document', {
+        idempotencyKey: key('r124-post'),
+        schemaName,
+        name,
+      });
+      return String(req.approval.id);
+    };
+    // The invoice, due 2026-02-27. Approval A, approved; then the draft
+    // changes to 330.00 (as r39 does), and B is approved and posts it: A
+    // was never used.
+    const inv = (
+      await agentTool('create_draft_sales_invoice', {
+        idempotencyKey: key('r124-inv'),
+        party: 'R124 Blue Door Cafe',
+        date: '2026-02-02',
+        dueDate: '2026-02-27',
+        items: [
+          { item: 'R124 Catering', quantity: 2, rate: '110.00', tax: null },
+        ],
+      })
+    ).name as string;
+    const single = await agentTool('request_approval', {
+      idempotencyKey: key('r124-inv-single'),
+      schemaName: 'SalesInvoice',
+      name: inv,
+    });
+    await approve(String(single.approval.id));
+    const invDoc = await fyo.doc.getDoc('SalesInvoice', inv, {
+      skipDocumentCache: true,
+    });
+    await (invDoc.items as import('fyo/model/doc').Doc[])[0].set('quantity', 3);
+    await invDoc.sync();
+    const usedId = await postSingle('SalesInvoice', inv);
+    // A credit note of 110.00, a payment of 100.00 (both posted), and a
+    // draft payment of 20.00 waiting for its approval.
+    const cn = (
+      await agentTool('create_draft_credit_note', {
+        idempotencyKey: key('r124-cn'),
+        invoiceType: 'SalesInvoice',
+        invoice: inv,
+        date: '2026-02-05',
+        lines: [{ item: 'R124 Catering', quantity: 1 }],
+      })
+    ).name as string;
+    await postSingle('SalesInvoice', cn);
+    const pay1 = (
+      await agentTool('create_draft_payment', {
+        idempotencyKey: key('r124-pay1'),
+        invoiceType: 'SalesInvoice',
+        invoice: inv,
+        date: '2026-02-10',
+        amount: '100.00',
+        cashAccount: 'Cash',
+        paymentMethod: 'Cash',
+      })
+    ).payment.name as string;
+    await postSingle('Payment', pay1);
+    const pay2 = (
+      await agentTool('create_draft_payment', {
+        idempotencyKey: key('r124-pay2'),
+        invoiceType: 'SalesInvoice',
+        invoice: inv,
+        date: '2026-02-12',
+        amount: '20.00',
+        cashAccount: 'Cash',
+        paymentMethod: 'Cash',
+      })
+    ).payment.name as string;
+    const waitReq = await agentTool('request_approval', {
+      idempotencyKey: key('r124-pay2-req'),
+      schemaName: 'Payment',
+      name: pay2,
+    });
+    const waitId = String(waitReq.approval.id);
+
+    // The server's view: what the page must show.
+    const view = await api.view<{
+      document: Record<string, unknown>;
+      history: { event: string; ref: string | null }[];
+    }>(APPROVER_TOKEN, `document/SalesInvoice/${encodeURIComponent(inv)}`);
+    const vd = view.document;
+    t.deepEqual(
+      [
+        (
+          vd.settlements as { kind: string; name: string; amount: string }[]
+        ).map((r) => [r.kind, r.name, r.amount]),
+        vd.stillOwed,
+        vd.owedTies,
+        (
+          vd.waitingPayments as { name: string; approval: { id: string } }[]
+        ).map((w) => [w.name, w.approval?.id]),
+      ],
+      [
+        [
+          ['creditNote', cn, '110.00'],
+          ['payment', pay1, '100.00'],
+        ],
+        '120.00',
+        true,
+        [[pay2, waitId]],
+      ],
+      'the server: the credit note 110.00 and the payment 100.00; 120.00 still owed, tied; the draft payment waits on its approval'
+    );
+    t.ok(
+      typeof vd.daysOverdue === 'number' && vd.daysOverdue > 0,
+      `the server: ${String(vd.daysOverdue)} days overdue (due 2026-02-27)`
+    );
+
+    const m = await mountApp('DocumentPage.vue', `/doc/SalesInvoice/${inv}`, {
+      schemaName: 'SalesInvoice',
+      name: inv,
+    });
+    for (let i = 0; i < 40 && !m.byTest('doc-payments').length; i++)
+      await settle(2);
+    const flat = (n: TestNode | undefined) =>
+      n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+    const rows = m.byTest('doc-payment');
+    const cell = (r: TestNode) =>
+      r.children.filter((c) => c.tag === 'td').map((c) => flat(c));
+    const links = m.byTest('doc-payment-link').map((n) => n.props.href);
+    const owed = flat(m.byTest('doc-still-owed')[0]);
+    const waiting = m.byTest('doc-waiting-row');
+    const review = m.byTest('doc-waiting-review')[0];
+    t.deepEqual(
+      [
+        rows.map((r) => r.props['data-kind']),
+        rows.map((r) => cell(r).slice(1)),
+        links,
+      ],
+      [
+        ['creditNote', 'payment'],
+        [
+          [
+            `${translate('en', 'docType.SalesInvoice.return')} ${cn}`,
+            translate('en', 'settle.kind.creditNote'),
+            amt('110.00'),
+          ],
+          [
+            `${translate('en', 'docType.Payment')} ${pay1}`,
+            `${translate('en', 'settle.kind.payment')} · Cash`,
+            amt('100.00'),
+          ],
+        ],
+        [`/doc/SalesInvoice/${cn}`, `/doc/Payment/${pay1}`],
+      ],
+      'Payments and credits: the credit note and the payment, oldest first, each with its document (linked), how, and amount'
+    );
+    t.deepEqual(
+      [
+        flat(m.byTest('doc-still-owed-amount')[0]),
+        owed.startsWith(`${translate('en', 'settle.owed')}:`),
+        flat(m.byTest('doc-due')[0]),
+        flat(m.byTest('doc-overdue')[0]),
+        m.byTest('doc-no-tie').length,
+      ],
+      [
+        amt('120.00'),
+        true,
+        translate('en', 'settle.due', { date: '2026-02-27' }),
+        translateCount('en', 'settle.overdue', vd.daysOverdue as number),
+        0,
+      ],
+      'it ends in Still owed 120.00, the due date and the days overdue; they tie, so no warning'
+    );
+    const state = m.byTest('doc-waiting-state')[0];
+    t.deepEqual(
+      [
+        waiting.length,
+        waiting.map(
+          (w) =>
+            flat(w).startsWith(translate('en', 'settle.waiting')) &&
+            flat(w).includes(pay2) &&
+            flat(w).includes(amt('20.00'))
+        ),
+        state?.props['data-state'],
+        state && flat(state),
+        waiting.flatMap((w) =>
+          allNodes(w).filter((n) => n.props['data-status'] !== undefined)
+        ).length,
+        review?.props.href,
+        review && flat(review),
+        m.byTest('doc-waiting-see').length,
+      ],
+      [
+        1,
+        [true],
+        'pending',
+        translate('en', 'settle.waitingPending'),
+        0,
+        `/a/${waitId}`,
+        translate('en', 'settle.review.payment'),
+        0,
+      ],
+      'lead r129: the draft payment under "Not posted yet:", 20.00, "Waiting for your approval" (no Pending badge), with "Review the payment" opening its approval'
+    );
+    // Lead r129 (S3.3): the card says Still owed, so the header doesn't.
+    t.deepEqual(
+      [
+        m.byTest('doc-field').length > 0,
+        m
+          .byTest('doc-field')
+          .some((n) => n.props['data-field'] === 'field.outstandingAmount'),
+      ],
+      [true, false],
+      "lead r129: the card says Still owed, so the header's outstanding amount is left out"
+    );
+    t.deepEqual(
+      [
+        m.byTest('doc-settlements').length,
+        flat(m.root).includes(translate('en', 'docPage.notSettledByJe')),
+      ],
+      [0, false],
+      'the old "No posted journal entry settles this invoice." is gone where the view has settlements'
+    );
+
+    // The history: the server's events, in its order, each in words.
+    const hist = m.byTest('doc-history-row');
+    const unusedRow = hist.find(
+      (r) =>
+        r.props['data-event'] === 'requested' &&
+        flat(r).includes(String(single.approval.id))
+    );
+    const refOf = (r: TestNode) =>
+      allNodes(r).find((n) => n.props['data-test'] === 'doc-history-ref')?.props
+        .href ?? null;
+    t.deepEqual(
+      [hist.map((r) => r.props['data-event']), hist.map(refOf)],
+      [
+        view.history.map((e) => e.event),
+        view.history.map((e) => (e.ref ? `/a/${e.ref}` : null)),
+      ],
+      `History: the server's ${view.history.length} events in its order, each linking its approval or batch`
+    );
+    t.deepEqual(
+      [
+        view.history.map((e) => e.event).slice(0, 1),
+        view.history.some((e) => e.event === 'posted' && e.ref === usedId),
+        unusedRow &&
+          allNodes(unusedRow).find(
+            (n) => n.props['data-test'] === 'doc-history-status'
+          )?.props['data-status'],
+        unusedRow &&
+          flat(
+            allNodes(unusedRow).find(
+              (n) => n.props['data-test'] === 'doc-history-unused'
+            )
+          ).startsWith(translate('en', 'status.unused')),
+        unusedRow &&
+          flat(
+            allNodes(unusedRow).find(
+              (n) => n.props['data-test'] === 'doc-history-unused'
+            )
+          ).includes(usedId),
+        hist.some((r) => flat(r).includes(translate('en', 'history.posted'))),
+        // Lead r129 (S3.1): approval B's request line has no badge: the
+        // lines after it say approved and posted.
+        hist
+          .filter(
+            (r) =>
+              r.props['data-event'] === 'requested' &&
+              refOf(r) === `/a/${usedId}`
+          )
+          .map(
+            (r) =>
+              allNodes(r).filter(
+                (n) => n.props['data-test'] === 'doc-history-status'
+              ).length
+          ),
+      ],
+      [['drafted'], true, 'unused', false, true, true, [0]],
+      'drafted first; posted under approval B; approval A, never used: its "Not used" badge and why (lead r129: the why without "Not used: " again); B\'s request line has no badge (approved and posted say it)'
+    );
+    t.equal(
+      m.byTest('doc-approvals').length,
+      0,
+      'the History replaces the old approvals list'
+    );
+    m.unmount();
+  } finally {
+    if (!partialBefore)
+      await agentTool('update_accounting_settings', {
+        idempotencyKey: key('r124-partial-off'),
+        enablePartialPayment: false,
+      });
+  }
+  t.end();
+});
+
+test('ui r129 (#69 D1): the waiting line by its approval’s state, History’s badges, and the header’s Still owed, in en, vi and pl', async (t) => {
+  const { settlementsOf, historyOf, withoutStatusLead } = await import(
+    '../src/lib/settlements'
+  );
+  const { amt } = await import('../src/lib/format');
+  const ses = await import('../src/lib/session');
+  const flat = (n: TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const base = viewFixture('document-SalesInvoice-SINV-1001.json');
+  // The lead's words (r129), as written in the brief: each language's
+  // label, then each state's words, and the link's.
+  const WORDS: Record<string, Record<string, string>> = {
+    en: {
+      label: 'Not posted yet:',
+      pending: 'Waiting for your approval',
+      approved: 'Approved: your agent posts it next',
+      rejected: 'Rejected',
+      none: 'No approval open',
+      see: 'See the approval',
+      owedIn: 'Still owed (VND)',
+    },
+    vi: {
+      label: 'Chưa ghi sổ:',
+      pending: 'Đang chờ bạn duyệt',
+      approved: 'Đã duyệt: agent sẽ ghi sổ tiếp',
+      rejected: 'Bị từ chối',
+      none: 'Chưa có phê duyệt đang mở',
+      see: 'Xem phê duyệt',
+      owedIn: 'Còn phải thanh toán (VND)',
+    },
+    pl: {
+      label: 'Jeszcze niezaksięgowane:',
+      pending: 'Czeka na Twoje zatwierdzenie',
+      approved: 'Zatwierdzona: agent ją zaksięguje',
+      rejected: 'Odrzucona',
+      none: 'Brak otwartego zatwierdzenia',
+      see: 'Zobacz zatwierdzenie',
+      owedIn: 'Pozostało do zapłaty (VND)',
+    },
+  };
+  const wait = (name: string, approval: Record<string, string> | null) => ({
+    date: '2026-03-05',
+    kind: 'payment',
+    schemaName: 'Payment',
+    name,
+    method: 'Cash',
+    amount: '20.00',
+    approval,
+  });
+  const s = settlementsOf(
+    {
+      ...base.document,
+      status: 'Unpaid',
+      settlements: [],
+      waitingPayments: [
+        wait('PAY-9101', { id: 'APR-9101', kind: 'single', status: 'pending' }),
+        wait('PAY-9102', {
+          id: 'APR-9102',
+          kind: 'single',
+          status: 'approved',
+        }),
+        wait('PAY-9103', {
+          id: 'APR-9103',
+          kind: 'single',
+          status: 'rejected',
+        }),
+        wait('PAY-9104', {
+          id: 'APB-9104',
+          kind: 'batch',
+          status: 'partly-posted',
+        }),
+        wait('PAY-9105', null),
+      ],
+      stillOwed: '100.00',
+      owedTies: true,
+      daysOverdue: null,
+    },
+    'VND'
+  );
+  const UNUSED_KEYS = [
+    'unused.posted',
+    'unused.postedBy',
+    'unused.postedThenCancelled',
+    'unused.postedByThenCancelled',
+    'unused.cancelled',
+    'unused.cancelledBy',
+    'unused.discarded',
+  ];
+  const history = historyOf({
+    history: [
+      {
+        at: '2026-03-01T01:00:00.000Z',
+        event: 'drafted',
+        by: 'Agent',
+        ref: null,
+      },
+      ...[
+        'pending',
+        'approved',
+        'posted',
+        'rejected',
+        'unused',
+        'lapsed',
+        'stale',
+      ].map((status, i) => ({
+        at: `2026-03-01T0${i + 2}:00:00.000Z`,
+        event: 'requested',
+        by: 'Agent',
+        ref: `APR-92${i}`,
+        effectiveStatus: status,
+      })),
+    ],
+    approvals: [
+      {
+        id: 'APR-924',
+        action: 'submit',
+        decision: null,
+        unused: { because: 'posted', by: 'APR-930', message: 'x' },
+      },
+    ],
+  });
+  const snapshot = {
+    ...base.document,
+    currency: 'USD',
+    exchangeRate: '25000',
+    grandTotal: '120.00',
+    baseGrandTotal: '3000000.00',
+    outstandingAmount: '3000000.00',
+  };
+  const lang0 = ses.session.lang;
+  const company0 = ses.session.company;
+  ses.session.company = { ...(company0 ?? {}), currency: 'VND' } as never;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const w = WORDS[lang];
+      // Every unused sentence is the badge's word, ": ", then the sentence:
+      // what History takes off (lead r129, S3.1).
+      t.deepEqual(
+        UNUSED_KEYS.filter(
+          (k) =>
+            !translate(lang, k).startsWith(
+              `${translate(lang, 'status.unused')}: `
+            )
+        ),
+        [],
+        `${lang}: every unused sentence starts with "${translate(
+          lang,
+          'status.unused'
+        )}: "`
+      );
+
+      const pc = await mountPart('PaymentsCredits.vue', {
+        s,
+        schemaName: 'SalesInvoice',
+      });
+      try {
+        const rows = pc.byTest('doc-waiting-row');
+        const stateOf = (r: TestNode) =>
+          allNodes(r).find((n) => n.props['data-test'] === 'doc-waiting-state');
+        const linkOf = (r: TestNode) =>
+          allNodes(r).find(
+            (n) =>
+              n.tag === 'a' &&
+              ['doc-waiting-review', 'doc-waiting-see'].includes(
+                String(n.props['data-test'])
+              )
+          );
+        t.deepEqual(
+          rows.map((r) => {
+            const st = stateOf(r);
+            const ln = linkOf(r);
+            return [
+              flat(r).startsWith(w.label),
+              st?.props['data-state'] ?? null,
+              st ? flat(st) : null,
+              ln ? [ln.props['data-test'], ln.props.href, flat(ln)] : null,
+            ];
+          }),
+          [
+            [
+              true,
+              'pending',
+              w.pending,
+              [
+                'doc-waiting-review',
+                '/a/APR-9101',
+                translate(lang, 'settle.review.payment'),
+              ],
+            ],
+            [
+              true,
+              'approved',
+              w.approved,
+              ['doc-waiting-see', '/a/APR-9102', w.see],
+            ],
+            [
+              true,
+              'rejected',
+              w.rejected,
+              ['doc-waiting-see', '/a/APR-9103', w.see],
+            ],
+            [
+              true,
+              'partly-posted',
+              translate(lang, 'status.partly-posted'),
+              ['doc-waiting-see', '/a/APB-9104', w.see],
+            ],
+            [true, 'none', w.none, null],
+          ],
+          `${lang}: "${w.label}" on each line; pending: "${w.pending}" and the review link (no Pending badge); approved: "${w.approved}"; rejected: "${w.rejected}"; another status: its badge; each with "${w.see}"; no approval: "${w.none}", no link`
+        );
+      } finally {
+        pc.unmount();
+      }
+
+      const h = await mountPart('DocumentHistory.vue', {
+        rows: history,
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1001',
+        label: 'SINV-1001',
+        documentStatus: 'Paid',
+      });
+      try {
+        const req = h
+          .byTest('doc-history-row')
+          .filter((r) => r.props['data-event'] === 'requested');
+        const badgeOf = (r: TestNode) =>
+          allNodes(r).find((n) => n.props['data-test'] === 'doc-history-status')
+            ?.props['data-status'] ?? null;
+        const note = flat(h.byTest('doc-history-unused')[0]);
+        const whole = translate(lang, 'unused.postedBy', {
+          document: 'SINV-1001',
+          by: 'APR-930',
+        });
+        t.deepEqual(
+          [req.map(badgeOf), note, note === whole],
+          [
+            ['pending', null, null, null, 'unused', 'lapsed', 'stale'],
+            withoutStatusLead(whole, translate(lang, 'status.unused')),
+            false,
+          ],
+          `${lang}: History's badge only where the lines after don't tell it (pending, not used, lapsed, stale); the why without "${translate(
+            lang,
+            'status.unused'
+          )}: " again: "${note}"`
+        );
+      } finally {
+        h.unmount();
+      }
+
+      const shown = await mountPart('DocumentContent.vue', { snapshot });
+      const hidden = await mountPart('DocumentContent.vue', {
+        snapshot,
+        hideOutstanding: true,
+      });
+      try {
+        const field = shown
+          .byTest('doc-field')
+          .find((n) => n.props['data-field'] === 'field.outstandingAmount');
+        t.deepEqual(
+          [
+            field &&
+              allNodes(field)
+                .filter((n) => n.tag === 'dt' || n.tag === 'dd')
+                .map((n) => flat(n)),
+            hidden
+              .byTest('doc-field')
+              .some((n) => n.props['data-field'] === 'field.outstandingAmount'),
+          ],
+          // flat() reads any space as one (pl groups with no-break spaces).
+          [[`${w.owedIn}:`, amt('3000000.00').replace(/\s+/g, ' ')], false],
+          `${lang}: a USD invoice's outstanding amount is in the company currency: "${
+            w.owedIn
+          }: ${amt(
+            '3000000.00'
+          )}", not in USD; left out when the payments card says it`
+        );
+      } finally {
+        shown.unmount();
+        hidden.unmount();
+      }
+    }
+  } finally {
+    ses.session.lang = lang0;
+    ses.session.company = company0;
+  }
+  t.end();
+});
+
+test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, rows that don’t tie, a draft not asked yet, an older view', async (t) => {
+  const {
+    settlementsOf,
+    historyOf,
+    settlementKindKey,
+    reviewKey,
+    historyEventKey,
+  } = await import('../src/lib/settlements');
+  const { amt } = await import('../src/lib/format');
+  const base = viewFixture('document-SalesInvoice-SINV-1001.json');
+  const row = (o: Record<string, unknown>) => ({
+    date: '2026-03-01',
+    kind: 'payment',
+    schemaName: 'Payment',
+    name: 'PAY-9001',
+    method: 'Bank transfer',
+    amount: '50.00',
+    ...o,
+  });
+  const inv = (o: Record<string, unknown>) => ({
+    ...base.document,
+    status: 'PartlyPaid',
+    dueDate: '2026-03-31',
+    settlements: [row({})],
+    waitingPayments: [],
+    stillOwed: '70.00',
+    owedTies: true,
+    daysOverdue: null,
+    ...o,
+  });
+  // The model.
+  t.equal(
+    settlementsOf(base.document, 'VND'),
+    null,
+    'a view before #69 (no settlements): null'
+  );
+  t.equal(settlementsOf(null, 'VND'), null, 'no document: null');
+  const eur = settlementsOf(
+    inv({ currency: 'EUR', settlements: [row({ foreignAmount: '2.00' })] }),
+    'VND'
+  );
+  t.deepEqual(
+    [eur?.foreignCurrency, eur?.rows[0].foreignAmount, eur?.isCreditNote],
+    ['EUR', '2.00', false],
+    'a foreign invoice: its currency, each row’s foreign amount'
+  );
+  const note = settlementsOf(
+    inv({
+      appliedToOriginal: { name: 'SINV-1001', amount: '30.00' },
+      settlements: [],
+    }),
+    'VND'
+  );
+  t.deepEqual(
+    [note?.isCreditNote, note?.creditNote, note?.rows],
+    [true, { original: 'SINV-1001', applied: '30.00' }, []],
+    'a credit note: what it took off its original; no refunds yet'
+  );
+  t.deepEqual(
+    [
+      settlementsOf(inv({ daysOverdue: 0 }), 'VND')?.daysOverdue,
+      settlementsOf(inv({ owedTies: 'yes' }), 'VND')?.owedTies,
+      settlementsOf(
+        inv({ settlements: [null, { kind: 'payment' }, row({})] }),
+        'VND'
+      )?.rows.length,
+    ],
+    [null, null, 1],
+    'malformed: 0 days is not overdue; a tie that isn’t true/false is unknown; a row without an amount left out'
+  );
+  t.deepEqual(
+    [
+      ['payment', 'creditNote', 'journal', 'revaluation', 'loyalty', 'odd'].map(
+        settlementKindKey
+      ),
+      ['payment', 'creditNote', 'journal', 'revaluation', 'odd'].map(reviewKey),
+      [
+        'drafted',
+        'requested',
+        'approved',
+        'rejected',
+        'posted',
+        'cancelled',
+        'confirmed',
+        'odd',
+      ].map(historyEventKey),
+    ],
+    [
+      [
+        'settle.kind.payment',
+        'settle.kind.creditNote',
+        'settle.kind.journal',
+        'settle.kind.revaluation',
+        'settle.kind.loyalty',
+        null,
+      ],
+      [
+        'settle.review.payment',
+        'settle.review.creditNote',
+        'settle.review.journal',
+        'settle.review.revaluation',
+        'settle.review.approval',
+      ],
+      [
+        'history.drafted',
+        'history.requested',
+        'history.approved',
+        'history.rejected',
+        'history.posted',
+        'history.cancelled',
+        'history.confirmed',
+        null,
+      ],
+    ],
+    'each kind, review link and event in words; one not known: as given (null)'
+  );
+  t.equal(
+    historyOf({ approvals: [] }),
+    null,
+    'a view without history: null (the approvals list stays)'
+  );
+  t.deepEqual(
+    historyOf({
+      history: [
+        { at: null, event: 'drafted', by: null, ref: null },
+        {
+          at: '2026-03-01T01:00:00.000Z',
+          event: 'requested',
+          by: 'agent',
+          ref: 'APR-1',
+          effectiveStatus: 'unused',
+        },
+        {
+          at: '2026-03-01T02:00:00.000Z',
+          event: 'approved',
+          by: 'Owner',
+          ref: 'APR-1',
+        },
+        {
+          at: '2026-03-01T03:00:00.000Z',
+          event: 'approved',
+          by: 'Owner',
+          ref: 'APB-1',
+        },
+      ],
+      approvals: [
+        {
+          id: 'APR-1',
+          action: 'submit',
+          decision: { approverKind: 'delegate', approverId: 'delegate-sample' },
+          unused: { because: 'posted', by: null, message: 'x' },
+        },
+      ],
+      batches: [{ id: 'APB-1', position: 2, itemCount: 3, decision: null }],
+    })?.map((r) => [
+      r.refKind,
+      r.action,
+      r.decision?.approverKind ?? null,
+      r.position,
+      r.unused?.because ?? null,
+    ]),
+    [
+      [null, null, null, null, null],
+      ['single', 'submit', null, null, 'posted'],
+      ['single', 'submit', 'delegate', null, null],
+      ['batch', null, null, 2, null],
+    ],
+    'each history line with its approval or batch: the decider on a decision, the why on an unused request, a batch’s place'
+  );
+
+  // The page, mounted with each case.
+  const pageWith = async (
+    document: Record<string, unknown>,
+    extra: Record<string, unknown> = {}
+  ) => {
+    const m = await mountApp(
+      'DocumentPage.vue',
+      '/doc/SalesInvoice/SINV-1001',
+      { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('document/')
+                ? Promise.resolve({ ...base, ...extra, document })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
+      await settle(2);
+    return m;
+  };
+  const flat = (n: TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+
+  // The fixture predates #69; an invoice's view then gave settledBy.
+  const old = await pageWith({ ...base.document, settledBy: [] });
+  t.deepEqual(
+    [
+      old.byTest('doc-payments').length,
+      flat(old.byTest('doc-settlements')[0]).includes(
+        translate('en', 'docPage.notSettledByJe')
+      ),
+      old.byTest('doc-history').length,
+      old.byTest('doc-approvals').length,
+    ],
+    [0, true, 0, 1],
+    'an older view (no settlements, no history): the journal-entry settlements card and the approvals list, as before'
+  );
+  old.unmount();
+
+  const draft = await pageWith(
+    inv({
+      status: 'Draft',
+      submitted: false,
+      settlements: [],
+      stillOwed: null,
+      owedTies: null,
+    })
+  );
+  t.equal(
+    draft.byTest('doc-payments').length,
+    0,
+    'a draft owes nothing yet: no Payments and credits'
+  );
+  draft.unmount();
+
+  const fx = await pageWith(
+    inv({
+      currency: 'EUR',
+      companyCurrency: 'VND',
+      foreignOutstanding: '3.00',
+      settlements: [
+        row({
+          kind: 'journal',
+          schemaName: 'JournalEntry',
+          name: 'JV-9001',
+          method: null,
+          foreignAmount: '2.00',
+        }),
+      ],
+      owedTies: false,
+      waitingPayments: [
+        {
+          date: '2026-03-05',
+          kind: 'payment',
+          schemaName: 'Payment',
+          name: 'PAY-9002',
+          method: 'Cash',
+          amount: '20.00',
+          approval: null,
+        },
+      ],
+    }),
+    { history: [{ at: null, event: 'drafted', by: null, ref: null }] }
+  );
+  const fxHead = fx.byTest('doc-payments-rows')[0];
+  t.deepEqual(
+    [
+      fxHead &&
+        flat(fxHead).includes(
+          translate('en', 'settle.col.inCurrency', { currency: 'EUR' })
+        ),
+      flat(fx.byTest('doc-still-owed-amount')[0]),
+      fx.byTest('doc-no-tie').length,
+      fx.byTest('doc-waiting-state')[0]?.props['data-state'],
+      flat(fx.byTest('doc-waiting-state')[0]),
+      fx.byTest('doc-waiting-review').length +
+        fx.byTest('doc-waiting-see').length,
+      flat(fx.byTest('doc-history-row')[0]).includes(
+        translate('en', 'history.byUnknown')
+      ),
+    ],
+    [
+      true,
+      `${amt('70.00')} · ${amt('3.00', 'EUR')} EUR`,
+      1,
+      'none',
+      translate('en', 'settle.noApproval'),
+      0,
+      true,
+    ],
+    'foreign: an In EUR column; Still owed in the company currency, then in EUR; rows that don’t tie say so; a draft with no approval open says "No approval open" (lead r129), with no link; drafted by no one known says so'
+  );
+  fx.unmount();
+
+  const cnPage = await pageWith(
+    inv({
+      isReturn: true,
+      returnAgainst: 'SINV-0999',
+      appliedToOriginal: { name: 'SINV-0999', amount: '30.00' },
+      settlements: [],
+      stillOwed: '20.00',
+      daysOverdue: null,
+    })
+  );
+  const applied = cnPage.byTest('doc-applied')[0];
+  t.deepEqual(
+    [
+      flat(cnPage.byTest('doc-payments')[0]).startsWith(
+        translate('en', 'settle.titleNote')
+      ),
+      applied && allNodes(applied).find((n) => n.tag === 'a')?.props.href,
+      flat(cnPage.byTest('doc-payments-none')[0]),
+      flat(cnPage.byTest('doc-still-owed')[0]).startsWith(
+        `${translate('en', 'settle.owedBack')}:`
+      ),
+      cnPage.byTest('doc-due').length,
+      cnPage.byTest('doc-overdue').length,
+    ],
+    [
+      true,
+      '/doc/SalesInvoice/SINV-0999',
+      translate('en', 'settle.noneNote'),
+      true,
+      0,
+      0,
+    ],
+    'a credit note: what it took off its original (linked), no refunds yet, still owed back; no due date or overdue'
+  );
+  cnPage.unmount();
+  t.end();
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;
