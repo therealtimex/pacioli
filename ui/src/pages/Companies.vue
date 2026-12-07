@@ -348,8 +348,7 @@ function closeAct() {
  */
 const menuFor = ref<string | null>(null);
 const actionsId = (id: string) => `companies-actions-button-${id}`;
-const actionsButton = (id: string) =>
-  document.getElementById(actionsId(id)) as HTMLElement | null;
+const actionsButton = (id: string) => document.getElementById(actionsId(id));
 function closeMenu(focus: boolean) {
   const id = menuFor.value;
   menuFor.value = null;
@@ -847,6 +846,7 @@ function switchCompany() {
                   @keydown="onMenuKey"
                 >
                   <Button
+                    :id="actionsId(c.id)"
                     variant="outline"
                     size="sm"
                     :aria-expanded="menuFor === c.id ? 'true' : 'false'"
@@ -854,7 +854,6 @@ function switchCompany() {
                     :aria-label="
                       t('companies.actionsFor', { name: c.name || c.id })
                     "
-                    :id="actionsId(c.id)"
                     data-test="companies-actions"
                     @click="menuFor = menuFor === c.id ? null : c.id"
                     >{{ t('companies.actions') }}</Button
