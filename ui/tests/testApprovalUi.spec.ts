@@ -224,7 +224,12 @@ import type {
   TaxTemplate,
 } from '../src/lib/reports';
 import type { LanguagePack } from '../src/locales/types';
-import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
+import {
+  currencyDecimals,
+  formatAmount,
+  toUnits,
+  unitsToString,
+} from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
 import {
   balanceAt,
@@ -28281,6 +28286,151 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       else gs[k] = v;
   }
   t.end();
+});
+
+test('r162 (#69): a redeeming invoice’s Ledger lines list the loyalty line and balance, on approval and on cancel, as the signed posting', async (t) => {
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  const expense = await leaf('Expense');
+  await agentTool('create_party', {
+    idempotencyKey: key('r162-party'),
+    name: 'R162 Loyal Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r162-item'),
+    name: 'R162 Beans',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: expense,
+    tax: null,
+  });
+  await agentTool('create_loyalty_program', {
+    idempotencyKey: key('r162-program'),
+    name: 'R162 Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await agentTool('set_customer_loyalty_program', {
+    idempotencyKey: key('r162-enrol'),
+    party: 'R162 Loyal Customer',
+    program: 'R162 Club',
+  });
+  const decide = async (name: string, action: 'submit' | 'cancel') => {
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r162-req'),
+      schemaName: 'SalesInvoice',
+      name,
+      ...(action === 'cancel' ? { action } : {}),
+    });
+    const id = String(req.approval.id);
+    const a = (await api.getApproval(APPROVER_TOKEN, id)).approval;
+    await api.decide(APPROVER_TOKEN, id, {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r162)',
+    });
+    await agentTool(
+      action === 'cancel' ? 'cancel_document' : 'submit_document',
+      {
+        idempotencyKey: key('r162-do'),
+        schemaName: 'SalesInvoice',
+        name,
+      }
+    );
+    return a;
+  };
+  const draft = (rate: string, extra: Record<string, unknown> = {}) =>
+    agentTool('create_draft_sales_invoice', {
+      idempotencyKey: key('r162-inv'),
+      party: 'R162 Loyal Customer',
+      date: '2026-10-05',
+      items: [{ item: 'R162 Beans', quantity: 1, rate, tax: null }],
+      ...extra,
+    });
+  // 1000 points earned, then 500 of them (5.00) redeemed on a 200.00 sale.
+  await decide((await draft('1000.00')).name, 'submit');
+  const inv = await draft('200.00', { redeemLoyaltyPoints: 500 });
+  t.equal(inv.grandTotal, '195.00', 'the sale: 200.00 less 500 × 0.01');
+  const byAccount = (
+    rows: { account: string; debit: string; credit: string }[]
+  ) => {
+    const m = new Map<string, bigint>();
+    for (const r of rows)
+      m.set(
+        r.account,
+        (m.get(r.account) ?? 0n) +
+          (toUnits(r.debit) ?? 0n) -
+          (toUnits(r.credit) ?? 0n)
+      );
+    return [...m]
+      .filter(([, u]) => u !== 0n)
+      .map(([a, u]) => [a, unitsToString(u)])
+      .sort();
+  };
+  const submit = await decide(inv.name, 'submit');
+  const sv = documentView(submit.snapshot, 'USD');
+  t.deepEqual(
+    [sv.balanced, sv.totals, sv.partial],
+    [true, { debit: '200.00', credit: '200.00' }, null],
+    'the approval’s Ledger lines balance: 195.00 + 5.00 against 200.00'
+  );
+  t.deepEqual(
+    sv.lines
+      .filter((l) => l.account === expense)
+      .map((l) => [l.debit, l.credit, l.party]),
+    [['5.00', '0.00', null]],
+    'they list the loyalty line: the program’s expense account, 5.00 Dr'
+  );
+  t.deepEqual(
+    byAccount(sv.lines),
+    byAccount(submit.posting ?? []),
+    'line for line by account, what the approval signs it posts'
+  );
+  const posted = (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { referenceName: inv.name, reverted: false },
+    })) as { account: string; debit: unknown; credit: unknown }[]
+  ).map((r) => ({
+    account: r.account,
+    debit: fyo.pesa(r.debit as string).round(2),
+    credit: fyo.pesa(r.credit as string).round(2),
+  }));
+  t.deepEqual(
+    byAccount(posted),
+    byAccount(sv.lines),
+    'and the rows it posted are the same'
+  );
+  const cancel = await decide(inv.name, 'cancel');
+  t.equal(
+    cancel.posting ?? null,
+    null,
+    'a cancel approval has no "what posts" card'
+  );
+  const cv = documentView(cancel.snapshot, 'USD');
+  t.deepEqual(
+    [cv.cancel, cv.balanced, cv.totals],
+    [true, true, { debit: '200.00', credit: '200.00' }],
+    'the cancel’s Ledger lines balance too, with no warning'
+  );
+  t.deepEqual(
+    byAccount(cv.lines),
+    byAccount(sv.lines),
+    'the same lines it reverses'
+  );
 });
 
 test('ui r124 (#69 D1): the invoice page on the suite’s server: payments and credits, Still owed, the waiting payment, its history (the bookkeeper’s sample)', async (t) => {
