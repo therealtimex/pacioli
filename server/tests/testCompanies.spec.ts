@@ -1102,11 +1102,12 @@ test("companies (#64): the owner's list gives countries; archive refuses non-own
         'defaultChart',
         'fiscalYearStart',
         'name',
+        'timeZone',
       ],
       ['vn', 'VND', true],
       [],
     ],
-    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart); none archived"
+    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone #84); none archived"
   );
   const asAcme = await call('GET', '/api/companies', acme.approverToken);
   t.notOk(

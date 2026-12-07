@@ -40,6 +40,10 @@ export interface CompanyView {
     details?: { account: string; rate: number }[];
   }[];
   paymentMethods?: { name: string; type: string; account: string | null }[];
+  /** #84: the company's IANA time zone, for times shown to the owner. */
+  timeZone?: string;
+  /** Stored (`set`), the country's, or UTC for want of one (`fallback`). */
+  timeZoneSource?: 'set' | 'country' | 'fallback';
 }
 
 export interface PlainTrialBalance {
