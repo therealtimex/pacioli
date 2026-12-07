@@ -2538,6 +2538,8 @@ export default language({
       'Pacioli chưa ghi được không gian làm việc. Hãy thử lại sau ít phút.',
     'companies.refused.agentKeyInEnv':
       'Mã agent của công ty này được đặt ở nơi khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy thay ở đó rồi khởi động lại Pacioli.',
+    'companies.refused.ownerActNotRecorded':
+      'Việc này đã được thực hiện, nhưng Pacioli không ghi được vào nhật ký của chủ sở hữu. Hãy tải lại trang Công ty để xem tình trạng; nếu mã agent đã được thay, Xem mã agent sẽ cho bạn mã mới.',
     'companies.refused.workspaceRequired':
       'Công ty này đã liên kết với một không gian làm việc, nhưng lệnh gọi không nêu không gian làm việc nào.',
     'companies.refused.workspaceMismatch':

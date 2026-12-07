@@ -20,7 +20,8 @@
  * Synthetic companies and workspace slugs only (shared rule 9); the data
  * folder is under the run's temp folder, never ~/.pacioli.
  */
-import { execFile } from 'child_process';
+import Database from 'better-sqlite3';
+import { execFile, spawn } from 'child_process';
 import fs from 'fs';
 import http from 'http';
 import os from 'os';
@@ -46,6 +47,7 @@ const keys = {
   a: { approver: '', agent: '' },
   b: { approver: '', agent: '' },
   c: { approver: '', agent: '' },
+  d: { approver: '', agent: '' },
   main: MAIN_AGENT,
 };
 /** Every key this spec ever held, old ones too. */
@@ -114,7 +116,7 @@ const agent = (key: string | null, ws?: string) =>
 /** [status, code, the company named] of an agent call. */
 async function seen(key: string | null, ws?: string) {
   const r = await agent(key, ws);
-  const name = /Synth (Main|A|B|C) \(sample\)/.exec(r.text)?.[0] ?? null;
+  const name = /Synth (Main|A|B|C|D) \(sample\)/.exec(r.text)?.[0] ?? null;
   return [r.status, code(r) ?? null, name];
 }
 const act = (extra: Record<string, unknown> = {}) => ({
@@ -145,6 +147,19 @@ async function record(approver: string) {
     byReason: Object.fromEntries(c.byReason.map((b) => [b.reason, b.count])),
   };
 }
+/** byReason → [lastWorkspaceSlug, lastHeldBy], as `approver` reads it. */
+const where = async (approver: string) =>
+  Object.fromEntries(
+    (
+      (await call('GET', '/api/agent-access', approver)).json.company as {
+        byReason: {
+          reason: string;
+          lastWorkspaceSlug: string | null;
+          lastHeldBy: string | null;
+        }[];
+      }
+    ).byReason.map((x) => [x.reason, [x.lastWorkspaceSlug, x.lastHeldBy]])
+  );
 const actions = async () =>
   (
     (await call('GET', '/api/approvals/actions', MAIN_TOKEN)).json.actions as {
@@ -262,6 +277,12 @@ test("a bound key answers only from its workspace; a workspace keeps one company
     "A's key from B's workspace: 403 workspace_mismatch; with none (or an empty header): workspace_required; a header that isn't a slug: 400; B's key from A's workspace: workspace_has_company"
   );
   t.equal(binding('synth-b'), null, 'B stays unbound');
+  const hasCompany = await agent(keys.b.agent, WS_A);
+  t.deepEqual(
+    [hasCompany.status, code(hasCompany), hasCompany.text.includes('synth-a')],
+    [403, 'workspace_has_company', false],
+    "the agent's own answer doesn't name the company that workspace keeps (#83 3d)"
+  );
   t.deepEqual(
     [
       await seen(keys.b.agent, WS_B),
@@ -281,7 +302,7 @@ test("a bound key answers only from its workspace; a workspace keeps one company
     [a.byReason, b.byReason],
     [
       { workspace_mismatch: 2, workspace_required: 2 },
-      { workspace_has_company: 1, workspace_mismatch: 1 },
+      { workspace_has_company: 2, workspace_mismatch: 1 },
     ],
     "each refusal is in its own company's record (the bad header is no refusal: nothing reached the books)"
   );
@@ -290,12 +311,40 @@ test("a bound key answers only from its workspace; a workspace keeps one company
     [true, true],
     'both alerts up after a good call from the right workspace (they stay until dismissed)'
   );
-  t.notOk(
-    [WS_A, WS_B, 'not a slug'].some(
-      (w) => a.text.includes(w) || b.text.includes(w)
-    ),
-    'no workspace slug in the records'
+  // #83 3d (ui-dev r121, core-dev r87 note 6): where the refused call came
+  // from, and which company that workspace keeps, are the owner's; not the
+  // agent's (B's answer names no other company), and not a further
+  // company's approver's (verifier r78 R1: like the Companies list, its
+  // record names no workspace and no other company). Main's, the owner's,
+  // keeps them: see 'two first calls at once' and the read-back test.
+  t.deepEqual(
+    [await where(keys.a.approver), await where(keys.b.approver)],
+    [
+      { workspace_mismatch: [null, null], workspace_required: [null, null] },
+      {
+        workspace_has_company: [null, null],
+        workspace_mismatch: [null, null],
+      },
+    ],
+    "a further company's approver reads the reasons and counts, with no workspace and no holder"
   );
+  const further = [
+    (await call('GET', '/api/agent-access', keys.a.approver)).text,
+    (await call('GET', '/api/agent-access', keys.b.approver)).text,
+  ];
+  t.deepEqual(
+    [
+      [WS_A, WS_B].filter((w) => further.some((x) => x.includes(w))),
+      further[1].includes('synth-a'),
+    ],
+    [[], false],
+    "nowhere in a further company's record (last, byReason, recent): no workspace slug, and B's names not A"
+  );
+  t.notOk(
+    [a.text, b.text].some((x) => x.includes('not a slug')),
+    'a header that is not a slug is kept nowhere'
+  );
+
   const dismissed = await call(
     'POST',
     '/api/agent-access/dismiss',
@@ -393,6 +442,11 @@ test('two first calls at once: one binds, the other is refused', async (t) => {
     won,
     x.status === 200 ? 'synth-ws-m1' : 'synth-ws-m2',
     'main is bound to the one answered'
+  );
+  t.deepEqual(
+    (await where(MAIN_TOKEN)).workspace_mismatch,
+    [won === 'synth-ws-m1' ? 'synth-ws-m2' : 'synth-ws-m1', null],
+    "main's record, the owner's, names the workspace the refused call came from (verifier r78 R1)"
   );
 });
 
@@ -788,46 +842,224 @@ test('Unbind: the file goes and the key is replaced, so the old workspace stops 
   );
 });
 
-test('a restart reads the bindings back; a copied or broken workspace.json binds nothing', async (t) => {
+test("Unbind when workspace.json can't be deleted: the new key is still given, the company stays linked, and the replacement is recorded (verifier r75 note 1)", async (t) => {
+  const file = bindingFile('synth-b');
+  const kept = fs.readFileSync(file, 'utf8');
+  // A folder in the file's place: the delete fails, the key file is fine.
+  fs.rmSync(file);
+  fs.mkdirSync(file);
+  const old = keys.b.agent;
+  const r = await call(
+    'POST',
+    '/api/companies/synth-b/workspace/unbind',
+    MAIN_TOKEN,
+    act({ confirm: 'unbind' })
+  );
+  const fresh = r.json.agentToken as string;
+  allKeys.push(fresh);
+  t.deepEqual(
+    [
+      r.status,
+      r.json.unbound,
+      (r.json.stillBound as Record<string, unknown> | undefined)?.workspaceSlug,
+      r.json.agentKeyReplaced,
+      typeof fresh === 'string' && fresh !== old,
+      /still linked to workspace synth-ws-b/.test(String(r.json.why)),
+    ],
+    [200, null, WS_B, true, true, true],
+    'answered with the new key, unbound: null, stillBound and why'
+  );
+  keys.b.agent = fresh;
+  t.deepEqual(
+    [await seen(old, WS_B), await seen(fresh, WS_B), await seen(fresh)],
+    [
+      [401, 'company_token_required', null],
+      [200, null, 'Synth B (sample)'],
+      [403, 'workspace_required', null],
+    ],
+    'the old key: 401; the new one answers from the workspace it is still linked to'
+  );
+  t.deepEqual(
+    (await actions())[0],
+    ['agent_token_replaced', { id: 'synth-b', unbindFailed: true }],
+    'the replacement is recorded, without the key'
+  );
+  t.ok(
+    logged.some((l) =>
+      l.includes("company synth-b's workspace.json can't be deleted")
+    ),
+    'and the failed delete logged'
+  );
+  fs.rmdirSync(file);
+  fs.writeFileSync(file, kept, { mode: 0o600 });
+});
+
+test('an owner act done but not recorded: 500 owner_act_not_recorded says what was done, never with the key, and the act stands (core-dev r87 note 4, verifier r78 R2)', async (t) => {
+  const d = await make('synth-d', 'Synth D (sample)');
+  const WS_D = 'synth-ws-d';
+  const logBefore = JSON.stringify(await actions());
+  // main's log refuses every write while the trigger is there; the binding
+  // and the key are files, so the acts themselves go through.
+  const db = new Database(dbPath);
+  db.exec(
+    "CREATE TRIGGER synth_log_refused BEFORE INSERT ON ApproverAction BEGIN SELECT RAISE(ABORT, 'synthetic: the log refuses writes'); END"
+  );
+  let bound: Answer;
+  let replaced: Answer;
+  try {
+    bound = await call(
+      'POST',
+      '/api/companies/synth-d/workspace',
+      MAIN_TOKEN,
+      act({ workspaceSlug: WS_D })
+    );
+    replaced = await call(
+      'POST',
+      '/api/companies/synth-d/agent-token/replace',
+      MAIN_TOKEN,
+      act({ confirm: 'replace' })
+    );
+  } finally {
+    db.exec('DROP TRIGGER synth_log_refused');
+    db.close();
+  }
+  const fresh = fs
+    .readFileSync(path.join(folder('synth-d'), 'agent.token'), 'utf8')
+    .trim();
+  allKeys.push(fresh);
+  keys.d = { approver: d.approver, agent: fresh };
+  const said = (r: Answer) =>
+    String(((r.json.error as { message?: string }) ?? {}).message ?? r.text);
+  t.deepEqual(
+    [bound.status, code(bound), said(bound)],
+    [
+      500,
+      'owner_act_not_recorded',
+      "Company synth-d was linked to workspace synth-ws-d, but Pacioli couldn't record it in main's log (the server log says why)",
+    ],
+    'Bind: 500 owner_act_not_recorded, in the words of what was done'
+  );
+  t.deepEqual(
+    [replaced.status, code(replaced), said(replaced), replaced.json.agentToken],
+    [
+      500,
+      'owner_act_not_recorded',
+      "Company synth-d's agent key was replaced (Show agent key gives the new one), but Pacioli couldn't record it in main's log (the server log says why)",
+      undefined,
+    ],
+    'Replace: 500 owner_act_not_recorded, in the words of what was done, without the new key'
+  );
+  t.deepEqual(
+    [
+      binding('synth-d')?.workspaceSlug,
+      fresh !== d.agent,
+      await seen(d.agent, WS_D),
+      await seen(fresh, WS_D),
+    ],
+    [
+      WS_D,
+      true,
+      [401, 'company_token_required', null],
+      [200, null, 'Synth D (sample)'],
+    ],
+    'both acts stand: D is linked to its workspace, the old key is refused and the new one answers from it'
+  );
+  t.notOk(
+    [bound.text, replaced.text].some((x) =>
+      allKeys.some((k) => k && x.includes(k))
+    ),
+    'no key in either answer'
+  );
+  t.deepEqual(
+    [
+      JSON.stringify(await actions()) === logBefore,
+      ['workspace_bound', 'agent_token_replaced'].every((a) =>
+        logged.some((l) =>
+          l.includes(`${a} for company synth-d done but not recorded`)
+        )
+      ),
+    ],
+    [true, true],
+    "nothing in main's log; the server log says which act wasn't recorded"
+  );
+});
+
+test('a restart reads the bindings back at the boot; a copied workspace.json goes to the company bound first; a broken one binds nothing', async (t) => {
   await running.close();
-  // A copy of B's binding in C's folder, and a broken one for main.
-  fs.copyFileSync(bindingFile('synth-b'), bindingFile('synth-c'));
-  fs.writeFileSync(bindingFile('main'), '{ not json', { mode: 0o600 });
+  // main's folder gets a copy of B's binding, made later than B's; main's
+  // id sorts first, so id order would have given main B's workspace (core-dev
+  // r87 note 2). C's gets a broken one.
+  const bs = JSON.parse(fs.readFileSync(bindingFile('synth-b'), 'utf8')) as {
+    boundAt: string;
+  };
+  fs.writeFileSync(
+    bindingFile('main'),
+    JSON.stringify({
+      ...bs,
+      boundAt: new Date(Date.parse(bs.boundAt) + 60_000).toISOString(),
+    }),
+    { mode: 0o600 }
+  );
+  fs.writeFileSync(bindingFile('synth-c'), '{ not json', { mode: 0o600 });
+  // D's gets a byte copy of A's: the same time, so id order decides, and the
+  // log says so (verifier r78 note 1).
+  fs.copyFileSync(bindingFile('synth-a'), bindingFile('synth-d'));
   logged.length = 0;
   running = await startServer({ port: 0, dbPath, newCompany: {} });
+  // Before any call (verifier r75 note 2): the boot read them.
+  const atBoot = [...logged];
+  t.ok(
+    atBoot.some((l) =>
+      l.includes(
+        "company main's workspace.json names company synth-b's workspace, which synth-b was bound to first"
+      )
+    ),
+    'the copy is logged at the boot'
+  );
+  t.ok(
+    atBoot.some((l) =>
+      l.includes(`${path.join('synth-c', 'workspace.json')} can't be read`)
+    ),
+    'and the broken file'
+  );
+  t.ok(
+    atBoot.some((l) =>
+      l.includes(
+        "company synth-d's workspace.json names company synth-a's workspace, both name it from the same time, and synth-a comes first by id: synth-d is taken as bound to none"
+      )
+    ),
+    'a byte copy (the same time) is logged as a tie, kept by id order, not as bound first'
+  );
   t.deepEqual(
     [
       await seen(keys.a.agent, 'synth-ws-a2'),
       await seen(keys.a.agent),
       await seen(keys.b.agent, WS_B),
+      await seen(keys.main, WS_B),
       await seen(keys.c.agent, WS_B),
       await seen(keys.c.agent, WS_C),
+      await seen(keys.d.agent, 'synth-ws-a2'),
     ],
     [
       [200, null, 'Synth A (sample)'],
       [403, 'workspace_required', null],
       [200, null, 'Synth B (sample)'],
       [403, 'workspace_has_company', null],
+      [403, 'workspace_has_company', null],
       [200, null, 'Synth C (sample)'],
+      [403, 'workspace_has_company', null],
     ],
-    "read back: A and B keep their workspaces; C's copy of B's binds nothing (B keeps it), so C binds its own on its first call"
-  );
-  t.ok(
-    logged.some((l) =>
-      l.includes(
-        "company synth-c's workspace.json names company synth-b's workspace"
-      )
-    ),
-    'the copy is logged'
+    "read back: A and B keep their workspaces; main's later copy of B's binds nothing (B was first); C's broken file binds nothing, so C binds its own on its first call"
   );
   t.deepEqual(
     [await seen(keys.main, 'synth-ws-m3'), binding('main')?.workspaceSlug],
     [[200, null, 'Synth Main (sample)'], 'synth-ws-m3'],
-    "main's broken file binds nothing (logged), and is replaced by the next first call"
+    'main, taken as unbound, binds its own on its next first call'
   );
-  t.ok(
-    logged.some((l) => l.includes("workspace.json can't be read")),
-    'the broken file is logged'
+  t.deepEqual(
+    (await where(MAIN_TOKEN)).workspace_has_company,
+    [WS_B, 'synth-b'],
+    "main's record, the owner's, names the workspace and the company it keeps (verifier r78 R1)"
   );
 });
 
@@ -1047,10 +1279,83 @@ test('the helper (agent-dev r154): a large answer arrives whole; the key is mask
   }
 });
 
+test('the helper (verifier r76 notes 1, 2): a redirect is not followed; a reader that stops early gets no stack trace', async (t) => {
+  const big = JSON.stringify({ success: true, result: 'x'.repeat(200_000) });
+  let elsewhere = 0;
+  const other = http.createServer((req, res) => {
+    elsewhere++;
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ success: true, result: 'from elsewhere' }));
+  });
+  await new Promise<void>((r) => other.listen(0, '127.0.0.1', r));
+  const otherPort = (other.address() as { port: number }).port;
+  const stub = http.createServer((req, res) => {
+    if (req.url === '/api/agent-tools/moved') {
+      res.statusCode = 307;
+      res.setHeader(
+        'location',
+        `http://localhost:${otherPort}/api/agent-tools/moved`
+      );
+      res.end();
+      return;
+    }
+    res.setHeader('content-type', 'application/json');
+    res.end(big);
+  });
+  await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+  const port = (stub.address() as { port: number }).port;
+  const key = keys.c.agent;
+  const env = { PACIOLI_AGENT_TOOL_TOKEN: key };
+  try {
+    const moved = await helper(
+      ['moved', '--url', `http://127.0.0.1:${port}`],
+      env
+    );
+    t.deepEqual(
+      [
+        moved.status,
+        moved.stdout,
+        /answered with a redirect \(307\)/.test(moved.stderr),
+        elsewhere,
+      ],
+      [1, '', true, 0],
+      'note 2: a 307 to another address: 1, nothing printed from there, the other server never called'
+    );
+    // A reader that takes 10 bytes and closes the pipe (like | head -c 10).
+    const base = { ...process.env };
+    delete base.PACIOLI_AGENT_TOOL_TOKEN;
+    const early = await new Promise<{ status: number | null; stderr: string }>(
+      (resolve) => {
+        const child = spawn(
+          process.execPath,
+          [HELPER, 'big_answer', '--url', `http://127.0.0.1:${port}`],
+          { env: { ...base, ...env }, stdio: ['ignore', 'pipe', 'pipe'] }
+        );
+        let stderr = '';
+        child.stderr.on('data', (d) => (stderr += String(d)));
+        child.stdout.once('data', () => child.stdout.destroy());
+        child.on('close', (status) => resolve({ status, stderr }));
+      }
+    );
+    t.deepEqual(
+      [early.status, early.stderr],
+      [0, ''],
+      'note 1: a reader that closes the pipe early: exit 0, nothing on stderr (no EPIPE trace)'
+    );
+    t.notOk(
+      (moved.stdout + moved.stderr + early.stderr).includes(key),
+      'the key is in nothing printed'
+    );
+  } finally {
+    await new Promise((r) => stub.close(r));
+    await new Promise((r) => other.close(r));
+  }
+});
+
 test('no key is ever in a log, a record, a binding or the owner log', async (t) => {
   const texts = [
     logged.join('\n'),
-    ...['main', 'synth-a', 'synth-b', 'synth-c'].map((id) =>
+    ...['main', 'synth-a', 'synth-b', 'synth-c', 'synth-d'].map((id) =>
       fs.existsSync(bindingFile(id))
         ? fs.readFileSync(bindingFile(id), 'utf8')
         : ''
@@ -1062,6 +1367,49 @@ test('no key is ever in a log, a record, a binding or the owner log', async (t) 
   ];
   const leaks = allKeys.filter((k) => k && texts.some((x) => x.includes(k)));
   t.deepEqual(leaks, [], `none of ${allKeys.length} keys found`);
+});
+
+test('before the setup page is done, a first call binds main in the data folder, not in memory only (core-dev r87 note 3)', async (t) => {
+  await running.close();
+  const fresh = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-ws-setup-'));
+  try {
+    running = await startServer({
+      port: 0,
+      dbPath: path.join(fresh, 'pacioli.books.db'),
+      newCompany: {},
+      companySetup: 'page',
+    });
+    const key = process.env.PACIOLI_AGENT_TOOL_TOKEN as string;
+    await agent(key, 'synth-ws-pre');
+    const file = path.join(fresh, 'workspace.json');
+    t.deepEqual(
+      [
+        fs.existsSync(file)
+          ? (
+              JSON.parse(fs.readFileSync(file, 'utf8')) as Record<
+                string,
+                unknown
+              >
+            ).workspaceSlug
+          : null,
+        fs.existsSync(file) ? mode(file) : null,
+      ],
+      ['synth-ws-pre', '600'],
+      "main's binding is in <data folder>/workspace.json, 0600, so the setup's opening reads it back"
+    );
+    t.deepEqual(
+      [
+        (await agent(key, 'synth-ws-other')).status,
+        code(await agent(key, 'synth-ws-other')),
+      ],
+      [403, 'workspace_mismatch'],
+      'and holds: another workspace is refused'
+    );
+  } finally {
+    await running.close();
+    fs.rmSync(fresh, { recursive: true, force: true });
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+  }
 });
 
 test('close', async (t) => {

@@ -2692,6 +2692,8 @@ export default language({
       'Pacioli nie zapisał obszaru roboczego. Spróbuj ponownie za chwilę.',
     'companies.refused.agentKeyInEnv':
       'Klucz agenta tej firmy jest ustawiony tam, gdzie uruchamia się Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Wymień go tam i uruchom Pacioli ponownie.',
+    'companies.refused.ownerActNotRecorded':
+      'Zostało to zrobione, ale Pacioli nie mógł zapisać tego w dzienniku właściciela. Odśwież Firmy, aby zobaczyć stan; jeśli klucz agenta wymieniono, Pokaż klucz agenta poda nowy.',
     'companies.refused.workspaceRequired':
       'Ta firma jest połączona z obszarem roboczym, a wywołanie żadnego nie podało.',
     'companies.refused.workspaceMismatch':

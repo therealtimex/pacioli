@@ -51,6 +51,7 @@ import {
   bindWorkspace,
   companyBoundTo,
   unbindWorkspace,
+  WORKSPACE_FILE,
   WorkspaceBinding,
   workspaceSlugOf,
 } from './workspaceBinding';
@@ -84,6 +85,34 @@ export async function auditOwner(
     reason: who.reason,
     detail,
   });
+}
+
+/**
+ * #83 (core-dev r87 note 4): record an owner act that has already happened
+ * (a key replaced, a workspace linked). If the record fails, the answer
+ * says what was done, so the owner isn't left guessing; never with a key.
+ */
+async function recordDone(
+  action: string,
+  who: OwnerAct,
+  detail: Record<string, unknown>,
+  done: string
+): Promise<void> {
+  try {
+    await auditOwner(action, who, detail);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] ${action} for company ${String(
+        detail.id
+      )} done but not recorded: ${(e as Error).message}`
+    );
+    throw new CompanyError(
+      500,
+      'owner_act_not_recorded',
+      `${done}, but Pacioli couldn't record it in main's log (the server log says why)`
+    );
+  }
 }
 
 async function companyName(fyo: Fyo): Promise<string | null> {
@@ -438,7 +467,12 @@ export async function replaceCompanyAgentToken(
 ): Promise<{ id: string; agentToken: string }> {
   openCompany(id);
   const agentToken = replaceAgentToken(id);
-  await auditOwner('agent_token_replaced', who, { id });
+  await recordDone(
+    'agent_token_replaced',
+    who,
+    { id },
+    `Company ${id}'s agent key was replaced (Show agent key gives the new one)`
+  );
   return { id, agentToken };
 }
 
@@ -476,7 +510,12 @@ export async function bindCompanyWorkspace(
       `That workspace keeps company ${holder}'s books; a workspace keeps one company's`
     );
   const workspace = bindWorkspace(id, slug, 'owner');
-  await auditOwner('workspace_bound', who, { id, workspaceSlug: slug });
+  await recordDone(
+    'workspace_bound',
+    who,
+    { id, workspaceSlug: slug },
+    `Company ${id} was linked to workspace ${slug}`
+  );
   return { id, workspace };
 }
 
@@ -486,6 +525,12 @@ export async function bindCompanyWorkspace(
  * The new key is shown once. `main` with a key set in the environment is
  * unbound and its key kept (`agentKeyReplaced: false`, with why): the
  * owner replaces it there. Recorded (`workspace_unbound`).
+ *
+ * If workspace.json can't be deleted after the key was replaced (verifier
+ * r75 note 1, core-dev r87 note 4), the answer still gives the new key,
+ * with `unbound: null`, `stillBound` and why, and the replacement is
+ * recorded (`agent_token_replaced`, `unbindFailed`): the company stays
+ * linked, and its old workspace's key no longer works.
  */
 export async function unbindCompanyWorkspace(
   id: string,
@@ -493,6 +538,7 @@ export async function unbindCompanyWorkspace(
 ): Promise<{
   id: string;
   unbound: WorkspaceBinding | null;
+  stillBound?: WorkspaceBinding;
   agentToken: string | null;
   agentKeyReplaced: boolean;
   why?: string;
@@ -515,12 +561,43 @@ export async function unbindCompanyWorkspace(
     why =
       "main's agent key is set in PACIOLI_AGENT_TOOL_TOKEN, so it was kept, and the old workspace's next call would link main to it again. Bind the new workspace ahead until you replace the key there and restart (docs/getting-started.md).";
   }
-  unbindWorkspace(id);
-  await auditOwner('workspace_unbound', who, {
-    id,
-    workspaceSlug: was.workspaceSlug,
-    agentKeyReplaced: agentToken !== null,
-  });
+  try {
+    unbindWorkspace(id);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] company ${id}'s ${WORKSPACE_FILE} can't be deleted: ${
+        (e as Error).message
+      }`
+    );
+    if (agentToken === null) throw e;
+    await recordDone(
+      'agent_token_replaced',
+      who,
+      { id, unbindFailed: true },
+      `Company ${id}'s agent key was replaced, but it is still linked to workspace ${was.workspaceSlug}`
+    );
+    return {
+      id,
+      unbound: null,
+      stillBound: was,
+      agentToken,
+      agentKeyReplaced: true,
+      why: `The agent key was replaced, but ${WORKSPACE_FILE} couldn't be deleted (the server log says why): company ${id} is still linked to workspace ${was.workspaceSlug}. Put the new key in that workspace's secret, or fix the file and unlink again.`,
+    };
+  }
+  await recordDone(
+    'workspace_unbound',
+    who,
+    {
+      id,
+      workspaceSlug: was.workspaceSlug,
+      agentKeyReplaced: agentToken !== null,
+    },
+    agentToken === null
+      ? `Company ${id} was unlinked from workspace ${was.workspaceSlug}`
+      : `Company ${id} was unlinked from workspace ${was.workspaceSlug} and its agent key replaced (Show agent key gives the new one)`
+  );
   return {
     id,
     unbound: was,

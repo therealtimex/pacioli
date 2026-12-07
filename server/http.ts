@@ -196,6 +196,8 @@ export class Router {
               reason: e.workspaceRefusal.reason,
               tool: toolOf(url.pathname),
               keySent: true,
+              workspaceSlug: e.workspaceRefusal.workspaceSlug,
+              heldBy: e.workspaceRefusal.heldBy,
             });
           throw new HttpError(e.status, e.code, e.message);
         }

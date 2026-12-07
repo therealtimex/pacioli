@@ -251,6 +251,7 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   workspace_header: 'companies.refused.workspaceHeader',
   workspace_not_saved: 'companies.refused.workspaceNotSaved',
   agent_key_in_env: 'companies.refused.agentKeyInEnv',
+  owner_act_not_recorded: 'companies.refused.ownerActNotRecorded',
   workspace_required: 'companies.refused.workspaceRequired',
   workspace_mismatch: 'companies.refused.workspaceMismatch',
 };

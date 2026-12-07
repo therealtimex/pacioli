@@ -7,8 +7,10 @@
  *   `main`, `companies/<id>/workspace.json` for the others. It holds the
  *   workspace's slug, when and how it was bound: never a key, nor any part
  *   or digest of one. With `main` in memory (no data folder), in memory.
- * - Read once from every folder (archived and unopened ones too, so their
- *   workspaces stay theirs), then kept here; the boot reads them again.
+ * - Read from every folder (archived and unopened ones too, so their
+ *   workspaces stay theirs) when the boot opens the folders, then kept
+ *   here (verifier r75 note 2: a copied folder is logged at the boot, not
+ *   at the first call).
  * - The agent says where it calls from with `X-Pacioli-Workspace`. The key
  *   is the boundary (one per company, its secret scoped to one workspace);
  *   the header catches a key in the wrong workspace, as X-Pacioli-Company
@@ -105,19 +107,33 @@ function loaded(): Map<string, WorkspaceBinding> {
     } catch {
       // no companies/ yet
     }
+    const read: [string, WorkspaceBinding][] = [];
     for (const id of ids) {
       const b = readBinding(fileOf(id) as string);
-      if (!b) continue;
+      if (b) read.push([id, b]);
+    }
+    // Two folders naming one workspace (a copied folder): the one bound
+    // first keeps it (core-dev r87 note 2: a copy's id may sort first), id
+    // order only between equal or unreadable times. The other is taken as
+    // unbound, so that workspace's calls for it are refused
+    // (workspace_has_company) until the owner unbinds one of them.
+    const time = (b: WorkspaceBinding) => {
+      const t = Date.parse(b.boundAt);
+      return Number.isNaN(t) ? Infinity : t;
+    };
+    read.sort(([, x], [, y]) => time(x) - time(y) || 0);
+    for (const [id, b] of read) {
       const holder = [...map].find(
         ([, o]) => o.workspaceSlug === b.workspaceSlug
       );
       if (holder) {
-        // A folder naming another's workspace (a copied folder): the first
-        // in id order keeps it; this one is taken as unbound, so that
-        // workspace's calls for it are refused (workspace_has_company)
-        // until the owner unbinds the other or binds this one elsewhere.
+        // verifier r78 note 1: a byte copy has the same time; say so.
+        const why =
+          time(holder[1]) === time(b)
+            ? `both name it from the same time, and ${holder[0]} comes first by id`
+            : `which ${holder[0]} was bound to first`;
         console.error(
-          `[pacioli] company ${id}'s ${WORKSPACE_FILE} names company ${holder[0]}'s workspace: ${id} is taken as bound to none`
+          `[pacioli] company ${id}'s ${WORKSPACE_FILE} names company ${holder[0]}'s workspace, ${why}: ${id} is taken as bound to none`
         );
         continue;
       }
@@ -128,12 +144,17 @@ function loaded(): Map<string, WorkspaceBinding> {
   return map;
 }
 
+/** The boot: read every folder's binding now (and log a copied one). */
+export function loadWorkspaceBindings(): void {
+  loaded();
+}
+
 /** The company's binding, or null. */
 export function bindingOf(companyId: string): WorkspaceBinding | null {
   return loaded().get(companyId) ?? null;
 }
 
-/** The company bound to the workspace, or null (the first in id order). */
+/** The company bound to the workspace, or null. */
 export function companyBoundTo(slug: string): string | null {
   for (const [id, b] of loaded()) if (b.workspaceSlug === slug) return id;
   return null;

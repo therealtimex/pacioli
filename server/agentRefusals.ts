@@ -33,6 +33,7 @@ import path from 'path';
 import { MAIN_COMPANY } from '../agent-tools/companyContext';
 import { AGENT_TOOLS } from '../agent-tools/registry';
 import { companiesRoot } from './companyFolders';
+import { WORKSPACE_SLUG } from './workspaceBinding';
 
 export const INSTALLATION = '*installation';
 
@@ -98,6 +99,13 @@ export interface Refusal {
   keySent: boolean;
   /** The refused folder whose key it was (installation scope only). */
   companyId?: string | null;
+  /**
+   * #83 (ui-dev r121 3d, core-dev r87 note 6): the workspace the refused
+   * call named, when it was a slug; and, for workspace_has_company, the
+   * company that workspace keeps. Neither is a secret: both are the owner's.
+   */
+  workspaceSlug?: string | null;
+  heldBy?: string | null;
 }
 
 interface Bucket {
@@ -108,6 +116,8 @@ interface Bucket {
   lastAt: string;
   count: number;
   lastTool: string | null;
+  lastWorkspaceSlug: string | null;
+  lastHeldBy: string | null;
 }
 
 interface Entry {
@@ -117,6 +127,8 @@ interface Entry {
   tool: string | null;
   keySent: boolean;
   companyId: string | null;
+  workspaceSlug: string | null;
+  heldBy: string | null;
   count: number;
 }
 
@@ -232,6 +244,8 @@ const isCount = (v: unknown): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v >= 1;
 const folderId = (v: unknown): string | null =>
   typeof v === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(v) ? v : null;
+const slugOf = (v: unknown): string | null =>
+  typeof v === 'string' && WORKSPACE_SLUG.test(v) ? v : null;
 
 /**
  * A file read back: only what this module writes is taken (Pacioli's own
@@ -276,6 +290,8 @@ function parseScope(text: string): { scope: Scope; rewrite: boolean } {
       lastAt: stamp(x.lastAt)!,
       count: x.count,
       lastTool: manifestTool(x.lastTool),
+      lastWorkspaceSlug: slugOf(x.lastWorkspaceSlug),
+      lastHeldBy: folderId(x.lastHeldBy),
     });
   }
   for (const e of Array.isArray(r.recent) ? r.recent.slice(0, RING) : []) {
@@ -288,6 +304,8 @@ function parseScope(text: string): { scope: Scope; rewrite: boolean } {
       tool: manifestTool(x.tool),
       keySent: x.keySent === true,
       companyId: folderId(x.companyId),
+      workspaceSlug: slugOf(x.workspaceSlug),
+      heldBy: folderId(x.heldBy),
       count: x.count,
     });
   }
@@ -480,6 +498,9 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
     const companyId =
       scopeId === INSTALLATION ? folderId(r.companyId ?? null) : null;
     const tool = manifestTool(r.tool);
+    const workspaceSlug = slugOf(r.workspaceSlug);
+    const heldBy =
+      r.reason === 'workspace_has_company' ? folderId(r.heldBy) : null;
     const bucket = s.buckets.find(
       (b) => b.reason === r.reason && b.companyId === companyId
     );
@@ -487,6 +508,8 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
       bucket.count += 1;
       bucket.lastAt = at;
       bucket.lastTool = tool;
+      bucket.lastWorkspaceSlug = workspaceSlug;
+      bucket.lastHeldBy = heldBy;
     } else {
       s.buckets.push({
         code,
@@ -496,6 +519,8 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
         lastAt: at,
         count: 1,
         lastTool: tool,
+        lastWorkspaceSlug: workspaceSlug,
+        lastHeldBy: heldBy,
       });
     }
     const head = s.recent[0];
@@ -505,6 +530,8 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
       head.tool === tool &&
       head.keySent === r.keySent &&
       head.companyId === companyId &&
+      head.workspaceSlug === workspaceSlug &&
+      head.heldBy === heldBy &&
       head.at.slice(0, 16) === at.slice(0, 16)
     ) {
       head.count += 1;
@@ -516,6 +543,8 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
         tool,
         keySent: r.keySent,
         companyId,
+        workspaceSlug,
+        heldBy,
         count: 1,
       });
       if (s.recent.length > RING) s.recent.length = RING;
@@ -572,6 +601,8 @@ export interface RefusalView {
     reason: RefusalReason;
     tool: string | null;
     companyId: string | null;
+    workspaceSlug: string | null;
+    heldBy: string | null;
   } | null;
   byReason: {
     code: string;
@@ -581,6 +612,8 @@ export interface RefusalView {
     firstAt: string;
     lastAt: string;
     lastTool: string | null;
+    lastWorkspaceSlug: string | null;
+    lastHeldBy: string | null;
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
@@ -601,6 +634,8 @@ export function agentRefusalsView(scopeId: string): RefusalView {
       firstAt: b.firstAt,
       lastAt: b.lastAt,
       lastTool: b.lastTool,
+      lastWorkspaceSlug: b.lastWorkspaceSlug,
+      lastHeldBy: b.lastHeldBy,
     }));
   const top = byReason[0];
   return {
@@ -617,6 +652,8 @@ export function agentRefusalsView(scopeId: string): RefusalView {
           reason: top.reason,
           tool: top.lastTool,
           companyId: top.companyId,
+          workspaceSlug: top.lastWorkspaceSlug,
+          heldBy: top.lastHeldBy,
         }
       : null,
     byReason,

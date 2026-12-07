@@ -2587,6 +2587,8 @@ export default language({
       'Pacioli couldn’t record the workspace. Try again shortly.',
     'companies.refused.agentKeyInEnv':
       'This company’s agent key is set where Pacioli starts, not kept in its data folder, so it can’t be replaced here. Replace it there, then restart Pacioli.',
+    'companies.refused.ownerActNotRecorded':
+      'It was done, but Pacioli couldn’t record it in the owner’s log. Reload Companies to see where it stands; if the agent key was replaced, Show agent key gives the new one.',
     'companies.refused.workspaceRequired':
       'This company is linked to a workspace, and the call didn’t name one.',
     'companies.refused.workspaceMismatch':
