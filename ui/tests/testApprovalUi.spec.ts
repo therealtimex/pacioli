@@ -21813,7 +21813,7 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
 test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each reason with its own count; dates on one line; “before the link” by the latest refusal; “key” throughout; a call naming a workspace links it', async (t) => {
   const ses = await import('../src/lib/session');
   const co = await import('../src/lib/companies');
-  const { when } = await import('../src/lib/format');
+  const { when, whenBare } = await import('../src/lib/format');
   type N = import('./sfc').TestNode;
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
@@ -22028,7 +22028,9 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
     const archivedCell = page
       .byTest('companies-archived-row')
       .flatMap((r) => allNodes(r))
-      .find((n) => flat(n) === when(LATER) && n.tag === 'td');
+      // ui r133 (#84 P2): the archived cell is under a zoned heading, so it
+      // holds the bare time (its data-label names the zone).
+      .find((n) => flat(n) === whenBare(LATER) && n.tag === 'td');
     t.ok(
       String(archivedCell?.props.class ?? '')
         .split(/\s+/)
