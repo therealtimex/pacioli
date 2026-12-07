@@ -21200,7 +21200,7 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
           'Its workspace link stays.'
         ),
         what('main', 'companies-link').includes(
-          'from this workspace only, even before its agent’s first call from it.'
+          'from this workspace only, even before its agent’s first call naming it.'
         ),
       ],
       [true, false, true, true],
@@ -21798,6 +21798,341 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
       ),
       [],
       'S4-6: vi and pl name Settings → Secrets in their own words, the English in brackets'
+    );
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each reason with its own count; dates on one line; “before the link” by the latest refusal; “key” throughout; a call naming a workspace links it', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const { when } = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const REFUSED = '2026-12-05T03:00:00.000Z';
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const LATER = '2026-12-07T05:00:00.000Z';
+  const reasons = (
+    ...xs: [string, number, string, string][]
+  ): NonNullable<
+    import('../src/lib/companies').CompanyWorkspaceRefusal['reasons']
+  > =>
+    xs.map(([reason, count, firstAt, lastAt]) => ({
+      reason: reason as 'workspace_required',
+      count,
+      firstAt,
+      lastAt,
+    }));
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {}),
+      // Told: another workspace (3 calls, the first at FIRST); then one
+      // naming none, later: each said with its own count.
+      row('synth-c', 'Synth C (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-c',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_has_company',
+          count: 4,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_has_company', 3, FIRST, REFUSED],
+            ['workspace_required', 1, LATER, LATER]
+          ),
+        },
+      }),
+      // Told before the link, but the other reason came after it: not
+      // “Before you linked it”.
+      row('synth-f', 'Synth F (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-f',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch',
+          count: 2,
+          firstAt: REFUSED,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_mismatch', 1, REFUSED, REFUSED],
+            ['workspace_required', 1, LATER, LATER]
+          ),
+        },
+      }),
+      // Both before the link: it says so.
+      row('synth-g', 'Synth G (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-g',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch',
+          count: 3,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_mismatch', 2, FIRST, REFUSED],
+            ['workspace_required', 1, FIRST, FIRST]
+          ),
+        },
+      }),
+    ],
+    broken: [],
+    archived: [{ id: 'synth-x', name: 'Synth X (sample)', archivedAt: LATER }],
+    countries: [],
+  };
+  const access = {
+    owner: true,
+    company: {
+      id: 'main',
+      open: false,
+      count: 0,
+      firstAt: null,
+      last: null,
+      byReason: [],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => view,
+        agentAccess: async () => access,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 4);
+    const words = (r: string, at: string) =>
+      ses.t(`companies.workspace.refused.${r}`, { at: when(at) });
+    const since = (n: number, at: string) =>
+      ses.tn('companies.workspace.refusedSince', n, { since: when(at) });
+    const once = ses.tn('companies.workspace.refusedCount', 1);
+    const lines = (id: string) =>
+      inRow(rowOf(page, id), 'companies-workspace-refused-reason').map((n) => [
+        n.props['data-reason'],
+        flat(n),
+      ]);
+    t.deepEqual(
+      [lines('synth-c'), lines('synth-f'), lines('synth-g')],
+      [
+        [
+          [
+            'workspace_has_company',
+            `${words('workspace_has_company', REFUSED)} ${since(3, FIRST)}`,
+          ],
+          [
+            'workspace_required',
+            `${words('workspace_required', LATER)} ${once}`,
+          ],
+        ],
+        [
+          [
+            'workspace_mismatch',
+            `${words('workspace_mismatch', REFUSED)} ${once}`,
+          ],
+          [
+            'workspace_required',
+            `${words('workspace_required', LATER)} ${once}`,
+          ],
+        ],
+        [
+          [
+            'workspace_mismatch',
+            `${words('workspace_mismatch', REFUSED)} ${since(2, FIRST)}`,
+          ],
+          [
+            'workspace_required',
+            `${words('workspace_required', FIRST)} ${once}`,
+          ],
+        ],
+      ],
+      'release check S4: each reason with its own time and count, the told one first, not the told one with all of them'
+    );
+    t.deepEqual(
+      ['synth-c', 'synth-f', 'synth-g'].map((id) =>
+        inRow(rowOf(page, id), 'companies-workspace-refused-before').map(flat)
+      ),
+      [[], [], [ses.t('companies.workspace.refusedBefore.owner')]],
+      '“Before … linked it” only when every reason is older than the link: F’s told reason is, its later one isn’t'
+    );
+    const dates = (id: string) =>
+      inRow(rowOf(page, id), 'companies-date').map((n) => [
+        n.tag,
+        n.props.datetime,
+        String(n.props.class ?? '')
+          .split(/\s+/)
+          .includes('whitespace-nowrap'),
+        flat(n),
+      ]);
+    t.deepEqual(
+      dates('synth-c'),
+      [
+        ['time', LINKED, true, when(LINKED)],
+        ['time', REFUSED, true, when(REFUSED)],
+        ['time', FIRST, true, when(FIRST)],
+        ['time', LATER, true, when(LATER)],
+      ],
+      'S4-4: every date on the row (linked, each refusal, since) is a <time> that doesn’t wrap, with its datetime'
+    );
+    t.deepEqual(
+      inRow(rowOf(page, 'synth-c'), 'companies-workspace-since').map(flat),
+      [ses.t('companies.workspace.sinceOwner', { at: when(LINKED) })],
+      'the sentence around the date reads as before'
+    );
+    const archivedCell = page
+      .byTest('companies-archived-row')
+      .flatMap((r) => allNodes(r))
+      .find((n) => flat(n) === when(LATER) && n.tag === 'td');
+    t.ok(
+      String(archivedCell?.props.class ?? '')
+        .split(/\s+/)
+        .includes('whitespace-nowrap'),
+      'S4-4: the archived date doesn’t wrap either'
+    );
+    const navLib = await import('../src/lib/nav');
+    t.deepEqual(
+      [
+        navLib.PAGE_WIDTHS.companies,
+        inRow(rowOf(page, 'synth-c'), 'companies-workspace').map((n) =>
+          String(n.props.class ?? '')
+            .split(/\s+/)
+            .includes('companies-ws')
+        ),
+      ],
+      ['72', [true]],
+      'S4-4: Companies is a 72 rem page, with a floor for the workspace column'
+    );
+    page.unmount();
+    // A server from before r113 gives no `reasons`: the told one alone.
+    t.deepEqual(
+      [
+        co
+          .refusalLines({
+            reason: 'workspace_mismatch',
+            count: 2,
+            firstAt: FIRST,
+            lastAt: REFUSED,
+          })
+          .map((x) => [x.reason, x.count]),
+        co.latestRefusalAt({
+          reason: 'workspace_mismatch',
+          count: 2,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_mismatch', 1, REFUSED, REFUSED],
+            ['workspace_required', 1, LATER, LATER]
+          ),
+        }),
+      ],
+      [[['workspace_mismatch', 2]], LATER],
+      'without `reasons`, the told one with its count; the latest refusal is the latest of any reason'
+    );
+    // S4-5: the page says “key”. What stays: the environment variable and
+    // RealTimeX’s own field name.
+    const src = fs.readFileSync(
+      path.join(root, 'ui/src/pages/Companies.vue'),
+      'utf8'
+    );
+    const keys = [
+      ...new Set([...src.matchAll(/\bt[n]?\(\s*'([\w.]+)'/g)].map((m) => m[1])),
+    ];
+    const ownKeys = (l: 'en' | 'vi' | 'pl') =>
+      Object.keys(TABLES[l] as Record<string, string>).filter(
+        (k) => k.startsWith('companies.') || keys.includes(k)
+      );
+    t.ok(ownKeys('en').length > 100, 'the page’s keys are read');
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        ownKeys(l)
+          .filter((k) =>
+            /token/i.test(
+              (TABLES[l] as Record<string, string>)[k]
+                .replace(/PACIOLI_\w+/g, '')
+                .replace('API key / Token', '')
+            )
+          )
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'S4-5: no “token” on the page in en, vi or pl (the variable’s name and RealTimeX’s “API key / Token” field aside)'
+    );
+    t.deepEqual(
+      (['vi'] as const).flatMap((l) =>
+        ownKeys(l)
+          .filter((k) =>
+            (TABLES[l] as Record<string, string>)[k].includes('mã người duyệt')
+          )
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'S4-5 in Vietnamese: one word for the approver’s key (mã duyệt)'
+    );
+    const en = TABLES.en as Record<string, string>;
+    t.deepEqual(
+      [
+        en['companies.workspace.none'].includes(
+          'first call that names a workspace'
+        ),
+        en['companies.workspace.how'].includes(
+          'A call that names no workspace links nothing.'
+        ),
+        en['companies.workspace.sinceFirstCall'].includes('naming it'),
+        en['companies.act.what.link'].includes('first call naming it'),
+        (['en', 'vi', 'pl'] as const).flatMap((l) =>
+          [
+            'companies.workspace.none',
+            'companies.workspace.how',
+            'companies.workspace.sinceFirstCall',
+            'companies.act.what.link',
+          ].filter(
+            (k) =>
+              l !== 'en' && (TABLES[l] as Record<string, string>)[k] === en[k]
+          )
+        ),
+      ],
+      [true, true, true, true, []],
+      'the bookkeeper: only a call naming a workspace links the company to it, in en, vi and pl'
     );
   } finally {
     ses.signOut();

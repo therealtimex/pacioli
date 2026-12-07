@@ -25,6 +25,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - A row's count of refused calls says since when, as it counts every workspace reason.
   - Two company folders naming one workspace from the same time (a byte copy) no longer go by id order: neither is linked, the boot log, both rows on Companies and the owner's Home say so, and the owner links the right one. When a workspace's link changes, another folder's copy of its file is removed, so a restart can't link that copy to it.
   - Vietnamese and Polish name RealTimeX's **Settings → Secrets** in their own words, with the English in brackets.
+- **Companies says "key" throughout, each refused reason with its own count, and the tool manifest read without a key no longer raises the owner's alert** ([#83](https://github.com/therealtimex/pacioli/issues/83), lead r113).
+  - The page says **key** everywhere it said token (approver key, agent key), in English, Vietnamese and Polish.
+  - A company's row says each reason its agent key was refused for, with its own time and count, instead of the first reason with all of them.
+  - Dates on Companies stay on one line, and the table uses the page's width.
+  - The words say that only a call naming a workspace links a company to it; a call that names none links nothing.
+  - `GET /api/agent-tools` without a key is still refused with several companies (401), but it isn't recorded as the agent's refused call: a check after each restart sent it, and the owner's Home counted one refusal about a minute after every restart. With a wrong key it's recorded as before, and so is every tool call.
 - **An invoice's page shows how it came to owe what it owes** ([#69](https://github.com/therealtimex/pacioli/issues/69)).
   - **Payments and credits:** each posted payment, credit note, journal line, revaluation and loyalty redemption, with its date, document and amount. It ends in **Still owed**, with the due date and the days overdue.
   - A payment or credit note not posted yet gets its own line, which says where it stands: waiting for your approval (with a link to review it), approved and next for your agent to post, rejected, or no approval open.

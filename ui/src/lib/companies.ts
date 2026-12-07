@@ -68,6 +68,31 @@ export interface CompanyWorkspaceRefusal {
   /** #83 P4: the earliest of them ("since"). */
   firstAt?: string;
   lastAt: string;
+  /**
+   * lead r113: each reason with its own count and times, the told one
+   * first. Absent from an older server: then the row says the told one.
+   */
+  reasons?: {
+    reason: CompanyWorkspaceRefusal['reason'];
+    count: number;
+    firstAt: string;
+    lastAt: string;
+  }[];
+}
+
+/** lead r113: the row's sentences, one per reason (or the told one). */
+export function refusalLines(
+  r: CompanyWorkspaceRefusal
+): { reason: string; count: number; firstAt?: string; lastAt: string }[] {
+  return r.reasons?.length ? r.reasons : [r];
+}
+
+/** lead r113: the latest refusal of any reason ("before the link" reads it). */
+export function latestRefusalAt(r: CompanyWorkspaceRefusal): string {
+  return refusalLines(r).reduce(
+    (m, x) => (Date.parse(x.lastAt) > Date.parse(m) ? x.lastAt : m),
+    r.lastAt
+  );
 }
 
 /**

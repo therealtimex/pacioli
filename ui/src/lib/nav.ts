@@ -287,6 +287,9 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'till-close': '72',
   'till-sessions': '72',
   'till-session': '72',
+  // lead r113 (Product/UX S4-4): Companies' table (each company's workspace,
+  // its refusals and its buttons) at 48 rem wrapped a flag to 7 lines.
+  companies: '72',
   // Approvals: 72 rem until #70's slimmer list lands (Product/UX U1 review
   // S2 2, lead r103); then 56.
   list: '72',
@@ -305,7 +308,6 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'new-purchase-invoice': '48',
   settings: '48',
   'month-end': '48',
-  companies: '48',
   'till-cashiers': '48',
   'agent-key': '48',
 };

@@ -188,7 +188,11 @@ export class Router {
           : resolveCompany(req, { agentSurface: !!route.options.agentSurface });
       } catch (e) {
         if (e instanceof CompanyError) {
-          if (route.options.agentSurface && e.refusal)
+          if (
+            route.options.agentSurface &&
+            e.refusal &&
+            !keylessManifestRead(req, url.pathname)
+          )
             recordTokenRefusal(req, url.pathname, e);
           // #83: the company is known; its own record, as #68's.
           if (route.options.agentSurface && e.workspaceRefusal)
@@ -324,6 +328,26 @@ function toolOf(pathname: string): string | null {
   return pathname.startsWith(`${AGENT_TOOLS_PREFIX}/`)
     ? pathname.slice(AGENT_TOOLS_PREFIX.length + 1).replace(/\/+$/, '')
     : null;
+}
+
+/**
+ * lead r113 (the bookkeeper's report): the tool manifest read without a key
+ * (`GET /api/agent-tools`, with or without a final slash, and no
+ * Authorization) asks for no company's data. It's still refused with
+ * several companies (401), but isn't recorded as the agent's refused call:
+ * a check after each restart, or a `curl` by someone reading the skill,
+ * would otherwise raise the owner's alert. A manifest read with a key
+ * that's wrong, and any tool call, are recorded.
+ */
+function keylessManifestRead(
+  req: http.IncomingMessage,
+  pathname: string
+): boolean {
+  return (
+    req.method === 'GET' &&
+    !toolOf(pathname) &&
+    !String(req.headers.authorization ?? '').trim()
+  );
 }
 
 function recordTokenRefusal(
