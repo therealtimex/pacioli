@@ -13,6 +13,7 @@
 import { AgentToolError } from 'agent-tools/errors';
 import { DEFAULT_DATE_FORMAT } from 'fyo/utils/consts';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
+import { setupTimeZone, timeZoneName } from 'models/companyTimeZone';
 import { VN_DATE_FORMAT } from 'regional/vn';
 import path from 'path';
 import { getCountryInfo } from 'utils/misc';
@@ -76,6 +77,8 @@ export interface OfferedCountry {
   /** MM-DD, or null when the country has none (the calendar year then). */
   fiscalYearStart: string | null;
   dateFormat: string | null;
+  /** #84: the zone setup gives it, or null when it has several (none). */
+  timeZone: string | null;
   charts: string[];
   defaultChart: string;
 }
@@ -106,6 +109,7 @@ export function offeredCountries(): OfferedCountry[] {
         // countryInfo's: core applies none of those; Vietnam's regional
         // setup sets dd/MM/yyyy (regional/vn.ts).
         dateFormat: storedDateFormat(name),
+        timeZone: setupTimeZone(name),
         charts: [...own.map((x) => x.name), standard],
         defaultChart: own[0]?.name ?? standard,
       };
@@ -134,6 +138,7 @@ export interface CompanySetupInput {
   fiscalYearStart?: unknown;
   fiscalYearEnd?: unknown;
   chartOfAccounts?: unknown;
+  timeZone?: unknown;
 }
 
 const FIELDS = [
@@ -143,6 +148,7 @@ const FIELDS = [
   'fiscalYearStart',
   'fiscalYearEnd',
   'chartOfAccounts',
+  'timeZone',
 ] as const;
 
 export class CompanySetupFieldError extends SetupInputError {
@@ -226,9 +232,20 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
     );
   }
 
+  // #84 (lead r90 answer 5): optional; an IANA name, kept as given.
+  const timeZoneGiven = text('timeZone', 64);
+  const timeZone = timeZoneGiven ? timeZoneName(timeZoneGiven) : null;
+  if (timeZoneGiven && !timeZone) {
+    throw new CompanySetupFieldError(
+      'timeZone',
+      `"${timeZoneGiven}" is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)`
+    );
+  }
+
   return {
     companyName,
     country: country.name,
+    ...(timeZone ? { timeZone } : {}),
     ...(currency ? { currency } : {}),
     ...(chart ? { chartOfAccounts: chart } : {}),
     ...(fiscalYearStart ? { fiscalYearStart } : {}),

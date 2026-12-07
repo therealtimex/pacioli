@@ -36,10 +36,11 @@
 # #68's testAgentRefusals (6ca5e3b4's #28 testCashFlowForeign came in
 # without a raise); 268 with #77's testGallery (G1c, ui r116); 269 with
 # #82's testLoyaltyUsage; 270 with #80's testTillWait; 271 with #83's
-# testWorkspaceBinding (tools r101); 272 with #78's testCashFlowRealised.
+# testWorkspaceBinding (tools r101); 272 with #78's testCashFlowRealised;
+# 273 with #84's testCompanyTimeZone (core r90).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=272
+MIN_SPEC_FILES=273
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

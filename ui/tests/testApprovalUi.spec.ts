@@ -20567,6 +20567,14 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       page.byTest('companies-new')[0]?.props.onSubmit as (e: unknown) => unknown
     )?.({ preventDefault() {} });
     await until(() => page.byTest('companies-made').length > 0);
+    // The keys show before the list has reloaded (Companies.vue's create):
+    // wait for the row too (#84: one slow reload under a full run read
+    // the list before it came back). Still 3 s at most, so "listed" fails.
+    await until(() =>
+      page
+        .byTest('companies-row')
+        .some((n) => n.props['data-company'] === 'r63-second-co-sample')
+    );
     const appTok = String(
       page.byTest('companies-approverToken')[0]?.props.value ?? ''
     );

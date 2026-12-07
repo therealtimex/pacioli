@@ -43,6 +43,7 @@ import {
   createCompanyFolder,
 } from '../companyFolders';
 import { offeredCountries } from '../companySetup';
+import { timeZoneName } from 'models/companyTimeZone';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { bindingOf } from '../workspaceBinding';
@@ -124,6 +125,7 @@ const FIELDS = [
   'fiscalYearStart',
   'fiscalYearEnd',
   'chartOfAccounts',
+  'timeZone',
 ] as const;
 
 async function create(ctx: RouteContext) {
@@ -147,6 +149,17 @@ async function create(ctx: RouteContext) {
         'company_fields',
         'companyName and country are required'
       );
+    // #84 (lead r90 answer 5): optional; an IANA name, kept as given.
+    if (newCompany.timeZone !== undefined) {
+      const zone = timeZoneName(newCompany.timeZone);
+      if (!zone)
+        throw new HttpError(
+          400,
+          'company_fields',
+          `timeZone: "${newCompany.timeZone}" is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)`
+        );
+      newCompany.timeZone = zone;
+    }
     const who = ownerAct(body, true);
     const before = companies().length;
     const made = await createCompanyFolder(id, newCompany as NewCompanyOptions);

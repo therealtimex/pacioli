@@ -59,6 +59,9 @@ function status() {
           'optional, YYYY-MM-DD; with a start it must be start + 1 year − 1 day',
         chartOfAccounts:
           "optional, one of the country's charts[]; its defaultChart by default",
+        // #84 (lead r90 answer 5).
+        timeZone:
+          "optional, an IANA time zone (e.g. Asia/Ho_Chi_Minh); the country's countries[].timeZone by default (none when null: the owner picks later)",
       },
     },
     countries: offeredCountries(),

@@ -291,9 +291,12 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
       {
         requireSecondApprover: false,
         purchaseOrderApprovalAbove: '30000000.00',
+        // #84: the company's zone, stored at setup (a Vietnam company).
+        timeZone: 'Asia/Ho_Chi_Minh',
+        timeZoneSource: 'set',
       },
     ],
-    'GET: both settings'
+    'GET: both settings and the time zone (#84)'
   );
   const body = { ...approver, purchaseOrderApprovalAbove: '25000000' };
   const set = await call('POST', body);
