@@ -2500,7 +2500,7 @@ export default language({
     'companies.refused.workspaceNotSaved':
       'Pacioli couldn’t record the workspace. Try again shortly.',
     'companies.refused.agentKeyInEnv':
-      'This company’s agent key is set where Pacioli starts, not kept in its data folder, so it can’t be replaced here. Replace it there, then restart Pacioli.',
+      'Main’s agent key is set in PACIOLI_AGENT_TOOL_TOKEN, in the environment Pacioli was started with, not kept in its data folder, so it can’t be replaced here. Change it there, then restart Pacioli.',
     'companies.refused.workspaceRequired':
       'This company is linked to a workspace, and the call didn’t name one.',
     'companies.refused.workspaceMismatch':
@@ -2748,6 +2748,8 @@ export default language({
     'agentAccess.do.connect': 'Connect your agent',
     'agentAccess.do.connectAll': 'Connect your agents',
     'agentAccess.do.companies': 'Open Companies',
+    'agentAccess.askOwner':
+      'Only the installation’s owner can replace or unlink this company’s agent key: ask them to do it on Companies, then dismiss this.',
     'agentAccess.dismiss': 'Dismiss',
     'agentAccess.dismissTitle': 'Dismiss this alert?',
     'agentAccess.dismissWhat':
@@ -2809,6 +2811,60 @@ export default language({
     'companies.act.what.agentKey':
       'Its agent key is shown on this page only, for you to give to {name}’s agent. With it the agent drafts but can’t approve. You can show it again; each time is recorded.',
     'companies.act.send.agentKey': 'Show it',
+    'companies.col.workspace': 'RealTimeX workspace',
+    'companies.workspace.sinceFirstCall':
+      'Linked {at}, by its agent’s first call from it',
+    'companies.workspace.sinceOwner': 'Linked {at}, by you',
+    'companies.workspace.none':
+      'Not linked yet: the first workspace its agent calls from keeps it.',
+    'companies.workspace.how':
+      'Each company’s agent key works from one RealTimeX workspace: the first one its agent calls from, or the one you link it to. A workspace keeps one company’s books.',
+    'companies.workspace.oneCompany':
+      'With one company and no cashiers, Pacioli answers calls on this computer without any key, so the link keeps no one out until you add a company or a cashier.',
+    'companies.workspace.refused.workspace_mismatch':
+      'Its agent key came from another workspace, last at {at}.',
+    'companies.workspace.refused.workspace_has_company':
+      'Its agent key came from a workspace that keeps another company’s books, last at {at}.',
+    'companies.workspace.refused.workspace_required':
+      'Its agent key came without naming its workspace, last at {at}.',
+    'companies.workspace.slug': 'The workspace’s slug',
+    'companies.workspace.slugHelp':
+      'Its id in RealTimeX: letters, digits, dots, dashes or underscores, at most 100 characters. A workspace made from Pacioli’s template names it in BOOKS.md; otherwise ask the agent in that workspace for its workspace slug.',
+    'companies.workspace.slugRequired': 'Give the workspace’s slug.',
+    'companies.replaceKey': 'Replace agent key',
+    'companies.unlink': 'Unlink',
+    'companies.link': 'Link to a workspace',
+    'companies.act.title.replaceKey': 'Replace {name}’s agent key',
+    'companies.act.what.replaceKey':
+      '{name} gets a new agent key, shown once on this page. The old key is refused from the next call, wherever it is. Its workspace link stays. Recorded in your log.',
+    'companies.act.then.replaceKey':
+      'Then put the new key in workspace {slug}’s secret in RealTimeX (Settings → Secrets), in place of the old one.',
+    'companies.act.then.replaceKeyUnlinked':
+      'Then put the new key in the secret of its agent’s workspace in RealTimeX (Settings → Secrets), in place of the old one.',
+    'companies.act.send.replaceKey': 'Replace it',
+    'companies.act.title.unlink': 'Unlink {name} from {slug}',
+    'companies.act.what.unlink':
+      '{name} is no longer linked to workspace {slug}, and gets a new agent key, shown once on this page, so the old workspace stops working. Recorded in your log.',
+    'companies.act.then.unlink':
+      'Then put the new key in the secret of the workspace that keeps {name}’s books from now on (RealTimeX, Settings → Secrets), and delete the old workspace’s secret.',
+    'companies.act.send.unlink': 'Unlink',
+    'companies.act.title.link': 'Link {name} to a workspace',
+    'companies.act.what.link':
+      '{name}’s agent key will work from this workspace only, before its agent calls from it. The key stays the same. Recorded in your log.',
+    'companies.act.send.link': 'Link',
+    'companies.done.linked': '{name} is linked to workspace {slug}.',
+    'companies.done.unlinked':
+      '{name} is unlinked from workspace {slug}. Its new agent key is below.',
+    'companies.done.unlinkedKeyKept':
+      '{name} is unlinked from workspace {slug}, but its agent key is set in PACIOLI_AGENT_TOOL_TOKEN where Pacioli is started, so it was kept: that workspace’s next call would link it again. Link the new workspace now, then change the key there and restart Pacioli.',
+    'companies.done.unlinkStillLinked':
+      '{name}’s agent key was replaced (it’s below), but Pacioli couldn’t remove the link, so it is still linked to workspace {slug}. Put the new key in that workspace’s secret, or try Unlink again.',
+    'companies.replaced.putIn':
+      'Put it in workspace {slug}’s secret in RealTimeX (Settings → Secrets): the Login item {item}, in its API key / Token field, in place of the old key, which no longer works.',
+    'companies.replaced.putInNew':
+      'Put it in the secret of the workspace that will keep this company’s books (RealTimeX, Settings → Secrets): a Login item {item}, the key in its API key / Token field, limited to that workspace. The old key no longer works.',
+    'companies.workspace.refusedCount.one': '({count} refused call)',
+    'companies.workspace.refusedCount.other': '({count} refused calls)',
     'companies.agents.before':
       'This is your first further company: from then on every agent needs its own company’s key, your main company’s agent too. You connect them in the next step.',
     'companies.agents.stepTitle': 'Connect your agents',

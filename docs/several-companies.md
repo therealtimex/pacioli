@@ -170,6 +170,14 @@ Owner only: each takes `main`'s approver token, and each is recorded in `main`'s
 - **`GET /api/companies`** (the owner's) also lists `archived` (`id`, `name`, `archivedAt`) and `countries`, as the setup page offers them, for the owner's New company form.
 - **Moving a folder aside** while Pacioli is stopped still works, but archive instead: a moved folder's tokens are simply unknown, and with only `main` left a request is taken as `main`'s.
 
+**A company's RealTimeX workspace on Companies (#83 part 3).** The owner's Companies page shows, for each open company:
+- **Its workspace,** by slug, and since when: linked by its agent's first call from it, or by the owner. Or **not linked yet**: then the first workspace its agent calls from keeps it. See "One RealTimeX workspace per company" below.
+- **A flag while its agent key is refused for its workspace** (its alert is up): from another workspace, from a workspace that keeps another company's books, or without naming one, with when it last happened and how many calls. It names no workspace. This is how the owner learns of a further company's refusal, which otherwise only that company's approver sees. `GET /api/companies` (the owner's) gives it as `workspaceRefusal`: `{ reason, count, lastAt }`, or `null`. Another workspace, or one keeping another company, is told over a later call that named none; `count` is all three.
+- **Replace agent key**, **Unlink** (when linked) and **Link to a workspace** (when not). Each asks for a reason, sends the owner's name and is recorded in `main`'s log, through the owner's routes below. Replace and Unlink show the new key once, on the page only, with where it goes: the workspace's secret in RealTimeX (**Settings → Secrets**), a **Login** item named `pacioli-agent-<company id>` with the key in its **API key / Token** field, limited to that workspace. The skill reads `secret://pacioli-agent-<company id>`, which is that field when the item has no password. Link asks for the workspace's slug; ask the agent in that workspace for it.
+- **With one company,** a line says the link keeps no one out until there's a second company or a cashier: with one company and no cashiers, calls on this computer are answered without a key.
+
+Home's **Open Companies** on the three workspace alerts opens Companies on that company's row (`#/companies?company=<id>`). A further company's approver can't replace or unlink its key, so their alert says to ask the installation's owner instead, with no Companies button. Refusals on Companies are in words; the code is on the alert as `data-code`.
+
 ## Cashier sign-ins (#65)
 
 Each company's approver can give each cashier their own draft-only sign-in for the till.

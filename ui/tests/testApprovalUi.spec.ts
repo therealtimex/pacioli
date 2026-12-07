@@ -20573,6 +20573,13 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     const agentTok = String(
       page.byTest('companies-agentToken')[0]?.props.value ?? ''
     );
+    // The list reloads after the keys are shown (#83 P3: a longer row):
+    // wait for it rather than race it.
+    await until(() =>
+      page
+        .byTest('companies-row')
+        .some((n) => n.props['data-company'] === 'r63-second-co-sample')
+    );
     const rows = page
       .byTest('companies-row')
       .map((n) => n.props['data-company']);
@@ -20709,10 +20716,15 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       ) => unknown
     )?.({ preventDefault() {} });
     await until(() => forced.byTest('companies-new-error').length > 0);
-    t.equal(
-      flat(forced.byTest('companies-new-error')[0]),
-      `${translate('en', 'companies.refused.ownerOnly')} (owner_only)`,
-      'a non-owner’s New company: refused (403 owner_only), in plain words'
+    // #83 P3 (Product/UX r121 e): words only on the page; the code is the
+    // alert's data-code.
+    t.deepEqual(
+      [
+        flat(forced.byTest('companies-new-error')[0]),
+        forced.byTest('companies-new-error')[0]?.props['data-code'],
+      ],
+      [translate('en', 'companies.refused.ownerOnly'), 'owner_only'],
+      'a non-owner’s New company: refused (403 owner_only), in plain words, no "(code)"; the code is data-code'
     );
     forced.unmount();
 
@@ -20768,6 +20780,460 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     for (const [k, v] of Object.entries(storesBefore))
       if (v === undefined) delete gs[k];
       else gs[k] = v;
+  }
+  t.end();
+});
+
+test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companies shows each company’s workspace and since when, flags a workspace refusal, replaces, unlinks and links (reason, recorded), says where the new key goes, and lands on ?company=', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const { when } = await import('../src/lib/format');
+  type N83 = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N83 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N83 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const press = async (n: N83 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const AT_A = '2026-12-05T03:04:00.000Z';
+  const AT_B = '2026-12-04T02:00:00.000Z';
+  const REFUSED_AT = '2026-12-06T08:30:00.000Z';
+  const KEY = 'p3-synthetic-new-agent-key-0123456789abcdef0123456789abcdef';
+  const companiesOf = (
+    n: number
+  ): import('../src/lib/companies').CompaniesView => ({
+    owner: true,
+    companies: [
+      {
+        id: 'main',
+        name: 'Synth Main (sample)',
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: null,
+        workspaceRefusal: null,
+      },
+      {
+        id: 'synth-a',
+        name: 'Synth A (sample)',
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: {
+          workspaceSlug: 'synth-ws-a',
+          boundAt: AT_A,
+          boundBy: 'first_call',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch' as const,
+          count: 3,
+          lastAt: REFUSED_AT,
+        },
+      },
+      {
+        id: 'synth-b',
+        name: 'Synth B (sample)',
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: AT_B,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: null,
+      },
+    ].slice(0, n),
+    broken: [],
+    archived: [],
+    countries: [],
+  });
+  const sent: [string, string, Record<string, unknown>][] = [];
+  let answer: (name: string) => Promise<unknown> = async () => ({});
+  const owner = (name: string) =>
+    (async (_tk: string, id: string, body: Record<string, unknown>) => {
+      sent.push([name, id, body]);
+      return answer(name);
+    }) as never;
+  let listed = 3;
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => companiesOf(listed),
+        replaceAgentKey: owner('replaceAgentKey'),
+        linkWorkspace: owner('linkWorkspace'),
+        unlinkWorkspace: owner('unlinkWorkspace'),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N83 | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+
+    // 1. Each company's workspace, since when, by whom; or none yet.
+    t.deepEqual(
+      ['main', 'synth-a', 'synth-b'].map((id) => {
+        const r = rowOf(page, id);
+        return [
+          id,
+          inRow(r, 'companies-workspace-slug').map(flat),
+          inRow(r, 'companies-workspace-since').map(flat),
+          inRow(r, 'companies-workspace-none').map(flat),
+        ];
+      }),
+      [
+        ['main', [], [], [ses.t('companies.workspace.none')]],
+        [
+          'synth-a',
+          ['synth-ws-a'],
+          [ses.t('companies.workspace.sinceFirstCall', { at: when(AT_A) })],
+          [],
+        ],
+        [
+          'synth-b',
+          ['synth-ws-b'],
+          [ses.t('companies.workspace.sinceOwner', { at: when(AT_B) })],
+          [],
+        ],
+      ],
+      'each company’s workspace and since when (its agent’s first call, or you); none yet: the first workspace its agent calls from keeps it'
+    );
+
+    // 2. lead r106: a workspace refusal flagged on the owner's row, in words.
+    const flags = page.byTest('companies-workspace-refused');
+    t.deepEqual(
+      flags.map((n) => [
+        n.props['data-reason'],
+        flat(n),
+        rowOf(page, 'synth-a') &&
+          inRow(rowOf(page, 'synth-a'), 'companies-workspace-refused').length,
+      ]),
+      [
+        [
+          'workspace_mismatch',
+          `${ses.t('companies.workspace.refused.workspace_mismatch', {
+            at: when(REFUSED_AT),
+          })} ${ses.tn('companies.workspace.refusedCount', 3)}`,
+          1,
+        ],
+      ],
+      'a company whose agent key is refused for its workspace is flagged on its row (words, the count), only that row'
+    );
+    t.deepEqual(
+      co.workspaceRefusalKey('workspace_has_company') ===
+        'companies.workspace.refused.workspace_has_company' &&
+        co.workspaceRefusalKey('anything else') ===
+          'companies.workspace.refused.workspace_required',
+      true,
+      'each of the three reasons has its words (an unknown one reads as none named)'
+    );
+
+    // 3. The owner's actions per row: Replace on every company; Unlink when
+    // linked, Link when not.
+    t.deepEqual(
+      ['main', 'synth-a', 'synth-b'].map((id) =>
+        ['companies-replace-key', 'companies-unlink', 'companies-link'].map(
+          (b) => inRow(rowOf(page, id), b).length
+        )
+      ),
+      [
+        [1, 0, 1],
+        [1, 1, 0],
+        [1, 1, 0],
+      ],
+      'Replace agent key on every row; Unlink when linked, Link when not'
+    );
+    t.deepEqual(
+      [
+        page.byTest('companies-workspace-how').map(flat),
+        page.byTest('companies-workspace-one').length,
+      ],
+      [[ses.t('companies.workspace.how')], 0],
+      'how a company gets its workspace, said once; the one-company line only with one company'
+    );
+
+    // 4. Replace: what it does and where the new key goes (S3-4), a reason
+    // required, then the key shown once with the secret's item and field.
+    await press(inRow(rowOf(page, 'synth-a'), 'companies-replace-key')[0]);
+    await until(() => page.byTest('companies-act-what').length > 0);
+    const replaceWords = [
+      flat(page.byTest('companies-act-what')[0]),
+      flat(page.byTest('companies-act-then')[0]),
+    ];
+    await press(page.byTest('companies-act-send')[0]);
+    const noReason = sent.length;
+    fire(page.byTest('companies-act-reason')[0], 'P3: the key was in a chat');
+    answer = async () => ({ id: 'synth-a', agentToken: KEY });
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-revealed-token').length > 0);
+    t.deepEqual(
+      [
+        replaceWords,
+        noReason,
+        sent[0],
+        page.byTest('companies-revealed-token')[0]?.props.value,
+        flat(page.byTest('companies-revealed-secret')[0]),
+      ],
+      [
+        [
+          ses.t('companies.act.what.replaceKey', {
+            name: 'Synth A (sample)',
+            slug: 'synth-ws-a',
+          }),
+          ses.t('companies.act.then.replaceKey', {
+            name: 'Synth A (sample)',
+            slug: 'synth-ws-a',
+          }),
+        ],
+        0,
+        [
+          'replaceAgentKey',
+          'synth-a',
+          {
+            approverId: 'Demo Owner',
+            approverKind: 'human',
+            reason: 'P3: the key was in a chat',
+          },
+        ],
+        KEY,
+        ses.t('companies.replaced.putIn', {
+          slug: 'synth-ws-a',
+          item: 'pacioli-agent-synth-a',
+        }),
+      ],
+      'Replace: what it does and where the new key goes (S3-4); nothing sent without a reason; then the new key, shown once, with the Login item and field to put it in (S4-9)'
+    );
+    await press(page.byTest('companies-revealed-saved')[0]);
+
+    // 5. Link: the slug (where to find it, S4-7), checked as the server
+    // checks it, sent small.
+    await press(inRow(rowOf(page, 'main'), 'companies-link')[0]);
+    await until(() => page.byTest('companies-act-slug').length > 0);
+    fire(page.byTest('companies-act-reason')[0], 'P3: link ahead');
+    const slugErr = async (v: string) => {
+      fire(page.byTest('companies-act-slug')[0], v);
+      await press(page.byTest('companies-act-send')[0]);
+      return page
+        .byTest('field-error')
+        .filter((n) => n.props['data-field'] === 'slug')
+        .map(flat)
+        .join(' ');
+    };
+    const before = sent.length;
+    const errs = [await slugErr(''), await slugErr('Not a slug!')];
+    answer = async () => ({
+      id: 'main',
+      workspace: {
+        workspaceSlug: 'synth-ws-m',
+        boundAt: AT_A,
+        boundBy: 'owner',
+      },
+    });
+    fire(page.byTest('companies-act-slug')[0], ' Synth-WS-M ');
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-notice').length > 0);
+    t.deepEqual(
+      [
+        errs,
+        sent.length - before,
+        sent[sent.length - 1],
+        flat(page.byTest('companies-notice')[0]),
+      ],
+      [
+        [
+          ses.t('companies.workspace.slugRequired'),
+          ses.t('companies.refused.workspaceSlug'),
+        ],
+        1,
+        [
+          'linkWorkspace',
+          'main',
+          {
+            approverId: 'Demo Owner',
+            approverKind: 'human',
+            reason: 'P3: link ahead',
+            workspaceSlug: 'synth-ws-m',
+          },
+        ],
+        ses.t('companies.done.linked', {
+          name: 'Synth Main (sample)',
+          slug: 'synth-ws-m',
+        }),
+      ],
+      'Link: no slug, or one the server wouldn’t keep, is refused here in words; a good one is sent in small letters, with who and why'
+    );
+
+    // 6. Unlink: the three answers, in our words (never the server's why).
+    const unlink = async (r: Record<string, unknown>) => {
+      answer = async () => r;
+      await press(inRow(rowOf(page, 'synth-b'), 'companies-unlink')[0]);
+      await until(() => page.byTest('companies-act-reason').length > 0);
+      const words = [
+        flat(page.byTest('companies-act-what')[0]),
+        flat(page.byTest('companies-act-then')[0]),
+      ];
+      fire(
+        page.byTest('companies-act-reason')[0],
+        'P3: moved to a new workspace'
+      );
+      await press(page.byTest('companies-act-send')[0]);
+      await until(() => page.byTest('companies-notice').length > 0);
+      const out = [
+        words,
+        flat(page.byTest('companies-notice')[0]),
+        page.byTest('companies-revealed-token')[0]?.props.value ?? null,
+        flat(page.byTest('companies-revealed-secret')[0]),
+        flat(page.root).includes('SERVER WHY'),
+      ];
+      if (page.byTest('companies-revealed-saved').length)
+        await press(page.byTest('companies-revealed-saved')[0]);
+      return out;
+    };
+    const was = {
+      workspaceSlug: 'synth-ws-b',
+      boundAt: AT_B,
+      boundBy: 'owner',
+    };
+    const B = { name: 'Synth B (sample)', slug: 'synth-ws-b' };
+    t.deepEqual(
+      [
+        await unlink({
+          id: 'synth-b',
+          unbound: was,
+          agentToken: KEY,
+          agentKeyReplaced: true,
+        }),
+        await unlink({
+          id: 'synth-b',
+          unbound: null,
+          stillBound: was,
+          agentToken: KEY,
+          agentKeyReplaced: true,
+          why: 'SERVER WHY',
+        }),
+        await unlink({
+          id: 'synth-b',
+          unbound: was,
+          agentToken: null,
+          agentKeyReplaced: false,
+          why: 'SERVER WHY',
+        }),
+      ],
+      [
+        [
+          [
+            ses.t('companies.act.what.unlink', B),
+            ses.t('companies.act.then.unlink', B),
+          ],
+          ses.t('companies.done.unlinked', B),
+          KEY,
+          ses.t('companies.replaced.putInNew', {
+            item: 'pacioli-agent-synth-b',
+          }),
+          false,
+        ],
+        [
+          [
+            ses.t('companies.act.what.unlink', B),
+            ses.t('companies.act.then.unlink', B),
+          ],
+          ses.t('companies.done.unlinkStillLinked', B),
+          KEY,
+          ses.t('companies.replaced.putIn', {
+            slug: 'synth-ws-b',
+            item: 'pacioli-agent-synth-b',
+          }),
+          false,
+        ],
+        [
+          [
+            ses.t('companies.act.what.unlink', B),
+            ses.t('companies.act.then.unlink', B),
+          ],
+          ses.t('companies.done.unlinkedKeyKept', B),
+          null,
+          '',
+          false,
+        ],
+      ],
+      'Unlink: unlinked with a new key (for the next workspace’s secret); still linked after the key was replaced (for that workspace’s secret); main’s key kept where Pacioli starts (no key shown); always in our words, never the server’s why'
+    );
+
+    // 7. A refusal: words only, the code as data-code (Product/UX r121 e).
+    answer = async () => {
+      throw new ApiError(
+        409,
+        'company_not_bound',
+        'refused: company_not_bound'
+      );
+    };
+    await press(inRow(rowOf(page, 'synth-b'), 'companies-unlink')[0]);
+    fire(page.byTest('companies-act-reason')[0], 'P3: again');
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-act-error').length > 0);
+    const err = page.byTest('companies-act-error')[0];
+    t.deepEqual(
+      [flat(err), err?.props['data-code']],
+      [ses.t('companies.refused.companyNotBound'), 'company_not_bound'],
+      'a refused Unlink in words only; the code is data-code'
+    );
+    page.unmount();
+
+    // 8. ?company= (Home's Open Companies for a workspace alert): that row
+    // is marked; an id that isn't one marks none.
+    const landedOn = async (q: string) => {
+      const m = await mountApp(
+        'Companies.vue',
+        `/companies?company=${q}`,
+        {},
+        mocks
+      );
+      await until(() => m.byTest('companies-row').length === 3);
+      const out = m
+        .byTest('companies-row')
+        .filter((n) => n.props['data-landed'] === 'true')
+        .map((n) => [n.props['data-company'], n.props.tabindex]);
+      m.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [
+        await landedOn('synth-a'),
+        await landedOn('main'),
+        await landedOn('Not%20an%20id!'),
+        await landedOn('synth-zz'),
+      ],
+      [[['synth-a', '-1']], [['main', '-1']], [], []],
+      '?company=<id> marks that company’s row (focusable, scrolled to); a value that isn’t a company id, or no such company, marks none'
+    );
+
+    // 9. verifier r75 note 5: with one company, the link keeps no one out.
+    listed = 1;
+    const one = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => one.byTest('companies-row').length === 1);
+    t.deepEqual(
+      one.byTest('companies-workspace-one').map(flat),
+      [ses.t('companies.workspace.oneCompany')],
+      'one company: the line that the link keeps no one out until a company or a cashier is added'
+    );
+    one.unmount();
+  } finally {
+    ses.signOut();
   }
   t.end();
 });
@@ -21064,9 +21530,12 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
       await press(back.byTest('companies-act-send')[0]);
       await until(() => back.byTest('companies-act-error').length > 0);
       const out = [
+        // #83 P3 (Product/UX r121 e): words, no "(code)"; data-code has it.
         flat(back.byTest('companies-act-error')[0]).startsWith(
-          `${translate('en', co.COMPANY_REFUSALS[code] ?? code)} (${code})`
-        ),
+          translate('en', co.COMPANY_REFUSALS[code] ?? code)
+        ) &&
+          !flat(back.byTest('companies-act-error')[0]).includes(`(${code})`) &&
+          back.byTest('companies-act-error')[0]?.props['data-code'] === code,
         back
           .byTest('companies-act-pending-approvals')
           .map((n) => flat(n))
@@ -21236,14 +21705,15 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
       'companies-reveal',
       'companies-archive',
       'companies-unarchive',
+      // #83 P3: the workspace actions are the owner's too.
+      'companies-replace-key',
+      'companies-unlink',
+      'companies-link',
     ].map((b) => plain.byTest(b).length);
     plain.unmount();
     t.deepEqual(
       [forcedText, plainButtons],
-      [
-        `${translate('en', 'companies.refused.ownerOnly')} (owner_only)`,
-        [0, 0, 0, 0],
-      ],
+      [translate('en', 'companies.refused.ownerOnly'), [0, 0, 0, 0, 0, 0, 0]],
       'not the owner: no actions; a forced one is refused (403 owner_only), in words'
     );
   } finally {
@@ -24570,6 +25040,11 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     'workspace_mismatch',
     'workspace_has_company',
   ];
+  /** #83: the three that say the company's agent key is out of place. */
+  const isWs = (r: Reason) =>
+    r === 'workspace_required' ||
+    r === 'workspace_mismatch' ||
+    r === 'workspace_has_company';
   const INSTALLATION_REASONS: Reason[] = [
     'no_key',
     'unknown_key',
@@ -24730,6 +25205,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         // reading 3a): a workspace refusal or a refused folder isn't that.
         r === 'no_key' || r === 'unknown_key'
         ? '/companies?agents=1'
+        : // #83 P3 (Product/UX S2-1): a workspace alert lands on this
+        // company's row.
+        isWs(r)
+        ? '/companies?company=main'
         : '/companies',
       ses.t(acc.actionKey(r)),
       false,
@@ -24739,8 +25218,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     ];
     const homes: unknown[] = [];
     const expected: unknown[] = [];
+    // #83 P3: a workspace alert's Companies is the owner's (main's token);
+    // a further company's approver is pinned below (ask the owner).
     for (const r of COMPANY_REASONS) {
-      homes.push(await home(view(scope(r), null, false)));
+      homes.push(await home(view(scope(r), null, isWs(r))));
       expected.push([expectHome('company', r)]);
     }
     for (const r of INSTALLATION_REASONS) {
@@ -24783,15 +25264,58 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ] as Reason[]
       ).map((r) => [r, hrefOf(r)]),
       [
-        ['workspace_required', '/companies'],
-        ['workspace_mismatch', '/companies'],
-        ['workspace_has_company', '/companies'],
+        ['workspace_required', '/companies?company=main'],
+        ['workspace_mismatch', '/companies?company=main'],
+        ['workspace_has_company', '/companies?company=main'],
         ['archived_company', '/companies'],
         ['unopened_company', '/companies'],
         ['no_key', '/companies?agents=1'],
         ['unknown_key', '/companies?agents=1'],
       ],
-      'lead r122 (#83 reading 3a): only "Connect your agents" (no key, an unknown key) opens Companies on that step (?agents=1); a workspace refusal or a refused folder opens Companies without it'
+      'lead r122 (#83 reading 3a): only "Connect your agents" (no key, an unknown key) opens Companies on that step (?agents=1); a refused folder opens Companies without it, and (#83 P3, Product/UX S2-1) a workspace refusal lands on the company\'s row (?company=main)'
+    );
+    // #83 P3 (lead r106): a further company's approver can't replace or
+    // unlink its key: the alert says to ask the installation's owner, with
+    // no Companies button; Dismiss stays.
+    const furtherHome = async (r: Reason) => {
+      const m = await mountApp(
+        'Home.vue',
+        '/',
+        {},
+        withApi({
+          agentAccess: async () => ({
+            ...view(scope(r), null, false),
+            company: { ...scope(r), id: 'synth-a' },
+          }),
+        })
+      );
+      await until(() => m.byTest('home-agent-alert').length > 0);
+      const out = [
+        r,
+        m.byTest('home-agent-alert-ask-owner').map((n) => flat(n)),
+        m.byTest('home-agent-alert-action').length,
+        m.byTest('home-agent-alert-dismiss').length,
+      ];
+      m.unmount();
+      return out;
+    };
+    const further: unknown[] = [];
+    for (const r of COMPANY_REASONS) further.push(await furtherHome(r));
+    t.deepEqual(
+      further,
+      COMPANY_REASONS.map((r) =>
+        isWs(r)
+          ? [r, [ses.t('agentAccess.askOwner')], 0, 1]
+          : [
+              r,
+              [],
+              // the approver key's alert has its How to replace it as the
+              // action until the agent connects
+              1,
+              1,
+            ]
+      ),
+      "#83 P3 (lead r106): a further company's approver reads, for a workspace alert, to ask the installation's owner (no Companies button; Dismiss stays); its other alerts are as before"
     );
     t.deepEqual(
       homes,
@@ -25714,7 +26238,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         'workspace_mismatch',
         ses.t('agentAccess.reason.workspace_mismatch', { at: when(AT) }),
         ses.tn('agentAccess.count', 2, { first: when(FIRST) }),
-        '/companies',
+        '/companies?company=main',
       ],
       'lead r123 on Home: Pearl Street’s run (another workspace, then none) shows another workspace’s words, “2 refused calls”, Open Companies without the agents step'
     );

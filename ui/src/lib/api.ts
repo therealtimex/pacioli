@@ -522,6 +522,51 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         { ...body, confirm: 'show' }
       ),
     /**
+     * #83 P3, the owner only (each recorded in main's log, never with a
+     * key): a new agent key, shown once by the caller; the old one is
+     * refused from the next call, and the workspace link stays.
+     */
+    replaceAgentKey: (token: string, id: string, body: OwnerActBody) =>
+      call<{ id: string; agentToken: string }>(
+        token,
+        'POST',
+        `api/companies/${encodeURIComponent(id)}/agent-token/replace`,
+        { ...body, confirm: 'replace' }
+      ),
+    /** #83 P3: link a company to a workspace ahead of its agent's call. */
+    linkWorkspace: (
+      token: string,
+      id: string,
+      body: OwnerActBody & { workspaceSlug: string }
+    ) =>
+      call<{ id: string; workspace: import('./companies').CompanyWorkspace }>(
+        token,
+        'POST',
+        `api/companies/${encodeURIComponent(id)}/workspace`,
+        body
+      ),
+    /**
+     * #83 P3: unlink; the agent key is replaced (shown once), so the old
+     * workspace stops working. main with its key set where Pacioli starts
+     * keeps it (`agentKeyReplaced: false`, `why`). If the link can't be
+     * removed after the key was replaced, `unbound` is null and
+     * `stillBound` names it, with `why`.
+     */
+    unlinkWorkspace: (token: string, id: string, body: OwnerActBody) =>
+      call<{
+        id: string;
+        unbound: import('./companies').CompanyWorkspace | null;
+        stillBound?: import('./companies').CompanyWorkspace;
+        agentToken: string | null;
+        agentKeyReplaced: boolean;
+        why?: string;
+      }>(
+        token,
+        'POST',
+        `api/companies/${encodeURIComponent(id)}/workspace/unbind`,
+        { ...body, confirm: 'unbind' }
+      ),
+    /**
      * #68: the agent's refused calls, the company's (its approver); the
      * owner also gets the installation's.
      */

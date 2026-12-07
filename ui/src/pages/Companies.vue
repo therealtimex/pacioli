@@ -24,12 +24,29 @@
  *   says every agent will need its own company's key; when one open
  *   company becomes two (made, or unarchived: agentKeysNowRequired) a
  *   "Connect your agents" step offers main's agent key.
+ * - #83 P3 (lead r101, r106, r108; Product/UX S2-1, S3-4, S4-7, S4-8), the
+ *   owner: each company's RealTimeX workspace and since when (or that the
+ *   first workspace its agent calls from will keep it), Replace agent key,
+ *   Unlink and Link (each with a reason and a confirmation, recorded), a
+ *   flag on the row while the company's agent key is refused for its
+ *   workspace, and `?company=<id>` (Home's "Open Companies" for those
+ *   alerts) lands on that company's row. Refusals in words only; the code
+ *   is a data attribute (Product/UX r121 e).
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import {
   brokenReasonKey,
+  companyFromQuery,
   COMPANY_REFUSALS,
   emptyNewCompany,
   newCompanyBody,
@@ -39,13 +56,15 @@ import {
   renameIssue,
   suggestedId,
   withCountry,
+  workspaceRefusalKey,
+  workspaceSlugIssue,
   type CompaniesView,
   type MadeCompany,
   type NewCompanyForm,
 } from '../lib/companies';
 import { fiscalYearEnd, fiscalYearStartFrom } from '../lib/setup';
 import { today, when } from '../lib/format';
-import { session, signOut, t } from '../lib/session';
+import { session, signOut, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
 import { useLoad } from '../lib/useLoad';
@@ -66,7 +85,22 @@ usePageTitle(() => t('companies.title'));
 const router = useRouter();
 const route = useRoute();
 const list = useLoad(async () => api.companies(token()));
-onMounted(list.load);
+/**
+ * #83 P3: Home's "Open Companies" for a workspace alert names the company
+ * (`?company=<id>`): its row is marked, scrolled to and focused, once.
+ */
+const landed = ref<string | null>(companyFromQuery(route.query.company));
+onMounted(async () => {
+  await list.load();
+  if (!landed.value) return;
+  await nextTick();
+  const row = document.querySelector<HTMLElement>(
+    `[data-test="companies-row"][data-company="${landed.value}"]`
+  );
+  if (!row) return;
+  row.scrollIntoView?.({ block: 'center' });
+  row.focus();
+});
 const view = computed<CompaniesView | null>(() => list.data.value);
 const brokenWords = (reason: string) => {
   const k = brokenReasonKey(reason);
@@ -115,13 +149,20 @@ const sendError = ref('');
 const made = ref<MadeCompany | null>(null);
 const copied = ref('');
 
+/**
+ * A refusal in words. Product/UX (#83 r121 e): no "(code)" on the page; the
+ * code goes on the alert as `data-code` (refusalCode).
+ */
 function refusal(err: unknown): string {
   if (err instanceof ApiError) {
     const k = COMPANY_REFUSALS[err.code];
-    if (k) return `${t(k)} (${err.code})`;
+    if (k) return t(k);
   }
   return handleError(err);
 }
+const refusalCode = (err: unknown): string | undefined =>
+  err instanceof ApiError ? err.code : undefined;
+const sendErrorCode = ref<string | undefined>();
 
 async function create() {
   tried.value = true;
@@ -142,6 +183,7 @@ async function create() {
     await list.load({ keep: true });
   } catch (err) {
     sendError.value = refusal(err);
+    sendErrorCode.value = refusalCode(err);
   } finally {
     sending.value = false;
   }
@@ -167,9 +209,27 @@ onBeforeUnmount(() => {
 });
 
 // ------------------------------------------------- the owner's actions (#64)
-type ActKind = 'rename' | 'archive' | 'unarchive' | 'reveal' | 'agentKey';
-const act = ref<{ kind: ActKind; id: string; name: string } | null>(null);
+type ActKind =
+  | 'rename'
+  | 'archive'
+  | 'unarchive'
+  | 'reveal'
+  | 'agentKey'
+  // #83 P3, the owner's workspace actions.
+  | 'replaceKey'
+  | 'unlink'
+  | 'link';
+const act = ref<{
+  kind: ActKind;
+  id: string;
+  name: string;
+  /** #83 P3: the workspace the company is linked to, for the words. */
+  slug: string;
+} | null>(null);
 const actReason = ref('');
+/** #83 P3, Link: the workspace's slug. */
+const actSlug = ref('');
+const actErrorCode = ref<string | undefined>();
 const actName = ref('');
 const actTried = ref(false);
 const actSending = ref(false);
@@ -185,6 +245,11 @@ const revealed = ref<{
   name: string;
   which: 'approverToken' | 'agentToken';
   token: string;
+  /**
+   * #83 P3 (Product/UX S3-4): a replaced key: put it in the workspace's
+   * secret; `slug` names the workspace when the company is linked.
+   */
+  replaced?: { slug: string };
 } | null>(null);
 /**
  * #68: one open company became two: every agent needs its own key now.
@@ -199,12 +264,26 @@ const mainCompany = computed(
 const firstFurther = computed(() => view.value?.companies.length === 1);
 const revealCopied = ref('');
 
-function openAct(kind: ActKind, c: { id: string; name: string | null }) {
-  act.value = { kind, id: c.id, name: c.name || c.id };
+function openAct(
+  kind: ActKind,
+  c: {
+    id: string;
+    name: string | null;
+    workspace?: { workspaceSlug: string } | null;
+  }
+) {
+  act.value = {
+    kind,
+    id: c.id,
+    name: c.name || c.id,
+    slug: c.workspace?.workspaceSlug ?? '',
+  };
   actReason.value = '';
   actName.value = kind === 'rename' ? c.name ?? '' : '';
+  actSlug.value = '';
   actTried.value = false;
   actError.value = '';
+  actErrorCode.value = undefined;
   actPending.value = null;
 }
 function closeAct() {
@@ -212,11 +291,15 @@ function closeAct() {
 }
 const actIssues = computed(() => {
   if (!actTried.value || !act.value) return {};
-  const out: { reason?: string; name?: string } = {};
+  const out: { reason?: string; name?: string; slug?: string } = {};
   if (!actReason.value.trim()) out.reason = 'companies.act.reasonRequired';
   if (act.value.kind === 'rename') {
     const k = renameIssue(actName.value);
     if (k) out.name = k;
+  }
+  if (act.value.kind === 'link') {
+    const k = workspaceSlugIssue(actSlug.value);
+    if (k) out.slug = k;
   }
   return out;
 });
@@ -225,11 +308,16 @@ async function sendAct() {
   if (!a) return;
   actTried.value = true;
   actError.value = '';
+  actErrorCode.value = undefined;
   actPending.value = null;
   if (Object.keys(actIssues.value).length) {
     // lead r97 (Product/UX S4 12): to the first field that says what's missing.
     void focusAfter(
-      actIssues.value.name ? '#companies-act-name' : '#companies-act-reason'
+      actIssues.value.name
+        ? '#companies-act-name'
+        : actIssues.value.slug
+        ? '#companies-act-slug'
+        : '#companies-act-reason'
     );
     return;
   }
@@ -262,6 +350,48 @@ async function sendAct() {
         before: r.before || a.id,
         after: r.after,
       });
+    } else if (a.kind === 'replaceKey') {
+      // #83 P3: the old key is refused from the next call; the link stays.
+      const r = await api.replaceAgentKey(token(), a.id, body);
+      notice.value = '';
+      revealCopied.value = '';
+      revealed.value = {
+        id: a.id,
+        name: a.name,
+        which: 'agentToken',
+        token: r.agentToken,
+        replaced: { slug: a.slug },
+      };
+    } else if (a.kind === 'link') {
+      const r = await api.linkWorkspace(token(), a.id, {
+        ...body,
+        workspaceSlug: actSlug.value.trim().toLowerCase(),
+      });
+      notice.value = t('companies.done.linked', {
+        name: a.name,
+        slug: r.workspace.workspaceSlug,
+      });
+    } else if (a.kind === 'unlink') {
+      const r = await api.unlinkWorkspace(token(), a.id, body);
+      // Words of our own, never the server's `why` (an English sentence).
+      notice.value = r.stillBound
+        ? t('companies.done.unlinkStillLinked', {
+            name: a.name,
+            slug: r.stillBound.workspaceSlug,
+          })
+        : r.agentKeyReplaced
+        ? t('companies.done.unlinked', { name: a.name, slug: a.slug })
+        : t('companies.done.unlinkedKeyKept', { name: a.name, slug: a.slug });
+      revealCopied.value = '';
+      revealed.value = r.agentToken
+        ? {
+            id: a.id,
+            name: a.name,
+            which: 'agentToken',
+            token: r.agentToken,
+            replaced: { slug: r.stillBound?.workspaceSlug ?? '' },
+          }
+        : null;
     } else if (a.kind === 'agentKey') {
       const r = await api.companyAgentToken(token(), a.id, body);
       notice.value = '';
@@ -293,6 +423,7 @@ async function sendAct() {
     await list.load({ keep: true });
   } catch (err) {
     actError.value = refusal(err);
+    actErrorCode.value = refusalCode(err);
     actPending.value =
       err instanceof ApiError && err.code === 'company_has_pending'
         ? pendingWork(err.details)
@@ -381,17 +512,22 @@ function switchCompany() {
               <th role="columnheader">{{ t('companies.col.id') }}</th>
               <th role="columnheader">{{ t('companies.col.country') }}</th>
               <th role="columnheader">{{ t('companies.col.currency') }}</th>
+              <th role="columnheader">{{ t('companies.col.workspace') }}</th>
               <th role="columnheader">
                 <span class="sr-only">{{ t('companies.col.actions') }}</span>
               </th>
             </tr>
           </thead>
           <tbody role="rowgroup">
+            <!-- #83 P3: Home's "Open Companies" lands here (?company=). -->
             <tr
               v-for="c in view.companies"
               :key="c.id"
               role="row"
+              tabindex="-1"
               :data-company="c.id"
+              :data-landed="landed === c.id ? 'true' : undefined"
+              :class="landed === c.id ? 'bg-status-info-surface' : undefined"
               data-test="companies-row"
             >
               <td class="break-words" role="cell">
@@ -412,6 +548,60 @@ function switchCompany() {
               <td role="cell" :data-label="t('companies.col.currency')">
                 {{ c.currency ?? '—' }}
               </td>
+              <!-- #83 P3 (Product/UX S2-1): which workspace keeps it, since
+                   when; or that its agent's first workspace will. -->
+              <td
+                role="cell"
+                class="break-words"
+                :data-label="t('companies.col.workspace')"
+                data-test="companies-workspace"
+              >
+                <template v-if="c.workspace">
+                  <span class="id" data-test="companies-workspace-slug">{{
+                    c.workspace.workspaceSlug
+                  }}</span>
+                  <span
+                    class="block text-sm text-text-muted"
+                    data-test="companies-workspace-since"
+                    >{{
+                      t(
+                        c.workspace.boundBy === 'owner'
+                          ? 'companies.workspace.sinceOwner'
+                          : 'companies.workspace.sinceFirstCall',
+                        { at: when(c.workspace.boundAt) }
+                      )
+                    }}</span
+                  >
+                </template>
+                <span
+                  v-else
+                  class="text-sm text-text-muted"
+                  data-test="companies-workspace-none"
+                  >{{ t('companies.workspace.none') }}</span
+                >
+                <!-- lead r106: a further company's workspace refusal reaches
+                     only its own approver, who can't act: the owner sees it
+                     here while its alert is up. -->
+                <p
+                  v-if="c.workspaceRefusal"
+                  class="mt-1 text-sm text-status-warn-fg"
+                  role="note"
+                  :data-reason="c.workspaceRefusal.reason"
+                  data-test="companies-workspace-refused"
+                >
+                  {{
+                    t(workspaceRefusalKey(c.workspaceRefusal.reason), {
+                      at: when(c.workspaceRefusal.lastAt),
+                    })
+                  }}{{ ' '
+                  }}{{
+                    tn(
+                      'companies.workspace.refusedCount',
+                      c.workspaceRefusal.count
+                    )
+                  }}
+                </p>
+              </td>
               <td role="cell" :data-label="t('companies.col.actions')">
                 <div class="flex flex-wrap gap-2">
                   <Button
@@ -428,6 +618,30 @@ function switchCompany() {
                     data-test="companies-agent-key"
                     @click="openAct('agentKey', c)"
                     >{{ t('companies.agentKey') }}</Button
+                  >
+                  <!-- #83 P3 (lead r101): the owner-only workspace actions. -->
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-test="companies-replace-key"
+                    @click="openAct('replaceKey', c)"
+                    >{{ t('companies.replaceKey') }}</Button
+                  >
+                  <Button
+                    v-if="c.workspace"
+                    variant="outline"
+                    size="sm"
+                    data-test="companies-unlink"
+                    @click="openAct('unlink', c)"
+                    >{{ t('companies.unlink') }}</Button
+                  >
+                  <Button
+                    v-else
+                    variant="outline"
+                    size="sm"
+                    data-test="companies-link"
+                    @click="openAct('link', c)"
+                    >{{ t('companies.link') }}</Button
                   >
                   <!-- main is never archived, nor its approver token shown. -->
                   <template v-if="c.id !== 'main'">
@@ -451,6 +665,18 @@ function switchCompany() {
             </tr>
           </tbody>
         </table>
+        <!-- #83 P3: how a company gets its workspace; verifier r75 note 5:
+             with one company (and no cashiers) the link isn't a boundary. -->
+        <p class="text-sm text-text-muted" data-test="companies-workspace-how">
+          {{ t('companies.workspace.how') }}
+        </p>
+        <p
+          v-if="view.companies.length === 1"
+          class="text-sm text-text-muted"
+          data-test="companies-workspace-one"
+        >
+          {{ t('companies.workspace.oneCompany') }}
+        </p>
         <div v-if="view.broken.length" class="space-y-1">
           <h3 class="font-semibold">{{ t('companies.brokenTitle') }}</h3>
           <ul class="text-sm space-y-1" data-test="companies-broken">
@@ -559,6 +785,24 @@ function switchCompany() {
             >
           </div>
           <HelpText>{{ t(`companies.token.${revealed.which}Help`) }}</HelpText>
+          <!-- #83 P3 (Product/UX S3-4, S4-9): a replaced key goes in the
+               workspace's secret, the old one stops working. -->
+          <p
+            v-if="revealed.replaced"
+            class="text-sm"
+            data-test="companies-revealed-secret"
+          >
+            {{
+              revealed.replaced.slug
+                ? t('companies.replaced.putIn', {
+                    slug: revealed.replaced.slug,
+                    item: `pacioli-agent-${revealed.id}`,
+                  })
+                : t('companies.replaced.putInNew', {
+                    item: `pacioli-agent-${revealed.id}`,
+                  })
+            }}
+          </p>
         </div>
         <p class="text-sm" role="status">{{ revealCopied }}</p>
         <p class="text-sm">{{ t('companies.revealedNotAgain') }}</p>
@@ -816,9 +1060,13 @@ function switchCompany() {
           </div>
           <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
         </fieldset>
-        <Alert v-if="sendError" tone="error" data-test="companies-new-error">{{
-          sendError
-        }}</Alert>
+        <Alert
+          v-if="sendError"
+          tone="error"
+          :data-code="sendErrorCode"
+          data-test="companies-new-error"
+          >{{ sendError }}</Alert
+        >
         <Button
           type="submit"
           :loading="sending"
@@ -841,7 +1089,26 @@ function switchCompany() {
         }}</template>
         <template #description>
           <p v-if="act" data-test="companies-act-what">
-            {{ t(`companies.act.what.${act.kind}`, { name: act.name }) }}
+            {{
+              t(`companies.act.what.${act.kind}`, {
+                name: act.name,
+                slug: act.slug,
+              })
+            }}
+          </p>
+          <!-- #83 P3 (Product/UX S3-4): where the new key goes. -->
+          <p
+            v-if="act && (act.kind === 'replaceKey' || act.kind === 'unlink')"
+            data-test="companies-act-then"
+          >
+            {{
+              t(
+                act.kind === 'replaceKey' && !act.slug
+                  ? 'companies.act.then.replaceKeyUnlinked'
+                  : `companies.act.then.${act.kind}`,
+                { name: act.name, slug: act.slug }
+              )
+            }}
           </p>
         </template>
         <div v-if="act" class="space-y-3">
@@ -859,6 +1126,26 @@ function switchCompany() {
             />
             <FieldError v-if="actIssues.name" field="name">{{
               t(actIssues.name)
+            }}</FieldError>
+          </div>
+          <!-- #83 P3: Link asks for the workspace (S4-7: where its slug is). -->
+          <div v-if="act.kind === 'link'" class="space-y-1" data-field="slug">
+            <Label for="companies-act-slug">{{
+              t('companies.workspace.slug')
+            }}</Label>
+            <Input
+              id="companies-act-slug"
+              v-model="actSlug"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="100"
+              class="font-mono"
+              :aria-invalid="!!actIssues.slug"
+              data-test="companies-act-slug"
+            />
+            <HelpText>{{ t('companies.workspace.slugHelp') }}</HelpText>
+            <FieldError v-if="actIssues.slug" field="slug">{{
+              t(actIssues.slug)
             }}</FieldError>
           </div>
           <div class="space-y-1" data-field="reason">
@@ -879,7 +1166,12 @@ function switchCompany() {
               t(actIssues.reason)
             }}</FieldError>
           </div>
-          <Alert v-if="actError" tone="error" data-test="companies-act-error">
+          <Alert
+            v-if="actError"
+            tone="error"
+            :data-code="actErrorCode"
+            data-test="companies-act-error"
+          >
             <p>{{ actError }}</p>
             <div
               v-if="actPending"
@@ -917,7 +1209,11 @@ function switchCompany() {
           </Button>
           <Button
             v-if="act"
-            :variant="act.kind === 'archive' ? 'destructive' : 'primary'"
+            :variant="
+              act.kind === 'archive' || act.kind === 'unlink'
+                ? 'destructive'
+                : 'primary'
+            "
             :loading="actSending"
             data-test="companies-act-send"
             @click="sendAct"
