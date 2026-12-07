@@ -1439,7 +1439,7 @@ export default language({
     'setup.issue.token': 'Give the approver key.',
     'setup.refused.token': 'That isn’t the approver key.',
     'setup.refused.agent':
-      "That is the agent’s key: agents don’t make the company.",
+      'That is the agent’s key: agents don’t make the company.',
     'setup.refused.exists':
       'A company exists already: setup creates it once. Sign in instead.',
     'setup.refused.notConfigured':
@@ -2995,6 +2995,9 @@ export default language({
       'This company’s agent key came at {at} from a RealTimeX workspace two companies here were set to, so Pacioli refused it. Since {linkedAt} this company is linked to that workspace, as the only company left set to it. If its agent works now, dismiss this.',
     'agentAccess.other.contestTwo':
       '{names} are set to the same workspace, {slug}, so neither is linked.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Actions',
+    'companies.actionsFor': 'Actions for {name}',
     'companies.workspace.contestRefusedOnce':
       '(1 refused call from it, at {since})',
     'agentAccess.short.workspace_tied':

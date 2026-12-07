@@ -76,8 +76,7 @@ export default language({
     'signin.agentToken':
       'To jest klucz agenta. Nie może niczego zatwierdzić. Użyj klucza zatwierdzającego.',
     'signin.disabled': 'Serwer nie może przyjmować decyzji: {message}',
-    'signin.expired':
-      'Twój klucz został odrzucony; zaloguj się ponownie.',
+    'signin.expired': 'Twój klucz został odrzucony; zaloguj się ponownie.',
 
     'list.title': 'Zatwierdzenia',
     'list.filter': 'Status',
@@ -3111,6 +3110,9 @@ export default language({
       'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który miały ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił. Od {linkedAt} ta firma jest połączona z tym obszarem jako jedyna firma, która ma go jeszcze ustawiony. Jeśli jej agent już działa, odrzuć ten alert.',
     'agentAccess.other.contestTwo':
       '{names} mają ustawiony ten sam obszar roboczy, {slug}, więc żadna z nich nie jest połączona.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Działania',
+    'companies.actionsFor': 'Działania: {name}',
     'companies.workspace.contestRefusedOnce':
       '(1 odrzucone wywołanie z niego, {since})',
     'agentAccess.short.workspace_tied':

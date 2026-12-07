@@ -22137,6 +22137,267 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
   t.end();
 });
 
+test('tools r116 (lead r116 (2), Product/UX): a row’s actions are one Actions disclosure: its full items in order, Escape and a choice close it, focus goes back to it after a dialog, and the actions column has no 16 rem width', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // Outside a panel, a row has one button: Actions.
+    const rowButtons = (id: string) =>
+      allNodes(
+        page
+          .byTest('companies-row')
+          .find((r) => r.props['data-company'] === id)!
+      ).filter((n) => n.tag === 'button' && !allNodes(panel(id)!).includes(n));
+    t.deepEqual(
+      [
+        ['main', 'synth-a', 'synth-b'].map((id) =>
+          rowButtons(id).map((n) => [
+            flat(n),
+            n.props['aria-label'],
+            n.props['aria-controls'] === panel(id)?.props.id,
+            n.props.id,
+          ])
+        ),
+        state(),
+        panel('main')?.props.role,
+      ],
+      [
+        [
+          [
+            [
+              'Actions',
+              'Actions for Synth Main (sample)',
+              true,
+              'companies-actions-button-main',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth A (sample)',
+              true,
+              'companies-actions-button-synth-a',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth B (sample)',
+              true,
+              'companies-actions-button-synth-b',
+            ],
+          ],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        undefined,
+      ],
+      'one Actions button per row, named for its company, controlling its panel (a disclosure, no menu role); all closed'
+    );
+    const word = (k: string) => ses.t(k);
+    t.deepEqual(
+      [items('main'), items('synth-a'), items('synth-b')],
+      [
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-rename', word('companies.rename')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-link', word('companies.link')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+      ],
+      'the items keep their full words, in order: Show agent key, Replace agent key, Link or Unlink; then Show approver key (not main’s) and Rename; Archive last (not main)'
+    );
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const openA = state();
+    call(button('synth-b'), 'onClick');
+    await settle(2);
+    const openB = state();
+    focusedAfter.length = 0;
+    call(box('synth-b'), 'onKeydown', { key: 'Escape', stopPropagation() {} });
+    await settle(4);
+    const escaped = [state(), [...focusedAfter]];
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const toggled = state();
+    // A choice: the menu closes, its dialog opens; Cancel hands focus back
+    // to that row's Actions button.
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    focusedAfter.length = 0;
+    call(inBox('synth-a', 'companies-rename')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length > 0);
+    const chosen = [state(), page.byTest('companies-act').length];
+    call(page.byTest('companies-act-cancel')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length === 0);
+    await settle(4);
+    t.deepEqual(
+      [openA, openB, escaped, toggled, chosen, [...focusedAfter]],
+      [
+        [
+          ['false', false],
+          ['true', true],
+          ['false', false],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['true', true],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          ['#companies-actions-button-synth-b'],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          1,
+        ],
+        ['#companies-actions-button-synth-a'],
+      ],
+      'Actions opens its panel (one at a time); Escape closes it and focus goes back to its button; pressed again it closes; a choice closes it and opens its dialog, and Cancel hands focus back to that row’s Actions'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  const src = fs.readFileSync(
+    path.join(root, 'ui/src/pages/Companies.vue'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      /\.companies-acts\s*\{[^}]*width/.test(src),
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        (TABLES[l] as Record<string, string>)['companies.actions'],
+        (TABLES[l] as Record<string, string>)['companies.actionsFor'],
+      ]),
+    ],
+    [
+      false,
+      [
+        ['Actions', 'Actions for {name}'],
+        ['Thao tác', 'Thao tác cho {name}'],
+        ['Działania', 'Działania: {name}'],
+      ],
+    ],
+    'no 16 rem width on the actions column, so the name gets the room; Actions in en, vi and pl'
+  );
+  t.end();
+});
+
 test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", never "token"; Vietnamese has one form; a refused sign-in says no server sentence', async (t) => {
   // What stays: the setting names, the file names, and RealTimeX's own
   // "API key / Token" field.

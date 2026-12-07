@@ -60,7 +60,8 @@ export default language({
     'signin.checking': 'Đang kiểm tra…',
     'signin.session':
       'Mã chỉ được giữ trong thẻ trình duyệt này cho đến khi bạn đăng xuất hoặc đóng thẻ.',
-    'signin.needToken': 'Hãy dán mã người duyệt hoặc mã đăng nhập của thu ngân.',
+    'signin.needToken':
+      'Hãy dán mã người duyệt hoặc mã đăng nhập của thu ngân.',
     'signin.needName': 'Hãy nhập tên của bạn.',
     'signin.wrongToken': 'Mã bị từ chối.',
     'signin.agentToken':
@@ -2940,6 +2941,9 @@ export default language({
       'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây từng cùng được đặt cho, nên Pacioli đã từ chối. Từ {linkedAt}, công ty này được liên kết với không gian làm việc đó, vì là công ty duy nhất còn được đặt cho không gian này. Nếu agent của công ty đã hoạt động, hãy bỏ qua thông báo này.',
     'agentAccess.other.contestTwo':
       '{names} cùng được đặt cho một không gian làm việc, {slug}, nên cả hai đều chưa được liên kết.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Thao tác',
+    'companies.actionsFor': 'Thao tác cho {name}',
     'companies.workspace.contestRefusedOnce':
       '(1 lệnh gọi từ đó bị từ chối, lúc {since})',
     'agentAccess.short.workspace_tied':
