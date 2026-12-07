@@ -34,11 +34,37 @@ const props = withDefaults(
      */
     entered?: (EnteredUnit | null)[] | null;
     enteredOnApproval?: boolean;
+    /**
+     * Lead r129 (S3.3): leave out an invoice's outstanding amount (the
+     * document page, when its Payments and credits card says Still owed).
+     */
+    hideOutstanding?: boolean;
   }>(),
-  { warning: null, lines: true, entered: null, enteredOnApproval: false }
+  {
+    warning: null,
+    lines: true,
+    entered: null,
+    enteredOnApproval: false,
+    hideOutstanding: false,
+  }
 );
 
 const view = computed(() => documentView(props.snapshot, session.company?.currency ?? null));
+/**
+ * The fields shown. Lead r129 (S3.3): an invoice's outstanding amount is
+ * in the company currency (the core sets it from baseGrandTotal), so it is
+ * labelled with that currency, never the invoice's; left out on request.
+ */
+const fields = computed(() =>
+  view.value.fields.filter(
+    ([k]) => !(props.hideOutstanding && k === 'field.outstandingAmount')
+  )
+);
+const companyCurrency = computed(() => session.company?.currency ?? null);
+const fieldLabel = (key: string) =>
+  key === 'field.outstandingAmount' && companyCurrency.value
+    ? t('field.outstandingIn', { currency: companyCurrency.value })
+    : t(key);
 const lineCurrency = computed(() => view.value.linesCurrency);
 const hasForeign = computed(() => view.value.lines.some((l) => l.currency));
 const hasParty = computed(() => view.value.lines.some((l) => l.party));
@@ -56,7 +82,6 @@ const moneyFields = new Set([
   'field.writeoff',
   'field.netTotal',
   'field.grandTotal',
-  'field.outstandingAmount',
 ]);
 function fieldValue(key: string, value: string) {
   // r22: a movement's type in words (the view's own name if unknown).
@@ -83,7 +108,8 @@ function fieldValue(key: string, value: string) {
       port: port || '—',
     });
   }
-  if (key === 'field.baseGrandTotal') return amt(value);
+  if (key === 'field.baseGrandTotal' || key === 'field.outstandingAmount')
+    return amt(value);
   if (moneyFields.has(key)) return amt(value, docCurrency.value);
   if (key === 'field.exchangeRate') return num(value);
   // A date field (date, referenceDate, clearanceDate…) the language's way.
@@ -112,14 +138,22 @@ const typeName = (
 
     <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
       <div
-        v-for="[key, value] in view.fields"
+        v-for="[key, value] in fields"
         :key="key"
         class="flex gap-2 min-w-0"
+        data-test="doc-field"
+        :data-field="key"
       >
-        <dt class="text-text-muted shrink-0">{{ t(key) }}:</dt>
+        <dt class="text-text-muted shrink-0">{{ fieldLabel(key) }}:</dt>
         <dd
           class="min-w-0 break-words"
-          :class="key.includes('Total') || key === 'field.amount' ? 'tnum' : ''"
+          :class="
+            key.includes('Total') ||
+            key === 'field.amount' ||
+            key === 'field.outstandingAmount'
+              ? 'tnum'
+              : ''
+          "
         >
           {{ fieldValue(key, value) }}
         </dd>

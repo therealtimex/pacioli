@@ -1,13 +1,20 @@
 <script setup lang="ts">
-/** From/to dates in the route query (?from=&to=); Apply replaces the query. */
-import { ref, watch } from 'vue';
+/**
+ * From/to dates in the route query (?from=&to=). #72 R1: each is a date
+ * field (YYYY-MM-DD, typed or picked), and a whole date applies at once,
+ * so there is no Show button. A To before From is said on To and not
+ * applied.
+ */
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { t } from '../lib/session';
-import Button from './ui/Button.vue';
-import Input from './ui/Input.vue';
+import DateField from './ui/DateField.vue';
 import Label from './ui/Label.vue';
 
-const props = defineProps<{ from: string; to: string }>();
+const props = withDefaults(
+  defineProps<{ from: string; to: string; idBase?: string }>(),
+  { idBase: 'period' }
+);
 const route = useRoute();
 const router = useRouter();
 const from = ref(props.from);
@@ -19,8 +26,13 @@ watch(
     to.value = tt;
   }
 );
+const backwards = computed(() => to.value < from.value);
 
-function apply() {
+function set(which: 'from' | 'to', v: string) {
+  if (which === 'from') from.value = v;
+  else to.value = v;
+  if (backwards.value) return;
+  if (from.value === props.from && to.value === props.to) return;
   void router.replace({
     query: { ...route.query, from: from.value, to: to.value },
   });
@@ -28,35 +40,27 @@ function apply() {
 </script>
 
 <template>
-  <form
-    class="flex flex-wrap items-end gap-2"
-    data-test="period"
-    @submit.prevent="apply"
-  >
+  <div class="flex flex-wrap items-start gap-2" data-test="period">
     <div class="space-y-1">
-      <Label for="period-from">{{ t('period.from') }}</Label>
-      <Input
-        id="period-from"
-        v-model="from"
-        type="date"
+      <Label :for="`${idBase}-from`">{{ t('period.from') }}</Label>
+      <DateField
+        :id="`${idBase}-from`"
+        :model-value="from"
         size="sm"
-        class="tnum"
         data-test="from"
+        @update:model-value="(v) => set('from', v)"
       />
     </div>
     <div class="space-y-1">
-      <Label for="period-to">{{ t('period.to') }}</Label>
-      <Input
-        id="period-to"
-        v-model="to"
-        type="date"
+      <Label :for="`${idBase}-to`">{{ t('period.to') }}</Label>
+      <DateField
+        :id="`${idBase}-to`"
+        :model-value="to"
         size="sm"
-        class="tnum"
+        :error="backwards ? t('period.toBeforeFrom') : null"
         data-test="to"
+        @update:model-value="(v) => set('to', v)"
       />
     </div>
-    <Button variant="outline" size="sm" type="submit">
-      {{ t('period.apply') }}
-    </Button>
-  </form>
+  </div>
 </template>

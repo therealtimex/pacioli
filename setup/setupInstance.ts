@@ -20,6 +20,7 @@ import {
   AccountTypeEnum,
 } from 'models/baseModels/Account/types';
 import { AccountingSettings } from 'models/baseModels/AccountingSettings/AccountingSettings';
+import { setupTimeZone } from 'models/companyTimeZone';
 import { numberSeriesDefaultsMap } from 'models/baseModels/Defaults/Defaults';
 import { InventorySettings } from 'models/inventory/InventorySettings';
 import { ValuationMethod } from 'models/inventory/types';
@@ -121,7 +122,7 @@ async function updatePrintSettings(
 }
 
 async function updateSystemSettings(
-  { country, currency: companyCurrency }: SetupWizardOptions,
+  { country, currency: companyCurrency, timeZone }: SetupWizardOptions,
   fyo: Fyo
 ) {
   const countryInfo = getCountryInfo();
@@ -133,11 +134,16 @@ async function updateSystemSettings(
   const systemSettings = await fyo.doc.getDoc('SystemSettings');
   const instanceId = getRandomString();
 
+  // #84: the zone given, else the country's; none stored for a country
+  // with several (the owner picks), so it reads as the UTC fallback.
+  const zone = setupTimeZone(country, timeZone);
+
   await systemSettings.setAndSync({
     locale,
     currency,
     instanceId,
     countryCode,
+    ...(zone ? { timeZone: zone } : {}),
   });
 }
 

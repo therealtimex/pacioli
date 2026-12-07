@@ -1,5 +1,10 @@
 <script setup lang="ts">
-/** One document, read-only: status, content, ledger entries, and the approvals it went through. */
+/**
+ * One document, read-only: status, content, ledger entries, and the
+ * approvals it went through. An invoice (#69 D1, ui r124): its payments and
+ * credits, what is still owed, the drafts waiting to settle it, and its
+ * history.
+ */
 import { computed, onMounted, watch } from 'vue';
 import {
   documentState,
@@ -8,7 +13,8 @@ import {
 } from '../lib/views';
 import { journalParty, journalSettles } from '../lib/view';
 import { documentEnteredUnits } from '../lib/catalog';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
+import { historyOf, settlementsOf } from '../lib/settlements';
 import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { amt, day, when } from '../lib/format';
@@ -28,6 +34,8 @@ import { canPrint } from '../lib/print';
 import { orderOf } from '../lib/orders';
 import { isStockSchema, stockLinks } from '../lib/stock';
 import SettlesList from '../components/SettlesList.vue';
+import PaymentsCredits from '../components/PaymentsCredits.vue';
+import DocumentHistory from '../components/DocumentHistory.vue';
 import StockLinksCard from '../components/StockLinksCard.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 
@@ -58,6 +66,25 @@ const settledBy = computed(() =>
 );
 /** #19: its links to receipts, shipments or invoices (null: none). */
 const links = computed(() => stockLinks(d.value));
+/**
+ * #69 D1: an invoice's payments and credits, still owed, the drafts that
+ * wait to settle it (null: the view has none, so the journal entries that
+ * settle it are listed as before). A draft owes nothing yet: no card.
+ */
+const pays = computed(() =>
+  settlementsOf(d.value, session.company?.currency ?? null)
+);
+const showPays = computed(
+  () =>
+    pays.value !== null &&
+    (pays.value.stillOwed !== null ||
+      pays.value.rows.length > 0 ||
+      pays.value.waiting.length > 0)
+);
+/** #69 D1: its history (null: the view has none; the approvals list stays). */
+const history = computed(() =>
+  doc.data.value ? historyOf(doc.data.value) : null
+);
 /** A journal entry: the invoices its own lines settle. */
 const settles = computed(() => journalSettles(d.value));
 /** Its own party, shown in its lines above: not repeated on each row. */
@@ -187,6 +214,7 @@ usePageTitle(() =>
             (isStockSchema(d.schemaName) && !d.submitted)
           "
           :entered="entered"
+          :hide-outstanding="Boolean(pays && showPays)"
         />
       </Card>
 
@@ -203,8 +231,13 @@ usePageTitle(() =>
         boxed
       />
 
+      <PaymentsCredits
+        v-if="pays && showPays"
+        :s="pays"
+        :schema-name="d.schemaName"
+      />
       <Card
-        v-if="settledBy !== null || settles.length"
+        v-if="(settledBy !== null && pays === null) || settles.length"
         class="p-4 sm:p-6 space-y-2"
         data-test="doc-settlements"
       >
@@ -214,7 +247,7 @@ usePageTitle(() =>
           :settles="settles"
           :entry-party="party"
         />
-        <template v-if="settledBy !== null">
+        <template v-if="settledBy !== null && pays === null">
           <p v-if="!settledBy.length" class="text-text-muted">
             {{ t('docPage.notSettledByJe') }}
           </p>
@@ -307,7 +340,15 @@ usePageTitle(() =>
         </div>
       </Card>
 
-      <Card class="p-4 sm:p-6 space-y-2" data-test="doc-approvals">
+      <DocumentHistory
+        v-if="history"
+        :rows="history"
+        :schema-name="d.schemaName"
+        :name="d.name"
+        :label="`${typeName(d.schemaName, d)} ${d.name}`"
+        :document-status="d.status"
+      />
+      <Card v-else class="p-4 sm:p-6 space-y-2" data-test="doc-approvals">
         <h2 class="font-semibold text-lg">{{ t('docPage.approvals') }}</h2>
         <p
           v-if="

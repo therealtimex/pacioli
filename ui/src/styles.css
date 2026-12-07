@@ -58,6 +58,24 @@ a {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* #72 R2: a statement figure that opens its ledger: the figure keeps its
+   colour, with a quiet underline that turns accent on hover and focus. */
+.fig-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--color-border);
+  text-underline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+.fig-link:hover {
+  color: var(--color-accent-text);
+  text-decoration-color: currentColor;
+}
+.fig-link:focus-visible {
+  outline: none;
+  color: var(--color-accent-text);
+  box-shadow: 0 0 0 2px var(--color-focus);
+}
 
 /* r95 (#71): a table is as wide as its columns, not stretched across the
    page, and never wider than its box. */
@@ -100,6 +118,13 @@ a {
   .cell-text {
     min-width: 8.75rem;
   }
+}
+/* A name or method in running text (#69 D1: who acted, how it was paid):
+   wraps inside a long word only when it must, so it never pushes the page
+   sideways at 390 px. */
+.wrap-anywhere {
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 /* A ledger row's remark (often a bank or e-invoice text): whole, wrapped,
    its line breaks kept. */

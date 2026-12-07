@@ -507,6 +507,7 @@ export default language({
     'field.cashAccount': 'Konto kasowe lub bankowe',
     'field.partyAccount': 'Konto kontrahenta',
     'field.outstandingAmount': 'Do zapłaty',
+    'field.outstandingIn': 'Pozostało do zapłaty ({currency})',
     'field.currency': 'Waluta',
     'field.exchangeRate': 'Kurs wymiany',
     'field.referenceId': 'Identyfikator referencyjny',
@@ -622,7 +623,6 @@ export default language({
     'pl.netProfit': 'Wynik netto',
     'bs.title': 'Bilans',
     'bs.date': 'Na dzień',
-    'bs.periodStart': 'Początek okresu (opcjonalnie)',
     'bs.compare': 'Porównaj z',
     'bs.compare.none': 'Bez porównania',
     'bs.compare.previousPeriodEnd': 'Koniec poprzedniego okresu',
@@ -687,6 +687,28 @@ export default language({
     'period.from': 'Od',
     'period.to': 'Do',
     'period.apply': 'Pokaż',
+    'period.toBeforeFrom': 'Data „Do” jest wcześniejsza niż „Od”.',
+    'date.placeholder': 'RRRR-MM-DD',
+    'date.pick': 'Wybierz datę',
+    'date.format': 'Wpisz datę w formacie {pattern}, na przykład 2026-12-31.',
+    'statement.columns': 'Kolumny',
+    'statement.columns.none': 'Jedna kolumna',
+    'statement.columns.monthly': 'Według miesięcy',
+    'statement.columns.quarterly': 'Według kwartałów',
+    'statement.columns.yearly': 'Według lat',
+    'statement.columns.costCenter': 'Według centrów kosztów',
+    'statement.columns.project': 'Według projektów',
+    'statement.frame':
+      '{title}: przewija się w bok, gdy jest szersze niż strona',
+    'statement.openLedger': '{amount}: księga konta {account}, {column}',
+    'statement.openPl':
+      '{amount}: rachunek zysków i strat za tym stojący, {column}',
+    'pl.withClosingEntries':
+      'Tu liczone są zapisy zamykające, tak jak w bilansie.',
+    'cf.tieOut':
+      'Środki na początek {opening} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
+    'cf.tieOutBroken':
+      'Środki na początek {opening} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
     'side.dr': 'Wn',
     'side.cr': 'Ma',
     'home.fiscalYear': 'rok obrotowy',
@@ -743,6 +765,17 @@ export default language({
     'ledger.closing': 'Saldo końcowe',
     'ledger.totals': 'Obroty okresu',
     'ledger.empty': 'Brak zapisów na tym koncie w tym okresie.',
+    'ledger.filters': 'Tak, jak liczy sprawozdanie:',
+    'ledger.filter.costCenter': 'centrum kosztów {name}',
+    'ledger.filter.noCostCenter': 'bez centrum kosztów',
+    'ledger.filter.project': 'projekt {name}',
+    'ledger.filter.noProject': 'bez projektu',
+    'ledger.filter.closingExcluded': 'bez zapisów zamykających',
+    'ledger.filter.sinceFiscalYear':
+      'bilans otwarcia od {date}, początku roku obrotowego',
+    'ledger.filter.movement': 'obroty w okresie {amount}',
+    'ledger.filter.inCashFlow': '(w rachunku przepływów pieniężnych: {amount})',
+    'ledger.filter.clear': 'Pokaż całą księgę',
     'ledger.col.date': 'Data',
     'ledger.col.document': 'Dokument',
     'ledger.col.party': 'Kontrahent',
@@ -808,6 +841,52 @@ export default language({
       'Żadne zaksięgowane polecenie księgowania nie rozlicza tej faktury.',
     'settles.label': 'Rozlicza',
     'settles.party': 'Wszystkie dla {party}',
+    // #69 D1 (ui r124): an invoice's payments and credits, its history.
+    'settle.title': 'Płatności i korekty',
+    'settle.titleNote': 'Rozliczenie i zwroty',
+    'settle.applied': 'Odliczono {amount} od',
+    'settle.none': 'Nic jeszcze nie zapłacono ani nie skorygowano.',
+    'settle.noneNote': 'Nic jeszcze nie zwrócono.',
+    'settle.col.date': 'Data',
+    'settle.col.document': 'Dokument',
+    'settle.col.how': 'Sposób',
+    'settle.col.amount': 'Kwota',
+    'settle.col.inCurrency': 'W {currency}',
+    'settle.kind.payment': 'Płatność',
+    'settle.kind.creditNote': 'Korekta',
+    'settle.kind.journal': 'Polecenie księgowania',
+    'settle.kind.revaluation': 'Przeliczenie po kursie zamknięcia',
+    'settle.kind.loyalty': 'Punkty lojalnościowe',
+    'settle.owed': 'Pozostało do zapłaty',
+    'settle.owedBack': 'Pozostało do zwrotu',
+    'settle.due': 'Termin {date}',
+    'settle.noTie':
+      'Te pozycje nie sumują się do kwoty pozostałej do zapłaty. Pokazana kwota pochodzi z ksiąg: sprawdź fakturę, zanim na niej polegasz.',
+    'settle.waiting': 'Jeszcze niezaksięgowane:',
+    'settle.review.payment': 'Sprawdź płatność',
+    'settle.review.creditNote': 'Sprawdź korektę',
+    'settle.review.journal': 'Sprawdź polecenie księgowania',
+    'settle.review.revaluation': 'Sprawdź przeliczenie',
+    'settle.review.approval': 'Sprawdź zatwierdzenie',
+    'settle.waitingPending': 'Czeka na Twoje zatwierdzenie',
+    'settle.waitingApproved': 'Zatwierdzona: agent ją zaksięguje',
+    'settle.waitingRejected': 'Odrzucona',
+    'settle.noApproval': 'Brak otwartego zatwierdzenia',
+    'settle.seeApproval': 'Zobacz zatwierdzenie',
+    'history.title': 'Historia',
+    'history.drafted': 'Utworzono szkic',
+    'history.requested': 'Poproszono o zatwierdzenie',
+    'history.approved': 'Zatwierdzono',
+    'history.rejected': 'Odrzucono',
+    'history.posted': 'Zaksięgowano',
+    'history.cancelled': 'Anulowano',
+    'history.confirmed': 'Potwierdzono',
+    'history.by': 'przez {by}',
+    'history.byUnknown': 'nie zapisano, kto go utworzył',
+    'settle.overdue.one': '{count} dzień po terminie',
+    'settle.overdue.few': '{count} dni po terminie',
+    'settle.overdue.many': '{count} dni po terminie',
+    'settle.overdue.other': '{count} dnia po terminie',
     'bank.title': 'Bank',
     'bank.col.account': 'Konto',
     'bank.col.ledger': 'Saldo w księgach',
@@ -1165,10 +1244,6 @@ export default language({
     'cf.title': 'Rachunek przepływów pieniężnych',
     'cf.method':
       'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne, zyski i straty, których przepływy wykazano w działalności inwestycyjnej lub finansowej, oraz kapitał obrotowy.',
-    'cf.reconciles':
-      'Zmiana netto jest równa zmianie na rachunkach pieniężnych.',
-    'cf.notReconciled':
-      'Zmiana netto nie jest równa zmianie na rachunkach pieniężnych: sprawdź klasyfikację poniżej.',
     'cf.line': 'Pozycja',
     'cf.operating': 'Działalność operacyjna',
     'cf.netProfit': 'Zysk okresu',
@@ -1793,14 +1868,29 @@ export default language({
     'till.salesCount.other': '{count} sprzedaży',
     'till.open.title': 'Otwórz {till}',
     'till.open.intro':
-      'Policz gotówkę w szufladzie. Pacioli porówna ją z saldem konta {account} w księgach.',
-    'till.open.ledger': '{account} w księgach',
-    'till.open.difference': 'Policzono − księgi',
+      'Policz gotówkę w szufladzie. Pacioli porówna ją z tym, co zostawiła ostatnia zmiana: {amount}, stan przy zamknięciu zmiany {session}.',
+    'till.open.difference': 'Różnica',
     'till.open.differenceHelp':
       'Różnica jest zapisywana przy otwarciu, nie księgowana. Nic nie jest księgowane, dopóki zamknięcie zmiany nie zostanie zatwierdzone.',
     'till.open.send': 'Otwórz kasę',
-    'till.open.differs':
-      'Stan przy otwarciu różni się od konta {account} w księgach o {amount}. Różnica jest zapisana przy zmianie.',
+    'till.open.introCashOut':
+      'Policz gotówkę w szufladzie. Pacioli porówna ją z tym, co zostawiła ostatnia zmiana: {amount}, stan przy zamknięciu zmiany {session} pomniejszony o wypłacone {cashOut}.',
+    'till.open.introFirst':
+      'Policz gotówkę w szufladzie. To pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
+    'till.open.leftBy': 'Zostawione przez zmianę {session}',
+    'till.open.differsMore':
+      'Stan przy otwarciu: o {amount} więcej niż zostawiła zmiana {session} ({expected}). Różnica jest zapisana przy zmianie.',
+    'till.open.differsLess':
+      'Stan przy otwarciu: o {amount} mniej niż zostawiła zmiana {session} ({expected}). Różnica jest zapisana przy zmianie.',
+    'till.diff.more': '{amount} więcej',
+    'till.diff.less': '{amount} mniej',
+    'till.diff.none': 'Brak',
+    'till.session.openingDiffers':
+      'Stan przy otwarciu {opening}: o {difference} niż zostawiła zmiana {session} ({expected}).',
+    'till.session.openingSame':
+      'Stan przy otwarciu {opening}: tyle samo, ile zostawiła zmiana {session}.',
+    'till.session.openingFirst':
+      'Stan przy otwarciu {opening}: to pierwsza zmiana tej kasy, więc nie ma wcześniejszego stanu do porównania.',
     'till.count.denomination': 'Nominał',
     'till.count.count': 'Ile sztuk',
     'till.count.value': 'Wartość',
@@ -1864,10 +1954,12 @@ export default language({
     'till.wait.reviewClosing': 'Sprawdź zamknięcie ({batch})',
     'till.wait.postClosing': 'Zaksięguj zamknięcie ({batch})',
     'till.wait.openSession': 'Przejdź do zmiany {session}',
-    'till.customerUnknown':
-      'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
+    'till.customerDefault':
+      'To klient domyślny tej kasy: poproś właściciela o poprawienie go lub ustawienie innego.',
+    'till.customerDefaultOwner':
+      'To klient domyślny tej kasy: Twój agent może ustawić innego (set_till_settings).',
     'till.wait.sessionOpen':
-      'Ta kasa czeka na zakończenie bieżącej zmiany. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
+      'Poprzednia zmiana tej kasy nie jest jeszcze zaksięgowana. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
     'till.coupon': 'Kod kuponu',
     'till.points': 'Punkty lojalnościowe do wykorzystania',
     'till.paper.title': 'Wprowadzasz papierowe potwierdzenie?',
@@ -2162,6 +2254,18 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Ta sprzedaż jest zaksięgowana: zamiast ją odrzucać, przyjmij zwrot.',
     'till.refusal.TILL_NOT_FOUND': 'Taka kasa nie istnieje.',
+    'till.refusal.CUSTOMER_REQUIRED':
+      'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
+    'till.refusal.CUSTOMER_REQUIRED_OWNER':
+      'Wybierz klienta. Twój agent może ustawić klienta domyślnego tej kasy (set_till_settings).',
+    'till.refusal.CUSTOMER_UNKNOWN':
+      'Nie ma klienta o nazwie „{name}”. Sprawdź nazwę albo poproś właściciela o dodanie klienta.',
+    'till.refusal.CUSTOMER_UNKNOWN_OWNER':
+      'Nie ma klienta o nazwie „{name}”. Sprawdź nazwę; Twój agent dodaje klienta przez create_party.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE':
+      'Klient „{name}” nie ma jeszcze konta należności, więc kasa nie może mu sprzedawać. Poproś właściciela o jego ustawienie albo wybierz innego klienta.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE_OWNER':
+      'Klient „{name}” nie ma konta należności, więc kasa nie może mu sprzedawać. Twój agent ustawia je przez update_party_account; albo wybierz innego klienta.',
     'till.refusal.SESSION_LOCKED':
       'Stan tej zmiany został policzony do zamknięcia: jej sprzedaży nie można teraz odrzucać.',
     'till.refusal.SESSION_NOT_COUNTED':
@@ -2604,7 +2708,9 @@ export default language({
     'companies.refused.workspaceNotSaved':
       'Pacioli nie zapisał obszaru roboczego. Spróbuj ponownie za chwilę.',
     'companies.refused.agentKeyInEnv':
-      'Klucz agenta tej firmy jest ustawiony tam, gdzie uruchamia się Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Wymień go tam i uruchom Pacioli ponownie.',
+      'Klucz agenta firmy głównej jest ustawiony w PACIOLI_AGENT_TOOL_TOKEN, w środowisku, z którym uruchomiono Pacioli, a nie w jego folderze danych, więc nie można go tu wymienić. Zmień go tam i uruchom Pacioli ponownie.',
+    'companies.refused.ownerActNotRecorded':
+      'Zostało to zrobione, ale Pacioli nie mógł zapisać tego w dzienniku właściciela. Odśwież Firmy, aby zobaczyć stan; jeśli klucz agenta wymieniono, Pokaż klucz agenta poda nowy.',
     'companies.refused.workspaceRequired':
       'Ta firma jest połączona z obszarem roboczym, a wywołanie żadnego nie podało.',
     'companies.refused.workspaceMismatch':
@@ -2856,6 +2962,10 @@ export default language({
     'agentAccess.do.connect': 'Połącz swojego agenta',
     'agentAccess.do.connectAll': 'Połącz swoich agentów',
     'agentAccess.do.companies': 'Otwórz Firmy',
+    'agentAccess.askOwner':
+      'Tylko właściciel instalacji może wymienić lub odłączyć klucz agenta tej firmy: poproś go o to na stronie Firmy, a potem odrzuć ten alert.',
+    'agentAccess.askOwnerHasCompany':
+      'Jeśli wolisz, by właściciel połączył firmę z nowym obszarem roboczym, poproś go o to na stronie Firmy.',
     'agentAccess.dismiss': 'Odrzuć alert',
     'agentAccess.reason.approver_key_connected':
       'Twój agent wysyła teraz swój klucz agenta. Wymień swój klucz zatwierdzającego: każdy, kto ma stary, może zatwierdzać. Potem odrzuć ten alert.',
@@ -2916,6 +3026,65 @@ export default language({
     'companies.act.what.agentKey':
       'Klucz agenta pojawi się tylko na tej stronie, abyś dał go agentowi firmy {name}. Z nim agent przygotowuje dokumenty, ale nie zatwierdza. Możesz go pokazać ponownie; każde pokazanie jest zapisywane.',
     'companies.act.send.agentKey': 'Pokaż go',
+    'companies.col.workspace': 'Obszar roboczy RealTimeX',
+    'companies.workspace.sinceFirstCall':
+      'Połączona {at}, przy pierwszym wywołaniu jej agenta z niego',
+    'companies.workspace.sinceOwner': 'Połączona {at}, przez Ciebie',
+    'companies.workspace.none':
+      'Jeszcze niepołączona: zatrzyma ją pierwszy obszar roboczy, z którego jej agent wyśle pierwsze wywołanie.',
+    'companies.workspace.how':
+      'Klucz agenta każdej firmy działa z jednego obszaru roboczego RealTimeX: pierwszego, z którego jej agent wyśle pierwsze wywołanie, albo tego, z którym ją połączysz. Obszar roboczy prowadzi księgi jednej firmy.',
+    'companies.workspace.oneCompany':
+      'Przy jednej firmie i bez kasjerów Pacioli odpowiada na wywołania na tym komputerze bez żadnego klucza, więc połączenie nikogo nie zatrzymuje, dopóki nie dodasz firmy albo kasjera.',
+    'companies.workspace.refused.workspace_mismatch':
+      'Jej klucz agenta przyszedł z innego obszaru roboczego, ostatnio {at}.',
+    'companies.workspace.refused.workspace_has_company':
+      'Jej klucz agenta przyszedł z obszaru roboczego, który prowadzi księgi innej firmy, ostatnio {at}.',
+    'companies.workspace.refused.workspace_required':
+      'Jej klucz agenta przyszedł bez podania obszaru roboczego, ostatnio {at}.',
+    'companies.workspace.slug': 'Slug obszaru roboczego',
+    'companies.workspace.slugHelp':
+      'Jego identyfikator w RealTimeX: litery, cyfry, kropki, myślniki lub podkreślenia, najwyżej 100 znaków. Obszar roboczy utworzony z szablonu Pacioli podaje go w BOOKS.md; w innym przypadku zapytaj agenta w tym obszarze o jego slug.',
+    'companies.workspace.slugRequired': 'Podaj slug obszaru roboczego.',
+    'companies.replaceKey': 'Wymień klucz agenta',
+    'companies.unlink': 'Odłącz',
+    'companies.link': 'Połącz z obszarem roboczym',
+    'companies.act.title.replaceKey': 'Wymień klucz agenta firmy {name}',
+    'companies.act.what.replaceKey':
+      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Połączenie z obszarem roboczym zostaje. Zapisane w Twoim dzienniku.',
+    'companies.act.what.replaceKeyUnlinked':
+      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
+    'companies.act.then.replaceKey':
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets) w miejsce starego.',
+    'companies.act.then.replaceKeyUnlinked':
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego jej agenta w RealTimeX (Settings → Secrets) w miejsce starego.',
+    'companies.act.send.replaceKey': 'Wymień go',
+    'companies.act.title.unlink': 'Odłącz {name} od {slug}',
+    'companies.act.what.unlink':
+      '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, pokazany raz na tej stronie, więc stary obszar przestaje działać. Zapisane w Twoim dzienniku.',
+    'companies.act.then.unlink':
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Settings → Secrets), i usuń sekret starego obszaru.',
+    'companies.act.send.unlink': 'Odłącz',
+    'companies.act.title.link': 'Połącz {name} z obszarem roboczym',
+    'companies.act.what.link':
+      'Klucz agenta firmy {name} będzie działał tylko z tego obszaru roboczego, jeszcze zanim jej agent wyśle z niego pierwsze wywołanie. Klucz się nie zmienia. Zapisane w Twoim dzienniku.',
+    'companies.act.send.link': 'Połącz',
+    'companies.done.linked':
+      '{name} jest połączona z obszarem roboczym {slug}.',
+    'companies.done.unlinked':
+      '{name} jest odłączona od obszaru roboczego {slug}. Jej nowy klucz agenta jest poniżej.',
+    'companies.done.unlinkedKeyKept':
+      '{name} jest odłączona od obszaru roboczego {slug}, ale jej klucz agenta jest ustawiony w PACIOLI_AGENT_TOOL_TOKEN tam, gdzie uruchamia się Pacioli, więc został zachowany: następne wywołanie z tego obszaru połączy ją znowu. Połącz teraz nowy obszar. Potem ustaw nowy klucz w PACIOLI_AGENT_TOOL_TOKEN, uruchom Pacioli ponownie i wstaw ten klucz do sekretu nowego obszaru.',
+    'companies.done.unlinkStillLinked':
+      'Klucz agenta firmy {name} został wymieniony (jest poniżej), ale Pacioli nie mogło usunąć połączenia, więc wciąż jest połączona z obszarem roboczym {slug}. Wstaw nowy klucz do sekretu tego obszaru albo spróbuj Odłącz jeszcze raz.',
+    'companies.replaced.putIn':
+      'Wstaw go do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets): element Login {item}, w polu API key / Token, w miejsce starego klucza, który już nie działa.',
+    'companies.replaced.putInNew':
+      'Wstaw go do sekretu obszaru roboczego, który będzie prowadził księgi tej firmy (RealTimeX, Settings → Secrets): element Login {item}, klucz w polu API key / Token, ograniczony do tego obszaru. Stary klucz już nie działa.',
+    'companies.workspace.refusedCount.one': '({count} odrzucone wywołanie)',
+    'companies.workspace.refusedCount.few': '({count} odrzucone wywołania)',
+    'companies.workspace.refusedCount.many': '({count} odrzuconych wywołań)',
+    'companies.workspace.refusedCount.other': '({count} odrzuconego wywołania)',
     'companies.agents.before':
       'To twoja pierwsza kolejna firma: od tej chwili każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Połączysz ich w następnym kroku.',
     'companies.agents.stepTitle': 'Połącz swoich agentów',

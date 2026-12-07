@@ -2,7 +2,7 @@
   "id": "com.realtimex.pacioli",
   "name": "pacioli",
   "displayName": "Pacioli",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Agent-first accounting. Agents draft invoices, payments and journal entries; only the Human approves; only approved drafts post to the books.",
   "author": {
     "name": "Pacioli contributors",
@@ -11,6 +11,7 @@
   "license": "AGPL-3.0-only",
   "homepage": "https://github.com/therealtimex/pacioli",
   "repository": "https://github.com/therealtimex/pacioli",
+  "kind": "workspace-provision",
   "capabilities": {
     "skills": [
       {
@@ -20,7 +21,8 @@
         "directory": "skills/pacioli"
       }
     ],
-    "local_apps": ["pacioli"]
+    "local_apps": ["pacioli"],
+    "workspace_provisions": ["company-books"]
   },
   "local_apps": [
     {
@@ -36,5 +38,73 @@
         "home_url": "http://localhost:{port}/"
       }
     }
-  ]
+  ],
+  "provisions": {
+    "templates": [
+      {
+        "key": "company-books",
+        "displayName": "Company books (Pacioli)",
+        "defaultName": "Books - {{COMPANY_NAME}}",
+        "description": "A workspace for one company's books in Pacioli. Make the company on Pacioli's Companies page first, and give its id here. One company per workspace.",
+        "instanceConfigSchema": [
+          {
+            "key": "COMPANY_ID",
+            "label": "Company id in Pacioli",
+            "type": "text",
+            "required": true,
+            "description": "On Pacioli's Companies page. main for your first company."
+          },
+          {
+            "key": "COMPANY_NAME",
+            "label": "Company name",
+            "type": "text",
+            "required": true
+          },
+          {
+            "key": "PACIOLI_URL",
+            "label": "Pacioli's address",
+            "type": "text",
+            "default": "http://127.0.0.1:7430",
+            "description": "Where the Pacioli Local App answers on this computer."
+          },
+          {
+            "key": "DEFAULT_AGENT",
+            "label": "Agent",
+            "type": "terminal-agent-defaults",
+            "required": true
+          },
+          {
+            "key": "HEARTBEAT_AGENT",
+            "label": "Agent for scheduled tasks",
+            "type": "text",
+            "default": "@claude",
+            "description": "Runs the tasks in HEARTBEAT.md once you turn the heartbeat on."
+          }
+        ],
+        "defaultTerminalAgent": {
+          "field": "DEFAULT_AGENT"
+        },
+        "standingPermissionsProfile": "accounting",
+        "settings": {
+          "openAiPrompt": "You keep the books of {{COMPANY_NAME}}, Pacioli company {{COMPANY_ID}}, from workspace {{WORKSPACE_SLUG}}. Read BOOKS.md first and follow the pacioli skill. You draft; only the Human approves, in Pacioli."
+        },
+        "workingDirectory": {
+          "source": "templates/company-books"
+        },
+        "skills": {
+          "external": {
+            "lock": true,
+            "allow": [
+              "pacioli",
+              "realtimex-secrets",
+              "realtimex-heartbeat",
+              "realtimex-human-requests",
+              "realtimex-authorization"
+            ],
+            "onMissing": "error"
+          }
+        }
+      }
+    ]
+  }
 }

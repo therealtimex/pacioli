@@ -1,7 +1,7 @@
 {
   "id": "pacioli",
   "name": "Pacioli",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Agent-first accounting: agents draft, an approver approves, only approved drafts post",
   "healthPath": "/api/health",
   "homePath": "/",

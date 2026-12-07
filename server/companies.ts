@@ -49,6 +49,9 @@ export type TokenRefusal =
 export type WorkspaceRefusal = {
   companyId: string;
   reason: 'workspace_required' | 'workspace_mismatch' | 'workspace_has_company';
+  /** #83 3d: for the owner's record only, never in the answer. */
+  workspaceSlug: string | null;
+  heldBy: string | null;
 };
 
 export class CompanyError extends Error {
@@ -370,10 +373,12 @@ const WORKSPACE_WORDS = {
 
 function workspaceRefused(
   companyId: string,
-  reason: WorkspaceRefusal['reason']
+  reason: WorkspaceRefusal['reason'],
+  workspaceSlug: string | null = null,
+  heldBy: string | null = null
 ): CompanyError {
   const e = new CompanyError(403, reason, WORKSPACE_WORDS[reason]);
-  e.workspaceRefusal = { companyId, reason };
+  e.workspaceRefusal = { companyId, reason, workspaceSlug, heldBy };
   return e;
 }
 
@@ -406,13 +411,13 @@ function checkWorkspace(companyId: string, header: unknown): void {
   if (bound) {
     if (!slug) throw workspaceRefused(companyId, 'workspace_required');
     if (slug !== bound.workspaceSlug)
-      throw workspaceRefused(companyId, 'workspace_mismatch');
+      throw workspaceRefused(companyId, 'workspace_mismatch', slug);
     return;
   }
   if (!slug) return;
   const holder = companyBoundTo(slug);
   if (holder !== null && holder !== companyId)
-    throw workspaceRefused(companyId, 'workspace_has_company');
+    throw workspaceRefused(companyId, 'workspace_has_company', slug, holder);
   try {
     bindWorkspace(companyId, slug, 'first_call');
   } catch (e) {

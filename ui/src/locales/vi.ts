@@ -455,6 +455,7 @@ export default language({
     'field.cashAccount': 'Tài khoản tiền',
     'field.partyAccount': 'Tài khoản đối tượng',
     'field.outstandingAmount': 'Còn phải thanh toán',
+    'field.outstandingIn': 'Còn phải thanh toán ({currency})',
     'field.currency': 'Tiền tệ',
     'field.exchangeRate': 'Tỷ giá',
     'field.referenceId': 'Mã tham chiếu',
@@ -570,7 +571,6 @@ export default language({
     'pl.netProfit': 'Lợi nhuận thuần',
     'bs.title': 'Bảng cân đối kế toán',
     'bs.date': 'Tại ngày',
-    'bs.periodStart': 'Đầu kỳ (không bắt buộc)',
     'bs.compare': 'So sánh với',
     'bs.compare.none': 'Không so sánh',
     'bs.compare.previousPeriodEnd': 'Cuối kỳ trước',
@@ -636,6 +636,27 @@ export default language({
     'period.from': 'Từ ngày',
     'period.to': 'Đến ngày',
     'period.apply': 'Xem',
+    'period.toBeforeFrom': 'Đến ngày đứng trước Từ ngày.',
+    'date.placeholder': 'YYYY-MM-DD',
+    'date.pick': 'Chọn ngày',
+    'date.format': 'Nhập ngày theo dạng {pattern}, ví dụ 2026-12-31.',
+    'statement.columns': 'Cột',
+    'statement.columns.none': 'Một cột',
+    'statement.columns.monthly': 'Theo tháng',
+    'statement.columns.quarterly': 'Theo quý',
+    'statement.columns.yearly': 'Theo năm',
+    'statement.columns.costCenter': 'Theo trung tâm chi phí',
+    'statement.columns.project': 'Theo dự án',
+    'statement.frame': '{title}: cuộn ngang khi rộng hơn trang',
+    'statement.openLedger': '{amount}: sổ cái của {account}, {column}',
+    'statement.openPl':
+      '{amount}: báo cáo kết quả kinh doanh tương ứng, {column}',
+    'pl.withClosingEntries':
+      'Ở đây có tính các bút toán khóa sổ, như bảng cân đối kế toán.',
+    'cf.tieOut':
+      'Tiền đầu kỳ {opening} + thay đổi thuần {change} = tiền cuối kỳ {closing}, đúng như các tài khoản tiền.',
+    'cf.tieOutBroken':
+      'Tiền đầu kỳ {opening} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
     'side.dr': 'Nợ',
     'side.cr': 'Có',
     'home.fiscalYear': 'năm tài chính',
@@ -678,6 +699,16 @@ export default language({
     'ledger.closing': 'Số dư cuối kỳ',
     'ledger.totals': 'Cộng phát sinh trong kỳ',
     'ledger.empty': 'Tài khoản không có phát sinh trong kỳ.',
+    'ledger.filters': 'Như báo cáo tính:',
+    'ledger.filter.costCenter': 'trung tâm chi phí {name}',
+    'ledger.filter.noCostCenter': 'không có trung tâm chi phí',
+    'ledger.filter.project': 'dự án {name}',
+    'ledger.filter.noProject': 'không có dự án',
+    'ledger.filter.closingExcluded': 'không tính bút toán khóa sổ',
+    'ledger.filter.sinceFiscalYear': 'số dư đầu từ {date}, đầu năm tài chính',
+    'ledger.filter.movement': 'phát sinh trong kỳ {amount}',
+    'ledger.filter.inCashFlow': '(trong báo cáo lưu chuyển tiền tệ: {amount})',
+    'ledger.filter.clear': 'Xem toàn bộ sổ cái',
     'ledger.col.date': 'Ngày',
     'ledger.col.document': 'Chứng từ',
     'ledger.col.party': 'Đối tượng',
@@ -741,6 +772,49 @@ export default language({
       'Chưa có bút toán đã ghi sổ nào cấn trừ hóa đơn này.',
     'settles.label': 'Cấn trừ',
     'settles.party': 'Tất cả cho {party}',
+    // #69 D1 (ui r124): an invoice's payments and credits, its history.
+    'settle.title': 'Thanh toán và giảm trừ',
+    'settle.titleNote': 'Đã trừ và đã hoàn lại',
+    'settle.applied': 'Đã trừ {amount} vào',
+    'settle.none': 'Chưa có khoản thanh toán hay giảm trừ nào.',
+    'settle.noneNote': 'Chưa hoàn lại khoản nào.',
+    'settle.col.date': 'Ngày',
+    'settle.col.document': 'Chứng từ',
+    'settle.col.how': 'Hình thức',
+    'settle.col.amount': 'Số tiền',
+    'settle.col.inCurrency': 'Bằng {currency}',
+    'settle.kind.payment': 'Thanh toán',
+    'settle.kind.creditNote': 'Giảm trừ',
+    'settle.kind.journal': 'Bút toán',
+    'settle.kind.revaluation': 'Đánh giá lại theo tỷ giá cuối kỳ',
+    'settle.kind.loyalty': 'Điểm thưởng',
+    'settle.owed': 'Còn phải thanh toán',
+    'settle.owedBack': 'Còn phải hoàn lại',
+    'settle.due': 'Hạn {date}',
+    'settle.noTie':
+      'Các dòng trên không cộng khớp với số còn phải thanh toán. Số hiển thị là số trên sổ: hãy kiểm tra hóa đơn trước khi dựa vào.',
+    'settle.waiting': 'Chưa ghi sổ:',
+    'settle.review.payment': 'Xem khoản thanh toán',
+    'settle.review.creditNote': 'Xem chứng từ giảm trừ',
+    'settle.review.journal': 'Xem bút toán',
+    'settle.review.revaluation': 'Xem bút toán đánh giá lại',
+    'settle.review.approval': 'Xem yêu cầu duyệt',
+    'settle.waitingPending': 'Đang chờ bạn duyệt',
+    'settle.waitingApproved': 'Đã duyệt: agent sẽ ghi sổ tiếp',
+    'settle.waitingRejected': 'Bị từ chối',
+    'settle.noApproval': 'Chưa có phê duyệt đang mở',
+    'settle.seeApproval': 'Xem phê duyệt',
+    'history.title': 'Lịch sử',
+    'history.drafted': 'Lập nháp',
+    'history.requested': 'Gửi duyệt',
+    'history.approved': 'Đã duyệt',
+    'history.rejected': 'Từ chối',
+    'history.posted': 'Đã ghi sổ',
+    'history.cancelled': 'Đã hủy',
+    'history.confirmed': 'Đã xác nhận',
+    'history.by': 'bởi {by}',
+    'history.byUnknown': 'không ghi nhận người lập',
+    'settle.overdue.other': 'Quá hạn {count} ngày',
     'bank.title': 'Ngân hàng',
     'bank.col.account': 'Tài khoản',
     'bank.col.ledger': 'Số dư sổ',
@@ -1086,10 +1160,6 @@ export default language({
     'cf.title': 'Báo cáo lưu chuyển tiền tệ',
     'cf.method':
       'Phương pháp gián tiếp: từ lợi nhuận, điều chỉnh các khoản không bằng tiền, các khoản lãi, lỗ có dòng tiền thuộc hoạt động đầu tư hoặc tài chính, và vốn lưu động.',
-    'cf.reconciles':
-      'Lưu chuyển tiền thuần khớp với biến động của các tài khoản tiền.',
-    'cf.notReconciled':
-      'Lưu chuyển tiền thuần không khớp với biến động của các tài khoản tiền: kiểm tra phân loại bên dưới.',
     'cf.line': 'Chỉ tiêu',
     'cf.operating': 'Hoạt động kinh doanh',
     'cf.netProfit': 'Lợi nhuận trong kỳ',
@@ -1674,14 +1744,29 @@ export default language({
     'till.salesCount.other': '{count} lượt bán',
     'till.open.title': 'Mở {till}',
     'till.open.intro':
-      'Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số dư của {account} trên sổ.',
-    'till.open.ledger': '{account} trên sổ',
-    'till.open.difference': 'Đếm được − trên sổ',
+      'Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số tiền ca trước để lại: {amount}, số đếm khi đóng ca {session}.',
+    'till.open.difference': 'Chênh lệch',
     'till.open.differenceHelp':
       'Chênh lệch được ghi nhận cùng lúc mở ca, không ghi sổ. Chưa có gì được ghi sổ cho đến khi việc đóng ca được phê duyệt.',
     'till.open.send': 'Mở ca',
-    'till.open.differs':
-      'Số tiền đếm khi mở ca chênh lệch {amount} so với {account} trên sổ. Chênh lệch được ghi nhận cùng ca.',
+    'till.open.introCashOut':
+      'Đếm tiền mặt trong ngăn kéo. Pacioli so sánh với số tiền ca trước để lại: {amount}, số đếm khi đóng ca {session} trừ {cashOut} đã rút ra.',
+    'till.open.introFirst':
+      'Đếm tiền mặt trong ngăn kéo. Đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
+    'till.open.leftBy': 'Ca {session} để lại',
+    'till.open.differsMore':
+      'Số tiền đếm khi mở ca nhiều hơn {amount} so với số tiền ca {session} để lại ({expected}). Chênh lệch được ghi nhận cùng ca.',
+    'till.open.differsLess':
+      'Số tiền đếm khi mở ca ít hơn {amount} so với số tiền ca {session} để lại ({expected}). Chênh lệch được ghi nhận cùng ca.',
+    'till.diff.more': 'nhiều hơn {amount}',
+    'till.diff.less': 'ít hơn {amount}',
+    'till.diff.none': 'Không có',
+    'till.session.openingDiffers':
+      'Số đếm khi mở ca {opening}: {difference} so với số tiền ca {session} để lại ({expected}).',
+    'till.session.openingSame':
+      'Số đếm khi mở ca {opening}: bằng số tiền ca {session} để lại.',
+    'till.session.openingFirst':
+      'Số đếm khi mở ca {opening}: đây là ca đầu tiên của quầy, nên chưa có số đếm trước đó để so sánh.',
     'till.count.denomination': 'Mệnh giá',
     'till.count.count': 'Số tờ/xu',
     'till.count.value': 'Thành tiền',
@@ -1745,10 +1830,12 @@ export default language({
     'till.wait.reviewClosing': 'Xem lại việc đóng ca ({batch})',
     'till.wait.postClosing': 'Ghi sổ việc đóng ca ({batch})',
     'till.wait.openSession': 'Đến trang ca {session}',
-    'till.customerUnknown':
-      'Không thể bán cho “{name}” tại quầy này. Hãy kiểm tra đúng tên khách hàng; nếu đúng, hãy nhờ chủ đặt tài khoản phải thu cho khách hàng này, hoặc khách hàng mặc định cho quầy.',
+    'till.customerDefault':
+      'Đây là khách hàng mặc định của quầy: hãy nhờ chủ sửa lại hoặc đặt khách hàng mặc định khác.',
+    'till.customerDefaultOwner':
+      'Đây là khách hàng mặc định của quầy: agent của bạn có thể đặt khách hàng khác bằng set_till_settings.',
     'till.wait.sessionOpen':
-      'Quầy này đang chờ ca hiện tại kết thúc. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
+      'Ca trước của quầy này chưa được ghi sổ. Khi việc đóng ca được duyệt và ghi sổ, bạn có thể mở ca mới.',
     'till.coupon': 'Mã giảm giá',
     'till.points': 'Điểm thưởng muốn dùng',
     'till.paper.title': 'Nhập từ biên nhận giấy?',
@@ -2035,6 +2122,18 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Giao dịch bán này đã ghi sổ: hãy làm trả hàng thay vì hủy.',
     'till.refusal.TILL_NOT_FOUND': 'Quầy đó không tồn tại.',
+    'till.refusal.CUSTOMER_REQUIRED':
+      'Hãy chọn khách hàng. Nếu quầy này cần khách hàng mặc định, hãy nhờ chủ đặt.',
+    'till.refusal.CUSTOMER_REQUIRED_OWNER':
+      'Hãy chọn khách hàng. Agent của bạn có thể đặt khách hàng mặc định cho quầy này bằng set_till_settings.',
+    'till.refusal.CUSTOMER_UNKNOWN':
+      'Không có khách hàng nào tên “{name}”. Hãy kiểm tra lại tên, hoặc nhờ chủ thêm khách hàng này.',
+    'till.refusal.CUSTOMER_UNKNOWN_OWNER':
+      'Không có khách hàng nào tên “{name}”. Hãy kiểm tra lại tên; agent của bạn thêm khách hàng bằng create_party.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE':
+      '“{name}” chưa có tài khoản phải thu, nên quầy chưa bán cho khách hàng này được. Hãy nhờ chủ đặt tài khoản, hoặc chọn khách hàng khác.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE_OWNER':
+      '“{name}” chưa có tài khoản phải thu, nên quầy chưa bán cho khách hàng này được. Agent của bạn đặt tài khoản bằng update_party_account; hoặc chọn khách hàng khác.',
     'till.refusal.SESSION_LOCKED':
       'Ca này đã kiểm đếm để đóng ca: không thể hủy giao dịch bán lúc này.',
     'till.refusal.SESSION_NOT_COUNTED':
@@ -2454,7 +2553,9 @@ export default language({
     'companies.refused.workspaceNotSaved':
       'Pacioli chưa ghi được không gian làm việc. Hãy thử lại sau ít phút.',
     'companies.refused.agentKeyInEnv':
-      'Mã agent của công ty này được đặt ở nơi khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy thay ở đó rồi khởi động lại Pacioli.',
+      'Mã agent của công ty chính được đặt trong PACIOLI_AGENT_TOOL_TOKEN, trong môi trường dùng để khởi động Pacioli, không nằm trong thư mục dữ liệu, nên không thay ở đây được. Hãy đổi ở đó rồi khởi động lại Pacioli.',
+    'companies.refused.ownerActNotRecorded':
+      'Việc này đã được thực hiện, nhưng Pacioli không ghi được vào nhật ký của chủ sở hữu. Hãy tải lại trang Công ty để xem tình trạng; nếu mã agent đã được thay, Xem mã agent sẽ cho bạn mã mới.',
     'companies.refused.workspaceRequired':
       'Công ty này đã liên kết với một không gian làm việc, nhưng lệnh gọi không nêu không gian làm việc nào.',
     'companies.refused.workspaceMismatch':
@@ -2698,6 +2799,10 @@ export default language({
     'agentAccess.do.connect': 'Kết nối agent của bạn',
     'agentAccess.do.connectAll': 'Kết nối các agent của bạn',
     'agentAccess.do.companies': 'Mở trang Công ty',
+    'agentAccess.askOwner':
+      'Chỉ chủ sở hữu bản cài đặt mới thay hoặc bỏ liên kết được mã agent của công ty này: hãy nhờ họ làm trên trang Công ty, rồi bấm Bỏ qua.',
+    'agentAccess.askOwnerHasCompany':
+      'Nếu bạn muốn chủ sở hữu liên kết công ty với một không gian làm việc mới, hãy nhờ họ trên trang Công ty.',
     'agentAccess.dismiss': 'Bỏ qua',
     'agentAccess.reason.approver_key_connected':
       'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
@@ -2758,6 +2863,63 @@ export default language({
     'companies.act.what.agentKey':
       'Mã agent chỉ hiện trên trang này, để bạn đưa cho agent của {name}. Với mã này agent lập nháp được nhưng không duyệt được. Bạn có thể hiện lại; mỗi lần đều được ghi lại.',
     'companies.act.send.agentKey': 'Hiện mã',
+    'companies.col.workspace': 'Không gian làm việc RealTimeX',
+    'companies.workspace.sinceFirstCall':
+      'Liên kết lúc {at}, bởi lệnh gọi đầu tiên của agent từ đó',
+    'companies.workspace.sinceOwner': 'Liên kết lúc {at}, do bạn',
+    'companies.workspace.none':
+      'Chưa liên kết: không gian làm việc đầu tiên mà agent gọi từ đó sẽ giữ công ty này.',
+    'companies.workspace.how':
+      'Mã agent của mỗi công ty chỉ dùng được từ một không gian làm việc RealTimeX: không gian đầu tiên mà agent gọi từ đó, hoặc không gian bạn liên kết. Mỗi không gian làm việc giữ sổ sách của một công ty.',
+    'companies.workspace.oneCompany':
+      'Khi chỉ có một công ty và không có thu ngân, Pacioli trả lời các lệnh gọi trên máy này mà không cần mã, nên liên kết chưa chặn được ai cho đến khi bạn thêm công ty hoặc thu ngân.',
+    'companies.workspace.refused.workspace_mismatch':
+      'Mã agent của công ty này được gửi từ một không gian làm việc khác, lần gần nhất lúc {at}.',
+    'companies.workspace.refused.workspace_has_company':
+      'Mã agent của công ty này được gửi từ không gian làm việc giữ sổ sách của công ty khác, lần gần nhất lúc {at}.',
+    'companies.workspace.refused.workspace_required':
+      'Mã agent của công ty này được gửi mà không nêu không gian làm việc, lần gần nhất lúc {at}.',
+    'companies.workspace.slug': 'Slug của không gian làm việc',
+    'companies.workspace.slugHelp':
+      'Mã của nó trong RealTimeX: chữ cái, chữ số, dấu chấm, gạch ngang hoặc gạch dưới, tối đa 100 ký tự. Không gian làm việc tạo từ mẫu của Pacioli ghi nó trong BOOKS.md; nếu không, hãy hỏi agent trong không gian đó slug của nó.',
+    'companies.workspace.slugRequired':
+      'Hãy nhập slug của không gian làm việc.',
+    'companies.replaceKey': 'Thay mã agent',
+    'companies.unlink': 'Bỏ liên kết',
+    'companies.link': 'Liên kết với không gian làm việc',
+    'companies.act.title.replaceKey': 'Thay mã agent của {name}',
+    'companies.act.what.replaceKey':
+      '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Liên kết không gian làm việc vẫn giữ. Được ghi vào nhật ký của bạn.',
+    'companies.act.what.replaceKeyUnlinked':
+      '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Công ty chưa liên kết với không gian làm việc nào. Được ghi vào nhật ký của bạn.',
+    'companies.act.then.replaceKey':
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc {slug} trong RealTimeX (Settings → Secrets), thay cho mã cũ.',
+    'companies.act.then.replaceKeyUnlinked':
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc của agent trong RealTimeX (Settings → Secrets), thay cho mã cũ.',
+    'companies.act.send.replaceKey': 'Thay mã',
+    'companies.act.title.unlink': 'Bỏ liên kết {name} khỏi {slug}',
+    'companies.act.what.unlink':
+      '{name} không còn liên kết với không gian làm việc {slug} và nhận mã agent mới, chỉ hiện một lần trên trang này, nên không gian cũ không dùng được nữa. Được ghi vào nhật ký của bạn.',
+    'companies.act.then.unlink':
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc giữ sổ sách của {name} từ nay (RealTimeX, Settings → Secrets), và xoá secret của không gian cũ.',
+    'companies.act.send.unlink': 'Bỏ liên kết',
+    'companies.act.title.link': 'Liên kết {name} với không gian làm việc',
+    'companies.act.what.link':
+      'Mã agent của {name} sẽ chỉ dùng được từ không gian làm việc này, ngay cả trước khi agent gọi từ đó. Mã giữ nguyên. Được ghi vào nhật ký của bạn.',
+    'companies.act.send.link': 'Liên kết',
+    'companies.done.linked':
+      '{name} đã được liên kết với không gian làm việc {slug}.',
+    'companies.done.unlinked':
+      '{name} đã bỏ liên kết khỏi không gian làm việc {slug}. Mã agent mới ở bên dưới.',
+    'companies.done.unlinkedKeyKept':
+      '{name} đã bỏ liên kết khỏi không gian làm việc {slug}, nhưng mã agent được đặt trong PACIOLI_AGENT_TOOL_TOKEN ở nơi khởi động Pacioli nên vẫn được giữ: lệnh gọi tiếp theo từ không gian đó sẽ liên kết lại. Hãy liên kết không gian mới ngay. Sau đó đặt mã mới trong PACIOLI_AGENT_TOOL_TOKEN, khởi động lại Pacioli và đặt mã đó vào secret của không gian mới.',
+    'companies.done.unlinkStillLinked':
+      'Mã agent của {name} đã được thay (ở bên dưới), nhưng Pacioli không gỡ được liên kết nên công ty vẫn liên kết với không gian làm việc {slug}. Hãy đặt mã mới vào secret của không gian đó, hoặc thử Bỏ liên kết lần nữa.',
+    'companies.replaced.putIn':
+      'Hãy đặt mã vào secret của không gian làm việc {slug} trong RealTimeX (Settings → Secrets): mục Login {item}, ở trường API key / Token, thay cho mã cũ, mã cũ không còn dùng được.',
+    'companies.replaced.putInNew':
+      'Hãy đặt mã vào secret của không gian làm việc sẽ giữ sổ sách công ty này (RealTimeX, Settings → Secrets): một mục Login {item}, mã ở trường API key / Token, chỉ dùng cho không gian đó. Mã cũ không còn dùng được.',
+    'companies.workspace.refusedCount.other': '({count} lệnh gọi bị từ chối)',
     'companies.agents.before':
       'Đây là công ty thứ hai của bạn: từ đó mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Bạn kết nối các agent ở bước tiếp theo.',
     'companies.agents.stepTitle': 'Kết nối các agent của bạn',

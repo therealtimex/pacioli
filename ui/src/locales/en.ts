@@ -469,6 +469,7 @@ export default language({
     'field.cashAccount': 'Cash or bank account',
     'field.partyAccount': 'Party account',
     'field.outstandingAmount': 'Outstanding',
+    'field.outstandingIn': 'Still owed ({currency})',
     'field.currency': 'Currency',
     'field.exchangeRate': 'Exchange rate',
     'field.referenceId': 'Reference id',
@@ -585,7 +586,6 @@ export default language({
     'pl.netProfit': 'Net profit',
     'bs.title': 'Balance sheet',
     'bs.date': 'As at',
-    'bs.periodStart': 'Period start (optional)',
     'bs.compare': 'Compare with',
     'bs.compare.none': 'No comparison',
     'bs.compare.previousPeriodEnd': 'Previous period end',
@@ -650,6 +650,26 @@ export default language({
     'period.from': 'From',
     'period.to': 'To',
     'period.apply': 'Show',
+    'period.toBeforeFrom': 'To is before From.',
+    'date.placeholder': 'YYYY-MM-DD',
+    'date.pick': 'Pick a date',
+    'date.format': 'Type the date as {pattern}, for example 2026-12-31.',
+    'statement.columns': 'Columns',
+    'statement.columns.none': 'One column',
+    'statement.columns.monthly': 'By month',
+    'statement.columns.quarterly': 'By quarter',
+    'statement.columns.yearly': 'By year',
+    'statement.columns.costCenter': 'By cost centre',
+    'statement.columns.project': 'By project',
+    'statement.frame': '{title}: scrolls sideways when wider than the page',
+    'statement.openLedger': '{amount}: the ledger of {account}, {column}',
+    'statement.openPl': '{amount}: the profit and loss behind it, {column}',
+    'pl.withClosingEntries':
+      'Closing entries are counted here, as the balance sheet counts them.',
+    'cf.tieOut':
+      'Cash at the start {opening} + net change {change} = cash at the end {closing}, as the cash accounts say.',
+    'cf.tieOutBroken':
+      "Cash at the start {opening} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
     'side.dr': 'Dr',
     'side.cr': 'Cr',
     'home.fiscalYear': 'fiscal year',
@@ -696,6 +716,17 @@ export default language({
     'ledger.closing': 'Closing balance',
     'ledger.totals': 'Totals for the period',
     'ledger.empty': 'No postings on this account in the period.',
+    'ledger.filters': 'As the statement counts it:',
+    'ledger.filter.costCenter': 'cost centre {name}',
+    'ledger.filter.noCostCenter': 'no cost centre',
+    'ledger.filter.project': 'project {name}',
+    'ledger.filter.noProject': 'no project',
+    'ledger.filter.closingExcluded': 'closing entries left out',
+    'ledger.filter.sinceFiscalYear':
+      'opening from {date}, the start of the fiscal year',
+    'ledger.filter.movement': 'movement in the period {amount}',
+    'ledger.filter.inCashFlow': '(in the cash flow: {amount})',
+    'ledger.filter.clear': 'Show the whole ledger',
     'ledger.col.date': 'Date',
     'ledger.col.document': 'Document',
     'ledger.col.party': 'Party',
@@ -760,6 +791,50 @@ export default language({
     'docPage.notSettledByJe': 'No posted journal entry settles this invoice.',
     'settles.label': 'Settles',
     'settles.party': 'All for {party}',
+    // #69 D1 (ui r124): an invoice's payments and credits, its history.
+    'settle.title': 'Payments and credits',
+    'settle.titleNote': 'Applied and refunded',
+    'settle.applied': 'Took {amount} off',
+    'settle.none': 'Nothing paid or credited yet.',
+    'settle.noneNote': 'Nothing refunded yet.',
+    'settle.col.date': 'Date',
+    'settle.col.document': 'Document',
+    'settle.col.how': 'How',
+    'settle.col.amount': 'Amount',
+    'settle.col.inCurrency': 'In {currency}',
+    'settle.kind.payment': 'Payment',
+    'settle.kind.creditNote': 'Credited',
+    'settle.kind.journal': 'Journal entry',
+    'settle.kind.revaluation': 'Restated at the closing rate',
+    'settle.kind.loyalty': 'Loyalty points',
+    'settle.owed': 'Still owed',
+    'settle.owedBack': 'Still owed back',
+    'settle.due': 'Due {date}',
+    'settle.noTie':
+      "These lines don't add up to what is still owed. The figure shown is the one the books hold: check the invoice before relying on it.",
+    'settle.waiting': 'Not posted yet:',
+    'settle.review.payment': 'Review the payment',
+    'settle.review.creditNote': 'Review the credit note',
+    'settle.review.journal': 'Review the journal entry',
+    'settle.review.revaluation': 'Review the revaluation',
+    'settle.review.approval': 'Review the approval',
+    'settle.waitingPending': 'Waiting for your approval',
+    'settle.waitingApproved': 'Approved: your agent posts it next',
+    'settle.waitingRejected': 'Rejected',
+    'settle.noApproval': 'No approval open',
+    'settle.seeApproval': 'See the approval',
+    'history.title': 'History',
+    'history.drafted': 'Drafted',
+    'history.requested': 'Approval asked',
+    'history.approved': 'Approved',
+    'history.rejected': 'Rejected',
+    'history.posted': 'Posted',
+    'history.cancelled': 'Cancelled',
+    'history.confirmed': 'Confirmed',
+    'history.by': 'by {by}',
+    'history.byUnknown': "who drafted it isn't recorded",
+    'settle.overdue.one': '{count} day overdue',
+    'settle.overdue.other': '{count} days overdue',
     'bank.title': 'Bank',
     'bank.col.account': 'Account',
     'bank.col.ledger': 'Ledger balance',
@@ -1108,9 +1183,6 @@ export default language({
     'cf.title': 'Cash flow statement',
     'cf.method':
       'Indirect method: from the profit, adjusted for non-cash items, gains and losses whose cash is shown under investing or financing, and working capital.',
-    'cf.reconciles': 'The net change equals the change in the cash accounts.',
-    'cf.notReconciled':
-      'The net change does not equal the change in the cash accounts: check the classification below.',
     'cf.line': 'Line',
     'cf.operating': 'Operating activities',
     'cf.netProfit': 'Profit for the period',
@@ -1708,14 +1780,29 @@ export default language({
     'till.salesCount.other': '{count} sales',
     'till.open.title': 'Open {till}',
     'till.open.intro':
-      'Count the cash in the drawer. Pacioli compares it with the balance of {account} in the ledger.',
-    'till.open.ledger': '{account} in the ledger',
-    'till.open.difference': 'Counted − ledger',
+      'Count the cash in the drawer. Pacioli compares it with what the last session left: {amount}, the closing count of {session}.',
+    'till.open.difference': 'Difference',
     'till.open.differenceHelp':
       'A difference is recorded with the opening, not posted. Nothing posts until the session’s closing is approved.',
     'till.open.send': 'Open the till',
-    'till.open.differs':
-      'The opening count differs from {account} in the ledger by {amount}. It is recorded with the session.',
+    'till.open.introCashOut':
+      'Count the cash in the drawer. Pacioli compares it with what the last session left: {amount}, the closing count of {session} less the {cashOut} taken out.',
+    'till.open.introFirst':
+      "Count the cash in the drawer. This is the till's first session, so there's no earlier count to compare it with.",
+    'till.open.leftBy': 'Left by {session}',
+    'till.open.differsMore':
+      'The opening count is {amount} more than what {session} left ({expected}). It is recorded with the session.',
+    'till.open.differsLess':
+      'The opening count is {amount} less than what {session} left ({expected}). It is recorded with the session.',
+    'till.diff.more': '{amount} more',
+    'till.diff.less': '{amount} less',
+    'till.diff.none': 'None',
+    'till.session.openingDiffers':
+      'Opening count {opening}: {difference} than {session} left ({expected}).',
+    'till.session.openingSame':
+      'Opening count {opening}: the same as what {session} left.',
+    'till.session.openingFirst':
+      "Opening count {opening}: the till's first session, so there's no earlier count to compare it with.",
     'till.count.denomination': 'Note or coin',
     'till.count.count': 'How many',
     'till.count.value': 'Value',
@@ -1778,10 +1865,12 @@ export default language({
     'till.wait.reviewClosing': 'Review the closing ({batch})',
     'till.wait.postClosing': 'Post the closing ({batch})',
     'till.wait.openSession': 'Go to session {session}',
-    'till.customerUnknown':
-      "“{name}” can't be sold to at this till. Check that it's a customer's exact name; if it is, ask the owner to set that customer's receivable account, or a default customer for this till.",
+    'till.customerDefault':
+      'It’s this till’s default customer: ask the owner to fix it or to set another default.',
+    'till.customerDefaultOwner':
+      'It’s this till’s default customer: your agent can set another with set_till_settings.',
     'till.wait.sessionOpen':
-      'This till is waiting for its current session to finish. Once its closing is approved and posted, you can open a new one.',
+      "This till's last session isn't posted yet. Once its closing is approved and posted, you can open a new one.",
     'till.coupon': 'Coupon code',
     'till.points': 'Loyalty points to redeem',
     'till.paper.title': 'Entering a paper receipt?',
@@ -2071,6 +2160,18 @@ export default language({
     'till.refusal.SALE_POSTED':
       'This sale has posted: return it instead of discarding it.',
     'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
+    'till.refusal.CUSTOMER_REQUIRED':
+      'Choose a customer. If this till should have a default one, ask the owner to set it.',
+    'till.refusal.CUSTOMER_REQUIRED_OWNER':
+      'Choose a customer. Your agent can give this till a default one with set_till_settings.',
+    'till.refusal.CUSTOMER_UNKNOWN':
+      'There’s no customer named “{name}”. Check the name, or ask the owner to add the customer.',
+    'till.refusal.CUSTOMER_UNKNOWN_OWNER':
+      'There’s no customer named “{name}”. Check the name; your agent adds a customer with create_party.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE':
+      '“{name}” has no receivable account yet, so the till can’t sell to them. Ask the owner to set one, or choose another customer.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE_OWNER':
+      '“{name}” has no receivable account, so the till can’t sell to them. Your agent sets one with update_party_account; or choose another customer.',
     'till.refusal.SESSION_LOCKED':
       'This session has been counted for closing: its sales can’t be discarded now.',
     'till.refusal.SESSION_NOT_COUNTED':
@@ -2501,7 +2602,9 @@ export default language({
     'companies.refused.workspaceNotSaved':
       'Pacioli couldn’t record the workspace. Try again shortly.',
     'companies.refused.agentKeyInEnv':
-      'This company’s agent key is set where Pacioli starts, not kept in its data folder, so it can’t be replaced here. Replace it there, then restart Pacioli.',
+      'Main’s agent key is set in PACIOLI_AGENT_TOOL_TOKEN, in the environment Pacioli was started with, not kept in its data folder, so it can’t be replaced here. Change it there, then restart Pacioli.',
+    'companies.refused.ownerActNotRecorded':
+      'It was done, but Pacioli couldn’t record it in the owner’s log. Reload Companies to see where it stands; if the agent key was replaced, Show agent key gives the new one.',
     'companies.refused.workspaceRequired':
       'This company is linked to a workspace, and the call didn’t name one.',
     'companies.refused.workspaceMismatch':
@@ -2749,6 +2852,10 @@ export default language({
     'agentAccess.do.connect': 'Connect your agent',
     'agentAccess.do.connectAll': 'Connect your agents',
     'agentAccess.do.companies': 'Open Companies',
+    'agentAccess.askOwner':
+      'Only the installation’s owner can replace or unlink this company’s agent key: ask them to do it on Companies, then dismiss this.',
+    'agentAccess.askOwnerHasCompany':
+      'If you’d rather the owner link it to a new workspace, ask them on Companies.',
     'agentAccess.dismiss': 'Dismiss',
     'agentAccess.dismissTitle': 'Dismiss this alert?',
     'agentAccess.dismissWhat':
@@ -2810,6 +2917,62 @@ export default language({
     'companies.act.what.agentKey':
       'Its agent key is shown on this page only, for you to give to {name}’s agent. With it the agent drafts but can’t approve. You can show it again; each time is recorded.',
     'companies.act.send.agentKey': 'Show it',
+    'companies.col.workspace': 'RealTimeX workspace',
+    'companies.workspace.sinceFirstCall':
+      'Linked {at}, by its agent’s first call from it',
+    'companies.workspace.sinceOwner': 'Linked {at}, by you',
+    'companies.workspace.none':
+      'Not linked yet: the first workspace its agent calls from keeps it.',
+    'companies.workspace.how':
+      'Each company’s agent key works from one RealTimeX workspace: the first one its agent calls from, or the one you link it to. A workspace keeps one company’s books.',
+    'companies.workspace.oneCompany':
+      'With one company and no cashiers, Pacioli answers calls on this computer without any key, so the link keeps no one out until you add a company or a cashier.',
+    'companies.workspace.refused.workspace_mismatch':
+      'Its agent key came from another workspace, last at {at}.',
+    'companies.workspace.refused.workspace_has_company':
+      'Its agent key came from a workspace that keeps another company’s books, last at {at}.',
+    'companies.workspace.refused.workspace_required':
+      'Its agent key came without naming its workspace, last at {at}.',
+    'companies.workspace.slug': 'The workspace’s slug',
+    'companies.workspace.slugHelp':
+      'Its id in RealTimeX: letters, digits, dots, dashes or underscores, at most 100 characters. A workspace made from Pacioli’s template names it in BOOKS.md; otherwise ask the agent in that workspace for its workspace slug.',
+    'companies.workspace.slugRequired': 'Give the workspace’s slug.',
+    'companies.replaceKey': 'Replace agent key',
+    'companies.unlink': 'Unlink',
+    'companies.link': 'Link to a workspace',
+    'companies.act.title.replaceKey': 'Replace {name}’s agent key',
+    'companies.act.what.replaceKey':
+      '{name} gets a new agent key, shown once on this page. The old key is refused from the next call, wherever it is. Its workspace link stays. Recorded in your log.',
+    'companies.act.what.replaceKeyUnlinked':
+      '{name} gets a new agent key, shown once on this page. The old key is refused from the next call, wherever it is. It isn’t linked to a workspace yet. Recorded in your log.',
+    'companies.act.then.replaceKey':
+      'Then put the new key in workspace {slug}’s secret in RealTimeX (Settings → Secrets), in place of the old one.',
+    'companies.act.then.replaceKeyUnlinked':
+      'Then put the new key in the secret of its agent’s workspace in RealTimeX (Settings → Secrets), in place of the old one.',
+    'companies.act.send.replaceKey': 'Replace it',
+    'companies.act.title.unlink': 'Unlink {name} from {slug}',
+    'companies.act.what.unlink':
+      '{name} is no longer linked to workspace {slug}, and gets a new agent key, shown once on this page, so the old workspace stops working. Recorded in your log.',
+    'companies.act.then.unlink':
+      'Then put the new key in the secret of the workspace that keeps {name}’s books from now on (RealTimeX, Settings → Secrets), and delete the old workspace’s secret.',
+    'companies.act.send.unlink': 'Unlink',
+    'companies.act.title.link': 'Link {name} to a workspace',
+    'companies.act.what.link':
+      '{name}’s agent key will work from this workspace only, even before its agent’s first call from it. The key stays the same. Recorded in your log.',
+    'companies.act.send.link': 'Link',
+    'companies.done.linked': '{name} is linked to workspace {slug}.',
+    'companies.done.unlinked':
+      '{name} is unlinked from workspace {slug}. Its new agent key is below.',
+    'companies.done.unlinkedKeyKept':
+      '{name} is unlinked from workspace {slug}, but its agent key is set in PACIOLI_AGENT_TOOL_TOKEN where Pacioli is started, so it was kept: that workspace’s next call would link it again. Link the new workspace now. Then set a new key in PACIOLI_AGENT_TOOL_TOKEN, restart Pacioli, and put that key in the new workspace’s secret.',
+    'companies.done.unlinkStillLinked':
+      '{name}’s agent key was replaced (it’s below), but Pacioli couldn’t remove the link, so it is still linked to workspace {slug}. Put the new key in that workspace’s secret, or try Unlink again.',
+    'companies.replaced.putIn':
+      'Put it in workspace {slug}’s secret in RealTimeX (Settings → Secrets): the Login item {item}, in its API key / Token field, in place of the old key, which no longer works.',
+    'companies.replaced.putInNew':
+      'Put it in the secret of the workspace that will keep this company’s books (RealTimeX, Settings → Secrets): a Login item {item}, the key in its API key / Token field, limited to that workspace. The old key no longer works.',
+    'companies.workspace.refusedCount.one': '({count} refused call)',
+    'companies.workspace.refusedCount.other': '({count} refused calls)',
     'companies.agents.before':
       'This is your first further company: from then on every agent needs its own company’s key, your main company’s agent too. You connect them in the next step.',
     'companies.agents.stepTitle': 'Connect your agents',

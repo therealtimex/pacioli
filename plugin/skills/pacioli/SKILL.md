@@ -62,7 +62,7 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
   - `get_setup_status` and `get_company_context` name the company the token reaches. Check it is the company the Human gave you before you draft; if it isn't, stop and tell the Human. Don't work in those books.
   - If the Human gave you the company's id, send `X-Pacioli-Company: <id>` too: a token for another company is then refused (403 `"company_mismatch"`), not taken. The header can only confirm the company your token is for; it never chooses one.
 
-**In a RealTimeX workspace for one company** (its `AGENTS.md` names the company's id and the workspace's slug):
+**In a RealTimeX workspace for one company** (its `BOOKS.md` names the company's id and the workspace's slug; read `BOOKS.md` first if the workspace has one):
 - **A workspace keeps one company's books, and a company is kept by one workspace.** Never work in another company's books from here, and never hold a second company's key.
 - **Your key is in the workspace's secrets,** in the item the Human named (for example `pacioli-agent-<company id>`). Use it only through the helper, so that it is never in a command line, a file or the chat:
   ```sh
@@ -80,7 +80,7 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
   - 403 "workspace_required": "Pacioli refused my call because it didn't name this workspace. Every call I make will name it." Pacioli shows the Human this refusal until it's dismissed, so tell the Human rather than retry. From then on, send `--workspace` with every call.
   - Never try another workspace's slug, another company's id, or another key.
 - **Two other answers about the workspace:**
-  - 400 "workspace_header": the slug you sent isn't one. Use the workspace slug exactly as `AGENTS.md` gives it in `--workspace`, then call again.
+  - 400 "workspace_header": the slug you sent isn't one. Use the workspace slug exactly as `BOOKS.md` gives it in `--workspace`, then call again.
   - 503 "workspace_not_saved": Pacioli couldn't record which workspace keeps the company. Nothing was done; call again shortly.
 - **If the key in the secret is refused** (401): in a workspace, say this instead of the 401 words above. The owner may have replaced the key (Companies → Replace agent key) or unlinked the workspace. Stop and tell the Human: "Pacioli refused this workspace's agent key. If you replaced it, please put the new key, shown once, in this workspace's secret."
 

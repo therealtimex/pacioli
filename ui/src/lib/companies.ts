@@ -49,9 +49,33 @@ export interface ArchivedCompany {
   archivedAt: string;
 }
 
+/** #83: the RealTimeX workspace that keeps a company (the owner's list). */
+export interface CompanyWorkspace {
+  workspaceSlug: string;
+  boundAt: string;
+  /** The agent's first call from it, or the owner ahead (Link). */
+  boundBy: 'first_call' | 'owner' | string;
+}
+
+/**
+ * #83 P3 (lead r106): the company's agent key was refused for its
+ * workspace, and its alert is up. The owner's list only; no slug.
+ */
+export interface CompanyWorkspaceRefusal {
+  reason: 'workspace_mismatch' | 'workspace_has_company' | 'workspace_required';
+  count: number;
+  lastAt: string;
+}
+
+/** A company as the owner's list gives it (#83: its workspace). */
+export interface ListedCompany extends SessionCompany {
+  workspace?: CompanyWorkspace | null;
+  workspaceRefusal?: CompanyWorkspaceRefusal | null;
+}
+
 export interface CompaniesView {
   owner: boolean;
-  companies: SessionCompany[];
+  companies: ListedCompany[];
   broken: { id: string; reason: BrokenReason | string }[];
   /** #64, the owner's list only. */
   archived?: ArchivedCompany[];
@@ -211,6 +235,38 @@ export function suggestedId(name: string): string {
 }
 
 /**
+ * #83 P3: a RealTimeX workspace's slug as the server keeps it (letters,
+ * digits, `.`, `_`, `-`, at most 100; capitals are taken as small letters).
+ */
+export const WORKSPACE_SLUG = /^[a-z0-9][a-z0-9._-]{0,99}$/;
+export function workspaceSlugIssue(slug: string): string | null {
+  const s = slug.trim().toLowerCase();
+  if (!s) return 'companies.workspace.slugRequired';
+  if (!WORKSPACE_SLUG.test(s)) return 'companies.refused.workspaceSlug';
+  return null;
+}
+
+/** #83 P3: the workspace refusal's words on the owner's row (an i18n key). */
+export const workspaceRefusalKey = (reason: string): string =>
+  `companies.workspace.refused.${
+    reason === 'workspace_mismatch' || reason === 'workspace_has_company'
+      ? reason
+      : 'workspace_required'
+  }`;
+
+/**
+ * #83 P3 (Product/UX S2-1): Home's "Open Companies" for a workspace alert
+ * lands on that company's row (`?company=<id>`); a value that isn't a
+ * company id is ignored.
+ */
+export function companyFromQuery(q: unknown): string | null {
+  const v = Array.isArray(q) ? q[0] : q;
+  return typeof v === 'string' && (v === 'main' || COMPANY_ID.test(v))
+    ? v
+    : null;
+}
+
+/**
  * The server's refusals on the Companies page in words (an i18n key), by
  * code: New company (#46) and the owner's actions (#64).
  */
@@ -243,7 +299,10 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   duplicate_tokens: 'companies.refused.duplicateTokens',
   // #65: a cashier-shaped token that is no live cashier of an open company.
   cashier_token_invalid: 'cashiers.refused.tokenInvalid',
-  // #83: a company and its RealTimeX workspace.
+  // #83: a company and its RealTimeX workspace. workspace_required and
+  // workspace_mismatch answer only an agent's calls, never this page's, but
+  // server/companies.ts gives them as a CompanyError, so the words stay
+  // (testApprovalUi pins every code the company files give; #83 r121 f).
   workspace_slug: 'companies.refused.workspaceSlug',
   company_bound: 'companies.refused.companyBound',
   workspace_has_company: 'companies.refused.workspaceHasCompany',
@@ -251,6 +310,7 @@ export const COMPANY_REFUSALS: Record<string, string> = {
   workspace_header: 'companies.refused.workspaceHeader',
   workspace_not_saved: 'companies.refused.workspaceNotSaved',
   agent_key_in_env: 'companies.refused.agentKeyInEnv',
+  owner_act_not_recorded: 'companies.refused.ownerActNotRecorded',
   workspace_required: 'companies.refused.workspaceRequired',
   workspace_mismatch: 'companies.refused.workspaceMismatch',
 };

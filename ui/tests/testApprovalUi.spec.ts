@@ -224,7 +224,12 @@ import type {
   TaxTemplate,
 } from '../src/lib/reports';
 import type { LanguagePack } from '../src/locales/types';
-import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
+import {
+  currencyDecimals,
+  formatAmount,
+  toUnits,
+  unitsToString,
+} from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
 import {
   balanceAt,
@@ -13630,8 +13635,9 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     for (const f of Array.isArray(h) ? h : [h])
       if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
   };
+  // Up to ~10 s: the full suite runs under load.
   const until33 = async (ok: () => boolean) => {
-    for (let i = 0; i < 100 && !ok(); i++)
+    for (let i = 0; i < 330 && !ok(); i++)
       await new Promise((r) => setTimeout(r, 30));
   };
   const priceOnPage = async (
@@ -13656,6 +13662,13 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       fire33(byId(id), 'onInput', { target: { value: v } });
       await settle();
     }
+    // The button is enabled once the cart has its lines (under load, the
+    // last scan can still be answering).
+    await until33(
+      () =>
+        typeof page.byTest('till-price')[0]?.props.onClick === 'function' &&
+        !page.byTest('till-price')[0]?.props.disabled
+    );
     await page.click('till-price');
     await until33(() => page.byTest('till-priced').length > 0);
     const shown = [
@@ -14108,6 +14121,30 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
         ', '
       )}), not in the till's words`
     );
+    // #73 (lead r127): the till's first session: the server stores no
+    // close to measure against, and the batch page says so (vi).
+    const { amt: amt33 } = await import('../src/lib/format');
+    const open33 = bp33.byTest('till-section-opening');
+    t.deepEqual(
+      [
+        section?.openingDifference,
+        section?.expectedFrom,
+        open33.length,
+        open33[0]?.props['data-tone'],
+        open33[0] ? textOf(open33[0]) : null,
+      ],
+      [
+        null,
+        null,
+        1,
+        'first',
+        pack('vi').messages['till.session.openingFirst'].replace(
+          '{opening}',
+          amt33(section?.openingTotal ?? '', section?.currency)
+        ),
+      ],
+      "the batch page (vi): the till's first session: the server's opening fields are null; the line says there's no earlier count"
+    );
   } finally {
     bp33.unmount();
     ses33.lang = lang33;
@@ -14157,13 +14194,39 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     '-95.00',
     'the till cash account moved by the session exactly: 5.50 taken − 0.50 short − 100.00 out'
   );
-  const two = (
+  // #73 (lead r125): the Open screen compares with the tills view's
+  // lastClose; the server measures the opening against the same close.
+  const lastClose = (
+    await api.view<{ tills: import('../src/lib/till').Till[] }>(
+      APPROVER_TOKEN,
+      'tills'
+    )
+  ).tills[0].lastClose;
+  const twoOpened = (
     await api.till.open(APPROVER_TOKEN, {
       idempotencyKey: till.tillKey('open'),
       openedBy: 'R33 Cashier',
       openingCount: counts({ '50': '1' }),
     })
-  ).session.name;
+  ).session;
+  t.deepEqual(
+    [
+      lastClose?.session === S,
+      twoOpened.expectedFrom,
+      twoOpened.expectedAtOpen,
+      twoOpened.openingDifference,
+    ],
+    [
+      true,
+      lastClose?.session,
+      lastClose?.expected,
+      till.minus('50.00', lastClose?.expected ?? '0'),
+    ],
+    `the tills view's lastClose is ${String(lastClose?.session)} (${String(
+      lastClose?.expected
+    )} left); the open answer measures the 50.00 count against it, as the Open screen does`
+  );
+  const two = twoOpened.name;
   const twoCount = counts({ '50': '1', '1': '1' });
   const pv2 = (
     await api.till.closePreview(APPROVER_TOKEN, two, {
@@ -14326,6 +14389,51 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
     ['posted', true],
     'over: posted, tied'
   );
+  // #73 (lead r127): the second session's batch page measures the opening
+  // as the server stored it: against what S left, in words (lead r130).
+  {
+    const { amt: amtB } = await import('../src/lib/format');
+    const sec2 = till.tillSectionOf(
+      (await api.getBatch(APPROVER_TOKEN, again.batch!.id)).batch.summary
+    );
+    const bpB = await mountApp('BatchDetail.vue', `/a/${again.batch!.id}`, {
+      id: again.batch!.id,
+    });
+    try {
+      const lineB = bpB.byTest('till-section-opening');
+      const diffB = sec2?.openingDifference ?? '';
+      const m = (x: string) => amtB(x, sec2?.currency);
+      const wordsB =
+        till.sign(diffB) === 0
+          ? `Opening count ${m('50.00')}: the same as what ${S} left.`
+          : `Opening count ${m('50.00')}: ${m(till.magnitude(diffB))} ${
+              till.sign(diffB) > 0 ? 'more' : 'less'
+            } than ${S} left (${m(sec2?.expectedAtOpen ?? '')}).`;
+      t.deepEqual(
+        [
+          sec2?.expectedFrom,
+          sec2?.expectedAtOpen,
+          diffB,
+          lineB.length,
+          lineB[0]?.props['data-tone'],
+          lineB[0] ? textOf(lineB[0]) : null,
+        ],
+        [
+          S,
+          twoOpened.expectedAtOpen,
+          twoOpened.openingDifference,
+          1,
+          till.sign(diffB) === 0 ? 'same' : 'differs',
+          wordsB,
+        ],
+        `the second session's batch page: the opening 50.00 against what ${S} left (${String(
+          sec2?.expectedAtOpen
+        )}), as the server stored it: "${wordsB}"`
+      );
+    } finally {
+      bpB.unmount();
+    }
+  }
 
   // 12. An empty session: nothing sold, counted even: closed, nothing to post.
   const evenCount = counts({ '50': '1', '1': '1' });
@@ -18844,7 +18952,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       [`/doc/JournalEntry/${je}`]: 56,
       '/settings': 48,
       '/month-end': 48,
-      '/pl': 0,
+      // #72 R1: one column is the P&L's default now; by month is asked.
+      '/pl?periodicity=monthly': 0,
       '/gl': 0,
     };
     const wideWalk = async () => {
@@ -18900,7 +19009,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
           Math.abs(box.clientWidth - tbl.getBoundingClientRect().width) <= 2
         );
       });
-      await page.goto(`${server!.url}/#/pl`);
+      await page.goto(`${server!.url}/#/pl?periodicity=monthly`);
       await page.waitForSelector('[data-test=pl-table]');
       out.plMonthlyUncapped = (await capPx('[data-test=pl-table]')) !== '768px';
       await page.goto(`${server!.url}/#/gl`);
@@ -19073,6 +19182,59 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         { 1312: [], 1440: [] },
       ],
       'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1312 and 1440 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+    );
+
+    // #72 R1 (lead r124; the bookkeeper's v0.4.1 note: the P&L by month at
+    // 1280, 1084 px in 976): with the sidebar open, a P&L by month for a
+    // year never moves the page sideways; the table scrolls in its own
+    // frame, the account column staying put, and the frame says what it is.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(
+      `${server!.url}/#/pl?from=2026-01-01&to=2026-12-31&periodicity=monthly`
+    );
+    await page.waitForSelector('[data-test=pl-table] tbody tr');
+    const wide = await page.evaluate(() => {
+      const d = document.documentElement;
+      const frame = document.querySelector(
+        '[data-test=statement-frame]'
+      ) as HTMLElement;
+      const tbl = document.querySelector('[data-test=pl-table]')!;
+      const before = (
+        tbl.querySelector('tbody td:first-child') as HTMLElement
+      ).getBoundingClientRect().left;
+      frame.scrollLeft = frame.scrollWidth;
+      const after = (
+        tbl.querySelector('tbody td:first-child') as HTMLElement
+      ).getBoundingClientRect().left;
+      const scrolls = frame.scrollWidth > frame.clientWidth;
+      return {
+        page: d.scrollWidth - d.clientWidth,
+        // The frame holds the whole table: it scrolls when narrower.
+        frameHolds:
+          frame.scrollWidth >= Math.floor(tbl.getBoundingClientRect().width),
+        accountStays: !scrolls || Math.abs(after - before) < 1,
+        frameInContent:
+          frame.getBoundingClientRect().right <=
+          document.querySelector('main')!.getBoundingClientRect().right + 0.5,
+        role: frame.getAttribute('role'),
+        named: Boolean(frame.getAttribute('aria-label')),
+        widths: `${Math.round(tbl.getBoundingClientRect().width)} px in ${
+          frame.clientWidth
+        }${scrolls ? ', scrolling' : ', fitting'}`,
+      };
+    });
+    const { widths: plWidths, ...wideFacts } = wide;
+    t.deepEqual(
+      wideFacts,
+      {
+        page: 0,
+        frameHolds: true,
+        accountStays: true,
+        frameInContent: true,
+        role: 'region',
+        named: true,
+      },
+      `#72 R1 in Chromium at 1280, the sidebar open: the P&L by month for a year (${plWidths}) scrolls in its own frame, never the page; the account column stays; the frame is a named region`
     );
 
     // lead r106 (Product/UX's U1 recheck 1, 2 and 5), in both themes (light
@@ -20584,6 +20746,13 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     const agentTok = String(
       page.byTest('companies-agentToken')[0]?.props.value ?? ''
     );
+    // The list reloads after the keys are shown (#83 P3: a longer row):
+    // wait for it rather than race it.
+    await until(() =>
+      page
+        .byTest('companies-row')
+        .some((n) => n.props['data-company'] === 'r63-second-co-sample')
+    );
     const rows = page
       .byTest('companies-row')
       .map((n) => n.props['data-company']);
@@ -20720,10 +20889,15 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       ) => unknown
     )?.({ preventDefault() {} });
     await until(() => forced.byTest('companies-new-error').length > 0);
-    t.equal(
-      flat(forced.byTest('companies-new-error')[0]),
-      `${translate('en', 'companies.refused.ownerOnly')} (owner_only)`,
-      'a non-owner’s New company: refused (403 owner_only), in plain words'
+    // #83 P3 (Product/UX r121 e): words only on the page; the code is the
+    // alert's data-code.
+    t.deepEqual(
+      [
+        flat(forced.byTest('companies-new-error')[0]),
+        forced.byTest('companies-new-error')[0]?.props['data-code'],
+      ],
+      [translate('en', 'companies.refused.ownerOnly'), 'owner_only'],
+      'a non-owner’s New company: refused (403 owner_only), in plain words, no "(code)"; the code is data-code'
     );
     forced.unmount();
 
@@ -20779,6 +20953,557 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     for (const [k, v] of Object.entries(storesBefore))
       if (v === undefined) delete gs[k];
       else gs[k] = v;
+  }
+  t.end();
+});
+
+test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companies shows each company’s workspace and since when, flags a workspace refusal, replaces, unlinks and links (reason, recorded), says where the new key goes, and lands on ?company=', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const { when } = await import('../src/lib/format');
+  type N83 = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N83 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N83 | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const press = async (n: N83 | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const AT_A = '2026-12-05T03:04:00.000Z';
+  const AT_B = '2026-12-04T02:00:00.000Z';
+  const REFUSED_AT = '2026-12-06T08:30:00.000Z';
+  const KEY = 'p3-synthetic-new-agent-key-0123456789abcdef0123456789abcdef';
+  const companiesOf = (
+    n: number
+  ): import('../src/lib/companies').CompaniesView => ({
+    owner: true,
+    companies: [
+      {
+        id: 'main',
+        name: 'Synth Main (sample)',
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: null,
+        workspaceRefusal: null,
+      },
+      {
+        id: 'synth-a',
+        name: 'Synth A (sample)',
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: {
+          workspaceSlug: 'synth-ws-a',
+          boundAt: AT_A,
+          boundBy: 'first_call',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch' as const,
+          count: 3,
+          lastAt: REFUSED_AT,
+        },
+      },
+      {
+        id: 'synth-b',
+        name: 'Synth B (sample)',
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: AT_B,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: null,
+      },
+    ].slice(0, n),
+    broken: [],
+    archived: [],
+    countries: [],
+  });
+  const sent: [string, string, Record<string, unknown>][] = [];
+  let answer: (name: string) => Promise<unknown> = async () => ({});
+  const owner = (name: string) =>
+    (async (_tk: string, id: string, body: Record<string, unknown>) => {
+      sent.push([name, id, body]);
+      return answer(name);
+    }) as never;
+  let listed = 3;
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => companiesOf(listed),
+        replaceAgentKey: owner('replaceAgentKey'),
+        linkWorkspace: owner('linkWorkspace'),
+        unlinkWorkspace: owner('unlinkWorkspace'),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N83 | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+
+    // 1. Each company's workspace, since when, by whom; or none yet.
+    t.deepEqual(
+      ['main', 'synth-a', 'synth-b'].map((id) => {
+        const r = rowOf(page, id);
+        return [
+          id,
+          inRow(r, 'companies-workspace-slug').map(flat),
+          inRow(r, 'companies-workspace-since').map(flat),
+          inRow(r, 'companies-workspace-none').map(flat),
+        ];
+      }),
+      [
+        ['main', [], [], [ses.t('companies.workspace.none')]],
+        [
+          'synth-a',
+          ['synth-ws-a'],
+          [ses.t('companies.workspace.sinceFirstCall', { at: when(AT_A) })],
+          [],
+        ],
+        [
+          'synth-b',
+          ['synth-ws-b'],
+          [ses.t('companies.workspace.sinceOwner', { at: when(AT_B) })],
+          [],
+        ],
+      ],
+      'each company’s workspace and since when (its agent’s first call, or you); none yet: the first workspace its agent calls from keeps it'
+    );
+
+    // 2. lead r106: a workspace refusal flagged on the owner's row, in words.
+    const flags = page.byTest('companies-workspace-refused');
+    t.deepEqual(
+      flags.map((n) => [
+        n.props['data-reason'],
+        flat(n),
+        rowOf(page, 'synth-a') &&
+          inRow(rowOf(page, 'synth-a'), 'companies-workspace-refused').length,
+      ]),
+      [
+        [
+          'workspace_mismatch',
+          `${ses.t('companies.workspace.refused.workspace_mismatch', {
+            at: when(REFUSED_AT),
+          })} ${ses.tn('companies.workspace.refusedCount', 3)}`,
+          1,
+        ],
+      ],
+      'a company whose agent key is refused for its workspace is flagged on its row (words, the count), only that row'
+    );
+    t.deepEqual(
+      co.workspaceRefusalKey('workspace_has_company') ===
+        'companies.workspace.refused.workspace_has_company' &&
+        co.workspaceRefusalKey('anything else') ===
+          'companies.workspace.refused.workspace_required',
+      true,
+      'each of the three reasons has its words (an unknown one reads as none named)'
+    );
+
+    // 3. The owner's actions per row: Replace on every company; Unlink when
+    // linked, Link when not.
+    t.deepEqual(
+      ['main', 'synth-a', 'synth-b'].map((id) =>
+        ['companies-replace-key', 'companies-unlink', 'companies-link'].map(
+          (b) => inRow(rowOf(page, id), b).length
+        )
+      ),
+      [
+        [1, 0, 1],
+        [1, 1, 0],
+        [1, 1, 0],
+      ],
+      'Replace agent key on every row; Unlink when linked, Link when not'
+    );
+    t.deepEqual(
+      [
+        page.byTest('companies-workspace-how').map(flat),
+        page.byTest('companies-workspace-one').length,
+      ],
+      [[ses.t('companies.workspace.how')], 0],
+      'how a company gets its workspace, said once; the one-company line only with one company'
+    );
+
+    // 3b. lead r110 (Product/UX S2, S3-2): every dialog the rows open, read
+    // as rendered and held to the real English words: the mocked pin passed
+    // while Unlink's heading read "from {slug}".
+    const dialogs: string[][] = [];
+    for (const id of ['main', 'synth-a', 'synth-b'])
+      for (const b of [
+        'companies-rename',
+        'companies-agent-key',
+        'companies-replace-key',
+        'companies-unlink',
+        'companies-link',
+        'companies-reveal',
+        'companies-archive',
+      ]) {
+        const btn = inRow(rowOf(page, id), b)[0];
+        if (!btn) continue;
+        await press(btn);
+        await until(() => page.byTest('companies-act-cancel').length > 0);
+        dialogs.push([
+          id,
+          b,
+          flat(
+            mountedNodes().find((n) => n.props.id === 'companies-act-title')
+          ),
+          flat(page.byTest('companies-act-what')[0]),
+          flat(page.byTest('companies-act-then')[0]),
+        ]);
+        await press(page.byTest('companies-act-cancel')[0]);
+        await until(() => page.byTest('companies-act-cancel').length === 0);
+      }
+    const heading = (id: string, b: string) =>
+      dialogs.find((d) => d[0] === id && d[1] === b)?.[2];
+    const what = (id: string, b: string) =>
+      dialogs.find((d) => d[0] === id && d[1] === b)?.[3] ?? '';
+    t.deepEqual(
+      [
+        dialogs.length,
+        dialogs.filter((d) => d.slice(2).some((x) => /[{}]/.test(x))),
+        heading('synth-a', 'companies-unlink'),
+        heading('synth-b', 'companies-unlink'),
+        heading('synth-a', 'companies-replace-key'),
+        heading('main', 'companies-link'),
+      ],
+      [
+        16,
+        [],
+        'Unlink Synth A (sample) from synth-ws-a',
+        'Unlink Synth B (sample) from synth-ws-b',
+        'Replace Synth A (sample)’s agent key',
+        'Link Synth Main (sample) to a workspace',
+      ],
+      'every dialog the rows open (16 here): no heading, what or then keeps a "{" or "}"; Unlink’s heading names the workspace (Product/UX S2), held to the English words'
+    );
+    t.deepEqual(
+      [
+        what('main', 'companies-replace-key').includes(
+          'It isn’t linked to a workspace yet.'
+        ),
+        what('main', 'companies-replace-key').includes(
+          'Its workspace link stays.'
+        ),
+        what('synth-a', 'companies-replace-key').includes(
+          'Its workspace link stays.'
+        ),
+        what('main', 'companies-link').includes(
+          'from this workspace only, even before its agent’s first call from it.'
+        ),
+      ],
+      [true, false, true, true],
+      'Replace on a company not linked yet says so, not that its link stays (S3-2); Link: even before its agent’s first call (S4-1)'
+    );
+
+    // 4. Replace: what it does and where the new key goes (S3-4), a reason
+    // required, then the key shown once with the secret's item and field.
+    await press(inRow(rowOf(page, 'synth-a'), 'companies-replace-key')[0]);
+    await until(() => page.byTest('companies-act-what').length > 0);
+    const replaceWords = [
+      flat(page.byTest('companies-act-what')[0]),
+      flat(page.byTest('companies-act-then')[0]),
+    ];
+    await press(page.byTest('companies-act-send')[0]);
+    const noReason = sent.length;
+    fire(page.byTest('companies-act-reason')[0], 'P3: the key was in a chat');
+    answer = async () => ({ id: 'synth-a', agentToken: KEY });
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-revealed-token').length > 0);
+    t.deepEqual(
+      [
+        replaceWords,
+        noReason,
+        sent[0],
+        page.byTest('companies-revealed-token')[0]?.props.value,
+        flat(page.byTest('companies-revealed-secret')[0]),
+      ],
+      [
+        [
+          ses.t('companies.act.what.replaceKey', {
+            name: 'Synth A (sample)',
+            slug: 'synth-ws-a',
+          }),
+          ses.t('companies.act.then.replaceKey', {
+            name: 'Synth A (sample)',
+            slug: 'synth-ws-a',
+          }),
+        ],
+        0,
+        [
+          'replaceAgentKey',
+          'synth-a',
+          {
+            approverId: 'Demo Owner',
+            approverKind: 'human',
+            reason: 'P3: the key was in a chat',
+          },
+        ],
+        KEY,
+        ses.t('companies.replaced.putIn', {
+          slug: 'synth-ws-a',
+          item: 'pacioli-agent-synth-a',
+        }),
+      ],
+      'Replace: what it does and where the new key goes (S3-4); nothing sent without a reason; then the new key, shown once, with the Login item and field to put it in (S4-9)'
+    );
+    await press(page.byTest('companies-revealed-saved')[0]);
+
+    // 5. Link: the slug (where to find it, S4-7), checked as the server
+    // checks it, sent small.
+    await press(inRow(rowOf(page, 'main'), 'companies-link')[0]);
+    await until(() => page.byTest('companies-act-slug').length > 0);
+    fire(page.byTest('companies-act-reason')[0], 'P3: link ahead');
+    const slugErr = async (v: string) => {
+      fire(page.byTest('companies-act-slug')[0], v);
+      await press(page.byTest('companies-act-send')[0]);
+      return page
+        .byTest('field-error')
+        .filter((n) => n.props['data-field'] === 'slug')
+        .map(flat)
+        .join(' ');
+    };
+    const before = sent.length;
+    const errs = [await slugErr(''), await slugErr('Not a slug!')];
+    answer = async () => ({
+      id: 'main',
+      workspace: {
+        workspaceSlug: 'synth-ws-m',
+        boundAt: AT_A,
+        boundBy: 'owner',
+      },
+    });
+    fire(page.byTest('companies-act-slug')[0], ' Synth-WS-M ');
+    const linkFocus = focusChecks.length;
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-notice').length > 0);
+    await until(() => focusChecks.length > linkFocus);
+    t.deepEqual(
+      focusChecks.slice(linkFocus),
+      [{ sel: '#companies-notice', found: true }],
+      'after a Link, focus goes to the notice that says it (S3-3), which is on the page'
+    );
+    t.deepEqual(
+      [
+        errs,
+        sent.length - before,
+        sent[sent.length - 1],
+        flat(page.byTest('companies-notice')[0]),
+      ],
+      [
+        [
+          ses.t('companies.workspace.slugRequired'),
+          ses.t('companies.refused.workspaceSlug'),
+        ],
+        1,
+        [
+          'linkWorkspace',
+          'main',
+          {
+            approverId: 'Demo Owner',
+            approverKind: 'human',
+            reason: 'P3: link ahead',
+            workspaceSlug: 'synth-ws-m',
+          },
+        ],
+        ses.t('companies.done.linked', {
+          name: 'Synth Main (sample)',
+          slug: 'synth-ws-m',
+        }),
+      ],
+      'Link: no slug, or one the server wouldn’t keep, is refused here in words; a good one is sent in small letters, with who and why'
+    );
+
+    // 6. Unlink: the three answers, in our words (never the server's why).
+    const unlink = async (r: Record<string, unknown>) => {
+      answer = async () => r;
+      await press(inRow(rowOf(page, 'synth-b'), 'companies-unlink')[0]);
+      await until(() => page.byTest('companies-act-reason').length > 0);
+      const words = [
+        flat(page.byTest('companies-act-what')[0]),
+        flat(page.byTest('companies-act-then')[0]),
+      ];
+      fire(
+        page.byTest('companies-act-reason')[0],
+        'P3: moved to a new workspace'
+      );
+      const f0 = focusChecks.length;
+      await press(page.byTest('companies-act-send')[0]);
+      await until(() => page.byTest('companies-notice').length > 0);
+      await until(() => focusChecks.length > f0);
+      const out = [
+        focusChecks.slice(f0).map((c) => `${c.sel} ${c.found}`),
+        words,
+        flat(page.byTest('companies-notice')[0]),
+        page.byTest('companies-revealed-token')[0]?.props.value ?? null,
+        flat(page.byTest('companies-revealed-secret')[0]),
+        flat(page.root).includes('SERVER WHY'),
+      ];
+      if (page.byTest('companies-revealed-saved').length)
+        await press(page.byTest('companies-revealed-saved')[0]);
+      return out;
+    };
+    const was = {
+      workspaceSlug: 'synth-ws-b',
+      boundAt: AT_B,
+      boundBy: 'owner',
+    };
+    const B = { name: 'Synth B (sample)', slug: 'synth-ws-b' };
+    t.deepEqual(
+      [
+        await unlink({
+          id: 'synth-b',
+          unbound: was,
+          agentToken: KEY,
+          agentKeyReplaced: true,
+        }),
+        await unlink({
+          id: 'synth-b',
+          unbound: null,
+          stillBound: was,
+          agentToken: KEY,
+          agentKeyReplaced: true,
+          why: 'SERVER WHY',
+        }),
+        await unlink({
+          id: 'synth-b',
+          unbound: was,
+          agentToken: null,
+          agentKeyReplaced: false,
+          why: 'SERVER WHY',
+        }),
+      ],
+      [
+        [
+          ['#companies-revealed-token true'],
+          [
+            ses.t('companies.act.what.unlink', B),
+            ses.t('companies.act.then.unlink', B),
+          ],
+          ses.t('companies.done.unlinked', B),
+          KEY,
+          ses.t('companies.replaced.putInNew', {
+            item: 'pacioli-agent-synth-b',
+          }),
+          false,
+        ],
+        [
+          ['#companies-revealed-token true'],
+          [
+            ses.t('companies.act.what.unlink', B),
+            ses.t('companies.act.then.unlink', B),
+          ],
+          ses.t('companies.done.unlinkStillLinked', B),
+          KEY,
+          ses.t('companies.replaced.putIn', {
+            slug: 'synth-ws-b',
+            item: 'pacioli-agent-synth-b',
+          }),
+          false,
+        ],
+        [
+          ['#companies-notice true'],
+          [
+            ses.t('companies.act.what.unlink', B),
+            ses.t('companies.act.then.unlink', B),
+          ],
+          ses.t('companies.done.unlinkedKeyKept', B),
+          null,
+          '',
+          false,
+        ],
+      ],
+      'Unlink: unlinked with a new key (for the next workspace’s secret); still linked after the key was replaced (for that workspace’s secret); main’s key kept where Pacioli starts (no key shown, focus on the notice, S3-3); always in our words, never the server’s why'
+    );
+
+    // 7. A refusal: words only, the code as data-code (Product/UX r121 e).
+    answer = async () => {
+      throw new ApiError(
+        409,
+        'company_not_bound',
+        'refused: company_not_bound'
+      );
+    };
+    await press(inRow(rowOf(page, 'synth-b'), 'companies-unlink')[0]);
+    fire(page.byTest('companies-act-reason')[0], 'P3: again');
+    const refusedFocus = focusChecks.length;
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-act-error').length > 0);
+    await until(() => focusChecks.length > refusedFocus);
+    const err = page.byTest('companies-act-error')[0];
+    t.deepEqual(
+      [
+        flat(err),
+        err?.props['data-code'],
+        err?.props.id,
+        focusChecks.slice(refusedFocus),
+      ],
+      [
+        ses.t('companies.refused.companyNotBound'),
+        'company_not_bound',
+        'companies-act-error',
+        [{ sel: '#companies-act-error', found: true }],
+      ],
+      'a refused Unlink in words only; the code is data-code; focus goes to the error, in the dialog (S3-3)'
+    );
+    page.unmount();
+
+    // 8. ?company= (Home's Open Companies for a workspace alert): that row
+    // is marked; an id that isn't one marks none.
+    const landedOn = async (q: string) => {
+      const m = await mountApp(
+        'Companies.vue',
+        `/companies?company=${q}`,
+        {},
+        mocks
+      );
+      await until(() => m.byTest('companies-row').length === 3);
+      const out = m
+        .byTest('companies-row')
+        .filter((n) => n.props['data-landed'] === 'true')
+        .map((n) => [n.props['data-company'], n.props.tabindex]);
+      m.unmount();
+      return out;
+    };
+    t.deepEqual(
+      [
+        await landedOn('synth-a'),
+        await landedOn('main'),
+        await landedOn('Not%20an%20id!'),
+        await landedOn('synth-zz'),
+      ],
+      [[['synth-a', '-1']], [['main', '-1']], [], []],
+      '?company=<id> marks that company’s row (focusable, scrolled to); a value that isn’t a company id, or no such company, marks none'
+    );
+
+    // 9. verifier r75 note 5: with one company, the link keeps no one out.
+    listed = 1;
+    const one = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => one.byTest('companies-row').length === 1);
+    t.deepEqual(
+      one.byTest('companies-workspace-one').map(flat),
+      [ses.t('companies.workspace.oneCompany')],
+      'one company: the line that the link keeps no one out until a company or a cashier is added'
+    );
+    one.unmount();
+  } finally {
+    ses.signOut();
   }
   t.end();
 });
@@ -21075,9 +21800,12 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
       await press(back.byTest('companies-act-send')[0]);
       await until(() => back.byTest('companies-act-error').length > 0);
       const out = [
+        // #83 P3 (Product/UX r121 e): words, no "(code)"; data-code has it.
         flat(back.byTest('companies-act-error')[0]).startsWith(
-          `${translate('en', co.COMPANY_REFUSALS[code] ?? code)} (${code})`
-        ),
+          translate('en', co.COMPANY_REFUSALS[code] ?? code)
+        ) &&
+          !flat(back.byTest('companies-act-error')[0]).includes(`(${code})`) &&
+          back.byTest('companies-act-error')[0]?.props['data-code'] === code,
         back
           .byTest('companies-act-pending-approvals')
           .map((n) => flat(n))
@@ -21247,14 +21975,15 @@ test('ui r66 (#64): the owner renames, archives and unarchives a company and sho
       'companies-reveal',
       'companies-archive',
       'companies-unarchive',
+      // #83 P3: the workspace actions are the owner's too.
+      'companies-replace-key',
+      'companies-unlink',
+      'companies-link',
     ].map((b) => plain.byTest(b).length);
     plain.unmount();
     t.deepEqual(
       [forcedText, plainButtons],
-      [
-        `${translate('en', 'companies.refused.ownerOnly')} (owner_only)`,
-        [0, 0, 0, 0],
-      ],
+      [translate('en', 'companies.refused.ownerOnly'), [0, 0, 0, 0, 0, 0, 0]],
       'not the owner: no actions; a forced one is refused (403 owner_only), in words'
     );
   } finally {
@@ -22732,10 +23461,11 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
   const groupedSeen = [
     strip(asked[asked.length - 1]),
     plG.byTest('pl-dim-column').map((n) => flat(n)),
-    plG.where('data-periodicity', 'monthly').length,
+    // #72 R1: the bar's Columns says by cost centre; no Compare with.
+    plG.byTest('bar-columns')[0]?.props.value,
     plG.byTest('dim-filter').length,
     plG.byTest('pl-grouped-note').length,
-    plG.where('data-group-by', 'costCenter').length,
+    plG.byTest('bar-compare').length,
   ];
   plG.unmount();
   // Filtered by the group (its centres too), then "none set" chosen.
@@ -22775,16 +23505,16 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
       [
         { view: 'profit-and-loss', from: FROM, to: TO, groupBy: 'costCenter' },
         g.columns.filter((c) => c.key !== null).map((c) => c.key),
-        0,
+        'costCenter',
         0,
         1,
-        1,
+        0,
       ],
       {
         view: 'profit-and-loss',
         from: FROM,
         to: TO,
-        periodicity: 'monthly',
+        periodicity: 'none',
         costCenter: 'R79 Group (sample)',
       },
       [
@@ -22798,7 +23528,7 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
       '=R79 Group (sample)',
       [undefined, 'costCenter'],
     ],
-    'the P&L page: by cost centre it sends only the dates and shows the view’s columns (no periodicity, filter or CSV), with a note; filtered, it sends the centre (a group, disabled ones offered too); "none set" puts unassigned in the address'
+    'the P&L page: by cost centre it sends only the dates and shows the view’s columns (no periodicity, filter, comparison or CSV; Columns says by cost centre, #72), with a note; filtered, it sends the centre with one column (#72 R1, a group, disabled ones offered too); "none set" puts unassigned in the address'
   );
 
   // 5. The GL page: filtered by a centre and summed by centre; each line
@@ -22838,6 +23568,1156 @@ test('ui r81 (#42 P4 step 4): the P&L by cost centre or project, and the P&L and
     [['R74 East (sample)', 'costCenter'], ['R74 East (sample)'], true, true],
     'the GL page: the filter and the sums by centre sent; the sums as the view gives them (filtered by the centre: that centre only); a line shows its centre and project'
   );
+  t.end();
+});
+
+test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to it, on the suite’s server', async (t) => {
+  const st = await import('../src/lib/statements');
+  const rp = await import('../src/lib/reports');
+  type LV = import('../src/lib/views').LedgerView;
+  type N = import('./sfc').TestNode;
+  const u = (v: string | undefined | null) => toUnits(v ?? '') ?? 0n;
+  const ledgerOf = async (q: Record<string, string>) =>
+    (await api.view<{ ledger: LV }>(APPROVER_TOKEN, 'ledger', q)).ledger;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  /** A rendered link's target: its path and query. */
+  const target = (n: N) => {
+    const href = String(n.props.href ?? '');
+    const [p, q = ''] = href.split('?');
+    return { path: p, query: Object.fromEntries(new URLSearchParams(q)) };
+  };
+
+  // 1. The P&L by quarter against the previous year: every account's (and
+  // a section total's root account's) figure in every column is its
+  // ledger's movement for an expense, −movement for income, the ledger
+  // opened with that column's query (VIEW.md, "Drill-down").
+  const PL_Q = {
+    from: '2026-01-01',
+    to: '2026-12-31',
+    periodicity: 'quarterly',
+    compare: 'previousYear',
+  };
+  const pl = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').ProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', PL_Q)
+  ).profitAndLoss;
+  const cols = st.plColumns(pl);
+  const rows = st.plRows(pl);
+  const plOff: string[] = [];
+  let plChecked = 0;
+  let expected = 0;
+  let income = true;
+  for (const r of rows) {
+    if (r.account)
+      for (let j = 0; j < cols.length; j++) {
+        if (r.values[j] === '') continue;
+        const link = st.ledgerLink(r.account, cols[j].ledger);
+        if (!link) {
+          plOff.push(`${r.account} ${cols[j].key}: no link`);
+          continue;
+        }
+        expected++;
+        const l = await ledgerOf(link.query);
+        plChecked++;
+        const fig = income ? -u(l.movement) : u(l.movement);
+        if (fig !== u(r.values[j]))
+          plOff.push(
+            `${r.account} ${cols[j].key}: ${r.values[j]}, ledger ${l.movement}`
+          );
+      }
+    if (r.label === 'pl.totalIncome') income = false;
+  }
+  t.deepEqual(
+    [plChecked > 10, cols.every((c) => Boolean(c.ledger)), plOff],
+    [true, true, []],
+    `the P&L by quarter with the previous year: ${plChecked} figures, each its ledger’s movement (expense) or −movement (income) with its column’s query`
+  );
+
+  // 2. The P&L page, mounted with those settings: a link on every such
+  // figure (none on net profit), each to that ledger.
+  const plp = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?${new URLSearchParams(PL_Q).toString()}`
+  );
+  try {
+    await until(() => plp.byTest('pl-figure-link').length > 0);
+    const links = plp.byTest('pl-figure-link');
+    const netRow = plp
+      .byTest('pl-row')
+      .find((n) => n.props['data-kind'] === 'net');
+    const firstAccount = rows.find((r) => r.account)!;
+    const j0 = firstAccount.values.findIndex((v) => v !== '');
+    t.deepEqual(
+      [
+        links.length,
+        allNodes(netRow!).some(
+          (n) => n.props['data-test'] === 'pl-figure-link'
+        ),
+        target(links[0]),
+        plp.byTest('bar-columns')[0]?.props.value,
+        plp.byTest('bar-compare')[0]?.props.value,
+      ],
+      [
+        expected,
+        false,
+        st.ledgerLink(firstAccount.account, cols[j0].ledger, {
+          via: 'pl',
+          back: PL_Q,
+        }),
+        'quarterly',
+        'previousYear',
+      ],
+      'the P&L page: one link per figure with an account (none on net profit), to its ledger; the bar shows the address'
+    );
+  } finally {
+    plp.unmount();
+  }
+
+  // 3. By cost centre (September, r81's postings): each column's figure is
+  // its ledger's movement with the column's centre, Unassigned too.
+  const g = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').GroupedProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', {
+      from: '2026-09-01',
+      to: '2026-09-30',
+      groupBy: 'costCenter',
+    })
+  ).profitAndLoss;
+  const gcols = st.groupedPlColumns(g);
+  const grows = st.groupedPlRows(g);
+  const gOff: string[] = [];
+  let gChecked = 0;
+  let gIncome = true;
+  const queries = new Set<string>();
+  for (const r of grows) {
+    if (r.account)
+      for (let j = 0; j < gcols.length; j++) {
+        if (r.values[j] === '') continue;
+        const link = st.ledgerLink(r.account, gcols[j].ledger);
+        if (!link) {
+          gOff.push(`${r.account} ${gcols[j].key}: no link`);
+          continue;
+        }
+        queries.add(
+          String(link.query.costCenter ?? link.query.unassigned ?? 'all')
+        );
+        const l = await ledgerOf(link.query);
+        gChecked++;
+        const fig = gIncome ? -u(l.movement) : u(l.movement);
+        if (fig !== u(r.values[j]))
+          gOff.push(
+            `${r.account} ${gcols[j].key}: ${r.values[j]}, ledger ${l.movement}`
+          );
+      }
+    if (r.label === 'pl.totalIncome') gIncome = false;
+  }
+  t.deepEqual(
+    [
+      gChecked > 0,
+      ['R74 East (sample)', 'R79 North (sample)', 'costCenter', 'all'].every(
+        (k) => queries.has(k)
+      ),
+      gOff,
+    ],
+    [true, true, []],
+    `the P&L by cost centre: ${gChecked} figures, each its ledger’s movement for that centre (Unassigned: the rows with none; the total: all)`
+  );
+
+  // 4. The balance sheet at the year's end: an account's balance is its
+  // ledger's closing balance from the period start (an asset) or
+  // −closing (a liability or equity); the profit for the period is the
+  // P&L its link opens.
+  const bs = (
+    await api.view<{
+      balanceSheet: import('../src/lib/statements').BalanceSheet;
+    }>(APPROVER_TOKEN, 'balance-sheet', { date: '2026-12-31' })
+  ).balanceSheet;
+  const bsOff: string[] = [];
+  let bsChecked = 0;
+  for (const [sec, sign] of [
+    [bs.asset, 1n],
+    [bs.liability, -1n],
+    [bs.equity, -1n],
+  ] as const)
+    for (const a of sec.accounts) {
+      const link = st.ledgerLink(a.account, bs.ledger);
+      if (!link) {
+        bsOff.push(`${a.account}: no link`);
+        continue;
+      }
+      const l = await ledgerOf(link.query);
+      bsChecked++;
+      if (sign * u(l.closingBalance) !== u(a.balance))
+        bsOff.push(`${a.account}: ${a.balance}, ledger ${l.closingBalance}`);
+    }
+  const profitRow = st
+    .bsRows(bs)
+    .find((r) => r.label === 'bs.profitForPeriod')!;
+  const pLink = st.profitLink(profitRow.profit);
+  const pl2 = pLink
+    ? (
+        await api.view<{
+          profitAndLoss: import('../src/lib/statements').ProfitAndLoss;
+        }>(APPROVER_TOKEN, 'profit-and-loss', pLink.query)
+      ).profitAndLoss
+    : null;
+  t.deepEqual(
+    [bsChecked > 3, bsOff, pLink?.path, pl2 ? pl2.netProfit.total : null],
+    [true, [], '/pl', bs.equity.profitForPeriod],
+    `the balance sheet: ${bsChecked} balances, each its ledger’s closing from the period start; the profit for the period opens the P&L that gives it`
+  );
+
+  // 5. The cash flow, one column: an account row's figure is −movement −
+  // moved for its ledger (VIEW.md, r81).
+  const cf = (
+    await api.view<{ cashFlow: import('../src/lib/reports').CashFlow }>(
+      APPROVER_TOKEN,
+      'cash-flow',
+      { from: '2026-01-01', to: '2026-12-31', periodicity: 'none' }
+    )
+  ).cashFlow;
+  const cfOff: string[] = [];
+  let cfChecked = 0;
+  for (const line of [
+    ...cf.operating.adjustments,
+    ...cf.operating.workingCapital,
+    ...cf.investing.lines,
+    ...cf.financing.lines,
+  ])
+    for (const a of line.accounts) {
+      const link = st.ledgerLink(a.account, cf.ledger);
+      if (!link) {
+        cfOff.push(`${a.account}: no link`);
+        continue;
+      }
+      const l = await ledgerOf(link.query);
+      cfChecked++;
+      if (-u(l.movement) - u(a.moved?.total) !== u(a.total))
+        cfOff.push(
+          `${a.account}: ${a.total}, ledger ${l.movement}, moved ${a.moved?.total}`
+        );
+    }
+  t.deepEqual(
+    [cf.periods.length, rp.cfColumns(cf).length, cfChecked > 0, cfOff],
+    [1, 1, true, []],
+    `the cash flow in one column: ${cfChecked} account figures, each −movement − moved for its ledger`
+  );
+
+  // 6. The ledger page, opened from a P&L expense figure: it asks with the
+  // statement's query, says it in a chip, and the chip's ✕ shows the whole
+  // ledger.
+  const expRow = rows.filter((r) => r.account).at(-1)!;
+  const jt = cols.findIndex((c) => c.key === 'total');
+  // Lead r130: opened from the P&L, with its query, so the way back is it.
+  const plBack = { from: '2026-01-01', to: '2026-12-31', periodicity: 'none' };
+  const eLink = st.ledgerLink(expRow.account, cols[jt].ledger, {
+    via: 'pl',
+    back: plBack,
+  })!;
+  const eLedger = await ledgerOf(
+    Object.fromEntries(
+      Object.entries(eLink.query).filter(
+        ([k]) => !['via', 'back', 'figure'].includes(k)
+      )
+    )
+  );
+  const fmt = await import('../src/lib/format');
+  const asked: Record<string, unknown>[] = [];
+  const lp = await mountApp(
+    'Ledger.vue',
+    `/ledger?${new URLSearchParams(eLink.query).toString()}`,
+    {},
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: ((
+            tk: string,
+            n: string,
+            q?: Record<string, string | undefined>
+          ) => {
+            if (n === 'ledger') asked.push({ ...q });
+            return api.view(tk, n, q);
+          }) as typeof api.view,
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  try {
+    await until(() => lp.byTest('ledger-filters').length > 0);
+    const parts = textOf(lp.byTest('ledger-filter-parts')[0]).replace(
+      /\s+/g,
+      ' '
+    );
+    const sent = asked[asked.length - 1];
+    const backLink = lp.byTest('ledger-back')[0];
+    // Lead r130 (S3 1, S3 2): the movement as the balance column says it,
+    // and the way back to the P&L, for the same period.
+    t.deepEqual(
+      [
+        parts.includes(
+          translate('en', 'ledger.filter.movement', {
+            amount: fmt.drcr(eLedger.movement),
+          })
+        ),
+        /\b(Dr|Cr)\b/.test(parts),
+        Object.keys(sent).filter((k) => ['via', 'back', 'figure'].includes(k)),
+        backLink?.props.href,
+        backLink?.props['data-via'],
+        backLink && textOf(backLink).trim(),
+      ],
+      [
+        true,
+        true,
+        [],
+        `/pl?${new URLSearchParams(plBack).toString()}`,
+        'pl',
+        `← ${translate('en', 'pl.title')}`,
+      ],
+      `lead r130: the chip says the movement as the balance column does ("${fmt.drcr(
+        eLedger.movement
+      )}"); the view isn't asked the link's origin; "← Profit and loss" goes back to the same period`
+    );
+    const clear = lp.byTest('ledger-filters-clear')[0];
+    (clear?.props.onClick as () => void)?.();
+    for (let i = 0; i < 20; i++) await settle(2);
+    const after = lp.route().query;
+    t.deepEqual(
+      [
+        sent.closingEntries,
+        sent.since,
+        parts.includes('closing entries left out'),
+        parts.includes('the start of the fiscal year'),
+        parts.includes('movement in the period'),
+        [after.closingEntries, after.since, after.account],
+      ],
+      [
+        'excluded',
+        'fiscalYear',
+        true,
+        true,
+        true,
+        [undefined, undefined, expRow.account],
+      ],
+      'the ledger from a P&L figure: asked with closing entries left out and the opening from the fiscal year, said in a chip with the movement; ✕ keeps the account and drops the statement’s query'
+    );
+  } finally {
+    lp.unmount();
+  }
+
+  // Lead r130: a cash-flow figure's ledger says the figure as the cash flow
+  // shows it, beside the movement; its way back is the cash flow.
+  const cfAccount = [
+    ...cf.operating.adjustments,
+    ...cf.operating.workingCapital,
+    ...cf.investing.lines,
+    ...cf.financing.lines,
+  ]
+    .flatMap((line) => line.accounts)
+    .find((a) => u(a.total) !== 0n)!;
+  const cfBack = { from: '2026-01-01', to: '2026-12-31', periodicity: 'none' };
+  const cLink = st.ledgerLink(cfAccount.account, cf.ledger, {
+    via: 'cf',
+    back: cfBack,
+    figure: cfAccount.total,
+  })!;
+  const cp = await mountApp(
+    'Ledger.vue',
+    `/ledger?${new URLSearchParams(cLink.query).toString()}`,
+    {}
+  );
+  try {
+    await until(() => cp.byTest('ledger-filters').length > 0);
+    const cparts = textOf(cp.byTest('ledger-filter-parts')[0]).replace(
+      /\s+/g,
+      ' '
+    );
+    const cBack = cp.byTest('ledger-back')[0];
+    t.deepEqual(
+      [
+        cparts.includes(
+          translate('en', 'ledger.filter.inCashFlow', {
+            amount: fmt.amt(cfAccount.total),
+          }).replace(/\s+/g, ' ')
+        ),
+        cBack?.props.href,
+        cBack && textOf(cBack).trim(),
+      ],
+      [
+        true,
+        `/cf?${new URLSearchParams(cfBack).toString()}`,
+        `← ${translate('en', 'cf.title')}`,
+      ],
+      `lead r130: from the cash flow (${
+        cfAccount.account
+      }): "(in the cash flow: ${fmt.amt(
+        cfAccount.total
+      )})" beside the movement; "← Cash flow statement" goes back`
+    );
+  } finally {
+    cp.unmount();
+  }
+
+  /** A link's query as a comparable key: non-empty values, sorted. */
+  const qKey = (q: Record<string, unknown>) =>
+    JSON.stringify(
+      Object.entries(q)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => [k, String(v)])
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    );
+  const withoutOrigin = (q: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(q).filter(([k]) => !['via', 'back', 'figure'].includes(k))
+    );
+
+  // verifier-2 r24 Y5: the P&L by cost centre, mounted. The Unassigned
+  // column's figures link to the ledger of the rows with no centre; that
+  // ledger's chip says so, its movement is the figure, and its way back is
+  // the same P&L. The whole year: September's postings all have a centre,
+  // so its Unassigned figures are all 0.00.
+  const G_Q = { from: '2026-01-01', to: '2026-12-31', groupBy: 'costCenter' };
+  const gy = (
+    await api.view<{
+      profitAndLoss: import('../src/lib/statements').GroupedProfitAndLoss;
+    }>(APPROVER_TOKEN, 'profit-and-loss', G_Q)
+  ).profitAndLoss;
+  const ycols = st.groupedPlColumns(gy);
+  const yrows = st.groupedPlRows(gy);
+  const jU = ycols.findIndex((c) => c.label === 'pl.unassigned');
+  const wantU = new Map<string, { value: string; income: boolean }>();
+  let uIncome = true;
+  for (const r of yrows) {
+    if (r.account && jU >= 0 && r.values[jU] !== '') {
+      const l = st.ledgerLink(r.account, ycols[jU].ledger, {
+        via: 'pl',
+        back: G_Q,
+      })!;
+      wantU.set(qKey(l.query), { value: r.values[jU], income: uIncome });
+    }
+    if (r.label === 'pl.totalIncome') uIncome = false;
+  }
+  const gp = await mountApp(
+    'ProfitAndLoss.vue',
+    `/pl?${new URLSearchParams(G_Q).toString()}`
+  );
+  let uLink: { path: string; query: Record<string, string> } | undefined;
+  try {
+    await until(() =>
+      gp
+        .byTest('pl-figure-link')
+        .some((n) => target(n).query.unassigned === 'costCenter')
+    );
+    const gotU = gp
+      .byTest('pl-figure-link')
+      .map(target)
+      .filter((x) => x.query.unassigned === 'costCenter');
+    // A figure that moves: a 0.00 one would match any empty ledger.
+    uLink = gotU.find((x) => u(wantU.get(qKey(x.query))?.value) !== 0n);
+    t.deepEqual(
+      [
+        jU >= 0,
+        wantU.size > 0,
+        gotU.map((x) => x.path).every((p) => p === '/ledger'),
+        [...new Set(gotU.map((x) => qKey(x.query)))].sort(),
+      ],
+      [true, true, true, [...wantU.keys()].sort()],
+      `verifier-2 r24 Y5: the P&L page by cost centre: ${gotU.length} Unassigned figures, each linking to its ledger of the rows with no centre (a total to its root’s), with the page as the way back`
+    );
+  } finally {
+    gp.unmount();
+  }
+  const uWant = uLink ? wantU.get(qKey(uLink.query)) : undefined;
+  t.ok(
+    uWant,
+    `verifier-2 r24 Y5: a non-zero Unassigned figure on the page links to one of the view's Unassigned ledgers`
+  );
+  if (uLink && uWant) {
+    const uLedger = await ledgerOf(withoutOrigin(uLink.query));
+    const up = await mountApp(
+      'Ledger.vue',
+      `/ledger?${new URLSearchParams(uLink.query).toString()}`,
+      {}
+    );
+    try {
+      await until(() => up.byTest('ledger-filters').length > 0);
+      const uparts = textOf(up.byTest('ledger-filter-parts')[0]).replace(
+        /\s+/g,
+        ' '
+      );
+      const uBack = up.byTest('ledger-back')[0];
+      t.deepEqual(
+        [
+          uparts.includes(translate('en', 'ledger.filter.noCostCenter')),
+          (uWant.income ? -u(uLedger.movement) : u(uLedger.movement)) ===
+            u(uWant.value),
+          uBack?.props.href,
+          uBack && textOf(uBack).trim(),
+        ],
+        [
+          true,
+          true,
+          `/pl?${new URLSearchParams(G_Q).toString()}`,
+          `← ${translate('en', 'pl.title')}`,
+        ],
+        `verifier-2 r24 Y5: the Unassigned ledger (${uLink.query.account}, ${uWant.value}) says "no cost centre", moves by the figure, and goes back to the P&L by cost centre`
+      );
+    } finally {
+      up.unmount();
+    }
+  }
+
+  // verifier-2 r24 Y6: the balance sheet compared with a date, mounted.
+  // Every account's figure in either column links to its ledger with that
+  // column's query; a comparative one's ledger closes, at the comparison
+  // date, at that figure (an asset) or its negative.
+  const BS_Q = {
+    date: '2026-12-31',
+    compare: 'date',
+    compareDate: '2026-06-30',
+  };
+  const bsc = (
+    await api.view<{
+      balanceSheet: import('../src/lib/statements').BalanceSheet;
+    }>(APPROVER_TOKEN, 'balance-sheet', {
+      date: BS_Q.date,
+      compareDate: BS_Q.compareDate,
+    })
+  ).balanceSheet;
+  const wantBs = new Map<
+    string,
+    { value: string; sign: bigint; comparative: boolean }
+  >();
+  for (const [sec, sign] of [
+    [bsc.asset, 1n],
+    [bsc.liability, -1n],
+    [bsc.equity, -1n],
+  ] as const)
+    for (const a of sec.accounts) {
+      const cur = st.ledgerLink(a.account, bsc.ledger, {
+        via: 'bs',
+        back: BS_Q,
+      });
+      if (cur)
+        wantBs.set(qKey(cur.query), {
+          value: a.balance,
+          sign,
+          comparative: false,
+        });
+      const cmp = a.comparativeBalance
+        ? st.ledgerLink(a.account, bsc.comparative?.ledger, {
+            via: 'bs',
+            back: BS_Q,
+          })
+        : null;
+      if (cmp)
+        wantBs.set(qKey(cmp.query), {
+          value: a.comparativeBalance!,
+          sign,
+          comparative: true,
+        });
+    }
+  const bsp = await mountApp(
+    'BalanceSheet.vue',
+    `/bs?${new URLSearchParams(BS_Q).toString()}`
+  );
+  try {
+    await until(() => bsp.byTest('bs-figure-link').length > 0);
+    const gotBs = bsp
+      .byTest('bs-figure-link')
+      .map(target)
+      .filter((x) => x.path === '/ledger');
+    const bsOff2: string[] = [];
+    let cmpChecked = 0;
+    for (const x of gotBs) {
+      const w = wantBs.get(qKey(x.query));
+      if (!w) {
+        bsOff2.push(`${x.query.account}: not a column's link`);
+        continue;
+      }
+      if (!w.comparative) continue;
+      const l = await ledgerOf(withoutOrigin(x.query));
+      cmpChecked++;
+      if (w.sign * u(l.closingBalance) !== u(w.value))
+        bsOff2.push(
+          `${x.query.account} at ${x.query.to}: ${w.value}, ledger ${l.closingBalance}`
+        );
+    }
+    t.deepEqual(
+      [
+        bsc.comparative?.date,
+        bsc.comparative?.ledger?.to,
+        [...new Set(gotBs.map((x) => qKey(x.query)))].length,
+        cmpChecked > 3,
+        bsOff2,
+      ],
+      [BS_Q.compareDate, BS_Q.compareDate, wantBs.size, true, []],
+      `verifier-2 r24 Y6: the balance sheet against ${BS_Q.compareDate}, mounted: ${gotBs.length} account links, both columns (a total links to its root account’s ledger too); ${cmpChecked} comparative ledgers each close at their figure on the comparison date`
+    );
+  } finally {
+    bsp.unmount();
+  }
+  t.end();
+});
+
+test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by case', async (t) => {
+  const st = await import('../src/lib/statements');
+  const fmt = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const comp = (f: string) => path.join(root, 'ui/src/components', f);
+  const fire = (
+    n: N | undefined,
+    ev: 'onInput' | 'onChange' | 'onBlur',
+    value?: string
+  ) => {
+    const h = n?.props[ev];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)({ target: { value } });
+  };
+
+  // The model: a whole, real date; the link keeps the view's query whole.
+  t.deepEqual(
+    ['2026-12-31', '2026-02-30', '2026-1-31', '26-12-31', '2028-02-29', ''].map(
+      fmt.isIsoDate
+    ),
+    [true, false, false, false, true, false],
+    'isIsoDate: a whole, real date only'
+  );
+  // Lead r130: a link carries where it came from; the ledger's way back.
+  const per = { from: '2026-01-01', to: '2026-03-31' };
+  t.deepEqual(
+    [
+      st.ledgerLink('Cash', per, {
+        via: 'cf',
+        back: { from: '2026-01-01', periodicity: 'none', compare: '' },
+        figure: '-190050.10',
+      })?.query,
+      st.ledgerLink('Sales', per, {
+        via: 'pl',
+        back: { to: '2026-03-31' },
+        figure: '5.00',
+      })?.query,
+      st.ledgerBack(
+        { via: 'pl', back: 'from=2026-01-01&periodicity=monthly' },
+        per
+      ),
+      st.ledgerBack({ via: 'bs', back: 'date=2026-03-31' }, per),
+      st.ledgerBack({ via: 'cf', back: '', figure: '-190050.10' }, per),
+      st.ledgerBack({ via: 'cf', figure: '1e3' }, per).figure,
+      st.ledgerBack({ via: 'pl', figure: '5.00' }, per).figure,
+      st.ledgerBack({ via: 'toString' }, per),
+      st.ledgerBack({}, per),
+    ],
+    [
+      {
+        account: 'Cash',
+        ...per,
+        via: 'cf',
+        back: 'from=2026-01-01&periodicity=none',
+        figure: '-190050.10',
+      },
+      { account: 'Sales', ...per, via: 'pl', back: 'to=2026-03-31' },
+      {
+        via: 'pl',
+        to: {
+          path: '/pl',
+          query: { from: '2026-01-01', periodicity: 'monthly' },
+        },
+        figure: null,
+      },
+      {
+        via: 'bs',
+        to: { path: '/bs', query: { date: '2026-03-31' } },
+        figure: null,
+      },
+      { via: 'cf', to: { path: '/cf', query: {} }, figure: '-190050.10' },
+      null,
+      null,
+      { via: null, to: { path: '/tb', query: per }, figure: null },
+      { via: null, to: { path: '/tb', query: per }, figure: null },
+    ],
+    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal'
+  );
+  t.deepEqual(
+    [
+      st.ledgerLink('Sales', {
+        from: '2026-01-01',
+        to: '2026-03-31',
+        closingEntries: 'excluded',
+        since: 'fiscalYear',
+        costCenter: 'Main',
+      }),
+      st.ledgerLink('', { from: '2026-01-01', to: '2026-03-31' }),
+      st.ledgerLink('Sales', undefined),
+      st.profitLink({
+        from: '2026-01-01',
+        to: '2026-12-31',
+        periodicity: 'none',
+        includeClosingEntries: 'true',
+      }),
+    ],
+    [
+      {
+        path: '/ledger',
+        query: {
+          account: 'Sales',
+          from: '2026-01-01',
+          to: '2026-03-31',
+          closingEntries: 'excluded',
+          since: 'fiscalYear',
+          costCenter: 'Main',
+        },
+      },
+      null,
+      null,
+      {
+        path: '/pl',
+        query: {
+          from: '2026-01-01',
+          to: '2026-12-31',
+          periodicity: 'none',
+          includeClosingEntries: 'true',
+        },
+      },
+    ],
+    'ledgerLink: the account and the column’s whole query; nothing without an account or a query (a view before #72); profitLink: the P&L with its own query'
+  );
+
+  // The date field: a half-typed or impossible date isn't applied and,
+  // once whole or left, says the form; a whole date is applied; picked too.
+  const emitted: string[] = [];
+  const df = await mountPage(comp('ui/DateField.vue'), {
+    props: {
+      id: 'c-df',
+      modelValue: '2026-11-30',
+      'onUpdate:modelValue': (v: string) => emitted.push(v),
+    },
+  });
+  try {
+    const input = () =>
+      df.root &&
+      allNodes(df.root).find(
+        (n) => n.tag === 'input' && n.props.type === 'text'
+      );
+    const native = () =>
+      allNodes(df.root).find(
+        (n) => n.tag === 'input' && n.props.type === 'date'
+      );
+    fire(input(), 'onInput', '2026-12-3');
+    await settle(2);
+    const half = [emitted.length, df.byTest('field-error').length];
+    fire(input(), 'onInput', '2026-02-30');
+    await settle(2);
+    const impossible = [
+      emitted.length,
+      textOf(df.byTest('field-error')[0] ?? ({ children: [] } as unknown as N)),
+      input()?.props['aria-invalid'],
+    ];
+    fire(input(), 'onInput', '2026-12-31');
+    await settle(2);
+    fire(native(), 'onChange', '2026-10-01');
+    await settle(2);
+    t.deepEqual(
+      [
+        half,
+        impossible,
+        emitted,
+        df.byTest('field-error').length,
+        input()?.props.placeholder,
+      ],
+      [
+        [0, 0],
+        [0, 'Type the date as YYYY-MM-DD, for example 2026-12-31.', 'true'],
+        ['2026-12-31', '2026-10-01'],
+        0,
+        'YYYY-MM-DD',
+      ],
+      'the date field: half typed, nothing applied or said; 2026-02-30 said, not applied; 2026-12-31 applied; picked 2026-10-01 applied'
+    );
+  } finally {
+    df.unmount();
+  }
+
+  // The period: a whole date applies at once (no Show button); To before
+  // From is said on To and not applied.
+  const pp = await mountPage(comp('PeriodPicker.vue'), {
+    props: { from: '2026-01-01', to: '2026-11-30' },
+    route: '/pl?from=2026-01-01&to=2026-11-30',
+  });
+  try {
+    const field = (id: string) =>
+      allNodes(pp.root).find((n) => n.tag === 'input' && n.props.id === id);
+    fire(field('period-to'), 'onInput', '2026-06-30');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const applied = { ...pp.route().query };
+    fire(field('period-from'), 'onInput', '2026-07-01');
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.deepEqual(
+      [
+        applied.to,
+        pp.route().query.from,
+        textOf(
+          pp.byTest('field-error')[0] ?? ({ children: [] } as unknown as N)
+        ),
+        allNodes(pp.root).some(
+          (n) => n.tag === 'button' && n.props.type === 'submit'
+        ),
+      ],
+      ['2026-06-30', '2026-01-01', 'To is before From.', false],
+      'the period: To 2026-06-30 applied at once; From 2026-07-01 after it said on To and not applied; no Show button'
+    );
+  } finally {
+    pp.unmount();
+  }
+
+  // The P&L page with a hand-made view: one column by default (asked as
+  // none, no dates: the view's year to date shown), Columns and Compare
+  // with go to the address at once, by cost centre drops the comparison.
+  const asked: Record<string, unknown>[] = [];
+  const view = {
+    fromDate: '2026-01-01',
+    toDate: '2026-12-06',
+    periodicity: 'none',
+    currency: 'USD',
+    periods: [
+      {
+        label: '2026-01-01..2026-12-06',
+        fromDate: '2026-01-01',
+        toDate: '2026-12-06',
+        ledger: {
+          from: '2026-01-01',
+          to: '2026-12-06',
+          closingEntries: 'excluded',
+          since: 'fiscalYear',
+        },
+      },
+    ],
+    ledger: {
+      from: '2026-01-01',
+      to: '2026-12-06',
+      closingEntries: 'excluded',
+      since: 'fiscalYear',
+    },
+    comparative: null,
+    income: {
+      accounts: [
+        {
+          account: 'Sales',
+          parentAccount: null,
+          rootType: 'Income',
+          accountType: null,
+          accountNumber: null,
+          level: 0,
+          isGroup: false,
+          amounts: ['300.00'],
+          total: '300.00',
+        },
+      ],
+      total: { amounts: ['300.00'], total: '300.00' },
+      totalAccount: 'Sales',
+    },
+    expense: {
+      accounts: [
+        {
+          account: 'Rent',
+          parentAccount: null,
+          rootType: 'Expense',
+          accountType: null,
+          accountNumber: null,
+          level: 0,
+          isGroup: false,
+          amounts: ['100.00'],
+          total: '100.00',
+        },
+      ],
+      total: { amounts: ['100.00'], total: '100.00' },
+      totalAccount: null,
+    },
+    netProfit: { amounts: ['200.00'], total: '200.00' },
+  };
+  const pm = await mountPage(
+    path.join(root, 'ui/src/pages/ProfitAndLoss.vue'),
+    {
+      route: '/pl',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async (
+              _tk: string,
+              n: string,
+              q?: Record<string, unknown>
+            ) => {
+              if (n === 'profit-and-loss') {
+                asked.push({ ...q });
+                return { profitAndLoss: view };
+              }
+              return {};
+            },
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    }
+  );
+  try {
+    for (let i = 0; i < 20 && !pm.byTest('pl-row').length; i++) await settle(2);
+    const first = asked[0];
+    const fieldVal = (id: string) =>
+      allNodes(pm.root).find((n) => n.tag === 'input' && n.props.id === id)
+        ?.props.value;
+    const hrefs = pm.byTest('pl-figure-link').map((n) => String(n.props.href));
+    const shown = [fieldVal('pl-period-from'), fieldVal('pl-period-to')];
+    const cells = pm
+      .byTest('pl-row')
+      .map((r) => r.children.filter((c) => c.tag === 'td').length);
+    fire(pm.byTest('bar-columns')[0], 'onChange', 'monthly');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const q1 = { ...pm.route().query };
+    fire(pm.byTest('bar-compare')[0], 'onChange', 'previousYear');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const q2 = { ...pm.route().query };
+    fire(pm.byTest('bar-columns')[0], 'onChange', 'costCenter');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const q3 = { ...pm.route().query };
+    t.deepEqual(
+      [
+        [first.from, first.to, first.periodicity],
+        shown,
+        hrefs.length,
+        hrefs.filter((h) => h.includes('account=Rent')).length,
+        hrefs.some(
+          (h) =>
+            h.includes('account=Sales') &&
+            h.includes('since=fiscalYear') &&
+            h.includes('closingEntries=excluded')
+        ),
+        cells,
+        pm.byTest('statement-frame')[0]?.props.role,
+        [q1.periodicity, q1.groupBy],
+        q2.compare,
+        [q3.groupBy, q3.periodicity],
+      ],
+      [
+        [undefined, undefined, 'none'],
+        ['2026-01-01', '2026-12-06'],
+        // One column (#72: not the period and Total, the same figure
+        // twice): Sales, Rent, and the income total through Sales (its
+        // root); not the expense total (no root), not net profit.
+        3,
+        1,
+        true,
+        [2, 2, 2, 2, 2],
+        'region',
+        ['monthly', undefined],
+        'previousYear',
+        ['costCenter', undefined],
+      ],
+      'the P&L page: one column (one figure per row), no dates asked (the view’s year to date shown); a link on each account figure and on the income total (its root), none on net profit; Columns and Compare with apply at once; by cost centre drops the periodicity'
+    );
+  } finally {
+    pm.unmount();
+  }
+
+  // From the balance sheet's profit: the P&L counts closing entries, asks
+  // for them and says so.
+  const asked2: Record<string, unknown>[] = [];
+  const pc = await mountPage(
+    path.join(root, 'ui/src/pages/ProfitAndLoss.vue'),
+    {
+      route:
+        '/pl?from=2026-01-01&to=2026-12-06&periodicity=none&includeClosingEntries=true',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async (
+              _tk: string,
+              n: string,
+              q?: Record<string, unknown>
+            ) => {
+              if (n === 'profit-and-loss') asked2.push({ ...q });
+              return n === 'profit-and-loss' ? { profitAndLoss: view } : {};
+            },
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    }
+  );
+  try {
+    for (let i = 0; i < 20 && !pc.byTest('pl-row').length; i++) await settle(2);
+    t.deepEqual(
+      [asked2[0]?.includeClosingEntries, pc.byTest('pl-with-closing').length],
+      ['true', 1],
+      'the P&L from the balance sheet’s profit: asks with closing entries and says it counts them'
+    );
+  } finally {
+    pc.unmount();
+  }
+
+  // The cash flow, one column with a hand-made view: the tie-out in
+  // figures; an account row's figures and the cash lines (one cash
+  // account) open ledgers; line totals and net change don't.
+  const amounts = (v: string) => ({ amounts: [v], total: v });
+  const cfLedger = {
+    from: '2026-01-01',
+    to: '2026-12-06',
+    closingEntries: 'excluded',
+  };
+  const cfView = (reconciles: boolean, cash: string[]) => ({
+    fromDate: '2026-01-01',
+    toDate: '2026-12-06',
+    periodicity: 'none',
+    method: 'indirect',
+    currency: 'USD',
+    periods: [
+      {
+        label: '2026-01-01..2026-12-06',
+        fromDate: '2026-01-01',
+        toDate: '2026-12-06',
+        ledger: cfLedger,
+      },
+    ],
+    ledger: cfLedger,
+    comparative: null,
+    operating: {
+      netProfit: amounts('200.00'),
+      adjustments: [],
+      workingCapital: [
+        {
+          line: 'receivables',
+          label: 'Trade receivables',
+          ...amounts('-50.00'),
+          accounts: [
+            {
+              account: 'Debtors',
+              ...amounts('-50.00'),
+              moved: amounts('0.00'),
+            },
+          ],
+        },
+      ],
+      total: amounts('150.00'),
+    },
+    investing: { lines: [], total: amounts('0.00') },
+    financing: { lines: [], total: amounts('0.00') },
+    unclassified: { accounts: [], total: amounts('0.00') },
+    netCashFromActivities: amounts('150.00'),
+    exchangeEffect: amounts('0.00'),
+    netChange: amounts('150.00'),
+    openingCash: amounts('1000.00'),
+    closingCash: amounts(reconciles ? '1150.00' : '1160.00'),
+    reconciles,
+    basis: {
+      chart: 'Standard',
+      cashAccounts: cash,
+      accounts: [],
+      unclassified: [],
+      settings: [],
+      closingEntries: [],
+      revaluationEntries: [],
+    },
+  });
+  const cfCase = async (reconciles: boolean, cash: string[]) => {
+    const m = await mountPage(path.join(root, 'ui/src/pages/CashFlow.vue'), {
+      route: '/cf',
+      mocks: {
+        'lib/useApi': {
+          api: {
+            view: async (_tk: string, n: string) =>
+              n === 'cash-flow' ? { cashFlow: cfView(reconciles, cash) } : {},
+          },
+          token: () => 'tk',
+          handleError: String,
+        },
+      },
+    });
+    try {
+      for (let i = 0; i < 20 && !m.byTest('cf-row').length; i++)
+        await settle(2);
+      const hrefs = m.byTest('cf-figure-link').map((n) => String(n.props.href));
+      return [
+        m.text('cf-reconciles'),
+        hrefs.filter((h) => h.includes('account=Debtors')).length,
+        hrefs.filter((h) => h.includes('account=Cash')).length,
+        hrefs.length,
+        m.byTest('bar-columns')[0]?.props.value,
+      ];
+    } finally {
+      m.unmount();
+    }
+  };
+  t.deepEqual(
+    [await cfCase(true, ['Cash']), await cfCase(false, ['Cash', 'Bank'])],
+    [
+      [
+        'Cash at the start 1,000.00 + net change 150.00 = cash at the end 1,150.00, as the cash accounts say.',
+        1,
+        2,
+        3,
+        'none',
+      ],
+      [
+        "Cash at the start 1,000.00 + net change 150.00 isn't the cash at the end, 1,160.00, that the cash accounts say. Check the classification below.",
+        1,
+        0,
+        1,
+        'none',
+      ],
+    ],
+    'the cash flow: one column; the tie-out in figures (and when it doesn’t tie, said with what to check); an account row opens its ledger; the opening and closing cash open the cash account’s only when there is one'
+  );
+
+  // The balance sheet's bar: As at and the comparison apply at once.
+  const bm = await mountPage(path.join(root, 'ui/src/pages/BalanceSheet.vue'), {
+    route: '/bs?date=2026-11-30',
+    mocks: {
+      'lib/useApi': {
+        api: { view: async () => ({ balanceSheet: null }) },
+        token: () => 'tk',
+        handleError: String,
+      },
+    },
+  });
+  try {
+    const asAt = () =>
+      allNodes(bm.root).find(
+        (n) => n.tag === 'input' && n.props.id === 'bs-date'
+      );
+    fire(asAt(), 'onInput', '2026-10-31');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const d = bm.route().query.date;
+    fire(bm.byTest('bar-compare')[0], 'onChange', 'date');
+    for (let i = 0; i < 10; i++) await settle(2);
+    const cmpField = allNodes(bm.root).find(
+      (n) => n.tag === 'input' && n.props.id === 'bs-compare-date'
+    );
+    fire(cmpField, 'onInput', '2025-10-31');
+    for (let i = 0; i < 10; i++) await settle(2);
+    t.deepEqual(
+      [
+        d,
+        bm.route().query.compare,
+        bm.route().query.compareDate,
+        allNodes(bm.root)
+          .filter((n) => n.tag === 'input' && n.props.type === 'text')
+          .map((n) => n.props.id),
+      ],
+      ['2026-10-31', 'date', '2025-10-31', ['bs-date', 'bs-compare-date']],
+      'the balance sheet: As at, compare with a date, and that date each apply at once; no period start to fill in (Product/UX)'
+    );
+  } finally {
+    bm.unmount();
+  }
   t.end();
 });
 
@@ -24581,6 +26461,11 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     'workspace_mismatch',
     'workspace_has_company',
   ];
+  /** #83: the three that say the company's agent key is out of place. */
+  const isWs = (r: Reason) =>
+    r === 'workspace_required' ||
+    r === 'workspace_mismatch' ||
+    r === 'workspace_has_company';
   const INSTALLATION_REASONS: Reason[] = [
     'no_key',
     'unknown_key',
@@ -24741,6 +26626,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         // reading 3a): a workspace refusal or a refused folder isn't that.
         r === 'no_key' || r === 'unknown_key'
         ? '/companies?agents=1'
+        : // #83 P3 (Product/UX S2-1): a workspace alert lands on this
+        // company's row.
+        isWs(r)
+        ? '/companies?company=main'
         : '/companies',
       ses.t(acc.actionKey(r)),
       false,
@@ -24750,8 +26639,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
     ];
     const homes: unknown[] = [];
     const expected: unknown[] = [];
+    // #83 P3: a workspace alert's Companies is the owner's (main's token);
+    // a further company's approver is pinned below (ask the owner).
     for (const r of COMPANY_REASONS) {
-      homes.push(await home(view(scope(r), null, false)));
+      homes.push(await home(view(scope(r), null, isWs(r))));
       expected.push([expectHome('company', r)]);
     }
     for (const r of INSTALLATION_REASONS) {
@@ -24794,15 +26685,68 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ] as Reason[]
       ).map((r) => [r, hrefOf(r)]),
       [
-        ['workspace_required', '/companies'],
-        ['workspace_mismatch', '/companies'],
-        ['workspace_has_company', '/companies'],
+        ['workspace_required', '/companies?company=main'],
+        ['workspace_mismatch', '/companies?company=main'],
+        ['workspace_has_company', '/companies?company=main'],
         ['archived_company', '/companies'],
         ['unopened_company', '/companies'],
         ['no_key', '/companies?agents=1'],
         ['unknown_key', '/companies?agents=1'],
       ],
-      'lead r122 (#83 reading 3a): only "Connect your agents" (no key, an unknown key) opens Companies on that step (?agents=1); a workspace refusal or a refused folder opens Companies without it'
+      'lead r122 (#83 reading 3a): only "Connect your agents" (no key, an unknown key) opens Companies on that step (?agents=1); a refused folder opens Companies without it, and (#83 P3, Product/UX S2-1) a workspace refusal lands on the company\'s row (?company=main)'
+    );
+    // #83 P3 (lead r106): a further company's approver can't replace or
+    // unlink its key: the alert says to ask the installation's owner, with
+    // no Companies button; Dismiss stays.
+    const furtherHome = async (r: Reason) => {
+      const m = await mountApp(
+        'Home.vue',
+        '/',
+        {},
+        withApi({
+          agentAccess: async () => ({
+            ...view(scope(r), null, false),
+            company: { ...scope(r), id: 'synth-a' },
+          }),
+        })
+      );
+      await until(() => m.byTest('home-agent-alert').length > 0);
+      const out = [
+        r,
+        m.byTest('home-agent-alert-ask-owner').map((n) => flat(n)),
+        m.byTest('home-agent-alert-action').length,
+        m.byTest('home-agent-alert-dismiss').length,
+      ];
+      m.unmount();
+      return out;
+    };
+    const further: unknown[] = [];
+    for (const r of COMPANY_REASONS) further.push(await furtherHome(r));
+    t.deepEqual(
+      further,
+      COMPANY_REASONS.map((r) =>
+        isWs(r)
+          ? [
+              r,
+              [
+                // Product/UX S3-1: that alert's own fix needs no owner.
+                r === 'workspace_has_company'
+                  ? 'If you’d rather the owner link it to a new workspace, ask them on Companies.'
+                  : ses.t('agentAccess.askOwner'),
+              ],
+              0,
+              1,
+            ]
+          : [
+              r,
+              [],
+              // the approver key's alert has its How to replace it as the
+              // action until the agent connects
+              1,
+              1,
+            ]
+      ),
+      "#83 P3 (lead r106): a further company's approver reads, for a workspace alert, to ask the installation's owner (no Companies button; Dismiss stays); its other alerts are as before"
     );
     t.deepEqual(
       homes,
@@ -25725,7 +27669,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         'workspace_mismatch',
         ses.t('agentAccess.reason.workspace_mismatch', { at: when(AT) }),
         ses.tn('agentAccess.count', 2, { first: when(FIRST) }),
-        '/companies',
+        '/companies?company=main',
       ],
       'lead r123 on Home: Pearl Street’s run (another workspace, then none) shows another workspace’s words, “2 refused calls”, Open Companies without the agents step'
     );
@@ -26341,6 +28285,1110 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       if (v === undefined) delete gs[k];
       else gs[k] = v;
   }
+  t.end();
+});
+
+test('r162 (#69): a redeeming invoice’s Ledger lines list the loyalty line and balance, on approval and on cancel, as the signed posting', async (t) => {
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  const expense = await leaf('Expense');
+  await agentTool('create_party', {
+    idempotencyKey: key('r162-party'),
+    name: 'R162 Loyal Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r162-item'),
+    name: 'R162 Beans',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: expense,
+    tax: null,
+  });
+  await agentTool('create_loyalty_program', {
+    idempotencyKey: key('r162-program'),
+    name: 'R162 Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await agentTool('set_customer_loyalty_program', {
+    idempotencyKey: key('r162-enrol'),
+    party: 'R162 Loyal Customer',
+    program: 'R162 Club',
+  });
+  const decide = async (name: string, action: 'submit' | 'cancel') => {
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r162-req'),
+      schemaName: 'SalesInvoice',
+      name,
+      ...(action === 'cancel' ? { action } : {}),
+    });
+    const id = String(req.approval.id);
+    const a = (await api.getApproval(APPROVER_TOKEN, id)).approval;
+    await api.decide(APPROVER_TOKEN, id, {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r162)',
+    });
+    await agentTool(
+      action === 'cancel' ? 'cancel_document' : 'submit_document',
+      {
+        idempotencyKey: key('r162-do'),
+        schemaName: 'SalesInvoice',
+        name,
+      }
+    );
+    return a;
+  };
+  const draft = (rate: string, extra: Record<string, unknown> = {}) =>
+    agentTool('create_draft_sales_invoice', {
+      idempotencyKey: key('r162-inv'),
+      party: 'R162 Loyal Customer',
+      date: '2026-10-05',
+      items: [{ item: 'R162 Beans', quantity: 1, rate, tax: null }],
+      ...extra,
+    });
+  // 1000 points earned, then 500 of them (5.00) redeemed on a 200.00 sale.
+  await decide((await draft('1000.00')).name, 'submit');
+  const inv = await draft('200.00', { redeemLoyaltyPoints: 500 });
+  t.equal(inv.grandTotal, '195.00', 'the sale: 200.00 less 500 × 0.01');
+  const byAccount = (
+    rows: { account: string; debit: string; credit: string }[]
+  ) => {
+    const m = new Map<string, bigint>();
+    for (const r of rows)
+      m.set(
+        r.account,
+        (m.get(r.account) ?? 0n) +
+          (toUnits(r.debit) ?? 0n) -
+          (toUnits(r.credit) ?? 0n)
+      );
+    return [...m]
+      .filter(([, u]) => u !== 0n)
+      .map(([a, u]) => [a, unitsToString(u)])
+      .sort();
+  };
+  const submit = await decide(inv.name, 'submit');
+  const sv = documentView(submit.snapshot, 'USD');
+  t.deepEqual(
+    [sv.balanced, sv.totals, sv.partial],
+    [true, { debit: '200.00', credit: '200.00' }, null],
+    'the approval’s Ledger lines balance: 195.00 + 5.00 against 200.00'
+  );
+  t.deepEqual(
+    sv.lines
+      .filter((l) => l.account === expense)
+      .map((l) => [l.debit, l.credit, l.party]),
+    [['5.00', '0.00', null]],
+    'they list the loyalty line: the program’s expense account, 5.00 Dr'
+  );
+  t.deepEqual(
+    byAccount(sv.lines),
+    byAccount(submit.posting ?? []),
+    'line for line by account, what the approval signs it posts'
+  );
+  const posted = (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { referenceName: inv.name, reverted: false },
+    })) as { account: string; debit: unknown; credit: unknown }[]
+  ).map((r) => ({
+    account: r.account,
+    debit: fyo.pesa(r.debit as string).round(2),
+    credit: fyo.pesa(r.credit as string).round(2),
+  }));
+  t.deepEqual(
+    byAccount(posted),
+    byAccount(sv.lines),
+    'and the rows it posted are the same'
+  );
+  const cancel = await decide(inv.name, 'cancel');
+  t.equal(
+    cancel.posting ?? null,
+    null,
+    'a cancel approval has no "what posts" card'
+  );
+  const cv = documentView(cancel.snapshot, 'USD');
+  t.deepEqual(
+    [cv.cancel, cv.balanced, cv.totals],
+    [true, true, { debit: '200.00', credit: '200.00' }],
+    'the cancel’s Ledger lines balance too, with no warning'
+  );
+  t.deepEqual(
+    byAccount(cv.lines),
+    byAccount(sv.lines),
+    'the same lines it reverses'
+  );
+});
+
+test('ui r124 (#69 D1): the invoice page on the suite’s server: payments and credits, Still owed, the waiting payment, its history (the bookkeeper’s sample)', async (t) => {
+  const { amt } = await import('../src/lib/format');
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  await agentTool('create_party', {
+    idempotencyKey: key('r124-party'),
+    name: 'R124 Blue Door Cafe',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r124-item'),
+    name: 'R124 Catering',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: await leaf('Expense'),
+    tax: null,
+  });
+  // A part payment needs partial payments on: on for this test only.
+  const partialBefore = Boolean(
+    await fyo.getValue('AccountingSettings', 'enablePartialPayment')
+  );
+  if (!partialBefore)
+    await agentTool('update_accounting_settings', {
+      idempotencyKey: key('r124-partial-on'),
+      enablePartialPayment: true,
+    });
+  try {
+    const approve = async (id: string) =>
+      api.decide(APPROVER_TOKEN, id, {
+        decision: 'approve',
+        approverId: 'R124 Owner',
+        reason: 'checked (synthetic, r124)',
+      });
+    const postSingle = async (schemaName: string, name: string) => {
+      const req = await agentTool('request_approval', {
+        idempotencyKey: key('r124-req'),
+        schemaName,
+        name,
+      });
+      await approve(String(req.approval.id));
+      await agentTool('submit_document', {
+        idempotencyKey: key('r124-post'),
+        schemaName,
+        name,
+      });
+      return String(req.approval.id);
+    };
+    // The invoice, due 2026-02-27. Approval A, approved; then the draft
+    // changes to 330.00 (as r39 does), and B is approved and posts it: A
+    // was never used.
+    const inv = (
+      await agentTool('create_draft_sales_invoice', {
+        idempotencyKey: key('r124-inv'),
+        party: 'R124 Blue Door Cafe',
+        date: '2026-02-02',
+        dueDate: '2026-02-27',
+        items: [
+          { item: 'R124 Catering', quantity: 2, rate: '110.00', tax: null },
+        ],
+      })
+    ).name as string;
+    const single = await agentTool('request_approval', {
+      idempotencyKey: key('r124-inv-single'),
+      schemaName: 'SalesInvoice',
+      name: inv,
+    });
+    await approve(String(single.approval.id));
+    const invDoc = await fyo.doc.getDoc('SalesInvoice', inv, {
+      skipDocumentCache: true,
+    });
+    await (invDoc.items as import('fyo/model/doc').Doc[])[0].set('quantity', 3);
+    await invDoc.sync();
+    const usedId = await postSingle('SalesInvoice', inv);
+    // A credit note of 110.00, a payment of 100.00 (both posted), and a
+    // draft payment of 20.00 waiting for its approval.
+    const cn = (
+      await agentTool('create_draft_credit_note', {
+        idempotencyKey: key('r124-cn'),
+        invoiceType: 'SalesInvoice',
+        invoice: inv,
+        date: '2026-02-05',
+        lines: [{ item: 'R124 Catering', quantity: 1 }],
+      })
+    ).name as string;
+    await postSingle('SalesInvoice', cn);
+    const pay1 = (
+      await agentTool('create_draft_payment', {
+        idempotencyKey: key('r124-pay1'),
+        invoiceType: 'SalesInvoice',
+        invoice: inv,
+        date: '2026-02-10',
+        amount: '100.00',
+        cashAccount: 'Cash',
+        paymentMethod: 'Cash',
+      })
+    ).payment.name as string;
+    await postSingle('Payment', pay1);
+    const pay2 = (
+      await agentTool('create_draft_payment', {
+        idempotencyKey: key('r124-pay2'),
+        invoiceType: 'SalesInvoice',
+        invoice: inv,
+        date: '2026-02-12',
+        amount: '20.00',
+        cashAccount: 'Cash',
+        paymentMethod: 'Cash',
+      })
+    ).payment.name as string;
+    const waitReq = await agentTool('request_approval', {
+      idempotencyKey: key('r124-pay2-req'),
+      schemaName: 'Payment',
+      name: pay2,
+    });
+    const waitId = String(waitReq.approval.id);
+
+    // The server's view: what the page must show.
+    const view = await api.view<{
+      document: Record<string, unknown>;
+      history: { event: string; ref: string | null }[];
+    }>(APPROVER_TOKEN, `document/SalesInvoice/${encodeURIComponent(inv)}`);
+    const vd = view.document;
+    t.deepEqual(
+      [
+        (
+          vd.settlements as { kind: string; name: string; amount: string }[]
+        ).map((r) => [r.kind, r.name, r.amount]),
+        vd.stillOwed,
+        vd.owedTies,
+        (
+          vd.waitingPayments as { name: string; approval: { id: string } }[]
+        ).map((w) => [w.name, w.approval?.id]),
+      ],
+      [
+        [
+          ['creditNote', cn, '110.00'],
+          ['payment', pay1, '100.00'],
+        ],
+        '120.00',
+        true,
+        [[pay2, waitId]],
+      ],
+      'the server: the credit note 110.00 and the payment 100.00; 120.00 still owed, tied; the draft payment waits on its approval'
+    );
+    t.ok(
+      typeof vd.daysOverdue === 'number' && vd.daysOverdue > 0,
+      `the server: ${String(vd.daysOverdue)} days overdue (due 2026-02-27)`
+    );
+
+    const m = await mountApp('DocumentPage.vue', `/doc/SalesInvoice/${inv}`, {
+      schemaName: 'SalesInvoice',
+      name: inv,
+    });
+    for (let i = 0; i < 40 && !m.byTest('doc-payments').length; i++)
+      await settle(2);
+    const flat = (n: TestNode | undefined) =>
+      n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+    const rows = m.byTest('doc-payment');
+    const cell = (r: TestNode) =>
+      r.children.filter((c) => c.tag === 'td').map((c) => flat(c));
+    const links = m.byTest('doc-payment-link').map((n) => n.props.href);
+    const owed = flat(m.byTest('doc-still-owed')[0]);
+    const waiting = m.byTest('doc-waiting-row');
+    const review = m.byTest('doc-waiting-review')[0];
+    t.deepEqual(
+      [
+        rows.map((r) => r.props['data-kind']),
+        rows.map((r) => cell(r).slice(1)),
+        links,
+      ],
+      [
+        ['creditNote', 'payment'],
+        [
+          [
+            `${translate('en', 'docType.SalesInvoice.return')} ${cn}`,
+            translate('en', 'settle.kind.creditNote'),
+            amt('110.00'),
+          ],
+          [
+            `${translate('en', 'docType.Payment')} ${pay1}`,
+            `${translate('en', 'settle.kind.payment')} · Cash`,
+            amt('100.00'),
+          ],
+        ],
+        [`/doc/SalesInvoice/${cn}`, `/doc/Payment/${pay1}`],
+      ],
+      'Payments and credits: the credit note and the payment, oldest first, each with its document (linked), how, and amount'
+    );
+    t.deepEqual(
+      [
+        flat(m.byTest('doc-still-owed-amount')[0]),
+        owed.startsWith(`${translate('en', 'settle.owed')}:`),
+        flat(m.byTest('doc-due')[0]),
+        flat(m.byTest('doc-overdue')[0]),
+        m.byTest('doc-no-tie').length,
+      ],
+      [
+        amt('120.00'),
+        true,
+        translate('en', 'settle.due', { date: '2026-02-27' }),
+        translateCount('en', 'settle.overdue', vd.daysOverdue as number),
+        0,
+      ],
+      'it ends in Still owed 120.00, the due date and the days overdue; they tie, so no warning'
+    );
+    const state = m.byTest('doc-waiting-state')[0];
+    t.deepEqual(
+      [
+        waiting.length,
+        waiting.map(
+          (w) =>
+            flat(w).startsWith(translate('en', 'settle.waiting')) &&
+            flat(w).includes(pay2) &&
+            flat(w).includes(amt('20.00'))
+        ),
+        state?.props['data-state'],
+        state && flat(state),
+        waiting.flatMap((w) =>
+          allNodes(w).filter((n) => n.props['data-status'] !== undefined)
+        ).length,
+        review?.props.href,
+        review && flat(review),
+        m.byTest('doc-waiting-see').length,
+      ],
+      [
+        1,
+        [true],
+        'pending',
+        translate('en', 'settle.waitingPending'),
+        0,
+        `/a/${waitId}`,
+        translate('en', 'settle.review.payment'),
+        0,
+      ],
+      'lead r129: the draft payment under "Not posted yet:", 20.00, "Waiting for your approval" (no Pending badge), with "Review the payment" opening its approval'
+    );
+    // Lead r129 (S3.3): the card says Still owed, so the header doesn't.
+    t.deepEqual(
+      [
+        m.byTest('doc-field').length > 0,
+        m
+          .byTest('doc-field')
+          .some((n) => n.props['data-field'] === 'field.outstandingAmount'),
+      ],
+      [true, false],
+      "lead r129: the card says Still owed, so the header's outstanding amount is left out"
+    );
+    t.deepEqual(
+      [
+        m.byTest('doc-settlements').length,
+        flat(m.root).includes(translate('en', 'docPage.notSettledByJe')),
+      ],
+      [0, false],
+      'the old "No posted journal entry settles this invoice." is gone where the view has settlements'
+    );
+
+    // The history: the server's events, in its order, each in words.
+    const hist = m.byTest('doc-history-row');
+    const unusedRow = hist.find(
+      (r) =>
+        r.props['data-event'] === 'requested' &&
+        flat(r).includes(String(single.approval.id))
+    );
+    const refOf = (r: TestNode) =>
+      allNodes(r).find((n) => n.props['data-test'] === 'doc-history-ref')?.props
+        .href ?? null;
+    t.deepEqual(
+      [hist.map((r) => r.props['data-event']), hist.map(refOf)],
+      [
+        view.history.map((e) => e.event),
+        view.history.map((e) => (e.ref ? `/a/${e.ref}` : null)),
+      ],
+      `History: the server's ${view.history.length} events in its order, each linking its approval or batch`
+    );
+    t.deepEqual(
+      [
+        view.history.map((e) => e.event).slice(0, 1),
+        view.history.some((e) => e.event === 'posted' && e.ref === usedId),
+        unusedRow &&
+          allNodes(unusedRow).find(
+            (n) => n.props['data-test'] === 'doc-history-status'
+          )?.props['data-status'],
+        unusedRow &&
+          flat(
+            allNodes(unusedRow).find(
+              (n) => n.props['data-test'] === 'doc-history-unused'
+            )
+          ).startsWith(translate('en', 'status.unused')),
+        unusedRow &&
+          flat(
+            allNodes(unusedRow).find(
+              (n) => n.props['data-test'] === 'doc-history-unused'
+            )
+          ).includes(usedId),
+        hist.some((r) => flat(r).includes(translate('en', 'history.posted'))),
+        // Lead r129 (S3.1): approval B's request line has no badge: the
+        // lines after it say approved and posted.
+        hist
+          .filter(
+            (r) =>
+              r.props['data-event'] === 'requested' &&
+              refOf(r) === `/a/${usedId}`
+          )
+          .map(
+            (r) =>
+              allNodes(r).filter(
+                (n) => n.props['data-test'] === 'doc-history-status'
+              ).length
+          ),
+      ],
+      [['drafted'], true, 'unused', false, true, true, [0]],
+      'drafted first; posted under approval B; approval A, never used: its "Not used" badge and why (lead r129: the why without "Not used: " again); B\'s request line has no badge (approved and posted say it)'
+    );
+    t.equal(
+      m.byTest('doc-approvals').length,
+      0,
+      'the History replaces the old approvals list'
+    );
+    m.unmount();
+  } finally {
+    if (!partialBefore)
+      await agentTool('update_accounting_settings', {
+        idempotencyKey: key('r124-partial-off'),
+        enablePartialPayment: false,
+      });
+  }
+  t.end();
+});
+
+test('ui r129 (#69 D1): the waiting line by its approval’s state, History’s badges, and the header’s Still owed, in en, vi and pl', async (t) => {
+  const { settlementsOf, historyOf, withoutStatusLead } = await import(
+    '../src/lib/settlements'
+  );
+  const { amt } = await import('../src/lib/format');
+  const ses = await import('../src/lib/session');
+  const flat = (n: TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const base = viewFixture('document-SalesInvoice-SINV-1001.json');
+  // The lead's words (r129), as written in the brief: each language's
+  // label, then each state's words, and the link's.
+  const WORDS: Record<string, Record<string, string>> = {
+    en: {
+      label: 'Not posted yet:',
+      pending: 'Waiting for your approval',
+      approved: 'Approved: your agent posts it next',
+      rejected: 'Rejected',
+      none: 'No approval open',
+      see: 'See the approval',
+      owedIn: 'Still owed (VND)',
+    },
+    vi: {
+      label: 'Chưa ghi sổ:',
+      pending: 'Đang chờ bạn duyệt',
+      approved: 'Đã duyệt: agent sẽ ghi sổ tiếp',
+      rejected: 'Bị từ chối',
+      none: 'Chưa có phê duyệt đang mở',
+      see: 'Xem phê duyệt',
+      owedIn: 'Còn phải thanh toán (VND)',
+    },
+    pl: {
+      label: 'Jeszcze niezaksięgowane:',
+      pending: 'Czeka na Twoje zatwierdzenie',
+      approved: 'Zatwierdzona: agent ją zaksięguje',
+      rejected: 'Odrzucona',
+      none: 'Brak otwartego zatwierdzenia',
+      see: 'Zobacz zatwierdzenie',
+      owedIn: 'Pozostało do zapłaty (VND)',
+    },
+  };
+  const wait = (name: string, approval: Record<string, string> | null) => ({
+    date: '2026-03-05',
+    kind: 'payment',
+    schemaName: 'Payment',
+    name,
+    method: 'Cash',
+    amount: '20.00',
+    approval,
+  });
+  const s = settlementsOf(
+    {
+      ...base.document,
+      status: 'Unpaid',
+      settlements: [],
+      waitingPayments: [
+        wait('PAY-9101', { id: 'APR-9101', kind: 'single', status: 'pending' }),
+        wait('PAY-9102', {
+          id: 'APR-9102',
+          kind: 'single',
+          status: 'approved',
+        }),
+        wait('PAY-9103', {
+          id: 'APR-9103',
+          kind: 'single',
+          status: 'rejected',
+        }),
+        wait('PAY-9104', {
+          id: 'APB-9104',
+          kind: 'batch',
+          status: 'partly-posted',
+        }),
+        wait('PAY-9105', null),
+      ],
+      stillOwed: '100.00',
+      owedTies: true,
+      daysOverdue: null,
+    },
+    'VND'
+  );
+  const UNUSED_KEYS = [
+    'unused.posted',
+    'unused.postedBy',
+    'unused.postedThenCancelled',
+    'unused.postedByThenCancelled',
+    'unused.cancelled',
+    'unused.cancelledBy',
+    'unused.discarded',
+  ];
+  const history = historyOf({
+    history: [
+      {
+        at: '2026-03-01T01:00:00.000Z',
+        event: 'drafted',
+        by: 'Agent',
+        ref: null,
+      },
+      ...[
+        'pending',
+        'approved',
+        'posted',
+        'rejected',
+        'unused',
+        'lapsed',
+        'stale',
+      ].map((status, i) => ({
+        at: `2026-03-01T0${i + 2}:00:00.000Z`,
+        event: 'requested',
+        by: 'Agent',
+        ref: `APR-92${i}`,
+        effectiveStatus: status,
+      })),
+    ],
+    approvals: [
+      {
+        id: 'APR-924',
+        action: 'submit',
+        decision: null,
+        unused: { because: 'posted', by: 'APR-930', message: 'x' },
+      },
+    ],
+  });
+  const snapshot = {
+    ...base.document,
+    currency: 'USD',
+    exchangeRate: '25000',
+    grandTotal: '120.00',
+    baseGrandTotal: '3000000.00',
+    outstandingAmount: '3000000.00',
+  };
+  const lang0 = ses.session.lang;
+  const company0 = ses.session.company;
+  ses.session.company = { ...(company0 ?? {}), currency: 'VND' } as never;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const w = WORDS[lang];
+      // Every unused sentence is the badge's word, ": ", then the sentence:
+      // what History takes off (lead r129, S3.1).
+      t.deepEqual(
+        UNUSED_KEYS.filter(
+          (k) =>
+            !translate(lang, k).startsWith(
+              `${translate(lang, 'status.unused')}: `
+            )
+        ),
+        [],
+        `${lang}: every unused sentence starts with "${translate(
+          lang,
+          'status.unused'
+        )}: "`
+      );
+
+      const pc = await mountPart('PaymentsCredits.vue', {
+        s,
+        schemaName: 'SalesInvoice',
+      });
+      try {
+        const rows = pc.byTest('doc-waiting-row');
+        const stateOf = (r: TestNode) =>
+          allNodes(r).find((n) => n.props['data-test'] === 'doc-waiting-state');
+        const linkOf = (r: TestNode) =>
+          allNodes(r).find(
+            (n) =>
+              n.tag === 'a' &&
+              ['doc-waiting-review', 'doc-waiting-see'].includes(
+                String(n.props['data-test'])
+              )
+          );
+        t.deepEqual(
+          rows.map((r) => {
+            const st = stateOf(r);
+            const ln = linkOf(r);
+            return [
+              flat(r).startsWith(w.label),
+              st?.props['data-state'] ?? null,
+              st ? flat(st) : null,
+              ln ? [ln.props['data-test'], ln.props.href, flat(ln)] : null,
+            ];
+          }),
+          [
+            [
+              true,
+              'pending',
+              w.pending,
+              [
+                'doc-waiting-review',
+                '/a/APR-9101',
+                translate(lang, 'settle.review.payment'),
+              ],
+            ],
+            [
+              true,
+              'approved',
+              w.approved,
+              ['doc-waiting-see', '/a/APR-9102', w.see],
+            ],
+            [
+              true,
+              'rejected',
+              w.rejected,
+              ['doc-waiting-see', '/a/APR-9103', w.see],
+            ],
+            [
+              true,
+              'partly-posted',
+              translate(lang, 'status.partly-posted'),
+              ['doc-waiting-see', '/a/APB-9104', w.see],
+            ],
+            [true, 'none', w.none, null],
+          ],
+          `${lang}: "${w.label}" on each line; pending: "${w.pending}" and the review link (no Pending badge); approved: "${w.approved}"; rejected: "${w.rejected}"; another status: its badge; each with "${w.see}"; no approval: "${w.none}", no link`
+        );
+      } finally {
+        pc.unmount();
+      }
+
+      const h = await mountPart('DocumentHistory.vue', {
+        rows: history,
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1001',
+        label: 'SINV-1001',
+        documentStatus: 'Paid',
+      });
+      try {
+        const req = h
+          .byTest('doc-history-row')
+          .filter((r) => r.props['data-event'] === 'requested');
+        const badgeOf = (r: TestNode) =>
+          allNodes(r).find((n) => n.props['data-test'] === 'doc-history-status')
+            ?.props['data-status'] ?? null;
+        const note = flat(h.byTest('doc-history-unused')[0]);
+        const whole = translate(lang, 'unused.postedBy', {
+          document: 'SINV-1001',
+          by: 'APR-930',
+        });
+        t.deepEqual(
+          [req.map(badgeOf), note, note === whole],
+          [
+            ['pending', null, null, null, 'unused', 'lapsed', 'stale'],
+            withoutStatusLead(whole, translate(lang, 'status.unused')),
+            false,
+          ],
+          `${lang}: History's badge only where the lines after don't tell it (pending, not used, lapsed, stale); the why without "${translate(
+            lang,
+            'status.unused'
+          )}: " again: "${note}"`
+        );
+      } finally {
+        h.unmount();
+      }
+
+      const shown = await mountPart('DocumentContent.vue', { snapshot });
+      const hidden = await mountPart('DocumentContent.vue', {
+        snapshot,
+        hideOutstanding: true,
+      });
+      try {
+        const field = shown
+          .byTest('doc-field')
+          .find((n) => n.props['data-field'] === 'field.outstandingAmount');
+        t.deepEqual(
+          [
+            field &&
+              allNodes(field)
+                .filter((n) => n.tag === 'dt' || n.tag === 'dd')
+                .map((n) => flat(n)),
+            hidden
+              .byTest('doc-field')
+              .some((n) => n.props['data-field'] === 'field.outstandingAmount'),
+          ],
+          // flat() reads any space as one (pl groups with no-break spaces).
+          [[`${w.owedIn}:`, amt('3000000.00').replace(/\s+/g, ' ')], false],
+          `${lang}: a USD invoice's outstanding amount is in the company currency: "${
+            w.owedIn
+          }: ${amt(
+            '3000000.00'
+          )}", not in USD; left out when the payments card says it`
+        );
+      } finally {
+        shown.unmount();
+        hidden.unmount();
+      }
+    }
+  } finally {
+    ses.session.lang = lang0;
+    ses.session.company = company0;
+  }
+  t.end();
+});
+
+test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, rows that don’t tie, a draft not asked yet, an older view', async (t) => {
+  const {
+    settlementsOf,
+    historyOf,
+    settlementKindKey,
+    reviewKey,
+    historyEventKey,
+  } = await import('../src/lib/settlements');
+  const { amt } = await import('../src/lib/format');
+  const base = viewFixture('document-SalesInvoice-SINV-1001.json');
+  const row = (o: Record<string, unknown>) => ({
+    date: '2026-03-01',
+    kind: 'payment',
+    schemaName: 'Payment',
+    name: 'PAY-9001',
+    method: 'Bank transfer',
+    amount: '50.00',
+    ...o,
+  });
+  const inv = (o: Record<string, unknown>) => ({
+    ...base.document,
+    status: 'PartlyPaid',
+    dueDate: '2026-03-31',
+    settlements: [row({})],
+    waitingPayments: [],
+    stillOwed: '70.00',
+    owedTies: true,
+    daysOverdue: null,
+    ...o,
+  });
+  // The model.
+  t.equal(
+    settlementsOf(base.document, 'VND'),
+    null,
+    'a view before #69 (no settlements): null'
+  );
+  t.equal(settlementsOf(null, 'VND'), null, 'no document: null');
+  const eur = settlementsOf(
+    inv({ currency: 'EUR', settlements: [row({ foreignAmount: '2.00' })] }),
+    'VND'
+  );
+  t.deepEqual(
+    [eur?.foreignCurrency, eur?.rows[0].foreignAmount, eur?.isCreditNote],
+    ['EUR', '2.00', false],
+    'a foreign invoice: its currency, each row’s foreign amount'
+  );
+  const note = settlementsOf(
+    inv({
+      appliedToOriginal: { name: 'SINV-1001', amount: '30.00' },
+      settlements: [],
+    }),
+    'VND'
+  );
+  t.deepEqual(
+    [note?.isCreditNote, note?.creditNote, note?.rows],
+    [true, { original: 'SINV-1001', applied: '30.00' }, []],
+    'a credit note: what it took off its original; no refunds yet'
+  );
+  t.deepEqual(
+    [
+      settlementsOf(inv({ daysOverdue: 0 }), 'VND')?.daysOverdue,
+      settlementsOf(inv({ owedTies: 'yes' }), 'VND')?.owedTies,
+      settlementsOf(
+        inv({ settlements: [null, { kind: 'payment' }, row({})] }),
+        'VND'
+      )?.rows.length,
+    ],
+    [null, null, 1],
+    'malformed: 0 days is not overdue; a tie that isn’t true/false is unknown; a row without an amount left out'
+  );
+  t.deepEqual(
+    [
+      ['payment', 'creditNote', 'journal', 'revaluation', 'loyalty', 'odd'].map(
+        settlementKindKey
+      ),
+      ['payment', 'creditNote', 'journal', 'revaluation', 'odd'].map(reviewKey),
+      [
+        'drafted',
+        'requested',
+        'approved',
+        'rejected',
+        'posted',
+        'cancelled',
+        'confirmed',
+        'odd',
+      ].map(historyEventKey),
+    ],
+    [
+      [
+        'settle.kind.payment',
+        'settle.kind.creditNote',
+        'settle.kind.journal',
+        'settle.kind.revaluation',
+        'settle.kind.loyalty',
+        null,
+      ],
+      [
+        'settle.review.payment',
+        'settle.review.creditNote',
+        'settle.review.journal',
+        'settle.review.revaluation',
+        'settle.review.approval',
+      ],
+      [
+        'history.drafted',
+        'history.requested',
+        'history.approved',
+        'history.rejected',
+        'history.posted',
+        'history.cancelled',
+        'history.confirmed',
+        null,
+      ],
+    ],
+    'each kind, review link and event in words; one not known: as given (null)'
+  );
+  t.equal(
+    historyOf({ approvals: [] }),
+    null,
+    'a view without history: null (the approvals list stays)'
+  );
+  t.deepEqual(
+    historyOf({
+      history: [
+        { at: null, event: 'drafted', by: null, ref: null },
+        {
+          at: '2026-03-01T01:00:00.000Z',
+          event: 'requested',
+          by: 'agent',
+          ref: 'APR-1',
+          effectiveStatus: 'unused',
+        },
+        {
+          at: '2026-03-01T02:00:00.000Z',
+          event: 'approved',
+          by: 'Owner',
+          ref: 'APR-1',
+        },
+        {
+          at: '2026-03-01T03:00:00.000Z',
+          event: 'approved',
+          by: 'Owner',
+          ref: 'APB-1',
+        },
+      ],
+      approvals: [
+        {
+          id: 'APR-1',
+          action: 'submit',
+          decision: { approverKind: 'delegate', approverId: 'delegate-sample' },
+          unused: { because: 'posted', by: null, message: 'x' },
+        },
+      ],
+      batches: [{ id: 'APB-1', position: 2, itemCount: 3, decision: null }],
+    })?.map((r) => [
+      r.refKind,
+      r.action,
+      r.decision?.approverKind ?? null,
+      r.position,
+      r.unused?.because ?? null,
+    ]),
+    [
+      [null, null, null, null, null],
+      ['single', 'submit', null, null, 'posted'],
+      ['single', 'submit', 'delegate', null, null],
+      ['batch', null, null, 2, null],
+    ],
+    'each history line with its approval or batch: the decider on a decision, the why on an unused request, a batch’s place'
+  );
+
+  // The page, mounted with each case.
+  const pageWith = async (
+    document: Record<string, unknown>,
+    extra: Record<string, unknown> = {}
+  ) => {
+    const m = await mountApp(
+      'DocumentPage.vue',
+      '/doc/SalesInvoice/SINV-1001',
+      { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            view: (
+              tk: string,
+              n: string,
+              q?: Record<string, string | undefined>
+            ) =>
+              n.startsWith('document/')
+                ? Promise.resolve({ ...base, ...extra, document })
+                : api.view(tk, n, q),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !m.byTest('doc-status').length; i++)
+      await settle(2);
+    return m;
+  };
+  const flat = (n: TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+
+  // The fixture predates #69; an invoice's view then gave settledBy.
+  const old = await pageWith({ ...base.document, settledBy: [] });
+  t.deepEqual(
+    [
+      old.byTest('doc-payments').length,
+      flat(old.byTest('doc-settlements')[0]).includes(
+        translate('en', 'docPage.notSettledByJe')
+      ),
+      old.byTest('doc-history').length,
+      old.byTest('doc-approvals').length,
+    ],
+    [0, true, 0, 1],
+    'an older view (no settlements, no history): the journal-entry settlements card and the approvals list, as before'
+  );
+  old.unmount();
+
+  const draft = await pageWith(
+    inv({
+      status: 'Draft',
+      submitted: false,
+      settlements: [],
+      stillOwed: null,
+      owedTies: null,
+    })
+  );
+  t.equal(
+    draft.byTest('doc-payments').length,
+    0,
+    'a draft owes nothing yet: no Payments and credits'
+  );
+  draft.unmount();
+
+  const fx = await pageWith(
+    inv({
+      currency: 'EUR',
+      companyCurrency: 'VND',
+      foreignOutstanding: '3.00',
+      settlements: [
+        row({
+          kind: 'journal',
+          schemaName: 'JournalEntry',
+          name: 'JV-9001',
+          method: null,
+          foreignAmount: '2.00',
+        }),
+      ],
+      owedTies: false,
+      waitingPayments: [
+        {
+          date: '2026-03-05',
+          kind: 'payment',
+          schemaName: 'Payment',
+          name: 'PAY-9002',
+          method: 'Cash',
+          amount: '20.00',
+          approval: null,
+        },
+      ],
+    }),
+    { history: [{ at: null, event: 'drafted', by: null, ref: null }] }
+  );
+  const fxHead = fx.byTest('doc-payments-rows')[0];
+  t.deepEqual(
+    [
+      fxHead &&
+        flat(fxHead).includes(
+          translate('en', 'settle.col.inCurrency', { currency: 'EUR' })
+        ),
+      flat(fx.byTest('doc-still-owed-amount')[0]),
+      fx.byTest('doc-no-tie').length,
+      fx.byTest('doc-waiting-state')[0]?.props['data-state'],
+      flat(fx.byTest('doc-waiting-state')[0]),
+      fx.byTest('doc-waiting-review').length +
+        fx.byTest('doc-waiting-see').length,
+      flat(fx.byTest('doc-history-row')[0]).includes(
+        translate('en', 'history.byUnknown')
+      ),
+    ],
+    [
+      true,
+      `${amt('70.00')} · ${amt('3.00', 'EUR')} EUR`,
+      1,
+      'none',
+      translate('en', 'settle.noApproval'),
+      0,
+      true,
+    ],
+    'foreign: an In EUR column; Still owed in the company currency, then in EUR; rows that don’t tie say so; a draft with no approval open says "No approval open" (lead r129), with no link; drafted by no one known says so'
+  );
+  fx.unmount();
+
+  const cnPage = await pageWith(
+    inv({
+      isReturn: true,
+      returnAgainst: 'SINV-0999',
+      appliedToOriginal: { name: 'SINV-0999', amount: '30.00' },
+      settlements: [],
+      stillOwed: '20.00',
+      daysOverdue: null,
+    })
+  );
+  const applied = cnPage.byTest('doc-applied')[0];
+  t.deepEqual(
+    [
+      flat(cnPage.byTest('doc-payments')[0]).startsWith(
+        translate('en', 'settle.titleNote')
+      ),
+      applied && allNodes(applied).find((n) => n.tag === 'a')?.props.href,
+      flat(cnPage.byTest('doc-payments-none')[0]),
+      flat(cnPage.byTest('doc-still-owed')[0]).startsWith(
+        `${translate('en', 'settle.owedBack')}:`
+      ),
+      cnPage.byTest('doc-due').length,
+      cnPage.byTest('doc-overdue').length,
+    ],
+    [
+      true,
+      '/doc/SalesInvoice/SINV-0999',
+      translate('en', 'settle.noneNote'),
+      true,
+      0,
+      0,
+    ],
+    'a credit note: what it took off its original (linked), no refunds yet, still owed back; no due date or overdue'
+  );
+  cnPage.unmount();
   t.end();
 });
 

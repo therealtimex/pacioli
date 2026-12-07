@@ -40,6 +40,10 @@ export interface CompanyView {
     details?: { account: string; rate: number }[];
   }[];
   paymentMethods?: { name: string; type: string; account: string | null }[];
+  /** #84: the company's IANA time zone, for times shown to the owner. */
+  timeZone?: string;
+  /** Stored (`set`), the country's, or UTC for want of one (`fallback`). */
+  timeZoneSource?: 'set' | 'country' | 'fallback';
 }
 
 export interface PlainTrialBalance {
@@ -178,6 +182,17 @@ export interface LedgerView {
   closingBalance: string;
   foreignOpeningBalance?: string;
   foreignClosingBalance?: string;
+  /** #72: how the rows were chosen (optional: a server before #72). */
+  filters?: {
+    costCenter: string | null;
+    project: string | null;
+    closingEntries: 'included' | 'excluded';
+    since: 'all' | 'fiscalYear';
+  };
+  /** #72: where the opening starts (null: the first row). */
+  openingFrom?: string | null;
+  /** #72: debits − credits in the period: a statement figure's own. */
+  movement?: string;
   count: number;
   lines: LedgerLine[];
 }
@@ -346,6 +361,8 @@ export interface DocumentViewPayload {
     decision: DocumentDecision | null;
     postedFromBatch: boolean;
   }[];
+  /** #69: drafted, each approval asked and decided, posted (lib/settlements). */
+  history?: unknown;
 }
 
 /** How the page shows a document's status: posted unless draft or cancelled. */

@@ -58,13 +58,14 @@ starts with no company:
   the agent tool `get_setup_status` answers;
 - `GET /api/setup/company` (no credentials) gives `setupNeeded`, the claim
   state, the fields `POST` takes, and the countries offered, each with its
-  currency, fiscal year start (MM-DD), date format, charts and default
-  chart. Once a company exists it answers `{ "setupNeeded": false }` only;
+  currency, fiscal year start (MM-DD), date format, time zone (#84: null
+  when the country has several), charts and default chart. Once a company
+  exists it answers `{ "setupNeeded": false }` only;
 - `POST /api/setup/company` `{ companyName, country, currency?,
-  fiscalYearStart?, fiscalYearEnd?, chartOfAccounts? }` creates it, once,
-  with the same defaults as the variables would (the `PACIOLI_*` values fill
-  what the page leaves out). It needs `Authorization: Bearer <approver
-  token>` (the agent token is refused), and in plugin mode
+  fiscalYearStart?, fiscalYearEnd?, chartOfAccounts?, timeZone? }` creates
+  it, once, with the same defaults as the variables would (the `PACIOLI_*`
+  values fill what the page leaves out). It needs `Authorization: Bearer
+  <approver token>` (the agent token is refused), and in plugin mode
   (`PACIOLI_SETUP_CLAIM_FILE` set) the approver token shown on `/setup`
   first (`409 setup_claim_pending` before). Bad input: `400 invalid_setup`
   with `field`. A company already there: `409 company_exists`.

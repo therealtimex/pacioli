@@ -1039,6 +1039,27 @@ export function documentView(
       items.some(
         (r) => toUnits(r.itemDiscountAmount) || toUnits(r.itemDiscountPercent)
       );
+    // r162 (#69, the bookkeeper's v0.4.2 check): a sales invoice that
+    // redeems loyalty points also posts Dr its loyalty expense account
+    // (SalesInvoice.getPosting): points × the program's conversion factor,
+    // master data the content doesn't carry. grandTotal is net of exactly
+    // that amount, and the gate refuses content that wouldn't post balanced
+    // (agent-tools/approvals.ts journalImbalance), so it is what the lines
+    // above leave over. A redemption is never on a return or a foreign
+    // invoice (the core refuses both). With a discount the leftover holds
+    // the discount too, so it stays partial as before.
+    if (
+      schemaName === 'SalesInvoice' &&
+      c.redeemLoyaltyPoints &&
+      !c.isReturn &&
+      !discounted &&
+      !isForeign
+    ) {
+      const left =
+        sumUnits(lines.map((l) => l.credit)) -
+        sumUnits(lines.map((l) => l.debit));
+      push(c.loyaltyExpenseAccount, left > 0n ? left : 0n, null);
+    }
     partial = discounted
       ? 'partial.discount'
       : isForeign

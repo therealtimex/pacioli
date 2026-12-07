@@ -92,6 +92,27 @@ const actions = useLoad(() =>
 // shows nothing here: the rest of Home doesn't wait on it.
 const access = useLoad(() => api.agentAccess(token()));
 const alerts = computed(() => openAlerts(access.data.value));
+/**
+ * #83 P3 (Product/UX S2-1, lead r106): a workspace alert's "Open Companies"
+ * lands on this company's row, where the owner replaces or unlinks its key.
+ * A further company's approver can't do either: their alert says to ask
+ * the installation's owner instead. Product/UX S3-1: for a workspace that
+ * keeps another company, the alert's own fix needs no owner, so the line
+ * only offers them.
+ */
+const isWorkspace = (a: AccessAlert) =>
+  a.scope === 'company' && WORKSPACE_REASONS.includes(a.reason);
+const askOwner = (a: AccessAlert) =>
+  isWorkspace(a) && access.data.value?.owner === false;
+const alertTo = (a: AccessAlert) =>
+  isWorkspace(a)
+    ? {
+        name: 'companies',
+        query: { company: access.data.value?.company.id ?? 'main' },
+      }
+    : actionKey(a.reason) === 'agentAccess.do.connectAll'
+    ? { name: a.action, query: { agents: '1' } }
+    : { name: a.action };
 const alertWords = (a: AccessAlert) =>
   a.agentConnected
     ? t('agentAccess.reason.approver_key_connected')
@@ -188,13 +209,22 @@ onMounted(() => {
              agents" step (?agents=1) only for that action's reasons (no key,
              an unknown key); a workspace refusal or a refused folder isn't
              about connecting agents. -->
+        <p
+          v-else-if="askOwner(a)"
+          class="text-sm"
+          data-test="home-agent-alert-ask-owner"
+        >
+          {{
+            t(
+              a.reason === 'workspace_has_company'
+                ? 'agentAccess.askOwnerHasCompany'
+                : 'agentAccess.askOwner'
+            )
+          }}
+        </p>
         <Button
           v-else
-          :to="
-            actionKey(a.reason) === 'agentAccess.do.connectAll'
-              ? { name: a.action, query: { agents: '1' } }
-              : { name: a.action }
-          "
+          :to="alertTo(a)"
           size="sm"
           data-test="home-agent-alert-action"
           >{{ t(actionKey(a.reason)) }}</Button

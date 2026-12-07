@@ -43,8 +43,12 @@ const change = (dim: Dim, value: string) =>
 </script>
 
 <template>
-  <div v-if="any" class="flex flex-wrap items-end gap-3" data-test="dim-filter">
-    <div v-if="options.costCenters.length" class="space-y-1">
+  <div
+    v-if="any"
+    class="flex flex-wrap items-end gap-3 min-w-0 max-w-full"
+    data-test="dim-filter"
+  >
+    <div v-if="options.costCenters.length" class="space-y-1 min-w-0 max-w-full">
       <Label :for="`${idBase}-cc`">{{ t('report.costCenter') }}</Label>
       <Select
         :id="`${idBase}-cc`"
@@ -63,7 +67,7 @@ const change = (dim: Dim, value: string) =>
         </option>
       </Select>
     </div>
-    <div v-if="options.projects.length" class="space-y-1">
+    <div v-if="options.projects.length" class="space-y-1 min-w-0 max-w-full">
       <Label :for="`${idBase}-pj`">{{ t('report.project') }}</Label>
       <Select
         :id="`${idBase}-pj`"

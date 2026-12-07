@@ -104,12 +104,29 @@ if (options.company) headers['x-pacioli-company'] = options.company.trim();
 if (options.workspace)
   headers['x-pacioli-workspace'] = options.workspace.trim();
 
+// A reader that stops early (| head) closes the pipe: that is not a failed
+// call, so no stack trace for it (verifier r76 note 1).
+process.stdout.on('error', (e) => {
+  if (e && e.code === 'EPIPE') return;
+  process.exitCode = 1;
+  process.stderr.write(`pacioli-call: ${mask(e && e.message)}\n`);
+});
+
 async function call() {
   try {
+    // A redirect is never followed: the key stays at the address checked
+    // above (verifier r76 note 2). Pacioli's agent tools never redirect.
     const res = await fetch(
       new URL(`/api/agent-tools/${tool}`, base).toString(),
-      { method: 'POST', headers, body }
+      { method: 'POST', headers, body, redirect: 'manual' }
     );
+    if (res.status >= 300 && res.status < 400) {
+      process.exitCode = 1;
+      process.stderr.write(
+        `pacioli-call: ${base.origin} answered with a redirect (${res.status}), which isn't Pacioli: nothing more was sent\n`
+      );
+      return;
+    }
     const text = await res.text();
     let ok = res.ok;
     try {

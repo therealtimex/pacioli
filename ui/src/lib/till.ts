@@ -32,7 +32,11 @@
 import { ApiError, isTokenRefusal } from './api';
 import { toUnits, unitsToString } from './money';
 import { t } from './session';
-import type { TillWaitingSessionView } from '../../../agent-tools/viewTypes';
+import type {
+  TillLastCloseView,
+  TillWaitingSessionView,
+} from '../../../agent-tools/viewTypes';
+export type { TillLastCloseView };
 
 // ---------------------------------------------------------------- shapes
 
@@ -97,6 +101,12 @@ export interface Till {
   openSession: string | null;
   /** #80: a closed session whose closing has not posted yet. */
   waitingSession: TillWaitingSessionView | null;
+  /**
+   * #73: the till's last posted or closed session and the cash it left
+   * (`expected`: its closing count less the cash taken out), which the next
+   * opening is measured against; null: the till's first session.
+   */
+  lastClose?: TillLastCloseView | null;
 }
 
 export interface DenominationCount {
@@ -180,6 +190,15 @@ export interface TillSection {
   /** The closing entry's over/short, signed as the difference (+ over). */
   overShort: { account: string; amount: string } | null;
   cashOut: { account: string; amount: string } | null;
+  /**
+   * #73 (agent r155): the opening against the till's last close, read from
+   * the session (not signed): the session it was measured against, the
+   * cash that close left, and openingTotal − expectedAtOpen. All null for a
+   * till's first session; absent from a server before r155.
+   */
+  expectedFrom?: string | null;
+  expectedAtOpen?: string | null;
+  openingDifference?: string | null;
 }
 
 /**
@@ -232,10 +251,17 @@ export interface TillSession {
   currency: string;
   openingCount: DenominationCount[];
   openingTotal: string;
-  /** The till cash account's ledger balance at open (the float carried). */
+  /** The till cash account's ledger balance at open (information only). */
   ledgerAtOpen: string;
-  /** openingTotal − ledgerAtOpen. */
-  openingDifference: string;
+  /**
+   * #73: openingTotal − expectedAtOpen, measured against the till's last
+   * close; null for a till's first session.
+   */
+  openingDifference: string | null;
+  /** #73: the session whose close the opening is measured against. */
+  expectedFrom?: string | null;
+  /** #73: the cash that close left in the till. */
+  expectedAtOpen?: string | null;
   /** The recorded closing count (empty while open). */
   closingCount?: DenominationCount[];
   closingTotal?: string | null;
@@ -504,6 +530,72 @@ export function isZero(v: string | null | undefined): boolean {
 export function sign(v: string | null | undefined): -1 | 0 | 1 {
   const u = units(v);
   return u === 0n ? 0 : u > 0n ? 1 : -1;
+}
+
+/** |v|, exactly. */
+export function magnitude(v: string): string {
+  const u = units(v);
+  return str(u < 0n ? -u : u);
+}
+
+/**
+ * #73 (lead r125): an opening difference in words, without a sign: "4.00
+ * more", "4.00 less", or "None". `amount` formats the magnitude.
+ */
+export function differenceWords(
+  diff: string,
+  amount: (v: string) => string
+): string {
+  const s = sign(diff);
+  return s === 0
+    ? t('till.diff.none')
+    : t(s > 0 ? 'till.diff.more' : 'till.diff.less', {
+        amount: amount(magnitude(diff)),
+      });
+}
+
+/**
+ * #73 (lead r125 S3, r127): a session's opening against its till's last
+ * close, in words: "Opening count 220.00: 4.00 more than TILL-0007's
+ * closing count (216.00)" (`differs`), "… the same as TILL-0007's closing
+ * count." (`same`), or, when the core measured nothing because this is the
+ * till's first session (all three fields null), "… the till's first
+ * session …" (`first`), never "no difference". Null when the view doesn't
+ * carry the fields at all (a server from before agent r155).
+ */
+export interface OpeningLine {
+  tone: 'differs' | 'same' | 'first';
+  words: string;
+}
+export function openingLineOf(
+  v: {
+    openingTotal: string;
+    openingDifference?: string | null;
+    expectedFrom?: string | null;
+    expectedAtOpen?: string | null;
+  },
+  money: (x: string) => string
+): OpeningLine | null {
+  if (v.openingDifference === undefined) return null;
+  const opening = money(v.openingTotal);
+  if (v.openingDifference === null || !v.expectedFrom)
+    return {
+      tone: 'first',
+      words: t('till.session.openingFirst', { opening }),
+    };
+  const differs = sign(v.openingDifference) !== 0;
+  return {
+    tone: differs ? 'differs' : 'same',
+    words: t(
+      differs ? 'till.session.openingDiffers' : 'till.session.openingSame',
+      {
+        opening,
+        difference: differenceWords(v.openingDifference, money),
+        session: v.expectedFrom,
+        expected: money(v.expectedAtOpen ?? '0'),
+      }
+    ),
+  };
 }
 
 /**
@@ -854,6 +946,9 @@ export const TILL_REFUSAL_CODES = [
   'CASH_TENDERED_NOT_CASH',
   'CASH_TENDERED_SHORT',
   'COUNT_RECORDED',
+  'CUSTOMER_NO_RECEIVABLE',
+  'CUSTOMER_REQUIRED',
+  'CUSTOMER_UNKNOWN',
   'DIFFERENCE_CHANGED',
   'HUMAN_ONLY',
   'IDEMPOTENCY_CONFLICT',
@@ -901,6 +996,41 @@ export function tillRefusalKey(code: unknown): string | null {
       ? 'till.wait.sessionOpen'
       : `till.refusal.${code}`
     : null;
+}
+
+/** #80 (lead r160/r161): the price and sale routes' customer refusals. */
+export const TILL_CUSTOMER_CODES: readonly string[] = [
+  'CUSTOMER_NO_RECEIVABLE',
+  'CUSTOMER_REQUIRED',
+  'CUSTOMER_UNKNOWN',
+];
+
+/**
+ * A customer refusal (`details.field: 'customer'`), in words for who asks:
+ * a cashier asks the owner; the owner is told the agent tool that sets it.
+ * Named from `details.customer`; when it is the till's own default
+ * customer (`details.tillDefault`), that is said too. Without the code (the
+ * page shows it at Customer). null for anything else.
+ */
+export function customerRefusalText(
+  err: unknown,
+  role: 'approver' | 'cashier'
+): string | null {
+  if (!(err instanceof ApiError) || !TILL_CUSTOMER_CODES.includes(err.code))
+    return null;
+  const d = (
+    err.details && typeof err.details === 'object' ? err.details : {}
+  ) as { field?: unknown; customer?: unknown; tillDefault?: unknown };
+  if (d.field !== 'customer') return null;
+  const owner = role === 'approver';
+  const words = t(`till.refusal.${err.code}${owner ? '_OWNER' : ''}`, {
+    name: typeof d.customer === 'string' ? d.customer : '',
+  });
+  return d.tillDefault === true
+    ? `${words} ${t(
+        owner ? 'till.customerDefaultOwner' : 'till.customerDefault'
+      )}`
+    : words;
 }
 
 /**

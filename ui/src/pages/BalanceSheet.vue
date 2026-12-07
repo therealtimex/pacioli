@@ -5,23 +5,33 @@
  * own, the totals, and whether it balances (said as plainly as an
  * unbalanced batch). An optional comparison column. A table from 640 px;
  * labelled cards below.
+ *
+ * #72 R1: one bar (As at, Compare with), applied at once; the period start
+ * is the fiscal year's (Product/UX: the field is gone; a link may still
+ * carry `periodStart`). R2: every
+ * account's balance opens its ledger from the period start to the date
+ * (the view's `ledger`), and the profit for the period opens the P&L.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { bsRows, csvFileName, type BalanceSheet } from '../lib/statements';
+import {
+  bsRows,
+  csvFileName,
+  ledgerLink,
+  profitLink,
+  type BalanceRow,
+  type BalanceSheet,
+} from '../lib/statements';
 import { t } from '../lib/session';
 import { amt, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
-import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
-import Input from '../components/ui/Input.vue';
-import Label from '../components/ui/Label.vue';
-import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import CsvButton from '../components/CsvButton.vue';
+import StatementBar from '../components/StatementBar.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -34,22 +44,27 @@ const compare = computed(() =>
   (COMPARE as readonly string[]).includes(q('compare')) ? q('compare') : 'none'
 );
 
-// The form's own copy, applied to the route on submit.
-const form = ref({ date: asAt.value, periodStart: q('periodStart'), compare: compare.value, compareDate: q('compareDate') });
-watch([asAt, compare, () => route.query], () => {
-  form.value = { date: asAt.value, periodStart: q('periodStart'), compare: compare.value, compareDate: q('compareDate') };
-});
-function apply() {
-  const f = form.value;
-  void router.replace({
-    query: {
-      ...route.query,
-      date: f.date,
-      periodStart: f.periodStart || undefined,
-      compare: f.compare === 'none' ? undefined : f.compare,
-      compareDate: f.compare === 'date' ? f.compareDate || undefined : undefined,
-    },
-  });
+// #72 R1: every change applies at once.
+function setBar(key: string, v: string) {
+  const query: Record<string, unknown> = { ...route.query };
+  if (key === 'date') query.date = v;
+  else if (key === 'compare') {
+    query.compare = v === 'none' ? undefined : v;
+    if (v !== 'date') query.compareDate = undefined;
+  } else if (key === 'compareDate') query.compareDate = v;
+  void router.replace({ query: query as Record<string, string> });
+}
+/** #72 R2: where a balance goes: its ledger, or for the profit the P&L. */
+function figureLink(r: BalanceRow, comparative: boolean) {
+  const b = bs.data.value;
+  if (!b) return null;
+  if (r.kind === 'profit')
+    return profitLink(comparative ? r.comparativeProfit : r.profit);
+  return ledgerLink(
+    r.account,
+    comparative ? b.comparative?.ledger : b.ledger,
+    { via: 'bs', back: route.query }
+  );
 }
 
 const params = (format?: string) => ({
@@ -77,55 +92,15 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
     data-test="balance-sheet"
   >
     <h1 class="text-2xl font-semibold">{{ t('bs.title') }}</h1>
-    <form
-      class="flex flex-wrap items-end gap-3"
-      data-test="bs-form"
-      @submit.prevent="apply"
+    <StatementBar
+      id-base="bs"
+      :date="asAt"
+      :compare="compare"
+      :compare-options="COMPARE"
+      compare-words="bs.compare"
+      :compare-date="q('compareDate')"
+      @set="setBar"
     >
-      <div class="space-y-1">
-        <Label for="bs-date">{{ t('bs.date') }}</Label>
-        <Input
-          id="bs-date"
-          v-model="form.date"
-          type="date"
-          size="sm"
-          class="tnum"
-          data-test="bs-date"
-        />
-      </div>
-      <div class="space-y-1">
-        <Label for="bs-start">{{ t('bs.periodStart') }}</Label>
-        <Input
-          id="bs-start"
-          v-model="form.periodStart"
-          type="date"
-          size="sm"
-          class="tnum"
-          data-test="bs-start"
-        />
-      </div>
-      <div class="space-y-1">
-        <Label for="bs-compare">{{ t('bs.compare') }}</Label>
-        <Select id="bs-compare" v-model="form.compare" data-test="bs-compare">
-          <option v-for="c in COMPARE" :key="c" :value="c">
-            {{ t(`bs.compare.${c}`) }}
-          </option>
-        </Select>
-      </div>
-      <div v-if="form.compare === 'date'" class="space-y-1">
-        <Label for="bs-compare-date">{{ t('bs.compareDate') }}</Label>
-        <Input
-          id="bs-compare-date"
-          v-model="form.compareDate"
-          type="date"
-          size="sm"
-          class="tnum"
-          data-test="bs-compare-date"
-        />
-      </div>
-      <Button variant="outline" size="sm" type="submit">{{
-        t('period.apply')
-      }}</Button>
       <CsvButton
         :fetch-csv="csv"
         :file-name="
@@ -140,7 +115,7 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
           )
         "
       />
-    </form>
+    </StatementBar>
     <Alert v-if="bs.error.value" tone="error">{{ bs.error.value }}</Alert>
     <Skeleton
       v-if="bs.loading.value && !bs.data.value"
@@ -191,7 +166,14 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
           · {{ t('bs.compareAsAt', { date: bs.data.value.comparative.date }) }}
         </template>
       </p>
-      <Card as="div" class="overflow-x-auto">
+      <Card
+        as="div"
+        class="overflow-x-auto"
+        tabindex="0"
+        role="region"
+        :aria-label="t('statement.frame', { title: t('bs.title') })"
+        data-test="statement-frame"
+      >
         <table
           class="tbl tbl-statement tbl-cards tbl-cards-wide"
           role="table"
@@ -245,7 +227,28 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
                 role="cell"
                 :data-label="t('bs.balance', { date: bs.data.value.date })"
               >
-                {{ r.kind === 'section' ? '' : amt(r.balance) }}
+                <router-link
+                  v-if="r.kind !== 'section' && figureLink(r, false)"
+                  :to="figureLink(r, false)!"
+                  class="fig-link"
+                  :aria-label="
+                    t(
+                      r.kind === 'profit'
+                        ? 'statement.openPl'
+                        : 'statement.openLedger',
+                      {
+                        amount: amt(r.balance),
+                        account: r.account ?? '',
+                        column: t('bs.balance', { date: bs.data.value.date }),
+                      }
+                    )
+                  "
+                  data-test="bs-figure-link"
+                  >{{ amt(r.balance) }}</router-link
+                >
+                <template v-else>{{
+                  r.kind === 'section' ? '' : amt(r.balance)
+                }}</template>
               </td>
               <td
                 v-if="hasCompare"
@@ -260,11 +263,36 @@ watch([asAt, compare, () => route.query.periodStart, () => route.query.compareDa
                   })
                 "
               >
-                {{
+                <router-link
+                  v-if="
+                    r.kind !== 'section' &&
+                    r.comparative !== '' &&
+                    figureLink(r, true)
+                  "
+                  :to="figureLink(r, true)!"
+                  class="fig-link"
+                  :aria-label="
+                    t(
+                      r.kind === 'profit'
+                        ? 'statement.openPl'
+                        : 'statement.openLedger',
+                      {
+                        amount: amt(r.comparative),
+                        account: r.account ?? '',
+                        column: t('bs.balance', {
+                          date: bs.data.value.comparative?.date ?? '',
+                        }),
+                      }
+                    )
+                  "
+                  data-test="bs-figure-link"
+                  >{{ amt(r.comparative) }}</router-link
+                >
+                <template v-else>{{
                   r.kind === 'section' || r.comparative === ''
                     ? ''
                     : amt(r.comparative)
-                }}
+                }}</template>
               </td>
             </tr>
           </tbody>
