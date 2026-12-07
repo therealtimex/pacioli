@@ -120,6 +120,8 @@ const ownPost = computed(() => {
       !a.postsDifferently &&
       // r39: an unused approval authorises nothing.
       a.effectiveStatus !== 'unused' &&
+      // #87: nor one decided under a key today's can't check.
+      a.effectiveStatus !== 'unverifiable' &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
       !a.posted &&
@@ -392,6 +394,7 @@ usePageTitle(() =>
         :decision="approval.decision"
         :posted="approval.posted"
         :drafted-by="approval.draftedBy"
+        :effective-status="approval.effectiveStatus"
       />
 
       <DecidePanel

@@ -377,6 +377,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Inactive (not received)',
     'stock.serialStatus.Delivered': 'Delivered',
     'status.invalid': 'INVALID',
+    'status.unverifiable': 'Approve again',
 
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
@@ -450,6 +451,7 @@ export default language({
     'doc.total': 'Total',
     'line.exchangeDifference': 'exchange difference',
     'line.fxAdjustment': 'FX adjustment',
+    'line.loyaltyPoints': 'loyalty points redeemed: {count}',
     'partial.writeoff':
       'Write-off or payment taxes are not itemised in these lines.',
     'partial.discount': 'Discounts are not itemised in these lines.',
@@ -545,6 +547,12 @@ export default language({
     'decision.signatureInvalid':
       'SIGNATURE INVALID: this decision was not made through the approver surface.',
     'decision.signatureUnknown': 'Signature not checked',
+    'decision.signatureEarlierKey':
+      "Decided with an earlier approver key, replaced since: Pacioli can't check this signature with today's key.",
+    'decision.signatureNoKey':
+      "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
+    'decision.approveAgain':
+      "It doesn't post as it stands: request approval again, and approve the new request.",
     'decision.posted': 'Posted at {at} by {by}',
 
     'block.integrity': 'the batch fails its integrity check',

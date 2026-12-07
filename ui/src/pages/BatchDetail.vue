@@ -587,6 +587,7 @@ const typeName = (
         v-if="batch.decision"
         :decision="batch.decision"
         :drafted-by="batch.draftedBy"
+        :effective-status="batch.effectiveStatus"
       />
 
       <!-- r29: a superseded batch offers nothing: its replacement is decided. -->

@@ -415,6 +415,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Nieaktywny (nieprzyjęty)',
     'stock.serialStatus.Delivered': 'Wydany',
     'status.invalid': 'NIEPRAWIDŁOWE',
+    'status.unverifiable': 'Zatwierdź ponownie',
 
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
@@ -489,6 +490,7 @@ export default language({
     'doc.total': 'Razem',
     'line.exchangeDifference': 'różnica kursowa',
     'line.fxAdjustment': 'korekta kursowa',
+    'line.loyaltyPoints': 'wykorzystane punkty lojalnościowe: {count}',
     'partial.writeoff':
       'Odpisy i podatki od płatności nie są wyszczególnione w tych zapisach.',
     'partial.discount': 'Rabaty nie są wyszczególnione w tych zapisach.',
@@ -582,6 +584,12 @@ export default language({
     'decision.signatureInvalid':
       'PODPIS NIEPRAWIDŁOWY: ta decyzja nie została podjęta przez interfejs zatwierdzającego.',
     'decision.signatureUnknown': 'Podpisu nie sprawdzono',
+    'decision.signatureEarlierKey':
+      'Decyzja podjęta wcześniejszym kluczem zatwierdzającego, wymienionym od tego czasu: Pacioli nie może sprawdzić tego podpisu dzisiejszym kluczem.',
+    'decision.signatureNoKey':
+      'Przy tej decyzji nie zapisano klucza zatwierdzającego, a dzisiejszy klucz jej nie potwierdza: Pacioli nie może sprawdzić tego podpisu.',
+    'decision.approveAgain':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie i zatwierdź nowe żądanie.',
     'decision.posted': 'Zaksięgowano {at}, {by}',
 
     'block.integrity': 'pakiet nie przechodzi kontroli integralności',

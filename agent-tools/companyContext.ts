@@ -76,3 +76,23 @@ export function furtherCompaniesOpen(): boolean {
 export function openCompanyCount(): number {
   return openCompanies();
 }
+
+/**
+ * #87 (lead r164): the open companies (the server's registry sets it), so
+ * the approval core can tell a decision signed with another open company's
+ * approver key (a copy from that company's file: `invalid`) from one
+ * signed with an earlier key of this company's (`earlierKey`).
+ */
+let openCompanyList: () => CompanyContext[] = () => [];
+export function setCompanyLister(list: () => CompanyContext[]): void {
+  openCompanyList = list;
+}
+
+/** The approver tokens of the open companies other than the current one. */
+export function otherCompaniesApproverTokens(): string[] {
+  const id = currentCompanyId();
+  return openCompanyList()
+    .filter((c) => c.id !== id)
+    .map((c) => c.approverToken()?.trim())
+    .filter((t): t is string => Boolean(t));
+}

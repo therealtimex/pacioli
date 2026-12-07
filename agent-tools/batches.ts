@@ -40,6 +40,9 @@ import {
   contentMatches,
   journalImbalance,
   keyIdFor,
+  signatureCheckOf,
+  signatureValidOf,
+  uncheckable,
   loadProjected,
   assertApproverCompany,
   requireApproverToken,
@@ -47,6 +50,7 @@ import {
   companyCurrencyOf,
   documentContentOf,
 } from './approvals';
+import type { SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import type { BatchView } from './viewTypes';
 import {
@@ -275,6 +279,15 @@ export function batchSignatureValid(token: string, b: BatchRecord): boolean {
   if (!b.signature || b.signature.length !== 64) return false;
   const expected = Buffer.from(sign(token, b), 'hex');
   return timingSafeEqual(expected, Buffer.from(b.signature, 'hex'));
+}
+
+/** #87 (lead r164): a batch's signature under `token` (null: not decided). */
+export function batchSignatureCheck(
+  token: string,
+  b: BatchRecord
+): SignatureCheck | null {
+  if (!b.decidedAt) return null;
+  return signatureCheckOf(token, b.keyId, (t) => batchSignatureValid(t, b));
 }
 
 export const itemSnapshotValid = (i: BatchItem) =>
@@ -1034,9 +1047,25 @@ export async function requestBatchApproval(
     }
   }
 
+  // #87 (lead r164): an approved batch decided under a key today's can't
+  // check posts nothing, so it doesn't stand for this request: asking
+  // again makes a new batch. Without a token to check with, as before.
+  let token: string | null = null;
+  try {
+    token = approverToken();
+  } catch {
+    token = null;
+  }
+  const stands = (b: BatchRecord) =>
+    b.status === 'pending' ||
+    !(token && uncheckable(batchSignatureCheck(token, b)));
   for (const status of ['pending', 'approved'] as const) {
     const same = (await listBatches(fyo, { status })).find(
-      (b) => b.batchHash === batchHash && sameOrigin(b) && !b.supersededBy
+      (b) =>
+        b.batchHash === batchHash &&
+        sameOrigin(b) &&
+        !b.supersededBy &&
+        stands(b)
     );
     if (same) {
       const items = await getBatchItems(fyo, same.id);
@@ -1207,8 +1236,7 @@ export async function describeBatch(
   const items = await getBatchItems(fyo, batch.id);
   const integrity = batchIntegrityProblem(batch, items);
   const token = approverToken();
-  const signature =
-    batch.decidedAt && token ? batchSignatureValid(token, batch) : null;
+  const signatureCheck = token ? batchSignatureCheck(token, batch) : null;
   const posted = items.filter((i) => i.consumedAt).length;
 
   let stale: { schemaName: string; name: string; status: string }[] | null =
@@ -1265,7 +1293,7 @@ export async function describeBatch(
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, batch.id);
   let effectiveStatus: string = batch.status;
-  if (integrity || signature === false) effectiveStatus = 'invalid';
+  if (integrity || signatureCheck === 'invalid') effectiveStatus = 'invalid';
   else if (batch.supersededBy && posted < items.length)
     effectiveStatus = 'superseded';
   else if (batch.status === 'approved' && posted === items.length)
@@ -1275,6 +1303,15 @@ export async function describeBatch(
     effectiveStatus = 'partly-posted';
   else if (stale && stale.length && batch.status !== 'rejected')
     effectiveStatus = 'stale';
+  // #87 (lead r164): approved under a key today's can't check: what isn't
+  // posted yet posts nothing (the gate checks under today's key), so it is
+  // approved again. After superseded, posted, lapsed and stale.
+  if (
+    batch.status === 'approved' &&
+    uncheckable(signatureCheck) &&
+    (effectiveStatus === 'approved' || effectiveStatus === 'partly-posted')
+  )
+    effectiveStatus = 'unverifiable';
 
   const tillSection = batch.till
     ? {
@@ -1332,7 +1369,8 @@ export async function describeBatch(
           reason: batch.decisionReason,
           decidedAt: batch.decidedAt,
           keyId: batch.keyId,
-          signatureValid: signature,
+          signatureValid: signatureValidOf(signatureCheck),
+          signatureCheck,
         }
       : null,
     lapsed: events.lapsed,
@@ -1487,7 +1525,12 @@ export async function requestTillSessionBatch(
   if (closed) return { batch: null, items: [], created: false, closed };
   if (s.status === 'approved' && prevBatch) {
     const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
-    if (!(shown.notCurrent?.length ?? 0)) {
+    // #87 (lead r164): one decided under a key today's can't check posts
+    // nothing, so it is requested again, as a stale one is.
+    if (
+      !(shown.notCurrent?.length ?? 0) &&
+      shown.effectiveStatus !== 'unverifiable'
+    ) {
       throw new AgentToolError(
         'CONFLICT',
         `Till session ${args.session} is ${state}: its batch ${prevBatch.id} is approved and current; post it (${postedCount} of ${prevItems.length} posted) rather than requesting again. Nothing was requested.`,
@@ -1961,6 +2004,12 @@ export async function findBatchItemFor(
   item: BatchItem | null;
   pending: string[];
   invalid: string[];
+  /**
+   * #87 (lead r164): approved batches whose signature today's key can't
+   * check (decided with an earlier key, or none recorded): they post
+   * nothing and are approved again.
+   */
+  uncheckable: { batchId: string; check: SignatureCheck }[];
   stale: string[];
   lapsed: string[];
   postsDifferently: {
@@ -1983,6 +2032,7 @@ export async function findBatchItemFor(
   })) as Record<string, unknown>[];
   const pending: string[] = [];
   const invalid: string[] = [];
+  const uncheckableBatches: { batchId: string; check: SignatureCheck }[] = [];
   const stale: string[] = [];
   const lapsed: string[] = [];
   const postsDifferently: {
@@ -1999,6 +2049,7 @@ export async function findBatchItemFor(
       item: null,
       pending,
       invalid,
+      uncheckable: uncheckableBatches,
       stale,
       lapsed,
       postsDifferently,
@@ -2041,10 +2092,16 @@ export async function findBatchItemFor(
       pending.push(batch.id);
       continue;
     }
-    if (
-      !batchSignatureValid(token, batch) ||
-      batchIntegrityProblem(batch, await getBatchItems(fyo, batch.id))
-    ) {
+    const check = batchSignatureCheck(token, batch);
+    const integrity = batchIntegrityProblem(
+      batch,
+      await getBatchItems(fyo, batch.id)
+    );
+    if (check && uncheckable(check) && !integrity) {
+      uncheckableBatches.push({ batchId: batch.id, check });
+      continue;
+    }
+    if (check !== 'valid' || integrity) {
       invalid.push(batch.id);
       continue;
     }
@@ -2070,6 +2127,7 @@ export async function findBatchItemFor(
       item,
       pending,
       invalid,
+      uncheckable: uncheckableBatches,
       stale,
       lapsed,
       postsDifferently,
@@ -2080,6 +2138,7 @@ export async function findBatchItemFor(
     item: null,
     pending,
     invalid,
+    uncheckable: uncheckableBatches,
     stale,
     lapsed,
     postsDifferently,

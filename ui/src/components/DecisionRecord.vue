@@ -14,6 +14,11 @@ const props = defineProps<{
   posted?: { at: string; by: string } | null;
   /** #11: who drafted it in the approval UI (the record's, signed). */
   draftedBy?: string | null;
+  /**
+   * #87: the approval's or batch's effectiveStatus; `unverifiable` (approved
+   * under a key today's can't check, not posted) says to approve it again.
+   */
+  effectiveStatus?: string;
 }>();
 const label = computed(() => decisionLabel(props.decision));
 /**
@@ -21,6 +26,23 @@ const label = computed(() => decisionLabel(props.decision));
  * (self-approved)"), never as an approval by someone else.
  */
 const self = computed(() => props.decision.selfApproved === true);
+/**
+ * #87 (lead r164): signed with an earlier approver key (or none recorded):
+ * today's key can't check it, which isn't tampering. Approved and not
+ * posted (`unverifiable`), it doesn't post: it says to approve it again.
+ */
+const uncheckableText = computed(() => {
+  const check = props.decision.signatureCheck;
+  if (check !== 'earlierKey' && check !== 'noKey') return '';
+  const words = t(
+    check === 'earlierKey'
+      ? 'decision.signatureEarlierKey'
+      : 'decision.signatureNoKey'
+  );
+  return props.effectiveStatus === 'unverifiable'
+    ? `${words} ${t('decision.approveAgain')}`
+    : words;
+});
 </script>
 
 <template>
@@ -65,6 +87,14 @@ const self = computed(() => props.decision.selfApproved === true);
     <Alert v-else-if="decision.signatureValid === false" tone="error">{{
       t('decision.signatureInvalid')
     }}</Alert>
+    <!-- #87: an earlier approver key, or none recorded (uncheckableText). -->
+    <Alert
+      v-else-if="uncheckableText"
+      tone="warn"
+      data-test="decision-signature-uncheckable"
+      :data-check="decision.signatureCheck"
+      >{{ uncheckableText }}</Alert
+    >
     <p v-else class="text-text-muted">{{ t('decision.signatureUnknown') }}</p>
     <p v-if="posted" class="text-text-muted">
       {{ t('decision.posted', { at: when(posted.at), by: posted.by }) }}

@@ -15,12 +15,14 @@ import {
   approvalContent,
   contentMatches,
   listApprovalRecords,
+  uncheckable,
+  uncheckableWords,
 } from '../approvals';
 import {
   AGENT_APPROVAL_BATCH,
   MAX_BATCH_DOCUMENTS,
   batchIntegrityProblem,
-  batchSignatureValid,
+  batchSignatureCheck,
   consumeApprovalRef,
   describeBatch,
   getBatch,
@@ -244,10 +246,26 @@ export async function postApprovedBatch(
   // Lead r42: verified with this company's token only (refused otherwise).
   assertApproverCompany(fyo);
   const token = approverToken();
+  const check = token ? batchSignatureCheck(token, batch) : null;
+  const integrity = batchIntegrityProblem(batch, items);
+  // #87 (lead r164): decided with a key today's can't check. Refused as
+  // before (the gate is unchanged), in words that say why and to ask again.
+  if (check && uncheckable(check) && !integrity) {
+    throw new AgentToolError(
+      'APPROVAL_INVALID',
+      `Approval batch ${batch.id} ${uncheckableWords(
+        check
+      )}. Nothing was posted. It needs approving again: ${
+        batch.till
+          ? `the cashier requests till session ${batch.till.session}'s batch again (closing)`
+          : 'request a new batch (request_batch_approval) for its drafts'
+      }, and an approver approves that one.`,
+      { field: 'batchId', batchId: batch.id, signature: check }
+    );
+  }
   const problem =
-    (!token || !batchSignatureValid(token, batch)
-      ? 'its decision signature does not verify'
-      : null) ?? batchIntegrityProblem(batch, items);
+    (check !== 'valid' ? 'its decision signature does not verify' : null) ??
+    integrity;
   if (problem) {
     throw new AgentToolError(
       'APPROVAL_INVALID',

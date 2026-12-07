@@ -19,6 +19,7 @@ import {
   currentCompany,
   MAIN_COMPANY,
   setCompanyCounter,
+  setCompanyLister,
 } from '../agent-tools/companyContext';
 import {
   isCashierShaped,
@@ -80,6 +81,8 @@ const main: CompanyContext = {
 
 const registry = new Map<string, CompanyContext>([[MAIN_COMPANY, main]]);
 setCompanyCounter(() => registry.size);
+// #87: the approval core tells another open company's key from an earlier one.
+setCompanyLister(() => [...registry.values()]);
 
 /**
  * PACIOLI_MAX_OPEN_COMPANIES: a whole number of at least 1; anything else

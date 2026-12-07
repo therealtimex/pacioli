@@ -29392,6 +29392,105 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
   t.end();
 });
 
+test('#87 (lead r164): a decision with an earlier approver key is said as one, not as tampered', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  const text = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const decision = (
+    signatureCheck: string,
+    signatureValid: boolean | null
+  ) => ({
+    decision: 'approve',
+    approverId: 'Lan',
+    approverKind: 'human',
+    reason: 'checked',
+    decidedAt: '2026-04-20T10:00:00Z',
+    keyId: '0123456789abcdef',
+    signatureValid,
+    signatureCheck,
+  });
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const earlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(earlier).includes(translate(lang, 'decision.signatureEarlierKey')) &&
+        text(earlier).includes(translate(lang, 'decision.approveAgain')) &&
+        !text(earlier).includes(translate(lang, 'decision.signatureInvalid')) &&
+        /data-check="earlierKey"/.test(earlier) &&
+        /data-tone="warn"/.test(earlier),
+      `${lang}: approved, not posted, an earlier key: said so (a warning), and to approve it again; not "invalid"`
+    );
+    const postedEarlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'posted',
+    });
+    t.ok(
+      text(postedEarlier).includes(
+        translate(lang, 'decision.signatureEarlierKey')
+      ) &&
+        !text(postedEarlier).includes(translate(lang, 'decision.approveAgain')),
+      `${lang}: posted with an earlier key: said so, nothing to approve again`
+    );
+    const noKey = await renderSfc(record, {
+      decision: decision('noKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(noKey).includes(translate(lang, 'decision.signatureNoKey')) &&
+        !text(noKey).includes(translate(lang, 'decision.signatureInvalid')),
+      `${lang}: no key recorded: unchecked, not "invalid"`
+    );
+    const tampered = await renderSfc(record, {
+      decision: decision('invalid', false),
+      effectiveStatus: 'invalid',
+    });
+    t.ok(
+      text(tampered).includes(translate(lang, 'decision.signatureInvalid')) &&
+        !/data-test="decision-signature-uncheckable"/.test(tampered),
+      `${lang}: failing under its own key: still "SIGNATURE INVALID"`
+    );
+    const shown = await renderSfc(badge, {
+      status: 'approved',
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      /data-status="unverifiable"/.test(shown) &&
+        text(shown).includes(translate(lang, 'status.unverifiable')),
+      `${lang}: the badge says "${translate(lang, 'status.unverifiable')}"`
+    );
+  }
+  session.lang = 'en';
+  t.equal(translate('en', 'status.unverifiable'), 'Approve again');
+  t.equal(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'unverifiable',
+    }),
+    null,
+    'no "the agent posts it next" for one that posts nothing'
+  );
+  t.notEqual(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'approved',
+    }),
+    null,
+    'control: an approved one still says it'
+  );
+});
+
 test('cleanup: approval UI server', async (t) => {
   await server?.close();
   delete process.env.PACIOLI_APPROVER_TOKEN;

@@ -271,6 +271,11 @@ test("lead r42's cross pin: A's decision copied into B's rows is refused at B's 
     "B's view of it (get_approval in B's request): invalid"
   );
   t.equal(
+    (await inB(() => view(b, 'get_approval', id))).decision.signatureCheck,
+    'invalid',
+    "#87: signed with another open company's key: invalid, not an earlier key"
+  );
+  t.equal(
     (await inMain(() => view(a, 'get_approval', id))).effectiveStatus,
     'approved',
     "A's view of its own: approved"
@@ -599,6 +604,308 @@ test("lead r48: outside a request with two companies open, the tokens and the vi
     ),
     'one company, outside a request: the batch view as before'
   );
+});
+
+/*
+ * #87 (lead r164): a decision signed with an approver key replaced since.
+ * The keys are made up (rule 9); main's env is set to each in turn.
+ */
+const KEY_OLD = 'company-tokens-old-approver-0123456789ab';
+const KEY_NEW = 'company-tokens-new-approver-0123456789cd';
+const useKey = (key: string) => (process.env.PACIOLI_APPROVER_TOKEN = key);
+const reject = (fyo: Fyo, id: string, token: string) =>
+  decideApproval(
+    fyo,
+    id,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'not this one',
+    },
+    token
+  );
+const described = (id: string) =>
+  inMain(async () => describeApproval(a, (await getApproval(a, id))!));
+const approveBatch = (batchId: string, token: string) =>
+  decideBatch(
+    a,
+    batchId,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    token
+  );
+
+test('#87 (lead r164) a single approval decided with a replaced key: earlierKey, approved again, posts', async (t) => {
+  resetCompanies();
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_MAIN;
+  useKey(KEY_OLD);
+  const waiting = await journal(a, 871);
+  const waitingId = await inMain(() => request(a, waiting));
+  await inMain(() => decide(a, waitingId, KEY_OLD));
+  const posted = await journal(a, 872);
+  const postedId = await inMain(() => request(a, posted));
+  await inMain(() => decide(a, postedId, KEY_OLD));
+  await inMain(() => submit(a, posted));
+  const rejected = await journal(a, 873);
+  const rejectedId = await inMain(() => request(a, rejected));
+  await inMain(() => reject(a, rejectedId, KEY_OLD));
+  const changed = await journal(a, 874);
+  const changedId = await inMain(() => request(a, changed));
+  await inMain(() => decide(a, changedId, KEY_OLD));
+  const doc = (await a.doc.getDoc(ModelNameEnum.JournalEntry, changed)) as Any;
+  await doc.set('date', '2026-05-05');
+  await doc.sync();
+
+  useKey(KEY_NEW);
+  t.notEqual(keyIdFor(KEY_OLD), keyIdFor(KEY_NEW), 'the two keys differ');
+
+  const w = await described(waitingId);
+  t.equal(
+    w.decision?.signatureCheck,
+    'earlierKey',
+    'approved, not posted: earlierKey'
+  );
+  t.equal(
+    w.decision?.signatureValid,
+    null,
+    "signatureValid: null (today's key can't tell)"
+  );
+  t.equal(
+    w.effectiveStatus,
+    'unverifiable',
+    'effectiveStatus: unverifiable, not invalid'
+  );
+  const viaTool = await inMain(() => view(a, 'get_approval', waitingId));
+  t.equal(
+    viaTool.effectiveStatus,
+    'unverifiable',
+    'get_approval: unverifiable'
+  );
+  t.equal(
+    viaTool.decision.signatureCheck,
+    'earlierKey',
+    'get_approval: earlierKey'
+  );
+
+  const p = await described(postedId);
+  t.equal(
+    p.effectiveStatus,
+    'posted',
+    'posted before the key changed: still posted'
+  );
+  t.equal(p.decision?.signatureCheck, 'earlierKey', 'its decision: earlierKey');
+  const r = await described(rejectedId);
+  t.equal(r.effectiveStatus, 'rejected', 'rejected: still rejected');
+  t.equal(r.decision?.signatureCheck, 'earlierKey', 'its decision: earlierKey');
+  const c = await described(changedId);
+  t.equal(
+    c.effectiveStatus,
+    'stale',
+    'approved, then the draft changed: still stale'
+  );
+
+  // Lead's item 3: the gate is unchanged; it says to approve it again.
+  const before = await ledgerRows(a, waiting);
+  const err = await refused(() => inMain(() => submit(a, waiting)));
+  t.equal(
+    err?.code,
+    'APPROVAL_INVALID',
+    'submit_document: refused, APPROVAL_INVALID'
+  );
+  t.equal(
+    err?.details?.signature,
+    'earlierKey',
+    'details.signature: earlierKey'
+  );
+  t.equal(err?.details?.approvalId, waitingId, 'naming the approval');
+  t.ok(
+    /earlier approver key, replaced since/.test(String(err?.message)) &&
+      /request_approval/.test(String(err?.message)),
+    'in words: an earlier key, and to request approval again'
+  );
+  const coreErr = await refused(() => inMain(() => coreSubmit(a, waiting)));
+  t.equal(coreErr?.code, 'APPROVAL_INVALID', "the core's submit: refused too");
+  t.notOk(await isSubmitted(a, waiting), 'not posted');
+  t.equal(await ledgerRows(a, waiting), before, 'no ledger row written');
+
+  // Asked again: a new request (the old approved one doesn't stand for it).
+  const againId = await inMain(() => request(a, waiting));
+  t.notEqual(againId, waitingId, 'request_approval makes a new request');
+  t.equal(
+    (await described(againId)).effectiveStatus,
+    'pending',
+    'the new one is pending'
+  );
+  const pendingErr = await refused(() => inMain(() => submit(a, waiting)));
+  t.equal(
+    pendingErr?.code,
+    'APPROVAL_PENDING',
+    'while it waits: APPROVAL_PENDING'
+  );
+  t.equal(
+    await inMain(() => request(a, waiting)),
+    againId,
+    'asked a third time: the pending one again'
+  );
+  await inMain(() => decide(a, againId, KEY_NEW));
+  await inMain(() => submit(a, waiting));
+  t.ok(await isSubmitted(a, waiting), "approved with today's key, it posts");
+  const old = await described(waitingId);
+  t.equal(
+    old.effectiveStatus,
+    'unused',
+    'the old one: Not used (kept, not invalid)'
+  );
+  t.equal(
+    old.decision?.signatureCheck,
+    'earlierKey',
+    'still said as an earlier key'
+  );
+});
+
+test('#87 (lead r164) invalid stays for a signature that fails under the key it names', async (t) => {
+  useKey(KEY_NEW);
+  const name = await journal(a, 875);
+  const id = await inMain(() => request(a, name));
+  await inMain(() => decide(a, id, KEY_NEW));
+  t.equal(
+    (await described(id)).decision?.signatureCheck,
+    'valid',
+    'decided today: valid'
+  );
+  await a.db.update(AGENT_APPROVAL, {
+    name: id,
+    decisionReason: 'rewritten later',
+  });
+  const v = await described(id);
+  t.equal(
+    v.decision?.signatureCheck,
+    'invalid',
+    "rewritten, naming today's key: invalid"
+  );
+  t.equal(v.decision?.signatureValid, false, 'signatureValid: false');
+  t.equal(v.effectiveStatus, 'invalid', 'effectiveStatus: invalid');
+  const err = await refused(() => inMain(() => submit(a, name)));
+  t.equal(err?.code, 'APPROVAL_INVALID', 'refused');
+  t.equal(
+    err?.details?.signature,
+    undefined,
+    'no signature detail: not an earlier key'
+  );
+  t.ok(
+    /does not verify under the key it names/.test(String(err?.message)),
+    'in words: it fails under its own key'
+  );
+  t.equal(
+    await inMain(() => request(a, name)),
+    id,
+    'asked again: the same record (an invalid one is not passed over)'
+  );
+  t.notOk(await isSubmitted(a, name), 'not posted');
+});
+
+test('#87 (lead r164) a decision with no keyId: noKey, unchecked, not tampered; posts nothing', async (t) => {
+  useKey(KEY_OLD);
+  const name = await journal(a, 876);
+  const id = await inMain(() => request(a, name));
+  await inMain(() => decide(a, id, KEY_OLD));
+  await a.db.update(AGENT_APPROVAL, { name: id, keyId: null });
+  t.equal(
+    (await described(id)).decision?.signatureCheck,
+    'valid',
+    "no keyId, and today's key verifies it: valid (it posts as before)"
+  );
+  useKey(KEY_NEW);
+  const v = await described(id);
+  t.equal(v.decision?.keyId, null, 'no keyId');
+  t.equal(
+    v.decision?.signatureCheck,
+    'noKey',
+    "today's key doesn't verify it: noKey"
+  );
+  t.equal(v.decision?.signatureValid, null, 'signatureValid: null');
+  t.equal(v.effectiveStatus, 'unverifiable', 'unverifiable, not invalid');
+  const err = await refused(() => inMain(() => submit(a, name)));
+  t.equal(err?.code, 'APPROVAL_INVALID', 'refused');
+  t.equal(err?.details?.signature, 'noKey', 'details.signature: noKey');
+  t.ok(
+    /records no approver key/.test(String(err?.message)),
+    'in words: no key recorded'
+  );
+  t.notOk(await isSubmitted(a, name), 'not posted');
+  useKey(KEY_OLD);
+  await inMain(() => submit(a, name));
+  t.ok(
+    await isSubmitted(a, name),
+    'control: with the key it was signed with back, it posts'
+  );
+  useKey(KEY_NEW);
+});
+
+test('#87 (lead r164) a batch decided with a replaced key: earlierKey, refused at posting, approved again', async (t) => {
+  useKey(KEY_OLD);
+  const names = [await journal(a, 877), await journal(a, 878)];
+  const docs = names.map((name) => ({
+    schemaName: ModelNameEnum.JournalEntry,
+    name,
+  }));
+  const first = (
+    await inMain(() => write(a, 'request_batch_approval', { documents: docs }))
+  ).batch.id as string;
+  await inMain(() => approveBatch(first, KEY_OLD));
+  useKey(KEY_NEW);
+
+  const v = await inMain(async () =>
+    describeBatch(a, (await getBatch(a, first))!)
+  );
+  t.equal(v.decision?.signatureCheck, 'earlierKey', 'the batch: earlierKey');
+  t.equal(v.decision?.signatureValid, null, 'signatureValid: null');
+  t.equal(v.effectiveStatus, 'unverifiable', 'effectiveStatus: unverifiable');
+  t.equal(
+    (await inMain(() => view(a, 'get_batch_approval', first))).effectiveStatus,
+    'unverifiable',
+    'get_batch_approval: unverifiable'
+  );
+
+  const before = await ledgerRows(a);
+  const err = await refused(() =>
+    inMain(() => write(a, 'submit_batch', { batchId: first }))
+  );
+  t.equal(err?.code, 'APPROVAL_INVALID', 'submit_batch: refused');
+  t.equal(
+    err?.details?.signature,
+    'earlierKey',
+    'details.signature: earlierKey'
+  );
+  t.ok(
+    /earlier approver key, replaced since/.test(String(err?.message)) &&
+      /request_batch_approval/.test(String(err?.message)),
+    'in words: an earlier key, and to request a batch again'
+  );
+  const gateErr = await refused(() => inMain(() => submit(a, names[0])));
+  t.equal(gateErr?.code, 'APPROVAL_INVALID', "the gate's batch path: refused");
+  t.equal(
+    gateErr?.details?.signature,
+    'earlierKey',
+    'details.signature: earlierKey'
+  );
+  t.deepEqual(gateErr?.details?.batchIds, [first], 'naming the batch');
+  t.equal(await ledgerRows(a), before, 'no ledger row written');
+
+  const second = (
+    await inMain(() => write(a, 'request_batch_approval', { documents: docs }))
+  ).batch.id as string;
+  t.notEqual(second, first, 'request_batch_approval: a new batch');
+  await inMain(() => approveBatch(second, KEY_NEW));
+  await inMain(() => write(a, 'submit_batch', { batchId: second }));
+  for (const name of names)
+    t.ok(await isSubmitted(a, name), `${name} posts with the new batch`);
+  useKey(TOKEN_MAIN);
 });
 
 test('cleanup', async () => {

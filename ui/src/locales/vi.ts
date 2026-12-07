@@ -367,6 +367,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Chưa nhập kho',
     'stock.serialStatus.Delivered': 'Đã giao',
     'status.invalid': 'KHÔNG HỢP LỆ',
+    'status.unverifiable': 'Cần phê duyệt lại',
 
     'flag.unbalanced': 'Tổng không cân',
     'flag.unbalancedDocs': 'Có chứng từ không cân',
@@ -437,6 +438,7 @@ export default language({
     'doc.total': 'Tổng',
     'line.exchangeDifference': 'chênh lệch tỷ giá',
     'line.fxAdjustment': 'điều chỉnh tỷ giá',
+    'line.loyaltyPoints': 'điểm thưởng đã đổi: {count}',
     'partial.writeoff':
       'Khoản xóa nợ hoặc thuế thanh toán không được liệt kê trong các dòng này.',
     'partial.discount': 'Chiết khấu không được liệt kê trong các dòng này.',
@@ -530,6 +532,12 @@ export default language({
     'decision.signatureInvalid':
       'CHỮ KÝ KHÔNG HỢP LỆ: quyết định này không được đưa ra qua màn hình phê duyệt.',
     'decision.signatureUnknown': 'Chưa kiểm tra chữ ký',
+    'decision.signatureEarlierKey':
+      'Quyết định bằng một khóa phê duyệt trước đây, đã được thay: Pacioli không thể kiểm tra chữ ký này bằng khóa hiện tại.',
+    'decision.signatureNoKey':
+      'Quyết định này không ghi khóa phê duyệt, và khóa hiện tại không xác minh được: Pacioli không thể kiểm tra chữ ký này.',
+    'decision.approveAgain':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại và phê duyệt yêu cầu mới.',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
 
     'block.integrity': 'lô không qua kiểm tra toàn vẹn',

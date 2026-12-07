@@ -77,8 +77,19 @@ export interface DecisionView {
   reason: string | null;
   decidedAt: string | null;
   keyId: string | null;
-  /** null when no approver token is configured to check it. */
+  /**
+   * true or false when today's approver key can tell; null when it can't:
+   * no approver token configured, or (#87) signed with an earlier key or
+   * none recorded (`signatureCheck` says which).
+   */
   signatureValid: boolean | null;
+  /**
+   * #87 (lead r164): `valid`; `invalid` (fails under the key it names,
+   * today's); `earlierKey` (names a key replaced since: today's can't
+   * check it); `noKey` (names none, and today's doesn't verify it). null
+   * when no approver token is configured. Only `valid` posts.
+   */
+  signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
 }
 
 /** Posting under a request: when, by whom, with which key. */

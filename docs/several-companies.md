@@ -127,7 +127,7 @@ Once a company has a live cashier, or the installation keeps several companies, 
 ## Approvals and posting, per company
 
 - **Each company's approvals and batches are signed with its own approver token,** and verified with it.
-- **A decision copied from one company's file into another's** doesn't post there. It is refused with `APPROVAL_INVALID` and shown as `invalid`. Nothing is written.
+- **A decision copied from one company's file into another's** doesn't post there. It is refused with `APPROVAL_INVALID` and shown as `invalid` while the company it came from is open. With that company closed, its key can't be told from an earlier key of this company's (#87): it reads "decided with an earlier approver key" (`unverifiable`), and is still refused. Nothing is written.
 - **Each company drafts, requests approval, decides and posts in its own file only.** One company's approver token can't decide or post another company's approval.
 - **`yarn approvals`** works on a further company with `--company <id>`: it reads `<data folder>/companies/<id>/approver.token` and says `X-Pacioli-Company: <id>`. Set `PACIOLI_DATA_DIR` to the data folder for a developer install.
 

@@ -437,10 +437,13 @@ A developer install's person reads `<data dir>/approver.token`. A plugin install
    - Keep the agent's shell out of the server user's home and data directory.
    - Use a sandbox that only allows the agent to reach the HTTP port.
 2. **A compromised approver.** Whoever holds the approver token can approve anything. `approverId` is asserted by the token holder, not authenticated per person; there is one shared approver token per server.
-3. **Token rotation.**
+3. **Token rotation (replacing the approver key).**
    - Approvals signed with an old token stop verifying, so approved but unposted drafts need a new approval after rotation.
    - Posted documents are unaffected.
-   - `keyId` on each decision records which key signed it.
+   - `keyId` on each decision records which key signed it. #87: a decision that names a key other than today's is said as one (`signatureCheck: "earlierKey"`, "Decided with an earlier approver key, replaced since"), not as tampered. Its other states stay (`posted`, `lapsed`, `unused`, `stale`). An approved one not posted reads `effectiveStatus: "unverifiable"` and posts nothing: the gate answers `APPROVAL_INVALID` with `signature: "earlierKey"` and says to ask again. `request_approval` for the same draft then makes a new request (a till session's batch is requested again at closing), and an approver approves that one.
+   - `invalid` stays for a signature that fails under the key it names (today's), and for one signed with another open company's key (a copy from its file).
+   - A decision with no `keyId` (a row written without one) that today's key doesn't verify reads `signatureCheck: "noKey"`: unchecked, not tampered, and the same as `earlierKey` otherwise.
+   - `keyId` isn't signed: editing it to name another key turns `invalid` into `earlierKey`, and still posts nothing.
 4. **Code that builds its own `Fyo` and registers its own gate**, or turns `requirePostingApproval` off in the file. Since Spike 03 the check is in the core: the server's in-process `doc.submit()` meets the gate, and code that registers none (Frappe Books' desktop app, for example) cannot post at all while approval is required. A gate is registered once per `Fyo` and cannot be swapped afterwards, but a separate script with file access can open the company with a gate of its own. That is the same-OS-user case of item 1.
 5. **Network exposure.** The server binds `127.0.0.1`. Anyone who exposes it through a proxy should require TLS. The tokens are bearer secrets.
 6. **What the approver reads.** The snapshot is verified against the hash, and the hash is of the content as it would post. The approver still has to read it. `yarn approvals show` and the approval UI show the lines, taxes and totals before you decide.
