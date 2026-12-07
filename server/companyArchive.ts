@@ -53,8 +53,10 @@ import {
   unbindWorkspace,
   WORKSPACE_FILE,
   WorkspaceBinding,
+  workspaceContest,
   workspaceSlugOf,
 } from './workspaceBinding';
+import { closeWorkspaceAlert } from './agentRefusals';
 import { setCoreCompanyName } from './core';
 import { companyInFlight } from './http';
 
@@ -467,6 +469,8 @@ export async function replaceCompanyAgentToken(
 ): Promise<{ id: string; agentToken: string }> {
   openCompany(id);
   const agentToken = replaceAgentToken(id);
+  // #83 P4 (S3-4): the act the company's workspace alert asked for.
+  closeWorkspaceAlert(id, 'agent_key_replaced');
   await recordDone(
     'agent_token_replaced',
     who,
@@ -509,7 +513,33 @@ export async function bindCompanyWorkspace(
       'workspace_has_company',
       `That workspace keeps company ${holder}'s books; a workspace keeps one company's`
     );
-  const workspace = bindWorkspace(id, slug, 'owner');
+  // #83 P4: a contested workspace goes to one of its contestants.
+  const contest = workspaceContest(slug);
+  if (contest && !contest.includes(id))
+    throw new CompanyError(
+      409,
+      'workspace_has_company',
+      `Companies ${contest.join(
+        ' and '
+      )} name that workspace from the same time: link one of them to it, or give this company another`
+    );
+  let workspace: WorkspaceBinding;
+  try {
+    workspace = bindWorkspace(id, slug, 'owner');
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] company ${id} could not be linked to workspace ${slug}: ${
+        (e as Error).message
+      }`
+    );
+    throw new CompanyError(
+      503,
+      'workspace_not_saved',
+      "Pacioli couldn't record this workspace for the company; retry shortly"
+    );
+  }
+  closeWorkspaceAlert(id, 'workspace_linked');
   await recordDone(
     'workspace_bound',
     who,
@@ -571,6 +601,7 @@ export async function unbindCompanyWorkspace(
       }`
     );
     if (agentToken === null) throw e;
+    closeWorkspaceAlert(id, 'agent_key_replaced');
     await recordDone(
       'agent_token_replaced',
       who,
@@ -586,6 +617,7 @@ export async function unbindCompanyWorkspace(
       why: `The agent key was replaced, but ${WORKSPACE_FILE} couldn't be deleted (the server log says why): company ${id} is still linked to workspace ${was.workspaceSlug}. Put the new key in that workspace's secret, or fix the file and unlink again.`,
     };
   }
+  closeWorkspaceAlert(id, 'workspace_unlinked');
   await recordDone(
     'workspace_unbound',
     who,

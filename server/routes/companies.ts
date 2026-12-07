@@ -46,7 +46,7 @@ import { offeredCountries } from '../companySetup';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
-import { bindingOf } from '../workspaceBinding';
+import { bindingOf, contestOf } from '../workspaceBinding';
 
 /** #83 P3: the refusals that say a company's agent key is out of place. */
 const WORKSPACE_REASONS: readonly RefusalReason[] = [
@@ -61,10 +61,13 @@ const WORKSPACE_REASONS: readonly RefusalReason[] = [
  * list flags it on the company's row. The alert's tells: a key from another
  * workspace (or one keeping another company) over one that named none,
  * then the latest. Only while the company's alert is up; no slug, no key.
+ * `count` is every workspace refusal, so `firstAt` (the earliest) says
+ * since when (#83 P4, Product/UX on 727d3146: the count spans reasons).
  */
 function workspaceRefusal(id: string): {
   reason: RefusalReason;
   count: number;
+  firstAt: string;
   lastAt: string;
 } | null {
   const v = agentRefusalsView(id);
@@ -78,6 +81,10 @@ function workspaceRefusal(id: string): {
   return {
     reason: pick.reason,
     count: ours.reduce((n, b) => n + b.count, 0),
+    firstAt: ours.reduce(
+      (m, b) => (Date.parse(b.firstAt) < Date.parse(m) ? b.firstAt : m),
+      ours[0].firstAt
+    ),
     lastAt: pick.lastAt,
   };
 }
@@ -137,6 +144,9 @@ async function list(ctx: RouteContext) {
           workspace: bindingOf(x.id),
           // #83 P3: the owner sees a further company's workspace refusal.
           workspaceRefusal: workspaceRefusal(x.id),
+          // #83 P4 (verifier r79 note 1): its folder names a workspace that
+          // another's names from the same time; neither is linked to it.
+          workspaceContest: contestOf(x.id),
         }))
       ),
       broken: brokenCompanies(),

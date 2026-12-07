@@ -21503,6 +21503,308 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
   t.end();
 });
 
+test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 note 1): a refusal from before the link says so; more than one says since when; a tie is named on both rows; the owner’s Home names each further company to look at, to its row', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const { when } = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const EARLY = '2026-12-01T01:00:00.000Z';
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const REFUSED = '2026-12-05T03:00:00.000Z';
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const LATER = '2026-12-07T05:00:00.000Z';
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      // main's own refusal is Home's own alert: no further line for it.
+      row('main', 'Synth Main (sample)', {
+        workspaceRefusal: {
+          reason: 'workspace_required',
+          count: 1,
+          firstAt: REFUSED,
+          lastAt: REFUSED,
+        },
+      }),
+      row('synth-a', 'Synth A (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-a',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch',
+          count: 2,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+        },
+      }),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_required',
+          count: 1,
+          firstAt: REFUSED,
+          lastAt: REFUSED,
+        },
+      }),
+      row('synth-c', 'Synth C (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-c',
+          boundAt: EARLY,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_has_company',
+          count: 4,
+          firstAt: FIRST,
+          lastAt: LATER,
+        },
+      }),
+      row('synth-d', 'Synth D (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['synth-e'] },
+      }),
+      row('synth-e', 'Synth E (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['synth-d'] },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const access = {
+    owner: true,
+    company: {
+      id: 'main',
+      open: false,
+      count: 0,
+      firstAt: null,
+      last: null,
+      byReason: [],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  };
+  let listedCalls = 0;
+  const mocks = (owner: boolean) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => {
+          listedCalls++;
+          return owner
+            ? view
+            : { ...view, owner: false, companies: [view.companies[1]] };
+        },
+        agentAccess: async () => ({ ...access, owner }),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+    await until(() => page.byTest('companies-row').length === 6);
+    const refused = (id: string) =>
+      inRow(rowOf(page, id), 'companies-workspace-refused').map(flat);
+    const words = (r: string, at: string) =>
+      ses.t(`companies.workspace.refused.${r}`, { at: when(at) });
+    t.deepEqual(
+      [refused('synth-a'), refused('synth-b'), refused('synth-c')],
+      [
+        [
+          `${ses.t('companies.workspace.refusedBefore.owner')} ${words(
+            'workspace_mismatch',
+            REFUSED
+          )} ${ses.tn('companies.workspace.refusedSince', 2, {
+            since: when(FIRST),
+          })}`,
+        ],
+        [
+          `${ses.t('companies.workspace.refusedBefore.first_call')} ${words(
+            'workspace_required',
+            REFUSED
+          )} ${ses.tn('companies.workspace.refusedCount', 1)}`,
+        ],
+        [
+          `${words('workspace_has_company', LATER)} ${ses.tn(
+            'companies.workspace.refusedSince',
+            4,
+            { since: when(FIRST) }
+          )}`,
+        ],
+      ],
+      'A (linked by you after its refusals): “Before you linked it:”, and two calls “since” the first; B (linked by its first call after one): “Before it was linked:”, one call needs no since; C (refused after its link): neither'
+    );
+    t.deepEqual(
+      ['main', 'synth-a', 'synth-d', 'synth-e'].map((id) =>
+        inRow(rowOf(page, id), 'companies-workspace-contest').map((n) => [
+          n.props['data-slug'],
+          flat(n),
+        ])
+      ),
+      [
+        [],
+        [],
+        [
+          [
+            'synth-ws-t',
+            ses.t('companies.workspace.contest', {
+              slug: 'synth-ws-t',
+              others: 'Synth E (sample)',
+            }),
+          ],
+        ],
+        [
+          [
+            'synth-ws-t',
+            ses.t('companies.workspace.contest', {
+              slug: 'synth-ws-t',
+              others: 'Synth D (sample)',
+            }),
+          ],
+        ],
+      ],
+      'a tie: both rows say neither is linked, naming the other company by name, and what to do'
+    );
+    page.unmount();
+    t.deepEqual(
+      [
+        co.refusedBeforeLink(null, { boundAt: LINKED }),
+        co.refusedBeforeLink({ lastAt: LINKED }, { boundAt: LINKED }),
+        co.refusedBeforeLink({ lastAt: 'x' }, { boundAt: LINKED }),
+        co.refusedBeforeLink({ lastAt: REFUSED }, { boundAt: 'x' }),
+        co.refusedBeforeLink({ lastAt: REFUSED }, null),
+        co.refusedBeforeLink({ lastAt: REFUSED }, { boundAt: LINKED }),
+      ],
+      [false, false, false, false, false, true],
+      '“before the link” only when the refusal is strictly earlier and both times read'
+    );
+
+    const home = await mountApp('Home.vue', '/', {}, mocks(true));
+    await until(() => home.byTest('home-workspace-other').length > 0);
+    const lines = home.byTest('home-workspace-other').map((n) => [
+      n.props['data-company'],
+      n.props['data-why'],
+      flat(n),
+      allNodes(n)
+        .filter((x) => x.props['data-test'] === 'home-workspace-other-open')
+        .map((x) => String(x.props.href)),
+    ]);
+    home.unmount();
+    const open = ses.t('agentAccess.do.companies');
+    const line = (k: string, name: string) =>
+      `${ses.t(`agentAccess.other.${k}`, { name })} ${open}`;
+    t.deepEqual(
+      lines,
+      [
+        [
+          'synth-a',
+          'refused',
+          line('refused', 'Synth A (sample)'),
+          ['/companies?company=synth-a'],
+        ],
+        [
+          'synth-b',
+          'refused',
+          line('refused', 'Synth B (sample)'),
+          ['/companies?company=synth-b'],
+        ],
+        [
+          'synth-c',
+          'refused',
+          line('refused', 'Synth C (sample)'),
+          ['/companies?company=synth-c'],
+        ],
+        [
+          'synth-d',
+          'contest',
+          line('contest', 'Synth D (sample)'),
+          ['/companies?company=synth-d'],
+        ],
+        [
+          'synth-e',
+          'contest',
+          line('contest', 'Synth E (sample)'),
+          ['/companies?company=synth-e'],
+        ],
+      ],
+      'the owner’s Home: one line per further company refused for its workspace (main’s own refusal is its alert above), and per company in a tie, each to its row on Companies'
+    );
+    listedCalls = 0;
+    const approver = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => approver.byTest('home-company').length > 0);
+    for (let i = 0; i < 20; i++) await settle(2);
+    t.deepEqual(
+      [approver.byTest('home-workspace-other').length, listedCalls],
+      [0, 0],
+      'a further company’s approver: no such lines, and the list isn’t even read'
+    );
+    approver.unmount();
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        [
+          'companies.workspace.refusedBefore.owner',
+          'companies.workspace.refusedBefore.first_call',
+          'companies.workspace.contest',
+          'agentAccess.other.refused',
+          'agentAccess.other.contest',
+          'companies.workspace.refusedSince.other',
+        ]
+          .filter((k) => !(TABLES[l] as Record<string, string>)[k])
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'the P4 words in en, vi and pl'
+    );
+    t.deepEqual(
+      (['vi', 'pl'] as const).flatMap((l) =>
+        Object.entries(TABLES[l] as Record<string, string>)
+          .filter(
+            ([, v]) =>
+              v.includes('Settings → Secrets') &&
+              !v.includes('[Settings → Secrets]')
+          )
+          .map(([k]) => `${l}:${k}`)
+      ),
+      [],
+      'S4-6: vi and pl name Settings → Secrets in their own words, the English in brackets'
+    );
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
 test('ui r66 (#64): the owner renames, archives and unarchives a company and shows its approver token once; New company’s country from the list', async (t) => {
   const ses = await import('../src/lib/session');
   const co = await import('../src/lib/companies');

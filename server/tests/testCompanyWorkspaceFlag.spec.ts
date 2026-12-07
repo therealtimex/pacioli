@@ -32,6 +32,7 @@ const keys = {
   b: { approver: '', agent: '' },
 };
 const allKeys: string[] = [MAIN_TOKEN, MAIN_AGENT];
+let keysC = { approver: '', agent: '' };
 
 interface Answer {
   status: number;
@@ -97,7 +98,12 @@ async function make(id: string, name: string) {
 interface Listed {
   id: string;
   workspace?: { workspaceSlug: string } | null;
-  workspaceRefusal?: { reason: string; count: number; lastAt: string } | null;
+  workspaceRefusal?: {
+    reason: string;
+    count: number;
+    firstAt?: string;
+    lastAt: string;
+  } | null;
 }
 /** The owner's list: id → [linked workspace, flag reason, flag count]. */
 async function flags() {
@@ -205,6 +211,7 @@ test("a further company's workspace refusal is flagged on the owner's row, witho
 
 test('a workspace keeping another company: flagged on that company; a dismissal clears the flag; a call naming none alone is flagged as that', async (t) => {
   const c = await make('synth-c', 'Synth C (sample)');
+  keysC = c;
   t.deepEqual(
     await agent(c.agent, WS_A),
     [403, 'workspace_has_company'],
@@ -249,6 +256,127 @@ test('a workspace keeping another company: flagged on that company; a dismissal 
     (await flags()).rows['synth-a'],
     [WS_A, 'workspace_required', 1],
     'and the flag stays until the alert is dismissed (a workspace refusal stays up)'
+  );
+});
+
+/** The company's alert as its approver reads it: [open, dismissedBy]. */
+async function alertOf(approver: string) {
+  const r = await call('GET', '/api/agent-access', approver);
+  const c = r.json.company as { open: boolean; dismissedBy?: string | null };
+  return [c.open, c.dismissedBy ?? null];
+}
+const owner = (p: string, extra: Record<string, unknown> = {}) =>
+  call('POST', `/api/companies/${p}`, MAIN_TOKEN, act(extra));
+
+test("#83 P4 (Product/UX on 727d3146): the flag's count spans its reasons, so it says since when", async (t) => {
+  const t0 = Date.now();
+  t.deepEqual(
+    await agent(keys.b.agent, WS_A),
+    [403, 'workspace_mismatch'],
+    "B's key from A's workspace"
+  );
+  await new Promise((r) => setTimeout(r, 20));
+  const t1 = Date.now();
+  t.deepEqual(
+    await agent(keys.b.agent),
+    [403, 'workspace_required'],
+    'then naming none'
+  );
+  const r = await call('GET', '/api/companies', MAIN_TOKEN);
+  const b = (r.json.companies as Listed[]).find((x) => x.id === 'synth-b')!;
+  const first = Date.parse(b.workspaceRefusal?.firstAt ?? '');
+  t.deepEqual(
+    [
+      b.workspaceRefusal?.reason,
+      b.workspaceRefusal?.count,
+      first >= t0 - 1000 && first < t1,
+      first <= Date.parse(b.workspaceRefusal?.lastAt ?? ''),
+    ],
+    ['workspace_mismatch', 2, true, true],
+    "B's row: the worse reason, both counted, since the first of them (the mismatch's time)"
+  );
+});
+
+test("#83 P4 (S3-4): an owner's Replace, Link or Unlink closes that company's workspace alert; a later refusal opens it again", async (t) => {
+  // A's alert is up (workspace_required, the last test but one).
+  const replaced = await owner('synth-a/agent-token/replace', {
+    confirm: 'replace',
+  });
+  t.equal(replaced.status, 200, "the owner replaces A's agent key");
+  keys.a.agent = replaced.json.agentToken as string;
+  allKeys.push(keys.a.agent);
+  t.deepEqual(
+    [await alertOf(keys.a.approver), (await flags()).rows['synth-a']],
+    [
+      [false, 'agent_key_replaced'],
+      [WS_A, null, null],
+    ],
+    "A's alert closes, by the owner's Replace; its flag goes"
+  );
+  t.deepEqual(
+    await agent(keys.a.agent, WS_B),
+    [403, 'workspace_mismatch'],
+    "A's new key from B's workspace"
+  );
+  t.deepEqual(
+    [await alertOf(keys.a.approver), (await flags()).rows['synth-a']],
+    [
+      [true, 'agent_key_replaced'],
+      [WS_A, 'workspace_mismatch', 1],
+    ],
+    'a later refusal opens it again, counted from then'
+  );
+  // C (unlinked) was refused from A's workspace: the owner links it.
+  const linked = await owner('synth-c/workspace', {
+    workspaceSlug: 'synth-ws-flag-c',
+  });
+  t.deepEqual(
+    [
+      linked.status,
+      await alertOf(keysC.approver),
+      (await flags()).rows['synth-c'],
+    ],
+    [200, [false, 'workspace_linked'], ['synth-ws-flag-c', null, null]],
+    "the owner's Link closes C's alert"
+  );
+  // B's alert is up (the last test): the owner unlinks B.
+  const unlinked = await owner('synth-b/workspace/unbind', {
+    confirm: 'unbind',
+  });
+  allKeys.push(unlinked.json.agentToken as string);
+  t.deepEqual(
+    [
+      unlinked.status,
+      await alertOf(keys.b.approver),
+      (await flags()).rows['synth-b'],
+    ],
+    [200, [false, 'workspace_unlinked'], [null, null, null]],
+    "the owner's Unlink closes B's alert"
+  );
+  const listed = (await flags()).text;
+  t.deepEqual(
+    allKeys.filter((k) => k && listed.includes(k)),
+    [],
+    'no key in the list'
+  );
+});
+
+test('#83 P4 (S3-4): an alert that also has the approver key sent stays up after the owner replaces the agent key', async (t) => {
+  // A's alert is up (a mismatch); now its approver key goes to the tools.
+  t.deepEqual(
+    (await agent(keys.a.approver, WS_A))[0],
+    403,
+    "A's approver key sent to the agent tools"
+  );
+  const replaced = await owner('synth-a/agent-token/replace', {
+    confirm: 'replace',
+  });
+  keys.a.agent = replaced.json.agentToken as string;
+  allKeys.push(keys.a.agent);
+  t.deepEqual(
+    [replaced.status, await alertOf(keys.a.approver)],
+    [200, [true, 'agent_key_replaced']],
+    "the alert stays up: a new agent key doesn't answer a sent approver key"
   );
 });
 

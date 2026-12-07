@@ -30,6 +30,7 @@ import {
   bindingOf,
   bindWorkspace,
   companyBoundTo,
+  workspaceContest,
   workspaceSlugOf,
 } from './workspaceBinding';
 
@@ -390,6 +391,7 @@ function workspaceRefused(
  * | unbound | no workspace | as before |
  * | unbound | W, bound to none | binds to W (the first call), answered |
  * | unbound | W, another company's | 403 workspace_has_company |
+ * | unbound | W, contested (two folders, one time) | 403 workspace_has_company |
  * | bound to W | W | answered, nothing written |
  * | bound to W | V | 403 workspace_mismatch |
  * | bound to W | no workspace | 403 workspace_required |
@@ -418,6 +420,16 @@ function checkWorkspace(companyId: string, header: unknown): void {
   const holder = companyBoundTo(slug);
   if (holder !== null && holder !== companyId)
     throw workspaceRefused(companyId, 'workspace_has_company', slug, holder);
+  // #83 P4 (verifier r79 note 1): two folders name it from the same time;
+  // the owner links one, a call links neither.
+  const contest = workspaceContest(slug);
+  if (contest)
+    throw workspaceRefused(
+      companyId,
+      'workspace_has_company',
+      slug,
+      contest.find((x) => x !== companyId) ?? null
+    );
   try {
     bindWorkspace(companyId, slug, 'first_call');
   } catch (e) {

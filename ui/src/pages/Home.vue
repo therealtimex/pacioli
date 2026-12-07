@@ -5,7 +5,7 @@
  * year so far (loaded last) and the agent's last actions. Each part loads on its own, so one failing does not hide the rest.
  */
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import {
   actionKey,
   openAlerts,
@@ -15,7 +15,7 @@ import {
   type AccessAlert,
 } from '../lib/agentAccess';
 import { focusAfter } from '../lib/focusHeading';
-import { ownerAct } from '../lib/companies';
+import { ownerAct, workspaceAttention } from '../lib/companies';
 import {
   bankAccountInUse,
   referenceLink,
@@ -113,6 +113,21 @@ const alertTo = (a: AccessAlert) =>
     : actionKey(a.reason) === 'agentAccess.do.connectAll'
     ? { name: a.action, query: { agents: '1' } }
     : { name: a.action };
+/**
+ * #83 P4 (S3-5): the owner's Home names each further company whose agent
+ * was refused for its workspace (its own approver can't act), and any
+ * company in a contest, one line each, to its row on Companies. Read only
+ * once Home's own alerts say the session is the owner's.
+ */
+const listed = useLoad(() => api.companies(token()));
+const attention = computed(() =>
+  access.data.value?.owner && listed.data.value?.owner
+    ? workspaceAttention(
+        listed.data.value.companies,
+        access.data.value.company.id
+      )
+    : []
+);
 const alertWords = (a: AccessAlert) =>
   a.agentConnected
     ? t('agentAccess.reason.approver_key_connected')
@@ -168,7 +183,9 @@ onMounted(() => {
   const first = [company.load(), waiting.load(), bank.load()];
   void actions.load();
   void lock.load();
-  void access.load();
+  void access.load().then(() => {
+    if (access.data.value?.owner) void listed.load();
+  });
   void Promise.allSettled(first).then(() => (chartsReady.value = true));
 });
 </script>
@@ -256,6 +273,31 @@ onMounted(() => {
           >{{ t('agentAccess.howReplace') }}</a
         >
       </details>
+    </Alert>
+    <!-- #83 P4 (S3-5): further companies' workspace refusals, and ties,
+         the owner's only: one line each, to the company's row. -->
+    <Alert
+      v-if="attention.length"
+      tone="warn"
+      data-test="home-workspace-others"
+    >
+      <ul class="space-y-1">
+        <li
+          v-for="x in attention"
+          :key="x.id"
+          :data-company="x.id"
+          :data-why="x.why"
+          data-test="home-workspace-other"
+        >
+          {{ t(`agentAccess.other.${x.why}`, { name: x.name ?? x.id }) }}{{ ' '
+          }}<RouterLink
+            class="link"
+            :to="{ name: 'companies', query: { company: x.id } }"
+            data-test="home-workspace-other-open"
+            >{{ t('agentAccess.do.companies') }}</RouterLink
+          >
+        </li>
+      </ul>
     </Alert>
 
     <Card class="p-4 sm:p-6 space-y-1" data-test="home-company">

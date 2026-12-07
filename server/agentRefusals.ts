@@ -132,9 +132,27 @@ interface Entry {
   count: number;
 }
 
-/** Who closed the alert last: its approver, or Pacioli on a new approver key. */
-export type DismissedBy = 'approver' | 'key_replaced';
-const DISMISSED_BY: readonly DismissedBy[] = ['approver', 'key_replaced'];
+/**
+ * Who closed the alert last: its approver; Pacioli on a new approver key;
+ * or (#83 P4) the owner's act on the company's agent key or workspace.
+ */
+export type OwnerWorkspaceAct =
+  | 'agent_key_replaced'
+  | 'workspace_linked'
+  | 'workspace_unlinked';
+export type DismissedBy = 'approver' | 'key_replaced' | OwnerWorkspaceAct;
+const DISMISSED_BY: readonly DismissedBy[] = [
+  'approver',
+  'key_replaced',
+  'agent_key_replaced',
+  'workspace_linked',
+  'workspace_unlinked',
+];
+const WORKSPACE_REFUSALS: readonly RefusalReason[] = [
+  'workspace_required',
+  'workspace_mismatch',
+  'workspace_has_company',
+];
 
 interface Scope {
   /** The current episode: since the scope was last resolved or dismissed. */
@@ -589,6 +607,44 @@ export function dismissAgentRefusals(scopeId: string): string {
   return h.scope.dismissedAt;
 }
 
+/**
+ * #83 P4 (Product/UX S3-4; lead r110, r112): the owner's Replace agent key,
+ * Unlink or Link on a company closes that company's workspace alert, as a
+ * new approver key closes #68's (`key_replaced`): the act is what the alert
+ * asked for. Recorded like a dismissal (dismissedAt, by the act). Only an
+ * open episode with a workspace refusal and no approver_key one: a leaked
+ * approver key is fixed by neither a new agent key nor a link. A later
+ * refusal starts a new episode, so the alert opens again. Never throws (the
+ * act is done already). True when it closed it.
+ */
+export function closeWorkspaceAlert(
+  scopeId: string,
+  by: OwnerWorkspaceAct
+): boolean {
+  try {
+    const h = hold(scopeId);
+    const s = h.scope;
+    if (!isOpen(scopeId, s, now())) return false;
+    if (!s.buckets.some((b) => WORKSPACE_REFUSALS.includes(b.reason)))
+      return false;
+    if (s.buckets.some((b) => b.reason === 'approver_key')) return false;
+    s.dismissedAt = stampAfterRefusals(s);
+    s.dismissedBy = by;
+    console.log(
+      `[pacioli] ${scopeId}: the owner's act (${by}) closes its workspace alert`
+    );
+    changed(h, true);
+    return true;
+  } catch (e) {
+    console.error(
+      `[pacioli] could not close ${scopeId}'s workspace alert: ${
+        (e as Error).message
+      }`
+    );
+    return false;
+  }
+}
+
 export interface RefusalView {
   /** The alert is up: refused since the agent last used its key (or a dismissal). */
   open: boolean;
@@ -617,7 +673,10 @@ export interface RefusalView {
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
-  /** Who closed it last: its approver, or Pacioli when the key was replaced. */
+  /**
+   * Who closed it last: its approver, Pacioli when the approver key was
+   * replaced, or (#83 P4) the owner's act on the agent key or workspace.
+   */
   dismissedBy: DismissedBy | null;
   recent: Entry[];
 }
