@@ -105,7 +105,15 @@ export const CASH_FLOW_LINES: {
     key: 'realisedExchange',
     section: 'operating',
     kind: 'adjustment',
-    label: 'Realised exchange differences on investing and financing items',
+    label: 'Realised exchange differences on loans and investments',
+  },
+  {
+    // Lead r98: a cash account's own realised difference, onto the exchange
+    // effect (cashFlow.ts).
+    key: 'realisedExchangeOnCash',
+    section: 'operating',
+    kind: 'adjustment',
+    label: 'Realised exchange differences on cash',
   },
   {
     key: 'disposalGainLoss',

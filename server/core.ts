@@ -29,6 +29,7 @@ import {
 import fs from 'fs';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
+import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
 import { registerPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import { SetupWizard } from 'models/baseModels/SetupWizard/SetupWizard';
@@ -377,7 +378,26 @@ export async function resolveSetupWizardOptions(
     );
   }
 
-  return { logo: null, ...dict } as unknown as SetupWizardOptions;
+  // #84 (lead r90 answer 5): an optional time zone, kept as the IANA name
+  // given, in IANA's spelling, never resolved to an alias; unset, setup
+  // takes the country's.
+  let timeZone: string | undefined;
+  if (input.timeZone !== undefined && input.timeZone !== null) {
+    const zone = timeZoneName(input.timeZone);
+    if (!zone)
+      throw new SetupInputError(
+        `timeZone: "${String(input.timeZone)}" ${
+          timeZoneRefusal(input.timeZone) ?? 'is not an IANA time zone'
+        }`
+      );
+    timeZone = zone;
+  }
+
+  return {
+    logo: null,
+    ...dict,
+    ...(timeZone ? { timeZone } : {}),
+  } as unknown as SetupWizardOptions;
 }
 
 function parseIsoDate(value: string, label = 'a date'): Date {

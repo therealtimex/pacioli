@@ -41,7 +41,7 @@ With a single company, nothing on this page changes anything: Pacioli works as i
 - **The owner is whoever holds `main`'s approver token.** Only the owner makes companies.
 - **To make one:** `POST /api/companies` with `main`'s approver token.
   - **Required:** an `id`, `companyName` and `country`.
-  - **Optional, as on the setup page:** `currency`, `fullname`, `email`, `bankName`, `fiscalYearStart`, `fiscalYearEnd` and `chartOfAccounts`.
+  - **Optional, as on the setup page:** `currency`, `fullname`, `email`, `bankName`, `fiscalYearStart`, `fiscalYearEnd`, `chartOfAccounts` and `timeZone` (#84: an IANA name; without it, the country's zone, or none for a country with several).
 
   ```sh
   curl -s http://localhost:<port>/api/companies \

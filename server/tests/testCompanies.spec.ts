@@ -51,6 +51,22 @@ const saved = {
 let running: RunningServer;
 let acme = { approverToken: '', agentToken: '' };
 
+/**
+ * Lead (2026-12-06, suite on 1f73b024 at load ~80): the server closes an
+ * idle keep-alive socket after its keepAliveTimeout (5 s), and a slow step
+ * between two calls (opening a company file) can make fetch reuse it just
+ * as it closes: "fetch failed", ECONNRESET or UND_ERR_SOCKET, before any
+ * answer. A read (GET, or a get_/list_ agent tool) is then sent once more,
+ * on a new socket; a write never is, so nothing can happen twice.
+ */
+const RESET_CODES = ['ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE'];
+function resentOnReset(method: string, p: string, err: unknown) {
+  const code = (err as { cause?: { code?: unknown } } | null)?.cause?.code;
+  const read =
+    method === 'GET' || /^\/api\/agent-tools\/(get|list)_\w+$/.test(p);
+  return read && typeof code === 'string' && RESET_CODES.includes(code);
+}
+
 async function call(
   method: string,
   p: string,
@@ -58,15 +74,23 @@ async function call(
   body?: unknown,
   headers: Record<string, string> = {}
 ): Promise<{ status: number; json: Record<string, unknown> }> {
-  const res = await fetch(`${running.url}${p}`, {
-    method,
-    headers: {
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-      ...(body ? { 'content-type': 'application/json' } : {}),
-      ...headers,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const send = () =>
+    fetch(`${running.url}${p}`, {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(body ? { 'content-type': 'application/json' } : {}),
+        ...headers,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  let res: Response;
+  try {
+    res = await send();
+  } catch (err) {
+    if (!resentOnReset(method, p, err)) throw err;
+    res = await send();
+  }
   const text = await res.text();
   let json: Record<string, unknown> = {};
   try {
@@ -170,6 +194,80 @@ test('companies: a one-company server (main)', async (t) => {
     );
   } finally {
     process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
+  }
+});
+
+test('companies (lead, 2026-12-06): a read whose kept-alive socket was reset is sent once more; a write never is', async (t) => {
+  const realFetch = globalThis.fetch;
+  const sent: string[] = [];
+  let resets = 0;
+  globalThis.fetch = (async (
+    url: string | URL | Request,
+    init?: RequestInit
+  ) => {
+    sent.push(`${init?.method ?? 'GET'} ${new URL(String(url)).pathname}`);
+    if (resets > 0) {
+      resets--;
+      throw new TypeError('fetch failed', {
+        cause: Object.assign(new Error('read ECONNRESET'), {
+          code: 'ECONNRESET',
+        }),
+      });
+    }
+    return realFetch(url as RequestInfo, init);
+  }) as typeof fetch;
+  try {
+    resets = 1;
+    const session = await call('GET', '/api/session', MAIN_TOKEN);
+    resets = 1;
+    const status = await tool('get_setup_status', MAIN_AGENT, {});
+    t.deepEqual(
+      [session.status, status.status, sent],
+      [
+        200,
+        200,
+        [
+          'GET /api/session',
+          'GET /api/session',
+          'POST /api/agent-tools/get_setup_status',
+          'POST /api/agent-tools/get_setup_status',
+        ],
+      ],
+      'a GET and a get_ tool: reset once, sent again, answered'
+    );
+    sent.length = 0;
+    resets = 1;
+    let error: unknown = null;
+    try {
+      await tool('create_party', MAIN_AGENT, {
+        idempotencyKey: 'flake-pin-1',
+        agentId: 'flake-pin',
+        reason: 'never sent',
+        name: 'Never Made',
+        role: 'Customer',
+      });
+    } catch (e) {
+      error = e;
+    }
+    t.deepEqual(
+      [String(error), sent],
+      ['TypeError: fetch failed', ['POST /api/agent-tools/create_party']],
+      'a write: the reset is the test\u2019s error, sent once only'
+    );
+    resets = 2;
+    error = null;
+    try {
+      await call('GET', '/api/session', MAIN_TOKEN);
+    } catch (e) {
+      error = e;
+    }
+    t.equal(
+      String(error),
+      'TypeError: fetch failed',
+      'a read reset twice: the error, not a loop'
+    );
+  } finally {
+    globalThis.fetch = realFetch;
   }
 });
 
@@ -1004,11 +1102,12 @@ test("companies (#64): the owner's list gives countries; archive refuses non-own
         'defaultChart',
         'fiscalYearStart',
         'name',
+        'timeZone',
       ],
       ['vn', 'VND', true],
       [],
     ],
-    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart); none archived"
+    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone #84); none archived"
   );
   const asAcme = await call('GET', '/api/companies', acme.approverToken);
   t.notOk(

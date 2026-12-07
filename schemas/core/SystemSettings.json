@@ -128,6 +128,13 @@
       "hidden": true
     },
     {
+      "fieldname": "timeZone",
+      "label": "Time Zone",
+      "fieldtype": "Data",
+      "description": "The company's IANA time zone (e.g. Asia/Ho_Chi_Minh), for times shown to the owner. Unset: read from the country (#84).",
+      "hidden": true
+    },
+    {
       "fieldname": "instanceId",
       "label": "Instance Id",
       "fieldtype": "Data",

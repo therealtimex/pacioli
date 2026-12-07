@@ -1242,7 +1242,7 @@ export default language({
     'docPage.contacts': 'Kontakty: {party}',
     'cf.title': 'Rachunek przepływów pieniężnych',
     'cf.method':
-      'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne i kapitał obrotowy.',
+      'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne, zyski i straty, których przepływy wykazano w działalności inwestycyjnej lub finansowej, oraz kapitał obrotowy.',
     'cf.line': 'Pozycja',
     'cf.operating': 'Działalność operacyjna',
     'cf.netProfit': 'Zysk okresu',
@@ -1266,7 +1266,9 @@ export default language({
     'cf.line.unrealisedExchangeOnCash':
       'Niezrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.realisedExchange':
-      'Zrealizowane różnice kursowe z działalności inwestycyjnej i finansowej',
+      'Zrealizowane różnice kursowe od kredytów, pożyczek i inwestycji',
+    'cf.line.realisedExchangeOnCash':
+      'Zrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',

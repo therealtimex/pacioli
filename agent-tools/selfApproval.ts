@@ -31,6 +31,12 @@ import {
   THRESHOLD_FIELD,
   signOffThreshold,
 } from 'models/baseModels/Order/orderSignoff';
+import {
+  CompanyTimeZone,
+  companyTimeZone,
+  storedTimeZone,
+  TIME_ZONE_FIELD,
+} from 'models/companyTimeZone';
 import { moneyString } from 'models/posting/postingContent';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
@@ -261,6 +267,60 @@ export async function setRequireSecondApprover(
     });
   });
   return { value: input.value, changed: true, actionId };
+}
+
+/* ------------------------------------------------------------------ */
+/* #84: the company's time zone                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * #84 (lead r90 answer 3): set the company's time zone, or with null go
+ * back to its country's (the stored value deleted: a Single keeps its row
+ * on set(null)). An approver action, recorded with what was in force
+ * before and after. The name is checked by the caller (timeZoneName).
+ */
+export async function setCompanyTimeZone(
+  fyo: Fyo,
+  input: {
+    value: string | null;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{
+  timeZone: CompanyTimeZone;
+  changed: boolean;
+  actionId: string | null;
+}> {
+  const stored = await storedTimeZone(fyo);
+  const before = await companyTimeZone(fyo);
+  if (stored === input.value) {
+    return { timeZone: before, changed: false, actionId: null };
+  }
+
+  const actionId = await withDbTransaction(fyo, async () => {
+    const settings = await fyo.doc.getDoc(ModelNameEnum.SystemSettings);
+    if (input.value === null) {
+      await fyo.db.delete(ModelNameEnum.SystemSettings, TIME_ZONE_FIELD);
+      await settings.load();
+    } else {
+      await settings.setAndSync(TIME_ZONE_FIELD, input.value);
+    }
+    const after = await companyTimeZone(fyo);
+    return recordApproverAction(fyo, {
+      action: 'set_company_time_zone',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: {
+        from: before.timeZone,
+        fromSource: before.timeZoneSource,
+        to: after.timeZone,
+        toSource: after.timeZoneSource,
+      },
+    });
+  });
+  return { timeZone: await companyTimeZone(fyo), changed: true, actionId };
 }
 
 /* ------------------------------------------------------------------ */
