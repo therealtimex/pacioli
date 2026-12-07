@@ -90,11 +90,31 @@ const sessionWords = {
   vi: 'Đến trang ca TILL-0080',
   pl: 'Przejdź do zmiany TILL-0080',
 };
-const customerRefusalWords = {
-  en: "“{name}” can't be sold to at this till. Check that it's a customer's exact name; if it is, ask the owner to set that customer's receivable account, or a default customer for this till.",
-  vi: 'Không thể bán cho “{name}” tại quầy này. Hãy kiểm tra đúng tên khách hàng; nếu đúng, hãy nhờ chủ đặt tài khoản phải thu cho khách hàng này, hoặc khách hàng mặc định cho quầy.',
-  pl: 'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
+// #80 (lead r161): the customer refusals by code, a cashier's words.
+const unknownWords = {
+  en: 'There’s no customer named “{name}”. Check the name, or ask the owner to add the customer.',
+  vi: 'Không có khách hàng nào tên “{name}”. Hãy kiểm tra lại tên, hoặc nhờ chủ thêm khách hàng này.',
+  pl: 'Nie ma klienta o nazwie „{name}”. Sprawdź nazwę albo poproś właściciela o dodanie klienta.',
 };
+const noReceivableWords = {
+  en: '“{name}” has no receivable account yet, so the till can’t sell to them. Ask the owner to set one, or choose another customer.',
+  vi: '“{name}” chưa có tài khoản phải thu, nên quầy chưa bán cho khách hàng này được. Hãy nhờ chủ đặt tài khoản, hoặc chọn khách hàng khác.',
+  pl: 'Klient „{name}” nie ma jeszcze konta należności, więc kasa nie może mu sprzedawać. Poproś właściciela o jego ustawienie albo wybierz innego klienta.',
+};
+/** The till routes' customer refusal (agent-tools/till/tillWrites.ts). */
+function customerRefusal(
+  code: 'CUSTOMER_REQUIRED' | 'CUSTOMER_UNKNOWN' | 'CUSTOMER_NO_RECEIVABLE',
+  customer: string,
+  tillDefault = false,
+  field = 'customer'
+) {
+  return new ApiError(
+    code === 'CUSTOMER_NO_RECEIVABLE' ? 409 : 400,
+    code,
+    'The server’s own words',
+    { reason: code, field, customer, tillDefault, coreCode: code }
+  );
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -181,11 +201,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     const before = g.window;
     g.window = { addEventListener() {}, removeEventListener() {} };
     let priced = 0;
-    let priceError = new ApiError(
-      409,
-      'BUSINESS_RULE_VIOLATION',
-      'Value missing for Account'
-    );
+    let priceError = customerRefusal('CUSTOMER_UNKNOWN', 'Unknown customer');
     const page = await mountPage(path.join(pages, 'Till.vue'), {
       route: '/till',
       mocks: mocks(lang, {
@@ -279,7 +295,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       t.equal(priced, 1, 'the typed customer is checked by pricing');
       t.equal(
         page.text('till-customer-error'),
-        customerRefusalWords[lang].replace('{name}', 'Unknown customer'),
+        unknownWords[lang].replace('{name}', 'Unknown customer'),
         'an unknown customer is explained without an internal code'
       );
       t.equal(focused, 'till-customer', 'the unknown customer keeps focus');
@@ -289,18 +305,22 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         'the unknown customer is invalid'
       );
       t.notOk(
-        textOf(page.root).includes('BUSINESS_RULE_VIOLATION'),
+        textOf(page.root).includes('CUSTOMER_UNKNOWN'),
         'no internal refusal code shown for Customer'
       );
-      // The HTTP suite pins the same refusal for an existing Both party
-      // without a default account: the words must also be true for them.
+      // The HTTP suite pins CUSTOMER_NO_RECEIVABLE for an existing Both
+      // party without a default account: its own words, at Customer.
+      priceError = customerRefusal(
+        'CUSTOMER_NO_RECEIVABLE',
+        'Sample both party'
+      );
       fire(customer, 'onInput', { target: { value: 'Sample both party' } });
       await settle();
       focused = '';
       await page.click('till-price');
       t.equal(
         page.text('till-customer-error'),
-        customerRefusalWords[lang].replace('{name}', 'Sample both party'),
+        noReceivableWords[lang].replace('{name}', 'Sample both party'),
         'an existing customer without a receivable account gets truthful guidance'
       );
       t.equal(
@@ -1276,6 +1296,103 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       ],
       'lead r130: the batch section after TILL-0012’s cash-out close: "4.00 more than TILL-0012 left (100.00)"; "the same as what TILL-0012 left"'
     );
+  });
+}
+
+const TOOLS = /set_till_settings|create_party|update_party_account/;
+for (const lang of ['en', 'vi', 'pl'] as const) {
+  test(`#80 (lead r161) ${lang}: the customer refusals in words for who asks`, async (t) => {
+    mocks(lang, {}, 'cashier');
+    const { customerRefusalText } =
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      require('../src/lib/till') as typeof import('../src/lib/till');
+    const { tillRefusalText } =
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      require('../src/lib/useTillSend') as typeof import('../src/lib/useTillSend');
+    const codes = [
+      'CUSTOMER_REQUIRED',
+      'CUSTOMER_UNKNOWN',
+      'CUSTOMER_NO_RECEIVABLE',
+    ] as const;
+    const said = (role: 'cashier' | 'approver', tillDefault: boolean) =>
+      codes.map((c) =>
+        customerRefusalText(
+          customerRefusal(c, 'Sample both party', tillDefault),
+          role
+        )
+      );
+    const cashier = said('cashier', false);
+    const owner = said('approver', false);
+    t.deepEqual(
+      [cashier[1], cashier[2]],
+      [
+        unknownWords[lang].replace('{name}', 'Sample both party'),
+        noReceivableWords[lang].replace('{name}', 'Sample both party'),
+      ],
+      'a cashier: the name, and ask the owner'
+    );
+    t.deepEqual(
+      [...cashier, ...owner].filter((w) => !w || w.includes('{')),
+      [],
+      'every one in words, its placeholders filled'
+    );
+    t.deepEqual(
+      cashier.map((w) => TOOLS.test(w!)),
+      [false, false, false],
+      'a cashier is never given a tool name'
+    );
+    t.deepEqual(
+      owner.map((w) => w!.match(TOOLS)?.[0]),
+      ['set_till_settings', 'create_party', 'update_party_account'],
+      'the owner is given the tool that sets each'
+    );
+    t.deepEqual(
+      [owner[1], owner[2]].map((w) => w!.includes('Sample both party')),
+      [true, true],
+      'the owner’s words name the customer too'
+    );
+    const defaults = [...said('cashier', true), ...said('approver', true)];
+    t.deepEqual(
+      defaults.map(
+        (w, i) =>
+          w!.startsWith([...cashier, ...owner][i]!) &&
+          w !== [...cashier, ...owner][i]
+      ),
+      [true, true, true, true, true, true],
+      'the till’s own default customer: the same words, then said so'
+    );
+    t.notOk(
+      TOOLS.test(said('cashier', true).join(' ')),
+      'a cashier is told of the default without a tool name'
+    );
+    t.ok(
+      said('approver', true).every((w) => w!.includes('set_till_settings')),
+      'the owner is told set_till_settings sets another default'
+    );
+    t.deepEqual(
+      [
+        customerRefusalText(
+          customerRefusal('CUSTOMER_UNKNOWN', 'X', false, 'item'),
+          'cashier'
+        ),
+        customerRefusalText(new ApiError(409, 'SESSION_OPEN', 'x'), 'cashier'),
+        customerRefusalText(new Error('x'), 'cashier'),
+      ],
+      [null, null, null],
+      'another field, another code or another error: not a customer refusal'
+    );
+    t.equal(
+      tillRefusalText(customerRefusal('CUSTOMER_UNKNOWN', 'Sample both party')),
+      `${cashier[1]} (CUSTOMER_UNKNOWN)`,
+      'elsewhere on the page (a sale): the same words with the code'
+    );
+    mocks(lang, {}, 'approver');
+    t.equal(
+      tillRefusalText(customerRefusal('CUSTOMER_UNKNOWN', 'Sample both party')),
+      `${owner[1]} (CUSTOMER_UNKNOWN)`,
+      'and for the owner signed in, the owner’s'
+    );
+    t.end();
   });
 }
 

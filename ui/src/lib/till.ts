@@ -946,6 +946,9 @@ export const TILL_REFUSAL_CODES = [
   'CASH_TENDERED_NOT_CASH',
   'CASH_TENDERED_SHORT',
   'COUNT_RECORDED',
+  'CUSTOMER_NO_RECEIVABLE',
+  'CUSTOMER_REQUIRED',
+  'CUSTOMER_UNKNOWN',
   'DIFFERENCE_CHANGED',
   'HUMAN_ONLY',
   'IDEMPOTENCY_CONFLICT',
@@ -993,6 +996,41 @@ export function tillRefusalKey(code: unknown): string | null {
       ? 'till.wait.sessionOpen'
       : `till.refusal.${code}`
     : null;
+}
+
+/** #80 (lead r160/r161): the price and sale routes' customer refusals. */
+export const TILL_CUSTOMER_CODES: readonly string[] = [
+  'CUSTOMER_NO_RECEIVABLE',
+  'CUSTOMER_REQUIRED',
+  'CUSTOMER_UNKNOWN',
+];
+
+/**
+ * A customer refusal (`details.field: 'customer'`), in words for who asks:
+ * a cashier asks the owner; the owner is told the agent tool that sets it.
+ * Named from `details.customer`; when it is the till's own default
+ * customer (`details.tillDefault`), that is said too. Without the code (the
+ * page shows it at Customer). null for anything else.
+ */
+export function customerRefusalText(
+  err: unknown,
+  role: 'approver' | 'cashier'
+): string | null {
+  if (!(err instanceof ApiError) || !TILL_CUSTOMER_CODES.includes(err.code))
+    return null;
+  const d = (
+    err.details && typeof err.details === 'object' ? err.details : {}
+  ) as { field?: unknown; customer?: unknown; tillDefault?: unknown };
+  if (d.field !== 'customer') return null;
+  const owner = role === 'approver';
+  const words = t(`till.refusal.${err.code}${owner ? '_OWNER' : ''}`, {
+    name: typeof d.customer === 'string' ? d.customer : '',
+  });
+  return d.tillDefault === true
+    ? `${words} ${t(
+        owner ? 'till.customerDefaultOwner' : 'till.customerDefault'
+      )}`
+    : words;
 }
 
 /**

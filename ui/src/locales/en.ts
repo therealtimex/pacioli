@@ -1863,8 +1863,10 @@ export default language({
     'till.wait.reviewClosing': 'Review the closing ({batch})',
     'till.wait.postClosing': 'Post the closing ({batch})',
     'till.wait.openSession': 'Go to session {session}',
-    'till.customerUnknown':
-      "“{name}” can't be sold to at this till. Check that it's a customer's exact name; if it is, ask the owner to set that customer's receivable account, or a default customer for this till.",
+    'till.customerDefault':
+      'It’s this till’s default customer: ask the owner to fix it or to set another default.',
+    'till.customerDefaultOwner':
+      'It’s this till’s default customer: your agent can set another with set_till_settings.',
     'till.wait.sessionOpen':
       "This till's last session isn't posted yet. Once its closing is approved and posted, you can open a new one.",
     'till.coupon': 'Coupon code',
@@ -2156,6 +2158,18 @@ export default language({
     'till.refusal.SALE_POSTED':
       'This sale has posted: return it instead of discarding it.',
     'till.refusal.TILL_NOT_FOUND': 'That till does not exist.',
+    'till.refusal.CUSTOMER_REQUIRED':
+      'Choose a customer. If this till should have a default one, ask the owner to set it.',
+    'till.refusal.CUSTOMER_REQUIRED_OWNER':
+      'Choose a customer. Your agent can give this till a default one with set_till_settings.',
+    'till.refusal.CUSTOMER_UNKNOWN':
+      'There’s no customer named “{name}”. Check the name, or ask the owner to add the customer.',
+    'till.refusal.CUSTOMER_UNKNOWN_OWNER':
+      'There’s no customer named “{name}”. Check the name; your agent adds a customer with create_party.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE':
+      '“{name}” has no receivable account yet, so the till can’t sell to them. Ask the owner to set one, or choose another customer.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE_OWNER':
+      '“{name}” has no receivable account, so the till can’t sell to them. Your agent sets one with update_party_account; or choose another customer.',
     'till.refusal.SESSION_LOCKED':
       'This session has been counted for closing: its sales can’t be discarded now.',
     'till.refusal.SESSION_NOT_COUNTED':

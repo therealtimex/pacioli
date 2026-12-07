@@ -1951,8 +1951,10 @@ export default language({
     'till.wait.reviewClosing': 'Sprawdź zamknięcie ({batch})',
     'till.wait.postClosing': 'Zaksięguj zamknięcie ({batch})',
     'till.wait.openSession': 'Przejdź do zmiany {session}',
-    'till.customerUnknown':
-      'Nie można sprzedać klientowi „{name}” w tej kasie. Sprawdź dokładną nazwę klienta; jeśli jest poprawna, poproś właściciela o ustawienie konta należności tego klienta lub klienta domyślnego dla tej kasy.',
+    'till.customerDefault':
+      'To klient domyślny tej kasy: poproś właściciela o poprawienie go lub ustawienie innego.',
+    'till.customerDefaultOwner':
+      'To klient domyślny tej kasy: Twój agent może ustawić innego (set_till_settings).',
     'till.wait.sessionOpen':
       'Poprzednia zmiana tej kasy nie jest jeszcze zaksięgowana. Gdy jej zamknięcie zostanie zatwierdzone i zaksięgowane, możesz otworzyć nową.',
     'till.coupon': 'Kod kuponu',
@@ -2249,6 +2251,18 @@ export default language({
     'till.refusal.SALE_POSTED':
       'Ta sprzedaż jest zaksięgowana: zamiast ją odrzucać, przyjmij zwrot.',
     'till.refusal.TILL_NOT_FOUND': 'Taka kasa nie istnieje.',
+    'till.refusal.CUSTOMER_REQUIRED':
+      'Wybierz klienta. Jeśli ta kasa ma mieć klienta domyślnego, poproś właściciela o jego ustawienie.',
+    'till.refusal.CUSTOMER_REQUIRED_OWNER':
+      'Wybierz klienta. Twój agent może ustawić klienta domyślnego tej kasy (set_till_settings).',
+    'till.refusal.CUSTOMER_UNKNOWN':
+      'Nie ma klienta o nazwie „{name}”. Sprawdź nazwę albo poproś właściciela o dodanie klienta.',
+    'till.refusal.CUSTOMER_UNKNOWN_OWNER':
+      'Nie ma klienta o nazwie „{name}”. Sprawdź nazwę; Twój agent dodaje klienta przez create_party.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE':
+      'Klient „{name}” nie ma jeszcze konta należności, więc kasa nie może mu sprzedawać. Poproś właściciela o jego ustawienie albo wybierz innego klienta.',
+    'till.refusal.CUSTOMER_NO_RECEIVABLE_OWNER':
+      'Klient „{name}” nie ma konta należności, więc kasa nie może mu sprzedawać. Twój agent ustawia je przez update_party_account; albo wybierz innego klienta.',
     'till.refusal.SESSION_LOCKED':
       'Stan tej zmiany został policzony do zamknięcia: jej sprzedaży nie można teraz odrzucać.',
     'till.refusal.SESSION_NOT_COUNTED':

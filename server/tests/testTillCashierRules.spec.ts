@@ -907,9 +907,9 @@ test('#80: before requesting and after rejection, only the approver reads the cl
     customer: 'No such customer', lines: [{ item: 'TC Dịch Vụ', quantity: 1 }],
   });
   t.deepEqual(
-    [code(unknown), words(unknown)],
-    ['BUSINESS_RULE_VIOLATION', 'Value missing for Account'],
-    '#80: the unknown-customer pricing refusal matches the field guidance'
+    [unknown.status, code(unknown), reason(unknown)],
+    [400, 'CUSTOMER_UNKNOWN', 'CUSTOMER_UNKNOWN'],
+    '#80 (lead r160): an unknown customer is refused by its own code, not the core\'s words'
   );
   const bothName = 'Sample both party';
   await fyo.doc.getNewDoc('Party', { name: bothName, role: 'Both' }).sync();
@@ -925,9 +925,9 @@ test('#80: before requesting and after rejection, only the approver reads the cl
     customer: bothName, lines: [{ item: 'TC Dịch Vụ', quantity: 1 }],
   });
   t.deepEqual(
-    [missingAccount.status, code(missingAccount), words(missingAccount)],
-    [400, 'BUSINESS_RULE_VIOLATION', 'Value missing for Account'],
-    '#80: an existing customer without an account gets the same pricing refusal'
+    [missingAccount.status, code(missingAccount), reason(missingAccount)],
+    [409, 'CUSTOMER_NO_RECEIVABLE', 'CUSTOMER_NO_RECEIVABLE'],
+    '#80 (lead r160): an existing customer without an account: another code, told apart from an unknown one'
   );
   const sold = await till(lan.token, `/${session}/sales`, sale('x'));
   t.equal(sold.status, 200, 'a sale makes a nonempty closing');
@@ -962,6 +962,86 @@ test('#80: before requesting and after rejection, only the approver reads the cl
     await waiting(MAIN_TOKEN),
     { name: session, status: 'rejected', batch },
     'after rejection, the approver gets the rejected batch id'
+  );
+});
+
+test('lead r160: the customer refusals by code, worded for who asks (a cashier, the owner), the till default named', async (t) => {
+  const fyo = mainFyo();
+  const bothName = 'Sample both party'; // the #80 test's: a party with no receivable account
+  const tills = { cashier: 'Quầy khách 1', owner: 'Quầy khách 2' };
+  for (const name of Object.values(tills))
+    await fyo.doc.getNewDoc('POSProfile', {
+      name, inventory: 'TC Kho', posUI: 'Classic', itemVisibility: 'Non-Inventory Items', posCustomer: bothName,
+    }).sync();
+  const cashierOpen = await till(lan.token, '', open(tills.cashier, 'x'));
+  const ownerOpen = await till(MAIN_TOKEN, '', open(tills.owner, 'Owner'));
+  t.deepEqual([cashierOpen.status, ownerOpen.status], [200, 200], 'a cashier\'s session and an owner-run one, each till defaulting to a customer with no account');
+  const as = {
+    cashier: { token: lan.token, session: cashierOpen.json.session.name as string },
+    owner: { token: MAIN_TOKEN, session: ownerOpen.json.session.name as string },
+  };
+  const price = (who: keyof typeof as, customer: string) =>
+    till(as[who].token, `/${as[who].session}/price`, { customer, lines: [{ item: 'TC Dịch Vụ', quantity: 1 }] });
+  const shape = (r: Answer) => {
+    const d = r.json?.details ?? r.json?.error?.details ?? {};
+    return [r.status, code(r), d.reason, d.field, d.customer, d.tillDefault];
+  };
+  for (const who of ['cashier', 'owner'] as const) {
+    const none = await price(who, '  ');
+    const unknown = await price(who, 'No such customer');
+    const noAccount = await price(who, bothName);
+    const fine = await price(who, 'TC Khách');
+    t.deepEqual(
+      [shape(none), shape(unknown), shape(noAccount), fine.status],
+      [
+        [400, 'CUSTOMER_REQUIRED', 'CUSTOMER_REQUIRED', 'customer', '', false],
+        [400, 'CUSTOMER_UNKNOWN', 'CUSTOMER_UNKNOWN', 'customer', 'No such customer', false],
+        [409, 'CUSTOMER_NO_RECEIVABLE', 'CUSTOMER_NO_RECEIVABLE', 'customer', bothName, true],
+        200,
+      ],
+      `${who}: no customer, an unknown one, one without a receivable account (the till's default): three codes; a good one prices`
+    );
+    const said = [unknown, noAccount].map(words);
+    t.equal(words(none), 'Choose a customer.', `${who}: no customer, at a till with a default: just "Choose a customer."`);
+    t.deepEqual(
+      said.map((w) => [/ask the owner/.test(w), /set_till_settings|update_party_account|create_party/.test(w), /Value missing/.test(w)]),
+      who === 'cashier'
+        ? [[true, false, false], [true, false, false]]
+        : [[false, true, false], [false, true, false]],
+      `${who}: ${who === 'cashier' ? 'asked to ask the owner, no tool names' : 'told what sets it (the agent\'s tools), never to ask the owner'}; never the core's message`
+    );
+    t.ok(
+      /default customer/.test(said[1]) && !/default customer/.test(said[0]),
+      `${who}: the till's default is named only when it is the customer refused (${said[1]})`
+    );
+  }
+  // A till with no default customer: the empty case says so, by who asks.
+  const bare = { cashier: 'Quầy khách 3', owner: 'Quầy khách 4' };
+  for (const name of Object.values(bare))
+    await fyo.doc.getNewDoc('POSProfile', { name, inventory: 'TC Kho', posUI: 'Classic', itemVisibility: 'Non-Inventory Items' }).sync();
+  const bareCashier = await till(lan.token, '', open(bare.cashier, 'x'));
+  const bareOwner = await till(MAIN_TOKEN, '', open(bare.owner, 'Owner'));
+  const noneAt = async (token: string, session: string) =>
+    till(token, `/${session}/price`, { lines: [{ item: 'TC Dịch Vụ', quantity: 1 }] });
+  const [cNone, oNone] = [
+    await noneAt(lan.token, bareCashier.json.session?.name),
+    await noneAt(MAIN_TOKEN, bareOwner.json.session?.name),
+  ];
+  t.deepEqual(
+    [cNone, oNone].map((r) => [shape(r)[0], shape(r)[1], /ask the owner/.test(words(r)), /set_till_settings/.test(words(r))]),
+    [
+      [400, 'CUSTOMER_REQUIRED', true, false],
+      [400, 'CUSTOMER_REQUIRED', false, true],
+    ],
+    'no customer at a till with no default: the cashier is told to ask the owner; the owner, what sets one (set_till_settings)'
+  );
+  const before = ((await fyo.db.getAllRaw('SalesInvoice', { fields: ['name'], filters: { tillSession: as.cashier.session } })) as Any[]).length;
+  const sold = await till(lan.token, `/${as.cashier.session}/sales`, { ...sale('x'), customer: bothName });
+  const after = ((await fyo.db.getAllRaw('SalesInvoice', { fields: ['name'], filters: { tillSession: as.cashier.session } })) as Any[]).length;
+  t.deepEqual(
+    [shape(sold), after - before],
+    [[409, 'CUSTOMER_NO_RECEIVABLE', 'CUSTOMER_NO_RECEIVABLE', 'customer', bothName, true], 0],
+    'a sale is refused the same way, and drafts nothing'
   );
 });
 
