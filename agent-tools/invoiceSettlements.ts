@@ -340,7 +340,14 @@ export async function invoiceSettlements(
       });
   }
 
-  if (options.loyaltyValue && u(options.loyaltyValue) !== ZERO)
+  // #69 (lead r164, the bookkeeper and Product/UX): a cancelled invoice's
+  // redemption doesn't stand (the cancel reverses it, and gives the points
+  // back), so it isn't listed as if it did.
+  if (
+    options.loyaltyValue &&
+    u(options.loyaltyValue) !== ZERO &&
+    !Number(inv.cancelled)
+  )
     settlements.push({
       date: dateToISO(inv.date),
       kind: 'loyalty',
