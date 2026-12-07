@@ -29396,9 +29396,13 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
   const { session } = await import('../src/lib/session');
   const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
   const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  // SSR escapes the words' apostrophes ("can't"): decode before comparing.
   const text = (h: string) =>
     h
       .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
       .replace(/\s+/g, ' ')
       .trim();
   const decision = (
