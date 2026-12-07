@@ -22098,12 +22098,12 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
       (['vi'] as const).flatMap((l) =>
         ownKeys(l)
           .filter((k) =>
-            (TABLES[l] as Record<string, string>)[k].includes('mã người duyệt')
+            /mã (phê )?duyệt/i.test((TABLES[l] as Record<string, string>)[k])
           )
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'S4-5 in Vietnamese: one word for the approver’s key (mã duyệt)'
+      'S4-5 in Vietnamese: one word for the approver’s key (tools r116, Product/UX: “mã người duyệt”, as on sign-in and setup; no “mã duyệt”)'
     );
     const en = TABLES.en as Record<string, string>;
     t.deepEqual(
@@ -22134,6 +22134,53 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
   } finally {
     ses.signOut();
   }
+  t.end();
+});
+
+test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", never "token"; Vietnamese has one form; a refused sign-in says no server sentence', async (t) => {
+  // What stays: the setting names, the file names, and RealTimeX's own
+  // "API key / Token" field.
+  const KEEP = [
+    'PACIOLI_APPROVER_TOKEN',
+    'PACIOLI_AGENT_TOOL_TOKEN',
+    'approver.token',
+    'agent.token',
+    'API key / Token',
+  ];
+  const READ = /^(signin|setup|till|agentKey|agentAccess|companies|cashiers)\./;
+  const said = (['en', 'vi', 'pl'] as const).flatMap((l) =>
+    Object.entries(TABLES[l] as Record<string, string>)
+      .filter(([k]) => READ.test(k))
+      .filter(([, v]) =>
+        /token/i.test(KEEP.reduce((x, w) => x.split(w).join(''), v))
+      )
+      .map(([k]) => `${l}:${k}`)
+  );
+  const vi = Object.entries(TABLES.vi as Record<string, string>)
+    .filter(([k]) => READ.test(k))
+    .filter(([, v]) => /mã (phê )?duyệt|mã người phê duyệt/i.test(v))
+    .map(([k]) => k);
+  const en = TABLES.en as Record<string, string>;
+  const ses = await import('../src/lib/session');
+  t.deepEqual(
+    [
+      said,
+      vi,
+      en['signin.token'],
+      en['setup.token'],
+      ses.t('signin.wrongToken', { message: 'Invalid approver token.' }),
+      ses.t('signin.expired', { message: 'Invalid approver token.' }),
+    ],
+    [
+      [],
+      [],
+      'Approver key or cashier sign-in',
+      'Approver key',
+      'That key was refused.',
+      'Your key was refused; sign in again.',
+    ],
+    'sign-in, setup, the till, the agent key page, alerts and Companies say “key” (only the setting and file names, and RealTimeX’s field, keep “token”); vi says “mã người duyệt” only; the server’s English sentence (which says “token”) isn’t appended to a refused sign-in'
+  );
   t.end();
 });
 

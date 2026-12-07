@@ -27,6 +27,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - Vietnamese and Polish name RealTimeX's **Settings → Secrets** in their own words, with the English in brackets.
 - **Companies says "key" throughout, each refused reason with its own count, and the tool manifest read without a key no longer raises the owner's alert** ([#83](https://github.com/therealtimex/pacioli/issues/83), lead r113).
   - The page says **key** everywhere it said token (approver key, agent key), in English, Vietnamese and Polish.
+  - So do sign-in, setup, the till and the agent key page (tools r116): "Approver key or cashier sign-in", "Your approver key", and so on. Vietnamese says "mã người duyệt" throughout. A refused sign-in no longer adds the server's English sentence. The setting names (`PACIOLI_APPROVER_TOKEN`, `PACIOLI_AGENT_TOOL_TOKEN`) and the file names (`approver.token`, `agent.token`) are unchanged.
   - A company's row says each reason its agent key was refused for, with its own time and count, instead of the first reason with all of them.
   - Dates on Companies stay on one line, and the table uses the page's width.
   - The words say that only a call naming a workspace links a company to it; a call that names none links nothing.
