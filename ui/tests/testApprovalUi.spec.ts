@@ -22403,6 +22403,183 @@ test('tools r116 (lead r116 (2), Product/UX): a row’s actions are one Actions 
   t.end();
 });
 
+test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open Actions panel closes it without moving focus: a Tab past its last item, Shift+Tab out of its first; moving inside it, or a pointer on its own Actions button, does not', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // The events a browser sends: focusout bubbles to the row's box, with
+    // relatedTarget the element taking focus (null when none does).
+    const leave = (id: string, to: N | null | undefined) =>
+      call(box(id), 'onFocusout', {
+        currentTarget: box(id),
+        relatedTarget: to ?? null,
+      });
+    const item = (id: string, test: string) =>
+      allNodes(panel(id)!).find((n) => n.props['data-test'] === test);
+    const open = async (id: string) => {
+      call(button(id), 'onClick');
+      await settle(2);
+    };
+    const steps: [string, unknown][] = [];
+    const step = async (name: string, act: () => void) => {
+      focusedAfter.length = 0;
+      act();
+      await settle(4);
+      steps.push([name, [state(), [...focusedAfter]]]);
+    };
+    await open('synth-a');
+    // Tabbing in: the button to the first item, then item to item.
+    await step('Actions → its first item', () =>
+      leave('synth-a', item('synth-a', 'companies-agent-key'))
+    );
+    await step('item → next item', () =>
+      leave('synth-a', item('synth-a', 'companies-replace-key'))
+    );
+    // Tab past the last item: the next row's Actions button.
+    await step('Archive → the next row’s Actions', () =>
+      leave('synth-a', button('synth-b'))
+    );
+    // Shift+Tab out of the first item: its own Actions button.
+    await open('synth-a');
+    await step('first item → its own Actions (Shift+Tab)', () =>
+      leave('synth-a', button('synth-a'))
+    );
+    // Shift+Tab from the Actions button itself, panel open: out of the row.
+    await open('synth-a');
+    await step('Actions → before the row (Shift+Tab)', () =>
+      leave('synth-a', button('main'))
+    );
+    // No relatedTarget (a click on what takes no focus, as a Safari button):
+    // left to the outside pointerdown, so a click on an item still lands.
+    await open('synth-a');
+    await step('to nothing', () => leave('synth-a', null));
+    // A pointer on its own Actions button while focus is in the panel: the
+    // focusout to the button doesn't close it, the click does (not reopen).
+    await step('pointer on Actions, focus out to it, click', () => {
+      call(button('synth-a'), 'onPointerdown');
+      leave('synth-a', button('synth-a'));
+      call(button('synth-a'), 'onClick');
+    });
+    // Another row's focusout while synth-a is closed changes nothing.
+    await open('synth-b');
+    await step('a closed row’s focusout', () =>
+      leave('synth-a', button('main'))
+    );
+    const A = [
+      ['false', false],
+      ['true', true],
+      ['false', false],
+    ];
+    const B = [
+      ['false', false],
+      ['false', false],
+      ['true', true],
+    ];
+    const NONE = [
+      ['false', false],
+      ['false', false],
+      ['false', false],
+    ];
+    t.deepEqual(
+      steps,
+      [
+        ['Actions → its first item', [A, []]],
+        ['item → next item', [A, []]],
+        ['Archive → the next row’s Actions', [NONE, []]],
+        ['first item → its own Actions (Shift+Tab)', [NONE, []]],
+        ['Actions → before the row (Shift+Tab)', [NONE, []]],
+        ['to nothing', [A, []]],
+        ['pointer on Actions, focus out to it, click', [NONE, []]],
+        ['a closed row’s focusout', [B, []]],
+      ],
+      'focus moving into the panel keeps it open; leaving it (Tab past the last item, Shift+Tab out of the first, or out of the row) closes it, focus not moved; no relatedTarget leaves it to the pointerdown; a pointer on Actions closes it by its click'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
 test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", never "token"; Vietnamese has one form; a refused sign-in says no server sentence', async (t) => {
   // What stays: the setting names, the file names, and RealTimeX's own
   // "API key / Token" field.

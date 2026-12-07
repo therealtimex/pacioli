@@ -344,7 +344,8 @@ function closeAct() {
  * tools r116 (lead r116 (2), Product/UX): each row's actions are in one
  * Actions disclosure, like the account menu: ordinary buttons inside, no
  * menu role. Escape closes it and puts focus back on its button; a click
- * outside closes it and leaves focus where the click put it.
+ * outside closes it and leaves focus where the click put it; so does focus
+ * leaving the panel (tools r118, below).
  */
 const menuFor = ref<string | null>(null);
 const actionsId = (id: string) => `companies-actions-button-${id}`;
@@ -355,9 +356,39 @@ function closeMenu(focus: boolean) {
   if (focus && id) void focusAfter(`#${actionsId(id)}`);
 }
 function onMenuKey(e: KeyboardEvent) {
+  pointerOnToggle = false;
   if (e.key !== 'Escape' || !menuFor.value) return;
   e.stopPropagation();
   closeMenu(true);
+}
+/**
+ * tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open
+ * panel closes it, so a Tab past its last item doesn't land on the next
+ * row's Actions button under it (WCAG 2.2 2.4.11), and Shift+Tab out of its
+ * first item (to its own Actions button) closes it too. Focus isn't moved:
+ * it's already where the person sent it. Focus moving into the panel (from
+ * its Actions button, or item to item) keeps it open.
+ * - No relatedTarget (focus went nowhere, or a click on something that
+ *   takes no focus, as a button in Safari): left to the outside pointerdown.
+ * - A pointer pressed on the row's own Actions button while focus is in the
+ *   panel: its click toggles the panel shut. Closing it here first would
+ *   make that click open it again.
+ */
+let pointerOnToggle = false;
+function onMenuFocusOut(e: FocusEvent, id: string) {
+  if (menuFor.value !== id) return;
+  if (pointerOnToggle) {
+    pointerOnToggle = false;
+    return;
+  }
+  const to = e.relatedTarget as Node | null;
+  const box = e.currentTarget as Element | null;
+  const panel = box?.querySelector('[data-test="companies-actions-panel"]');
+  if (to && panel && !panel.contains(to)) closeMenu(false);
+}
+function toggleMenu(id: string) {
+  pointerOnToggle = false;
+  menuFor.value = menuFor.value === id ? null : id;
 }
 function menuOutside(e: Event) {
   const id = menuFor.value;
@@ -844,6 +875,7 @@ function switchCompany() {
                   class="companies-menu"
                   :data-actions-for="c.id"
                   @keydown="onMenuKey"
+                  @focusout="onMenuFocusOut($event, c.id)"
                 >
                   <Button
                     :id="actionsId(c.id)"
@@ -855,7 +887,8 @@ function switchCompany() {
                       t('companies.actionsFor', { name: c.name || c.id })
                     "
                     data-test="companies-actions"
-                    @click="menuFor = menuFor === c.id ? null : c.id"
+                    @pointerdown="pointerOnToggle = true"
+                    @click="toggleMenu(c.id)"
                     >{{ t('companies.actions') }}</Button
                   >
                   <!-- Each item keeps its full words, in this order: the
