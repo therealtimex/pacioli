@@ -85,6 +85,13 @@ function earning(t: test.Test, actual: unknown, reason: string | null) {
     result?.message && !result.message.includes('_'),
     'explanation in words'
   );
+  if (reason === 'PROGRAM_USED_UP')
+    // Product/UX #82 S4 1 (lead r103): the limit in redemptions.
+    t.equal(
+      result?.message,
+      'This loyalty program is used up: it has been redeemed as many times as it allows; invoices earn no points.',
+      'used up: redeemed as many times as it allows'
+    );
 }
 
 test('usage: masters', async (t) => {

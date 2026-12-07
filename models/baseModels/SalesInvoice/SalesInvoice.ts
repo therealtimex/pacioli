@@ -8,6 +8,7 @@ import {
   getInvoiceActions,
   getReturnLoyaltyPoints,
   getTransactionStatusColumn,
+  loyaltyAmountOf,
 } from '../../helpers';
 import { Invoice } from '../Invoice/Invoice';
 import { SalesInvoiceItem } from '../SalesInvoiceItem/SalesInvoiceItem';
@@ -193,9 +194,12 @@ export class SalesInvoice extends Invoice {
         return;
       }
 
-      const loyaltyPoint =
-        ((value as number) || 0) *
-        ((loyaltyProgramDoc?.conversionFactor as number) || 0);
+      // r103: the same rounded amount the grand total and the ledger use.
+      const loyaltyPoint = loyaltyAmountOf(
+        this.fyo,
+        (value as number) || 0,
+        (loyaltyProgramDoc?.conversionFactor as number) || 0
+      );
 
       if (!this.isReturn) {
         const totalDiscount = this.getTotalDiscount();
