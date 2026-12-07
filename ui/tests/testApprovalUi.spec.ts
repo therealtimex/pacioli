@@ -20967,6 +20967,78 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
       'how a company gets its workspace, said once; the one-company line only with one company'
     );
 
+    // 3b. lead r110 (Product/UX S2, S3-2): every dialog the rows open, read
+    // as rendered and held to the real English words: the mocked pin passed
+    // while Unlink's heading read "from {slug}".
+    const dialogs: string[][] = [];
+    for (const id of ['main', 'synth-a', 'synth-b'])
+      for (const b of [
+        'companies-rename',
+        'companies-agent-key',
+        'companies-replace-key',
+        'companies-unlink',
+        'companies-link',
+        'companies-reveal',
+        'companies-archive',
+      ]) {
+        const btn = inRow(rowOf(page, id), b)[0];
+        if (!btn) continue;
+        await press(btn);
+        await until(() => page.byTest('companies-act-cancel').length > 0);
+        dialogs.push([
+          id,
+          b,
+          flat(
+            mountedNodes().find((n) => n.props.id === 'companies-act-title')
+          ),
+          flat(page.byTest('companies-act-what')[0]),
+          flat(page.byTest('companies-act-then')[0]),
+        ]);
+        await press(page.byTest('companies-act-cancel')[0]);
+        await until(() => page.byTest('companies-act-cancel').length === 0);
+      }
+    const heading = (id: string, b: string) =>
+      dialogs.find((d) => d[0] === id && d[1] === b)?.[2];
+    const what = (id: string, b: string) =>
+      dialogs.find((d) => d[0] === id && d[1] === b)?.[3] ?? '';
+    t.deepEqual(
+      [
+        dialogs.length,
+        dialogs.filter((d) => d.slice(2).some((x) => /[{}]/.test(x))),
+        heading('synth-a', 'companies-unlink'),
+        heading('synth-b', 'companies-unlink'),
+        heading('synth-a', 'companies-replace-key'),
+        heading('main', 'companies-link'),
+      ],
+      [
+        16,
+        [],
+        'Unlink Synth A (sample) from synth-ws-a',
+        'Unlink Synth B (sample) from synth-ws-b',
+        'Replace Synth A (sample)’s agent key',
+        'Link Synth Main (sample) to a workspace',
+      ],
+      'every dialog the rows open (16 here): no heading, what or then keeps a "{" or "}"; Unlink’s heading names the workspace (Product/UX S2), held to the English words'
+    );
+    t.deepEqual(
+      [
+        what('main', 'companies-replace-key').includes(
+          'It isn’t linked to a workspace yet.'
+        ),
+        what('main', 'companies-replace-key').includes(
+          'Its workspace link stays.'
+        ),
+        what('synth-a', 'companies-replace-key').includes(
+          'Its workspace link stays.'
+        ),
+        what('main', 'companies-link').includes(
+          'from this workspace only, even before its agent’s first call from it.'
+        ),
+      ],
+      [true, false, true, true],
+      'Replace on a company not linked yet says so, not that its link stays (S3-2); Link: even before its agent’s first call (S4-1)'
+    );
+
     // 4. Replace: what it does and where the new key goes (S3-4), a reason
     // required, then the key shown once with the secret's item and field.
     await press(inRow(rowOf(page, 'synth-a'), 'companies-replace-key')[0]);
@@ -21045,8 +21117,15 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
       },
     });
     fire(page.byTest('companies-act-slug')[0], ' Synth-WS-M ');
+    const linkFocus = focusChecks.length;
     await press(page.byTest('companies-act-send')[0]);
     await until(() => page.byTest('companies-notice').length > 0);
+    await until(() => focusChecks.length > linkFocus);
+    t.deepEqual(
+      focusChecks.slice(linkFocus),
+      [{ sel: '#companies-notice', found: true }],
+      'after a Link, focus goes to the notice that says it (S3-3), which is on the page'
+    );
     t.deepEqual(
       [
         errs,
@@ -21091,9 +21170,12 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
         page.byTest('companies-act-reason')[0],
         'P3: moved to a new workspace'
       );
+      const f0 = focusChecks.length;
       await press(page.byTest('companies-act-send')[0]);
       await until(() => page.byTest('companies-notice').length > 0);
+      await until(() => focusChecks.length > f0);
       const out = [
+        focusChecks.slice(f0).map((c) => `${c.sel} ${c.found}`),
         words,
         flat(page.byTest('companies-notice')[0]),
         page.byTest('companies-revealed-token')[0]?.props.value ?? null,
@@ -21136,6 +21218,7 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
       ],
       [
         [
+          ['#companies-revealed-token true'],
           [
             ses.t('companies.act.what.unlink', B),
             ses.t('companies.act.then.unlink', B),
@@ -21148,6 +21231,7 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
           false,
         ],
         [
+          ['#companies-revealed-token true'],
           [
             ses.t('companies.act.what.unlink', B),
             ses.t('companies.act.then.unlink', B),
@@ -21161,6 +21245,7 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
           false,
         ],
         [
+          ['#companies-notice true'],
           [
             ses.t('companies.act.what.unlink', B),
             ses.t('companies.act.then.unlink', B),
@@ -21171,7 +21256,7 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
           false,
         ],
       ],
-      'Unlink: unlinked with a new key (for the next workspace’s secret); still linked after the key was replaced (for that workspace’s secret); main’s key kept where Pacioli starts (no key shown); always in our words, never the server’s why'
+      'Unlink: unlinked with a new key (for the next workspace’s secret); still linked after the key was replaced (for that workspace’s secret); main’s key kept where Pacioli starts (no key shown, focus on the notice, S3-3); always in our words, never the server’s why'
     );
 
     // 7. A refusal: words only, the code as data-code (Product/UX r121 e).
@@ -21184,13 +21269,25 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
     };
     await press(inRow(rowOf(page, 'synth-b'), 'companies-unlink')[0]);
     fire(page.byTest('companies-act-reason')[0], 'P3: again');
+    const refusedFocus = focusChecks.length;
     await press(page.byTest('companies-act-send')[0]);
     await until(() => page.byTest('companies-act-error').length > 0);
+    await until(() => focusChecks.length > refusedFocus);
     const err = page.byTest('companies-act-error')[0];
     t.deepEqual(
-      [flat(err), err?.props['data-code']],
-      [ses.t('companies.refused.companyNotBound'), 'company_not_bound'],
-      'a refused Unlink in words only; the code is data-code'
+      [
+        flat(err),
+        err?.props['data-code'],
+        err?.props.id,
+        focusChecks.slice(refusedFocus),
+      ],
+      [
+        ses.t('companies.refused.companyNotBound'),
+        'company_not_bound',
+        'companies-act-error',
+        [{ sel: '#companies-act-error', found: true }],
+      ],
+      'a refused Unlink in words only; the code is data-code; focus goes to the error, in the dialog (S3-3)'
     );
     page.unmount();
 
@@ -25305,7 +25402,17 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       further,
       COMPANY_REASONS.map((r) =>
         isWs(r)
-          ? [r, [ses.t('agentAccess.askOwner')], 0, 1]
+          ? [
+              r,
+              [
+                // Product/UX S3-1: that alert's own fix needs no owner.
+                r === 'workspace_has_company'
+                  ? 'If you’d rather the owner link it to a new workspace, ask them on Companies.'
+                  : ses.t('agentAccess.askOwner'),
+              ],
+              0,
+              1,
+            ]
           : [
               r,
               [],

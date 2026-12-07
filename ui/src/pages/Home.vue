@@ -96,7 +96,9 @@ const alerts = computed(() => openAlerts(access.data.value));
  * #83 P3 (Product/UX S2-1, lead r106): a workspace alert's "Open Companies"
  * lands on this company's row, where the owner replaces or unlinks its key.
  * A further company's approver can't do either: their alert says to ask
- * the installation's owner instead.
+ * the installation's owner instead. Product/UX S3-1: for a workspace that
+ * keeps another company, the alert's own fix needs no owner, so the line
+ * only offers them.
  */
 const isWorkspace = (a: AccessAlert) =>
   a.scope === 'company' && WORKSPACE_REASONS.includes(a.reason);
@@ -212,7 +214,13 @@ onMounted(() => {
           class="text-sm"
           data-test="home-agent-alert-ask-owner"
         >
-          {{ t('agentAccess.askOwner') }}
+          {{
+            t(
+              a.reason === 'workspace_has_company'
+                ? 'agentAccess.askOwnerHasCompany'
+                : 'agentAccess.askOwner'
+            )
+          }}
         </p>
         <Button
           v-else

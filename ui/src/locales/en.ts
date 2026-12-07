@@ -2750,6 +2750,8 @@ export default language({
     'agentAccess.do.companies': 'Open Companies',
     'agentAccess.askOwner':
       'Only the installation’s owner can replace or unlink this company’s agent key: ask them to do it on Companies, then dismiss this.',
+    'agentAccess.askOwnerHasCompany':
+      'If you’d rather the owner link it to a new workspace, ask them on Companies.',
     'agentAccess.dismiss': 'Dismiss',
     'agentAccess.dismissTitle': 'Dismiss this alert?',
     'agentAccess.dismissWhat':
@@ -2837,6 +2839,8 @@ export default language({
     'companies.act.title.replaceKey': 'Replace {name}’s agent key',
     'companies.act.what.replaceKey':
       '{name} gets a new agent key, shown once on this page. The old key is refused from the next call, wherever it is. Its workspace link stays. Recorded in your log.',
+    'companies.act.what.replaceKeyUnlinked':
+      '{name} gets a new agent key, shown once on this page. The old key is refused from the next call, wherever it is. It isn’t linked to a workspace yet. Recorded in your log.',
     'companies.act.then.replaceKey':
       'Then put the new key in workspace {slug}’s secret in RealTimeX (Settings → Secrets), in place of the old one.',
     'companies.act.then.replaceKeyUnlinked':
@@ -2850,13 +2854,13 @@ export default language({
     'companies.act.send.unlink': 'Unlink',
     'companies.act.title.link': 'Link {name} to a workspace',
     'companies.act.what.link':
-      '{name}’s agent key will work from this workspace only, before its agent calls from it. The key stays the same. Recorded in your log.',
+      '{name}’s agent key will work from this workspace only, even before its agent’s first call from it. The key stays the same. Recorded in your log.',
     'companies.act.send.link': 'Link',
     'companies.done.linked': '{name} is linked to workspace {slug}.',
     'companies.done.unlinked':
       '{name} is unlinked from workspace {slug}. Its new agent key is below.',
     'companies.done.unlinkedKeyKept':
-      '{name} is unlinked from workspace {slug}, but its agent key is set in PACIOLI_AGENT_TOOL_TOKEN where Pacioli is started, so it was kept: that workspace’s next call would link it again. Link the new workspace now, then change the key there and restart Pacioli.',
+      '{name} is unlinked from workspace {slug}, but its agent key is set in PACIOLI_AGENT_TOOL_TOKEN where Pacioli is started, so it was kept: that workspace’s next call would link it again. Link the new workspace now. Then set a new key in PACIOLI_AGENT_TOOL_TOKEN, restart Pacioli, and put that key in the new workspace’s secret.',
     'companies.done.unlinkStillLinked':
       '{name}’s agent key was replaced (it’s below), but Pacioli couldn’t remove the link, so it is still linked to workspace {slug}. Put the new key in that workspace’s secret, or try Unlink again.',
     'companies.replaced.putIn':

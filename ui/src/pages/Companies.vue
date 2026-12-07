@@ -418,6 +418,10 @@ async function sendAct() {
     // (lead r99 addendum 1): focusAfter waits a turn, so the closing
     // dialog has handed focus back to the row's button first.
     if (revealed.value) void focusAfter('#companies-revealed-token');
+    // #83 P3 (Product/UX S3-3): after a Link, or an Unlink that kept the
+    // key (no key to show), to the notice that says what happened.
+    else if (notice.value && (a.kind === 'link' || a.kind === 'unlink'))
+      void focusAfter('#companies-notice');
     // tools-verify2 r72: the list reloads with what's shown kept, so the key
     // card (and the focus on it) stays while it does.
     await list.load({ keep: true });
@@ -428,6 +432,9 @@ async function sendAct() {
       err instanceof ApiError && err.code === 'company_has_pending'
         ? pendingWork(err.details)
         : null;
+    // #83 P3 (Product/UX S3-3): a refusal (main's key in the environment,
+    // say) is read where it is, in the dialog.
+    void focusAfter('#companies-act-error');
   } finally {
     actSending.value = false;
   }
@@ -498,6 +505,7 @@ function switchCompany() {
     <template v-if="view && view.owner">
       <Alert
         v-if="notice"
+        id="companies-notice"
         tone="ok"
         role="status"
         data-test="companies-notice"
@@ -1085,15 +1093,22 @@ function switchCompany() {
         @close="closeAct"
       >
         <template #title>{{
-          act ? t(`companies.act.title.${act.kind}`, { name: act.name }) : ''
+          act
+            ? t(`companies.act.title.${act.kind}`, {
+                name: act.name,
+                slug: act.slug,
+              })
+            : ''
         }}</template>
         <template #description>
           <p v-if="act" data-test="companies-act-what">
             {{
-              t(`companies.act.what.${act.kind}`, {
-                name: act.name,
-                slug: act.slug,
-              })
+              t(
+                act.kind === 'replaceKey' && !act.slug
+                  ? 'companies.act.what.replaceKeyUnlinked'
+                  : `companies.act.what.${act.kind}`,
+                { name: act.name, slug: act.slug }
+              )
             }}
           </p>
           <!-- #83 P3 (Product/UX S3-4): where the new key goes. -->
@@ -1168,6 +1183,7 @@ function switchCompany() {
           </div>
           <Alert
             v-if="actError"
+            id="companies-act-error"
             tone="error"
             :data-code="actErrorCode"
             data-test="companies-act-error"

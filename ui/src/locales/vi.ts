@@ -2699,6 +2699,8 @@ export default language({
     'agentAccess.do.companies': 'Mở trang Công ty',
     'agentAccess.askOwner':
       'Chỉ chủ sở hữu bản cài đặt mới thay hoặc bỏ liên kết được mã agent của công ty này: hãy nhờ họ làm trên trang Công ty, rồi bấm Bỏ qua.',
+    'agentAccess.askOwnerHasCompany':
+      'Nếu bạn muốn chủ sở hữu liên kết công ty với một không gian làm việc mới, hãy nhờ họ trên trang Công ty.',
     'agentAccess.dismiss': 'Bỏ qua',
     'agentAccess.reason.approver_key_connected':
       'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
@@ -2786,6 +2788,8 @@ export default language({
     'companies.act.title.replaceKey': 'Thay mã agent của {name}',
     'companies.act.what.replaceKey':
       '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Liên kết không gian làm việc vẫn giữ. Được ghi vào nhật ký của bạn.',
+    'companies.act.what.replaceKeyUnlinked':
+      '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Công ty chưa liên kết với không gian làm việc nào. Được ghi vào nhật ký của bạn.',
     'companies.act.then.replaceKey':
       'Sau đó, hãy đặt mã mới vào secret của không gian làm việc {slug} trong RealTimeX (Settings → Secrets), thay cho mã cũ.',
     'companies.act.then.replaceKeyUnlinked':
@@ -2806,7 +2810,7 @@ export default language({
     'companies.done.unlinked':
       '{name} đã bỏ liên kết khỏi không gian làm việc {slug}. Mã agent mới ở bên dưới.',
     'companies.done.unlinkedKeyKept':
-      '{name} đã bỏ liên kết khỏi không gian làm việc {slug}, nhưng mã agent được đặt trong PACIOLI_AGENT_TOOL_TOKEN ở nơi khởi động Pacioli nên vẫn được giữ: lệnh gọi tiếp theo từ không gian đó sẽ liên kết lại. Hãy liên kết không gian mới ngay, rồi đổi mã ở đó và khởi động lại Pacioli.',
+      '{name} đã bỏ liên kết khỏi không gian làm việc {slug}, nhưng mã agent được đặt trong PACIOLI_AGENT_TOOL_TOKEN ở nơi khởi động Pacioli nên vẫn được giữ: lệnh gọi tiếp theo từ không gian đó sẽ liên kết lại. Hãy liên kết không gian mới ngay. Sau đó đặt mã mới trong PACIOLI_AGENT_TOOL_TOKEN, khởi động lại Pacioli và đặt mã đó vào secret của không gian mới.',
     'companies.done.unlinkStillLinked':
       'Mã agent của {name} đã được thay (ở bên dưới), nhưng Pacioli không gỡ được liên kết nên công ty vẫn liên kết với không gian làm việc {slug}. Hãy đặt mã mới vào secret của không gian đó, hoặc thử Bỏ liên kết lần nữa.',
     'companies.replaced.putIn':
