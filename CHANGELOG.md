@@ -34,7 +34,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The boot log says the company left is linked to the workspace now, as the only company left (written to its `workspace.json`).
   - Once a tie ends by the other company's first call, the company left's alert tells its refusal in the past, says since when the company is linked to that workspace, and asks to dismiss it once its agent works; it no longer sends its approver to the owner.
   - Each refused reason on a company's row is a line of its own. Home says "so neither is linked" for a tie of two companies, and Vietnamese says one call refused from a tie "at" its time.
-- **The skill's helper reads the tool manifest with the key** ([#83](https://github.com/therealtimex/pacioli/issues/83)). `pacioli-call.js --manifest` reads `GET /api/agent-tools` with the company's agent key from RealTimeX's secrets, sent only to Pacioli on this computer and masked in what it prints, and the skill's "Read it first" uses it.
+- **The skill's helper reads the tool manifest with the key** ([#83](https://github.com/therealtimex/pacioli/issues/83)). `pacioli-call.js --manifest` reads `GET /api/agent-tools` with the company's agent key from RealTimeX's secrets, sent only to Pacioli on this computer and masked in what it prints, and the skill's "Read it first" uses it. A reader that stops early no longer makes the helper fail when the program reading it holds a socket rather than a pipe (as RealTimeX's does on macOS).
 
 ### Changed
 - **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).
