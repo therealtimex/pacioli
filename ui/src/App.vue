@@ -13,6 +13,7 @@ import { session, signOut, t } from './lib/session';
 import { api } from './lib/useApi';
 import { build } from './lib/build';
 import { focusHeading } from './lib/focusHeading';
+import { loadCompany } from './lib/companyLoad';
 import { PAGE_CENTRED, PAGE_WIDTHS, ROUTE_TITLES } from './lib/nav';
 import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
@@ -21,6 +22,7 @@ import AccountMenu from './components/AccountMenu.vue';
 import MenuDrawer from './components/MenuDrawer.vue';
 import ShellNav from './components/ShellNav.vue';
 import Button from './components/ui/Button.vue';
+import Skeleton from './components/ui/Skeleton.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -52,39 +54,18 @@ watch(
 // which can't tell companies apart), whether it is the owner's, and the
 // company's own settings: loaded once signed in, so the sign-in screen shows
 // nothing about any company. A later answer for an earlier token is dropped.
+// ui r135: its zone too, tried again if the server is briefly away; pages
+// wait for it (lib/companyLoad).
 watch(
   () => session.token,
-  async (token) => {
-    if (!token || session.company) return;
-    try {
-      const c = (await api.session(token)).company;
-      if (session.token !== token) return;
-      session.company = {
-        id: c.id,
-        name: c.name ?? '',
-        currency: c.currency ?? '',
-      };
-    } catch {
-      /* amounts fall back to 2 decimals */
-    }
-    // #65: a cashier reaches the session and the till only; the rest
-    // would be refused (CASHIER_NOT_ALLOWED).
-    if (session.role === 'cashier') return;
-    try {
-      const list = await api.companies(token);
-      if (session.token === token) session.owner = list.owner;
-    } catch {
-      /* not the owner, as far as this page knows */
-    }
-    // The company's own decimals and fiscal year (WP4 view route); optional.
-    try {
-      const view = (await api.view<{ company: CompanyView }>(token, 'company'))
-        .company;
-      if (session.token === token) session.companyView = view;
-    } catch {
-      /* Intl decimals and the calendar year are used instead */
-    }
-  },
+  (token) =>
+    token &&
+    loadCompany(token, {
+      session: (tk) => api.session(tk),
+      companies: (tk) => api.companies(tk),
+      companyView: async (tk) =>
+        (await api.view<{ company: CompanyView }>(tk, 'company')).company,
+    }),
   { immediate: true }
 );
 
@@ -263,7 +244,16 @@ onBeforeUnmount(() => {
         :data-centred="pageCentred || undefined"
         data-test="content"
       >
-        <router-view />
+        <!-- ui r135 (Product/UX S4 2): the page waits for the company's
+             zone, so its times never show in the browser's zone first. -->
+        <div
+          v-if="session.token && session.zoneLoading"
+          class="mx-auto max-w-5xl p-3 sm:p-6"
+          data-test="zone-loading"
+        >
+          <Skeleton :label="t('app.loading')" :lines="3" />
+        </div>
+        <router-view v-else />
       </div>
     </div>
     <MenuDrawer

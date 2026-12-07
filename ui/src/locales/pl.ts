@@ -3159,10 +3159,40 @@ export default language({
     'settings.zone.confirmWhat':
       'Od teraz każda godzina na stronach tej firmy jest pokazywana w tej strefie, dla każdego, kto się do niej loguje. Zapisane godziny i daty kalendarzowe się nie zmieniają.',
     'settings.zone.changed':
-      'Godziny są teraz pokazywane w strefie {zone} (zapisano jako {id}).',
+      'Godziny są teraz pokazywane w strefie {zone}. Zapisano jako {id}.',
     'settings.zone.change': 'Strefa czasowa: {from} → {to}',
     'settings.zone.fromCountry': '{zone}, strefa kraju',
     'settings.zone.fallbackWords': 'UTC (nie wybrano)',
+    // ui r135 (Product/UX S3s, S4s on #84 P2).
+    'settings.zone.source.fallbackSeveral':
+      'UTC, dopóki nie wybierzesz strefy: {country} ma kilka stref czasowych.',
+    'settings.zone.source.fallbackNone':
+      'UTC, dopóki nie wybierzesz strefy: {country} nie ma jednej strefy czasowej.',
+    'settings.zone.backToUtc': 'Wróć do UTC',
+    'settings.zone.confirmUtc': 'Znowu pokazywać godziny tej firmy w UTC?',
+    'settings.zone.confirmUtcWhat':
+      '{country} nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
+    'settings.zone.useComputer': 'Użyj strefy {zone}, strefy tego komputera',
+    'home.zone.fallbackSeveral':
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} ma kilka stref czasowych.',
+    'home.zone.fallbackNone':
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} nie ma jednej strefy czasowej.',
+    // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.cashier_create': 'Dodano kasjera: {name}',
+    'settings.log.action.cashier_revoke': 'Odwołano kasjera: {name}',
+    'settings.log.action.agent_refusals_dismissed':
+      'Ukryto odrzucone wywołania agenta',
+    'settings.log.action.agent_token_shown': 'Pokazano klucz agenta',
+    'settings.log.action.agent_token_replaced': 'Wymieniono klucz agenta: {id}',
+    'settings.log.action.company_create': 'Utworzono firmę: {id}',
+    'settings.log.action.company_archive': 'Zarchiwizowano firmę: {id}',
+    'settings.log.action.company_unarchive': 'Przywrócono firmę: {id}',
+    'settings.log.action.company_rename': 'Zmieniono nazwę firmy: {id}',
+    'settings.log.action.company_token_shown':
+      'Pokazano klucz zatwierdzającego: {id}',
+    'settings.log.action.workspace_bound': 'Połączono obszar roboczy: {id}',
+    'settings.log.action.workspace_unbound': 'Odłączono obszar roboczy: {id}',
+    'settings.log.action.decide_cancel': 'Zdecydowano o anulowaniu: {name}',
     'home.zone.fallback':
       'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy (jej kraj ma kilka stref albo żadnej).',
     'home.zone.pick': 'Wybierz strefę czasową',
