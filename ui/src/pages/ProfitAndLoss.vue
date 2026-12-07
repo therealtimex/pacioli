@@ -5,6 +5,11 @@
  * see plColumns). Income, its total, expense, its total, net profit; the
  * account tree indented, groups in bold. A table from 640 px; labelled
  * cards below.
+ *
+ * #72 R1: one bar (Period, Compare with, Columns), applied at once. With
+ * no dates in the address the view picks the year to date and the bar
+ * shows its dates; one column by default. R2: every figure opens its
+ * account's ledger with the column's query (the view's `ledger`).
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -13,6 +18,7 @@ import {
   groupedPlColumns,
   groupedPlRows,
   isGrouped,
+  ledgerLink,
   plColumns,
   plRows,
   type GroupedProfitAndLoss,
@@ -25,15 +31,15 @@ import {
   type DimensionQuery,
 } from '../lib/dimensions';
 import { t } from '../lib/session';
-import { amt, day, periodText } from '../lib/format';
+import { amt, day, isIsoDate, periodText, today } from '../lib/format';
+import { defaultPeriod } from '../lib/views';
+import { session } from '../lib/session';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
-import Tabs from '../components/ui/Tabs.vue';
-import PeriodPicker from '../components/PeriodPicker.vue';
+import StatementBar from '../components/StatementBar.vue';
 import CsvButton from '../components/CsvButton.vue';
 import DimensionFilter from '../components/DimensionFilter.vue';
 
@@ -41,15 +47,40 @@ const route = useRoute();
 const router = useRouter();
 // Literal class names, so the Tailwind purge keeps them.
 const INDENT = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16'];
-const PERIODICITY = ['monthly', 'quarterly', 'yearly'] as const;
+/** #72 R1: one column (the whole range) unless asked. */
+const PERIODICITY = ['none', 'monthly', 'quarterly', 'yearly'] as const;
 const COMPARE = ['none', 'previousPeriod', 'previousYear'] as const;
 /** #42 P4 step 4: columns by period, or by cost centre or project. */
 const GROUP_BY = ['none', 'costCenter', 'project'] as const;
-const period = usePeriod();
+/** A date in the address, or '' (then the view picks it). */
+const dateQ = (k: string) => {
+  const v = route.query[k];
+  return typeof v === 'string' && isIsoDate(v) ? v : '';
+};
+/**
+ * #72 R1: the dates shown: the address's, else the view's (the year to
+ * date), else, before the first answer, the year so far as the company's
+ * fiscal year gives it.
+ */
+const period = computed(() => {
+  const fy = defaultPeriod(session.companyView, today());
+  const guess = {
+    from: fy.from,
+    to: today() < fy.to ? today() : fy.to,
+  };
+  return {
+    from: dateQ('from') || pl.data.value?.fromDate || guess.from,
+    to: dateQ('to') || pl.data.value?.toDate || guess.to,
+  };
+});
+/** #72: from the balance sheet's profit, the P&L counts closing entries. */
+const withClosing = computed(
+  () => route.query.includeClosingEntries === 'true'
+);
 const periodicity = computed(() =>
   (PERIODICITY as readonly string[]).includes(String(route.query.periodicity))
     ? String(route.query.periodicity)
-    : 'monthly'
+    : 'none'
 );
 const compare = computed(() =>
   (COMPARE as readonly string[]).includes(String(route.query.compare))
@@ -62,23 +93,32 @@ const groupBy = computed(() =>
     : 'none'
 );
 const grouped = computed(() => groupBy.value !== 'none');
+/** The bar's Columns: a periodicity, or a cost centre or project. */
+const columnsChoice = computed(() =>
+  grouped.value ? groupBy.value : periodicity.value
+);
 /** #42: the filter in the address (a centre or project, or none set). */
 const dims = computed(() => dimensionQuery(route.query));
 /**
  * By cost centre or project, the view takes no periodicity, comparison or
  * filter (it refuses them): only the dates.
  */
-const params = (format?: string) =>
-  grouped.value
-    ? { from: period.value.from, to: period.value.to, groupBy: groupBy.value, format }
+const params = (format?: string) => {
+  const dates = {
+    from: dateQ('from') || undefined,
+    to: dateQ('to') || undefined,
+    includeClosingEntries: withClosing.value ? 'true' : undefined,
+  };
+  return grouped.value
+    ? { ...dates, groupBy: groupBy.value, format }
     : {
-        from: period.value.from,
-        to: period.value.to,
+        ...dates,
         periodicity: periodicity.value,
         compare: compare.value === 'none' ? undefined : compare.value,
         ...dims.value,
         format,
       };
+};
 const pl = useLoad(
   async () =>
     (
@@ -108,6 +148,11 @@ const dimOptions = ref<ReturnType<typeof filterOptions>>({
 });
 const hasDims = computed(
   () => dimOptions.value.costCenters.length + dimOptions.value.projects.length > 0
+);
+const columnOptions = computed(() =>
+  hasDims.value
+    ? [...PERIODICITY, 'costCenter', 'project']
+    : [...PERIODICITY]
 );
 onMounted(async () => {
   try {
@@ -144,12 +189,38 @@ async function csv() {
     await api.view<{ profitAndLoss: ProfitAndLoss }>(token(), 'profit-and-loss', params('csv'))
   ).profitAndLoss.csv;
 }
-function setQuery(key: string, value: string) {
-  void router.replace({ query: { ...route.query, [key]: value } });
+function setBar(key: string, value: string) {
+  if (key === 'columns') {
+    const g = value === 'costCenter' || value === 'project';
+    void router.replace({
+      query: {
+        ...route.query,
+        groupBy: g ? value : undefined,
+        periodicity: g ? undefined : value,
+      },
+    });
+  } else if (key === 'compare')
+    void router.replace({
+      query: {
+        ...route.query,
+        compare: value === 'none' ? undefined : value,
+      },
+    });
 }
+/** #72 R2: a figure's ledger (its account, its column's query), or null. */
+const link = (account: string | undefined, j: number) =>
+  ledgerLink(account, columns.value[j]?.ledger);
 onMounted(pl.load);
 watch(
-  [period, periodicity, compare, groupBy, () => JSON.stringify(dims.value)],
+  [
+    () => dateQ('from'),
+    () => dateQ('to'),
+    withClosing,
+    periodicity,
+    compare,
+    groupBy,
+    () => JSON.stringify(dims.value),
+  ],
   () => void pl.load()
 );
 </script>
@@ -160,53 +231,17 @@ watch(
     data-test="profit-and-loss"
   >
     <h1 class="text-2xl font-semibold">{{ t('pl.title') }}</h1>
-    <div class="flex flex-wrap items-end gap-4">
-      <PeriodPicker :from="period.from" :to="period.to" />
-      <Tabs
-        v-if="hasDims"
-        :model-value="groupBy"
-        :items="
-          GROUP_BY.map((g) => ({
-            value: g,
-            label: t(`pl.groupBy.${g}`),
-            attrs: { 'data-group-by': g },
-          }))
-        "
-        :label="t('pl.groupBy')"
-        id-base="pl-group"
-        controls="pl-panel"
-        @update:model-value="(v) => setQuery('groupBy', v)"
-      />
-      <Tabs
-        v-if="!grouped"
-        :model-value="periodicity"
-        :items="
-          PERIODICITY.map((p) => ({
-            value: p,
-            label: t(`pl.periodicity.${p}`),
-            attrs: { 'data-periodicity': p },
-          }))
-        "
-        :label="t('pl.periodicity')"
-        id-base="pl-periodicity"
-        controls="pl-panel"
-        @update:model-value="(v) => setQuery('periodicity', v)"
-      />
-      <Tabs
-        v-if="!grouped"
-        :model-value="compare"
-        :items="
-          COMPARE.map((c) => ({
-            value: c,
-            label: t(`pl.compare.${c}`),
-            attrs: { 'data-compare': c },
-          }))
-        "
-        :label="t('pl.compare')"
-        id-base="pl-compare"
-        controls="pl-panel"
-        @update:model-value="(v) => setQuery('compare', v)"
-      />
+    <StatementBar
+      id-base="pl"
+      :from="period.from"
+      :to="period.to"
+      :compare="grouped ? 'none' : compare"
+      :compare-options="grouped ? [] : COMPARE"
+      compare-words="pl.compare"
+      :columns="columnsChoice"
+      :column-options="columnOptions"
+      @set="setBar"
+    >
       <DimensionFilter
         v-if="!grouped"
         :query="dims"
@@ -222,12 +257,19 @@ watch(
             'profit-and-loss',
             period.from,
             period.to,
-            periodicity,
+            periodicity === 'none' ? null : periodicity,
             compare === 'none' ? null : compare
           )
         "
       />
-    </div>
+    </StatementBar>
+    <p
+      v-if="withClosing"
+      class="text-sm text-text-muted"
+      data-test="pl-with-closing"
+    >
+      {{ t('pl.withClosingEntries') }}
+    </p>
     <Alert v-if="pl.error.value" tone="error">{{ pl.error.value }}</Alert>
     <Skeleton
       v-if="pl.loading.value && !pl.data.value"
@@ -254,16 +296,16 @@ watch(
     >
       {{ t(`pl.groupedNote.${groupBy}`) }}
     </p>
+    <!-- #72 R1: a wide table scrolls in its own frame, not the page. -->
     <Card
       v-if="pl.data.value"
       id="pl-panel"
       tabindex="0"
       as="div"
       class="overflow-x-auto"
-      role="tabpanel"
-      :aria-labelledby="
-        grouped ? `pl-group-${groupBy}` : `pl-periodicity-${periodicity}`
-      "
+      role="region"
+      :aria-label="t('statement.frame', { title: t('pl.title') })"
+      data-test="statement-frame"
     >
       <!-- Up to 639 px one card per row: the account, then every column
            labelled with its period. -->
@@ -364,7 +406,23 @@ watch(
               role="cell"
               :data-label="columnLabel(c)"
             >
-              {{ r.values[j] === '' ? '' : amt(r.values[j]) }}
+              <router-link
+                v-if="r.values[j] !== '' && link(r.account, j)"
+                :to="link(r.account, j)!"
+                class="fig-link"
+                :aria-label="
+                  t('statement.openLedger', {
+                    amount: amt(r.values[j]),
+                    account: r.account ?? '',
+                    column: columnLabel(c),
+                  })
+                "
+                data-test="pl-figure-link"
+                >{{ amt(r.values[j]) }}</router-link
+              >
+              <template v-else>{{
+                r.values[j] === '' ? '' : amt(r.values[j])
+              }}</template>
             </td>
           </tr>
         </tbody>

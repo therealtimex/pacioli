@@ -43,7 +43,8 @@ export interface GalleryEntry {
   /** In the address. */
   id: string;
   title: string;
-  group: 'Base components';
+  /** Base components (ui/), or the app's own (#72 R1: Statements). */
+  group: 'Base components' | 'Statements';
   /** The component, relative to ui/src/components (ui/Button.vue). */
   source: string;
   /** One line: what it is for. */

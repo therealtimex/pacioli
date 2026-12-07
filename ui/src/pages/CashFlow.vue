@@ -5,34 +5,52 @@
  * the profit and loss. Operating, investing, financing, each line's accounts
  * indented under it, then the cash. Under it, the classification `basis`
  * behind every line. A table from 640 px; labelled cards below.
+ *
+ * #72 R1: one bar (Period, Compare with, Columns), applied at once; with no
+ * dates the view picks the year to date; one column by default, and a
+ * tie-out line: cash at the start + net change = cash at the end. R2: an
+ * account row's figures open its ledger, and the cash lines the cash
+ * account's when there is one (the view's `ledger` per column).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { cfColumns, cfLineLabel, cfRows, type CashFlow } from '../lib/reports';
-import { csvFileName } from '../lib/statements';
-import { t } from '../lib/session';
-import { amt, day, periodText } from '../lib/format';
+import { csvFileName, ledgerLink } from '../lib/statements';
+import { session, t } from '../lib/session';
+import { amt, day, isIsoDate, periodText, today } from '../lib/format';
+import { defaultPeriod } from '../lib/views';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
-import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
-import Tabs from '../components/ui/Tabs.vue';
-import PeriodPicker from '../components/PeriodPicker.vue';
+import StatementBar from '../components/StatementBar.vue';
 import CsvButton from '../components/CsvButton.vue';
 
 const route = useRoute();
 const router = useRouter();
 // Literal class names, so the Tailwind purge keeps them.
 const INDENT = ['pl-0', 'pl-4', 'pl-8', 'pl-12'];
-const PERIODICITY = ['monthly', 'quarterly', 'yearly'] as const;
+/** #72 R1: one column (the whole range) unless asked. */
+const PERIODICITY = ['none', 'monthly', 'quarterly', 'yearly'] as const;
 const COMPARE = ['none', 'previousPeriod', 'previousYear'] as const;
-const period = usePeriod();
+/** A date in the address, or '' (then the view picks it). */
+const dateQ = (k: string) => {
+  const v = route.query[k];
+  return typeof v === 'string' && isIsoDate(v) ? v : '';
+};
+/** The dates shown: the address's, else the view's, else the year so far. */
+const period = computed(() => {
+  const fy = defaultPeriod(session.companyView, today());
+  return {
+    from: dateQ('from') || cf.data.value?.fromDate || fy.from,
+    to: dateQ('to') || cf.data.value?.toDate || (today() < fy.to ? today() : fy.to),
+  };
+});
 const periodicity = computed(() =>
   (PERIODICITY as readonly string[]).includes(String(route.query.periodicity))
     ? String(route.query.periodicity)
-    : 'yearly'
+    : 'none'
 );
 const compare = computed(() =>
   (COMPARE as readonly string[]).includes(String(route.query.compare))
@@ -40,8 +58,8 @@ const compare = computed(() =>
     : 'none'
 );
 const params = (format?: string) => ({
-  from: period.value.from,
-  to: period.value.to,
+  from: dateQ('from') || undefined,
+  to: dateQ('to') || undefined,
   periodicity: periodicity.value,
   compare: compare.value === 'none' ? undefined : compare.value,
   format,
@@ -73,11 +91,22 @@ function cfLineText(line: string) {
   const l = cfLineLabel(line, line);
   return l.labelKey ? t(l.label) : l.label;
 }
-function setQuery(key: string, value: string) {
-  void router.replace({ query: { ...route.query, [key]: value } });
+function setBar(key: string, value: string) {
+  if (key === 'columns')
+    void router.replace({ query: { ...route.query, periodicity: value } });
+  else if (key === 'compare')
+    void router.replace({
+      query: { ...route.query, compare: value === 'none' ? undefined : value },
+    });
 }
+/** #72 R2: a figure's ledger (its account, its column's query), or null. */
+const link = (account: string | undefined, j: number) =>
+  ledgerLink(account, columns.value[j]?.ledger);
 onMounted(cf.load);
-watch([period, periodicity, compare], () => void cf.load());
+watch(
+  [() => dateQ('from'), () => dateQ('to'), periodicity, compare],
+  () => void cf.load()
+);
 </script>
 
 <template>
@@ -86,36 +115,17 @@ watch([period, periodicity, compare], () => void cf.load());
     data-test="cash-flow"
   >
     <h1 class="text-2xl font-semibold">{{ t('cf.title') }}</h1>
-    <div class="flex flex-wrap items-end gap-4">
-      <PeriodPicker :from="period.from" :to="period.to" />
-      <Tabs
-        :model-value="periodicity"
-        :items="
-          PERIODICITY.map((p) => ({
-            value: p,
-            label: t(`pl.periodicity.${p}`),
-            attrs: { 'data-periodicity': p },
-          }))
-        "
-        :label="t('pl.periodicity')"
-        id-base="cf-periodicity"
-        controls="cf-panel"
-        @update:model-value="(v) => setQuery('periodicity', v)"
-      />
-      <Tabs
-        :model-value="compare"
-        :items="
-          COMPARE.map((c) => ({
-            value: c,
-            label: t(`pl.compare.${c}`),
-            attrs: { 'data-compare': c },
-          }))
-        "
-        :label="t('pl.compare')"
-        id-base="cf-compare"
-        controls="cf-panel"
-        @update:model-value="(v) => setQuery('compare', v)"
-      />
+    <StatementBar
+      id-base="cf"
+      :from="period.from"
+      :to="period.to"
+      :compare="compare"
+      :compare-options="COMPARE"
+      compare-words="pl.compare"
+      :columns="periodicity"
+      :column-options="PERIODICITY"
+      @set="setBar"
+    >
       <CsvButton
         :fetch-csv="csv"
         :file-name="
@@ -123,12 +133,12 @@ watch([period, periodicity, compare], () => void cf.load());
             'cash-flow',
             period.from,
             period.to,
-            periodicity,
+            periodicity === 'none' ? null : periodicity,
             compare === 'none' ? null : compare
           )
         "
       />
-    </div>
+    </StatementBar>
     <Alert v-if="cf.error.value" tone="error">{{ cf.error.value }}</Alert>
     <Skeleton
       v-if="cf.loading.value && !cf.data.value"
@@ -148,11 +158,18 @@ watch([period, periodicity, compare], () => void cf.load());
           }}
         </template>
       </p>
+      <!-- #72 R1: the tie-out, in figures: the whole range's opening, net
+           change and closing, as the view gives them. -->
       <Alert
         :tone="cf.data.value.reconciles ? 'ok' : 'error'"
         data-test="cf-reconciles"
+        :data-reconciles="cf.data.value.reconciles"
         >{{
-          t(cf.data.value.reconciles ? 'cf.reconciles' : 'cf.notReconciled')
+          t(cf.data.value.reconciles ? 'cf.tieOut' : 'cf.tieOutBroken', {
+            opening: amt(cf.data.value.openingCash.total),
+            change: amt(cf.data.value.netChange.total),
+            closing: amt(cf.data.value.closingCash.total),
+          })
         }}</Alert
       >
       <Card
@@ -160,8 +177,9 @@ watch([period, periodicity, compare], () => void cf.load());
         tabindex="0"
         as="div"
         class="overflow-x-auto"
-        role="tabpanel"
-        :aria-labelledby="`cf-periodicity-${periodicity}`"
+        role="region"
+        :aria-label="t('statement.frame', { title: t('cf.title') })"
+        data-test="statement-frame"
       >
         <table
           class="tbl tbl-statement tbl-cards tbl-cards-wide tbl-sticky"
@@ -226,7 +244,23 @@ watch([period, periodicity, compare], () => void cf.load());
                   role="cell"
                   :data-label="columnLabel(c)"
                 >
-                  {{ r.values[j] === '' ? '' : amt(r.values[j]) }}
+                  <router-link
+                    v-if="r.values[j] !== '' && link(r.account, j)"
+                    :to="link(r.account, j)!"
+                    class="fig-link"
+                    :aria-label="
+                      t('statement.openLedger', {
+                        amount: amt(r.values[j]),
+                        account: r.account ?? '',
+                        column: columnLabel(c),
+                      })
+                    "
+                    data-test="cf-figure-link"
+                    >{{ amt(r.values[j]) }}</router-link
+                  >
+                  <template v-else>{{
+                    r.values[j] === '' ? '' : amt(r.values[j])
+                  }}</template>
                 </td>
               </template>
             </tr>

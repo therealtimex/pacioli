@@ -4,8 +4,9 @@
  * the views only, never recomputed. No Vue, no DOM (tested in
  * ui/tests/testApprovalUi.spec.ts).
  */
-import { plColumns } from './statements';
+import { isOneColumn, plColumns } from './statements';
 import type {
+  LedgerQuery,
   Period,
   PeriodAmounts,
   ProfitAndLoss,
@@ -19,7 +20,7 @@ import type {
 export interface CashFlowLine extends PeriodAmounts {
   line: string;
   label: string;
-  accounts: (PeriodAmounts & { account: string })[];
+  accounts: (PeriodAmounts & { account: string; moved?: PeriodAmounts })[];
 }
 
 export interface CashFlowBasisAccount {
@@ -39,11 +40,14 @@ export interface CashFlow {
   method: string;
   currency: string;
   periods: Period[];
+  /** #72: the whole range's ledger (the total column). */
+  ledger?: LedgerQuery;
   comparative: {
     compare: string;
     fromDate: string;
     toDate: string;
     periods: Period[];
+    ledger?: LedgerQuery;
   } | null;
   operating: {
     netProfit: PeriodAmounts;
@@ -111,6 +115,11 @@ export interface ReportRow {
   level: number;
   /** One per column (none for a section heading). */
   values: string[];
+  /**
+   * #72: the account whose ledger a figure opens: an account row's own,
+   * or the cash lines' when the statement has one cash account.
+   */
+  account?: string;
 }
 
 /** The columns: the periods, the total, and with a comparison its own. */
@@ -119,6 +128,11 @@ export function cfColumns(cf: CashFlow): StatementColumn[] {
 }
 
 function values(a: PeriodAmounts, cf: CashFlow): string[] {
+  if (isOneColumn(cf)) {
+    const one = [a.total];
+    if (cf.comparative) one.push(a.comparative?.total ?? '');
+    return one;
+  }
   const out = [...a.amounts, a.total];
   if (cf.comparative) {
     const c = a.comparative ?? { amounts: [], total: '' };
@@ -154,7 +168,8 @@ export function cfRows(cf: CashFlow): ReportRow[] {
   const sum = (
     key: string,
     a: PeriodAmounts,
-    kind: 'total' | 'net' = 'total'
+    kind: 'total' | 'net' = 'total',
+    account?: string
   ) =>
     rows.push({
       kind,
@@ -162,6 +177,7 @@ export function cfRows(cf: CashFlow): ReportRow[] {
       labelKey: true,
       level: 0,
       values: values(a, cf),
+      ...(account ? { account } : {}),
     });
   const lines = (ls: CashFlowLine[]) => {
     for (const l of ls) {
@@ -178,6 +194,7 @@ export function cfRows(cf: CashFlow): ReportRow[] {
           labelKey: false,
           level: 2,
           values: values(a, cf),
+          account: a.account,
         });
     }
   };
@@ -207,14 +224,19 @@ export function cfRows(cf: CashFlow): ReportRow[] {
         labelKey: false,
         level: 1,
         values: values(a, cf),
+        account: a.account,
       });
     sum('cf.unclassifiedTotal', cf.unclassified.total);
   }
   sum('cf.netCashFromActivities', cf.netCashFromActivities);
   sum('cf.exchangeEffect', cf.exchangeEffect);
   sum('cf.netChange', cf.netChange, 'net');
-  sum('cf.openingCash', cf.openingCash);
-  sum('cf.closingCash', cf.closingCash, 'net');
+  // #72: the cash lines open the cash account's ledger when there is one;
+  // with several, their openings and closings add up, but no one ledger does.
+  const cash =
+    cf.basis?.cashAccounts?.length === 1 ? cf.basis.cashAccounts[0] : undefined;
+  sum('cf.openingCash', cf.openingCash, 'total', cash);
+  sum('cf.closingCash', cf.closingCash, 'net', cash);
   return rows;
 }
 

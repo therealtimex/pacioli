@@ -12,7 +12,8 @@ export type IconName =
   | 'folder-open'
   | 'sun'
   | 'moon'
-  | 'monitor';
+  | 'monitor'
+  | 'calendar';
 
 /** One tab of Tabs.vue. */
 export interface TabItem {
