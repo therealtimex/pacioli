@@ -89,6 +89,9 @@ export function harness(fyo: Fyo, prefix: string) {
    * Lead r98: a cash account's own realised difference is on
    * realisedExchangeOnCash (negated) and in the exchange effect, which is
    * the revaluation rows on cash plus those differences.
+   * #85: an opening entry (entryType Opening Entry) dated a period's first
+   * day is no movement of it: its rows are left out of the period here, and
+   * openingCash is checked as the cash rows before the first day plus those.
    */
   async function tieOut(t: test.Test, cf: Any, tag: string) {
     const raw = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -110,6 +113,18 @@ export function harness(fyo: Fyo, prefix: string) {
         })) as Any[]
       ).map((r) => r.name as string)
     );
+    const opening = new Set(
+      (
+        (await fyo.db.getAllRaw('JournalEntry', {
+          fields: ['name'],
+          filters: { entryType: 'Opening Entry' },
+        })) as Any[]
+      ).map((r) => r.name as string)
+    );
+    const opens = (r: Any, from: string) =>
+      r.referenceType === 'JournalEntry' &&
+      opening.has(r.referenceName) &&
+      ledgerDateToISO(r.date) === from;
     const roots = new Map(
       (
         (await fyo.db.getAllRaw('Account', {
@@ -148,10 +163,15 @@ export function harness(fyo: Fyo, prefix: string) {
       if (!liveJE.has(l.parent) || reval.has(l.parent)) continue;
       byEntry.set(l.parent, [...(byEntry.get(l.parent) ?? []), l]);
     }
-    const realised: { date: string; account: string; amount: Any }[] = [];
+    const realised: {
+      entry: string;
+      date: string;
+      account: string;
+      amount: Any;
+    }[] = [];
     // lead r98: the same on cash accounts (gain positive), for the exchange
     // effect.
-    const realisedCash: { date: string; amount: Any }[] = [];
+    const realisedCash: { entry: string; date: string; amount: Any }[] = [];
     for (const [entry, ls] of byEntry) {
       let generated = m(0);
       let sum = m(0);
@@ -186,9 +206,10 @@ export function harness(fyo: Fyo, prefix: string) {
         if (cash.has(l.account)) cashParts.push(amount);
       }
       if (!sum.eq(generated)) continue;
-      for (const x of parts) realised.push({ date: liveJE.get(entry)!, ...x });
+      for (const x of parts)
+        realised.push({ entry, date: liveJE.get(entry)!, ...x });
       for (const amount of cashParts)
-        realisedCash.push({ date: liveJE.get(entry)!, amount });
+        realisedCash.push({ entry, date: liveJE.get(entry)!, amount });
     }
     const onLine = new Set(
       (cf.basis.accounts as Any[])
@@ -215,6 +236,7 @@ export function harness(fyo: Fyo, prefix: string) {
       const wantRe = new Map<string, Any>();
       for (const x of realised) {
         if (x.date < from || x.date > to) continue;
+        if (x.date === from && opening.has(x.entry)) continue;
         wantRe.set(x.account, (wantRe.get(x.account) ?? m(0)).sub(x.amount));
       }
       // lead r98: the exchange effect is the revaluation rows on cash plus
@@ -222,11 +244,31 @@ export function harness(fyo: Fyo, prefix: string) {
       // on realisedExchangeOnCash.
       let onCash = m(0);
       for (const x of realisedCash)
-        if (x.date >= from && x.date <= to) onCash = onCash.add(x.amount);
+        if (
+          x.date >= from &&
+          x.date <= to &&
+          !(x.date === from && opening.has(x.entry))
+        )
+          onCash = onCash.add(x.amount);
+      // #85: the opening cash from the raw rows.
+      let openCash = m(0);
+      for (const r of raw) {
+        if (!cash.has(r.account)) continue;
+        if (ledgerDateToISO(r.date)! < from || opens(r, from))
+          openCash = openCash.add(m(r.debit ?? 0).sub(r.credit ?? 0));
+      }
+      n++;
+      if (cf.openingCash.amounts[i] !== s(openCash))
+        wrong.push({
+          tag,
+          from,
+          openingCash: cf.openingCash.amounts[i],
+          ledger: s(openCash),
+        });
       let revalCash = m(0);
       for (const r of raw) {
         const day = ledgerDateToISO(r.date)!;
-        if (day < from || day > to) continue;
+        if (day < from || day > to || opens(r, from)) continue;
         if (cash.has(r.account) && reval.has(r.referenceName))
           revalCash = revalCash.add(m(r.debit ?? 0).sub(r.credit ?? 0));
       }
@@ -250,7 +292,7 @@ export function harness(fyo: Fyo, prefix: string) {
         });
       for (const r of raw) {
         const day = ledgerDateToISO(r.date)!;
-        if (day < from || day > to) continue;
+        if (day < from || day > to || opens(r, from)) continue;
         if (cash.has(r.account)) continue;
         if (['Income', 'Expense'].includes(roots.get(r.account))) continue;
         const cd = m(r.credit ?? 0).sub(r.debit ?? 0);
@@ -315,7 +357,7 @@ export function harness(fyo: Fyo, prefix: string) {
     t.deepEqual(
       wrong,
       [],
-      `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, the realised part on realisedExchange, cash's own realised part on realisedExchangeOnCash and the exchange effect, lines = accounts, operating adds up`
+      `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, the realised part on realisedExchange, cash's own realised part on realisedExchangeOnCash and the exchange effect, the opening cash (an opening entry on the first day in it), lines = accounts, operating adds up`
     );
     t.ok(cf.reconciles, `${tag}: reconciles`);
   }
