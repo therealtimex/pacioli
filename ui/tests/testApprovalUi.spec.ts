@@ -20602,9 +20602,8 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       matchMedia: () => ({ matches: false }),
       ...stores,
     };
-  // Up to ~10 s: the full suite runs under load (lead, follow-ups r63).
   const until = async (ok: () => boolean) => {
-    for (let i = 0; i < 330 && !ok(); i++)
+    for (let i = 0; i < 100 && !ok(); i++)
       await new Promise((r) => setTimeout(r, 30));
   };
   // An input fires input; a select (#64: New company's country) change.
@@ -20670,15 +20669,18 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
     void (
       page.byTest('companies-new')[0]?.props.onSubmit as (e: unknown) => unknown
     )?.({ preventDefault() {} });
-    // The tokens and the listed row: the list is re-read after the made
-    // card shows, so wait for the row the assertion reads (r63 flake).
-    await until(
-      () =>
-        page.byTest('companies-made').length > 0 &&
-        page
-          .byTest('companies-row')
-          .some((n) => n.props['data-company'] === 'r63-second-co-sample')
-    );
+    await until(() => page.byTest('companies-made').length > 0);
+    // The list refreshes after the tokens show: wait for the new row (up to
+    // 10 s) rather than reading it at once; it was flaky under load.
+    for (
+      let i = 0;
+      i < 333 &&
+      !page
+        .byTest('companies-row')
+        .some((n) => n.props['data-company'] === 'r63-second-co-sample');
+      i++
+    )
+      await new Promise((r) => setTimeout(r, 30));
     const appTok = String(
       page.byTest('companies-approverToken')[0]?.props.value ?? ''
     );
