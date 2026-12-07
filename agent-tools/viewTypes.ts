@@ -1180,6 +1180,8 @@ export interface CashFlowBasis {
   settings: CompanySetting[];
   closingEntries: ClosingEntry[];
   revaluationEntries: string[];
+  /** #85: opening entries counted in a period's opening cash. */
+  openingEntries: string[];
 }
 
 interface CashFlowHead {
@@ -1239,6 +1241,8 @@ export interface ChangesInEquityPeriod {
   rows: ChangesInEquityRow[];
   accounts: ChangesInEquityAccountRow[];
   closingEntries: ClosingEntry[];
+  /** #85: opening entries counted in the opening row. */
+  openingEntries: string[];
 }
 
 /** The changes in equity `comparative` (with compare). */
@@ -1266,6 +1270,8 @@ export interface ChangesInEquityAnswer extends ChangesInEquityHead {
   rows: ChangesInEquityRow[];
   accounts: ChangesInEquityAccountRow[];
   closingEntries: ClosingEntry[];
+  /** #85: opening entries counted in the opening row. */
+  openingEntries: string[];
   comparative: ChangesInEquityComparative | null;
   basis: ChangesInEquityBasis;
 }

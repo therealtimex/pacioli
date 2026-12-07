@@ -17,6 +17,22 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - Two company folders naming one workspace from the same time (a byte copy) no longer go by id order: neither is linked, the boot log, both rows on Companies and the owner's Home say so, and the owner links the right one. When a workspace's link changes, another folder's copy of its file is removed, so a restart can't link that copy to it.
   - Vietnamese and Polish name RealTimeX's **Settings → Secrets** in their own words, with the English in brackets.
 
+### Changed
+- **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).
+  - **A foreign loan repaid, or a deposit collected,** at a rate other than its book value shows in financing or investing at the cash actually paid. A EUR 1,000 loan booked at 25,000 and repaid at 26,000 is −26,000,000 in borrowings, not −25,000,000. Its realised exchange difference, which is in the profit, is added back in operating on its own line, per account.
+  - **A foreign-currency bank account paid out or sold** at a rate other than its own book rate: its realised difference is now in the effect of exchange rate changes on cash (IAS 7 ¶28; TT133/TT200 line 61), not in operating. Its line is "Realised exchange differences on cash".
+  - The loan and deposit half is already in v0.4.3, which has no note of it; the foreign-currency bank half is new here.
+  - **Unchanged:** realised differences on receivables, payables and accruals stay in operating. Posting and the profit don't change.
+  - Earlier periods may read differently: operating, investing, financing and the exchange effect can move between them. Cash at the start and at the end doesn't change.
+
+### Fixed
+- **Opening balances no longer read as the year's cash flows** ([#85](https://github.com/therealtimex/pacioli/issues/85)). An opening entry (entry type Opening Entry) dated the first day of a period holds the balances the books start from.
+  - **The cash flow** now counts its cash in the cash at the start of that period, and its other lines aren't movements: opening capital is no longer shown as owner contributions, and opening stock, receivables or payables no longer as working-capital changes. The same holds for every column and comparison period.
+  - **The statement of changes in equity** counts it in the opening balance, not as owner contributions or other movements.
+  - An income or expense balance carried in such an opening isn't the period's profit on either statement. The profit and loss itself is unchanged.
+  - An opening entry dated later in a period is still read like any other entry.
+  - Both statements and their agent tools name the opening entries counted (`basis.openingEntries` on the cash flow, `openingEntries` on the statement of changes in equity).
+
 ## v0.4.3 (preview), 2026-12-07
 
 The last fixes from the v0.4.1 checks, an invoice's payments and credits ([#69](https://github.com/therealtimex/pacioli/issues/69)), statements that open their ledgers ([#72](https://github.com/therealtimex/pacioli/issues/72)) and the till's Open screen ([#73](https://github.com/therealtimex/pacioli/issues/73)), and one RealTimeX workspace per company ([#83](https://github.com/therealtimex/pacioli/issues/83), parts 1 to 3). Still a **preview**: run Pacioli beside your official books, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). These issues stay open until each is checked on this release.
