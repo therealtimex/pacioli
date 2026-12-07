@@ -270,7 +270,7 @@ Pages and these docs say **link**. The file's fields, the route paths, the codes
 **The link:**
 - **What it is:** `workspace.json` in the company's folder (`<data folder>/workspace.json` for `main`, `companies/<id>/workspace.json` for the others), 0600. It holds the workspace's slug, when the company was linked (`boundAt`), and how (`boundBy`: `first_call` or `owner`; with `settled: true` when it was linked as the only company left in a tie, by that act). It never holds a key, nor any part or digest of one.
 - **One company, one workspace; one workspace, one company.**
-- **How the agent says where it calls from:** `X-Pacioli-Workspace: <slug>`, sent the way `X-Pacioli-Company` is. The skill's helper (`scripts/pacioli-call.js`) sends both.
+- **How the agent says where it calls from:** `X-Pacioli-Workspace: <slug>`, sent the way `X-Pacioli-Company` is. The skill's helper (`scripts/pacioli-call.js`) sends both, on a tool call and on a read of the tool manifest (`--manifest`, a `GET` with the key).
 - **How a company gets linked:** the first call with the company's agent key that names a workspace links the company to it. Or the owner links it ahead, so that a first call from the wrong workspace can't.
 - **A restart** reads the files back when it opens the company folders, and logs a problem there, not at the first call.
   - Two folders naming one workspace (a copied folder): the company linked to it first (`boundAt`) keeps it; the other is linked to none, and the boot log says so.

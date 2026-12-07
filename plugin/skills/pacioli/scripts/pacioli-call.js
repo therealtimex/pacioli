@@ -7,6 +7,10 @@
  *     node <skill>/scripts/pacioli-call.js <tool> [input.json | -] \
  *       [--url http://127.0.0.1:<port>] [--company <id>] [--workspace <slug>]
  *
+ *   ... node <skill>/scripts/pacioli-call.js --manifest [--url …] [--company …] [--workspace …]
+ *
+ * - `--manifest` (tools r115) reads the tool manifest (GET /api/agent-tools)
+ *   with the key, in place of a tool call: no tool and no input with it.
  * - The key comes only from PACIOLI_AGENT_TOOL_TOKEN (rtxexec puts the
  *   secret there). There is no option for it.
  * - The input is a JSON file, `-` for standard input, or nothing for `{}`.
@@ -37,7 +41,8 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]']);
 function usage(message) {
   process.stderr.write(
     `pacioli-call: ${mask(message)}\n` +
-      'usage: rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://<item> -- node pacioli-call.js <tool> [input.json | -] [--url <url>] [--company <id>] [--workspace <slug>]\n'
+      'usage: rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://<item> -- node pacioli-call.js <tool> [input.json | -] [--url <url>] [--company <id>] [--workspace <slug>]\n' +
+      '       rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://<item> -- node pacioli-call.js --manifest [--url <url>] [--company <id>] [--workspace <slug>]\n'
   );
   process.exit(2);
 }
@@ -49,10 +54,13 @@ const options = {
   workspace: process.env.PACIOLI_WORKSPACE || '',
 };
 const positional = [];
+let manifest = false;
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   const name = /^--(url|company|workspace)$/.exec(a)?.[1];
-  if (name) {
+  if (a === '--manifest') {
+    manifest = true;
+  } else if (name) {
     if (i + 1 >= args.length) usage(`${a} needs a value`);
     options[name] = args[++i];
   } else if (a.startsWith('--')) {
@@ -64,9 +72,12 @@ for (let i = 0; i < args.length; i++) {
   }
 }
 const [tool, inputFrom] = positional;
-if (!tool || !/^[a-z][a-z0-9_]*$/.test(tool) || positional.length > 2)
+if (manifest) {
+  if (positional.length)
+    usage('--manifest reads the tool manifest: name no tool and no input');
+} else if (!tool || !/^[a-z][a-z0-9_]*$/.test(tool) || positional.length > 2)
   usage(
-    'name one tool (lowercase letters, digits and _), and at most one input'
+    'name one tool (lowercase letters, digits and _), and at most one input, or --manifest'
   );
 let base;
 try {
@@ -96,10 +107,8 @@ if (inputFrom) {
   }
 }
 
-const headers = {
-  'content-type': 'application/json',
-  authorization: `Bearer ${key}`,
-};
+const headers = { authorization: `Bearer ${key}` };
+if (!manifest) headers['content-type'] = 'application/json';
 if (options.company) headers['x-pacioli-company'] = options.company.trim();
 if (options.workspace)
   headers['x-pacioli-workspace'] = options.workspace.trim();
@@ -117,8 +126,13 @@ async function call() {
     // A redirect is never followed: the key stays at the address checked
     // above (verifier r76 note 2). Pacioli's agent tools never redirect.
     const res = await fetch(
-      new URL(`/api/agent-tools/${tool}`, base).toString(),
-      { method: 'POST', headers, body, redirect: 'manual' }
+      new URL(
+        manifest ? '/api/agent-tools' : `/api/agent-tools/${tool}`,
+        base
+      ).toString(),
+      manifest
+        ? { method: 'GET', headers, redirect: 'manual' }
+        : { method: 'POST', headers, body, redirect: 'manual' }
     );
     if (res.status >= 300 && res.status < 400) {
       process.exitCode = 1;

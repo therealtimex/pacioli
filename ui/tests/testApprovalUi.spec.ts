@@ -22205,7 +22205,9 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       row('synth-t', 'Synth T (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['main'] },
       }),
-      // V and W: another tie; V was also refused from another workspace.
+      // V and W: another tie; V was also refused with no workspace, and
+      // (tools r115, verifier-2 r80 note 2) from a workspace that keeps
+      // another company: that one has its own line, outside the tie's count.
       row('synth-v', 'Synth V (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
         workspaceRefusal: {
@@ -22215,6 +22217,13 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               count: 1,
               firstAt: LINKED,
               lastAt: LINKED,
+              tied: false,
+            },
+            {
+              reason: 'workspace_has_company',
+              count: 2,
+              firstAt: FIRST,
+              lastAt: FIRST,
               tied: false,
             },
           ]),
@@ -22362,13 +22371,21 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
                 at: when(LINKED),
               })} ${ses.tn('companies.workspace.refusedCount', 1)}`,
             ],
+            [
+              'workspace_has_company',
+              `${ses.t('companies.workspace.refused.workspace_has_company', {
+                at: when(FIRST),
+              })} ${ses.tn('companies.workspace.refusedSince', 2, {
+                since: when(FIRST),
+              })}`,
+            ],
           ],
           contest: [
             `${contest('synth-ws-v', 'Synth W (sample)')} ${tieCount(3)}`,
           ],
         },
       ],
-      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books”; a refusal of another kind keeps its own sentence'
+      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books” for them; a refusal of another kind, or from a workspace that keeps another company (verifier-2 r80 note 2), keeps its own sentence outside the tie’s count'
     );
     t.deepEqual(
       [

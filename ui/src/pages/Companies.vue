@@ -696,7 +696,7 @@ function switchCompany() {
                       c.workspaceRefusal,
                       !!c.workspaceContest
                     )"
-                    :key="x.reason"
+                    :key="refusalLineKey(x)"
                     ><template v-if="i">{{ ' ' }}</template
                     ><span
                       :data-reason="x.reason"

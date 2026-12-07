@@ -36,6 +36,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The owner's Link of a third company to a tied workspace is refused with its own words (409 `workspace_contested`).
   - When a tie ends, the company left is linked as the only company left set to that workspace, now, by that act, and its row says so; it no longer shows the copied file's time. **Link** on a tied company says what happens to the other, and the notice after it says the other is linked too.
   - The owner's Home says "…was refused for its workspace before it was linked" when every refusal came before a first call linked the company.
+  - During a tie, a call refused from a workspace that keeps another company keeps its own line and count on the row; the tie line counts only the calls from the tied workspace.
+  - The boot log says the company left is linked to the workspace now, as the only company left (written to its `workspace.json`).
+- **The skill's helper reads the tool manifest with the key** ([#83](https://github.com/therealtimex/pacioli/issues/83)). `pacioli-call.js --manifest` reads `GET /api/agent-tools` with the company's agent key from RealTimeX's secrets, sent only to Pacioli on this computer and masked in what it prints, and the skill's "Read it first" uses it.
 - **An invoice's page shows how it came to owe what it owes** ([#69](https://github.com/therealtimex/pacioli/issues/69)).
   - **Payments and credits:** each posted payment, credit note, journal line, revaluation and loyalty redemption, with its date, document and amount. It ends in **Still owed**, with the due date and the days overdue.
   - A payment or credit note not posted yet gets its own line, which says where it stands: waiting for your approval (with a link to review it), approved and next for your agent to post, rejected, or no approval open.
