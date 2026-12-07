@@ -9,4 +9,6 @@ export interface SetupWizardOptions {
   fiscalYearStart: string;
   fiscalYearEnd: string;
   chartOfAccounts: string;
+  /** #84: an IANA time zone, checked; unset: the country's (if it has one). */
+  timeZone?: string;
 }

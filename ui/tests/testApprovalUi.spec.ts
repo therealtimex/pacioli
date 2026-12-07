@@ -224,7 +224,12 @@ import type {
   TaxTemplate,
 } from '../src/lib/reports';
 import type { LanguagePack } from '../src/locales/types';
-import { currencyDecimals, formatAmount, toUnits } from '../src/lib/money';
+import {
+  currencyDecimals,
+  formatAmount,
+  toUnits,
+  unitsToString,
+} from '../src/lib/money';
 import { bsRows, csvFileName, plColumns, plRows } from '../src/lib/statements';
 import {
   balanceAt,
@@ -7853,12 +7858,12 @@ test('ui r15: cash flow, equity, statutory forms, tax templates and contacts, wi
       TABLES.en['cf.line.fixedAssetDisposals'],
     ],
     [
-      'Lãi, lỗ từ hoạt động đầu tư',
+      'Lãi, lỗ thanh lý, nhượng bán TSCĐ',
       'Tiền thu từ thanh lý, nhượng bán TSCĐ, BĐSĐT và các tài sản dài hạn khác',
       MODEL_CASH_FLOW_LINES.find((l) => l.key === 'disposalGainLoss')?.label,
       MODEL_CASH_FLOW_LINES.find((l) => l.key === 'fixedAssetDisposals')?.label,
     ],
-    'Vietnamese: TT133 B03 codes 05 and 22; English: the view’s own labels'
+    'Vietnamese: the disposal line as English says it (Product/UX, #78), and TT133 B03 code 22; English: the view’s own labels'
   );
   t.deepEqual(
     cfRows({
@@ -21200,7 +21205,7 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
           'Its workspace link stays.'
         ),
         what('main', 'companies-link').includes(
-          'from this workspace only, even before its agent’s first call from it.'
+          'from this workspace only, even before its agent’s first call naming it.'
         ),
       ],
       [true, false, true, true],
@@ -21497,6 +21502,1045 @@ test('#83 P3 (lead r108; Product/UX S2-1, S3-4, S4-7, S4-8; lead r106): Companie
       'one company: the line that the link keeps no one out until a company or a cashier is added'
     );
     one.unmount();
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 note 1): a refusal from before the link says so; more than one says since when; a tie is named on both rows; the owner’s Home names each further company to look at, to its row', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const { when } = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const EARLY = '2026-12-01T01:00:00.000Z';
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const REFUSED = '2026-12-05T03:00:00.000Z';
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const LATER = '2026-12-07T05:00:00.000Z';
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      // main's own refusal is Home's own alert: no further line for it.
+      row('main', 'Synth Main (sample)', {
+        workspaceRefusal: {
+          reason: 'workspace_required',
+          count: 1,
+          firstAt: REFUSED,
+          lastAt: REFUSED,
+        },
+      }),
+      row('synth-a', 'Synth A (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-a',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch',
+          count: 2,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+        },
+      }),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_required',
+          count: 1,
+          firstAt: REFUSED,
+          lastAt: REFUSED,
+        },
+      }),
+      row('synth-c', 'Synth C (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-c',
+          boundAt: EARLY,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_has_company',
+          count: 4,
+          firstAt: FIRST,
+          lastAt: LATER,
+        },
+      }),
+      row('synth-d', 'Synth D (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['synth-e'] },
+      }),
+      row('synth-e', 'Synth E (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['synth-d'] },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const access = {
+    owner: true,
+    company: {
+      id: 'main',
+      open: false,
+      count: 0,
+      firstAt: null,
+      last: null,
+      byReason: [],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  };
+  let listedCalls = 0;
+  const mocks = (owner: boolean) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => {
+          listedCalls++;
+          return owner
+            ? view
+            : { ...view, owner: false, companies: [view.companies[1]] };
+        },
+        agentAccess: async () => ({ ...access, owner }),
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+    await until(() => page.byTest('companies-row').length === 6);
+    const refused = (id: string) =>
+      inRow(rowOf(page, id), 'companies-workspace-refused').map(flat);
+    const words = (r: string, at: string) =>
+      ses.t(`companies.workspace.refused.${r}`, { at: when(at) });
+    t.deepEqual(
+      [refused('synth-a'), refused('synth-b'), refused('synth-c')],
+      [
+        [
+          `${ses.t('companies.workspace.refusedBefore.owner')} ${words(
+            'workspace_mismatch',
+            REFUSED
+          )} ${ses.tn('companies.workspace.refusedSince', 2, {
+            since: when(FIRST),
+          })}`,
+        ],
+        [
+          `${ses.t('companies.workspace.refusedBefore.first_call')} ${words(
+            'workspace_required',
+            REFUSED
+          )} ${ses.tn('companies.workspace.refusedCount', 1)}`,
+        ],
+        [
+          `${words('workspace_has_company', LATER)} ${ses.tn(
+            'companies.workspace.refusedSince',
+            4,
+            { since: when(FIRST) }
+          )}`,
+        ],
+      ],
+      'A (linked by you after its refusals): “Before you linked it:”, and two calls “since” the first; B (linked by its first call after one): “Before it was linked:”, one call needs no since; C (refused after its link): neither'
+    );
+    t.deepEqual(
+      ['main', 'synth-a', 'synth-d', 'synth-e'].map((id) =>
+        inRow(rowOf(page, id), 'companies-workspace-contest').map((n) => [
+          n.props['data-slug'],
+          flat(n),
+        ])
+      ),
+      [
+        [],
+        [],
+        [
+          [
+            'synth-ws-t',
+            ses.t('companies.workspace.contest', {
+              slug: 'synth-ws-t',
+              others: 'Synth E (sample)',
+            }),
+          ],
+        ],
+        [
+          [
+            'synth-ws-t',
+            ses.t('companies.workspace.contest', {
+              slug: 'synth-ws-t',
+              others: 'Synth D (sample)',
+            }),
+          ],
+        ],
+      ],
+      'a tie: both rows say neither is linked, naming the other company by name, and what to do'
+    );
+    page.unmount();
+    t.deepEqual(
+      [
+        co.refusedBeforeLink(null, { boundAt: LINKED }),
+        co.refusedBeforeLink({ lastAt: LINKED }, { boundAt: LINKED }),
+        co.refusedBeforeLink({ lastAt: 'x' }, { boundAt: LINKED }),
+        co.refusedBeforeLink({ lastAt: REFUSED }, { boundAt: 'x' }),
+        co.refusedBeforeLink({ lastAt: REFUSED }, null),
+        co.refusedBeforeLink({ lastAt: REFUSED }, { boundAt: LINKED }),
+      ],
+      [false, false, false, false, false, true],
+      '“before the link” only when the refusal is strictly earlier and both times read'
+    );
+
+    const home = await mountApp('Home.vue', '/', {}, mocks(true));
+    await until(() => home.byTest('home-workspace-other').length > 0);
+    const lines = home.byTest('home-workspace-other').map((n) => [
+      n.props['data-company'],
+      n.props['data-why'],
+      flat(n),
+      allNodes(n)
+        .filter((x) => x.props['data-test'] === 'home-workspace-other-open')
+        .map((x) => String(x.props.href)),
+    ]);
+    home.unmount();
+    const open = ses.t('agentAccess.do.companies');
+    const line = (k: string, name: string) =>
+      `${ses.t(`agentAccess.other.${k}`, { name })} ${open}`;
+    t.deepEqual(
+      lines,
+      [
+        [
+          'synth-a',
+          'refusedBefore',
+          line('refusedBefore', 'Synth A (sample)'),
+          ['/companies?company=synth-a'],
+        ],
+        [
+          'synth-b',
+          'refusedBefore',
+          line('refusedBefore', 'Synth B (sample)'),
+          ['/companies?company=synth-b'],
+        ],
+        [
+          'synth-c',
+          'refused',
+          line('refused', 'Synth C (sample)'),
+          ['/companies?company=synth-c'],
+        ],
+        [
+          'synth-d',
+          'contest',
+          `${ses.t('agentAccess.other.contest', {
+            names: 'Synth D (sample) and Synth E (sample)',
+            slug: 'synth-ws-t',
+          })} ${open}`,
+          ['/companies?company=synth-d'],
+        ],
+      ],
+      'the owner’s Home: one line per further company refused for its workspace (main’s own refusal is its alert above), “before it was linked” when every refusal came before its link (lead r113 S4-2), and one line per tie naming its companies and workspace (S4-1), each to its row on Companies'
+    );
+    listedCalls = 0;
+    const approver = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => approver.byTest('home-company').length > 0);
+    for (let i = 0; i < 20; i++) await settle(2);
+    t.deepEqual(
+      [approver.byTest('home-workspace-other').length, listedCalls],
+      [0, 0],
+      'a further company’s approver: no such lines, and the list isn’t even read'
+    );
+    approver.unmount();
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        [
+          'companies.workspace.refusedBefore.owner',
+          'companies.workspace.refusedBefore.first_call',
+          'companies.workspace.contest',
+          'agentAccess.other.refused',
+          'agentAccess.other.contest',
+          'companies.workspace.refusedSince.other',
+        ]
+          .filter((k) => !(TABLES[l] as Record<string, string>)[k])
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'the P4 words in en, vi and pl'
+    );
+    t.deepEqual(
+      (['vi', 'pl'] as const).flatMap((l) =>
+        Object.entries(TABLES[l] as Record<string, string>)
+          .filter(
+            ([, v]) =>
+              v.includes('Settings → Secrets') &&
+              !v.includes('[Settings → Secrets]')
+          )
+          .map(([k]) => `${l}:${k}`)
+      ),
+      [],
+      'S4-6: vi and pl name Settings → Secrets in their own words, the English in brackets'
+    );
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each reason with its own count; dates on one line; “before the link” by the latest refusal; “key” throughout; a call naming a workspace links it', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const { when } = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const REFUSED = '2026-12-05T03:00:00.000Z';
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const LATER = '2026-12-07T05:00:00.000Z';
+  const reasons = (
+    ...xs: [string, number, string, string][]
+  ): NonNullable<
+    import('../src/lib/companies').CompanyWorkspaceRefusal['reasons']
+  > =>
+    xs.map(([reason, count, firstAt, lastAt]) => ({
+      reason: reason as 'workspace_required',
+      count,
+      firstAt,
+      lastAt,
+    }));
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {}),
+      // Told: another workspace (3 calls, the first at FIRST); then one
+      // naming none, later: each said with its own count.
+      row('synth-c', 'Synth C (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-c',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_has_company',
+          count: 4,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_has_company', 3, FIRST, REFUSED],
+            ['workspace_required', 1, LATER, LATER]
+          ),
+        },
+      }),
+      // Told before the link, but the other reason came after it: not
+      // “Before you linked it”.
+      row('synth-f', 'Synth F (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-f',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch',
+          count: 2,
+          firstAt: REFUSED,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_mismatch', 1, REFUSED, REFUSED],
+            ['workspace_required', 1, LATER, LATER]
+          ),
+        },
+      }),
+      // Both before the link: it says so.
+      row('synth-g', 'Synth G (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-g',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_mismatch',
+          count: 3,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_mismatch', 2, FIRST, REFUSED],
+            ['workspace_required', 1, FIRST, FIRST]
+          ),
+        },
+      }),
+    ],
+    broken: [],
+    archived: [{ id: 'synth-x', name: 'Synth X (sample)', archivedAt: LATER }],
+    countries: [],
+  };
+  const access = {
+    owner: true,
+    company: {
+      id: 'main',
+      open: false,
+      count: 0,
+      firstAt: null,
+      last: null,
+      byReason: [],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => view,
+        agentAccess: async () => access,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 4);
+    const words = (r: string, at: string) =>
+      ses.t(`companies.workspace.refused.${r}`, { at: when(at) });
+    const since = (n: number, at: string) =>
+      ses.tn('companies.workspace.refusedSince', n, { since: when(at) });
+    const once = ses.tn('companies.workspace.refusedCount', 1);
+    const lines = (id: string) =>
+      inRow(rowOf(page, id), 'companies-workspace-refused-reason').map((n) => [
+        n.props['data-reason'],
+        flat(n),
+      ]);
+    t.deepEqual(
+      [lines('synth-c'), lines('synth-f'), lines('synth-g')],
+      [
+        [
+          [
+            'workspace_has_company',
+            `${words('workspace_has_company', REFUSED)} ${since(3, FIRST)}`,
+          ],
+          [
+            'workspace_required',
+            `${words('workspace_required', LATER)} ${once}`,
+          ],
+        ],
+        [
+          [
+            'workspace_mismatch',
+            `${words('workspace_mismatch', REFUSED)} ${once}`,
+          ],
+          [
+            'workspace_required',
+            `${words('workspace_required', LATER)} ${once}`,
+          ],
+        ],
+        [
+          [
+            'workspace_mismatch',
+            `${words('workspace_mismatch', REFUSED)} ${since(2, FIRST)}`,
+          ],
+          [
+            'workspace_required',
+            `${words('workspace_required', FIRST)} ${once}`,
+          ],
+        ],
+      ],
+      'release check S4: each reason with its own time and count, the told one first, not the told one with all of them'
+    );
+    t.deepEqual(
+      ['synth-c', 'synth-f', 'synth-g'].map((id) =>
+        inRow(rowOf(page, id), 'companies-workspace-refused-before').map(flat)
+      ),
+      [[], [], [ses.t('companies.workspace.refusedBefore.owner')]],
+      '“Before … linked it” only when every reason is older than the link: F’s told reason is, its later one isn’t'
+    );
+    const dates = (id: string) =>
+      inRow(rowOf(page, id), 'companies-date').map((n) => [
+        n.tag,
+        n.props.datetime,
+        String(n.props.class ?? '')
+          .split(/\s+/)
+          .includes('whitespace-nowrap'),
+        flat(n),
+      ]);
+    t.deepEqual(
+      dates('synth-c'),
+      [
+        ['time', LINKED, true, when(LINKED)],
+        ['time', REFUSED, true, when(REFUSED)],
+        ['time', FIRST, true, when(FIRST)],
+        ['time', LATER, true, when(LATER)],
+      ],
+      'S4-4: every date on the row (linked, each refusal, since) is a <time> that doesn’t wrap, with its datetime'
+    );
+    t.deepEqual(
+      inRow(rowOf(page, 'synth-c'), 'companies-workspace-since').map(flat),
+      [ses.t('companies.workspace.sinceOwner', { at: when(LINKED) })],
+      'the sentence around the date reads as before'
+    );
+    const archivedCell = page
+      .byTest('companies-archived-row')
+      .flatMap((r) => allNodes(r))
+      .find((n) => flat(n) === when(LATER) && n.tag === 'td');
+    t.ok(
+      String(archivedCell?.props.class ?? '')
+        .split(/\s+/)
+        .includes('whitespace-nowrap'),
+      'S4-4: the archived date doesn’t wrap either'
+    );
+    const navLib = await import('../src/lib/nav');
+    t.deepEqual(
+      [
+        navLib.PAGE_WIDTHS.companies,
+        inRow(rowOf(page, 'synth-c'), 'companies-workspace').map((n) =>
+          String(n.props.class ?? '')
+            .split(/\s+/)
+            .includes('companies-ws')
+        ),
+      ],
+      ['72', [true]],
+      'S4-4: Companies is a 72 rem page, with a floor for the workspace column'
+    );
+    page.unmount();
+    // A server from before r113 gives no `reasons`: the told one alone.
+    t.deepEqual(
+      [
+        co
+          .refusalLines({
+            reason: 'workspace_mismatch',
+            count: 2,
+            firstAt: FIRST,
+            lastAt: REFUSED,
+          })
+          .map((x) => [x.reason, x.count]),
+        co.latestRefusalAt({
+          reason: 'workspace_mismatch',
+          count: 2,
+          lastAt: REFUSED,
+          reasons: reasons(
+            ['workspace_mismatch', 1, REFUSED, REFUSED],
+            ['workspace_required', 1, LATER, LATER]
+          ),
+        }),
+      ],
+      [[['workspace_mismatch', 2]], LATER],
+      'without `reasons`, the told one with its count; the latest refusal is the latest of any reason'
+    );
+    // S4-5: the page says “key”. What stays: the environment variable and
+    // RealTimeX’s own field name.
+    const src = fs.readFileSync(
+      path.join(root, 'ui/src/pages/Companies.vue'),
+      'utf8'
+    );
+    const keys = [
+      ...new Set([...src.matchAll(/\bt[n]?\(\s*'([\w.]+)'/g)].map((m) => m[1])),
+    ];
+    const ownKeys = (l: 'en' | 'vi' | 'pl') =>
+      Object.keys(TABLES[l] as Record<string, string>).filter(
+        (k) => k.startsWith('companies.') || keys.includes(k)
+      );
+    t.ok(ownKeys('en').length > 100, 'the page’s keys are read');
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        ownKeys(l)
+          .filter((k) =>
+            /token/i.test(
+              (TABLES[l] as Record<string, string>)[k]
+                .replace(/PACIOLI_\w+/g, '')
+                .replace('API key / Token', '')
+            )
+          )
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'S4-5: no “token” on the page in en, vi or pl (the variable’s name and RealTimeX’s “API key / Token” field aside)'
+    );
+    t.deepEqual(
+      (['vi'] as const).flatMap((l) =>
+        ownKeys(l)
+          .filter((k) =>
+            (TABLES[l] as Record<string, string>)[k].includes('mã người duyệt')
+          )
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'S4-5 in Vietnamese: one word for the approver’s key (mã duyệt)'
+    );
+    const en = TABLES.en as Record<string, string>;
+    t.deepEqual(
+      [
+        en['companies.workspace.none'].includes(
+          'first call that names a workspace'
+        ),
+        en['companies.workspace.how'].includes(
+          'A call that names no workspace links nothing.'
+        ),
+        en['companies.workspace.sinceFirstCall'].includes('naming it'),
+        en['companies.act.what.link'].includes('first call naming it'),
+        (['en', 'vi', 'pl'] as const).flatMap((l) =>
+          [
+            'companies.workspace.none',
+            'companies.workspace.how',
+            'companies.workspace.sinceFirstCall',
+            'companies.act.what.link',
+          ].filter(
+            (k) =>
+              l !== 'en' && (TABLES[l] as Record<string, string>)[k] === en[k]
+          )
+        ),
+      ],
+      [true, true, true, true, []],
+      'the bookkeeper: only a call naming a workspace links the company to it, in en, vi and pl'
+    );
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusals are its line’s; Home names a tie once; a first call’s link says “before it was linked”; a settled company says why it is linked; Link on a tied company says what happens to the other', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const aa = await import('../src/lib/agentAccess');
+  const { when } = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const press = async (n: N | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const REFUSED = '2026-12-05T03:00:00.000Z';
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  type R = import('../src/lib/companies').CompanyWorkspaceRefusal;
+  const tiedRefusal = (count: number, extra: R['reasons'] = []): R => ({
+    reason: 'workspace_has_company',
+    count: count + (extra ?? []).reduce((n, x) => n + x.count, 0),
+    firstAt: FIRST,
+    lastAt: REFUSED,
+    tied: true,
+    reasons: [
+      {
+        reason: 'workspace_has_company',
+        count,
+        firstAt: FIRST,
+        lastAt: REFUSED,
+        tied: true,
+      },
+      ...(extra ?? []),
+    ],
+  });
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      // main and T: a tie; main's two calls from it were refused.
+      row('main', 'Synth Main (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['synth-t'] },
+        workspaceRefusal: tiedRefusal(2),
+      }),
+      row('synth-t', 'Synth T (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['main'] },
+      }),
+      // V and W: another tie; V was also refused from another workspace.
+      row('synth-v', 'Synth V (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
+        workspaceRefusal: {
+          ...tiedRefusal(3, [
+            {
+              reason: 'workspace_required',
+              count: 1,
+              firstAt: LINKED,
+              lastAt: LINKED,
+              tied: false,
+            },
+          ]),
+        },
+      }),
+      row('synth-w', 'Synth W (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-v'] },
+      }),
+      // S: settled by your Link of its tie's other company.
+      row('synth-s', 'Synth S (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-s',
+          boundAt: LINKED,
+          boundBy: 'owner',
+          settled: true,
+        },
+      }),
+      // U: settled by the other company's first call; its tie refusal
+      // (before that) keeps its alert up.
+      row('synth-u', 'Synth U (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-u',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+          settled: true,
+        },
+        workspaceRefusal: tiedRefusal(1),
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const tiedAccess = (owner: boolean) => ({
+    owner,
+    company: {
+      id: owner ? 'main' : 'synth-u',
+      open: true,
+      count: 2,
+      firstAt: FIRST,
+      last: {
+        at: REFUSED,
+        code: 'workspace_has_company',
+        reason: 'workspace_has_company',
+        tool: null,
+        companyId: null,
+        tied: true,
+      },
+      byReason: [
+        {
+          code: 'workspace_has_company',
+          reason: 'workspace_has_company',
+          companyId: null,
+          count: 2,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+          lastTool: null,
+          lastTied: true,
+        },
+      ],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  });
+  const sent: [string, Record<string, unknown>][] = [];
+  const mocks = (owner: boolean) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () =>
+          owner
+            ? view
+            : { ...view, owner: false, companies: [view.companies[5]] },
+        agentAccess: async () => tiedAccess(owner),
+        linkWorkspace: (async (
+          _tk: string,
+          id: string,
+          body: Record<string, unknown>
+        ) => {
+          sent.push([id, body]);
+          return {
+            id,
+            workspace: {
+              workspaceSlug: 'synth-ws-v2',
+              boundAt: LINKED,
+              boundBy: 'owner',
+            },
+            settled: {
+              id: 'synth-w',
+              workspace: {
+                workspaceSlug: 'synth-ws-v',
+                boundAt: LINKED,
+                boundBy: 'owner',
+                settled: true,
+              },
+            },
+          };
+        }) as never,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+    await until(() => page.byTest('companies-row').length === 6);
+    const cell = (id: string) => ({
+      none: inRow(rowOf(page, id), 'companies-workspace-none').length,
+      refused: inRow(rowOf(page, id), 'companies-workspace-refused-reason').map(
+        (n) => [n.props['data-reason'], flat(n)]
+      ),
+      contest: inRow(rowOf(page, id), 'companies-workspace-contest').map(flat),
+    });
+    const contest = (slug: string, others: string) =>
+      ses.t('companies.workspace.contest', { slug, others });
+    const tieCount = (n: number) =>
+      ses.tn('companies.workspace.contestRefused', n, { since: when(FIRST) });
+    t.deepEqual(
+      [cell('main'), cell('synth-t'), cell('synth-v')],
+      [
+        {
+          none: 0,
+          refused: [],
+          contest: [
+            `${contest('synth-ws-t', 'Synth T (sample)')} ${tieCount(2)}`,
+          ],
+        },
+        {
+          none: 0,
+          refused: [],
+          contest: [contest('synth-ws-t', 'Synth Main (sample)')],
+        },
+        {
+          none: 0,
+          refused: [
+            [
+              'workspace_required',
+              `${ses.t('companies.workspace.refused.workspace_required', {
+                at: when(LINKED),
+              })} ${ses.tn('companies.workspace.refusedCount', 1)}`,
+            ],
+          ],
+          contest: [
+            `${contest('synth-ws-v', 'Synth W (sample)')} ${tieCount(3)}`,
+          ],
+        },
+      ],
+      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books”; a refusal of another kind keeps its own sentence'
+    );
+    t.deepEqual(
+      [
+        inRow(rowOf(page, 'synth-s'), 'companies-workspace-since').map(flat),
+        inRow(rowOf(page, 'synth-u'), 'companies-workspace-since').map(flat),
+        inRow(rowOf(page, 'synth-u'), 'companies-workspace-refused').map(flat),
+      ],
+      [
+        [ses.t('companies.workspace.sinceSettled.owner', { at: when(LINKED) })],
+        [
+          ses.t('companies.workspace.sinceSettled.first_call', {
+            at: when(LINKED),
+          }),
+        ],
+        [
+          `${ses.t('companies.workspace.refusedBefore.first_call')} ${ses.t(
+            'companies.workspace.refused.workspace_tied',
+            { at: when(REFUSED) }
+          )} ${ses.tn('companies.workspace.refusedCount', 1)}`,
+        ],
+      ],
+      'S4-3: a settled company says it is linked as the only company left set to it (by you, or when the other’s agent called from elsewhere); a tie refusal kept after it says it came from a tied workspace, before the link'
+    );
+    // S4-3: Link on a tied company says what happens to the other; the
+    // notice says the other is linked too.
+    await press(inRow(rowOf(page, 'synth-v'), 'companies-link')[0]);
+    await until(() => page.byTest('companies-act-slug').length > 0);
+    const tieWords = page.byTest('companies-act-tie').map(flat);
+    fire(page.byTest('companies-act-reason')[0], 'r113: settle the tie');
+    fire(page.byTest('companies-act-slug')[0], 'synth-ws-v2');
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-notice').length > 0);
+    t.deepEqual(
+      [
+        tieWords,
+        sent.map((x) => x[0]),
+        flat(page.byTest('companies-notice')[0]),
+      ],
+      [
+        [
+          ses.t('companies.act.what.linkTied', {
+            name: 'Synth V (sample)',
+            slug: 'synth-ws-v',
+            others: 'Synth W (sample)',
+          }),
+        ],
+        ['synth-v'],
+        `${ses.t('companies.done.linked', {
+          name: 'Synth V (sample)',
+          slug: 'synth-ws-v2',
+        })} ${ses.t('companies.done.linkSettled', {
+          name: 'Synth W (sample)',
+          slug: 'synth-ws-v',
+        })}`,
+      ],
+      'S4-3: Link on a tied company says what happens to the other either way; after it, the notice also says the other is now linked to the shared workspace'
+    );
+    page.unmount();
+
+    // The owner's Home: one line per tie (S4-1), U's before its link
+    // (S4-2); main's own tie alert isn't shown above its tie line (S3).
+    const home = await mountApp('Home.vue', '/', {}, mocks(true));
+    await until(() => home.byTest('home-workspace-other').length > 0);
+    for (let i = 0; i < 10; i++) await settle(2);
+    const open = ses.t('agentAccess.do.companies');
+    t.deepEqual(
+      [
+        home
+          .byTest('home-workspace-other')
+          .map((n) => [n.props['data-company'], n.props['data-why'], flat(n)]),
+        home.byTest('home-agent-alert').length,
+      ],
+      [
+        [
+          [
+            'main',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth Main (sample) and Synth T (sample)',
+              slug: 'synth-ws-t',
+            })} ${open}`,
+          ],
+          [
+            'synth-v',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth V (sample) and Synth W (sample)',
+              slug: 'synth-ws-v',
+            })} ${open}`,
+          ],
+          [
+            'synth-u',
+            'refusedBefore',
+            `${ses.t('agentAccess.other.refusedBefore', {
+              name: 'Synth U (sample)',
+            })} ${open}`,
+          ],
+        ],
+        0,
+      ],
+      'the owner’s Home: each tie once, naming both companies and the workspace; U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
+    );
+    home.unmount();
+
+    // A further company's approver: the tie's own words, and ask the owner.
+    const approver = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => approver.byTest('home-agent-alert').length > 0);
+    const alert = approver.byTest('home-agent-alert')[0];
+    t.deepEqual(
+      [
+        allNodes(alert)
+          .filter((n) => n.props['data-test'] === 'home-agent-alert-ask-owner')
+          .map(flat),
+        flat(alert).includes(
+          ses.t('agentAccess.reason.workspace_tied', { at: when(REFUSED) })
+        ),
+        flat(alert).includes(
+          ses.t('agentAccess.reason.workspace_has_company', {
+            at: when(REFUSED),
+          })
+        ),
+        approver.byTest('home-workspace-other').length,
+      ],
+      [[ses.t('agentAccess.askOwnerTied')], true, false, 0],
+      'S3: a further approver reads that the key came from a workspace two companies are set to, refused until the owner links one, and to ask the owner (not “keeps another company’s books”)'
+    );
+    approver.unmount();
+    t.deepEqual(
+      [
+        aa.entryShortKey({ reason: 'workspace_has_company', tied: true }),
+        aa.entryShortKey({ reason: 'workspace_has_company' }),
+        aa.alertReasonKey({ reason: 'workspace_has_company', tied: true }),
+        aa.alertReasonKey({ reason: 'workspace_mismatch', tied: true }),
+        co.COMPANY_REFUSALS.workspace_contested,
+        co.refusalLineKey({ reason: 'workspace_required', tied: true }),
+      ],
+      [
+        'agentAccess.short.workspace_tied',
+        'agentAccess.short.workspace_has_company',
+        'agentAccess.reason.workspace_tied',
+        'agentAccess.reason.workspace_mismatch',
+        'companies.refused.workspaceContested',
+        'companies.workspace.refused.workspace_required',
+      ],
+      'Agent activity and alerts: a tie’s words only for a has-company refusal from a tie; the owner’s Link to a tied workspace has words of its own'
+    );
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        [
+          'agentAccess.reason.workspace_tied',
+          'agentAccess.askOwnerTied',
+          'agentAccess.short.workspace_tied',
+          'agentAccess.other.refusedBefore',
+          'companies.workspace.refused.workspace_tied',
+          'companies.workspace.contestRefused.other',
+          'companies.workspace.sinceSettled.owner',
+          'companies.workspace.sinceSettled.first_call',
+          'companies.act.what.linkTied',
+          'companies.done.linkSettled',
+          'companies.refused.workspaceContested',
+        ]
+          .filter((k) => !(TABLES[l] as Record<string, string>)[k])
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'the r113 words in en, vi and pl'
+    );
   } finally {
     ses.signOut();
   }
@@ -28355,6 +29399,151 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       else gs[k] = v;
   }
   t.end();
+});
+
+test('r162 (#69): a redeeming invoice’s Ledger lines list the loyalty line and balance, on approval and on cancel, as the signed posting', async (t) => {
+  const fyo = getFyo();
+  const leaf = async (rootType: string) =>
+    (
+      (await fyo.db.getAllRaw('Account', {
+        fields: ['name'],
+        filters: { isGroup: false, rootType },
+        limit: 1,
+      })) as { name: string }[]
+    )[0].name;
+  const expense = await leaf('Expense');
+  await agentTool('create_party', {
+    idempotencyKey: key('r162-party'),
+    name: 'R162 Loyal Customer',
+    role: 'Customer',
+  });
+  await agentTool('create_item', {
+    idempotencyKey: key('r162-item'),
+    name: 'R162 Beans',
+    for: 'Both',
+    itemType: 'Service',
+    incomeAccount: await leaf('Income'),
+    expenseAccount: expense,
+    tax: null,
+  });
+  await agentTool('create_loyalty_program', {
+    idempotencyKey: key('r162-program'),
+    name: 'R162 Club',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.01,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await agentTool('set_customer_loyalty_program', {
+    idempotencyKey: key('r162-enrol'),
+    party: 'R162 Loyal Customer',
+    program: 'R162 Club',
+  });
+  const decide = async (name: string, action: 'submit' | 'cancel') => {
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r162-req'),
+      schemaName: 'SalesInvoice',
+      name,
+      ...(action === 'cancel' ? { action } : {}),
+    });
+    const id = String(req.approval.id);
+    const a = (await api.getApproval(APPROVER_TOKEN, id)).approval;
+    await api.decide(APPROVER_TOKEN, id, {
+      decision: 'approve',
+      approverId: 'Demo Approver',
+      reason: 'checked (synthetic, r162)',
+    });
+    await agentTool(
+      action === 'cancel' ? 'cancel_document' : 'submit_document',
+      {
+        idempotencyKey: key('r162-do'),
+        schemaName: 'SalesInvoice',
+        name,
+      }
+    );
+    return a;
+  };
+  const draft = (rate: string, extra: Record<string, unknown> = {}) =>
+    agentTool('create_draft_sales_invoice', {
+      idempotencyKey: key('r162-inv'),
+      party: 'R162 Loyal Customer',
+      date: '2026-10-05',
+      items: [{ item: 'R162 Beans', quantity: 1, rate, tax: null }],
+      ...extra,
+    });
+  // 1000 points earned, then 500 of them (5.00) redeemed on a 200.00 sale.
+  await decide((await draft('1000.00')).name, 'submit');
+  const inv = await draft('200.00', { redeemLoyaltyPoints: 500 });
+  t.equal(inv.grandTotal, '195.00', 'the sale: 200.00 less 500 × 0.01');
+  const byAccount = (
+    rows: { account: string; debit: string; credit: string }[]
+  ) => {
+    const m = new Map<string, bigint>();
+    for (const r of rows)
+      m.set(
+        r.account,
+        (m.get(r.account) ?? 0n) +
+          (toUnits(r.debit) ?? 0n) -
+          (toUnits(r.credit) ?? 0n)
+      );
+    return [...m]
+      .filter(([, u]) => u !== 0n)
+      .map(([a, u]) => [a, unitsToString(u)])
+      .sort();
+  };
+  const submit = await decide(inv.name, 'submit');
+  const sv = documentView(submit.snapshot, 'USD');
+  t.deepEqual(
+    [sv.balanced, sv.totals, sv.partial],
+    [true, { debit: '200.00', credit: '200.00' }, null],
+    'the approval’s Ledger lines balance: 195.00 + 5.00 against 200.00'
+  );
+  t.deepEqual(
+    sv.lines
+      .filter((l) => l.account === expense)
+      .map((l) => [l.debit, l.credit, l.party]),
+    [['5.00', '0.00', null]],
+    'they list the loyalty line: the program’s expense account, 5.00 Dr'
+  );
+  t.deepEqual(
+    byAccount(sv.lines),
+    byAccount(submit.posting ?? []),
+    'line for line by account, what the approval signs it posts'
+  );
+  const posted = (
+    (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: ['account', 'debit', 'credit'],
+      filters: { referenceName: inv.name, reverted: false },
+    })) as { account: string; debit: unknown; credit: unknown }[]
+  ).map((r) => ({
+    account: r.account,
+    debit: fyo.pesa(r.debit as string).round(2),
+    credit: fyo.pesa(r.credit as string).round(2),
+  }));
+  t.deepEqual(
+    byAccount(posted),
+    byAccount(sv.lines),
+    'and the rows it posted are the same'
+  );
+  const cancel = await decide(inv.name, 'cancel');
+  t.equal(
+    cancel.posting ?? null,
+    null,
+    'a cancel approval has no "what posts" card'
+  );
+  const cv = documentView(cancel.snapshot, 'USD');
+  t.deepEqual(
+    [cv.cancel, cv.balanced, cv.totals],
+    [true, true, { debit: '200.00', credit: '200.00' }],
+    'the cancel’s Ledger lines balance too, with no warning'
+  );
+  t.deepEqual(
+    byAccount(cv.lines),
+    byAccount(sv.lines),
+    'the same lines it reverses'
+  );
 });
 
 test('ui r124 (#69 D1): the invoice page on the suite’s server: payments and credits, Still owed, the waiting payment, its history (the bookkeeper’s sample)', async (t) => {

@@ -5,17 +5,22 @@
  * year so far (loaded last) and the agent's last actions. Each part loads on its own, so one failing does not hide the rest.
  */
 import { computed, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import {
   actionKey,
+  alertReasonKey,
   openAlerts,
-  reasonKey,
   REPLACE_KEY_DOC,
   WORKSPACE_REASONS,
   type AccessAlert,
 } from '../lib/agentAccess';
 import { focusAfter } from '../lib/focusHeading';
-import { ownerAct } from '../lib/companies';
+import {
+  listNames,
+  ownerAct,
+  workspaceAttention,
+} from '../lib/companies';
+import { pack } from '../locales';
 import {
   bankAccountInUse,
   referenceLink,
@@ -91,7 +96,7 @@ const actions = useLoad(() =>
 // company's, then the installation's (the owner's only). A failed read
 // shows nothing here: the rest of Home doesn't wait on it.
 const access = useLoad(() => api.agentAccess(token()));
-const alerts = computed(() => openAlerts(access.data.value));
+const allAlerts = computed(() => openAlerts(access.data.value));
 /**
  * #83 P3 (Product/UX S2-1, lead r106): a workspace alert's "Open Companies"
  * lands on this company's row, where the owner replaces or unlinks its key.
@@ -113,10 +118,48 @@ const alertTo = (a: AccessAlert) =>
     : actionKey(a.reason) === 'agentAccess.do.connectAll'
     ? { name: a.action, query: { agents: '1' } }
     : { name: a.action };
+/**
+ * #83 P4 (S3-5): the owner's Home names each further company whose agent
+ * was refused for its workspace (its own approver can't act), and any
+ * company in a contest, one line each, to its row on Companies. Read only
+ * once Home's own alerts say the session is the owner's.
+ */
+const listed = useLoad(() => api.companies(token()));
+const attention = computed(() =>
+  access.data.value?.owner && listed.data.value?.owner
+    ? workspaceAttention(
+        listed.data.value.companies,
+        access.data.value.company.id
+      )
+    : []
+);
+/**
+ * lead r113 (Product/UX's P4 look, S3): the owner's own alert from a tied
+ * workspace isn't shown while the tie's line below names this company: the
+ * tie line says what to do (link one), the alert's "give it a workspace of
+ * its own" would contradict it.
+ */
+const alerts = computed(() =>
+  allAlerts.value.filter(
+    (a) =>
+      !(
+        a.scope === 'company' &&
+        a.tied &&
+        attention.value.some(
+          (x) =>
+            x.why === 'contest' &&
+            x.ids.includes(access.data.value?.company.id ?? '')
+        )
+      )
+  )
+);
 const alertWords = (a: AccessAlert) =>
   a.agentConnected
     ? t('agentAccess.reason.approver_key_connected')
-    : t(reasonKey(a.reason)!, { at: when(a.at), name: a.name });
+    : t(alertReasonKey(a)!, { at: when(a.at), name: a.name });
+/** lead r113 (S4-1): a tie's companies as the language lists them. */
+const namesWords = (names: string[]) =>
+  listNames(names, pack(session.lang).locale);
 const dismissing = ref<AccessAlert | null>(null);
 const dismissReason = ref('');
 const dismissTried = ref(false);
@@ -168,7 +211,9 @@ onMounted(() => {
   const first = [company.load(), waiting.load(), bank.load()];
   void actions.load();
   void lock.load();
-  void access.load();
+  void access.load().then(() => {
+    if (access.data.value?.owner) void listed.load();
+  });
   void Promise.allSettled(first).then(() => (chartsReady.value = true));
 });
 </script>
@@ -216,7 +261,9 @@ onMounted(() => {
         >
           {{
             t(
-              a.reason === 'workspace_has_company'
+              a.tied
+                ? 'agentAccess.askOwnerTied'
+                : a.reason === 'workspace_has_company'
                 ? 'agentAccess.askOwnerHasCompany'
                 : 'agentAccess.askOwner'
             )
@@ -256,6 +303,39 @@ onMounted(() => {
           >{{ t('agentAccess.howReplace') }}</a
         >
       </details>
+    </Alert>
+    <!-- #83 P4 (S3-5): further companies' workspace refusals, and ties,
+         the owner's only: one line each, to the company's row. -->
+    <Alert
+      v-if="attention.length"
+      tone="warn"
+      data-test="home-workspace-others"
+    >
+      <ul class="space-y-1">
+        <!-- lead r113 (S4-1): one line per tie, naming its companies and
+             workspace; (S4-2) a refusal before a first call's link says so. -->
+        <li
+          v-for="x in attention"
+          :key="x.slug ?? x.id"
+          :data-company="x.id"
+          :data-why="x.why"
+          data-test="home-workspace-other"
+        >
+          {{
+            t(`agentAccess.other.${x.why}`, {
+              name: x.names[0],
+              names: namesWords(x.names),
+              slug: x.slug ?? '',
+            })
+          }}{{ ' '
+          }}<RouterLink
+            class="link"
+            :to="{ name: 'companies', query: { company: x.id } }"
+            data-test="home-workspace-other-open"
+            >{{ t('agentAccess.do.companies') }}</RouterLink
+          >
+        </li>
+      </ul>
     </Alert>
 
     <Card class="p-4 sm:p-6 space-y-1" data-test="home-company">

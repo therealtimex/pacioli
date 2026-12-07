@@ -30,6 +30,7 @@ import {
   bindingOf,
   bindWorkspace,
   companyBoundTo,
+  workspaceContest,
   workspaceSlugOf,
 } from './workspaceBinding';
 
@@ -52,6 +53,8 @@ export type WorkspaceRefusal = {
   /** #83 3d: for the owner's record only, never in the answer. */
   workspaceSlug: string | null;
   heldBy: string | null;
+  /** lead r113 (S3): from a workspace two folders are set to (a tie). */
+  tied: boolean;
 };
 
 export class CompanyError extends Error {
@@ -371,14 +374,26 @@ const WORKSPACE_WORDS = {
     "This RealTimeX workspace already keeps another company's books, and a workspace keeps one company's. Stop and tell the Human.",
 } as const;
 
+/**
+ * lead r113 (S3): the agent's words for a call from a tied workspace (the
+ * code stays workspace_has_company): that workspace keeps no company yet.
+ */
+const TIED_WORDS =
+  'Two companies in Pacioli are set to this RealTimeX workspace, so Pacioli refuses its calls until the owner links one of them. Stop and tell the Human; Companies in Pacioli shows both.';
+
 function workspaceRefused(
   companyId: string,
   reason: WorkspaceRefusal['reason'],
   workspaceSlug: string | null = null,
-  heldBy: string | null = null
+  heldBy: string | null = null,
+  tied = false
 ): CompanyError {
-  const e = new CompanyError(403, reason, WORKSPACE_WORDS[reason]);
-  e.workspaceRefusal = { companyId, reason, workspaceSlug, heldBy };
+  const e = new CompanyError(
+    403,
+    reason,
+    tied ? TIED_WORDS : WORKSPACE_WORDS[reason]
+  );
+  e.workspaceRefusal = { companyId, reason, workspaceSlug, heldBy, tied };
   return e;
 }
 
@@ -390,6 +405,7 @@ function workspaceRefused(
  * | unbound | no workspace | as before |
  * | unbound | W, bound to none | binds to W (the first call), answered |
  * | unbound | W, another company's | 403 workspace_has_company |
+ * | unbound | W, contested (two folders, one time) | 403 workspace_has_company |
  * | bound to W | W | answered, nothing written |
  * | bound to W | V | 403 workspace_mismatch |
  * | bound to W | no workspace | 403 workspace_required |
@@ -418,6 +434,17 @@ function checkWorkspace(companyId: string, header: unknown): void {
   const holder = companyBoundTo(slug);
   if (holder !== null && holder !== companyId)
     throw workspaceRefused(companyId, 'workspace_has_company', slug, holder);
+  // #83 P4 (verifier r79 note 1): two folders name it from the same time;
+  // the owner links one, a call links neither.
+  const contest = workspaceContest(slug);
+  if (contest)
+    throw workspaceRefused(
+      companyId,
+      'workspace_has_company',
+      slug,
+      contest.find((x) => x !== companyId) ?? null,
+      true
+    );
   try {
     bindWorkspace(companyId, slug, 'first_call');
   } catch (e) {

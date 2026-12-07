@@ -1159,7 +1159,7 @@ export default language({
     'docPage.contacts': 'Liên hệ của {party}',
     'cf.title': 'Báo cáo lưu chuyển tiền tệ',
     'cf.method':
-      'Phương pháp gián tiếp: từ lợi nhuận, điều chỉnh các khoản không bằng tiền và vốn lưu động.',
+      'Phương pháp gián tiếp: từ lợi nhuận, điều chỉnh các khoản không bằng tiền, các khoản lãi, lỗ có dòng tiền thuộc hoạt động đầu tư hoặc tài chính, và vốn lưu động.',
     'cf.line': 'Chỉ tiêu',
     'cf.operating': 'Hoạt động kinh doanh',
     'cf.netProfit': 'Lợi nhuận trong kỳ',
@@ -1181,8 +1181,9 @@ export default language({
     'cf.line.unrealisedExchangeOnCash':
       'Chênh lệch tỷ giá chưa thực hiện của tiền',
     'cf.line.realisedExchange':
-      'Chênh lệch tỷ giá đã thực hiện của hoạt động đầu tư, tài chính',
-    'cf.line.disposalGainLoss': 'Lãi, lỗ từ hoạt động đầu tư',
+      'Chênh lệch tỷ giá đã thực hiện của các khoản vay, cho vay và đầu tư',
+    'cf.line.realisedExchangeOnCash': 'Chênh lệch tỷ giá đã thực hiện của tiền',
+    'cf.line.disposalGainLoss': 'Lãi, lỗ thanh lý, nhượng bán TSCĐ',
     'cf.line.receivables': 'Phải thu khách hàng',
     'cf.line.otherReceivables': 'Phải thu khác, tạm ứng và ký quỹ',
     'cf.line.inventories': 'Hàng tồn kho',
@@ -2467,11 +2468,11 @@ export default language({
     'companies.rename': 'Đổi tên',
     'companies.archive': 'Lưu trữ',
     'companies.unarchive': 'Mở lại',
-    'companies.reveal': 'Xem mã người duyệt',
+    'companies.reveal': 'Xem mã duyệt',
     'companies.archivedTitle': 'Công ty đã lưu trữ',
     'companies.archivedIntro':
       'Vẫn giữ trên đĩa, không mở. Khi mở lại, công ty được sao lưu trước rồi mới mở.',
-    'companies.revealed': 'Mã người duyệt của {name}',
+    'companies.revealed': 'Mã duyệt của {name}',
     'companies.revealedNotAgain':
       'Chỉ hiện trên trang này. Bạn có thể hiện lại từ danh sách; mỗi lần đều được ghi lại.',
     'companies.revealedSaved': 'Tôi đã lưu mã',
@@ -2481,7 +2482,7 @@ export default language({
     'companies.act.title.rename': 'Đổi tên {name}',
     'companies.act.title.archive': 'Lưu trữ {name}',
     'companies.act.title.unarchive': 'Mở lại {name}',
-    'companies.act.title.reveal': 'Xem mã người duyệt của {name}',
+    'companies.act.title.reveal': 'Xem mã duyệt của {name}',
     'companies.act.what.rename':
       'Chỉ đổi tên công ty; mã định danh, sổ sách và các mã truy cập giữ nguyên.',
     'companies.act.what.archive':
@@ -2489,7 +2490,7 @@ export default language({
     'companies.act.what.unarchive':
       '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó.',
     'companies.act.what.reveal':
-      'Mã người duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
+      'Mã duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
     'companies.act.send.rename': 'Đổi tên',
     'companies.act.send.archive': 'Lưu trữ',
     'companies.act.send.unarchive': 'Mở lại',
@@ -2510,7 +2511,7 @@ export default language({
     'companies.pending.approvals': 'Phê duyệt:',
     'companies.pending.batches': 'Lô:',
     'companies.pending.where':
-      'Đây là của công ty đó: đăng nhập bằng mã người duyệt của công ty đó để ghi sổ hoặc từ chối, rồi lưu trữ.',
+      'Đây là của công ty đó: đăng nhập bằng mã duyệt của công ty đó để ghi sổ hoặc từ chối, rồi lưu trữ.',
     'companies.refused.ownerFields': 'Thao tác cần tên của bạn và lý do.',
     'companies.refused.notFound': 'Không có công ty này.',
     'companies.refused.archived': 'Công ty này đã được lưu trữ.',
@@ -2522,7 +2523,7 @@ export default language({
     'companies.refused.mainNotArchivable':
       'Không thể lưu trữ công ty gốc của bản cài đặt này.',
     'companies.refused.mainTokenNotShown':
-      'Mã người duyệt của công ty gốc không hiện ở đây.',
+      'Mã duyệt của công ty gốc không hiện ở đây.',
     'companies.refused.confirmRequired': 'Cần bạn xác nhận trước khi hiện mã.',
     'companies.refused.backupFailed': 'Sao lưu thất bại nên chưa mở gì.',
     'companies.refused.notReady':
@@ -2786,9 +2787,9 @@ export default language({
     'agentAccess.reason.workspace_required':
       'Mã agent của công ty này được gửi lúc {at} mà không nêu không gian làm việc RealTimeX của nó, nên Pacioli đã từ chối. Nếu lúc đó agent của công ty này đang làm việc, thì nó đã quên nêu không gian làm việc: hãy bỏ qua cảnh báo này. Nếu không, có người khác đang giữ mã: hãy thay mã ở trang Công ty.',
     'agentAccess.reason.workspace_mismatch':
-      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX khác, nên Pacioli đã từ chối. Nếu bạn đã chuyển công ty này sang không gian làm việc mới, hãy bỏ liên kết không gian cũ ở trang Công ty. Nếu không, mã đang ở nơi không nên ở: trong RealTimeX, Settings → Secrets, chỉ để mã cho không gian làm việc của công ty này, hoặc thay mã ở trang Công ty.',
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX khác, nên Pacioli đã từ chối. Nếu bạn đã chuyển công ty này sang không gian làm việc mới, hãy bỏ liên kết không gian cũ ở trang Công ty. Nếu không, mã đang ở nơi không nên ở: trong RealTimeX, Cài đặt → Bí mật [Settings → Secrets], chỉ để mã cho không gian làm việc của công ty này, hoặc thay mã ở trang Công ty.',
     'agentAccess.reason.workspace_has_company':
-      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX đang giữ sổ của công ty khác, nên Pacioli đã từ chối: mỗi không gian làm việc chỉ giữ một công ty. Hãy cho công ty này một không gian làm việc riêng, và đặt mã agent của nó ở đó (trong RealTimeX, Settings → Secrets).',
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX đang giữ sổ của công ty khác, nên Pacioli đã từ chối: mỗi không gian làm việc chỉ giữ một công ty. Hãy cho công ty này một không gian làm việc riêng, và đặt mã agent của nó ở đó (trong RealTimeX, Cài đặt → Bí mật [Settings → Secrets]).',
     'agentAccess.short.workspace_required':
       'Không nêu không gian làm việc (công ty này đã có)',
     'agentAccess.short.workspace_mismatch': 'Từ một không gian làm việc khác',
@@ -2864,12 +2865,12 @@ export default language({
     'companies.act.send.agentKey': 'Hiện mã',
     'companies.col.workspace': 'Không gian làm việc RealTimeX',
     'companies.workspace.sinceFirstCall':
-      'Liên kết lúc {at}, bởi lệnh gọi đầu tiên của agent từ đó',
+      'Liên kết lúc {at}, bởi lệnh gọi đầu tiên của agent nêu không gian này',
     'companies.workspace.sinceOwner': 'Liên kết lúc {at}, do bạn',
     'companies.workspace.none':
-      'Chưa liên kết: không gian làm việc đầu tiên mà agent gọi từ đó sẽ giữ công ty này.',
+      'Chưa liên kết: lệnh gọi đầu tiên của agent có nêu một không gian làm việc sẽ liên kết công ty với không gian đó. Skill của Pacioli nêu không gian mà nó gọi từ đó.',
     'companies.workspace.how':
-      'Mã agent của mỗi công ty chỉ dùng được từ một không gian làm việc RealTimeX: không gian đầu tiên mà agent gọi từ đó, hoặc không gian bạn liên kết. Mỗi không gian làm việc giữ sổ sách của một công ty.',
+      'Mã agent của mỗi công ty chỉ dùng được từ một không gian làm việc RealTimeX: không gian bạn liên kết, hoặc không gian mà lệnh gọi đầu tiên của agent nêu ra (skill của Pacioli nêu không gian mà nó gọi từ đó). Lệnh gọi không nêu không gian làm việc thì không liên kết gì. Mỗi không gian làm việc giữ sổ sách của một công ty.',
     'companies.workspace.oneCompany':
       'Khi chỉ có một công ty và không có thu ngân, Pacioli trả lời các lệnh gọi trên máy này mà không cần mã, nên liên kết chưa chặn được ai cho đến khi bạn thêm công ty hoặc thu ngân.',
     'companies.workspace.refused.workspace_mismatch':
@@ -2892,19 +2893,19 @@ export default language({
     'companies.act.what.replaceKeyUnlinked':
       '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Công ty chưa liên kết với không gian làm việc nào. Được ghi vào nhật ký của bạn.',
     'companies.act.then.replaceKey':
-      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc {slug} trong RealTimeX (Settings → Secrets), thay cho mã cũ.',
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc {slug} trong RealTimeX (Cài đặt → Bí mật [Settings → Secrets]), thay cho mã cũ.',
     'companies.act.then.replaceKeyUnlinked':
-      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc của agent trong RealTimeX (Settings → Secrets), thay cho mã cũ.',
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc của agent trong RealTimeX (Cài đặt → Bí mật [Settings → Secrets]), thay cho mã cũ.',
     'companies.act.send.replaceKey': 'Thay mã',
     'companies.act.title.unlink': 'Bỏ liên kết {name} khỏi {slug}',
     'companies.act.what.unlink':
       '{name} không còn liên kết với không gian làm việc {slug} và nhận mã agent mới, chỉ hiện một lần trên trang này, nên không gian cũ không dùng được nữa. Được ghi vào nhật ký của bạn.',
     'companies.act.then.unlink':
-      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc giữ sổ sách của {name} từ nay (RealTimeX, Settings → Secrets), và xoá secret của không gian cũ.',
+      'Sau đó, hãy đặt mã mới vào secret của không gian làm việc giữ sổ sách của {name} từ nay (RealTimeX, Cài đặt → Bí mật [Settings → Secrets]), và xoá secret của không gian cũ.',
     'companies.act.send.unlink': 'Bỏ liên kết',
     'companies.act.title.link': 'Liên kết {name} với không gian làm việc',
     'companies.act.what.link':
-      'Mã agent của {name} sẽ chỉ dùng được từ không gian làm việc này, ngay cả trước khi agent gọi từ đó. Mã giữ nguyên. Được ghi vào nhật ký của bạn.',
+      'Mã agent của {name} sẽ chỉ dùng được từ không gian làm việc này, ngay cả trước lệnh gọi đầu tiên của agent nêu không gian này. Mã giữ nguyên. Được ghi vào nhật ký của bạn.',
     'companies.act.send.link': 'Liên kết',
     'companies.done.linked':
       '{name} đã được liên kết với không gian làm việc {slug}.',
@@ -2915,10 +2916,42 @@ export default language({
     'companies.done.unlinkStillLinked':
       'Mã agent của {name} đã được thay (ở bên dưới), nhưng Pacioli không gỡ được liên kết nên công ty vẫn liên kết với không gian làm việc {slug}. Hãy đặt mã mới vào secret của không gian đó, hoặc thử Bỏ liên kết lần nữa.',
     'companies.replaced.putIn':
-      'Hãy đặt mã vào secret của không gian làm việc {slug} trong RealTimeX (Settings → Secrets): mục Login {item}, ở trường API key / Token, thay cho mã cũ, mã cũ không còn dùng được.',
+      'Hãy đặt mã vào secret của không gian làm việc {slug} trong RealTimeX (Cài đặt → Bí mật [Settings → Secrets]): mục Login {item}, ở trường API key / Token, thay cho mã cũ, mã cũ không còn dùng được.',
     'companies.replaced.putInNew':
-      'Hãy đặt mã vào secret của không gian làm việc sẽ giữ sổ sách công ty này (RealTimeX, Settings → Secrets): một mục Login {item}, mã ở trường API key / Token, chỉ dùng cho không gian đó. Mã cũ không còn dùng được.',
+      'Hãy đặt mã vào secret của không gian làm việc sẽ giữ sổ sách công ty này (RealTimeX, Cài đặt → Bí mật [Settings → Secrets]): một mục Login {item}, mã ở trường API key / Token, chỉ dùng cho không gian đó. Mã cũ không còn dùng được.',
     'companies.workspace.refusedCount.other': '({count} lệnh gọi bị từ chối)',
+    'companies.workspace.refusedSince.other':
+      '({count} lệnh gọi bị từ chối kể từ {since})',
+    'companies.workspace.refusedBefore.owner': 'Trước khi bạn liên kết:',
+    'companies.workspace.refusedBefore.first_call': 'Trước khi được liên kết:',
+    'companies.workspace.contest':
+      'Chưa liên kết: công ty này và {others} cùng được đặt cho không gian làm việc {slug} từ cùng một thời điểm (thường do thư mục công ty bị sao chép), nên Pacioli không liên kết công ty nào và từ chối các lệnh gọi từ không gian làm việc đó. Hãy liên kết công ty giữ sổ sách ở đó; công ty còn lại cần một không gian làm việc riêng.',
+    'agentAccess.other.refused':
+      'Agent của {name} bị từ chối vì không gian làm việc.',
+    // lead r113 (Product/UX's P4 look: S3, S4-1, S4-2, S4-3).
+    'agentAccess.other.contest':
+      '{names} cùng được đặt cho một không gian làm việc, {slug}, nên chưa công ty nào được liên kết.',
+    'agentAccess.other.refusedBefore':
+      'Agent của {name} bị từ chối vì không gian làm việc trước khi công ty được liên kết.',
+    'agentAccess.reason.workspace_tied':
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây cùng được đặt cho, nên Pacioli đã từ chối cho đến khi chủ sở hữu liên kết một trong hai công ty.',
+    'agentAccess.askOwnerTied': 'Hãy nhờ chủ sở hữu trên trang Công ty.',
+    'agentAccess.short.workspace_tied':
+      'Từ không gian làm việc mà hai công ty cùng được đặt cho',
+    'companies.workspace.refused.workspace_tied':
+      'Mã agent của công ty này được gửi từ không gian làm việc mà hai công ty cùng được đặt cho, lần gần nhất lúc {at}.',
+    'companies.workspace.contestRefused.other':
+      '({count} lệnh gọi từ đó bị từ chối kể từ {since})',
+    'companies.workspace.sinceSettled.owner':
+      'Liên kết lúc {at}, do bạn, vì là công ty duy nhất còn được đặt cho không gian này',
+    'companies.workspace.sinceSettled.first_call':
+      'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này khi agent của công ty kia gọi từ một không gian khác',
+    'companies.act.what.linkTied':
+      '{name} và {others} cùng được đặt cho không gian làm việc {slug}. Nếu liên kết {name} với {slug}, {others} sẽ cần một không gian làm việc riêng. Nếu liên kết {name} với một không gian khác, {others} sẽ được liên kết với {slug}, vì là công ty duy nhất còn được đặt cho đó.',
+    'companies.done.linkSettled':
+      '{name} giờ đã được liên kết với không gian làm việc {slug}, vì là công ty duy nhất còn được đặt cho đó.',
+    'companies.refused.workspaceContested':
+      'Hai công ty khác cùng được đặt cho không gian làm việc đó: hãy liên kết một trong hai với nó, hoặc cho công ty này một không gian khác.',
     'companies.agents.before':
       'Đây là công ty thứ hai của bạn: từ đó mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Bạn kết nối các agent ở bước tiếp theo.',
     'companies.agents.stepTitle': 'Kết nối các agent của bạn',

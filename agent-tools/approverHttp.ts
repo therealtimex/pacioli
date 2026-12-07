@@ -25,11 +25,14 @@
  *                                       → an APR or APB recording draftedBy
  *   POST /api/approvals/:id/post        { postedBy } posts an approved UI request
  *   GET  /api/approvals/settings        { requireSecondApprover,
- *                                         purchaseOrderApprovalAbove }
+ *                                         purchaseOrderApprovalAbove,
+ *                                         timeZone, timeZoneSource (#84) }
  *   POST /api/approvals/settings        { requireSecondApprover?,
  *                                         purchaseOrderApprovalAbove?
- *                                         (#53; null clears it), approverId,
- *                                         approverKind, reason } (recorded)
+ *                                         (#53; null clears it), timeZone?
+ *                                         (#84; null: the country's),
+ *                                         approverId, approverKind, reason }
+ *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
  *   GET  /api/approvals?selfApproved=1  (also with kind=batch) self-approvals only
  * #70 (lead r128), the inbox:
@@ -51,6 +54,11 @@ import {
 } from './cashierCredential';
 import { currentCompany } from './companyContext';
 import { withDbTransaction } from 'models/dbTransaction';
+import {
+  companyTimeZone,
+  timeZoneName,
+  timeZoneRefusal,
+} from 'models/companyTimeZone';
 import {
   ApprovalStatus,
   POSTABLE_SCHEMAS,
@@ -83,6 +91,7 @@ import {
   purchaseOrderApprovalAbove,
   requiresSecondApprover,
   setPurchaseOrderApprovalAbove,
+  setCompanyTimeZone,
   setRequireSecondApprover,
 } from './selfApproval';
 import { serialized } from './invoke';
@@ -194,6 +203,19 @@ const settingsSpec = s.object({
       s.money({
         description:
           'A purchase order whose total in the company currency is above this needs a sign-off to be confirmed; 0: every one with a positive total; null: never (clears it).',
+      })
+    )
+  ),
+  // #84 (lead r90 answer 3): the company's time zone, kept as the IANA name
+  // given, in IANA's spelling (`asia/bangkok` → `Asia/Bangkok`), never
+  // resolved to an alias (`Asia/Ho_Chi_Minh` stays); null: back to the
+  // country's.
+  timeZone: s.optional(
+    s.nullable(
+      s.string({
+        max: 64,
+        description:
+          "The company's IANA time zone (e.g. Asia/Ho_Chi_Minh), for times shown to the owner; null: the country's again.",
       })
     )
   ),
@@ -622,6 +644,7 @@ async function handleDrafting(
         settings: await serialized(async () => ({
           requireSecondApprover: await requiresSecondApprover(fyo),
           purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
+          ...(await companyTimeZone(fyo)),
         })),
       },
     };
@@ -638,12 +661,26 @@ async function handleDrafting(
   );
   if (
     input.requireSecondApprover === undefined &&
-    input.purchaseOrderApprovalAbove === undefined
+    input.purchaseOrderApprovalAbove === undefined &&
+    input.timeZone === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover or purchaseOrderApprovalAbove',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove or timeZone',
       { field: 'requireSecondApprover' }
+    );
+  }
+  // #84: checked before anything is written (an IANA name the runtime knows).
+  let timeZone = input.timeZone;
+  if (typeof input.timeZone === 'string')
+    timeZone = timeZoneName(input.timeZone);
+  if (timeZone === null && input.timeZone !== null) {
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `timeZone: "${String(input.timeZone)}" ${
+        timeZoneRefusal(input.timeZone) ?? 'is not an IANA time zone'
+      }`,
+      { field: 'timeZone' }
     );
   }
   const who = {
@@ -668,17 +705,27 @@ async function handleDrafting(
             value: input.purchaseOrderApprovalAbove,
             ...who,
           });
+    const zone =
+      timeZone === undefined
+        ? null
+        : await setCompanyTimeZone(fyo, { value: timeZone, ...who });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
         purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
+        ...(await companyTimeZone(fyo)),
       },
-      changed: Boolean(second?.changed || threshold?.changed),
-      // The first action recorded (as before when only one is given).
-      actionId: second?.actionId ?? threshold?.actionId ?? null,
-      actionIds: [second?.actionId, threshold?.actionId].filter(
-        (id): id is string => Boolean(id)
+      changed: Boolean(
+        second?.changed || threshold?.changed || zone?.changed
       ),
+      // The first action recorded (as before when only one is given).
+      actionId:
+        second?.actionId ?? threshold?.actionId ?? zone?.actionId ?? null,
+      actionIds: [
+        second?.actionId,
+        threshold?.actionId,
+        zone?.actionId,
+      ].filter((id): id is string => Boolean(id)),
     };
   }));
   return {

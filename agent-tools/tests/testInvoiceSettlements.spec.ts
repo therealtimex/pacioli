@@ -231,7 +231,12 @@ test('a payment, a credit note and a journal line: each what it took off; they t
         name: n.p2,
         method: 'Cash',
         amount: '150.00',
-        approval: { id: n.batch, kind: 'batch', status: 'pending' },
+        approval: {
+          id: n.batch,
+          kind: 'batch',
+          status: 'pending',
+          effectiveStatus: 'pending',
+        },
       },
     ],
     'the draft payment waits, in its pending batch'
@@ -288,8 +293,120 @@ test('a payment, a credit note and a journal line: each what it took off; they t
   );
   t.deepEqual(
     (await view('SalesInvoice', n.inv)).document.waitingPayments[0].approval,
-    { id: n.batch, kind: 'batch', status: 'approved' },
+    {
+      id: n.batch,
+      kind: 'batch',
+      status: 'approved',
+      effectiveStatus: 'approved',
+    },
     'approved, not posted yet: still waiting, its batch approved'
+  );
+});
+
+test('D1 (a) (lead r162): a waiting draft gives its newest approval, open or not: rejected, stale, a newer batch; null only when never asked', async (t) => {
+  const inv = await sale('ST Alder', '2026-05-04', 1, '80.00');
+  await post('SalesInvoice', inv);
+  const p = (await pay(inv, '2026-05-05', '30.00')).payment.name as string;
+  const waiting = async () =>
+    (await view('SalesInvoice', inv)).document.waitingPayments.map((w: Any) => [
+      w.name,
+      w.approval,
+    ]);
+  t.deepEqual(await waiting(), [[p, null]], 'never sent for approval: null');
+
+  const first = (
+    await write('request_approval', { schemaName: 'Payment', name: p })
+  ).approval.id as string;
+  await decideApproval(
+    fyo,
+    first,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'wrong day',
+    },
+    APPROVER_TOKEN
+  );
+  t.deepEqual(
+    await waiting(),
+    [
+      [
+        p,
+        {
+          id: first,
+          kind: 'single',
+          status: 'rejected',
+          effectiveStatus: 'rejected',
+        },
+      ],
+    ],
+    'rejected: given with its status, not null (it was asked)'
+  );
+
+  const doc = await fyo.doc.getDoc('Payment', p);
+  await doc.setAndSync('date', '2026-05-06');
+  const second = (
+    await write('request_approval', { schemaName: 'Payment', name: p })
+  ).approval.id as string;
+  await approve(second);
+  await doc.setAndSync('date', '2026-05-07');
+  t.deepEqual(
+    await waiting(),
+    [
+      [
+        p,
+        {
+          id: second,
+          kind: 'single',
+          status: 'approved',
+          effectiveStatus: 'stale',
+        },
+      ],
+    ],
+    'the newest wins; approved, then the draft changed: stale'
+  );
+
+  const batch = (
+    await write('request_batch_approval', {
+      documents: [{ schemaName: 'Payment', name: p }],
+    })
+  ).batch.id as string;
+  t.deepEqual(
+    await waiting(),
+    [
+      [
+        p,
+        {
+          id: batch,
+          kind: 'batch',
+          status: 'pending',
+          effectiveStatus: 'pending',
+        },
+      ],
+    ],
+    'a batch asked after it: the batch, the newer one'
+  );
+  await decideBatch(
+    fyo,
+    batch,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'not this week',
+    },
+    APPROVER_TOKEN
+  );
+  t.deepEqual(
+    (await waiting())[0][1],
+    {
+      id: batch,
+      kind: 'batch',
+      status: 'rejected',
+      effectiveStatus: 'rejected',
+    },
+    'its batch rejected: still the newest, rejected'
   );
 });
 

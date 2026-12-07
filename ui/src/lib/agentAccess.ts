@@ -38,6 +38,8 @@ export interface RefusalEntry {
   tool: string | null;
   keySent: boolean;
   companyId: string | null;
+  /** lead r113 (S3): from a workspace two companies are set to (a tie). */
+  tied?: boolean;
   count: number;
 }
 
@@ -51,6 +53,7 @@ export interface RefusalScope {
     reason: RefusalReason;
     tool: string | null;
     companyId: string | null;
+    tied?: boolean;
   } | null;
   byReason: {
     code: string;
@@ -60,11 +63,18 @@ export interface RefusalScope {
     firstAt: string;
     lastAt: string;
     lastTool: string | null;
+    lastTied?: boolean;
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
-  /** Who closed it last (lead r97): its approver, or Pacioli on a new key. */
-  dismissedBy?: 'approver' | 'key_replaced' | null;
+  /** Who closed it last (lead r97): its approver, Pacioli on a new key, or (#83 P4) the owner's Replace, Link or Unlink. */
+  dismissedBy?:
+    | 'approver'
+    | 'key_replaced'
+    | 'agent_key_replaced'
+    | 'workspace_linked'
+    | 'workspace_unlinked'
+    | null;
   recent: RefusalEntry[];
 }
 
@@ -147,7 +157,24 @@ export interface AccessAlert {
    * replacing the approver key.
    */
   agentConnected: boolean;
+  /**
+   * lead r113 (Product/UX's P4 look, S3): the refusal came from a workspace
+   * two companies are set to (a tie), which keeps no company's books.
+   */
+  tied: boolean;
 }
+
+/** lead r113 (S3): an alert's words; a tie's has its own. */
+export const alertReasonKey = (a: Pick<AccessAlert, 'reason' | 'tied'>) =>
+  a.tied && a.reason === 'workspace_has_company'
+    ? 'agentAccess.reason.workspace_tied'
+    : reasonKey(a.reason);
+
+/** lead r113 (S3): a refused call's words in a list; a tie's has its own. */
+export const entryShortKey = (e: { reason: unknown; tied?: boolean }) =>
+  e.tied && e.reason === 'workspace_has_company'
+    ? 'agentAccess.short.workspace_tied'
+    : shortKey(e.reason);
 
 /** After `at`: the agent called with its key since that refusal. */
 export const keyedSince = (keyInUseAt: string | null, at: string): boolean =>
@@ -192,7 +219,12 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
       if (kept) break;
     }
     const last = kept
-      ? { ...kept, at: kept.lastAt, tool: kept.lastTool }
+      ? {
+          ...kept,
+          at: kept.lastAt,
+          tool: kept.lastTool,
+          tied: kept.lastTied === true,
+        }
       : s?.last;
     if (!s?.open || !last || !isReason(last.reason)) return;
     out.push({
@@ -206,6 +238,7 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
       action: reasonAction(last.reason),
       agentConnected:
         last.reason === 'approver_key' && keyedSince(s.keyInUseAt, last.at),
+      tied: last.reason === 'workspace_has_company' && last.tied === true,
     });
   };
   add('company', v.company);

@@ -543,7 +543,15 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       id: string,
       body: OwnerActBody & { workspaceSlug: string }
     ) =>
-      call<{ id: string; workspace: import('./companies').CompanyWorkspace }>(
+      call<{
+        id: string;
+        workspace: import('./companies').CompanyWorkspace;
+        /** lead r113 (S4-3): the one left in its tie, linked too. */
+        settled?: {
+          id: string;
+          workspace: import('./companies').CompanyWorkspace;
+        };
+      }>(
         token,
         'POST',
         `api/companies/${encodeURIComponent(id)}/workspace`,

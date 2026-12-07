@@ -86,6 +86,7 @@ export const CASH_FLOW_LINES = [
   'unrealisedExchange',
   'unrealisedExchangeOnCash',
   'realisedExchange',
+  'realisedExchangeOnCash',
   'disposalGainLoss',
   'receivables',
   'otherReceivables',

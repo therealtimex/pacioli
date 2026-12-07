@@ -486,7 +486,17 @@ export interface WaitingSettlementView {
    */
   foreignAmount?: string;
   method: string | null;
-  approval: { id: string; kind: 'single' | 'batch'; status: string } | null;
+  /**
+   * The draft's newest approval, open or not (D1 (a)): `status` as stored,
+   * `effectiveStatus` as its detail says (stale, lapsed, …); null: never
+   * sent for approval.
+   */
+  approval: {
+    id: string;
+    kind: 'single' | 'batch';
+    status: string;
+    effectiveStatus: string;
+  } | null;
 }
 
 /** The fields an invoice's document view gains (#69). */
@@ -1170,6 +1180,8 @@ export interface CashFlowBasis {
   settings: CompanySetting[];
   closingEntries: ClosingEntry[];
   revaluationEntries: string[];
+  /** #85: opening entries counted in a period's opening cash. */
+  openingEntries: string[];
 }
 
 interface CashFlowHead {
@@ -1229,6 +1241,8 @@ export interface ChangesInEquityPeriod {
   rows: ChangesInEquityRow[];
   accounts: ChangesInEquityAccountRow[];
   closingEntries: ClosingEntry[];
+  /** #85: opening entries counted in the opening row. */
+  openingEntries: string[];
 }
 
 /** The changes in equity `comparative` (with compare). */
@@ -1256,6 +1270,8 @@ export interface ChangesInEquityAnswer extends ChangesInEquityHead {
   rows: ChangesInEquityRow[];
   accounts: ChangesInEquityAccountRow[];
   closingEntries: ClosingEntry[];
+  /** #85: opening entries counted in the opening row. */
+  openingEntries: string[];
   comparative: ChangesInEquityComparative | null;
   basis: ChangesInEquityBasis;
 }

@@ -43,10 +43,11 @@ import {
   createCompanyFolder,
 } from '../companyFolders';
 import { offeredCountries } from '../companySetup';
+import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
-import { bindingOf } from '../workspaceBinding';
+import { bindingOf, contestOf } from '../workspaceBinding';
 
 /** #83 P3: the refusals that say a company's agent key is out of place. */
 const WORKSPACE_REASONS: readonly RefusalReason[] = [
@@ -61,11 +62,25 @@ const WORKSPACE_REASONS: readonly RefusalReason[] = [
  * list flags it on the company's row. The alert's tells: a key from another
  * workspace (or one keeping another company) over one that named none,
  * then the latest. Only while the company's alert is up; no slug, no key.
+ * `count` is every workspace refusal, so `firstAt` (the earliest) says
+ * since when (#83 P4, Product/UX on 727d3146: the count spans reasons).
+ * `reasons` (lead r113, Product/UX's release check): each reason's own
+ * count and times, the told one first, then the latest, so the row can say
+ * each with its count instead of the first reason with all of them.
  */
 function workspaceRefusal(id: string): {
   reason: RefusalReason;
   count: number;
+  firstAt: string;
   lastAt: string;
+  tied: boolean;
+  reasons: {
+    reason: RefusalReason;
+    count: number;
+    firstAt: string;
+    lastAt: string;
+    tied: boolean;
+  }[];
 } | null {
   const v = agentRefusalsView(id);
   if (!v.open) return null;
@@ -78,7 +93,24 @@ function workspaceRefusal(id: string): {
   return {
     reason: pick.reason,
     count: ours.reduce((n, b) => n + b.count, 0),
+    firstAt: ours.reduce(
+      (m, b) => (Date.parse(b.firstAt) < Date.parse(m) ? b.firstAt : m),
+      ours[0].firstAt
+    ),
     lastAt: pick.lastAt,
+    tied: pick.lastTied,
+    reasons: [
+      pick,
+      ...ours
+        .filter((b) => b !== pick)
+        .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt)),
+    ].map((b) => ({
+      reason: b.reason,
+      count: b.count,
+      firstAt: b.firstAt,
+      lastAt: b.lastAt,
+      tied: b.lastTied,
+    })),
   };
 }
 
@@ -137,6 +169,9 @@ async function list(ctx: RouteContext) {
           workspace: bindingOf(x.id),
           // #83 P3: the owner sees a further company's workspace refusal.
           workspaceRefusal: workspaceRefusal(x.id),
+          // #83 P4 (verifier r79 note 1): its folder names a workspace that
+          // another's names from the same time; neither is linked to it.
+          workspaceContest: contestOf(x.id),
         }))
       ),
       broken: brokenCompanies(),
@@ -161,6 +196,7 @@ const FIELDS = [
   'fiscalYearStart',
   'fiscalYearEnd',
   'chartOfAccounts',
+  'timeZone',
 ] as const;
 
 async function create(ctx: RouteContext) {
@@ -184,6 +220,20 @@ async function create(ctx: RouteContext) {
         'company_fields',
         'companyName and country are required'
       );
+    // #84 (lead r90 answer 5): optional; kept as the IANA name given, in
+    // IANA's spelling, never resolved to an alias.
+    if (newCompany.timeZone !== undefined) {
+      const zone = timeZoneName(newCompany.timeZone);
+      if (!zone)
+        throw new HttpError(
+          400,
+          'company_fields',
+          `timeZone: "${String(newCompany.timeZone)}" ${
+            timeZoneRefusal(newCompany.timeZone) ?? 'is not an IANA time zone'
+          }`
+        );
+      newCompany.timeZone = zone;
+    }
     const who = ownerAct(body, true);
     const before = companies().length;
     const made = await createCompanyFolder(id, newCompany as NewCompanyOptions);

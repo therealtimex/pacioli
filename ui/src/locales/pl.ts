@@ -1243,7 +1243,7 @@ export default language({
     'docPage.contacts': 'Kontakty: {party}',
     'cf.title': 'Rachunek przepływów pieniężnych',
     'cf.method':
-      'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne i kapitał obrotowy.',
+      'Metoda pośrednia: od zysku, skorygowanego o pozycje niepieniężne, zyski i straty, których przepływy wykazano w działalności inwestycyjnej lub finansowej, oraz kapitał obrotowy.',
     'cf.line': 'Pozycja',
     'cf.operating': 'Działalność operacyjna',
     'cf.netProfit': 'Zysk okresu',
@@ -1267,7 +1267,9 @@ export default language({
     'cf.line.unrealisedExchangeOnCash':
       'Niezrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.realisedExchange':
-      'Zrealizowane różnice kursowe z działalności inwestycyjnej i finansowej',
+      'Zrealizowane różnice kursowe od kredytów, pożyczek i inwestycji',
+    'cf.line.realisedExchangeOnCash':
+      'Zrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
@@ -2556,13 +2558,13 @@ export default language({
     'nav.companies': 'Firmy',
     'companies.title': 'Firmy',
     'companies.intro':
-      'Każda firma ma własne księgi i dwa własne tokeny: token zatwierdzającego dla Ciebie i token agenta dla jej agenta.',
+      'Każda firma ma własne księgi i dwa własne klucze: klucz zatwierdzającego dla Ciebie i klucz agenta dla jej agenta.',
     'companies.current': 'Jesteś zalogowany do',
     'companies.switchHow':
-      'Aby pracować w innej firmie, wyloguj się i zaloguj tokenem zatwierdzającego tej firmy. Pacioli nie przechowuje tokenu innej firmy.',
+      'Aby pracować w innej firmie, wyloguj się i zaloguj kluczem zatwierdzającego tej firmy. Pacioli nie przechowuje klucza innej firmy.',
     'companies.switch': 'Wyloguj się, aby zmienić firmę',
     'companies.notOwner':
-      'Tylko właściciel instalacji (token zatwierdzającego pierwszej firmy) widzi wszystkie firmy i zakłada nowe.',
+      'Tylko właściciel instalacji (klucz zatwierdzającego pierwszej firmy) widzi wszystkie firmy i zakłada nowe.',
     'companies.list': 'Wszystkie firmy',
     'companies.col.name': 'Firma',
     'companies.col.id': 'Identyfikator',
@@ -2571,15 +2573,15 @@ export default language({
     'companies.thisOne': 'ta firma',
     'companies.brokenTitle': 'Foldery, których nie otwarto',
     'companies.broken.incomplete':
-      'niekompletny: w folderze brakuje pliku lub tokenów',
+      'niekompletny: w folderze brakuje pliku lub kluczy',
     'companies.broken.company_limit':
       'nie otwarto: osiągnięto limit firm otwartych jednocześnie (PACIOLI_MAX_OPEN_COMPANIES)',
     'companies.broken.open_failed':
       'nie udało się otworzyć pliku (przyczyna jest w dzienniku serwera)',
     'companies.broken.duplicate_tokens':
-      'folder ma ten sam token co inny folder, więc go nie otwarto: przenieś w inne miejsce wszystkie oprócz jednego',
+      'folder ma ten sam klucz co inny folder, więc go nie otwarto: przenieś w inne miejsce wszystkie oprócz jednego',
     'companies.made': 'Utworzono {name}.',
-    'companies.token.approverToken': 'Jej token zatwierdzającego',
+    'companies.token.approverToken': 'Jej klucz zatwierdzającego',
     'companies.token.approverTokenHelp':
       'Twój: logujesz się nim do tej firmy i zatwierdzasz. Nigdy nie dawaj go agentowi.',
     'companies.token.agentToken': 'Jej klucz agenta',
@@ -2590,7 +2592,7 @@ export default language({
     'companies.saved': 'Zapisałem oba',
     'companies.new.title': 'Nowa firma',
     'companies.new.intro':
-      'Osobna firma w tej instalacji, z własnymi księgami i tokenami.',
+      'Osobna firma w tej instalacji, z własnymi księgami i kluczami.',
     'companies.new.id': 'Jej identyfikator',
     'companies.new.idHelp':
       'Małe litery, cyfry i myślniki, najwyżej 40; nazywa folder firmy.',
@@ -2604,7 +2606,7 @@ export default language({
     'companies.new.currencyHelp': 'Opcjonalnie: domyślnie waluta kraju.',
     'companies.new.send': 'Utwórz firmę',
     'companies.refused.ownerOnly':
-      'Tylko właściciel instalacji (token zatwierdzającego pierwszej firmy) zakłada firmy.',
+      'Tylko właściciel instalacji (klucz zatwierdzającego pierwszej firmy) zakłada firmy.',
     'companies.refused.id':
       'Tego identyfikatora nie można użyć: małe litery, cyfry i myślniki, najwyżej 40, nie „main”.',
     'companies.refused.exists': 'Firma o tym identyfikatorze już istnieje.',
@@ -2618,11 +2620,11 @@ export default language({
     'companies.rename': 'Zmień nazwę',
     'companies.archive': 'Archiwizuj',
     'companies.unarchive': 'Przywróć',
-    'companies.reveal': 'Pokaż token zatwierdzającego',
+    'companies.reveal': 'Pokaż klucz zatwierdzającego',
     'companies.archivedTitle': 'Zarchiwizowane firmy',
     'companies.archivedIntro':
       'Zostają na dysku, nieotwierane. Przywrócenie najpierw robi kopię zapasową firmy, potem ją otwiera.',
-    'companies.revealed': 'Token zatwierdzającego firmy {name}',
+    'companies.revealed': 'Klucz zatwierdzającego firmy {name}',
     'companies.revealedNotAgain':
       'Pokazany tylko na tej stronie. Możesz go pokazać ponownie z listy; każde pokazanie jest zapisywane.',
     'companies.revealedSaved': 'Zapisałem go',
@@ -2632,15 +2634,15 @@ export default language({
     'companies.act.title.rename': 'Zmień nazwę: {name}',
     'companies.act.title.archive': 'Archiwizuj: {name}',
     'companies.act.title.unarchive': 'Przywróć: {name}',
-    'companies.act.title.reveal': 'Token zatwierdzającego: {name}',
+    'companies.act.title.reveal': 'Klucz zatwierdzającego: {name}',
     'companies.act.what.rename':
-      'Tylko nazwa firmy; jej identyfikator, księgi i tokeny zostają.',
+      'Tylko nazwa firmy; jej identyfikator, księgi i klucze zostają.',
     'companies.act.what.archive':
-      '{name} zostanie zamknięta: jej tokeny przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+      '{name} zostanie zamknięta: jej klucze przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
     'companies.act.what.unarchive':
-      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi tokenami.',
+      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami.',
     'companies.act.what.reveal':
-      'Token zatwierdzającego pojawi się tylko na tej stronie, a pokazanie zostanie zapisane. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
+      'Klucz zatwierdzającego pojawi się tylko na tej stronie, a pokazanie zostanie zapisane. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
     'companies.act.send.rename': 'Zmień nazwę',
     'companies.act.send.archive': 'Archiwizuj',
     'companies.act.send.unarchive': 'Przywróć',
@@ -2661,7 +2663,7 @@ export default language({
     'companies.pending.approvals': 'Zatwierdzenia:',
     'companies.pending.batches': 'Partie:',
     'companies.pending.where':
-      'Należą do tamtej firmy: zaloguj się jej tokenem zatwierdzającego, aby je zaksięgować albo odrzucić, potem ją zarchiwizuj.',
+      'Należą do tamtej firmy: zaloguj się jej kluczem zatwierdzającego, aby je zaksięgować albo odrzucić, potem ją zarchiwizuj.',
     'companies.refused.ownerFields':
       'Działanie wymaga Twojego imienia i powodu.',
     'companies.refused.notFound': 'Nie ma takiej firmy.',
@@ -2674,24 +2676,24 @@ export default language({
     'companies.refused.mainNotArchivable':
       'Własnej firmy tej instalacji nie można zarchiwizować.',
     'companies.refused.mainTokenNotShown':
-      'Token zatwierdzającego własnej firmy instalacji nie jest tu pokazywany.',
+      'Klucz zatwierdzającego własnej firmy instalacji nie jest tu pokazywany.',
     'companies.refused.confirmRequired':
-      'Pokazanie tokenu wymaga Twojego potwierdzenia.',
+      'Pokazanie klucza wymaga Twojego potwierdzenia.',
     'companies.refused.backupFailed':
       'Kopia zapasowa się nie udała, więc nic nie otwarto.',
     'companies.refused.notReady':
       'Plik tej firmy wciąż się otwiera; spróbuj za chwilę.',
     'companies.refused.incomplete':
-      'W folderze tej firmy brakuje tokenu; nic nie otwarto.',
+      'W folderze tej firmy brakuje klucza; nic nie otwarto.',
     'companies.refused.tokenTaken':
-      'Token tej firmy należy już do innej firmy; każda firma ma własne.',
+      'Klucz tej firmy należy już do innej firmy; każda firma ma własne.',
     'companies.refused.tokenRequired':
-      'Ta instalacja ma kilka firm: zaloguj się tokenem tej firmy.',
-    'companies.refused.mismatch': 'Token jest innej firmy.',
+      'Ta instalacja ma kilka firm: zaloguj się kluczem tej firmy.',
+    'companies.refused.mismatch': 'Klucz jest innej firmy.',
     'companies.refused.archiveFailed':
-      'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej tokeny są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
+      'Archiwizacja nie powiodła się po zamknięciu firmy: firma pozostaje zamknięta, a jej klucze są odrzucane. Uruchom Pacioli ponownie, aby ją otworzyć.',
     'companies.refused.duplicateTokens':
-      'Inny folder też ma tokeny tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
+      'Inny folder też ma klucze tej firmy, więc nic nie otwarto. Przenieś kopię w inne miejsce i przywróć ponownie.',
     // #83 (lead r101): a company and its RealTimeX workspace.
     'companies.refused.workspaceSlug':
       'Pacioli nie może zapisać takiej nazwy obszaru roboczego: użyj liter, cyfr, kropek, myślników lub podkreśleń, najwyżej 100 znaków.',
@@ -2945,9 +2947,9 @@ export default language({
     'agentAccess.reason.workspace_required':
       'Klucz agenta tej firmy przyszedł o {at} bez nazwy jej obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli agent tej firmy wtedy pracował, pominął obszar roboczy: odrzuć ten alert. Jeśli nie, ktoś inny ma ten klucz: wymień go w Firmach.',
     'agentAccess.reason.workspace_mismatch':
-      'Klucz agenta tej firmy przyszedł o {at} z innego obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli przeniesiono tę firmę do nowego obszaru roboczego, odłącz stary w Firmach. Jeśli nie, klucz jest tam, gdzie nie powinien być: w RealTimeX, Settings → Secrets, ogranicz go do obszaru roboczego tej firmy albo wymień go w Firmach.',
+      'Klucz agenta tej firmy przyszedł o {at} z innego obszaru roboczego RealTimeX, więc Pacioli go odrzucił. Jeśli przeniesiono tę firmę do nowego obszaru roboczego, odłącz stary w Firmach. Jeśli nie, klucz jest tam, gdzie nie powinien być: w RealTimeX, Ustawienia → Sekrety [Settings → Secrets], ogranicz go do obszaru roboczego tej firmy albo wymień go w Firmach.',
     'agentAccess.reason.workspace_has_company':
-      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który prowadzi księgi innej firmy, więc Pacioli go odrzucił: jeden obszar roboczy prowadzi jedną firmę. Daj tej firmie własny obszar roboczy i umieść tam jej klucz agenta (w RealTimeX, Settings → Secrets).',
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który prowadzi księgi innej firmy, więc Pacioli go odrzucił: jeden obszar roboczy prowadzi jedną firmę. Daj tej firmie własny obszar roboczy i umieść tam jej klucz agenta (w RealTimeX, Ustawienia → Sekrety [Settings → Secrets]).',
     'agentAccess.short.workspace_required':
       'Bez obszaru roboczego (ta firma ma swój)',
     'agentAccess.short.workspace_mismatch': 'Z innego obszaru roboczego',
@@ -3026,12 +3028,12 @@ export default language({
     'companies.act.send.agentKey': 'Pokaż go',
     'companies.col.workspace': 'Obszar roboczy RealTimeX',
     'companies.workspace.sinceFirstCall':
-      'Połączona {at}, przy pierwszym wywołaniu jej agenta z niego',
+      'Połączona {at}, przez pierwsze wywołanie jej agenta, które go podało',
     'companies.workspace.sinceOwner': 'Połączona {at}, przez Ciebie',
     'companies.workspace.none':
-      'Jeszcze niepołączona: zatrzyma ją pierwszy obszar roboczy, z którego jej agent wyśle pierwsze wywołanie.',
+      'Jeszcze niepołączona: połączy ją pierwsze wywołanie jej agenta, które poda obszar roboczy. Skill Pacioli podaje obszar, z którego wywołuje.',
     'companies.workspace.how':
-      'Klucz agenta każdej firmy działa z jednego obszaru roboczego RealTimeX: pierwszego, z którego jej agent wyśle pierwsze wywołanie, albo tego, z którym ją połączysz. Obszar roboczy prowadzi księgi jednej firmy.',
+      'Klucz agenta każdej firmy działa z jednego obszaru roboczego RealTimeX: tego, z którym ją połączysz, albo tego, który poda pierwsze wywołanie jej agenta (skill Pacioli podaje obszar, z którego wywołuje). Wywołanie bez obszaru roboczego niczego nie łączy. Obszar roboczy prowadzi księgi jednej firmy.',
     'companies.workspace.oneCompany':
       'Przy jednej firmie i bez kasjerów Pacioli odpowiada na wywołania na tym komputerze bez żadnego klucza, więc połączenie nikogo nie zatrzymuje, dopóki nie dodasz firmy albo kasjera.',
     'companies.workspace.refused.workspace_mismatch':
@@ -3053,19 +3055,19 @@ export default language({
     'companies.act.what.replaceKeyUnlinked':
       '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
     'companies.act.then.replaceKey':
-      'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets) w miejsce starego.',
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]) w miejsce starego.',
     'companies.act.then.replaceKeyUnlinked':
-      'Potem wstaw nowy klucz do sekretu obszaru roboczego jej agenta w RealTimeX (Settings → Secrets) w miejsce starego.',
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego jej agenta w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]) w miejsce starego.',
     'companies.act.send.replaceKey': 'Wymień go',
     'companies.act.title.unlink': 'Odłącz {name} od {slug}',
     'companies.act.what.unlink':
       '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, pokazany raz na tej stronie, więc stary obszar przestaje działać. Zapisane w Twoim dzienniku.',
     'companies.act.then.unlink':
-      'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Settings → Secrets), i usuń sekret starego obszaru.',
+      'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Ustawienia → Sekrety [Settings → Secrets]), i usuń sekret starego obszaru.',
     'companies.act.send.unlink': 'Odłącz',
     'companies.act.title.link': 'Połącz {name} z obszarem roboczym',
     'companies.act.what.link':
-      'Klucz agenta firmy {name} będzie działał tylko z tego obszaru roboczego, jeszcze zanim jej agent wyśle z niego pierwsze wywołanie. Klucz się nie zmienia. Zapisane w Twoim dzienniku.',
+      'Klucz agenta firmy {name} będzie działał tylko z tego obszaru roboczego, jeszcze zanim jej agent wyśle pierwsze wywołanie, które go poda. Klucz się nie zmienia. Zapisane w Twoim dzienniku.',
     'companies.act.send.link': 'Połącz',
     'companies.done.linked':
       '{name} jest połączona z obszarem roboczym {slug}.',
@@ -3076,13 +3078,58 @@ export default language({
     'companies.done.unlinkStillLinked':
       'Klucz agenta firmy {name} został wymieniony (jest poniżej), ale Pacioli nie mogło usunąć połączenia, więc wciąż jest połączona z obszarem roboczym {slug}. Wstaw nowy klucz do sekretu tego obszaru albo spróbuj Odłącz jeszcze raz.',
     'companies.replaced.putIn':
-      'Wstaw go do sekretu obszaru roboczego {slug} w RealTimeX (Settings → Secrets): element Login {item}, w polu API key / Token, w miejsce starego klucza, który już nie działa.',
+      'Wstaw go do sekretu obszaru roboczego {slug} w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]): element Login {item}, w polu API key / Token, w miejsce starego klucza, który już nie działa.',
     'companies.replaced.putInNew':
-      'Wstaw go do sekretu obszaru roboczego, który będzie prowadził księgi tej firmy (RealTimeX, Settings → Secrets): element Login {item}, klucz w polu API key / Token, ograniczony do tego obszaru. Stary klucz już nie działa.',
+      'Wstaw go do sekretu obszaru roboczego, który będzie prowadził księgi tej firmy (RealTimeX, Ustawienia → Sekrety [Settings → Secrets]): element Login {item}, klucz w polu API key / Token, ograniczony do tego obszaru. Stary klucz już nie działa.',
     'companies.workspace.refusedCount.one': '({count} odrzucone wywołanie)',
     'companies.workspace.refusedCount.few': '({count} odrzucone wywołania)',
     'companies.workspace.refusedCount.many': '({count} odrzuconych wywołań)',
     'companies.workspace.refusedCount.other': '({count} odrzuconego wywołania)',
+    'companies.workspace.refusedSince.one':
+      '({count} odrzucone wywołanie od {since})',
+    'companies.workspace.refusedSince.few':
+      '({count} odrzucone wywołania od {since})',
+    'companies.workspace.refusedSince.many':
+      '({count} odrzuconych wywołań od {since})',
+    'companies.workspace.refusedSince.other':
+      '({count} odrzuconego wywołania od {since})',
+    'companies.workspace.refusedBefore.owner':
+      'Przed połączeniem przez Ciebie:',
+    'companies.workspace.refusedBefore.first_call': 'Przed połączeniem:',
+    'companies.workspace.contest':
+      'Niepołączona: ta firma i {others} mają ustawiony obszar roboczy {slug} z tej samej chwili (często to skopiowany folder firmy), więc Pacioli nie łączy żadnej i odrzuca wywołania z tego obszaru. Połącz firmę, która prowadzi tam księgi; druga potrzebuje własnego obszaru roboczego.',
+    'agentAccess.other.refused':
+      'Agent firmy {name} został odrzucony z powodu obszaru roboczego.',
+    // lead r113 (Product/UX's P4 look: S3, S4-1, S4-2, S4-3).
+    'agentAccess.other.contest':
+      '{names} mają ustawiony ten sam obszar roboczy, {slug}, więc żadna z nich nie jest połączona.',
+    'agentAccess.other.refusedBefore':
+      'Agent firmy {name} został odrzucony z powodu obszaru roboczego, zanim ją połączono.',
+    'agentAccess.reason.workspace_tied':
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który mają ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił, dopóki właściciel nie połączy jednej z nich.',
+    'agentAccess.askOwnerTied': 'Poproś właściciela na stronie Firmy.',
+    'agentAccess.short.workspace_tied':
+      'Z obszaru roboczego, który mają ustawiony dwie firmy',
+    'companies.workspace.refused.workspace_tied':
+      'Jej klucz agenta przyszedł z obszaru roboczego, który mają ustawiony dwie firmy, ostatnio {at}.',
+    'companies.workspace.contestRefused.one':
+      '({count} odrzucone wywołanie z niego, {since})',
+    'companies.workspace.contestRefused.few':
+      '({count} odrzucone wywołania z niego od {since})',
+    'companies.workspace.contestRefused.many':
+      '({count} odrzuconych wywołań z niego od {since})',
+    'companies.workspace.contestRefused.other':
+      '({count} odrzuconego wywołania z niego od {since})',
+    'companies.workspace.sinceSettled.owner':
+      'Połączona {at}, przez Ciebie, jako jedyna firma, która ma jeszcze ustawiony ten obszar',
+    'companies.workspace.sinceSettled.first_call':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, gdy agent drugiej firmy wywołał z innego obszaru',
+    'companies.act.what.linkTied':
+      '{name} i {others} mają ustawiony obszar roboczy {slug}. Jeśli połączysz {name} z {slug}, {others} będzie potrzebować własnego obszaru roboczego. Jeśli połączysz ją z innym obszarem, {others} zostanie połączona z {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
+    'companies.done.linkSettled':
+      '{name} jest teraz połączona z obszarem roboczym {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
+    'companies.refused.workspaceContested':
+      'Ten obszar roboczy mają ustawiony dwie inne firmy: połącz z nim jedną z nich albo daj tej firmie inny obszar.',
     'companies.agents.before':
       'To twoja pierwsza kolejna firma: od tej chwili każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Połączysz ich w następnym kroku.',
     'companies.agents.stepTitle': 'Połącz swoich agentów',

@@ -53,6 +53,8 @@ export const COMPANY: CompanyView = {
     { name: 'Cash', type: 'Cash', account: 'Cash' },
     { name: 'Bank', type: 'Bank', account: 'Checking (sample)' },
   ],
+  timeZone: 'America/Chicago',
+  timeZoneSource: 'set',
 };
 
 /** Made-up parties of the sample company. */

@@ -1642,6 +1642,63 @@ test('verifier-2 r72: a new key stamped between two leaks keeps the alert up; a 
   }
 });
 
+test("lead r113: the tool manifest read without a key is refused but not recorded as the agent's; with a wrong key, or a tool call without one, it is", async (t) => {
+  const counts = async () => {
+    const inst = (await access(MAIN_TOKEN)).installation as NonNullable<
+      Awaited<ReturnType<typeof access>>['installation']
+    >;
+    const b = byReason(inst) as Record<string, number>;
+    return [b.no_key ?? 0, b.unknown_key ?? 0];
+  };
+  const before = await counts();
+  const bare = await call('GET', '/api/agent-tools', null);
+  const blank = await call('GET', '/api/agent-tools/', null);
+  const afterBare = await counts();
+  const wrong = await call('GET', '/api/agent-tools', WRONG_KEY);
+  const afterWrong = await counts();
+  const keyless = await tool('get_setup_status', null);
+  const afterTool = await counts();
+  const getTool = await call('GET', '/api/agent-tools/get_setup_status', null);
+  const afterGetTool = await counts();
+  const postManifest = await call('POST', '/api/agent-tools', null, {});
+  const afterPostManifest = await counts();
+  t.deepEqual(
+    [
+      [getTool.status, code(getTool)],
+      [postManifest.status, code(postManifest)],
+      afterGetTool,
+      afterPostManifest,
+    ],
+    [
+      [405, 'method_not_allowed'],
+      [405, 'method_not_allowed'],
+      afterTool,
+      afterTool,
+    ],
+    'a tool read with GET, or the manifest with POST, is answered 405 before any key is checked, and recorded nowhere (so the manifest check needs no more than GET and no tool)'
+  );
+  t.deepEqual(
+    [
+      [bare.status, code(bare)],
+      [blank.status, code(blank)],
+      [wrong.status, code(wrong)],
+      [keyless.status, code(keyless)],
+    ],
+    [
+      [401, 'company_token_required'],
+      [401, 'company_token_required'],
+      [401, 'company_token_required'],
+      [401, 'company_token_required'],
+    ],
+    'each is refused as before, with several companies open'
+  );
+  t.deepEqual(
+    [afterBare, afterWrong, afterTool],
+    [before, [before[0], before[1] + 1], [before[0] + 1, before[1] + 1]],
+    "the keyless manifest reads (with or without the slash) add nothing to the owner's record; a wrong key on it adds an unknown key; a keyless tool call adds no key"
+  );
+});
+
 test('bounded and throttled, whatever the rate', async (t) => {
   let clock = Date.now() + 2 * WRITE_EVERY_MS;
   setRefusalClock(() => clock);

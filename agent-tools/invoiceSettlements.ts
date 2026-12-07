@@ -49,6 +49,8 @@ import {
 import { toCalendarDate } from 'utils/dates';
 import { Units, ZERO, abs, formatUnits, parseUnits } from './decimal';
 import { dateToISO, moneyToString } from './money';
+import { describeApproval, getApproval } from './approvals';
+import { describeBatch, getBatch } from './batches';
 import type {
   InvoiceSettlementsView,
   SettlementView,
@@ -61,64 +63,62 @@ export type Settlement = SettlementView;
 export type WaitingSettlement = WaitingSettlementView;
 
 /**
- * A draft's newest open approval: a single one pending or approved, else
- * the batch (pending or approved, not superseded) holding it unposted.
+ * A draft's newest approval, open or not (Product/UX's D1 (a), lead r162):
+ * a single one in any status, or the batch (not superseded: its
+ * replacement is the newer one) holding it unposted, whichever was made
+ * last. `status` as stored (pending, approved, rejected); `effectiveStatus`
+ * as its detail gives it (stale, lapsed, unused, invalid, or the status),
+ * so the page can tell "Rejected" or "No longer matches" from never asked
+ * (null).
  */
-async function openApprovalOf(
+async function newestApprovalOf(
   fyo: Fyo,
   schemaName: string,
   name: string
 ): Promise<WaitingSettlement['approval']> {
-  const singles = (await fyo.db.getAllRaw('AgentApproval', {
-    fields: ['name', 'status', 'created'],
-    filters: {
-      referenceType: schemaName,
-      referenceName: name,
-      status: ['in', ['pending', 'approved']],
-    } as never,
+  const [single] = (await fyo.db.getAllRaw('AgentApproval', {
+    fields: ['name', 'created'],
+    filters: { referenceType: schemaName, referenceName: name },
     orderBy: 'created',
     order: 'desc',
+    limit: 1,
   })) as Row[];
   const items = (await fyo.db.getAllRaw('AgentApprovalBatchItem', {
     fields: ['batch', 'consumedAt'],
     filters: { referenceType: schemaName, referenceName: name },
   })) as Row[];
-  const batches: { id: string; status: string; created: string }[] = [];
+  let batch: { id: string; created: string } | null = null;
   for (const i of items) {
     if (i.consumedAt) continue;
     const [b] = (await fyo.db.getAllRaw('AgentApprovalBatch', {
-      fields: ['name', 'status', 'supersededBy', 'created'],
+      fields: ['name', 'supersededBy', 'created'],
       filters: { name: String(i.batch) },
     })) as Row[];
-    if (
-      b &&
-      !b.supersededBy &&
-      ['pending', 'approved'].includes(String(b.status))
-    )
-      batches.push({
-        id: String(b.name),
-        status: String(b.status),
-        created: String(b.created),
-      });
+    if (!b || b.supersededBy) continue;
+    if (!batch || String(b.created) > batch.created)
+      batch = { id: String(b.name), created: String(b.created) };
   }
-  const single = singles[0]
-    ? {
-        id: String(singles[0].name),
-        kind: 'single' as const,
-        status: String(singles[0].status),
-        created: String(singles[0].created),
-      }
-    : null;
-  const batch = batches.sort((a, b) => b.created.localeCompare(a.created))[0];
-  const newest =
-    single && batch
-      ? single.created >= batch.created
-        ? single
-        : { ...batch, kind: 'batch' as const }
-      : single ?? (batch ? { ...batch, kind: 'batch' as const } : null);
-  return newest
-    ? { id: newest.id, kind: newest.kind, status: newest.status }
-    : null;
+  if (batch && (!single || batch.created > String(single.created))) {
+    const record = await getBatch(fyo, batch.id);
+    if (!record) return null;
+    const view = await describeBatch(fyo, record, { checkCurrent: 'quick' });
+    return {
+      id: batch.id,
+      kind: 'batch',
+      status: view.status,
+      effectiveStatus: view.effectiveStatus,
+    };
+  }
+  if (!single) return null;
+  const record = await getApproval(fyo, String(single.name));
+  if (!record) return null;
+  const view = await describeApproval(fyo, record, { checkPosting: false });
+  return {
+    id: record.id,
+    kind: 'single',
+    status: view.status,
+    effectiveStatus: view.effectiveStatus,
+  };
 }
 
 const u = (v: unknown): Units =>
@@ -250,7 +250,7 @@ export async function invoiceSettlements(
       waitingPayments.push({
         ...row,
         kind: 'payment',
-        approval: await openApprovalOf(fyo, 'Payment', row.name),
+        approval: await newestApprovalOf(fyo, 'Payment', row.name),
       });
   }
 
@@ -283,7 +283,7 @@ export async function invoiceSettlements(
         ...row,
         kind,
         ...inForeign,
-        approval: await openApprovalOf(fyo, 'JournalEntry', row.name),
+        approval: await newestApprovalOf(fyo, 'JournalEntry', row.name),
       });
   }
 
@@ -336,7 +336,7 @@ export async function invoiceSettlements(
         ...(foreign
           ? { foreignAmount: formatUnits(abs(u(note.grandTotal))) }
           : {}),
-        approval: await openApprovalOf(fyo, schemaName, String(note.name)),
+        approval: await newestApprovalOf(fyo, schemaName, String(note.name)),
       });
   }
 

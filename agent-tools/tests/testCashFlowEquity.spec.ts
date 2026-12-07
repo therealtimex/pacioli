@@ -456,7 +456,11 @@ for (const company of COMPANIES) {
       for (const l of lines as Any[]) {
         t.equal(
           s(l.accounts.reduce((x: Any, a: Any) => x.add(a.total), m(0))),
-          l.line === 'unrealisedExchangeOnCash' ? '0.00' : l.total,
+          ['unrealisedExchangeOnCash', 'realisedExchangeOnCash'].includes(
+            l.line
+          )
+            ? '0.00'
+            : l.total,
           `${tag}: ${sec}/${l.line} = its accounts`
         );
         for (const a of l.accounts) put(`${sec}/${l.line}`, a);
@@ -758,6 +762,7 @@ for (const company of COMPANIES) {
         exchangeRate: company.rates[i],
       });
       await post([{ schemaName: 'JournalEntry', name: d.draft.name }]);
+      if (i === 1) docs.fee = d.draft.name;
     }
 
     docs.repay = await je('2026-10-01', 'LOAN-2', [
@@ -842,11 +847,37 @@ for (const company of COMPANIES) {
       onCash.isZero(),
       `the revaluation moves the EUR bank (${s(onCash)})`
     );
-    t.equal(cf.exchangeEffect.total, s(onCash), 'that is the exchange effect');
     t.equal(
       lineTotal(cf.operating.adjustments, 'unrealisedExchangeOnCash'),
       s(onCash.neg()),
       'and taken out of operating'
+    );
+    // Lead r98: the fee paid out of the EUR bank at a rate other than its
+    // book rate realises a difference on cash itself (EUR 20 at the fee's
+    // rate less the book value posted): out of operating, into the exchange
+    // effect too (IAS 7 ¶28).
+    const fee = await read('get_general_ledger', {
+      fromDate: '2026-07-28',
+      toDate: '2026-07-28',
+      referenceName: docs.fee,
+      account: acc.eurBank,
+    });
+    const feeRealised = m(20)
+      .mul(company.rates[1])
+      .sub(m(fee.totals.credit).sub(fee.totals.debit));
+    t.notOk(
+      feeRealised.isZero(),
+      `the fee realises a difference on the EUR bank (${s(feeRealised)})`
+    );
+    t.equal(
+      lineTotal(cf.operating.adjustments, 'realisedExchangeOnCash'),
+      s(feeRealised.neg()),
+      'taken out of operating'
+    );
+    t.equal(
+      cf.exchangeEffect.total,
+      s(onCash.add(feeRealised)),
+      'the exchange effect is the revaluation and the fee’s realised difference'
     );
     t.deepEqual(
       cf.basis.revaluationEntries,
@@ -1697,7 +1728,11 @@ test('the CSV columns are pinned', (t) => {
       periodicity: 'yearly',
     });
     t.deepEqual(
-      [after.netProfit.total, cf.operating.netProfit.total, row('profit').total],
+      [
+        after.netProfit.total,
+        cf.operating.netProfit.total,
+        row('profit').total,
+      ],
       [s(m(800)), s(m(800)), s(m(800))],
       'one close rule (#49): the P&L, the cash flow and the equity statement agree after the close into capital'
     );

@@ -116,7 +116,7 @@ const agent = (key: string | null, ws?: string) =>
 /** [status, code, the company named] of an agent call. */
 async function seen(key: string | null, ws?: string) {
   const r = await agent(key, ws);
-  const name = /Synth (Main|A|B|C|D) \(sample\)/.exec(r.text)?.[0] ?? null;
+  const name = /Synth (Main|A|B|C|D|E|F) \(sample\)/.exec(r.text)?.[0] ?? null;
   return [r.status, code(r) ?? null, name];
 }
 const act = (extra: Record<string, unknown> = {}) => ({
@@ -984,7 +984,7 @@ test('an owner act done but not recorded: 500 owner_act_not_recorded says what w
   );
 });
 
-test('a restart reads the bindings back at the boot; a copied workspace.json goes to the company bound first; a broken one binds nothing', async (t) => {
+test('a restart reads the bindings back at the boot; a copied workspace.json goes to the company bound first; a tie links neither; a broken one binds nothing', async (t) => {
   await running.close();
   // main's folder gets a copy of B's binding, made later than B's; main's
   // id sorts first, so id order would have given main B's workspace (core-dev
@@ -1001,7 +1001,8 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
     { mode: 0o600 }
   );
   fs.writeFileSync(bindingFile('synth-c'), '{ not json', { mode: 0o600 });
-  // D's gets a byte copy of A's: the same time, so id order decides, and the
+  // D's gets a byte copy of A's: the same time, so neither is linked (#83
+  // P4, verifier r79 note 1: id order would pick one by chance), and the
   // log says so (verifier r78 note 1).
   fs.copyFileSync(bindingFile('synth-a'), bindingFile('synth-d'));
   logged.length = 0;
@@ -1011,7 +1012,7 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
   t.ok(
     atBoot.some((l) =>
       l.includes(
-        "company main's workspace.json names company synth-b's workspace, which synth-b was bound to first"
+        `company main's workspace.json names workspace ${WS_B}, which synth-b was linked to first: main is taken as linked to none`
       )
     ),
     'the copy is logged at the boot'
@@ -1025,15 +1026,14 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
   t.ok(
     atBoot.some((l) =>
       l.includes(
-        "company synth-d's workspace.json names company synth-a's workspace, both name it from the same time, and synth-a comes first by id: synth-d is taken as bound to none"
+        'companies synth-a and synth-d name workspace synth-ws-a2 in their workspace.json from the same time, so neither is linked to it: the owner links one on Companies'
       )
     ),
-    'a byte copy (the same time) is logged as a tie, kept by id order, not as bound first'
+    'a byte copy (the same time) is logged as a tie that links neither'
   );
   t.deepEqual(
     [
       await seen(keys.a.agent, 'synth-ws-a2'),
-      await seen(keys.a.agent),
       await seen(keys.b.agent, WS_B),
       await seen(keys.main, WS_B),
       await seen(keys.c.agent, WS_B),
@@ -1041,15 +1041,82 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
       await seen(keys.d.agent, 'synth-ws-a2'),
     ],
     [
-      [200, null, 'Synth A (sample)'],
-      [403, 'workspace_required', null],
+      [403, 'workspace_has_company', null],
       [200, null, 'Synth B (sample)'],
       [403, 'workspace_has_company', null],
       [403, 'workspace_has_company', null],
       [200, null, 'Synth C (sample)'],
       [403, 'workspace_has_company', null],
     ],
-    "read back: A and B keep their workspaces; main's later copy of B's binds nothing (B was first); C's broken file binds nothing, so C binds its own on its first call"
+    "read back: B keeps its workspace; main's later copy of B's binds nothing (B was first); C's broken file binds nothing, so C binds its own on its first call; A and D, tied, are both refused from A's workspace, and neither call links it"
+  );
+  t.deepEqual(
+    [binding('synth-a')?.workspaceSlug, binding('synth-d')?.workspaceSlug],
+    ['synth-ws-a2', 'synth-ws-a2'],
+    'both files stay as they were'
+  );
+  const contest = async () => {
+    const r = await call('GET', '/api/companies', MAIN_TOKEN);
+    const rows = r.json.companies as {
+      id: string;
+      workspace: unknown;
+      workspaceContest: unknown;
+    }[];
+    return ['synth-a', 'synth-d', 'synth-b'].map((id) => {
+      const x = rows.find((c) => c.id === id)!;
+      return [id, x.workspace === null, x.workspaceContest];
+    });
+  };
+  t.deepEqual(
+    await contest(),
+    [
+      ['synth-a', true, { workspaceSlug: 'synth-ws-a2', with: ['synth-d'] }],
+      ['synth-d', true, { workspaceSlug: 'synth-ws-a2', with: ['synth-a'] }],
+      ['synth-b', false, null],
+    ],
+    "the owner's list names the tie on both rows, neither linked"
+  );
+  // A third company can't take the tied workspace; the owner links one of
+  // the two, and the other's file goes, so a restart keeps that choice.
+  const third = await call(
+    'POST',
+    '/api/companies/main/workspace',
+    MAIN_TOKEN,
+    act({ workspaceSlug: 'synth-ws-a2' })
+  );
+  logged.length = 0;
+  const linked = await call(
+    'POST',
+    '/api/companies/synth-a/workspace',
+    MAIN_TOKEN,
+    act({ workspaceSlug: 'synth-ws-a2' })
+  );
+  t.deepEqual(
+    [
+      [third.status, code(third)],
+      linked.status,
+      binding('synth-a')?.boundBy,
+      fs.existsSync(bindingFile('synth-d')),
+      logged.some((l) =>
+        l.includes(
+          "company synth-d's workspace.json named workspace synth-ws-a2, which it wasn't linked to: removed as that workspace's link changed"
+        )
+      ),
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      await seen(keys.d.agent, 'synth-ws-a2'),
+      (await contest()).map(([, , c]) => c),
+    ],
+    [
+      [409, 'workspace_contested'],
+      200,
+      'owner',
+      false,
+      true,
+      [200, null, 'Synth A (sample)'],
+      [403, 'workspace_has_company', null],
+      [null, null, null],
+    ],
+    "a third company's Link is refused; the owner's Link of A settles it: D's file goes (logged), A answers from it, D is refused, no tie is left"
   );
   t.deepEqual(
     [await seen(keys.main, 'synth-ws-m3'), binding('main')?.workspaceSlug],
@@ -1060,6 +1127,358 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
     (await where(MAIN_TOKEN)).workspace_has_company,
     [WS_B, 'synth-b'],
     "main's record, the owner's, names the workspace and the company it keeps (verifier r78 R1)"
+  );
+});
+
+test('verifier-2 r78: a tie of three stays a tie while two are left; when the owner links the others elsewhere, the one left is linked from its file, at once and over a restart, and its alert closes', async (t) => {
+  // A's earlier run has an approver_key refusal (it stays until dismissed):
+  // start from a dismissed alert, so this one has only the tie's refusal.
+  const cleared = await call(
+    'POST',
+    '/api/agent-access/dismiss',
+    keys.a.approver,
+    act({ scope: 'company', approverKind: 'human' })
+  );
+  t.equal(cleared.status, 200, "A's approver dismisses its earlier alert");
+  const f = await make('synth-f', 'Synth F (sample)');
+  await running.close();
+  // A is linked to synth-ws-a2 by the owner (the last test); D and F get a
+  // byte copy of A's file: a tie of three.
+  const aBoundAt = binding('synth-a')?.boundAt;
+  fs.copyFileSync(bindingFile('synth-a'), bindingFile('synth-d'));
+  fs.copyFileSync(bindingFile('synth-a'), bindingFile('synth-f'));
+  logged.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    await seen(keys.a.agent, 'synth-ws-a2'),
+    [403, 'workspace_has_company', null],
+    "tied: A's call from its workspace is refused, and A's alert is up"
+  );
+  t.equal((await record(keys.a.approver)).open, true, "A's alert is open");
+  const linkTo = (id: string, ws: string) =>
+    call(
+      'POST',
+      `/api/companies/${id}/workspace`,
+      MAIN_TOKEN,
+      act({ workspaceSlug: ws })
+    );
+  const listed = async () => {
+    const r = await call('GET', '/api/companies', MAIN_TOKEN);
+    return ['synth-a', 'synth-d', 'synth-f'].map((id) => {
+      const x = (
+        r.json.companies as {
+          id: string;
+          workspace: { workspaceSlug: string; boundBy: string } | null;
+          workspaceContest: unknown;
+        }[]
+      ).find((c) => c.id === id)!;
+      return [
+        id,
+        x.workspace?.workspaceSlug ?? null,
+        x.workspace?.boundBy ?? null,
+        x.workspaceContest,
+      ];
+    });
+  };
+  const movedD = await linkTo('synth-d', 'synth-ws-d2');
+  t.deepEqual(
+    [
+      movedD.status,
+      await listed(),
+      (await record(keys.a.approver)).open,
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      logged.some((l) => l.includes('is linked to it from its')),
+    ],
+    [
+      200,
+      [
+        [
+          'synth-a',
+          null,
+          null,
+          { workspaceSlug: 'synth-ws-a2', with: ['synth-f'] },
+        ],
+        ['synth-d', 'synth-ws-d2', 'owner', null],
+        [
+          'synth-f',
+          null,
+          null,
+          { workspaceSlug: 'synth-ws-a2', with: ['synth-a'] },
+        ],
+      ],
+      true,
+      [403, 'workspace_has_company', null],
+      false,
+    ],
+    'the owner links D elsewhere: A and F are still tied, neither linked, each naming the other'
+  );
+  const beforeF = Date.now();
+  const moved = await linkTo('synth-f', 'synth-ws-f2');
+  t.deepEqual(
+    [
+      moved.status,
+      logged.some((l) =>
+        l.includes(
+          'company synth-f was linked to another workspace, so company synth-a, the one left set to workspace synth-ws-a2 from the same time, is linked to it from its workspace.json'
+        )
+      ),
+      await listed(),
+      (await record(keys.a.approver)).open,
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      await seen(f.agent, 'synth-ws-f2'),
+      await seen(f.agent, 'synth-ws-a2'),
+    ],
+    [
+      200,
+      true,
+      [
+        ['synth-a', 'synth-ws-a2', 'owner', null],
+        ['synth-d', 'synth-ws-d2', 'owner', null],
+        ['synth-f', 'synth-ws-f2', 'owner', null],
+      ],
+      false,
+      [200, null, 'Synth A (sample)'],
+      [200, null, 'Synth F (sample)'],
+      [403, 'workspace_mismatch', null],
+    ],
+    "then F: A, the one left, is linked to the tied workspace from its own file (logged), no tie is left on either row, A's alert closes, A answers from it, D from its own"
+  );
+  // lead r113 (Product/UX's P4 look, S4-3): A's link is the owner's act
+  // that ended the tie, now, as the one left: not the copied file's time.
+  const settledAt = binding('synth-a')?.boundAt as string;
+  t.deepEqual(
+    [
+      typeof aBoundAt,
+      settledAt !== aBoundAt && Date.parse(settledAt) >= beforeF - 1000,
+      binding('synth-a'),
+      await listedLink('synth-a'),
+      moved.json.settled,
+    ],
+    [
+      'string',
+      true,
+      {
+        workspaceSlug: 'synth-ws-a2',
+        boundAt: settledAt,
+        boundBy: 'owner',
+        settled: true,
+      },
+      [settledAt, true],
+      {
+        id: 'synth-a',
+        workspace: {
+          workspaceSlug: 'synth-ws-a2',
+          boundAt: settledAt,
+          boundBy: 'owner',
+          settled: true,
+        },
+      },
+    ],
+    "S4-3 (it was verifier-2 r79's Y2, the file's time): A's link is now the owner's, settled, at the time of F's Link, in its file and on its row; F's Link answer says A is linked too"
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [
+      await listed(),
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      await seen(keys.d.agent, 'synth-ws-d2'),
+      await seen(f.agent, 'synth-ws-f2'),
+      await listedLink('synth-a'),
+    ],
+    [
+      [
+        ['synth-a', 'synth-ws-a2', 'owner', null],
+        ['synth-d', 'synth-ws-d2', 'owner', null],
+        ['synth-f', 'synth-ws-f2', 'owner', null],
+      ],
+      [200, null, 'Synth A (sample)'],
+      [200, null, 'Synth D (sample)'],
+      [200, null, 'Synth F (sample)'],
+      [settledAt, true],
+    ],
+    "the same after a restart, A's settled link time too, and settled (the row's “as the only company left set to it”)"
+  );
+});
+
+/** The owner's list: a company's link time (verifier-2 r79 Y2). */
+/** The list's [boundAt, settled] for a company's link, as Companies reads it. */
+async function listedLink(id: string) {
+  const r = await call('GET', '/api/companies', MAIN_TOKEN);
+  const w = (
+    r.json.companies as {
+      id: string;
+      workspace: { boundAt: string; settled?: boolean } | null;
+    }[]
+  ).find((c) => c.id === id)?.workspace;
+  return w ? [w.boundAt, w.settled ?? null] : null;
+}
+
+test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first call from a free workspace links the one left, settled by that call, now; its alert stays (not an owner's act), and it holds over a restart", async (t) => {
+  // A is at synth-ws-a2 (owner), D at synth-ws-d2 (the last test). D gets a
+  // byte copy of A's file: a tie of two.
+  const aBoundAt = binding('synth-a')?.boundAt;
+  await running.close();
+  fs.copyFileSync(bindingFile('synth-a'), bindingFile('synth-d'));
+  logged.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const rowOf = async (id: string) => {
+    const r = await call('GET', '/api/companies', MAIN_TOKEN);
+    const x = (
+      r.json.companies as {
+        id: string;
+        workspace: {
+          workspaceSlug: string;
+          boundBy: string;
+          boundAt: string;
+        } | null;
+        workspaceContest: unknown;
+        workspaceRefusal: {
+          reason: string;
+          lastAt: string;
+          tied: boolean;
+        } | null;
+      }[]
+    ).find((c) => c.id === id)!;
+    return x;
+  };
+  t.deepEqual(
+    [
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      (await agent(keys.a.agent, 'synth-ws-a2')).text.includes(
+        'Two companies in Pacioli are set to this RealTimeX workspace'
+      ),
+      (await rowOf('synth-a')).workspaceContest,
+      (await record(keys.a.approver)).open,
+    ],
+    [
+      [403, 'workspace_has_company', null],
+      true,
+      { workspaceSlug: 'synth-ws-a2', with: ['synth-d'] },
+      true,
+    ],
+    "tied: A's call from its workspace is refused, in words that say two companies are set to it (lead r113 S3), its row names D, and A's alert is up"
+  );
+  t.deepEqual(
+    await seen(keys.d.agent, 'synth-ws-d3'),
+    [200, null, 'Synth D (sample)'],
+    "D's agent calls from a workspace no company keeps: D is linked there by that first call"
+  );
+  const a = await rowOf('synth-a');
+  const d = await rowOf('synth-d');
+  const settled = binding('synth-a');
+  t.deepEqual(
+    [
+      logged.some((l) =>
+        l.includes(
+          'company synth-d was linked to another workspace, so company synth-a, the one left set to workspace synth-ws-a2 from the same time, is linked to it from its workspace.json'
+        )
+      ),
+      [
+        a.workspace?.workspaceSlug,
+        a.workspace?.boundBy,
+        a.workspace?.boundAt,
+        (a.workspace as { settled?: boolean } | null)?.settled,
+      ],
+      settled?.boundAt !== aBoundAt,
+      [d.workspace?.workspaceSlug, d.workspace?.boundBy],
+      [a.workspaceContest, d.workspaceContest],
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      await seen(keys.d.agent, 'synth-ws-a2'),
+    ],
+    [
+      true,
+      ['synth-ws-a2', 'first_call', settled?.boundAt, true],
+      true,
+      ['synth-ws-d3', 'first_call'],
+      [null, null],
+      [200, null, 'Synth A (sample)'],
+      [403, 'workspace_mismatch', null],
+    ],
+    "A, the one left, is linked to synth-ws-a2 (logged), settled by D's first call, now (S4-3: not the copied file's time), no tie on either row; A answers from it, D's key there is another workspace's"
+  );
+  const record1 = await record(keys.a.approver);
+  const own = (
+    JSON.parse(record1.text) as {
+      owner: boolean;
+      company: {
+        byReason: {
+          reason: string;
+          lastTied: boolean;
+          lastHeldBy: string | null;
+          lastWorkspaceSlug: string | null;
+        }[];
+      };
+    }
+  ).company.byReason.find((b) => b.reason === 'workspace_has_company');
+  t.deepEqual(
+    [
+      JSON.parse(record1.text).owner,
+      own?.lastTied,
+      own?.lastHeldBy,
+      own?.lastWorkspaceSlug,
+      record1.text.includes('synth-ws-a2') || record1.text.includes('synth-d'),
+    ],
+    [false, true, null, null, false],
+    "S3: A's own approver (not the owner) reads that the refusal came from a tie, without the workspace or the other company"
+  );
+  t.deepEqual(
+    [
+      record1.open,
+      a.workspaceRefusal?.reason,
+      a.workspaceRefusal?.tied,
+      Date.parse(a.workspaceRefusal?.lastAt ?? '') <
+        Date.parse(String(settled?.boundAt)),
+    ],
+    [true, 'workspace_has_company', true, true],
+    "A's alert stays (a first call isn't the owner's act); its refusal came from the tie and before the link, so the row says “Before it was linked:” (S4-2)"
+  );
+  // The record's recent calls (Activity reads them): which of A's
+  // has_company refusals came from a tie, before and after a restart.
+  const recentTied = async () =>
+    (
+      JSON.parse((await record(keys.a.approver)).text) as {
+        company: { recent: { reason: string; tied: boolean }[] };
+      }
+    ).company.recent
+      .filter((e) => e.reason === 'workspace_has_company')
+      .map((e) => e.tied);
+  const tiedBefore = await recentTied();
+  t.ok(tiedBefore.includes(true), "A's recent calls include the tied refusal");
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const a2 = await rowOf('synth-a');
+  const d2 = await rowOf('synth-d');
+  t.deepEqual(
+    [
+      [
+        a2.workspace?.workspaceSlug,
+        a2.workspace?.boundAt,
+        (a2.workspace as { settled?: boolean } | null)?.settled,
+      ],
+      [d2.workspace?.workspaceSlug, d2.workspace?.boundBy],
+      [a2.workspaceContest, d2.workspaceContest],
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      await seen(keys.d.agent, 'synth-ws-d3'),
+      (
+        JSON.parse((await record(keys.a.approver)).text) as {
+          company: { byReason: { reason: string; lastTied: boolean }[] };
+        }
+      ).company.byReason
+        .filter((b) => b.reason === 'workspace_has_company')
+        .map((b) => b.lastTied),
+      await recentTied(),
+    ],
+    [
+      ['synth-ws-a2', settled?.boundAt, true],
+      ['synth-ws-d3', 'first_call'],
+      [null, null],
+      [200, null, 'Synth A (sample)'],
+      [200, null, 'Synth D (sample)'],
+      [true],
+      tiedBefore,
+    ],
+    "the same after a restart, its settled time too, and A's record still says its refusal came from a tie (by reason and in its recent calls)"
   );
 });
 
@@ -1116,6 +1535,83 @@ test('an archived company keeps its workspace; unarchived, the binding holds', a
       [403, 'workspace_mismatch', null],
     ],
     'the same binding works again'
+  );
+});
+
+test("#83 P4: a folder's stray copy of a workspace's file goes when that workspace's link changes, so a restart doesn't link it there", async (t) => {
+  const e = await make('synth-e', 'Synth E (sample)');
+  await running.close();
+  // E's folder gets a later copy of C's file: C keeps WS_C, E is a stray.
+  const cs = binding('synth-c') as { boundAt: string };
+  t.equal(
+    cs && (cs as { workspaceSlug?: string }).workspaceSlug,
+    WS_C,
+    'C is linked to its workspace'
+  );
+  fs.writeFileSync(
+    bindingFile('synth-e'),
+    JSON.stringify({
+      ...cs,
+      boundAt: new Date(Date.parse(cs.boundAt) + 60_000).toISOString(),
+    }),
+    { mode: 0o600 }
+  );
+  logged.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.ok(
+    logged.some((l) =>
+      l.includes(
+        `company synth-e's workspace.json names workspace ${WS_C}, which synth-c was linked to first: synth-e is taken as linked to none`
+      )
+    ),
+    "the boot logs E's copy"
+  );
+  const unlinked = await call(
+    'POST',
+    '/api/companies/synth-c/workspace/unbind',
+    MAIN_TOKEN,
+    act({ confirm: 'unbind' })
+  );
+  allKeys.push(unlinked.json.agentToken as string);
+  t.deepEqual(
+    [
+      unlinked.status,
+      fs.existsSync(bindingFile('synth-c')),
+      fs.existsSync(bindingFile('synth-e')),
+      logged.some((l) =>
+        l.includes(
+          `company synth-e's workspace.json named workspace ${WS_C}, which it wasn't linked to: removed as that workspace's link changed`
+        )
+      ),
+    ],
+    [200, false, false, true],
+    "the owner unlinks C: C's file goes, and E's stray copy too (logged)"
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [binding('synth-e'), await seen(e.agent, WS_C)],
+    [null, [200, null, 'Synth E (sample)']],
+    "after a restart E isn't linked to C's old workspace behind the owner's back; its own first call links it, as for any unlinked company"
+  );
+  const back = await call(
+    'POST',
+    '/api/companies/synth-e/workspace/unbind',
+    MAIN_TOKEN,
+    act({ confirm: 'unbind' })
+  );
+  allKeys.push(back.json.agentToken as string);
+  const relinked = await call(
+    'POST',
+    '/api/companies/synth-c/workspace',
+    MAIN_TOKEN,
+    act({ workspaceSlug: WS_C })
+  );
+  keys.c.agent = unlinked.json.agentToken as string;
+  t.deepEqual(
+    [back.status, relinked.status, await seen(keys.c.agent, WS_C)],
+    [200, 200, [200, null, 'Synth C (sample)']],
+    'E unlinked; the owner links C back to its workspace (for the helper tests below)'
   );
 });
 
@@ -1355,7 +1851,15 @@ test('the helper (verifier r76 notes 1, 2): a redirect is not followed; a reader
 test('no key is ever in a log, a record, a binding or the owner log', async (t) => {
   const texts = [
     logged.join('\n'),
-    ...['main', 'synth-a', 'synth-b', 'synth-c', 'synth-d'].map((id) =>
+    ...[
+      'main',
+      'synth-a',
+      'synth-b',
+      'synth-c',
+      'synth-d',
+      'synth-e',
+      'synth-f',
+    ].map((id) =>
       fs.existsSync(bindingFile(id))
         ? fs.readFileSync(bindingFile(id), 'utf8')
         : ''

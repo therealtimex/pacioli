@@ -106,6 +106,12 @@ export interface Refusal {
    */
   workspaceSlug?: string | null;
   heldBy?: string | null;
+  /**
+   * lead r113 (Product/UX's P4 look, S3): a workspace_has_company from a
+   * workspace two folders are set to (a tie), which keeps no company's
+   * books. Names nothing, so a further company's approver sees it too.
+   */
+  tied?: boolean;
 }
 
 interface Bucket {
@@ -118,6 +124,7 @@ interface Bucket {
   lastTool: string | null;
   lastWorkspaceSlug: string | null;
   lastHeldBy: string | null;
+  lastTied: boolean;
 }
 
 interface Entry {
@@ -129,12 +136,31 @@ interface Entry {
   companyId: string | null;
   workspaceSlug: string | null;
   heldBy: string | null;
+  tied: boolean;
   count: number;
 }
 
-/** Who closed the alert last: its approver, or Pacioli on a new approver key. */
-export type DismissedBy = 'approver' | 'key_replaced';
-const DISMISSED_BY: readonly DismissedBy[] = ['approver', 'key_replaced'];
+/**
+ * Who closed the alert last: its approver; Pacioli on a new approver key;
+ * or (#83 P4) the owner's act on the company's agent key or workspace.
+ */
+export type OwnerWorkspaceAct =
+  | 'agent_key_replaced'
+  | 'workspace_linked'
+  | 'workspace_unlinked';
+export type DismissedBy = 'approver' | 'key_replaced' | OwnerWorkspaceAct;
+const DISMISSED_BY: readonly DismissedBy[] = [
+  'approver',
+  'key_replaced',
+  'agent_key_replaced',
+  'workspace_linked',
+  'workspace_unlinked',
+];
+const WORKSPACE_REFUSALS: readonly RefusalReason[] = [
+  'workspace_required',
+  'workspace_mismatch',
+  'workspace_has_company',
+];
 
 interface Scope {
   /** The current episode: since the scope was last resolved or dismissed. */
@@ -292,6 +318,7 @@ function parseScope(text: string): { scope: Scope; rewrite: boolean } {
       lastTool: manifestTool(x.lastTool),
       lastWorkspaceSlug: slugOf(x.lastWorkspaceSlug),
       lastHeldBy: folderId(x.lastHeldBy),
+      lastTied: x.reason === 'workspace_has_company' && x.lastTied === true,
     });
   }
   for (const e of Array.isArray(r.recent) ? r.recent.slice(0, RING) : []) {
@@ -306,6 +333,7 @@ function parseScope(text: string): { scope: Scope; rewrite: boolean } {
       companyId: folderId(x.companyId),
       workspaceSlug: slugOf(x.workspaceSlug),
       heldBy: folderId(x.heldBy),
+      tied: x.reason === 'workspace_has_company' && x.tied === true,
       count: x.count,
     });
   }
@@ -501,6 +529,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
     const workspaceSlug = slugOf(r.workspaceSlug);
     const heldBy =
       r.reason === 'workspace_has_company' ? folderId(r.heldBy) : null;
+    const tied = r.reason === 'workspace_has_company' && r.tied === true;
     const bucket = s.buckets.find(
       (b) => b.reason === r.reason && b.companyId === companyId
     );
@@ -510,6 +539,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
       bucket.lastTool = tool;
       bucket.lastWorkspaceSlug = workspaceSlug;
       bucket.lastHeldBy = heldBy;
+      bucket.lastTied = tied;
     } else {
       s.buckets.push({
         code,
@@ -521,6 +551,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
         lastTool: tool,
         lastWorkspaceSlug: workspaceSlug,
         lastHeldBy: heldBy,
+        lastTied: tied,
       });
     }
     const head = s.recent[0];
@@ -532,6 +563,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
       head.companyId === companyId &&
       head.workspaceSlug === workspaceSlug &&
       head.heldBy === heldBy &&
+      head.tied === tied &&
       head.at.slice(0, 16) === at.slice(0, 16)
     ) {
       head.count += 1;
@@ -545,6 +577,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
         companyId,
         workspaceSlug,
         heldBy,
+        tied,
         count: 1,
       });
       if (s.recent.length > RING) s.recent.length = RING;
@@ -589,6 +622,44 @@ export function dismissAgentRefusals(scopeId: string): string {
   return h.scope.dismissedAt;
 }
 
+/**
+ * #83 P4 (Product/UX S3-4; lead r110, r112): the owner's Replace agent key,
+ * Unlink or Link on a company closes that company's workspace alert, as a
+ * new approver key closes #68's (`key_replaced`): the act is what the alert
+ * asked for. Recorded like a dismissal (dismissedAt, by the act). Only an
+ * open episode with a workspace refusal and no approver_key one: a leaked
+ * approver key is fixed by neither a new agent key nor a link. A later
+ * refusal starts a new episode, so the alert opens again. Never throws (the
+ * act is done already). True when it closed it.
+ */
+export function closeWorkspaceAlert(
+  scopeId: string,
+  by: OwnerWorkspaceAct
+): boolean {
+  try {
+    const h = hold(scopeId);
+    const s = h.scope;
+    if (!isOpen(scopeId, s, now())) return false;
+    if (!s.buckets.some((b) => WORKSPACE_REFUSALS.includes(b.reason)))
+      return false;
+    if (s.buckets.some((b) => b.reason === 'approver_key')) return false;
+    s.dismissedAt = stampAfterRefusals(s);
+    s.dismissedBy = by;
+    console.log(
+      `[pacioli] ${scopeId}: the owner's act (${by}) closes its workspace alert`
+    );
+    changed(h, true);
+    return true;
+  } catch (e) {
+    console.error(
+      `[pacioli] could not close ${scopeId}'s workspace alert: ${
+        (e as Error).message
+      }`
+    );
+    return false;
+  }
+}
+
 export interface RefusalView {
   /** The alert is up: refused since the agent last used its key (or a dismissal). */
   open: boolean;
@@ -603,6 +674,7 @@ export interface RefusalView {
     companyId: string | null;
     workspaceSlug: string | null;
     heldBy: string | null;
+    tied: boolean;
   } | null;
   byReason: {
     code: string;
@@ -614,10 +686,14 @@ export interface RefusalView {
     lastTool: string | null;
     lastWorkspaceSlug: string | null;
     lastHeldBy: string | null;
+    lastTied: boolean;
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
-  /** Who closed it last: its approver, or Pacioli when the key was replaced. */
+  /**
+   * Who closed it last: its approver, Pacioli when the approver key was
+   * replaced, or (#83 P4) the owner's act on the agent key or workspace.
+   */
   dismissedBy: DismissedBy | null;
   recent: Entry[];
 }
@@ -636,6 +712,7 @@ export function agentRefusalsView(scopeId: string): RefusalView {
       lastTool: b.lastTool,
       lastWorkspaceSlug: b.lastWorkspaceSlug,
       lastHeldBy: b.lastHeldBy,
+      lastTied: b.lastTied,
     }));
   const top = byReason[0];
   return {
@@ -654,6 +731,7 @@ export function agentRefusalsView(scopeId: string): RefusalView {
           companyId: top.companyId,
           workspaceSlug: top.lastWorkspaceSlug,
           heldBy: top.lastHeldBy,
+          tied: top.lastTied,
         }
       : null,
     byReason,

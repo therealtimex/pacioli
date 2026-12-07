@@ -33,6 +33,12 @@ export interface WorkspaceBinding {
   workspaceSlug: string;
   boundAt: string;
   boundBy: BoundBy;
+  /**
+   * lead r113 (Product/UX's P4 look, S4-3): linked as the only company left
+   * set to that workspace when its tie ended (`boundBy` says whose act
+   * ended it), at `boundAt`, not by its own call or Link. Absent otherwise.
+   */
+  settled?: true;
 }
 
 /**
@@ -43,11 +49,26 @@ export interface WorkspaceBinding {
 let dataDir: string | null = null;
 /** companyId → binding; null until read. */
 let bindings: Map<string, WorkspaceBinding> | null = null;
+/**
+ * #83 P4 (verifier r79 note 1, lead r112): workspace slug → the companies
+ * whose folders name it from the same earliest time (a byte copy). None of
+ * them is linked to it until the owner links one; read with the bindings.
+ */
+let contests = new Map<string, string[]>();
+/**
+ * Workspace slug → the companies whose folders name it but that aren't
+ * linked to it (a copied folder's, and the contested ones). Their files go
+ * when that workspace's link changes, so a restart can't link one of them
+ * to it behind the owner's choice (a later link has a later time).
+ */
+let strays = new Map<string, Set<string>>();
 
 /** The boot (and tests): the data folder; the bindings are read again. */
 export function setWorkspaceDataDir(dir: string | null): void {
   dataDir = dir;
   bindings = null;
+  contests = new Map();
+  strays = new Map();
 }
 
 /** A header's value as a slug, or null when it isn't one. */
@@ -88,12 +109,15 @@ function readBinding(file: string): WorkspaceBinding | null {
     workspaceSlug: slug,
     boundAt: typeof x.boundAt === 'string' ? x.boundAt : '',
     boundBy: x.boundBy === 'owner' ? 'owner' : 'first_call',
+    ...(x.settled === true ? { settled: true as const } : {}),
   };
 }
 
 function loaded(): Map<string, WorkspaceBinding> {
   if (bindings) return bindings;
   const map = new Map<string, WorkspaceBinding>();
+  contests = new Map();
+  strays = new Map();
   if (dataDir) {
     const ids = [MAIN_COMPANY];
     const root = path.join(dataDir, 'companies');
@@ -112,36 +136,132 @@ function loaded(): Map<string, WorkspaceBinding> {
       const b = readBinding(fileOf(id) as string);
       if (b) read.push([id, b]);
     }
-    // Two folders naming one workspace (a copied folder): the one bound
-    // first keeps it (core-dev r87 note 2: a copy's id may sort first), id
-    // order only between equal or unreadable times. The other is taken as
-    // unbound, so that workspace's calls for it are refused
-    // (workspace_has_company) until the owner unbinds one of them.
+    // Two folders naming one workspace (a copied folder): the one linked
+    // first keeps it (core-dev r87 note 2: a copy's id may sort first). The
+    // others are taken as linked to none, so that workspace's calls for them
+    // are refused (workspace_has_company) until the owner unlinks one.
+    // Equal earliest times (a byte copy, or two unreadable times) link
+    // neither (verifier r79 note 1, lead r112): id order would pick one by
+    // chance, so the owner chooses (Link on Companies).
     const time = (b: WorkspaceBinding) => {
       const t = Date.parse(b.boundAt);
       return Number.isNaN(t) ? Infinity : t;
     };
-    read.sort(([, x], [, y]) => time(x) - time(y) || 0);
-    for (const [id, b] of read) {
-      const holder = [...map].find(
-        ([, o]) => o.workspaceSlug === b.workspaceSlug
-      );
-      if (holder) {
-        // verifier r78 note 1: a byte copy has the same time; say so.
-        const why =
-          time(holder[1]) === time(b)
-            ? `both name it from the same time, and ${holder[0]} comes first by id`
-            : `which ${holder[0]} was bound to first`;
-        console.error(
-          `[pacioli] company ${id}'s ${WORKSPACE_FILE} names company ${holder[0]}'s workspace, ${why}: ${id} is taken as bound to none`
-        );
+    const bySlug = new Map<string, [string, WorkspaceBinding][]>();
+    for (const e of read) {
+      const list = bySlug.get(e[1].workspaceSlug) ?? [];
+      list.push(e);
+      bySlug.set(e[1].workspaceSlug, list);
+    }
+    for (const [slug, list] of bySlug) {
+      if (list.length === 1) {
+        map.set(list[0][0], list[0][1]);
         continue;
       }
-      map.set(id, b);
+      const first = Math.min(...list.map(([, b]) => time(b)));
+      const firsts = list
+        .filter(([, b]) => time(b) === first)
+        .map(([id]) => id);
+      if (firsts.length > 1) {
+        contests.set(slug, firsts);
+        console.error(
+          `[pacioli] companies ${firsts.join(
+            ' and '
+          )} name workspace ${slug} in their ${WORKSPACE_FILE} from the same time, so neither is linked to it: the owner links one on Companies`
+        );
+      } else map.set(firsts[0], list.find(([id]) => id === firsts[0])![1]);
+      for (const [id] of list) if (!map.has(id)) strayOf(slug).add(id);
+      for (const [id] of list) {
+        if (firsts.includes(id)) continue;
+        const why =
+          firsts.length > 1
+            ? `which companies ${firsts.join(
+                ' and '
+              )} name from an earlier time`
+            : `which ${firsts[0]} was linked to first`;
+        console.error(
+          `[pacioli] company ${id}'s ${WORKSPACE_FILE} names workspace ${slug}, ${why}: ${id} is taken as linked to none`
+        );
+      }
     }
   }
   bindings = map;
   return map;
+}
+
+function strayOf(slug: string): Set<string> {
+  let set = strays.get(slug);
+  if (!set) strays.set(slug, (set = new Set()));
+  return set;
+}
+
+/**
+ * The company's folder no longer names `slug` (its file was rewritten or
+ * deleted): it leaves that workspace's strays and its contest.
+ *
+ * With `settle` (it was linked elsewhere, by the owner or its first call),
+ * a contest left with one company ends: that one is linked to the
+ * workspace from its own file, as a restart would link it, and it's logged
+ * (verifier-2 r78: refused until a restart and linked after it, with no
+ * act between, was wrong). Without `settle` (the files are being removed
+ * for a link to that workspace), the contest just ends.
+ */
+function forget(
+  companyId: string,
+  slug: string,
+  settle: BoundBy | false = false
+): void {
+  strays.get(slug)?.delete(companyId);
+  const c = contests.get(slug);
+  if (!c?.includes(companyId)) return;
+  const rest = c.filter((x) => x !== companyId);
+  if (rest.length > 1) {
+    contests.set(slug, rest);
+    return;
+  }
+  contests.delete(slug);
+  if (!settle || rest.length !== 1 || !bindings) return;
+  const last = rest[0];
+  const file = fileOf(last);
+  const b = file ? readBinding(file) : null;
+  if (!b || b.workspaceSlug !== slug) return;
+  // lead r113 (S4-3): its link is this act's, now, as the one left (not
+  // the copied file's time and way); written, so a restart reads the same.
+  const settled: WorkspaceBinding = {
+    workspaceSlug: slug,
+    boundAt: new Date().toISOString(),
+    boundBy: settle,
+    settled: true,
+  };
+  try {
+    writeFile(file as string, `${JSON.stringify(settled, null, 2)}\n`);
+    bindings.set(last, settled);
+  } catch (e) {
+    console.error(
+      `[pacioli] company ${last}'s ${WORKSPACE_FILE} can't be written (${
+        (e as Error).message
+      }): it is linked to workspace ${slug} from its file as it was`
+    );
+    bindings.set(last, b);
+  }
+  strays.get(slug)?.delete(last);
+  console.log(
+    `[pacioli] company ${companyId} was linked to another workspace, so company ${last}, the one left set to workspace ${slug} from the same time, is linked to it from its ${WORKSPACE_FILE}`
+  );
+}
+
+/** Every stray file naming `slug` but `except`'s goes; throws on the first failed delete. */
+function clearStrays(slug: string, except: string): void {
+  for (const id of [...(strays.get(slug) ?? [])]) {
+    if (id === except) continue;
+    const file = fileOf(id);
+    if (file) fs.rmSync(file, { force: true });
+    console.log(
+      `[pacioli] company ${id}'s ${WORKSPACE_FILE} named workspace ${slug}, which it wasn't linked to: removed as that workspace's link changed`
+    );
+    forget(id, slug);
+  }
+  contests.delete(slug);
 }
 
 /** The boot: read every folder's binding now (and log a copied one). */
@@ -160,6 +280,29 @@ export function companyBoundTo(slug: string): string | null {
   return null;
 }
 
+/**
+ * #83 P4: the companies whose folders name the workspace from the same
+ * earliest time, none of them linked to it (the owner links one), or null.
+ */
+export function workspaceContest(slug: string): readonly string[] | null {
+  loaded();
+  return contests.get(slug) ?? null;
+}
+
+/** #83 P4: the contest the company is in (its workspace, the others), or null. */
+export function contestOf(
+  companyId: string
+): { workspaceSlug: string; with: string[] } | null {
+  loaded();
+  for (const [slug, ids] of contests)
+    if (ids.includes(companyId))
+      return {
+        workspaceSlug: slug,
+        with: ids.filter((x) => x !== companyId),
+      };
+  return null;
+}
+
 /** Write-then-rename, 0600; the folder must exist. */
 function writeFile(file: string, text: string): void {
   const tmp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
@@ -173,8 +316,9 @@ function writeFile(file: string, text: string): void {
 }
 
 /**
- * Binds the company to the workspace: the file first, then here, so a
- * failed write binds nothing. Throws on a failed write.
+ * Binds the company to the workspace: other folders' stray files naming it
+ * first (#83 P4, so a restart keeps this link), then the file, then here,
+ * so a failed delete or write binds nothing. Throws on either.
  */
 export function bindWorkspace(
   companyId: string,
@@ -187,17 +331,39 @@ export function bindWorkspace(
     boundAt: at.toISOString(),
     boundBy,
   };
+  const map = loaded();
+  clearStrays(slug, companyId);
   const file = fileOf(companyId);
   if (file) writeFile(file, `${JSON.stringify(b, null, 2)}\n`);
-  loaded().set(companyId, b);
+  for (const [other, set] of [...strays])
+    if (set.has(companyId)) forget(companyId, other, boundBy);
+  map.set(companyId, b);
   return b;
 }
 
-/** Unbinds the company (the file goes). Throws on a failed delete. */
+/**
+ * Unbinds the company (the file goes). Throws on a failed delete. Other
+ * folders' stray files naming that workspace go too (#83 P4), or a restart
+ * would link one of them; a failed one is logged, the unlink stands.
+ */
 export function unbindWorkspace(companyId: string): WorkspaceBinding | null {
   const was = bindingOf(companyId);
   const file = fileOf(companyId);
   if (file) fs.rmSync(file, { force: true });
   loaded().delete(companyId);
+  for (const [other, set] of [...strays])
+    if (set.has(companyId)) forget(companyId, other);
+  if (was)
+    try {
+      clearStrays(was.workspaceSlug, companyId);
+    } catch (e) {
+      console.error(
+        `[pacioli] a stray ${WORKSPACE_FILE} naming workspace ${
+          was.workspaceSlug
+        } can't be removed (${
+          (e as Error).message
+        }): a restart may link its company to that workspace`
+      );
+    }
   return was;
 }
