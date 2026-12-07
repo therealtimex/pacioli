@@ -57,6 +57,14 @@
  *   effect of exchange rate changes on cash, like a revaluation of cash:
  *   taken out of operating by `realisedExchangeOnCash` and added to the
  *   exchange effect. Same per-line rule and guard as above.
+ * - Opening balances (#85): an opening entry (entryType "Opening Entry")
+ *   dated a period's first day holds the balances the books start from;
+ *   it is no cash flow. Its rows on cash are in the period's opening cash,
+ *   and its other rows (opening capital, receivables, payables, and any
+ *   income or expense carried in an opening made mid-year) are no
+ *   movement of the period, so they are on no line and not in the profit.
+ *   Rows dated before the first day are in the opening anyway. An opening
+ *   entry dated later in the period is read like any other entry.
  * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
  *   the disposal entry's movements are moved, not changed. Its cost off
  *   the asset account and the accumulated depreciation it takes off leave
@@ -87,7 +95,7 @@ import {
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
-import { liveRowsUpTo, Span } from './ledger';
+import { liveRowsUpTo, openingEntriesOf, opensSpan, Span } from './ledger';
 
 export const REVALUATION_ENTRY_TYPE = 'Exchange Rate Revaluation';
 
@@ -105,6 +113,8 @@ export interface CashFlowData {
   classification: Classification;
   closingEntries: ClosingEntry[];
   revaluationEntries: string[];
+  /** #85: the opening entries counted in a period's opening cash. */
+  openingEntries: string[];
   cashAccounts: string[];
   periods: Span[];
   openingCash: Money[];
@@ -243,6 +253,9 @@ export async function cashFlowData(
     ).map((r) => r.name)
   );
 
+  const opening = await openingEntriesOf(fyo);
+  const openingUsed = new Set<string>();
+
   const zero = () => periods.map(() => fyo.pesa(0));
   const classOf = (account: string) => classification.accounts.get(account);
   const isCash = (account: string) =>
@@ -264,11 +277,16 @@ export async function cashFlowData(
     const cd = r.credit.sub(r.debit);
     const cash = isCash(r.account);
     periods.forEach((p, i) => {
+      // #85 (see the header): an opening entry on the first day opens the
+      // period.
+      const opens = opensSpan(r, p, opening);
+      if (opens) openingUsed.add(r.referenceName);
       if (cash) {
-        if (r.date < p.fromDate) openingCash[i] = openingCash[i].add(dc);
+        if (r.date < p.fromDate || opens)
+          openingCash[i] = openingCash[i].add(dc);
         if (r.date <= p.toDate) closingCash[i] = closingCash[i].add(dc);
       }
-      if (r.date < p.fromDate || r.date > p.toDate) return;
+      if (r.date < p.fromDate || r.date > p.toDate || opens) return;
       if (cash) {
         cashMovement[i] = cashMovement[i].add(dc);
         if (isJE(r) && revaluation.has(r.referenceName)) {
@@ -330,6 +348,8 @@ export async function cashFlowData(
     const cash = isCash(part.account);
     periods.forEach((p, i) => {
       if (date < p.fromDate || date > p.toDate) return;
+      // #85: an opening entry on the first day moves nothing in the period.
+      if (date === p.fromDate && opening.has(part.entry)) return;
       if (cash) {
         realisedOnCash[i] = realisedOnCash[i].add(part.amount);
         return;
@@ -450,6 +470,7 @@ export async function cashFlowData(
     classification,
     closingEntries,
     revaluationEntries: [...revaluationUsed].sort(),
+    openingEntries: [...openingUsed].sort(),
     cashAccounts,
     periods,
     openingCash,
