@@ -20621,6 +20621,17 @@ test('ui r63 (#46): the company you are in, and New company for the owner, on th
       page.byTest('companies-new')[0]?.props.onSubmit as (e: unknown) => unknown
     )?.({ preventDefault() {} });
     await until(() => page.byTest('companies-made').length > 0);
+    // The list refreshes after the tokens show: wait for the new row (up to
+    // 10 s) rather than reading it at once; it was flaky under load.
+    for (
+      let i = 0;
+      i < 333 &&
+      !page
+        .byTest('companies-row')
+        .some((n) => n.props['data-company'] === 'r63-second-co-sample');
+      i++
+    )
+      await new Promise((r) => setTimeout(r, 30));
     const appTok = String(
       page.byTest('companies-approverToken')[0]?.props.value ?? ''
     );

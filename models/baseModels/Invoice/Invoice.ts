@@ -33,6 +33,7 @@ import {
   getItemQtyMap,
   getItemVisibility,
   validateLoyaltyProgram,
+  loyaltyProgramDateRefusal,
   isLoyaltyProgramExpiredAndMaxed,
   redeemableLoyaltyPoints,
 } from 'models/helpers';
@@ -2093,20 +2094,16 @@ export abstract class Invoice extends Transactional {
     // Pacioli (#16, verifier-2 r9): the program's dates decide earning, by
     // the invoice's calendar date. A redemption that posted is always
     // recorded (createLoyaltyPointEntry), also when the program has ended
-    // since it was drafted: its points are spent.
-    if (!this.redeemLoyaltyPoints) {
-      const invoiceDate = toCalendarDate(this.date as Date | string);
-      const fromDate = toCalendarDate(
-        loyaltyProgramDoc.fromDate as Date | string
-      );
-      const toDate = toCalendarDate(loyaltyProgramDoc.toDate as Date | string);
-      if (
-        !invoiceDate ||
-        (fromDate && invoiceDate < fromDate) ||
-        (toDate && invoiceDate > toDate)
-      ) {
-        return;
-      }
+    // since it was drafted: its points are spent. core r88: the one date
+    // rule, shared with loyaltyProgramEarningStatus (storedCalendarDate).
+    if (
+      !this.redeemLoyaltyPoints &&
+      loyaltyProgramDateRefusal(
+        loyaltyProgramDoc,
+        this.date as Date | string | undefined
+      )
+    ) {
+      return;
     }
 
     const party = (await this.loadAndGetLink('party')) as Party;

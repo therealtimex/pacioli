@@ -33,9 +33,17 @@ export async function recordNumberSeriesDiscard(
     by: actor.by,
     reason: actor.reason?.trim() || null,
   };
+  // core r88 (core r85 note 3): the name is per number, so a number issued
+  // again (its series edited outside set_number_series) and discarded again
+  // would hit the first event's key and fail the discard. The first event
+  // keeps the plain name; a later one takes the next free `:2`, `:3`, ...
+  const base = `number-series-discard:${doc.schemaName}:${doc.name}`;
+  let name = base;
+  for (let n = 2; await doc.fyo.db.exists(ModelNameEnum.AuditRecord, name); n++)
+    name = `${base}:${n}`;
   await doc.fyo.doc
     .getNewDoc(ModelNameEnum.AuditRecord, {
-      name: `number-series-discard:${doc.schemaName}:${doc.name}`,
+      name,
       run: `${actor.source}:${actor.referenceName}`,
       source: actor.source,
       kind: 'NumberSeriesDiscarded',
