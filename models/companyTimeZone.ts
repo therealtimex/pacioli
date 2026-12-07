@@ -3,9 +3,11 @@
  * pages and the agent show (an alert at 14:05, an approval decided at 09:30).
  * Posting, due and other calendar dates have none and are untouched.
  *
- * - Stored in `SystemSettings.timeZone` as an IANA name, as given (with the
- *   IANA case): never the name ICU resolves it to (Node 24 resolves
- *   `Asia/Ho_Chi_Minh` to `Asia/Saigon`).
+ * - Stored in `SystemSettings.timeZone` as the IANA name given, in IANA's
+ *   spelling (`asia/bangkok` → `Asia/Bangkok`): never resolved to the name
+ *   ICU resolves it to (Node 24 resolves `Asia/Ho_Chi_Minh` to
+ *   `Asia/Saigon`; `Asia/Ho_Chi_Minh` stays). A place name only: never an
+ *   offset, `Etc/GMT+7` included (IANA's sign is inverted: it is UTC−7).
  * - Unset (a file made before #84, or a country with several zones), it is
  *   read from the country on every read and never written: not on open, not
  *   into the cached settings doc, so no later sync of SystemSettings stores
@@ -41,6 +43,33 @@ export const FALLBACK_TIME_ZONE = 'UTC';
 /** An IANA name: `Area/Location` (or `UTC`); never an offset like +07:00. */
 const IANA_SHAPE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/;
 
+/**
+ * IANA's current names that neither list has: countryInfo predates them and
+ * ICU (Node 22 and 24) still spells them the old way (`Europe/Kyiv` resolves
+ * to `Europe/Kiev`). Without them the alias rule would refuse a country's
+ * own name and send the owner to the old one.
+ */
+const CURRENT_IANA_NAMES = [
+  'Europe/Kyiv',
+  'Asia/Yangon',
+  'America/Nuuk',
+  'Pacific/Kanton',
+  'Pacific/Pohnpei',
+  'Pacific/Chuuk',
+];
+
+/**
+ * The old US rule names: tzdata 2024b made them links to a place, and
+ * Node 22 resolves them to it while Node 24 keeps them, so they are refused
+ * the same way on both, naming the place.
+ */
+const RULE_NAMES: Readonly<Record<string, string>> = {
+  est5edt: 'America/New_York',
+  cst6cdt: 'America/Chicago',
+  mst7mdt: 'America/Denver',
+  pst8pdt: 'America/Los_Angeles',
+};
+
 let spellings: Map<string, string> | null = null;
 /** Lowercased name → its IANA spelling, from countryInfo and the runtime. */
 function spellingOf(name: string): string | undefined {
@@ -53,6 +82,10 @@ function spellingOf(name: string): string | undefined {
     for (const info of Object.values(getCountryInfo()))
       for (const z of info?.timezones ?? []) add(z);
     add(FALLBACK_TIME_ZONE);
+    // Lead r102: `Etc/UTC` stays accepted, as `Etc/UTC` (Intl resolves it
+    // to `UTC`, so the alias rule below would refuse it).
+    add('Etc/UTC');
+    for (const z of CURRENT_IANA_NAMES) add(z);
     const intl = Intl as unknown as {
       supportedValuesOf?: (key: string) => string[];
     };
@@ -63,19 +96,86 @@ function spellingOf(name: string): string | undefined {
 }
 
 /**
- * A time zone name as Pacioli keeps it, or null when it isn't one: an IANA
- * name the runtime knows, in IANA's case (`asia/ho_chi_minh` →
- * `Asia/Ho_Chi_Minh`), never ICU's resolved alias.
+ * #84, core-verify r51 note 2 (lead's call): `Etc/GMT+7`, `etc/gmt-7` and
+ * the like. IANA's sign is inverted (`Etc/GMT+7` is UTC−7), so an owner in
+ * Vietnam typing it would get the wrong side of UTC; they are offsets, which
+ * Pacioli never keeps. `Etc/GMT0` and its kin resolve to `UTC` and fall to
+ * the alias rule.
  */
-export function timeZoneName(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const v = value.trim();
-  if (!v || v.length > 64 || !IANA_SHAPE.test(v)) return null;
+const ETC_OFFSET = /^etc\/gmt[+-]\d+$/i;
+
+/** What the runtime resolves a name to, or null when it doesn't know it. */
+function resolvedZone(name: string): string | null {
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: v });
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: name,
+    }).resolvedOptions().timeZone;
   } catch {
     return null;
   }
+}
+
+type Checked = { timeZone: string } | { refused: string };
+
+function check(value: unknown): Checked {
+  const example = 'e.g. Asia/Ho_Chi_Minh, America/New_York';
+  const notIana: Checked = { refused: `is not an IANA time zone (${example})` };
+  if (typeof value !== 'string') return notIana;
+  const v = value.trim();
+  if (!v || v.length > 64 || !IANA_SHAPE.test(v)) return notIana;
+  if (ETC_OFFSET.test(v))
+    return {
+      refused:
+        "is an offset, not a place (IANA's Etc/GMT signs are inverted: Etc/GMT+7 is UTC−7): use a place name (Asia/Ho_Chi_Minh)",
+    };
+  const place = RULE_NAMES[v.toLowerCase()];
+  if (place)
+    return {
+      refused: `is a rule name, not a place: use a place name (${place})`,
+    };
+  const resolved = resolvedZone(v);
+  if (!resolved) return notIana;
+  const spelled = spellingOf(v);
+  if (spelled) return { timeZone: spelled };
+  // core-verify r51 note 1 (lead r102): a name in neither list (a link such
+  // as `us/pacific`, which Intl takes in any case) takes IANA's case from
+  // the runtime when that is the same name; else it is refused, naming the
+  // place it stands for.
+  if (resolved.toLowerCase() === v.toLowerCase()) return { timeZone: resolved };
+  return { refused: `is an alias: use the name it stands for (${resolved})` };
+}
+
+/**
+ * A time zone name as Pacioli keeps it, or null when it isn't one: an IANA
+ * place name the runtime knows, in IANA's spelling (`asia/ho_chi_minh` →
+ * `Asia/Ho_Chi_Minh`), never resolved to ICU's alias; never an offset
+ * (`+07:00`, `Etc/GMT+7`) or an alias outside the lists that names another
+ * place (`US/Pacific`). `timeZoneRefusal` says why not.
+ */
+export function timeZoneName(value: unknown): string | null {
+  const c = check(value);
+  return 'timeZone' in c ? c.timeZone : null;
+}
+
+/**
+ * Why `timeZoneName` refused a value, as the end of a sentence that starts
+ * with the value (`"Etc/GMT+7" is an offset, …`); null when it didn't.
+ */
+export function timeZoneRefusal(value: unknown): string | null {
+  const c = check(value);
+  return 'refused' in c ? c.refused : null;
+}
+
+/**
+ * A stored name as P1 read it (the runtime knows it; IANA's spelling when
+ * the lists have it), so a zone an owner stored before these checks reads
+ * as stored, not silently as the country's.
+ */
+function storedZoneName(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  if (!v || v.length > 64 || !IANA_SHAPE.test(v) || !resolvedZone(v))
+    return null;
   return spellingOf(v) ?? v;
 }
 
@@ -135,7 +235,7 @@ async function storedSingle(
 
 /** The zone stored for the company, or null (unset, or not a zone). */
 export async function storedTimeZone(fyo: Fyo): Promise<string | null> {
-  return timeZoneName(
+  return storedZoneName(
     await storedSingle(fyo, ModelNameEnum.SystemSettings, TIME_ZONE_FIELD)
   );
 }

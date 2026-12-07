@@ -1,9 +1,16 @@
 /**
  * #84 P1 (lead core r89/r90): the company's time zone, server side.
  *
- * - The name: an IANA name the runtime knows, kept in IANA's case, never
- *   ICU's resolved alias (Asia/Ho_Chi_Minh stays itself); offsets and
+ * - The name: kept as the IANA name given, in IANA's spelling, never
+ *   resolved to ICU's alias (Asia/Ho_Chi_Minh stays itself); offsets and
  *   unknown names are refused.
+ * - core2 r102 (core-verify r51 notes 1-2): `Etc/GMT±n` is refused (IANA's
+ *   inverted sign); a name in neither list takes IANA's case from the
+ *   runtime when that is the same name, else it is refused naming the one
+ *   it stands for; the old US rule names are refused alike on Node 22 and
+ *   24; IANA's current names ICU spells the old way (Europe/Kyiv) are kept;
+ *   `UTC` and `Etc/UTC` are taken. Every refusal says why, on all four
+ *   ways in. A name stored before these checks reads as stored.
  * - The country's: Pacioli's table (Vietnam), countryInfo's single zone
  *   (Kenya), else UTC said so (`fallback`: the United States, Canada).
  * - Setup stores it (given, else the country's when it has one); setup
@@ -25,6 +32,7 @@ import {
   countryTimeZone,
   setupTimeZone,
   timeZoneName,
+  timeZoneRefusal,
 } from 'models/companyTimeZone';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
@@ -128,6 +136,67 @@ test('time zone: the name is an IANA name, kept as given in IANA case', (t) => {
   t.end();
 });
 
+test('time zone (r102): offsets, aliases and rule names refused, saying why; current names kept', (t) => {
+  t.deepEqual(
+    ['Etc/GMT+7', 'Etc/GMT-7', 'etc/gmt+7', 'ETC/GMT-14', 'Etc/GMT+0'].map(timeZoneName),
+    [null, null, null, null, null],
+    "Etc/GMT±n: refused (IANA's sign is inverted)"
+  );
+  t.match(
+    timeZoneRefusal('Etc/GMT+7') ?? '',
+    /is an offset, not a place .*Etc\/GMT\+7 is UTC−7.*: use a place name \(Asia\/Ho_Chi_Minh\)$/,
+    'the refusal says why, and what to use'
+  );
+  t.deepEqual(
+    ['UTC', 'utc', 'Etc/UTC', 'etc/utc'].map(timeZoneName),
+    ['UTC', 'UTC', 'Etc/UTC', 'Etc/UTC'],
+    'UTC and Etc/UTC taken'
+  );
+  t.deepEqual(
+    ['us/pacific', 'US/Pacific', 'GMT', 'Etc/GMT0', 'Etc/Zulu', 'europe/kiev'].map(timeZoneName),
+    [null, null, null, null, null, 'Europe/Kiev'],
+    'an alias in neither list naming another zone: refused; one in a list: its spelling'
+  );
+  t.deepEqual(
+    ['US/Pacific', 'GMT'].map(timeZoneRefusal),
+    [
+      'is an alias: use the name it stands for (America/Los_Angeles)',
+      'is an alias: use the name it stands for (UTC)',
+    ],
+    'the alias refusal names the zone to use'
+  );
+  t.deepEqual(
+    ['EST5EDT', 'pst8pdt', 'CST6CDT', 'MST7MDT'].map(timeZoneName),
+    [null, null, null, null],
+    'the old US rule names: refused on every Node'
+  );
+  t.equal(
+    timeZoneRefusal('est5edt'),
+    'is a rule name, not a place: use a place name (America/New_York)',
+    'naming the place'
+  );
+  t.deepEqual(
+    ['europe/kyiv', 'Asia/Yangon', 'america/nuuk', 'Pacific/Kanton', 'Pacific/Pohnpei', 'pacific/chuuk'].map(timeZoneName),
+    ['Europe/Kyiv', 'Asia/Yangon', 'America/Nuuk', 'Pacific/Kanton', 'Pacific/Pohnpei', 'Pacific/Chuuk'],
+    "IANA's current names ICU spells the old way: kept, in IANA's spelling"
+  );
+  t.deepEqual(
+    ['Mars/Base', '+07:00', 42].map(timeZoneRefusal),
+    [
+      'is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)',
+      'is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)',
+      'is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)',
+    ],
+    'an unknown name or an offset: as before'
+  );
+  t.deepEqual(
+    ['Asia/Ho_Chi_Minh', 'Asia/Saigon', 'asia/bangkok'].map(timeZoneRefusal),
+    [null, null, null],
+    'no refusal for a name taken'
+  );
+  t.end();
+});
+
 test("time zone: the country's, else UTC said so (lead r90: no US guess)", (t) => {
   t.deepEqual(
     ['vn', 'VN', 'ke', 'us', 'ca', 'zz', '', null].map((c) => countryTimeZone(c)),
@@ -217,6 +286,24 @@ test('time zone: the owner sets it (recorded), the same again changes nothing, a
     ...who,
   });
   t.deepEqual([bad.status, code(bad)], [400, 'VALIDATION_ERROR'], 'an offset: refused');
+  const etc = await call('POST', '/api/approvals/settings', MAIN_TOKEN, {
+    timeZone: 'Etc/GMT+7',
+    ...who,
+  });
+  t.deepEqual(
+    [etc.status, code(etc), JSON.stringify(etc.json).includes('Etc/GMT+7\\" is an offset, not a place')],
+    [400, 'VALIDATION_ERROR', true],
+    `Etc/GMT+7: refused, saying why (${JSON.stringify(etc.json)})`
+  );
+  const alias = await call('POST', '/api/approvals/settings', MAIN_TOKEN, {
+    timeZone: 'US/Pacific',
+    ...who,
+  });
+  t.deepEqual(
+    [alias.status, JSON.stringify(alias.json).includes('use the name it stands for (America/Los_Angeles)')],
+    [400, true],
+    'US/Pacific: refused, naming the zone to use'
+  );
   const agent = await call('POST', '/api/approvals/settings', MAIN_AGENT, {
     timeZone: 'Asia/Tokyo',
     ...who,
@@ -282,6 +369,37 @@ test('time zone: a file made before #84 reads its country’s, and nothing is wr
   t.deepEqual(zoneRows(dbPath), [], 'still no row');
 });
 
+test('time zone (r102): a name stored before these checks reads as stored, not silently as the country', async (t) => {
+  await running!.close();
+  running = undefined;
+  const db = new BetterSQLite3(dbPath);
+  const version = db
+    .prepare("SELECT * FROM SingleValue WHERE parent = 'SystemSettings' AND fieldname = 'version'")
+    .get() as Record<string, unknown>;
+  const row = { ...version, name: 'tz-stored-before-r102', fieldname: 'timeZone', value: 'Etc/GMT+7' };
+  const cols = Object.keys(row);
+  db.prepare(
+    `INSERT INTO SingleValue (${cols.join(', ')}) VALUES (${cols.map((c) => '@' + c).join(', ')})`
+  ).run(row);
+  db.close();
+  await restart({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    await zoneSeen(MAIN_AGENT, MAIN_TOKEN),
+    { view: ['Etc/GMT+7', 'set'], tool: ['Etc/GMT+7', 'set'] },
+    'Etc/GMT+7 stored earlier: read as set'
+  );
+  const reset = await call('POST', '/api/approvals/settings', MAIN_TOKEN, {
+    timeZone: null,
+    ...who,
+  });
+  t.deepEqual(
+    [reset.status, reset.json.changed, reset.json.settings.timeZoneSource],
+    [200, true, 'country'],
+    "the owner's null takes it back to the country's"
+  );
+  t.deepEqual(zoneRows(dbPath), [], 'the stored value is deleted');
+});
+
 test('time zone: further companies: a US one gets no guess, one names its zone, a bad name is refused before anything is made', async (t) => {
   const us = await call('POST', '/api/companies', MAIN_TOKEN, {
     id: 'tz-us',
@@ -339,6 +457,18 @@ test('time zone: further companies: a US one gets no guess, one names its zone, 
     'a bad zone: 400 naming timeZone'
   );
   t.notOk(fs.existsSync(path.join(dir, 'companies', 'tz-bad')), 'no folder made');
+  const etc = await call('POST', '/api/companies', MAIN_TOKEN, {
+    id: 'tz-etc',
+    companyName: 'Sample Etc Zone Co',
+    country: 'Vietnam',
+    timeZone: 'etc/gmt-7',
+  });
+  t.deepEqual(
+    [etc.status, code(etc), JSON.stringify(etc.json).includes('is an offset, not a place')],
+    [400, 'company_fields', true],
+    'etc/gmt-7: 400, saying why'
+  );
+  t.notOk(fs.existsSync(path.join(dir, 'companies', 'tz-etc')), 'no folder made');
 });
 
 test('time zone: the setup page offers each country’s zone and takes one, refusing a bad one naming the field', async (t) => {
@@ -359,6 +489,13 @@ test('time zone: the setup page offers each country’s zone and takes one, refu
     'a bad zone: refused, naming timeZone'
   );
   t.notOk(fs.existsSync(pageDb), 'no company file made');
+  const rule = await call('POST', '/api/setup/company', MAIN_TOKEN, { companyName: 'Sample Page Co', country: 'United States', timeZone: 'PST8PDT' });
+  t.deepEqual(
+    [rule.status, JSON.stringify(rule.json).includes('is a rule name, not a place: use a place name (America/Los_Angeles)')],
+    [400, true],
+    `PST8PDT: refused, naming the place (${JSON.stringify(rule.json)})`
+  );
+  t.notOk(fs.existsSync(pageDb), 'still no company file');
   const made = await call('POST', '/api/setup/company', MAIN_TOKEN, { companyName: 'Sample Page Co', country: 'United States', timeZone: 'America/Los_Angeles' });
   t.equal(made.status, 200, `made (${code(made) ?? 'ok'})`);
   t.deepEqual(zoneRows(pageDb), [{ value: 'America/Los_Angeles' }], 'the zone the page gave, stored');
