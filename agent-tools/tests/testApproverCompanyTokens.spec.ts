@@ -801,12 +801,72 @@ test('#87 (lead r164) invalid stays for a signature that fails under the key it 
     /does not verify under the key it names/.test(String(err?.message)),
     'in words: it fails under its own key'
   );
+  t.notOk(await isSubmitted(a, name), 'not posted');
+  // lead r167 (#87 open point a): an invalid approved one posts nothing
+  // either, so asking again makes a new request, as for an earlier key.
+  const againId = await inMain(() => request(a, name));
+  t.notEqual(
+    againId,
+    id,
+    'asked again: a new request (the invalid one is passed over)'
+  );
+  t.equal(
+    (await described(againId)).effectiveStatus,
+    'pending',
+    'the new one is pending'
+  );
   t.equal(
     await inMain(() => request(a, name)),
-    id,
-    'asked again: the same record (an invalid one is not passed over)'
+    againId,
+    'asked a third time: the pending one again'
   );
-  t.notOk(await isSubmitted(a, name), 'not posted');
+  await inMain(() => decide(a, againId, KEY_NEW));
+  await inMain(() => submit(a, name));
+  t.ok(await isSubmitted(a, name), 'approved again, it posts');
+  t.equal(
+    (await described(id)).decision?.signatureCheck,
+    'invalid',
+    'the old one stays as it was: invalid'
+  );
+});
+
+test('#87 (lead r167) a batch whose signature fails under the key it names: invalid, passed over when asked again', async (t) => {
+  useKey(KEY_NEW);
+  const names = [await journal(a, 891), await journal(a, 892)];
+  const docs = names.map((name) => ({
+    schemaName: ModelNameEnum.JournalEntry,
+    name,
+  }));
+  const first = (
+    await inMain(() => write(a, 'request_batch_approval', { documents: docs }))
+  ).batch.id as string;
+  await inMain(() => approveBatch(first, KEY_NEW));
+  await a.db.update('AgentApprovalBatch', {
+    name: first,
+    decisionReason: 'rewritten later',
+  });
+  const v = await inMain(async () =>
+    describeBatch(a, (await getBatch(a, first))!)
+  );
+  t.deepEqual(
+    [v.decision?.signatureCheck, v.effectiveStatus],
+    ['invalid', 'invalid'],
+    "rewritten, naming today's key: invalid"
+  );
+  const err = await refused(() =>
+    inMain(() => write(a, 'submit_batch', { batchId: first }))
+  );
+  t.equal(err?.code, 'APPROVAL_INVALID', 'submit_batch: refused');
+  const second = (
+    await inMain(() => write(a, 'request_batch_approval', { documents: docs }))
+  ).batch.id as string;
+  t.notEqual(second, first, 'request_batch_approval: a new batch');
+  await inMain(() => approveBatch(second, KEY_NEW));
+  await inMain(() => write(a, 'submit_batch', { batchId: second }));
+  t.ok(
+    (await isSubmitted(a, names[0])) && (await isSubmitted(a, names[1])),
+    'approved again, both post'
+  );
 });
 
 test('#87 (lead r164) a decision with no keyId: noKey, unchecked, not tampered; posts nothing', async (t) => {

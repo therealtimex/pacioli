@@ -23,6 +23,7 @@ import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import {
   approvalContent,
   findCurrentApproval,
+  firstDrafter,
   getApproval,
   loadProjected,
   signatureValid,
@@ -882,6 +883,141 @@ test('#87 (verifier-2 r118): asked again by someone else, a UI draft keeps its d
       'second approver off'
     );
   }
+});
+
+test("#87 (lead r167): a UI batch keeps each draft's first drafter, whoever claims; with a second approver required, the drafter cannot approve it", async (t) => {
+  const setSecond = (value: boolean) =>
+    approver(
+      'POST',
+      { action: 'settings' },
+      {
+        requireSecondApprover: value,
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: value ? 'two people (r167 pin)' : 'back to one (r167 pin)',
+      }
+    );
+  const batchUi = (names: string[], draftedBy: string) =>
+    approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy,
+        reason: `UI batch of ${names.join(', ')}`,
+        documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
+      }
+    );
+  const batches = async () =>
+    (
+      (await fyo.db.getAllRaw('AgentApprovalBatch', {
+        fields: ['name'],
+      })) as unknown[]
+    ).length;
+  t.equal((await setSecond(true)).status, 200, 'second approver on');
+  try {
+    // Lan drafts two JEs and asks for one in the UI.
+    const x = await draftJE('23.00', 'Lan, then a batch claimed by Minh');
+    const y = await draftJE('24.00', 'Lan, then a batch claimed by Minh');
+    t.equal((await requestUi(x)).status, 201, 'Lan asks for x');
+    t.equal((await requestUi(y)).status, 201, 'Lan asks for y');
+    // A token holder asks for both in a batch, claiming Minh drafted them.
+    const req = await batchUi([x, y], 'Minh Tran');
+    t.equal(req.status, 201, 'a batch');
+    const id = req.payload.batch.id as string;
+    t.equal(
+      req.payload.batch.draftedBy,
+      'Lan Nguyen',
+      "the batch's drafter stays Lan"
+    );
+    const self = await decide(id, 'Lan Nguyen');
+    t.deepEqual(
+      [self.status, self.payload.code],
+      [403, 'SECOND_APPROVER_REQUIRED'],
+      'Lan, the drafter, cannot approve the batch'
+    );
+    t.equal((await getBatch(fyo, id))!.status, 'pending', 'nothing decided');
+    const other = await decide(id, 'Minh Tran');
+    t.deepEqual(
+      [other.status, other.payload.batch?.selfApproved],
+      [200, false],
+      'Minh approves it'
+    );
+
+    // The other way: first asked in a UI batch, then alone.
+    const z = await draftJE('25.00', 'Lan in a batch, then alone by Minh');
+    t.equal(
+      (await batchUi([z], 'Lan Nguyen')).status,
+      201,
+      'Lan asks for z in a batch'
+    );
+    const single = await requestUi(z, 'Minh Tran');
+    t.equal(single.status, 201, 'then alone, claimed by Minh');
+    t.equal(
+      single.payload.approval.draftedBy,
+      'Lan Nguyen',
+      "a single request reads the batch's drafter too"
+    );
+
+    // Drafts with different drafters don't share a batch.
+    const w = await draftJE('26.00', 'never asked for');
+    const before = await batches();
+    const mixed = await batchUi([x, w], 'Minh Tran');
+    t.deepEqual(
+      [mixed.status, mixed.payload.code, mixed.payload.details?.field],
+      [400, 'VALIDATION_ERROR', 'documents'],
+      "Lan's draft and one Minh claims: refused"
+    );
+    t.ok(
+      /Lan Nguyen \(JournalEntry .+\); Minh Tran \(JournalEntry .+\)/.test(
+        String(mixed.payload.error)
+      ),
+      'in words: who drafted which'
+    );
+    t.equal(await batches(), before, 'nothing requested');
+  } finally {
+    t.equal((await setSecond(false)).status, 200, 'second approver off');
+  }
+});
+
+test('#87 (verifier r120 note 1): the first recorded drafter, not the latest', async (t) => {
+  const je = await draftJE('27.00', 'first and latest drafter');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  // A later row naming someone else, as an r164 page request could have
+  // written before r118's fix (made-up FIX- id, superseded, inert).
+  const row = (await fyo.db.get('AgentApproval', first)) as Record<
+    string,
+    unknown
+  >;
+  await fyo.doc
+    .getNewDoc(
+      'AgentApproval',
+      {
+        name: 'FIX-R167-0001',
+        referenceType: 'JournalEntry',
+        referenceName: je,
+        action: 'submit',
+        status: 'superseded',
+        contentHash: row.contentHash as string,
+        snapshot: row.snapshot as string,
+        requestedBy: 'Minh Tran',
+        requestReason: 'a later row (r167 pin)',
+        requestKey: 'fix-r167-0001',
+        draftedBy: 'Minh Tran',
+      },
+      false
+    )
+    .sync();
+  t.equal(
+    await firstDrafter(fyo, 'JournalEntry', je),
+    'Lan Nguyen',
+    'the first: Lan'
+  );
+  const again = await requestUi(je, 'Hoa Pham');
+  t.deepEqual(
+    [again.status, again.payload.approval.id, again.payload.approval.draftedBy],
+    [200, first, 'Lan Nguyen'],
+    "asked again by someone else: Lan's pending request"
+  );
 });
 
 test('the two paths stay apart', async (t) => {

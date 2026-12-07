@@ -669,6 +669,16 @@ export function uncheckable(check: SignatureCheck | null): boolean {
   return check === 'earlierKey' || check === 'noKey';
 }
 
+/**
+ * #87 (lead r164, r167): an approved request whose signature today's key
+ * doesn't verify (earlierKey, noKey, or invalid) posts nothing, so it
+ * doesn't stand for a new request: asking again makes a new one. It stays
+ * as it was decided.
+ */
+export function passedOverOnRequest(check: SignatureCheck | null): boolean {
+  return check !== null && check !== 'valid';
+}
+
 /** #87: an approval's signature under `token` (null: not decided). */
 export function approvalSignatureCheck(
   token: string,
@@ -1330,9 +1340,10 @@ export async function requestApproval(
   const sameContent = existing.filter(
     (a) => a.contentHash === contentHash && samePosting(a)
   );
-  // #87 (lead r164): an approval decided under a key today's can't check
-  // posts nothing, so it doesn't stand for this request: asking again
-  // makes a new one to approve (the old one stays as it was decided).
+  // #87 (lead r164, r167): an approval decided under a key today's can't
+  // check, or whose signature fails under it (invalid), posts nothing, so
+  // it doesn't stand for this request: asking again makes a new one to
+  // approve (the old one stays as it was decided).
   // Without a token to check with (none set, or none to use here), an
   // approved one stands as before; the gate refuses it anyway.
   let token: string | null = null;
@@ -1345,7 +1356,7 @@ export async function requestApproval(
     (a) =>
       a.status === 'pending' ||
       (a.status === 'approved' &&
-        !(token && uncheckable(approvalSignatureCheck(token, a))))
+        !(token && passedOverOnRequest(approvalSignatureCheck(token, a))))
   );
   if (open) {
     // #70: a pending cancel takes the replacement named now (the agent's
@@ -1405,21 +1416,56 @@ export async function requestApproval(
 }
 
 /**
- * #87 (verifier-2 r118): who drafted a document in the approval UI: the
- * draftedBy of its first approval request that recorded one (any action,
- * any status), or null when no UI request was made for it.
+ * #87 (verifier-2 r118, lead r167): who drafted a document in the approval
+ * UI: the draftedBy of the earliest request for it that recorded one, a
+ * single approval (any action, any status) or a batch holding it, or null
+ * when no UI request was ever made for it. A later request keeps this
+ * person whoever claims otherwise, so the second-approver rule reads who
+ * drafted it, not who asked.
  */
-async function firstDrafter(
+export async function firstDrafter(
   fyo: Fyo,
   schemaName: string,
   name: string
 ): Promise<string | null> {
-  const rows = await listApprovalRecords(fyo, { schemaName, name });
-  // Newest first: the last one with a draftedBy is the first recorded.
-  for (let i = rows.length - 1; i >= 0; i--) {
-    if (rows[i].draftedBy) return rows[i].draftedBy;
-  }
-  return null;
+  // The batch schemas by name: batches.ts imports this module.
+  const AGENT_APPROVAL_BATCH = 'AgentApprovalBatch';
+  const AGENT_APPROVAL_BATCH_ITEM = 'AgentApprovalBatchItem';
+  const ref = { referenceType: schemaName, referenceName: name };
+  const singles = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+    fields: ['name', 'draftedBy', 'created'],
+    filters: ref as never,
+  })) as Record<string, unknown>[];
+  const items = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
+    fields: ['batch'],
+    filters: ref as never,
+  })) as { batch: string }[];
+  const batchIds = [...new Set(items.map((i) => i.batch))];
+  const batches = batchIds.length
+    ? ((await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+        fields: ['name', 'draftedBy', 'created'],
+        filters: { name: ['in', batchIds] } as never,
+      })) as Record<string, unknown>[])
+    : [];
+  // Oldest first: created (millisecond resolution), then the sequence
+  // number within a kind, then singles before batches (an arbitrary but
+  // fixed order for the same millisecond).
+  const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
+  const rows = [
+    ...singles.map((r) => ({ r, kind: 0 })),
+    ...batches.map((r) => ({ r, kind: 1 })),
+  ]
+    .filter(({ r }) => typeof r.draftedBy === 'string' && r.draftedBy.trim())
+    .map(({ r, kind }) => ({
+      at: toISO(r.created) ?? '',
+      seq: seq(r.name as string),
+      kind,
+      by: (r.draftedBy as string).trim(),
+    }))
+    .sort(
+      (a, b) => a.at.localeCompare(b.at) || a.kind - b.kind || a.seq - b.seq
+    );
+  return rows[0]?.by ?? null;
 }
 
 /**

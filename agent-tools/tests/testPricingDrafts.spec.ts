@@ -12,6 +12,7 @@ import { getApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { describeBatch, getBatch } from '../batches';
 
 const APPROVER_TOKEN = 'test-approver-token-pricing-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -505,6 +506,74 @@ test('a quote is not priced by rules; its invoice is, and says how it differs', 
     ],
     'totalsDiffer says so'
   );
+});
+
+test('#86 (verifier r119 note 1): a batch item priced by a rule reads pricing changed when the rule changes (full and quick checks); a coupon item too, a plain one not', async (t) => {
+  const c = (await draft([line('Coup')], { coupons: ['COUP50'] })).name;
+  const r = (await draft([line('Pct')])).name;
+  const p = (await draft([line('Plain')])).name;
+  const batchId = (
+    await write('request_batch_approval', {
+      documents: [c, r, p].map((name) => ({
+        schemaName: 'SalesInvoice',
+        name,
+      })),
+    })
+  ).batch.id as string;
+  const fresh = await run('get_batch_approval', {
+    id: batchId,
+    checkCurrent: true,
+  });
+  t.deepEqual(
+    [fresh.effectiveStatus, fresh.notCurrent],
+    ['pending', []],
+    'fresh: pending, nothing changed'
+  );
+  await write('update_pricing_rule', {
+    name: rules.pct,
+    discount: { kind: 'percentage', value: '30' },
+  });
+  const full = await run('get_batch_approval', {
+    id: batchId,
+    checkCurrent: true,
+  });
+  t.deepEqual(
+    [
+      full.effectiveStatus,
+      full.staleBecause,
+      (full.notCurrent ?? []).map((n: Any) => [n.name, n.status]),
+    ],
+    ['stale', 'pricing changed', [[r, 'pricing changed']]],
+    'the rule changed: only the rule item (full check)'
+  );
+  t.ok(
+    (full.notCurrent?.[0]?.pricingDrift ?? []).some((d: string) =>
+      d.includes(rules.pct)
+    ),
+    'its drift names the rule'
+  );
+  const quick = await describeBatch(fyo, (await getBatch(fyo, batchId))!, {
+    checkCurrent: 'quick',
+  });
+  t.deepEqual(
+    (quick.notCurrent ?? []).map((n: Any) => n.name),
+    [r],
+    'the quick check too'
+  );
+  await write('update_coupon_code', { code: 'COUP50', enabled: false });
+  try {
+    const both = await run('get_batch_approval', {
+      id: batchId,
+      checkCurrent: true,
+    });
+    t.deepEqual(
+      (both.notCurrent ?? []).map((n: Any) => n.name).sort(),
+      [c, r].sort(),
+      'the coupon switched off as well: the coupon and the rule items; the plain one never'
+    );
+  } finally {
+    await write('update_coupon_code', { code: 'COUP50', enabled: true });
+  }
 });
 
 closeTestFyo(fyo, __filename);

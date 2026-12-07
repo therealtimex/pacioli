@@ -49,6 +49,8 @@ import {
   checked,
   companyCurrencyOf,
   documentContentOf,
+  firstDrafter,
+  passedOverOnRequest,
 } from './approvals';
 import type { SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
@@ -748,6 +750,45 @@ async function exportRefusalOf(
 }
 
 /**
+ * #87 (lead r167): the drafter a UI batch records: every draft's first
+ * recorded drafter, or the claim for a draft never asked for in the UI.
+ * Refused when they name more than one person.
+ */
+async function batchDrafter(
+  fyo: Fyo,
+  documents: BatchDocumentRef[],
+  claimed: string
+): Promise<string> {
+  const groups: { by: string; drafts: string[] }[] = [];
+  for (const d of documents) {
+    const by = (await firstDrafter(fyo, d.schemaName, d.name)) ?? claimed;
+    const group = groups.find((g) => samePrincipal(g.by, by));
+    if (group) group.drafts.push(`${d.schemaName} ${d.name}`);
+    else groups.push({ by, drafts: [`${d.schemaName} ${d.name}`] });
+  }
+  if (groups.length > 1) {
+    const said = groups
+      .map((g) => `${g.by} (${g.drafts.join(', ')})`)
+      .join('; ');
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `documents: these drafts were drafted by different people: ${said}. A batch has one drafter, so the second-approver rule can read it: ask for each person's drafts in a batch of their own. Nothing was requested.`,
+      {
+        field: 'documents',
+        issues: [
+          {
+            field: 'documents',
+            message: `drafted by different people: ${said}`,
+          },
+        ],
+        drafters: groups.map((g) => ({ draftedBy: g.by, documents: g.drafts })),
+      }
+    );
+  }
+  return groups[0].by;
+}
+
+/**
  * Create (or complete, when `resumeId` names a batch this call started) a
  * pending batch. Every document must be a draft. An open batch (pending or
  * approved) with exactly the same items is returned instead.
@@ -769,9 +810,7 @@ export async function requestBatchApproval(
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
   const till = args.till ?? null;
-  const draftedBy = args.draftedBy?.trim() || null;
-  const sameOrigin = (b: BatchRecord) =>
-    draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
+  const claimed = args.draftedBy?.trim() || null;
   if (!documents.length) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
@@ -816,6 +855,17 @@ export async function requestBatchApproval(
       }
     );
   }
+
+  // #87 (lead r167): a UI batch's drafter is each draft's first recorded
+  // drafter (a single approval or a batch, firstDrafter), whoever claims
+  // otherwise; a draft never asked for in the UI takes the claim. Drafts
+  // with different drafters don't share a batch: the second-approver rule
+  // reads one drafter per batch.
+  const draftedBy = claimed
+    ? await batchDrafter(fyo, documents, claimed)
+    : null;
+  const sameOrigin = (b: BatchRecord) =>
+    draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
 
   // What each draft would post now (formulas re-applied, as for one approval).
   const planned: PlannedItem[] = [];
@@ -1058,9 +1108,11 @@ export async function requestBatchApproval(
   } catch {
     token = null;
   }
+  // #87 (lead r167): an approved batch whose signature fails under today's
+  // key (invalid) is passed over the same way: it posts nothing either.
   const stands = (b: BatchRecord) =>
     b.status === 'pending' ||
-    !(token && uncheckable(batchSignatureCheck(token, b)));
+    !(token && passedOverOnRequest(batchSignatureCheck(token, b)));
   for (const status of ['pending', 'approved'] as const) {
     const same = (await listBatches(fyo, { status })).find(
       (b) =>
@@ -1749,12 +1801,6 @@ async function syncTillSessionStatus(fyo: Fyo, batch: BatchRecord) {
   fyo.doc.removeFromCache('TillSession', session);
 }
 
-/**
- * 'current' if the draft would still post exactly what the item holds,
- * projected with `pending` (the rows of the batch's earlier drafts) as
- * posted. Adds this draft's rows, from the content it was approved for, to
- * `pending` for the items after it.
- */
 /** An unposted item that isn't as approved, and why (#86: the drift). */
 type NotCurrentItem = {
   schemaName: string;
@@ -1802,6 +1848,12 @@ const pricingChanged = (i: BatchItem, drift: string[]): NotCurrentItem => ({
   pricingDrift: drift,
 });
 
+/**
+ * 'current' if the draft would still post exactly what the item holds,
+ * projected with `pending` (the rows of the batch's earlier drafts) as
+ * posted. Adds this draft's rows, from the content it was approved for, to
+ * `pending` for the items after it.
+ */
 async function itemState(
   fyo: Fyo,
   item: BatchItem,
