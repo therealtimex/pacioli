@@ -3106,6 +3106,13 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który mają ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił, dopóki właściciel nie połączy jednej z nich.',
     'agentAccess.askOwnerTied': 'Poproś właściciela na stronie Firmy.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który miały ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił. Od {linkedAt} ta firma jest połączona z tym obszarem jako jedyna firma, która ma go jeszcze ustawiony. Jeśli jej agent już działa, odrzuć ten alert.',
+    'agentAccess.other.contestTwo':
+      '{names} mają ustawiony ten sam obszar roboczy, {slug}, więc żadna z nich nie jest połączona.',
+    'companies.workspace.contestRefusedOnce':
+      '(1 odrzucone wywołanie z niego, {since})',
     'agentAccess.short.workspace_tied':
       'Z obszaru roboczego, który mają ustawiony dwie firmy',
     'companies.workspace.refused.workspace_tied':

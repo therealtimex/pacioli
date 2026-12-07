@@ -21748,7 +21748,7 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
         [
           'synth-d',
           'contest',
-          `${ses.t('agentAccess.other.contest', {
+          `${ses.t('agentAccess.other.contestTwo', {
             names: 'Synth D (sample) and Synth E (sample)',
             slug: 'synth-ws-t',
           })} ${open}`,
@@ -22252,6 +22252,27 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
         },
         workspaceRefusal: tiedRefusal(1),
       }),
+      // tools r116 (Product/UX S4-2): a tie of three says "none of them".
+      row('synth-x', 'Synth X (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-y', 'synth-z'],
+        },
+        // One call refused from it (S4-3: "at", not "since").
+        workspaceRefusal: tiedRefusal(1),
+      }),
+      row('synth-y', 'Synth Y (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-z'],
+        },
+      }),
+      row('synth-z', 'Synth Z (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-y'],
+        },
+      }),
     ],
     broken: [],
     archived: [],
@@ -22290,6 +22311,8 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
     },
   });
   const sent: [string, Record<string, unknown>][] = [];
+  // tools r116 (Product/UX's new S3): the company left when its tie ended.
+  let settledAt: string | null = null;
   const mocks = (owner: boolean) => ({
     'lib/useApi': {
       api: {
@@ -22298,7 +22321,10 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           owner
             ? view
             : { ...view, owner: false, companies: [view.companies[5]] },
-        agentAccess: async () => tiedAccess(owner),
+        agentAccess: async () => {
+          const a = tiedAccess(owner);
+          return { ...a, company: { ...a.company, settledAt } };
+        },
         linkWorkspace: (async (
           _tk: string,
           id: string,
@@ -22335,7 +22361,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
   try {
     ses.signIn(APPROVER_TOKEN, 'Demo Owner');
     const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
-    await until(() => page.byTest('companies-row').length === 6);
+    await until(() => page.byTest('companies-row').length === 9);
     const cell = (id: string) => ({
       none: inRow(rowOf(page, id), 'companies-workspace-none').length,
       refused: inRow(rowOf(page, id), 'companies-workspace-refused-reason').map(
@@ -22386,6 +22412,32 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
         },
       ],
       'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books” for them; a refusal of another kind, or from a workspace that keeps another company (verifier-2 r80 note 2), keeps its own sentence outside the tie’s count'
+    );
+    // tools r116 (Product/UX S4-1, S4-3): each reason is a line of its own;
+    // one call in a tie says "at", in Vietnamese too.
+    const xCount = () =>
+      inRow(rowOf(page, 'synth-x'), 'companies-workspace-contest-refused').map(
+        flat
+      );
+    t.deepEqual(
+      [
+        inRow(rowOf(page, 'synth-v'), 'companies-workspace-refused-reason').map(
+          (n) =>
+            String(n.props.class ?? '')
+              .split(/\s+/)
+              .includes('block')
+        ),
+        xCount(),
+      ],
+      [
+        [true, true],
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+      ],
+      'S4-1: each refused reason on a line of its own; S4-3: one call from a tie “at” its time'
     );
     t.deepEqual(
       [
@@ -22444,6 +22496,26 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S4-3: Link on a tied company says what happens to the other either way; after it, the notice also says the other is now linked to the shared workspace'
     );
     page.unmount();
+    // S4-3 in Vietnamese, which has one plural form: its own words for one.
+    ses.session.lang = 'vi';
+    try {
+      const vi = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+      await until(() => vi.byTest('companies-row').length === 9);
+      t.deepEqual(
+        inRow(rowOf(vi, 'synth-x'), 'companies-workspace-contest-refused').map(
+          flat
+        ),
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+        'S4-3, vi: “(1 lệnh gọi từ đó bị từ chối, lúc …)”, not “kể từ”'
+      );
+      vi.unmount();
+    } finally {
+      ses.session.lang = 'en';
+    }
 
     // The owner's Home: one line per tie (S4-1), U's before its link
     // (S4-2); main's own tie alert isn't shown above its tie line (S3).
@@ -22463,7 +22535,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'main',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth Main (sample) and Synth T (sample)',
               slug: 'synth-ws-t',
             })} ${open}`,
@@ -22471,7 +22543,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'synth-v',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth V (sample) and Synth W (sample)',
               slug: 'synth-ws-v',
             })} ${open}`,
@@ -22483,10 +22555,18 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               name: 'Synth U (sample)',
             })} ${open}`,
           ],
+          [
+            'synth-x',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth X (sample), Synth Y (sample), and Synth Z (sample)',
+              slug: 'synth-ws-x',
+            })} ${open}`,
+          ],
         ],
         0,
       ],
-      'the owner’s Home: each tie once, naming both companies and the workspace; U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
+      'the owner’s Home: each tie once, naming its companies and the workspace (two: “neither is linked”, tools r116 S4-2; three: “none of them”); U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
     );
     home.unmount();
 
@@ -22513,6 +22593,69 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S3: a further approver reads that the key came from a workspace two companies are set to, refused until the owner links one, and to ask the owner (not “keeps another company’s books”)'
     );
     approver.unmount();
+    // tools r116 (Product/UX's new S3): the tie ended by the other company's
+    // first call, U linked as the one left: the alert stays, in the past,
+    // with nothing to ask or open; Dismiss is what's left.
+    settledAt = LINKED;
+    const after = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => after.byTest('home-agent-alert').length > 0);
+    const settledAlert = after.byTest('home-agent-alert')[0];
+    const inAlert = (id: string) =>
+      allNodes(settledAlert).filter((n) => n.props['data-test'] === id);
+    t.deepEqual(
+      [
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied_settled', {
+            at: when(REFUSED),
+            linkedAt: when(LINKED),
+          })
+        ),
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied', { at: when(REFUSED) })
+        ),
+        inAlert('home-agent-alert-ask-owner').length,
+        inAlert('home-agent-alert-action').length,
+        inAlert('home-agent-alert-dismiss').length,
+      ],
+      [true, false, 0, 0, 1],
+      'new S3: once the tie ended with this company linked, its tied refusal is told in the past, with when it was linked; no “ask the owner”, no Open Companies, only Dismiss'
+    );
+    after.unmount();
+    settledAt = null;
+    const alertOf = (settled: string | null, at = REFUSED) =>
+      aa.openAlerts({
+        ...tiedAccess(false),
+        company: {
+          ...tiedAccess(false).company,
+          byReason: [{ ...tiedAccess(false).company.byReason[0], lastAt: at }],
+          settledAt: settled,
+        },
+      } as never)[0].settledAt;
+    t.deepEqual(
+      [
+        alertOf(LINKED),
+        alertOf(FIRST),
+        alertOf(null),
+        aa.alertReasonKey({
+          reason: 'workspace_has_company',
+          tied: true,
+          settledAt: LINKED,
+        }),
+        aa.alertReasonKey({
+          reason: 'workspace_mismatch',
+          tied: false,
+          settledAt: LINKED,
+        }),
+      ],
+      [
+        LINKED,
+        null,
+        null,
+        'agentAccess.reason.workspace_tied_settled',
+        'agentAccess.reason.workspace_mismatch',
+      ],
+      'new S3: the past words only for a tied refusal from before the settle (a link older than the refusal, or none, keeps the tie’s words)'
+    );
     t.deepEqual(
       [
         aa.entryShortKey({ reason: 'workspace_has_company', tied: true }),
@@ -22546,12 +22689,15 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           'companies.act.what.linkTied',
           'companies.done.linkSettled',
           'companies.refused.workspaceContested',
+          'agentAccess.reason.workspace_tied_settled',
+          'agentAccess.other.contestTwo',
+          'companies.workspace.contestRefusedOnce',
         ]
           .filter((k) => !(TABLES[l] as Record<string, string>)[k])
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'the r113 words in en, vi and pl'
+      'the r113 and r116 words in en, vi and pl'
     );
   } finally {
     ses.signOut();

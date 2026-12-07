@@ -1136,6 +1136,11 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
     ],
     "a third company's Link is refused; the owner's Link of A settles it: D's file goes (logged), A answers from it, D is refused, no tie is left"
   );
+  t.equal(
+    JSON.parse((await record(keys.a.approver)).text).company.settledAt,
+    null,
+    "tools r116: A linked by the owner's own Link (not as the one left) has no settledAt"
+  );
   t.deepEqual(
     [await seen(keys.main, 'synth-ws-m3'), binding('main')?.workspaceSlug],
     [[200, null, 'Synth Main (sample)'], 'synth-ws-m3'],
@@ -1397,6 +1402,11 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
     ],
     'verifier-2 r80 note 2: the two tied calls and the earlier untied one are counted apart, so the tie line counts 2 and the untied one keeps its own line'
   );
+  t.equal(
+    JSON.parse((await record(keys.a.approver)).text).company.settledAt,
+    null,
+    "tools r116 (Product/UX's new S3): while the tie stands, A's own record has no settledAt"
+  );
   t.deepEqual(
     await seen(keys.d.agent, 'synth-ws-d3'),
     [200, null, 'Synth D (sample)'],
@@ -1456,9 +1466,10 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
       own?.lastHeldBy,
       own?.lastWorkspaceSlug,
       record1.text.includes('synth-ws-a2') || record1.text.includes('synth-d'),
+      JSON.parse(record1.text).company.settledAt,
     ],
-    [false, true, null, null, false],
-    "S3: A's own approver (not the owner) reads that the refusal came from a tie, without the workspace or the other company"
+    [false, true, null, null, false, settled?.boundAt],
+    "S3: A's own approver (not the owner) reads that the refusal came from a tie, without the workspace or the other company; tools r116: and since when it is linked as the one left (settledAt)"
   );
   t.deepEqual(
     [

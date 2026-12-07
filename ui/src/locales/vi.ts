@@ -2935,6 +2935,13 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây cùng được đặt cho, nên Pacioli đã từ chối cho đến khi chủ sở hữu liên kết một trong hai công ty.',
     'agentAccess.askOwnerTied': 'Hãy nhờ chủ sở hữu trên trang Công ty.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây từng cùng được đặt cho, nên Pacioli đã từ chối. Từ {linkedAt}, công ty này được liên kết với không gian làm việc đó, vì là công ty duy nhất còn được đặt cho không gian này. Nếu agent của công ty đã hoạt động, hãy bỏ qua thông báo này.',
+    'agentAccess.other.contestTwo':
+      '{names} cùng được đặt cho một không gian làm việc, {slug}, nên cả hai đều chưa được liên kết.',
+    'companies.workspace.contestRefusedOnce':
+      '(1 lệnh gọi từ đó bị từ chối, lúc {since})',
     'agentAccess.short.workspace_tied':
       'Từ không gian làm việc mà hai công ty cùng được đặt cho',
     'companies.workspace.refused.workspace_tied':

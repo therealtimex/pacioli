@@ -690,7 +690,8 @@ function switchCompany() {
                   <!-- lead r113: each reason with its own count, the told
                        one first (not the first reason with all of them). -->
                   <!-- lead r113 (S3): during a tie, its refusals are the tie
-                       line's. -->
+                       line's. tools r116 (Product/UX S4-1): each reason on a
+                       line of its own. -->
                   <template
                     v-for="(x, i) in shownRefusalLines(
                       c.workspaceRefusal,
@@ -699,6 +700,7 @@ function switchCompany() {
                     :key="refusalLineKey(x)"
                     ><template v-if="i">{{ ' ' }}</template
                     ><span
+                      class="block"
                       :data-reason="x.reason"
                       data-test="companies-workspace-refused-reason"
                       ><template
@@ -740,7 +742,8 @@ function switchCompany() {
                       others: contestNames(c.workspaceContest.with),
                     })
                   }}<!-- lead r113 (S3): the calls it refused, here and not as
-                       a sentence of their own. --><template
+                       a sentence of their own; tools r116 (Product/UX S4-3):
+                       one call has words of its own ("at", not "since"). --><template
                     v-for="n in [tieRefusals(c.workspaceRefusal)]"
                     :key="c.id"
                     ><template v-if="n"
@@ -748,9 +751,17 @@ function switchCompany() {
                       }}<span
                         v-for="p in [
                           aroundDate(
-                            tn('companies.workspace.contestRefused', n.count, {
-                              since: DATE_MARK,
-                            }),
+                            n.count === 1
+                              ? t('companies.workspace.contestRefusedOnce', {
+                                  since: DATE_MARK,
+                                })
+                              : tn(
+                                  'companies.workspace.contestRefused',
+                                  n.count,
+                                  {
+                                    since: DATE_MARK,
+                                  }
+                                ),
                             n.firstAt
                           ),
                         ]"

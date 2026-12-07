@@ -2990,6 +2990,13 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'This company’s agent key came at {at} from a RealTimeX workspace that two companies here are set to, so Pacioli refused it until the owner links one of them.',
     'agentAccess.askOwnerTied': 'Ask the owner on Companies.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'This company’s agent key came at {at} from a RealTimeX workspace two companies here were set to, so Pacioli refused it. Since {linkedAt} this company is linked to that workspace, as the only company left set to it. If its agent works now, dismiss this.',
+    'agentAccess.other.contestTwo':
+      '{names} are set to the same workspace, {slug}, so neither is linked.',
+    'companies.workspace.contestRefusedOnce':
+      '(1 refused call from it, at {since})',
     'agentAccess.short.workspace_tied':
       'From a workspace two companies are set to',
     'companies.workspace.refused.workspace_tied':
