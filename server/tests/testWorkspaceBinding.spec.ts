@@ -2042,8 +2042,59 @@ test('the helper (verifier r76 notes 1, 2): a redirect is not followed; a reader
       [0, ''],
       'note 1: a reader that closes the pipe early: exit 0, nothing on stderr (no EPIPE trace)'
     );
+    // tools r116: a reader on a socket (spawned by Node, as RealTimeX does)
+    // that closes may give ENOTCONN or ECONNRESET on macOS, not EPIPE; the
+    // run above failed once that way. The first write's error is made here
+    // with each code, so the check doesn't hang on timing. Any other write
+    // error is still a failure, said without a stack trace.
+    const failedWrite = (code: string) =>
+      new Promise<{ status: number | null; stderr: string }>((resolve) => {
+        const preload =
+          'data:text/javascript,' +
+          encodeURIComponent(
+            `const w = process.stdout.write.bind(process.stdout); let once = false;
+process.stdout.write = (c, ...a) => {
+  if (once) return w(c, ...a);
+  once = true;
+  const e = Object.assign(new Error('write ${code}'), { code: '${code}' });
+  process.nextTick(() => process.stdout.emit('error', e));
+  return true;
+};`
+          );
+        const child = spawn(
+          process.execPath,
+          [
+            '--import',
+            preload,
+            HELPER,
+            'big_answer',
+            '--url',
+            `http://127.0.0.1:${port}`,
+          ],
+          { env: { ...base, ...env }, stdio: ['ignore', 'ignore', 'pipe'] }
+        );
+        let stderr = '';
+        child.stderr.on('data', (d) => (stderr += String(d)));
+        child.on('close', (status) => resolve({ status, stderr }));
+      });
+    const gone = [];
+    for (const code of ['EPIPE', 'ENOTCONN', 'ECONNRESET', 'EIO']) {
+      const r = await failedWrite(code);
+      gone.push([code, r.status, r.stderr]);
+    }
+    t.deepEqual(
+      gone,
+      [
+        ['EPIPE', 0, ''],
+        ['ENOTCONN', 0, ''],
+        ['ECONNRESET', 0, ''],
+        ['EIO', 1, 'pacioli-call: write EIO\n'],
+      ],
+      'tools r116: a reader gone as EPIPE, ENOTCONN or ECONNRESET: exit 0, nothing on stderr; another write error: exit 1, one line'
+    );
     t.notOk(
-      (moved.stdout + moved.stderr + early.stderr).includes(key),
+      (moved.stdout + moved.stderr + early.stderr).includes(key) ||
+        gone.some((g) => String(g[2]).includes(key)),
       'the key is in nothing printed'
     );
   } finally {

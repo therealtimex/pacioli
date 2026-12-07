@@ -114,9 +114,12 @@ if (options.workspace)
   headers['x-pacioli-workspace'] = options.workspace.trim();
 
 // A reader that stops early (| head) closes the pipe: that is not a failed
-// call, so no stack trace for it (verifier r76 note 1).
+// call, so no stack trace for it (verifier r76 note 1). A reader started by
+// another program (RealTimeX, a Node script) may hold a socket rather than a
+// pipe; on macOS its close comes as ENOTCONN or ECONNRESET, not EPIPE.
+const READER_GONE = new Set(['EPIPE', 'ENOTCONN', 'ECONNRESET']);
 process.stdout.on('error', (e) => {
-  if (e && e.code === 'EPIPE') return;
+  if (e && READER_GONE.has(e.code)) return;
   process.exitCode = 1;
   process.stderr.write(`pacioli-call: ${mask(e && e.message)}\n`);
 });
