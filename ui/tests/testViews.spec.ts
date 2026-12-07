@@ -501,3 +501,89 @@ test('views: links from activity, periods, envelopes, and the client sends the a
   t.equal(seen[0].auth, 'Bearer tk-approver', 'the approver token as Bearer');
   t.equal(seen[0].method, 'GET', 'GET only');
 });
+
+test('r162 (#69): a redeeming sales invoice lists its loyalty line and balances; nothing invented elsewhere', (t) => {
+  // The bookkeeper's v0.4.2 case, synthetic: 131 Dr against 5111 and 33311
+  // Cr, and the redemption's 6421 Dr (50,000: points × the program's value).
+  const sale = (extra: Record<string, unknown> = {}) => ({
+    schemaName: 'SalesInvoice',
+    name: 'SINV-162',
+    party: 'Khách hàng mẫu',
+    date: '2026-10-05',
+    account: '131',
+    currency: 'VND',
+    exchangeRate: '1',
+    items: [
+      {
+        item: 'Dịch vụ mẫu',
+        account: '5111',
+        quantity: '1',
+        rate: '1000000.00',
+        amount: '1000000.00',
+      },
+    ],
+    taxes: [{ account: '33311', rate: '10', amount: '100000.00' }],
+    netTotal: '1000000.00',
+    grandTotal: '1050000.00',
+    baseGrandTotal: '1050000.00',
+    loyaltyProgram: 'Chương trình mẫu',
+    redeemLoyaltyPoints: true,
+    loyaltyPoints: '500',
+    loyaltyExpenseAccount: '6421',
+    ...extra,
+  });
+  const rows = (v: ReturnType<typeof documentView>) =>
+    v.lines.map((l) => [l.account, l.debit, l.credit]);
+  const v = documentView(sale(), 'VND');
+  t.deepEqual(
+    [rows(v), v.totals, v.balanced, v.partial],
+    [
+      [
+        ['131', '1050000.00', '0.00'],
+        ['5111', '0.00', '1000000.00'],
+        ['33311', '0.00', '100000.00'],
+        ['6421', '50000.00', '0.00'],
+      ],
+      { debit: '1100000.00', credit: '1100000.00' },
+      true,
+      null,
+    ],
+    'the loyalty line on its signed account; balanced, no warning'
+  );
+  const c = documentView({ action: 'cancel', document: sale() }, 'VND');
+  t.deepEqual(
+    [c.cancel, rows(c), c.balanced],
+    [true, rows(v), true],
+    'its cancel: the same lines, balanced'
+  );
+  t.deepEqual(
+    [
+      rows(documentView(sale({ redeemLoyaltyPoints: false }), 'VND')).length,
+      documentView(sale({ redeemLoyaltyPoints: false }), 'VND').balanced,
+    ],
+    [3, false],
+    'no redemption: no line made up, a short total still unbalanced'
+  );
+  const d = documentView(sale({ discountAmount: '10000.00' }), 'VND');
+  t.deepEqual(
+    [rows(d).length, d.partial],
+    [3, 'partial.discount'],
+    'with a discount: no loyalty line guessed, partial as before'
+  );
+  t.equal(
+    rows(documentView(sale({ isReturn: true }), 'VND')).length,
+    3,
+    'a return (never redeems): no loyalty line'
+  );
+  t.equal(
+    rows(
+      documentView(
+        sale({ grandTotal: '1200000.00', baseGrandTotal: '1200000.00' }),
+        'VND'
+      )
+    ).length,
+    3,
+    'a total over the lines: no line, the imbalance shows'
+  );
+  t.end();
+});
