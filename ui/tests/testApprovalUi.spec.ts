@@ -12432,6 +12432,36 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       [true, false, false, false, false],
       "a UI draft's unverifiable approval: asked again from its page; an agent's (the agent asks), a current one, a cancel, a posted one: not"
     );
+    // #87 (verifier-2 r118): asked again by someone else, the request
+    // names the draft's maker, not the person signed in.
+    const { requestAgainBody } = await import('../src/lib/ownDraft');
+    const a = {
+      draftedBy: 'Lan Nguyen',
+      schemaName: 'JournalEntry',
+      name: 'JV-1001',
+    };
+    t.deepEqual(
+      requestAgainBody(a, 'Minh Tran'),
+      {
+        draftedBy: 'Lan Nguyen',
+        reason:
+          'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again by Minh Tran',
+        schemaName: 'JournalEntry',
+        name: 'JV-1001',
+      },
+      "asked again by Minh: Lan's draft stays Lan's; the reason names who asked"
+    );
+    t.deepEqual(
+      [
+        requestAgainBody(a, 'lan nguyen').draftedBy,
+        requestAgainBody(a, 'lan nguyen').reason,
+      ],
+      [
+        'Lan Nguyen',
+        'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again',
+      ],
+      'asked again by the drafter: no second name'
+    );
   }
   t.equal(
     view.postingNotice({

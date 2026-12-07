@@ -156,3 +156,28 @@ export function canRequestOwnAgain(a: {
       !a.posted
   );
 }
+
+/**
+ * #87 (verifier-2 r118): the request again from a UI draft's approval page.
+ * The draft's maker stays its maker, whoever is signed in and asks: the
+ * approval's own draftedBy, not the asker (else the drafter could approve
+ * their own draft with Require a second approver on). The reason names
+ * both. The core keeps the first recorded drafter too.
+ */
+export function requestAgainBody(
+  a: { draftedBy: string; schemaName: string; name: string },
+  askedBy: string
+): { draftedBy: string; reason: string; schemaName: string; name: string } {
+  const drafter = a.draftedBy.trim();
+  const asker = askedBy.trim();
+  const base = requestReason(drafter, a.name);
+  return {
+    draftedBy: drafter,
+    reason: (asker && asker.toLowerCase() !== drafter.toLowerCase()
+      ? `${base}; asked again by ${asker}`
+      : `${base}; asked again`
+    ).slice(0, 2000),
+    schemaName: a.schemaName,
+    name: a.name,
+  };
+}

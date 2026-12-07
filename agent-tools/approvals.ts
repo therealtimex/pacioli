@@ -1246,7 +1246,14 @@ export async function requestApproval(
   }
 ): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
   const action: ApprovalAction = args.action ?? 'submit';
-  const draftedBy = args.draftedBy?.trim() || null;
+  // #87 (verifier-2 r118): a UI draft's maker is the person its first UI
+  // request recorded. Asking again, whoever asks (the caller stays in
+  // requestedBy), keeps that person, so the second-approver rule reads
+  // who drafted it, not who clicked.
+  const claimed = args.draftedBy?.trim() || null;
+  const draftedBy = claimed
+    ? (await firstDrafter(fyo, args.schemaName, args.name)) ?? claimed
+    : null;
   const doc = await loadProjected(fyo, args.schemaName, args.name);
   // #21 (lead r11 C1): a till session's document is approved and posted
   // with its session's batch only (Human only, the till header signed).
@@ -1395,6 +1402,24 @@ export async function requestApproval(
     .sync();
 
   return { record: (await getApproval(fyo, id))!, created: true, superseded };
+}
+
+/**
+ * #87 (verifier-2 r118): who drafted a document in the approval UI: the
+ * draftedBy of its first approval request that recorded one (any action,
+ * any status), or null when no UI request was made for it.
+ */
+async function firstDrafter(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<string | null> {
+  const rows = await listApprovalRecords(fyo, { schemaName, name });
+  // Newest first: the last one with a draftedBy is the first recorded.
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (rows[i].draftedBy) return rows[i].draftedBy;
+  }
+  return null;
 }
 
 /**
