@@ -8,7 +8,7 @@
  * Uses $PACIOLI_APPROVER_TOKEN / $PACIOLI_AGENT_TOOL_TOKEN if set, otherwise
  * generates both for the run.
  *
- *   node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"] [--port 17439] [--keep]
+ *   node tests/invariants/run-month.mjs [--month 2026-10] [--country "United States"|India|Japan|Vietnam] [--port 17439] [--keep]
  *        [--compare-tz Pacific/Kiritimati]
  *
  * --compare-tz runs the same month again on a second fresh company with the
