@@ -2927,8 +2927,30 @@ export default language({
       'Chưa liên kết: công ty này và {others} cùng được đặt cho không gian làm việc {slug} từ cùng một thời điểm (thường do thư mục công ty bị sao chép), nên Pacioli không liên kết công ty nào và từ chối các lệnh gọi từ không gian làm việc đó. Hãy liên kết công ty giữ sổ sách ở đó; công ty còn lại cần một không gian làm việc riêng.',
     'agentAccess.other.refused':
       'Agent của {name} bị từ chối vì không gian làm việc.',
+    // lead r113 (Product/UX's P4 look: S3, S4-1, S4-2, S4-3).
     'agentAccess.other.contest':
-      '{name} và một công ty khác cùng được đặt cho một không gian làm việc, nên không công ty nào được liên kết.',
+      '{names} cùng được đặt cho một không gian làm việc, {slug}, nên chưa công ty nào được liên kết.',
+    'agentAccess.other.refusedBefore':
+      'Agent của {name} bị từ chối vì không gian làm việc trước khi công ty được liên kết.',
+    'agentAccess.reason.workspace_tied':
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây cùng được đặt cho, nên Pacioli đã từ chối cho đến khi chủ sở hữu liên kết một trong hai công ty.',
+    'agentAccess.askOwnerTied': 'Hãy nhờ chủ sở hữu trên trang Công ty.',
+    'agentAccess.short.workspace_tied':
+      'Từ không gian làm việc mà hai công ty cùng được đặt cho',
+    'companies.workspace.refused.workspace_tied':
+      'Mã agent của công ty này được gửi từ không gian làm việc mà hai công ty cùng được đặt cho, lần gần nhất lúc {at}.',
+    'companies.workspace.contestRefused.other':
+      '({count} lệnh gọi từ đó bị từ chối kể từ {since})',
+    'companies.workspace.sinceSettled.owner':
+      'Liên kết lúc {at}, do bạn, vì là công ty duy nhất còn được đặt cho không gian này',
+    'companies.workspace.sinceSettled.first_call':
+      'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này khi agent của công ty kia gọi từ một không gian khác',
+    'companies.act.what.linkTied':
+      '{name} và {others} cùng được đặt cho không gian làm việc {slug}. Nếu liên kết {name} với {slug}, {others} sẽ cần một không gian làm việc riêng. Nếu liên kết {name} với một không gian khác, {others} sẽ được liên kết với {slug}, vì là công ty duy nhất còn được đặt cho đó.',
+    'companies.done.linkSettled':
+      '{name} giờ đã được liên kết với không gian làm việc {slug}, vì là công ty duy nhất còn được đặt cho đó.',
+    'companies.refused.workspaceContested':
+      'Hai công ty khác cùng được đặt cho không gian làm việc đó: hãy liên kết một trong hai với nó, hoặc cho công ty này một không gian khác.',
     'companies.agents.before':
       'Đây là công ty thứ hai của bạn: từ đó mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Bạn kết nối các agent ở bước tiếp theo.',
     'companies.agents.stepTitle': 'Kết nối các agent của bạn',

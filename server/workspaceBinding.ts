@@ -33,6 +33,12 @@ export interface WorkspaceBinding {
   workspaceSlug: string;
   boundAt: string;
   boundBy: BoundBy;
+  /**
+   * lead r113 (Product/UX's P4 look, S4-3): linked as the only company left
+   * set to that workspace when its tie ended (`boundBy` says whose act
+   * ended it), at `boundAt`, not by its own call or Link. Absent otherwise.
+   */
+  settled?: true;
 }
 
 /**
@@ -103,6 +109,7 @@ function readBinding(file: string): WorkspaceBinding | null {
     workspaceSlug: slug,
     boundAt: typeof x.boundAt === 'string' ? x.boundAt : '',
     boundBy: x.boundBy === 'owner' ? 'owner' : 'first_call',
+    ...(x.settled === true ? { settled: true as const } : {}),
   };
 }
 
@@ -199,7 +206,11 @@ function strayOf(slug: string): Set<string> {
  * act between, was wrong). Without `settle` (the files are being removed
  * for a link to that workspace), the contest just ends.
  */
-function forget(companyId: string, slug: string, settle = false): void {
+function forget(
+  companyId: string,
+  slug: string,
+  settle: BoundBy | false = false
+): void {
   strays.get(slug)?.delete(companyId);
   const c = contests.get(slug);
   if (!c?.includes(companyId)) return;
@@ -214,7 +225,25 @@ function forget(companyId: string, slug: string, settle = false): void {
   const file = fileOf(last);
   const b = file ? readBinding(file) : null;
   if (!b || b.workspaceSlug !== slug) return;
-  bindings.set(last, b);
+  // lead r113 (S4-3): its link is this act's, now, as the one left (not
+  // the copied file's time and way); written, so a restart reads the same.
+  const settled: WorkspaceBinding = {
+    workspaceSlug: slug,
+    boundAt: new Date().toISOString(),
+    boundBy: settle,
+    settled: true,
+  };
+  try {
+    writeFile(file as string, `${JSON.stringify(settled, null, 2)}\n`);
+    bindings.set(last, settled);
+  } catch (e) {
+    console.error(
+      `[pacioli] company ${last}'s ${WORKSPACE_FILE} can't be written (${
+        (e as Error).message
+      }): it is linked to workspace ${slug} from its file as it was`
+    );
+    bindings.set(last, b);
+  }
   strays.get(slug)?.delete(last);
   console.log(
     `[pacioli] company ${companyId} was linked to another workspace, so company ${last}, the one left set to workspace ${slug} from the same time, is linked to it from its ${WORKSPACE_FILE}`
@@ -307,7 +336,7 @@ export function bindWorkspace(
   const file = fileOf(companyId);
   if (file) writeFile(file, `${JSON.stringify(b, null, 2)}\n`);
   for (const [other, set] of [...strays])
-    if (set.has(companyId)) forget(companyId, other, true);
+    if (set.has(companyId)) forget(companyId, other, boundBy);
   map.set(companyId, b);
   return b;
 }

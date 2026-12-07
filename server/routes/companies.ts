@@ -72,11 +72,13 @@ function workspaceRefusal(id: string): {
   count: number;
   firstAt: string;
   lastAt: string;
+  tied: boolean;
   reasons: {
     reason: RefusalReason;
     count: number;
     firstAt: string;
     lastAt: string;
+    tied: boolean;
   }[];
 } | null {
   const v = agentRefusalsView(id);
@@ -95,6 +97,7 @@ function workspaceRefusal(id: string): {
       ours[0].firstAt
     ),
     lastAt: pick.lastAt,
+    tied: pick.lastTied,
     reasons: [
       pick,
       ...ours
@@ -105,6 +108,7 @@ function workspaceRefusal(id: string): {
       count: b.count,
       firstAt: b.firstAt,
       lastAt: b.lastAt,
+      tied: b.lastTied,
     })),
   };
 }

@@ -3098,8 +3098,36 @@ export default language({
       'Niepołączona: ta firma i {others} mają ustawiony obszar roboczy {slug} z tej samej chwili (często to skopiowany folder firmy), więc Pacioli nie łączy żadnej i odrzuca wywołania z tego obszaru. Połącz firmę, która prowadzi tam księgi; druga potrzebuje własnego obszaru roboczego.',
     'agentAccess.other.refused':
       'Agent firmy {name} został odrzucony z powodu obszaru roboczego.',
+    // lead r113 (Product/UX's P4 look: S3, S4-1, S4-2, S4-3).
     'agentAccess.other.contest':
-      'Firma {name} i inna firma mają ustawiony ten sam obszar roboczy, więc żadna nie jest połączona.',
+      '{names} mają ustawiony ten sam obszar roboczy, {slug}, więc żadna z nich nie jest połączona.',
+    'agentAccess.other.refusedBefore':
+      'Agent firmy {name} został odrzucony z powodu obszaru roboczego, zanim ją połączono.',
+    'agentAccess.reason.workspace_tied':
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który mają ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił, dopóki właściciel nie połączy jednej z nich.',
+    'agentAccess.askOwnerTied': 'Poproś właściciela na stronie Firmy.',
+    'agentAccess.short.workspace_tied':
+      'Z obszaru roboczego, który mają ustawiony dwie firmy',
+    'companies.workspace.refused.workspace_tied':
+      'Jej klucz agenta przyszedł z obszaru roboczego, który mają ustawiony dwie firmy, ostatnio {at}.',
+    'companies.workspace.contestRefused.one':
+      '({count} odrzucone wywołanie z niego, {since})',
+    'companies.workspace.contestRefused.few':
+      '({count} odrzucone wywołania z niego od {since})',
+    'companies.workspace.contestRefused.many':
+      '({count} odrzuconych wywołań z niego od {since})',
+    'companies.workspace.contestRefused.other':
+      '({count} odrzuconego wywołania z niego od {since})',
+    'companies.workspace.sinceSettled.owner':
+      'Połączona {at}, przez Ciebie, jako jedyna firma, która ma jeszcze ustawiony ten obszar',
+    'companies.workspace.sinceSettled.first_call':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, gdy agent drugiej firmy wywołał z innego obszaru',
+    'companies.act.what.linkTied':
+      '{name} i {others} mają ustawiony obszar roboczy {slug}. Jeśli połączysz {name} z {slug}, {others} będzie potrzebować własnego obszaru roboczego. Jeśli połączysz ją z innym obszarem, {others} zostanie połączona z {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
+    'companies.done.linkSettled':
+      '{name} jest teraz połączona z obszarem roboczym {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
+    'companies.refused.workspaceContested':
+      'Ten obszar roboczy mają ustawiony dwie inne firmy: połącz z nim jedną z nich albo daj tej firmie inny obszar.',
     'companies.agents.before':
       'To twoja pierwsza kolejna firma: od tej chwili każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Połączysz ich w następnym kroku.',
     'companies.agents.stepTitle': 'Połącz swoich agentów',

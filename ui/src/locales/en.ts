@@ -2982,8 +2982,32 @@ export default language({
       'Not linked: this company and {others} are both set to workspace {slug}, from the same moment (often a copied company folder), so Pacioli links neither and refuses that workspace’s calls. Link the company that keeps its books there; the other needs a workspace of its own.',
     'agentAccess.other.refused':
       '{name}’s agent was refused for its workspace.',
+    // lead r113 (Product/UX's P4 look: S3, S4-1, S4-2, S4-3).
     'agentAccess.other.contest':
-      '{name} and another company are set to the same workspace, so neither is linked.',
+      '{names} are set to the same workspace, {slug}, so none of them is linked.',
+    'agentAccess.other.refusedBefore':
+      '{name}’s agent was refused for its workspace before it was linked.',
+    'agentAccess.reason.workspace_tied':
+      'This company’s agent key came at {at} from a RealTimeX workspace that two companies here are set to, so Pacioli refused it until the owner links one of them.',
+    'agentAccess.askOwnerTied': 'Ask the owner on Companies.',
+    'agentAccess.short.workspace_tied':
+      'From a workspace two companies are set to',
+    'companies.workspace.refused.workspace_tied':
+      'Its agent key came from a workspace two companies were set to, last at {at}.',
+    'companies.workspace.contestRefused.one':
+      '({count} refused call from it, at {since})',
+    'companies.workspace.contestRefused.other':
+      '({count} refused calls from it since {since})',
+    'companies.workspace.sinceSettled.owner':
+      'Linked {at}, by you, as the only company left set to it',
+    'companies.workspace.sinceSettled.first_call':
+      'Linked {at}, as the only company left set to it when the other company’s agent called from another workspace',
+    'companies.act.what.linkTied':
+      '{name} and {others} are both set to workspace {slug}. Link {name} to {slug}, and {others} needs a workspace of its own. Link it to another workspace, and {others} is linked to {slug}, as the only company left set to it.',
+    'companies.done.linkSettled':
+      '{name} is now linked to workspace {slug}, as the only company left set to it.',
+    'companies.refused.workspaceContested':
+      'Two other companies are set to that workspace: link one of them to it, or give this company another.',
     'companies.agents.before':
       'This is your first further company: from then on every agent needs its own company’s key, your main company’s agent too. You connect them in the next step.',
     'companies.agents.stepTitle': 'Connect your agents',

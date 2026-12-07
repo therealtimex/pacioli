@@ -106,6 +106,12 @@ export interface Refusal {
    */
   workspaceSlug?: string | null;
   heldBy?: string | null;
+  /**
+   * lead r113 (Product/UX's P4 look, S3): a workspace_has_company from a
+   * workspace two folders are set to (a tie), which keeps no company's
+   * books. Names nothing, so a further company's approver sees it too.
+   */
+  tied?: boolean;
 }
 
 interface Bucket {
@@ -118,6 +124,7 @@ interface Bucket {
   lastTool: string | null;
   lastWorkspaceSlug: string | null;
   lastHeldBy: string | null;
+  lastTied: boolean;
 }
 
 interface Entry {
@@ -129,6 +136,7 @@ interface Entry {
   companyId: string | null;
   workspaceSlug: string | null;
   heldBy: string | null;
+  tied: boolean;
   count: number;
 }
 
@@ -310,6 +318,7 @@ function parseScope(text: string): { scope: Scope; rewrite: boolean } {
       lastTool: manifestTool(x.lastTool),
       lastWorkspaceSlug: slugOf(x.lastWorkspaceSlug),
       lastHeldBy: folderId(x.lastHeldBy),
+      lastTied: x.reason === 'workspace_has_company' && x.lastTied === true,
     });
   }
   for (const e of Array.isArray(r.recent) ? r.recent.slice(0, RING) : []) {
@@ -324,6 +333,7 @@ function parseScope(text: string): { scope: Scope; rewrite: boolean } {
       companyId: folderId(x.companyId),
       workspaceSlug: slugOf(x.workspaceSlug),
       heldBy: folderId(x.heldBy),
+      tied: x.reason === 'workspace_has_company' && x.tied === true,
       count: x.count,
     });
   }
@@ -519,6 +529,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
     const workspaceSlug = slugOf(r.workspaceSlug);
     const heldBy =
       r.reason === 'workspace_has_company' ? folderId(r.heldBy) : null;
+    const tied = r.reason === 'workspace_has_company' && r.tied === true;
     const bucket = s.buckets.find(
       (b) => b.reason === r.reason && b.companyId === companyId
     );
@@ -528,6 +539,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
       bucket.lastTool = tool;
       bucket.lastWorkspaceSlug = workspaceSlug;
       bucket.lastHeldBy = heldBy;
+      bucket.lastTied = tied;
     } else {
       s.buckets.push({
         code,
@@ -539,6 +551,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
         lastTool: tool,
         lastWorkspaceSlug: workspaceSlug,
         lastHeldBy: heldBy,
+        lastTied: tied,
       });
     }
     const head = s.recent[0];
@@ -550,6 +563,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
       head.companyId === companyId &&
       head.workspaceSlug === workspaceSlug &&
       head.heldBy === heldBy &&
+      head.tied === tied &&
       head.at.slice(0, 16) === at.slice(0, 16)
     ) {
       head.count += 1;
@@ -563,6 +577,7 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
         companyId,
         workspaceSlug,
         heldBy,
+        tied,
         count: 1,
       });
       if (s.recent.length > RING) s.recent.length = RING;
@@ -659,6 +674,7 @@ export interface RefusalView {
     companyId: string | null;
     workspaceSlug: string | null;
     heldBy: string | null;
+    tied: boolean;
   } | null;
   byReason: {
     code: string;
@@ -670,6 +686,7 @@ export interface RefusalView {
     lastTool: string | null;
     lastWorkspaceSlug: string | null;
     lastHeldBy: string | null;
+    lastTied: boolean;
   }[];
   keyInUseAt: string | null;
   dismissedAt: string | null;
@@ -695,6 +712,7 @@ export function agentRefusalsView(scopeId: string): RefusalView {
       lastTool: b.lastTool,
       lastWorkspaceSlug: b.lastWorkspaceSlug,
       lastHeldBy: b.lastHeldBy,
+      lastTied: b.lastTied,
     }));
   const top = byReason[0];
   return {
@@ -713,6 +731,7 @@ export function agentRefusalsView(scopeId: string): RefusalView {
           companyId: top.companyId,
           workspaceSlug: top.lastWorkspaceSlug,
           heldBy: top.lastHeldBy,
+          tied: top.lastTied,
         }
       : null,
     byReason,

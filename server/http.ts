@@ -202,6 +202,7 @@ export class Router {
               keySent: true,
               workspaceSlug: e.workspaceRefusal.workspaceSlug,
               heldBy: e.workspaceRefusal.heldBy,
+              tied: e.workspaceRefusal.tied,
             });
           throw new HttpError(e.status, e.code, e.message);
         }

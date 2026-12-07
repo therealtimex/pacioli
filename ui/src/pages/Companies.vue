@@ -57,9 +57,11 @@ import {
   suggestedId,
   withCountry,
   latestRefusalAt,
-  refusalLines,
+  refusalLineKey,
+  shownRefusalLines,
+  sinceKey,
+  tieRefusals,
   refusedBeforeLink,
-  workspaceRefusalKey,
   workspaceSlugIssue,
   type CompaniesView,
   type MadeCompany,
@@ -265,6 +267,8 @@ const act = ref<{
   name: string;
   /** #83 P3: the workspace the company is linked to, for the words. */
   slug: string;
+  /** lead r113 (S4-3): its tie, for Link's words (what happens to the other). */
+  contest: { workspaceSlug: string; with: string[] } | null;
 } | null>(null);
 const actReason = ref('');
 /** #83 P3, Link: the workspace's slug. */
@@ -310,6 +314,7 @@ function openAct(
     id: string;
     name: string | null;
     workspace?: { workspaceSlug: string } | null;
+    workspaceContest?: { workspaceSlug: string; with: string[] } | null;
   }
 ) {
   act.value = {
@@ -317,6 +322,7 @@ function openAct(
     id: c.id,
     name: c.name || c.id,
     slug: c.workspace?.workspaceSlug ?? '',
+    contest: c.workspaceContest ?? null,
   };
   actReason.value = '';
   actName.value = kind === 'rename' ? c.name ?? '' : '';
@@ -411,6 +417,13 @@ async function sendAct() {
         name: a.name,
         slug: r.workspace.workspaceSlug,
       });
+      // lead r113 (S4-3): the tie it was in had one other company left,
+      // which is now linked to the shared workspace.
+      if (r.settled)
+        notice.value += ` ${t('companies.done.linkSettled', {
+          name: contestNames([r.settled.id]),
+          slug: r.settled.workspace.workspaceSlug,
+        })}`;
     } else if (a.kind === 'unlink') {
       const r = await api.unlinkWorkspace(token(), a.id, body);
       // Words of our own, never the server's `why` (an English sentence).
@@ -618,12 +631,7 @@ function switchCompany() {
                   <span
                     v-for="p in [
                       aroundDate(
-                        t(
-                          c.workspace.boundBy === 'owner'
-                            ? 'companies.workspace.sinceOwner'
-                            : 'companies.workspace.sinceFirstCall',
-                          { at: DATE_MARK }
-                        ),
+                        t(sinceKey(c.workspace), { at: DATE_MARK }),
                         c.workspace.boundAt
                       ),
                     ]"
@@ -639,8 +647,9 @@ function switchCompany() {
                     >{{ p.after }}</span
                   >
                 </template>
+                <!-- lead r113 (S3): in a tie, the tie line says it. -->
                 <span
-                  v-else
+                  v-else-if="!c.workspaceContest"
                   class="text-sm text-text-muted"
                   data-test="companies-workspace-none"
                   >{{ t('companies.workspace.none') }}</span
@@ -649,7 +658,11 @@ function switchCompany() {
                      only its own approver, who can't act: the owner sees it
                      here while its alert is up. -->
                 <p
-                  v-if="c.workspaceRefusal"
+                  v-if="
+                    c.workspaceRefusal &&
+                    shownRefusalLines(c.workspaceRefusal, !!c.workspaceContest)
+                      .length
+                  "
                   class="mt-1 text-sm text-status-warn-fg"
                   role="note"
                   :data-reason="c.workspaceRefusal.reason"
@@ -676,8 +689,13 @@ function switchCompany() {
                   >
                   <!-- lead r113: each reason with its own count, the told
                        one first (not the first reason with all of them). -->
+                  <!-- lead r113 (S3): during a tie, its refusals are the tie
+                       line's. -->
                   <template
-                    v-for="(x, i) in refusalLines(c.workspaceRefusal)"
+                    v-for="(x, i) in shownRefusalLines(
+                      c.workspaceRefusal,
+                      !!c.workspaceContest
+                    )"
                     :key="x.reason"
                     ><template v-if="i">{{ ' ' }}</template
                     ><span
@@ -686,7 +704,7 @@ function switchCompany() {
                       ><template
                         v-for="(p, j) in [
                           aroundDate(
-                            t(workspaceRefusalKey(x.reason), {
+                            t(refusalLineKey(x), {
                               at: DATE_MARK,
                             }),
                             x.lastAt
@@ -721,7 +739,33 @@ function switchCompany() {
                       slug: c.workspaceContest.workspaceSlug,
                       others: contestNames(c.workspaceContest.with),
                     })
-                  }}
+                  }}<!-- lead r113 (S3): the calls it refused, here and not as
+                       a sentence of their own. --><template
+                    v-for="n in [tieRefusals(c.workspaceRefusal)]"
+                    :key="c.id"
+                    ><template v-if="n"
+                      >{{ ' '
+                      }}<span
+                        v-for="p in [
+                          aroundDate(
+                            tn('companies.workspace.contestRefused', n.count, {
+                              since: DATE_MARK,
+                            }),
+                            n.firstAt
+                          ),
+                        ]"
+                        :key="n.count"
+                        data-test="companies-workspace-contest-refused"
+                        >{{ p.before
+                        }}<time
+                          :datetime="p.iso"
+                          class="whitespace-nowrap"
+                          data-test="companies-date"
+                          >{{ p.at }}</time
+                        >{{ p.after }}</span
+                      ></template
+                    ></template
+                  >
                 </p>
               </td>
               <td
@@ -1227,6 +1271,20 @@ function switchCompany() {
                   : `companies.act.what.${act.kind}`,
                 { name: act.name, slug: act.slug }
               )
+            }}
+          </p>
+          <!-- lead r113 (S4-3): Link on a company in a tie says what
+               happens to the other. -->
+          <p
+            v-if="act && act.kind === 'link' && act.contest"
+            data-test="companies-act-tie"
+          >
+            {{
+              t('companies.act.what.linkTied', {
+                name: act.name,
+                slug: act.contest.workspaceSlug,
+                others: contestNames(act.contest.with),
+              })
             }}
           </p>
           <!-- #83 P3 (Product/UX S3-4): where the new key goes. -->

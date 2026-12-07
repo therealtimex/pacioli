@@ -21729,14 +21729,14 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
       [
         [
           'synth-a',
-          'refused',
-          line('refused', 'Synth A (sample)'),
+          'refusedBefore',
+          line('refusedBefore', 'Synth A (sample)'),
           ['/companies?company=synth-a'],
         ],
         [
           'synth-b',
-          'refused',
-          line('refused', 'Synth B (sample)'),
+          'refusedBefore',
+          line('refusedBefore', 'Synth B (sample)'),
           ['/companies?company=synth-b'],
         ],
         [
@@ -21748,17 +21748,14 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
         [
           'synth-d',
           'contest',
-          line('contest', 'Synth D (sample)'),
+          `${ses.t('agentAccess.other.contest', {
+            names: 'Synth D (sample) and Synth E (sample)',
+            slug: 'synth-ws-t',
+          })} ${open}`,
           ['/companies?company=synth-d'],
         ],
-        [
-          'synth-e',
-          'contest',
-          line('contest', 'Synth E (sample)'),
-          ['/companies?company=synth-e'],
-        ],
       ],
-      'the owner’s Home: one line per further company refused for its workspace (main’s own refusal is its alert above), and per company in a tie, each to its row on Companies'
+      'the owner’s Home: one line per further company refused for its workspace (main’s own refusal is its alert above), “before it was linked” when every refusal came before its link (lead r113 S4-2), and one line per tie naming its companies and workspace (S4-1), each to its row on Companies'
     );
     listedCalls = 0;
     const approver = await mountApp('Home.vue', '/', {}, mocks(false));
@@ -22133,6 +22130,411 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
       ],
       [true, true, true, true, []],
       'the bookkeeper: only a call naming a workspace links the company to it, in en, vi and pl'
+    );
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusals are its line’s; Home names a tie once; a first call’s link says “before it was linked”; a settled company says why it is linked; Link on a tied company says what happens to the other', async (t) => {
+  const ses = await import('../src/lib/session');
+  const co = await import('../src/lib/companies');
+  const aa = await import('../src/lib/agentAccess');
+  const { when } = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const press = async (n: N | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const REFUSED = '2026-12-05T03:00:00.000Z';
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  type R = import('../src/lib/companies').CompanyWorkspaceRefusal;
+  const tiedRefusal = (count: number, extra: R['reasons'] = []): R => ({
+    reason: 'workspace_has_company',
+    count: count + (extra ?? []).reduce((n, x) => n + x.count, 0),
+    firstAt: FIRST,
+    lastAt: REFUSED,
+    tied: true,
+    reasons: [
+      {
+        reason: 'workspace_has_company',
+        count,
+        firstAt: FIRST,
+        lastAt: REFUSED,
+        tied: true,
+      },
+      ...(extra ?? []),
+    ],
+  });
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      // main and T: a tie; main's two calls from it were refused.
+      row('main', 'Synth Main (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['synth-t'] },
+        workspaceRefusal: tiedRefusal(2),
+      }),
+      row('synth-t', 'Synth T (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['main'] },
+      }),
+      // V and W: another tie; V was also refused from another workspace.
+      row('synth-v', 'Synth V (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
+        workspaceRefusal: {
+          ...tiedRefusal(3, [
+            {
+              reason: 'workspace_required',
+              count: 1,
+              firstAt: LINKED,
+              lastAt: LINKED,
+              tied: false,
+            },
+          ]),
+        },
+      }),
+      row('synth-w', 'Synth W (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-v'] },
+      }),
+      // S: settled by your Link of its tie's other company.
+      row('synth-s', 'Synth S (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-s',
+          boundAt: LINKED,
+          boundBy: 'owner',
+          settled: true,
+        },
+      }),
+      // U: settled by the other company's first call; its tie refusal
+      // (before that) keeps its alert up.
+      row('synth-u', 'Synth U (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-u',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+          settled: true,
+        },
+        workspaceRefusal: tiedRefusal(1),
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const tiedAccess = (owner: boolean) => ({
+    owner,
+    company: {
+      id: owner ? 'main' : 'synth-u',
+      open: true,
+      count: 2,
+      firstAt: FIRST,
+      last: {
+        at: REFUSED,
+        code: 'workspace_has_company',
+        reason: 'workspace_has_company',
+        tool: null,
+        companyId: null,
+        tied: true,
+      },
+      byReason: [
+        {
+          code: 'workspace_has_company',
+          reason: 'workspace_has_company',
+          companyId: null,
+          count: 2,
+          firstAt: FIRST,
+          lastAt: REFUSED,
+          lastTool: null,
+          lastTied: true,
+        },
+      ],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  });
+  const sent: [string, Record<string, unknown>][] = [];
+  const mocks = (owner: boolean) => ({
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () =>
+          owner
+            ? view
+            : { ...view, owner: false, companies: [view.companies[5]] },
+        agentAccess: async () => tiedAccess(owner),
+        linkWorkspace: (async (
+          _tk: string,
+          id: string,
+          body: Record<string, unknown>
+        ) => {
+          sent.push([id, body]);
+          return {
+            id,
+            workspace: {
+              workspaceSlug: 'synth-ws-v2',
+              boundAt: LINKED,
+              boundBy: 'owner',
+            },
+            settled: {
+              id: 'synth-w',
+              workspace: {
+                workspaceSlug: 'synth-ws-v',
+                boundAt: LINKED,
+                boundBy: 'owner',
+                settled: true,
+              },
+            },
+          };
+        }) as never,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  });
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+    await until(() => page.byTest('companies-row').length === 6);
+    const cell = (id: string) => ({
+      none: inRow(rowOf(page, id), 'companies-workspace-none').length,
+      refused: inRow(rowOf(page, id), 'companies-workspace-refused-reason').map(
+        (n) => [n.props['data-reason'], flat(n)]
+      ),
+      contest: inRow(rowOf(page, id), 'companies-workspace-contest').map(flat),
+    });
+    const contest = (slug: string, others: string) =>
+      ses.t('companies.workspace.contest', { slug, others });
+    const tieCount = (n: number) =>
+      ses.tn('companies.workspace.contestRefused', n, { since: when(FIRST) });
+    t.deepEqual(
+      [cell('main'), cell('synth-t'), cell('synth-v')],
+      [
+        {
+          none: 0,
+          refused: [],
+          contest: [
+            `${contest('synth-ws-t', 'Synth T (sample)')} ${tieCount(2)}`,
+          ],
+        },
+        {
+          none: 0,
+          refused: [],
+          contest: [contest('synth-ws-t', 'Synth Main (sample)')],
+        },
+        {
+          none: 0,
+          refused: [
+            [
+              'workspace_required',
+              `${ses.t('companies.workspace.refused.workspace_required', {
+                at: when(LINKED),
+              })} ${ses.tn('companies.workspace.refusedCount', 1)}`,
+            ],
+          ],
+          contest: [
+            `${contest('synth-ws-v', 'Synth W (sample)')} ${tieCount(3)}`,
+          ],
+        },
+      ],
+      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books”; a refusal of another kind keeps its own sentence'
+    );
+    t.deepEqual(
+      [
+        inRow(rowOf(page, 'synth-s'), 'companies-workspace-since').map(flat),
+        inRow(rowOf(page, 'synth-u'), 'companies-workspace-since').map(flat),
+        inRow(rowOf(page, 'synth-u'), 'companies-workspace-refused').map(flat),
+      ],
+      [
+        [ses.t('companies.workspace.sinceSettled.owner', { at: when(LINKED) })],
+        [
+          ses.t('companies.workspace.sinceSettled.first_call', {
+            at: when(LINKED),
+          }),
+        ],
+        [
+          `${ses.t('companies.workspace.refusedBefore.first_call')} ${ses.t(
+            'companies.workspace.refused.workspace_tied',
+            { at: when(REFUSED) }
+          )} ${ses.tn('companies.workspace.refusedCount', 1)}`,
+        ],
+      ],
+      'S4-3: a settled company says it is linked as the only company left set to it (by you, or when the other’s agent called from elsewhere); a tie refusal kept after it says it came from a tied workspace, before the link'
+    );
+    // S4-3: Link on a tied company says what happens to the other; the
+    // notice says the other is linked too.
+    await press(inRow(rowOf(page, 'synth-v'), 'companies-link')[0]);
+    await until(() => page.byTest('companies-act-slug').length > 0);
+    const tieWords = page.byTest('companies-act-tie').map(flat);
+    fire(page.byTest('companies-act-reason')[0], 'r113: settle the tie');
+    fire(page.byTest('companies-act-slug')[0], 'synth-ws-v2');
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-notice').length > 0);
+    t.deepEqual(
+      [
+        tieWords,
+        sent.map((x) => x[0]),
+        flat(page.byTest('companies-notice')[0]),
+      ],
+      [
+        [
+          ses.t('companies.act.what.linkTied', {
+            name: 'Synth V (sample)',
+            slug: 'synth-ws-v',
+            others: 'Synth W (sample)',
+          }),
+        ],
+        ['synth-v'],
+        `${ses.t('companies.done.linked', {
+          name: 'Synth V (sample)',
+          slug: 'synth-ws-v2',
+        })} ${ses.t('companies.done.linkSettled', {
+          name: 'Synth W (sample)',
+          slug: 'synth-ws-v',
+        })}`,
+      ],
+      'S4-3: Link on a tied company says what happens to the other either way; after it, the notice also says the other is now linked to the shared workspace'
+    );
+    page.unmount();
+
+    // The owner's Home: one line per tie (S4-1), U's before its link
+    // (S4-2); main's own tie alert isn't shown above its tie line (S3).
+    const home = await mountApp('Home.vue', '/', {}, mocks(true));
+    await until(() => home.byTest('home-workspace-other').length > 0);
+    for (let i = 0; i < 10; i++) await settle(2);
+    const open = ses.t('agentAccess.do.companies');
+    t.deepEqual(
+      [
+        home
+          .byTest('home-workspace-other')
+          .map((n) => [n.props['data-company'], n.props['data-why'], flat(n)]),
+        home.byTest('home-agent-alert').length,
+      ],
+      [
+        [
+          [
+            'main',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth Main (sample) and Synth T (sample)',
+              slug: 'synth-ws-t',
+            })} ${open}`,
+          ],
+          [
+            'synth-v',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth V (sample) and Synth W (sample)',
+              slug: 'synth-ws-v',
+            })} ${open}`,
+          ],
+          [
+            'synth-u',
+            'refusedBefore',
+            `${ses.t('agentAccess.other.refusedBefore', {
+              name: 'Synth U (sample)',
+            })} ${open}`,
+          ],
+        ],
+        0,
+      ],
+      'the owner’s Home: each tie once, naming both companies and the workspace; U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
+    );
+    home.unmount();
+
+    // A further company's approver: the tie's own words, and ask the owner.
+    const approver = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => approver.byTest('home-agent-alert').length > 0);
+    const alert = approver.byTest('home-agent-alert')[0];
+    t.deepEqual(
+      [
+        allNodes(alert)
+          .filter((n) => n.props['data-test'] === 'home-agent-alert-ask-owner')
+          .map(flat),
+        flat(alert).includes(
+          ses.t('agentAccess.reason.workspace_tied', { at: when(REFUSED) })
+        ),
+        flat(alert).includes(
+          ses.t('agentAccess.reason.workspace_has_company', {
+            at: when(REFUSED),
+          })
+        ),
+        approver.byTest('home-workspace-other').length,
+      ],
+      [[ses.t('agentAccess.askOwnerTied')], true, false, 0],
+      'S3: a further approver reads that the key came from a workspace two companies are set to, refused until the owner links one, and to ask the owner (not “keeps another company’s books”)'
+    );
+    approver.unmount();
+    t.deepEqual(
+      [
+        aa.entryShortKey({ reason: 'workspace_has_company', tied: true }),
+        aa.entryShortKey({ reason: 'workspace_has_company' }),
+        aa.alertReasonKey({ reason: 'workspace_has_company', tied: true }),
+        aa.alertReasonKey({ reason: 'workspace_mismatch', tied: true }),
+        co.COMPANY_REFUSALS.workspace_contested,
+        co.refusalLineKey({ reason: 'workspace_required', tied: true }),
+      ],
+      [
+        'agentAccess.short.workspace_tied',
+        'agentAccess.short.workspace_has_company',
+        'agentAccess.reason.workspace_tied',
+        'agentAccess.reason.workspace_mismatch',
+        'companies.refused.workspaceContested',
+        'companies.workspace.refused.workspace_required',
+      ],
+      'Agent activity and alerts: a tie’s words only for a has-company refusal from a tie; the owner’s Link to a tied workspace has words of its own'
+    );
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).flatMap((l) =>
+        [
+          'agentAccess.reason.workspace_tied',
+          'agentAccess.askOwnerTied',
+          'agentAccess.short.workspace_tied',
+          'agentAccess.other.refusedBefore',
+          'companies.workspace.refused.workspace_tied',
+          'companies.workspace.contestRefused.other',
+          'companies.workspace.sinceSettled.owner',
+          'companies.workspace.sinceSettled.first_call',
+          'companies.act.what.linkTied',
+          'companies.done.linkSettled',
+          'companies.refused.workspaceContested',
+        ]
+          .filter((k) => !(TABLES[l] as Record<string, string>)[k])
+          .map((k) => `${l}:${k}`)
+      ),
+      [],
+      'the r113 words in en, vi and pl'
     );
   } finally {
     ses.signOut();

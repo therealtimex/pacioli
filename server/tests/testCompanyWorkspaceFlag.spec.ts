@@ -444,7 +444,12 @@ test('lead r113: three reasons in one run: the told one first, then the others l
       calls,
       r.workspaceRefusal?.reason,
       r.workspaceRefusal?.count,
-      (r.workspaceRefusal?.reasons ?? []).map((x) => [x.reason, x.count]),
+      (r.workspaceRefusal?.reasons ?? []).map((x) => [
+        x.reason,
+        x.count,
+        (x as { tied?: boolean }).tied,
+      ]),
+      (r.workspaceRefusal as { tied?: boolean } | undefined)?.tied,
     ],
     [
       'string',
@@ -457,10 +462,11 @@ test('lead r113: three reasons in one run: the told one first, then the others l
       'workspace_mismatch',
       3,
       [
-        ['workspace_mismatch', 1],
-        ['workspace_required', 1],
-        ['workspace_has_company', 1],
+        ['workspace_mismatch', 1, false],
+        ['workspace_required', 1, false],
+        ['workspace_has_company', 1, false],
       ],
+      false,
     ],
     'E: from a held workspace (before its first call), linked by its first call, then from another, then naming none: told the mismatch (the worse and later), then naming none (latest), then the held one'
   );
