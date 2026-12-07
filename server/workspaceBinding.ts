@@ -190,18 +190,35 @@ function strayOf(slug: string): Set<string> {
 
 /**
  * The company's folder no longer names `slug` (its file was rewritten or
- * deleted): it leaves that workspace's strays and its contest. A contest
- * left with one company stays: that one is linked by the owner, not by
- * chance.
+ * deleted): it leaves that workspace's strays and its contest.
+ *
+ * With `settle` (it was linked elsewhere, by the owner or its first call),
+ * a contest left with one company ends: that one is linked to the
+ * workspace from its own file, as a restart would link it, and it's logged
+ * (verifier-2 r78: refused until a restart and linked after it, with no
+ * act between, was wrong). Without `settle` (the files are being removed
+ * for a link to that workspace), the contest just ends.
  */
-function forget(companyId: string, slug: string): void {
+function forget(companyId: string, slug: string, settle = false): void {
   strays.get(slug)?.delete(companyId);
   const c = contests.get(slug);
-  if (c?.includes(companyId)) {
-    const rest = c.filter((x) => x !== companyId);
-    if (rest.length) contests.set(slug, rest);
-    else contests.delete(slug);
+  if (!c?.includes(companyId)) return;
+  const rest = c.filter((x) => x !== companyId);
+  if (rest.length > 1) {
+    contests.set(slug, rest);
+    return;
   }
+  contests.delete(slug);
+  if (!settle || rest.length !== 1 || !bindings) return;
+  const last = rest[0];
+  const file = fileOf(last);
+  const b = file ? readBinding(file) : null;
+  if (!b || b.workspaceSlug !== slug) return;
+  bindings.set(last, b);
+  strays.get(slug)?.delete(last);
+  console.log(
+    `[pacioli] company ${companyId} was linked to another workspace, so company ${last}, the one left set to workspace ${slug} from the same time, is linked to it from its ${WORKSPACE_FILE}`
+  );
 }
 
 /** Every stray file naming `slug` but `except`'s goes; throws on the first failed delete. */
@@ -290,7 +307,7 @@ export function bindWorkspace(
   const file = fileOf(companyId);
   if (file) writeFile(file, `${JSON.stringify(b, null, 2)}\n`);
   for (const [other, set] of [...strays])
-    if (set.has(companyId)) forget(companyId, other);
+    if (set.has(companyId)) forget(companyId, other, true);
   map.set(companyId, b);
   return b;
 }

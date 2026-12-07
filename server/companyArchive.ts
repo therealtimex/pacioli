@@ -53,6 +53,7 @@ import {
   unbindWorkspace,
   WORKSPACE_FILE,
   WorkspaceBinding,
+  contestOf,
   workspaceContest,
   workspaceSlugOf,
 } from './workspaceBinding';
@@ -523,6 +524,9 @@ export async function bindCompanyWorkspace(
         ' and '
       )} name that workspace from the same time: link one of them to it, or give this company another`
     );
+  // verifier-2 r78: linking a tied company elsewhere links the one left in
+  // its tie (workspaceBinding forget()); the owner's act closes its alert too.
+  const wasTied = contestOf(id);
   let workspace: WorkspaceBinding;
   try {
     workspace = bindWorkspace(id, slug, 'owner');
@@ -540,6 +544,13 @@ export async function bindCompanyWorkspace(
     );
   }
   closeWorkspaceAlert(id, 'workspace_linked');
+  const left = wasTied?.with.length === 1 ? wasTied.with[0] : null;
+  if (
+    left &&
+    wasTied?.workspaceSlug !== slug &&
+    bindingOf(left)?.workspaceSlug === wasTied?.workspaceSlug
+  )
+    closeWorkspaceAlert(left, 'workspace_linked');
   await recordDone(
     'workspace_bound',
     who,

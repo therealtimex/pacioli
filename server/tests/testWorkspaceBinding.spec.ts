@@ -116,7 +116,7 @@ const agent = (key: string | null, ws?: string) =>
 /** [status, code, the company named] of an agent call. */
 async function seen(key: string | null, ws?: string) {
   const r = await agent(key, ws);
-  const name = /Synth (Main|A|B|C|D|E) \(sample\)/.exec(r.text)?.[0] ?? null;
+  const name = /Synth (Main|A|B|C|D|E|F) \(sample\)/.exec(r.text)?.[0] ?? null;
   return [r.status, code(r) ?? null, name];
 }
 const act = (extra: Record<string, unknown> = {}) => ({
@@ -1130,6 +1130,140 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
   );
 });
 
+test('verifier-2 r78: a tie of three stays a tie while two are left; when the owner links the others elsewhere, the one left is linked from its file, at once and over a restart, and its alert closes', async (t) => {
+  // A's earlier run has an approver_key refusal (it stays until dismissed):
+  // start from a dismissed alert, so this one has only the tie's refusal.
+  const cleared = await call(
+    'POST',
+    '/api/agent-access/dismiss',
+    keys.a.approver,
+    act({ scope: 'company', approverKind: 'human' })
+  );
+  t.equal(cleared.status, 200, "A's approver dismisses its earlier alert");
+  const f = await make('synth-f', 'Synth F (sample)');
+  await running.close();
+  // A is linked to synth-ws-a2 by the owner (the last test); D and F get a
+  // byte copy of A's file: a tie of three.
+  fs.copyFileSync(bindingFile('synth-a'), bindingFile('synth-d'));
+  fs.copyFileSync(bindingFile('synth-a'), bindingFile('synth-f'));
+  logged.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    await seen(keys.a.agent, 'synth-ws-a2'),
+    [403, 'workspace_has_company', null],
+    "tied: A's call from its workspace is refused, and A's alert is up"
+  );
+  t.equal((await record(keys.a.approver)).open, true, "A's alert is open");
+  const linkTo = (id: string, ws: string) =>
+    call(
+      'POST',
+      `/api/companies/${id}/workspace`,
+      MAIN_TOKEN,
+      act({ workspaceSlug: ws })
+    );
+  const listed = async () => {
+    const r = await call('GET', '/api/companies', MAIN_TOKEN);
+    return ['synth-a', 'synth-d', 'synth-f'].map((id) => {
+      const x = (
+        r.json.companies as {
+          id: string;
+          workspace: { workspaceSlug: string; boundBy: string } | null;
+          workspaceContest: unknown;
+        }[]
+      ).find((c) => c.id === id)!;
+      return [
+        id,
+        x.workspace?.workspaceSlug ?? null,
+        x.workspace?.boundBy ?? null,
+        x.workspaceContest,
+      ];
+    });
+  };
+  const movedD = await linkTo('synth-d', 'synth-ws-d2');
+  t.deepEqual(
+    [
+      movedD.status,
+      await listed(),
+      (await record(keys.a.approver)).open,
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      logged.some((l) => l.includes('is linked to it from its')),
+    ],
+    [
+      200,
+      [
+        [
+          'synth-a',
+          null,
+          null,
+          { workspaceSlug: 'synth-ws-a2', with: ['synth-f'] },
+        ],
+        ['synth-d', 'synth-ws-d2', 'owner', null],
+        [
+          'synth-f',
+          null,
+          null,
+          { workspaceSlug: 'synth-ws-a2', with: ['synth-a'] },
+        ],
+      ],
+      true,
+      [403, 'workspace_has_company', null],
+      false,
+    ],
+    'the owner links D elsewhere: A and F are still tied, neither linked, each naming the other'
+  );
+  const moved = await linkTo('synth-f', 'synth-ws-f2');
+  t.deepEqual(
+    [
+      moved.status,
+      logged.some((l) =>
+        l.includes(
+          'company synth-f was linked to another workspace, so company synth-a, the one left set to workspace synth-ws-a2 from the same time, is linked to it from its workspace.json'
+        )
+      ),
+      await listed(),
+      (await record(keys.a.approver)).open,
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      await seen(f.agent, 'synth-ws-f2'),
+      await seen(f.agent, 'synth-ws-a2'),
+    ],
+    [
+      200,
+      true,
+      [
+        ['synth-a', 'synth-ws-a2', 'owner', null],
+        ['synth-d', 'synth-ws-d2', 'owner', null],
+        ['synth-f', 'synth-ws-f2', 'owner', null],
+      ],
+      false,
+      [200, null, 'Synth A (sample)'],
+      [200, null, 'Synth F (sample)'],
+      [403, 'workspace_mismatch', null],
+    ],
+    "then F: A, the one left, is linked to the tied workspace from its own file (logged), no tie is left on either row, A's alert closes, A answers from it, D from its own"
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [
+      await listed(),
+      await seen(keys.a.agent, 'synth-ws-a2'),
+      await seen(keys.d.agent, 'synth-ws-d2'),
+      await seen(f.agent, 'synth-ws-f2'),
+    ],
+    [
+      [
+        ['synth-a', 'synth-ws-a2', 'owner', null],
+        ['synth-d', 'synth-ws-d2', 'owner', null],
+        ['synth-f', 'synth-ws-f2', 'owner', null],
+      ],
+      [200, null, 'Synth A (sample)'],
+      [200, null, 'Synth D (sample)'],
+      [200, null, 'Synth F (sample)'],
+    ],
+    'the same after a restart'
+  );
+});
+
 test('an archived company keeps its workspace; unarchived, the binding holds', async (t) => {
   const archived = await call(
     'POST',
@@ -1499,11 +1633,18 @@ test('the helper (verifier r76 notes 1, 2): a redirect is not followed; a reader
 test('no key is ever in a log, a record, a binding or the owner log', async (t) => {
   const texts = [
     logged.join('\n'),
-    ...['main', 'synth-a', 'synth-b', 'synth-c', 'synth-d', 'synth-e'].map(
-      (id) =>
-        fs.existsSync(bindingFile(id))
-          ? fs.readFileSync(bindingFile(id), 'utf8')
-          : ''
+    ...[
+      'main',
+      'synth-a',
+      'synth-b',
+      'synth-c',
+      'synth-d',
+      'synth-e',
+      'synth-f',
+    ].map((id) =>
+      fs.existsSync(bindingFile(id))
+        ? fs.readFileSync(bindingFile(id), 'utf8')
+        : ''
     ),
     (await record(keys.a.approver)).text,
     (await record(keys.b.approver)).text,
