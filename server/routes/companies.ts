@@ -64,12 +64,23 @@ const WORKSPACE_REASONS: readonly RefusalReason[] = [
  * then the latest. Only while the company's alert is up; no slug, no key.
  * `count` is every workspace refusal, so `firstAt` (the earliest) says
  * since when (#83 P4, Product/UX on 727d3146: the count spans reasons).
+ * `reasons` (lead r113, Product/UX's release check): each reason's own
+ * count and times, the told one first, then the latest, so the row can say
+ * each with its count instead of the first reason with all of them.
  */
 function workspaceRefusal(id: string): {
   reason: RefusalReason;
   count: number;
   firstAt: string;
   lastAt: string;
+  tied: boolean;
+  reasons: {
+    reason: RefusalReason;
+    count: number;
+    firstAt: string;
+    lastAt: string;
+    tied: boolean;
+  }[];
 } | null {
   const v = agentRefusalsView(id);
   if (!v.open) return null;
@@ -87,6 +98,19 @@ function workspaceRefusal(id: string): {
       ours[0].firstAt
     ),
     lastAt: pick.lastAt,
+    tied: pick.lastTied,
+    reasons: [
+      pick,
+      ...ours
+        .filter((b) => b !== pick)
+        .sort((a, b) => Date.parse(b.lastAt) - Date.parse(a.lastAt)),
+    ].map((b) => ({
+      reason: b.reason,
+      count: b.count,
+      firstAt: b.firstAt,
+      lastAt: b.lastAt,
+      tied: b.lastTied,
+    })),
   };
 }
 
