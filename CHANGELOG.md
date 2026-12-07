@@ -2,7 +2,9 @@
 
 Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`, 0.37.0, stays as Frappe Books left it, because it decides which patches a company file runs (see [`docs/versioning.md`](docs/versioning.md)).
 
-## Unreleased
+## v0.4.2 (preview), 2026-12-06
+
+Fixes from the v0.4.1 checks: the till's cashier refusals and closing waits ([#79](https://github.com/therealtimex/pacioli/issues/79), [#80](https://github.com/therealtimex/pacioli/issues/80)), discarded draft numbers ([#81](https://github.com/therealtimex/pacioli/issues/81)), loyalty switch-offs through a cancel ([#82](https://github.com/therealtimex/pacioli/issues/82)) and the approver-key alert ([#68](https://github.com/therealtimex/pacioli/issues/68)). Still a **preview**: run Pacioli beside your official books, as in [`docs/runbook-parallel-books.md`](docs/runbook-parallel-books.md). These issues stay open until each is checked on this release.
 
 ### Added
 - **Discarded draft numbers stay explained** ([#81](https://github.com/therealtimex/pacioli/issues/81)). The agent tools and the owner's view API show a series history with who discarded each number, when and why, beside the draft, posted and cancelled documents for the period. Numbers stay fixed and are never reused; discarded drafts post nothing.
@@ -14,7 +16,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **The approver-key alert also closes on a new key** ([#68](https://github.com/therealtimex/pacioli/issues/68)).
   - When the approver key was moved aside and Pacioli made a new one at a start (your first company, `created approver token …` in the log), the alert for the old key closes by itself.
   - A restart, a key file that was only touched, or a data folder copied without its file times leaves it up: the same key would still approve.
-  - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, is dismissed once the key is replaced (`docs/getting-started.md`, "Replace the approver key").
+  - A further company's alert, or one for a key set in `PACIOLI_APPROVER_TOKEN`, stays until you dismiss it once you've replaced the key (`docs/getting-started.md`, "Replace the approver key").
   - Once the agent sends its own key, the agent key page says what Home says: replace the approver key.
   - Companies moves focus to a key it shows at once.
 
