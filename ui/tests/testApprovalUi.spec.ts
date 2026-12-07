@@ -31531,6 +31531,69 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       ],
       'the zone loads with /api/session (every role); the page waits only until it is known, or for the company view from an older server, or until three tries fail (then the browser’s); a later sign-in drops the earlier answer'
     );
+    // S3 1 on the suite's server (core-dev-2 r105): a real cashier's
+    // /api/session carries the company's zone, so the cashier's pages read
+    // the owner's time.
+    const madeCashier = await api.newCashier(APPROVER_TOKEN, {
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'r135: a cashier reads the company zone (synthetic)',
+      fullName: 'Zone Cashier (sample)',
+    });
+    await api.setApprovalSettings(APPROVER_TOKEN, {
+      timeZone: HCM,
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'r135: the cashier’s zone',
+    });
+    let realCashier: unknown[] = [];
+    try {
+      const loadApi = {
+        session: (tk: string) => api.session(tk),
+        companies: (tk: string) => api.companies(tk),
+        companyView: async (tk: string) =>
+          (
+            await api.view<{
+              company: import('../src/lib/views').CompanyView;
+            }>(tk, 'company')
+          ).company,
+      };
+      const ownerSession = (await api.session(APPROVER_TOKEN)).company;
+      ses.signIn(madeCashier.token, 'Zone Cashier (sample)', 'cashier');
+      await cl.loadCompany(madeCashier.token, loadApi);
+      const cashierView = ses.session.companyView;
+      const cashierTime = fmt.when(AT);
+      ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+      await cl.loadCompany(APPROVER_TOKEN, loadApi);
+      realCashier = [
+        [ownerSession.timeZone, ownerSession.timeZoneSource],
+        cashierView,
+        cashierTime,
+        fmt.when(AT),
+      ];
+    } finally {
+      await api.setApprovalSettings(APPROVER_TOKEN, {
+        timeZone: null,
+        approverId: 'Zone Owner',
+        approverKind: 'human',
+        reason: 'r135: back',
+      });
+      await api.revokeCashier(APPROVER_TOKEN, madeCashier.cashier.id, {
+        approverId: 'Zone Owner',
+        approverKind: 'human',
+        reason: 'r135: done (synthetic)',
+      });
+    }
+    t.deepEqual(
+      realCashier,
+      [
+        [HCM, 'set'],
+        null,
+        '2026-12-07 14:05 (Ho Chi Minh)',
+        '2026-12-07 14:05 (Ho Chi Minh)',
+      ],
+      'S3 1 on the server: /api/session gives the zone; a real cashier (no company view) reads the same time as the owner'
+    );
     const appSrc = fs.readFileSync(path.join(root, 'ui/src/App.vue'), 'utf8');
     t.ok(
       /v-if="session\.token && session\.zoneLoading"[\s\S]*?<router-view v-else \/>/.test(
