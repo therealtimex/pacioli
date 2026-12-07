@@ -54,7 +54,11 @@ import {
 } from './cashierCredential';
 import { currentCompany } from './companyContext';
 import { withDbTransaction } from 'models/dbTransaction';
-import { companyTimeZone, timeZoneName } from 'models/companyTimeZone';
+import {
+  companyTimeZone,
+  timeZoneName,
+  timeZoneRefusal,
+} from 'models/companyTimeZone';
 import {
   ApprovalStatus,
   POSTABLE_SCHEMAS,
@@ -202,8 +206,10 @@ const settingsSpec = s.object({
       })
     )
   ),
-  // #84 (lead r90 answer 3): the company's time zone, an IANA name kept as
-  // given; null: back to the country's.
+  // #84 (lead r90 answer 3): the company's time zone, kept as the IANA name
+  // given, in IANA's spelling (`asia/bangkok` → `Asia/Bangkok`), never
+  // resolved to an alias (`Asia/Ho_Chi_Minh` stays); null: back to the
+  // country's.
   timeZone: s.optional(
     s.nullable(
       s.string({
@@ -671,9 +677,9 @@ async function handleDrafting(
   if (timeZone === null && input.timeZone !== null) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      `timeZone: "${String(
-        input.timeZone
-      )}" is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)`,
+      `timeZone: "${String(input.timeZone)}" ${
+        timeZoneRefusal(input.timeZone) ?? 'is not an IANA time zone'
+      }`,
       { field: 'timeZone' }
     );
   }

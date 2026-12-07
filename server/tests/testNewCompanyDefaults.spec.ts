@@ -236,3 +236,16 @@ test('core-task r8: a fiscal year that is not one year, or not a date, is refuse
     'a date in another format'
   );
 });
+
+test('#84 core2 r102: the env start refuses a zone saying why', async (t) => {
+  t.equal(
+    await refusal({ country: 'Vietnam', timeZone: 'Etc/GMT+7' }),
+    `timeZone: "Etc/GMT+7" is an offset, not a place (IANA's Etc/GMT signs are inverted: Etc/GMT+7 is UTC−7): use a place name (Asia/Ho_Chi_Minh)`,
+    'Etc/GMT+7: an offset, and what to use'
+  );
+  t.equal(
+    await refusal({ country: 'United States', timeZone: 'US/Pacific' }),
+    'timeZone: "US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+    'US/Pacific: the name to use'
+  );
+});

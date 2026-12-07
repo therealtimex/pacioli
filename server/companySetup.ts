@@ -13,7 +13,11 @@
 import { AgentToolError } from 'agent-tools/errors';
 import { DEFAULT_DATE_FORMAT } from 'fyo/utils/consts';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
-import { setupTimeZone, timeZoneName } from 'models/companyTimeZone';
+import {
+  setupTimeZone,
+  timeZoneName,
+  timeZoneRefusal,
+} from 'models/companyTimeZone';
 import { VN_DATE_FORMAT } from 'regional/vn';
 import path from 'path';
 import { getCountryInfo } from 'utils/misc';
@@ -232,13 +236,16 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
     );
   }
 
-  // #84 (lead r90 answer 5): optional; an IANA name, kept as given.
+  // #84 (lead r90 answer 5): optional; kept as the IANA name given, in
+  // IANA's spelling, never resolved to an alias.
   const timeZoneGiven = text('timeZone', 64);
   const timeZone = timeZoneGiven ? timeZoneName(timeZoneGiven) : null;
   if (timeZoneGiven && !timeZone) {
     throw new CompanySetupFieldError(
       'timeZone',
-      `"${timeZoneGiven}" is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)`
+      `"${timeZoneGiven}" ${
+        timeZoneRefusal(timeZoneGiven) ?? 'is not an IANA time zone'
+      }`
     );
   }
 

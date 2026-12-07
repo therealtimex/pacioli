@@ -43,7 +43,7 @@ import {
   createCompanyFolder,
 } from '../companyFolders';
 import { offeredCountries } from '../companySetup';
-import { timeZoneName } from 'models/companyTimeZone';
+import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
@@ -196,14 +196,17 @@ async function create(ctx: RouteContext) {
         'company_fields',
         'companyName and country are required'
       );
-    // #84 (lead r90 answer 5): optional; an IANA name, kept as given.
+    // #84 (lead r90 answer 5): optional; kept as the IANA name given, in
+    // IANA's spelling, never resolved to an alias.
     if (newCompany.timeZone !== undefined) {
       const zone = timeZoneName(newCompany.timeZone);
       if (!zone)
         throw new HttpError(
           400,
           'company_fields',
-          `timeZone: "${newCompany.timeZone}" is not an IANA time zone (e.g. Asia/Ho_Chi_Minh, America/New_York)`
+          `timeZone: "${String(newCompany.timeZone)}" ${
+            timeZoneRefusal(newCompany.timeZone) ?? 'is not an IANA time zone'
+          }`
         );
       newCompany.timeZone = zone;
     }

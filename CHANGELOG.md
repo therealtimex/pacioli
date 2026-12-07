@@ -8,6 +8,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **A company has a time zone, on the server** ([#84](https://github.com/therealtimex/pacioli/issues/84), part 1).
   - It is set up from the company's country: Vietnam, India, Switzerland, Poland and Japan have their zone, and so does any country with exactly one. A country with several, such as the United States or Canada, gets no guess: it reads as UTC, marked `fallback`, until the owner picks one. Setup (the setup page, a further company, the `PACIOLI_*` start) also takes a `timeZone` (an IANA name such as `Asia/Ho_Chi_Minh`).
   - The owner changes it in the approval settings (`timeZone`, recorded); `null` goes back to the country's.
+  - A zone is kept as the IANA name given, in IANA's spelling (`asia/bangkok` becomes `Asia/Bangkok`, and `Asia/Ho_Chi_Minh` stays as it is). Offsets are refused with the reason, `Etc/GMT+7` among them: IANA's sign is inverted, so it is UTC−7, not Vietnam's time. An alias that stands for another name is refused too, and the refusal names the zone to use (`US/Pacific`: `America/Los_Angeles`). `UTC` and `Etc/UTC` are taken.
   - The company view and the agent's `get_company_context` return `timeZone` and `timeZoneSource` (`set`, `country` or `fallback`), so pages and agents use one zone. The pages use it in a later part.
   - Company files made before this update read their zone from their country; nothing is written until the owner saves one. Posting dates, due dates and the ledger are calendar dates and are unchanged.
 - **The owner's act closes a company's workspace alert, and a tie links neither** ([#83](https://github.com/therealtimex/pacioli/issues/83), part 4).
@@ -26,6 +27,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - Earlier periods may read differently: operating, investing, financing and the exchange effect can move between them. Cash at the start and at the end doesn't change.
 
 ### Fixed
+- **A redeeming invoice's refusal says when its loyalty program is used up** ([#86](https://github.com/therealtimex/pacioli/issues/86)). Posting a draft whose program reached its use limit after the draft was made is refused as before, but the reason now reads "loyalty program Club is used up (2 of 2 uses)" instead of "is disabled". A program the owner switched off still reads "is disabled".
 - **Opening balances no longer read as the year's cash flows** ([#85](https://github.com/therealtimex/pacioli/issues/85)). An opening entry (entry type Opening Entry) dated the first day of a period holds the balances the books start from.
   - **The cash flow** now counts its cash in the cash at the start of that period, and its other lines aren't movements: opening capital is no longer shown as owner contributions, and opening stock, receivables or payables no longer as working-capital changes. The same holds for every column and comparison period.
   - **The statement of changes in equity** counts it in the opening balance, not as owner contributions or other movements.
