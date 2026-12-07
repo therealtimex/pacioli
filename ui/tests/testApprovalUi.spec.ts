@@ -26942,12 +26942,16 @@ test('ui r129 (#69 D1): the waiting line by its approval’s state, History’s 
           .find((n) => n.props['data-field'] === 'field.outstandingAmount');
         t.deepEqual(
           [
-            field && flat(field),
+            field &&
+              allNodes(field)
+                .filter((n) => n.tag === 'dt' || n.tag === 'dd')
+                .map((n) => flat(n)),
             hidden
               .byTest('doc-field')
               .some((n) => n.props['data-field'] === 'field.outstandingAmount'),
           ],
-          [`${w.owedIn}: ${amt('3000000.00')}`, false],
+          // flat() reads any space as one (pl groups with no-break spaces).
+          [[`${w.owedIn}:`, amt('3000000.00').replace(/\s+/g, ' ')], false],
           `${lang}: a USD invoice's outstanding amount is in the company currency: "${
             w.owedIn
           }: ${amt(
