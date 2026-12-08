@@ -277,6 +277,46 @@ test('design: chart marks are 3:1 or more in light and dark', (t) => {
   t.end();
 });
 
+/**
+ * #76 v2 (Product/UX S4 2): the switch's edge, off and on, is 3:1 or more
+ * against the card it sits on (surface over the page), in light and dark:
+ * the tokens are read from ui/Switch.vue itself.
+ */
+test('design: the switch (ui/Switch.vue) is 3:1 or more against the card, off and on, in light and dark', (t) => {
+  const css = fs.readFileSync(THEME, 'utf8');
+  const sw = fs.readFileSync(
+    path.join(__dirname, '../src/components/ui/Switch.vue'),
+    'utf8'
+  );
+  const offEdge = /\.ui-switch \{[^}]*border:[^;]*var\(--color-([\w-]+)\)/.exec(
+    sw
+  )?.[1];
+  const onFill = /\.ui-switch\[aria-checked='true'\] \{[^}]*background: var\(--color-([\w-]+)\)/.exec(
+    sw
+  )?.[1];
+  t.ok(offEdge && onFill, `read: off edge ${offEdge}, on fill ${onFill}`);
+  for (const [mode, sel] of [
+    ['light', ":root[data-theme='light']"],
+    ['dark', ":root[data-theme='dark']"],
+  ] as const) {
+    const tokens = block(css, sel);
+    const get = (n: string) => {
+      const v = tokens.get(`--color-${n}`);
+      if (!v) throw new Error(`${mode}: no --color-${n}`);
+      return rgba(v);
+    };
+    const card = over(get('surface'), get('bg'));
+    const read = [offEdge!, onFill!].map((n) =>
+      Number(ratio(over(get(n), card), card).toFixed(2))
+    );
+    t.ok(
+      read.every((r) => r >= 3),
+      `${mode}: off edge ${read[0]}:1, on ${read[1]}:1 (3:1 or more)`
+    );
+  }
+  t.end();
+});
+
 /*
  * What a screen reader reads: two pieces of inline text in the same flow
  * (a label and a link, a date and a tool) must have a real space between

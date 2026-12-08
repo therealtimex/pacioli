@@ -661,6 +661,247 @@ test('#76 S4-3: the gallery’s Badge shows the status set', (t) => {
 });
 
 /* ------------------------------------------------------------------ */
+/* v2: Product/UX's follow-ups on v1 and the verifier's mutants          */
+/* ------------------------------------------------------------------ */
+
+/** focusHeading with focusAfter recorded (where each action sends focus). */
+function focusSpy() {
+  const went: string[] = [];
+  return {
+    went,
+    mock: {
+      ...focusHeading,
+      focusAfter: async (sel: string) => {
+        went.push(sel);
+        return true;
+      },
+    },
+  };
+}
+
+for (const lang of LANGS) {
+  test(`#76 v2 S3: month end in ${lang}: the decision under "Not ready", Review to the first list, each summary line to its list`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const spy = focusSpy();
+    const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+      route: '/month-end?from=2026-11-01&to=2026-11-30',
+      mocks: {
+        ...monthEndMocks(notReady),
+        'lib/focusHeading': spy.mock,
+      },
+    });
+    t.ok(page.before('check-ready', 'check-decide'), 'after "Not ready"');
+    t.ok(page.before('check-decide', 'check-items'), 'before the summary');
+    t.ok(within(page.one('check-decide'), 'close-review-open'), 'Review in it');
+    t.ok(within(page.one('check-decide'), 'close-anyway'), 'Close anyway in it');
+    t.equal(page.text('close-anyway'), m['close.closeAnyway']);
+    t.ok(page.before('check-decide', 'check-drafts'), 'above the lists');
+    await page.click('close-review-open');
+    t.deepEqual(spy.went, ['#check-drafts-title'], 'Review: the first list');
+    t.ok(
+      allNodes(page.one('check-drafts')!).some(
+        (n) => n.props.id === 'check-drafts-title'
+      ),
+      'which is the drafts list’s heading'
+    );
+    const links = page.byTest('check-item-link');
+    t.deepEqual(
+      links.map((n) => n.props['data-to']),
+      ['check-drafts-title', 'check-approvals-title'],
+      'one link per open check'
+    );
+    spy.went.length = 0;
+    for (const n of links) await (n.props.onClick as () => unknown)();
+    t.deepEqual(
+      spy.went,
+      ['#check-drafts-title', '#check-approvals-title'],
+      'each to its own list'
+    );
+    spy.went.length = 0;
+    await page.click('close-anyway');
+    t.deepEqual(spy.went, ['#close-reason'], 'Close anyway: to the reason');
+    page.unmount();
+    t.end();
+  });
+}
+
+test('#76 v2 S3: ready: no decision row', async (t) => {
+  session('en');
+  const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: monthEndMocks({
+      ...notReady,
+      ready: true,
+      drafts: { count: 0, documents: [] },
+      openApprovals: { count: 0, approvals: [], batches: [] },
+    }),
+  });
+  t.notOk(page.one('check-decide'));
+  t.equal(page.byTest('check-item-link').length, 0, 'nothing to link');
+  page.unmount();
+  t.end();
+});
+
+test('#76 v2 S4 1 and S4 5: the cashier’s words and the key rule', (t) => {
+  const en = words('en');
+  const pl = words('pl');
+  t.equal(
+    en['signin.cashierLabel'],
+    'Cashier? Paste the sign-in key the owner gave you; no name needed.'
+  );
+  t.ok(
+    pl['signin.cashierLabel'].includes(
+      'Wklej klucz logowania otrzymany od właściciela'
+    ),
+    'pl: a sign-in key, not a user name'
+  );
+  t.notOk(/login/i.test(pl['companies.keyRule']), 'pl key rule: no "login"');
+  t.ok(pl['companies.keyRule'].includes('klucz logowania kasjera'));
+  t.ok(
+    en['companies.keyRule'].startsWith(
+      'Any open company’s agent key and a further company’s approver key can be shown again here; each showing is recorded.'
+    ),
+    'en: as Product/UX put it, "open" as the server serves (verifier note 3)'
+  );
+  t.ok(/đang mở/.test(words('vi')['companies.keyRule']), 'vi: open');
+  t.ok(/otwartej/.test(pl['companies.keyRule']), 'pl: open');
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`#76 v2 S4 3: cost centres in ${lang}: the lines with no centre, said`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const page = await mountPage(path.join(pages, 'Dimensions.vue'), {
+      route: '/dimensions',
+      mocks: apiMocks({
+        view: async (_tk: string, route: string) =>
+          route === 'dimensions' ? dims : { profitAndLoss: byCentre },
+      }),
+    });
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { amt } = require('../src/lib/format') as Any;
+    t.equal(
+      page.text('dims-cc-unassigned'),
+      m['dims.unassigned']
+        .replace('{income}', amt('20.00'))
+        .replace('{cost}', amt('5.00')),
+      'income and cost of the Unassigned column'
+    );
+    page.unmount();
+    t.end();
+  });
+}
+
+test('#76 v2 S4 3: nothing without a centre: no line', async (t) => {
+  session('en');
+  const none = {
+    ...byCentre,
+    income: { accounts: [], total: { amounts: ['1500.00', '0.00'], total: '1500.00' } },
+    expense: { accounts: [], total: { amounts: ['400.00', '0.00'], total: '400.00' } },
+  };
+  const page = await mountPage(path.join(pages, 'Dimensions.vue'), {
+    route: '/dimensions',
+    mocks: apiMocks({
+      view: async (_tk: string, route: string) =>
+        route === 'dimensions' ? dims : { profitAndLoss: none },
+    }),
+  });
+  t.notOk(page.one('dims-cc-unassigned'));
+  page.unmount();
+  t.end();
+});
+
+test('#76 v2 S4 4: an order’s progress ("To bill") has one colour on the list and on its page', (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { orderStateTone } = require('../src/lib/statusTone') as Any;
+  t.deepEqual(
+    ['toBill', 'toDeliver', 'completed'].map(orderStateTone),
+    ['info', 'info', 'success']
+  );
+  const list = fs.readFileSync(path.join(pages, 'Orders.vue'), 'utf8');
+  const one = fs.readFileSync(path.join(pages, 'OrderDetail.vue'), 'utf8');
+  t.ok(/orderStateTone\(o\.state\)/.test(list), 'the list');
+  t.ok(/orderStateTone\(o\.progress\.state\)/.test(one), 'the page');
+  t.notOk(/'success' : 'outline'/.test(one), 'not outline on the page');
+  t.end();
+});
+
+/* The verifier's four surviving mutants (verdict-v1, follow-up 2). */
+
+test('#76 v2 (m2): a refused key keeps no name', async (t) => {
+  session('en');
+  stored.clear();
+  const page = await mountPage(path.join(pages, 'SignIn.vue'), {
+    route: '/signin',
+    mocks: apiMocks({
+      signInHelp: async () => help,
+      session: async () => ({ role: 'approver' }),
+      check: async () => {
+        throw new ApiError(401, 'unauthorized', 'synthetic refusal');
+      },
+    }),
+  });
+  fill(page.one('name'), 'Refused person');
+  fill(page.one('token'), 'synthetic-wrong-key-76');
+  const form = allNodes(page.root).find((n) => n.tag === 'form');
+  await (form?.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  t.ok(page.one('signin-error'), 'refused');
+  t.notOk(stored.has('pacioli.ui.signinName'), 'no name kept');
+  page.unmount();
+  t.end();
+});
+
+test('#76 v2 (m4): a year with cash and nothing booked still draws its charts', async (t) => {
+  session('en');
+  const page = await mountPage(path.join(src, 'components', 'HomeCharts.vue'), {
+    route: '/',
+    props: {
+      fiscalYearStart: '2000-01-01',
+      fiscalYearEnd: '2999-12-31',
+      currency: 'USD',
+      bankAccounts: ['Sample Bank'],
+    },
+    mocks: apiMocks({
+      view: async (_tk: string, route: string) =>
+        route === 'ledger' ? bank('250.00') : { profitAndLoss: zeroPl },
+    }),
+  });
+  t.notOk(page.one('charts-empty'), 'no empty state');
+  t.ok(page.byTest('chart-svg').length >= 1, 'charts drawn (cash)');
+  page.unmount();
+  t.end();
+});
+
+test('#76 v2 (m6): Advanced opens by itself once the id is typed', async (t) => {
+  session('en');
+  const page = await mountPage(path.join(pages, 'Companies.vue'), {
+    route: '/companies',
+    mocks: apiMocks({
+      companies: async () => ({
+        owner: true,
+        companies: [
+          { id: 'main', name: 'Sample Trading Co', country: 'United States', currency: 'USD', current: true },
+        ],
+        broken: [],
+        archived: [],
+        countries: [],
+      }),
+    }),
+  });
+  t.notOk(page.one('companies-advanced')?.props.open, 'closed at first');
+  fill(page.one('companies-new-id'), 'sample-two');
+  for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+  t.ok(page.one('companies-advanced')?.props.open, 'open once typed');
+  page.unmount();
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
 /* Words                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -684,6 +925,8 @@ const NEW_KEYS = [
   'chart.empty',
   'chart.emptyNext',
   'chart.emptyLink',
+  'close.closeAnyway',
+  'dims.unassigned',
 ];
 
 test('#76: every new word in en, vi and pl, with en’s placeholders', (t) => {
