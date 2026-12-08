@@ -24031,6 +24031,100 @@ test('tools r125 (follow-ups S4 1–3): in a tie the tie line comes first and th
     [['workspace_has_company', true, 3, FIRST]],
     'S4 2: a tie alert counts its tied calls only (3, since the first of them), not the 6 of every reason'
   );
+  // verifier-2 r88: an installation alert names one company, so it counts
+  // that company's calls only (the installation keeps a bucket per company).
+  const inst = agentAccessLib.openAlerts({
+    owner: true,
+    company: {
+      open: false,
+      count: 0,
+      firstAt: null,
+      last: null,
+      byReason: [],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+    installation: {
+      open: true,
+      count: 4,
+      firstAt: FIRST,
+      last: {
+        at: LATER,
+        code: 'COMPANY_ARCHIVED',
+        reason: 'archived_company',
+        tool: null,
+        companyId: 'synth-y',
+      },
+      byReason: [
+        reasonRow('archived_company', 3, FIRST, TIED, false, 'synth-x'),
+        reasonRow('archived_company', 1, LATER, LATER, false, 'synth-y'),
+      ],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+      companies: [
+        { id: 'synth-x', name: 'Synth X (sample)', archived: true },
+        { id: 'synth-y', name: 'Synth Y (sample)', archived: true },
+      ],
+    },
+  } as never);
+  t.deepEqual(
+    inst.map((a) => [a.scope, a.reason, a.count, a.firstAt]),
+    [['installation', 'archived_company', 1, LATER]],
+    'verifier-2 r88: the installation’s alert names Y, so it counts Y’s 1 call since its own first, not X’s 3 too'
+  );
+  // verifier-2 r88 note 1: the agent key page words a tied alert as Home
+  // does (two companies set to the workspace), not as one keeping another's.
+  const tiedView = {
+    owner: false,
+    company: {
+      id: 'synth-v',
+      open: true,
+      count: 3,
+      firstAt: FIRST,
+      last: {
+        at: TIED,
+        code: 'WORKSPACE_HAS_COMPANY',
+        reason: 'workspace_has_company',
+        tool: null,
+        companyId: null,
+        tied: true,
+      },
+      byReason: [reasonRow('workspace_has_company', 3, FIRST, TIED, true)],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+      settledAt: null,
+    },
+  };
+  ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+  try {
+    const { when } = await import('../src/lib/format');
+    const ak = await mountApp(
+      'AgentKey.vue',
+      '/agent-key',
+      {},
+      {
+        'lib/useApi': {
+          api: { ...api, agentAccess: async () => tiedView },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => ak.byTest('agent-key-alert').length > 0);
+    const words = flat(ak.byTest('agent-key-alert')[0]);
+    ak.unmount();
+    t.ok(
+      words.startsWith(
+        ses.t('agentAccess.reason.workspace_tied', { at: when(TIED) })
+      ),
+      `the agent key page words a tied alert as Home does: “${words}”`
+    );
+  } finally {
+    ses.signOut();
+  }
   // S4 3 (#84): the receipt's zone names are the pages' own.
   t.deepEqual(
     ZONE_CITIES,

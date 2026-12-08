@@ -254,6 +254,9 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
     const named = (s.byReason ?? []).filter(
       (b) =>
         b.reason === last.reason &&
+        // verifier-2 r88: an installation alert names one company; its
+        // buckets are per company (a company scope's are all null).
+        (b.companyId ?? null) === (last.companyId ?? null) &&
         (last.reason !== 'workspace_has_company' ||
           (b.lastTied === true) === tied)
     );

@@ -185,7 +185,7 @@ const negate = (v: string) =>
  * locales' `zone.city.*`): the language's own name, else the IANA name's
  * last part with spaces; "UTC" for UTC; an Etc/ zone as given. The table
  * is the locales' own, copied (the server doesn't load the UI's files);
- * ui/tests/testReceiptZoneWords pins that they stay the same.
+ * ui/tests/testApprovalUi (tools r125) pins that they stay the same.
  */
 export const ZONE_CITIES: Readonly<
   Record<PrintLanguage, Readonly<Record<string, string>>>
