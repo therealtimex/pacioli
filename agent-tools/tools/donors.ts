@@ -88,6 +88,7 @@ function contributionJson(c: Contribution, acks: AcknowledgmentRow[]) {
     acknowledgment: ack?.name ?? null,
     /** v2: credit notes against this gift, netted into amount. */
     returns: c.returns.map(returnJson),
+    ...invoiceJson(c),
   };
 }
 
@@ -98,6 +99,21 @@ function returnJson(r: Contribution['returns'][number]) {
     date: r.date,
     amount: money(r.amount),
   };
+}
+
+/**
+ * v2 addendum: a gift by sales invoice counts only for what was paid in the
+ * year (amount); invoiced is its contribution net of credit notes, pledged
+ * what was unpaid at the year's end.
+ */
+function invoiceJson(c: Contribution) {
+  return c.invoiced === undefined
+    ? {}
+    : {
+        invoiceDate: c.invoiceDate ?? null,
+        invoiced: money(c.invoiced),
+        pledged: money(c.pledged ?? 0n),
+      };
 }
 
 const max0 = (v: bigint) => (v > 0n ? v : 0n);
@@ -118,7 +134,9 @@ export async function donorContributions(
   const acks = await acknowledgmentsOf(fyo, input.year, input.party);
   const parties = [
     ...new Set(
-      [...read.contributions, ...read.adjustments].map((c) => c.party)
+      [...read.contributions, ...read.adjustments, ...read.pledges].map(
+        (c) => c.party
+      )
     ),
   ].sort();
   const donors = parties.map((party) => {
@@ -130,6 +148,8 @@ export async function donorContributions(
     const cashAdjusted = sum(
       adjustments.filter((c) => c.kind === 'Cash').map((c) => c.amount)
     );
+    const pledges = read.pledges.filter((c) => c.party === party);
+    const pledged = sum([...cash, ...pledges].map((c) => c.pledged ?? 0n));
     const mine = acks.filter((a) => a.party === party);
     const last = mine[mine.length - 1];
     return {
@@ -162,6 +182,16 @@ export async function donorContributions(
             cashAdjusted
         )
       ),
+      // v2 addendum: invoiced but not yet paid: no letter line.
+      pledges: pledges.map((c) => ({
+        schemaName: c.schemaName,
+        name: c.name,
+        date: c.invoiceDate ?? c.date,
+        kind: c.kind,
+        invoiced: money(c.invoiced ?? 0n),
+        pledged: money(c.pledged ?? 0n),
+      })),
+      pledged: money(pledged),
       lastAcknowledgment: last ? { name: last.name, date: last.date } : null,
     };
   });
@@ -179,7 +209,7 @@ export async function donorContributions(
       total: money(read.unattributed.total),
       note: 'journal lines on contribution accounts with no party: no donor to acknowledge',
     },
-    note: `Preview (#91): review with a US tax preparer. A credit note made against a gift's invoice is netted into that gift, in the letter too; a refund the books can't tie to one gift (a journal entry) is an adjustment: netted into the donor's three totals, not in a letter. Deductible is never below 0. ${JE_GIFT}`,
+    note: `Preview (#91): review with a US tax preparer. A gift by sales invoice counts only for what was paid in the year (payments allocated to it, pro rata when the invoice has other lines); the rest is pledged (pledges, pledged), with no letter line. A credit note made against a gift's invoice is netted into that gift, in the letter too; a refund the books can't tie to one gift (a journal entry) is an adjustment: netted into the donor's three totals, not in a letter. Deductible is never below 0. ${JE_GIFT}`,
   };
 }
 
@@ -259,13 +289,17 @@ export async function donorCheck(fyo: Fyo, year: number) {
       );
       continue;
     }
-    if (c.amount >= ackMin && !coveringAcknowledgment(c, acks, false)) {
+    // v2 addendum (lead): the 250 test is on the contribution, the payment
+    // less the value given in return; the 75 test on the gross payment.
+    // (v1 had the 250 test on the gross payment.)
+    const contributed = deductibleOf(c.amount, c.valueInReturn);
+    if (contributed >= ackMin && !coveringAcknowledgment(c, acks, false)) {
       missingAcknowledgments.push(
         item(
           c,
-          `${money(
-            c.amount
-          )} is ${ACKNOWLEDGMENT_THRESHOLD} or more and no letter covers it`
+          `a contribution of ${money(
+            contributed
+          )} (received less the value given in return) is ${ACKNOWLEDGMENT_THRESHOLD} or more and no letter covers it`
         )
       );
     }
@@ -734,7 +768,7 @@ const checkInput = s.object({ year: yearSpec });
 export const getDonorAcknowledgmentCheckTool: ReadTool = {
   name: 'get_donor_acknowledgment_check',
   kind: 'read',
-  description: `#91 (US nonprofits, preview): IRS Publication 1771 checks for a calendar year. missingAcknowledgments: contributions of ${ACKNOWLEDGMENT_THRESHOLD} or more that no recorded letter (print_donor_letter) covers at their current amount. missingDisclosures: quid pro quo contributions (a value in return) of more than ${DISCLOSURE_THRESHOLD} that no recorded letter discloses at their current value. A contribution posted, or a value changed, after the letter shows again. inKindNotChecked: in-kind ones (a follow-up). ok: both lists empty. Read-only.`,
+  description: `#91 (US nonprofits, preview): IRS Publication 1771 checks for a calendar year. missingAcknowledgments: contributions (received less the value given in return) of ${ACKNOWLEDGMENT_THRESHOLD} or more that no recorded letter (print_donor_letter) covers at their current amount. missingDisclosures: quid pro quo payments (a value in return) of more than ${DISCLOSURE_THRESHOLD} received that no recorded letter discloses at their current value. A contribution posted, or a value changed, after the letter shows again. inKindNotChecked: in-kind ones (a follow-up). ok: both lists empty. Read-only.`,
   input: checkInput,
   async run(ctx, i: InferShape<typeof checkInput.shape>) {
     return donorCheck(ctx.fyo, i.year);

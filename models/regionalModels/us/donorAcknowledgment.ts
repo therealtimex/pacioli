@@ -135,6 +135,15 @@ export interface Contribution {
    * year, netted into `amount` (and so into the letter).
    */
   returns: { schemaName: string; name: string; date: string; amount: bigint }[];
+  /**
+   * v2 addendum (lead): a sales invoice counts only for what was paid in
+   * the year (`amount`). `invoiced` is its contribution net of credit notes,
+   * `pledged` what of it was still unpaid at the year's end, `invoiceDate`
+   * its own date. Absent on journal-entry gifts (the entry is the money).
+   */
+  invoiced?: bigint;
+  pledged?: bigint;
+  invoiceDate?: string;
 }
 
 export interface CoveredItem {
@@ -174,6 +183,11 @@ export interface YearContributions {
   adjustments: Contribution[];
   /** Contribution-account rows with no party: count of documents and total. */
   unattributed: { count: number; total: bigint };
+  /**
+   * v2 addendum: sales invoices with nothing received in the year and
+   * something still unpaid at its end (`pledged`): no letter line.
+   */
+  pledges: Contribution[];
 }
 
 /**
@@ -193,6 +207,7 @@ export async function contributionsOfYear(
     contributions: [],
     adjustments: [],
     unattributed: { count: 0, total: 0n },
+    pledges: [],
   };
   if (!names.length) return empty;
   const raw = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -211,12 +226,38 @@ export async function contributionsOfYear(
   const to = `${year}-12-31`;
   const docs = new Map<string, Contribution>();
   const anon = new Map<string, bigint>();
+  // v2 addendum: cash gifts by sales invoice, all their rows up to the
+  // year's end (credit notes included), received by payment below.
+  const invoiced = new Map<string, Contribution>();
   for (const r of raw) {
     const date = isoDay(r.date);
-    if (date < from || date > to) continue;
     const net = toCents(r.credit) - toCents(r.debit);
     const p = String(r.party ?? '');
     const docKey = `${String(r.referenceType)}\u0000${String(r.referenceName)}`;
+    if (
+      p &&
+      String(r.referenceType) === ModelNameEnum.SalesInvoice &&
+      accounts.get(String(r.account))!.kind === 'Cash'
+    ) {
+      if (date > to || (party && p !== party)) continue;
+      const key = `${String(r.referenceName)}\u0000${p}`;
+      const c = invoiced.get(key);
+      if (c) c.amount += net;
+      else
+        invoiced.set(key, {
+          schemaName: ModelNameEnum.SalesInvoice,
+          name: String(r.referenceName),
+          party: p,
+          date,
+          kind: 'Cash',
+          amount: net,
+          valueInReturn: 0n,
+          lines: [],
+          returns: [],
+        });
+      continue;
+    }
+    if (date < from || date > to) continue;
     if (!p) {
       anon.set(docKey, (anon.get(docKey) ?? 0n) + net);
       continue;
@@ -242,7 +283,15 @@ export async function contributionsOfYear(
       });
     }
   }
-  for (const c of docs.values()) {
+  const pledges: Contribution[] = [];
+  for (const c of await receivedByPayment(fyo, invoiced, from, to)) {
+    if (c.amount !== 0n || (c.invoiced ?? 0n) <= 0n) {
+      docs.set(`${c.schemaName}\u0000${c.name}\u0000${c.party}\u0000Cash`, c);
+    } else if ((c.pledged ?? 0n) > 0n) {
+      pledges.push(c);
+    }
+  }
+  for (const c of [...docs.values(), ...pledges]) {
     c.lines = await contributionLines(
       fyo,
       c.schemaName,
@@ -297,7 +346,177 @@ export async function contributionsOfYear(
     contributions: all.filter((c) => c.amount > 0n),
     adjustments: all.filter((c) => c.amount <= 0n),
     unattributed: { count: anon.size, total: anonTotal },
+    pledges: pledges.sort((a, b) =>
+      a.party !== b.party
+        ? a.party < b.party
+          ? -1
+          : 1
+        : a.name < b.name
+        ? -1
+        : 1
+    ),
   };
+}
+
+/**
+ * v2 addendum (lead): money actually received. A gift by sales invoice
+ * counts in a year only for what was paid in it: payments allocated to the
+ * invoice (Receive; a Pay against one of its credit notes is a refund) and
+ * journal lines settling it, dated in the year. A credit note made against
+ * the invoice (returnAgainst) is netted into it. When the invoice has other
+ * lines (or tax), what was paid counts toward the contribution pro rata,
+ * never above the contribution: received to date =
+ * min(paid to date × contribution ÷ invoice total, contribution), and the
+ * year's amount is received to its end less received before it.
+ */
+async function receivedByPayment(
+  fyo: Fyo,
+  invoiced: Map<string, Contribution>,
+  from: string,
+  to: string
+): Promise<Contribution[]> {
+  const heads = new Map<
+    string,
+    { date: string; against: string; grand: bigint; live: boolean }
+  >();
+  const head = async (name: string) => {
+    if (!heads.has(name)) {
+      const [h] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+        fields: [
+          'date',
+          'returnAgainst',
+          'baseGrandTotal',
+          'submitted',
+          'cancelled',
+        ],
+        filters: { name },
+      })) as Record<string, unknown>[];
+      heads.set(name, {
+        date: isoDay(h?.date),
+        against: h?.returnAgainst ? String(h.returnAgainst) : '',
+        grand: toCents(h?.baseGrandTotal),
+        live: !!h?.submitted && !h?.cancelled,
+      });
+    }
+    return heads.get(name)!;
+  };
+  // Credit notes into their invoice.
+  const gifts = new Map<
+    string,
+    Contribution & { grand: bigint; docs: string[] }
+  >();
+  const notes: Contribution[] = [];
+  for (const c of invoiced.values()) {
+    const h = await head(c.name);
+    if (h.against) {
+      notes.push(c);
+      continue;
+    }
+    gifts.set(`${c.name}\u0000${c.party}`, {
+      ...c,
+      date: h.date,
+      invoiceDate: h.date,
+      grand: h.grand,
+      docs: [c.name],
+    });
+  }
+  const out: Contribution[] = [];
+  for (const n of notes) {
+    const h = await head(n.name);
+    const g = gifts.get(`${h.against}\u0000${n.party}`);
+    if (!g) {
+      // A credit note whose invoice is no gift of this donor: as posted.
+      if (h.date >= from) out.push({ ...n, date: h.date });
+      continue;
+    }
+    g.amount += n.amount;
+    g.grand += h.grand;
+    g.docs.push(n.name);
+    g.returns.push({
+      schemaName: n.schemaName,
+      name: n.name,
+      date: h.date,
+      amount: n.amount,
+    });
+  }
+  for (const g of gifts.values()) {
+    const settled = await settlementsOf(fyo, g.docs);
+    const paidBy = (end: string, before = false) =>
+      settled
+        .filter((x) => (before ? x.date < end : x.date <= end))
+        .reduce((s, x) => s + x.amount, 0n);
+    const contribution = g.amount;
+    const share = (paid: bigint) => {
+      if (contribution <= 0n || g.grand <= 0n || paid <= 0n) return 0n;
+      const v = (paid * contribution + g.grand / 2n) / g.grand;
+      return v > contribution ? contribution : v;
+    };
+    const toEnd = share(paidBy(to));
+    const amount = toEnd - share(paidBy(from, true));
+    const firstPaid = settled.find(
+      (x) => x.date >= from && x.date <= to && x.amount > 0n
+    );
+    const activeInYear =
+      amount !== 0n ||
+      g.invoiceDate! >= from ||
+      g.returns.some((r) => r.date >= from);
+    if (!activeInYear && toEnd >= contribution) continue;
+    const { grand: _g, docs: _d, ...c } = g;
+    out.push({
+      ...c,
+      date: firstPaid?.date ?? g.invoiceDate!,
+      amount,
+      invoiced: contribution,
+      pledged: contribution > toEnd ? contribution - toEnd : 0n,
+    });
+  }
+  return out;
+}
+
+/** Live payments and settling journal lines on these invoices, by date. */
+async function settlementsOf(
+  fyo: Fyo,
+  names: string[]
+): Promise<{ date: string; amount: bigint }[]> {
+  const out: { date: string; amount: bigint }[] = [];
+  const pays = (await fyo.db.getAllRaw(ModelNameEnum.PaymentFor, {
+    fields: ['parent', 'amount'],
+    filters: {
+      referenceType: ModelNameEnum.SalesInvoice,
+      referenceName: ['in', names],
+    },
+  })) as Record<string, unknown>[];
+  for (const p of pays) {
+    const [h] = (await fyo.db.getAllRaw(ModelNameEnum.Payment, {
+      fields: ['date', 'paymentType', 'submitted', 'cancelled'],
+      filters: { name: String(p.parent) },
+    })) as Record<string, unknown>[];
+    if (!h?.submitted || h.cancelled) continue;
+    const a = toCents(p.amount);
+    out.push({
+      date: isoDay(h.date),
+      amount: h.paymentType === 'Pay' ? -a : a,
+    });
+  }
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntryAccount, {
+    fields: ['parent', 'debit', 'credit'],
+    filters: {
+      referenceType: ModelNameEnum.SalesInvoice,
+      referenceName: ['in', names],
+    },
+  })) as Record<string, unknown>[];
+  for (const l of lines) {
+    const [h] = (await fyo.db.getAllRaw(ModelNameEnum.JournalEntry, {
+      fields: ['date', 'submitted', 'cancelled'],
+      filters: { name: String(l.parent) },
+    })) as Record<string, unknown>[];
+    if (!h?.submitted || h.cancelled) continue;
+    out.push({
+      date: isoDay(h.date),
+      amount: toCents(l.credit) - toCents(l.debit),
+    });
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 /**
