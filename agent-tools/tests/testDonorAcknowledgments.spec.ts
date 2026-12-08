@@ -86,11 +86,13 @@ async function post(docs: { schemaName: string; name: string }[]) {
   if (out.posted !== docs.length)
     throw new Error(JSON.stringify(out.stoppedAt));
 }
+/** A posted sales invoice, paid in full on its date unless `paid` is null. */
 async function invoice(
   party: string,
   date: string,
   item: string,
-  rate: string
+  rate: string,
+  paid: string | null = date
 ) {
   const d = await write('create_draft_sales_invoice', {
     party,
@@ -98,7 +100,21 @@ async function invoice(
     items: [{ item, quantity: 1, rate, tax: null }],
   });
   await post([{ schemaName: 'SalesInvoice', name: d.name }]);
+  if (paid) await pay(d.name, paid, rate);
   return d.name as string;
+}
+/** v2 addendum: money received against an invoice. */
+async function pay(inv: string, date: string, amount: string) {
+  const p = await write('create_draft_payment', {
+    invoiceType: 'SalesInvoice',
+    invoice: inv,
+    date,
+    amount,
+    cashAccount: 'Cash',
+    paymentMethod: 'Cash',
+  });
+  await post([{ schemaName: 'Payment', name: p.payment.name }]);
+  return p.payment.name as string;
 }
 async function journal(date: string, lines: Record<string, unknown>[]) {
   const j = await write('create_draft_journal_entry', {
@@ -241,6 +257,8 @@ test('setup: a US company, a flagged group, donors', async (t) => {
   for (const name of ['Festival Sponsor', 'Donor Beta', 'Donor Gamma']) {
     await write('create_party', { name, role: 'Customer' });
   }
+  // v2 addendum: part-paid gifts.
+  await write('update_accounting_settings', { enablePartialPayment: true });
   t.pass('company set up');
 });
 
@@ -644,6 +662,7 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
   });
   await post([{ schemaName: 'SalesInvoice', name: inv.name }]);
   D.kappa = inv.name;
+  await pay(D.kappa, '2026-05-01', '400.00');
   await write('set_contribution_value', {
     schemaName: 'SalesInvoice',
     name: D.kappa,
@@ -748,6 +767,160 @@ test('v2 S3 1: a value above 0 needs a description', async (t) => {
   t.equal(p.payload.details?.field, 'description');
 });
 
+test('v2 addendum 1: an unpaid invoice is pledged, not received (lead)', async (t) => {
+  await write('create_party', { name: 'Donor Lambda', role: 'Customer' });
+  D.lambda = await invoice(
+    'Donor Lambda',
+    '2026-02-01',
+    'Festival Sponsorship',
+    '600.00',
+    null
+  );
+  let r = await read('get_donor_contributions', { year: 2026 });
+  let l = donor(r, 'Donor Lambda');
+  t.deepEqual(
+    [l.contributions.length, l.total, l.pledged],
+    [0, '0.00', '600.00'],
+    'unpaid: nothing received, 600 pledged'
+  );
+  t.deepEqual(
+    l.pledges.map((x: Any) => [x.name, x.pledged]),
+    [[D.lambda, '600.00']],
+    'listed as pledged, not yet received'
+  );
+  let c = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.notOk(
+    listed([...c.missingAcknowledgments, ...c.missingDisclosures], D.lambda),
+    'a pledge is in no check'
+  );
+  const none = await fails('print_donor_letter', {
+    party: 'Donor Lambda',
+    year: 2026,
+  });
+  t.equal(none.details?.code, 'NO_CONTRIBUTIONS', 'and no letter');
+
+  D.lambdaPay = await pay(D.lambda, '2026-02-10', '200.00');
+  r = await read('get_donor_contributions', { year: 2026 });
+  l = donor(r, 'Donor Lambda');
+  const g = contribution(r, 'Donor Lambda', D.lambda);
+  t.deepEqual(
+    [g?.amount, g?.invoiced, g?.pledged, g?.date, g?.invoiceDate],
+    ['200.00', '600.00', '400.00', '2026-02-10', '2026-02-01'],
+    'part-paid: received only what was paid, on the payment date'
+  );
+  t.deepEqual(
+    [l.total, l.deductible, l.pledged],
+    ['200.00', '200.00', '400.00']
+  );
+  c = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.notOk(
+    listed(c.missingAcknowledgments, D.lambda),
+    '200 received: under 250'
+  );
+  const letter = await write('print_donor_letter', {
+    party: 'Donor Lambda',
+    year: 2026,
+  });
+  t.deepEqual(
+    letter.covered.map((x: Any) => [x.name, x.amount]),
+    [[D.lambda, '200.00']],
+    'the letter says what was received'
+  );
+  const lt = (await renderDonorLetter(letter.letter)).texts.join(' ');
+  t.notOk(
+    lt.includes('600.00') || lt.includes('400.00'),
+    'no pledge in the letter'
+  );
+
+  await pay(D.lambda, '2027-01-05', '150.00');
+  const r26 = await read('get_donor_contributions', { year: 2026 });
+  t.equal(
+    contribution(r26, 'Donor Lambda', D.lambda)?.amount,
+    '200.00',
+    'a 2027 payment leaves 2026 as it was'
+  );
+  t.equal(
+    contribution(r26, 'Donor Lambda', D.lambda)?.pledged,
+    '400.00',
+    'pledged as at 31 Dec 2026'
+  );
+  const r27 = await read('get_donor_contributions', { year: 2027 });
+  t.deepEqual(
+    [
+      contribution(r27, 'Donor Lambda', D.lambda)?.amount,
+      contribution(r27, 'Donor Lambda', D.lambda)?.pledged,
+    ],
+    ['150.00', '250.00'],
+    'received in 2027: 150, 250 still pledged'
+  );
+
+  // An invoice with a non-contribution line: what was paid counts pro rata.
+  const mixed = await write('create_draft_sales_invoice', {
+    party: 'Donor Lambda',
+    date: '2026-03-01',
+    items: [
+      { item: 'Festival Sponsorship', quantity: 1, rate: '300.00', tax: null },
+      { item: 'Gift Shop Item', quantity: 1, rate: '100.00', tax: null },
+    ],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: mixed.name }]);
+  await pay(mixed.name, '2026-03-02', '200.00');
+  const rm = await read('get_donor_contributions', { year: 2026 });
+  t.deepEqual(
+    [
+      contribution(rm, 'Donor Lambda', mixed.name)?.amount,
+      contribution(rm, 'Donor Lambda', mixed.name)?.pledged,
+    ],
+    ['150.00', '150.00'],
+    'half of a 400 invoice paid: half of its 300 contribution received'
+  );
+});
+
+test('v2 addendum 2–3: the 250 test on the contribution, the 75 on the payment, at the boundaries', async (t) => {
+  const cases: [string, string, string | null][] = [
+    ['Donor Mu', '250.00', null],
+    ['Donor Nu', '249.99', null],
+    ['Donor Rho', '350.00', '100.00'],
+    ['Donor Sigma', '349.99', '100.00'],
+    ['Donor Xi', '300.00', '100.00'],
+    ['Donor Omicron', '75.00', '10.00'],
+    ['Donor Pi', '75.01', '10.00'],
+  ];
+  const n: Record<string, string> = {};
+  for (const [party, amount, value] of cases) {
+    await write('create_party', { name: party, role: 'Customer' });
+    n[party] = await gift(party, '2026-06-01', amount);
+    if (value)
+      await write('set_contribution_value', {
+        schemaName: 'JournalEntry',
+        name: n[party],
+        value,
+        description: 'a dinner',
+      });
+  }
+  const c = await read('get_donor_acknowledgment_check', { year: 2026 });
+  const ack = (p: string) => listed(c.missingAcknowledgments, n[p]);
+  const disc = (p: string) => listed(c.missingDisclosures, n[p]);
+  t.ok(ack('Donor Mu'), 'a contribution of 250.00 needs a letter');
+  t.notOk(ack('Donor Nu'), '249.99 does not');
+  t.ok(
+    ack('Donor Rho'),
+    '350 with a 100 dinner: a 250.00 contribution needs a letter'
+  );
+  t.notOk(ack('Donor Sigma'), '349.99 with a 100 dinner: 249.99, no letter');
+  t.notOk(
+    ack('Donor Xi'),
+    '300 with a 100 dinner: a 200 contribution, no acknowledgment needed'
+  );
+  t.ok(disc('Donor Xi'), 'but the disclosure is (300 paid, over 75)');
+  t.notOk(
+    disc('Donor Omicron'),
+    'a 75.00 payment with value in return: no disclosure'
+  );
+  t.ok(disc('Donor Pi'), '75.01: a disclosure');
+  t.notOk(ack('Donor Pi') || ack('Donor Omicron'), 'neither needs a letter');
+});
+
 test('views and the approver POSTs', async (t) => {
   const v = await view('donors', { year: '2026' });
   t.equal(v.status, 200);
@@ -780,9 +953,12 @@ test('views and the approver POSTs', async (t) => {
   t.equal(l.status, 200, 'the Human produces a letter');
   t.ok(l.payload.letter.pdfBase64.startsWith('JVBER'));
   keep('donor-letter-beta-two-gifts.pdf', l.payload.letter.pdfBase64);
-  t.equal(
-    (await read('get_donor_acknowledgment_check', { year: 2026 })).ok,
-    true,
+  t.notOk(
+    listed(
+      (await read('get_donor_acknowledgment_check', { year: 2026 }))
+        .missingAcknowledgments,
+      D.beta400
+    ),
     'the 400 is covered now'
   );
   t.equal(
