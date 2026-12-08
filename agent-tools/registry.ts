@@ -87,6 +87,7 @@ import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
+import { getForm990Summary } from './tools/us990';
 import { getSetupStatusTool } from './tools/setupStatus';
 import {
   calculateVnPayrollTool,
@@ -418,6 +419,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getGstr1Tool,
     getSalesTaxLiabilityTool,
     get1099Totals,
+    getForm990Summary,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,

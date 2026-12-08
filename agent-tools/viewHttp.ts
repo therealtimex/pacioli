@@ -327,6 +327,7 @@ export const VIEW_ROUTES = [
   'gstr-1',
   'sales-tax',
   '1099-totals',
+  'form-990-summary',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -1018,6 +1019,18 @@ const form1099Query = s.object({
   ...Object.fromEntries(
     BOX_KEYS.map((k) => [`t.${k}`, s.optional(s.money({}))])
   ),
+});
+// #94: the Form 990 summary. Stated years as `stated.2025=31000.00`
+// (their source reads "stated on the page").
+const form990Query = s.object({
+  fiscalYear: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a year, e.g. 2026',
+  }),
+  firstTaxYear: s.optional(
+    s.string({ pattern: /^\d{4}$/, patternHint: 'a year, e.g. 2024' })
+  ),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
 });
 // #30: US sales tax by jurisdiction.
 const salesTaxQuery = s.object({
@@ -2010,6 +2023,32 @@ const ROUTES: Record<
           toDate: q.to,
           format: q.format,
           table: q.table,
+        })
+      ),
+    };
+  },
+
+  async 'form-990-summary'(fyo, query) {
+    const stated = Object.entries(query)
+      .filter(([k]) => /^stated\.\d{4}$/.test(k))
+      .map(([k, v]) => ({
+        fiscalYear: k.slice('stated.'.length),
+        amount: v,
+        source: 'stated on the page',
+      }));
+    const rest = Object.fromEntries(
+      Object.entries(query).filter(([k]) => !k.startsWith('stated.'))
+    );
+    const q = parse<InferShape<typeof form990Query.shape>>(form990Query, rest);
+    return {
+      form990: await read(
+        fyo,
+        'get_form_990_summary',
+        defined({
+          fiscalYear: q.fiscalYear,
+          firstTaxYear: q.firstTaxYear,
+          format: q.format,
+          statedGrossReceipts: stated.length ? stated : undefined,
         })
       ),
     };
