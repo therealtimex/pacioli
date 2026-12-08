@@ -183,9 +183,11 @@ watch(conflict, (x) => {
 const allPicked = computed(
   () => picks.value.length > 0 && picks.value.every(Boolean)
 );
+/** The counted line appears with the new answer: focus it then (S3 3). */
+const focusCounted = ref(false);
 async function countPicks() {
+  focusCounted.value = true;
   await setBudgets(budgetsFromPicks(picks.value));
-  void focusAfter(() => '[data-test="projects-budgets-counted"]');
 }
 const overlapYear = (o: { budgets: { fromDate: string; toDate: string }[] }) =>
   [...new Set(o.budgets.map(budgetYear))].join(', ');
@@ -221,6 +223,26 @@ const pct = (f: ProjectFigures) =>
 const change = (f: ProjectFigures) =>
   f.change ? changeCell(f.change, (v) => amt(v), session.lang) : dash;
 
+/** S2-3: a card's lines; no budget and no % are said, not dashed. */
+const cardFigures = (f: ProjectFigures) =>
+  f.budget === null
+    ? t('projects.figuresNoBudget', { actual: amt(f.actual) })
+    : t('projects.figuresLine', {
+        budget: amt(f.budget),
+        actual: amt(f.actual),
+        percent: pct(f),
+      });
+const cardChange = (
+  ch: NonNullable<ProjectFigures['change']>,
+  previous: string
+) => {
+  const amount = signedAmount(ch.amount, (v) => amt(v));
+  const percent = changePercentText(ch.percent, session.lang);
+  return percent
+    ? t('projects.changeLine', { previous, amount, percent })
+    : t('projects.changeLineAmount', { previous, amount });
+};
+
 /** The rows of a section: its accounts, then its total. */
 const rowsOf = (s: (typeof SECTIONS)[number]) =>
   c.value
@@ -247,6 +269,14 @@ const frame = ref<{ $el?: HTMLElement } | null>(null);
 watch(c, async (x) => {
   if (!x) return;
   await nextTick();
+  if (focusCounted.value) {
+    focusCounted.value = false;
+    (
+      globalThis.document?.querySelector?.(
+        '[data-test="projects-budgets-counted"]'
+      ) as HTMLElement | null
+    )?.focus?.();
+  }
   const el = frame.value?.$el;
   const wide = globalThis.matchMedia?.('(min-width: 1024px)')?.matches;
   if (el && wide) el.scrollLeft = el.scrollWidth;
@@ -644,28 +674,14 @@ watch(
               >
                 <p class="font-semibold break-words">{{ f.project }}</p>
                 <p class="tnum break-words" data-test="projects-card-figures">
-                  {{
-                    t('projects.figuresLine', {
-                      budget: budgetText(f),
-                      actual: amt(f.actual),
-                      percent: pct(f),
-                    })
-                  }}
+                  {{ cardFigures(f) }}
                 </p>
                 <p
                   v-if="i > 0 && f.change"
                   class="tnum break-words text-text-muted"
                   data-test="projects-card-change"
                 >
-                  {{
-                    t('projects.changeLine', {
-                      previous: c.projects[i - 1],
-                      amount: signedAmount(f.change.amount, (v) => amt(v)),
-                      percent:
-                        changePercentText(f.change.percent, session.lang) ??
-                        dash,
-                    })
-                  }}
+                  {{ cardChange(f.change, c.projects[i - 1]) }}
                 </p>
               </div>
             </Card>
