@@ -3,7 +3,7 @@
   "name": "United States - Nonprofit (net assets)",
   "reportingPack": "us-nonprofit",
   "accountNameFormat": "number-first",
-  "about": "#89, a chart for a US nonprofit (FASB ASC 958). Numbers: 1xxx assets, 2xxx liabilities, 3xxx net assets, 4xxx revenue and support (41 contributions, 42 program service revenue, 43 special events, 49 other income), 5xxx program services, 6xxx management and general, 7xxx fundraising, 8xxx direct costs of special events, 9xxx other expenses. The hundreds are groups; an organisation adds its own accounts inside a group's hundred.",
+  "about": "#89, a chart for a US nonprofit (FASB ASC 958). Numbers: 1xxx assets, 2xxx liabilities, 3xxx net assets, 4xxx revenue and support (41 contributions, 42 program service revenue, 43 special events and gaming, 48 net assets released from restrictions, 49 other income), 5xxx program services, 6xxx management and general, 7xxx fundraising, 8xxx direct costs of special events and gaming, 9xxx other expenses. The hundreds are groups; an organisation adds its own accounts inside a group's hundred.",
   "defaults": {
     "writeOffAccount": "6950",
     "roundOffAccount": "6900",
@@ -83,7 +83,8 @@
         "accountNumber": "4100",
         "Individual contributions": { "accountNumber": "4110" },
         "Grants from foundations and businesses": { "accountNumber": "4120" },
-        "In-kind contributions": { "accountNumber": "4130" }
+        "In-kind contributions": { "accountNumber": "4130" },
+        "Government grants": { "accountNumber": "4140" }
       },
       "Program service revenue": {
         "accountNumber": "4200",
@@ -94,8 +95,10 @@
         "accountNumber": "4300",
         "Event registrations": { "accountNumber": "4310" },
         "Event sponsorships": { "accountNumber": "4320" },
-        "Event sales (raffle, merchandise)": { "accountNumber": "4330" }
+        "Event merchandise and other sales": { "accountNumber": "4330" },
+        "Raffles and other gaming": { "accountNumber": "4340" }
       },
+      "Net assets released from restrictions": { "accountNumber": "4800" },
       "Other income": {
         "accountNumber": "4900",
         "Interest and dividends": { "accountNumber": "4910" },
@@ -135,7 +138,8 @@
         "accountNumber": "8000",
         "Venue and equipment": { "accountNumber": "8100" },
         "Food and supplies": { "accountNumber": "8200" },
-        "Prizes and other direct costs": { "accountNumber": "8300" }
+        "Event prizes and other direct costs": { "accountNumber": "8300" },
+        "Gaming prizes and direct costs": { "accountNumber": "8400" }
       },
       "Other expenses": {
         "accountNumber": "9000",
