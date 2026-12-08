@@ -9,6 +9,8 @@ const form = (extra: Record<string, unknown> = {}) =>
     restriction: GRANT,
     currency: 'USD',
     date: '2026-12-08',
+    // The gallery has no server: a save answers as the core would.
+    send: async () => ({ draft: { name: 'JV-2010', amount: '400.00' } }),
     ...extra,
   });
 

@@ -22,10 +22,18 @@ defineProps<{
 }>();
 const emit = defineEmits<{ (e: 'release', r: DonorRestriction): void }>();
 
-const ENTRY_KINDS = ['contribution', 'release', 'opening', 'other'];
-const kindWord = (k: string) =>
-  ENTRY_KINDS.includes(k) ? t(`restrictions.entry.${k}`) : k;
+/** Each entry kind's words (keys never end in `.other`, a plural form's). */
+const ENTRY_WORDS: Record<string, string> = {
+  contribution: 'restrictions.entry.gift',
+  release: 'restrictions.entry.release',
+  opening: 'restrictions.entry.opening',
+  other: 'restrictions.entry.adjusted',
+};
+const kindWord = (k: string) => (ENTRY_WORDS[k] ? t(ENTRY_WORDS[k]) : k);
 const FIGURES = ['contributed', 'released', 'other', 'left'] as const;
+/** A figure's label key: `other` reads `restrictions.otherAmount`. */
+const figureKey = (f: string) =>
+  f === 'other' ? 'restrictions.otherAmount' : `restrictions.${f}`;
 </script>
 
 <template>
@@ -83,7 +91,7 @@ const FIGURES = ['contributed', 'released', 'other', 'left'] as const;
       data-test="restriction-figures"
     >
       <div v-for="f in FIGURES" :key="f" :data-figure="f">
-        <dt class="text-text-muted">{{ t(`restrictions.${f}`) }}</dt>
+        <dt class="text-text-muted">{{ t(figureKey(f)) }}</dt>
         <dd class="tnum font-semibold">
           {{ amt(restriction[f], currency) }}
         </dd>

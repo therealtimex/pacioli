@@ -18771,7 +18771,8 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
         ],
         [
           translate('en', 'nav.reports'),
-          reports.children!.filter((l) => !l.india).map((l) => l.to),
+          // #90: Donor restrictions is a nonprofit pack company's only.
+          reports.children!.filter((l) => !l.india && !l.pack).map((l) => l.to),
           ['/pl'],
         ],
       ],

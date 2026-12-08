@@ -23,7 +23,7 @@ import {
   restrictionStatus,
 } from '../lib/restrictions';
 import { session, t } from '../lib/session';
-import { api, token } from '../lib/useApi';
+import { api, handleError, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
 import Alert from '../components/ui/Alert.vue';
@@ -80,6 +80,8 @@ const saved = ref<{
   restriction: string;
   reason: string;
 } | null>(null);
+const sendRelease = (body: Record<string, unknown>) =>
+  api.createDraft(token(), 'restriction-release', body);
 function onSaved(out: NonNullable<typeof saved.value>) {
   saved.value = out;
   releasing.value = '';
@@ -199,6 +201,8 @@ watch([asOf, status], () => {
             :currency="currency"
             :decimals="decimals"
             :date="asOf"
+            :send="sendRelease"
+            :describe="handleError"
             @saved="onSaved"
             @cancel="releasing = ''"
           />
@@ -215,7 +219,15 @@ watch([asOf, status], () => {
               v-for="f in ['contributed', 'released', 'other', 'left'] as const"
               :key="f"
             >
-              <dt class="text-text-muted">{{ t(`restrictions.${f}`) }}</dt>
+              <dt class="text-text-muted">
+                {{
+                  t(
+                    f === 'other'
+                      ? 'restrictions.otherAmount'
+                      : `restrictions.${f}`
+                  )
+                }}
+              </dt>
               <dd class="tnum font-semibold">
                 {{ amt(data.data.value.totals[f], currency) }}
               </dd>

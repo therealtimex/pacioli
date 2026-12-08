@@ -9,9 +9,12 @@
  * The page's own checks first (lib/restrictions releaseIssues), then the
  * core's refusals, each in words at its field (`amount`, `date`, the
  * restriction) when its code is known, else the server's text there.
+ *
+ * The page sends it (`send`, POST with the approver token) and words any
+ * other failure (`describe`): the component itself calls no API, so the
+ * gallery shows it without a server.
  */
 import { nextTick, ref } from 'vue';
-import { ApiError } from '../lib/api';
 import { saveKey } from '../lib/draftForm';
 import { amt, today } from '../lib/format';
 import {
@@ -24,7 +27,6 @@ import {
   type ReleaseIssue,
 } from '../lib/restrictions';
 import { session, t } from '../lib/session';
-import { api, handleError, token } from '../lib/useApi';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import FieldError from './ui/FieldError.vue';
@@ -39,10 +41,22 @@ const props = withDefaults(
     decimals?: number;
     /** The date the form starts with (the page's as-of date). */
     date?: string;
+    /** Sends the body (the page: api.createDraft 'restriction-release'). */
+    send: (
+      body: Record<string, unknown>
+    ) => Promise<{ draft: Record<string, unknown> }>;
+    /** Words for a failure that isn't a field's (the page: handleError). */
+    describe?: (err: unknown) => string;
     /** For the gallery: issues to show as if checked. */
     initialIssues?: ReleaseIssue[];
   }>(),
-  { decimals: 2, date: '', initialIssues: () => [] }
+  {
+    decimals: 2,
+    date: '',
+    initialIssues: () => [],
+    describe: (err: unknown) =>
+      err instanceof Error ? err.message : String(err),
+  }
 );
 const emit = defineEmits<{
   (
@@ -82,9 +96,7 @@ async function save() {
   if (issues.value.length) return focusFirst();
   saving.value = true;
   try {
-    const out = await api.createDraft(
-      token(),
-      'restriction-release',
+    const out = await props.send(
       releaseBody(
         form.value,
         session.name,
@@ -104,22 +116,26 @@ async function save() {
       reason: form.value.reason.trim(),
     });
   } catch (err) {
-    const d = (
-      err instanceof ApiError ? err.details ?? {} : {}
-    ) as { reason?: unknown; field?: unknown };
-    if (err instanceof ApiError && (d.reason || d.field)) {
-      const words = restrictionRefusal(err.details, {
+    // A refusal at a field: the core's `details` (reason, field).
+    const details = (err as { details?: unknown } | null)?.details;
+    const d = (details ?? {}) as { reason?: unknown; field?: unknown };
+    if (d.reason || d.field) {
+      const words = restrictionRefusal(details, {
         restriction: form.value.restriction,
         amount: form.value.amount.trim() || r.left,
         date: form.value.date,
         availableFrom: r.availableFrom ?? undefined,
       });
       issues.value = [
-        { field: releaseField(err.details), ...(words ?? {}), message: err.message },
+        {
+          field: releaseField(details),
+          ...(words ?? {}),
+          message: (err as Error).message,
+        },
       ];
       return focusFirst();
     }
-    refused.value = handleError(err);
+    refused.value = props.describe(err);
   } finally {
     saving.value = false;
   }
