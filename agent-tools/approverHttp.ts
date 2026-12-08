@@ -37,9 +37,13 @@
  *   GET  /api/approvals?selfApproved=1  (also with kind=batch) self-approvals only
  * #70 (lead r128), the inbox:
  *   GET  /api/approvals?kind=all        singles and batches in one list, each
- *                                       with `overview`; waiting=1 | decided=1,
+ *                                       with `overview`; waiting=1 | waiting=0
+ *                                       | decided=1, status, action,
  *                                       order=asc|desc, limit (50), offset;
  *                                       → { count, total, waitingCount, requests }
+ *   GET  /api/approvals?kind=all&waiting=1&limit=0
+ *                                       the waiting count only, from two
+ *                                       index reads (task 70: the navigation)
  *
  * Every request needs `Authorization: Bearer <PACIOLI_APPROVER_TOKEN>`.
  * There is no loopback exemption, the agent token is refused, and the
@@ -60,6 +64,8 @@ import {
   timeZoneRefusal,
 } from 'models/companyTimeZone';
 import {
+  AGENT_APPROVAL,
+  APPROVAL_ACTIONS,
   ApprovalStatus,
   POSTABLE_SCHEMAS,
   agentToken,
@@ -77,7 +83,15 @@ import {
   toAgentToolError,
   validationError,
 } from './errors';
-import { BATCH_ID, BatchStatus, decideBatch, describeBatch, getBatch, listBatches } from './batches';
+import {
+  AGENT_APPROVAL_BATCH,
+  BATCH_ID,
+  BatchStatus,
+  decideBatch,
+  describeBatch,
+  getBatch,
+  listBatches,
+} from './batches';
 import { importSourceOf } from './tools/csvImport';
 import { bearerOf } from './http';
 import {
@@ -264,11 +278,89 @@ const listSpec = s.object({
  */
 const answer = <T>(value: T): T => value;
 
+/**
+ * Task 70 v2 (Product/UX S3 1 on v1): the Decided tab's filters are the
+ * words a decided row's badge can show (shownStatusOf), so each filter
+ * finds the rows that say it.
+ */
+const INBOX_STATUSES = [
+  'approved',
+  'posted',
+  'partly-posted',
+  'unused',
+  'stale',
+  'unverifiable',
+  'asked-again',
+  'lapsed',
+  'superseded',
+  'rejected',
+  'invalid',
+] as const;
+
+/**
+ * The states a newer request for the same document takes over: as the
+ * page's StatusBadge (ui/src/lib/statusShown.ts) reads them.
+ */
+const ASKED_AGAIN_OVER = ['pending', 'approved', 'stale', 'unverifiable'];
+
+/**
+ * Task 70 v2: the word a row's badge shows. Its effective status when it
+ * differs from the stored one, else the stored one; "asked-again" when a
+ * newer request for the same document took over a state that still waited
+ * or could post. The same rule as ui/src/lib/statusShown.ts.
+ */
+export function shownStatusOf(r: {
+  status: string;
+  effectiveStatus?: string;
+  askedAgainAs?: string | null;
+}): string {
+  const e = r.effectiveStatus;
+  const s = e && e !== r.status ? e : r.status;
+  return r.askedAgainAs && ASKED_AGAIN_OVER.includes(s) ? 'asked-again' : s;
+}
+
 const allSpec = s.object({
   order: s.optional(s.enum(['asc', 'desc'] as const)),
   limit: s.optional(s.int({ min: 0, max: 500, description: 'Default 50; 0 gives the counts only.' })),
   offset: s.optional(s.int({ min: 0, max: 1_000_000 })),
+  // Task 70 (lead's decisions): the Decided tab's one filter.
+  status: s.optional(
+    s.enum(INBOX_STATUSES, "the word a decided row's badge shows")
+  ),
+  // Task 70: the #53 action filter, on the server so paging stays right.
+  action: s.optional(s.enum(APPROVAL_ACTIONS)),
 });
+
+/**
+ * Task 70: where a request stands in the inbox, from its stored status
+ * alone. A pending batch another has superseded waits for no one, and was
+ * never decided: superseded, as a superseded single is.
+ */
+type InboxPlace = 'waiting' | 'approved' | 'rejected' | 'superseded';
+function placeOf(status: string, supersededBy?: string | null): InboxPlace {
+  if (status === 'pending') return supersededBy ? 'superseded' : 'waiting';
+  if (status === 'approved' || status === 'rejected' || status === 'superseded')
+    return status;
+  return 'superseded';
+}
+
+/**
+ * Task 70 (lead's decisions: "a cheap waiting count from the server for the
+ * navigation"): what waits for a decision, from two reads of names and
+ * statuses only. No record is loaded or described. The same rule as
+ * `waits` in listAll: pending, and for a batch not superseded.
+ */
+export async function countWaiting(fyo: Fyo): Promise<number> {
+  const singles = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+    fields: ['name'],
+    filters: { status: 'pending' },
+  })) as unknown[];
+  const batches = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+    fields: ['name', 'supersededBy'],
+    filters: { status: 'pending' },
+  })) as { supersededBy?: string | null }[];
+  return singles.length + batches.filter((b) => !b.supersededBy).length;
+}
 
 /**
  * #70 (lead r128; Product/UX S2-1, S2-3): single approvals and batches in
@@ -277,12 +369,21 @@ const allSpec = s.object({
  * before paging. `waitingCount` counts what waits for a decision, whatever
  * the filter: pending, and for a batch not superseded.
  *
- * - `waiting=1`: those rows only.
+ * - `waiting=1`: those rows only; `waiting=0` (task 70, the Decided tab):
+ *   every row that doesn't wait (approved, rejected, superseded).
  * - `decided=1`: approved or rejected.
+ * - `status` (task 70 v2): the word the row's badge shows (shownStatusOf:
+ *   approved, posted, partly-posted, unused, stale, unverifiable,
+ *   asked-again, lapsed, superseded, rejected or invalid).
+ * - `action` (task 70, #53): submit, cancel or confirm.
  * - `selfApproved` as on the other lists.
  *
  * Each row is as the old lists give it, with `kind` 'single' or 'batch' and
- * `overview`. Only the page's rows are described.
+ * `overview`. Only the page's rows are described, and with `status` every
+ * row the other filters keep, since the badge's word needs it.
+ *
+ * `limit=0` with `waiting=1` and no other filter is the navigation's count:
+ * countWaiting only, nothing loaded.
  */
 async function listAll(
   fyo: Fyo,
@@ -301,18 +402,37 @@ async function listAll(
     // verifier-2 r101 note 2: an empty value is no value (not 0).
     ...(q.limit !== undefined && q.limit !== '' ? { limit: Number(q.limit) } : {}),
     ...(q.offset !== undefined && q.offset !== '' ? { offset: Number(q.offset) } : {}),
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.action ? { action: q.action } : {}),
   });
   const selfApproved = selfApprovedFilter(q);
   const limit = opts.limit ?? 50;
   const offset = opts.offset ?? 0;
 
   return await serialized(async () => {
+    const waitingCount = await countWaiting(fyo);
+    if (
+      limit === 0 &&
+      waiting === true &&
+      selfApproved === undefined &&
+      !opts.status &&
+      !opts.action
+    ) {
+      return { count: 0, total: waitingCount, waitingCount, offset, limit, requests: [] };
+    }
     type Row = {
       id: string;
       requestedAt: string;
       status: string;
-      waits: boolean;
+      place: InboxPlace;
+      action: string;
+      batch: boolean;
       describe: () => Promise<InboxRow>;
+    };
+    /** Described once: the filter and the page share it. */
+    const once = (f: () => Promise<InboxRow>) => {
+      let p: Promise<InboxRow> | null = null;
+      return () => (p ??= f());
     };
     const rows: Row[] = [];
     // #87 S3-4: each request's siblings (same document and action), from
@@ -332,8 +452,10 @@ async function listAll(
         id: r.id,
         requestedAt: r.requestedAt ?? '',
         status: r.status,
-        waits: r.status === 'pending',
-        describe: async () => ({
+        place: placeOf(r.status),
+        action: r.action ?? 'submit',
+        batch: false,
+        describe: once(async () => ({
           kind: 'single' as const,
           ...(await describeApproval(fyo, r, {
             checkPosting: false,
@@ -344,7 +466,7 @@ async function listAll(
               byDoc.get(`${r.schemaName}\u0000${r.name}\u0000${r.action}`) ??
               [],
           })),
-        }),
+        })),
       });
     }
     for (const b of await listBatches(fyo, { selfApproved })) {
@@ -352,11 +474,14 @@ async function listAll(
         id: b.id,
         requestedAt: b.requestedAt ?? '',
         status: b.status,
-        waits: b.status === 'pending' && !b.supersededBy,
-        describe: () =>
+        place: placeOf(b.status, b.supersededBy),
+        action: b.action ?? 'submit',
+        batch: true,
+        describe: once(() =>
           describeBatch(fyo, b, {
             checkCurrent: b.status === 'pending' ? 'quick' : false,
-          }),
+          })
+        ),
       });
     }
     const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
@@ -367,17 +492,29 @@ async function listAll(
         a.id.localeCompare(b.id)
     );
     if (opts.order !== 'asc') rows.reverse();
-    const kept = waiting
-      ? rows.filter((r) => r.waits)
-      : decided
-      ? rows.filter((r) => r.status === 'approved' || r.status === 'rejected')
-      : rows;
+    let kept = rows.filter(
+      (r) =>
+        (waiting === undefined || (r.place === 'waiting') === waiting) &&
+        (!decided || r.status === 'approved' || r.status === 'rejected') &&
+        (!opts.action || r.action === opts.action)
+    );
+    const status = opts.status;
+    if (status) {
+      // Task 70 v2 (S3 1): by the word the row's badge shows, which needs
+      // each row described (once: the page reuses it).
+      const out: Row[] = [];
+      for (const r of kept) {
+        const d = (await r.describe()) as Parameters<typeof shownStatusOf>[0];
+        if (shownStatusOf(d) === status) out.push(r);
+      }
+      kept = out;
+    }
     const requests = [];
     for (const r of kept.slice(offset, offset + limit)) requests.push(await r.describe());
     return {
       count: requests.length,
       total: kept.length,
-      waitingCount: rows.filter((r) => r.waits).length,
+      waitingCount,
       offset,
       limit,
       requests,

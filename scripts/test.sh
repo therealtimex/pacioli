@@ -44,10 +44,10 @@
 # testTillCompanyDay (core2 r105).
 # 280 with #71's testNavSections (task 71); 281 with #75's
 # testOrderQuoteStatus (task 75); 282 with #87's testApproverKeyLog
-# (agent r170).
+# (agent r170); 283 with task 70's testInbox.
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=282
+MIN_SPEC_FILES=283
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
