@@ -13,26 +13,50 @@
  * - **The primary action is Review the oldest.** New journal entry and the
  *   new invoices are secondary.
  * - **Paging:** 100 rows, then Show more by 100.
+ *
+ * Task 70 v2 (Product/UX on v1, lead's v2 items):
+ * - A decided row names the decision ("Approved by …"), not the badge's
+ *   word (S2); the filter is by the badge's word (S3 1); "Posted x of y"
+ *   only on a posted row, and a superseded one names its replacement (S3 5).
+ * - Below 640 px, Review the oldest has a row of its own and the three
+ *   New … actions are in one New disclosure (S3 2).
+ * - Focus: Show more → the first new row; Refresh and Try again stay
+ *   focusable while loading (aria-busy); See what was decided → the
+ *   Decided tab (S3 3).
+ * - A till closing with no sales: each type's own total (S3 4).
+ * - S4s: a waiting row's badge only when it says more than Pending; a
+ *   changed single's refusal line; the drafter named once; each row's link
+ *   named by what, total and who; Back after Show more keeps the rows and
+ *   the place; rows 56 rem at most; the error without its code; an age on
+ *   requests asked before today.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter, RouterLink } from 'vue-router';
 import { APPROVAL_ACTIONS } from '../lib/view';
 import {
   DECIDED_FILTERS,
   INBOX_PAGE,
+  decidedByKey,
+  filterKey,
   inboxPlace,
   inboxQuery,
   inboxRow,
   inboxWhat,
+  inboxKept,
   inboxWho,
+  noteText,
+  replacedBy,
+  showsPosted,
   statusWord,
+  tillWithoutSales,
   type DecidedFilter,
   type InboxListRow,
   type InboxTab,
 } from '../lib/inbox';
 import { t, tn } from '../lib/session';
 import { isCashierWho, requesterText } from '../lib/cashierNames';
-import { amt, day, whenParts } from '../lib/format';
+import { amt, day, daysAgo, whenParts } from '../lib/format';
+import { focusAfter } from '../lib/focusHeading';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -75,13 +99,16 @@ const actionFilter = computed<ActionFilter>(() => {
 // another tab's rows (#11).
 let latest = 0;
 
-async function load(append = false) {
+// S4 (Back after Show more): lib/inbox.ts inboxKept, kept across visits.
+const kept = inboxKept;
+async function load(append = false, size = INBOX_PAGE) {
   // One Show more at a time: a second would ask for the same rows again.
   if (append && more.value) return;
   const seq = ++latest;
   if (append) more.value = true;
   else loading.value = true;
-  failed.value = '';
+  // S3 3: the error and its Try again stay until the answer, so the focused
+  // button isn't removed under the person.
   try {
     const tk = token();
     const [page, first] = await Promise.all([
@@ -92,7 +119,7 @@ async function load(append = false) {
           filter.value,
           actionFilter.value,
           append ? rows.value.length : 0,
-          INBOX_PAGE
+          append ? INBOX_PAGE : size
         )
       ),
       // Review the oldest: the oldest waiting request of any action.
@@ -103,11 +130,15 @@ async function load(append = false) {
     if (seq !== latest) return;
     const got = page.requests.map(inboxRow);
     rows.value = append ? [...rows.value, ...got] : got;
+    failed.value = '';
+    // S3 3: after Show more, focus the first new row.
+    if (append && got.length) void focusAfter(`#${rowLinkId(got[0].id)}`);
     total.value = page.total;
     waitingCount.value = page.waitingCount;
     if (first) oldest.value = first.requests[0]?.id ?? null;
   } catch (err) {
-    const message = handleError(err);
+    // S4: the words only, not the code before them ("UNAVAILABLE: …").
+    const message = handleError(err).replace(/^[A-Z][A-Z0-9_]*:\s*/, '');
     if (seq === latest) failed.value = message;
   } finally {
     if (seq === latest) {
@@ -130,7 +161,51 @@ function go(next: { tab?: InboxTab; filter?: DecidedFilter; action?: string }) {
   });
 }
 
-onMounted(() => load());
+/** The row link's id, for focus and its accessible name's pieces. */
+const rowLinkId = (id: string) => `inbox-row-${id}`;
+
+/** S3 3: Try again keeps focus where it can: on the list once it loads. */
+async function retry() {
+  await load();
+  if (!failed.value) void focusAfter('#approvals-panel');
+}
+
+onMounted(async () => {
+  const back =
+    typeof window !== 'undefined' &&
+    Boolean(
+      (window.history?.state as { forward?: unknown } | null | undefined)
+        ?.forward
+    );
+  if (back && kept.path === route.fullPath && kept.count > INBOX_PAGE) {
+    await load(false, Math.min(500, kept.count));
+    await nextTick();
+    window.scrollTo?.(0, kept.y);
+  } else await load();
+});
+onBeforeUnmount(() => {
+  kept.path = route.fullPath;
+  kept.count = rows.value.length;
+  kept.y = typeof window !== 'undefined' ? window.scrollY ?? 0 : 0;
+});
+/** S3 3: See what was decided goes to the Decided tab, focused. */
+function toDecided() {
+  go({ tab: 'decided' });
+  void focusAfter('#inbox-decided');
+}
+/** S3 2: below 640 px, the New … actions in one disclosure. */
+const newOpen = ref(false);
+function onNewKey(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || !newOpen.value) return;
+  e.stopPropagation();
+  newOpen.value = false;
+  void focusAfter('#inbox-new-toggle');
+}
+function onNewFocusOut(e: FocusEvent) {
+  const to = e.relatedTarget as Node | null;
+  const box = e.currentTarget as Element | null;
+  if (newOpen.value && to && box && !box.contains(to)) newOpen.value = false;
+}
 // A new tab or filter starts empty (loading), never under the last one's rows.
 watch(
   () => [tab.value, filter.value, actionFilter.value],
@@ -145,39 +220,53 @@ const money = (amount: string, currency: string) =>
   `${amt(amount, currency)} ${currency}`;
 const what = (r: InboxListRow) => inboxWhat(t, tn, r, money);
 const who = (r: InboxListRow) => inboxWho(t, r.overview);
+/** S3 4: a till closing with no sales has each type's own total instead. */
 const totalOf = (r: InboxListRow) =>
-  r.overview.total
+  r.overview.total && !tillWithoutSales(r)
     ? money(r.overview.total.amount, r.overview.total.currency)
     : '';
 /**
- * Who decided, by name: "(Human)" after it went (lead's decisions); a
- * Delegate is still said to be one. The name is one unbreakable piece, never
- * broken inside or at its hyphens (Product/UX U1 review S2 2), after the
- * words before it and a space. Every language's key ends with {name}
- * (testInbox pins it).
+ * Who decided, by the decision (task 70 v2, Product/UX S2): "Approved by",
+ * "Rejected by", a Delegate said to be one; never "(Human)". The name is one
+ * unbreakable piece, never broken inside or at its hyphens (Product/UX U1
+ * review S2 2), after the words before it and a space. Every language's key
+ * ends with {name} (testInbox pins it).
  */
 const decidedBy = (r: InboxListRow) =>
   r.decision
     ? {
-        words: t(
-          r.decision.approverKind === 'delegate'
-            ? 'inbox.decidedByDelegate'
-            : 'inbox.decidedBy'
-        )
+        words: t(decidedByKey(r.decision))
           .replace(/\{name\}\s*$/, '')
           .trimEnd(),
         name: r.decision.approverId,
       }
     : null;
+/** S4: an age on a request asked before today ("2 days ago"). */
+const ageOf = (r: InboxListRow) => {
+  const n = daysAgo(r.requestedAt);
+  return n ? tn('inbox.daysAgo', n) : '';
+};
+/** S4: a waiting row's badge only when it says more than Pending. */
+const badgeShown = (r: InboxListRow) => r.shown !== 'pending';
+/** S4: a changed single, waiting, gets the batch's refusal line too. */
+const changedSingle = (r: InboxListRow) =>
+  r.kind === 'single' && r.status === 'pending' && r.shown === 'stale';
+/** S4: an owner's till closing is "at the till", not "drafted in the UI". */
+const draftedWords = (r: InboxListRow) =>
+  r.overview.kind === 'tillSession' || isCashierWho(r.draftedBy)
+    ? isCashierWho(r.draftedBy)
+      ? t('own.draftedAtTill')
+      : t('inbox.atTill')
+    : t('own.draftedInUi');
 /** "Asked" before the time asked; every language's key ends with {when}. */
 const askedWords = computed(() =>
   t('inbox.askedAt')
     .replace(/\{when\}\s*$/, '')
     .trimEnd()
 );
-/** A decided batch: how many of its documents posted. */
+/** S3 5: a batch that posted (all or part): how many of its documents. */
 const postedOf = (r: InboxListRow) =>
-  r.kind === 'batch' && r.status === 'approved' && r.documents > 0
+  showsPosted(r)
     ? t('inbox.posted', { posted: r.posted, documents: r.documents })
     : '';
 
@@ -196,52 +285,77 @@ const tabs = computed(() => [
     attrs: { 'data-tab': 'decided' },
   },
 ]);
-const filterWord = (f: DecidedFilter) =>
-  f === 'decided'
-    ? t('inbox.filter.all')
-    : f === 'self-approved'
-    ? t('filter.selfApproved')
-    : t(`filter.${f}`);
+const filterWord = (f: DecidedFilter) => t(filterKey(f));
 </script>
 
 <template>
   <main class="mx-auto max-w-6xl p-3 sm:p-6 space-y-4">
     <div class="flex flex-wrap items-center gap-3 justify-between">
       <h1 class="text-2xl font-semibold">{{ t('list.title') }}</h1>
-      <div class="flex flex-wrap gap-2" data-test="new-links">
+      <!-- S3 2: below 640 px Review the oldest has a row of its own, and the
+           New … actions are in one New disclosure (ordinary links inside,
+           no menu role, as Companies' Actions); from 640 px they're in the
+           row as before. -->
+      <div class="inbox-actions flex flex-wrap gap-2" data-test="new-links">
         <Button
           v-if="oldest"
           :to="{ name: 'detail', params: { id: oldest } }"
+          class="inbox-oldest"
           data-test="review-oldest"
         >
           {{ t('inbox.reviewOldest') }}
         </Button>
-        <Button
-          variant="outline"
-          :to="{ name: 'new-journal-entry' }"
-          data-test="new-je-link"
+        <div
+          class="inbox-new sm:contents"
+          data-test="new-box"
+          @keydown="onNewKey"
+          @focusout="onNewFocusOut"
         >
-          {{ t('new.journalEntry') }}
-        </Button>
-        <Button
-          variant="outline"
-          :to="{ name: 'new-sales-invoice' }"
-          data-test="new-sales-link"
-        >
-          {{ t('new.salesInvoice') }}
-        </Button>
-        <Button
-          variant="outline"
-          :to="{ name: 'new-purchase-invoice' }"
-          data-test="new-purchase-link"
-        >
-          {{ t('new.purchaseInvoice') }}
-        </Button>
+          <Button
+            id="inbox-new-toggle"
+            variant="outline"
+            class="sm:hidden"
+            :aria-expanded="newOpen ? 'true' : 'false'"
+            aria-controls="inbox-new-panel"
+            data-test="new-toggle"
+            @click="newOpen = !newOpen"
+            >{{ t('inbox.new') }}</Button
+          >
+          <div
+            id="inbox-new-panel"
+            class="inbox-new-panel sm:contents"
+            :class="newOpen ? 'inbox-new-open' : 'hidden'"
+            data-test="new-panel"
+          >
+            <Button
+              variant="outline"
+              :to="{ name: 'new-journal-entry' }"
+              data-test="new-je-link"
+            >
+              {{ t('new.journalEntry') }}
+            </Button>
+            <Button
+              variant="outline"
+              :to="{ name: 'new-sales-invoice' }"
+              data-test="new-sales-link"
+            >
+              {{ t('new.salesInvoice') }}
+            </Button>
+            <Button
+              variant="outline"
+              :to="{ name: 'new-purchase-invoice' }"
+              data-test="new-purchase-link"
+            >
+              {{ t('new.purchaseInvoice') }}
+            </Button>
+          </div>
+        </div>
+        <!-- S3 3: never disabled while it loads, so it keeps the focus. -->
         <Button
           variant="ghost"
-          :disabled="loading"
+          :aria-busy="loading ? 'true' : undefined"
           data-test="refresh"
-          @click="load()"
+          @click="loading || load()"
         >
           {{ t('list.refresh') }}
         </Button>
@@ -295,6 +409,7 @@ const filterWord = (f: DecidedFilter) =>
 
     <div
       id="approvals-panel"
+      tabindex="-1"
       role="tabpanel"
       :aria-labelledby="`inbox-${tab}`"
       class="space-y-3"
@@ -306,13 +421,14 @@ const filterWord = (f: DecidedFilter) =>
           variant="outline"
           size="sm"
           class="mt-2"
+          :aria-busy="loading ? 'true' : undefined"
           data-test="retry"
-          @click="load()"
+          @click="loading || retry()"
           >{{ t('inbox.retry') }}</Button
         >
       </Alert>
       <Skeleton
-        v-if="loading && !rows.length"
+        v-if="loading && !rows.length && !failed"
         :label="t('app.loading')"
         :lines="4"
       />
@@ -335,16 +451,24 @@ const filterWord = (f: DecidedFilter) =>
             :to="{ name: 'list', query: { status: 'decided' } }"
             class="link"
             data-test="to-decided"
+            @click.prevent="toDecided"
             >{{ t('inbox.toDecided') }}</RouterLink
           >
         </template>
       </EmptyState>
 
-      <ul v-if="rows.length" class="space-y-2" data-test="list">
+      <!-- S4: rows 56 rem at most, so a total stays near what it's for. -->
+      <ul v-if="rows.length" class="space-y-2 max-w-4xl" data-test="list">
         <li v-for="r in rows" :key="r.id" :data-id="r.id" data-test="row">
+          <!-- S4: the link is named by what, the total and who, not the
+               whole card with its note. -->
           <Card
+            :id="rowLinkId(r.id)"
             :as="RouterLink"
             :to="{ name: 'detail', params: { id: r.id } }"
+            :aria-labelledby="`${rowLinkId(r.id)}-what ${rowLinkId(
+              r.id
+            )}-total ${rowLinkId(r.id)}-who`"
             class="inbox-row block p-3 sm:p-4 hover:bg-hover"
             :class="
               r.status === 'pending' && !r.supersededBy ? 'inbox-waits' : ''
@@ -353,7 +477,11 @@ const filterWord = (f: DecidedFilter) =>
             <div
               class="flex flex-wrap items-start justify-between gap-x-4 gap-y-1"
             >
-              <p class="font-semibold min-w-0 break-words" data-test="row-what">
+              <p
+                :id="`${rowLinkId(r.id)}-what`"
+                class="font-semibold min-w-0 break-words"
+                data-test="row-what"
+              >
                 <span
                   v-if="r.overview.kind === 'tillSession'"
                   class="text-text-muted font-medium"
@@ -377,6 +505,7 @@ const filterWord = (f: DecidedFilter) =>
               </p>
               <p
                 v-if="totalOf(r)"
+                :id="`${rowLinkId(r.id)}-total`"
                 class="font-semibold tabular-nums whitespace-nowrap"
                 data-test="row-total"
               >
@@ -384,7 +513,12 @@ const filterWord = (f: DecidedFilter) =>
               </p>
             </div>
             <p class="text-sm text-text-muted mt-1 break-words">
-              <span v-if="who(r)" data-test="row-who">{{ who(r) }} · </span>
+              <span
+                v-if="who(r)"
+                :id="`${rowLinkId(r.id)}-who`"
+                data-test="row-who"
+                >{{ who(r) }} ·
+              </span>
               <!-- Each date and the time asked are kept whole (Product/UX
                    U1 review S2 2); the words around them and a range's dash
                    wrap, so nothing is wider than a phone. -->
@@ -402,6 +536,12 @@ const filterWord = (f: DecidedFilter) =>
               </span>
               <span data-test="row-asked"
                 >{{ askedWords }}
+                <template v-if="ageOf(r)"
+                  ><span class="whitespace-nowrap" data-test="row-age">{{
+                    ageOf(r)
+                  }}</span>
+                  ·
+                </template>
                 <span class="whitespace-nowrap" data-test="row-asked-at">{{
                   whenParts(r.requestedAt).time
                 }}</span
@@ -414,17 +554,12 @@ const filterWord = (f: DecidedFilter) =>
               >
               · <span class="id whitespace-nowrap">{{ r.id }}</span>
               <span v-if="r.draftedBy" data-test="row-drafted-in-ui">
-                · {{ requesterText(r.draftedBy) }} ({{
-                  t(
-                    isCashierWho(r.draftedBy)
-                      ? 'own.draftedAtTill'
-                      : 'own.draftedInUi'
-                  )
-                }})</span
+                · {{ requesterText(r.draftedBy) }} ({{ draftedWords(r) }})</span
               >
             </p>
             <div class="flex flex-wrap items-center gap-2 mt-2">
               <StatusBadge
+                v-if="badgeShown(r)"
                 :status="r.status"
                 :effective-status="r.effectiveStatus"
                 :asked-again-as="r.askedAgainAs"
@@ -450,6 +585,12 @@ const filterWord = (f: DecidedFilter) =>
                 data-test="row-posted"
                 >{{ postedOf(r) }}</span
               >
+              <span
+                v-if="replacedBy(r)"
+                class="text-sm text-text-muted"
+                data-test="row-replaced"
+                >{{ t('inbox.replacedBy', { id: replacedBy(r)! }) }}</span
+              >
             </div>
             <p
               v-for="f in r.flags"
@@ -460,11 +601,11 @@ const filterWord = (f: DecidedFilter) =>
               ⚠ {{ t(f) }}
             </p>
             <p
-              v-if="r.notCurrent"
+              v-if="r.notCurrent || changedSingle(r)"
               class="text-sm font-semibold text-status-danger-fg mt-1"
               data-test="row-not-current"
             >
-              ⚠ {{ t('batch.notCurrent', { count: r.notCurrent }) }}
+              ⚠ {{ t('batch.notCurrent', { count: r.notCurrent || 1 }) }}
             </p>
             <p
               v-if="r.lapsed"
@@ -475,7 +616,7 @@ const filterWord = (f: DecidedFilter) =>
             </p>
             <!-- A person's draft (#11, #65): their note, not the agent's. -->
             <p
-              v-if="r.reason"
+              v-if="noteText(r.reason, r.draftedBy)"
               class="text-sm mt-2 inbox-note"
               :class="r.draftedBy ? 'text-text-muted' : 'inbox-agent'"
               data-test="row-note"
@@ -483,7 +624,7 @@ const filterWord = (f: DecidedFilter) =>
               <span v-if="!r.draftedBy" class="font-semibold not-italic">{{
                 t('inbox.agentNote')
               }}</span>
-              {{ r.reason }}
+              {{ noteText(r.reason, r.draftedBy) }}
             </p>
           </Card>
         </li>
@@ -510,6 +651,31 @@ const filterWord = (f: DecidedFilter) =>
 </template>
 
 <style>
+/* S3 2: below 640 px, Review the oldest on a row of its own; the New
+   disclosure's panel under its button. */
+@media (max-width: 639px) {
+  .inbox-actions .inbox-oldest {
+    flex-basis: 100%;
+  }
+  .inbox-new {
+    position: relative;
+  }
+  .inbox-new-open {
+    position: absolute;
+    z-index: 10;
+    left: 0;
+    top: 100%;
+    margin-top: 0.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    min-width: 14rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 0.5rem;
+  }
+}
 /* A request that waits: the warning edge (S4-3 colours), not a fill. */
 .inbox-waits {
   border-left: 3px solid var(--color-status-warn-border);

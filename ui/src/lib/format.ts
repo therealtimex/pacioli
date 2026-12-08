@@ -137,6 +137,27 @@ export function today() {
 }
 
 /**
+ * Task 70 v2 (Product/UX S4 on v1): how many calendar days before today an
+ * ISO timestamp was, both days in the company's time zone (#84); null on
+ * today, a later day, a calendar date or nothing.
+ */
+export function daysAgo(
+  iso: string | null | undefined,
+  now: Date = new Date()
+): number | null {
+  if (!iso || CALENDAR_DATE.test(iso)) return null;
+  const then = zonedParts(iso, zone());
+  const at = zonedParts(now, zone());
+  if (!then || !at) return null;
+  const days = Math.round(
+    (Date.parse(`${at.date}T00:00:00Z`) -
+      Date.parse(`${then.date}T00:00:00Z`)) /
+      86_400_000
+  );
+  return days >= 1 ? days : null;
+}
+
+/**
  * #72 R1: a whole, real date as `YYYY-MM-DD` (2026-02-30 isn't one), as
  * the date field accepts it.
  */

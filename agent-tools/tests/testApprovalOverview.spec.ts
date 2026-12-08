@@ -776,7 +776,9 @@ test("task 70: the inbox's Decided filters, the action filter, waiting=0, and th
   t.deepEqual(
     shownWords.map((w) => [w, [...filtered[w]].sort()]),
     shownWords.map((w) => [w, [...byShown.get(w)!].sort()]),
-    `each Decided filter finds exactly the rows whose badge says it (${shownWords.join(', ')})`
+    `each Decided filter finds exactly the rows whose badge says it (${shownWords.join(
+      ', '
+    )})`
   );
   const shownRow = (id: string) =>
     shownOf((decidedNow.requests as Any[]).find((r) => r.id === id) ?? {});

@@ -175,7 +175,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 | `waiting=1` | pending, and for a batch not superseded |
 | `waiting=0` | everything that doesn't wait: approved, rejected and superseded (task 70, the Decided tab) |
 | `decided=1` | approved or rejected (not with `waiting`) |
-| `status` | `approved` (still of use), `unused` (approved, of no use now: its effective status), `rejected`, or `superseded` (a single superseded, or a pending batch superseded); task 70 |
+| `status` | the word the row's badge shows: `approved` (still to post), `posted`, `partly-posted`, `unused`, `stale`, `unverifiable`, `asked-again` (a newer request for the same document took over), `lapsed`, `superseded`, `rejected` or `invalid`. It is the effective status when that differs from the stored one, else the stored one (task 70 v2) |
 | `action` | `submit`, `cancel` or `confirm`, filtered before paging (task 70) |
 | `order` | `asc` or `desc` (default) |
 | `limit`, `offset` | the page (default 50, at most 500; `limit=0` gives the counts only) |
@@ -183,7 +183,7 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 
 **The shapes are declared in `agent-tools/viewTypes.ts`** (#77): `ApprovalView`, `BatchView`, `Overview`, `InboxAnswer` and the other answers. It is a types-only module with no runtime import, so the UI can import it. The describers and routes are typed by it, so a change of shape fails the typecheck.
 
-The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total` counts before paging. `waitingCount` counts what waits, whatever the filter (`selfApproved` too). Only the page's rows are described, and for `status=approved` or `unused` the approved singles, whose effective status tells them apart.
+The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total` counts before paging. `waitingCount` counts what waits, whatever the filter (`selfApproved` too). Only the page's rows are described, and with `status` every row the other filters keep, because the badge's word needs it.
 
 **The navigation's count** (task 70): `?kind=all&waiting=1&limit=0` reads only the names of the pending approvals and batches (two reads); no request is loaded or described. The UI client's `api.waitingCount()` asks it.
 
@@ -476,7 +476,7 @@ The server serves a web page at `/`: the same approver surface, for a person. It
 
 - **Sign in.** The page asks for the approver token (the contents of `<data dir>/approver.token`, by default `~/.pacioli/approver.token`) and the approver's name. It checks the token with a harmless read (`GET /api/approvals?status=pending&limit=1`). A wrong token is refused with the server's message, and the agent token is refused as the agent's. Sign out clears it.
 - **List (the inbox, task 70).** Two tabs, from `GET /api/approvals?kind=all`:
-  - **Waiting for you** opens first, oldest first, with its count. **Decided** is newest first, with one filter: Approved, Not used, Rejected, Superseded or Self-approved. Old addresses (`?status=pending`, `?status=self-approved` …) open the right tab. The action filter (post, cancel, confirm an order) is in both.
+  - **Waiting for you** opens first, oldest first, with its count. **Decided** is newest first, with one filter: each word a decided row's badge can show (Approved, Posted, Not used, Asked again, Needs a new request, Superseded, Rejected …) or Self-approved. Old addresses (`?status=pending`, `?status=self-approved` …) open the right tab. The action filter (post, cancel, confirm an order) is in both.
   - **Each row:** what ("5 sales invoices"; a single: "Sales invoice SINV-1007"), the total and currency, who ("Blue Door Café and 4 more"), the dates, when it was asked, then the agent's note, clamped to two lines and marked "Agent:". All of it comes from the request's `overview`, read from the signed snapshots. A batch with mixed types or currencies has no one total: each type shows its own.
   - **Decided rows** name who decided (a Delegate is said to be one) and, for a batch, how many of its documents posted.
   - **Review the oldest** is the primary action. 100 rows at a time, then Show more.

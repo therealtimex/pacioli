@@ -797,8 +797,10 @@ test('task 70: the count words: every type, every language, every plural form', 
     (['en', 'vi', 'pl'] as Lang[]).flatMap((l) =>
       (
         [
-          ['inbox.decidedBy', / \{name\}$/],
-          ['inbox.decidedByDelegate', / \{name\}$/],
+          ['inbox.approvedBy', / \{name\}$/],
+          ['inbox.rejectedBy', / \{name\}$/],
+          ['inbox.approvedByDelegate', / \{name\}$/],
+          ['inbox.rejectedByDelegate', / \{name\}$/],
           ['inbox.askedAt', / \{when\}$/],
           // #84: the time first, its zone's words after (the row keeps each whole).
           ['time.zoned', /^\{time\} \S/],
@@ -911,6 +913,137 @@ test('task 70 (#84): the time asked in two pieces, the time then the zone’s wo
     'no time: nothing; not a time: as when() gives it, one piece'
   );
   t.end();
+});
+
+test('task 70 v2 (S3 4, S4s): a till closing with no sales, waiting badges, a changed single, the drafter once, the link’s name, the error’s words, the age', async (t) => {
+  const jeType = {
+    schemaName: 'JournalEntry',
+    isReturn: false,
+    paymentType: null,
+    count: 1,
+    total: '100.00',
+    currency: 'USD',
+  };
+  const waiting = [
+    batch({
+      id: 'APB-0201',
+      requestedAt: '2026-06-01T02:00:00.000Z',
+      draftedBy: 'Lan Pham',
+      overview: {
+        kind: 'tillSession',
+        documents: 1,
+        byType: [jeType],
+        total: { amount: '0.00', currency: 'USD' },
+        dateRange: { from: '2026-06-01', to: '2026-06-01' },
+      },
+    }),
+    single({
+      id: 'APR-0202',
+      name: 'SINV-1010',
+      requestedAt: '2026-06-02T02:00:00.000Z',
+      effectiveStatus: 'stale',
+      snapshot: { name: 'SINV-1010', date: '2026-06-02' },
+      overview: overview({
+        kind: 'invoice',
+        byType: [salesType(1, '10.00')],
+        total: { amount: '10.00', currency: 'USD' },
+        parties: { first: 'Green Fig', more: 0 },
+      }),
+    }),
+    single({
+      id: 'APR-0203',
+      name: 'SINV-1011',
+      requestedAt: '2026-06-03T02:00:00.000Z',
+      draftedBy: 'Lan Pham',
+      requestReason: 'Drafted in the approval UI by Lan Pham: office chairs',
+      snapshot: { name: 'SINV-1011', date: '2026-06-03' },
+      overview: overview({
+        kind: 'invoice',
+        byType: [salesType(1, '20.00')],
+        total: { amount: '20.00', currency: 'USD' },
+        parties: { first: 'Green Fig', more: 0 },
+      }),
+    }),
+  ];
+  const { api } = fakeApi({ waiting });
+  const m = await mountInbox('/approvals', api);
+  try {
+    await until(() => rowIds(m).length === 3);
+    t.deepEqual(
+      [inRow(m, 'APB-0201', 'row-what'), inRow(m, 'APB-0201', 'row-total')],
+      ['Till closing · 1 journal entry (100.00 USD)', ''],
+      'S3 4: a till closing with no sales: each type’s own total, no "0.00" takings'
+    );
+    const badges = (id: string) =>
+      allNodes(rowOf(m, id)!)
+        .filter((n) => n.props['data-status'] !== undefined)
+        .map((n) => String(n.props['data-status']));
+    t.deepEqual(
+      [badges('APB-0201'), badges('APR-0202'), badges('APR-0203')],
+      [[], ['stale'], []],
+      'S4: a waiting row’s badge only when it says more than Pending'
+    );
+    t.ok(
+      inRow(m, 'APR-0202', 'row-not-current').includes(
+        'Approving will be refused'
+      ),
+      'S4: a changed single gets the refusal line a changed batch has'
+    );
+    t.deepEqual(
+      [
+        inRow(m, 'APR-0203', 'row-drafted-in-ui'),
+        inRow(m, 'APR-0203', 'row-note'),
+        inRow(m, 'APB-0201', 'row-drafted-in-ui'),
+      ],
+      [
+        '· Lan Pham (drafted in the UI)',
+        'office chairs',
+        '· Lan Pham (at the till)',
+      ],
+      'S4: an owner’s draft names the drafter once; an owner’s till closing is "at the till"'
+    );
+    const link = allNodes(rowOf(m, 'APR-0203')!).find(
+      (n) => n.props['aria-labelledby'] !== undefined
+    );
+    t.equal(
+      String(link?.props['aria-labelledby']),
+      'inbox-row-APR-0203-what inbox-row-APR-0203-total inbox-row-APR-0203-who',
+      'S4: the row’s link is named by what, the total and who'
+    );
+  } finally {
+    m.unmount();
+  }
+
+  const down = fakeApi();
+  down.api.listInbox = async () => {
+    throw new ApiError(503, 'UNAVAILABLE', 'The server is busy.');
+  };
+  const e = await mountInbox('/approvals', down.api);
+  try {
+    await until(() => e.byTest('load-error').length > 0);
+    const words = flat(e.one('load-error'));
+    t.ok(
+      words.includes('The server is busy.') && !words.includes('UNAVAILABLE'),
+      'S4: the error’s words without its code'
+    );
+  } finally {
+    e.unmount();
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { daysAgo } =
+    require('../src/lib/format') as typeof import('../src/lib/format');
+  t.deepEqual(
+    [
+      daysAgo('2026-06-01T02:00:00.000Z', new Date('2026-06-03T02:00:00.000Z')),
+      daysAgo('2026-06-03T01:00:00.000Z', new Date('2026-06-03T02:00:00.000Z')),
+      daysAgo('2026-06-03', new Date('2026-06-05T02:00:00.000Z')),
+      translateCount('en', 'inbox.daysAgo', 2),
+      translateCount('pl', 'inbox.daysAgo', 5),
+    ],
+    [2, null, null, '2 days ago', '5 dni temu'],
+    'S4: the age in days before today (none today or for a calendar date), in words'
+  );
 });
 
 test('task 70: put the session back', (t) => {

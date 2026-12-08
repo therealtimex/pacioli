@@ -23,22 +23,43 @@ import type {
   OverviewType,
 } from '../../../agent-tools/viewTypes';
 import { documentTypeKey, documentTypeName } from './docTypes';
+import { shownStatus } from './statusShown';
 import { approvalRow, batchRow } from './view';
 import type { Approval, Batch, ListRow } from './view';
 
 export type { InboxAnswer };
 
 export type InboxTab = 'waiting' | 'decided';
-/** `decided`: the Decided tab, no filter. */
+/**
+ * `decided`: the Decided tab, no filter. Task 70 v2 (Product/UX S3 1 on
+ * v1): then every word a decided row's badge can show (lib/statusShown.ts;
+ * the server's shownStatusOf), so each filter finds the rows that say it,
+ * then Self-approved.
+ */
 export const DECIDED_FILTERS = [
   'decided',
   'approved',
+  'posted',
+  'partly-posted',
   'unused',
-  'rejected',
+  'stale',
+  'unverifiable',
+  'asked-again',
+  'lapsed',
   'superseded',
+  'rejected',
+  'invalid',
   'self-approved',
 ] as const;
 export type DecidedFilter = typeof DECIDED_FILTERS[number];
+
+/** A filter's words: the badge's own (Asked again's key is camel-cased). */
+export function filterKey(f: DecidedFilter): string {
+  if (f === 'decided') return 'inbox.filter.all';
+  if (f === 'self-approved') return 'filter.selfApproved';
+  if (f === 'asked-again') return 'status.askedAgain';
+  return `status.${f}`;
+}
 
 /** The tab and filter an address's `status` opens (old addresses too). */
 export function inboxPlace(status: unknown): {
@@ -64,7 +85,8 @@ export const INBOX_PAGE = 100;
 export interface InboxQuery {
   waiting: boolean;
   order: 'asc' | 'desc';
-  status?: 'approved' | 'unused' | 'rejected' | 'superseded';
+  /** The badge's word (task 70 v2), never `decided` or `self-approved`. */
+  status?: string;
   selfApproved?: boolean;
   action?: string;
   limit: number;
@@ -118,6 +140,8 @@ export interface InboxListRow extends ListRow {
   supersededBy: string | null;
   /** A batch's documents posted, of `documents`. */
   posted: number;
+  /** The word its badge shows (lib/statusShown.ts). */
+  shown: string;
 }
 
 export function inboxRow(r: InboxRow): InboxListRow {
@@ -130,8 +154,35 @@ export function inboxRow(r: InboxRow): InboxListRow {
     overview: r.overview,
     supersededBy: (r.kind === 'batch' && r.supersededBy) || null,
     posted: r.kind === 'batch' ? r.posted : r.overview.postedCount,
+    shown: shownStatus(base),
   };
 }
+
+/**
+ * Task 70 v2 (Product/UX S2 on v1): who decided, by the decision, never by
+ * the badge (which says where the request stands now): "Approved by …",
+ * "Rejected by …", and the Delegate's forms. Every key ends with {name}.
+ */
+export function decidedByKey(d: {
+  decision: string;
+  approverKind: string;
+}): string {
+  const verb = d.decision === 'reject' ? 'rejectedBy' : 'approvedBy';
+  return `inbox.${verb}${d.approverKind === 'delegate' ? 'Delegate' : ''}`;
+}
+
+/**
+ * Task 70 v2 (S3 5): "Posted x of y" on a batch whose badge says it posted
+ * (all or part), never on one approved and not posted yet, or superseded.
+ */
+export const showsPosted = (r: InboxListRow) =>
+  r.kind === 'batch' &&
+  (r.shown === 'posted' || r.shown === 'partly-posted') &&
+  r.documents > 0;
+
+/** S3 5: a superseded request's replacement, when the row names it. */
+export const replacedBy = (r: InboxListRow): string | null =>
+  r.shown === 'superseded' ? r.supersededBy ?? r.askedAgainAs ?? null : null;
 
 /**
  * The count words' keys: `inbox.n.<type>` with its plural forms, one per
@@ -197,7 +248,7 @@ export function inboxWhat(
       : '';
   }
   const types = r.overview.byType;
-  const each = !r.overview.total && types.length > 1;
+  const each = (!r.overview.total && types.length > 1) || tillWithoutSales(r);
   return types
     .map((x) => {
       const words = countedType(t, tn, x);
@@ -216,3 +267,38 @@ export function inboxWho(t: Tr, o: Overview): string {
     ? t('inbox.partiesMore', { first, count: o.parties.more })
     : first;
 }
+
+/**
+ * Task 70 v2 (Product/UX S3 4 on v1): a till closing with no sales (only
+ * its cash-out entry, say): its takings total would read as the entry's
+ * amount, so each type's own total shows instead, as a mixed batch's.
+ */
+export const tillWithoutSales = (r: { overview: Overview }) =>
+  r.overview.kind === 'tillSession' &&
+  !r.overview.byType.some((x) => x.schemaName === 'SalesInvoice');
+
+/**
+ * Task 70 v2 (S4): a person's draft names its drafter once. The request's
+ * stored reason starts "Drafted in the approval UI by <drafter>"
+ * (lib/ownDraft.ts requestReason); the row names the drafter already, so
+ * the note keeps only what follows. Any other note is as it is.
+ */
+export function noteText(reason: string, draftedBy: string | null): string {
+  if (!draftedBy) return reason;
+  const lead = `Drafted in the approval UI by ${draftedBy.trim()}`;
+  if (!reason.startsWith(lead)) return reason;
+  return reason
+    .slice(lead.length)
+    .replace(/^[:;]\s*/, '')
+    .trim();
+}
+
+/**
+ * Task 70 v2 (S4: Back after Show more): the rows shown and the place when
+ * the inbox was left, so Back to the same address shows them again.
+ */
+export const inboxKept: { path: string; count: number; y: number } = {
+  path: '',
+  count: 0,
+  y: 0,
+};

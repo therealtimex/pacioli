@@ -278,8 +278,46 @@ const listSpec = s.object({
  */
 const answer = <T>(value: T): T => value;
 
-/** Task 70: the Decided tab's filters (placeOf; unused is approved, of no use now). */
-const INBOX_STATUSES = ['approved', 'unused', 'rejected', 'superseded'] as const;
+/**
+ * Task 70 v2 (Product/UX S3 1 on v1): the Decided tab's filters are the
+ * words a decided row's badge can show (shownStatusOf), so each filter
+ * finds the rows that say it.
+ */
+const INBOX_STATUSES = [
+  'approved',
+  'posted',
+  'partly-posted',
+  'unused',
+  'stale',
+  'unverifiable',
+  'asked-again',
+  'lapsed',
+  'superseded',
+  'rejected',
+  'invalid',
+] as const;
+
+/**
+ * The states a newer request for the same document takes over: as the
+ * page's StatusBadge (ui/src/lib/statusShown.ts) reads them.
+ */
+const ASKED_AGAIN_OVER = ['pending', 'approved', 'stale', 'unverifiable'];
+
+/**
+ * Task 70 v2: the word a row's badge shows. Its effective status when it
+ * differs from the stored one, else the stored one; "asked-again" when a
+ * newer request for the same document took over a state that still waited
+ * or could post. The same rule as ui/src/lib/statusShown.ts.
+ */
+export function shownStatusOf(r: {
+  status: string;
+  effectiveStatus?: string;
+  askedAgainAs?: string | null;
+}): string {
+  const e = r.effectiveStatus;
+  const s = e && e !== r.status ? e : r.status;
+  return r.askedAgainAs && ASKED_AGAIN_OVER.includes(s) ? 'asked-again' : s;
+}
 
 const allSpec = s.object({
   order: s.optional(s.enum(['asc', 'desc'] as const)),
@@ -287,7 +325,7 @@ const allSpec = s.object({
   offset: s.optional(s.int({ min: 0, max: 1_000_000 })),
   // Task 70 (lead's decisions): the Decided tab's one filter.
   status: s.optional(
-    s.enum(INBOX_STATUSES, 'approved (still of use), unused, rejected or superseded')
+    s.enum(INBOX_STATUSES, "the word a decided row's badge shows")
   ),
   // Task 70: the #53 action filter, on the server so paging stays right.
   action: s.optional(s.enum(APPROVAL_ACTIONS)),
@@ -334,15 +372,15 @@ export async function countWaiting(fyo: Fyo): Promise<number> {
  * - `waiting=1`: those rows only; `waiting=0` (task 70, the Decided tab):
  *   every row that doesn't wait (approved, rejected, superseded).
  * - `decided=1`: approved or rejected.
- * - `status` (task 70): `approved` (an approval still of use), `unused`
- *   (approved, of no use now: its effective status), `rejected` or
- *   `superseded` (a superseded single, or a pending batch superseded).
+ * - `status` (task 70 v2): the word the row's badge shows (shownStatusOf:
+ *   approved, posted, partly-posted, unused, stale, unverifiable,
+ *   asked-again, lapsed, superseded, rejected or invalid).
  * - `action` (task 70, #53): submit, cancel or confirm.
  * - `selfApproved` as on the other lists.
  *
  * Each row is as the old lists give it, with `kind` 'single' or 'batch' and
- * `overview`. Only the page's rows are described, and for `approved` or
- * `unused` the approved singles, whose effective status tells them apart.
+ * `overview`. Only the page's rows are described, and with `status` every
+ * row the other filters keep, since the badge's word needs it.
  *
  * `limit=0` with `waiting=1` and no other filter is the navigation's count:
  * countWaiting only, nothing loaded.
@@ -461,17 +499,13 @@ async function listAll(
         (!opts.action || r.action === opts.action)
     );
     const status = opts.status;
-    if (status === 'rejected' || status === 'superseded') {
-      kept = kept.filter((r) => r.place === status);
-    } else if (status === 'approved' || status === 'unused') {
-      // An approved single of no use now is "unused" by its effective
-      // status, as the detail says it; a batch never is.
+    if (status) {
+      // Task 70 v2 (S3 1): by the word the row's badge shows, which needs
+      // each row described (once: the page reuses it).
       const out: Row[] = [];
       for (const r of kept) {
-        if (r.place !== 'approved') continue;
-        const unused =
-          !r.batch && (await r.describe()).effectiveStatus === 'unused';
-        if (unused === (status === 'unused')) out.push(r);
+        const d = (await r.describe()) as Parameters<typeof shownStatusOf>[0];
+        if (shownStatusOf(d) === status) out.push(r);
       }
       kept = out;
     }
