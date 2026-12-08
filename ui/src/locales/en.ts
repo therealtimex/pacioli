@@ -1141,7 +1141,7 @@ export default language({
     'close.history.none': 'not closed',
     'quotes.title': 'Quotes',
     'quotes.intro':
-      'Sales quotes, newest first, with the invoices made from each. A quote never posts.',
+      'Sales quotes, newest first, with the invoices and orders made from each. A quote never posts.',
     'quotes.filter.all': 'All',
     'quotes.filter.open': 'Not invoiced',
     'quotes.filter.invoiced': 'Invoiced',

@@ -1200,7 +1200,7 @@ export default language({
     'close.history.none': 'brak zamknięcia',
     'quotes.title': 'Oferty',
     'quotes.intro':
-      'Oferty sprzedaży, od najnowszych, z fakturami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
+      'Oferty sprzedaży, od najnowszych, z fakturami i zamówieniami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
     'quotes.filter.all': 'Wszystkie',
     'quotes.filter.open': 'Bez faktury',
     'quotes.filter.invoiced': 'Zafakturowane',

@@ -1118,7 +1118,7 @@ export default language({
     'close.history.none': 'không khóa',
     'quotes.title': 'Báo giá',
     'quotes.intro':
-      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
+      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn và đơn hàng lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
     'quotes.filter.all': 'Tất cả',
     'quotes.filter.open': 'Chưa lập hóa đơn',
     'quotes.filter.invoiced': 'Đã lập hóa đơn',
