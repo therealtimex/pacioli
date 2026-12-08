@@ -278,7 +278,7 @@ export default language({
     'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
     'donors.adjustments': 'Korekty',
     'donors.adjustmentsHelp':
-      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca do faktury darowizny pomniejsza tę darowiznę, także w liście.',
+      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca z roku darowizny pomniejsza tę darowiznę, także w liście; korekta z późniejszego roku nie, i jest wymieniona tutaj.',
     'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
     'donors.pledgedHelp':
       'Zafakturowano, ale nie zapłacono do końca roku. List obejmuje tylko otrzymane kwoty.',
@@ -300,9 +300,16 @@ export default language({
     'donors.acknowledged.changed': 'Utworzono na {amount}, potem zmieniono',
     'donors.value.editFor': 'Wartość w zamian, {document}',
     'donors.value.overGift': 'Więcej niż darowizna',
-    'donors.missing.title': 'Listy wymagają danych organizacji:',
-    'donors.missing.address': 'adres: poproś agenta o ustawienie adresu firmy',
-    'donors.missing.ein': 'EIN: poproś agenta o ustawienie EIN firmy',
+    'donors.missing.address':
+      'W listach brakuje adresu firmy. Poproś agenta o jego ustawienie.',
+    'donors.missing.ein':
+      'W listach brakuje numeru EIN firmy. Poproś agenta o jego ustawienie.',
+    'donors.missing.both':
+      'W listach brakuje adresu i numeru EIN firmy. Poproś agenta o ich ustawienie.',
+    'donors.laterCreditNote':
+      ', faktura korygująca do {gift} (darowizna z {year}). List za {year} się nie zmienia: sprawdź z doradcą podatkowym.',
+    'donors.status.madeNothingNow':
+      'List utworzono {date} na {amount}; obecnie nic nie otrzymano',
     'donors.unattributed.one':
       '{count} wpis na kontach darowizn nie wskazuje darczyńcy ({total}):',
     'donors.unattributed.few':
@@ -312,7 +319,7 @@ export default language({
     'donors.unattributed.other':
       '{count} wpisu na kontach darowizn nie wskazuje darczyńcy ({total}):',
     'donors.unattributedHow':
-      'Zaksięgowanego wpisu nie można zmienić: wystornuj go, a potem wprowadź ponownie z darczyńcą w wierszu.',
+      'Poproś agenta, aby wystornował wpis i wprowadził go ponownie z darczyńcą w wierszu.',
     'contacts.statement': 'Wyciąg rozrachunków',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Co księguje to zatwierdzenie',

@@ -258,7 +258,7 @@ export default language({
     'donors.value.done': 'Value in return saved for {document}.',
     'donors.adjustments': 'Adjustments',
     'donors.adjustmentsHelp':
-      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+      'Refunds and gifts returned in full, netted into the totals. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
     'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
     'donors.pledgedHelp':
       'Invoiced but not paid by the year’s end. A letter counts only what was received.',
@@ -280,16 +280,22 @@ export default language({
     'donors.acknowledged.changed': 'Made for {amount}, changed since',
     'donors.value.editFor': 'Value in return, {document}',
     'donors.value.overGift': 'More than the gift',
-    'donors.missing.title': 'The letters need the organisation’s:',
     'donors.missing.address':
-      'address: ask your agent to set the company’s address',
-    'donors.missing.ein': 'EIN: ask your agent to set the company’s EIN',
+      "The letters are missing the company's address. Ask your agent to set it.",
+    'donors.missing.ein':
+      "The letters are missing the company's EIN. Ask your agent to set it.",
+    'donors.missing.both':
+      "The letters are missing the company's address and EIN. Ask your agent to set them.",
+    'donors.laterCreditNote':
+      ', a credit note on {gift} (a {year} gift). The {year} letter isn’t changed: check with your tax preparer.',
+    'donors.status.madeNothingNow':
+      'Letter made {date} for {amount}; nothing received now',
     'donors.unattributed.one':
       '{count} entry on contribution accounts names no donor ({total}):',
     'donors.unattributed.other':
       '{count} entries on contribution accounts name no donor ({total}):',
     'donors.unattributedHow':
-      'A posted entry can’t be changed: reverse it, then enter it again with the donor on the line.',
+      'Ask your agent to reverse it and enter it again with the donor on the line.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What this approval posts',

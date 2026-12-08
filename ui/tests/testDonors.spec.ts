@@ -262,7 +262,12 @@ test('#91 v2: words a treasurer reads right (Product/UX S3 3, 5, 7)', (t) => {
   );
   for (const l of LANGUAGES) {
     const words = `${l.messages['donors.status.sent']} ${l.messages['donors.acknowledged.yes']} ${l.messages['donors.letterHelp']}`;
-    t.notOk(/sent|gửi|wysła/i.test(words), `${l.code}: nothing says sent`);
+    // 91b v2 (Product/UX S4 5): vi "danh sách cần gửi" is the list still
+    // to send, not a letter sent.
+    t.notOk(
+      /sent|gửi|wysła/i.test(words.replace(/cần gửi/g, '')),
+      `${l.code}: nothing says sent`
+    );
   }
   t.end();
 });

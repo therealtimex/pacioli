@@ -234,7 +234,7 @@ export default language({
     'donors.status.sent': 'Đã tạo thư {date}',
     'donors.letter': 'Thư (PDF)',
     'donors.letterHelp':
-      'Tạo thư sẽ ghi nhận thư cho năm này, và phần kiểm tra được xóa. Thư viết bằng tiếng Anh.',
+      'Tạo thư sẽ ghi nhận thư cho năm này, và khoản này không còn trong danh sách cần gửi. Thư viết bằng tiếng Anh.',
     'donors.letterReason':
       'Thư cho nhà tài trợ năm {year}, từ trang Nhà tài trợ',
     'donors.letterDone': 'Đã lưu và ghi nhận thư cho {party} ({name}).',
@@ -258,7 +258,7 @@ export default language({
     'donors.value.done': 'Đã lưu giá trị trao lại cho {document}.',
     'donors.adjustments': 'Điều chỉnh',
     'donors.adjustmentsHelp':
-      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập theo hóa đơn của một khoản tài trợ được trừ vào chính khoản đó, cả trong thư.',
+      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập trong cùng năm với khoản tài trợ được trừ vào chính khoản đó, cả trong thư; giấy báo có lập vào năm sau thì không, và được liệt kê ở đây.',
     'donors.notInLetter':
       'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
     'donors.pledgedHelp':
@@ -281,13 +281,20 @@ export default language({
     'donors.acknowledged.changed': 'Đã tạo với {amount}, đã thay đổi sau đó',
     'donors.value.editFor': 'Giá trị trao lại, {document}',
     'donors.value.overGift': 'Lớn hơn khoản tài trợ',
-    'donors.missing.title': 'Thư cần thông tin của tổ chức:',
-    'donors.missing.address': 'địa chỉ: hãy nhờ agent đặt địa chỉ công ty',
-    'donors.missing.ein': 'EIN: hãy nhờ agent đặt EIN của công ty',
+    'donors.missing.address':
+      'Thư đang thiếu địa chỉ công ty. Hãy nhờ agent đặt địa chỉ.',
+    'donors.missing.ein':
+      'Thư đang thiếu EIN của công ty. Hãy nhờ agent đặt EIN.',
+    'donors.missing.both':
+      'Thư đang thiếu địa chỉ và EIN của công ty. Hãy nhờ agent đặt chúng.',
+    'donors.laterCreditNote':
+      ', giấy báo có cho {gift} (khoản tài trợ năm {year}). Thư năm {year} không thay đổi: hãy hỏi chuyên viên thuế của bạn.',
+    'donors.status.madeNothingNow':
+      'Đã tạo thư {date} cho {amount}; hiện chưa nhận được gì',
     'donors.unattributed.other':
       '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}):',
     'donors.unattributedHow':
-      'Bút toán đã ghi sổ không sửa được: hãy đảo bút toán, rồi nhập lại với nhà tài trợ trên dòng.',
+      'Hãy nhờ agent đảo bút toán và nhập lại với nhà tài trợ trên dòng.',
     'contacts.statement': 'Bảng kê công nợ',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Bút toán được duyệt',

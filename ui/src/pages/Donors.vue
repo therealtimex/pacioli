@@ -141,6 +141,7 @@ const valueId = (row: string) => `v-${row}`;
 const descriptionId = (row: string) => `d-${row}`;
 const buttonId = (row: string) => `ve-${row}`;
 const errorId = (row: string) => `ve-err-${row}`;
+const overId = (row: string) => `ve-over-${row}`;
 function edit(c: DonorContribution, row: string) {
   const l = c.lines.find((x) => x.row === row)!;
   editError.value = '';
@@ -300,12 +301,14 @@ async function saveValue(c: DonorContribution, row: string) {
         tone="warn"
         data-test="donors-letter-missing"
       >
-        <p>{{ t('donors.missing.title') }}</p>
-        <ul class="list-disc ps-5">
-          <li v-for="k in data.data.value.donors.letterMissing" :key="k">
-            {{ t(`donors.missing.${k}`) }}
-          </li>
-        </ul>
+        <!-- 91b v2 (Product/UX S4 1): one sentence, naming what is missing. -->
+        {{
+          t(
+            data.data.value.donors.letterMissing.length > 1
+              ? 'donors.missing.both'
+              : `donors.missing.${data.data.value.donors.letterMissing[0]}`
+          )
+        }}
       </Alert>
 
       <EmptyState
@@ -336,9 +339,16 @@ async function saveValue(c: DonorContribution, row: string) {
               variant="success"
               data-test="donor-status"
               >{{
-                t('donors.status.sent', {
-                  date: day(d.lastAcknowledgment.date),
-                })
+                // 91b v2 (Product/UX S4 4): a letter for what is now received
+                // no more (the gift is pledged again, or credited).
+                !d.contributions.length && d.lastAcknowledgment.total
+                  ? t('donors.status.madeNothingNow', {
+                      date: day(d.lastAcknowledgment.date),
+                      amount: amt(d.lastAcknowledgment.total),
+                    })
+                  : t('donors.status.sent', {
+                      date: day(d.lastAcknowledgment.date),
+                    })
               }}</Badge
             >
             <Button
@@ -515,9 +525,16 @@ async function saveValue(c: DonorContribution, row: string) {
                           class="tnum w-28"
                           :aria-invalid="!!editError && editField === 'value'"
                           :aria-describedby="
-                            editError && editField === 'value'
-                              ? errorId(l.row)
-                              : undefined
+                            [
+                              editError && editField === 'value'
+                                ? errorId(l.row)
+                                : '',
+                              overGift(editing.value, l.amount)
+                                ? overId(l.row)
+                                : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ') || undefined
                           "
                         />
                       </div>
@@ -544,6 +561,7 @@ async function saveValue(c: DonorContribution, row: string) {
                       <!-- 91b (Product/UX S4 5): a typo's warning, not a refusal. -->
                       <span
                         v-if="overGift(editing.value, l.amount)"
+                        :id="overId(l.row)"
                         class="text-xs text-text-muted"
                         data-test="donor-value-over"
                         >{{ t('donors.value.overGift') }}</span
@@ -608,32 +626,59 @@ async function saveValue(c: DonorContribution, row: string) {
           <h3 class="font-medium">{{ t('donors.adjustments') }}</h3>
           <p class="text-text-muted">{{ t('donors.adjustmentsHelp') }}</p>
           <ul>
-            <li v-for="a in d.adjustments" :key="a.schemaName + a.name">
-              <router-link :to="docTo(a.schemaName, a.name)" class="link id">{{
-                a.name
-              }}</router-link>
-              · <span class="tnum">{{ day(a.date) }}</span> ·
-              <span class="tnum">{{ amt(a.amount) }}</span>
-              <template v-if="a.returnedInFull">
-                ·
-                {{ t('donors.returnedInFull') }}
-                <router-link
-                  v-for="r in a.returns"
-                  :key="r.name"
-                  :to="docTo(r.schemaName, r.name)"
-                  class="link id"
-                  >{{ r.name }}</router-link
+            <template v-for="a in d.adjustments" :key="a.schemaName + a.name">
+              <!-- 91b v2 (Product/UX S3 1): a later year's credit note on an
+                 earlier gift names the credit note, not the gift. -->
+              <template v-if="a.laterYear">
+                <li
+                  v-for="r in a.laterYear.creditNotes"
+                  :key="r.schemaName + r.name"
+                  data-test="donor-later-credit-note"
                 >
+                  <router-link
+                    :to="docTo(r.schemaName, r.name)"
+                    class="link id"
+                    >{{ r.name }}</router-link
+                  >
+                  · <span class="tnum">{{ day(r.date) }}</span> ·
+                  <span class="tnum">{{ amt(r.amount) }}</span
+                  >{{
+                    t('donors.laterCreditNote', {
+                      gift: a.laterYear.gift,
+                      year: String(a.laterYear.giftYear),
+                    })
+                  }}
+                </li>
               </template>
-              <!-- v2 (lead): a refund the books can't tie to one gift is
+              <li v-else>
+                <router-link
+                  :to="docTo(a.schemaName, a.name)"
+                  class="link id"
+                  >{{ a.name }}</router-link
+                >
+                · <span class="tnum">{{ day(a.date) }}</span> ·
+                <span class="tnum">{{ amt(a.amount) }}</span>
+                <template v-if="a.returnedInFull">
+                  ·
+                  {{ t('donors.returnedInFull') }}
+                  <router-link
+                    v-for="r in a.returns"
+                    :key="r.name"
+                    :to="docTo(r.schemaName, r.name)"
+                    class="link id"
+                    >{{ r.name }}</router-link
+                  >
+                </template>
+                <!-- v2 (lead): a refund the books can't tie to one gift is
                    not in the letter; say so beside it. -->
-              <span
-                v-else
-                class="block text-text-muted"
-                data-test="donor-adjustment-note"
-                >{{ t('donors.notInLetter') }}</span
-              >
-            </li>
+                <span
+                  v-else
+                  class="block text-text-muted"
+                  data-test="donor-adjustment-note"
+                  >{{ t('donors.notInLetter') }}</span
+                >
+              </li>
+            </template>
           </ul>
         </div>
         <div v-if="d.inKind.length" class="text-sm" data-test="donor-inkind">
