@@ -494,6 +494,7 @@ usePageTitle(() =>
         :drafted-by="approval.draftedBy"
         :effective-status="approval.effectiveStatus"
         :again-via="approvalAgainVia(approval)"
+        :newer="newerRequest"
       />
 
       <DecidePanel

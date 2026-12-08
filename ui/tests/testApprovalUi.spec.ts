@@ -33497,7 +33497,7 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
           {
             en: '2 batches and 2 single approvals waiting, 2 of them changed since the request',
             vi: '2 lô và 2 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
-            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od prośby: 2',
+            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od wniosku: 2',
           }[lang],
           `${lang}: Home says how many waiting requests changed`
         );
@@ -33616,7 +33616,7 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
       const words = {
         en: 'The draft is unchanged since the request: these are still its lines.',
         vi: 'Chứng từ nháp không đổi từ khi xin duyệt: đây vẫn là các dòng của nó.',
-        pl: 'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
+        pl: 'Szkic nie zmienił się od wniosku: to nadal jego pozycje.',
       }[lang];
       const unverifiable = await said('unverifiable');
       const invalid = await said('invalid');
@@ -33686,6 +33686,181 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
       } finally {
         batchPage.unmount();
       }
+    }
+  } finally {
+    session.lang = beforeLang;
+  }
+  t.end();
+});
+
+test('lead r174 (Product/UX r173 S4s): an owner\'s till batch without the raw "till:", "Drafted at the till by"; the earlier-key warning names the newer request; en, vi and pl', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const names = await import('../src/lib/cashierNames');
+  const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
+  const historyFile = path.join(root, 'ui/src/components/DocumentHistory.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const decision = {
+    decision: 'approve',
+    approverId: 'Lan',
+    approverKind: 'human',
+    reason: 'checked',
+    decidedAt: '2026-04-20T10:00:00Z',
+    keyId: '0123456789abcdef',
+    signatureValid: null,
+    signatureCheck: 'earlierKey',
+  };
+  const beforeLang = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      // S4 2: the owner's till batch.
+      t.deepEqual(
+        [
+          names.requesterText('till:Minh Tran (sample)'),
+          names.requesterText('closing-agent'),
+          names.draftedByText('Minh Tran (sample)', true),
+          names.draftedByText('Lan Nguyen'),
+        ],
+        [
+          'Minh Tran (sample)',
+          'closing-agent',
+          {
+            en: 'Drafted at the till by Minh Tran (sample)',
+            vi: 'Do Minh Tran (sample) lập tại quầy',
+            pl: 'Przygotowane przy kasie przez: Minh Tran (sample)',
+          }[lang],
+          translate(lang, 'own.draftedBy', { name: 'Lan Nguyen' }),
+        ],
+        `${lang}: "till:" dropped; a till batch "drafted at the till by"; a UI draft as before`
+      );
+      const hist = plain(
+        await renderSfc(historyFile, {
+          rows: [
+            {
+              at: '2026-04-20T09:00:00Z',
+              event: 'drafted',
+              by: 'till:Minh Tran (sample)',
+              ref: null,
+            },
+            {
+              at: '2026-04-20T09:30:00Z',
+              event: 'requested',
+              by: 'till:Minh Tran (sample)',
+              ref: 'APB-0005',
+              effectiveStatus: 'pending',
+            },
+          ],
+          schemaName: 'SalesInvoice',
+          name: 'SINV-1011',
+          label: 'Sales invoice SINV-1011',
+          documentStatus: 'Draft',
+        })
+      );
+      t.ok(
+        !hist.includes('till:') &&
+          hist.split(
+            translate(lang, 'history.by', { by: 'Minh Tran (sample)' })
+          ).length === 3,
+        `${lang}: History says "${translate(lang, 'history.by', {
+          by: 'Minh Tran (sample)',
+        })}" twice, no "till:"`
+      );
+      // The page passes its names in (a cashier's name); the component
+      // itself reads no server, so the gallery's check holds.
+      const viaPage = plain(
+        await renderSfc(historyFile, {
+          rows: [
+            {
+              at: '2026-04-20T09:00:00Z',
+              event: 'drafted',
+              by: 'till:Minh Tran (sample)',
+              ref: null,
+            },
+          ],
+          schemaName: 'SalesInvoice',
+          name: 'SINV-1011',
+          label: 'Sales invoice SINV-1011',
+          documentStatus: 'Draft',
+          nameOf: (who: string) => `[${who}]`,
+        })
+      );
+      t.ok(
+        viaPage.includes(
+          translate(lang, 'history.by', { by: '[till:Minh Tran (sample)]' })
+        ),
+        `${lang}: History names each by the page's nameOf when given`
+      );
+    }
+    const page = fs.readFileSync(
+      path.join(root, 'ui/src/pages/DocumentPage.vue'),
+      'utf8'
+    );
+    const comp = fs.readFileSync(historyFile, 'utf8');
+    t.ok(
+      /<DocumentHistory[^>]*:name-of="requesterText"/.test(page) &&
+        !/from '\.\.\/lib\/(useApi|cashierNames)'/.test(comp),
+      'the document page passes requesterText (a cashier named); DocumentHistory imports neither useApi nor cashierNames'
+    );
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      // S4 3: a newer request exists.
+      const via = async (
+        againVia: string,
+        newer: string | null,
+        tillSession: string | null = null
+      ) =>
+        plain(
+          await renderSfc(record, {
+            decision,
+            effectiveStatus: 'unverifiable',
+            againVia,
+            tillSession,
+            newer,
+          })
+        );
+      const words = {
+        en: {
+          agent:
+            "It doesn't post as it stands: ask the agent to request approval again, then approve APR-0019 instead.",
+          general:
+            "It doesn't post as it stands: request approval again, then approve APR-0019 instead.",
+          till: "It doesn't post as it stands: ask for approval again on its till session page, then approve APB-0006 instead. Its till session: TILL-0002",
+        },
+        vi: {
+          agent:
+            'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt APR-0019 thay vào đó.',
+          general:
+            'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại, rồi phê duyệt APR-0019 thay vào đó.',
+          till: 'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt APB-0006 thay vào đó. Ca của nó: TILL-0002',
+        },
+        pl: {
+          agent:
+            'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź zamiast tego APR-0019.',
+          general:
+            'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie, a potem zatwierdź zamiast tego APR-0019.',
+          till: 'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź zamiast tego APB-0006. Jego zmiana: TILL-0002',
+        },
+      }[lang];
+      const agent = await via('agent', 'APR-0019');
+      const general = await via('agent', null);
+      t.deepEqual(
+        [
+          agent.includes(words.agent),
+          (await via('', 'APR-0019')).includes(words.general),
+          (await via('till', 'APB-0006', 'TILL-0002')).includes(words.till),
+          general.includes(translate(lang, 'decision.approveAgainAgent')),
+          general.includes('APR-0019'),
+        ],
+        [true, true, true, true, false],
+        `${lang}: with a newer request, "…then approve <id> instead" (agent, general, till); without one, as before`
+      );
     }
   } finally {
     session.lang = beforeLang;
