@@ -206,6 +206,15 @@ function refusal(err: unknown): string {
 const refusalCode = (err: unknown): string | undefined =>
   err instanceof ApiError ? err.code : undefined;
 const sendErrorCode = ref<string | undefined>();
+/**
+ * ui r135 (S4 1): the server's refusal of the zone, at the zone field (as
+ * on the setup page), from the quoted name on; gone once the zone changes.
+ */
+const zoneIssue = ref('');
+watch(
+  () => form.timeZone,
+  () => (zoneIssue.value = '')
+);
 
 async function create() {
   tried.value = true;
@@ -225,8 +234,17 @@ async function create() {
     // The new company's keys stay on the page while the list reloads.
     await list.load({ keep: true });
   } catch (err) {
-    sendError.value = refusal(err);
-    sendErrorCode.value = refusalCode(err);
+    const field =
+      err instanceof ApiError
+        ? (err.details as { field?: unknown } | null | undefined)?.field
+        : undefined;
+    if (field === 'timeZone' && err instanceof ApiError) {
+      zoneIssue.value = err.message;
+      void focusAfter('#companies-zone');
+    } else {
+      sendError.value = refusal(err);
+      sendErrorCode.value = refusalCode(err);
+    }
   } finally {
     sending.value = false;
   }
@@ -1377,6 +1395,7 @@ function switchCompany() {
           id="companies-zone"
           v-model="form.timeZone"
           :country="chosen"
+          :issue="zoneIssue"
         />
         <Alert
           v-if="sendError"

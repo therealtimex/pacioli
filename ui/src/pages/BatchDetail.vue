@@ -21,10 +21,11 @@ import {
 import { session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, when } from '../lib/format';
+import { driftWords, itemStateText } from '../lib/drift';
 import { api, handleError, token } from '../lib/useApi';
 import { draftedByText, requesterText } from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
-import { batchStopText, refusalText } from '../lib/ownDraft';
+import { batchAgainVia, batchStopText, refusalText } from '../lib/ownDraft';
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
@@ -463,9 +464,12 @@ const typeName = (
             v-for="n in batch.notCurrent.slice(0, 20)"
             :key="`${n.schemaName} ${n.name}`"
           >
-            {{ typeName(n.schemaName) }} {{ n.name }}: {{ n.status
+            {{ typeName(n.schemaName) }} {{ n.name }}:
+            {{ itemStateText(n.status, t)
             }}<template v-if="n.pricingDrift?.length">
-              ({{ n.pricingDrift.join('; ') }})</template
+              ({{
+                driftWords(n.pricingDriftFacts, n.pricingDrift, t)
+              }})</template
             >
           </li>
         </ul>
@@ -591,13 +595,7 @@ const typeName = (
         :decision="batch.decision"
         :drafted-by="batch.draftedBy"
         :effective-status="batch.effectiveStatus"
-        :again-via="
-          tillSectionOf(batch.summary)
-            ? 'till'
-            : batch.draftedBy
-            ? null
-            : 'agent'
-        "
+        :again-via="batchAgainVia(batch)"
         :till-session="tillSectionOf(batch.summary)?.session ?? null"
       />
 

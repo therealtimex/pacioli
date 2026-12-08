@@ -169,6 +169,8 @@ export interface Batch {
     status: string;
     /** #86: with status `pricing changed`, why. */
     pricingDrift?: string[];
+    /** #86 S3-5: the same, as facts worded per language (driftWords). */
+    pricingDriftFacts?: DriftFact[];
   }[];
   items?: BatchItem[];
   lapsed?: Lapse | null;
@@ -181,6 +183,31 @@ export interface Batch {
    */
   supersededBy?: string | null;
 }
+
+/**
+ * #86 S3-5 (Product/UX r168): a pricing drift line as facts, worded per
+ * language on the page (the server's DriftFact).
+ */
+export type DriftFact =
+  | {
+      kind: 'rule';
+      rule: string;
+      item: string;
+      state: 'gone' | 'off' | 'couponOnly' | 'changed' | 'notApplicable';
+    }
+  | {
+      kind: 'coupon';
+      code: string;
+      state: 'gone' | 'off' | 'usedUp' | 'notApplicable';
+    }
+  | { kind: 'loyaltyPoints'; balance: number; points: number; date: string }
+  | {
+      kind: 'loyaltyProgram';
+      program: string;
+      state: 'gone' | 'off' | 'usedUp';
+      used?: number;
+      limit?: number;
+    };
 
 export interface Approval {
   id: string;
@@ -202,6 +229,17 @@ export interface Approval {
    * the core); null or absent for an agent's request.
    */
   draftedBy?: string | null;
+  /** #87 (Product/UX r168): who pressed in the approval UI. */
+  askedBy?: string | null;
+  /** #87: asked for again in the UI after an earlier request. */
+  askedAgain?: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: { id: string; status: string; signatureCheck: string | null };
+  } | null;
+  /** #87 S3-4: a newer request for the same document and action. */
+  askedAgainAs?: string | null;
   /** #11: approved by the person who drafted it (signed, v3). */
   selfApproved?: boolean;
   decision: Decision | null;
@@ -222,6 +260,8 @@ export interface Approval {
    * used up); the server's words. The approval is then `stale`.
    */
   pricingDrift?: string[];
+  /** #86 S3-5 (Product/UX r168): the same, as facts (driftWords). */
+  pricingDriftFacts?: DriftFact[];
   /**
    * r36 (core-dev-2 r13, master d5c4621e): what it posts, per account and
    * party, signed with the decision (v4/v5); null for a cancel and for an
@@ -720,6 +760,8 @@ export interface ListRow {
   notCurrent: number;
   /** Its draft was discarded after a refused submit: it posts nothing. */
   lapsed: boolean;
+  /** #87 S3-4: a newer request for the same document (singles only). */
+  askedAgainAs: string | null;
 }
 
 export function batchRow(b: Batch): ListRow {
@@ -748,6 +790,7 @@ export function batchRow(b: Batch): ListRow {
     flags,
     notCurrent: b.status === 'pending' ? b.notCurrent?.length ?? 0 : 0,
     lapsed: isLapsed(b),
+    askedAgainAs: null,
   };
 }
 
@@ -782,6 +825,7 @@ export function approvalRow(a: Approval): ListRow {
     flags,
     notCurrent: 0,
     lapsed: isLapsed(a),
+    askedAgainAs: a.askedAgainAs ?? null,
   };
 }
 

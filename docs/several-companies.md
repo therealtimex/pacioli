@@ -85,10 +85,11 @@ With a single company, nothing on this page changes anything: Pacioli works as i
 - **An approver token is never an agent credential:** on the agent tools it is refused (403, `FORBIDDEN`).
 - **An agent token can't approve,** and can't reach the approver surface.
 - **`X-Pacioli-Company: <id>`** may be sent with a request (scripts, `yarn approvals`). If it names another company than the token's, the answer is **403 `company_mismatch`** and nothing is read.
-- **`GET /api/session`** with an approver token answers which company it is for: `{ "company": { "id", "name", "currency", "country" } }`.
+- **`GET /api/session`** with an approver token answers which company it is for: `{ "company": { "id", "name", "currency", "country", "timeZone", "timeZoneSource" } }`. The zone (#84) is the one `get_company_context` gives, so a cashier, who can't open the company view, gets it here too.
 - **`GET /api/companies`:**
   - with `main`'s approver token: every company, and the broken folders with their reasons;
   - with any other company's: only its own.
+  - Each row carries that company's `timeZone` and `timeZoneSource` (#84), as its session does.
 - **Routes that take no token** (`/health`, `/api/health`, the setup routes, the page itself) still answer with several companies, and name none. `GET /api/health` (the one an agent checks) then answers `"company": null` and `"companies": <n>`; the host's `/health` answers `{ "ok": true, "companies": <n> }`.
 - **While the companies open** (at a start, `main` first and then the folders; lead r82): no company is named yet. `GET /api/health` answers 200 `"company": null, "companiesOpening": true`; `/health` answers `{ "ok": true, "companiesOpening": true }`. Every route that takes a token answers 503 `core_not_ready` ("retry shortly") until every folder has opened or been refused, so a further company's token is never taken as `main`'s. It stays healthy because the host's update check waits only for `main`, as before.
 

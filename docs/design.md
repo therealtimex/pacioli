@@ -137,21 +137,22 @@ Check every page at these widths:
 
 - **560 px:** the RealTimeX Local App panel.
   - The approvals list and bank accounts become cards.
-  - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
+  - A document's lines (on the review page and the document page) and the document page's ledger are cards up to 639 px (`tbl-cards-wide`; #71). The bank statement, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
   - **A ledger with foreign columns** (currency, foreign amount, rate) is too wide for the panel as a table, so it is cards up to 639 px (`tbl-cards-wide`). So is the approver action log.
   - **A draft form's lines** (#11) are stacked, labelled fields in a bordered box up to 639 px, and one row of fields from 640 px.
   - **The financial statements** (profit and loss, balance sheet, general ledger) are cards up to 639 px too (`tbl-cards-wide`). Each figure is labelled with its column: the period, or the comparison's period.
   - **Month end, quotes, prices and units** (v0.3) use the same patterns: the quote list, a quote's lines, the unreconciled bank lines and the lock history are cards up to 639 px (`tbl-cards-wide`); price lists, rates and units are cards below 480 px (`tbl-cards`). A bank line's description wraps anywhere (`cell-text`).
-- **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways.
+- **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways. Every statement's box is focusable and named (#71): a region labelled with the statement ("Profit & loss: scrolls sideways when wider than the page"), or the tab panel its tab names (the trial balance, budgets).
 - **The navigation** (#71) is a left sidebar from 1024 px, 16 rem wide:
 
-  - Pacioli and the company at the top, then Home and Approvals;
-  - then three groups: Trading (Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
+  - Pacioli and the company at the top, then Home and Approvals, with how many requests wait for a decision beside Approvals (none shown at 0, or when the count can't be read). The number is hidden from screen readers, which hear "3 waiting" instead;
+  - then three groups: Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
+  - Sales holds quotes, orders and New sales invoice; Purchases, purchase orders and New purchase invoice. Orders are one page for both sides (`?side=purchase`), and an order's own page opens the section of its side. Cost centres are a column of the profit and loss (Reports), and their list stays in Lists. Every older address opens the same page;
   - a section's pages show under it while one of them is open. The open section is bold, without the fill: only the current page looks selected;
   - at the foot, the account (name and role) opens the theme, the language and Sign out;
   - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
 
-  Below 1024 px, one row: Menu · Pacioli · company. Menu opens the same list as a modal panel from the left:
+  Below 1024 px, one row: Menu (with the waiting count) · Pacioli · company. Menu opens the same list as a modal panel from the left:
 
   - focus starts on the current page's item, and the page behind doesn't scroll;
   - Escape, Close or the backdrop give focus back to Menu;

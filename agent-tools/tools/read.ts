@@ -2,7 +2,10 @@
  * Read-only agent tools. They never write and need no idempotency key.
  */
 import { getPeriodLock } from 'models/closing/periodLock';
-import { companyTimeZone } from 'models/companyTimeZone';
+import {
+  companyCountryTimeZones,
+  companyTimeZone,
+} from 'models/companyTimeZone';
 import { Doc } from 'fyo/model/doc';
 import {
   foreignInvoicePosition,
@@ -109,7 +112,7 @@ export const getCompanyContext: ReadTool = {
   name: 'get_company_context',
   kind: 'read',
   description:
-    'Company currency (with its minor unit: currencyDecimals), fiscal year, time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). Posting, due and other calendar dates have no time zone.',
+    'Company currency (with its minor unit: currencyDecimals), fiscal year, time zone, relevant settings, leaf accounts that take new drafts (with root and account type; disabled ones are left out, see get_chart_of_accounts), tax templates and payment methods. Use it to pick valid account, tax and payment-method names. #84: timeZone is the company\'s IANA zone for times (an approval decided at, a till closed at); timeZoneSource says whether the owner set it ("set"), it comes from the country ("country"), or the country has several zones and none was chosen, or has none ("fallback": UTC; ask the owner). countryTimeZones lists the zones of the company\'s country, to offer first. Posting, due and other calendar dates have no time zone.',
   input: companyContextInput,
   async run(ctx) {
     const { fyo } = ctx;
@@ -145,6 +148,8 @@ export const getCompanyContext: ReadTool = {
       lockDate: (await getPeriodLock(fyo)).lockDate,
       // #84: the zone times are shown in (never applied to calendar dates).
       ...(await companyTimeZone(fyo)),
+      // #84 (lead core2 r105 item 2): the country's own zones, its own first.
+      countryTimeZones: await companyCountryTimeZones(fyo),
       settings: {
         enablePartialPayment: Boolean(acc.enablePartialPayment),
         enableInventory: Boolean(acc.enableInventory),

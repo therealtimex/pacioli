@@ -1,8 +1,11 @@
 <script setup lang="ts">
 /**
  * #12 sales quotes (GET /api/view/quotes): newest first, each with the
- * invoices made from it. Read-only: a quote never posts, and the approver
- * surface has no "convert" (an agent converts with convert_quote_to_invoice).
+ * invoices made from it and (#75) the order it became, linked ("Ordered:
+ * SO-1001", and "and N more" for other live orders: the view's
+ * `orderedAs` and `orderedMore`). Read-only: a quote never posts, and the
+ * approver surface has no "convert" (an agent converts with
+ * convert_quote_to_invoice).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -12,7 +15,7 @@ import {
   type QuoteFilter,
   type QuotesView,
 } from '../lib/catalog';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -127,11 +130,28 @@ watch(filter, () => void quotes.load());
             <td class="num" role="cell" :data-label="t('quotes.col.total')">
               {{ amt(q.grandTotal) }}
             </td>
-            <td role="cell" :data-label="t('quotes.col.invoices')">
-              <span v-if="!q.invoices.length" class="text-text-muted">{{
-                t('quotes.notInvoiced')
-              }}</span>
-              <ul v-else class="flex flex-wrap gap-x-3">
+            <td
+              role="cell"
+              :data-label="t('quotes.col.invoices')"
+              data-test="quote-outcome"
+            >
+              <span
+                v-if="!q.invoices.length && !q.orderedAs"
+                class="text-text-muted"
+                >{{ t('quotes.notInvoiced') }}</span
+              >
+              <p v-if="q.orderedAs" data-test="quote-ordered">
+                {{ t('quotes.ordered') }}{{ ' '
+                }}<router-link
+                  :to="{ name: 'order', params: { name: q.orderedAs } }"
+                  class="link id"
+                  >{{ q.orderedAs }}</router-link
+                ><template v-if="q.orderedMore"
+                  >{{ ' '
+                  }}{{ tn('quotes.orderedMore', q.orderedMore) }}</template
+                >
+              </p>
+              <ul v-if="q.invoices.length" class="flex flex-wrap gap-x-3">
                 <li v-for="inv in q.invoices" :key="inv.name">
                   <router-link
                     :to="{

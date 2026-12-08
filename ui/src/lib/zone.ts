@@ -109,11 +109,67 @@ export function zoneWords(zone: string, lang: string): string {
 }
 
 /**
- * The zones a zone field suggests: `own` (a country's, when given), else
- * every zone this browser knows, with UTC. The server checks what is sent.
+ * ui r135 (Product/UX S3 5): ICU's old spellings that this browser's list
+ * and its own zone use, and IANA's current name for each (Node 24 lists
+ * `Asia/Saigon`, not `Asia/Ho_Chi_Minh`). Only renames of one place: ICU's
+ * merges of two places (America/Montreal into America/Toronto) are not
+ * here. The page shows and sends IANA's name; the server takes both.
+ */
+const IANA_NAMES: Readonly<Record<string, string>> = {
+  'Africa/Asmera': 'Africa/Asmara',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Godthab': 'America/Nuuk',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Louisville': 'America/Kentucky/Louisville',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+};
+
+/** IANA's current name for a zone ICU spells the old way, else as given. */
+export function ianaName(zone: string): string {
+  return IANA_NAMES[zone] ?? zone;
+}
+
+/** This computer's zone, in IANA's spelling ("Asia/Ho_Chi_Minh"). */
+export function computerZone(): string {
+  return ianaName(browserZone());
+}
+
+/** What the runtime resolves a zone to, or null when it doesn't know it. */
+function resolved(zone: string): string | null {
+  return formatter(zone)?.resolvedOptions().timeZone ?? null;
+}
+
+/**
+ * True when two names are the same zone (`Asia/Saigon` and
+ * `Asia/Ho_Chi_Minh`; `utc` and `UTC`), as this runtime reads them.
+ */
+export function sameZone(
+  a: string | null | undefined,
+  b: string | null | undefined
+) {
+  if (!a || !b) return false;
+  const ra = resolved(a);
+  return ra !== null && ra === resolved(b);
+}
+
+/**
+ * The zones a zone field suggests, in IANA's spelling: the country's own
+ * first (`own`, when the server sends them), then every zone this browser
+ * knows, with UTC; each once. The server checks what is sent.
  */
 export function zoneChoices(own?: readonly string[] | null): string[] {
-  if (own?.length) return [...own];
   let all: string[] = [];
   try {
     const intl = Intl as unknown as {
@@ -123,5 +179,75 @@ export function zoneChoices(own?: readonly string[] | null): string[] {
   } catch {
     all = [];
   }
-  return all.includes('UTC') ? all : [...all, 'UTC'];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const z of [...(own ?? []), ...all, 'UTC']) {
+    const name = ianaName(z);
+    if (seen.has(name)) continue;
+    seen.add(name);
+    out.push(name);
+  }
+  return out;
+}
+
+/** Lowercase, with spaces for IANA's underscores ("los angeles"). */
+function plain(s: string): string {
+  return s
+    .trim()
+    .replace(/[_\s]+/g, ' ')
+    .toLowerCase();
+}
+
+/**
+ * ui r135 (S3 5, S4 4): what was typed, as the list's name for it, or null.
+ * - The whole name in any case ("asia/tokyo" → "Asia/Tokyo"), or an ICU
+ *   spelling ("Asia/Saigon" → "Asia/Ho_Chi_Minh").
+ * - A place alone, as the name's last part or the language's own name for
+ *   it ("los angeles" → "America/Los_Angeles"; vi "Việt Nam" →
+ *   "Asia/Ho_Chi_Minh"), when one name in the list has it (the first, in
+ *   the list's order, the country's own first).
+ */
+export function matchZone(
+  typed: string,
+  choices: readonly string[],
+  lang: string
+): string | null {
+  const v = typed.trim();
+  if (!v) return null;
+  const whole = plain(ianaName(v));
+  const byName = choices.find((z) => plain(z) === whole);
+  if (byName) return byName;
+  if (v.includes('/')) return null;
+  const place = plain(v);
+  return (
+    choices.find(
+      (z) =>
+        plain(z.split('/').pop() ?? z) === place ||
+        plain(zoneLabel(z, lang)) === place
+    ) ?? null
+  );
+}
+
+/**
+ * ui r135 (S3 2, S4 5): what a country's zones (`timeZones`, from the
+ * server) say about it: one zone ("one", the country's), several, or none
+ * listed; null when the server sent none (an older server). The server's
+ * own rule gives a country its zone when it lists exactly one.
+ */
+export function countryZoneCase(
+  zones: readonly string[] | null | undefined
+): 'one' | 'several' | 'none' | null {
+  if (!Array.isArray(zones)) return null;
+  const n = new Set(zones.map(ianaName)).size;
+  return n === 1 ? 'one' : n > 1 ? 'several' : 'none';
+}
+
+/**
+ * ui r135 (S4 1): a server refusal of a zone, from the quoted name on
+ * ('"US/Pacific" is an alias: …'), without the field's name the server
+ * puts first ("timeZone: …") or the code. Anything else as it is.
+ */
+export function zoneRefusal(message: string): string {
+  const m = /^(?:[A-Z_]+:\s*)?timeZone:\s*(.+)$/s.exec(message.trim());
+  return m ? m[1] : message;
 }

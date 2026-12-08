@@ -33,7 +33,25 @@ export interface QuoteInvoice {
   status: string;
 }
 
-export interface QuoteSummary {
+/** #75: a sales order made from a quote (agent-dev's quote views). */
+export interface QuoteOrder {
+  name: string;
+  date: string | null;
+  grandTotal: string;
+  status: string;
+}
+
+/**
+ * #75: what a quote became, from the view: the order it became (the newest
+ * not cancelled; null: none) and how many other orders not cancelled.
+ */
+export interface QuoteOrdered {
+  orders?: QuoteOrder[];
+  orderedAs?: string | null;
+  orderedMore?: number;
+}
+
+export interface QuoteSummary extends QuoteOrdered {
   name: string;
   status: string;
   party: string;
@@ -48,7 +66,7 @@ export interface QuotesView {
   quotes: QuoteSummary[];
 }
 
-export interface QuoteView {
+export interface QuoteView extends QuoteOrdered {
   name: string;
   status: string;
   party: string;

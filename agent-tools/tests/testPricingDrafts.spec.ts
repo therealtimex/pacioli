@@ -12,6 +12,7 @@ import { getApproval } from '../approvals';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { describeBatch, getBatch } from '../batches';
 
 const APPROVER_TOKEN = 'test-approver-token-pricing-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
@@ -504,6 +505,163 @@ test('a quote is not priced by rules; its invoice is, and says how it differs', 
       ['grandTotal', '600.00', '390.00'],
     ],
     'totalsDiffer says so'
+  );
+});
+
+test('#86 (verifier r119 note 1): a batch item priced by a rule reads pricing changed when the rule changes (full and quick checks); a coupon item too, a plain one not', async (t) => {
+  const c = (await draft([line('Coup')], { coupons: ['COUP50'] })).name;
+  const r = (await draft([line('Pct')])).name;
+  const p = (await draft([line('Plain')])).name;
+  const batchId = (
+    await write('request_batch_approval', {
+      documents: [c, r, p].map((name) => ({
+        schemaName: 'SalesInvoice',
+        name,
+      })),
+    })
+  ).batch.id as string;
+  const fresh = await run('get_batch_approval', {
+    id: batchId,
+    checkCurrent: true,
+  });
+  t.deepEqual(
+    [fresh.effectiveStatus, fresh.notCurrent],
+    ['pending', []],
+    'fresh: pending, nothing changed'
+  );
+  await write('update_pricing_rule', {
+    name: rules.pct,
+    discount: { kind: 'percentage', value: '30' },
+  });
+  const full = await run('get_batch_approval', {
+    id: batchId,
+    checkCurrent: true,
+  });
+  t.deepEqual(
+    [
+      full.effectiveStatus,
+      full.staleBecause,
+      (full.notCurrent ?? []).map((n: Any) => [n.name, n.status]),
+    ],
+    ['stale', 'pricing changed', [[r, 'pricing changed']]],
+    'the rule changed: only the rule item (full check)'
+  );
+  t.ok(
+    (full.notCurrent?.[0]?.pricingDrift ?? []).some((d: string) =>
+      d.includes(rules.pct)
+    ),
+    'its drift names the rule'
+  );
+  const quick = await describeBatch(fyo, (await getBatch(fyo, batchId))!, {
+    checkCurrent: 'quick',
+  });
+  t.deepEqual(
+    (quick.notCurrent ?? []).map((n: Any) => n.name),
+    [r],
+    'the quick check too'
+  );
+  await write('update_coupon_code', { code: 'COUP50', enabled: false });
+  try {
+    const both = await run('get_batch_approval', {
+      id: batchId,
+      checkCurrent: true,
+    });
+    t.deepEqual(
+      (both.notCurrent ?? []).map((n: Any) => n.name).sort(),
+      [c, r].sort(),
+      'the coupon switched off as well: the coupon and the rule items; the plain one never'
+    );
+  } finally {
+    await write('update_coupon_code', { code: 'COUP50', enabled: true });
+  }
+});
+
+test('#86 S3-3 and S3-5 (Product/UX r168): a drifted single lists as stale, like its page; the drift comes as facts too', async (t) => {
+  const inv = (await draft([line('Coup')], { coupons: ['COUP50'] })).name;
+  const id = (
+    await write('request_approval', { schemaName: 'SalesInvoice', name: inv })
+  ).approval.id as string;
+  const listed = async () =>
+    (
+      (
+        await handleApprovalsRequest(
+          {
+            method: 'GET',
+            query: { kind: 'all', limit: '200' },
+            body: undefined,
+            headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+          },
+          { getFyo: () => fyo }
+        )
+      ).payload as Any
+    ).requests.find((r: Any) => r.id === id);
+  // lead r171 (Product/UX on 0be1c0da): the plain list, which the
+  // Approvals page and Home read (api.listApprovals: ?limit=500).
+  const plain = async (query: Record<string, string> = { limit: '500' }) =>
+    (
+      (
+        await handleApprovalsRequest(
+          {
+            method: 'GET',
+            query,
+            body: undefined,
+            headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+          },
+          { getFyo: () => fyo }
+        )
+      ).payload as Any
+    ).approvals.find((r: Any) => r.id === id);
+  t.equal(
+    (await listed()).effectiveStatus,
+    'pending',
+    'asked: pending in the list'
+  );
+  t.equal(
+    (await plain()).effectiveStatus,
+    'pending',
+    "asked: pending in the page's list"
+  );
+  await write('update_coupon_code', { code: 'COUP50', enabled: false });
+  try {
+    const row = await listed();
+    t.deepEqual(
+      [row.effectiveStatus, row.pricingDriftFacts],
+      ['stale', [{ kind: 'coupon', code: 'COUP50', state: 'off' }]],
+      'switched off: stale in the list, with the drift as facts'
+    );
+    const onPage = await plain();
+    t.deepEqual(
+      [onPage.effectiveStatus, onPage.pricingDriftFacts],
+      ['stale', [{ kind: 'coupon', code: 'COUP50', state: 'off' }]],
+      "switched off: stale in the page's list too (?limit=500), with the facts"
+    );
+    t.equal(
+      (await plain({ limit: '500', status: 'pending' }))?.effectiveStatus,
+      'stale',
+      "Home's pending list: stored pending, read as stale"
+    );
+    const page = await run('get_approval', { id });
+    t.deepEqual(
+      [page.effectiveStatus, page.pricingDrift, page.pricingDriftFacts],
+      [
+        'stale',
+        ['coupon COUP50 is disabled'],
+        [{ kind: 'coupon', code: 'COUP50', state: 'off' }],
+      ],
+      'its page: the same, in English for agents and as facts'
+    );
+  } finally {
+    await write('update_coupon_code', { code: 'COUP50', enabled: true });
+  }
+  t.equal(
+    (await listed()).effectiveStatus,
+    'pending',
+    'switched back on: pending again'
+  );
+  t.equal(
+    (await plain()).effectiveStatus,
+    'pending',
+    "switched back on: pending again in the page's list"
   );
 });
 

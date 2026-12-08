@@ -147,6 +147,10 @@ watch([period, compare], () => void ce.load());
         tabindex="0"
         as="div"
         class="overflow-x-auto p-0"
+        role="region"
+        :aria-label="
+          t('statement.frame', { title: `${t('ce.title')}, ${tb.title}` })
+        "
         :data-test="`ce-${tb.key}`"
       >
         <h2

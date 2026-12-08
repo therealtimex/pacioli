@@ -18,16 +18,41 @@
  * (picked, the country's, or UTC for want of one), set to an IANA name, or
  * back to the country's (null). The server checks the name and says why it
  * refuses one; those words are shown as they come. Once changed, every
- * time on the pages follows it (the session's company view is updated).
+ * time on the pages follows it (the session's company and company view are
+ * updated).
+ *
+ * ui r135 (Product/UX's S3s and S4s on #84 P2):
+ * - A country with no single zone (its `countryTimeZones`, core-dev-2 r105): "Go
+ *   back to UTC", saying why, instead of "Use the country's"; the fallback
+ *   line names the country and its case.
+ * - A refused name stays under the field after Go back, with the server's
+ *   words from the quoted name on, and the field takes focus.
+ * - This computer's zone in one tap, when it isn't the company's; a typed
+ *   place ("los angeles") is read as the list's name before the
+ *   confirmation, which shows the list's spelling; the country's zones are
+ *   listed first.
+ * - `?focus=zone` (Home's "Pick the time zone") scrolls to this card and
+ *   puts focus on its field.
+ * - The log words every action, not only the three settings.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { ApiError, isTokenRefusal, type ApproverAction } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { session, t } from '../lib/session';
 import { amt, whenBare, zoned } from '../lib/format';
-import { zoneChoices, zoneWords } from '../lib/zone';
+import {
+  computerZone,
+  countryZoneCase,
+  matchZone,
+  sameZone,
+  zoneChoices,
+  zoneRefusal,
+  zoneWords,
+} from '../lib/zone';
 import { toUnits } from '../lib/money';
 import { api, handleError, token } from '../lib/useApi';
+import { focusAfter } from '../lib/focusHeading';
 import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
@@ -55,7 +80,25 @@ const tzName = ref('');
 const tzReason = ref('');
 const tzIssue = ref('');
 const tzReasonMissing = ref(false);
-const tzChoices = zoneChoices();
+/** ui r135 (S3 3): the server's refusal of the last name sent, kept at the field. */
+const tzRefused = ref('');
+/** The field's list: the country's zones first (r105), then every zone. */
+const tzChoices = computed(() => zoneChoices(session.companyView?.countryTimeZones));
+/** The company's country, and whether it gives a zone (null: not known). */
+const country = computed(() => session.companyView?.country ?? '');
+const countryCase = computed(() =>
+  countryZoneCase(session.companyView?.countryTimeZones)
+);
+/** "Use the country's" goes back to UTC: the country gives no zone. */
+const backToUtc = computed(
+  () => countryCase.value === 'several' || countryCase.value === 'none'
+);
+/** ui r135 (S3 5.1): this computer's zone, offered when it isn't the company's. */
+const computer = computerZone();
+const offerComputer = computed(
+  () => !!tz.value && !sameZone(computer, tz.value.timeZone)
+);
+const route = useRoute();
 /** What the confirmation is for: the second approver, the threshold or the zone. */
 const pending = ref<
   | { kind: 'second' }
@@ -118,7 +161,18 @@ async function load() {
     loading.value = false;
   }
 }
-onMounted(load);
+onMounted(async () => {
+  await load();
+  if (route?.query.focus === 'zone') await focusZone();
+});
+/** ui r135 (S3 4): the Time zone card in view, focus on its field. */
+async function focusZone() {
+  await nextTick();
+  document
+    .querySelector<HTMLElement>('[data-test=time-zone]')
+    ?.scrollIntoView?.({ block: 'start' });
+  await focusAfter('#zone-name');
+}
 
 async function showOlder() {
   loadingMore.value = true;
@@ -165,22 +219,50 @@ function askThreshold(clear: boolean) {
 function askZone(country: boolean) {
   sendError.value = '';
   notice.value = '';
-  const v = tzName.value.trim();
+  // ui r135 (S3 5.2, S4 4): a place or another spelling, as the list has it.
+  const typed = tzName.value.trim();
+  const listed = country ? null : matchZone(typed, tzChoices.value, session.lang);
+  if (listed) tzName.value = listed;
+  const v = listed ?? typed;
   tzIssue.value = !country && !v ? 'settings.zone.badName' : '';
   tzReasonMissing.value = !tzReason.value.trim();
   if (tzIssue.value || tzReasonMissing.value) return;
   pending.value = { kind: 'zone', value: country ? null : v };
   confirming.value = true;
 }
+/** ui r135 (S3 5.1): this computer's zone into the field, then the confirmation. */
+function useComputer() {
+  tzName.value = computer;
+  tzRefused.value = '';
+  askZone(false);
+}
 /**
- * #84: the zone the server now gives, into the session's company view, so
- * every page's times follow it at once.
+ * #84: the zone the server now gives, into the session's company and its
+ * company view (ui r135: the two always agree), so every page's times
+ * follow it at once.
  */
 function keepZone(s: { timeZone?: string; timeZoneSource?: string }) {
-  const cv = session.companyView;
-  if (!cv || !s.timeZone) return;
-  cv.timeZone = s.timeZone;
-  cv.timeZoneSource = s.timeZoneSource as typeof cv.timeZoneSource;
+  if (!s.timeZone) return;
+  const source = s.timeZoneSource as 'set' | 'country' | 'fallback' | undefined;
+  for (const kept of [session.company, session.companyView]) {
+    if (!kept) continue;
+    kept.timeZone = s.timeZone;
+    kept.timeZoneSource = source;
+  }
+}
+/** ui r135 (S4 5): why the company is on UTC, naming its country when known. */
+const fallbackWhy = computed(() =>
+  country.value && countryCase.value === 'several'
+    ? t('settings.zone.source.fallbackSeveral', { country: country.value })
+    : country.value && countryCase.value === 'none'
+    ? t('settings.zone.source.fallbackNone', { country: country.value })
+    : t('settings.zone.source.fallback')
+);
+/** ui r135 (S3 3): Go back from a refused zone: its words stay at the field. */
+async function goBack() {
+  confirming.value = false;
+  if (pending.value.kind === 'zone' && tzRefused.value)
+    await focusAfter('#zone-name');
 }
 /** A zone in words, with where it came from (the log, the state line). */
 function zoneState(zone: unknown, source: unknown): string {
@@ -224,6 +306,7 @@ async function send() {
     else if (p.kind === 'zone') {
       tzReason.value = '';
       tzName.value = '';
+      tzRefused.value = '';
     } else {
       thReason.value = '';
       thAmount.value = '';
@@ -250,10 +333,19 @@ async function send() {
     await nextTick();
     document.querySelector<HTMLElement>('[data-test=settings-notice]')?.focus();
   } catch (err) {
-    sendError.value =
-      err instanceof ApiError && !isTokenRefusal(err)
-        ? refusalText(err, 'settings.refused', t)
-        : handleError(err);
+    const zoneRefused =
+      pending.value.kind === 'zone' &&
+      err instanceof ApiError &&
+      !isTokenRefusal(err) &&
+      /^timeZone:/.test(err.message.trim());
+    // ui r135 (S4 1): from the quoted name on, without "VALIDATION_ERROR:
+    // timeZone:"; kept at the field too (S3 3).
+    tzRefused.value = zoneRefused ? zoneRefusal((err as ApiError).message) : '';
+    sendError.value = zoneRefused
+      ? t('settings.refused', { message: tzRefused.value })
+      : err instanceof ApiError && !isTokenRefusal(err)
+      ? refusalText(err, 'settings.refused', t)
+      : handleError(err);
     await nextTick();
     document.querySelector<HTMLElement>('[data-test=settings-error]')?.focus();
   } finally {
@@ -272,6 +364,35 @@ function thresholdChange(a: ApproverAction): string {
   return `${t('settings.threshold.title')}: ${thresholdWords(
     a.detail.from
   )} → ${thresholdWords(a.detail.to)}`;
+}
+/**
+ * ui r135 (S4 7): an action other than the three settings, in words: a
+ * cashier made or revoked, an owner's action on a company, a cancellation
+ * decided. One the page doesn't know keeps its name.
+ */
+const ACTION_WORDS = new Set([
+  'cashier_create',
+  'cashier_revoke',
+  'agent_refusals_dismissed',
+  'agent_token_shown',
+  'agent_token_replaced',
+  'company_create',
+  'company_archive',
+  'company_unarchive',
+  'company_rename',
+  'company_token_shown',
+  'workspace_bound',
+  'workspace_unbound',
+  'decide_cancel',
+]);
+function actionWords(a: ApproverAction): string {
+  if (!ACTION_WORDS.has(a.action)) return a.action;
+  const d = (a.detail ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  return t(`settings.log.action.${a.action}`, {
+    name: str(d.fullName) || str(d.name) || str(d.cashier),
+    id: str(d.id) || str(d.company) || str(d.cashier),
+  });
 }
 /** #84: a change of the time zone, each side with where it came from. */
 function zoneChange(a: ApproverAction): string {
@@ -433,7 +554,11 @@ function zoneChange(a: ApproverAction): string {
           }}
         </p>
         <p data-test="zone-source">
-          {{ t(`settings.zone.source.${tz.timeZoneSource}`) }}
+          {{
+            tz.timeZoneSource === 'fallback'
+              ? fallbackWhy
+              : t(`settings.zone.source.${tz.timeZoneSource}`)
+          }}
         </p>
       </div>
       <div class="space-y-1" data-field="timeZone">
@@ -445,9 +570,10 @@ function zoneChange(a: ApproverAction): string {
           autocomplete="off"
           spellcheck="false"
           class="w-full max-w-sm"
-          :aria-invalid="!!tzIssue"
-          aria-describedby="zone-help"
+          :aria-invalid="!!tzIssue || !!tzRefused"
+          :aria-describedby="tzRefused ? 'zone-help zone-refused' : 'zone-help'"
           data-test="zone-name"
+          @update:model-value="tzRefused = ''"
         />
         <datalist id="zone-choices">
           <option v-for="z in tzChoices" :key="z" :value="z" />
@@ -456,6 +582,28 @@ function zoneChange(a: ApproverAction): string {
         <FieldError v-if="tzIssue" field="timeZone">{{
           t(tzIssue)
         }}</FieldError>
+        <!-- ui r135 (S3 3): the server's refusal stays here after Go back. -->
+        <FieldError
+          v-else-if="tzRefused"
+          id="zone-refused"
+          field="timeZone"
+          data-test="zone-refused"
+          >{{ tzRefused }}</FieldError
+        >
+        <button
+          v-if="offerComputer"
+          type="button"
+          class="link block text-left text-sm"
+          data-test="zone-computer"
+          :data-zone="computer"
+          @click="useComputer"
+        >
+          {{
+            t('settings.zone.useComputer', {
+              zone: zoneWords(computer, session.lang),
+            })
+          }}
+        </button>
       </div>
       <div class="space-y-2">
         <Label for="zone-reason">{{ t('settings.reason') }}</Label>
@@ -483,9 +631,14 @@ function zoneChange(a: ApproverAction): string {
           v-if="tz.timeZoneSource === 'set'"
           variant="outline"
           data-test="zone-country"
+          :data-utc="backToUtc || undefined"
           @click="askZone(true)"
         >
-          {{ t('settings.zone.useCountry') }}
+          {{
+            t(
+              backToUtc ? 'settings.zone.backToUtc' : 'settings.zone.useCountry'
+            )
+          }}
         </Button>
       </div>
     </Card>
@@ -541,7 +694,7 @@ function zoneChange(a: ApproverAction): string {
                   ? thresholdChange(a)
                   : a.action === 'set_company_time_zone'
                   ? zoneChange(a)
-                  : a.action
+                  : actionWords(a)
               }}
             </td>
             <td
@@ -583,7 +736,11 @@ function zoneChange(a: ApproverAction): string {
               )
             : pending.kind === 'zone'
             ? pending.value === null
-              ? t('settings.zone.confirmCountry')
+              ? t(
+                  backToUtc
+                    ? 'settings.zone.confirmUtc'
+                    : 'settings.zone.confirmCountry'
+                )
               : t('settings.zone.confirmSet', {
                   zone: zoneWords(pending.value, session.lang),
                 })
@@ -595,6 +752,8 @@ function zoneChange(a: ApproverAction): string {
           {{
             pending.kind === 'threshold'
               ? t('settings.threshold.confirmWhat')
+              : pending.kind === 'zone' && pending.value === null && backToUtc
+              ? t('settings.zone.confirmUtcWhat', { country })
               : pending.kind === 'zone'
               ? t('settings.zone.confirmWhat')
               : t(next ? 'settings.confirm.onWhat' : 'settings.confirm.offWhat')
@@ -628,7 +787,7 @@ function zoneChange(a: ApproverAction): string {
           variant="outline"
           :disabled="sending"
           data-test="settings-cancel"
-          @click="confirming = false"
+          @click="goBack"
         >
           {{ t('decide.cancel') }}
         </Button>

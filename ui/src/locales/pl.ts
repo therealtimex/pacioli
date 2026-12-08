@@ -113,6 +113,7 @@ export default language({
     'status.stale': 'Zmienione od wniosku',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
+    'status.askedAgain': 'Poproszono ponownie',
     'status.unused': 'Nieużyta',
     'filter.unused': 'Nieużyte',
     'unused.posted':
@@ -265,6 +266,37 @@ export default language({
       'Księgowanie odrzuciłoby ten szkic w obecnej postaci.',
     'signedPosting.pricing':
       'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie.',
+    'batch.itemState.missing': 'usunięty',
+    'batch.itemState.cancelled': 'anulowany',
+    'batch.itemState.submitted': 'już zaksięgowany',
+    'batch.itemState.changed': 'zmieniony od prośby',
+    'batch.itemState.postsDifferently': 'księguje się inaczej',
+    'batch.itemState.pricingChanged': 'zmiana cennika',
+    'drift.rule.gone': 'reguła cenowa {rule} dla {item} już nie istnieje',
+    'drift.rule.off': 'reguła cenowa {rule} dla {item} jest wyłączona',
+    'drift.rule.couponOnly':
+      'reguła cenowa {rule} dla {item} działa teraz tylko z kodem rabatowym',
+    'drift.rule.changed':
+      'reguła cenowa {rule} dla {item} zmieniła się od przygotowania szkicu',
+    'drift.rule.notApplicable':
+      'reguła cenowa {rule} nie dotyczy już {item} (daty, ilość lub kwota)',
+    'drift.coupon.gone': 'kod rabatowy {code} już nie istnieje',
+    'drift.coupon.off': 'kod rabatowy {code} jest wyłączony',
+    'drift.coupon.usedUp': 'kod rabatowy {code} został wykorzystany',
+    'drift.coupon.notApplicable':
+      'kod rabatowy {code} już nie obowiązuje (daty lub kwoty)',
+    'drift.loyaltyPoints':
+      'klient ma teraz {balance} punktów lojalnościowych do wykorzystania na dzień {date}, a nie {points}, które wykorzystuje ten szkic',
+    'drift.loyaltyProgram.gone':
+      'program lojalnościowy {program} już nie istnieje',
+    'drift.loyaltyProgram.off':
+      'program lojalnościowy {program} jest wyłączony',
+    'drift.loyaltyProgram.usedUp':
+      'program lojalnościowy {program} został wykorzystany',
+    'drift.loyaltyProgram.usedUpOf':
+      'program lojalnościowy {program} został wykorzystany ({used} z {limit} użyć)',
+    'signedPosting.pricingSwitchOn':
+      'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie albo włącz ponownie {names}.',
     'signedPosting.nothing': 'nic',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -418,7 +450,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Nieaktywny (nieprzyjęty)',
     'stock.serialStatus.Delivered': 'Wydany',
     'status.invalid': 'NIEPRAWIDŁOWE',
-    'status.unverifiable': 'Zatwierdź ponownie',
+    'status.unverifiable': 'Wymaga nowej prośby',
 
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
@@ -893,6 +925,7 @@ export default language({
     'history.title': 'Historia',
     'history.drafted': 'Utworzono szkic',
     'history.requested': 'Poproszono o zatwierdzenie',
+    'history.requestedAgain': 'Ponowna prośba o zatwierdzenie',
     'history.approved': 'Zatwierdzono',
     'history.rejected': 'Odrzucono',
     'history.posted': 'Zaksięgowano',
@@ -1053,6 +1086,13 @@ export default language({
     'own.requestAgainText':
       'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'own.askedAgainFor':
+      '{by} ponownie poprosił(a) o zatwierdzenie {at}, dla szkicu, który przygotował(a) {drafter}.',
+    'own.askedAgainBy': '{by} ponownie poprosił(a) o zatwierdzenie {at}.',
+    'own.earlierKey':
+      '{id} zatwierdzono wcześniejszym kluczem zatwierdzającego.',
+    'own.earlierInvalid':
+      '{id} zatwierdzono, ale jego podpis nie potwierdza się dzisiejszym kluczem.',
     'own.requestedAgain': 'Ponownie poproszono o zatwierdzenie:',
     'own.requestFailed': 'Nie poproszono o zatwierdzenie: {message}',
     'own.failed': 'Nie zatwierdzono ani nie zaksięgowano: {message}',
@@ -1200,7 +1240,7 @@ export default language({
     'close.history.none': 'brak zamknięcia',
     'quotes.title': 'Oferty',
     'quotes.intro':
-      'Oferty sprzedaży, od najnowszych, z fakturami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
+      'Oferty sprzedaży, od najnowszych, z fakturami i zamówieniami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
     'quotes.filter.all': 'Wszystkie',
     'quotes.filter.open': 'Bez faktury',
     'quotes.filter.invoiced': 'Zafakturowane',
@@ -1208,8 +1248,13 @@ export default language({
     'quotes.col.quote': 'Oferta',
     'quotes.col.customer': 'Klient',
     'quotes.col.total': 'Razem',
-    'quotes.col.invoices': 'Faktury z oferty',
+    'quotes.col.invoices': 'Faktury i zamówienia',
     'quotes.notInvoiced': 'Bez faktury',
+    'quotes.ordered': 'Zamówiono:',
+    'quotes.orderedMore.one': 'i jeszcze {count}',
+    'quotes.orderedMore.few': 'i jeszcze {count}',
+    'quotes.orderedMore.many': 'i jeszcze {count}',
+    'quotes.orderedMore.other': 'i jeszcze {count}',
     'quotes.truncated': 'Pokazano najnowsze: {count}.',
     'quotes.back': '← Wszystkie oferty',
     'quotes.heading': 'Oferta',
@@ -2187,7 +2232,7 @@ export default language({
     'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.againHelp':
-      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się albo został odrzucony). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Gotówka',
@@ -2516,7 +2561,7 @@ export default language({
     'orders.status.confirmed': 'Potwierdzone',
     'orders.status.closed': 'Zamknięte',
     'orders.status.cancelled': 'Anulowane',
-    'orders.state.open': 'Nic jeszcze nie wydano ani nie zafakturowano',
+    'orders.state.open': 'Nie wydano',
     'orders.state.partlyDone': 'Częściowo wydane lub zafakturowane',
     'orders.state.delivered': 'Wydane, nie w pełni zafakturowane',
     'orders.state.billed': 'Zafakturowane, nie w pełni wydane',
@@ -2525,8 +2570,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'Do zafakturowania',
     'orders.state.partlyBilled': 'Częściowo zafakturowane',
-    'orders.state.purchase.open':
-      'Nic jeszcze nie przyjęto ani nie zafakturowano',
+    'orders.state.purchase.open': 'Nie przyjęto',
     'orders.state.purchase.partlyDone': 'Częściowo przyjęte lub zafakturowane',
     'orders.state.purchase.delivered': 'Przyjęte, nie w pełni zafakturowane',
     'orders.state.purchase.billed': 'Zafakturowane, nie w pełni przyjęte',
@@ -2938,6 +2982,11 @@ export default language({
     'app.role.owner': 'Właściciel',
     'app.role.approver': 'Zatwierdzający',
     'app.role.cashier': 'Kasjer',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Sprzedaż',
+    'nav.purchases': 'Zakupy',
+    'nav.waiting': 'Czeka: {count}',
+    'app.menuWaiting': 'Czeka na zatwierdzenie: {count}',
     // #68 P2 (S1-1, S3-8, S3-11): odrzucone wywołania agenta i jego klucz.
     'agentAccess.reason.cashier_sign_ins':
       'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
@@ -3190,10 +3239,40 @@ export default language({
     'settings.zone.confirmWhat':
       'Od teraz każda godzina na stronach tej firmy jest pokazywana w tej strefie, dla każdego, kto się do niej loguje. Zapisane godziny i daty kalendarzowe się nie zmieniają.',
     'settings.zone.changed':
-      'Godziny są teraz pokazywane w strefie {zone} (zapisano jako {id}).',
+      'Godziny są teraz pokazywane w strefie {zone}. Zapisano jako {id}.',
     'settings.zone.change': 'Strefa czasowa: {from} → {to}',
     'settings.zone.fromCountry': '{zone}, strefa kraju',
     'settings.zone.fallbackWords': 'UTC (nie wybrano)',
+    // ui r135 (Product/UX S3s, S4s on #84 P2).
+    'settings.zone.source.fallbackSeveral':
+      'UTC, dopóki nie wybierzesz strefy: {country} ma kilka stref czasowych.',
+    'settings.zone.source.fallbackNone':
+      'UTC, dopóki nie wybierzesz strefy: {country} nie ma jednej strefy czasowej.',
+    'settings.zone.backToUtc': 'Wróć do UTC',
+    'settings.zone.confirmUtc': 'Znowu pokazywać godziny tej firmy w UTC?',
+    'settings.zone.confirmUtcWhat':
+      '{country} nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
+    'settings.zone.useComputer': 'Użyj strefy {zone}, strefy tego komputera',
+    'home.zone.fallbackSeveral':
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} ma kilka stref czasowych.',
+    'home.zone.fallbackNone':
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} nie ma jednej strefy czasowej.',
+    // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.cashier_create': 'Dodano kasjera: {name}',
+    'settings.log.action.cashier_revoke': 'Odwołano kasjera: {name}',
+    'settings.log.action.agent_refusals_dismissed':
+      'Ukryto odrzucone wywołania agenta',
+    'settings.log.action.agent_token_shown': 'Pokazano klucz agenta',
+    'settings.log.action.agent_token_replaced': 'Wymieniono klucz agenta: {id}',
+    'settings.log.action.company_create': 'Utworzono firmę: {id}',
+    'settings.log.action.company_archive': 'Zarchiwizowano firmę: {id}',
+    'settings.log.action.company_unarchive': 'Przywrócono firmę: {id}',
+    'settings.log.action.company_rename': 'Zmieniono nazwę firmy: {id}',
+    'settings.log.action.company_token_shown':
+      'Pokazano klucz zatwierdzającego: {id}',
+    'settings.log.action.workspace_bound': 'Połączono obszar roboczy: {id}',
+    'settings.log.action.workspace_unbound': 'Odłączono obszar roboczy: {id}',
+    'settings.log.action.decide_cancel': 'Zdecydowano o anulowaniu: {name}',
     'home.zone.fallback':
       'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy (jej kraj ma kilka stref albo żadnej).',
     'home.zone.pick': 'Wybierz strefę czasową',

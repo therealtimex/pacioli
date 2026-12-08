@@ -1,14 +1,15 @@
 <script setup lang="ts">
 /**
  * #12 one sales quote (GET /api/view/quotes/:name): its lines, totals and
- * terms, and the invoices made from it. A quote never posts (postsToLedger
- * false): no approval and no posting step here. A line in another unit
+ * terms, the order it became (#75: "Ordered: SO-1001", linked, and "and N
+ * more" for other live orders), and the invoices made from it. A quote
+ * never posts (postsToLedger false): no approval and no posting step here. A line in another unit
  * (#17) reads as entered ("2 Box at 100.00"), with the stock unit it is
  * stored in under it.
  */
 import { onMounted, watch } from 'vue';
 import type { QuoteView } from '../lib/catalog';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { documentStatusKey } from '../lib/views';
 import { amt, day, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -59,6 +60,19 @@ const statusWords = (s: string) => {
         </h1>
         <Badge variant="outline">{{ t('docStatus.Draft') }}</Badge>
       </header>
+      <p v-if="quote.data.value.orderedAs" data-test="quote-outcome">
+        {{ t('quotes.ordered') }}{{ ' '
+        }}<router-link
+          :to="{ name: 'order', params: { name: quote.data.value.orderedAs } }"
+          class="link id"
+          >{{ quote.data.value.orderedAs }}</router-link
+        ><template v-if="quote.data.value.orderedMore"
+          >{{ ' '
+          }}{{
+            tn('quotes.orderedMore', quote.data.value.orderedMore)
+          }}</template
+        >
+      </p>
       <Alert tone="info" data-test="quote-never-posts">{{
         t('quotes.neverPosts')
       }}</Alert>
