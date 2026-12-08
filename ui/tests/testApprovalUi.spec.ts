@@ -23852,6 +23852,203 @@ test('tools r119 (lead r118 “then”, Product/UX on 54959bc4): Companies is ca
   t.end();
 });
 
+test('tools r125 (follow-ups S4 1–3): in a tie the tie line comes first and the other refusals follow under “Earlier:”; an alert counts only the reason it names; the receipt names its zone as the pages do', async (t) => {
+  const ses = await import('../src/lib/session');
+  const { ZONE_CITIES } = await import('../../agent-tools/print/receipt');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const FIRST = '2026-12-05T02:00:00.000Z';
+  const TIED = '2026-12-05T03:00:00.000Z';
+  const LATER = '2026-12-06T04:00:00.000Z';
+  type R = import('../src/lib/companies').CompanyWorkspaceRefusal;
+  const refusal = (tied: boolean): R => ({
+    reason: 'workspace_has_company' as const,
+    count: 4,
+    firstAt: FIRST,
+    lastAt: LATER,
+    tied,
+    reasons: [
+      ...(tied
+        ? [
+            {
+              reason: 'workspace_has_company' as const,
+              count: 3,
+              firstAt: FIRST,
+              lastAt: TIED,
+              tied: true,
+            },
+          ]
+        : []),
+      {
+        reason: 'workspace_required' as const,
+        count: tied ? 1 : 4,
+        firstAt: LATER,
+        lastAt: LATER,
+        tied: false,
+      },
+    ],
+  });
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {}),
+      row('synth-v', 'Synth V (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
+        workspaceRefusal: refusal(true),
+      }),
+      row('synth-w', 'Synth W (sample)', {
+        workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-v'] },
+      }),
+      row('synth-k', 'Synth K (sample)', { workspaceRefusal: refusal(false) }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  /** The row's notes in page order, by data-test. */
+  const order = (n: N | undefined) =>
+    (n ? allNodes(n) : [])
+      .map((x) => String(x.props['data-test'] ?? ''))
+      .filter((x) =>
+        [
+          'companies-workspace-contest',
+          'companies-workspace-refused',
+          'companies-workspace-refused-earlier',
+        ].includes(x)
+      );
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api: { ...api, companies: async () => view },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => page.byTest('companies-row').length === 4);
+    const v = rowOf(page, 'synth-v');
+    const earlier = (n: N | undefined) =>
+      (n ? allNodes(n) : [])
+        .filter(
+          (x) => x.props['data-test'] === 'companies-workspace-refused-earlier'
+        )
+        .map(flat);
+    t.deepEqual(
+      [order(v), earlier(v), order(rowOf(page, 'synth-k'))],
+      [
+        [
+          'companies-workspace-contest',
+          'companies-workspace-refused',
+          'companies-workspace-refused-earlier',
+        ],
+        [ses.t('companies.workspace.refusedEarlier')],
+        ['companies-workspace-refused'],
+      ],
+      'S4 1: in a tie the tie line is first, the other refusals after it under “Earlier:”; outside a tie no heading'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  // S4 2: the alert names the tie, so it counts the tie's 3 calls (since
+  // the first of them), not the 5 of every reason.
+  const reasonRow = (
+    reason: string,
+    count: number,
+    firstAt: string,
+    lastAt: string,
+    lastTied: boolean,
+    companyId: string | null = null
+  ) => ({
+    code: reason,
+    reason,
+    companyId,
+    count,
+    firstAt,
+    lastAt,
+    lastTool: null,
+    lastTied,
+  });
+  const alerts = agentAccessLib.openAlerts({
+    owner: false,
+    company: {
+      id: 'synth-v',
+      open: true,
+      count: 6,
+      firstAt: '2026-12-01T00:00:00.000Z',
+      last: {
+        at: LATER,
+        code: 'workspace_required',
+        reason: 'workspace_required',
+        tool: null,
+        companyId: null,
+      },
+      byReason: [
+        reasonRow('workspace_has_company', 3, FIRST, TIED, true),
+        reasonRow(
+          'workspace_has_company',
+          2,
+          '2026-12-01T00:00:00.000Z',
+          '2026-12-02T00:00:00.000Z',
+          false,
+          'synth-z'
+        ),
+        reasonRow('workspace_required', 1, LATER, LATER, false),
+      ],
+      keyInUseAt: null,
+      dismissedAt: null,
+      recent: [],
+    },
+  } as never);
+  t.deepEqual(
+    alerts.map((a) => [a.reason, a.tied, a.count, a.firstAt]),
+    [['workspace_has_company', true, 3, FIRST]],
+    'S4 2: a tie alert counts its tied calls only (3, since the first of them), not the 6 of every reason'
+  );
+  // S4 3 (#84): the receipt's zone names are the pages' own.
+  t.deepEqual(
+    ZONE_CITIES,
+    Object.fromEntries(
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        l,
+        Object.fromEntries(
+          Object.entries(TABLES[l] as Record<string, string>)
+            .filter(([k]) => k.startsWith('zone.city.'))
+            .map(([k, v]) => [k.slice('zone.city.'.length), v])
+        ),
+      ])
+    ),
+    'the printed receipt’s zone names (agent-tools/print/receipt.ts) are the locales’ zone.city.* in en, vi and pl'
+  );
+  t.end();
+});
+
 test('tools r124 (lead r122, Product/UX S3 and S4 on f0b5a91b): Archive says “workspace {slug} is free for another company” only when the company is linked; in a tie of two it says the other is then linked (a tie of three adds nothing); the notice says so after it; a company linked that way says “when you archived {other}” (or “the other company”), headed “Before it was linked:”', async (t) => {
   const ses = await import('../src/lib/session');
   const { when } = await import('../src/lib/format');
@@ -31022,9 +31219,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
           acc.REPLACE_KEY_DOC,
           0,
         ],
-        [['approver_key', 'FORBIDDEN', FIRST, 4, 'agent-key']],
+        // tools r125 (lead r126): its own count (1), not the run's 4.
+        [['approver_key', 'FORBIDDEN', FIRST, 1, 'agent-key']],
       ],
-      'the approver key’s alert: How to replace it; when the agent connects, “Connected: … Now replace your approver key.”, the alert and its link kept; a mixed run tells the approver key’s'
+      'the approver key’s alert: How to replace it; when the agent connects, “Connected: … Now replace your approver key.”, the alert and its link kept; a mixed run tells the approver key’s, with its own count'
     );
     t.deepEqual(
       (['en', 'vi', 'pl'] as const).filter(
@@ -31103,13 +31301,15 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         ),
       ],
       [
-        [['workspace_mismatch', AT, 2, 'companies']],
-        [['workspace_has_company', AT, 2, 'companies']],
+        // tools r125 (lead r126, follow-up S4 2): the count is the told
+        // reason's own (1 each here), no longer the run's.
+        [['workspace_mismatch', AT, 1, 'companies']],
+        [['workspace_has_company', AT, 1, 'companies']],
         [['workspace_required', WS_LATER, 1, 'companies']],
-        [['workspace_mismatch', AT, 3, 'companies']],
-        [['approver_key', FIRST, 2, 'agent-key']],
+        [['workspace_mismatch', AT, 1, 'companies']],
+        [['approver_key', FIRST, 1, 'agent-key']],
       ],
-      'lead r123: another workspace, then a call with none: the alert tells another workspace (its time, the run’s count); a workspace with another company likewise; none alone tells none; of the two worse ones, the later; a leaked approver key still wins'
+      'lead r123: another workspace, then a call with none: the alert tells another workspace (its time; tools r125: its own count, not the run’s); a workspace with another company likewise; none alone tells none; of the two worse ones, the later; a leaked approver key still wins'
     );
     const [mismatchHome] = await home(mismatchThenNone);
     t.deepEqual(
@@ -31117,10 +31317,10 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
       [
         'workspace_mismatch',
         ses.t('agentAccess.reason.workspace_mismatch', { at: when(AT) }),
-        ses.tn('agentAccess.count', 2, { first: when(FIRST) }),
+        ses.tn('agentAccess.count', 1, { first: when(AT) }),
         '/companies?company=main',
       ],
-      'lead r123 on Home: Pearl Street’s run (another workspace, then none) shows another workspace’s words, “2 refused calls”, Open Companies without the agents step'
+      'lead r123 on Home: Pearl Street’s run (another workspace, then none) shows another workspace’s words, tools r125: “1 refused call since” its own first (not the run’s 2), Open Companies without the agents step'
     );
 
     // 9h. ui-dev r108: left before the first read answers, no reads after.

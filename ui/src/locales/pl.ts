@@ -3237,6 +3237,8 @@ export default language({
     'companies.workspace.refusedBefore.owner':
       'Przed połączeniem przez Ciebie:',
     'companies.workspace.refusedBefore.first_call': 'Przed połączeniem:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Wcześniej:',
     'companies.workspace.contest':
       'Niepołączona: ta firma i {others} mają ustawiony obszar roboczy {slug} z tej samej chwili (często to skopiowany folder firmy), więc Pacioli nie łączy żadnej i odrzuca wywołania z tego obszaru. Połącz firmę, która prowadzi tam księgi; druga potrzebuje własnego obszaru roboczego.',
     'agentAccess.other.refused':
