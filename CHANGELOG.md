@@ -18,6 +18,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **An archived company no longer holds its workspace** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r122). Archiving removes its link, so the workspace is free for another company. If it was one of two companies set to one workspace, the other is linked to it at once, as the only company left. Unarchived, it comes back linked to none; it doesn't take the workspace back.
 - **A refused sign-in marks the field it's about** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r122): the key field is marked invalid and described by the refusal; a missing name marks the name field instead.
 - **Companies' cards: the actions cell's label is on its own line** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r122), "What you can do" in Vietnamese and Polish too (not "Actions" twice), so a long Actions panel stays inside the window.
+- **An agent's request asked again after an approval decided with an earlier approver key says so, as the owner's does** ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r173): who asked, for whose draft, and why; History says "Approval asked again", and the earlier request links forward. A till session's new batch says the same.
+- **Home's waiting line says how many of the waiting requests changed since the request** ([#86](https://github.com/therealtimex/pacioli/issues/86), agent r173).
+
+### Fixed
+- **A till session approved but unable to post says "Needs a new request" in its header**, and the posting check over "It doesn't post as it stands" speaks of the content: "The draft is unchanged since the request: these are still its lines." ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r173)
+- **The approver-key log no longer takes a decision copied from another open company as the company's last key**; a new company stores its key id when it is made ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r173).
 
 ## v0.4.4 (preview), 2026-12-08
 

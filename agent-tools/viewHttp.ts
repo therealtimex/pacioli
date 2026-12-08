@@ -107,7 +107,7 @@ import {
   notATillSale,
   sessionLogin,
 } from './till/tillCashier';
-import { getBatch } from './batches';
+import { batchAskedAgain, getBatch } from './batches';
 import {
   AgentToolError,
   FieldIssue,
@@ -2455,6 +2455,10 @@ async function documentView(
       itemCount: b.itemCount,
       requestedBy: b.requestedBy,
       requestedAt: b.requestedAt,
+      // #87 S3 (lead r173): a till session's newer batch, asked again.
+      askedAgain: await batchAskedAgain(fyo, b, null).then((g) =>
+        g ? { by: g.by, earlier: g.earlier.id } : null
+      ),
       decision: b.decidedAt
         ? {
             approverId: b.approverId,
@@ -2547,7 +2551,15 @@ async function documentHistory(
       });
   }
   for (const b of batches) {
-    out.push({ at: b.requestedAt, event: 'requested', by: b.requestedBy, ref: b.id, effectiveStatus: b.status });
+    out.push({
+      at: b.requestedAt,
+      event: 'requested',
+      // #87 S3 (lead r173): asked again: who asked.
+      by: b.askedAgain?.by ?? b.requestedBy,
+      ref: b.id,
+      effectiveStatus: b.status,
+      ...(b.askedAgain ? { again: true } : {}),
+    });
     if (b.decision)
       out.push({
         at: b.decision.decidedAt,

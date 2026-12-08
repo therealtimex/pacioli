@@ -32722,6 +32722,358 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
   t.end();
 });
 
+test('#87 S3 (lead r173): the agent\'s route asked again under a replaced key: who asked, for whose draft and why, word for word in en, vi and pl; History "Approval asked again"', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const je = await draftJE(
+    '2026-04-22',
+    '43.00',
+    'r173 asked again by an agent (synthetic)'
+  );
+  const first = (
+    await agentTool('request_approval', {
+      idempotencyKey: key('r173-first'),
+      agentId: 'bookkeeper-agent',
+      schemaName: 'JournalEntry',
+      name: je,
+    })
+  ).approval.id as string;
+  await api.decide(APPROVER_TOKEN, first, {
+    decision: 'approve',
+    approverId: 'Hoa (sample)',
+    reason: 'checked (synthetic)',
+  });
+  const REPLACED = 'test-approver-token-ui-r173-replaced-13579';
+  const beforeLang = session.lang;
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const second = (
+      await agentTool('request_approval', {
+        idempotencyKey: key('r173-again'),
+        agentId: 'closing-agent',
+        schemaName: 'JournalEntry',
+        name: je,
+      })
+    ).approval.id as string;
+    t.notEqual(second, first, 'a new request');
+    const useApi = {
+      'lib/useApi': { api, token: () => REPLACED, handleError: String },
+    };
+    const said: Record<string, string> = {};
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const page = await mountApp(
+        'ApprovalDetail.vue',
+        `/a/${second}`,
+        { id: second },
+        useApi
+      );
+      try {
+        said[lang] = page
+          .byTest('asked-again-by')
+          .map((n) => textOf(n))
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          // The time is the page's clock and zone: not part of the words.
+          .replace(/ (at|lúc) .+?, (for|cho)/, ' $1 <at>, $2')
+          .replace(/zatwierdzenie .+?, dla/, 'zatwierdzenie <at>, dla');
+      } finally {
+        page.unmount();
+      }
+    }
+    t.deepEqual(
+      said,
+      {
+        en: `Asked again by closing-agent at <at>, for bookkeeper-agent’s draft. ${first} was approved with an earlier approver key.`,
+        vi: `closing-agent đã xin duyệt lại lúc <at>, cho bản nháp của bookkeeper-agent. ${first} đã được duyệt bằng mã người duyệt trước đây.`,
+        pl: `closing-agent ponownie poprosił(a) o zatwierdzenie <at>, dla szkicu, który przygotował(a) bookkeeper-agent. ${first} zatwierdzono wcześniejszym kluczem zatwierdzającego.`,
+      },
+      'the new request says who asked, for whose draft, and why'
+    );
+    session.lang = 'en';
+    const doc = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je}`,
+      { schemaName: 'JournalEntry', name: je },
+      useApi
+    );
+    try {
+      for (let i = 0; i < 200 && !doc.byTest('doc-history-row').length; i++)
+        await new Promise((r) => setTimeout(r, 30));
+      t.deepEqual(
+        doc
+          .byTest('doc-history-row')
+          .filter((r) => r.props['data-event'] === 'requested')
+          .map((r) => textOf(r).replace(/\s+/g, ' ').trim())
+          .map((x) => [
+            /Approval asked again/.test(x),
+            (x.match(/APR-\d+/) ?? [''])[0],
+            (x.match(/by (\S+)/) ?? ['', ''])[1],
+          ]),
+        [
+          [false, first, 'bookkeeper-agent'],
+          [true, second, 'closing-agent'],
+        ],
+        'History: "Approval asked" by bookkeeper-agent, then "Approval asked again" by closing-agent'
+      );
+    } finally {
+      doc.unmount();
+    }
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    session.lang = beforeLang;
+  }
+  t.end();
+});
+
+test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and the content line on an approval that can't post; #87 S3 the till batch's asked-again line; en, vi and pl", async (t) => {
+  const { session } = await import('../src/lib/session');
+  const beforeLang = session.lang;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const flatText = (n: unknown) =>
+    textOf(n as never)
+      .replace(/\s+/g, ' ')
+      .trim();
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const tl = (k: string, p?: Record<string, string | number>) =>
+        translate(lang, k, p);
+      // #86 S4: two batches (one changed) and one single approval (changed).
+      const home = await mountApp(
+        'Home.vue',
+        '/',
+        {},
+        {
+          'lib/useApi': {
+            api: {
+              ...api,
+              listBatches: async () => ({
+                batches: [
+                  { id: 'APB-1', effectiveStatus: 'stale' },
+                  { id: 'APB-2', effectiveStatus: 'pending' },
+                ],
+              }),
+              listApprovals: async () => ({
+                approvals: [
+                  { id: 'APR-1', effectiveStatus: 'stale' },
+                  // Pending but not changed: a signature failing.
+                  { id: 'APR-2', effectiveStatus: 'invalid' },
+                ],
+              }),
+            },
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        }
+      );
+      try {
+        await until(() => home.byTest('waiting-link').length > 0);
+        t.equal(
+          flatText(home.byTest('waiting-link')[0]).replace(/ →$/, ''),
+          {
+            en: '2 batches and 2 single approvals waiting, 2 of them changed since the request',
+            vi: '2 lô và 2 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
+            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od prośby: 2',
+          }[lang],
+          `${lang}: Home says how many waiting requests changed`
+        );
+      } finally {
+        home.unmount();
+      }
+
+      // #87 S4 1: an approved session whose batch can't post.
+      const sessions = (
+        await api.view<{
+          sessions: import('../src/lib/till').TillSessionRow[];
+        }>(APPROVER_TOKEN, 'till-sessions', {})
+      ).sessions.filter((x) => x.closedAt);
+      const name = sessions[0]?.name ?? '';
+      const header = async (effectiveStatus: string) => {
+        const page = await mountApp(
+          'TillSession.vue',
+          `/till/sessions/${name}`,
+          { name },
+          {
+            'lib/useApi': {
+              api: {
+                ...api,
+                view: async (
+                  tk: string,
+                  n: string,
+                  q?: Record<string, string | undefined>
+                ) => {
+                  const r = await api.view<{
+                    session: Record<string, unknown>;
+                  }>(tk, n, q);
+                  return n.startsWith('till-sessions/')
+                    ? {
+                        session: {
+                          ...r.session,
+                          status: 'approved',
+                          batch: 'APB-9173',
+                        },
+                      }
+                    : r;
+                },
+                getBatchItems: async () => ({
+                  batch: {
+                    id: 'APB-9173',
+                    status: 'approved',
+                    effectiveStatus,
+                    notCurrent: [],
+                  },
+                  items: [],
+                }),
+              },
+              token: () => APPROVER_TOKEN,
+              handleError: String,
+            },
+          }
+        );
+        try {
+          await until(() => page.byTest('till-session-line').length > 0);
+          await until(
+            () =>
+              page.byTest('till-session-again').length > 0 ||
+              effectiveStatus === 'approved'
+          );
+          await settle();
+          return flatText(page.byTest('till-session-line')[0]);
+        } finally {
+          page.unmount();
+        }
+      };
+      const cannot = await header('unverifiable');
+      const can = await header('approved');
+      t.deepEqual(
+        [
+          cannot.includes(`${tl('status.unverifiable')} APB-9173`),
+          cannot.includes(tl('till.status.approved')),
+          can.includes(`${tl('till.status.approved')} APB-9173`),
+        ],
+        [true, false, true],
+        `${lang}: the header says "${tl(
+          'status.unverifiable'
+        )}" when its approved batch can't post; "${tl(
+          'till.status.approved'
+        )}" when it can`
+      );
+
+      // #87 S4 2: the check mark over "It doesn't post as it stands".
+      const signed = path.join(root, 'ui/src/components/SignedPosting.vue');
+      const approval = {
+        id: 'APR-1',
+        schemaName: 'JournalEntry',
+        name: 'JV-1',
+        status: 'approved',
+        action: 'submit',
+        posting: [
+          { account: 'Cash', party: null, debit: '10.00', credit: '0.00' },
+          { account: 'Sales', party: null, debit: '0.00', credit: '10.00' },
+        ],
+        postsDifferently: null,
+        postingChecked: true,
+        posted: null,
+        documentStatus: 'Draft',
+        current: true,
+        snapshotValid: true,
+      };
+      const plain = (h: string) =>
+        h
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/&#39;/g, "'")
+          .replace(/\s+/g, ' ');
+      const said = async (effectiveStatus: string) =>
+        plain(
+          await renderSfc(signed, {
+            approval: { ...approval, effectiveStatus },
+          })
+        );
+      const words = {
+        en: 'The draft is unchanged since the request: these are still its lines.',
+        vi: 'Chứng từ nháp không đổi từ khi xin duyệt: đây vẫn là các dòng của nó.',
+        pl: 'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
+      }[lang];
+      const unverifiable = await said('unverifiable');
+      const invalid = await said('invalid');
+      const approved = await said('approved');
+      t.deepEqual(
+        [
+          unverifiable.includes(words),
+          unverifiable.includes(tl('signedPosting.same')),
+          invalid.includes(words),
+          approved.includes(tl('signedPosting.same')),
+          approved.includes(words),
+        ],
+        [true, false, true, true, false],
+        `${lang}: can't post (an earlier key, or invalid): the content line; one that posts: "still posts exactly this"`
+      );
+
+      // #87 S3: the till batch asked again (a real batch, its view given
+      // askedAgain as the server answers it).
+      const real = (await api.listBatches(APPROVER_TOKEN)).batches[0];
+      const batchPage = await mountApp(
+        'BatchDetail.vue',
+        `/a/${real.id}`,
+        { id: real.id },
+        {
+          'lib/useApi': {
+            api: {
+              ...api,
+              getBatch: async (tk: string, id: string) => {
+                const r = await api.getBatch(tk, id);
+                return {
+                  ...r,
+                  batch: {
+                    ...r.batch,
+                    askedAgain: {
+                      by: 'Lan Owner',
+                      at: '2026-04-22T03:00:00.000Z',
+                      draftedBy: 'Sam',
+                      earlier: {
+                        id: 'APB-0001',
+                        status: 'approved',
+                        signatureCheck: 'earlierKey',
+                      },
+                    },
+                  },
+                };
+              },
+            },
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        }
+      );
+      try {
+        await until(() => batchPage.byTest('asked-again-by').length > 0);
+        t.equal(
+          flatText(batchPage.byTest('asked-again-by')[0])
+            // The time is the page's clock and zone: not part of the words.
+            .replace(/ (at|lúc) .+?, (for|cho)/, ' $1 <at>, $2')
+            .replace(/zatwierdzenie .+?, dla/, 'zatwierdzenie <at>, dla'),
+          {
+            en: 'Asked again by Lan Owner at <at>, for Sam’s draft. APB-0001 was approved with an earlier approver key.',
+            vi: 'Lan Owner đã xin duyệt lại lúc <at>, cho bản nháp của Sam. APB-0001 đã được duyệt bằng mã người duyệt trước đây.',
+            pl: 'Lan Owner ponownie poprosił(a) o zatwierdzenie <at>, dla szkicu, który przygotował(a) Sam. APB-0001 zatwierdzono wcześniejszym kluczem zatwierdzającego.',
+          }[lang],
+          `${lang}: the till batch's line: who asked, for whose draft, why`
+        );
+      } finally {
+        batchPage.unmount();
+      }
+    }
+  } finally {
+    session.lang = beforeLang;
+  }
+  t.end();
+});
+
 test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {
   const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
   const shownOf = async (effectiveStatus: string) =>

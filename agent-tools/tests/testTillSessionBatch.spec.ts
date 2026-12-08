@@ -2818,12 +2818,38 @@ for (const country of ['Vietnam', 'United States'] as const) {
       const again = await requestTillSessionBatch(fyo, {
         session,
         draftedBy: 'Sam',
+        closedBy: 'Lan Owner',
         key: `split-${country}-87b`,
       });
       t.notEqual(
         again.batch.id,
         first.batch.id,
         'requested again: a new batch (not CONFLICT TILL_BATCH_APPROVED)'
+      );
+      // #87 S3 (lead r173): the till batch's "asked again".
+      const view = async (id: string) =>
+        describeBatch(fyo, (await getBatch(fyo, id))!, {
+          checkCurrent: false,
+        });
+      const g = (await view(again.batch.id)).askedAgain;
+      t.deepEqual(
+        g && { ...g, at: g.at === again.batch.requestedAt },
+        {
+          by: 'Lan Owner',
+          at: true,
+          draftedBy: 'Sam',
+          earlier: {
+            id: first.batch.id,
+            status: 'approved',
+            signatureCheck: 'earlierKey',
+          },
+        },
+        "the new batch: asked again by Lan, for Sam's draft, after the batch approved with an earlier key"
+      );
+      t.equal(
+        (await view(first.batch.id)).askedAgain,
+        null,
+        'the first batch: not asked again (it links forward: supersededBy)'
       );
       await decideBatch(
         fyo,

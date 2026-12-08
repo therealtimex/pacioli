@@ -23,6 +23,7 @@ import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   approvalAgainVia,
+  askedAgainWords,
   canRequestOwnAgain,
   refusalText,
   requestAgainBody,
@@ -180,23 +181,8 @@ const newerRequest = computed(
 /** #87 (Product/UX r168): who asked again, for whose draft, after which. */
 const askedAgainText = computed(() => {
   const g = approval.value?.askedAgain;
-  if (!g) return '';
-  const at = g.at ? when(g.at) : '';
-  const asked =
-    g.draftedBy && !samePerson(g.by, g.draftedBy)
-      ? t('own.askedAgainFor', { by: g.by, at, drafter: g.draftedBy })
-      : t('own.askedAgainBy', { by: g.by, at });
-  const check = g.earlier.signatureCheck;
-  const why =
-    g.earlier.status === 'approved' && (check === 'earlierKey' || check === 'noKey')
-      ? t('own.earlierKey', { id: g.earlier.id })
-      : g.earlier.status === 'approved' && check === 'invalid'
-      ? t('own.earlierInvalid', { id: g.earlier.id })
-      : '';
-  return why ? `${asked} ${why}` : asked;
+  return g ? askedAgainWords(g, t, when) : '';
 });
-const samePerson = (a: string, b: string) =>
-  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 async function requestOwnAgain() {
   const a = approval.value;

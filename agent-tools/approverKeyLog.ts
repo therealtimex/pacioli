@@ -7,17 +7,27 @@
  * is recorded, `approver_key_replaced` by `system` (Pacioli), with the two
  * ids only, and the stored id moves on. The same key again records nothing.
  *
- * Nothing stored yet (a company file from before this, or one set up since
- * the last start): the last id is the newest decision's `keyId` (single or
- * batch), so a key changed before the first start that stores one is still
- * recorded. A file with no decision and nothing stored only stores the id.
+ * Nothing stored yet (a company file from before this): the last id is the
+ * newest decision's `keyId` (single or batch), so a key changed before the
+ * first start that stores one is still recorded. Only a decision today's
+ * key doesn't call `invalid` counts (milestone v0.4.4 note 2): one naming
+ * another open company's key (a row copied from its file) or failing under
+ * the key it names says nothing about this company's last key. A file with
+ * no such decision and nothing stored only stores the id. A company made
+ * while Pacioli runs stores its id when it is made (server/approverKeys.ts).
  *
  * The key and any token fragment are never read into the record, the
  * reason, the console or a file; the ids are already on every decision.
  */
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
-import { AGENT_APPROVAL, keyIdFor } from './approvals';
+import {
+  AGENT_APPROVAL,
+  approvalSignatureCheck,
+  getApproval,
+  keyIdFor,
+} from './approvals';
+import { batchSignatureCheck, getBatch } from './batches';
 import { recordApproverAction } from './selfApproval';
 
 export const APPROVER_KEY = 'ApproverKey';
@@ -39,22 +49,40 @@ async function storedKeyId(fyo: Fyo): Promise<string | null> {
   return typeof value === 'string' && value ? value : null;
 }
 
-/** The newest decision's key id (single or batch), or null. */
-async function newestDecisionKeyId(fyo: Fyo): Promise<string | null> {
+/**
+ * The newest decision's key id (single or batch) that `token` doesn't call
+ * `invalid`, or null.
+ */
+async function newestDecisionKeyId(
+  fyo: Fyo,
+  token: string
+): Promise<string | null> {
   // Undecided rows (decidedAt null) sort last in SQLite's descending order;
   // a decided row from before keyId has none and is passed.
-  const newest = async (schemaName: string) =>
-    (
-      (await fyo.db.getAllRaw(schemaName, {
-        fields: ['keyId', 'decidedAt'],
-        orderBy: 'decidedAt',
-        order: 'desc',
-        limit: 50,
-      })) as { keyId: string | null; decidedAt: string | null }[]
-    ).find((r) => r.keyId && r.decidedAt);
+  const newest = async (
+    schemaName: string,
+    trusted: (name: string) => Promise<boolean>
+  ) => {
+    const rows = (await fyo.db.getAllRaw(schemaName, {
+      fields: ['name', 'keyId', 'decidedAt'],
+      orderBy: 'decidedAt',
+      order: 'desc',
+      limit: 50,
+    })) as { name: string; keyId: string | null; decidedAt: string | null }[];
+    for (const r of rows) {
+      if (r.keyId && r.decidedAt && (await trusted(r.name))) return r;
+    }
+    return undefined;
+  };
   const found = [
-    await newest(AGENT_APPROVAL),
-    await newest('AgentApprovalBatch'),
+    await newest(AGENT_APPROVAL, async (name) => {
+      const a = await getApproval(fyo, name);
+      return Boolean(a) && approvalSignatureCheck(token, a!) !== 'invalid';
+    }),
+    await newest('AgentApprovalBatch', async (name) => {
+      const b = await getBatch(fyo, name);
+      return Boolean(b) && batchSignatureCheck(token, b!) !== 'invalid';
+    }),
   ].filter((r) => r?.keyId && r.decidedAt) as {
     keyId: string;
     decidedAt: string;
@@ -76,7 +104,7 @@ export async function noteApproverKey(
   const keyId = keyIdFor(key);
   const stored = await storedKeyId(fyo);
   if (stored === keyId) return null;
-  const last = stored ?? (await newestDecisionKeyId(fyo));
+  const last = stored ?? (await newestDecisionKeyId(fyo, key));
   return withDbTransaction(fyo, async () => {
     const id =
       last && last !== keyId

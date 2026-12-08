@@ -238,6 +238,9 @@ export default language({
     'signedPosting.col.credit': 'Credit',
     'signedPosting.col.total': 'Total',
     'signedPosting.same': 'The draft still posts exactly this.',
+    // #87 S4 (lead r173): over "It doesn't post as it stands": the content.
+    'signedPosting.sameContent':
+      'The draft is unchanged since the request: these are still its lines.',
     'signedPosting.partyNote':
       'The signed rows name the document’s party on each account.',
     'signedPosting.differsTitle': 'The draft now posts differently.',
@@ -723,6 +726,9 @@ export default language({
     'home.fiscalYear': 'fiscal year',
     'home.waiting': 'Waiting for approval',
     'home.waitingCount': '{what} waiting',
+    // #86 S4 (lead r173): how many of them changed since the request.
+    'home.waitingCountChanged':
+      '{what} waiting, {changed} of them changed since the request',
     'home.bankHidden.one':
       '{count} bank account with no balance, no statement and no lines is not listed here.',
     'home.bankHidden.other':

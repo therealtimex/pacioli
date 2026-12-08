@@ -20,6 +20,7 @@ import os from 'os';
 import path from 'path';
 import { RunningServer, startServer } from 'server/app';
 import { getFyo } from 'server/core';
+import { keyIdFor } from 'agent-tools/approvals';
 import test from 'tape';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -269,6 +270,16 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
   t.ok(
     fs.existsSync(path.join(tmpDir, 'page.books.db')),
     'the company file exists'
+  );
+  t.equal(
+    (
+      await getFyo().db.getSingleValues({
+        fieldname: 'keyId',
+        parent: 'ApproverKey',
+      })
+    )[0]?.value,
+    keyIdFor(APPROVER),
+    "milestone v0.4.4 note 2: the approver key's id stored when the company is made"
   );
 
   const status = await call('GET', '/api/setup/company');
