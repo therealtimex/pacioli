@@ -624,6 +624,12 @@ export default language({
       'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
     'decision.approveAgainTill':
       'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt lô mới. Ca của nó:',
+    'decision.approveAgainNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại, rồi phê duyệt {id} thay vào đó.',
+    'decision.approveAgainAgentNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt {id} thay vào đó.',
+    'decision.approveAgainTillNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt {id} thay vào đó. Ca của nó:',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
 
     'block.integrity': 'lô không qua kiểm tra toàn vẹn',
@@ -2669,8 +2675,11 @@ export default language({
     'companies.act.title.reveal': 'Xem mã người duyệt của {name}',
     'companies.act.what.rename':
       'Chỉ đổi tên công ty; mã định danh, sổ sách và các mã truy cập giữ nguyên.',
+    // tools r124 (lead r122 S4): the workspace is free only when it holds one.
     'companies.act.what.archive':
-      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không còn giữ không gian làm việc của nó. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động và công ty không còn mở. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+    'companies.act.what.archiveLinked':
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không gian làm việc {slug} được trả lại cho công ty khác. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
     'companies.act.what.unarchive':
       '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó, chưa liên kết với không gian làm việc nào.',
     'companies.act.what.reveal':
@@ -2923,6 +2932,7 @@ export default language({
     'own.draftedByCashier':
       'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
     'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'own.draftedAtTillBy': 'Do {name} lập tại quầy',
     'till.signInMark': 'đăng nhập thu ngân',
     'till.cashierOnly':
       '{name} đã mở ca này bằng đăng nhập thu ngân của họ: chỉ người đó mới bán hàng hay nhận trả hàng trong ca. Bạn có thể đóng ca, hoặc hủy một lần bán trong ca.',
@@ -3145,6 +3155,13 @@ export default language({
       'Liên kết lúc {at}, do bạn, vì là công ty duy nhất còn được đặt cho không gian này',
     'companies.workspace.sinceSettled.first_call':
       'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này khi agent của công ty kia gọi từ một không gian khác',
+    // tools r124 (lead r122 S3): a tie of two ended by an archive.
+    'companies.act.what.archiveTied':
+      'Khi đó {other} sẽ được liên kết với không gian làm việc {slug}, vì là công ty duy nhất còn được đặt cho đó.',
+    'companies.workspace.sinceSettled.archive':
+      'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này sau khi bạn lưu trữ {other}',
+    'companies.workspace.sinceSettled.archiveUnnamed':
+      'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này sau khi bạn lưu trữ công ty kia',
     'companies.act.what.linkTied':
       '{name} và {others} cùng được đặt cho không gian làm việc {slug}. Nếu liên kết {name} với {slug}, {others} sẽ cần một không gian làm việc riêng. Nếu liên kết {name} với một không gian khác, {others} sẽ được liên kết với {slug}, vì là công ty duy nhất còn được đặt cho đó.',
     'companies.done.linkSettled':

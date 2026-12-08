@@ -23854,6 +23854,300 @@ test('tools r119 (lead r118 “then”, Product/UX on 54959bc4): Companies is ca
   t.end();
 });
 
+test('tools r124 (lead r122, Product/UX S3 and S4 on f0b5a91b): Archive says “workspace {slug} is free for another company” only when the company is linked; in a tie of two it says the other is then linked (a tie of three adds nothing); the notice says so after it; a company linked that way says “when you archived {other}” (or “the other company”), headed “Before it was linked:”', async (t) => {
+  const ses = await import('../src/lib/session');
+  const { when } = await import('../src/lib/format');
+  type N = import('./sfc').TestNode;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N | undefined, value: string) => {
+    for (const h of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const press = async (n: N | undefined) => {
+    await (n?.props.onClick as ((e: unknown) => unknown) | undefined)?.({});
+    for (let i = 0; i < 20; i++) await settle(2);
+  };
+  const LINKED = '2026-12-07T04:00:00.000Z';
+  const REFUSED = '2026-12-07T03:00:00.000Z';
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany>
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const tie = (slug: string, ...w: string[]) => ({
+    workspaceContest: { workspaceSlug: slug, with: w },
+  });
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {}),
+      // L: linked alone; N: linked to none.
+      row('synth-l', 'Synth L (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-l',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+      row('synth-n', 'Synth N (sample)', {}),
+      // P and Q: a tie of two; X, Y and Z: a tie of three.
+      row('synth-p', 'Synth P (sample)', tie('synth-ws-p', 'synth-q')),
+      row('synth-q', 'Synth Q (sample)', tie('synth-ws-p', 'synth-p')),
+      row(
+        'synth-x',
+        'Synth X (sample)',
+        tie('synth-ws-x', 'synth-y', 'synth-z')
+      ),
+      row(
+        'synth-y',
+        'Synth Y (sample)',
+        tie('synth-ws-x', 'synth-x', 'synth-z')
+      ),
+      row(
+        'synth-z',
+        'Synth Z (sample)',
+        tie('synth-ws-x', 'synth-x', 'synth-y')
+      ),
+      // G: linked when B was archived (B in the archived list), with a tie
+      // refusal from before; H: the archived company the page doesn't know.
+      row('synth-g', 'Synth G (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b2',
+          boundAt: LINKED,
+          boundBy: 'owner',
+          settled: true,
+          settledByArchiveOf: 'synth-b',
+        },
+        workspaceRefusal: {
+          reason: 'workspace_has_company',
+          count: 1,
+          firstAt: REFUSED,
+          lastAt: REFUSED,
+          tied: true,
+          reasons: [
+            {
+              reason: 'workspace_has_company',
+              count: 1,
+              firstAt: REFUSED,
+              lastAt: REFUSED,
+              tied: true,
+            },
+          ],
+        },
+      }),
+      row('synth-h', 'Synth H (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-h',
+          boundAt: LINKED,
+          boundBy: 'owner',
+          settled: true,
+          settledByArchiveOf: 'synth-gone',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [{ id: 'synth-b', name: 'Synth B (sample)', archivedAt: LINKED }],
+    countries: [],
+  };
+  const sent: string[] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => view,
+        archiveCompany: (async (_tk: string, id: string) => {
+          sent.push(id);
+          return {
+            company: { id, name: null, archivedAt: LINKED },
+            ...(id === 'synth-p'
+              ? {
+                  settled: {
+                    id: 'synth-q',
+                    workspace: {
+                      workspaceSlug: 'synth-ws-p',
+                      boundAt: LINKED,
+                      boundBy: 'owner',
+                      settled: true,
+                      settledByArchiveOf: 'synth-p',
+                    },
+                  },
+                }
+              : {}),
+          };
+        }) as never,
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const rowOf = (m: Awaited<ReturnType<typeof mountApp>>, id: string) =>
+    m.byTest('companies-row').find((n) => n.props['data-company'] === id);
+  const inRow = (n: N | undefined, id: string) =>
+    (n ? allNodes(n) : []).filter((x) => x.props['data-test'] === id);
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 10);
+    // The dialog's words for each kind, then Cancel.
+    const dialog = async (id: string) => {
+      await press(inRow(rowOf(page, id), 'companies-archive')[0]);
+      await until(() => page.byTest('companies-act-what').length > 0);
+      const words = [
+        flat(page.byTest('companies-act-what')[0]),
+        page.byTest('companies-act-tie').map(flat),
+      ];
+      await press(page.byTest('companies-act-cancel')[0]);
+      return words;
+    };
+    const what = (key: string, name: string, slug = '') =>
+      ses.t(key, { name, slug });
+    t.deepEqual(
+      [
+        await dialog('synth-l'),
+        await dialog('synth-n'),
+        await dialog('synth-p'),
+        await dialog('synth-x'),
+      ],
+      [
+        [
+          what(
+            'companies.act.what.archiveLinked',
+            'Synth L (sample)',
+            'synth-ws-l'
+          ),
+          [],
+        ],
+        [what('companies.act.what.archive', 'Synth N (sample)'), []],
+        [
+          what('companies.act.what.archive', 'Synth P (sample)'),
+          [
+            ses.t('companies.act.what.archiveTied', {
+              other: 'Synth Q (sample)',
+              slug: 'synth-ws-p',
+            }),
+          ],
+        ],
+        [what('companies.act.what.archive', 'Synth X (sample)'), []],
+      ],
+      'S4: “workspace synth-ws-l is free for another company” only when linked; S3: a tie of two says Q is then linked; a tie of three and no link add nothing'
+    );
+    t.deepEqual(
+      [
+        ses.t('companies.act.what.archiveLinked', {
+          name: 'Synth L (sample)',
+          slug: 'synth-ws-l',
+        }),
+        ses.t('companies.act.what.archive', { name: 'Synth N (sample)' }),
+      ].map((x) => [x.includes('synth-ws-l is free'), x.includes('free')]),
+      [
+        [true, true],
+        [false, false],
+      ],
+      'the words: linked names the workspace that is free; unlinked says nothing of a workspace'
+    );
+    // Archive P: the notice says Q is now linked.
+    await press(inRow(rowOf(page, 'synth-p'), 'companies-archive')[0]);
+    await until(() => page.byTest('companies-act-reason').length > 0);
+    fire(
+      page.byTest('companies-act-reason')[0],
+      'r124: archive a tied company'
+    );
+    await press(page.byTest('companies-act-send')[0]);
+    await until(() => page.byTest('companies-notice').length > 0);
+    t.deepEqual(
+      [sent, flat(page.byTest('companies-notice')[0])],
+      [
+        ['synth-p'],
+        `${ses.t('companies.done.archived', {
+          name: 'Synth P (sample)',
+        })} ${ses.t('companies.done.linkSettled', {
+          name: 'Synth Q (sample)',
+          slug: 'synth-ws-p',
+        })}`,
+      ],
+      'S3: after the archive the notice says Q is now linked to synth-ws-p, as the only company left set to it'
+    );
+    t.deepEqual(
+      [
+        inRow(rowOf(page, 'synth-g'), 'companies-workspace-since').map(flat),
+        inRow(rowOf(page, 'synth-h'), 'companies-workspace-since').map(flat),
+        inRow(rowOf(page, 'synth-g'), 'companies-workspace-refused-before').map(
+          flat
+        ),
+      ],
+      [
+        [
+          ses.t('companies.workspace.sinceSettled.archive', {
+            at: when(LINKED),
+            other: 'Synth B (sample)',
+          }),
+        ],
+        [
+          ses.t('companies.workspace.sinceSettled.archiveUnnamed', {
+            at: when(LINKED),
+          }),
+        ],
+        [ses.t('companies.workspace.refusedBefore.first_call')],
+      ],
+      'S3: a company linked when you archived the other says so, by name (B, archived), or “the other company” when the page doesn’t know it; its earlier refusal is headed “Before it was linked:”'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  // en, vi and pl: the words Product/UX gave, no gendered verb in pl.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) => {
+      const T = TABLES[l] as Record<string, string>;
+      return [
+        T['companies.workspace.sinceSettled.archive'],
+        T['companies.act.what.archiveTied'].includes('{other}') &&
+          T['companies.act.what.archiveTied'].includes('{slug}'),
+        T['companies.act.what.archiveLinked'].includes('{slug}'),
+        T['companies.act.what.archive'].includes('{slug}'),
+      ];
+    }),
+    [
+      [
+        'Linked {at}, as the only company left set to it when you archived {other}',
+        true,
+        true,
+        false,
+      ],
+      [
+        'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này sau khi bạn lưu trữ {other}',
+        true,
+        true,
+        false,
+      ],
+      [
+        'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, po zarchiwizowaniu firmy {other}',
+        true,
+        true,
+        false,
+      ],
+    ],
+    'the row’s third wording in en, vi and pl as Product/UX gave it; the linked dialog names the workspace, the other one doesn’t'
+  );
+  t.end();
+});
+
 test('tools r122 (lead r121, Product/UX S4 1 and S4 2 on fb5cf359): a sign-in refusal marks the field it is about, aria-invalid and described by the alert (a missing or refused key the key field, a missing name the name field, an unreachable server neither); the actions column says what you can do in vi and pl', async (t) => {
   const ses = await import('../src/lib/session');
   ses.signOut();
@@ -23891,11 +24185,13 @@ test('tools r122 (lead r121, Product/UX S4 1 and S4 2 on fb5cf359): a sign-in re
     };
     await fill('signin-name', name);
     await fill('signin-token', key);
+    focusedAfter.length = 0;
     const form = allNodes(sp.root).find((n) => n.tag === 'form');
     await (form?.props.onSubmit as (e: unknown) => unknown)({
       preventDefault() {},
     });
     for (let i = 0; i < 20; i++) await settle(2);
+    focusOf.push([...focusedAfter]);
     const field = (id: string) => {
       const f = sp.where('id', id)[0];
       return [
@@ -23912,6 +24208,8 @@ test('tools r122 (lead r121, Product/UX S4 1 and S4 2 on fb5cf359): a sign-in re
     sp.unmount();
     return read;
   };
+  /** tools r124: where each attempt put focus (focusAfter's selectors). */
+  const focusOf: string[][] = [];
   const NAME_OK = [null, 'signin-name-help'];
   const read = {
     noKey: await attempt('', 'Synth Owner'),
@@ -23950,6 +24248,15 @@ test('tools r122 (lead r121, Product/UX S4 1 and S4 2 on fb5cf359): a sign-in re
       },
     },
     'S4 2: the refused field is aria-invalid and described by the alert (id signin-error); the other field is as before; an unreachable server marks neither'
+  );
+  // tools r124 (lead r122, verifier-2 r85 note 2, Product/UX: yes): after
+  // every refusal focus goes to the marked field, the two checks made
+  // before sending too (they left it on the Sign in button); unreachable
+  // marks neither, so it stays on the key field (r119).
+  t.deepEqual(
+    focusOf,
+    [['#signin-token'], ['#signin-name'], ['#signin-token'], ['#signin-token']],
+    'focus after a click on Sign in: no key → the key field; no name → the name field; a refused key → the key field; unreachable → the key field'
   );
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map(
@@ -32898,7 +33205,7 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
           {
             en: '2 batches and 2 single approvals waiting, 2 of them changed since the request',
             vi: '2 lô và 2 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
-            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od prośby: 2',
+            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od wniosku: 2',
           }[lang],
           `${lang}: Home says how many waiting requests changed`
         );
@@ -33017,7 +33324,7 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
       const words = {
         en: 'The draft is unchanged since the request: these are still its lines.',
         vi: 'Chứng từ nháp không đổi từ khi xin duyệt: đây vẫn là các dòng của nó.',
-        pl: 'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
+        pl: 'Szkic nie zmienił się od wniosku: to nadal jego pozycje.',
       }[lang];
       const unverifiable = await said('unverifiable');
       const invalid = await said('invalid');
@@ -33087,6 +33394,181 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
       } finally {
         batchPage.unmount();
       }
+    }
+  } finally {
+    session.lang = beforeLang;
+  }
+  t.end();
+});
+
+test('lead r174 (Product/UX r173 S4s): an owner\'s till batch without the raw "till:", "Drafted at the till by"; the earlier-key warning names the newer request; en, vi and pl', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const names = await import('../src/lib/cashierNames');
+  const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
+  const historyFile = path.join(root, 'ui/src/components/DocumentHistory.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const decision = {
+    decision: 'approve',
+    approverId: 'Lan',
+    approverKind: 'human',
+    reason: 'checked',
+    decidedAt: '2026-04-20T10:00:00Z',
+    keyId: '0123456789abcdef',
+    signatureValid: null,
+    signatureCheck: 'earlierKey',
+  };
+  const beforeLang = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      // S4 2: the owner's till batch.
+      t.deepEqual(
+        [
+          names.requesterText('till:Minh Tran (sample)'),
+          names.requesterText('closing-agent'),
+          names.draftedByText('Minh Tran (sample)', true),
+          names.draftedByText('Lan Nguyen'),
+        ],
+        [
+          'Minh Tran (sample)',
+          'closing-agent',
+          {
+            en: 'Drafted at the till by Minh Tran (sample)',
+            vi: 'Do Minh Tran (sample) lập tại quầy',
+            pl: 'Przygotowane przy kasie przez: Minh Tran (sample)',
+          }[lang],
+          translate(lang, 'own.draftedBy', { name: 'Lan Nguyen' }),
+        ],
+        `${lang}: "till:" dropped; a till batch "drafted at the till by"; a UI draft as before`
+      );
+      const hist = plain(
+        await renderSfc(historyFile, {
+          rows: [
+            {
+              at: '2026-04-20T09:00:00Z',
+              event: 'drafted',
+              by: 'till:Minh Tran (sample)',
+              ref: null,
+            },
+            {
+              at: '2026-04-20T09:30:00Z',
+              event: 'requested',
+              by: 'till:Minh Tran (sample)',
+              ref: 'APB-0005',
+              effectiveStatus: 'pending',
+            },
+          ],
+          schemaName: 'SalesInvoice',
+          name: 'SINV-1011',
+          label: 'Sales invoice SINV-1011',
+          documentStatus: 'Draft',
+        })
+      );
+      t.ok(
+        !hist.includes('till:') &&
+          hist.split(
+            translate(lang, 'history.by', { by: 'Minh Tran (sample)' })
+          ).length === 3,
+        `${lang}: History says "${translate(lang, 'history.by', {
+          by: 'Minh Tran (sample)',
+        })}" twice, no "till:"`
+      );
+      // The page passes its names in (a cashier's name); the component
+      // itself reads no server, so the gallery's check holds.
+      const viaPage = plain(
+        await renderSfc(historyFile, {
+          rows: [
+            {
+              at: '2026-04-20T09:00:00Z',
+              event: 'drafted',
+              by: 'till:Minh Tran (sample)',
+              ref: null,
+            },
+          ],
+          schemaName: 'SalesInvoice',
+          name: 'SINV-1011',
+          label: 'Sales invoice SINV-1011',
+          documentStatus: 'Draft',
+          nameOf: (who: string) => `[${who}]`,
+        })
+      );
+      t.ok(
+        viaPage.includes(
+          translate(lang, 'history.by', { by: '[till:Minh Tran (sample)]' })
+        ),
+        `${lang}: History names each by the page's nameOf when given`
+      );
+    }
+    const page = fs.readFileSync(
+      path.join(root, 'ui/src/pages/DocumentPage.vue'),
+      'utf8'
+    );
+    const comp = fs.readFileSync(historyFile, 'utf8');
+    t.ok(
+      /<DocumentHistory[^>]*:name-of="requesterText"/.test(page) &&
+        !/from '\.\.\/lib\/(useApi|cashierNames)'/.test(comp),
+      'the document page passes requesterText (a cashier named); DocumentHistory imports neither useApi nor cashierNames'
+    );
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      // S4 3: a newer request exists.
+      const via = async (
+        againVia: string,
+        newer: string | null,
+        tillSession: string | null = null
+      ) =>
+        plain(
+          await renderSfc(record, {
+            decision,
+            effectiveStatus: 'unverifiable',
+            againVia,
+            tillSession,
+            newer,
+          })
+        );
+      const words = {
+        en: {
+          agent:
+            "It doesn't post as it stands: ask the agent to request approval again, then approve APR-0019 instead.",
+          general:
+            "It doesn't post as it stands: request approval again, then approve APR-0019 instead.",
+          till: "It doesn't post as it stands: ask for approval again on its till session page, then approve APB-0006 instead. Its till session: TILL-0002",
+        },
+        vi: {
+          agent:
+            'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt APR-0019 thay vào đó.',
+          general:
+            'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại, rồi phê duyệt APR-0019 thay vào đó.',
+          till: 'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt APB-0006 thay vào đó. Ca của nó: TILL-0002',
+        },
+        pl: {
+          agent:
+            'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź zamiast tego APR-0019.',
+          general:
+            'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie, a potem zatwierdź zamiast tego APR-0019.',
+          till: 'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź zamiast tego APB-0006. Jego zmiana: TILL-0002',
+        },
+      }[lang];
+      const agent = await via('agent', 'APR-0019');
+      const general = await via('agent', null);
+      t.deepEqual(
+        [
+          agent.includes(words.agent),
+          (await via('', 'APR-0019')).includes(words.general),
+          (await via('till', 'APB-0006', 'TILL-0002')).includes(words.till),
+          general.includes(translate(lang, 'decision.approveAgainAgent')),
+          general.includes('APR-0019'),
+        ],
+        [true, true, true, true, false],
+        `${lang}: with a newer request, "…then approve <id> instead" (agent, general, till); without one, as before`
+      );
     }
   } finally {
     session.lang = beforeLang;

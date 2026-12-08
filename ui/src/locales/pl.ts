@@ -303,7 +303,7 @@ export default language({
     'signedPosting.col.total': 'Razem',
     'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
     'signedPosting.sameContent':
-      'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
+      'Szkic nie zmienił się od wniosku: to nadal jego pozycje.',
     'signedPosting.partyNote':
       'Podpisane wiersze podają kontrahenta dokumentu przy każdym koncie.',
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
@@ -677,6 +677,12 @@ export default language({
       'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź nowe żądanie.',
     'decision.approveAgainTill':
       'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź nowy pakiet. Jego zmiana:',
+    'decision.approveAgainNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie, a potem zatwierdź zamiast tego {id}.',
+    'decision.approveAgainAgentNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź zamiast tego {id}.',
+    'decision.approveAgainTillNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź zamiast tego {id}. Jego zmiana:',
     'decision.posted': 'Zaksięgowano {at}, {by}',
 
     'block.integrity': 'pakiet nie przechodzi kontroli integralności',
@@ -822,7 +828,7 @@ export default language({
     'home.waiting': 'Czeka na zatwierdzenie',
     'home.waitingCount': 'Czeka: {what}',
     'home.waitingCountChanged':
-      'Czeka: {what}, w tym zmienione od prośby: {changed}',
+      'Czeka: {what}, w tym zmienione od wniosku: {changed}',
     'home.bankHidden.one':
       '{count} konto bankowe bez salda, wyciągu i operacji nie jest tu wymienione.',
     'home.bankHidden.few':
@@ -2829,8 +2835,11 @@ export default language({
     'companies.act.title.reveal': 'Klucz zatwierdzającego: {name}',
     'companies.act.what.rename':
       'Tylko nazwa firmy; jej identyfikator, księgi i klucze zostają.',
+    // tools r124 (lead r122 S4): the workspace is free only when it holds one.
     'companies.act.what.archive':
-      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a jej obszar roboczy zostanie zwolniony. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+      '{name} zostanie zamknięta: jej klucze przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+    'companies.act.what.archiveLinked':
+      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a obszar roboczy {slug} zostanie zwolniony dla innej firmy. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
     'companies.act.what.unarchive':
       'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami, bez połączonego obszaru roboczego.',
     'companies.act.what.reveal':
@@ -3089,6 +3098,7 @@ export default language({
     'own.draftedByCashier':
       'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
     'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',
     'till.signInMark': 'logowanie kasjera',
     'till.cashierOnly':
       'Tę zmianę otworzył(a) własnym logowaniem kasjera {name}: tylko ta osoba sprzedaje i przyjmuje zwroty na tej zmianie. Możesz ją zamknąć albo anulować na niej sprzedaż.',
@@ -3331,6 +3341,13 @@ export default language({
       'Połączona {at}, przez Ciebie, jako jedyna firma, która ma jeszcze ustawiony ten obszar',
     'companies.workspace.sinceSettled.first_call':
       'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, gdy agent drugiej firmy wywołał z innego obszaru',
+    // tools r124 (lead r122 S3): a tie of two ended by an archive.
+    'companies.act.what.archiveTied':
+      'Wtedy {other} zostanie połączona z obszarem roboczym {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
+    'companies.workspace.sinceSettled.archive':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, po zarchiwizowaniu firmy {other}',
+    'companies.workspace.sinceSettled.archiveUnnamed':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, po zarchiwizowaniu drugiej firmy',
     'companies.act.what.linkTied':
       '{name} i {others} mają ustawiony obszar roboczy {slug}. Jeśli połączysz {name} z {slug}, {others} będzie potrzebować własnego obszaru roboczego. Jeśli połączysz ją z innym obszarem, {others} zostanie połączona z {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
     'companies.done.linkSettled':
