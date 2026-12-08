@@ -406,6 +406,7 @@ const PAYPAL_RULES: Rule[] = [
   ['gross', eq('gross')],
   ['fee', eq('fee')],
   ['net', eq('net')],
+  ['time', eq('time')],
   ['transactionId', eq('transaction id')],
   ['referenceTxnId', eq('reference txn id')],
   ['balance', eq('balance')],
@@ -468,6 +469,8 @@ interface PaypalRow {
   id: string;
   refId: string;
   balance: string;
+  /** The Time cell (HH:MM:SS), '' without one. */
+  time: string;
   label: string;
 }
 
@@ -570,6 +573,7 @@ export function parsePaypal(
       id,
       refId: cell('referenceTxnId'),
       balance: cell('balance'),
+      time: cell('time'),
       label: cell('subject') || cell('itemTitle') || cell('note'),
     });
   }
@@ -689,17 +693,15 @@ export function parsePaypal(
     balanceNote =
       'currency conversions: the Balance column was not used; give closingBalance';
   } else if (home.length) {
-    const first = home[0];
-    const last = home[home.length - 1];
-    const fb = cellMinor(first.balance, options.decimals);
-    const lb = cellMinor(last.balance, options.decimals);
-    if (fb && lb && first.balance && last.balance) {
-      // The export lists newest first or oldest first; take the order by date.
-      const [a, z] = first.date <= last.date ? [first, last] : [last, first];
-      const za = cellMinor(z.balance, options.decimals)!.units;
-      const aa = cellMinor(a.balance, options.decimals)!.units;
-      openingBalance = fromMinor(aa - a.net, options.decimals);
-      closingBalance = fromMinor(za, options.decimals);
+    const ends = oldestAndNewest(home, options.decimals);
+    if ('note' in ends) {
+      balanceNote = ends.note;
+    } else {
+      openingBalance = fromMinor(
+        ends.oldest.bal - ends.oldest.net,
+        options.decimals
+      );
+      closingBalance = fromMinor(ends.newest.bal, options.decimals);
     }
   }
   return b.result(header, {
@@ -708,6 +710,63 @@ export function parsePaypal(
     balanceNote,
     reserveHeld: null,
   });
+}
+
+/**
+ * v2 (agent-dev reading P1): the oldest and newest imported rows, whichever
+ * way the export lists them. A day's export can list every row on one date,
+ * so the date alone can't tell. In order:
+ * 1. PayPal's running Balance: oldest first, each row's Balance is the one
+ *    before plus its Net; newest first, the other way round;
+ * 2. else the Date and Time of the first and last rows;
+ * 3. else no balances, and a note says why.
+ */
+function oldestAndNewest(
+  rows: PaypalRow[],
+  decimals: number
+):
+  | {
+      oldest: { bal: bigint; net: bigint };
+      newest: { bal: bigint; net: bigint };
+    }
+  | { note: string } {
+  const bals = rows.map((r) =>
+    r.balance ? cellMinor(r.balance, decimals) : null
+  );
+  if (bals.some((v) => !v)) {
+    return {
+      note: 'a row has no Balance, so the Balance column was not used; give openingBalance and closingBalance',
+    };
+  }
+  const at = (i: number) => ({ bal: bals[i]!.units, net: rows[i].net });
+  const n = rows.length;
+  if (n === 1) return { oldest: at(0), newest: at(0) };
+  let ascending = true;
+  let descending = true;
+  for (let i = 1; i < n; i++) {
+    if (at(i).bal !== at(i - 1).bal + at(i).net) ascending = false;
+    if (at(i - 1).bal !== at(i).bal + at(i - 1).net) descending = false;
+  }
+  if (ascending !== descending) {
+    return ascending
+      ? { oldest: at(0), newest: at(n - 1) }
+      : { oldest: at(n - 1), newest: at(0) };
+  }
+  const stamp = (r: PaypalRow) => `${r.date} ${r.time.padStart(8, '0')}`;
+  const [first, last] = [stamp(rows[0]), stamp(rows[n - 1])];
+  if (first !== last && rows[0].time && rows[n - 1].time) {
+    return first < last
+      ? { oldest: at(0), newest: at(n - 1) }
+      : { oldest: at(n - 1), newest: at(0) };
+  }
+  if (rows[0].date !== rows[n - 1].date) {
+    return rows[0].date < rows[n - 1].date
+      ? { oldest: at(0), newest: at(n - 1) }
+      : { oldest: at(n - 1), newest: at(0) };
+  }
+  return {
+    note: "the rows' order (oldest or newest first) can't be told from the Balance column or the dates and times, so the Balance column was not used; give openingBalance and closingBalance",
+  };
 }
 
 /* ------------------------------------------------------------------ */
