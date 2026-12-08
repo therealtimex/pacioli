@@ -890,8 +890,8 @@ async function unusedOf(
  * asked for after an earlier request (who asked, for whose draft, and the
  * earlier one's id, status and signature check). In the UI, by who pressed
  * (askedBy), for the UI drafter; #87 S3 (lead r173), the agent's route
- * too: by the agent that asked (requestedBy), for the agent that first
- * asked for this document's approval (the draft's agent).
+ * too: by the agent that asked (requestedBy), for the draft's maker (the
+ * first request's UI drafter, else the agent that first asked).
  * `askedAgainAs`: a newer request exists (its id), so this page links to it
  * instead of offering to ask again; never on a posted one.
  */
@@ -944,9 +944,13 @@ async function requestChain(
         .pop() ?? null;
   // #87 S3 (lead r173): an agent's request has no askedBy or draftedBy.
   const by = a.askedBy ?? (a.draftedBy ? null : a.requestedBy);
-  const agentsDrafter = () =>
-    [a, ...rows].filter((r) => !r.draftedBy).sort(before)[0]?.requestedBy ??
-    null;
+  // The draft's maker: the first request's UI drafter, else the agent that
+  // first asked (verifier r127 note 1: an agent asking again on a draft a
+  // person made in the UI names that person's draft).
+  const agentsDrafter = () => {
+    const first = [a, ...rows].sort(before)[0];
+    return first ? first.draftedBy ?? first.requestedBy : null;
+  };
   return {
     askedAgain:
       by && earlier

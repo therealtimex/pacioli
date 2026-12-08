@@ -1234,6 +1234,26 @@ test('#87 S3 (lead r173): the agent\'s route asked again: who asked, for whose d
       'the same agent: by and for itself'
     );
     t.equal(a1.approval.askedAgain, null, 'a first request: not asked again');
+    // Verifier r127 note 1: a draft Lan made in the UI, then an agent asks.
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const je3 = await draftJE('29.75', 'UI draft, then an agent asks');
+    const ui = (await requestUi(je3)).payload.approval.id as string;
+    const ag = await run('request_approval', {
+      idempotencyKey: k('r173-ui-then-agent'),
+      agentId: 'closing-agent',
+      reason: 'agent after a UI request',
+      schemaName: 'JournalEntry',
+      name: je3,
+    });
+    t.deepEqual(
+      [
+        ag.approval.askedAgain?.by,
+        ag.approval.askedAgain?.draftedBy,
+        ag.approval.askedAgain?.earlier?.id,
+      ],
+      ['closing-agent', 'Lan Nguyen', ui],
+      "an agent asking after a UI request: for Lan's draft (the first request's drafter)"
+    );
   } finally {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   }
