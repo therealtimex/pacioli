@@ -11,7 +11,13 @@
  * - The same holds for every periodicity and for a comparison period. On the
  *   owner's view, an account row's `moved` includes its rows, so figure +
  *   moved is still the account's −movement in the ledger the row opens.
- * - An opening entry dated later in a period is read like any other entry.
+ * - Lead r111 (#85 S2): one where the books start (no posted row before
+ *   it) is no movement wherever it falls: in a period that starts before
+ *   the books, its cash is opening balances brought in (`openingBalances`),
+ *   in that period and in the total. A day-one opening is unchanged: its
+ *   cash is the opening cash and nothing is brought in.
+ *   testCashFlowBooksStart has the by-quarter case and an opening after
+ *   earlier rows (a movement).
  *
  * Before the fix, the cash flow from that day read "Cash at the start 0" and
  * showed the opening capital as owner contributions.
@@ -106,6 +112,8 @@ const pick = (r: Any) =>
         netChange: cf.netChange.amounts,
         closingCash: cf.closingCash.amounts,
         openingEntries: cf.basis.openingEntries,
+        openingBalances: [cf.openingBalances.amounts, cf.openingBalances.total],
+        details: cf.basis.openingEntryDetails,
       },
       {
         openingCash: ['10000.00', '10500.00', '10200.00'],
@@ -118,6 +126,18 @@ const pick = (r: Any) =>
         netChange: ['500.00', '-300.00', '1000.00'],
         closingCash: ['10500.00', '10200.00', '11200.00'],
         openingEntries: [ob],
+        // Lead r111: a day-one opening is unchanged: nothing brought in.
+        openingBalances: [['0.00', '0.00', '0.00'], '0.00'],
+        details: [
+          {
+            entry: ob,
+            date: '2026-01-01',
+            period: 0,
+            comparative: false,
+            cash: '10000.00',
+            countedIn: 'openingCash',
+          },
+        ],
       },
       'January opens with the 10,000 the opening entry put in Cash; its capital, retained earnings and stock move nothing; February’s stock and March’s contribution are the only movements'
     );
@@ -170,7 +190,7 @@ const pick = (r: Any) =>
     );
   });
 
-  test('US: an opening entry dated inside a period (not its first day) is read like any other entry', async (t) => {
+  test('US: a range that starts before the books (lead r111): the opening is brought in where it falls, not movements', async (t) => {
     const cf = await read('get_cash_flow_statement', {
       fromDate: '2025-12-15',
       toDate: '2026-01-14',
@@ -179,23 +199,59 @@ const pick = (r: Any) =>
     t.deepEqual(
       {
         openingCash: cf.openingCash.amounts,
+        openingBalances: cf.openingBalances.amounts,
         ownerContributions: amountsOf(
           line(cf, 'financing', 'ownerContributions')
         ),
         inventories: amountsOf(line(cf, 'operating', 'inventories')),
         netChange: cf.netChange.amounts,
+        closingCash: cf.closingCash.amounts,
         openingEntries: cf.basis.openingEntries,
       },
       {
         openingCash: ['0.00'],
-        ownerContributions: ['11000.00'],
-        inventories: ['-3000.00'],
-        netChange: ['10000.00'],
-        openingEntries: [],
+        openingBalances: ['10000.00'],
+        ownerContributions: null,
+        inventories: null,
+        netChange: ['0.00'],
+        closingCash: ['10000.00'],
+        openingEntries: [ob],
       },
-      'from 2025-12-15 the books start inside the period: the opening is its movements, and nothing is counted as opening'
+      'from 2025-12-15 the books start inside the period: 0 + 10,000 brought in + 0 = 10,000; capital and stock are no movement (before r111: contributions 11,000, stock −3,000, change 10,000)'
     );
     await tieOut(t, cf, 'US 2025-12-15..2026-01-14');
+    const m = await read('get_cash_flow_statement', {
+      fromDate: '2025-12-01',
+      toDate: '2026-02-28',
+      periodicity: 'monthly',
+    });
+    t.deepEqual(
+      [
+        m.openingCash.amounts,
+        m.openingBalances.amounts,
+        m.netChange.amounts,
+        m.closingCash.amounts,
+        [
+          m.openingCash.total,
+          m.openingBalances.total,
+          m.netChange.total,
+          m.closingCash.total,
+        ],
+        amountsOf(line(m, 'financing', 'ownerContributions')),
+        m.reconciles,
+      ],
+      [
+        ['0.00', '0.00', '10500.00'],
+        ['0.00', '10000.00', '0.00'],
+        ['0.00', '500.00', '-300.00'],
+        ['0.00', '10500.00', '10200.00'],
+        ['0.00', '10000.00', '200.00', '10200.00'],
+        null,
+        true,
+      ],
+      '2025-12-01 – 2026-02-28 by month: January brings in 10,000; the Total reads 0 + 10,000 + 200 = 10,200'
+    );
+    await tieOut(t, m, 'US 2025-12..2026-02 monthly');
   });
 
   test('US: the statement of changes in equity opens with the opening entry, not owner contributions (#29)', async (t) => {
@@ -472,6 +528,7 @@ const pick = (r: Any) =>
         netChange: cf.netChange.amounts,
         closingCash: cf.closingCash.amounts,
         openingEntries: cf.basis.openingEntries,
+        openingBalances: cf.openingBalances.amounts,
       },
       {
         openingCash: ['100000000.00', '108000000.00', '104000000.00'],
@@ -482,6 +539,7 @@ const pick = (r: Any) =>
         netChange: ['8000000.00', '-4000000.00', '20000000.00'],
         closingCash: ['108000000.00', '104000000.00', '124000000.00'],
         openingEntries: [ob],
+        openingBalances: ['0.00', '0.00', '0.00'],
       },
       'January opens with 100,000,000; profit is January’s own 8,000,000 sale; February’s goods and March’s capital are the only other movements'
     );

@@ -9,6 +9,14 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **A refused sign-in marks the field it's about** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r122): the key field is marked invalid and described by the refusal; a missing name marks the name field instead.
 - **Companies' cards: the actions cell's label is on its own line** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r122), "What you can do" in Vietnamese and Polish too (not "Actions" twice), so a long Actions panel stays inside the window.
 
+### Fixed
+- **Books that start partway through a statement add up in the Total** ([#85](https://github.com/therealtimex/pacioli/issues/85), lead core2 r111). A company whose Opening Entry is dated 1 July, read for the year by quarter, had Q3 open at the opening balance but a Total of "cash at the beginning 0 + net change 400 = cash at the end 12,400", marked as tying out.
+  - An Opening Entry with no posted row dated before it is where the books start, wherever it falls in a column. Its rows are opening balances, never movements: no owner contributions, no profit, no working capital. An Opening Entry dated after earlier rows is still read as movements, unless it is dated a column's first day (as in v0.4.4).
+  - On the range's first day its cash is the cash at the start, as before. Anywhere else it is **Opening balances brought in** (`openingBalances`), in the column it falls in and in the Total: cash at the start + opening balances brought in + net change = cash at the end, in each column and in the Total. The same for a range that starts before the books (1 December to 28 February by month) and for one column over the year.
+  - `reconciles` checks the Total (and a comparison's Total) too, so a sum that doesn't hold is never marked as tying out.
+  - `basis.openingEntryDetails` gives each opening entry counted: its date, its column (`period`, `comparative`), its cash, and whether that cash is in the column's start or brought in. The CSV has an "Opening balances brought in" row.
+  - The statement of changes in equity reads the same entries as the opening balance, not as owner contributions.
+
 ## v0.4.4 (preview), 2026-12-08
 
 Each company keeps its own time zone, and every page, the till and the cashier show times in it (#84). Companies reads as one thing to do when two companies share a workspace, with one Actions menu per row (#83 part 4). A decision made before the approver key was replaced reads as such and is asked for again, never posted, and the replacement is recorded (#87). Requests whose pricing or loyalty program changed are marked as changed (#86), and loyalty redemptions round to the cent (#88). Sales and Purchases lead the navigation with the waiting count beside Approvals (#71), and quotes and orders say where they stand (#75).

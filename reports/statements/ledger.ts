@@ -54,7 +54,8 @@ export interface Span {
  * by name with their date. An opening entry dated a period's first day
  * holds the balances the books start from that day: the cash flow and the
  * statement of changes in equity count its rows in the period's opening,
- * not as its movements (rows dated before the first day already are).
+ * not as its movements (rows dated before the first day already are). So
+ * does one where the books start, wherever it falls (lead r111: opensSpan).
  */
 export const OPENING_ENTRY_TYPE = 'Opening Entry';
 
@@ -66,12 +67,44 @@ export async function openingEntriesOf(fyo: Fyo): Promise<Set<string>> {
   return new Set(rows.map((r) => r.name));
 }
 
-/** #85: whether row `r` opens `span`: an opening entry's row on its first day. */
+/**
+ * #85 (lead core2 r111, decision 1): the opening entries where the books
+ * start: those dated the earliest live row's date, so no posted row is
+ * dated before them. `rows` are live rows, oldest first (liveRowsUpTo).
+ */
+export function bookStartOpenings(
+  rows: StatementRow[],
+  opening: Set<string>
+): Set<string> {
+  const first = rows[0]?.date;
+  return new Set(
+    rows
+      .filter(
+        (r) =>
+          r.date === first &&
+          r.referenceType === 'JournalEntry' &&
+          opening.has(r.referenceName)
+      )
+      .map((r) => r.referenceName)
+  );
+}
+
+/**
+ * #85: whether row `r` is an opening balance in `span`, not a movement of
+ * it: a row in the span of an opening entry that starts the books
+ * (`starts`, bookStartOpenings), wherever it falls in the span (lead r111),
+ * or of any opening entry dated the span's first day (as from v0.4.4). An
+ * opening entry dated later than the first day, after earlier rows, is read
+ * like any other entry.
+ */
 export const opensSpan = (
   r: Pick<StatementRow, 'date' | 'referenceType' | 'referenceName'>,
   span: Span,
-  opening: Set<string>
+  opening: Set<string>,
+  starts: Set<string>
 ) =>
-  r.date === span.fromDate &&
+  r.date >= span.fromDate &&
+  r.date <= span.toDate &&
   r.referenceType === 'JournalEntry' &&
-  opening.has(r.referenceName);
+  opening.has(r.referenceName) &&
+  (r.date === span.fromDate || starts.has(r.referenceName));

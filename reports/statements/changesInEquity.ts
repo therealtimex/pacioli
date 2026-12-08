@@ -12,7 +12,9 @@
  *   debit); the profit not yet closed is all income − expense before it;
  *   with an opening entry (entryType "Opening Entry") dated fromDate, the
  *   balances it starts the books from (#85): its rows are the opening, not
- *   owner contributions or other movements of the period;
+ *   owner contributions or other movements of the period; so are the rows
+ *   of an opening entry where the books start (no live row dated before
+ *   it), wherever it falls in the period (lead r111);
  * - profit for the period: income − expense in the period, closing entries
  *   left out (models/statements/closingEntries.ts), so a closed year shows
  *   its profit, as the profit and loss does;
@@ -43,7 +45,13 @@ import {
 } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { liveRowsUpTo, openingEntriesOf, opensSpan, Span } from './ledger';
+import {
+  bookStartOpenings,
+  liveRowsUpTo,
+  openingEntriesOf,
+  opensSpan,
+  Span,
+} from './ledger';
 
 export const UNCLOSED_PROFIT = 'unclosedProfit';
 export type Column = EquityComponent | typeof UNCLOSED_PROFIT;
@@ -108,6 +116,7 @@ export async function changesInEquityData(
   const closingEntries = await closingEntriesOf(fyo, rows, classification);
   const closing = new Set(closingEntries.map((c) => c.name));
   const opening = await openingEntriesOf(fyo);
+  const starts = bookStartOpenings(rows, opening);
   const zero = fyo.pesa(0);
 
   const equityAccounts = [...classification.accounts.values()].filter(
@@ -153,7 +162,7 @@ export async function changesInEquityData(
       const eq = c?.equity ?? null;
       if (!isPL && !eq) continue;
       const col: Column = isPL ? UNCLOSED_PROFIT : eq!.component;
-      const opens = opensSpan(r, span, opening);
+      const opens = opensSpan(r, span, opening, starts);
       if (opens) openingUsed.add(r.referenceName);
       const before = r.date < span.fromDate || opens;
       const isClosing =

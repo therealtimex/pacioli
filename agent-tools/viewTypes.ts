@@ -1244,8 +1244,23 @@ export interface CashFlowBody {
   exchangeEffect: StatementFigures;
   netChange: StatementFigures;
   openingCash: StatementFigures;
+  /** Lead r111 (#85): the cash opening entries brought in after a range's first day. */
+  openingBalances: StatementFigures;
   closingCash: StatementFigures;
   reconciles: boolean;
+}
+
+/** Lead r111 (#85): an opening entry counted in a period, with its cash. */
+export interface CashFlowOpeningEntryDetail {
+  entry: string;
+  date: string;
+  /** The index in `periods` (or in comparative.periods when `comparative`). */
+  period: number;
+  comparative: boolean;
+  /** Its rows on the cash accounts, debit − credit. */
+  cash: string;
+  /** Where that cash is: the period's openingCash or its openingBalances. */
+  countedIn: 'openingCash' | 'openingBalances';
 }
 
 /** The cash flow's `basis`. */
@@ -1257,8 +1272,10 @@ export interface CashFlowBasis {
   settings: CompanySetting[];
   closingEntries: ClosingEntry[];
   revaluationEntries: string[];
-  /** #85: opening entries counted in a period's opening cash. */
+  /** #85: opening entries counted in a period's opening (cash or brought in). */
   openingEntries: string[];
+  /** Lead r111: per period counted in, each one's date, cash and where its cash is. */
+  openingEntryDetails: CashFlowOpeningEntryDetail[];
 }
 
 interface CashFlowHead {
@@ -1282,6 +1299,7 @@ export interface CashFlowCsvAnswer extends CashFlowHead {
   netProfit: StatementFigures;
   netChange: StatementFigures;
   openingCash: StatementFigures;
+  openingBalances: StatementFigures;
   closingCash: StatementFigures;
   reconciles: boolean;
   rowCount: number;
