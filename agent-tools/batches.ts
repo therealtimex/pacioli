@@ -59,6 +59,7 @@ import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import { ModelNameEnum } from 'models/types';
 import type { BatchView } from './viewTypes';
 import {
+  assertDeciderName,
   assertSelfApprovalAllowed,
   currentOrigin,
   originOf,
@@ -103,6 +104,7 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
+import { credentialRevokedAt } from './personCredential';
 import {
   PostingLine,
   parsePosting,
@@ -144,6 +146,8 @@ export interface BatchRecord {
   askedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
+  /** #95: the credential that decided (`owner` or `APC-…`); signed. */
+  approverCredential: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
@@ -281,8 +285,22 @@ function signaturePayload(b: BatchRecord) {
   });
 }
 
+/**
+ * #95: the credential that decided, when one was recorded, signed with the
+ * rest; a batch decided before #95 has none and signs byte for byte as
+ * before (batch-1, batch-2, batch-3).
+ */
+function signedPayload(b: BatchRecord): string {
+  const base = signaturePayload(b);
+  if (!b.approverCredential) return base;
+  return canonical({
+    ...(JSON.parse(base) as Record<string, unknown>),
+    approverCredential: b.approverCredential,
+  });
+}
+
 function sign(token: string, b: BatchRecord) {
-  return createHmac('sha256', token).update(signaturePayload(b)).digest('hex');
+  return createHmac('sha256', token).update(signedPayload(b)).digest('hex');
 }
 
 export function batchSignatureValid(token: string, b: BatchRecord): boolean {
@@ -328,6 +346,7 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
+    approverCredential: (row.approverCredential as string) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
@@ -1444,6 +1463,11 @@ export async function describeBatch(
           keyId: batch.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
+          approverCredential: batch.approverCredential,
+          credentialRevokedAt: await credentialRevokedAt(
+            fyo,
+            batch.approverCredential
+          ),
         }
       : null,
     lapsed: events.lapsed,
@@ -1948,7 +1972,9 @@ export async function decideBatch(
     approverKind: ApproverKind;
     reason: string;
   },
-  token: string
+  token: string,
+  // #95: `owner` (the company's approver key) or a named approver's APC id.
+  credential = 'owner'
 ): Promise<{ batch: BatchRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
   const batch = await getBatch(fyo, id);
@@ -1998,6 +2024,8 @@ export async function decideBatch(
       { field: 'id', status: batch.status }
     );
   }
+  // #95 (lead r93 answer 5): the owner key's Human name, once set.
+  await assertDeciderName(fyo, credential, input);
 
   const items = await getBatchItems(fyo, id);
   const problem = batchIntegrityProblem(batch, items);
@@ -2074,6 +2102,7 @@ export async function decideBatch(
     decisionReason: input.reason,
     decidedAt,
     selfApproved,
+    approverCredential: credential,
   };
   await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
     status: target,
@@ -2083,6 +2112,7 @@ export async function decideBatch(
     decidedAt,
     signature: sign(token, signed),
     keyId: keyIdFor(token),
+    approverCredential: credential,
     ...(selfApproved ? { selfApproved: true } : {}),
   });
   const decided = (await getBatch(fyo, id))!;

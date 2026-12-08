@@ -56,6 +56,8 @@ import {
   isCashierShaped,
   liveCashierOf,
 } from './cashierCredential';
+import { livePersonOf, personShapeOf } from './personCredential';
+import { recordCredentialRead } from './credentialReads';
 import { currentCompany } from './companyContext';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
@@ -107,6 +109,7 @@ import {
   setPurchaseOrderApprovalAbove,
   setCompanyTimeZone,
   setRequireSecondApprover,
+  samePrincipal,
 } from './selfApproval';
 import { serialized } from './invoke';
 import type {
@@ -126,6 +129,8 @@ export interface ApprovalsRequest {
   query?: Record<string, string | undefined>;
   body: unknown;
   headers: IncomingMessage['headers'];
+  /** #95: set by handleApprovalsRequest for a named approver's request. */
+  credential?: ReaderWho;
 }
 
 const decideSpec = s.object({
@@ -522,7 +527,76 @@ async function listAll(
   });
 }
 
-export function authorizeApprover(headers: IncomingMessage['headers']): string {
+/**
+ * #95 (plan-95): who a request on the approver surface is from.
+ * - `owner`: the company's approver key (today's token). It makes and
+ *   revokes credentials and changes settings; decisions are signed with it.
+ * - `approver`: a named approver's own sign-in (`pacioli-approver-…`).
+ * - `viewer`: a viewer's own sign-in (`pacioli-viewer-…`), reads only.
+ */
+export type ApproverWho =
+  | { kind: 'owner' }
+  | { kind: 'approver'; id: string; fullName: string };
+export type ReaderWho =
+  | ApproverWho
+  | { kind: 'viewer'; id: string; fullName: string };
+
+/**
+ * #95 (plan-95 §2, lead r93 answer 2): the views a viewer reads, and
+ * nothing else: an allow-list, never a block-list of writes. A route that
+ * isn't named here refuses a viewer (VIEWER_NOT_ALLOWED), including any
+ * added later. `approvals` and `approvals/:id` are the approvals list and
+ * one approval or batch; `whoami` says who signed in.
+ */
+export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
+  // Statements
+  'company',
+  'trial-balance',
+  'ledger',
+  'general-ledger',
+  'profit-and-loss',
+  'balance-sheet',
+  'cash-flow',
+  'changes-in-equity',
+  'statutory-forms',
+  'statutory-form',
+  'period-close',
+  // Supporting
+  'accounts',
+  'dimensions',
+  'budgets',
+  'budget-variance',
+  'project-comparison',
+  'fixed-assets',
+  'allocations',
+  'document',
+  'vat-invoices',
+  'gst-register',
+  'gstr-1',
+  'bank',
+  'bank-lines',
+  'stock-ledger',
+  'stock-balance',
+  'stock-value-tie',
+  'overdue',
+  'received-not-billed',
+  // Approvals
+  'approvals',
+  'approvals/:id',
+  'whoami',
+]);
+
+export const VIEWER_NOT_ALLOWED_WORDS =
+  'A viewer sign-in only reads the books: statements, ledgers, budgets and the approvals list. Deciding, posting, drafting and settings need an approver.';
+
+/**
+ * The credential behind a request on the approver surface (deny by
+ * default: each surface then says what it lets through).
+ */
+export function authorizeCredential(headers: IncomingMessage['headers']): {
+  token: string;
+  who: ReaderWho;
+} {
   // #65 (plan-65 C): deny by default. A cashier's sign-in reaches only the
   // routes that ask authorizeTill; every other approver route refuses it,
   // including any added later.
@@ -535,6 +609,8 @@ export function authorizeApprover(headers: IncomingMessage['headers']): string {
   // #46 (lead r50 item 2): one rule for every company. requireApproverToken
   // reads the request's company's token (main's is the env) and refuses a
   // missing, short (MIN_TOKEN_LENGTH) or agent-equal one the same way.
+  // #95: named approvers and viewers need it too: decisions are signed
+  // with the company's key whoever decides.
   const token = requireApproverToken();
   const bearer = bearerOf(headers);
   if (!bearer) {
@@ -542,6 +618,28 @@ export function authorizeApprover(headers: IncomingMessage['headers']): string {
       'UNAUTHORIZED',
       'The approver surface needs Authorization: Bearer <PACIOLI_APPROVER_TOKEN>.'
     );
+  }
+
+  // #95: a named approver's or a viewer's own sign-in: a live credential
+  // of the request's company, or refused.
+  const shape = personShapeOf(bearer);
+  if (shape) {
+    const person = livePersonOf(currentCompany()?.fyo(), bearer);
+    if (!person) {
+      throw shape === 'viewer'
+        ? new AgentToolError(
+            'VIEWER_TOKEN_INVALID',
+            "This viewer sign-in was revoked or isn't known: ask the owner for a new one."
+          )
+        : new AgentToolError(
+            'APPROVER_TOKEN_INVALID',
+            "This approver sign-in was revoked or isn't known: ask the owner for a new one."
+          );
+    }
+    return {
+      token,
+      who: { kind: person.kind, id: person.id, fullName: person.fullName },
+    };
   }
 
   const agent = agentToken();
@@ -556,7 +654,82 @@ export function authorizeApprover(headers: IncomingMessage['headers']): string {
     throw new AgentToolError('UNAUTHORIZED', 'Invalid approver token.');
   }
 
+  return { token, who: { kind: 'owner' } };
+}
+
+function viewerRefused(route: string): AgentToolError {
+  return new AgentToolError('VIEWER_NOT_ALLOWED', VIEWER_NOT_ALLOWED_WORDS, {
+    route,
+  });
+}
+
+/** The owner or a named approver (a viewer: VIEWER_NOT_ALLOWED). */
+export function authorizeApproverWho(
+  headers: IncomingMessage['headers'],
+  route = 'approver'
+): { token: string; who: ApproverWho } {
+  const { token, who } = authorizeCredential(headers);
+  if (who.kind === 'viewer') throw viewerRefused(route);
+  return { token, who };
+}
+
+/**
+ * The approver surface: the owner or a named approver. A viewer is
+ * refused (VIEWER_NOT_ALLOWED), as a cashier is.
+ */
+export function authorizeApprover(headers: IncomingMessage['headers']): string {
+  return authorizeApproverWho(headers).token;
+}
+
+/**
+ * #95 (plan-95 §4): the owner's routes alone (credentials, settings, the
+ * period lock, companies, the agent key, cashiers): a named approver gets
+ * OWNER_ONLY, a viewer VIEWER_NOT_ALLOWED.
+ */
+export function authorizeOwner(
+  headers: IncomingMessage['headers'],
+  route = 'owner'
+): string {
+  const { token, who } = authorizeApproverWho(headers, route);
+  if (who.kind !== 'owner') {
+    throw new AgentToolError(
+      'OWNER_ONLY',
+      "Only the owner (the company's approver key) does this: making or revoking sign-ins, settings, the period lock, companies, the agent key and cashiers. Your approver sign-in decides, posts and drafts.",
+      { route }
+    );
+  }
   return token;
+}
+
+/**
+ * #95: a read. The owner and a named approver read every view; a viewer
+ * only those in VIEWER_VIEWS.
+ */
+export function authorizeReader(
+  headers: IncomingMessage['headers'],
+  route: string
+): { token: string; who: ReaderWho } {
+  const out = authorizeCredential(headers);
+  if (out.who.kind === 'viewer' && !VIEWER_VIEWS.has(route))
+    throw viewerRefused(route);
+  return out;
+}
+
+/**
+ * #95 (lead r93 answer 3): a viewer's or a named approver's read is
+ * recorded before it is answered (the owner key's isn't).
+ */
+export async function recordReadBy(
+  fyo: Fyo,
+  who: ReaderWho,
+  read: {
+    route: string;
+    path: string;
+    query?: Record<string, string | undefined> | null;
+  }
+): Promise<void> {
+  if (who.kind === 'owner') return;
+  await recordCredentialRead(fyo, { kind: who.kind, id: who.id }, read);
 }
 
 /** Who a till request is from: the approver, or one of the company's cashiers. */
@@ -596,16 +769,118 @@ function parse<T>(spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unk
   return out as T;
 }
 
+/** #95: the route a request on /api/approvals is, for the allow-list and the record. */
+function approvalsRouteOf(request: ApprovalsRequest): string {
+  if (request.id === PERIOD_LOCK_ID) return 'approvals/period-lock';
+  if (request.action === 'decide' || request.action === 'post')
+    return `approvals/:id/${request.action}`;
+  if (request.action) return `approvals/${request.action}`;
+  return request.id ? 'approvals/:id' : 'approvals';
+}
+
+function approvalsPathOf(request: ApprovalsRequest): string {
+  if (request.action && !request.id) return `/api/approvals/${request.action}`;
+  return `/api/approvals${request.id ? `/${request.id}` : ''}${
+    request.action ? `/${request.action}` : ''
+  }`;
+}
+
+/**
+ * #95 (plan-95 §4): a named approver acts as the person on their sign-in.
+ * The names a body gives for them (approverId, draftedBy, askedBy,
+ * postedBy) must be that name or left out; they are then that name. The
+ * kind is human. The owner key's requests are untouched here (its name
+ * rule is at the decision, decideApproval / decideBatch).
+ */
+function withOwnName(
+  request: ApprovalsRequest,
+  who: ReaderWho
+): ApprovalsRequest {
+  if (who.kind !== 'approver' || request.method !== 'POST') return request;
+  if (!request.body || typeof request.body !== 'object') return request;
+  const body = { ...(request.body as Record<string, unknown>) };
+  for (const field of ['approverId', 'draftedBy', 'askedBy', 'postedBy']) {
+    const given = body[field];
+    if (given === undefined || given === null || given === '') continue;
+    if (typeof given !== 'string' || !samePrincipal(given, who.fullName)) {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `${field}: your approver sign-in is ${who.fullName}'s; give that name or leave ${field} out.`,
+        {
+          field,
+          issues: [
+            { field, message: `must be ${who.fullName} (your sign-in's name)` },
+          ],
+        }
+      );
+    }
+  }
+  if (request.action === 'decide') {
+    if (body.approverKind !== undefined && body.approverKind !== 'human') {
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        "approverKind: a named approver's sign-in decides as a Human; a Delegate decides with the owner's approver key.",
+        {
+          field: 'approverKind',
+          issues: [{ field: 'approverKind', message: 'must be human' }],
+        }
+      );
+    }
+    body.approverId = who.fullName;
+    body.approverKind = 'human';
+  }
+  if (request.action === 'request') {
+    body.draftedBy = who.fullName;
+    if (body.askedBy !== undefined) body.askedBy = who.fullName;
+  }
+  if (request.action === 'post') body.postedBy = who.fullName;
+  return { ...request, body, credential: who };
+}
+
+/** #95: the credential a decision records: `owner`, or the APC id. */
+export function credentialOf(who: ReaderWho): string {
+  return who.kind === 'owner' ? 'owner' : who.id;
+}
+
 export async function handleApprovalsRequest(
   request: ApprovalsRequest,
   options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
 ): Promise<{ status: number; payload: unknown }> {
   try {
-    const token = authorizeApprover(request.headers);
+    // #95 (plan-95 §2, §4): who it is, then what that credential may do
+    // here. A viewer reads the list and one approval or batch, nothing
+    // else; the settings' changes and the period lock are the owner's.
+    const route = approvalsRouteOf(request);
+    const { token, who } = authorizeCredential(request.headers);
+    if (
+      who.kind === 'viewer' &&
+      !(request.method === 'GET' && VIEWER_VIEWS.has(route))
+    ) {
+      throw viewerRefused(route);
+    }
+    if (
+      who.kind === 'approver' &&
+      request.method !== 'GET' &&
+      (request.action === 'settings' || request.id === PERIOD_LOCK_ID)
+    ) {
+      authorizeOwner(request.headers, route);
+    }
     const fyo = await options.getFyo();
     if (!fyo) {
       throw new AgentToolError('SERVICE_UNAVAILABLE', 'No company database is open yet');
     }
+    // #95 (lead r93 answer 3): a viewer's or a named approver's read is
+    // recorded before it is answered.
+    if (request.method === 'GET') {
+      await recordReadBy(fyo, who, {
+        route,
+        path: approvalsPathOf(request),
+        query: request.query,
+      });
+    }
+    // #95 (plan-95 §4): what a named approver says about themselves is
+    // their sign-in's name.
+    request = withOwnName(request, who);
 
     if (
       request.action === 'request' ||
@@ -616,7 +891,7 @@ export async function handleApprovalsRequest(
     }
 
     if (request.id && BATCH_ID.test(request.id)) {
-      return await handleBatch(fyo, request, token);
+      return await handleBatch(fyo, request, token, credentialOf(who));
     }
 
     if (request.id === PERIOD_LOCK_ID) {
@@ -691,7 +966,9 @@ export async function handleApprovalsRequest(
       }
       const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
       const id = request.id!;
-      const out = await serialized(() => decideApproval(fyo, id, input, token));
+      const out = await serialized(() =>
+        decideApproval(fyo, id, input, token, credentialOf(who))
+      );
       return {
         status: 200,
         payload: {
@@ -930,7 +1207,8 @@ async function handleDrafting(
 async function handleBatch(
   fyo: Fyo,
   request: ApprovalsRequest,
-  token: string
+  token: string,
+  credential: string
 ): Promise<{ status: number; payload: unknown }> {
   const id = request.id!;
   if (request.action === 'post') {
@@ -954,7 +1232,9 @@ async function handleBatch(
       throw new AgentToolError('METHOD_NOT_ALLOWED', 'Use POST to decide an approval batch');
     }
     const input = parse<InferShape<typeof decideSpec.shape>>(decideSpec, request.body);
-    const out = await serialized(() => decideBatch(fyo, id, input, token));
+    const out = await serialized(() =>
+      decideBatch(fyo, id, input, token, credential)
+    );
     return {
       status: 200,
       payload: {

@@ -90,6 +90,14 @@ export interface DecisionView {
    * when no approver token is configured. Only `valid` posts.
    */
   signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+  /**
+   * #95: the credential that decided: `owner` (the company's approver key)
+   * or a named approver's `APC-…`; null on decisions made before #95 (all
+   * with the owner key).
+   */
+  approverCredential: string | null;
+  /** #95: when that named approver's sign-in was revoked, if it was. */
+  credentialRevokedAt: string | null;
 }
 
 /** Posting under a request: when, by whom, with which key. */
@@ -102,9 +110,16 @@ export interface PostedView {
 /** The approval events (lead's discard rule). */
 export interface LapsedView {
   at: string | null;
+  /**
+   * Why: a refused submit's code when its draft was discarded; #95
+   * `APPROVER_REVOKED` when the named approver who approved it was revoked
+   * before it posted (`discarded` then names the document, not a discard).
+   */
   code: string | null;
   discarded: { schemaName: string; name: string };
   by: string | null;
+  /** #95: the lapse in words (which sign-in was revoked, by whom, why). */
+  message: string | null;
 }
 
 export interface SubmitRefusalView {

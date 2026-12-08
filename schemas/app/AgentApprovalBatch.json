@@ -87,6 +87,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "approverCredential",
+      "label": "Decided With (credential)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "askedBy",
       "label": "Asked By (approval UI)",
       "fieldtype": "Data",

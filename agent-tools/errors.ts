@@ -63,6 +63,14 @@ export type AgentToolErrorCode =
   // #65: a cashier's sign-in where it may not go, or one revoked/unknown.
   | 'CASHIER_NOT_ALLOWED'
   | 'CASHIER_TOKEN_INVALID'
+  // #95: a viewer's or a named approver's sign-in where it may not go, or
+  // one revoked/unknown; the owner key's name rule; a read not recorded.
+  | 'VIEWER_NOT_ALLOWED'
+  | 'VIEWER_TOKEN_INVALID'
+  | 'APPROVER_TOKEN_INVALID'
+  | 'OWNER_ONLY'
+  | 'APPROVER_NAME_MISMATCH'
+  | 'READ_NOT_RECORDED'
   | 'PAYLOAD_TOO_LARGE'
   | 'CONFLICT'
   | 'IDEMPOTENCY_KEY_REUSED'
@@ -143,9 +151,14 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
       return 400;
     case 'UNAUTHORIZED':
     case 'CASHIER_TOKEN_INVALID':
+    case 'VIEWER_TOKEN_INVALID':
+    case 'APPROVER_TOKEN_INVALID':
       return 401;
     case 'FORBIDDEN':
     case 'CASHIER_NOT_ALLOWED':
+    case 'VIEWER_NOT_ALLOWED':
+    case 'OWNER_ONLY':
+    case 'APPROVER_NAME_MISMATCH':
       return 403;
     case 'TOOL_NOT_FOUND':
     case 'NOT_FOUND':
@@ -175,6 +188,7 @@ export function httpStatusFor(code: AgentToolErrorCode): number {
       return 422;
     case 'SERVICE_UNAVAILABLE':
     case 'APPROVER_SURFACE_DISABLED':
+    case 'READ_NOT_RECORDED':
       return 503;
     default:
       return 500;

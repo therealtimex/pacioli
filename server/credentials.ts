@@ -1,0 +1,330 @@
+/**
+ * Pacioli (#95, plan-95, lead core-task r93): the owner makes, lists and
+ * revokes the company's named approvers' and viewers' own sign-ins.
+ *
+ * - The token, `pacioli-approver-` or `pacioli-viewer-` + 32 random bytes
+ *   (hex), is answered once and never stored, logged or put in a URL: only
+ *   its SHA-256 digest is kept (ApproverCredential.tokenDigest). A lost one
+ *   is revoked and made again.
+ * - A credential and its audit row (ApproverAction `credential_create` /
+ *   `credential_revoke`) are written together, in one transaction.
+ * - The company's credentials in memory (agent-tools/personCredential.ts)
+ *   follow each write, so a revoked sign-in is refused from the next
+ *   request.
+ * - Lead r93 answer 1: at a named approver's revoke, what they approved
+ *   that hasn't posted lapses (an approval event `lapsed`, code
+ *   APPROVER_REVOKED), in the same transaction; the answer lists it.
+ */
+import { randomBytes } from 'crypto';
+import type { Fyo } from 'fyo';
+import { withDbTransaction } from 'models/dbTransaction';
+import { ModelNameEnum } from 'models/types';
+import {
+  lapseOf,
+  recordApprovalEvent,
+} from '../agent-tools/approvalEvents';
+import { AGENT_APPROVAL } from '../agent-tools/approvals';
+import {
+  AGENT_APPROVAL_BATCH,
+  getBatchItems,
+} from '../agent-tools/batches';
+import {
+  APPROVER_TOKEN_PREFIX,
+  PersonKind,
+  VIEWER_TOKEN_PREFIX,
+  companyHasLivePersons,
+  livePersonNames,
+  loadPersonCredentials,
+  notePersonCredential,
+  personDigestHex,
+} from '../agent-tools/personCredential';
+import { companyHasLiveCashiers, loadCashiers } from '../agent-tools/cashierCredential';
+import {
+  ownerApproverName,
+  personName,
+  recordApproverAction,
+  samePrincipal,
+} from '../agent-tools/selfApproval';
+import { AgentToolError } from '../agent-tools/errors';
+import { AGENT_TOKEN_NOTE, ApproverAct } from './cashiers';
+import { companies } from './companies';
+
+export interface CredentialRow {
+  id: string;
+  kind: PersonKind;
+  fullName: string;
+  madeAt: string | null;
+  madeBy: string | null;
+  revokedAt: string | null;
+  revokedBy: string | null;
+  revokeReason: string | null;
+}
+
+export interface LapsedApproval {
+  id: string;
+  kind: 'approval' | 'batch';
+  schemaName: string;
+  name: string;
+}
+
+const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+
+const rowOf = (r: Record<string, unknown>): CredentialRow => ({
+  id: String(r.name),
+  kind: r.credentialKind === 'approver' ? 'approver' : 'viewer',
+  fullName: String(r.fullName ?? ''),
+  madeAt: iso(r.madeAt),
+  madeBy: (r.madeBy as string) ?? null,
+  revokedAt: iso(r.revokedAt),
+  revokedBy: (r.revokedBy as string) ?? null,
+  revokeReason: (r.revokeReason as string) ?? null,
+});
+
+const FIELDS = [
+  'name',
+  'credentialKind',
+  'fullName',
+  'madeAt',
+  'madeBy',
+  'revokedAt',
+  'revokedBy',
+  'revokeReason',
+];
+
+/** The company's credentials, oldest first: never a digest. */
+export async function listCredentials(fyo: Fyo): Promise<CredentialRow[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
+    fields: FIELDS,
+    orderBy: 'name',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map(rowOf);
+}
+
+export async function getCredential(
+  fyo: Fyo,
+  id: string
+): Promise<CredentialRow | null> {
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
+    fields: FIELDS,
+    filters: { name: id },
+  })) as Record<string, unknown>[];
+  return row ? rowOf(row) : null;
+}
+
+/** APC-0001, APC-0002, …: in the order made, never reused. */
+async function nextId(fyo: Fyo): Promise<string> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
+    fields: ['name'],
+  })) as { name: string }[];
+  const max = rows.reduce(
+    (m, r) => Math.max(m, Number(/^APC-(\d+)$/.exec(r.name)?.[1] ?? 0)),
+    0
+  );
+  return `APC-${String(max + 1).padStart(4, '0')}`;
+}
+
+/**
+ * A new named approver or viewer: the row, its audit, and the token
+ * (answered once). An approver's name is one person's: not the owner's
+ * recorded name, nor another live approver's.
+ */
+export async function makeCredential(
+  fyo: Fyo,
+  input: { kind: PersonKind; fullName: unknown },
+  who: ApproverAct
+): Promise<{
+  credential: CredentialRow;
+  token: string;
+  agentTokenNowRequired?: true;
+  agentTokenNote?: string;
+}> {
+  const fullName = personName(input.fullName, 'fullName');
+  await loadPersonCredentials(fyo);
+  await loadCashiers(fyo);
+  if (input.kind === 'approver') {
+    const owner = await ownerApproverName(fyo);
+    const taken =
+      (owner && samePrincipal(owner, fullName)) ||
+      livePersonNames(fyo, 'approver').some((n) => samePrincipal(n, fullName));
+    if (taken)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `fullName: ${fullName} already decides here (${
+          owner && samePrincipal(owner, fullName)
+            ? "the owner's approver key"
+            : 'a live approver sign-in'
+        }); each person decides under one name.`,
+        { field: 'fullName' }
+      );
+  }
+  // As #65 (lead r78/r80): the first live person on this machine while
+  // one company is open: from then on the agent tools need the agent's
+  // token on loopback too.
+  const first =
+    !companyHasLivePersons(fyo) &&
+    !companyHasLiveCashiers(fyo) &&
+    companies().length === 1;
+  const prefix =
+    input.kind === 'approver' ? APPROVER_TOKEN_PREFIX : VIEWER_TOKEN_PREFIX;
+  const token = `${prefix}${randomBytes(32).toString('hex')}`;
+  const tokenDigest = personDigestHex(token);
+  const madeAt = new Date();
+  const id = await withDbTransaction(fyo, async () => {
+    const id = await nextId(fyo);
+    await fyo.doc
+      .getNewDoc(ModelNameEnum.ApproverCredential, {
+        name: id,
+        credentialKind: input.kind,
+        fullName,
+        tokenDigest,
+        madeAt,
+        madeBy: who.approverId,
+      })
+      .sync();
+    await recordApproverAction(fyo, {
+      action: 'credential_create',
+      approverId: who.approverId,
+      approverKind: who.approverKind,
+      reason: who.reason,
+      detail: { credential: id, kind: input.kind, fullName },
+    });
+    return id;
+  });
+  notePersonCredential(fyo, {
+    id,
+    kind: input.kind,
+    fullName,
+    tokenDigest,
+    revoked: false,
+  });
+  return {
+    credential: (await getCredential(fyo, id))!,
+    token,
+    ...(first
+      ? {
+          agentTokenNowRequired: true as const,
+          agentTokenNote: AGENT_TOKEN_NOTE,
+        }
+      : {}),
+  };
+}
+
+/**
+ * Lead r93 answer 1: what a named approver approved that hasn't posted: a
+ * single approval approved with their credential, not used, not lapsed;
+ * a batch approved with it, with an item not posted, not lapsed.
+ */
+async function openApprovalsOf(
+  fyo: Fyo,
+  credential: string
+): Promise<LapsedApproval[]> {
+  const out: LapsedApproval[] = [];
+  const singles = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+    fields: ['name', 'referenceType', 'referenceName', 'consumedAt'],
+    filters: { approverCredential: credential, status: 'approved' },
+  })) as Record<string, unknown>[];
+  for (const a of singles) {
+    if (a.consumedAt) continue;
+    if (await lapseOf(fyo, String(a.name))) continue;
+    out.push({
+      id: String(a.name),
+      kind: 'approval',
+      schemaName: String(a.referenceType),
+      name: String(a.referenceName),
+    });
+  }
+  const batches = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+    fields: ['name'],
+    filters: { approverCredential: credential, status: 'approved' },
+  })) as { name: string }[];
+  for (const b of batches) {
+    const open = (await getBatchItems(fyo, b.name)).find((i) => !i.consumedAt);
+    if (!open) continue;
+    if (await lapseOf(fyo, b.name)) continue;
+    out.push({
+      id: b.name,
+      kind: 'batch',
+      schemaName: open.schemaName,
+      name: open.name,
+    });
+  }
+  return out.sort((x, y) => x.id.localeCompare(y.id));
+}
+
+/**
+ * Revoked from the next request on; never undone. A named approver's
+ * approvals not yet posted lapse with it (lead r93 answer 1).
+ */
+export async function revokeCredential(
+  fyo: Fyo,
+  id: string,
+  who: ApproverAct
+): Promise<{ credential: CredentialRow; lapsed: LapsedApproval[] }> {
+  await loadPersonCredentials(fyo);
+  const before = await getCredential(fyo, id);
+  if (!before)
+    throw new AgentToolError('NOT_FOUND', `No approver or viewer sign-in ${id}`, {
+      field: 'id',
+    });
+  if (before.revokedAt)
+    throw new AgentToolError(
+      'CONFLICT',
+      `Sign-in ${id} was revoked already; a revocation is never undone`,
+      { field: 'id', revokedAt: before.revokedAt }
+    );
+  const doc = await fyo.doc.getDoc(ModelNameEnum.ApproverCredential, id, {
+    skipDocumentCache: true,
+  });
+  const entry = {
+    id,
+    kind: before.kind,
+    fullName: before.fullName,
+    tokenDigest: String(doc.tokenDigest ?? ''),
+  };
+  // As #65 (agent-dev r117 note 1): refused in memory first, so no request
+  // between the write and the note gets through; restored if the write
+  // fails.
+  notePersonCredential(fyo, { ...entry, revoked: true });
+  let lapsed: LapsedApproval[] = [];
+  try {
+    lapsed = await withDbTransaction(fyo, async () => {
+      await doc.setMultiple({
+        revokedAt: new Date(),
+        revokedBy: who.approverId,
+        revokeReason: who.reason,
+      });
+      await doc.sync();
+      const open =
+        before.kind === 'approver' ? await openApprovalsOf(fyo, id) : [];
+      for (const l of open)
+        await recordApprovalEvent(fyo, {
+          approval: l.id,
+          kind: 'lapsed',
+          schemaName: l.schemaName,
+          name: l.name,
+          code: 'APPROVER_REVOKED',
+          message: `approved with ${before.fullName}'s approver sign-in ${id}, revoked by ${who.approverId} before it posted: ${who.reason}`,
+          agentId: `human:${who.approverId}`,
+          callKey: null,
+        });
+      await recordApproverAction(fyo, {
+        action: 'credential_revoke',
+        approverId: who.approverId,
+        approverKind: who.approverKind,
+        reason: who.reason,
+        detail: {
+          credential: id,
+          kind: before.kind,
+          fullName: before.fullName,
+          lapsed: open.map((l) => l.id),
+        },
+      });
+      return open;
+    });
+  } catch (e) {
+    notePersonCredential(fyo, { ...entry, revoked: false });
+    throw e;
+  }
+  return { credential: (await getCredential(fyo, id))!, lapsed };
+}

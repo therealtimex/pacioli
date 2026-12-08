@@ -43,6 +43,7 @@ import { OrderError } from 'models/baseModels/Order/orderDocuments';
 import { signOffRequirement } from 'models/baseModels/Order/orderSignoff';
 import { ZERO, formatUnits, parseUnits } from './decimal';
 import {
+  assertDeciderName,
   assertSelfApprovalAllowed,
   currentOrigin,
   originOf,
@@ -51,6 +52,7 @@ import {
   selfApprovalOf,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
+import { credentialRevokedAt } from './personCredential';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   currentCompany,
@@ -454,6 +456,12 @@ export interface ApprovalRecord {
   askedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
+  /**
+   * #95: the credential that decided: `owner` (the company's approver
+   * key) or a named approver's `APC-…`; signed. Null on rows decided
+   * before #95, all with the owner key.
+   */
+  approverCredential: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
@@ -508,6 +516,7 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
+    approverCredential: (row.approverCredential as string) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
@@ -590,9 +599,17 @@ function signaturePayload(a: {
   draftedBy?: string | null;
   selfApproved?: boolean;
   posting?: PostingLine[] | null;
+  approverCredential?: string | null;
 }) {
   const postingHash = postingHashOf(a.posting ?? null);
-  const signedPosting = postingHash ? { postingHash } : {};
+  // #95: the credential that decided, when one was recorded; a row decided
+  // before #95 has none and signs byte for byte as before.
+  const signedPosting = {
+    ...(postingHash ? { postingHash } : {}),
+    ...(a.approverCredential
+      ? { approverCredential: a.approverCredential }
+      : {}),
+  };
   if (a.draftedBy) {
     return canonical({
       v: postingHash ? 5 : 3,
@@ -1129,6 +1146,11 @@ export async function describeApproval(
           keyId: a.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
+          approverCredential: a.approverCredential,
+          credentialRevokedAt: await credentialRevokedAt(
+            fyo,
+            a.approverCredential
+          ),
         }
       : null,
     posted: a.consumedAt
@@ -1690,7 +1712,10 @@ export async function decideApproval(
   fyo: Fyo,
   id: string,
   input: DecideInput,
-  token: string
+  token: string,
+  // #95: who decides: `owner` (the company's approver key, the CLI and
+  // every caller before #95) or a named approver's APC id.
+  credential = 'owner'
 ): Promise<{ record: ApprovalRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
   const approval = await getApproval(fyo, id);
@@ -1715,6 +1740,10 @@ export async function decideApproval(
       { field: 'id', status: approval.status }
     );
   }
+
+  // #95 (lead r93 answer 5): the owner key decides as Human under the
+  // owner's recorded name, once set.
+  await assertDeciderName(fyo, credential, input);
 
   if (!snapshotValid(approval)) {
     throw new AgentToolError(
@@ -1790,6 +1819,7 @@ export async function decideApproval(
     decisionReason: input.reason,
     decidedAt,
     selfApproved,
+    approverCredential: credential,
   };
 
   // #70 (lead r132, verifier-2 r103 note 2): a cancel's replacement is the
@@ -1805,6 +1835,7 @@ export async function decideApproval(
       decidedAt,
       signature: sign(token, signed),
       keyId: keyIdFor(token),
+      approverCredential: credential,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
     if (approval.action === 'cancel')
@@ -1819,6 +1850,7 @@ export async function decideApproval(
           name: approval.name,
           decision: input.decision,
           replacement: approval.replacement,
+          approverCredential: credential,
         },
       });
   });
