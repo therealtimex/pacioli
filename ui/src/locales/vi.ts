@@ -567,6 +567,12 @@ export default language({
       'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
     'decision.approveAgainTill':
       'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt lô mới. Ca của nó:',
+    'decision.approveAgainNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại, rồi phê duyệt {id} thay vào đó.',
+    'decision.approveAgainAgentNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt {id} thay vào đó.',
+    'decision.approveAgainTillNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt {id} thay vào đó. Ca của nó:',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
 
     'block.integrity': 'lô không qua kiểm tra toàn vẹn',
@@ -2869,6 +2875,7 @@ export default language({
     'own.draftedByCashier':
       'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
     'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'own.draftedAtTillBy': 'Do {name} lập tại quầy',
     'till.signInMark': 'đăng nhập thu ngân',
     'till.cashierOnly':
       '{name} đã mở ca này bằng đăng nhập thu ngân của họ: chỉ người đó mới bán hàng hay nhận trả hàng trong ca. Bạn có thể đóng ca, hoặc hủy một lần bán trong ca.',

@@ -19,6 +19,7 @@ import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { amt, day, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
+import { requesterText } from '../lib/cashierNames';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -352,6 +353,7 @@ usePageTitle(() =>
         :name="d.name"
         :label="`${typeName(d.schemaName, d)} ${d.name}`"
         :document-status="d.status"
+        :name-of="requesterText"
       />
       <Card v-else class="p-4 sm:p-6 space-y-2" data-test="doc-approvals">
         <h2 class="font-semibold text-lg">{{ t('docPage.approvals') }}</h2>
