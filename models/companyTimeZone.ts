@@ -45,7 +45,7 @@ const IANA_SHAPE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/;
 
 /**
  * IANA's current names that neither list has: countryInfo predates them and
- * ICU (Node 22 and 24) still spells them the old way (`Europe/Kyiv` resolves
+ * ICU (Node 24.22.2) still spells them the old way (`Europe/Kyiv` resolves
  * to `Europe/Kiev`). Without them the alias rule would refuse a country's
  * own name and send the owner to the old one.
  */
@@ -59,9 +59,10 @@ const CURRENT_IANA_NAMES = [
 ];
 
 /**
- * The old US rule names: tzdata 2024b made them links to a place, and
- * Node 22 resolves them to it while Node 24 keeps them, so they are refused
- * the same way on both, naming the place.
+ * The old US rule names: tzdata 2024b made them links to a place, but
+ * Node 24's ICU keeps them as names of their own (`EST5EDT` resolves to
+ * itself), so without this list they would be taken. They are refused,
+ * naming the place.
  */
 const RULE_NAMES: Readonly<Record<string, string>> = {
   est5edt: 'America/New_York',
@@ -166,7 +167,7 @@ function check(value: unknown): Checked {
   // core-verify r51 note 1 (lead r102): a name in neither list (a link
   // such as `us/pacific`, which Intl takes in any case) takes IANA's case
   // from the runtime when that is the same name; else it is refused, naming
-  // the zone it stands for. On Node 22.16 and 24.22 no name reaches the
+  // the zone it stands for. On Node 24.22 no name reaches the
   // first branch (checked over /usr/share/zoneinfo: one the runtime
   // resolves to itself is in supportedValuesOf, but Etc/GMT±n and the rule
   // names, refused above); it stays so a later runtime never answers "use

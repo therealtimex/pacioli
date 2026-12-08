@@ -137,20 +137,32 @@ export function direction(rootType: string): 1n | -1n {
   return rootType === 'Asset' || rootType === 'Expense' ? 1n : -1n;
 }
 
+/** #93: which rows (and budget lines) count, by cost centre and project. */
+export type RowTest = (row: { costCenter?: unknown; project?: unknown }) => boolean;
+
 /**
  * Actuals per account and month for the months given, from live ledger
  * rows, in each account's direction; closing entries left out for income
- * and expense.
+ * and expense. `keep` (#93) narrows the rows by cost centre and project.
  */
 export async function actualsOf(
   fyo: Fyo,
   accounts: Map<string, AccountInfo>,
-  months: string[]
+  months: string[],
+  keep?: RowTest
 ): Promise<Map<string, Map<string, Units>>> {
   const from = `${months[0]}-01`;
   const to = monthEnd(months[months.length - 1]);
   const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-    fields: ['account', 'date', 'debit', 'credit', 'referenceName'],
+    fields: [
+      'account',
+      'date',
+      'debit',
+      'credit',
+      'referenceName',
+      'costCenter',
+      'project',
+    ],
     filters: { reverted: false },
   })) as Record<string, unknown>[];
   const closing = await closingEntryNamesForStatements(fyo);
@@ -158,6 +170,7 @@ export async function actualsOf(
   for (const r of rows) {
     const day = ledgerDateToISO(r.date);
     if (!day || day < from || day > to) continue;
+    if (keep && !keep(r)) continue;
     const acc = accounts.get(r.account as string);
     if (!acc) continue;
     if (

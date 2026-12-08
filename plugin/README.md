@@ -98,9 +98,9 @@ The released plugin is named "Pacioli" and uses port 7430.
 
 The manifest's command is `node` with `local-app/start.js --plugin`, run in the artifact folder.
 
-**Which Node.** RealTimeX (1.2.284) replaces a bare `node` command with its managed runtime: `$NVM_DIR/versions/node/v24.22.2/bin/node`. That is **Node 24.22.2, module ABI 137**, not Node 22. Three variables can override it (`REALTIMEX_NODE_PATH`, `REALTIMEX_NODE_BINARY`, `NODE_BINARY`), and none is set by default.
+**Which Node.** RealTimeX (1.2.284) replaces a bare `node` command with its managed runtime: `$NVM_DIR/versions/node/v24.22.2/bin/node`. That is **Node 24.22.2, module ABI 137**. Three variables can override it (`REALTIMEX_NODE_PATH`, `REALTIMEX_NODE_BINARY`, `NODE_BINARY`), and none is set by default.
 
-- Node 24.22.2 is Pacioli's target runtime. The suite runs on it and on Node 22.16.
+- Node 24.22.2 is Pacioli's only runtime. The suite runs on it.
 - `better-sqlite3` is native, so each artifact is for one platform and one ABI. `.pacioli-plugin.json` records the ABI, and the launcher refuses another one with a clear message rather than failing inside the server.
 - If a host update moves to another Node ABI, the plugin needs a rebuild.
 

@@ -17948,6 +17948,509 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
   t.end();
 });
 
+test('#93: projects compared (the page shows the view’s figures); the budgets page filters by project', async (t) => {
+  const pc = await import('../src/lib/projectComparison');
+  const { amt } = await import('../src/lib/format');
+  const { formatAmount } = await import('../src/lib/money');
+  const overlaps = [
+    {
+      projects: ['P'],
+      budgets: [
+        { name: 'O 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+      ],
+    },
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      Object.keys(TABLES.en)
+        .filter(
+          (k) =>
+            k.startsWith('projects.') ||
+            k === 'nav.projectComparison' ||
+            k === 'budgets.toProjects' ||
+            k === 'budgets.onlyYear' ||
+            k === 'budgets.compareProject'
+        )
+        .filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: every projects word`
+    );
+  t.deepEqual(
+    [
+      pc.namesFromQuery([' A ', 'B', 'A', '', 3]),
+      pc.namesFromQuery('Solo'),
+      pc.namesFromQuery(undefined),
+      pc.moved(['A', 'B', 'C'], 'C', -1),
+      pc.moved(['A', 'B', 'C'], 'A', -1),
+      pc.changePercentText('20.0'),
+      pc.changePercentText('-4.5'),
+      pc.changePercentText('0.0'),
+      pc.changePercentText(null),
+      pc.percentText('101.6'),
+      pc.percentText('101.6', 'pl'),
+      pc.comparisonParams(['A, Ltd', 'B'], []),
+      pc.budgetsConflictOf({
+        field: 'budgets',
+        project: 'P',
+        budgets: ['X', 'Y'],
+      }),
+      pc.budgetsConflictOf({ field: 'projects[0]' }),
+      pc.budgetYear({ fromDate: '2024-01-01', toDate: '2024-12-31' }),
+      pc.budgetYear({ fromDate: '2024-07-01', toDate: '2025-06-30' }),
+      pc.picksOf(overlaps, []),
+      pc.picksOf(overlaps, ['E 2024', 'R 2025']),
+      pc.picksOf(overlaps, ['O 2025', 'R 2025']),
+      pc.budgetsFromPicks(['R 2025', null]),
+      pc.budgetsFromPicks(['B 2028', 'B 2028']),
+      pc.signedAmount('2000.00', (v) => v),
+      pc.signedAmount('-500.00', (v) => v),
+      pc.signedAmount('-0.00', (v) => v),
+      pc.changeCell({ amount: '1440.00', percent: '20.0' }, amt),
+      pc.changeCell({ amount: '-500.00', percent: null }, amt),
+      pc.andList(['Events 2025', 'Events 2025 (revised)']),
+      pc.budgetsText({
+        project: 'F',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+          { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        ],
+      }),
+    ],
+    [
+      ['A', 'B'],
+      ['Solo'],
+      [],
+      ['A', 'C', 'B'],
+      ['A', 'B', 'C'],
+      '+20.0%',
+      `−${formatAmount('4.5', 1, 'en')}%`,
+      '0.0%',
+      null,
+      '101.6%',
+      `${formatAmount('101.6', 1, 'pl')}%`,
+      { projects: '["A, Ltd","B"]', budgets: undefined, format: undefined },
+      {
+        project: 'P',
+        budgets: ['X', 'Y'],
+        overlaps: [
+          {
+            projects: ['P'],
+            budgets: [
+              { name: 'X', fromDate: '', toDate: '' },
+              { name: 'Y', fromDate: '', toDate: '' },
+            ],
+          },
+        ],
+      },
+      null,
+      '2024',
+      '2024–2025',
+      [null],
+      ['R 2025'],
+      [null],
+      ['R 2025'],
+      ['B 2028'],
+      '+2000.00',
+      '−500.00',
+      '0.00',
+      `+${amt('1440.00')} · +20.0%`,
+      `−${amt('500.00')}`,
+      'Events 2025 and Events 2025 (revised)',
+      'E 2024 (2024) + R 2025 (2025)',
+    ],
+    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +'
+  );
+  // v3: where the frame opens (S3 1), the page CSV's last row (S3 2), the
+  // Budgets link's address (S4 4).
+  const f = (project: string, budget: string | null, change: boolean) => ({
+    project,
+    budget,
+    actual: '1.00',
+    percentOfBudget: null,
+    change: change ? { amount: '0.00', percent: null } : null,
+  });
+  const small = {
+    projects: ['A', 'B'],
+    currency: 'USD',
+    budgets: ['E 2024', 'R 2025'],
+    budgetsByProject: [
+      {
+        project: 'A',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+        ],
+      },
+      {
+        project: 'B',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+          { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        ],
+      },
+    ],
+    overlaps: [],
+    note: '',
+    income: {
+      accounts: [],
+      total: { projects: [f('A', null, false), f('B', null, true)] },
+    },
+    expense: {
+      accounts: [],
+      total: { projects: [f('A', null, false), f('B', null, true)] },
+    },
+    net: { projects: [f('A', null, false), f('B', null, true)] },
+  };
+  const conflict = { project: 'P', budgets: ['O 2025', 'R 2025'], overlaps };
+  t.deepEqual(
+    [
+      pc.frameStart(768, 1354, 718),
+      pc.frameStart(640, 1354, 590),
+      pc.frameStart(639, 1354, 590),
+      pc.frameStart(1280, 900, 974),
+      pc
+        .sideBySideCsv(small, {
+          account: 'Account',
+          budget: 'Budget',
+          actual: 'Actual',
+          percent: '%',
+          change: (p) => `Change from ${p}`,
+          changePercent: 'Change %',
+          totalIncome: 'Total income',
+          totalExpense: 'Total expenses',
+          net: 'Net',
+          budgetsSummed: 'Budgets summed',
+        })
+        .trimEnd()
+        .split('\n')
+        .slice(-1)[0],
+      pc.compareQuery('P', 'R 2025', conflict),
+      pc.compareQuery('P', 'E 2024', conflict),
+      pc.compareQuery('P', 'R 2025', null),
+    ],
+    [
+      636,
+      764,
+      0,
+      0,
+      'Budgets summed,E 2024 (2024),,,E 2024 (2024) + R 2025 (2025),,,,',
+      { projects: ['P'], budgets: ['R 2025'] },
+      { projects: ['P'] },
+      { projects: ['P'] },
+    ],
+    'v3: the frame opens at its end wherever the table shows (768: 636 px in; 640 too), at its start below 640 (S3 1); the page CSV ends with "Budgets summed", each project’s list in its Budget column (S3 2); the Budgets link carries the budget read only when it is in an overlap (S4 4)'
+  );
+
+  // On the suite's server: two synthetic events, a budget naming each,
+  // food posted on each through approval.
+  const fyo = getFyo();
+  const { dateToISO } = await import('agent-tools/money');
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const md = (dateToISO(stored?.value) ?? '2026-01-01').slice(5);
+  const fromDate = `${md <= '11-24' ? 2026 : 2025}-${md}`;
+  const end = new Date(`${fromDate}T00:00:00.000Z`);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const toDate = end.toISOString().slice(0, 10);
+  const [parent] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('t93-food'),
+    name: 'T93 Food',
+    parentAccount: parent.name,
+    isGroup: false,
+  });
+  for (const p of ['T93 Fest A', 'T93 Fest B'])
+    await agentTool('create_project', {
+      idempotencyKey: key(`t93-${p.replace(/\s+/g, '-')}`),
+      name: p,
+    });
+  await agentTool('set_budget', {
+    idempotencyKey: key('t93-budget'),
+    name: 'T93 Plan',
+    fromDate,
+    toDate,
+    lines: [
+      {
+        account: 'T93 Food',
+        period: '2026-11',
+        amount: '100',
+        project: 'T93 Fest A',
+      },
+      {
+        account: 'T93 Food',
+        period: '2026-11',
+        amount: '80',
+        project: 'T93 Fest B',
+      },
+    ],
+  });
+  const names: string[] = [];
+  for (const [project, amount] of [
+    ['T93 Fest A', 70],
+    ['T93 Fest B', 90],
+  ] as const) {
+    const je = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-24',
+      userRemark: `t93 food (synthetic)`,
+      accounts: [
+        {
+          account: 'T93 Food',
+          debit: fyo.pesa(amount),
+          credit: fyo.pesa(0),
+          project,
+        },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(amount) },
+      ],
+    });
+    await je.sync();
+    names.push(je.name as string);
+  }
+  const batch = await requestBatch(names);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'T93 Owner',
+    reason: 'checked (synthetic, #93)',
+  });
+  t.ok(
+    (
+      await agentTool('submit_batch', {
+        idempotencyKey: key('t93-submit'),
+        batchId: batch.id,
+      })
+    ).complete,
+    'food posted on both events'
+  );
+
+  const view = (await api.view(
+    APPROVER_TOKEN,
+    'project-comparison',
+    pc.comparisonParams(['T93 Fest A', 'T93 Fest B'], [])
+  )) as import('../src/lib/projectComparison').ProjectComparison;
+  const food = view.expense.accounts.find((r) => r.account === 'T93 Food')!;
+  t.deepEqual(
+    food.projects.map((f) => [f.budget, f.actual, f.percentOfBudget, f.change]),
+    [
+      ['100.00', '70.00', '70.0', null],
+      ['80.00', '90.00', '112.5', { amount: '20.00', percent: '28.6' }],
+    ],
+    'the view: A 100 / 70 (70%); B 80 / 90 (112.5%), +20 (+28.6%) on A'
+  );
+
+  const page = await mountApp(
+    'ProjectComparison.vue',
+    `/budgets/projects?projects=${encodeURIComponent(
+      'T93 Fest A'
+    )}&projects=${encodeURIComponent('T93 Fest B')}`
+  );
+  const row = page
+    .byTest('projects-row')
+    .find((n) => n.props['data-account'] === 'T93 Food');
+  const cells = (id: string) =>
+    row
+      ? allNodes(row)
+          .filter((n) => n.props['data-test'] === id)
+          .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+      : [];
+  t.deepEqual(
+    [
+      page.byTest('projects-chosen').map((n) => n.props['data-project']),
+      cells('projects-budget-cell'),
+      cells('projects-actual-cell'),
+      cells('projects-percent-cell'),
+      cells('projects-change-cell'),
+      page.byTest('projects-row').some((n) => n.props['data-total'] === 'net'),
+      page
+        .byTest('projects-table')
+        .flatMap((tb) => allNodes(tb))
+        .filter((n) => n.tag === 'th')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
+    ],
+    [
+      ['T93 Fest A', 'T93 Fest B'],
+      [amt('100.00'), amt('80.00')],
+      [amt('70.00'), amt('90.00')],
+      ['70.0%', '112.5%'],
+      [`+${amt('20.00')} · +28.6%`],
+      true,
+      [
+        translate('en', 'budgets.account'),
+        'T93 Fest A',
+        'T93 Fest B',
+        translate('en', 'budgets.figure.budget'),
+        translate('en', 'budgets.figure.actual'),
+        translate('en', 'projects.percent'),
+        translate('en', 'budgets.figure.budget'),
+        translate('en', 'budgets.figure.actual'),
+        translate('en', 'projects.percent'),
+        `${translate('en', 'projects.changeFrom')} T93 Fest A`,
+      ],
+    ],
+    'the page: the projects in order, the view’s budget, actual and %; v2 (S2-2): one Change column per later project, amount and %, headed “Change from” the one before; the net row'
+  );
+  // v2 (S2-3): on a phone, each account a card, its lines grouped by project.
+  const card = page
+    .byTest('projects-card')
+    .find((n) => n.props['data-account'] === 'T93 Food');
+  const inCard = (id: string) =>
+    card
+      ? allNodes(card)
+          .filter((n) => n.props['data-test'] === id)
+          .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+      : [];
+  t.deepEqual(
+    [
+      card
+        ? allNodes(card)
+            .filter((n) => n.props['data-test'] === 'projects-card-project')
+            .map((n) => n.props['data-project'])
+        : [],
+      inCard('projects-card-figures'),
+      inCard('projects-card-change'),
+    ],
+    [
+      ['T93 Fest A', 'T93 Fest B'],
+      [
+        translate('en', 'projects.figuresLine', {
+          budget: amt('100.00'),
+          actual: amt('70.00'),
+          percent: '70.0%',
+        }),
+        translate('en', 'projects.figuresLine', {
+          budget: amt('80.00'),
+          actual: amt('90.00'),
+          percent: '112.5%',
+        }),
+      ],
+      [
+        translate('en', 'projects.changeLine', {
+          previous: 'T93 Fest A',
+          amount: `+${amt('20.00')}`,
+          percent: '+28.6%',
+        }),
+      ],
+    ],
+    'v2 (S2-3): the phone card names each project once, then budget · actual · %, then the change from the one before on its own line'
+  );
+  const year = pc.budgetYear({ fromDate, toDate });
+  t.deepEqual(
+    [
+      view.budgetsByProject.map((p) => [
+        p.project,
+        p.budgets.map((x) => x.name),
+      ]),
+      page
+        .byTest('projects-budgets-of')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
+    ],
+    [
+      [
+        ['T93 Fest A', ['T93 Plan']],
+        ['T93 Fest B', ['T93 Plan']],
+      ],
+      [
+        translate('en', 'projects.budgetsOf', {
+          project: 'T93 Fest A',
+          budgets: `T93 Plan (${year})`,
+        }),
+        translate('en', 'projects.budgetsOf', {
+          project: 'T93 Fest B',
+          budgets: `T93 Plan (${year})`,
+        }),
+      ],
+    ],
+    'v2 (lead): the page always names the budgets summed for each project, with their year'
+  );
+  page.unmount();
+
+  // v3 (S4 4): a revision of T93 Plan for the same year, naming Fest B, so
+  // T93 Plan is in Fest B's overlap.
+  await agentTool('set_budget', {
+    idempotencyKey: key('t93-budget-revised'),
+    name: 'T93 Plan revised',
+    fromDate,
+    toDate,
+    lines: [
+      {
+        account: 'T93 Food',
+        period: '2026-11',
+        amount: '85',
+        project: 'T93 Fest B',
+      },
+    ],
+  });
+  const calls: [string, Record<string, unknown>][] = [];
+  const recording = {
+    ...api,
+    view: (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      calls.push([name, { ...(q ?? {}) }]);
+      return api.view(tk, name, q);
+    },
+  };
+  const bPage = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent(
+      'T93 Plan'
+    )}&project=${encodeURIComponent('T93 Fest B')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: recording,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const total = (id: string) => {
+    const r = bPage
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === 'T93 Food');
+    const c = r && allNodes(r).find((n) => n.props['data-test'] === id);
+    return c ? textOf(c).trim() : '';
+  };
+  t.deepEqual(
+    [
+      calls.some(
+        ([n, q]) => n === 'budget-variance' && q.project === 'T93 Fest B'
+      ),
+      total('budget-total-budget'),
+      Boolean(bPage.one('dim-filter')),
+      Boolean(bPage.one('budgets-to-projects')),
+      textOf(bPage.one('budget-project-year')!).replace(/\s+/g, ' ').trim(),
+      decodeURIComponent(
+        String(bPage.one('budget-project-compare')?.props.href ?? '')
+      ).replace(/\+/g, ' '),
+    ],
+    [
+      true,
+      amt('80.00'),
+      true,
+      true,
+      `${translate('en', 'budgets.onlyYear', {
+        project: 'T93 Fest B',
+      })} ${translate('en', 'budgets.compareProject', {
+        project: 'T93 Fest B',
+      })}.`,
+      '/budgets/projects?projects=T93 Fest B&budgets=T93 Plan',
+    ],
+    'the budgets page asks the variance for the project in its address (80 budgeted on B), offers the filter and links Projects compared; v2 (S3 5): narrowed to a project, it says it shows one year and links the comparison with that project chosen; v3 (S4 4): T93 Plan is in Fest B’s overlap, so the link carries it'
+  );
+  bPage.unmount();
+  t.end();
+});
+
 test('ui r52: a single approval names an account disabled since, before Post (as a batch does)', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');

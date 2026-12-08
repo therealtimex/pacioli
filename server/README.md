@@ -7,7 +7,7 @@ loopback.
 ## Start
 
 ```sh
-yarn install          # Node >= 20 (tested on 22.16 and 24)
+yarn install          # Node 24.22.2 (the RealTimeX host's)
 yarn server           # = node server/start.js
 ```
 
