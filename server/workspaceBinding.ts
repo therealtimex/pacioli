@@ -399,11 +399,14 @@ export function unbindWorkspace(companyId: string): WorkspaceBinding | null {
 export function releaseWorkspace(companyId: string): {
   released: WorkspaceBinding | null;
   settled: string | null;
+  fileKept: boolean;
 } {
   const was = bindingOf(companyId);
   const tie = contestOf(companyId);
   const file = fileOf(companyId);
-  if (file) fs.rmSync(file, { force: true });
+  // tools r123 (verifier-2 r85 note 1): out of memory first, so a file
+  // that can't be removed doesn't keep the workspace held until a restart
+  // (the boot skips an archived folder, and unarchiving removes the file).
   loaded().delete(companyId);
   for (const [slug, set] of [...strays])
     if (set.has(companyId)) forget(companyId, slug, 'owner', 'was archived');
@@ -427,11 +430,23 @@ export function releaseWorkspace(companyId: string): {
     leftLink.workspaceSlug === tie?.workspaceSlug
       ? left
       : null;
+  let fileKept = false;
+  if (file)
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (e) {
+      fileKept = true;
+      console.error(
+        `[pacioli] company ${companyId} was archived, but its ${WORKSPACE_FILE} can't be removed (${
+          (e as Error).message
+        }): it holds no workspace while archived; unarchiving removes it`
+      );
+    }
   if (was || tie)
     console.log(
       `[pacioli] company ${companyId} was archived: it holds no workspace now${
         was ? ` (it was linked to ${was.workspaceSlug})` : ''
       }`
     );
-  return { released: was, settled };
+  return { released: was, settled, fileKept };
 }

@@ -812,6 +812,13 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
     return {
       up,
       output: () => out,
+      // lead, from agent-dev r169: the state can be read before the line
+      // arrives (dgx), so wait for it, up to 10 s.
+      saw: async (re: RegExp) => {
+        for (let end = Date.now() + 10_000; !re.test(out) && Date.now() < end; )
+          await new Promise((r) => setTimeout(r, 50));
+        return re.test(out);
+      },
       leak: async () =>
         (
           await get(
@@ -881,7 +888,7 @@ test('#68 (lead r99): the approver-key alert closes on a key the launcher made, 
       /created approver token/.test(run.output()),
       fs.readFileSync(keyFile(data), 'utf8') !== oldKey,
       await run.state(),
-      closedSays.test(run.output()),
+      await run.saw(closedSays),
       run.output().includes(oldKey.trim()),
     ]);
     await run.stop();
