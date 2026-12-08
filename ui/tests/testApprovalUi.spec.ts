@@ -19424,6 +19424,127 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       'verifier-2 r80 in Chromium, light and dark, the sidebar open: with "verifier-invariants" as a requester, a Human chip and a long Delegate id, the approvals list is cards at 1311 (1055 px of content) and a table that fits its box at 1312 (1056 px, 66 rem), the requester on one line'
     );
 
+    // tools r121 (lead r121, Product/UX S2 on fb5cf359): in cards (below
+    // 640 px) a row's Actions button sits at the card's left, so its panel
+    // opens from the button's left edge. Before, its right edge was on the
+    // button's and a six-item panel in vi started off the window (−63 px).
+    // The built page in vi; only the companies list is this test's (a
+    // further company's row has all six items), the rest is the suite's
+    // server.
+    const menuPage = await browser.newPage({
+      viewport: { width: 560, height: 800 },
+    });
+    const menuEdges: Record<string, unknown> = {};
+    try {
+      await menuPage.addInitScript(() =>
+        window.localStorage.setItem('pacioli.ui.lang', 'vi')
+      );
+      const listed = (id: string, name: string) => ({
+        id,
+        name,
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: null,
+        workspaceRefusal: null,
+        workspaceContest: null,
+      });
+      const companiesView = {
+        owner: true,
+        companies: [
+          listed('main', 'Synth Main (sample)'),
+          listed('synth-a', 'Synth A (sample)'),
+          listed('synth-b', 'Synth B (sample)'),
+        ],
+        broken: [],
+        archived: [],
+        countries: [],
+      };
+      await menuPage.route(
+        (u) => u.pathname === '/api/companies',
+        (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify(companiesView),
+              })
+            : route.continue()
+      );
+      await menuPage.goto(`${server!.url}/`);
+      await menuPage.fill('[data-test=token]', APPROVER_TOKEN);
+      await menuPage.fill('[data-test=name]', 'Smoke Owner');
+      await menuPage.click('button[type=submit]');
+      // At 560 the sidebar is behind Menu: there, not shown.
+      await menuPage.waitForSelector('[data-test=nav]', { state: 'attached' });
+      await menuPage.goto(`${server!.url}/#/companies`);
+      await menuPage.waitForSelector('[data-actions-for="synth-a"]');
+      for (const width of [639, 560, 390]) {
+        await menuPage.setViewportSize({ width, height: 800 });
+        await menuPage.evaluate(() => document.fonts.ready);
+        await menuPage.click(
+          '[data-actions-for="synth-a"] [data-test=companies-actions]'
+        );
+        await menuPage.waitForSelector(
+          '[data-actions-for="synth-a"] [data-test=companies-actions-panel]',
+          { state: 'visible' }
+        );
+        menuEdges[width] = await menuPage.evaluate(() => {
+          const box = document.querySelector('[data-actions-for="synth-a"]')!;
+          const p = box
+            .querySelector('[data-test=companies-actions-panel]')!
+            .getBoundingClientRect();
+          const b = box
+            .querySelector('[data-test=companies-actions]')!
+            .getBoundingClientRect();
+          const d = document.documentElement;
+          return {
+            lang: d.lang,
+            items: box.querySelectorAll(
+              '[data-test=companies-actions-panel] button'
+            ).length,
+            inside: p.left >= 0 && p.right <= d.clientWidth,
+            fromButtonLeft: Math.abs(p.left - b.left) <= 1,
+            sideways: d.scrollWidth > d.clientWidth,
+          };
+        });
+        await menuPage.keyboard.press('Escape');
+      }
+      // At 640 it's a table again: the panel's right edge on the button's.
+      await menuPage.setViewportSize({ width: 640, height: 800 });
+      await menuPage.click(
+        '[data-actions-for="synth-a"] [data-test=companies-actions]'
+      );
+      menuEdges[640] = await menuPage.evaluate(() => {
+        const box = document.querySelector('[data-actions-for="synth-a"]')!;
+        const p = box
+          .querySelector('[data-test=companies-actions-panel]')!
+          .getBoundingClientRect();
+        const b = box
+          .querySelector('[data-test=companies-actions]')!
+          .getBoundingClientRect();
+        return { fromButtonRight: Math.abs(p.right - b.right) <= 1 };
+      });
+    } finally {
+      await menuPage.close();
+    }
+    const whole = {
+      lang: 'vi',
+      items: 6,
+      inside: true,
+      fromButtonLeft: true,
+      sideways: false,
+    };
+    t.deepEqual(
+      menuEdges,
+      {
+        639: whole,
+        560: whole,
+        390: whole,
+        640: { fromButtonRight: true },
+      },
+      'tools r121 (lead r121, Product/UX S2 on fb5cf359) in Chromium, vi: in cards (639, 560, 390) a further company’s six-item Actions panel opens from its button’s left edge and is whole in the window, no sideways scroll; at 640 (a table) its right edge is on the button’s'
+    );
+
     // r103 (S3 7): a cashier with a long name at 390: the account button
     // shrinks and truncates; the bar never overflows the window.
     const long = await api.newCashier(APPROVER_TOKEN, {

@@ -1596,4 +1596,14 @@ function switchCompany() {
 .companies-menu-panel .ui-btn {
   justify-content: flex-start;
 }
+/* tools r121 (lead r121, Product/UX S2 on fb5cf359): in cards (the table's
+   tbl-cards-wide step, below 640 px) the button sits at the card's left, so
+   the panel opens from its left edge; with its right edge on the button's,
+   a long panel (vi, pl) began off the window. */
+@media (max-width: 639px) {
+  .companies-menu-panel {
+    left: 0;
+    right: auto;
+  }
+}
 </style>
