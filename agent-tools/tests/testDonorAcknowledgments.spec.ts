@@ -1376,6 +1376,24 @@ test('91b items 3, 4 and v2 S4 1, 3: entries with no donor, what the letter miss
     ['ein'],
     'and it is missing again'
   );
+  // 91b v4 (verifier note): through the file, not the cache: no taxId row
+  // is stored, and a fresh read still finds it missing.
+  t.notOk(
+    (
+      await fyo.db.getSingleValues({
+        fieldname: 'taxId',
+        parent: 'AccountingSettings',
+      })
+    ).length,
+    'no taxId row is stored'
+  );
+  fyo.doc.removeFromCache('AccountingSettings', 'AccountingSettings');
+  await fyo.doc.getDoc('AccountingSettings');
+  t.deepEqual(
+    (await read('get_donor_contributions', { year: 2026 })).letterMissing,
+    ['ein'],
+    'read again from the file: still missing'
+  );
 });
 
 test('views and the approver POSTs', async (t) => {
