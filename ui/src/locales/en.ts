@@ -1164,7 +1164,7 @@ export default language({
     'close.history.none': 'not closed',
     'quotes.title': 'Quotes',
     'quotes.intro':
-      'Sales quotes, newest first, with the invoices made from each. A quote never posts.',
+      'Sales quotes, newest first, with the invoices and orders made from each. A quote never posts.',
     'quotes.filter.all': 'All',
     'quotes.filter.open': 'Not invoiced',
     'quotes.filter.invoiced': 'Invoiced',
@@ -1172,8 +1172,12 @@ export default language({
     'quotes.col.quote': 'Quote',
     'quotes.col.customer': 'Customer',
     'quotes.col.total': 'Total',
-    'quotes.col.invoices': 'Invoices made from it',
+    'quotes.col.invoices': 'Invoices and orders',
     'quotes.notInvoiced': 'Not invoiced',
+    // #75: a quote that became an order, then the order's name, linked.
+    'quotes.ordered': 'Ordered:',
+    'quotes.orderedMore.one': 'and {count} more',
+    'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
     'quotes.back': '← All quotes',
     'quotes.heading': 'Quote',
@@ -2443,7 +2447,8 @@ export default language({
     'orders.status.confirmed': 'Confirmed',
     'orders.status.closed': 'Closed',
     'orders.status.cancelled': 'Cancelled',
-    'orders.state.open': 'Nothing delivered or billed yet',
+    // #75 (task 75): goods ordered, nothing delivered (or billed) yet.
+    'orders.state.open': 'Not delivered',
     'orders.state.partlyDone': 'Partly delivered or billed',
     'orders.state.delivered': 'Delivered, not all billed',
     'orders.state.billed': 'Billed, not all delivered',
@@ -2452,7 +2457,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'To bill',
     'orders.state.partlyBilled': 'Partly billed',
-    'orders.state.purchase.open': 'Nothing received or billed yet',
+    'orders.state.purchase.open': 'Not received',
     'orders.state.purchase.partlyDone': 'Partly received or billed',
     'orders.state.purchase.delivered': 'Received, not all billed',
     'orders.state.purchase.billed': 'Billed, not all received',
@@ -2856,6 +2861,11 @@ export default language({
     'app.role.owner': 'Owner',
     'app.role.approver': 'Approver',
     'app.role.cashier': 'Cashier',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Sales',
+    'nav.purchases': 'Purchases',
+    'nav.waiting': '{count} waiting',
+    'app.menuWaiting': '{count} waiting for approval',
     // #68 P2 (S1-1, S3-8, S3-11): the agent's refused calls and its key.
     'agentAccess.reason.cashier_sign_ins':
       'Your agent was refused at {at}. This company has cashier sign-ins, so your agent now needs its key on this computer too.',
@@ -3143,11 +3153,39 @@ export default language({
     'settings.zone.confirmCountry': 'Go back to the country’s time zone?',
     'settings.zone.confirmWhat':
       'From now on every time on this company’s pages is shown in it, for everyone who signs in to it. Stored times and calendar dates don’t change.',
-    'settings.zone.changed':
-      'Times are now shown in {zone} (recorded as {id}).',
+    'settings.zone.changed': 'Times are now shown in {zone}. Recorded as {id}.',
     'settings.zone.change': 'Time zone: {from} → {to}',
     'settings.zone.fromCountry': '{zone}, the country’s',
     'settings.zone.fallbackWords': 'UTC (none picked)',
+    // ui r135 (Product/UX S3s, S4s on #84 P2).
+    'settings.zone.source.fallbackSeveral':
+      'UTC until you pick one: {country} has several time zones.',
+    'settings.zone.source.fallbackNone':
+      'UTC until you pick one: {country} has no single time zone.',
+    'settings.zone.backToUtc': 'Go back to UTC',
+    'settings.zone.confirmUtc': 'Show this company’s times in UTC again?',
+    'settings.zone.confirmUtcWhat':
+      '{country} has no single time zone, so times are in UTC until you pick one.',
+    'settings.zone.useComputer': 'Use {zone}, this computer’s time zone',
+    'home.zone.fallbackSeveral':
+      'Times on these pages are in UTC until you pick this company’s time zone: {country} has several time zones.',
+    'home.zone.fallbackNone':
+      'Times on these pages are in UTC until you pick this company’s time zone: {country} has no single time zone.',
+    // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.cashier_create': 'Cashier added: {name}',
+    'settings.log.action.cashier_revoke': 'Cashier revoked: {name}',
+    'settings.log.action.agent_refusals_dismissed':
+      'Agent’s refused calls dismissed',
+    'settings.log.action.agent_token_shown': 'Agent key shown',
+    'settings.log.action.agent_token_replaced': 'Agent key replaced: {id}',
+    'settings.log.action.company_create': 'Company created: {id}',
+    'settings.log.action.company_archive': 'Company archived: {id}',
+    'settings.log.action.company_unarchive': 'Company brought back: {id}',
+    'settings.log.action.company_rename': 'Company renamed: {id}',
+    'settings.log.action.company_token_shown': 'Approver key shown: {id}',
+    'settings.log.action.workspace_bound': 'Workspace linked: {id}',
+    'settings.log.action.workspace_unbound': 'Workspace unlinked: {id}',
+    'settings.log.action.decide_cancel': 'Cancellation decided: {name}',
     'home.zone.fallback':
       'Times on these pages are in UTC until you pick this company’s time zone (its country has several, or none).',
     'home.zone.pick': 'Pick the time zone',

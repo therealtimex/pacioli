@@ -30,6 +30,7 @@ import os from 'os';
 import path from 'path';
 import {
   countryTimeZone,
+  countryZoneFor,
   setupTimeZone,
   timeZoneName,
   timeZoneRefusal,
@@ -50,6 +51,8 @@ const saved = {
   claim: process.env.PACIOLI_SETUP_CLAIM_FILE,
 };
 let running: RunningServer | undefined;
+/** Each further company's two tokens, as made below (core2 r105). */
+const further: Record<string, { approver: string; agent: string }> = {};
 
 async function restart(
   config: Parameters<typeof startServer>[0]
@@ -259,19 +262,23 @@ test("time zone: the country's, else UTC said so (lead r90: no US guess)", (t) =
   );
   t.deepEqual(
     [
-      setupTimeZone('Vietnam'),
-      setupTimeZone('Kenya'),
-      setupTimeZone('United States'),
-      setupTimeZone('Canada'),
-      setupTimeZone('United States', 'America/Chicago'),
+      setupTimeZone(),
+      setupTimeZone(null),
+      setupTimeZone(''),
+      setupTimeZone('America/Chicago'),
     ],
-    ['Asia/Ho_Chi_Minh', 'Africa/Nairobi', null, null, 'America/Chicago'],
-    'setup stores the given zone, else the country’s; nothing for a country with several'
+    [null, null, null, 'America/Chicago'],
+    'lead core2 r106: setup stores only a zone given; none from the country'
+  );
+  t.deepEqual(
+    ['Vietnam', 'Kenya', 'United States', 'Canada'].map(countryZoneFor),
+    ['Asia/Ho_Chi_Minh', 'Africa/Nairobi', null, null],
+    "the zone a new company reads from its country (shown at setup, not stored); nothing for a country with several"
   );
   t.end();
 });
 
-test('time zone: a Vietnam company is set up with its zone; the view and the agent read it', async (t) => {
+test('time zone: a Vietnam company set up without a zone stores none and reads its country’s (lead core2 r106); the view and the agent read it', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = MAIN_TOKEN;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
   delete process.env.PACIOLI_SETUP_CLAIM_FILE;
@@ -280,19 +287,19 @@ test('time zone: a Vietnam company is set up with its zone; the view and the age
     dbPath,
     newCompany: { companyName: 'Time Zone Sample Co', country: 'Vietnam' },
   });
-  t.deepEqual(zoneRows(dbPath), [{ value: 'Asia/Ho_Chi_Minh' }], 'stored at setup');
+  t.deepEqual(zoneRows(dbPath), [], 'no timeZone row: none was given (r106)');
   t.deepEqual(
     await zoneSeen(MAIN_AGENT, MAIN_TOKEN),
     {
-      view: ['Asia/Ho_Chi_Minh', 'set'],
-      tool: ['Asia/Ho_Chi_Minh', 'set'],
+      view: ['Asia/Ho_Chi_Minh', 'country'],
+      tool: ['Asia/Ho_Chi_Minh', 'country'],
     },
-    'the company view and get_company_context: Asia/Ho_Chi_Minh'
+    "the company view and get_company_context: Asia/Ho_Chi_Minh, the country's"
   );
   const settings = await call('GET', '/api/approvals/settings', MAIN_TOKEN);
   t.deepEqual(
     [settings.status, settings.json.settings.timeZone, settings.json.settings.timeZoneSource],
-    [200, 'Asia/Ho_Chi_Minh', 'set'],
+    [200, 'Asia/Ho_Chi_Minh', 'country'],
     'the approval settings show it'
   );
 });
@@ -315,7 +322,7 @@ test('time zone: the owner sets it (recorded), the same again changes nothing, a
     [
       'set_company_time_zone',
       'owner-1',
-      { from: 'Asia/Ho_Chi_Minh', fromSource: 'set', to: 'Asia/Bangkok', toSource: 'set' },
+      { from: 'Asia/Ho_Chi_Minh', fromSource: 'country', to: 'Asia/Bangkok', toSource: 'set' },
     ],
     'the approver action: who, and the zone before and after'
   );
@@ -452,6 +459,7 @@ test('time zone: further companies: a US one gets no guess, one names its zone, 
     country: 'United States',
   });
   t.equal(us.status, 200, `made (${code(us) ?? 'ok'})`);
+  further['tz-us'] = { approver: us.json.approverToken, agent: us.json.agentToken };
   const usFile = path.join(dir, 'companies', 'tz-us', 'pacioli.books.db');
   t.deepEqual(zoneRows(usFile), [], 'nothing stored: the United States has several zones');
   t.deepEqual(
@@ -467,6 +475,7 @@ test('time zone: further companies: a US one gets no guess, one names its zone, 
     timeZone: 'america/chicago',
   });
   t.equal(chicago.status, 200, 'made with a zone');
+  further['tz-chi'] = { approver: chicago.json.approverToken, agent: chicago.json.agentToken };
   t.deepEqual(
     zoneRows(path.join(dir, 'companies', 'tz-chi', 'pacioli.books.db')),
     [{ value: 'America/Chicago' }],
@@ -484,10 +493,11 @@ test('time zone: further companies: a US one gets no guess, one names its zone, 
     country: 'Kenya',
   });
   t.equal(ke.status, 200, 'Kenya made');
+  further['tz-ke'] = { approver: ke.json.approverToken, agent: ke.json.agentToken };
   t.deepEqual(
     zoneRows(path.join(dir, 'companies', 'tz-ke', 'pacioli.books.db')),
-    [{ value: 'Africa/Nairobi' }],
-    "Kenya: countryInfo's single zone, stored at setup"
+    [],
+    "Kenya: no row (r106); it reads countryInfo's single zone"
   );
 
   const bad = await call('POST', '/api/companies', MAIN_TOKEN, {
@@ -516,6 +526,87 @@ test('time zone: further companies: a US one gets no guess, one names its zone, 
   t.notOk(fs.existsSync(path.join(dir, 'companies', 'tz-etc')), 'no folder made');
 });
 
+test("time zone (core2 r105 item 1, r106 item 2): /api/session's company and the companies list carry each company's zone, from get_company_context's source, for the approver and a cashier; never another company's", async (t) => {
+  const list = await call('GET', '/api/companies', MAIN_TOKEN);
+  const ids = (list.json.companies as Any[]).map((c) => c.id);
+  t.deepEqual(ids, ['main', 'tz-us', 'tz-chi', 'tz-ke'], 'main and three further companies open');
+  const tokens: Record<string, { approver: string; agent: string }> = {
+    main: { approver: MAIN_TOKEN, agent: MAIN_AGENT },
+    ...further,
+  };
+  const seen: Record<string, unknown> = {};
+  for (const id of ids) {
+    const s = await call('GET', '/api/session', tokens[id].approver);
+    const z = await zoneSeen(tokens[id].agent, tokens[id].approver);
+    seen[id] = [s.json.company.timeZone, s.json.company.timeZoneSource];
+    t.deepEqual(
+      [s.status, s.json.role, s.json.company.id, Object.keys(s.json.company).sort(), seen[id]],
+      [200, 'approver', id, ['country', 'currency', 'id', 'name', 'timeZone', 'timeZoneSource'], z.tool],
+      `${id}: the session's company, with the zone get_company_context gives (${JSON.stringify(seen[id])})`
+    );
+  }
+  t.deepEqual(
+    [seen['tz-us'], seen['tz-chi'], seen['tz-ke']],
+    [['UTC', 'fallback'], ['America/Chicago', 'set'], ['Africa/Nairobi', 'country']],
+    "each company's own zone: no other company's leaks into a session"
+  );
+  // r106 item 2: the owner's list, each row its own company's zone; a
+  // further company's list (its one row) the same.
+  t.deepEqual(
+    (list.json.companies as Any[]).map((c) => [c.id, c.timeZone, c.timeZoneSource]),
+    ids.map((id) => [id, ...(seen[id] as unknown[])]),
+    "the owner's list: each row carries its company's zone, as its session"
+  );
+  const chiList = await call('GET', '/api/companies', further['tz-chi'].approver);
+  t.deepEqual(
+    [chiList.json.owner, (chiList.json.companies as Any[]).map((c) => [c.id, c.timeZone, c.timeZoneSource])],
+    [false, [['tz-chi', 'America/Chicago', 'set']]],
+    "tz-chi's own list: its one row, its zone"
+  );
+
+  // A cashier of the Chicago company: the zone too, though the company
+  // view is closed to a cashier.
+  const chi = tokens['tz-chi'];
+  const made = await call('POST', '/api/till/cashiers', chi.approver, { fullName: 'Sample Cashier Ada', ...who });
+  t.equal(made.status, 200, `a cashier made for tz-chi (${code(made) ?? 'ok'})`);
+  const cashier = made.json.token as string;
+  const asCashier = await call('GET', '/api/session', cashier);
+  const asApprover = await call('GET', '/api/session', chi.approver);
+  const view = await call('GET', '/api/view/company', cashier);
+  t.deepEqual(
+    [asCashier.status, asCashier.json.role, asCashier.json.company, view.status],
+    [200, 'cashier', asApprover.json.company, 403],
+    `the cashier's session: tz-chi's company and zone (${asCashier.json.company?.timeZone}), as the approver's; the company view still 403`
+  );
+  const agentAsSession = await call('GET', '/api/session', chi.agent);
+  t.equal(agentAsSession.status, 403, "the agent key gets no session (as before)");
+});
+
+test("time zone (core2 r105 item 2): the company view and get_company_context list the country's own zones", async (t) => {
+  const own = async (agent: string, approver: string) => {
+    const view = await call('GET', '/api/view/company', approver);
+    const ctx = await call('POST', '/api/agent-tools/get_company_context', agent, {});
+    const data = ctx.json?.data ?? ctx.json?.result ?? ctx.json;
+    return [view.json?.company?.countryTimeZones, data?.countryTimeZones];
+  };
+  const [vnView, vnTool] = await own(MAIN_AGENT, MAIN_TOKEN);
+  const [usView, usTool] = await own(further['tz-chi'].agent, further['tz-chi'].approver);
+  t.deepEqual([vnView, vnTool], [['Asia/Ho_Chi_Minh'], ['Asia/Ho_Chi_Minh']], 'Vietnam: its one zone, in the view and the tool');
+  t.deepEqual(usView, usTool, 'the view and the tool agree');
+  t.deepEqual(
+    [
+      Array.isArray(usView) && usView.length,
+      new Set(usView).size === usView.length,
+      ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles', 'America/Anchorage', 'Pacific/Honolulu'].every((z) => usView.includes(z)),
+      usView.includes('Asia/Ho_Chi_Minh'),
+    ],
+    [29, true, true, false],
+    `the United States: its own zones, each once (countryInfo lists America/Denver twice): ${usView.slice(0, 4).join(', ')}, …`
+  );
+  const [keView] = await own(further['tz-ke'].agent, further['tz-ke'].approver);
+  t.deepEqual(keView, ['Africa/Nairobi'], 'Kenya: its one zone');
+});
+
 test('time zone: the setup page offers each country’s zone and takes one, refusing a bad one naming the field', async (t) => {
   const pageDb = path.join(dir, 'page', 'pacioli.books.db');
   await restart({ port: 0, dbPath: pageDb, newCompany: {}, companySetup: 'page' });
@@ -526,6 +617,23 @@ test('time zone: the setup page offers each country’s zone and takes one, refu
     ['Vietnam', 'Kenya', 'United States', 'Canada'].map(zoneOf),
     ['Asia/Ho_Chi_Minh', 'Africa/Nairobi', null, null],
     "offered: the zone setup gives each country, null where it has several"
+  );
+  // core2 r105 item 2: each country's own zones (its setup zone first).
+  const zonesOf = (name: string) =>
+    offer.json.countries.find((c: Any) => c.name === name)?.timeZones as string[];
+  const us = zonesOf('United States');
+  t.deepEqual(
+    [
+      zonesOf('Vietnam'),
+      zonesOf('Kenya'),
+      zonesOf('Japan'),
+      us.length,
+      us.filter((z) => z === 'America/Denver').length,
+      zonesOf('Canada').includes('America/Toronto'),
+      (offer.json.countries as Any[]).every((c) => Array.isArray(c.timeZones)),
+    ],
+    [['Asia/Ho_Chi_Minh'], ['Africa/Nairobi'], ['Asia/Tokyo'], 29, 1, true, true],
+    "offered: each country's own zones (timeZones), once each; a list for every country"
   );
   const bad = await call('POST', '/api/setup/company', MAIN_TOKEN, { companyName: 'Sample Page Co', country: 'United States', timeZone: 'Pacific/Nowhere' });
   t.deepEqual(
@@ -544,6 +652,29 @@ test('time zone: the setup page offers each country’s zone and takes one, refu
   const made = await call('POST', '/api/setup/company', MAIN_TOKEN, { companyName: 'Sample Page Co', country: 'United States', timeZone: 'America/Los_Angeles' });
   t.equal(made.status, 200, `made (${code(made) ?? 'ok'})`);
   t.deepEqual(zoneRows(pageDb), [{ value: 'America/Los_Angeles' }], 'the zone the page gave, stored');
+
+  // lead core2 r106: the PACIOLI_* start stores a zone it is given (`set`),
+  // and none without one (`country`).
+  for (const [name, given, rows, source] of [
+    ['given', 'Asia/Ho_Chi_Minh', [{ value: 'Asia/Ho_Chi_Minh' }], 'set'],
+    ['none', undefined, [], 'country'],
+  ] as const) {
+    const startDb = path.join(dir, `start-${name}`, 'pacioli.books.db');
+    await restart({
+      port: 0,
+      dbPath: startDb,
+      newCompany: {
+        companyName: `Sample Start ${name} Co`,
+        country: 'Vietnam',
+        ...(given ? { timeZone: given } : {}),
+      },
+    });
+    t.deepEqual(
+      [zoneRows(startDb), (await zoneSeen(MAIN_AGENT, MAIN_TOKEN)).tool],
+      [rows, ['Asia/Ho_Chi_Minh', source]],
+      `the start, Vietnam, zone ${given ?? 'not given'}: ${rows.length ? 'stored' : 'nothing stored'}, ${source}`
+    );
+  }
 });
 
 test('close', async (t) => {

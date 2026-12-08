@@ -273,8 +273,13 @@ usePageTitle(() =>
           {{ t('docPage.noLedger') }}
         </p>
         <div v-else class="overflow-x-auto">
-          <!-- Below 480 px one card per ledger row, as in DocumentContent. -->
-          <table class="tbl tbl-cards" role="table" data-test="doc-ledger">
+          <!-- Below 640 px one card per ledger row, as in DocumentContent
+               (#71, task 71). -->
+          <table
+            class="tbl tbl-cards tbl-cards-wide"
+            role="table"
+            data-test="doc-ledger"
+          >
             <thead role="rowgroup">
               <tr role="row">
                 <th role="columnheader">{{ t('ledger.col.date') }}</th>

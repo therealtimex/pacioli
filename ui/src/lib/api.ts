@@ -622,6 +622,20 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'api/approvals?status=pending&limit=1'
       ),
 
+    /**
+     * #71 (task 71): how many requests wait for a decision, for the
+     * navigation. Task 70: `waiting=1&limit=0` is the inbox route's count
+     * only, from two reads of names, no request loaded.
+     */
+    waitingCount: async (token: string) =>
+      (
+        await call<{ waitingCount: number }>(
+          token,
+          'GET',
+          'api/approvals?kind=all&waiting=1&limit=0'
+        )
+      ).waitingCount,
+
     /** `selfApproved: true` lists self-approvals only (#11). */
     listBatches: (token: string, status?: string, selfApproved?: boolean) =>
       call<{ batches: Batch[] }>(
@@ -647,19 +661,6 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'GET',
         `api/approvals?kind=all&${inboxSearch(q)}`
       ),
-
-    /**
-     * Task 70: how many requests wait for a decision, for the navigation:
-     * the server counts them from two reads, nothing loaded.
-     */
-    waitingCount: async (token: string) =>
-      (
-        await call<InboxAnswer>(
-          token,
-          'GET',
-          'api/approvals?kind=all&waiting=1&limit=0'
-        )
-      ).waitingCount,
 
     /** A batch with its items and their stored snapshots. */
     getBatch: (token: string, id: string) =>

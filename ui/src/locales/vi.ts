@@ -1142,7 +1142,7 @@ export default language({
     'close.history.none': 'không khóa',
     'quotes.title': 'Báo giá',
     'quotes.intro':
-      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
+      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn và đơn hàng lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
     'quotes.filter.all': 'Tất cả',
     'quotes.filter.open': 'Chưa lập hóa đơn',
     'quotes.filter.invoiced': 'Đã lập hóa đơn',
@@ -1150,8 +1150,10 @@ export default language({
     'quotes.col.quote': 'Báo giá',
     'quotes.col.customer': 'Khách hàng',
     'quotes.col.total': 'Tổng cộng',
-    'quotes.col.invoices': 'Hóa đơn lập từ báo giá',
+    'quotes.col.invoices': 'Hóa đơn và đơn hàng',
     'quotes.notInvoiced': 'Chưa lập hóa đơn',
+    'quotes.ordered': 'Đã đặt hàng:',
+    'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
     'quotes.back': '← Tất cả báo giá',
     'quotes.heading': 'Báo giá',
@@ -2400,7 +2402,7 @@ export default language({
     'orders.status.confirmed': 'Đã xác nhận',
     'orders.status.closed': 'Đã đóng',
     'orders.status.cancelled': 'Đã hủy',
-    'orders.state.open': 'Chưa giao, chưa lập hóa đơn',
+    'orders.state.open': 'Chưa giao',
     'orders.state.partlyDone': 'Đã giao hoặc lập hóa đơn một phần',
     'orders.state.delivered': 'Đã giao đủ, chưa lập đủ hóa đơn',
     'orders.state.billed': 'Đã lập đủ hóa đơn, chưa giao đủ',
@@ -2409,7 +2411,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'Chờ lập hóa đơn',
     'orders.state.partlyBilled': 'Đã lập hóa đơn một phần',
-    'orders.state.purchase.open': 'Chưa nhận, chưa nhận hóa đơn',
+    'orders.state.purchase.open': 'Chưa nhận hàng',
     'orders.state.purchase.partlyDone': 'Đã nhận hàng hoặc hóa đơn một phần',
     'orders.state.purchase.delivered': 'Đã nhận đủ hàng, chưa đủ hóa đơn',
     'orders.state.purchase.billed': 'Đã đủ hóa đơn, chưa nhận đủ hàng',
@@ -2806,6 +2808,11 @@ export default language({
     'app.role.owner': 'Chủ sở hữu',
     'app.role.approver': 'Người duyệt',
     'app.role.cashier': 'Thu ngân',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Bán hàng',
+    'nav.purchases': 'Mua hàng',
+    'nav.waiting': '{count} đang chờ',
+    'app.menuWaiting': '{count} đang chờ phê duyệt',
     // #68 P2 (S1-1, S3-8, S3-11): các lệnh gọi bị từ chối của agent và mã agent.
     'agentAccess.reason.cashier_sign_ins':
       'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
@@ -3078,10 +3085,40 @@ export default language({
     'settings.zone.confirmWhat':
       'Từ nay mọi thời điểm trên các trang của công ty này hiển thị theo múi giờ đó, cho mọi người đăng nhập vào công ty. Thời điểm đã lưu và ngày theo lịch không thay đổi.',
     'settings.zone.changed':
-      'Thời điểm nay hiển thị theo {zone} (ghi nhận {id}).',
+      'Thời điểm nay hiển thị theo {zone}. Đã ghi nhận: {id}.',
     'settings.zone.change': 'Múi giờ: {from} → {to}',
     'settings.zone.fromCountry': '{zone}, của quốc gia',
     'settings.zone.fallbackWords': 'UTC (chưa chọn)',
+    // ui r135 (Product/UX S3s, S4s on #84 P2).
+    'settings.zone.source.fallbackSeveral':
+      'Dùng UTC cho đến khi bạn chọn: {country} có nhiều múi giờ.',
+    'settings.zone.source.fallbackNone':
+      'Dùng UTC cho đến khi bạn chọn: {country} không có một múi giờ duy nhất.',
+    'settings.zone.backToUtc': 'Quay lại UTC',
+    'settings.zone.confirmUtc': 'Hiển thị lại thời điểm của công ty theo UTC?',
+    'settings.zone.confirmUtcWhat':
+      '{country} không có một múi giờ duy nhất, nên thời điểm hiển thị theo UTC cho đến khi bạn chọn.',
+    'settings.zone.useComputer': 'Dùng {zone}, múi giờ của máy tính này',
+    'home.zone.fallbackSeveral':
+      'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: {country} có nhiều múi giờ.',
+    'home.zone.fallbackNone':
+      'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: {country} không có một múi giờ duy nhất.',
+    // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.cashier_create': 'Thêm thu ngân: {name}',
+    'settings.log.action.cashier_revoke': 'Thu hồi thu ngân: {name}',
+    'settings.log.action.agent_refusals_dismissed':
+      'Ẩn các lệnh gọi bị từ chối của agent',
+    'settings.log.action.agent_token_shown': 'Hiện mã agent',
+    'settings.log.action.agent_token_replaced': 'Thay mã agent: {id}',
+    'settings.log.action.company_create': 'Tạo công ty: {id}',
+    'settings.log.action.company_archive': 'Lưu trữ công ty: {id}',
+    'settings.log.action.company_unarchive': 'Khôi phục công ty: {id}',
+    'settings.log.action.company_rename': 'Đổi tên công ty: {id}',
+    'settings.log.action.company_token_shown': 'Hiện mã duyệt: {id}',
+    'settings.log.action.workspace_bound': 'Liên kết không gian làm việc: {id}',
+    'settings.log.action.workspace_unbound':
+      'Bỏ liên kết không gian làm việc: {id}',
+    'settings.log.action.decide_cancel': 'Quyết định hủy: {name}',
     'home.zone.fallback':
       'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty (quốc gia của công ty có nhiều múi giờ, hoặc không có).',
     'home.zone.pick': 'Chọn múi giờ',
@@ -3092,8 +3129,9 @@ export default language({
       '{country} không có một múi giờ duy nhất. Chọn múi giờ của công ty (không bắt buộc): nếu không chọn, thời điểm hiển thị theo UTC cho đến khi bạn chọn trong Cài đặt.',
     'setup.timeZoneNone': 'UTC cho đến khi bạn chọn trong Cài đặt',
     // A place's own name in this language; any other zone: its IANA name's last part.
-    'zone.city.Asia/Ho_Chi_Minh': 'TP Hồ Chí Minh',
-    'zone.city.Asia/Saigon': 'TP Hồ Chí Minh',
+    // ui r135 (S4 6): Vietnam has one zone: "(giờ Việt Nam)".
+    'zone.city.Asia/Ho_Chi_Minh': 'Việt Nam',
+    'zone.city.Asia/Saigon': 'Việt Nam',
     'zone.city.Asia/Kolkata': 'Kolkata',
     'zone.city.Asia/Calcutta': 'Kolkata',
     'zone.city.Asia/Tokyo': 'Tokyo',

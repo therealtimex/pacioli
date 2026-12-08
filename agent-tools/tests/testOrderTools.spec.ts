@@ -692,9 +692,13 @@ test('VN quote → order → invoice', async (t) => {
   // #75 (lead r128, S3-6): the quote says it became an order, naming it.
   const got = await V.read('get_quote', { name: q.name });
   t.deepEqual(
-    [got.orders.map((x: Any) => [x.name, x.status]), got.orderedAs],
-    [[[o.order.name, 'confirmed']], o.order.name],
-    'get_quote: the order made from it, and orderedAs names it'
+    [
+      got.orders.map((x: Any) => [x.name, x.status]),
+      got.orderedAs,
+      got.orderedMore,
+    ],
+    [[[o.order.name, 'confirmed']], o.order.name, 0],
+    'get_quote: the order made from it, and orderedAs names it; no more'
   );
   const q2 = await V.write('create_draft_quote', {
     party: 'KH Đặt Hàng',
@@ -709,16 +713,16 @@ test('VN quote → order → invoice', async (t) => {
   const quotes = async (ordered?: boolean) =>
     (
       await V.read('list_quotes', ordered === undefined ? {} : { ordered })
-    ).quotes.map((x: Any) => [x.name, x.orderedAs]);
+    ).quotes.map((x: Any) => [x.name, x.orderedAs, x.orderedMore]);
   t.deepEqual(
     (await quotes()).filter(([name]: string[]) =>
       [q.name, q2.name].includes(name)
     ),
     [
-      [q2.name, null],
-      [q.name, o.order.name],
+      [q2.name, null, 0],
+      [q.name, o.order.name, 0],
     ],
-    'list_quotes: orderedAs per quote; its only order cancelled, null'
+    'list_quotes: orderedAs and orderedMore per quote; its only order cancelled, null and 0'
   );
   t.deepEqual(
     [
@@ -741,7 +745,11 @@ test('VN quote → order → invoice', async (t) => {
   });
   const got2 = await V.read('get_quote', { name: q2.name });
   t.deepEqual(
-    [got2.orders.map((x: Any) => [x.name, x.status]), got2.orderedAs],
+    [
+      got2.orders.map((x: Any) => [x.name, x.status]),
+      got2.orderedAs,
+      got2.orderedMore,
+    ],
     [
       [
         [o2.order.name, 'cancelled'],
@@ -749,8 +757,20 @@ test('VN quote → order → invoice', async (t) => {
         [o4.order.name, 'draft'],
       ],
       o4.order.name,
+      1,
     ],
-    'two live orders from one quote: orders oldest first; orderedAs the newest'
+    'two live orders from one quote: orders oldest first; orderedAs the newest; orderedMore 1 (the cancelled one not counted)'
+  );
+  // #75 task 75 (lead: "the first and 'and N more'"): list_quotes and the
+  // view give the same count as get_quote, so the page words what the agent
+  // reads.
+  const row2 = (await V.read('list_quotes', { ordered: true })).quotes.find(
+    (x: Any) => x.name === q2.name
+  );
+  t.deepEqual(
+    [row2?.orderedAs, row2?.orderedMore],
+    [o4.order.name, 1],
+    'list_quotes: the same orderedAs and orderedMore'
   );
 });
 

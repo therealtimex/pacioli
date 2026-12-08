@@ -134,9 +134,10 @@ async function updateSystemSettings(
   const systemSettings = await fyo.doc.getDoc('SystemSettings');
   const instanceId = getRandomString();
 
-  // #84: the zone given, else the country's; none stored for a country
-  // with several (the owner picks), so it reads as the UTC fallback.
-  const zone = setupTimeZone(country, timeZone);
+  // #84 (lead core2 r106): only a zone given is stored; without one the
+  // company reads its country's (`country`), or UTC (`fallback`) for a
+  // country with several, until the owner picks.
+  const zone = setupTimeZone(timeZone);
 
   await systemSettings.setAndSync({
     locale,

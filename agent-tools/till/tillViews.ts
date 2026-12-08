@@ -30,7 +30,7 @@ import {
 import { tillSessionTie } from 'models/inventory/Point of Sale/tillSection';
 import { stockBalance } from 'models/inventory/stockReads';
 import { ModelNameEnum } from 'models/types';
-import { toCalendarDate } from 'utils/dates';
+import { companyToday } from 'models/companyTimeZone';
 import { getBatch, tillSectionOfBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { moneyToString } from '../money';
@@ -72,7 +72,6 @@ type PosSettings = Record<string, unknown> | undefined;
 const m = (fyo: Fyo, v: unknown) =>
   moneyToString(fyo.pesa((v as string | number | undefined) ?? 0));
 const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
-const today = () => toCalendarDate(new Date()) ?? '';
 
 async function balanceOf(fyo: Fyo, account: string) {
   const rows = await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
@@ -556,7 +555,8 @@ export async function tillItemsView(
     let available: number | null = null;
     if (Number(r.trackItem)) {
       const bal = await stockBalance(fyo, {
-        asOf: today(),
+        // #84 (core2 r105): the company's today, as a sale is dated.
+        asOf: await companyToday(fyo),
         item: r.name as string,
         ...(location ? { location } : {}),
         ...(open ? { pendingSession: open.name } : {}),

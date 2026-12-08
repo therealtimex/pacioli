@@ -12,6 +12,20 @@ import { translate, translateCount } from './i18n';
 import { isLang, langFor } from '../locales';
 
 const SESSION_KEY = 'pacioli.approver.session';
+
+/**
+ * The company a token is for, as the page keeps it. ui r135 (#84, core-dev-2
+ * r105): `/api/session` gives its time zone for every role, the cashier's
+ * included (a cashier can't read the company view), so every page's times
+ * read it from here; absent from an older server.
+ */
+export interface SessionZoneCompany {
+  id: string;
+  name: string;
+  currency: string;
+  timeZone?: string;
+  timeZoneSource?: 'set' | 'country' | 'fallback';
+}
 /** "Deciding as" and the Delegate's id and authority: this tab, this session. */
 const DECIDER_KEY = 'pacioli.approver.decider';
 const LANG_KEY = 'pacioli.ui.lang';
@@ -104,11 +118,17 @@ export const session = reactive({
    * sign-in. Every sign-in starts without it, so another company's token
    * never shows the first one's name, figures or settings.
    */
-  company: null as null | { id: string; name: string; currency: string },
+  company: null as null | SessionZoneCompany,
   /** #46: whether this token is the installation owner's (main's). */
   owner: false,
   /** /api/view/company once loaded (decimals, fiscal year, accounts). */
   companyView: null as null | import('./views').CompanyView,
+  /**
+   * ui r135 (Product/UX S4 2): the company's zone is being loaded after a
+   * sign-in. Pages wait for it (App.vue), so no time is shown first in the
+   * browser's zone and then changed; after the tries fail, the browser's.
+   */
+  zoneLoading: false,
   /**
    * The decide panel's last "Deciding as" choice, with the Delegate's id and
    * authority, kept for this tab's session (sessionStorage, as the token is),
@@ -142,6 +162,7 @@ export function signIn(
   if (token !== session.token) {
     session.company = null;
     session.companyView = null;
+    session.zoneLoading = false;
     session.owner = false;
     Object.assign(session.decider, HUMAN);
   }
@@ -164,6 +185,7 @@ export function signOut(notice = '') {
   session.cashier = null;
   session.company = null;
   session.companyView = null;
+  session.zoneLoading = false;
   session.owner = false;
   Object.assign(session.decider, HUMAN);
   session.notice = notice;
