@@ -99,7 +99,8 @@ async function signedInPage(width, height) {
   await page.click('button[type=submit]');
   await page.waitForSelector('[data-test=nav]');
   await page.goto(`${base}/#/approvals`);
-  await page.waitForSelector('[data-test=filters]');
+  // Task 70: the inbox's tabs (Waiting for you, Decided).
+  await page.waitForSelector('[data-test=tabs]');
   return page;
 }
 

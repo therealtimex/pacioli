@@ -681,8 +681,8 @@ test('an artifact built for another Node is refused', (t) => {
     'same ABI'
   );
   t.throws(
-    () => plugin.assertAbi({ abi: '137', node: 'v24.22.2' }, '127', 'v22.16.0'),
-    /for Node v24\.22\.2 \(module ABI 137\), but RealTimeX started it with Node v22\.16\.0 \(ABI 127\)/,
+    () => plugin.assertAbi({ abi: '137', node: 'v24.22.2' }, '141', 'v25.2.1'),
+    /for Node v24\.22\.2 \(module ABI 137\), but RealTimeX started it with Node v25\.2\.1 \(ABI 141\)/,
     'another ABI'
   );
   t.doesNotThrow(

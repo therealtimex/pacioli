@@ -9,7 +9,7 @@ There are two ways to install it:
 
 | Item | Value |
 |---|---|
-| Runtime | The RealTimeX host's Node 24.22.2 (module ABI 137). Node 22.16 is still tested. If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, unless `PACIOLI_NODE` chose that Node, and it stops if `better-sqlite3` does not load. |
+| Runtime | The RealTimeX host's Node 24.22.2 (module ABI 137), the only Node Pacioli supports. If `PACIOLI_NODE` names another binary than the one running, `local-app/start.js` re-runs itself under it, forwarding signals. On any other ABI it warns, unless `PACIOLI_NODE` chose that Node, and it stops if `better-sqlite3` does not load. |
 | Command | `npm run start`, which is `node local-app/start.js`. The host runs `npm run start` for a source folder whose `package.json` has a `start` script. |
 | Health check | `GET /api/health` returns `{ status: "ok", app: "pacioli", version, company, approvals, rtx, runtime }`, where `version` is Pacioli's release version (`docs/versioning.md`). While the company file opens it returns 503 `{ status: "starting" }`. While further companies open after it (`docs/several-companies.md`) it returns 200 with `company: null` and `companiesOpening: true`, and other routes answer 503 `core_not_ready`. |
 | Home URL | `http://localhost:{port}/`: the approval UI, where the Human signs in with the approver token and approves or rejects what the agent drafted (see `agent-tools/APPROVALS.md`, "Approval UI"). `GET /api` stays a JSON index of the endpoints. If the UI is not built, `/` answers 503 with a short note. |
@@ -49,7 +49,7 @@ The core prunes backups right after its open-time backup is written (`backend/da
 
 ## Build for the host Node
 
-One `node_modules` holds `better-sqlite3` for one Node ABI. A development checkout may be built for another Node (for example 22.16), but the host runs Node 24.22.2 (ABI 137). So build a separate folder for the app:
+One `node_modules` holds `better-sqlite3` for one Node ABI. The host runs Node 24.22.2 (ABI 137). The app gets a folder of its own, so its modules never depend on a development checkout's (which may be rebuilt, or linked to another checkout's):
 
 ```sh
 node local-app/build.mjs                # or: yarn local-app:build
@@ -60,7 +60,7 @@ node local-app/build.mjs                # or: yarn local-app:build
 
 The build:
 1. Writes `git archive <ref>` to `<out>/<sha>/`.
-2. Clones this checkout's `node_modules` into it (copy-on-write). If `node_modules` is a symlink, it clones the directory the link points to, and it refuses to go on unless the app ends up with a `node_modules` directory of its own. So the rebuild never touches another checkout's modules. `node local-app/check-build.mjs`, run with a Node other than the one it builds for, checks this from a symlinked checkout.
+2. Clones this checkout's `node_modules` into it (copy-on-write). If `node_modules` is a symlink, it clones the directory the link points to, and it refuses to go on unless the app ends up with a `node_modules` directory of its own. So the rebuild never touches another checkout's modules. `node local-app/check-build.mjs` checks this from a symlinked checkout: the linked `better-sqlite3` build folder must be byte for byte and file for file what it was (same inode, size, and modified and changed times: a reinstall for the same Node can leave everything but the changed time as it was).
 3. Runs `npm rebuild better-sqlite3` with that Node (through npm's own CLI script, so it also works on Windows).
 4. Checks that the module loads.
 5. Builds the approval UI (`node ui/build.mjs`) into `<out>/<sha>/ui/dist`, which the server serves at `/`.
@@ -82,6 +82,6 @@ realtimex-pp-cli start-local-app <appId> --agent
 realtimex-pp-cli get-local-app-status <appId> --agent
 ```
 
-The host runs `npm run start` with the `npm` it finds itself. On this machine that is Node 24's `npm`, even with Node 22's `bin` first in the app's `PATH`. So `PACIOLI_NODE` selects the runtime: the launcher re-runs itself under that Node.
+The host runs `npm run start` with the `npm` it finds itself, whatever comes first in the app's `PATH`. So `PACIOLI_NODE` selects the runtime: the launcher re-runs itself under that Node. It can be left out when the host's `npm` runs Node 24.22.2.
 
 An app registered before Spike 06 has the home URL `http://localhost:{port}/api`. Change it to `http://localhost:{port}/` so the panel opens the approval UI. The health check (`/api/health`) is unchanged.

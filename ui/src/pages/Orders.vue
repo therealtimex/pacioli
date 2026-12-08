@@ -143,7 +143,7 @@ const tone = (o: OrderListRow) =>
       </p>
       <table
         v-else
-        class="tbl tbl-cards tbl-cards-wide"
+        class="tbl tbl-cards tbl-cards-md"
         role="table"
         data-test="orders-table"
       >

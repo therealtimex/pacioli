@@ -1125,6 +1125,140 @@ test('#87 (Product/UX r168): askedBy: who asked again, shown on both approvals, 
   }
 });
 
+test('#87 S3 (lead r173): the agent\'s route asked again: who asked, for whose draft, the earlier approval and why; History "asked again"', async (t) => {
+  const je = await draftJE('29.00', 'asked again by an agent');
+  const ask = (agentId: string) =>
+    run('request_approval', {
+      idempotencyKey: k('r173-ask'),
+      agentId,
+      reason: `agent request ${je}`,
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+  const first = (await ask('bookkeeper-agent')).approval.id as string;
+  t.equal((await decide(first, 'Minh Tran')).status, 200, 'Minh approves');
+  const REPLACED = 'test-approver-token-self-r173-replaced-6543';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const again = await ask('closing-agent');
+    t.equal(
+      again.alreadyRequested,
+      false,
+      'a new request (the approved one is passed over)'
+    );
+    const second = again.approval;
+    t.deepEqual(
+      [second.draftedBy ?? null, second.askedBy ?? null],
+      [null, null],
+      "an agent's request: no UI drafter, no askedBy"
+    );
+    t.deepEqual(
+      second.askedAgain && {
+        by: second.askedAgain.by,
+        draftedBy: second.askedAgain.draftedBy,
+        earlier: second.askedAgain.earlier,
+        at: second.askedAgain.at === second.requestedAt,
+      },
+      {
+        by: 'closing-agent',
+        draftedBy: 'bookkeeper-agent',
+        earlier: {
+          id: first,
+          status: 'approved',
+          signatureCheck: 'earlierKey',
+        },
+        at: true,
+      },
+      "asked again by closing-agent, for bookkeeper-agent's draft, after the earlier one (approved with an earlier key)"
+    );
+    const old = (await approver('GET', { id: first }, undefined, REPLACED))
+      .payload.approval;
+    t.deepEqual(
+      [old.askedAgainAs, old.askedAgain],
+      [second.id, null],
+      'the earlier one links forward to the new one'
+    );
+    const doc = (
+      await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'document',
+          params: { schemaName: 'JournalEntry', name: je },
+          query: {},
+          headers: { authorization: `Bearer ${REPLACED}` },
+        },
+        { getFyo: () => fyo }
+      )
+    ).payload as Json;
+    t.deepEqual(
+      doc.history
+        .filter((h: Json) => h.event === 'requested')
+        .map((h: Json) => [
+          h.ref,
+          h.by,
+          h.again ?? false,
+          h.askedAgainAs ?? null,
+        ]),
+      [
+        [first, 'bookkeeper-agent', false, second.id],
+        [second.id, 'closing-agent', true, null],
+      ],
+      'History: asked, then asked again by closing-agent'
+    );
+    // The same agent asking again: by and draftedBy the same agent.
+    const je2 = await draftJE('29.50', 'asked again by the same agent');
+    const a1 = await run('request_approval', {
+      idempotencyKey: k('r173-same'),
+      agentId: 'bookkeeper-agent',
+      reason: 'same agent',
+      schemaName: 'JournalEntry',
+      name: je2,
+    });
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    t.equal(
+      (await decide(a1.approval.id, 'Minh Tran')).status,
+      200,
+      'approved'
+    );
+    process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+    const a2 = await run('request_approval', {
+      idempotencyKey: k('r173-same'),
+      agentId: 'bookkeeper-agent',
+      reason: 'same agent, again',
+      schemaName: 'JournalEntry',
+      name: je2,
+    });
+    t.deepEqual(
+      [a2.approval.askedAgain?.by, a2.approval.askedAgain?.draftedBy],
+      ['bookkeeper-agent', 'bookkeeper-agent'],
+      'the same agent: by and for itself'
+    );
+    t.equal(a1.approval.askedAgain, null, 'a first request: not asked again');
+    // Verifier r127 note 1: a draft Lan made in the UI, then an agent asks.
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const je3 = await draftJE('29.75', 'UI draft, then an agent asks');
+    const ui = (await requestUi(je3)).payload.approval.id as string;
+    const ag = await run('request_approval', {
+      idempotencyKey: k('r173-ui-then-agent'),
+      agentId: 'closing-agent',
+      reason: 'agent after a UI request',
+      schemaName: 'JournalEntry',
+      name: je3,
+    });
+    t.deepEqual(
+      [
+        ag.approval.askedAgain?.by,
+        ag.approval.askedAgain?.draftedBy,
+        ag.approval.askedAgain?.earlier?.id,
+      ],
+      ['closing-agent', 'Lan Nguyen', ui],
+      "an agent asking after a UI request: for Lan's draft (the first request's drafter)"
+    );
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+});
+
 test('#87 (verifier r123 note 1): askedAgainAs is null once an approval posted, even with a later request', async (t) => {
   // A later row for the same draft and action (made-up FIX- id): a posted
   // document can't be asked for again, so it's written by hand.

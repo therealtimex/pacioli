@@ -25,6 +25,9 @@ export interface BudgetSummary {
 
 export interface BudgetLine {
   account: string;
+  /** #93: the line's cost centre and project (null: none). */
+  costCenter?: string | null;
+  project?: string | null;
   period: string;
   amount: string;
 }
@@ -297,6 +300,8 @@ export function budgetCsvName(v: {
   toPeriod: string;
   account?: string | null;
   cumulative?: boolean;
+  /** #93: the cost centre or project filtered on, if any. */
+  dimension?: string | null;
 }): string {
   const safe = (s: string) =>
     s
@@ -309,6 +314,7 @@ export function budgetCsvName(v: {
     v.fromPeriod,
     v.toPeriod,
     v.account ? safe(v.account) : '',
+    v.dimension ? safe(v.dimension) : '',
     v.cumulative ? 'cumulative' : '',
   ]
     .filter(Boolean)

@@ -445,6 +445,20 @@ export interface BatchView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /**
+   * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
+   * draft, and the batch it replaced (status, signature check); null else.
+   */
+  askedAgain: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: {
+      id: string;
+      status: string;
+      signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+    };
+  } | null;
   selfApproved: boolean;
   supersededBy?: string;
   decision: DecisionView | null;
@@ -610,6 +624,8 @@ export interface DocumentBatchRow {
   itemCount: number;
   requestedBy: string;
   requestedAt: string | null;
+  /** #87 S3 (lead r173): asked again (a till session's newer batch). */
+  askedAgain: { by: string; earlier: string } | null;
   decision: {
     approverId: string | null;
     approverKind: ApproverKind | null;
@@ -1244,8 +1260,37 @@ export interface CashFlowBody {
   exchangeEffect: StatementFigures;
   netChange: StatementFigures;
   openingCash: StatementFigures;
+  /** Lead r111 (#85): the cash an opening entry where the books start brought in after a range's first day. */
+  openingBalances: StatementFigures;
   closingCash: StatementFigures;
   reconciles: boolean;
+  /**
+   * Lead r112 (#85): whether each column ties out (opening cash + opening
+   * balances brought in + net change = closing cash, the net change being
+   * the cash accounts' own movement), and each range's Total; `reconciles`
+   * is all of them.
+   */
+  tiesOut: CashFlowTiesOut;
+}
+
+/** Lead r112 (#85): the tie-out per column, as StatementFigures' shape. */
+export interface CashFlowTiesOut {
+  amounts: boolean[];
+  total: boolean;
+  comparative?: { amounts: boolean[]; total: boolean };
+}
+
+/** Lead r111 (#85): an opening entry counted in a period, with its cash. */
+export interface CashFlowOpeningEntryDetail {
+  entry: string;
+  date: string;
+  /** The index in `periods` (or in comparative.periods when `comparative`). */
+  period: number;
+  comparative: boolean;
+  /** Its rows on the cash accounts, debit − credit. */
+  cash: string;
+  /** Where that cash is: the period's openingCash or its openingBalances. */
+  countedIn: 'openingCash' | 'openingBalances';
 }
 
 /** The cash flow's `basis`. */
@@ -1257,8 +1302,10 @@ export interface CashFlowBasis {
   settings: CompanySetting[];
   closingEntries: ClosingEntry[];
   revaluationEntries: string[];
-  /** #85: opening entries counted in a period's opening cash. */
+  /** #85: opening entries counted in a period's opening (cash or brought in). */
   openingEntries: string[];
+  /** Lead r111: per period counted in, each one's date, cash and where its cash is. */
+  openingEntryDetails: CashFlowOpeningEntryDetail[];
 }
 
 interface CashFlowHead {
@@ -1282,6 +1329,7 @@ export interface CashFlowCsvAnswer extends CashFlowHead {
   netProfit: StatementFigures;
   netChange: StatementFigures;
   openingCash: StatementFigures;
+  openingBalances: StatementFigures;
   closingCash: StatementFigures;
   reconciles: boolean;
   rowCount: number;
@@ -1320,6 +1368,14 @@ export interface ChangesInEquityPeriod {
   closingEntries: ClosingEntry[];
   /** #85: opening entries counted in the opening row. */
   openingEntries: string[];
+  /** Lead r112 (#85): those entries with their dates (one after fromDate starts the books mid-range). */
+  openingEntryDetails: ChangesInEquityOpeningEntry[];
+}
+
+/** Lead r112 (#85): an opening entry counted in the opening row, and its date. */
+export interface ChangesInEquityOpeningEntry {
+  entry: string;
+  date: string;
 }
 
 /** The changes in equity `comparative` (with compare). */
@@ -1349,6 +1405,8 @@ export interface ChangesInEquityAnswer extends ChangesInEquityHead {
   closingEntries: ClosingEntry[];
   /** #85: opening entries counted in the opening row. */
   openingEntries: string[];
+  /** Lead r112 (#85): those entries with their dates. */
+  openingEntryDetails: ChangesInEquityOpeningEntry[];
   comparative: ChangesInEquityComparative | null;
   basis: ChangesInEquityBasis;
 }

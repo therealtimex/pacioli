@@ -1324,7 +1324,7 @@ test('the markup scan takes linear time (verifier-2 r9)', async (t) => {
   // The cases above held the event loop for seconds (more under load). The
   // keep-alive socket this request is pooled on can be closed by the server
   // as idle (5 s) just as it goes out, and the request meets the reset:
-  // `fetch failed`, ECONNRESET (lead's suite on Node 22 at load ~86). A
+  // `fetch failed`, ECONNRESET (lead's suite at load ~86). A
   // reset before any answer is sent again once, with the same idempotency
   // key, on a new socket; the time bound is the answered attempt's.
   let start = performance.now();
