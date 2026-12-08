@@ -494,6 +494,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     archiveCompany: (token: string, id: string, body: OwnerActBody) =>
       call<{
         company: { id: string; name: string | null; archivedAt: string };
+        /** tools r124 (lead r122 S3): the one left in its tie, linked now. */
+        settled?: {
+          id: string;
+          workspace: import('./companies').CompanyWorkspace;
+        };
       }>(
         token,
         'POST',

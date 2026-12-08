@@ -327,11 +327,15 @@ const bodyOf = (ctx: RouteContext) =>
 async function archive(ctx: RouteContext) {
   try {
     assertOwner(ctx);
+    const { settled, ...company } = await archiveCompany(
+      ctx.params.id,
+      ownerAct(bodyOf(ctx))
+    );
+    // tools r124 (lead r122 S3): the one left in its tie, linked now, as
+    // Link's answer carries it.
     return {
-      company: {
-        ...(await archiveCompany(ctx.params.id, ownerAct(bodyOf(ctx)))),
-        archived: true,
-      },
+      company: { ...company, archived: true },
+      ...(settled ? { settled } : {}),
     };
   } catch (e) {
     throw asHttp(e);

@@ -150,6 +150,16 @@ const contestNames = (ids: readonly string[]) =>
   ids
     .map((id) => view.value?.companies.find((x) => x.id === id)?.name ?? id)
     .join(', ');
+/**
+ * tools r124 (lead r122 S3): an archived company's name for a row's words
+ * (the archived list, or the open list once it's back), null when unknown.
+ */
+const archivedName = (id: string | undefined): string | null =>
+  !id
+    ? null
+    : view.value?.archived?.find((x) => x.id === id)?.name ??
+      view.value?.companies.find((x) => x.id === id)?.name ??
+      null;
 
 // ------------------------------------------------------------ new company
 /** #64: the server's countries (the owner's list); none from an older one. */
@@ -490,8 +500,15 @@ async function sendAct() {
   actSending.value = true;
   try {
     if (a.kind === 'archive') {
-      await api.archiveCompany(token(), a.id, body);
+      const r = await api.archiveCompany(token(), a.id, body);
       notice.value = t('companies.done.archived', { name: a.name });
+      // tools r124 (lead r122 S3): its tie of two ended, so the other
+      // company is linked to that workspace now.
+      if (r.settled)
+        notice.value += ` ${t('companies.done.linkSettled', {
+          name: contestNames([r.settled.id]),
+          slug: r.settled.workspace.workspaceSlug,
+        })}`;
     } else if (a.kind === 'unarchive') {
       const r = await api.unarchiveCompany(token(), a.id, body);
       keysNowRequired.value = r.agentKeysNowRequired === true;
@@ -764,7 +781,18 @@ function switchCompany() {
                   <span
                     v-for="p in [
                       aroundDate(
-                        t(sinceKey(c.workspace), { at: DATE_MARK }),
+                        t(
+                          sinceKey(
+                            c.workspace,
+                            archivedName(c.workspace.settledByArchiveOf)
+                          ),
+                          {
+                            at: DATE_MARK,
+                            other:
+                              archivedName(c.workspace.settledByArchiveOf) ??
+                              '',
+                          }
+                        ),
                         c.workspace.boundAt
                       ),
                     ]"
@@ -813,7 +841,8 @@ function switchCompany() {
                     "
                     ><span data-test="companies-workspace-refused-before">{{
                       t(
-                        c.workspace.boundBy === 'owner'
+                        c.workspace.boundBy === 'owner' &&
+                          !c.workspace.settledByArchiveOf
                           ? 'companies.workspace.refusedBefore.owner'
                           : 'companies.workspace.refusedBefore.first_call'
                       )
@@ -1452,6 +1481,8 @@ function switchCompany() {
               t(
                 act.kind === 'replaceKey' && !act.slug
                   ? 'companies.act.what.replaceKeyUnlinked'
+                  : act.kind === 'archive' && act.slug
+                  ? 'companies.act.what.archiveLinked'
                   : `companies.act.what.${act.kind}`,
                 { name: act.name, slug: act.slug }
               )
@@ -1468,6 +1499,24 @@ function switchCompany() {
                 name: act.name,
                 slug: act.contest.workspaceSlug,
                 others: contestNames(act.contest.with),
+              })
+            }}
+          </p>
+          <!-- tools r124 (lead r122 S3): Archive on a company in a tie of
+               two says the other is then linked; a tie of three, nothing. -->
+          <p
+            v-if="
+              act &&
+              act.kind === 'archive' &&
+              act.contest &&
+              act.contest.with.length === 1
+            "
+            data-test="companies-act-tie"
+          >
+            {{
+              t('companies.act.what.archiveTied', {
+                other: contestNames(act.contest.with),
+                slug: act.contest.workspaceSlug,
               })
             }}
           </p>
