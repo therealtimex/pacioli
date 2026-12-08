@@ -24,6 +24,18 @@ const accountFields = ['accountType', 'accountNumber', 'rootType', 'isGroup'];
  */
 export interface COAPack {
   tree: COATree;
+  /**
+   * #89: the reporting pack the chart belongs to ("us-nonprofit"); setup
+   * stores it on the company (AccountingSettings.reportingPack).
+   */
+  reportingPack?: string;
+  /**
+   * #89: setup's default accounts by account number, for a chart without
+   * the Standard names ("Write Off", "Round Off", "Indirect Income").
+   */
+  defaults?: Partial<
+    Record<'writeOffAccount' | 'roundOffAccount' | 'discountAccount', string>
+  >;
   accountNameFormat?: 'number-first' | 'name-first';
   createBankAccount?: boolean;
 }
@@ -118,7 +130,7 @@ export async function getCOAPack(chartOfAccounts: string): Promise<COAPack> {
   const coaList = getCOAList();
   const coa = coaList.find(({ name }) => name === chartOfAccounts);
 
-  const conCode = coa?.countryCode;
+  const conCode = coa?.pack ?? coa?.countryCode;
   if (!conCode) {
     return { tree: getStandardCOA() };
   }

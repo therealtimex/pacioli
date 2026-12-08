@@ -12,6 +12,13 @@
  * can override it per account with set_statement_classification, a
  * recorded configuration change (no approval: it posts nothing).
  */
+import {
+  packCode,
+  packHead,
+  packText,
+  reportingPack,
+  ReportingPack,
+} from 'models/statements/packWords';
 import { Fyo } from 'fyo';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
@@ -257,6 +264,10 @@ export interface CashFlowBasis {
 }
 
 interface CashFlowHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -339,6 +350,10 @@ export interface ChangesInEquityBasis {
 }
 
 interface ChangesInEquityHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   currency: string;
@@ -471,7 +486,16 @@ export const getCashFlowStatementTool: ReadTool = {
     const data = await cashFlowData(fyo, [...comp, ...main], [0, comp.length]);
     // #48: account rows show the label (else the name), the key kept.
     const labels = await accountLabels(fyo);
-    const out = cashFlowResult(fyo, data, main.length, comp.length, labels);
+    // #89: a pack company's statement name and words (packWords.ts).
+    const pack = await reportingPack(fyo);
+    const out = cashFlowResult(
+      fyo,
+      data,
+      main.length,
+      comp.length,
+      labels,
+      pack
+    );
     const label = (p: Span) =>
       periodOf({
         fromDate: day(p.fromDate),
@@ -479,6 +503,7 @@ export const getCashFlowStatementTool: ReadTool = {
       });
 
     const head = {
+      ...packHead(pack, 'cashFlow'),
       fromDate: args.fromDate,
       toDate: args.toDate,
       periodicity,
@@ -543,19 +568,18 @@ export const getCashFlowStatementTool: ReadTool = {
     ];
     const lineRows = (section: string, lines: CashFlowLine[]) => {
       for (const l of lines) {
-        rows.push(csvLine([section, l.line, l.label, '', ...values(l)]));
+        const line = packCode(pack, l.line);
+        rows.push(csvLine([section, line, l.label, '', ...values(l)]));
         for (const a of l.accounts) {
-          rows.push(
-            csvLine([section, l.line, l.label, a.account, ...values(a)])
-          );
+          rows.push(csvLine([section, line, l.label, a.account, ...values(a)]));
         }
       }
     };
     rows.push(
       csvLine([
         'operating',
-        'netProfit',
-        'Net profit',
+        packCode(pack, 'netProfit'),
+        packText(pack, 'Net profit'),
         '',
         ...values(out.operating.netProfit),
       ])
@@ -645,7 +669,8 @@ function cashFlowResult(
   data: CashFlowData,
   mainCount: number,
   compCount: number,
-  labels: Map<string, string>
+  labels: Map<string, string>,
+  pack: ReportingPack | null
 ) {
   const zero = fyo.pesa(0);
   const sum = (v: Money[]) => v.reduce((a, b) => a.add(b), zero);
@@ -683,7 +708,7 @@ function cashFlowResult(
     );
   const lineOut = (l: CashFlowLineData): CashFlowLine => ({
     line: l.key,
-    label: l.label,
+    label: packText(pack, l.label),
     ...flow(l.amounts),
     accounts: l.accounts.map((a) => ({
       account: a.account,
@@ -793,7 +818,11 @@ const ceInput = s.object({
   format,
 });
 
-function equityPeriodOut(p: EquityPeriodData, labels: Map<string, string>) {
+function equityPeriodOut(
+  p: EquityPeriodData,
+  labels: Map<string, string>,
+  pack: ReportingPack | null
+) {
   const cols = p.columns;
   const total = (r: Record<Column, Money>) =>
     cols.reduce((a, c) => a.add(r[c]), p.table.opening[cols[0]].mul(0));
@@ -802,7 +831,7 @@ function equityPeriodOut(p: EquityPeriodData, labels: Map<string, string>) {
     toDate: p.span.toDate,
     rows: EQUITY_ROWS.map((row) => ({
       row,
-      label: EQUITY_ROW_LABELS[row],
+      label: packText(pack, EQUITY_ROW_LABELS[row]),
       amounts: Object.fromEntries(cols.map((c) => [c, money(p.table[row][c])])),
       total: money(total(p.table[row])),
     })),
@@ -841,15 +870,18 @@ export const getChangesInEquityTool: ReadTool = {
     const { classification, periods } = await changesInEquityData(fyo, spans);
     // #48: account rows show the label (else the name), the key kept.
     const labels = await accountLabels(fyo);
-    const current = equityPeriodOut(periods[0], labels);
+    // #89: a pack company's statement name and words (packWords.ts).
+    const pack = await reportingPack(fyo);
+    const current = equityPeriodOut(periods[0], labels, pack);
     const comparative = cmp
-      ? { compare: args.compare!, ...equityPeriodOut(periods[1], labels) }
+      ? { compare: args.compare!, ...equityPeriodOut(periods[1], labels, pack) }
       : null;
     const columns = periods[0].columns.map((c) => ({
       key: c,
-      label: COLUMN_LABELS[c],
+      label: packText(pack, COLUMN_LABELS[c]),
     }));
     const head = {
+      ...packHead(pack, 'changesInEquity'),
       fromDate: args.fromDate,
       toDate: args.toDate,
       currency: companyCurrency(fyo),
@@ -879,7 +911,7 @@ export const getChangesInEquityTool: ReadTool = {
     const lines = [
       csvLine([
         ...CHANGES_IN_EQUITY_CSV_COLUMNS.slice(0, 3),
-        ...columns.map((c) => c.key),
+        ...columns.map((c) => packCode(pack, c.key)),
         'total',
       ]),
     ];
@@ -888,7 +920,7 @@ export const getChangesInEquityTool: ReadTool = {
         lines.push(
           csvLine([
             period,
-            r.row,
+            packCode(pack, r.row),
             r.label,
             ...columns.map((c) => r.amounts[c.key]),
             r.total,

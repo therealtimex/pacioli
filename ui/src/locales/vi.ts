@@ -3328,5 +3328,63 @@ export default language({
     'zone.city.Europe/Paris': 'Paris',
     'zone.city.America/New_York': 'New York',
     'zone.city.America/Los_Angeles': 'Los Angeles',
+    // #89: the US nonprofit pack (reportingPack "us-nonprofit"): t() reads
+    // np.<key> first for a pack company (ui/src/lib/session.ts).
+    'np.nav.profitAndLoss': 'Báo cáo hoạt động',
+    'np.nav.balanceSheet': 'Tình hình tài chính',
+    'np.pl.title': 'Báo cáo hoạt động',
+    'np.pl.netProfit': 'Thay đổi tài sản thuần',
+    'np.bs.title': 'Báo cáo tình hình tài chính',
+    'np.bs.balanced':
+      'Cân đối: tài sản {assets} = nợ phải trả và tài sản thuần {both}.',
+    'np.bs.unbalanced':
+      'Chưa cân đối: tài sản {assets}, nợ phải trả và tài sản thuần {both}.',
+    'np.bs.equity': 'Tài sản thuần',
+    'np.bs.totalEquity': 'Tổng tài sản thuần',
+    'np.bs.totalLiabilityAndEquity': 'Tổng nợ phải trả và tài sản thuần',
+    'np.bs.profitBroughtForward': 'Thay đổi tài sản thuần các kỳ trước',
+    'np.bs.profitForPeriod': 'Thay đổi tài sản thuần trong kỳ',
+    'np.chart.range':
+      '{from} đến {to}, bằng {currency}. Từ báo cáo hoạt động và sổ ngân hàng.',
+    'np.chart.netByMonth': 'Thay đổi tài sản thuần theo tháng',
+    'np.chart.netHint':
+      'Trên đường gốc: tài sản thuần tăng. Dưới đường gốc: giảm.',
+    'np.chart.net': 'Thay đổi tài sản thuần',
+    'np.statement.openPl':
+      '{amount}: báo cáo hoạt động tạo nên số này, {column}',
+    'np.pl.withClosingEntries':
+      'Bút toán kết chuyển được tính ở đây, như báo cáo tình hình tài chính.',
+    'np.nav.changesInEquity': 'Biến động tài sản thuần',
+    'np.cf.method':
+      'Phương pháp gián tiếp: từ thay đổi tài sản thuần, điều chỉnh các khoản không bằng tiền, các khoản chênh lệch có dòng tiền thuộc hoạt động đầu tư hoặc tài chính, và vốn lưu động.',
+    'np.cf.netProfit': 'Thay đổi tài sản thuần trong kỳ',
+    'np.cf.line.disposalGainLoss': 'Chênh lệch do thanh lý tài sản cố định',
+    'np.cf.line.otherEquity': 'Biến động tài sản thuần khác',
+    'np.cf.line.ownerContributions': 'Đóng góp vào tài sản thuần',
+    'np.cf.line.distributions': 'Khoản đã phân phối',
+    'np.cf.basis.accounts':
+      'Tài khoản tình hình tài chính và chỉ tiêu của chúng: {count}',
+    'np.cf.source.equity': 'Một tài khoản tài sản thuần',
+    'np.cf.source.equityRoot': 'Thuộc tài sản thuần',
+    'np.ce.title': 'Báo cáo biến động tài sản thuần',
+    'np.ce.col.capital': 'Tài sản thuần được đóng góp',
+    'np.ce.col.sharePremium': 'Tài sản thuần đóng góp khác',
+    'np.ce.col.otherEquity': 'Có hạn chế của nhà tài trợ',
+    'np.ce.col.retainedEarnings': 'Không có hạn chế của nhà tài trợ',
+    'np.ce.col.unclosedProfit': 'Thay đổi tài sản thuần chưa kết chuyển',
+    'np.ce.row.profit': 'Thay đổi tài sản thuần',
+    'np.ce.row.contributions': 'Đóng góp vào tài sản thuần',
+    'np.ce.row.distributions': 'Khoản đã phân phối',
+    'np.ce.row.profitClosed': 'Kết chuyển vào tài sản thuần không có hạn chế',
+    'np.ce.basis.title': 'Cách phân loại các tài khoản tài sản thuần',
+    'np.ce.basis.accounts': 'Tài khoản tài sản thuần: {count}',
+    'np.forms.statement.profitAndLoss': 'báo cáo hoạt động',
+    'np.forms.statement.balanceSheet': 'báo cáo tình hình tài chính',
+    'np.forms.statement.changesInEquity': 'biến động tài sản thuần',
+    'np.budgets.help':
+      'Thực tế là phát sinh trên sổ cái trong từng tháng, theo chiều của chính tài khoản (chi phí và tài sản: Nợ − Có; doanh thu, nợ phải trả và tài sản thuần: Có − Nợ). Chênh lệch = thực tế − ngân sách: lớn hơn 0 là vượt ngân sách, nhỏ hơn 0 là dưới ngân sách. Tài khoản tổng hợp là tổng các tài khoản con. Bút toán kết chuyển cuối năm không tính vào doanh thu và chi phí, như trong báo cáo hoạt động.',
+    'np.budgets.balanceSheetNote':
+      'Với tài khoản tình hình tài chính (tài sản, nợ phải trả, tài sản thuần), thực tế là phát sinh thuần trong kỳ, không phải số dư.',
+    'np.budgets.root.Equity': 'Tài sản thuần',
   },
 });
