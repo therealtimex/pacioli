@@ -1230,6 +1230,17 @@ test("91b item 6: a later year's credit note against an earlier gift is an adjus
     ['-100.00', false, false, '2027-02-01'],
     '2027: -100.00, an adjustment on the credit note date, not in the letter'
   );
+  // 91b v2 (Product/UX S3 1): the row names the credit note, and the gift
+  // and its year it is on.
+  t.deepEqual(
+    [
+      a?.laterYear?.gift,
+      a?.laterYear?.giftYear,
+      a?.laterYear?.creditNotes?.map((x: Any) => [x.name, x.date, x.amount]),
+    ],
+    [inv.name, 2026, [[cn.name, '2027-02-01', '-100.00']]],
+    'a credit note on the 2026 gift, named, dated and linked'
+  );
   t.deepEqual(
     [o?.total, o?.deductible],
     ['-100.00', '0.00'],

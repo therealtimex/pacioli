@@ -523,26 +523,150 @@ test('91b item 3 (Product/UX S3 6): entries with no donor, as links, and what to
     t.ok(l.messages['donors.unattributed.other'], `${l.code}: the count`);
 });
 
-test('91b item 4 (Product/UX S3 8): the page says what the letter misses', async (t) => {
-  const missing = (): DonorsView => ({
+test('91b item 4 (Product/UX S3 8; v2 S4 1): the page says what the letter misses', async (t) => {
+  const missing = (letterMissing: ('address' | 'ein')[]) => (): DonorsView => ({
     ...donors(),
-    letterMissing: ['address', 'ein'],
+    letterMissing,
   });
-  const page = await mountDonors(missing);
-  const text = page.text('donors-letter-missing');
-  t.ok(
-    text.includes(en()['donors.missing.address']) &&
-      text.includes(en()['donors.missing.ein']),
-    `the address and the EIN (${text})`
+  const page = await mountDonors(missing(['address', 'ein']));
+  t.equal(
+    page.text('donors-letter-missing'),
+    en()['donors.missing.both'],
+    'the address and the EIN, in one sentence'
+  );
+  t.equal(
+    en()['donors.missing.both'],
+    "The letters are missing the company's address and EIN. Ask your agent to set them.",
+    'v2 S4 1: the words'
   );
   t.ok(page.before('donors-letter-missing', 'donor'), 'above the donors');
   page.unmount();
+  const one = await mountDonors(missing(['ein']));
+  t.equal(
+    one.text('donors-letter-missing'),
+    en()['donors.missing.ein'],
+    'only the EIN when only it is missing'
+  );
+  one.unmount();
   const fine = await mountDonors();
   t.notOk(
     fine.one('donors-letter-missing'),
     'nothing said when nothing is missing'
   );
   fine.unmount();
+  for (const l of LANGUAGES)
+    t.notOk(
+      Object.entries(l.messages).some(
+        ([k, v]) => k.startsWith('donors.') && /organis/i.test(v)
+      ),
+      `${l.code}: no "organisation"`
+    );
+});
+
+test('91b v2: the later-year credit note, the words, Value described by its warning', async (t) => {
+  const m = en();
+  const page = await mountDonors(() => {
+    const v = donors();
+    v.donors[0].adjustments.push({
+      schemaName: 'SalesInvoice',
+      name: 'SINV-1008',
+      date: '2027-02-01',
+      kind: 'Cash',
+      amount: '-100.00',
+      inLetter: false,
+      returnedInFull: false,
+      laterYear: {
+        gift: 'SINV-1008',
+        giftYear: 2026,
+        creditNotes: [
+          {
+            schemaName: 'SalesInvoice',
+            name: 'SINV-1009',
+            date: '2027-02-01',
+            amount: '-100.00',
+          },
+        ],
+      },
+    });
+    // S4 4: a letter made for a gift now pledged, nothing received.
+    v.donors.push({
+      party: 'Donor Delta',
+      contributions: [],
+      inKind: [],
+      adjustments: [],
+      total: '0.00',
+      valueInReturn: '0.00',
+      deductible: '0.00',
+      pledged: '50.00',
+      pledges: [],
+      lastAcknowledgment: {
+        name: 'DACK-2026-0003',
+        date: '2026-12-08',
+        total: '50.00',
+      },
+    });
+    v.donors[1].contributions[0].lines[0].value = '1200.00';
+    return v;
+  });
+  // S3 1.
+  const row = allNodes(page.one('donor-adjustments')).find(
+    (n) => n.props['data-test'] === 'donor-later-credit-note'
+  );
+  t.ok(row, 'the later-year row');
+  const rowText = textOf(row!).replace(/\s+/g, ' ');
+  t.ok(
+    allNodes(row!).some(
+      (n) => n.tag === 'a' && String(n.props.href).includes('SINV-1009')
+    ),
+    'it links to the credit note'
+  );
+  t.ok(
+    rowText.includes(
+      m['donors.laterCreditNote']
+        .replace('{gift}', 'SINV-1008')
+        .replace(/\{year\}/g, '2026')
+    ),
+    `a credit note on SINV-1008 (a 2026 gift); the 2026 letter isn't changed (${rowText})`
+  );
+  t.ok(
+    /later year/.test(m['donors.adjustmentsHelp']),
+    'the help says a later year is not netted'
+  );
+  // S4 4.
+  const delta = page.where('data-party', 'Donor Delta')[0];
+  t.ok(
+    textOf(delta).includes(
+      m['donors.status.madeNothingNow']
+        .replace('{date}', '2026-12-08')
+        .replace('{amount}', '50.00')
+    ),
+    'Letter made 2026-12-08 for 50.00; nothing received now'
+  );
+  // S4 3.
+  t.equal(
+    m['donors.unattributedHow'],
+    'Ask your agent to reverse it and enter it again with the donor on the line.'
+  );
+  // S4 5.
+  t.ok(
+    LANGUAGES.find((l) => l.code === 'vi')!.messages[
+      'donors.letterHelp'
+    ].includes('khoản này không còn trong danh sách cần gửi'),
+    'vi: the help says the gift leaves the list'
+  );
+  // S4 2: the over-the-gift warning describes Value.
+  await page.clickWhere('id', 've-r2');
+  const over = allNodes(page.root).find(
+    (n) => n.props['data-test'] === 'donor-value-over' && n.props.id
+  );
+  t.ok(over, 'the warning in the form has an id');
+  t.ok(
+    String(node(page, 'v-r2')?.props['aria-describedby'] ?? '')
+      .split(' ')
+      .includes(String(over?.props.id)),
+    'and Value is described by it'
+  );
+  page.unmount();
 });
 
 test('91b item 5: the S4s on the page', async (t) => {

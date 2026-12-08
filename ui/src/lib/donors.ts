@@ -64,6 +64,8 @@ export interface Donor {
     inLetter: false;
     returnedInFull: boolean;
     returns?: DonorReturn[];
+    /** 91b v2: a credit note in a later year than its gift. */
+    laterYear?: { gift: string; giftYear: number; creditNotes: DonorReturn[] };
   }[];
   total: string;
   valueInReturn: string;
@@ -78,7 +80,8 @@ export interface Donor {
     invoiced: string;
     pledged: string;
   }[];
-  lastAcknowledgment: { name: string; date: string } | null;
+  /** 91b v2: total, what the letter said was received. */
+  lastAcknowledgment: { name: string; date: string; total?: string } | null;
 }
 
 export interface DonorsView {
