@@ -242,6 +242,10 @@ export default language({
     'signedPosting.differsTitle': 'The draft now posts differently.',
     'signedPosting.differs':
       '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.pricingTitle':
+      'Posting would refuse this draft as it stands.',
+    'signedPosting.pricing':
+      'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again.',
     'signedPosting.nothing': 'nothing',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -377,6 +381,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Inactive (not received)',
     'stock.serialStatus.Delivered': 'Delivered',
     'status.invalid': 'INVALID',
+    'status.unverifiable': 'Approve again',
 
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
@@ -450,6 +455,7 @@ export default language({
     'doc.total': 'Total',
     'line.exchangeDifference': 'exchange difference',
     'line.fxAdjustment': 'FX adjustment',
+    'line.loyaltyPoints': 'loyalty points redeemed: {count}',
     'partial.writeoff':
       'Write-off or payment taxes are not itemised in these lines.',
     'partial.discount': 'Discounts are not itemised in these lines.',
@@ -545,6 +551,16 @@ export default language({
     'decision.signatureInvalid':
       'SIGNATURE INVALID: this decision was not made through the approver surface.',
     'decision.signatureUnknown': 'Signature not checked',
+    'decision.signatureEarlierKey':
+      "Decided with an earlier approver key, replaced since: Pacioli can't check this signature with today's key.",
+    'decision.signatureNoKey':
+      "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
+    'decision.approveAgain':
+      "It doesn't post as it stands: request approval again, and approve the new request.",
+    'decision.approveAgainAgent':
+      "It doesn't post as it stands: ask the agent to request approval again, then approve the new request.",
+    'decision.approveAgainTill':
+      "It doesn't post as it stands: ask for approval again on its till session page, then approve the new batch. Its till session:",
     'decision.posted': 'Posted at {at} by {by}',
 
     'block.integrity': 'the batch fails its integrity check',
@@ -554,6 +570,8 @@ export default language({
     'block.unbalancedDoc': 'the document does not balance',
     'block.snapshot': 'the stored content does not match its hash',
     'block.stale': 'the document changed since the request',
+    'block.pricingDrift':
+      'its pricing or loyalty redemption changed since the request',
 
     // Read-only views (WP5)
     'nav.home': 'Home',
@@ -980,6 +998,10 @@ export default language({
     'own.draftedInUi': 'drafted in the UI',
     'own.draftedBy': 'Drafted in the approval UI by {name}',
     'own.reasonLabel': 'Reason given',
+    'own.requestAgainText':
+      "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
+    'own.requestAgain': 'Request approval again',
+    'own.requestedAgain': 'Asked for approval again:',
     'own.requestFailed': 'Not asked for approval: {message}',
     'own.failed': 'Not approved or posted: {message}',
     'own.note.self':
@@ -1849,7 +1871,8 @@ export default language({
     'till.issue.discount': 'The discount is a percentage from 0 to 100.',
     'till.issue.stock': 'Only {available} {unit} available.',
     'till.customer': 'Customer',
-    'till.customerRequired': 'Choose a customer: this till has no default one.',
+    'till.customerRequiredDefault':
+      'Choose a customer. This till’s default is “{name}”.',
     'till.wait.closing':
       "Session {session} is closed and waits for the owner's approval. Once the owner approves and posts it, you can open your own.",
     'till.wait.approved':
@@ -3026,5 +3049,54 @@ export default language({
       'You now keep several companies, so every agent needs its own company’s key, your main company’s agent too. Without it, its calls are refused.',
     'companies.agents.showMain': 'Show your main company’s agent key',
     'companies.agents.done': 'Done',
+    // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
+    'time.zoned': '{time} ({zone})',
+    'time.heading': '{heading} ({zone})',
+    'settings.zone.title': 'Time zone',
+    'settings.zone.what':
+      'The times on this company’s pages (approvals, history, the till, alerts) are shown in this zone, whatever the browser’s is. Posting and due dates are calendar dates: they don’t change. Agents can’t change this.',
+    'settings.zone.state': 'Now: {zone}',
+    'settings.zone.source.set': 'Picked for this company.',
+    'settings.zone.source.country': 'The country’s time zone.',
+    'settings.zone.source.fallback':
+      'UTC until you pick one: the company’s country has several time zones, or none.',
+    'settings.zone.field': 'Time zone (IANA name)',
+    'settings.zone.help':
+      'A place name such as Asia/Ho_Chi_Minh or America/New_York; the list suggests them.',
+    'settings.zone.set': 'Use this time zone',
+    'settings.zone.useCountry': 'Use the country’s',
+    'settings.zone.badName': 'Give a time zone, e.g. Asia/Ho_Chi_Minh.',
+    'settings.zone.confirmSet': 'Show this company’s times in {zone}?',
+    'settings.zone.confirmCountry': 'Go back to the country’s time zone?',
+    'settings.zone.confirmWhat':
+      'From now on every time on this company’s pages is shown in it, for everyone who signs in to it. Stored times and calendar dates don’t change.',
+    'settings.zone.changed':
+      'Times are now shown in {zone} (recorded as {id}).',
+    'settings.zone.change': 'Time zone: {from} → {to}',
+    'settings.zone.fromCountry': '{zone}, the country’s',
+    'settings.zone.fallbackWords': 'UTC (none picked)',
+    'home.zone.fallback':
+      'Times on these pages are in UTC until you pick this company’s time zone (its country has several, or none).',
+    'home.zone.pick': 'Pick the time zone',
+    'setup.timeZone': 'Time zone',
+    'setup.timeZoneCountry':
+      '{zone}, from the country. You can change it later in Settings.',
+    'setup.timeZoneAsk':
+      '{country} has no single time zone. Pick the company’s (optional): without one, times are shown in UTC until you pick it in Settings.',
+    'setup.timeZoneNone': 'UTC until you pick one in Settings',
+    // A place's own name in this language; any other zone: its IANA name's last part.
+    'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'zone.city.Asia/Saigon': 'Ho Chi Minh',
+    'zone.city.Asia/Kolkata': 'Kolkata',
+    'zone.city.Asia/Calcutta': 'Kolkata',
+    'zone.city.Asia/Tokyo': 'Tokyo',
+    'zone.city.Asia/Shanghai': 'Shanghai',
+    'zone.city.Asia/Singapore': 'Singapore',
+    'zone.city.Europe/Zurich': 'Zurich',
+    'zone.city.Europe/Warsaw': 'Warsaw',
+    'zone.city.Europe/London': 'London',
+    'zone.city.Europe/Paris': 'Paris',
+    'zone.city.America/New_York': 'New York',
+    'zone.city.America/Los_Angeles': 'Los Angeles',
   },
 });

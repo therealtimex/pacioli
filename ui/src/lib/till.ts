@@ -1006,15 +1006,36 @@ export const TILL_CUSTOMER_CODES: readonly string[] = [
 ];
 
 /**
+ * Lead r132 (Product/UX S3): no customer chosen, said by whether the till
+ * has a default. With one, both roles are told its name (it was prefilled
+ * and cleared); without one, the cashier is told to ask the owner and the
+ * owner the agent tool that sets one. The page's own blank check and the
+ * server's CUSTOMER_REQUIRED say the same.
+ */
+export function customerRequiredText(
+  role: 'approver' | 'cashier',
+  tillDefault?: string | null
+): string {
+  const name = tillDefault?.trim();
+  if (name) return t('till.customerRequiredDefault', { name });
+  return t(
+    `till.refusal.CUSTOMER_REQUIRED${role === 'approver' ? '_OWNER' : ''}`
+  );
+}
+
+/**
  * A customer refusal (`details.field: 'customer'`), in words for who asks:
  * a cashier asks the owner; the owner is told the agent tool that sets it.
  * Named from `details.customer`; when it is the till's own default
- * customer (`details.tillDefault`), that is said too. Without the code (the
- * page shows it at Customer). null for anything else.
+ * customer (`details.tillDefault`), that is said too. No customer chosen at
+ * a till with a default (`tillDefault`, the till's own setting) is said as
+ * `customerRequiredText`. Without the code (the page shows it at Customer).
+ * null for anything else.
  */
 export function customerRefusalText(
   err: unknown,
-  role: 'approver' | 'cashier'
+  role: 'approver' | 'cashier',
+  tillDefault?: string | null
 ): string | null {
   if (!(err instanceof ApiError) || !TILL_CUSTOMER_CODES.includes(err.code))
     return null;
@@ -1022,6 +1043,8 @@ export function customerRefusalText(
     err.details && typeof err.details === 'object' ? err.details : {}
   ) as { field?: unknown; customer?: unknown; tillDefault?: unknown };
   if (d.field !== 'customer') return null;
+  if (err.code === 'CUSTOMER_REQUIRED' && tillDefault?.trim())
+    return customerRequiredText(role, tillDefault);
   const owner = role === 'approver';
   const words = t(`till.refusal.${err.code}${owner ? '_OWNER' : ''}`, {
     name: typeof d.customer === 'string' ? d.customer : '',
@@ -1068,7 +1091,8 @@ export function returnNotFoundText(
 /**
  * Whether a session's batch can be asked for again (core
  * requestTillSessionBatch): a pending one that changed (stale), a rejected
- * one, or an approved one that can no longer post (some drafts changed);
+ * one, or an approved one that can no longer post (some drafts changed,
+ * or #87: decided under an approver key replaced since, `unverifiable`);
  * a superseded one never (its replacement is the one to decide), and a
  * current pending or approved one isn't asked again.
  */
@@ -1088,6 +1112,9 @@ export function canRequestAgain(
     return false;
   if (batch.effectiveStatus === 'stale' || batch.status === 'rejected')
     return true;
+  // #87 (verifier-2 r117): approved under an approver key replaced since,
+  // it posts nothing until a new request is approved.
+  if (batch.effectiveStatus === 'unverifiable') return true;
   return batch.status === 'approved' && (batch.notCurrent?.length ?? 0) > 0;
 }
 

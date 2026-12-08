@@ -2770,6 +2770,84 @@ for (const country of ['Vietnam', 'United States'] as const) {
     t.ok((await tillSessionTie(fyo, session)).ties, 'the tie: equal');
   });
 
+  test(`${country}: #87 (verifier-2 r117): approved, then the approver key replaced: unverifiable, refused; the session's batch requested again posts`, async (t) => {
+    const session = (
+      await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })
+    ).session;
+    await tender(session, cashPart, cardPart);
+    await recordClosingCount(fyo, {
+      session,
+      closingCount: [{ denomination: cashPart, count: 1 }],
+      by: 'Sam',
+    });
+    await draftTillClosingEntry(fyo, { session, by: 'Sam' });
+    const first = await requestTillSessionBatch(fyo, {
+      session,
+      draftedBy: 'Sam',
+      key: `split-${country}-87a`,
+    });
+    await human(first.batch.id);
+    // A made-up replacement key (rule 9: synthetic).
+    const REPLACED = 'test-approver-token-till-replaced-987654';
+    process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+    try {
+      const shown = await describeBatch(
+        fyo,
+        (await getBatch(fyo, first.batch.id))!,
+        { checkCurrent: true }
+      );
+      t.deepEqual(
+        [
+          shown.effectiveStatus,
+          (shown.decision as Any)?.signatureCheck,
+          shown.notCurrent,
+        ],
+        ['unverifiable', 'earlierKey', []],
+        'approved under the earlier key: unverifiable, every item current'
+      );
+      const refused = await codeOf(() =>
+        postUiBatch(fyo, first.batch.id, 'Sam')
+      );
+      t.ok(
+        /^APPROVAL_INVALID/.test(refused) &&
+          refused.includes(
+            `requests till session ${session}'s batch again (closing)`
+          ),
+        `posting it: refused, saying to request it again: ${refused}`
+      );
+      const again = await requestTillSessionBatch(fyo, {
+        session,
+        draftedBy: 'Sam',
+        key: `split-${country}-87b`,
+      });
+      t.notEqual(
+        again.batch.id,
+        first.batch.id,
+        'requested again: a new batch (not CONFLICT TILL_BATCH_APPROVED)'
+      );
+      await decideBatch(
+        fyo,
+        again.batch.id,
+        {
+          decision: 'approve',
+          approverId: 'Sam',
+          approverKind: 'human',
+          reason: 'counted',
+        },
+        REPLACED
+      );
+      const out = await postUiBatch(fyo, again.batch.id, 'Sam');
+      t.deepEqual(
+        [out.result.posted, out.result.complete],
+        [3, true],
+        "approved with today's key, the session's documents post (the invoice and both payments; counted even, no closing entry)"
+      );
+      t.ok((await tillSessionTie(fyo, session)).ties, 'the tie: equal');
+    } finally {
+      process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    }
+  });
+
   test(`${country}: cash + card short of the sale is refused at request, naming the shortfall and the setting`, async (t) => {
     const session = (
       await openTillSession(fyo, { cashier: 'Sam', openingCount: [] })

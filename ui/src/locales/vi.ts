@@ -242,6 +242,10 @@ export default language({
     'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
     'signedPosting.differs':
       '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.pricingTitle':
+      'Ở trạng thái này, bản nháp sẽ bị từ chối khi ghi sổ.',
+    'signedPosting.pricing':
+      'Các dòng vẫn như cũ, nhưng giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu: {why}. Phê duyệt này đã cũ: hãy yêu cầu agent cập nhật bản nháp và yêu cầu phê duyệt lại.',
     'signedPosting.nothing': 'không có',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -368,6 +372,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Chưa nhập kho',
     'stock.serialStatus.Delivered': 'Đã giao',
     'status.invalid': 'KHÔNG HỢP LỆ',
+    'status.unverifiable': 'Cần phê duyệt lại',
 
     'flag.unbalanced': 'Tổng không cân',
     'flag.unbalancedDocs': 'Có chứng từ không cân',
@@ -438,6 +443,7 @@ export default language({
     'doc.total': 'Tổng',
     'line.exchangeDifference': 'chênh lệch tỷ giá',
     'line.fxAdjustment': 'điều chỉnh tỷ giá',
+    'line.loyaltyPoints': 'điểm thưởng đã đổi: {count}',
     'partial.writeoff':
       'Khoản xóa nợ hoặc thuế thanh toán không được liệt kê trong các dòng này.',
     'partial.discount': 'Chiết khấu không được liệt kê trong các dòng này.',
@@ -531,6 +537,16 @@ export default language({
     'decision.signatureInvalid':
       'CHỮ KÝ KHÔNG HỢP LỆ: quyết định này không được đưa ra qua màn hình phê duyệt.',
     'decision.signatureUnknown': 'Chưa kiểm tra chữ ký',
+    'decision.signatureEarlierKey':
+      'Quyết định bằng một khóa phê duyệt trước đây, đã được thay: Pacioli không thể kiểm tra chữ ký này bằng khóa hiện tại.',
+    'decision.signatureNoKey':
+      'Quyết định này không ghi khóa phê duyệt, và khóa hiện tại không xác minh được: Pacioli không thể kiểm tra chữ ký này.',
+    'decision.approveAgain':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại và phê duyệt yêu cầu mới.',
+    'decision.approveAgainAgent':
+      'Ở trạng thái này nó không được ghi sổ: hãy nhờ tác tử yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
+    'decision.approveAgainTill':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu duyệt lại trên trang của ca, rồi phê duyệt lô mới. Ca của nó:',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
 
     'block.integrity': 'lô không qua kiểm tra toàn vẹn',
@@ -540,6 +556,8 @@ export default language({
     'block.unbalancedDoc': 'chứng từ không cân',
     'block.snapshot': 'nội dung lưu trữ không khớp mã băm',
     'block.stale': 'chứng từ đã thay đổi sau yêu cầu',
+    'block.pricingDrift':
+      'giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu',
 
     // Read-only views (WP5)
     'nav.home': 'Tổng quan',
@@ -960,6 +978,10 @@ export default language({
     'own.draftedInUi': 'lập trên giao diện',
     'own.draftedBy': 'Do {name} lập trên giao diện duyệt',
     'own.reasonLabel': 'Lý do',
+    'own.requestAgainText':
+      'Lập tại đây và được duyệt bằng khóa người duyệt trước đây: chưa thể ghi sổ như hiện tại. Hãy xin duyệt lại, rồi duyệt yêu cầu mới.',
+    'own.requestAgain': 'Xin duyệt lại',
+    'own.requestedAgain': 'Đã xin duyệt lại:',
     'own.requestFailed': 'Chưa gửi xin duyệt: {message}',
     'own.failed': 'Chưa duyệt hoặc chưa ghi sổ: {message}',
     'own.note.self':
@@ -1814,8 +1836,8 @@ export default language({
     'till.issue.discount': 'Chiết khấu là phần trăm từ 0 đến 100.',
     'till.issue.stock': 'Chỉ còn {available} {unit}.',
     'till.customer': 'Khách hàng',
-    'till.customerRequired':
-      'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
+    'till.customerRequiredDefault':
+      'Hãy chọn khách hàng. Khách hàng mặc định của quầy này là “{name}”.',
     'till.wait.closing':
       'Ca {session} đã đóng và đang chờ chủ duyệt. Khi chủ duyệt và ghi sổ, bạn có thể mở ca của mình.',
     'till.wait.approved':
@@ -2970,5 +2992,54 @@ export default language({
       'Giờ bạn có nhiều công ty, nên mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Không có mã, các lệnh gọi của nó bị từ chối.',
     'companies.agents.showMain': 'Xem mã agent của công ty chính',
     'companies.agents.done': 'Xong',
+    // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
+    'time.zoned': '{time} (giờ {zone})',
+    'time.heading': '{heading} (giờ {zone})',
+    'settings.zone.title': 'Múi giờ',
+    'settings.zone.what':
+      'Thời điểm trên các trang của công ty này (phê duyệt, lịch sử, quầy thu ngân, cảnh báo) hiển thị theo múi giờ này, bất kể trình duyệt đặt múi giờ nào. Ngày hạch toán và ngày đến hạn là ngày theo lịch: không thay đổi. Tác tử không thể thay đổi.',
+    'settings.zone.state': 'Hiện tại: {zone}',
+    'settings.zone.source.set': 'Đã chọn cho công ty này.',
+    'settings.zone.source.country': 'Múi giờ của quốc gia.',
+    'settings.zone.source.fallback':
+      'Dùng UTC cho đến khi bạn chọn: quốc gia của công ty có nhiều múi giờ, hoặc không có.',
+    'settings.zone.field': 'Múi giờ (tên IANA)',
+    'settings.zone.help':
+      'Tên một địa danh như Asia/Ho_Chi_Minh hoặc America/New_York; danh sách sẽ gợi ý.',
+    'settings.zone.set': 'Dùng múi giờ này',
+    'settings.zone.useCountry': 'Dùng múi giờ của quốc gia',
+    'settings.zone.badName': 'Nhập một múi giờ, ví dụ Asia/Ho_Chi_Minh.',
+    'settings.zone.confirmSet': 'Hiển thị thời điểm của công ty theo {zone}?',
+    'settings.zone.confirmCountry': 'Quay lại múi giờ của quốc gia?',
+    'settings.zone.confirmWhat':
+      'Từ nay mọi thời điểm trên các trang của công ty này hiển thị theo múi giờ đó, cho mọi người đăng nhập vào công ty. Thời điểm đã lưu và ngày theo lịch không thay đổi.',
+    'settings.zone.changed':
+      'Thời điểm nay hiển thị theo {zone} (ghi nhận {id}).',
+    'settings.zone.change': 'Múi giờ: {from} → {to}',
+    'settings.zone.fromCountry': '{zone}, của quốc gia',
+    'settings.zone.fallbackWords': 'UTC (chưa chọn)',
+    'home.zone.fallback':
+      'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty (quốc gia của công ty có nhiều múi giờ, hoặc không có).',
+    'home.zone.pick': 'Chọn múi giờ',
+    'setup.timeZone': 'Múi giờ',
+    'setup.timeZoneCountry':
+      '{zone}, theo quốc gia. Bạn có thể đổi sau trong Cài đặt.',
+    'setup.timeZoneAsk':
+      '{country} không có một múi giờ duy nhất. Chọn múi giờ của công ty (không bắt buộc): nếu không chọn, thời điểm hiển thị theo UTC cho đến khi bạn chọn trong Cài đặt.',
+    'setup.timeZoneNone': 'UTC cho đến khi bạn chọn trong Cài đặt',
+    // A place's own name in this language; any other zone: its IANA name's last part.
+    'zone.city.Asia/Ho_Chi_Minh': 'TP Hồ Chí Minh',
+    'zone.city.Asia/Saigon': 'TP Hồ Chí Minh',
+    'zone.city.Asia/Kolkata': 'Kolkata',
+    'zone.city.Asia/Calcutta': 'Kolkata',
+    'zone.city.Asia/Tokyo': 'Tokyo',
+    'zone.city.Asia/Shanghai': 'Thượng Hải',
+    'zone.city.Asia/Singapore': 'Singapore',
+    'zone.city.Europe/Zurich': 'Zurich',
+    'zone.city.Europe/Warsaw': 'Warsaw',
+    'zone.city.Europe/London': 'Luân Đôn',
+    'zone.city.Europe/Paris': 'Paris',
+    'zone.city.America/New_York': 'New York',
+    'zone.city.America/Los_Angeles': 'Los Angeles',
   },
 });

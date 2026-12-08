@@ -70,6 +70,23 @@ const RULE_NAMES: Readonly<Record<string, string>> = {
   pst8pdt: 'America/Los_Angeles',
 };
 
+/**
+ * Lead core2-task r103 (verifier-2 r102 note 2): the US abbreviations IANA
+ * links to a place without daylight saving (tzdata 2024b). They stay refused
+ * as aliases of that place, IANA's own link, but say which place an owner
+ * typing them most likely means, as the rule names do: `EST` is Panama's
+ * time all year, not New York's. Fixed here, not read from the runtime, so
+ * the words are the same on every Node.
+ */
+const US_ABBREVIATIONS: Readonly<Record<string, [string, string]>> = {
+  est: ['America/Panama', 'for US Eastern time use America/New_York'],
+  mst: ['America/Phoenix', 'for US Mountain time use America/Denver'],
+  hst: [
+    'Pacific/Honolulu',
+    'for Hawaii use Pacific/Honolulu, for the Aleutian Islands America/Adak',
+  ],
+};
+
 let spellings: Map<string, string> | null = null;
 /** Lowercased name → its IANA spelling, from countryInfo and the runtime. */
 function spellingOf(name: string): string | undefined {
@@ -103,6 +120,8 @@ function spellingOf(name: string): string | undefined {
  * the alias rule.
  */
 const ETC_OFFSET = /^etc\/gmt[+-]\d+$/i;
+/** Lead r103 (verifier-2 r102 note 1): `Etc/GMT+0`, `Etc/GMT-0`: UTC. */
+const ETC_ZERO = /^etc\/gmt[+-]0+$/i;
 
 /** What the runtime resolves a name to, or null when it doesn't know it. */
 function resolvedZone(name: string): string | null {
@@ -123,6 +142,8 @@ function check(value: unknown): Checked {
   if (typeof value !== 'string') return notIana;
   const v = value.trim();
   if (!v || v.length > 64 || !IANA_SHAPE.test(v)) return notIana;
+  if (ETC_ZERO.test(v))
+    return { refused: 'is an offset of zero, not a place: use UTC' };
   if (ETC_OFFSET.test(v))
     return {
       refused:
@@ -132,6 +153,11 @@ function check(value: unknown): Checked {
   if (place)
     return {
       refused: `is a rule name, not a place: use a place name (${place})`,
+    };
+  const abbreviation = US_ABBREVIATIONS[v.toLowerCase()];
+  if (abbreviation)
+    return {
+      refused: `is an alias of ${abbreviation[0]}; ${abbreviation[1]}`,
     };
   const resolved = resolvedZone(v);
   if (!resolved) return notIana;

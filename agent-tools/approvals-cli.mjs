@@ -157,6 +157,27 @@ function jeTotal(c) {
   return `${total < 0n ? '-' : ''}${abs.slice(0, -SCALE)}.${frac}`;
 }
 
+/**
+ * #87 (lead r164): what the signature check says, in words. A decision
+ * signed with an earlier approver key (or none recorded) can't be checked
+ * with today's: it is not said as INVALID, and it posts nothing.
+ */
+function signatureText(d) {
+  switch (d.signatureCheck) {
+    case 'valid':
+      return 'valid';
+    case 'invalid':
+      return 'INVALID';
+    case 'earlierKey':
+      return "not checked: decided with an earlier approver key, replaced since (approve it again to post)";
+    case 'noKey':
+      return "not checked: no approver key recorded with it (approve it again to post)";
+    default:
+      // A server before #87 gives signatureValid only.
+      return d.signatureValid === true ? 'valid' : d.signatureValid === false ? 'INVALID' : 'not checked';
+  }
+}
+
 function line(a) {
   const c = contentOf(a);
   const who = a.decision ? `${a.decision.decision} by ${a.decision.approverId} (${a.decision.approverKind})` : '';
@@ -186,7 +207,7 @@ function show(a) {
   out.push(`requested by ${a.requestedBy} at ${a.requestedAt}: ${a.requestReason}`);
   if (a.decision) {
     out.push(
-      `decision: ${a.decision.decision} by ${a.decision.approverId} (${a.decision.approverKind}) at ${a.decision.decidedAt}: ${a.decision.reason}  signature ${a.decision.signatureValid ? 'valid' : 'INVALID'}`
+      `decision: ${a.decision.decision} by ${a.decision.approverId} (${a.decision.approverKind}) at ${a.decision.decidedAt}: ${a.decision.reason}  signature ${signatureText(a.decision)}`
     );
   }
   if (a.posted) out.push(`${a.action === 'cancel' ? 'cancelled' : a.action === 'confirm' ? 'confirmed' : 'posted'} at ${a.posted.at} by ${a.posted.by}`);
@@ -265,7 +286,7 @@ function showBatch(b) {
   out.push(`requested by ${b.requestedBy} at ${b.requestedAt}: ${b.requestReason}`);
   if (b.decision) {
     out.push(
-      `decision: ${b.decision.decision} by ${b.decision.approverId} (${b.decision.approverKind}) at ${b.decision.decidedAt}: ${b.decision.reason}  signature ${b.decision.signatureValid ? 'valid' : 'INVALID'}`
+      `decision: ${b.decision.decision} by ${b.decision.approverId} (${b.decision.approverKind}) at ${b.decision.decidedAt}: ${b.decision.reason}  signature ${signatureText(b.decision)}`
     );
   }
   out.push(`batch hash ${b.batchHash}`);

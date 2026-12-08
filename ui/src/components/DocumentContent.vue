@@ -211,7 +211,7 @@ const typeName = (
               <td role="cell">
                 {{ l.account }}
                 <span v-if="l.note" class="block text-xs text-text-muted">{{
-                  t(l.note)
+                  t(l.note, l.noteParams)
                 }}</span>
                 <!-- What the line settles: under its account, so the table
                      keeps its columns and a card still shows it. -->

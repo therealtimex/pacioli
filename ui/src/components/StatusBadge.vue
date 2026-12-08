@@ -3,7 +3,9 @@
  * An approval's state, in RealTimeX's status colours (docs/design.md,
  * "Meanings"): waiting for a decision is warning; approved and posted is
  * success; rejected, stale, lapsed or invalid is danger; superseded and
- * (r39) unused, an approval that authorises nothing now, are neutral.
+ * (r39) unused, an approval that authorises nothing now, are neutral;
+ * (#87) unverifiable, approved under a key replaced since, is warning: it
+ * is approved again, nothing is wrong with it.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
@@ -19,6 +21,7 @@ const shown = computed(() => {
 const variant = computed(() => {
   switch (shown.value) {
     case 'pending':
+    case 'unverifiable':
       return 'warning';
     case 'approved':
     case 'posted':

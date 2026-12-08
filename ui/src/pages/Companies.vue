@@ -68,7 +68,8 @@ import {
   type NewCompanyForm,
 } from '../lib/companies';
 import { fiscalYearEnd, fiscalYearStartFrom } from '../lib/setup';
-import { today, when } from '../lib/format';
+import SetupTimeZone from '../components/SetupTimeZone.vue';
+import { today, when, whenBare, zoned } from '../lib/format';
 import { session, signOut, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
@@ -1015,7 +1016,9 @@ function switchCompany() {
             <tr role="row">
               <th role="columnheader">{{ t('companies.col.name') }}</th>
               <th role="columnheader">{{ t('companies.col.id') }}</th>
-              <th role="columnheader">{{ t('companies.col.archivedAt') }}</th>
+              <th role="columnheader">
+                {{ zoned(t('companies.col.archivedAt')) }}
+              </th>
               <th role="columnheader">
                 <span class="sr-only">{{ t('companies.col.actions') }}</span>
               </th>
@@ -1036,9 +1039,9 @@ function switchCompany() {
               <td
                 class="tnum whitespace-nowrap"
                 role="cell"
-                :data-label="t('companies.col.archivedAt')"
+                :data-label="zoned(t('companies.col.archivedAt'))"
               >
-                {{ when(a.archivedAt) }}
+                {{ whenBare(a.archivedAt) }}
               </td>
               <td role="cell" :data-label="t('companies.col.actions')">
                 <Button
@@ -1368,6 +1371,13 @@ function switchCompany() {
           </div>
           <HelpText>{{ t('setup.fiscalYearHelp') }}</HelpText>
         </fieldset>
+        <!-- #84: the zone the company starts with (asked when its country
+             has no single one; the server's refusal shows below). -->
+        <SetupTimeZone
+          id="companies-zone"
+          v-model="form.timeZone"
+          :country="chosen"
+        />
         <Alert
           v-if="sendError"
           tone="error"

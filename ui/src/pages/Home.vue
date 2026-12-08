@@ -375,6 +375,21 @@ onMounted(() => {
             t('home.monthEnd')
           }}</router-link>
         </p>
+        <!-- #84: a company whose country gives no one zone shows its times
+             in UTC: said here, on Home only, until a zone is picked. -->
+        <p
+          v-if="company.data.value.timeZoneSource === 'fallback'"
+          class="text-sm"
+          data-test="home-zone-fallback"
+        >
+          {{ t('home.zone.fallback') }}
+          <router-link
+            :to="{ name: 'settings' }"
+            class="link ml-1"
+            data-test="home-zone-pick"
+            >{{ t('home.zone.pick') }}</router-link
+          >
+        </p>
       </template>
       <p v-else-if="company.loading.value" class="text-text-muted">
         {{ t('app.loading') }}
