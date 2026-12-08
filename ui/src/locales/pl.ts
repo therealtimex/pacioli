@@ -2419,9 +2419,12 @@ export default language({
     // #93: projects compared (lib/projectComparison.ts).
     'nav.projectComparison': 'Porównanie projektów',
     'budgets.toProjects': 'Porównaj projekty (wydarzenia) w kolejnych latach',
+    'budgets.onlyYear':
+      'Tylko pozycje i zapisy projektu {project} w roku tego budżetu. Całe wydarzenie, łącznie z zaliczkami zapłaconymi rok wcześniej:',
+    'budgets.compareProject': 'Porównaj {project} w kolejnych latach',
     'projects.title': 'Porównanie projektów',
     'projects.intro':
-      'Projekty obok siebie, np. to samo wydarzenie rok po roku: dla każdego konta budżet, wykonanie i wykonanie jako procent budżetu każdego projektu oraz zmiana względem poprzedniego projektu. Budżety ustala agent (set_budget); ta strona je pokazuje i niczego nie zmienia.',
+      'Projekty obok siebie, np. to samo wydarzenie rok po roku: dla każdego konta budżet, wykonanie i wykonanie jako procent budżetu każdego projektu oraz zmiana względem poprzedniego projektu. Budżety ustala agent; ta strona je pokazuje i niczego nie zmienia.',
     'projects.toBudgets': 'Wróć do budżetów',
     'projects.chosen': 'Projekty do porównania, w kolejności',
     'projects.pick':
@@ -2431,22 +2434,27 @@ export default language({
     'projects.remove': 'Usuń {project}',
     'projects.add': 'Dodaj projekt',
     'projects.addChoose': 'Wybierz projekt…',
-    'projects.none':
-      'Nie ma jeszcze projektów. Projekty zakłada się w sekcji Miejsca powstawania kosztów i projekty.',
+    'projects.none': 'Nie ma jeszcze projektów. Projekty zakłada się w sekcji',
+    'projects.noneLink': 'Miejsca powstawania kosztów i projekty',
     'projects.help':
       'Dane projektu obejmują cały projekt, niezależnie od dat: każdy zaksięgowany zapis z tym projektem i każdą pozycję budżetu, która go wskazuje, w dowolnym roku obrotowym. Koszty zapłacone w roku przed wydarzeniem liczą się więc do tego wydarzenia.',
     'projects.conflict':
-      '{project} ma pozycje w budżetach {budgets}, które obejmują ten sam rok, więc jego budżet liczyłby się dwa razy. Wybierz budżety do uwzględnienia.',
-    'projects.whichBudgets': 'Budżety do uwzględnienia',
+      '{project} ma pozycje w budżetach {budgets}, oba na rok {year}, więc jego budżet liczyłby się dwa razy. Wybierz poniżej jeden budżet na każdy rok; pozostałe budżety liczą się zawsze.',
+    'projects.overlap.two': '{project} ma dwa budżety na rok {year}:',
+    'projects.overlap.many': '{project} ma {count} budżety na rok {year}:',
     'projects.countThese': 'Uwzględnij te budżety',
-    'projects.counted': 'Uwzględnione budżety: {budgets}.',
-    'projects.countAll': 'Uwzględnij wszystkie budżety',
+    'projects.counted':
+      'Uwzględnione budżety tam, gdzie się nakładają: {budgets}.',
+    'projects.chooseAgain': 'Wybierz ponownie',
     'projects.noRows':
       'Dla tych projektów nic nie zaplanowano ani nie zaksięgowano.',
     'projects.frame': 'Porównanie projektów według kont',
     'projects.percent': '% budżetu',
     'projects.change': 'Zmiana względem {previous}',
     'projects.changePercent': 'Zmiana %',
+    'projects.changeFrom': 'Zmiana względem',
+    'projects.figuresLine': 'Budżet {budget} · Wykonanie {actual} · {percent}',
+    'projects.changeLine': 'Zmiana względem {previous}: {amount} ({percent})',
     'projects.section.income': 'Przychody',
     'projects.section.expense': 'Koszty',
     'projects.total.income': 'Przychody razem',
@@ -2456,10 +2464,8 @@ export default language({
     'projects.budgetsTitle': 'Budżety zsumowane dla każdego projektu',
     'projects.budgetsOf': '{project}: {budgets}',
     'projects.budgetsNone': '{project}: brak budżetu',
-    'projects.unticked':
-      'Nieoznaczone budżety nie są uwzględniane dla żadnego projektu. Zaznacz jeden z dwóch budżetów obejmujących ten sam rok.',
     'projects.whole':
-      'Wykonanie liczone jest w kierunku konta (przychody: Ma − Wn; koszty: Wn − Ma). Zapisy zamknięcia roku są pominięte. Budżet sumy obejmuje konta, które mają budżet, a wykonanie wszystkie konta, więc koszt bez budżetu podnosi procent sumy; budżet wyniku liczy sekcję bez budżetu jako 0. Procenty zaokrąglone do jednego miejsca po przecinku; „—” oznacza brak podstawy do dzielenia.',
+      'Wykonanie liczone jest w kierunku konta: przychody to pieniądze zarobione (Ma − Wn), koszty to pieniądze wydane (Wn − Ma). Zapisy zamknięcia roku są pominięte. Sumy obejmują konta bez budżetu: budżet sumy obejmuje konta, które mają budżet, a wykonanie wszystkie konta, więc koszt bez budżetu podnosi procent sumy. Budżet wyniku liczy sekcję bez budżetu jako 0. Procenty zaokrąglone do jednego miejsca po przecinku; „—” oznacza brak podstawy do dzielenia.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Księgowanie się zatrzyma: konto jest wyłączone',
     'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',

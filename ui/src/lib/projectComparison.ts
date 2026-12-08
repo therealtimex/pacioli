@@ -48,6 +48,7 @@ export interface ProjectComparison {
   currency: string;
   budgets: string[];
   budgetsByProject: ProjectBudgets[];
+  overlaps: Overlap[];
   note: string;
   income: ProjectComparisonSection;
   expense: ProjectComparisonSection;
@@ -55,10 +56,20 @@ export interface ProjectComparison {
   csv?: string;
 }
 
+/** v2 (S2-1): budgets of overlapping years naming a project in common. */
+export interface Overlap {
+  projects: string[];
+  budgets: { name: string; fromDate: string; toDate: string }[];
+  /** In an answer: the one of them that was counted. */
+  counted?: string;
+}
+
 /** The view's refusal of overlapping budgets (409, field `budgets`). */
 export interface BudgetsConflict {
   project: string;
   budgets: string[];
+  /** Every overlap, each to choose one budget of. */
+  overlaps: Overlap[];
 }
 
 /** At most this many projects side by side (the tool's limit). */
@@ -102,20 +113,69 @@ export function comparisonParams(
   };
 }
 
+/** A true minus (−) for the hyphen a formatted negative starts with. */
+const trueMinus = (text: string) => text.replace(/^-/, '−');
+
 /** A percentage string (one decimal) as the language writes it: "101.6%". */
 export const percentText = (
   p: string | null,
   lang: Lang = 'en'
-): string | null => (p === null ? null : `${formatAmount(p, 1, lang)}%`);
+): string | null =>
+  p === null ? null : `${trueMinus(formatAmount(p, 1, lang))}%`;
 
-/** A change's percentage with its sign: "+20.0%", "-4.5%", "0.0%". */
+const isZero = (v: string) => /^-?0(\.0+)?$/.test(v);
+
+/** A change's percentage with its sign: "+20.0%", "−4.5%", "0.0%". */
 export function changePercentText(
   p: string | null,
   lang: Lang = 'en'
 ): string | null {
   if (p === null) return null;
   const text = percentText(p, lang)!;
-  return p.startsWith('-') || /^0(\.0+)?$/.test(p) ? text : `+${text}`;
+  return p.startsWith('-') || isZero(p) ? text : `+${text}`;
+}
+
+/**
+ * A change's amount with its sign, as the % column has it (S3 2):
+ * "+2,000.00", "−500.00", "0.00". `format` writes an amount (the page's amt).
+ */
+export function signedAmount(
+  value: string,
+  format: (v: string) => string
+): string {
+  if (isZero(value)) return format(value.replace(/^-/, ''));
+  return value.startsWith('-')
+    ? `−${format(value.slice(1))}`
+    : `+${format(value)}`;
+}
+
+/** A change as one cell (S2-2): "+1,440.00 · +20.0%", or the amount alone. */
+export function changeCell(
+  change: ProjectChange,
+  format: (v: string) => string,
+  lang: Lang = 'en'
+): string {
+  const pct = changePercentText(change.percent, lang);
+  const amount = signedAmount(change.amount, format);
+  return pct ? `${amount} · ${pct}` : amount;
+}
+
+/** Names as the language lists them: "A and B", "A, B and C" (S4). */
+export function andList(names: string[], lang: Lang = 'en'): string {
+  // Intl.ListFormat is ES2021; the UI's lib setting is older.
+  const List = (
+    Intl as unknown as {
+      ListFormat?: new (lang: string, o: { type: 'conjunction' }) => {
+        format(names: string[]): string;
+      };
+    }
+  ).ListFormat;
+  try {
+    if (List) return new List(lang, { type: 'conjunction' }).format(names);
+  } catch {
+    /* an unknown language: the plain list below */
+  }
+  return names.join(', ');
 }
 
 /** The sections in order, with their words' keys. */
@@ -143,25 +203,27 @@ export function budgetYear(b: { fromDate: string; toDate: string }): string {
   return from === to ? from : `${from}–${to}`;
 }
 
-/** A project's budgets as the footnote names them: "Events 2024 (2024), …". */
+/** A project's budgets as the footnote names them: "Events 2024 (2024) + …". */
 export const budgetsText = (p: ProjectBudgets): string =>
-  p.budgets.map((b) => `${b.name} (${budgetYear(b)})`).join(', ');
+  p.budgets.map((b) => `${b.name} (${budgetYear(b)})`).join(' + ');
 
 /**
- * The budgets ticked when the view refuses overlapping budgets (verifier
- * v1 note 1): those counted so far (the address's, else every budget),
- * less the two that overlap, so the reader picks one of them and a
- * project's other years' budgets don't drop out unseen.
+ * The overlaps' choices as the address holds them (`budgets`): for each
+ * overlap, the budget chosen in it, if exactly one is.
  */
-export function defaultTicked(
-  all: string[],
-  chosen: string[],
-  conflict: BudgetsConflict
-): string[] {
-  return (chosen.length ? chosen : all).filter(
-    (b) => !conflict.budgets.includes(b)
-  );
+export function picksOf(
+  overlaps: Overlap[],
+  chosen: string[]
+): (string | null)[] {
+  return overlaps.map((o) => {
+    const picked = o.budgets.filter((b) => chosen.includes(b.name));
+    return picked.length === 1 ? picked[0].name : null;
+  });
 }
+
+/** The `budgets` to ask for: one pick per overlap, the unpicked left out. */
+export const budgetsFromPicks = (picks: (string | null)[]): string[] =>
+  picks.filter((p): p is string => Boolean(p));
 
 /** The overlapping budgets the view named in a 409, else null. */
 export function budgetsConflictOf(details: unknown): BudgetsConflict | null {
@@ -173,8 +235,96 @@ export function budgetsConflictOf(details: unknown): BudgetsConflict | null {
     typeof d.project !== 'string'
   )
     return null;
+  const budgets = d.budgets.filter((b): b is string => typeof b === 'string');
+  const overlaps = (Array.isArray(d.overlaps) ? d.overlaps : [])
+    .map((o) => o as Record<string, unknown>)
+    .filter((o) => Array.isArray(o.budgets))
+    .map((o) => ({
+      projects: (Array.isArray(o.projects) ? o.projects : []).filter(
+        (p): p is string => typeof p === 'string'
+      ),
+      budgets: (o.budgets as Record<string, unknown>[])
+        .filter((b) => typeof b?.name === 'string')
+        .map((b) => ({
+          name: b.name as string,
+          fromDate: typeof b.fromDate === 'string' ? b.fromDate : '',
+          toDate: typeof b.toDate === 'string' ? b.toDate : '',
+        })),
+    }));
   return {
     project: d.project,
-    budgets: d.budgets.filter((b): b is string => typeof b === 'string'),
+    budgets,
+    overlaps: overlaps.length
+      ? overlaps
+      : [
+          {
+            projects: [d.project],
+            budgets: budgets.map((name) => ({
+              name,
+              fromDate: '',
+              toDate: '',
+            })),
+          },
+        ],
   };
+}
+
+const csvCell = (c: string | null | undefined): string => {
+  const t = c ?? '';
+  return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+};
+
+/**
+ * S4: the page's CSV, the table as it shows it: one row per account (then
+ * the totals and the net), per project its budget, actual and % of budget,
+ * and from the second its change (amount and %). Figures are the view's
+ * exact strings; `words` are the page's column words.
+ */
+export function sideBySideCsv(
+  c: ProjectComparison,
+  words: {
+    account: string;
+    budget: string;
+    actual: string;
+    percent: string;
+    change: (previous: string) => string;
+    changePercent: string;
+    totalIncome: string;
+    totalExpense: string;
+    net: string;
+  }
+): string {
+  const head = [words.account];
+  c.projects.forEach((p, i) => {
+    head.push(
+      `${p} ${words.budget}`,
+      `${p} ${words.actual}`,
+      `${p} ${words.percent}`
+    );
+    if (i > 0)
+      head.push(
+        `${p} ${words.change(c.projects[i - 1])}`,
+        `${p} ${words.changePercent}`
+      );
+  });
+  const row = (label: string, figures: ProjectFigures[]) => {
+    const cells = [label];
+    figures.forEach((f, i) => {
+      cells.push(f.budget ?? '', f.actual, f.percentOfBudget ?? '');
+      if (i > 0) cells.push(f.change?.amount ?? '', f.change?.percent ?? '');
+    });
+    return cells.map(csvCell).join(',');
+  };
+  const out = [head.map(csvCell).join(',')];
+  for (const s of SECTIONS) {
+    for (const a of c[s].accounts) out.push(row(a.account, a.projects));
+    out.push(
+      row(
+        s === 'income' ? words.totalIncome : words.totalExpense,
+        c[s].total.projects
+      )
+    );
+  }
+  out.push(row(words.net, c.net.projects));
+  return `${out.join('\n')}\n`;
 }

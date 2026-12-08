@@ -388,6 +388,26 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
       <p class="text-sm text-text-muted" data-test="budget-help">
         {{ t('budgets.help') }}
       </p>
+      <!-- #93 S3 5: narrowed to a project, this is one year of it. -->
+      <p
+        v-if="typeof dims.project === 'string' && dims.project"
+        class="text-sm"
+        data-test="budget-project-year"
+      >
+        {{ t('budgets.onlyYear', { project: dims.project }) }}
+        {{ ' ' }}
+        <router-link
+          class="link"
+          :to="{
+            name: 'project-comparison',
+            query: { projects: [dims.project] },
+          }"
+          data-test="budget-project-compare"
+          >{{
+            t('budgets.compareProject', { project: dims.project })
+          }}.</router-link
+        >
+      </p>
       <Alert
         v-if="anyBalanceSheet"
         tone="info"

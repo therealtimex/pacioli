@@ -6,35 +6,50 @@
  * project's budget ("no budget" when none), actual, actual as % of budget
  * and, from the second project on, the change in actual from the one
  * before; each section's total and the net. The figures are the view's,
- * as `get_project_comparison` gives them; Download CSV is the same.
- * - Projects are chosen, ordered and removed here; every project is
- *   offered, closed and disabled ones too (past events are the point).
- * - Two budgets of overlapping years naming a project (409): the page says
- *   so and asks which budgets to count.
+ * as `get_project_comparison` gives them.
+ * - Projects are chosen, ordered (oldest first) and removed here; every
+ *   project is offered, closed and disabled ones too. Focus stays on the
+ *   picker after each action (S3 3).
+ * - v2 (S2-1): two budgets of overlapping years naming a project (409): a
+ *   choice of one between just those budgets, per overlap; the others
+ *   always count. "Choose again" clears the choice.
+ * - v2 (S2-2): one Change column per later project ("+1,440.00 ·
+ *   +20.0%"), its heading wrapping; from 1024 px the frame opens scrolled
+ *   to its end, so the newest project sits by the Account column.
+ * - v2 (S2-3): below 640 px one card per account, its figures grouped by
+ *   project (the name once, then budget · actual · %, then the change).
+ * - Under the table: the budgets summed for each project (lead), the
+ *   note. Download CSV gives the table as shown (S4). Print: the table
+ *   alone, smaller (S3 6).
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   budgetsConflictOf,
+  budgetsFromPicks,
+  andList,
   budgetsText,
+  budgetYear,
+  changeCell,
   changePercentText,
-  defaultTicked,
   comparisonCsvName,
   comparisonParams,
   MAX_PROJECTS,
   moved,
   namesFromQuery,
   percentText,
+  picksOf,
   SECTIONS,
+  sideBySideCsv,
+  signedAmount,
   type BudgetsConflict,
   type ProjectComparison,
   type ProjectFigures,
 } from '../lib/projectComparison';
 import { filterOptions, readDimensions } from '../lib/dimensions';
-import type { BudgetSummary } from '../lib/budgets';
 import { ApiError } from '../lib/api';
 import { session, t } from '../lib/session';
-import { amt } from '../lib/format';
+import { amt, dateRange } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -57,7 +72,6 @@ const budgetsChosen = computed(() => namesFromQuery(route.query.budgets));
 /** Every project, closed and disabled ones marked. */
 const all = ref<{ name: string; disabled: boolean; status: string }[]>([]);
 const allLoaded = ref(false);
-const budgetList = ref<BudgetSummary[]>([]);
 onMounted(async () => {
   try {
     all.value = filterOptions(
@@ -85,21 +99,56 @@ const markOf = (name: string) => {
     : '';
 };
 
-function setProjects(list: string[]) {
-  void router.replace({
+/** Focus an element by selector once the address's change is drawn (S3 3). */
+async function focusAfter(selector: () => string | null) {
+  await nextTick();
+  await nextTick();
+  const sel = selector();
+  const el = sel
+    ? (globalThis.document?.querySelector?.(sel) as HTMLElement | null)
+    : null;
+  el?.focus?.();
+}
+/** A name inside a quoted attribute selector. */
+const esc = (v: string) => v.replace(/["\\]/g, '\\$&');
+const chipSel = (name: string, test: string) =>
+  `[data-project="${esc(name)}"] [data-test="${test}"]`;
+
+async function setProjects(list: string[]) {
+  await router.replace({
     query: { ...route.query, projects: list.length ? list : undefined },
   });
 }
-function setBudgets(list: string[]) {
-  void router.replace({
+async function setBudgets(list: string[]) {
+  await router.replace({
     query: { ...route.query, budgets: list.length ? list : undefined },
   });
 }
+async function move(name: string, by: -1 | 1) {
+  const list = moved(chosen.value, name, by);
+  await setProjects(list);
+  const i = list.indexOf(name);
+  // The same arrow while it still works, else the other one.
+  const atEnd = by < 0 ? i === 0 : i === list.length - 1;
+  const same = by < 0 ? 'projects-up' : 'projects-down';
+  const other = by < 0 ? 'projects-down' : 'projects-up';
+  void focusAfter(() => chipSel(name, atEnd ? other : same));
+}
+async function remove(name: string) {
+  const i = chosen.value.indexOf(name);
+  const list = chosen.value.filter((x) => x !== name);
+  await setProjects(list);
+  const next = list[i] ?? list[i - 1];
+  void focusAfter(() =>
+    next ? chipSel(next, 'projects-remove') : '#projects-add'
+  );
+}
 const adding = ref('');
-function add(name: string) {
-  if (name && chosen.value.length < MAX_PROJECTS)
-    setProjects([...chosen.value, name]);
+async function add(name: string) {
   adding.value = '';
+  if (!name || chosen.value.length >= MAX_PROJECTS) return;
+  await setProjects([...chosen.value, name]);
+  void focusAfter(() => `[data-test="projects-chosen"][data-project="${esc(name)}"]`);
 }
 
 const comparison = useLoad<{
@@ -120,41 +169,42 @@ const comparison = useLoad<{
         ? budgetsConflictOf(err.details)
         : null;
     if (!conflict) throw err;
-    if (!budgetList.value.length)
-      budgetList.value = (
-        await api.view<{ budgets: BudgetSummary[] }>(token(), 'budgets', {})
-      ).budgets;
     return { data: null, conflict };
   }
 });
 const c = computed(() => comparison.data.value?.data ?? null);
 const conflict = computed(() => comparison.data.value?.conflict ?? null);
-async function csv() {
-  return (
-    await api.view<ProjectComparison>(
-      token(),
-      'project-comparison',
-      comparisonParams(chosen.value, budgetsChosen.value, 'csv')
-    )
-  ).csv;
-}
-/**
- * The budgets to count, as ticked: those counted so far less the two that
- * overlap (lib defaultTicked).
- */
-const ticked = ref<string[]>([]);
+
+/** S2-1: one pick per overlap, as the address had it. */
+const picks = ref<(string | null)[]>([]);
 watch(conflict, (x) => {
-  if (x)
-    ticked.value = defaultTicked(
-      budgetList.value.map((b) => b.name),
-      budgetsChosen.value,
-      x
-    );
+  picks.value = x ? picksOf(x.overlaps, budgetsChosen.value) : [];
 });
-function toggle(name: string, on: boolean) {
-  ticked.value = on
-    ? [...ticked.value, name]
-    : ticked.value.filter((b) => b !== name);
+const allPicked = computed(
+  () => picks.value.length > 0 && picks.value.every(Boolean)
+);
+async function countPicks() {
+  await setBudgets(budgetsFromPicks(picks.value));
+  void focusAfter(() => '[data-test="projects-budgets-counted"]');
+}
+const overlapYear = (o: { budgets: { fromDate: string; toDate: string }[] }) =>
+  [...new Set(o.budgets.map(budgetYear))].join(', ');
+
+/** S4: the page's CSV is the table as shown. */
+async function csv() {
+  return c.value
+    ? sideBySideCsv(c.value, {
+        account: t('budgets.account'),
+        budget: t('budgets.figure.budget'),
+        actual: t('budgets.figure.actual'),
+        percent: t('projects.percent'),
+        change: (previous) => t('projects.change', { previous }),
+        changePercent: t('projects.changePercent'),
+        totalIncome: t('projects.total.income'),
+        totalExpense: t('projects.total.expense'),
+        net: t('projects.net'),
+      })
+    : '';
 }
 
 const empty = computed(
@@ -162,10 +212,45 @@ const empty = computed(
     c.value && !c.value.income.accounts.length && !c.value.expense.accounts.length
 );
 /** Columns per project: budget, actual, % (and the change, from the 2nd). */
-const spanOf = (i: number) => (i === 0 ? 3 : 5);
+const spanOf = (i: number) => (i === 0 ? 3 : 4);
 const budgetText = (f: ProjectFigures) =>
   f.budget === null ? t('projects.noBudget') : amt(f.budget);
 const dash = '—';
+const pct = (f: ProjectFigures) =>
+  percentText(f.percentOfBudget, session.lang) ?? dash;
+const change = (f: ProjectFigures) =>
+  f.change ? changeCell(f.change, (v) => amt(v), session.lang) : dash;
+
+/** The rows of a section: its accounts, then its total. */
+const rowsOf = (s: (typeof SECTIONS)[number]) =>
+  c.value
+    ? [
+        ...c.value[s].accounts.map((a) => ({
+          key: a.account,
+          label: a.account,
+          own: a.postedOnGroup,
+          total: false,
+          projects: a.projects,
+        })),
+        {
+          key: '\u0000total',
+          label: t(`projects.total.${s}`),
+          own: false,
+          total: true,
+          projects: c.value[s].total.projects,
+        },
+      ]
+    : [];
+
+/** S2-2: from 1024 px the frame opens at its end (the newest project). */
+const frame = ref<{ $el?: HTMLElement } | null>(null);
+watch(c, async (x) => {
+  if (!x) return;
+  await nextTick();
+  const el = frame.value?.$el;
+  const wide = globalThis.matchMedia?.('(min-width: 1024px)')?.matches;
+  if (el && wide) el.scrollLeft = el.scrollWidth;
+});
 
 watch(
   () => JSON.stringify([chosen.value, budgetsChosen.value]),
@@ -176,13 +261,13 @@ watch(
 
 <template>
   <main
-    class="mx-auto max-w-screen-2xl p-3 sm:p-6 space-y-4"
+    class="pc-page mx-auto max-w-screen-2xl p-3 sm:p-6 space-y-4"
     data-test="projects"
   >
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold">{{ t('projects.title') }}</h1>
       <p class="text-text-muted">{{ t('projects.intro') }}</p>
-      <p class="text-sm">
+      <p class="text-sm pc-noprint">
         <router-link class="link" :to="{ name: 'budgets' }">{{
           t('projects.toBudgets')
         }}</router-link>
@@ -190,7 +275,7 @@ watch(
     </div>
 
     <section
-      class="space-y-2"
+      class="space-y-2 pc-noprint"
       :aria-label="t('projects.chosen')"
       data-test="projects-picker"
     >
@@ -203,6 +288,7 @@ watch(
           v-for="(name, i) in chosen"
           :key="name"
           class="flex items-center gap-1 rounded border border-border px-2 py-1"
+          tabindex="-1"
           :data-project="name"
           data-test="projects-chosen"
         >
@@ -212,21 +298,23 @@ watch(
             >({{ markOf(name) }})</span
           >
           <Button
+            class="pc-arrow"
             variant="ghost"
             size="sm"
             :disabled="i === 0"
             :aria-label="t('projects.earlier', { project: name })"
             data-test="projects-up"
-            @click="setProjects(moved(chosen, name, -1))"
+            @click="move(name, -1)"
             >↑</Button
           >
           <Button
+            class="pc-arrow"
             variant="ghost"
             size="sm"
             :disabled="i === chosen.length - 1"
             :aria-label="t('projects.later', { project: name })"
             data-test="projects-down"
-            @click="setProjects(moved(chosen, name, 1))"
+            @click="move(name, 1)"
             >↓</Button
           >
           <Button
@@ -234,7 +322,7 @@ watch(
             size="sm"
             :aria-label="t('projects.remove', { project: name })"
             data-test="projects-remove"
-            @click="setProjects(chosen.filter((x) => x !== name))"
+            @click="remove(name)"
             >×</Button
           >
         </li>
@@ -261,6 +349,10 @@ watch(
         data-test="projects-none"
       >
         {{ t('projects.none') }}
+        {{ ' ' }}
+        <router-link class="link" to="/dimensions">{{
+          t('projects.noneLink')
+        }}</router-link>
       </EmptyState>
     </section>
 
@@ -277,57 +369,93 @@ watch(
       :lines="4"
     />
 
-    <Card v-if="conflict" class="p-3 space-y-2" data-test="projects-conflict">
-      <Alert tone="warn">{{
+    <Card
+      v-if="conflict"
+      class="p-3 space-y-3 pc-noprint"
+      data-test="projects-conflict"
+    >
+      <Alert tone="warn" data-test="projects-conflict-words">{{
         t('projects.conflict', {
           project: conflict.project,
-          budgets: conflict.budgets.join(', '),
+          budgets: andList(
+            conflict.overlaps[0]?.budgets.map((b) => b.name) ??
+              conflict.budgets,
+            session.lang
+          ),
+          year: conflict.overlaps[0] ? overlapYear(conflict.overlaps[0]) : '',
         })
       }}</Alert>
-      <fieldset class="space-y-1">
-        <legend class="font-semibold">{{ t('projects.whichBudgets') }}</legend>
-        <p class="text-sm text-text-muted" data-test="projects-unticked">
-          {{ t('projects.unticked') }}
-        </p>
+      <fieldset
+        v-for="(o, k) in conflict.overlaps"
+        :key="o.budgets.map((b) => b.name).join('\u0000')"
+        class="space-y-1"
+        data-test="projects-overlap"
+      >
+        <legend class="font-semibold">
+          {{
+            t(
+              o.budgets.length === 2
+                ? 'projects.overlap.two'
+                : 'projects.overlap.many',
+              {
+                project: andList(o.projects, session.lang),
+                year: overlapYear(o),
+                count: String(o.budgets.length),
+              }
+            )
+          }}
+        </legend>
         <label
-          v-for="b in budgetList"
+          v-for="b in o.budgets"
           :key="b.name"
           class="flex items-center gap-2"
         >
           <input
-            type="checkbox"
-            :checked="ticked.includes(b.name)"
+            type="radio"
+            :name="`projects-overlap-${k}`"
+            :value="b.name"
+            :checked="picks[k] === b.name"
             :data-budget="b.name"
             data-test="projects-budget"
-            @change="toggle(b.name, ($event.target as HTMLInputElement).checked)"
+            @change="picks[k] = b.name"
           />
-          <span class="break-words">{{ b.name }}</span>
+          <span class="break-words"
+            >{{ b.name }}
+            <span v-if="b.fromDate" class="text-text-muted text-sm">{{
+              dateRange(b.fromDate, b.toDate)
+            }}</span></span
+          >
         </label>
       </fieldset>
       <Button
-        :disabled="!ticked.length"
+        :disabled="!allPicked"
         data-test="projects-budgets-apply"
-        @click="setBudgets(ticked)"
+        @click="countPicks"
         >{{ t('projects.countThese') }}</Button
       >
     </Card>
 
     <template v-if="c">
-      <div class="flex flex-wrap items-center gap-3">
+      <div class="flex flex-wrap items-center gap-3 pc-noprint">
         <p
-          v-if="budgetsChosen.length"
+          v-if="c.overlaps?.length"
           class="text-sm"
+          tabindex="-1"
           data-test="projects-budgets-counted"
         >
-          {{ t('projects.counted', { budgets: c.budgets.join(', ') }) }}
+          {{
+            t('projects.counted', {
+              budgets: c.overlaps.map((o) => o.counted).join(', '),
+            })
+          }}
           {{ ' ' }}
           <button
             type="button"
             class="link"
-            data-test="projects-budgets-all"
+            data-test="projects-budgets-again"
             @click="setBudgets([])"
           >
-            {{ t('projects.countAll') }}
+            {{ t('projects.chooseAgain') }}
           </button>
         </p>
         <CsvButton
@@ -338,229 +466,213 @@ watch(
       <EmptyState v-if="empty" data-test="projects-rows-none">
         {{ t('projects.noRows') }}
       </EmptyState>
-      <Card
-        v-else
-        tabindex="0"
-        as="div"
-        class="overflow-x-auto"
-        role="region"
-        :aria-label="t('projects.frame')"
-      >
-        <table
-          class="tbl tbl-cards tbl-cards-wide tbl-sticky"
-          role="table"
-          data-test="projects-table"
+      <template v-else>
+        <!-- From 640 px: the table, its Account column sticky. -->
+        <Card
+          ref="frame"
+          tabindex="0"
+          as="div"
+          class="pc-frame overflow-x-auto hidden sm:block"
+          role="region"
+          :aria-label="t('projects.frame')"
+          data-test="projects-frame"
         >
-          <thead role="rowgroup">
-            <tr role="row">
-              <th role="columnheader" rowspan="2" class="cell-account">
-                {{ t('budgets.account') }}
-              </th>
-              <th
-                v-for="(p, i) in c.projects"
-                :key="p"
-                role="columnheader"
-                class="text-center"
-                :colspan="spanOf(i)"
-              >
-                {{ p }}
-              </th>
-            </tr>
-            <tr role="row">
-              <template v-for="(p, i) in c.projects" :key="p">
-                <th role="columnheader" class="num">
-                  {{ t('budgets.figure.budget') }}
+          <table class="tbl pc-table" role="table" data-test="projects-table">
+            <thead role="rowgroup">
+              <tr role="row">
+                <th
+                  role="columnheader"
+                  rowspan="2"
+                  class="cell-account pc-stick"
+                >
+                  {{ t('budgets.account') }}
                 </th>
-                <th role="columnheader" class="num">
-                  {{ t('budgets.figure.actual') }}
+                <th
+                  v-for="(p, i) in c.projects"
+                  :key="p"
+                  role="columnheader"
+                  class="text-center th-wrap"
+                  :colspan="spanOf(i)"
+                >
+                  {{ p }}
                 </th>
-                <th role="columnheader" class="num">
-                  {{ t('projects.percent') }}
-                </th>
-                <template v-if="i > 0">
+              </tr>
+              <tr role="row">
+                <template v-for="(p, i) in c.projects" :key="p">
                   <th role="columnheader" class="num">
-                    {{ t('projects.change', { previous: c.projects[i - 1] }) }}
+                    {{ t('budgets.figure.budget') }}
                   </th>
                   <th role="columnheader" class="num">
-                    {{ t('projects.changePercent') }}
+                    {{ t('budgets.figure.actual') }}
+                  </th>
+                  <th role="columnheader" class="num">
+                    {{ t('projects.percent') }}
+                  </th>
+                  <th v-if="i > 0" role="columnheader" class="num th-wrap">
+                    <span class="block">{{ t('projects.changeFrom') }}</span
+                    >{{ ' ' }}<span class="block">{{ c.projects[i - 1] }}</span>
                   </th>
                 </template>
-              </template>
-            </tr>
-          </thead>
-          <tbody
-            v-for="s in SECTIONS"
-            :key="s"
-            role="rowgroup"
-            :data-section="s"
-          >
-            <tr role="row" class="bg-surface-subtle" data-kind="section">
-              <td
-                role="cell"
-                class="cell-account font-semibold"
-                :colspan="1 + c.projects.reduce((n, _, i) => n + spanOf(i), 0)"
-              >
-                {{ t(`projects.section.${s}`) }}
-              </td>
-            </tr>
-            <tr
-              v-for="r in [
-                ...c[s].accounts.map((a) => ({
-                  key: a.account,
-                  label: a.account,
-                  own: a.postedOnGroup,
-                  total: false,
-                  projects: a.projects,
-                })),
-                {
-                  key: '\u0000total',
-                  label: t(`projects.total.${s}`),
-                  own: false,
-                  total: true,
-                  projects: c[s].total.projects,
-                },
-              ]"
-              :key="r.key"
-              role="row"
-              :class="{ 'font-semibold': r.total }"
-              :data-account="r.total ? undefined : r.label"
-              :data-total="r.total ? s : undefined"
-              data-test="projects-row"
+              </tr>
+            </thead>
+            <tbody
+              v-for="s in SECTIONS"
+              :key="s"
+              role="rowgroup"
+              :data-section="s"
             >
-              <td role="cell" class="cell-account">
-                <span class="inline-block break-words">{{ r.label }}</span>
-                <span
-                  v-if="r.own"
-                  class="block text-xs text-text-muted font-normal"
-                  >{{ t('budgets.ownRow') }}</span
-                >
-              </td>
-              <template v-for="(f, i) in r.projects" :key="f.project">
+              <tr role="row" class="bg-surface-subtle" data-kind="section">
                 <td
                   role="cell"
-                  class="num"
-                  :data-label="`${f.project} · ${t('budgets.figure.budget')}`"
-                  :data-project="f.project"
-                  data-test="projects-budget-cell"
+                  class="font-semibold"
+                  :colspan="
+                    1 + c.projects.reduce((n, _, i) => n + spanOf(i), 0)
+                  "
                 >
+                  <span class="pc-stick-span">{{
+                    t(`projects.section.${s}`)
+                  }}</span>
+                </td>
+              </tr>
+              <tr
+                v-for="r in rowsOf(s)"
+                :key="r.key"
+                role="row"
+                :class="{ 'font-semibold': r.total }"
+                :data-account="r.total ? undefined : r.label"
+                :data-total="r.total ? s : undefined"
+                data-test="projects-row"
+              >
+                <td role="cell" class="cell-account pc-stick">
+                  <span class="inline-block break-words">{{ r.label }}</span>
                   <span
-                    :class="{ 'text-xs text-text-muted': f.budget === null }"
-                    >{{ budgetText(f) }}</span
+                    v-if="r.own"
+                    class="block text-xs text-text-muted font-normal"
+                    >{{ t('budgets.ownRow') }}</span
                   >
                 </td>
-                <td
-                  role="cell"
-                  class="num"
-                  :data-label="`${f.project} · ${t('budgets.figure.actual')}`"
-                  data-test="projects-actual-cell"
-                >
-                  {{ amt(f.actual) }}
-                </td>
-                <td
-                  role="cell"
-                  class="num"
-                  :data-label="`${f.project} · ${t('projects.percent')}`"
-                  data-test="projects-percent-cell"
-                >
-                  {{ percentText(f.percentOfBudget, session.lang) ?? dash }}
-                </td>
-                <template v-if="i > 0">
+                <template v-for="(f, i) in r.projects" :key="f.project">
                   <td
                     role="cell"
                     class="num"
-                    :data-label="`${f.project} · ${t('projects.change', {
-                      previous: c.projects[i - 1],
-                    })}`"
+                    :data-project="f.project"
+                    data-test="projects-budget-cell"
+                  >
+                    <span
+                      :class="{ 'text-xs text-text-muted': f.budget === null }"
+                      >{{ budgetText(f) }}</span
+                    >
+                  </td>
+                  <td role="cell" class="num" data-test="projects-actual-cell">
+                    {{ amt(f.actual) }}
+                  </td>
+                  <td role="cell" class="num" data-test="projects-percent-cell">
+                    {{ pct(f) }}
+                  </td>
+                  <td
+                    v-if="i > 0"
+                    role="cell"
+                    class="num whitespace-nowrap"
                     data-test="projects-change-cell"
                   >
-                    {{ f.change ? amt(f.change.amount) : dash }}
-                  </td>
-                  <td
-                    role="cell"
-                    class="num"
-                    :data-label="`${f.project} · ${t(
-                      'projects.changePercent'
-                    )}`"
-                    data-test="projects-change-percent-cell"
-                  >
-                    {{
-                      changePercentText(
-                        f.change?.percent ?? null,
-                        session.lang
-                      ) ?? dash
-                    }}
+                    {{ change(f) }}
                   </td>
                 </template>
-              </template>
-            </tr>
-          </tbody>
-          <tbody role="rowgroup" data-section="net">
-            <tr
-              role="row"
-              class="font-semibold bg-surface-subtle"
-              data-total="net"
-              data-test="projects-row"
+              </tr>
+            </tbody>
+            <tbody role="rowgroup" data-section="net">
+              <tr
+                role="row"
+                class="font-semibold bg-surface-subtle"
+                data-total="net"
+                data-test="projects-row"
+              >
+                <td role="cell" class="cell-account pc-stick">
+                  {{ t('projects.net') }}
+                </td>
+                <template v-for="(f, i) in c.net.projects" :key="f.project">
+                  <td role="cell" class="num" data-test="projects-budget-cell">
+                    <span
+                      :class="{ 'text-xs text-text-muted': f.budget === null }"
+                      >{{ budgetText(f) }}</span
+                    >
+                  </td>
+                  <td role="cell" class="num" data-test="projects-actual-cell">
+                    {{ amt(f.actual) }}
+                  </td>
+                  <td role="cell" class="num">{{ pct(f) }}</td>
+                  <td v-if="i > 0" role="cell" class="num whitespace-nowrap">
+                    {{ change(f) }}
+                  </td>
+                </template>
+              </tr>
+            </tbody>
+          </table>
+        </Card>
+
+        <!-- Below 640 px: one card per account, grouped by project. -->
+        <div class="space-y-3 sm:hidden" data-test="projects-cards">
+          <template v-for="s in [...SECTIONS, 'net' as const]" :key="s">
+            <h2 v-if="s !== 'net'" class="text-lg font-semibold">
+              {{ t(`projects.section.${s}`) }}
+            </h2>
+            <Card
+              v-for="r in s === 'net'
+                ? [
+                    {
+                      key: 'net',
+                      label: t('projects.net'),
+                      own: false,
+                      total: true,
+                      projects: c.net.projects,
+                    },
+                  ]
+                : rowsOf(s)"
+              :key="`${s}:${r.key}`"
+              class="p-3 space-y-2"
+              :data-account="r.total ? undefined : r.label"
+              :data-total="r.total ? s : undefined"
+              data-test="projects-card"
             >
-              <td role="cell" class="cell-account">
-                {{ t('projects.net') }}
-              </td>
-              <template v-for="(f, i) in c.net.projects" :key="f.project">
-                <td
-                  role="cell"
-                  class="num"
-                  :data-label="`${f.project} · ${t('budgets.figure.budget')}`"
-                  data-test="projects-budget-cell"
+              <h3 class="font-semibold break-words">{{ r.label }}</h3>
+              <div
+                v-for="(f, i) in r.projects"
+                :key="f.project"
+                class="text-sm"
+                :data-project="f.project"
+                data-test="projects-card-project"
+              >
+                <p class="font-semibold break-words">{{ f.project }}</p>
+                <p class="tnum break-words" data-test="projects-card-figures">
+                  {{
+                    t('projects.figuresLine', {
+                      budget: budgetText(f),
+                      actual: amt(f.actual),
+                      percent: pct(f),
+                    })
+                  }}
+                </p>
+                <p
+                  v-if="i > 0 && f.change"
+                  class="tnum break-words text-text-muted"
+                  data-test="projects-card-change"
                 >
-                  <span
-                    :class="{ 'text-xs text-text-muted': f.budget === null }"
-                    >{{ budgetText(f) }}</span
-                  >
-                </td>
-                <td
-                  role="cell"
-                  class="num"
-                  :data-label="`${f.project} · ${t('budgets.figure.actual')}`"
-                  data-test="projects-actual-cell"
-                >
-                  {{ amt(f.actual) }}
-                </td>
-                <td
-                  role="cell"
-                  class="num"
-                  :data-label="`${f.project} · ${t('projects.percent')}`"
-                >
-                  {{ percentText(f.percentOfBudget, session.lang) ?? dash }}
-                </td>
-                <template v-if="i > 0">
-                  <td
-                    role="cell"
-                    class="num"
-                    :data-label="`${f.project} · ${t('projects.change', {
+                  {{
+                    t('projects.changeLine', {
                       previous: c.projects[i - 1],
-                    })}`"
-                  >
-                    {{ f.change ? amt(f.change.amount) : dash }}
-                  </td>
-                  <td
-                    role="cell"
-                    class="num"
-                    :data-label="`${f.project} · ${t(
-                      'projects.changePercent'
-                    )}`"
-                  >
-                    {{
-                      changePercentText(
-                        f.change?.percent ?? null,
-                        session.lang
-                      ) ?? dash
-                    }}
-                  </td>
-                </template>
-              </template>
-            </tr>
-          </tbody>
-        </table>
-      </Card>
+                      amount: signedAmount(f.change.amount, (v) => amt(v)),
+                      percent:
+                        changePercentText(f.change.percent, session.lang) ??
+                        dash,
+                    })
+                  }}
+                </p>
+              </div>
+            </Card>
+          </template>
+        </div>
+      </template>
+
       <section
         class="text-sm space-y-1"
         :aria-label="t('projects.budgetsTitle')"
@@ -592,3 +704,74 @@ watch(
     </template>
   </main>
 </template>
+
+<style>
+/* S3 1: the Account column stays in view when the table scrolls sideways
+   (from 640 px): the first heading and each row's first cell; a section's
+   name is a sticky span inside its wide cell. */
+@media (min-width: 640px) {
+  .pc-table .pc-stick {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--color-surface);
+  }
+  .pc-table tr.bg-surface-subtle > .pc-stick {
+    background-color: var(--color-surface-subtle);
+  }
+  .pc-table .pc-stick-span {
+    position: sticky;
+    left: 0.75rem;
+  }
+}
+/* S3 4: a disabled arrow reads as unavailable, not as a pressable button. */
+.pc-arrow.ui-btn:disabled,
+.pc-arrow.ui-btn:disabled:hover {
+  border-color: transparent;
+  background: transparent;
+  opacity: 0.35;
+}
+/* S3 6: printed, the table alone across the page, smaller; no menu,
+   picker or buttons; the cards' layout never. */
+@media print {
+  body:has(.pc-page) .sidebar,
+  body:has(.pc-page) header.bar,
+  .pc-page .pc-noprint {
+    display: none !important;
+  }
+  body:has(.pc-page) .shell-with-side {
+    display: block !important;
+  }
+  .pc-page {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .pc-page .pc-frame {
+    display: block !important;
+    overflow: visible !important;
+    border: 0;
+  }
+  .pc-page [data-test='projects-cards'] {
+    display: none !important;
+  }
+  .pc-page .pc-table {
+    font-size: 7.5pt;
+    width: 100%;
+  }
+  .pc-page .pc-table th,
+  .pc-page .pc-table td {
+    padding: 0.15rem 0.3rem;
+  }
+  .pc-page .cell-account {
+    min-width: 0;
+  }
+  .pc-page .pc-stick,
+  .pc-page .pc-stick-span {
+    position: static !important;
+  }
+}
+@page {
+  size: A4 landscape;
+  margin: 10mm;
+}
+</style>

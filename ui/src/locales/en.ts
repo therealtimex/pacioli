@@ -2312,9 +2312,12 @@ export default language({
     // #93: projects compared (lib/projectComparison.ts).
     'nav.projectComparison': 'Projects compared',
     'budgets.toProjects': 'Compare projects (events) across years',
+    'budgets.onlyYear':
+      'Only {project}’s lines and entries in this budget’s year. The whole event, including deposits paid the year before:',
+    'budgets.compareProject': 'Compare {project} across years',
     'projects.title': 'Projects compared',
     'projects.intro':
-      'Projects side by side, such as an event year after year: for each account, each project’s budget, actual and actual as a percentage of budget, and the change from the project before it. The agent sets budgets (set_budget); this page shows them and changes nothing.',
+      'Projects side by side, such as an event year after year: for each account, each project’s budget, actual and actual as a percentage of budget, and the change from the project before it. The agent sets the budgets; this page shows them and changes nothing.',
     'projects.toBudgets': 'Back to Budgets',
     'projects.chosen': 'Projects to compare, in order',
     'projects.pick':
@@ -2324,21 +2327,25 @@ export default language({
     'projects.remove': 'Remove {project}',
     'projects.add': 'Add a project',
     'projects.addChoose': 'Choose a project…',
-    'projects.none':
-      'No project yet. Projects are set up under Cost centres and projects.',
+    'projects.none': 'No project yet. Projects are set up under',
+    'projects.noneLink': 'Cost centres and projects',
     'projects.help':
       'A project’s figures cover the whole project, whatever the dates: every posted entry tagged with it, and every budget line naming it, in any fiscal year. So costs paid in the year before an event count for that event.',
     'projects.conflict':
-      '{project} has budget lines in {budgets}, which cover the same year, so its budget would count twice. Choose the budgets to count.',
-    'projects.whichBudgets': 'Budgets to count',
+      '{project} has budget lines in {budgets}, both for {year}, so its budget would count twice. Choose one budget for each year below; the other budgets always count.',
+    'projects.overlap.two': '{project} has two budgets for {year}:',
+    'projects.overlap.many': '{project} has {count} budgets for {year}:',
     'projects.countThese': 'Count these budgets',
-    'projects.counted': 'Budgets counted: {budgets}.',
-    'projects.countAll': 'Count every budget',
+    'projects.counted': 'Budgets counted where they overlap: {budgets}.',
+    'projects.chooseAgain': 'Choose again',
     'projects.noRows': 'Nothing is budgeted or recorded for these projects.',
     'projects.frame': 'Projects compared, by account',
     'projects.percent': '% of budget',
     'projects.change': 'Change from {previous}',
     'projects.changePercent': 'Change %',
+    'projects.changeFrom': 'Change from',
+    'projects.figuresLine': 'Budget {budget} · Actual {actual} · {percent}',
+    'projects.changeLine': 'Change from {previous}: {amount} ({percent})',
     'projects.section.income': 'Income',
     'projects.section.expense': 'Expenses',
     'projects.total.income': 'Total income',
@@ -2348,10 +2355,8 @@ export default language({
     'projects.budgetsTitle': 'Budgets summed for each project',
     'projects.budgetsOf': '{project}: {budgets}',
     'projects.budgetsNone': '{project}: no budget',
-    'projects.unticked':
-      'Budgets not ticked are not counted, for any project. Tick one of the two that cover the same year.',
     'projects.whole':
-      'Actual is in the account’s own direction (income: credit − debit; expenses: debit − credit). Year-end closing entries are left out. A total’s budget adds up the accounts that have one, while its actual counts every account, so an unbudgeted cost raises the total’s percentage; the net’s budget counts a section with no budget as 0. Percentages are rounded to one decimal; “—” means there is nothing to divide by.',
+      'Actual is in the account’s own direction: income is money earned (credit − debit), expenses are money spent (debit − credit). Year-end closing entries are left out. Totals include accounts with no budget: a total’s budget adds up the accounts that have one, while its actual counts every account, so an unbudgeted cost raises the total’s percentage. The net’s budget counts a section with no budget as 0. Percentages are rounded to one decimal; “—” means there is nothing to divide by.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Posting would stop: an account is disabled',
     'disabled.item': '{document} posts to {accounts}, now disabled.',
