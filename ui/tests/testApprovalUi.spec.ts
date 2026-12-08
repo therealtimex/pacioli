@@ -18047,6 +18047,85 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
     ],
     'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +'
   );
+  // v3: where the frame opens (S3 1), the page CSV's last row (S3 2), the
+  // Budgets link's address (S4 4).
+  const f = (project: string, budget: string | null, change: boolean) => ({
+    project,
+    budget,
+    actual: '1.00',
+    percentOfBudget: null,
+    change: change ? { amount: '0.00', percent: null } : null,
+  });
+  const small = {
+    projects: ['A', 'B'],
+    currency: 'USD',
+    budgets: ['E 2024', 'R 2025'],
+    budgetsByProject: [
+      {
+        project: 'A',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+        ],
+      },
+      {
+        project: 'B',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+          { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        ],
+      },
+    ],
+    overlaps: [],
+    note: '',
+    income: {
+      accounts: [],
+      total: { projects: [f('A', null, false), f('B', null, true)] },
+    },
+    expense: {
+      accounts: [],
+      total: { projects: [f('A', null, false), f('B', null, true)] },
+    },
+    net: { projects: [f('A', null, false), f('B', null, true)] },
+  };
+  const conflict = { project: 'P', budgets: ['O 2025', 'R 2025'], overlaps };
+  t.deepEqual(
+    [
+      pc.frameStart(768, 1354, 718),
+      pc.frameStart(640, 1354, 590),
+      pc.frameStart(639, 1354, 590),
+      pc.frameStart(1280, 900, 974),
+      pc
+        .sideBySideCsv(small, {
+          account: 'Account',
+          budget: 'Budget',
+          actual: 'Actual',
+          percent: '%',
+          change: (p) => `Change from ${p}`,
+          changePercent: 'Change %',
+          totalIncome: 'Total income',
+          totalExpense: 'Total expenses',
+          net: 'Net',
+          budgetsSummed: 'Budgets summed',
+        })
+        .trimEnd()
+        .split('\n')
+        .slice(-1)[0],
+      pc.compareQuery('P', 'R 2025', conflict),
+      pc.compareQuery('P', 'E 2024', conflict),
+      pc.compareQuery('P', 'R 2025', null),
+    ],
+    [
+      636,
+      764,
+      0,
+      0,
+      'Budgets summed,E 2024 (2024),,,E 2024 (2024) + R 2025 (2025),,,,',
+      { projects: ['P'], budgets: ['R 2025'] },
+      { projects: ['P'] },
+      { projects: ['P'] },
+    ],
+    'v3: the frame opens at its end wherever the table shows (768: 636 px in; 640 too), at its start below 640 (S3 1); the page CSV ends with "Budgets summed", each project’s list in its Budget column (S3 2); the Budgets link carries the budget read only when it is in an overlap (S4 4)'
+  );
 
   // On the suite's server: two synthetic events, a budget naming each,
   // food posted on each through approval.
@@ -18278,6 +18357,22 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
   );
   page.unmount();
 
+  // v3 (S4 4): a revision of T93 Plan for the same year, naming Fest B, so
+  // T93 Plan is in Fest B's overlap.
+  await agentTool('set_budget', {
+    idempotencyKey: key('t93-budget-revised'),
+    name: 'T93 Plan revised',
+    fromDate,
+    toDate,
+    lines: [
+      {
+        account: 'T93 Food',
+        period: '2026-11',
+        amount: '85',
+        project: 'T93 Fest B',
+      },
+    ],
+  });
   const calls: [string, Record<string, unknown>][] = [];
   const recording = {
     ...api,
@@ -18334,9 +18429,9 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       })} ${translate('en', 'budgets.compareProject', {
         project: 'T93 Fest B',
       })}.`,
-      '/budgets/projects?projects=T93 Fest B',
+      '/budgets/projects?projects=T93 Fest B&budgets=T93 Plan',
     ],
-    'the budgets page asks the variance for the project in its address (80 budgeted on B), offers the filter and links Projects compared; v2 (S3 5): narrowed to a project, it says it shows one year and links the comparison with that project chosen'
+    'the budgets page asks the variance for the project in its address (80 budgeted on B), offers the filter and links Projects compared; v2 (S3 5): narrowed to a project, it says it shows one year and links the comparison with that project chosen; v3 (S4 4): T93 Plan is in Fest B’s overlap, so the link carries it'
   );
   bPage.unmount();
   t.end();
