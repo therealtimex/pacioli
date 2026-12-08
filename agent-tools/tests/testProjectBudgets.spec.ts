@@ -507,6 +507,144 @@ test('v2 (R2): set_budget finds a project and a cost centre whatever the letter 
   );
 });
 
+test("v4 (verifier R1): the overlap choice is per project; another project's lines in the unchosen budget still count", async (t) => {
+  const FAIR = 'Fair 2027';
+  const GALA = 'Gala 2027';
+  for (const p of [FAIR, GALA]) await write('create_project', { name: p });
+  const plan = (name: string, year: string, lines: Any[]) =>
+    write('set_budget', {
+      name,
+      fromDate: `${year}-01-01`,
+      toDate: `${year}-12-31`,
+      lines,
+    });
+  // The verifier's case: Plan 2027 holds the fair's food and the gala's
+  // venue; its revision holds the fair's food only.
+  await plan('Plan 2027', '2027', [
+    { account: a.food, period: '2027-05', amount: '8500', project: FAIR },
+    { account: a.venue, period: '2027-05', amount: '4000', project: GALA },
+  ]);
+  await plan('Plan 2027 revised', '2027', [
+    { account: a.food, period: '2027-05', amount: '9000', project: FAIR },
+  ]);
+  const row = (c: Any, account: string, i: number) =>
+    c.expense.accounts.find((r: Any) => r.account === account)?.projects[i]
+      ?.budget ?? null;
+  const names = (c: Any) =>
+    c.budgetsByProject.map((x: Any) => [
+      x.project,
+      x.budgets.map((b: Any) => b.name),
+    ]);
+  const alone = await read('get_project_comparison', { projects: [GALA] });
+  const pair = await read('get_project_comparison', {
+    projects: [FAIR, GALA],
+    budgets: ['Plan 2027 revised'],
+  });
+  t.deepEqual(
+    [
+      row(alone, a.venue, 0),
+      names(alone),
+      row(pair, a.venue, 1),
+      row(pair, a.food, 0),
+      names(pair),
+      pair.overlaps.map((o: Any) => [o.projects, o.counted]),
+    ],
+    [
+      '4000.00',
+      [[GALA, ['Plan 2027']]],
+      '4000.00',
+      '9000.00',
+      [
+        [FAIR, ['Plan 2027 revised']],
+        [GALA, ['Plan 2027']],
+      ],
+      [[[FAIR], 'Plan 2027 revised']],
+    ],
+    "the gala keeps its 4,000 in Plan 2027 whether or not the fair is listed; the fair counts its revision only; the overlap is the fair's alone"
+  );
+  const none = await refused(() =>
+    read('get_project_comparison', { projects: [FAIR, GALA] })
+  );
+  t.deepEqual(
+    [
+      none.code,
+      none.details?.project,
+      (none.details as Any)?.overlaps?.map((o: Any) => o.projects),
+    ],
+    ['CONFLICT', FAIR, [[FAIR]]],
+    'without a choice: refused for the fair only'
+  );
+
+  // The chain, all 2028: A names the fair, B the fair and the gala, C the
+  // gala. The fair's overlap is A/B, the gala's B/C.
+  await plan('A 2028', '2028', [
+    { account: a.food, period: '2028-05', amount: '100', project: FAIR },
+  ]);
+  await plan('B 2028', '2028', [
+    { account: a.food, period: '2028-05', amount: '200', project: FAIR },
+    { account: a.venue, period: '2028-05', amount: '300', project: GALA },
+  ]);
+  await plan('C 2028', '2028', [
+    { account: a.venue, period: '2028-05', amount: '400', project: GALA },
+  ]);
+  const b = await read('get_project_comparison', {
+    projects: [FAIR, GALA],
+    budgets: ['Plan 2027 revised', 'B 2028'],
+  });
+  t.deepEqual(
+    [
+      row(b, a.food, 0),
+      row(b, a.venue, 1),
+      names(b),
+      b.overlaps.map((o: Any) => [
+        o.projects,
+        o.budgets.map((x: Any) => x.name),
+        o.counted,
+      ]),
+    ],
+    [
+      '9200.00',
+      '4300.00',
+      [
+        [FAIR, ['B 2028', 'Plan 2027 revised']],
+        [GALA, ['B 2028', 'Plan 2027']],
+      ],
+      [
+        [[FAIR], ['A 2028', 'B 2028'], 'B 2028'],
+        [[FAIR], ['Plan 2027', 'Plan 2027 revised'], 'Plan 2027 revised'],
+        [[GALA], ['B 2028', 'C 2028'], 'B 2028'],
+      ],
+    ],
+    'the chain: choosing B alone settles both overlaps (fair 9,000 + 200; gala 4,000 + 300)'
+  );
+  const onlyA = await refused(() =>
+    read('get_project_comparison', {
+      projects: [FAIR, GALA],
+      budgets: ['Plan 2027 revised', 'A 2028'],
+    })
+  );
+  t.deepEqual(
+    [onlyA.code, onlyA.details?.project, onlyA.details?.budgets],
+    ['CONFLICT', GALA, ['B 2028', 'C 2028']],
+    'the chain: choosing A alone is refused for the gala (B and C)'
+  );
+  t.ok(
+    /project "Gala 2027" has lines in B 2028 and C 2028, both for 2028/.test(
+      onlyA.message
+    ),
+    `in words: ${onlyA.message}`
+  );
+  const ac = await read('get_project_comparison', {
+    projects: [FAIR, GALA],
+    budgets: ['Plan 2027 revised', 'A 2028', 'C 2028'],
+  });
+  t.deepEqual(
+    [row(ac, a.food, 0), row(ac, a.venue, 1)],
+    ['9100.00', '4400.00'],
+    'A for the fair and C for the gala: B counts for neither'
+  );
+});
+
 test('percentOf: one decimal, half away from zero; null at 0', async (t) => {
   const { percentOf } = await import('../budgets/projects');
   const u = (x: string) => BigInt(x) * 10n ** 12n;
