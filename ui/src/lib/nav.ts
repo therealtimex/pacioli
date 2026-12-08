@@ -5,15 +5,25 @@
  * sections in three groups (NAV_GROUPS). ROUTE_TITLES names every page for
  * the browser tab (S4-1).
  */
-import { computed } from 'vue';
+import { computed, onUnmounted, ref, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import { session } from './session';
 import { isIndia } from './gst';
 
+/** #71 (task 71): which side of the books a page is on. */
+export type Side = 'sales' | 'purchase';
+
 export interface Link {
+  /** A path, with a query when the page has one for its side. */
   to: string;
   key: string;
   exact?: boolean;
+  /**
+   * #71 (task 71): the link is this side's only. Orders are one page for
+   * both sides (?side=purchase); an order's own page says its side
+   * (pageSide). Unsaid, a page is on the sales side.
+   */
+  side?: Side;
   /** Other pages that belong to this link (a lead's page to Contacts). */
   also?: string[];
   /** r40 (#24): shown only for an India company (the GST register). */
@@ -41,10 +51,19 @@ const REPORTS: Link[] = [
   // #43: budgets against actuals.
   { to: '/budgets', key: 'nav.budgets' },
 ];
-const LISTS: Link[] = [
+// #71 (task 71, the sections round): quotes, orders and a new invoice,
+// by side (#47's orders are one page for both, by ?side=). Customers and
+// suppliers have no list of their own yet: contacts stay in Lists.
+const SALES: Link[] = [
   { to: '/quotes', key: 'nav.quotes' },
-  // #47: sales and purchase orders.
-  { to: '/orders', key: 'nav.orders' },
+  { to: '/orders', key: 'nav.orders', side: 'sales' },
+  { to: '/new/sales-invoice', key: 'draft.sales.title' },
+];
+const PURCHASES: Link[] = [
+  { to: '/orders?side=purchase', key: 'nav.orders', side: 'purchase' },
+  { to: '/new/purchase-invoice', key: 'draft.purchase.title' },
+];
+const LISTS: Link[] = [
   { to: '/prices', key: 'nav.prices' },
   // r20: #15 pricing rules and coupons, #16 loyalty.
   { to: '/pricing', key: 'nav.pricing' },
@@ -90,11 +109,17 @@ const TILL: Link[] = [
 export const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
   { to: '/approvals', key: 'nav.approvals' },
+  { to: '/quotes', key: 'nav.sales', children: SALES },
+  {
+    to: '/orders?side=purchase',
+    key: 'nav.purchases',
+    children: PURCHASES,
+  },
   { to: '/tb', key: 'nav.reports', children: REPORTS },
   { to: '/bank', key: 'nav.bank' },
   { to: '/stock/balance', key: 'nav.stock', children: STOCK },
   { to: '/till', key: 'nav.till', children: TILL },
-  { to: '/quotes', key: 'nav.lists', children: LISTS },
+  { to: '/prices', key: 'nav.lists', children: LISTS },
   { to: '/activity', key: 'nav.activity' },
   // #35: where the Human closes the month; r20: with its registers.
   { to: '/month-end', key: 'nav.monthEnd', children: MONTH_END },
@@ -106,18 +131,49 @@ export const GROUPS: Group[] = [
 
 /**
  * #71 (ui r94): the sidebar's groups, by section key, in order. Home and
- * Approvals sit above them (NAV_TOP). Sales and Purchases join Trading with
- * N1; until then quotes and orders are in Lists.
+ * Approvals sit above them (NAV_TOP). Task 71: Sales and Purchases lead
+ * Trading, with quotes and orders under them.
  */
 export const NAV_TOP = ['nav.home', 'nav.approvals'];
 export const NAV_GROUPS: { key: string; sections: string[] }[] = [
-  { key: 'nav.group.trading', sections: ['nav.till', 'nav.bank', 'nav.stock'] },
+  {
+    key: 'nav.group.trading',
+    sections: [
+      'nav.sales',
+      'nav.purchases',
+      'nav.till',
+      'nav.bank',
+      'nav.stock',
+    ],
+  },
   { key: 'nav.group.books', sections: ['nav.reports', 'nav.monthEnd'] },
   {
     key: 'nav.group.manage',
     sections: ['nav.lists', 'nav.activity', 'nav.settings', 'nav.companies'],
   },
 ];
+
+/**
+ * #71 (task 71): the side of the page shown, when its address doesn't say
+ * it (an order's own page, once read). Set with usePageSide.
+ */
+export const pageSide = ref<Side | null>(null);
+
+/**
+ * A page that knows its side (an order) tells the navigation, which opens
+ * Sales or Purchases by it; unset again when the page goes.
+ */
+export function usePageSide(get: () => Side | null) {
+  watchEffect(() => {
+    pageSide.value = get();
+  });
+  onUnmounted(() => {
+    pageSide.value = null;
+  });
+}
+
+/** A link's path, without its query. */
+const pathOf = (to: string) => to.split('?')[0];
 
 /**
  * Which section and page the route is in, for the bar and the Menu alike.
@@ -128,8 +184,14 @@ export function useNav() {
   const route = useRoute();
   const under = (to: string) =>
     route.path === to || route.path.startsWith(`${to}/`);
+  /** The address's side (?side=purchase), else the page's, else sales. */
+  const side = computed<Side>(() =>
+    route.query.side === 'purchase' ? 'purchase' : pageSide.value ?? 'sales'
+  );
   const within = (l: Link) =>
-    (l.exact ? route.path === l.to : under(l.to)) || (l.also ?? []).some(under);
+    ((l.exact ? route.path === pathOf(l.to) : under(pathOf(l.to))) ||
+      (l.also ?? []).some(under)) &&
+    (!l.side || l.side === side.value);
   const groups = computed(() =>
     session.role === 'cashier' ? GROUPS.filter((g) => g.to === '/till') : GROUPS
   );

@@ -620,6 +620,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'api/approvals?status=pending&limit=1'
       ),
 
+    /**
+     * #71 (task 71): how many requests wait for a decision (#70's inbox
+     * route with no rows: `limit=0` describes none), for the navigation.
+     */
+    waitingCount: async (token: string) =>
+      (
+        await call<{ waitingCount: number }>(
+          token,
+          'GET',
+          'api/approvals?kind=all&limit=0'
+        )
+      ).waitingCount,
+
     /** `selfApproved: true` lists self-approvals only (#11). */
     listBatches: (token: string, status?: string, selfApproved?: boolean) =>
       call<{ batches: Batch[] }>(

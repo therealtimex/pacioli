@@ -42,9 +42,10 @@
 # 277 with r103's testLoyaltySubCent (core2 r103); 278 on master with
 # testApprovalLoyaltyFresh turned on (d169ae61); 279 with #84's
 # testTillCompanyDay (core2 r105).
+# 280 with #71's testNavSections (task 71).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=279
+MIN_SPEC_FILES=280
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

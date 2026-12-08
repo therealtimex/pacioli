@@ -77,6 +77,7 @@ watch([period, format], () => void tb.load());
     <Card
       v-if="view"
       id="tb-panel"
+      tabindex="0"
       as="div"
       class="overflow-x-auto box-hug"
       role="tabpanel"

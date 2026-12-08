@@ -168,15 +168,14 @@ const typeName = (
             : t('doc.lines')
         }}
       </h4>
-      <!-- Below 480 px each line is a card (tbl-cards in styles.css): the
-           account (and the invoice it settles), then every other fact
-           labelled, the empty side left out.
-           Nothing is cut or hidden; the roles keep it a table for screen
-           readers. From 480 px up, the table. -->
+      <!-- Below 640 px each line is a card (tbl-cards-wide in styles.css;
+           #71, task 71: the 560 px panel too): the account (and the invoice
+           it settles), then every other fact labelled, the empty side left
+           out. Nothing is cut or hidden; the roles keep it a table for
+           screen readers. From 640 px up, the table. -->
       <div class="overflow-x-auto">
         <table
-          class="tbl tbl-cards"
-          :class="{ 'tbl-cards-wide': hasForeign }"
+          class="tbl tbl-cards tbl-cards-wide"
           role="table"
           data-test="lines"
         >

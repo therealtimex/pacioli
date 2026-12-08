@@ -2978,6 +2978,11 @@ export default language({
     'app.role.owner': 'Właściciel',
     'app.role.approver': 'Zatwierdzający',
     'app.role.cashier': 'Kasjer',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Sprzedaż',
+    'nav.purchases': 'Zakupy',
+    'nav.waiting': 'Czeka: {count}',
+    'app.menuWaiting': 'Czeka na zatwierdzenie: {count}',
     // #68 P2 (S1-1, S3-8, S3-11): odrzucone wywołania agenta i jego klucz.
     'agentAccess.reason.cashier_sign_ins':
       'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
