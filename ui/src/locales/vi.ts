@@ -3050,10 +3050,40 @@ export default language({
     'settings.zone.confirmWhat':
       'Từ nay mọi thời điểm trên các trang của công ty này hiển thị theo múi giờ đó, cho mọi người đăng nhập vào công ty. Thời điểm đã lưu và ngày theo lịch không thay đổi.',
     'settings.zone.changed':
-      'Thời điểm nay hiển thị theo {zone} (ghi nhận {id}).',
+      'Thời điểm nay hiển thị theo {zone}. Đã ghi nhận: {id}.',
     'settings.zone.change': 'Múi giờ: {from} → {to}',
     'settings.zone.fromCountry': '{zone}, của quốc gia',
     'settings.zone.fallbackWords': 'UTC (chưa chọn)',
+    // ui r135 (Product/UX S3s, S4s on #84 P2).
+    'settings.zone.source.fallbackSeveral':
+      'Dùng UTC cho đến khi bạn chọn: {country} có nhiều múi giờ.',
+    'settings.zone.source.fallbackNone':
+      'Dùng UTC cho đến khi bạn chọn: {country} không có một múi giờ duy nhất.',
+    'settings.zone.backToUtc': 'Quay lại UTC',
+    'settings.zone.confirmUtc': 'Hiển thị lại thời điểm của công ty theo UTC?',
+    'settings.zone.confirmUtcWhat':
+      '{country} không có một múi giờ duy nhất, nên thời điểm hiển thị theo UTC cho đến khi bạn chọn.',
+    'settings.zone.useComputer': 'Dùng {zone}, múi giờ của máy tính này',
+    'home.zone.fallbackSeveral':
+      'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: {country} có nhiều múi giờ.',
+    'home.zone.fallbackNone':
+      'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: {country} không có một múi giờ duy nhất.',
+    // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.cashier_create': 'Thêm thu ngân: {name}',
+    'settings.log.action.cashier_revoke': 'Thu hồi thu ngân: {name}',
+    'settings.log.action.agent_refusals_dismissed':
+      'Ẩn các lệnh gọi bị từ chối của agent',
+    'settings.log.action.agent_token_shown': 'Hiện mã agent',
+    'settings.log.action.agent_token_replaced': 'Thay mã agent: {id}',
+    'settings.log.action.company_create': 'Tạo công ty: {id}',
+    'settings.log.action.company_archive': 'Lưu trữ công ty: {id}',
+    'settings.log.action.company_unarchive': 'Khôi phục công ty: {id}',
+    'settings.log.action.company_rename': 'Đổi tên công ty: {id}',
+    'settings.log.action.company_token_shown': 'Hiện mã duyệt: {id}',
+    'settings.log.action.workspace_bound': 'Liên kết không gian làm việc: {id}',
+    'settings.log.action.workspace_unbound':
+      'Bỏ liên kết không gian làm việc: {id}',
+    'settings.log.action.decide_cancel': 'Quyết định hủy: {name}',
     'home.zone.fallback':
       'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty (quốc gia của công ty có nhiều múi giờ, hoặc không có).',
     'home.zone.pick': 'Chọn múi giờ',
@@ -3064,8 +3094,9 @@ export default language({
       '{country} không có một múi giờ duy nhất. Chọn múi giờ của công ty (không bắt buộc): nếu không chọn, thời điểm hiển thị theo UTC cho đến khi bạn chọn trong Cài đặt.',
     'setup.timeZoneNone': 'UTC cho đến khi bạn chọn trong Cài đặt',
     // A place's own name in this language; any other zone: its IANA name's last part.
-    'zone.city.Asia/Ho_Chi_Minh': 'TP Hồ Chí Minh',
-    'zone.city.Asia/Saigon': 'TP Hồ Chí Minh',
+    // ui r135 (S4 6): Vietnam has one zone: "(giờ Việt Nam)".
+    'zone.city.Asia/Ho_Chi_Minh': 'Việt Nam',
+    'zone.city.Asia/Saigon': 'Việt Nam',
     'zone.city.Asia/Kolkata': 'Kolkata',
     'zone.city.Asia/Calcutta': 'Kolkata',
     'zone.city.Asia/Tokyo': 'Tokyo',

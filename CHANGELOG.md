@@ -22,6 +22,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - A company whose country has no single zone is told on Home that its times read as UTC until a zone is picked.
   - **Setup** and Companies' **New company** say the country's zone, or ask for one (optional) when the country has none or several.
   - Each company's pages use that company's zone. "Today" on a page (a report's default date) is the company's today. Posting and due dates are calendar dates and are unchanged.
+- **The company's time zone, after Product/UX's look** ([#84](https://github.com/therealtimex/pacioli/issues/84), part 2 follow-ups).
+  - A cashier's till shows times in the company's zone too: every page takes the zone from the session (`/api/session`), the same as the owner's pages. Pages wait for it (and try again if the server is briefly away), so a time never shows in the browser's zone first and then changes.
+  - In Settings, a company whose country has no single zone goes back with **Go back to UTC**, saying why. A name the server refuses stays under the field after **Go back**, in the server's words from the name on, and the field takes focus. "Pick the time zone" on Home goes straight to the field.
+  - Picking a zone: this computer's zone is one tap; a typed place ("Los Angeles", "new york") becomes the list's name; the country's own zones come first; names are shown in IANA's spelling (`Asia/Ho_Chi_Minh`, not the browser's `Asia/Saigon`). The same in setup.
+  - Smaller: one pair of brackets in the change notice; the UTC note names the country ("United States has several time zones"); Vietnamese reads "(giờ Việt Nam)"; the settings log words every action (a cashier added or revoked, an owner's action on a company), not only the settings.
 - **The owner's act closes a company's workspace alert, and a tie links neither** ([#83](https://github.com/therealtimex/pacioli/issues/83), part 4).
   - The owner's **Replace agent key**, **Link to a workspace** or **Unlink** on Companies closes that company's workspace alert; a later refusal opens it again. A refusal from before the company's current link says **Before you linked it:** on its row.
   - The owner's Home has one line for each further company whose agent key was refused for its workspace, with **Open Companies** to its row.

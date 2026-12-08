@@ -3105,11 +3105,39 @@ export default language({
     'settings.zone.confirmCountry': 'Go back to the country’s time zone?',
     'settings.zone.confirmWhat':
       'From now on every time on this company’s pages is shown in it, for everyone who signs in to it. Stored times and calendar dates don’t change.',
-    'settings.zone.changed':
-      'Times are now shown in {zone} (recorded as {id}).',
+    'settings.zone.changed': 'Times are now shown in {zone}. Recorded as {id}.',
     'settings.zone.change': 'Time zone: {from} → {to}',
     'settings.zone.fromCountry': '{zone}, the country’s',
     'settings.zone.fallbackWords': 'UTC (none picked)',
+    // ui r135 (Product/UX S3s, S4s on #84 P2).
+    'settings.zone.source.fallbackSeveral':
+      'UTC until you pick one: {country} has several time zones.',
+    'settings.zone.source.fallbackNone':
+      'UTC until you pick one: {country} has no single time zone.',
+    'settings.zone.backToUtc': 'Go back to UTC',
+    'settings.zone.confirmUtc': 'Show this company’s times in UTC again?',
+    'settings.zone.confirmUtcWhat':
+      '{country} has no single time zone, so times are in UTC until you pick one.',
+    'settings.zone.useComputer': 'Use {zone}, this computer’s time zone',
+    'home.zone.fallbackSeveral':
+      'Times on these pages are in UTC until you pick this company’s time zone: {country} has several time zones.',
+    'home.zone.fallbackNone':
+      'Times on these pages are in UTC until you pick this company’s time zone: {country} has no single time zone.',
+    // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.cashier_create': 'Cashier added: {name}',
+    'settings.log.action.cashier_revoke': 'Cashier revoked: {name}',
+    'settings.log.action.agent_refusals_dismissed':
+      'Agent’s refused calls dismissed',
+    'settings.log.action.agent_token_shown': 'Agent key shown',
+    'settings.log.action.agent_token_replaced': 'Agent key replaced: {id}',
+    'settings.log.action.company_create': 'Company created: {id}',
+    'settings.log.action.company_archive': 'Company archived: {id}',
+    'settings.log.action.company_unarchive': 'Company brought back: {id}',
+    'settings.log.action.company_rename': 'Company renamed: {id}',
+    'settings.log.action.company_token_shown': 'Approver key shown: {id}',
+    'settings.log.action.workspace_bound': 'Workspace linked: {id}',
+    'settings.log.action.workspace_unbound': 'Workspace unlinked: {id}',
+    'settings.log.action.decide_cancel': 'Cancellation decided: {name}',
     'home.zone.fallback':
       'Times on these pages are in UTC until you pick this company’s time zone (its country has several, or none).',
     'home.zone.pick': 'Pick the time zone',

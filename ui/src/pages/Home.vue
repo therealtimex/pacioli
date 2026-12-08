@@ -42,8 +42,21 @@ import Label from '../components/ui/Label.vue';
 import Textarea from '../components/ui/Textarea.vue';
 import BankAccounts from '../components/BankAccounts.vue';
 import HomeCharts from '../components/HomeCharts.vue';
+import { countryZoneCase } from '../lib/zone';
 
 const router = useRouter();
+/**
+ * ui r135 (Product/UX S4 5): why the company's times are in UTC, naming
+ * its country and its case when the server says (r105's `countryTimeZones`).
+ */
+function zoneFallbackWords(c: CompanyView): string {
+  const how = countryZoneCase(c.countryTimeZones);
+  return c.country && how === 'several'
+    ? t('home.zone.fallbackSeveral', { country: c.country })
+    : c.country && how === 'none'
+    ? t('home.zone.fallbackNone', { country: c.country })
+    : t('home.zone.fallback');
+}
 const company = useLoad(async () => {
   const { company: c } = await api.view<{ company: CompanyView }>(
     token(),
@@ -382,9 +395,9 @@ onMounted(() => {
           class="text-sm"
           data-test="home-zone-fallback"
         >
-          {{ t('home.zone.fallback') }}
+          {{ zoneFallbackWords(company.data.value) }}
           <router-link
-            :to="{ name: 'settings' }"
+            :to="{ name: 'settings', query: { focus: 'zone' } }"
             class="link ml-1"
             data-test="home-zone-pick"
             >{{ t('home.zone.pick') }}</router-link

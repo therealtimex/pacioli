@@ -35,7 +35,7 @@ export default defineEntry({
   group: 'Setup',
   source: 'SetupTimeZone.vue',
   about:
-    'A new company’s time zone (#84): the country’s, said; asked (optional) when the country has no single one, or the company starts on UTC.',
+    'A new company’s time zone (#84): the country’s, said; asked (optional) when the country has no single one, or the company starts on UTC. ui r135: the country’s zones first, this computer’s zone in one tap, a refusal from the quoted name on.',
   states: [
     {
       id: 'default',
@@ -59,12 +59,13 @@ export default defineEntry({
     {
       id: 'error',
       kind: 'error',
-      label: 'The server refuses an alias, in its words',
+      label:
+        'The server refuses an alias, in its words (its "timeZone:" dropped)',
       render: () =>
         field(
           US,
           'US/Pacific',
-          '"US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+          'timeZone: "US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
           'g-stz-3'
         ),
     },

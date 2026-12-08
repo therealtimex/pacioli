@@ -28,6 +28,9 @@ export interface SessionCompany {
   name: string | null;
   currency: string | null;
   country: string | null;
+  /** ui r135 (core-dev-2 r105): `/api/session`'s company, every role. */
+  timeZone?: string;
+  timeZoneSource?: 'set' | 'country' | 'fallback';
 }
 
 /**

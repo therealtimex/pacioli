@@ -52,12 +52,17 @@ export function day(
   return iso ? formatDay(lang, iso) : '';
 }
 
+/** A calendar date alone (YYYY-MM-DD): no time, so no zone. */
+const CALENDAR_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * #84: the zone this page's times are in: the company's (the company view),
- * the browser's until that answers.
+ * #84: the zone this page's times are in: the company's, from
+ * `/api/session` (every role, ui r135) or the company view (the same
+ * function on the server; Settings keeps both when it changes). The
+ * browser's when neither gives one (an older server, or the tries failed).
  */
 export function zone(): string {
-  return shownZone(session.companyView?.timeZone);
+  return shownZone(session.company?.timeZone ?? session.companyView?.timeZone);
 }
 
 /** #84: that zone's name for people, in the session's language. */
@@ -72,6 +77,9 @@ export function zoneName(): string {
  */
 export function whenBare(iso: string | null | undefined) {
   if (!iso) return '';
+  // ui r135 (core-dev-2 r105): a calendar date (a receipt with no time
+  // stored) has no zone: the date as it is, never a made-up time.
+  if (CALENDAR_DATE.test(iso)) return day(iso);
   const p = zonedParts(iso, zone());
   return p ? `${day(p.date)} ${p.time}` : iso;
 }
@@ -81,6 +89,7 @@ export function whenBare(iso: string | null | undefined) {
  * HH:mm and the zone named: "2026-12-07 14:05 (Ho Chi Minh)".
  */
 export function when(iso: string | null | undefined) {
+  if (iso && CALENDAR_DATE.test(iso)) return day(iso);
   const bare = whenBare(iso);
   if (!bare || bare === iso) return bare;
   return t('time.zoned', { time: bare, zone: zoneName() });
