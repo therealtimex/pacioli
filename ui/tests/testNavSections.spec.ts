@@ -530,3 +530,329 @@ test('#71 cards: the owner’s document lines and a document’s ledger are card
     'both take the 639 px cards'
   );
 });
+
+/* ------------------------------------------------------------------ */
+/* v2 (lead's v1 review, S4 1 and S4 2; verifier v1 notes 1 and 3)      */
+/* ------------------------------------------------------------------ */
+
+test('#71 v2 (S4 2): a document’s page opens its section: sales documents Sales, purchase documents Purchases, others none', async (t) => {
+  const list = await mountPage(navBar, { route: '/' });
+  const seen: unknown[] = [];
+  try {
+    for (const at of [
+      '/doc/SalesInvoice/SINV-1001',
+      '/doc/SalesQuote/SQUOT-1001',
+      '/doc/SalesOrder/SO-1001',
+      '/doc/PurchaseInvoice/PINV-1001',
+      '/doc/PurchaseOrder/PO-1001',
+      '/doc/JournalEntry/JV-1001',
+      '/doc/Payment/PAY-1001',
+      '/doc/SalesInvoiceX/X-1',
+    ]) {
+      await list.push(at);
+      seen.push([at, open(list.root), current(list.root)]);
+    }
+  } finally {
+    list.unmount();
+  }
+  t.deepEqual(
+    seen,
+    [
+      ['/doc/SalesInvoice/SINV-1001', ['nav.sales'], []],
+      ['/doc/SalesQuote/SQUOT-1001', ['nav.sales'], []],
+      ['/doc/SalesOrder/SO-1001', ['nav.sales'], []],
+      ['/doc/PurchaseInvoice/PINV-1001', ['nav.purchases'], []],
+      ['/doc/PurchaseOrder/PO-1001', ['nav.purchases'], []],
+      ['/doc/JournalEntry/JV-1001', [], []],
+      ['/doc/Payment/PAY-1001', [], []],
+      ['/doc/SalesInvoiceX/X-1', [], []],
+    ],
+    'the section opens with its pages under it; no page in it is marked current (the document isn’t one of them)'
+  );
+});
+
+test('#71 v2 (S4 1): the API client says when the approvals changed: after a decision, a request (asked or asked again), a post, a till closing; not after a refusal, a read or a draft', async (t) => {
+  const { createApi } = await import('../src/lib/api');
+  let refuse = false;
+  const api = createApi(
+    'http://pacioli.test/',
+    (async () =>
+      new Response(
+        JSON.stringify(
+          refuse
+            ? { success: false, code: 'CONFLICT', error: 'no' }
+            : {
+                success: true,
+                approval: {},
+                batch: {},
+                approvals: [],
+                result: {},
+              }
+        ),
+        {
+          status: refuse ? 409 : 200,
+          headers: { 'content-type': 'application/json' },
+        }
+      )) as unknown as typeof fetch
+  );
+  const on = (
+    api as unknown as {
+      onApprovalsChanged?: (fn: () => void) => () => void;
+    }
+  ).onApprovalsChanged;
+  t.equal(typeof on, 'function', 'the client offers onApprovalsChanged');
+  if (typeof on !== 'function') return;
+  let changed = 0;
+  const stop = on(() => changed++);
+  const seen: [string, number][] = [];
+  const step = async (what: string, p: () => Promise<unknown>) => {
+    try {
+      await p();
+    } catch {
+      /* a refusal: counted below */
+    }
+    seen.push([what, changed]);
+  };
+  const tk = 'approver-sample';
+  const decision = {
+    decision: 'approve' as const,
+    approverId: 'Sample Owner',
+    reason: 'Checked',
+  };
+  await step('decide', () => api.decide(tk, 'APR-0001', decision));
+  await step('request', () =>
+    api.requestApproval(tk, {
+      draftedBy: 'Sample Owner',
+      reason: 'r',
+      schemaName: 'JournalEntry',
+      name: 'JV-1001',
+    })
+  );
+  await step('post one', () =>
+    api.postApproval(tk, 'APR-0001', 'Sample Owner')
+  );
+  await step('post a batch', () =>
+    api.postBatch(tk, 'APB-0001', 'Sample Owner')
+  );
+  await step('till closing', () => api.till.close(tk, 'TILL-0001', {}));
+  await step('a read', () => api.listApprovals(tk, 'pending'));
+  await step('a draft', () => api.createDraft(tk, 'journal-entry', {}));
+  refuse = true;
+  await step('a refused decision', () => api.decide(tk, 'APR-0002', decision));
+  refuse = false;
+  stop();
+  await step('after stop', () => api.decide(tk, 'APR-0003', decision));
+  t.deepEqual(
+    seen,
+    [
+      ['decide', 1],
+      ['request', 2],
+      ['post one', 3],
+      ['post a batch', 4],
+      ['till closing', 5],
+      ['a read', 5],
+      ['a draft', 5],
+      ['a refused decision', 5],
+      ['after stop', 5],
+    ],
+    'one signal per change that went through; none for a read, a draft or a refusal; none once stopped'
+  );
+});
+
+/** The shell (App.vue) below 1024 px, with an approver signed in. */
+async function withShell(
+  api: Record<string, unknown>,
+  body: (app: Awaited<ReturnType<typeof mountPage>>) => Promise<void>
+) {
+  const ses = await import('../src/lib/session');
+  const g = globalThis as unknown as { window?: unknown };
+  const hadWindow = 'window' in g;
+  const windowBefore = g.window;
+  const tokenBefore = ses.session.token;
+  const nameBefore = ses.session.name;
+  const roleBefore = ses.session.role;
+  const store = {
+    getItem: () => null,
+    setItem: () => undefined,
+    removeItem: () => undefined,
+  };
+  g.window = {
+    addEventListener() {},
+    removeEventListener() {},
+    matchMedia: () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+    localStorage: store,
+    sessionStorage: store,
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        session: async () => ({
+          company: { id: 'main', name: 'Sample Co', currency: 'USD' },
+        }),
+        companies: async () => ({ owner: true, companies: [] }),
+        view: async () => ({ company: {} }),
+        ...api,
+      },
+      token: () => ses.session.token ?? '',
+      handleError: String,
+    },
+    'lib/build': { checkBuild: async () => undefined, build: { newer: false } },
+  };
+  try {
+    ses.signIn('approver-sample', 'Sample Owner');
+    const app = await mountPage(path.join(root, 'ui/src/App.vue'), {
+      route: '/',
+      mocks,
+    });
+    try {
+      await body(app);
+    } finally {
+      app.unmount();
+    }
+  } finally {
+    if (tokenBefore)
+      ses.signIn(tokenBefore, nameBefore, roleBefore ?? 'approver');
+    else ses.signOut();
+    if (hadWindow) g.window = windowBefore;
+    else delete g.window;
+  }
+}
+
+test('#71 v2 (S4 1): when the approvals change, the shell reads the count again at once (no page change); it stops listening when it goes', async (t) => {
+  const { waiting } = await import(WAITING);
+  const listeners = new Set<() => void>();
+  let answer = 3;
+  let reads = 0;
+  const seen: unknown[] = [];
+  try {
+    await withShell(
+      {
+        waitingCount: async () => {
+          reads++;
+          return answer;
+        },
+        onApprovalsChanged: (fn: () => void) => {
+          listeners.add(fn);
+          return () => listeners.delete(fn);
+        },
+      },
+      async (app) => {
+        seen.push([reads, waiting.count, listeners.size]);
+        // Approved on this page: one fewer waits.
+        answer = 2;
+        for (const fn of [...listeners]) fn();
+        await settle();
+        seen.push([reads, waiting.count, app.text('menu-waiting')]);
+        // Asked again: one more.
+        answer = 3;
+        for (const fn of [...listeners]) fn();
+        await settle();
+        seen.push([reads, waiting.count, app.text('menu-waiting')]);
+      }
+    );
+    seen.push(listeners.size);
+  } finally {
+    waiting.count = null;
+  }
+  t.deepEqual(
+    seen,
+    [[1, 3, 1], [2, 2, '2'], [3, 3, '3'], 0],
+    'read at start; again on each change, Menu shows it; no listener left after the shell goes'
+  );
+});
+
+test('#71 v2 (verifier v1 note 3): two reads answered out of order: the later ask’s answer stays', async (t) => {
+  const { waiting } = await import(WAITING);
+  const pending: ((n: number) => void)[] = [];
+  let final: unknown = null;
+  try {
+    await withShell(
+      {
+        waitingCount: () =>
+          new Promise<number>((resolve) => pending.push(resolve)),
+      },
+      async (app) => {
+        await app.push('/pl');
+        // Two asks open: the first (at start) and the second (after /pl).
+        const [first, second] = pending;
+        second(4);
+        await settle();
+        first(9);
+        await settle();
+        final = [pending.length, waiting.count, app.text('menu-waiting')];
+      }
+    );
+  } finally {
+    waiting.count = null;
+  }
+  t.deepEqual(final, [2, 4, '4'], 'the earlier ask’s late 9 is dropped');
+});
+
+test('#71 v2 (verifier v1 note 1): a purchase order’s own page, once read, opens Purchases; gone, it says nothing', async (t) => {
+  const nav = await import('../src/lib/nav');
+  const side = pageSideOf(nav);
+  const order = {
+    schemaName: 'PurchaseOrder',
+    name: 'PO-0001',
+    party: 'Sample Supplier',
+    date: '2026-05-02',
+    expectedDate: '2026-05-20',
+    status: 'confirmed',
+    statusReason: null,
+    currency: 'USD',
+    exchangeRate: null,
+    quote: null,
+    terms: null,
+    paymentTermDays: null,
+    lines: [],
+    netTotal: '0.00',
+    taxes: [],
+    grandTotal: '0.00',
+    progress: { lines: [], state: 'open', toDeliver: false, toBill: false },
+    documents: [],
+    signOff: null,
+  };
+  const list = await mountPage(navBar, { route: '/orders/PO-0001' });
+  const seen: unknown[] = [];
+  try {
+    seen.push(open(list.root));
+    const page = await mountPage(
+      path.join(root, 'ui/src/pages/OrderDetail.vue'),
+      {
+        route: '/orders/PO-0001',
+        props: { name: 'PO-0001' },
+        mocks: {
+          // task 71 v2 verifier note 1: share lib/download's mock, so the
+          // cached PrintButton doesn't bind the real one for later specs.
+          'lib/download': { downloadBytes() {}, downloadText() {} },
+          'lib/useApi': {
+            api: { view: async () => ({ order }) },
+            token: () => 'approver-sample',
+            handleError: String,
+          },
+        },
+      }
+    );
+    await settle();
+    seen.push([side.value, open(list.root), current(list.root)]);
+    page.unmount();
+    await settle();
+    seen.push([side.value, open(list.root)]);
+  } finally {
+    side.value = null;
+    list.unmount();
+  }
+  t.deepEqual(
+    seen,
+    [
+      ['nav.sales'],
+      ['purchase', ['nav.purchases'], ['/orders?side=purchase']],
+      [null, ['nav.sales']],
+    ],
+    'Sales until the order is read, then Purchases with its orders current; the page gone, the side is forgotten'
+  );
+});
