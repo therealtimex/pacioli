@@ -178,6 +178,40 @@ export function andList(names: string[], lang: Lang = 'en'): string {
   return names.join(', ');
 }
 
+/** v3 (S3 1): the table shows, and so opens at its end, from this width. */
+export const TABLE_FROM_PX = 640;
+
+/**
+ * v3 (S3 1): where the frame opens: at its end (the newest project next to
+ * the Account column) wherever the table shows; at its start below.
+ */
+export const frameStart = (
+  viewportWidth: number,
+  scrollWidth: number,
+  clientWidth: number
+): number =>
+  viewportWidth >= TABLE_FROM_PX ? Math.max(0, scrollWidth - clientWidth) : 0;
+
+/**
+ * v3 (S4 4): the comparison's address from Budgets narrowed to a project:
+ * the project, and the budget being read when it is in one of the
+ * project's overlaps (so the comparison counts what was just read).
+ */
+export function compareQuery(
+  project: string,
+  budget: string | null,
+  conflict: BudgetsConflict | null
+): { projects: string[]; budgets?: string[] } {
+  const inOverlap =
+    budget !== null &&
+    (conflict?.overlaps ?? []).some((o) =>
+      o.budgets.some((b) => b.name === budget)
+    );
+  return inOverlap
+    ? { projects: [project], budgets: [budget] }
+    : { projects: [project] };
+}
+
 /** The sections in order, with their words' keys. */
 export const SECTIONS = ['income', 'expense'] as const;
 export type Section = typeof SECTIONS[number];
@@ -292,6 +326,8 @@ export function sideBySideCsv(
     totalIncome: string;
     totalExpense: string;
     net: string;
+    /** v3 (S3 2): the last row's label, "Budgets summed". */
+    budgetsSummed: string;
   }
 ): string {
   const head = [words.account];
@@ -326,5 +362,13 @@ export function sideBySideCsv(
     );
   }
   out.push(row(words.net, c.net.projects));
+  // v3 (S3 2): what "budget" means, each project's list in its Budget column.
+  const summed = [words.budgetsSummed];
+  c.projects.forEach((p, i) => {
+    const of = c.budgetsByProject?.find((x) => x.project === p);
+    summed.push(of ? budgetsText(of) : '', '', '');
+    if (i > 0) summed.push('', '');
+  });
+  out.push(summed.map(csvCell).join(','));
   return `${out.join('\n')}\n`;
 }

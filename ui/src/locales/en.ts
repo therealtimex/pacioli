@@ -2355,6 +2355,7 @@ export default language({
     'projects.net': 'Net (income − expenses)',
     'projects.noBudget': 'no budget',
     'projects.budgetsTitle': 'Budgets summed for each project',
+    'projects.budgetsSummed': 'Budgets summed',
     'projects.budgetsOf': '{project}: {budgets}',
     'projects.budgetsNone': '{project}: no budget',
     'projects.whole':

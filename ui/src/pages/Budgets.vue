@@ -43,6 +43,13 @@ import {
   readDimensions,
   type DimensionQuery,
 } from '../lib/dimensions';
+import {
+  budgetsConflictOf,
+  compareQuery,
+  comparisonParams,
+  type BudgetsConflict,
+} from '../lib/projectComparison';
+import { ApiError } from '../lib/api';
 import { t, tn } from '../lib/session';
 import { amt, dateRange, periodText, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -118,6 +125,32 @@ function setDims(x: DimensionQuery) {
     unassigned: x.unassigned,
   });
 }
+
+/**
+ * v3 (S4 4): narrowed to a project, whether the budget being read is in
+ * one of the project's overlaps (the comparison's 409), so the link to the
+ * comparison carries it and counts what was just read.
+ */
+const projectOverlap = ref<BudgetsConflict | null>(null);
+watch(
+  () => JSON.stringify([dims.value.project ?? null, chosen.value ?? null]),
+  async () => {
+    projectOverlap.value = null;
+    const project = dims.value.project;
+    if (typeof project !== 'string' || !project || !chosen.value) return;
+    try {
+      await api.view(
+        token(),
+        'project-comparison',
+        comparisonParams([project], [])
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409)
+        projectOverlap.value = budgetsConflictOf(err.details);
+    }
+  },
+  { immediate: true }
+);
 
 const detail = useLoad(async () =>
   chosen.value
@@ -400,7 +433,7 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
           class="link"
           :to="{
             name: 'project-comparison',
-            query: { projects: [dims.project] },
+            query: compareQuery(dims.project, chosen ?? null, projectOverlap),
           }"
           data-test="budget-project-compare"
           >{{

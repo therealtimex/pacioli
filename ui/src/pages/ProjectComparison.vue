@@ -34,6 +34,7 @@ import {
   changePercentText,
   comparisonCsvName,
   comparisonParams,
+  frameStart,
   MAX_PROJECTS,
   moved,
   namesFromQuery,
@@ -148,7 +149,12 @@ async function add(name: string) {
   adding.value = '';
   if (!name || chosen.value.length >= MAX_PROJECTS) return;
   await setProjects([...chosen.value, name]);
-  void focusAfter(() => `[data-test="projects-chosen"][data-project="${esc(name)}"]`);
+  // v3 (S4 3): stay on the Add list while it is there; the chip after the last.
+  void focusAfter(() =>
+    globalThis.document?.querySelector?.('#projects-add')
+      ? '#projects-add'
+      : `[data-test="projects-chosen"][data-project="${esc(name)}"]`
+  );
 }
 
 const comparison = useLoad<{
@@ -177,9 +183,33 @@ const conflict = computed(() => comparison.data.value?.conflict ?? null);
 
 /** S2-1: one pick per overlap, as the address had it. */
 const picks = ref<(string | null)[]>([]);
-watch(conflict, (x) => {
-  picks.value = x ? picksOf(x.overlaps, budgetsChosen.value) : [];
+/** v3 (S4 2): "Choose again" keeps the counted budgets selected. */
+const lastCounted = ref<string[]>([]);
+const focusChoice = ref(false);
+watch(conflict, async (x) => {
+  picks.value = x
+    ? picksOf(
+        x.overlaps,
+        budgetsChosen.value.length ? budgetsChosen.value : lastCounted.value
+      )
+    : [];
+  if (!x || !focusChoice.value) return;
+  focusChoice.value = false;
+  await nextTick();
+  const radios = [
+    ...(globalThis.document?.querySelectorAll?.(
+      '[data-test="projects-budget"]'
+    ) ?? []),
+  ] as HTMLInputElement[];
+  (radios.find((r) => r.checked) ?? radios[0])?.focus?.();
 });
+async function chooseAgain() {
+  lastCounted.value = (c.value?.overlaps ?? [])
+    .map((o) => o.counted)
+    .filter((b): b is string => Boolean(b));
+  focusChoice.value = true;
+  await setBudgets([]);
+}
 const allPicked = computed(
   () => picks.value.length > 0 && picks.value.every(Boolean)
 );
@@ -205,6 +235,7 @@ async function csv() {
         totalIncome: t('projects.total.income'),
         totalExpense: t('projects.total.expense'),
         net: t('projects.net'),
+        budgetsSummed: t('projects.budgetsSummed'),
       })
     : '';
 }
@@ -277,10 +308,21 @@ watch(c, async (x) => {
       ) as HTMLElement | null
     )?.focus?.();
   }
+  // v3 (S3 1): at its end wherever the table shows (from 640 px).
   const el = frame.value?.$el;
-  const wide = globalThis.matchMedia?.('(min-width: 1024px)')?.matches;
-  if (el && wide) el.scrollLeft = el.scrollWidth;
+  if (el)
+    el.scrollLeft = frameStart(
+      globalThis.innerWidth ?? 0,
+      el.scrollWidth,
+      el.clientWidth
+    );
+  onFrameScroll();
 });
+/** v3 (S4 1): scrolled from its start, a fade by the Account column. */
+const scrolled = ref(false);
+function onFrameScroll() {
+  scrolled.value = (frame.value?.$el?.scrollLeft ?? 0) > 0;
+}
 
 watch(
   () => JSON.stringify([chosen.value, budgetsChosen.value]),
@@ -483,7 +525,7 @@ watch(
             type="button"
             class="link"
             data-test="projects-budgets-again"
-            @click="setBudgets([])"
+            @click="chooseAgain"
           >
             {{ t('projects.chooseAgain') }}
           </button>
@@ -503,6 +545,8 @@ watch(
           tabindex="0"
           as="div"
           class="pc-frame overflow-x-auto hidden sm:block"
+          :class="{ 'pc-scrolled': scrolled }"
+          @scroll.passive="onFrameScroll"
           role="region"
           :aria-label="t('projects.frame')"
           data-test="projects-frame"
@@ -740,6 +784,27 @@ watch(
     left: 0.75rem;
   }
 }
+/* v3 (S4 1): scrolled from its start, a soft fade just right of the
+   sticky Account column, so a figure cut there reads as cut. */
+@media (min-width: 640px) {
+  .pc-frame.pc-scrolled .pc-table .pc-stick::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -1.25rem;
+    width: 1.25rem;
+    pointer-events: none;
+    background: linear-gradient(to right, var(--color-surface), transparent);
+  }
+  .pc-frame.pc-scrolled .pc-table tr.bg-surface-subtle > .pc-stick::after {
+    background: linear-gradient(
+      to right,
+      var(--color-surface-subtle),
+      transparent
+    );
+  }
+}
 /* S3 4: a disabled arrow reads as unavailable, not as a pressable button. */
 .pc-arrow.ui-btn:disabled,
 .pc-arrow.ui-btn:disabled:hover {
@@ -784,6 +849,9 @@ watch(
   .pc-page .pc-stick,
   .pc-page .pc-stick-span {
     position: static !important;
+  }
+  .pc-page .pc-stick::after {
+    display: none !important;
   }
 }
 @page {

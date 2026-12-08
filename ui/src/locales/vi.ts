@@ -2312,6 +2312,7 @@ export default language({
     'projects.net': 'Chênh lệch (doanh thu − chi phí)',
     'projects.noBudget': 'không có ngân sách',
     'projects.budgetsTitle': 'Ngân sách được cộng cho từng dự án',
+    'projects.budgetsSummed': 'Ngân sách được cộng',
     'projects.budgetsOf': '{project}: {budgets}',
     'projects.budgetsNone': '{project}: không có ngân sách',
     'projects.whole':

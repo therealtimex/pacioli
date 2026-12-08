@@ -2464,6 +2464,7 @@ export default language({
     'projects.net': 'Wynik (przychody − koszty)',
     'projects.noBudget': 'brak budżetu',
     'projects.budgetsTitle': 'Budżety zsumowane dla każdego projektu',
+    'projects.budgetsSummed': 'Zsumowane budżety',
     'projects.budgetsOf': '{project}: {budgets}',
     'projects.budgetsNone': '{project}: brak budżetu',
     'projects.whole':
