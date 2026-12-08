@@ -29,6 +29,10 @@ export interface DonorContribution {
   acknowledgment: string | null;
   /** v2: credit notes against this gift, netted into amount. */
   returns?: DonorReturn[];
+  /** v2 addendum: a gift by invoice counts only for what was paid. */
+  invoiceDate?: string | null;
+  invoiced?: string;
+  pledged?: string;
 }
 
 export interface DonorReturn {
@@ -57,6 +61,16 @@ export interface Donor {
   total: string;
   valueInReturn: string;
   deductible: string;
+  /** v2 addendum: invoiced but not yet paid at the year's end. */
+  pledged?: string;
+  pledges?: {
+    schemaName: string;
+    name: string;
+    date: string;
+    kind: string;
+    invoiced: string;
+    pledged: string;
+  }[];
   lastAcknowledgment: { name: string; date: string } | null;
 }
 

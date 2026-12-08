@@ -260,6 +260,9 @@ export default language({
     'donors.adjustmentsHelp':
       'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
     'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
+    'donors.pledgedHelp':
+      'Invoiced but not paid by the year’s end. A letter counts only what was received.',
+    'donors.pledged': 'Pledged, not yet received',
     'donors.value.needsDescription':
       'Say what was given: the letter describes it with its value.',
     'donors.lessReturn': 'less {document} ({amount})',

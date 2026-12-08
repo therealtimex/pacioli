@@ -319,6 +319,29 @@ async function saveValue(c: DonorContribution, row: string) {
             <dd class="tnum font-semibold">{{ amt(d.deductible) }}</dd>
           </div>
         </dl>
+        <!-- v2 addendum (lead): invoiced but not yet paid: no letter line. -->
+        <div
+          v-if="d.pledged && d.pledged !== '0.00'"
+          class="text-sm"
+          data-test="donor-pledged"
+        >
+          <p>
+            {{ t('donors.pledged') }}:
+            <span class="tnum font-semibold">{{ amt(d.pledged) }}</span>
+          </p>
+          <p class="text-text-muted">{{ t('donors.pledgedHelp') }}</p>
+          <ul v-if="d.pledges?.length">
+            <li v-for="pl in d.pledges" :key="pl.schemaName + pl.name">
+              <router-link
+                :to="docTo(pl.schemaName, pl.name)"
+                class="link id"
+                >{{ pl.name }}</router-link
+              >
+              · <span class="tnum">{{ day(pl.date) }}</span> ·
+              <span class="tnum">{{ amt(pl.pledged) }}</span>
+            </li>
+          </ul>
+        </div>
         <div class="overflow-x-auto">
           <table class="tbl tbl-cards" role="table">
             <thead role="rowgroup">

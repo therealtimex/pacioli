@@ -261,6 +261,9 @@ export default language({
       'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập theo hóa đơn của một khoản tài trợ được trừ vào chính khoản đó, cả trong thư.',
     'donors.notInLetter':
       'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
+    'donors.pledgedHelp':
+      'Đã lập hóa đơn nhưng chưa thanh toán đến cuối năm. Thư chỉ tính số tiền đã nhận.',
+    'donors.pledged': 'Đã cam kết, chưa nhận',
     'donors.value.needsDescription':
       'Hãy ghi đã trao gì: thư mô tả nó cùng giá trị.',
     'donors.lessReturn': 'trừ {document} ({amount})',

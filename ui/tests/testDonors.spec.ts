@@ -110,6 +110,17 @@ const donors = (): DonorsView => ({
       total: '1000.00',
       valueInReturn: '120.00',
       deductible: '880.00',
+      pledged: '500.00',
+      pledges: [
+        {
+          schemaName: 'SalesInvoice',
+          name: 'SINV-1004',
+          date: '2026-11-01',
+          kind: 'Cash',
+          invoiced: '500.00',
+          pledged: '500.00',
+        },
+      ],
       lastAcknowledgment: null,
     },
   ],
@@ -276,6 +287,12 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       'Beta: letter sent'
     );
     t.ok(page.text('donor-totals').length > 0, 'totals shown');
+    // v2 addendum (lead): an unpaid invoice is pledged, not received.
+    t.ok(
+      page.text('donor-pledged').includes(m['donors.pledged']) &&
+        page.text('donor-pledged').includes('SINV-1004'),
+      'the sponsor: pledged, not yet received, with the invoice'
+    );
     // v2 (lead): a journal refund the books can't tie to one gift is not in
     // the letter, and the card says so beside it.
     t.ok(

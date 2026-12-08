@@ -280,6 +280,9 @@ export default language({
     'donors.adjustmentsHelp':
       'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca do faktury darowizny pomniejsza tę darowiznę, także w liście.',
     'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
+    'donors.pledgedHelp':
+      'Zafakturowano, ale nie zapłacono do końca roku. List obejmuje tylko otrzymane kwoty.',
+    'donors.pledged': 'Zadeklarowano, jeszcze nie otrzymano',
     'donors.value.needsDescription':
       'Podaj, co przekazano: list opisuje to razem z wartością.',
     'donors.lessReturn': 'minus {document} ({amount})',
