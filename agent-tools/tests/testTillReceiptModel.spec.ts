@@ -576,11 +576,19 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
 
   // 91b v3 (Product/UX S3): the tax id is labelled by the company's
   // country: a US company's is "EIN" in every language.
-  test('91b v3: a US receipt says EIN in en, vi and pl', async (t) => {
+  test('91b v3/v4: a US receipt names the EIN in en, vi and pl', async (t) => {
     await fyo.singles.AccountingSettings?.setAndSync({ taxId: '12-3456789' });
     for (const language of ['en', 'vi', 'pl'] as const) {
       const texts = await drawn(fyo, u.sale, { language });
-      t.ok(texts.includes('EIN: 12-3456789'), `${language}: EIN: 12-3456789`);
+      // 91b v4: EIN alone in en; the word with (EIN) in vi and pl.
+      const ein = `${
+        {
+          en: 'EIN',
+          vi: 'Mã số thuế (EIN)',
+          pl: 'Numer podatkowy (EIN)',
+        }[language]
+      }: 12-3456789`;
+      t.ok(texts.includes(ein), `${language}: ${ein}`);
       t.notOk(
         texts.some((x) => /^(Tax ID|MST|NIP):/.test(x)),
         `${language}: no other label`

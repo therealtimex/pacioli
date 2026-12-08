@@ -388,7 +388,7 @@ async function receive(
 
   // 91b v3 (Product/UX S3): a US company's tax id is "EIN" in every
   // language, on the statement, the invoice and the payment receipt.
-  test('91b v3: US prints in vi and pl say EIN', async (t) => {
+  test('91b v3/v4: US prints in vi and pl name the EIN in brackets', async (t) => {
     await fyo.singles.AccountingSettings?.setAndSync({ taxId: '12-3456789' });
     const { printModel } = await import('../print/printModel');
     const { pdfLibEngine } = await import('../print/pdfEngine');
@@ -406,7 +406,24 @@ async function receive(
         limit: 1,
       })) as Any[]
     )[0].name;
+    // 91b v4: the rule, each country in each language.
+    const { taxIdLabel } = await import('../print/language');
+    t.deepEqual(
+      (['United States', 'Vietnam', 'Poland', 'India'] as const).map((c) =>
+        (['en', 'vi', 'pl'] as const).map((l) => taxIdLabel(c, l))
+      ),
+      [
+        ['EIN', 'Mã số thuế (EIN)', 'Numer podatkowy (EIN)'],
+        ['Tax code (MST)', 'MST', 'Numer podatkowy (MST)'],
+        ['Tax ID (NIP)', 'Mã số thuế (NIP)', 'NIP'],
+        ['Tax ID', 'MST', 'NIP'],
+      ],
+      'the local name alone in its own language, in brackets elsewhere'
+    );
+    // 91b v4: the print language's word, EIN in brackets.
+    const label = { vi: 'Mã số thuế (EIN)', pl: 'Numer podatkowy (EIN)' };
     for (const language of ['vi', 'pl'] as const) {
+      const ein = `${label[language]}: 12-3456789`;
       const out = await read('print_party_statement', {
         party: 'Acme Test',
         fromDate: '2026-02-01',
@@ -414,10 +431,7 @@ async function receive(
         language,
       });
       const texts = (await renderStatement(out.statement)).texts;
-      t.ok(
-        texts.includes('EIN: 12-3456789'),
-        `statement ${language}: EIN: 12-3456789`
-      );
+      t.ok(texts.includes(ein), `statement ${language}: ${ein}`);
       t.notOk(
         texts.some((x) => /^(Tax ID|MST|NIP):/.test(x)),
         `statement ${language}: no other label`
@@ -433,12 +447,13 @@ async function receive(
           'name',
           language
         );
-        t.equal((m as Any).taxIdLabel, 'EIN', `${schemaName} ${language}: EIN`);
-        const drawn = (await pdfLibEngine.render(m, { fontDirs: [] })).texts;
-        t.ok(
-          drawn.includes('EIN: 12-3456789'),
-          `${schemaName} ${language}: drawn EIN: 12-3456789`
+        t.equal(
+          (m as Any).taxIdLabel,
+          label[language],
+          `${schemaName} ${language}: ${label[language]}`
         );
+        const drawn = (await pdfLibEngine.render(m, { fontDirs: [] })).texts;
+        t.ok(drawn.includes(ein), `${schemaName} ${language}: drawn ${ein}`);
       }
     }
     await fyo.singles.AccountingSettings?.setAndSync({ taxId: null });

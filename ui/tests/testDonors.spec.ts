@@ -649,8 +649,9 @@ test('91b v2: the later-year credit note, the words, Value described by its warn
     `a credit note on SINV-1008 (a 2026 gift); the 2026 letter isn't changed (${rowText})`
   );
   t.ok(
-    /later year/.test(m['donors.adjustmentsHelp']),
-    'the help says a later year is not netted'
+    m['donors.adjustmentsHelp'] ===
+      'Refunds and gifts returned in full are taken off Net received. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
+    'v4: the help names Net received; a later year is not netted'
   );
   // S4 4.
   const delta = page.where('data-party', 'Donor Delta')[0];
