@@ -31,7 +31,7 @@ import {
 import { filterOptions, readDimensions } from '../lib/dimensions';
 import type { BudgetSummary } from '../lib/budgets';
 import { ApiError } from '../lib/api';
-import { t } from '../lib/session';
+import { session, t } from '../lib/session';
 import { amt } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -449,7 +449,7 @@ watch(
                   :data-label="`${f.project} · ${t('projects.percent')}`"
                   data-test="projects-percent-cell"
                 >
-                  {{ percentText(f.percentOfBudget) ?? dash }}
+                  {{ percentText(f.percentOfBudget, session.lang) ?? dash }}
                 </td>
                 <template v-if="i > 0">
                   <td
@@ -470,7 +470,12 @@ watch(
                     )}`"
                     data-test="projects-change-percent-cell"
                   >
-                    {{ changePercentText(f.change?.percent ?? null) ?? dash }}
+                    {{
+                      changePercentText(
+                        f.change?.percent ?? null,
+                        session.lang
+                      ) ?? dash
+                    }}
                   </td>
                 </template>
               </template>
@@ -511,7 +516,7 @@ watch(
                   class="num"
                   :data-label="`${f.project} · ${t('projects.percent')}`"
                 >
-                  {{ percentText(f.percentOfBudget) ?? dash }}
+                  {{ percentText(f.percentOfBudget, session.lang) ?? dash }}
                 </td>
                 <template v-if="i > 0">
                   <td
@@ -530,7 +535,12 @@ watch(
                       'projects.changePercent'
                     )}`"
                   >
-                    {{ changePercentText(f.change?.percent ?? null) ?? dash }}
+                    {{
+                      changePercentText(
+                        f.change?.percent ?? null,
+                        session.lang
+                      ) ?? dash
+                    }}
                   </td>
                 </template>
               </template>

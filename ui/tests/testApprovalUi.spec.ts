@@ -17939,6 +17939,7 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
 test('#93: projects compared (the page shows the view’s figures); the budgets page filters by project', async (t) => {
   const pc = await import('../src/lib/projectComparison');
   const { amt } = await import('../src/lib/format');
+  const { formatAmount } = await import('../src/lib/money');
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       Object.keys(TABLES.en)
@@ -17964,6 +17965,7 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       pc.changePercentText('0.0'),
       pc.changePercentText(null),
       pc.percentText('101.6'),
+      pc.percentText('101.6', 'pl'),
       pc.comparisonParams(['A, Ltd', 'B'], []),
       pc.budgetsConflictOf({
         field: 'budgets',
@@ -17979,15 +17981,16 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       ['A', 'C', 'B'],
       ['A', 'B', 'C'],
       '+20.0%',
-      '−4.5%',
+      `${formatAmount('-4.5', 1, 'en')}%`,
       '0.0%',
       null,
       '101.6%',
+      `${formatAmount('101.6', 1, 'pl')}%`,
       { projects: '["A, Ltd","B"]', budgets: undefined, format: undefined },
       { project: 'P', budgets: ['X', 'Y'] },
       null,
     ],
-    'the lib: the address’s projects in order, moving, the percentages, the view’s query (a JSON array), the 409'
+    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark), the view’s query (a JSON array), the 409'
   );
 
   // On the suite's server: two synthetic events, a budget naming each,

@@ -8,6 +8,8 @@
  * from the previous project; each section's total and the net. The page
  * shows the view's figures as they come, so the page and the tool agree.
  */
+import type { Lang } from './i18n';
+import { formatAmount } from './money';
 
 export interface ProjectChange {
   amount: string;
@@ -93,15 +95,20 @@ export function comparisonParams(
   };
 }
 
-/** "101.6 %"-style text for a percentage string, or null for none. */
-export const percentText = (p: string | null): string | null =>
-  p === null ? null : `${p.startsWith('-') ? '−' + p.slice(1) : p}%`;
+/** A percentage string (one decimal) as the language writes it: "101.6%". */
+export const percentText = (
+  p: string | null,
+  lang: Lang = 'en'
+): string | null => (p === null ? null : `${formatAmount(p, 1, lang)}%`);
 
-/** A change's percentage with its sign: "+20.0%", "−4.5%", "0.0%". */
-export function changePercentText(p: string | null): string | null {
+/** A change's percentage with its sign: "+20.0%", "-4.5%", "0.0%". */
+export function changePercentText(
+  p: string | null,
+  lang: Lang = 'en'
+): string | null {
   if (p === null) return null;
-  if (p.startsWith('-')) return `−${p.slice(1)}%`;
-  return /^0(\.0+)?$/.test(p) ? `${p}%` : `+${p}%`;
+  const text = percentText(p, lang)!;
+  return p.startsWith('-') || /^0(\.0+)?$/.test(p) ? text : `+${text}`;
 }
 
 /** The sections in order, with their words' keys. */
