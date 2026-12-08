@@ -34121,6 +34121,52 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
     `the batch summary: "1 claim has lines without a receipt (see the documents below)." above the documents`
   );
   bp.unmount();
+  // Verifier r131 note 1: no summary when no claim has such a line: the same
+  // batch with the claim's lines all receipted, and with no claim at all.
+  for (const [label, claimReceipts] of [
+    ['a claim with every line receipted', { ...claim, withoutReceipt: 0 }],
+    ['no claim', undefined],
+  ] as const) {
+    const plain = <T extends { batch: { items?: unknown[] } }>(out: T) => ({
+      ...out,
+      batch: {
+        ...out.batch,
+        items: (out.batch.items ?? []).map((it) => ({
+          ...(it as object),
+          claimReceipts,
+        })),
+      },
+    });
+    const pp = await mountApp(
+      'BatchDetail.vue',
+      `/a/${batch.id}`,
+      { id: batch.id },
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            getBatch: async (tk: string, id: string) =>
+              plain(await api.getBatch(tk, id)),
+            getBatchItems: async (tk: string, id: string) =>
+              plain(await api.getBatchItems(tk, id)),
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    for (let i = 0; i < 40 && !pp.byTest('summary').length; i++)
+      await settle(2);
+    t.deepEqual(
+      [
+        pp.byTest('summary').length,
+        pp.byTest('batch-claims-without-receipt').length,
+      ],
+      [1, 0],
+      `the batch page with ${label}: no "claims have lines without a receipt" summary`
+    );
+    pp.unmount();
+  }
   t.deepEqual(
     (['en', 'vi', 'pl'] as const).map((lang) =>
       [1, 2, 5].map((n) => translateCount(lang, 'claimReceipts.batch', n))

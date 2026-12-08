@@ -17,6 +17,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ### Fixed
 - **PayPal, Venmo and Eventbrite imports** ([#92](https://github.com/therealtimex/pacioli/issues/92), task 92 follow-ups): **A re-export that overlaps an earlier import** makes a statement of its new rows only, with the opening and closing balance around those rows (from PayPal's running Balance), not the whole file's. When the new rows aren't one unbroken run, or the file has no running balance, no balances are taken and `balanceNote` says why.
+- **Paying a volunteer's claim from a bank line, and claims already paid** ([#96](https://github.com/therealtimex/pacioli/issues/96), agent r177). When money goes out to a party the company owes exactly that amount on one liability (a posted claim, less draft payments), `suggest_matches` suggests a journal entry against that payable instead of a Payment. `get_expense_claims` with `status: open` says how many paid claims it left out (`paidClaimsHidden`, "(n paid claims hidden: status all)").
 
 ## v0.4.6 (preview), 2026-12-08
 
