@@ -59,7 +59,12 @@ export const INVOICE: InvoiceSample = {
       name: 'PAY-1003',
       method: 'Bank transfer',
       amount: '20.00',
-      approval: { id: 'APR-0007', kind: 'single', status: 'pending' },
+      approval: {
+        id: 'APR-0007',
+        kind: 'single',
+        status: 'pending',
+        effectiveStatus: 'pending',
+      },
     },
   ],
   stillOwed: '120.00',

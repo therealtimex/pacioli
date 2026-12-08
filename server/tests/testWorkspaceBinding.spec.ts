@@ -1001,6 +1001,13 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
     { mode: 0o600 }
   );
   fs.writeFileSync(bindingFile('synth-c'), '{ not json', { mode: 0o600 });
+  // tools r115 (verifier-2 r80 note 1, W4): B's, hand-edited, says
+  // `settled` with something other than true: read as not settled.
+  fs.writeFileSync(
+    bindingFile('synth-b'),
+    JSON.stringify({ ...bs, settled: 'yes' }),
+    { mode: 0o600 }
+  );
   // D's gets a byte copy of A's: the same time, so neither is linked (#83
   // P4, verifier r79 note 1: id order would pick one by chance), and the
   // log says so (verifier r78 note 1).
@@ -1055,6 +1062,17 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
     ['synth-ws-a2', 'synth-ws-a2'],
     'both files stay as they were'
   );
+  {
+    const r = await call('GET', '/api/companies', MAIN_TOKEN);
+    const b = (
+      r.json.companies as { id: string; workspace: Record<string, unknown> }[]
+    ).find((c) => c.id === 'synth-b')!;
+    t.deepEqual(
+      [b.workspace.workspaceSlug, 'settled' in b.workspace],
+      [WS_B, false],
+      'W4: B\'s hand-edited `settled: "yes"` is read as not settled (only true is), so its row doesn\'t say it was linked as the one left'
+    );
+  }
   const contest = async () => {
     const r = await call('GET', '/api/companies', MAIN_TOKEN);
     const rows = r.json.companies as {
@@ -1117,6 +1135,11 @@ test('a restart reads the bindings back at the boot; a copied workspace.json goe
       [null, null, null],
     ],
     "a third company's Link is refused; the owner's Link of A settles it: D's file goes (logged), A answers from it, D is refused, no tie is left"
+  );
+  t.equal(
+    JSON.parse((await record(keys.a.approver)).text).company.settledAt,
+    null,
+    "tools r116: A linked by the owner's own Link (not as the one left) has no settledAt"
   );
   t.deepEqual(
     [await seen(keys.main, 'synth-ws-m3'), binding('main')?.workspaceSlug],
@@ -1219,7 +1242,7 @@ test('verifier-2 r78: a tie of three stays a tie while two are left; when the ow
       moved.status,
       logged.some((l) =>
         l.includes(
-          'company synth-f was linked to another workspace, so company synth-a, the one left set to workspace synth-ws-a2 from the same time, is linked to it from its workspace.json'
+          'company synth-f was linked to another workspace, so company synth-a, set to workspace synth-ws-a2 from the same time, is linked to it now, as the only company left (written to its workspace.json)'
         )
       ),
       await listed(),
@@ -1342,6 +1365,13 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
     ).find((c) => c.id === id)!;
     return x;
   };
+  // tools r115 (verifier-2 r80 note 2): first a call from a workspace that
+  // keeps another company (B's): not the tie's, so a bucket of its own.
+  t.deepEqual(
+    await seen(keys.a.agent, WS_B),
+    [403, 'workspace_has_company', null],
+    "A's call from B's workspace is refused: it keeps another company"
+  );
   t.deepEqual(
     [
       await seen(keys.a.agent, 'synth-ws-a2'),
@@ -1360,6 +1390,24 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
     "tied: A's call from its workspace is refused, in words that say two companies are set to it (lead r113 S3), its row names D, and A's alert is up"
   );
   t.deepEqual(
+    (
+      (await rowOf('synth-a')).workspaceRefusal as unknown as {
+        count: number;
+        reasons: { reason: string; tied: boolean; count: number }[];
+      }
+    ).reasons.map((x) => [x.reason, x.tied, x.count]),
+    [
+      ['workspace_has_company', true, 2],
+      ['workspace_has_company', false, 1],
+    ],
+    'verifier-2 r80 note 2: the two tied calls and the earlier untied one are counted apart, so the tie line counts 2 and the untied one keeps its own line'
+  );
+  t.equal(
+    JSON.parse((await record(keys.a.approver)).text).company.settledAt,
+    null,
+    "tools r116 (Product/UX's new S3): while the tie stands, A's own record has no settledAt"
+  );
+  t.deepEqual(
     await seen(keys.d.agent, 'synth-ws-d3'),
     [200, null, 'Synth D (sample)'],
     "D's agent calls from a workspace no company keeps: D is linked there by that first call"
@@ -1371,7 +1419,7 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
     [
       logged.some((l) =>
         l.includes(
-          'company synth-d was linked to another workspace, so company synth-a, the one left set to workspace synth-ws-a2 from the same time, is linked to it from its workspace.json'
+          'company synth-d was linked to another workspace, so company synth-a, set to workspace synth-ws-a2 from the same time, is linked to it now, as the only company left (written to its workspace.json)'
         )
       ),
       [
@@ -1418,9 +1466,10 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
       own?.lastHeldBy,
       own?.lastWorkspaceSlug,
       record1.text.includes('synth-ws-a2') || record1.text.includes('synth-d'),
+      JSON.parse(record1.text).company.settledAt,
     ],
-    [false, true, null, null, false],
-    "S3: A's own approver (not the owner) reads that the refusal came from a tie, without the workspace or the other company"
+    [false, true, null, null, false, settled?.boundAt],
+    "S3: A's own approver (not the owner) reads that the refusal came from a tie, without the workspace or the other company; tools r116: and since when it is linked as the one left (settledAt)"
   );
   t.deepEqual(
     [
@@ -1444,7 +1493,11 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
       .filter((e) => e.reason === 'workspace_has_company')
       .map((e) => e.tied);
   const tiedBefore = await recentTied();
-  t.ok(tiedBefore.includes(true), "A's recent calls include the tied refusal");
+  t.deepEqual(
+    [tiedBefore.includes(true), tiedBefore.includes(false)],
+    [true, true],
+    "A's recent calls include the tied refusal and the untied one"
+  );
   await running.close();
   running = await startServer({ port: 0, dbPath, newCompany: {} });
   const a2 = await rowOf('synth-a');
@@ -1475,10 +1528,10 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
       [null, null],
       [200, null, 'Synth A (sample)'],
       [200, null, 'Synth D (sample)'],
-      [true],
+      [true, false],
       tiedBefore,
     ],
-    "the same after a restart, its settled time too, and A's record still says its refusal came from a tie (by reason and in its recent calls)"
+    "the same after a restart, its settled time too, and A's record still says which refusal came from a tie (by reason and in its recent calls)"
   );
 });
 
@@ -1676,6 +1729,34 @@ test("the skill's helper: the key from the environment only, the company and wor
     PACIOLI_URL: running.url,
   });
   const badTool = await helper(['../approvals'], env);
+  // tools r115: --manifest reads the tool manifest with the key.
+  const manifest = await helper(
+    ['--manifest', '--company', 'synth-c', '--workspace', WS_C],
+    env
+  );
+  const manifestTool = await helper(['--manifest', 'get_company_context'], env);
+  const manifestNoKey = await helper(['--manifest'], {
+    PACIOLI_URL: running.url,
+  });
+  t.deepEqual(
+    [
+      [manifest.status, /"get_company_context"/.test(manifest.stdout)],
+      [
+        manifestTool.status,
+        /name no tool and no input/.test(manifestTool.stderr),
+      ],
+      [
+        manifestNoKey.status,
+        /PACIOLI_AGENT_TOOL_TOKEN is empty/.test(manifestNoKey.stderr),
+      ],
+    ],
+    [
+      [0, true],
+      [2, true],
+      [2, true],
+    ],
+    "--manifest: C's key reads the manifest (0); with a tool named, or no key in the env: 2, before any call"
+  );
   t.deepEqual(
     [
       [ok.status, ok.stdout.includes('Synth C (sample)')],
@@ -1700,7 +1781,18 @@ test("the skill's helper: the key from the environment only, the company and wor
     ],
     "C's key from C's workspace: answered (0); from A's: refused (1); another company named: refused; the workspace from PACIOLI_WORKSPACE; a --token option or no key in the env: refused before any call (2); not a tool name: 2"
   );
-  const printed = [ok, wrongWs, wrongCo, fromEnv, tokenFlag, noKey, badTool]
+  const printed = [
+    ok,
+    wrongWs,
+    wrongCo,
+    fromEnv,
+    tokenFlag,
+    noKey,
+    badTool,
+    manifest,
+    manifestTool,
+    manifestNoKey,
+  ]
     .map((r) => r.stdout + r.stderr)
     .join('\n');
   t.notOk(printed.includes(keys.c.agent), 'the key never printed');
@@ -1775,6 +1867,118 @@ test('the helper (agent-dev r154): a large answer arrives whole; the key is mask
   }
 });
 
+test("the helper's --manifest (tools r115): a GET of the manifest with the key, the company and workspace; loopback only; the key masked; a refusal exits 1", async (t) => {
+  const got: {
+    method?: string;
+    url?: string;
+    authorization?: string;
+    company?: string;
+    workspace?: string;
+    contentType?: string;
+    body: string;
+  }[] = [];
+  let refuse = false;
+  const stub = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += String(d)));
+    req.on('end', () => {
+      got.push({
+        method: req.method,
+        url: req.url,
+        authorization: req.headers.authorization,
+        company: req.headers['x-pacioli-company'] as string | undefined,
+        workspace: req.headers['x-pacioli-workspace'] as string | undefined,
+        contentType: req.headers['content-type'],
+        body,
+      });
+      res.setHeader('content-type', 'application/json');
+      if (refuse) {
+        res.statusCode = 401;
+        res.end(
+          JSON.stringify({
+            error: { code: 'company_token_required', message: 'refused' },
+          })
+        );
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          tools: [{ name: 'get_company_context' }],
+          echoed: req.headers.authorization ?? null,
+        })
+      );
+    });
+  });
+  await new Promise<void>((r) => stub.listen(0, '127.0.0.1', r));
+  const port = (stub.address() as { port: number }).port;
+  const key = keys.c.agent;
+  const env = { PACIOLI_AGENT_TOOL_TOKEN: key };
+  try {
+    const read = await helper(
+      [
+        '--manifest',
+        '--url',
+        `http://127.0.0.1:${port}`,
+        '--company',
+        'synth-c',
+        '--workspace',
+        WS_C,
+      ],
+      env
+    );
+    t.deepEqual(
+      [
+        read.status,
+        got,
+        /"echoed":"Bearer \[agent key\]"/.test(read.stdout),
+        /get_company_context/.test(read.stdout),
+      ],
+      [
+        0,
+        [
+          {
+            method: 'GET',
+            url: '/api/agent-tools',
+            authorization: `Bearer ${key}`,
+            company: 'synth-c',
+            workspace: WS_C,
+            contentType: undefined,
+            body: '',
+          },
+        ],
+        true,
+        true,
+      ],
+      'a GET of /api/agent-tools, with the key, the company and the workspace, no body; the answer printed with the key masked; 0'
+    );
+    refuse = true;
+    const refused = await helper(
+      ['--manifest', '--url', `http://localhost:${port}`],
+      env
+    );
+    t.deepEqual(
+      [refused.status, /company_token_required/.test(refused.stdout)],
+      [1, true],
+      'a refused read prints the answer and exits 1'
+    );
+    const away = await helper(
+      ['--manifest', '--url', 'http://192.0.2.1:7430'],
+      env
+    );
+    t.deepEqual(
+      [away.status, /on this computer/.test(away.stderr), got.length],
+      [2, true, 2],
+      'another host: 2, before any connection (nothing more reached the stub)'
+    );
+    const printed = [read, refused, away]
+      .map((r) => r.stdout + r.stderr)
+      .join('\n');
+    t.notOk(printed.includes(key), 'the key is in nothing printed');
+  } finally {
+    await new Promise((r) => stub.close(r));
+  }
+});
+
 test('the helper (verifier r76 notes 1, 2): a redirect is not followed; a reader that stops early gets no stack trace', async (t) => {
   const big = JSON.stringify({ success: true, result: 'x'.repeat(200_000) });
   let elsewhere = 0;
@@ -1838,8 +2042,59 @@ test('the helper (verifier r76 notes 1, 2): a redirect is not followed; a reader
       [0, ''],
       'note 1: a reader that closes the pipe early: exit 0, nothing on stderr (no EPIPE trace)'
     );
+    // tools r116: a reader on a socket (spawned by Node, as RealTimeX does)
+    // that closes may give ENOTCONN or ECONNRESET on macOS, not EPIPE; the
+    // run above failed once that way. The first write's error is made here
+    // with each code, so the check doesn't hang on timing. Any other write
+    // error is still a failure, said without a stack trace.
+    const failedWrite = (code: string) =>
+      new Promise<{ status: number | null; stderr: string }>((resolve) => {
+        const preload =
+          'data:text/javascript,' +
+          encodeURIComponent(
+            `const w = process.stdout.write.bind(process.stdout); let once = false;
+process.stdout.write = (c, ...a) => {
+  if (once) return w(c, ...a);
+  once = true;
+  const e = Object.assign(new Error('write ${code}'), { code: '${code}' });
+  process.nextTick(() => process.stdout.emit('error', e));
+  return true;
+};`
+          );
+        const child = spawn(
+          process.execPath,
+          [
+            '--import',
+            preload,
+            HELPER,
+            'big_answer',
+            '--url',
+            `http://127.0.0.1:${port}`,
+          ],
+          { env: { ...base, ...env }, stdio: ['ignore', 'ignore', 'pipe'] }
+        );
+        let stderr = '';
+        child.stderr.on('data', (d) => (stderr += String(d)));
+        child.on('close', (status) => resolve({ status, stderr }));
+      });
+    const gone = [];
+    for (const code of ['EPIPE', 'ENOTCONN', 'ECONNRESET', 'EIO']) {
+      const r = await failedWrite(code);
+      gone.push([code, r.status, r.stderr]);
+    }
+    t.deepEqual(
+      gone,
+      [
+        ['EPIPE', 0, ''],
+        ['ENOTCONN', 0, ''],
+        ['ECONNRESET', 0, ''],
+        ['EIO', 1, 'pacioli-call: write EIO\n'],
+      ],
+      'tools r116: a reader gone as EPIPE, ENOTCONN or ECONNRESET: exit 0, nothing on stderr; another write error: exit 1, one line'
+    );
     t.notOk(
-      (moved.stdout + moved.stderr + early.stderr).includes(key),
+      (moved.stdout + moved.stderr + early.stderr).includes(key) ||
+        gone.some((g) => String(g[2]).includes(key)),
       'the key is in nothing printed'
     );
   } finally {

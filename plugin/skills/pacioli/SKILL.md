@@ -37,7 +37,12 @@ Use the URL the status gives (port 7430 unless the Human changed it). Before any
 - If the app is stopped, ask the Human whether to start it (`start-local-app`).
 
 - `GET /api/health` → `{ status: "ok", app: "pacioli", version, company, ... }`; with several companies `company` is `null` and `companies` counts them. `503 { status: "starting" }` while the company file opens. `companiesOpening: true` (with `company: null`) while further companies open: calls answer 503 "core_not_ready" until then, so retry shortly.
-- `GET /api/agent-tools` → every tool with its JSON Schema. **Read it first**; it is the authority on tool names and inputs.
+- `GET /api/agent-tools` → every tool with its JSON Schema. **Read it first**, with your agent key as on any call; it is the authority on tool names and inputs. In a RealTimeX workspace, read it through the helper (below), so the key stays in the secret:
+  ```sh
+  rtxexec --env PACIOLI_AGENT_TOOL_TOKEN=secret://pacioli-agent-<company id> -- \
+    node <this skill>/scripts/pacioli-call.js --manifest \
+      --url http://127.0.0.1:<port> --company <company id> --workspace <workspace slug>
+  ```
 
 ## Calling a tool
 
@@ -70,6 +75,7 @@ curl -s http://localhost:<port>/api/agent-tools/create_draft_sales_invoice \
     node <this skill>/scripts/pacioli-call.js get_company_context \
       --url http://127.0.0.1:<port> --company <company id> --workspace <workspace slug>
   ```
+  - `--manifest` in place of the tool's name reads the tool manifest (`GET /api/agent-tools`) with the key: read it first.
   - The tool's input is a JSON file after the tool's name, or `-` to read it from standard input. The helper prints the whole answer, and exits 0 when the call succeeded, 1 when it was refused, and 2 when the command was wrong (nothing was sent).
   - It takes the key only from the environment. Never pass it as an option, and never print or copy the secret.
   - It sends the key only to Pacioli on this computer (`127.0.0.1`, `localhost` or `::1`). Any other address exits 2.

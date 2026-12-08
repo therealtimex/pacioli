@@ -35,40 +35,40 @@ export default language({
 
     'signin.title': 'Sign in',
     'signin.intro':
-      'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver token. The agent never has this token.',
+      'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver key. The agent never has this key.',
     'signin.where.file':
-      'The approver token is in this file, on the computer running Pacioli:',
+      'The approver key is in this file, on the computer running Pacioli:',
     'signin.where.copy':
       'To put it on your clipboard without showing it, run this command in a terminal on that computer, then paste here:',
     'signin.where.copyButton': 'Copy the command',
     'signin.where.copied':
-      'Command copied. Run it in a terminal, then paste the token here.',
+      'Command copied. Run it in a terminal, then paste the key here.',
     'signin.where.copyFailed':
       'Could not copy. Select the command and copy it.',
     'signin.where.env':
-      'This server takes its approver token from the PACIOLI_APPROVER_TOKEN setting it was started with, not from a file. Ask whoever started it.',
+      'This server takes its approver key from the PACIOLI_APPROVER_TOKEN setting it was started with, not from a file. Ask whoever started it.',
     'signin.where.plugin':
-      'This Pacioli was installed as a RealTimeX plugin. Its approver token was shown once, at setup. If you don’t have it, reset it on the setup page.',
+      'This Pacioli was installed as a RealTimeX plugin. Its approver key was shown once, at setup. If you don’t have it, reset it on the setup page.',
     'signin.where.setupLink': 'Open the setup page',
     'signin.where.unknown':
-      'The token is in the file approver.token in Pacioli’s data directory, on the computer running Pacioli.',
+      'The key is in the file approver.token in Pacioli’s data folder, on the computer running Pacioli.',
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Approver or cashier token',
+    'signin.token': 'Approver key or cashier sign-in',
     'signin.name': 'Your name',
     'signin.nameHelp': 'Recorded with every decision you make.',
     'signin.submit': 'Sign in',
     'signin.checking': 'Checking…',
     'signin.session':
-      'The token is kept only in this browser tab until you sign out or close it.',
-    'signin.needToken': 'Paste the approver token.',
+      'The key is kept only in this browser tab until you sign out or close it.',
+    'signin.needToken': 'Paste the approver key or the cashier’s sign-in.',
     'signin.needName': 'Enter your name.',
-    'signin.wrongToken': 'That token was refused: {message}',
+    'signin.wrongToken': 'That key was refused.',
     'signin.agentToken':
-      'That is the agent’s token. It cannot approve anything. Use the approver token.',
+      'That is the agent’s key. It can’t approve anything: use the approver key.',
     'signin.disabled': 'The server cannot take decisions: {message}',
-    'signin.expired': 'Your token was refused; sign in again. ({message})',
+    'signin.expired': 'Your key was refused; sign in again.',
 
     'list.title': 'Approvals',
     'list.filter': 'Status',
@@ -1451,7 +1451,7 @@ export default language({
     'setup.chart': 'Chart of accounts',
     'setup.fiscalYear': 'Fiscal year',
     'setup.who': 'Who creates it',
-    'setup.token': 'Approver token',
+    'setup.token': 'Approver key',
     'setup.create': 'Create the company…',
     'setup.confirm.title': 'Create this company?',
     'setup.confirm.send': 'Yes, create it',
@@ -1463,14 +1463,14 @@ export default language({
     'setup.issue.currency': 'A three-letter currency code, e.g. VND.',
     'setup.issue.start': "Give the fiscal year's first day.",
     'setup.issue.chart': "Choose one of the country's charts.",
-    'setup.issue.token': 'Give the approver token.',
-    'setup.refused.token': 'That is not the approver token.',
+    'setup.issue.token': 'Give the approver key.',
+    'setup.refused.token': 'That isn’t the approver key.',
     'setup.refused.agent':
-      "That is the agent's token: agents do not create the company.",
+      'That is the agent’s key: agents don’t make the company.',
     'setup.refused.exists':
       'A company exists already: setup creates it once. Sign in instead.',
     'setup.refused.notConfigured':
-      'The server has no approver token configured; tell whoever runs it.',
+      'The server has no approver key set; tell whoever runs it.',
     'setup.refused.invalid': 'The server refused a field.',
     'setup.countryHelp':
       'The country proposes the currency, chart, fiscal year and date format below; change any of the first three.',
@@ -1481,25 +1481,25 @@ export default language({
     'setup.dateFormat': 'Date format',
     'setup.dateFormatHelp': "Set by the country; it can't be changed here.",
     'setup.tokenHelp':
-      'The approver token you saved (it is also in the approver.token file in the data folder). It stays in this browser tab only.',
+      'The approver key you saved (it is also in the approver.token file in the data folder). It stays in this browser tab only.',
     'setup.tokenFromAbove':
-      'Filled from the token shown above. It stays in this browser tab only.',
+      'Filled from the key shown above. It stays in this browser tab only.',
     'setup.tokenShownElsewhere':
-      'The token was already shown (on /setup or before a reload): give the one you saved.',
+      'The key was already shown (on /setup or before a reload): give the one you saved.',
     'setup.confirm.what':
       "This creates the company's books: the company, its chart of accounts and its fiscal year, as below. It is done once.",
     'setup.issue.end':
       'No one-year fiscal year ends that day; give the first day instead.',
-    'setup.issue.saved': 'Save the approver token first, then tick the box.',
-    'setup.refused.claim': 'Show the approver token above first, and save it.',
-    'setup.claim.title': 'Your approver token',
+    'setup.issue.saved': 'Save the approver key first, then tick the box.',
+    'setup.refused.claim': 'Show the approver key above first, and save it.',
+    'setup.claim.title': 'Your approver key',
     'setup.claim.once': 'Pacioli shows it once.',
     'setup.claim.save': 'Save it in your password manager before you go on.',
     'setup.claim.use':
       'You create the company with it, then sign in and approve with it.',
     'setup.claim.never':
       'Never give it to an agent, paste it into a chat, or save it where an agent can read it. An agent that has it can approve its own work.',
-    'setup.claim.show': 'Show my approver token',
+    'setup.claim.show': 'Show my approver key',
     'setup.claim.copy': 'Copy',
     'setup.claim.copied': 'Copied.',
     'setup.claim.copyFailed': 'Could not copy: select it and copy it yourself.',
@@ -1507,9 +1507,9 @@ export default language({
       'This page will not show it again. After a reload it is gone: you give the one you saved.',
     'setup.claim.saved': 'I saved it in my password manager.',
     'setup.claim.shown':
-      'The approver token was already shown. Give the one you saved below.',
+      'The approver key was already shown. Give the one you saved below.',
     'setup.claim.browserOnly':
-      'The token is shown only to this page, opened in a browser on this computer.',
+      'The key is shown only to this page, opened in a browser on this computer.',
     'setup.dateFormatExample': '{pattern} (e.g. {example})',
     'sources.pdf.prev': 'Previous page',
     'sources.pdf.next': 'Next page',
@@ -1792,7 +1792,7 @@ export default language({
     'till.title': 'Till',
     'till.ownerRun': 'Anyone at this screen can approve.',
     'till.ownerRunHelp':
-      'This till is signed in with the approver token, so it can approve and post as well as sell. Use it only in a shop the owner runs, and sign out before leaving it.',
+      'This till is signed in with the approver key, so it can approve and post as well as sell. Use it only in a shop the owner runs, and sign out before leaving it.',
     'till.toClose': 'Close the till',
     'till.toSessions': 'Till sessions',
     'till.toTill': 'Back to the till',
@@ -1875,7 +1875,8 @@ export default language({
     'till.issue.discount': 'The discount is a percentage from 0 to 100.',
     'till.issue.stock': 'Only {available} {unit} available.',
     'till.customer': 'Customer',
-    'till.customerRequired': 'Choose a customer: this till has no default one.',
+    'till.customerRequiredDefault':
+      'Choose a customer. This till’s default is “{name}”.',
     'till.wait.closing':
       "Session {session} is closed and waits for the owner's approval. Once the owner approves and posts it, you can open your own.",
     'till.wait.approved':
@@ -2924,7 +2925,7 @@ export default language({
       'In RealTimeX: keep it in RealTimeX secrets, and give the agent the item’s name.',
     'agentKey.where.fileQ': 'Where is it on this computer?',
     'agentKey.where.file':
-      'In the file agent.token, in Pacioli’s data folder, next to the approver token’s file.',
+      'In the file agent.token, in Pacioli’s data folder, next to approver.token.',
     'agentKey.never':
       'Never paste the key into a chat, and never give the agent your approver key.',
     'agentKey.confirm.title': 'Show the agent key?',
@@ -3018,6 +3019,16 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'This company’s agent key came at {at} from a RealTimeX workspace that two companies here are set to, so Pacioli refused it until the owner links one of them.',
     'agentAccess.askOwnerTied': 'Ask the owner on Companies.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'This company’s agent key came at {at} from a RealTimeX workspace two companies here were set to, so Pacioli refused it. Since {linkedAt} this company is linked to that workspace, as the only company left set to it. If its agent works now, dismiss this.',
+    'agentAccess.other.contestTwo':
+      '{names} are set to the same workspace, {slug}, so neither is linked.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Actions',
+    'companies.actionsFor': 'Actions for {name}',
+    'companies.workspace.contestRefusedOnce':
+      '(1 refused call from it, at {since})',
     'agentAccess.short.workspace_tied':
       'From a workspace two companies are set to',
     'companies.workspace.refused.workspace_tied':
@@ -3043,5 +3054,54 @@ export default language({
       'You now keep several companies, so every agent needs its own company’s key, your main company’s agent too. Without it, its calls are refused.',
     'companies.agents.showMain': 'Show your main company’s agent key',
     'companies.agents.done': 'Done',
+    // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
+    'time.zoned': '{time} ({zone})',
+    'time.heading': '{heading} ({zone})',
+    'settings.zone.title': 'Time zone',
+    'settings.zone.what':
+      'The times on this company’s pages (approvals, history, the till, alerts) are shown in this zone, whatever the browser’s is. Posting and due dates are calendar dates: they don’t change. Agents can’t change this.',
+    'settings.zone.state': 'Now: {zone}',
+    'settings.zone.source.set': 'Picked for this company.',
+    'settings.zone.source.country': 'The country’s time zone.',
+    'settings.zone.source.fallback':
+      'UTC until you pick one: the company’s country has several time zones, or none.',
+    'settings.zone.field': 'Time zone (IANA name)',
+    'settings.zone.help':
+      'A place name such as Asia/Ho_Chi_Minh or America/New_York; the list suggests them.',
+    'settings.zone.set': 'Use this time zone',
+    'settings.zone.useCountry': 'Use the country’s',
+    'settings.zone.badName': 'Give a time zone, e.g. Asia/Ho_Chi_Minh.',
+    'settings.zone.confirmSet': 'Show this company’s times in {zone}?',
+    'settings.zone.confirmCountry': 'Go back to the country’s time zone?',
+    'settings.zone.confirmWhat':
+      'From now on every time on this company’s pages is shown in it, for everyone who signs in to it. Stored times and calendar dates don’t change.',
+    'settings.zone.changed':
+      'Times are now shown in {zone} (recorded as {id}).',
+    'settings.zone.change': 'Time zone: {from} → {to}',
+    'settings.zone.fromCountry': '{zone}, the country’s',
+    'settings.zone.fallbackWords': 'UTC (none picked)',
+    'home.zone.fallback':
+      'Times on these pages are in UTC until you pick this company’s time zone (its country has several, or none).',
+    'home.zone.pick': 'Pick the time zone',
+    'setup.timeZone': 'Time zone',
+    'setup.timeZoneCountry':
+      '{zone}, from the country. You can change it later in Settings.',
+    'setup.timeZoneAsk':
+      '{country} has no single time zone. Pick the company’s (optional): without one, times are shown in UTC until you pick it in Settings.',
+    'setup.timeZoneNone': 'UTC until you pick one in Settings',
+    // A place's own name in this language; any other zone: its IANA name's last part.
+    'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'zone.city.Asia/Saigon': 'Ho Chi Minh',
+    'zone.city.Asia/Kolkata': 'Kolkata',
+    'zone.city.Asia/Calcutta': 'Kolkata',
+    'zone.city.Asia/Tokyo': 'Tokyo',
+    'zone.city.Asia/Shanghai': 'Shanghai',
+    'zone.city.Asia/Singapore': 'Singapore',
+    'zone.city.Europe/Zurich': 'Zurich',
+    'zone.city.Europe/Warsaw': 'Warsaw',
+    'zone.city.Europe/London': 'London',
+    'zone.city.Europe/Paris': 'Paris',
+    'zone.city.America/New_York': 'New York',
+    'zone.city.America/Los_Angeles': 'Los Angeles',
   },
 });

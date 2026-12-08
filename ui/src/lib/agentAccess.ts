@@ -88,7 +88,15 @@ export interface RefusedCompany {
 export interface AgentAccessView {
   /** main's approver token: the installation's record comes too. */
   owner: boolean;
-  company: RefusalScope & { id: string };
+  company: RefusalScope & {
+    id: string;
+    /**
+     * tools r116 (Product/UX's new S3): when this company was linked as the
+     * only company left set to a workspace (its tie ended). Absent from an
+     * older server.
+     */
+    settledAt?: string | null;
+  };
   installation?: RefusalScope & { companies: RefusedCompany[] };
 }
 
@@ -162,12 +170,24 @@ export interface AccessAlert {
    * two companies are set to (a tie), which keeps no company's books.
    */
   tied: boolean;
+  /**
+   * tools r116 (Product/UX's new S3): a tied refusal, and the tie has ended
+   * since, with this company linked as the only company left: when.
+   */
+  settledAt: string | null;
 }
 
-/** lead r113 (S3): an alert's words; a tie's has its own. */
-export const alertReasonKey = (a: Pick<AccessAlert, 'reason' | 'tied'>) =>
+/**
+ * lead r113 (S3): an alert's words; a tie's has its own, and (tools r116)
+ * one in the past once the tie ended with this company linked.
+ */
+export const alertReasonKey = (
+  a: Pick<AccessAlert, 'reason' | 'tied'> & { settledAt?: string | null }
+) =>
   a.tied && a.reason === 'workspace_has_company'
-    ? 'agentAccess.reason.workspace_tied'
+    ? a.settledAt
+      ? 'agentAccess.reason.workspace_tied_settled'
+      : 'agentAccess.reason.workspace_tied'
     : reasonKey(a.reason);
 
 /** lead r113 (S3): a refused call's words in a list; a tie's has its own. */
@@ -227,6 +247,8 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
         }
       : s?.last;
     if (!s?.open || !last || !isReason(last.reason)) return;
+    const tied = last.reason === 'workspace_has_company' && last.tied === true;
+    const settled = scope === 'company' ? v.company.settledAt ?? null : null;
     out.push({
       scope,
       reason: last.reason,
@@ -238,7 +260,11 @@ export function openAlerts(v: AgentAccessView | null): AccessAlert[] {
       action: reasonAction(last.reason),
       agentConnected:
         last.reason === 'approver_key' && keyedSince(s.keyInUseAt, last.at),
-      tied: last.reason === 'workspace_has_company' && last.tied === true,
+      tied,
+      settledAt:
+        tied && settled && Date.parse(settled) > Date.parse(last.at)
+          ? settled
+          : null,
     });
   };
   add('company', v.company);

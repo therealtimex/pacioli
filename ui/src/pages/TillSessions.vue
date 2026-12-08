@@ -14,7 +14,7 @@ import {
   type TillSessionRow,
 } from '../lib/till';
 import { session, t } from '../lib/session';
-import { amt, when } from '../lib/format';
+import { amt, whenBare, zoned } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -113,8 +113,8 @@ const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outli
             <th role="columnheader">{{ t('till.col.session') }}</th>
             <th role="columnheader">{{ t('till.col.till') }}</th>
             <th role="columnheader">{{ t('till.col.cashier') }}</th>
-            <th role="columnheader">{{ t('till.col.opened') }}</th>
-            <th role="columnheader">{{ t('till.col.closed') }}</th>
+            <th role="columnheader">{{ zoned(t('till.col.opened')) }}</th>
+            <th role="columnheader">{{ zoned(t('till.col.closed')) }}</th>
             <th class="num" role="columnheader">{{ t('till.col.sales') }}</th>
             <th class="num" role="columnheader">{{ t('till.col.total') }}</th>
             <th role="columnheader">{{ t('till.col.status') }}</th>
@@ -146,11 +146,19 @@ const VARIANT: Record<string, 'info' | 'warning' | 'success' | 'danger' | 'outli
             >
               {{ r.cashier }}<CashierMark :login="r.cashierLogin" />
             </td>
-            <td class="tnum" role="cell" :data-label="t('till.col.opened')">
-              {{ when(r.openedAt) }}
+            <td
+              class="tnum"
+              role="cell"
+              :data-label="zoned(t('till.col.opened'))"
+            >
+              {{ whenBare(r.openedAt) }}
             </td>
-            <td class="tnum" role="cell" :data-label="t('till.col.closed')">
-              {{ when(r.closedAt) }}
+            <td
+              class="tnum"
+              role="cell"
+              :data-label="zoned(t('till.col.closed'))"
+            >
+              {{ whenBare(r.closedAt) }}
             </td>
             <td class="num" role="cell" :data-label="t('till.col.sales')">
               {{ r.sales }}

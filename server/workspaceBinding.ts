@@ -233,10 +233,14 @@ function forget(
     boundBy: settle,
     settled: true,
   };
+  // tools r115 (verifier-2 r80 note 3): the log says the link is this
+  // act's, now, as S4-3 does; or, when the write failed, the file's.
+  let how = `now, as the only company left (written to its ${WORKSPACE_FILE})`;
   try {
     writeFile(file as string, `${JSON.stringify(settled, null, 2)}\n`);
     bindings.set(last, settled);
   } catch (e) {
+    how = `from its ${WORKSPACE_FILE} as it was`;
     console.error(
       `[pacioli] company ${last}'s ${WORKSPACE_FILE} can't be written (${
         (e as Error).message
@@ -246,7 +250,7 @@ function forget(
   }
   strays.get(slug)?.delete(last);
   console.log(
-    `[pacioli] company ${companyId} was linked to another workspace, so company ${last}, the one left set to workspace ${slug} from the same time, is linked to it from its ${WORKSPACE_FILE}`
+    `[pacioli] company ${companyId} was linked to another workspace, so company ${last}, set to workspace ${slug} from the same time, is linked to it ${how}`
   );
 }
 
