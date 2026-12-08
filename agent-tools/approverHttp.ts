@@ -37,9 +37,13 @@
  *   GET  /api/approvals?selfApproved=1  (also with kind=batch) self-approvals only
  * #70 (lead r128), the inbox:
  *   GET  /api/approvals?kind=all        singles and batches in one list, each
- *                                       with `overview`; waiting=1 | decided=1,
+ *                                       with `overview`; waiting=1 | waiting=0
+ *                                       | decided=1, status, action,
  *                                       order=asc|desc, limit (50), offset;
  *                                       → { count, total, waitingCount, requests }
+ *   GET  /api/approvals?kind=all&waiting=1&limit=0
+ *                                       the waiting count only, from two
+ *                                       index reads (task 70: the navigation)
  *
  * Every request needs `Authorization: Bearer <PACIOLI_APPROVER_TOKEN>`.
  * There is no loopback exemption, the agent token is refused, and the
@@ -60,6 +64,8 @@ import {
   timeZoneRefusal,
 } from 'models/companyTimeZone';
 import {
+  AGENT_APPROVAL,
+  APPROVAL_ACTIONS,
   ApprovalStatus,
   POSTABLE_SCHEMAS,
   agentToken,
@@ -77,7 +83,15 @@ import {
   toAgentToolError,
   validationError,
 } from './errors';
-import { BATCH_ID, BatchStatus, decideBatch, describeBatch, getBatch, listBatches } from './batches';
+import {
+  AGENT_APPROVAL_BATCH,
+  BATCH_ID,
+  BatchStatus,
+  decideBatch,
+  describeBatch,
+  getBatch,
+  listBatches,
+} from './batches';
 import { importSourceOf } from './tools/csvImport';
 import { bearerOf } from './http';
 import {
@@ -256,11 +270,51 @@ const listSpec = s.object({
  */
 const answer = <T>(value: T): T => value;
 
+/** Task 70: the Decided tab's filters (placeOf; unused is approved, of no use now). */
+const INBOX_STATUSES = ['approved', 'unused', 'rejected', 'superseded'] as const;
+
 const allSpec = s.object({
   order: s.optional(s.enum(['asc', 'desc'] as const)),
   limit: s.optional(s.int({ min: 0, max: 500, description: 'Default 50; 0 gives the counts only.' })),
   offset: s.optional(s.int({ min: 0, max: 1_000_000 })),
+  // Task 70 (lead's decisions): the Decided tab's one filter.
+  status: s.optional(
+    s.enum(INBOX_STATUSES, 'approved (still of use), unused, rejected or superseded')
+  ),
+  // Task 70: the #53 action filter, on the server so paging stays right.
+  action: s.optional(s.enum(APPROVAL_ACTIONS)),
 });
+
+/**
+ * Task 70: where a request stands in the inbox, from its stored status
+ * alone. A pending batch another has superseded waits for no one, and was
+ * never decided: superseded, as a superseded single is.
+ */
+type InboxPlace = 'waiting' | 'approved' | 'rejected' | 'superseded';
+function placeOf(status: string, supersededBy?: string | null): InboxPlace {
+  if (status === 'pending') return supersededBy ? 'superseded' : 'waiting';
+  if (status === 'approved' || status === 'rejected' || status === 'superseded')
+    return status;
+  return 'superseded';
+}
+
+/**
+ * Task 70 (lead's decisions: "a cheap waiting count from the server for the
+ * navigation"): what waits for a decision, from two reads of names and
+ * statuses only. No record is loaded or described. The same rule as
+ * `waits` in listAll: pending, and for a batch not superseded.
+ */
+export async function countWaiting(fyo: Fyo): Promise<number> {
+  const singles = (await fyo.db.getAllRaw(AGENT_APPROVAL, {
+    fields: ['name'],
+    filters: { status: 'pending' },
+  })) as unknown[];
+  const batches = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+    fields: ['name', 'supersededBy'],
+    filters: { status: 'pending' },
+  })) as { supersededBy?: string | null }[];
+  return singles.length + batches.filter((b) => !b.supersededBy).length;
+}
 
 /**
  * #70 (lead r128; Product/UX S2-1, S2-3): single approvals and batches in
@@ -269,12 +323,21 @@ const allSpec = s.object({
  * before paging. `waitingCount` counts what waits for a decision, whatever
  * the filter: pending, and for a batch not superseded.
  *
- * - `waiting=1`: those rows only.
+ * - `waiting=1`: those rows only; `waiting=0` (task 70, the Decided tab):
+ *   every row that doesn't wait (approved, rejected, superseded).
  * - `decided=1`: approved or rejected.
+ * - `status` (task 70): `approved` (an approval still of use), `unused`
+ *   (approved, of no use now: its effective status), `rejected` or
+ *   `superseded` (a superseded single, or a pending batch superseded).
+ * - `action` (task 70, #53): submit, cancel or confirm.
  * - `selfApproved` as on the other lists.
  *
  * Each row is as the old lists give it, with `kind` 'single' or 'batch' and
- * `overview`. Only the page's rows are described.
+ * `overview`. Only the page's rows are described, and for `approved` or
+ * `unused` the approved singles, whose effective status tells them apart.
+ *
+ * `limit=0` with `waiting=1` and no other filter is the navigation's count:
+ * countWaiting only, nothing loaded.
  */
 async function listAll(
   fyo: Fyo,
@@ -293,18 +356,37 @@ async function listAll(
     // verifier-2 r101 note 2: an empty value is no value (not 0).
     ...(q.limit !== undefined && q.limit !== '' ? { limit: Number(q.limit) } : {}),
     ...(q.offset !== undefined && q.offset !== '' ? { offset: Number(q.offset) } : {}),
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.action ? { action: q.action } : {}),
   });
   const selfApproved = selfApprovedFilter(q);
   const limit = opts.limit ?? 50;
   const offset = opts.offset ?? 0;
 
   return await serialized(async () => {
+    const waitingCount = await countWaiting(fyo);
+    if (
+      limit === 0 &&
+      waiting === true &&
+      selfApproved === undefined &&
+      !opts.status &&
+      !opts.action
+    ) {
+      return { count: 0, total: waitingCount, waitingCount, offset, limit, requests: [] };
+    }
     type Row = {
       id: string;
       requestedAt: string;
       status: string;
-      waits: boolean;
+      place: InboxPlace;
+      action: string;
+      batch: boolean;
       describe: () => Promise<InboxRow>;
+    };
+    /** Described once: the filter and the page share it. */
+    const once = (f: () => Promise<InboxRow>) => {
+      let p: Promise<InboxRow> | null = null;
+      return () => (p ??= f());
     };
     const rows: Row[] = [];
     for (const r of await listApprovalRecords(fyo, { selfApproved })) {
@@ -312,11 +394,13 @@ async function listAll(
         id: r.id,
         requestedAt: r.requestedAt ?? '',
         status: r.status,
-        waits: r.status === 'pending',
-        describe: async () => ({
+        place: placeOf(r.status),
+        action: r.action ?? 'submit',
+        batch: false,
+        describe: once(async () => ({
           kind: 'single' as const,
           ...(await describeApproval(fyo, r, { checkPosting: false })),
-        }),
+        })),
       });
     }
     for (const b of await listBatches(fyo, { selfApproved })) {
@@ -324,11 +408,14 @@ async function listAll(
         id: b.id,
         requestedAt: b.requestedAt ?? '',
         status: b.status,
-        waits: b.status === 'pending' && !b.supersededBy,
-        describe: () =>
+        place: placeOf(b.status, b.supersededBy),
+        action: b.action ?? 'submit',
+        batch: true,
+        describe: once(() =>
           describeBatch(fyo, b, {
             checkCurrent: b.status === 'pending' ? 'quick' : false,
-          }),
+          })
+        ),
       });
     }
     const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
@@ -339,17 +426,33 @@ async function listAll(
         a.id.localeCompare(b.id)
     );
     if (opts.order !== 'asc') rows.reverse();
-    const kept = waiting
-      ? rows.filter((r) => r.waits)
-      : decided
-      ? rows.filter((r) => r.status === 'approved' || r.status === 'rejected')
-      : rows;
+    let kept = rows.filter(
+      (r) =>
+        (waiting === undefined || (r.place === 'waiting') === waiting) &&
+        (!decided || r.status === 'approved' || r.status === 'rejected') &&
+        (!opts.action || r.action === opts.action)
+    );
+    const status = opts.status;
+    if (status === 'rejected' || status === 'superseded') {
+      kept = kept.filter((r) => r.place === status);
+    } else if (status === 'approved' || status === 'unused') {
+      // An approved single of no use now is "unused" by its effective
+      // status, as the detail says it; a batch never is.
+      const out: Row[] = [];
+      for (const r of kept) {
+        if (r.place !== 'approved') continue;
+        const unused =
+          !r.batch && (await r.describe()).effectiveStatus === 'unused';
+        if (unused === (status === 'unused')) out.push(r);
+      }
+      kept = out;
+    }
     const requests = [];
     for (const r of kept.slice(offset, offset + limit)) requests.push(await r.describe());
     return {
       count: requests.length,
       total: kept.length,
-      waitingCount: rows.filter((r) => r.waits).length,
+      waitingCount,
       offset,
       limit,
       requests,

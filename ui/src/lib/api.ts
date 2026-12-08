@@ -12,6 +12,8 @@
  * host serves it under a sub-path.
  */
 import type { Approval, ApproverKind, Batch } from './view';
+import { inboxSearch } from './inbox';
+import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import { dispositionName, sourceState } from './sources';
@@ -634,6 +636,30 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         'GET',
         `api/approvals?limit=500${listQuery(status, selfApproved)}`
       ),
+
+    /**
+     * Task 70 (#70): the inbox, singles and batches in one list, a tab and
+     * filter at a time (lib/inbox.ts inboxQuery), paged.
+     */
+    listInbox: (token: string, q: InboxQuery) =>
+      call<InboxAnswer>(
+        token,
+        'GET',
+        `api/approvals?kind=all&${inboxSearch(q)}`
+      ),
+
+    /**
+     * Task 70: how many requests wait for a decision, for the navigation:
+     * the server counts them from two reads, nothing loaded.
+     */
+    waitingCount: async (token: string) =>
+      (
+        await call<InboxAnswer>(
+          token,
+          'GET',
+          'api/approvals?kind=all&waiting=1&limit=0'
+        )
+      ).waitingCount,
 
     /** A batch with its items and their stored snapshots. */
     getBatch: (token: string, id: string) =>

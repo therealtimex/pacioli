@@ -30,6 +30,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The owner's Home says "…was refused for its workspace before it was linked" when every refusal came before a first call linked the company.
 
 ### Changed
+- **Approvals opens on what waits for you** ([#70](https://github.com/therealtimex/pacioli/issues/70), part 1: the inbox).
+  - **Two tabs:** **Waiting for you**, oldest first, with its count, and **Decided**, newest first, with one filter: Approved, Not used, Rejected, Superseded or Self-approved. Old links to a status open the right tab. The action filter stays.
+  - **Each request says what it is about:** "5 sales invoices" (or the one document), the total and its currency, who ("Blue Door Café and 4 more"), the dates and when it was asked, then the agent's note, marked "Agent:" and cut to two lines. A batch with several types or currencies shows each type's own total. These come from what was signed, not from the drafts now.
+  - **Decided requests** name who decided, without "(Human)", and a batch says how many of its documents posted.
+  - **Review the oldest** is the main button; New journal entry and the new invoices are beside it. With nothing waiting, the page says "You're all caught up" and links to Decided.
+  - 100 requests at a time, then **Show more**. While loading, grey rows; if the list can't load, it says nothing was decided or posted, with **Try again**.
+  - For the navigation, the server counts what waits without loading any request (`GET /api/approvals?kind=all&waiting=1&limit=0`). The inbox list (`kind=all`) also takes `status`, `action` and `waiting=0`. Nothing stored, signed or posted changes.
 - **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).
   - **A foreign loan repaid, or a deposit collected,** at a rate other than its book value shows in financing or investing at the cash actually paid. A EUR 1,000 loan booked at 25,000 and repaid at 26,000 is −26,000,000 in borrowings, not −25,000,000. Its realised exchange difference, which is in the profit, is added back in operating on its own line, per account.
   - **A foreign-currency bank account paid out or sold** at a rate other than its own book rate: its realised difference is now in the effect of exchange rate changes on cash (IAS 7 ¶28; TT133/TT200 line 61), not in operating. Its line is "Realised exchange differences on cash".

@@ -661,6 +661,21 @@ test('task 70: the count words: every type, every language, every plural form', 
       }
   t.deepEqual(missing, [], 'each form there, each with its {count}');
   t.deepEqual(
+    (['en', 'vi', 'pl'] as Lang[]).flatMap((l) =>
+      (
+        [
+          ['inbox.decidedBy', / \{name\}$/],
+          ['inbox.decidedByDelegate', / \{name\}$/],
+          ['inbox.askedAt', / \{when\}$/],
+        ] as [string, RegExp][]
+      )
+        .filter(([k, end]) => !end.test(TABLES[l][k] ?? ''))
+        .map(([k]) => `${l} ${k}`)
+    ),
+    [],
+    'the decider’s and the time asked’s words end with " {name}" / " {when}" in every language (the value is one piece after them)'
+  );
+  t.deepEqual(
     [
       translateCount('en', 'inbox.n.SalesInvoice', 1),
       translateCount('en', 'inbox.n.JournalEntry', 2),
