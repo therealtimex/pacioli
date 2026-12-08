@@ -64,6 +64,11 @@ export interface CompanyWorkspace {
    * company's first call) ended it, at `boundAt`.
    */
   settled?: boolean;
+  /**
+   * tools r124 (lead r122 S3): the tie ended because the owner archived
+   * this company (its id); the row names it.
+   */
+  settledByArchiveOf?: string;
 }
 
 /**
@@ -355,10 +360,19 @@ export const refusalLineKey = (x: { reason: string; tied?: boolean }): string =>
 /**
  * lead r113 (S4-3): the row's "Linked …" words: by the owner, by the
  * agent's first call, or as the only company left set to it when a tie
- * ended (by the owner's Link, or by the other company's first call).
+ * ended (by the owner's Link, by the other company's first call, or, tools
+ * r124, by the owner archiving the other company).
  */
-export const sinceKey = (w: Pick<CompanyWorkspace, 'boundBy' | 'settled'>) =>
-  w.settled
+export const sinceKey = (
+  w: Pick<CompanyWorkspace, 'boundBy' | 'settled' | 'settledByArchiveOf'>,
+  /** tools r124: the archived company's name, when the page knows it. */
+  archivedName?: string | null
+) =>
+  w.settled && w.settledByArchiveOf
+    ? archivedName
+      ? 'companies.workspace.sinceSettled.archive'
+      : 'companies.workspace.sinceSettled.archiveUnnamed'
+    : w.settled
     ? w.boundBy === 'owner'
       ? 'companies.workspace.sinceSettled.owner'
       : 'companies.workspace.sinceSettled.first_call'

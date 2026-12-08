@@ -2788,8 +2788,11 @@ export default language({
     'companies.act.title.reveal': 'Klucz zatwierdzającego: {name}',
     'companies.act.what.rename':
       'Tylko nazwa firmy; jej identyfikator, księgi i klucze zostają.',
+    // tools r124 (lead r122 S4): the workspace is free only when it holds one.
     'companies.act.what.archive':
-      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a jej obszar roboczy zostanie zwolniony. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+      '{name} zostanie zamknięta: jej klucze przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+    'companies.act.what.archiveLinked':
+      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a obszar roboczy {slug} zostanie zwolniony dla innej firmy. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
     'companies.act.what.unarchive':
       'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami, bez połączonego obszaru roboczego.',
     'companies.act.what.reveal':
@@ -3253,6 +3256,8 @@ export default language({
     'companies.workspace.refusedBefore.owner':
       'Przed połączeniem przez Ciebie:',
     'companies.workspace.refusedBefore.first_call': 'Przed połączeniem:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Wcześniej:',
     'companies.workspace.contest':
       'Niepołączona: ta firma i {others} mają ustawiony obszar roboczy {slug} z tej samej chwili (często to skopiowany folder firmy), więc Pacioli nie łączy żadnej i odrzuca wywołania z tego obszaru. Połącz firmę, która prowadzi tam księgi; druga potrzebuje własnego obszaru roboczego.',
     'agentAccess.other.refused':
@@ -3291,6 +3296,13 @@ export default language({
       'Połączona {at}, przez Ciebie, jako jedyna firma, która ma jeszcze ustawiony ten obszar',
     'companies.workspace.sinceSettled.first_call':
       'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, gdy agent drugiej firmy wywołał z innego obszaru',
+    // tools r124 (lead r122 S3): a tie of two ended by an archive.
+    'companies.act.what.archiveTied':
+      'Wtedy {other} zostanie połączona z obszarem roboczym {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
+    'companies.workspace.sinceSettled.archive':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, po zarchiwizowaniu firmy {other}',
+    'companies.workspace.sinceSettled.archiveUnnamed':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, po zarchiwizowaniu drugiej firmy',
     'companies.act.what.linkTied':
       '{name} i {others} mają ustawiony obszar roboczy {slug}. Jeśli połączysz {name} z {slug}, {others} będzie potrzebować własnego obszaru roboczego. Jeśli połączysz ją z innym obszarem, {others} zostanie połączona z {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
     'companies.done.linkSettled':

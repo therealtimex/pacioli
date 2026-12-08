@@ -190,7 +190,16 @@ function known(id: string): CompanyContext {
 export async function archiveCompany(
   id: string,
   who: OwnerAct
-): Promise<{ id: string; name: string | null; archivedAt: string }> {
+): Promise<{
+  id: string;
+  name: string | null;
+  archivedAt: string;
+  /**
+   * tools r124 (lead r122 S3): it was in a tie of two, so the one left is
+   * linked to that workspace now (as Link's answer carries it).
+   */
+  settled?: { id: string; workspace: WorkspaceBinding };
+}> {
   const company = known(id);
   const fyo = company.fyo();
   if (!fyo)
@@ -276,20 +285,22 @@ export async function archiveCompany(
   setArchived({ id, name, archivedAt });
   // tools r122 (lead r121 S3): an archived company holds no workspace. If
   // it was in a tie of two, the one left is linked to it now (its alert
-  // stays, in the past tense). A failed delete is logged; the archive
-  // stands, and the boot skips an archived folder's file anyway.
+  // stays, in the past tense). A failed delete is logged there and the
+  // workspace is free all the same; the archive stands, and the boot skips
+  // an archived folder's file anyway.
   let released: ReturnType<typeof releaseWorkspace> = {
     released: null,
     settled: null,
+    fileKept: false,
   };
   try {
     released = releaseWorkspace(id);
   } catch (e) {
     // eslint-disable-next-line no-console
     console.error(
-      `[pacioli] company ${id} was archived, but its workspace.json can't be removed (${
+      `[pacioli] company ${id} was archived, but freeing its workspace failed (${
         (e as Error).message
-      }): it holds no workspace while archived; unarchiving removes it`
+      }): it holds no workspace while archived; unarchiving removes its workspace.json`
     );
   }
   await auditOwner('company_archive', who, {
@@ -298,8 +309,17 @@ export async function archiveCompany(
     archivedAt,
     workspaceReleased: released.released?.workspaceSlug ?? null,
     workspaceSettled: released.settled,
+    workspaceFileKept: released.fileKept,
   });
-  return { id, name, archivedAt };
+  const settledLink = released.settled ? bindingOf(released.settled) : null;
+  return settledLink
+    ? {
+        id,
+        name,
+        archivedAt,
+        settled: { id: released.settled as string, workspace: settledLink },
+      }
+    : { id, name, archivedAt };
 }
 
 export async function unarchiveCompany(

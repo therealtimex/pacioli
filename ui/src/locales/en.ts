@@ -2677,8 +2677,11 @@ export default language({
     'companies.act.title.reveal': 'Show {name}’s approver key',
     'companies.act.what.rename':
       'The company’s name only; its id, books and keys stay.',
+    // tools r124 (lead r122 S4): the workspace is free only when it holds one.
     'companies.act.what.archive':
-      '{name} closes: its keys stop working, it no longer opens, and its workspace is free. Its books stay on disk. Approved work not yet posted stops this.',
+      '{name} closes: its keys stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
+    'companies.act.what.archiveLinked':
+      '{name} closes: its keys stop working, it no longer opens, and workspace {slug} is free for another company. Its books stay on disk. Approved work not yet posted stops this.',
     'companies.act.what.unarchive':
       '{name} is backed up first, then opened again with its own keys, linked to no workspace.',
     'companies.act.what.reveal':
@@ -3131,6 +3134,8 @@ export default language({
       '({count} refused calls since {since})',
     'companies.workspace.refusedBefore.owner': 'Before you linked it:',
     'companies.workspace.refusedBefore.first_call': 'Before it was linked:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Earlier:',
     'companies.workspace.contest':
       'Not linked: this company and {others} are both set to workspace {slug}, from the same moment (often a copied company folder), so Pacioli links neither and refuses that workspace’s calls. Link the company that keeps its books there; the other needs a workspace of its own.',
     'agentAccess.other.refused':
@@ -3165,6 +3170,13 @@ export default language({
       'Linked {at}, by you, as the only company left set to it',
     'companies.workspace.sinceSettled.first_call':
       'Linked {at}, as the only company left set to it when the other company’s agent called from another workspace',
+    // tools r124 (lead r122 S3): a tie of two ended by an archive.
+    'companies.act.what.archiveTied':
+      '{other} is then linked to workspace {slug}, as the only company left set to it.',
+    'companies.workspace.sinceSettled.archive':
+      'Linked {at}, as the only company left set to it when you archived {other}',
+    'companies.workspace.sinceSettled.archiveUnnamed':
+      'Linked {at}, as the only company left set to it when you archived the other company',
     'companies.act.what.linkTied':
       '{name} and {others} are both set to workspace {slug}. Link {name} to {slug}, and {others} needs a workspace of its own. Link it to another workspace, and {others} is linked to {slug}, as the only company left set to it.',
     'companies.done.linkSettled':
