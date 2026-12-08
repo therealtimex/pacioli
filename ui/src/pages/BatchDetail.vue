@@ -23,9 +23,18 @@ import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, when } from '../lib/format';
 import { driftWords, itemStateText } from '../lib/drift';
 import { api, handleError, token } from '../lib/useApi';
-import { draftedByText, requesterText } from '../lib/cashierNames';
+import {
+  cashierName,
+  draftedByText,
+  requesterText,
+} from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
-import { batchAgainVia, batchStopText, refusalText } from '../lib/ownDraft';
+import {
+  askedAgainWords,
+  batchAgainVia,
+  batchStopText,
+  refusalText,
+} from '../lib/ownDraft';
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
@@ -121,6 +130,16 @@ function setAll(show: boolean) {
 
 // The agent's step (submit_batch); a batch asked for in the UI (#11) is
 // posted from here instead (ownPost).
+/**
+ * #87 S3 (lead r173): a till session's newer batch says who asked, for
+ * whose draft, and why the batch it replaced didn't stand.
+ */
+const askedAgainText = computed(() => {
+  const g = batch.value?.askedAgain;
+  return g
+    ? askedAgainWords(g, t, when, (w) => cashierName(w) ?? w)
+    : '';
+});
 const posting = computed(() =>
   batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
 );
@@ -348,6 +367,9 @@ const typeName = (
         </p>
       </header>
 
+      <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
+        askedAgainText
+      }}</Alert>
       <LapsedNote
         :lapsed="batch.lapsed"
         :refusals="batch.submitRefusals ?? []"

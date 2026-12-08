@@ -137,6 +137,11 @@ export interface BatchRecord {
   requestedAt: string | null;
   /** #11: the person who requested it from the approval UI; null for an agent. */
   draftedBy: string | null;
+  /**
+   * #87 S3 (lead r173): who asked from the approval UI (a till session's
+   * closer; unsigned); null for an agent's batch and older rows.
+   */
+  askedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
   decisionReason: string | null;
@@ -320,6 +325,7 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
     draftedBy: (row.draftedBy as string) || null,
+    askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     decisionReason: (row.decisionReason as string) || null,
@@ -805,6 +811,8 @@ export async function requestBatchApproval(
     onCreate?: (id: string) => Promise<void>;
     /** #11: set only by the approver surface; agent tools never pass it. */
     draftedBy?: string | null;
+    /** #87 S3 (lead r173): who asked, with draftedBy only (unsigned). */
+    askedBy?: string | null;
     /** #21: a till session's batch (requestTillSessionBatch only). */
     till?: TillHeader | null;
   }
@@ -1143,6 +1151,9 @@ export async function requestBatchApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(draftedBy && args.askedBy?.trim()
+          ? { askedBy: args.askedBy.trim() }
+          : {}),
         ...(till
           ? { tillSession: till.session, till: JSON.stringify(till) }
           : {}),
@@ -1419,6 +1430,7 @@ export async function describeBatch(
     requestKey: batch.requestKey,
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
+    askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
     decision: batch.decidedAt
@@ -1506,6 +1518,35 @@ export async function describeBatch(
 export type TillSessionRequest =
   | { batch: BatchRecord; items: BatchItem[]; created: boolean; closed?: never }
   | { batch: null; items: []; created: false; closed: ClosedTillSession };
+
+/**
+ * #87 S3 (lead r173), the till batch's "asked again": the batch this one
+ * replaced (its supersededBy names this one; a till session's newer
+ * request), who asked (askedBy, else the drafter), for whose draft, and the
+ * earlier one's status and signature check. Null for a first request.
+ */
+export async function batchAskedAgain(
+  fyo: Fyo,
+  b: BatchRecord,
+  token: string | null
+): Promise<BatchView['askedAgain']> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+    fields: ['name'],
+    filters: { supersededBy: b.id },
+  })) as { name: string }[];
+  const earlier = rows.length ? await getBatch(fyo, rows[0].name) : null;
+  if (!earlier) return null;
+  return {
+    by: b.askedBy ?? b.draftedBy ?? b.requestedBy,
+    at: b.requestedAt,
+    draftedBy: b.draftedBy,
+    earlier: {
+      id: earlier.id,
+      status: earlier.status,
+      signatureCheck: token ? batchSignatureCheck(token, earlier) : null,
+    },
+  };
+}
 
 export async function requestTillSessionBatch(
   fyo: Fyo,
@@ -1662,6 +1703,9 @@ export async function requestTillSessionBatch(
     resumeId: args.resumeId,
     onCreate: args.onCreate,
     draftedBy: args.draftedBy,
+    // #87 S3 (lead r173): who closed (or asked again), shown when a newer
+    // batch replaces one.
+    askedBy: args.closedBy ?? args.draftedBy,
     till: header,
   });
   // C2: the earlier batch, if undecided or stuck, is superseded by this one

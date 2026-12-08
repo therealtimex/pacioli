@@ -445,6 +445,20 @@ export interface BatchView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /**
+   * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
+   * draft, and the batch it replaced (status, signature check); null else.
+   */
+  askedAgain: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: {
+      id: string;
+      status: string;
+      signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+    };
+  } | null;
   selfApproved: boolean;
   supersededBy?: string;
   decision: DecisionView | null;
@@ -610,6 +624,8 @@ export interface DocumentBatchRow {
   itemCount: number;
   requestedBy: string;
   requestedAt: string | null;
+  /** #87 S3 (lead r173): asked again (a till session's newer batch). */
+  askedAgain: { by: string; earlier: string } | null;
   decision: {
     approverId: string | null;
     approverKind: ApproverKind | null;

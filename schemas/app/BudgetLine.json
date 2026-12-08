@@ -12,6 +12,18 @@
       "required": true
     },
     {
+      "fieldname": "costCenter",
+      "label": "Cost Center",
+      "fieldtype": "Link",
+      "target": "CostCenter"
+    },
+    {
+      "fieldname": "project",
+      "label": "Project",
+      "fieldtype": "Link",
+      "target": "Project"
+    },
+    {
       "fieldname": "period",
       "label": "Period (YYYY-MM)",
       "fieldtype": "Data",
