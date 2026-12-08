@@ -10,9 +10,11 @@
  *
  * - opening: each component's accounts at the day before fromDate (credit −
  *   debit); the profit not yet closed is all income − expense before it;
- *   with an opening entry (entryType "Opening Entry") dated fromDate, the
- *   balances it starts the books from (#85): its rows are the opening, not
- *   owner contributions or other movements of the period;
+ *   with an opening entry (entryType "Opening Entry") where the books start
+ *   (no live row dated before it), dated in the period, the balances it
+ *   starts the books from (#85; lead r111, r112): its rows are the opening,
+ *   not owner contributions or other movements of the period; an opening
+ *   entry after earlier rows is a movement;
  * - profit for the period: income − expense in the period, closing entries
  *   left out (models/statements/closingEntries.ts), so a closed year shows
  *   its profit, as the profit and loss does;
@@ -43,7 +45,13 @@ import {
 } from 'models/statements/closingEntries';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
-import { liveRowsUpTo, openingEntriesOf, opensSpan, Span } from './ledger';
+import {
+  bookStartOpenings,
+  liveRowsUpTo,
+  openingEntriesOf,
+  opensSpan,
+  Span,
+} from './ledger';
 
 export const UNCLOSED_PROFIT = 'unclosedProfit';
 export type Column = EquityComponent | typeof UNCLOSED_PROFIT;
@@ -92,6 +100,8 @@ export interface EquityPeriodData {
   closingEntries: ClosingEntry[];
   /** #85: the opening entries counted in the opening row. */
   openingEntries: string[];
+  /** Lead r112: those entries with their dates, by date then name. */
+  openingEntryDetails: { entry: string; date: string }[];
 }
 
 /** The statement for each span, over one classification. */
@@ -108,6 +118,7 @@ export async function changesInEquityData(
   const closingEntries = await closingEntriesOf(fyo, rows, classification);
   const closing = new Set(closingEntries.map((c) => c.name));
   const opening = await openingEntriesOf(fyo);
+  const starts = bookStartOpenings(rows, opening);
   const zero = fyo.pesa(0);
 
   const equityAccounts = [...classification.accounts.values()].filter(
@@ -131,7 +142,7 @@ export async function changesInEquityData(
     const add = (row: EquityRow, col: Column, v: Money) => {
       table[row][col] = table[row][col].add(v);
     };
-    const openingUsed = new Set<string>();
+    const openingUsed = new Map<string, string>();
     const perAccount = new Map<string, Record<EquityRow, Money>>();
     const acc = (name: string) => {
       let v = perAccount.get(name);
@@ -153,8 +164,8 @@ export async function changesInEquityData(
       const eq = c?.equity ?? null;
       if (!isPL && !eq) continue;
       const col: Column = isPL ? UNCLOSED_PROFIT : eq!.component;
-      const opens = opensSpan(r, span, opening);
-      if (opens) openingUsed.add(r.referenceName);
+      const opens = opensSpan(r, span, opening, starts);
+      if (opens) openingUsed.set(r.referenceName, r.date);
       const before = r.date < span.fromDate || opens;
       const isClosing =
         r.referenceType === ModelNameEnum.JournalEntry &&
@@ -200,7 +211,14 @@ export async function changesInEquityData(
       closingEntries: closingEntries.filter(
         (e) => e.date >= span.fromDate && e.date <= span.toDate
       ),
-      openingEntries: [...openingUsed].sort(),
+      openingEntries: [...openingUsed.keys()].sort(),
+      openingEntryDetails: [...openingUsed]
+        .map(([entry, date]) => ({ entry, date }))
+        .sort((x, y) =>
+          x.date === y.date
+            ? x.entry.localeCompare(y.entry)
+            : x.date.localeCompare(y.date)
+        ),
     };
   });
   return { classification, periods };

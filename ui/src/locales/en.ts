@@ -709,6 +709,13 @@ export default language({
       'Cash at the start {opening} + net change {change} = cash at the end {closing}, as the cash accounts say.',
     'cf.tieOutBroken':
       "Cash at the start {opening} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
+    'cf.tieOutBrought':
+      'Cash at the start {opening} + opening balances brought in {brought} + net change {change} = cash at the end {closing}, as the cash accounts say.',
+    'cf.tieOutBroughtBroken':
+      "Cash at the start {opening} + opening balances brought in {brought} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.tieOutColumns': 'How each column adds up',
+    'cf.tieOutColumnsBroken': "How each column adds up: one doesn't tie out",
     'side.dr': 'Dr',
     'side.cr': 'Cr',
     'home.fiscalYear': 'fiscal year',
@@ -1263,6 +1270,7 @@ export default language({
     'cf.exchangeEffect': 'Effect of exchange rate changes on cash',
     'cf.netChange': 'Net change in cash',
     'cf.openingCash': 'Cash at the beginning',
+    'cf.openingBalances': 'Opening balances brought in',
     'cf.closingCash': 'Cash at the end',
     'cf.line.depreciation': 'Depreciation and amortisation',
     'cf.line.provisions': 'Provisions',
@@ -1318,6 +1326,8 @@ export default language({
     'ce.col.retainedEarnings': 'Retained earnings',
     'ce.col.unclosedProfit': 'Profit not yet closed',
     'ce.row.opening': 'Opening balance',
+    'ce.openingBroughtIn':
+      'The opening balance includes the opening balances brought in on {date} ({entries}), where the books start.',
     'ce.row.profit': 'Profit for the period',
     'ce.row.contributions': 'Owner contributions',
     'ce.row.distributions': 'Draws and dividends',
