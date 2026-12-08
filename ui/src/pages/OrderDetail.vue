@@ -28,7 +28,7 @@ import { unitLabel } from '../lib/till';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
-import { documentTone } from '../lib/statusTone';
+import { documentTone, orderStateTone } from '../lib/statusTone';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
@@ -143,7 +143,7 @@ const madeStatus = (s: string) =>
         >
         <Badge
           v-if="stateWords"
-          :variant="o.progress.state === 'completed' ? 'success' : 'outline'"
+          :variant="orderStateTone(o.progress.state)"
           data-test="order-progress-state"
           >{{ stateWords }}</Badge
         >

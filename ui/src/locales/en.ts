@@ -62,7 +62,7 @@ export default language({
       'The owner’s approver key is kept on the computer that runs Pacioli.',
     'signin.where.title': 'Where is it?',
     'signin.cashierLabel':
-      'Cashier? Paste the sign-in the owner gave you; no name needed.',
+      'Cashier? Paste the sign-in key the owner gave you; no name needed.',
     'signin.as': 'Signing in as {name}',
     'signin.notYou': 'Not you?',
     'signin.submit': 'Sign in',
@@ -1241,6 +1241,7 @@ export default language({
     'close.confirm.openList': 'What stays open:',
     'close.reviewOpen.one': 'Review the {count} open item',
     'close.reviewOpen.other': 'Review the {count} open items',
+    'close.closeAnyway': 'Close anyway…',
     'close.confirm.closeSend': 'Yes, close the books',
     'close.confirm.moveTitle': 'Reopen: closed up to {date} only?',
     'close.confirm.moveWhat':
@@ -2706,7 +2707,7 @@ export default language({
       'A company of its own on this installation, with its own books and keys.',
     'companies.new.advanced': 'Advanced',
     'companies.keyRule':
-      'Showing a key again: an agent key, of any company, and a further company’s approver key can be shown again here, and each time is recorded. Your own approver key and a cashier’s sign-in are never shown again.',
+      'Any open company’s agent key and a further company’s approver key can be shown again here; each showing is recorded. Your own approver key and a cashier’s sign-in key are never shown again.',
     'companies.new.id': 'Its id',
     'companies.new.idHelp':
       'Lowercase letters, digits and hyphens, at most 40; it names the company’s folder.',
@@ -2911,6 +2912,8 @@ export default language({
     'dims.col.cost': 'Cost',
     'dims.ytd': 'This year to date, {from} – {to}',
     'dims.toPl': 'Profit and loss by cost centre',
+    'dims.unassigned':
+      'Not assigned to a centre: income {income} · cost {cost}',
     'dims.open': 'open',
     'dims.closed': 'closed',
     'cashiers.refused.tokenInvalid':
