@@ -1,0 +1,52 @@
+{
+  "name": "DonorRestriction",
+  "label": "Donor Restriction",
+  "naming": "manual",
+  "isSingle": false,
+  "keywordFields": ["name", "purpose", "donor"],
+  "quickEditFields": ["purpose", "kind", "availableFrom", "donor", "disabled"],
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Restriction",
+      "fieldtype": "Data",
+      "required": true
+    },
+    {
+      "fieldname": "purpose",
+      "label": "Purpose",
+      "fieldtype": "Data",
+      "required": true,
+      "description": "What the donor asked, in their words (#90)."
+    },
+    {
+      "fieldname": "kind",
+      "label": "Kind",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "Purpose", "label": "Purpose" },
+        { "value": "Time", "label": "Time" }
+      ],
+      "default": "Purpose",
+      "required": true
+    },
+    {
+      "fieldname": "availableFrom",
+      "label": "Available From",
+      "fieldtype": "Date",
+      "description": "A time restriction can be released from this date; a purpose restriction may leave it empty."
+    },
+    {
+      "fieldname": "donor",
+      "label": "Donor",
+      "fieldtype": "Link",
+      "target": "Party"
+    },
+    {
+      "fieldname": "disabled",
+      "label": "Disabled",
+      "fieldtype": "Check",
+      "default": false
+    }
+  ]
+}

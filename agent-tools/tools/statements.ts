@@ -26,7 +26,9 @@ import {
   packHead,
   packText,
   reportingPack,
+  US_NONPROFIT,
 } from 'models/statements/packWords';
+import { netAssetsWithRestrictionsAt } from 'models/baseModels/DonorRestriction/restrictions';
 import { Fyo } from 'fyo';
 import { isPesa } from 'fyo/utils';
 import { DateTime } from 'luxon';
@@ -322,7 +324,8 @@ interface ProfitAndLossByDimensionHead {
   reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
-  groupBy: 'costCenter' | 'project';
+  /** #90: `netAssetClass` on a US nonprofit pack company only. */
+  groupBy: 'costCenter' | 'project' | 'netAssetClass';
   closingEntries: 'included' | 'excluded';
   currency: string;
   source: string;
@@ -360,12 +363,19 @@ export interface BalanceSheetSection {
   comparativeTotal?: string;
 }
 
+/** #90: net assets by class (a US nonprofit pack company only); they add up to `total`. */
+export interface BalanceSheetNetAssets {
+  withoutDonorRestrictions: string;
+  withDonorRestrictions: string;
+}
+
 /** Equity's figures: its accounts, the profit not yet closed, the total. */
 export interface BalanceSheetEquityFigures {
   accountsTotal: string;
   profitBroughtForward: string;
   profitForPeriod: string;
   total: string;
+  netAssets?: BalanceSheetNetAssets;
 }
 
 /** The balance sheet's `equity`; `comparative` only with a comparison. */
@@ -624,12 +634,18 @@ export async function profitAndLoss(
  * account. A cost centre column is a leaf (rows go to leaves only); a
  * group's figure is its children's sum (filter the P&L by the group).
  */
+/** #90: the Statement of Activities' columns, in ASC 958's order. */
+export const NET_ASSET_CLASS_COLUMNS = [
+  { key: 'withoutDonorRestrictions', label: 'Without donor restrictions' },
+  { key: 'withDonorRestrictions', label: 'With donor restrictions' },
+] as const;
+
 export async function profitAndLossByDimension(
   fyo: Fyo,
   options: {
     fromDate: string;
     toDate: string;
-    by: 'costCenter' | 'project';
+    by: 'costCenter' | 'project' | 'netAssetClass';
     includeClosingEntries?: boolean;
   }
 ) {
@@ -642,31 +658,41 @@ export async function profitAndLossByDimension(
       includeClosingEntries: options.includeClosingEntries,
       dimensions,
     });
-  // The values on the period's rows (live rows, any account: only income
-  // and expense rows carry one).
-  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
-    fields: [by],
-    filters: {
-      reverted: false,
-      date: ['<', addDays(toDate, 1), '>=', fromDate],
-      [by]: ['!=', ''],
-    },
-  })) as Record<string, unknown>[];
-  const values = [
-    ...new Set(
-      rows
-        .map((r) => r[by])
-        .filter((v): v is string => typeof v === 'string' && !!v)
-    ),
-  ].sort((a, b) => a.localeCompare(b));
   const whole = await run();
-  const columns: { key: string | null; label: string }[] = [
-    ...values.map((v) => ({ key: v, label: v })),
-    { key: null, label: 'Unassigned' },
-  ];
   const parts: Awaited<ReturnType<typeof profitAndLoss>>[] = [];
-  for (const c of columns) {
-    parts.push(await run({ [by]: c.key }));
+  let columns: { key: string | null; label: string }[];
+  if (by === 'netAssetClass') {
+    // #90 (US nonprofit pack): the Statement of Activities' two columns. A
+    // row naming a donor restriction is with donor restrictions; the two
+    // add up to the total, account by account.
+    columns = NET_ASSET_CLASS_COLUMNS.map((c) => ({ ...c }));
+    for (const c of NET_ASSET_CLASS_COLUMNS)
+      parts.push(await run({ netAssetClass: c.key }));
+  } else {
+    // The values on the period's rows (live rows, any account: only income
+    // and expense rows carry one).
+    const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+      fields: [by],
+      filters: {
+        reverted: false,
+        date: ['<', addDays(toDate, 1), '>=', fromDate],
+        [by]: ['!=', ''],
+      },
+    })) as Record<string, unknown>[];
+    const values = [
+      ...new Set(
+        rows
+          .map((r) => r[by])
+          .filter((v): v is string => typeof v === 'string' && !!v)
+      ),
+    ].sort((a, b) => a.localeCompare(b));
+    columns = [
+      ...values.map((v) => ({ key: v, label: v })),
+      { key: null, label: 'Unassigned' },
+    ];
+    for (const c of columns) {
+      parts.push(await run({ [by]: c.key }));
+    }
   }
   const totalsOf = (
     pick: (pl: Awaited<ReturnType<typeof profitAndLoss>>) => {
@@ -783,8 +809,8 @@ const plInput = s.object({
   ...dimensionFilterInputs,
   groupBy: s.optional(
     s.enum(
-      ['costCenter', 'project'] as const,
-      '#42: one column per cost centre (or project) found on the range\'s income and expense rows, then Unassigned (rows without one), then the total, over the whole range; the columns add up to the total, account by account. A cost centre column is a leaf (a group\'s figure: filter by the group). Not with periodicity, compare, costCenter or project.'
+      ['costCenter', 'project', 'netAssetClass'] as const,
+      '#42: one column per cost centre (or project) found on the range\'s income and expense rows, then Unassigned (rows without one), then the total, over the whole range; the columns add up to the total, account by account. A cost centre column is a leaf (a group\'s figure: filter by the group). #90, a US nonprofit pack company only: "netAssetClass" gives the Statement of Activities in two columns, "withoutDonorRestrictions" and "withDonorRestrictions" (a row naming a donor restriction), then the total; 4800 Net assets released from restrictions reads +X / −X / 0. Not with periodicity, compare, costCenter or project.'
     )
   ),
   format,
@@ -936,6 +962,8 @@ export interface BalanceSheetColumn {
   totalEquity: Money;
   totalLiabilityAndEquity: Money;
   balanced: boolean;
+  /** #90: a US nonprofit pack company only: net assets with donor restrictions. */
+  netAssetsWith?: Money;
 }
 
 /**
@@ -966,6 +994,8 @@ export async function balanceSheetAt(
     ranges.map((r) => n.valueMap?.get(r)?.balance ?? zero(fyo));
 
   const out: BalanceSheetColumn[] = [];
+  // #90: net assets by class on a US nonprofit pack company.
+  const pack = (await reportingPack(fyo)) === US_NONPROFIT;
   for (const [i, c] of columns.entries()) {
     const at = (n: AccountListNode) => balances(n)[i];
     const forPeriod = (
@@ -979,6 +1009,9 @@ export async function balanceSheetAt(
     ).netProfit.total;
     const totalAsset = at(statement.asset.total);
     const totalLiabilityAndEquity = at(statement.totalLiabilityAndEquity);
+    const netAssetsWith = pack
+      ? await netAssetsWithRestrictionsAt(fyo, c.date)
+      : undefined;
     out.push({
       date: c.date,
       periodStart: c.periodStart,
@@ -990,6 +1023,7 @@ export async function balanceSheetAt(
       totalEquity: at(statement.totalEquity),
       totalLiabilityAndEquity,
       balanced: totalAsset.eq(totalLiabilityAndEquity),
+      ...(netAssetsWith ? { netAssetsWith } : {}),
     });
   }
 
@@ -1091,6 +1125,16 @@ export const getBalanceSheetTool: ReadTool = {
       profitBroughtForward: money(c.profitBroughtForward),
       profitForPeriod: money(c.profitForPeriod),
       total: money(c.totalEquity),
+      ...(c.netAssetsWith
+        ? {
+            netAssets: {
+              withoutDonorRestrictions: money(
+                c.totalEquity.sub(c.netAssetsWith)
+              ),
+              withDonorRestrictions: money(c.netAssetsWith),
+            },
+          }
+        : {}),
     });
     const totalsOf = (c: BalanceSheetColumn) => ({
       totalAsset: money(c.totalAsset),
@@ -1193,6 +1237,21 @@ export const getBalanceSheetTool: ReadTool = {
       ),
       totalRow('equity', 'Profit for the Period', (c) => c.profitForPeriod),
       totalRow('equity', 'Total Equity', (c) => c.totalEquity),
+      // #90: net assets by class (a pack company only).
+      ...(bs.columns[cur].netAssetsWith
+        ? [
+            totalRow(
+              'netAssets',
+              'Net assets without donor restrictions',
+              (c) => c.totalEquity.sub(c.netAssetsWith ?? zero(fyo))
+            ),
+            totalRow(
+              'netAssets',
+              'Net assets with donor restrictions',
+              (c) => c.netAssetsWith ?? zero(fyo)
+            ),
+          ]
+        : []),
       totalRow(
         'total',
         'Total Liability and Equity',
@@ -1524,6 +1583,11 @@ async function groupedProfitAndLoss(
         `groupBy gives one column per ${args.groupBy} over the whole range, so it isn't combined with ${field}; ask without groupBy for that`
       );
   const by = args.groupBy!;
+  if (by === 'netAssetClass' && (await reportingPack(fyo)) !== US_NONPROFIT)
+    throw fieldError(
+      'groupBy',
+      "netAssetClass is the Statement of Activities' columns for a company on the US nonprofit chart; this company has no net asset classes"
+    );
   const pl = strings(
     await profitAndLossByDimension(fyo, {
       fromDate: args.fromDate,

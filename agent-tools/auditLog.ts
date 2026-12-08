@@ -44,7 +44,10 @@ export type ConfigAuditKind =
   // #91: donor acknowledgments.
   | 'AccountContributionChanged'
   | 'ContributionValueChanged'
-  | 'DonorLetterRecorded';
+  | 'DonorLetterRecorded'
+  // #90: donor restrictions.
+  | 'DonorRestrictionAdded'
+  | 'DonorRestrictionChanged';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

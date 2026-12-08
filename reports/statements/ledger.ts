@@ -17,6 +17,8 @@ export interface StatementRow {
   credit: Money;
   referenceType: string;
   referenceName: string;
+  /** #90: the row's donor restriction, when it names one. */
+  donorRestriction?: string | null;
 }
 
 /** Every live row up to and including toDate, oldest first. */
@@ -39,6 +41,7 @@ export async function liveRowsUpTo(
       credit: e.credit ?? fyo.pesa(0),
       referenceType: e.referenceType,
       referenceName: e.referenceName,
+      ...(e.donorRestriction ? { donorRestriction: e.donorRestriction } : {}),
     }))
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }

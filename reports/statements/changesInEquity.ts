@@ -124,13 +124,24 @@ export async function changesInEquityData(
   const equityAccounts = [...classification.accounts.values()].filter(
     (a) => a.equity
   );
+  // #90: on the US nonprofit pack the columns are the net asset classes
+  // (without = retainedEarnings, with = otherEquity, as #89 words them),
+  // and the result goes straight into its class's column: a row naming a
+  // donor restriction into *with*, any other into *without*. So each
+  // column's closing is the balance sheet's net assets of that class, and
+  // a year-end close moves nothing between columns.
+  const byClass = classification.chart === 'US-Nonprofit';
   // Columns: the components the chart has, then the profit not yet closed.
-  const columns: Column[] = [
-    ...EQUITY_COMPONENTS.filter((c) =>
-      equityAccounts.some((a) => a.equity!.component === c)
-    ),
-    UNCLOSED_PROFIT,
-  ];
+  const columns: Column[] = byClass
+    ? (['retainedEarnings', 'otherEquity'] as Column[])
+    : [
+        ...EQUITY_COMPONENTS.filter((c) =>
+          equityAccounts.some((a) => a.equity!.component === c)
+        ),
+        UNCLOSED_PROFIT,
+      ];
+  const classColumn = (r: { donorRestriction?: string | null }): Column =>
+    r.donorRestriction ? 'otherEquity' : 'retainedEarnings';
 
   const periods = spans.map((span): EquityPeriodData => {
     const table = Object.fromEntries(
@@ -163,7 +174,15 @@ export async function changesInEquityData(
       const isPL = c?.rootType === 'Income' || c?.rootType === 'Expense';
       const eq = c?.equity ?? null;
       if (!isPL && !eq) continue;
-      const col: Column = isPL ? UNCLOSED_PROFIT : eq!.component;
+      const col: Column = byClass
+        ? isPL
+          ? classColumn(r)
+          : eq!.component === 'otherEquity'
+          ? 'otherEquity'
+          : 'retainedEarnings'
+        : isPL
+        ? UNCLOSED_PROFIT
+        : eq!.component;
       const opens = opensSpan(r, span, opening, starts);
       if (opens) openingUsed.set(r.referenceName, r.date);
       const before = r.date < span.fromDate || opens;

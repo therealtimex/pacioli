@@ -110,6 +110,13 @@ const input = s.object({
       ),
       // #42 P4: only on an income or expense line.
       ...dimensionInputs,
+      donorRestriction: s.optional(
+        s.string({
+          max: 140,
+          description:
+            "#90, a US nonprofit pack company only: the donor restriction this line belongs to (list_donor_restrictions). On an Income line it makes the line *with donor restrictions* (a restricted gift: Dr Bank, Cr 4110 naming it; a refund the other way); a line on net assets with donor restrictions (32xx) must name one. Refused anywhere else (expenses, assets, liabilities, 3100), on a retired one, and when the entry would take the restriction below zero at its date or later (BUSINESS_RULE_VIOLATION, details.reason RESTRICTION_EXCEEDED). To release one, use create_draft_restriction_release.",
+        })
+      ),
       against: s.optional(
         s.object({
           schemaName: s.enum(
@@ -359,6 +366,9 @@ export const createDraftJournalEntryTool: WriteTool = {
         ...(party ? { party } : {}),
         ...(line.costCenter ? { costCenter: line.costCenter } : {}),
         ...(line.project ? { project: line.project } : {}),
+        ...(line.donorRestriction?.trim()
+          ? { donorRestriction: line.donorRestriction.trim() }
+          : {}),
         ...(line.against
           ? {
               against: {

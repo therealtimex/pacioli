@@ -35,6 +35,7 @@ import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
 import {
+  netAssetClass,
   reportingPack,
   US_NONPROFIT,
   US_NONPROFIT_ACCOUNTS,
@@ -160,6 +161,10 @@ export interface ClosingPack {
   summary: string | null;
   /** Where the result goes. */
   retained: string | null;
+  /** #90: the US nonprofit pack. */
+  usNonprofit?: boolean;
+  /** #90: where restricted income closes (3200), per restriction. */
+  withDonorRestrictions?: string | null;
 }
 
 export async function closingPack(
@@ -176,13 +181,18 @@ export async function closingPack(
   }
 
   // #89: the US nonprofit pack closes the year into net assets without
-  // donor restrictions (3100); with donor restrictions (3200) is left alone.
+  // donor restrictions (3100). #90: income naming a donor restriction
+  // closes into net assets with donor restrictions (3200), per restriction.
   if ((await reportingPack(fyo)) === US_NONPROFIT) {
     const target = byCode(US_NONPROFIT_ACCOUNTS.withoutDonorRestrictions);
+    const withTarget = byCode(US_NONPROFIT_ACCOUNTS.withDonorRestrictions);
     return {
       kind: 'generic',
       summary: null,
       retained: target && !target.isGroup ? target.name : null,
+      usNonprofit: true,
+      withDonorRestrictions:
+        withTarget && !withTarget.isGroup ? withTarget.name : null,
     };
   }
 
@@ -241,6 +251,8 @@ export interface ClosingLine {
   account: string;
   debit: Money;
   credit: Money;
+  /** #90: the donor restriction the line belongs to. */
+  donorRestriction?: string;
 }
 
 export interface ClosingDraftPlan {
@@ -257,6 +269,15 @@ export interface ClosingPlan {
   retainedEarningsAccount: string;
   /** Income − expense for the year still to close (the result line). */
   profit: Money;
+  /**
+   * #90 (US nonprofit pack): the part of `profit` naming a donor
+   * restriction, closed into net assets with donor restrictions, per
+   * restriction; the rest goes to retainedEarningsAccount.
+   */
+  withDonorRestrictions?: {
+    account: string;
+    restrictions: { restriction: string; amount: Money }[];
+  };
   drafts: ClosingDraftPlan[];
   /** Income and expense accounts with a balance from before the year. */
   unclosedBefore: { account: string; balance: Money }[];
@@ -269,24 +290,48 @@ async function movements(
   fyo: Fyo,
   accounts: string[],
   from: string | null,
-  to: string
+  to: string,
+  byRestriction = false
 ): Promise<Map<string, Money>> {
   const out = new Map<string, Money>();
   if (!accounts.length) return out;
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.AccountingLedgerEntry, {
-    fields: ['account', 'date', 'debit', 'credit'],
+    fields: ['account', 'date', 'debit', 'credit', 'donorRestriction'],
     filters: { account: ['in', accounts], reverted: false } as never,
   })) as Record<string, unknown>[];
   for (const r of rows) {
     const day = String(r.date).slice(0, 10);
     if ((from && day < from) || day > to) continue;
-    const account = String(r.account);
+    // #90: keyed account + RESTRICTION_KEY + restriction (none: '').
+    const account =
+      String(r.account) +
+      (byRestriction
+        ? `${RESTRICTION_KEY}${(r.donorRestriction as string) || ''}`
+        : '');
     const net = fyo
       .pesa(String(r.debit ?? 0) || '0')
       .sub(fyo.pesa(String(r.credit ?? 0) || '0'));
     out.set(account, (out.get(account) ?? fyo.pesa(0)).add(net));
   }
   return out;
+}
+
+/** #90: separates an account from its restriction in a movement key. */
+const RESTRICTION_KEY = '\u0001';
+
+/** #90: an account in net assets with donor restrictions (32xx, Equity). */
+function isWithClass(
+  account: AccountInfo,
+  accounts: Map<string, AccountInfo>
+): boolean {
+  if (account.rootType !== 'Equity') return false;
+  let node: AccountInfo | undefined = account;
+  while (node) {
+    if (node.accountNumber)
+      return netAssetClass(node.accountNumber) === 'withDonorRestrictions';
+    node = node.parentAccount ? accounts.get(node.parentAccount) : undefined;
+  }
+  return false;
 }
 
 /**
@@ -304,6 +349,14 @@ export async function planYearEndClosing(
   const pack = await closingPack(fyo, accounts);
 
   const retained = input.retainedEarningsAccount ?? pack.retained;
+  if (!retained && pack.usNonprofit) {
+    // #90 (reading note on #89): the pack's own account, by its number.
+    throw new ClosingError(
+      'CLOSING_RETAINED_EARNINGS_REQUIRED',
+      `This chart has no account ${US_NONPROFIT_ACCOUNTS.withoutDonorRestrictions} (net assets without donor restrictions), where the year's result goes: add it, or name the account it goes to (retainedEarningsAccount).`,
+      { field: 'retainedEarningsAccount', candidates: [] }
+    );
+  }
   if (!retained) {
     const candidates = [...accounts.values()]
       .filter((a) => !a.isGroup && ['Equity', 'Liability'].includes(a.rootType))
@@ -337,6 +390,17 @@ export async function planYearEndClosing(
     );
   }
 
+  if (pack.usNonprofit && isWithClass(retainedInfo, accounts)) {
+    // #90 (reading note on #89): the year's result without restrictions
+    // never goes into net assets with donor restrictions; restricted income
+    // closes there on its own, per restriction.
+    throw new ClosingError(
+      'CLOSING_RETAINED_EARNINGS_INVALID',
+      `"${retained}" is net assets with donor restrictions: the year's result without restrictions goes to net assets without donor restrictions (${US_NONPROFIT_ACCOUNTS.withoutDonorRestrictions}); income naming a restriction closes into "${retained}" by itself, per restriction.`,
+      { field: 'retainedEarningsAccount' }
+    );
+  }
+
   const drafts = await closingEntryNames(fyo, { date: toDate, drafts: true });
   if (drafts.length) {
     throw new ClosingError(
@@ -352,7 +416,13 @@ export async function planYearEndClosing(
     PL_ROOTS.includes(a.rootType)
   );
   const names = plAccounts.map((a) => a.name);
-  const year = await movements(fyo, names, fromDate, toDate);
+  const year = await movements(
+    fyo,
+    names,
+    fromDate,
+    toDate,
+    !!pack.usNonprofit
+  );
   const before = await movements(fyo, names, null, addDays(fromDate, -1));
   const zero = fyo.pesa(0);
   const sorted = (m: Map<string, Money>) =>
@@ -387,6 +457,7 @@ export async function planYearEndClosing(
   const profit = open.reduce((s, [, v]) => s.sub(v), zero);
 
   const planned: ClosingDraftPlan[] = [];
+  let withRestrictions: ClosingPlan['withDonorRestrictions'];
   if (pack.kind === 'TT133') {
     const income: ClosingLine[] = [];
     const expense: ClosingLine[] = [];
@@ -444,6 +515,60 @@ export async function planYearEndClosing(
         ],
       });
     }
+  } else if (pack.usNonprofit) {
+    // #90: rows without a restriction close to 3100 (retained); each
+    // restriction's rows close to 3200 naming it, so what is left of it
+    // doesn't move. One entry.
+    const free: ClosingLine[] = [];
+    const held = new Map<string, ClosingLine[]>();
+    for (const [key, net] of open) {
+      const [account, restriction] = key.split(RESTRICTION_KEY);
+      const line = closeLine(account, net);
+      if (!restriction) free.push(line);
+      else
+        held.set(restriction, [
+          ...(held.get(restriction) ?? []),
+          { ...line, donorRestriction: restriction },
+        ]);
+    }
+    const lines: ClosingLine[] = [];
+    // A counter line only where its side doesn't net to zero (a restriction
+    // given and released in the year closes its lines against each other).
+    const nonZero = (l: ClosingLine) => !l.debit.isZero() || !l.credit.isZero();
+    if (free.length)
+      lines.push(...free, ...[counterLine(retained, free)].filter(nonZero));
+    const restrictions: { restriction: string; amount: Money }[] = [];
+    const target = pack.withDonorRestrictions ?? null;
+    if (held.size && !target)
+      throw new ClosingError(
+        'CLOSING_RETAINED_EARNINGS_REQUIRED',
+        `Income naming a donor restriction (${[...held.keys()].join(
+          ', '
+        )}) closes into net assets with donor restrictions, account ${
+          US_NONPROFIT_ACCOUNTS.withDonorRestrictions
+        }; this chart has none: add it.`,
+        { field: 'toDate', candidates: [] }
+      );
+    for (const restriction of [...held.keys()].sort()) {
+      const own = held.get(restriction)!;
+      const counter = {
+        ...counterLine(target!, own),
+        donorRestriction: restriction,
+      };
+      lines.push(...own, ...[counter].filter(nonZero));
+      restrictions.push({
+        restriction,
+        amount: counter.credit.sub(counter.debit),
+      });
+    }
+    planned.push({
+      purpose: 'all',
+      remark: `Closing the income and expense accounts for ${fromDate}..${toDate} to ${retained}${
+        held.size ? ` and, per donor restriction, to ${target!}` : ''
+      }`,
+      lines,
+    });
+    if (held.size) withRestrictions = { account: target!, restrictions };
   } else {
     const lines = open.map(([account, net]) => closeLine(account, net));
     planned.push({
@@ -460,6 +585,7 @@ export async function planYearEndClosing(
     summaryAccount: pack.kind === 'TT133' ? pack.summary : null,
     retainedEarningsAccount: retained,
     profit,
+    ...(withRestrictions ? { withDonorRestrictions: withRestrictions } : {}),
     drafts: planned,
     unclosedBefore: sorted(before).map(([account, balance]) => ({
       account,
@@ -484,6 +610,7 @@ export async function draftClosingEntries(
         account: l.account,
         debit: l.debit,
         credit: l.credit,
+        ...(l.donorRestriction ? { donorRestriction: l.donorRestriction } : {}),
       })),
     });
     await doc.sync();

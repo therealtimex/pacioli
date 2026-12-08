@@ -362,6 +362,10 @@ export async function serializeJournalEntry(fyo: Fyo, doc: Doc) {
       ...(row.party ? { party: row.party as string } : {}),
       // #42 P4: only when set.
       ...dimensionsOfRow(row),
+      // #90: only when set.
+      ...(row.donorRestriction
+        ? { donorRestriction: row.donorRestriction as string }
+        : {}),
       ...(row.referenceName
         ? {
             against: {

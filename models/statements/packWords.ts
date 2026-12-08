@@ -158,6 +158,14 @@ export const US_NONPROFIT_ACCOUNTS = {
 
 export type NetAssetClass = keyof typeof US_NONPROFIT_ACCOUNTS;
 
+/**
+ * #90: the pack's *Net assets released from restrictions* (4800, income).
+ * A release is Dr 4800 naming the restriction / Cr 4800 naming none: the
+ * with column falls and the without column rises by the same amount, 0 in
+ * the total (ASC 958). An account under it (48xx) counts too.
+ */
+export const US_NONPROFIT_RELEASE_ACCOUNT = '4800';
+
 /** #90's seam: the net asset class an account number falls in, or null. */
 export function netAssetClass(
   accountNumber: string | null

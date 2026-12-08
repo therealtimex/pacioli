@@ -54,6 +54,8 @@ export function register(router: Router) {
   // #91: donors and the acknowledgment check.
   router.get('/api/view/donors', respond('donors'));
   router.get('/api/view/donor-check', respond('donor-check'));
+  // #90: donor restrictions and what's left of each.
+  router.get('/api/view/donor-restrictions', respond('donor-restrictions'));
   router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
     const out = await handlePartyStatementPdfRequest(
       {
