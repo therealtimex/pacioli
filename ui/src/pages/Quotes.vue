@@ -5,9 +5,9 @@
  * SO-1001", and "and N more" for other live orders: the view's
  * `orderedAs` and `orderedMore`; task 75 v2: "Order drafted: SO-1001"
  * while that order is a draft, `orderedAsStatus`); "None yet" when nothing
- * was made from it, which the Open tab lists. Read-only: a quote never
- * posts, and the approver surface has no "convert" (an agent converts with
- * convert_quote_to_invoice).
+ * was made from it (or only cancelled orders or invoices), which the Open
+ * tab lists. Read-only: a quote never posts, and the approver surface has
+ * no "convert" (an agent converts with convert_quote_to_invoice).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -16,6 +16,7 @@ import {
   quoteFilterParam,
   quoteOrderedParam,
   type QuoteFilter,
+  type QuoteSummary,
   type QuotesView,
 } from '../lib/catalog';
 import { t, tn } from '../lib/session';
@@ -43,6 +44,15 @@ const quotes = useLoad(
       })
     ).quotes
 );
+/**
+ * Task 75 v3 (verdict-v2 note 1): the row lists only invoices that still
+ * stand. A cancelled invoice doesn't count as invoiced (the Open and Not
+ * invoiced tabs list the quote), so a quote whose only invoices are
+ * cancelled reads "None yet", as one whose only order is cancelled does.
+ * The quote's own page still lists every invoice, cancelled ones included.
+ */
+const liveInvoices = (q: QuoteSummary) =>
+  q.invoices.filter((inv) => inv.status !== 'Cancelled');
 function setFilter(f: QuoteFilter) {
   void router.replace({ query: f === 'all' ? {} : { show: f } });
 }
@@ -140,7 +150,7 @@ watch(filter, () => void quotes.load());
               data-test="quote-outcome"
             >
               <span
-                v-if="!q.invoices.length && !q.orderedAs"
+                v-if="!liveInvoices(q).length && !q.orderedAs"
                 class="text-text-muted"
                 >{{ t('quotes.nothingYet') }}</span
               >
@@ -161,8 +171,8 @@ watch(filter, () => void quotes.load());
                   }}{{ tn('quotes.orderedMore', q.orderedMore) }}</template
                 >
               </p>
-              <ul v-if="q.invoices.length" class="flex flex-wrap gap-x-3">
-                <li v-for="inv in q.invoices" :key="inv.name">
+              <ul v-if="liveInvoices(q).length" class="flex flex-wrap gap-x-3">
+                <li v-for="inv in liveInvoices(q)" :key="inv.name">
                   <router-link
                     :to="{
                       name: 'document',

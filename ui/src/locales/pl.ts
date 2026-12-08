@@ -2564,7 +2564,7 @@ export default language({
     'orders.col.billed': 'Zafakturowano',
     'orders.col.returned': 'Zwrócono',
     'orders.col.lineLeft': 'Pozostało',
-    'orders.status.draft': 'Wersja robocza',
+    'orders.status.draft': 'Szkic',
     'orders.status.confirmed': 'Potwierdzone',
     'orders.status.closed': 'Zamknięte',
     'orders.status.cancelled': 'Anulowane',
@@ -2621,7 +2621,7 @@ export default language({
     'orders.terms': 'Warunki',
     'orders.documents': 'Utworzone z tego zamówienia',
     'orders.noDocuments': 'Nic jeszcze z niego nie utworzono.',
-    'orders.made.draft': 'Wersja robocza',
+    'orders.made.draft': 'Szkic',
     'orders.made.posted': 'Zaksięgowany',
     'orders.made.cancelled': 'Anulowany',
     'orders.refusal.ORDER_QUANTITY_REFUSED':
