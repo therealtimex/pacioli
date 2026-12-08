@@ -45,7 +45,11 @@ withDefaults(
   font-size: 0.75rem;
   line-height: 1rem;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  /* #75 task 75 v2 (S3 1): break-word, not anywhere: a word breaks only
+     when it can't fit on a line of its own, so a table column takes the
+     badge's longest word ("Do zafakturowania" at 1024, not "Do zafakturo /
+     wania"), as Card and Dialog do for their tables. */
+  overflow-wrap: break-word;
   background: var(--color-secondary);
   color: var(--color-text);
 }

@@ -16,15 +16,23 @@ const props = defineProps<{
   effectiveStatus?: string;
   /**
    * #87 S3-4 (Product/UX r168): a newer request for the same document
-   * exists; an unposted one then reads "Asked again", neutral.
+   * exists; one still waiting on a request then reads "Asked again",
+   * neutral.
    */
   askedAgainAs?: string | null;
 }>();
 
+/**
+ * The states a newer request takes over (lead r171, S4-1 in History): a
+ * posted, unused, lapsed or rejected one keeps its own word, which says
+ * more ("Not used" names what posted instead).
+ */
+const ASKED_AGAIN_OVER = ['pending', 'approved', 'stale', 'unverifiable'];
+
 const shown = computed(() => {
   const e = props.effectiveStatus;
   const s = e && e !== props.status ? e : props.status;
-  return props.askedAgainAs && s !== 'posted' ? 'askedAgain' : s;
+  return props.askedAgainAs && ASKED_AGAIN_OVER.includes(s) ? 'askedAgain' : s;
 });
 
 const variant = computed(() => {

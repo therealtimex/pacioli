@@ -1111,9 +1111,11 @@ export async function getAddedLPWithGrandTotal(
  * `conversionFactor`, rounded half away from zero to the company currency's
  * minor unit. A point value finer than that unit (333 points at 0.015 USD
  * = 4.995) stored a grand total, balance and ledger rows of 95.005 / 4.995,
- * amounts no one can pay (verifier-2 saw the posted rows read 95.00 / 5.00):
- * the invoice, the approval card and the ledger now all use 5.00. Redemption is refused on foreign-currency invoices, so the
- * company currency is the invoice's. Whole-unit values (VND) are unchanged.
+ * amounts no one can pay (the table held 95.005 / 4.995; a page showed them
+ * rounded, as 95.00 or 95.01): the invoice, the approval card and the
+ * ledger now all use 5.00. Redemption is refused on foreign-currency
+ * invoices, so the company currency is the invoice's. Whole-unit values
+ * (VND) are unchanged.
  */
 export function loyaltyAmountOf(
   fyo: Fyo,

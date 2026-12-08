@@ -3,8 +3,10 @@
  * #12 sales quotes (GET /api/view/quotes): newest first, each with the
  * invoices made from it and (#75) the order it became, linked ("Ordered:
  * SO-1001", and "and N more" for other live orders: the view's
- * `orderedAs` and `orderedMore`). Read-only: a quote never posts, and the
- * approver surface has no "convert" (an agent converts with
+ * `orderedAs` and `orderedMore`; task 75 v2: "Order drafted: SO-1001"
+ * while that order is a draft, `orderedAsStatus`); "None yet" when nothing
+ * was made from it, which the Open tab lists. Read-only: a quote never
+ * posts, and the approver surface has no "convert" (an agent converts with
  * convert_quote_to_invoice).
  */
 import { computed, onMounted, watch } from 'vue';
@@ -12,6 +14,7 @@ import { useRoute, useRouter } from 'vue-router';
 import {
   QUOTE_FILTERS,
   quoteFilterParam,
+  quoteOrderedParam,
   type QuoteFilter,
   type QuotesView,
 } from '../lib/catalog';
@@ -35,6 +38,7 @@ const quotes = useLoad(
     (
       await api.view<{ quotes: QuotesView }>(token(), 'quotes', {
         invoiced: quoteFilterParam(filter.value),
+        ordered: quoteOrderedParam(filter.value),
         limit: '500',
       })
     ).quotes
@@ -138,10 +142,16 @@ watch(filter, () => void quotes.load());
               <span
                 v-if="!q.invoices.length && !q.orderedAs"
                 class="text-text-muted"
-                >{{ t('quotes.notInvoiced') }}</span
+                >{{ t('quotes.nothingYet') }}</span
               >
               <p v-if="q.orderedAs" data-test="quote-ordered">
-                {{ t('quotes.ordered') }}{{ ' '
+                {{
+                  t(
+                    q.orderedAsStatus === 'draft'
+                      ? 'quotes.orderDrafted'
+                      : 'quotes.ordered'
+                  )
+                }}{{ ' '
                 }}<router-link
                   :to="{ name: 'order', params: { name: q.orderedAs } }"
                   class="link id"

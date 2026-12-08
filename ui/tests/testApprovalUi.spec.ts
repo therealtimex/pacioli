@@ -74,6 +74,7 @@ import {
   enteredUnits,
   isSignedShape,
   quoteFilterParam,
+  quoteOrderedParam,
   rateInUnit,
   signedEnteredUnits,
 } from '../src/lib/catalog';
@@ -8261,9 +8262,17 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
     'the lock history newest first, a page at a time'
   );
   t.deepEqual(
-    (['all', 'open', 'invoiced'] as const).map(quoteFilterParam),
-    [undefined, 'false', 'true'],
-    'the quotes tabs ask the view for invoiced=false / true'
+    (['all', 'open', 'notInvoiced', 'invoiced'] as const).map((f) => [
+      quoteFilterParam(f),
+      quoteOrderedParam(f),
+    ]),
+    [
+      [undefined, undefined],
+      ['false', 'false'],
+      ['false', undefined],
+      ['true', undefined],
+    ],
+    'the quotes tabs ask the view for invoiced=false / true; open (#75 task 75 v2) also for ordered=false'
   );
 
   // The entered unit on an approval: only while the snapshot describes the
@@ -9289,20 +9298,23 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     [[invoice], []],
     'quotes: each with the invoices made from it'
   );
-  const only = async (f: 'open' | 'invoiced') =>
+  const only = async (f: 'open' | 'notInvoiced' | 'invoiced') =>
     (
       await api.view<{ quotes: QuotesView }>(APPROVER_TOKEN, 'quotes', {
         invoiced: quoteFilterParam(f),
+        ordered: quoteOrderedParam(f),
       })
     ).quotes.quotes.map((q) => q.name);
   t.deepEqual(
     [
+      (await only('notInvoiced')).includes(q2.name),
+      (await only('notInvoiced')).includes(q1.name),
+      (await only('invoiced')).includes(q1.name),
       (await only('open')).includes(q2.name),
       (await only('open')).includes(q1.name),
-      (await only('invoiced')).includes(q1.name),
     ],
-    [true, false, true],
-    'the Not invoiced and Invoiced tabs'
+    [true, false, true, true, false],
+    'the Not invoiced and Invoiced tabs; Open (#75 task 75 v2): nothing made from it'
   );
   const quote = (
     await api.view<{ quote: QuoteView }>(
@@ -32051,6 +32063,11 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     let second = '';
     try {
       const offered = page.byTest('own-request-again-send').length;
+      const badge = () => [
+        page.where('data-status', 'askedAgain').length,
+        page.where('data-status', 'unverifiable').length,
+      ];
+      const badgeBefore = badge();
       await (
         page.byTest('own-request-again-send')[0]?.props
           .onClick as () => Promise<void>
@@ -32061,6 +32078,16 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
         .map((n) => textOf(n))
         .join(' ');
       second = line.match(/APR-\d+/)?.[0] ?? '';
+      // Product/UX S4-1 on 0be1c0da (lead r171): the header badge moves
+      // with the press, no reload.
+      t.deepEqual(
+        [badgeBefore, badge()],
+        [
+          [0, 1],
+          [1, 0],
+        ],
+        'the header badge: "Needs a new request" before the press, "Asked again" right after'
+      );
       t.deepEqual(
         [
           offered,
@@ -32129,6 +32156,42 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     } finally {
       old.unmount();
     }
+    // S4-1: the document's History gives the earlier request the newer one.
+    const doc = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je}`,
+      { schemaName: 'JournalEntry', name: je },
+      useApi
+    );
+    try {
+      for (let i = 0; i < 200 && !doc.byTest('doc-history-row').length; i++)
+        await new Promise((r) => setTimeout(r, 30));
+      const statusOf = (ref: string) =>
+        doc
+          .byTest('doc-history-row')
+          .filter(
+            (r) =>
+              r.props['data-event'] === 'requested' &&
+              allNodes(r).some(
+                (n) =>
+                  n.props['data-test'] === 'doc-history-ref' &&
+                  n.props.href === `/a/${ref}`
+              )
+          )
+          .map(
+            (r) =>
+              allNodes(r).find(
+                (n) => n.props['data-test'] === 'doc-history-status'
+              )?.props['data-status'] ?? null
+          );
+      t.deepEqual(
+        [statusOf(first), statusOf(second)],
+        [['askedAgain'], ['pending']],
+        'History: the earlier request reads "Asked again", the new one "Pending"'
+      );
+    } finally {
+      doc.unmount();
+    }
   } finally {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
     session.name = beforeName;
@@ -32152,6 +32215,43 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     ],
     ['history.requested', 'history.requestedAgain', 'history.approved'],
     'a request asked again in the UI says so in the History'
+  );
+  t.end();
+});
+
+test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  const shownOf = async (effectiveStatus: string) =>
+    /data-status="([^"]+)"/.exec(
+      await renderSfc(badge, {
+        status: effectiveStatus === 'posted' ? 'approved' : effectiveStatus,
+        effectiveStatus,
+        askedAgainAs: 'APR-0099',
+      })
+    )?.[1];
+  const states = [
+    'pending',
+    'approved',
+    'stale',
+    'unverifiable',
+    'posted',
+    'unused',
+    'lapsed',
+    'rejected',
+  ];
+  t.deepEqual(
+    await Promise.all(states.map(shownOf)),
+    [
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'posted',
+      'unused',
+      'lapsed',
+      'rejected',
+    ],
+    'with a newer request: the waiting ones read "Asked again"; posted, "Not used", lapsed and rejected say themselves'
   );
   t.end();
 });
@@ -32290,6 +32390,17 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
     ),
     [true, true, true],
     'one name for asking again'
+  );
+  // Product/UX S4-2 on 0be1c0da: the line after asking again says the same
+  // on the approval page and the till session page (vi "Đã xin duyệt lại:").
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'own.requestedAgain') ===
+        translate(l, 'till.session.asked')
+    ),
+    [true, true, true],
+    'one line for "asked again" on both pages'
   );
   // S4-1: vi says "mã người duyệt" for the approver key.
   t.notOk(
@@ -33137,6 +33248,108 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     ses.session.companyView = wasView;
     ses.session.lang = wasLang;
   }
+  t.end();
+});
+
+test('#87 3c (lead r170): Settings\u2019 log says a replaced approver key by its ids, from Pacioli, in en, vi and pl', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N170 = import('./sfc').TestNode;
+  const flat = (n: N170 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const wasLang = ses.session.lang;
+  ses.session.company = (await api.session(APPROVER_TOKEN)).company as never;
+  // A made-up row, as the server records it at a start (ids only).
+  const keyRow = {
+    id: 'APA-9001',
+    action: 'approver_key_replaced',
+    approverId: 'pacioli',
+    approverKind: 'system' as const,
+    reason: 'Pacioli started with a different approver key (server words).',
+    detail: { from: '1a2b3c4d5e6f7a8b', to: '9c8d7e6f5a4b3c2d' },
+    at: '2026-12-08T01:00:00.000Z',
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        approverActions: async (tk: string, limit?: number) => {
+          const real = await api.approverActions(tk, limit);
+          return { ...real, actions: [keyRow, ...real.actions] };
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const seen: Record<string, string[]> = {};
+  ses.signIn(APPROVER_TOKEN, 'Key Log Owner (sample)');
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => sp.byTest('actions-table').length > 0);
+      const row = allNodes(sp.byTest('actions-table')[0]).find(
+        (n) => n.tag === 'tr' && n.props['data-id'] === 'APA-9001'
+      );
+      const cell = (key: string) =>
+        flat(
+          allNodes(row!).find(
+            (n) =>
+              n.tag === 'td' && n.props['data-label'] === translate(lang, key)
+          )
+        );
+      seen[lang] = [
+        cell('settings.log.who'),
+        cell('settings.log.change'),
+        cell('settings.log.reason'),
+      ];
+      sp.unmount();
+    }
+  } finally {
+    ses.session.lang = wasLang;
+  }
+  t.deepEqual(
+    seen,
+    Object.fromEntries(
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        l,
+        [
+          translate(l, 'approverKind.system'),
+          translate(l, 'settings.log.keyReplaced', {
+            from: '1a2b3c4d5e6f7a8b',
+            to: '9c8d7e6f5a4b3c2d',
+          }),
+          translate(l, 'settings.log.keyReplacedReason'),
+        ],
+      ])
+    ),
+    'who: Pacioli; the change: the two ids; the reason in the page\u2019s words, not the server\u2019s English'
+  );
+  t.deepEqual(
+    [
+      seen.en[1],
+      seen.pl[1],
+      seen.vi[2],
+      ...(['en', 'vi', 'pl'] as const).map((l) =>
+        /\{|\}|approver_key_replaced|pacioli/.test(seen[l].join(' '))
+      ),
+    ],
+    [
+      'Approver key replaced: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 2: the form of "Odrzucono".
+      'Wymieniono klucz zatwierdzającego: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 1.
+      'Pacioli đã khởi động với một mã người duyệt khác. Các yêu cầu đã được duyệt bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và được phê duyệt.',
+      false,
+      false,
+      false,
+    ],
+    'en reads "Approver key replaced: from → to", pl and vi in Product/UX\u2019s words; no placeholder, action code or approver id shows in any language'
+  );
   t.end();
 });
 

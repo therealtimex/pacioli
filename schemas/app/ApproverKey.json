@@ -1,0 +1,15 @@
+{
+  "name": "ApproverKey",
+  "label": "Approver Key",
+  "isSingle": true,
+  "isChild": false,
+  "fields": [
+    {
+      "fieldname": "keyId",
+      "label": "Key Id",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "description": "The id of the approver key this company's server last ran with: a hash, never the key (#87)."
+    }
+  ]
+}
