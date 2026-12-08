@@ -38,6 +38,7 @@ import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import SourceFiles from '../components/SourceFiles.vue';
+import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
@@ -486,6 +487,8 @@ usePageTitle(() =>
         on-approval
         boxed
       />
+      <!-- #96: a claim's lines without a receipt; not part of what is signed. -->
+      <ClaimReceiptsNote :claim="approval.claimReceipts" />
 
       <DecisionRecord
         v-if="approval.decision"

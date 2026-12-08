@@ -1848,6 +1848,12 @@ export default language({
     'importSource.on': 'on {date}',
     'importSource.unsigned':
       'Not part of what is approved: read from the import record.',
+    'claimReceipts.without.one':
+      '{count} of {lines} lines has no receipt (the remark says why).',
+    'claimReceipts.without.other':
+      '{count} of {lines} lines have no receipt (the remark says why).',
+    'claimReceipts.onlyLine':
+      'Its only line has no receipt (the remark says why).',
     'csvImports.title': 'CSV imports',
     'csvImports.intro':
       'The agent imports CSV files with a saved mapping (import_csv). This page shows the mappings and what was imported; it imports nothing.',

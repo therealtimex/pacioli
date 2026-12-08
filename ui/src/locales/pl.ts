@@ -1924,6 +1924,16 @@ export default language({
     'importSource.on': 'dnia {date}',
     'importSource.unsigned':
       'Nie należy do zatwierdzanej treści: odczytane z zapisu importu.',
+    'claimReceipts.without.one':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.few':
+      '{count} z {lines} pozycji nie mają dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.many':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.other':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.onlyLine':
+      'Jedyna pozycja nie ma dowodu zakupu (powód w uwagach).',
     'csvImports.title': 'Importy CSV',
     'csvImports.intro':
       'Agent importuje pliki CSV według zapisanego mapowania (import_csv). Ta strona pokazuje mapowania i to, co zaimportowano; sama niczego nie importuje.',

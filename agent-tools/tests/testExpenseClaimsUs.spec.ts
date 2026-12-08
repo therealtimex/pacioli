@@ -302,8 +302,9 @@ test('US: an advance, a claim that uses it, the reimbursement', async (t) => {
       '0.00',
       '0.00',
       [
-        ['EXP-0310', '448.39', 'posted'],
-        ['EXP-0410', '350.00', 'posted'],
+        // #96: the reimbursement posted covers both: paid.
+        ['EXP-0310', '448.39', 'paid'],
+        ['EXP-0410', '350.00', 'paid'],
       ],
     ],
     'the view, with the accounts named'
