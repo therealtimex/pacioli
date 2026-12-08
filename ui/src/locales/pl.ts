@@ -1211,6 +1211,11 @@ export default language({
     'decision.credential.person':
       'Zatwierdzono własnym loginem zatwierdzającego, {id}.',
     'decision.credential.revoked': '(login cofnięty {date})',
+    'lapsed.revokedTitle':
+      'To zatwierdzenie nie może już zaksięgować: login, którym je zatwierdzono, został cofnięty.',
+    'lapsed.revokedBatchTitle':
+      'Ten pakiet nie może już zaksięgować: login, którym go zatwierdzono, został cofnięty.',
+    'lapsed.revokedRecord': 'Zapisano:',
     'lapsed.revoked':
       '{document} zatwierdzono loginem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje, dopóki nie zostanie ponownie zatwierdzony.',
     'settings.signIns.title': 'Loginy dla innych osób',

@@ -366,6 +366,9 @@ test('#95: every key in en, vi and pl, with the same placeholders', (t) => {
         'app.role.viewer',
         'app.role.namedApprover',
         'lapsed.revoked',
+        'lapsed.revokedTitle',
+        'lapsed.revokedBatchTitle',
+        'lapsed.revokedRecord',
       ].includes(k)
   );
   t.ok(keys.length > 70, `${keys.length} keys`);
@@ -1002,6 +1005,7 @@ test('#95: a decision’s sign-in, and a lapse when it was revoked', async (t) =
       page.byTest('lapsed-revoked').length,
       page.text('lapsed-message'),
       page.byTest('lapsed-what').length,
+      page.text('lapsed-title'),
     ];
     page.unmount();
     return out;
@@ -1012,12 +1016,14 @@ test('#95: a decision’s sign-in, and a lapse when it was revoked', async (t) =
       1,
       "Sample Approver's sign-in was revoked by Sample Owner: left (synthetic)",
       0,
+      en['lapsed.revokedTitle'],
     ],
-    'APPROVER_REVOKED: our words and the server’s message'
+    'APPROVER_REVOKED: its own title (nothing was discarded), our words and the server’s message'
   );
+  const other = await lapse('DRAFT_CHANGED');
   t.deepEqual(
-    (await lapse('DRAFT_CHANGED')).slice(0, 1),
-    [0],
+    [other[0], other[2], other[3]],
+    [0, 1, en['lapsed.title']],
     'other lapses as before'
   );
   t.end();

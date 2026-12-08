@@ -1132,6 +1132,11 @@ export default language({
     'decision.credential.person':
       'Đã duyệt bằng mã người duyệt riêng của họ, {id}.',
     'decision.credential.revoked': '(mã đăng nhập đã thu hồi ngày {date})',
+    'lapsed.revokedTitle':
+      'Phê duyệt này không thể ghi sổ: mã đăng nhập đã duyệt nó đã bị thu hồi.',
+    'lapsed.revokedBatchTitle':
+      'Lô này không thể ghi sổ: mã đăng nhập đã duyệt lô đã bị thu hồi.',
+    'lapsed.revokedRecord': 'Đã ghi:',
     'lapsed.revoked':
       '{document} được duyệt bằng mã của một người duyệt có tên, mã này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không ghi sổ cho đến khi được duyệt lại.',
     'settings.signIns.title': 'Mã đăng nhập cho người khác',

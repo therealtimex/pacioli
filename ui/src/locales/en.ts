@@ -1153,6 +1153,11 @@ export default language({
     'decision.credential.person':
       'Decided with their own approver sign-in, {id}.',
     'decision.credential.revoked': '(sign-in revoked {date})',
+    'lapsed.revokedTitle':
+      'This approval cannot post: the sign-in that approved it was revoked.',
+    'lapsed.revokedBatchTitle':
+      'This batch cannot post: the sign-in that approved it was revoked.',
+    'lapsed.revokedRecord': 'Recorded:',
     'lapsed.revoked':
       '{document} was approved with a named approver’s sign-in that was revoked before it posted ({at}). It posts nothing until it is decided again.',
     'settings.signIns.title': 'Sign-ins for other people',

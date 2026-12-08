@@ -27,23 +27,36 @@ const doc = (d: { schemaName: string; name: string }) =>
   <Alert v-if="lapsed" tone="error" data-test="lapsed">
     <div class="space-y-1">
       <p class="font-semibold" data-test="lapsed-title">
-        {{ t(batch ? 'lapsed.batchTitle' : 'lapsed.title') }}
+        {{
+          t(
+            lapsed.code === 'APPROVER_REVOKED'
+              ? batch
+                ? 'lapsed.revokedBatchTitle'
+                : 'lapsed.revokedTitle'
+              : batch
+              ? 'lapsed.batchTitle'
+              : 'lapsed.title'
+          )
+        }}
       </p>
       <!-- #95: a named approver's sign-in revoked before it posted: who,
            by whom and why, in the server's words (APPROVER_REVOKED). -->
-      <p v-if="lapsed.code === 'APPROVER_REVOKED'" data-test="lapsed-revoked">
-        {{
-          t('lapsed.revoked', {
-            document: doc(lapsed.discarded),
-            at: when(lapsed.at),
-          })
-        }}<template v-if="lapsed.message"
-          >{{ ' '
-          }}<span lang="en" data-test="lapsed-message">{{
-            lapsed.message
-          }}</span></template
-        >
-      </p>
+      <template v-if="lapsed.code === 'APPROVER_REVOKED'">
+        <p data-test="lapsed-revoked">
+          {{
+            t('lapsed.revoked', {
+              document: doc(lapsed.discarded),
+              at: when(lapsed.at),
+            })
+          }}
+        </p>
+        <!-- The server's record of it (whose sign-in, by whom, why), on
+             its own line, in its words. -->
+        <p v-if="lapsed.message" class="break-words">
+          {{ t('lapsed.revokedRecord') }}
+          <span lang="en" data-test="lapsed-message">{{ lapsed.message }}</span>
+        </p>
+      </template>
       <p v-else data-test="lapsed-what">
         {{
           lapsed.by
