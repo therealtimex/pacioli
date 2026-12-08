@@ -959,7 +959,7 @@ async function partyNamed(fyo: Fyo, counterparty: string) {
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
-  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line on this account. Best first: reference matches, then the line's party (partyMatches), then nearest date. counterparty is the other party's name: from a payment-app export (PayPal Name, Venmo From/To), or read from a Zelle line's description ("Zelle payment from …", "ZELLE TO … ON 01/15", "Zelle Transfer Conf# …; …"); partyMatch is the Party with that name (case and punctuation ignored), else null; with no candidate and a partyMatch, suggestedDraft is a Payment for that party. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
+  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line on this account. Best first: reference matches, then the line's party (partyMatches), then nearest date. counterparty is the other party's name: from a payment-app export (PayPal Name, Venmo From/To), or read from a Zelle line's description ("Zelle payment from …", "ZELLE TO … ON 01/15", "Zelle Transfer Conf# …; …"); partyMatch is the Party with that name (case and punctuation ignored), else null; with no candidate and a partyMatch, suggestedDraft is a Payment for that party, or (#96), for money out to a claimant the company owes exactly the line's amount on one untyped liability (a claims payable such as 3388 or "Volunteer Reimbursements": posted, less draft payments), a JournalEntry { type, account: that payable, party } to pass to create_draft_from_bank_line. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
   input: suggestInput,
   async run(ctx, input: InferShape<typeof suggestInput.shape>) {
     const line = await bankCall(() => getBankLine(ctx.fyo, input.line));
@@ -981,18 +981,24 @@ export const suggestMatchesTool: ReadTool = {
           Number(b.party) - Number(a.party) ||
           a.i - b.i
       );
+    let suggestedDraft: Record<string, string> | null = null;
+    if (
+      !candidates.length &&
+      partyMatch &&
+      line.kind !== 'Fee' &&
+      line.kind !== 'Transfer'
+    ) {
+      const payable = await claimantPayable(ctx.fyo, line, partyMatch);
+      suggestedDraft = payable
+        ? { type: JOURNAL_ENTRY, account: payable, party: partyMatch }
+        : { type: PAYMENT, party: partyMatch };
+    }
     return {
       line: serializeLine(ctx.fyo, line),
       windowDays,
       counterparty: counterparty ?? null,
       partyMatch,
-      suggestedDraft:
-        !candidates.length &&
-        partyMatch &&
-        line.kind !== 'Fee' &&
-        line.kind !== 'Transfer'
-          ? { type: PAYMENT, party: partyMatch }
-          : null,
+      suggestedDraft,
       candidates: ranked.map(({ c, party }) => ({
         schemaName: c.schemaName,
         name: c.name,
@@ -1318,6 +1324,39 @@ async function checkDraftArgs(
     throw error;
   }
   return resolved;
+}
+
+/**
+ * #96 Q4: for money out to a claimant, the one untyped liability (3388, a
+ * reimbursement payable: the accounts moreThanOwed reads) on which the
+ * company owes them exactly the line's amount, posted less draft payments.
+ * None, or two that each owe it: null (suggest_matches keeps the Payment).
+ * A line on a foreign-currency account is never one: its amount is 0 and
+ * its draft needs a rate.
+ */
+async function claimantPayable(
+  fyo: Fyo,
+  line: BankLine,
+  party: string
+): Promise<string | null> {
+  if (line.currency) return null;
+  const out = -(parseUnits(moneyToString(line.amount)) ?? ZERO);
+  if (out <= ZERO) return null;
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account'],
+    filters: { party, reverted: false },
+  })) as { account: string }[];
+  const found: string[] = [];
+  for (const account of [...new Set(rows.map((r) => r.account))].sort()) {
+    const acc = (await loadRaw(fyo, 'Account', account)) as {
+      rootType?: string;
+      accountType?: string | null;
+    } | null;
+    if (acc?.rootType !== 'Liability' || acc.accountType) continue;
+    if ((await owedToEmployee(fyo, account, party)) === out)
+      found.push(account);
+  }
+  return found.length === 1 ? found[0] : null;
 }
 
 /**
