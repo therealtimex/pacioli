@@ -46,7 +46,16 @@ export interface WorkspaceBinding {
    * ended it), at `boundAt`, not by its own call or Link. Absent otherwise.
    */
   settled?: true;
+  /**
+   * tools r124 (lead r122, Product/UX S3): the tie ended because the owner
+   * archived this company (its id only; the page shows its name), so the
+   * row says so. Only with `settled`.
+   */
+  settledByArchiveOf?: string;
 }
+
+/** companyFolders' COMPANY_ID (not imported, as ARCHIVED_MARK). */
+const COMPANY_ID_SHAPE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 /**
  * The data folder (`main`'s file and `companies/` in it), or null with an
@@ -117,6 +126,11 @@ function readBinding(file: string): WorkspaceBinding | null {
     boundAt: typeof x.boundAt === 'string' ? x.boundAt : '',
     boundBy: x.boundBy === 'owner' ? 'owner' : 'first_call',
     ...(x.settled === true ? { settled: true as const } : {}),
+    ...(x.settled === true &&
+    typeof x.settledByArchiveOf === 'string' &&
+    COMPANY_ID_SHAPE.test(x.settledByArchiveOf)
+      ? { settledByArchiveOf: x.settledByArchiveOf }
+      : {}),
   };
 }
 
@@ -220,7 +234,8 @@ function forget(
   companyId: string,
   slug: string,
   settle: BoundBy | false = false,
-  why = 'was linked to another workspace'
+  why = 'was linked to another workspace',
+  archived = false
 ): void {
   strays.get(slug)?.delete(companyId);
   const c = contests.get(slug);
@@ -243,6 +258,8 @@ function forget(
     boundAt: new Date().toISOString(),
     boundBy: settle,
     settled: true,
+    // tools r124 (lead r122 S3): the row names the archived company.
+    ...(archived ? { settledByArchiveOf: companyId } : {}),
   };
   // tools r115 (verifier-2 r80 note 3): the log says the link is this
   // act's, now, as S4-3 does; or, when the write failed, the file's.
@@ -409,7 +426,8 @@ export function releaseWorkspace(companyId: string): {
   // (the boot skips an archived folder, and unarchiving removes the file).
   loaded().delete(companyId);
   for (const [slug, set] of [...strays])
-    if (set.has(companyId)) forget(companyId, slug, 'owner', 'was archived');
+    if (set.has(companyId))
+      forget(companyId, slug, 'owner', 'was archived', true);
   if (was)
     try {
       clearStrays(was.workspaceSlug, companyId);

@@ -1573,9 +1573,10 @@ test('tools r122 (lead r121 S3): an archived company holds no workspace: its wor
         )
       ),
       await seen(keys.b.agent, WS_B),
+      'settled' in (archived.json as Record<string, unknown>),
     ],
-    [200, false, true, [401, 'company_token_required', null]],
-    'B archived: its workspace.json goes (logged), and its key is refused'
+    [200, false, true, [401, 'company_token_required', null], false],
+    'B archived: its workspace.json goes (logged), and its key is refused; linked alone, its answer settles no one (tools r124)'
   );
   t.deepEqual(
     [
@@ -1709,6 +1710,7 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
     boundBy: string;
     boundAt: string;
     settled?: boolean;
+    settledByArchiveOf?: string;
   } | null;
   t.deepEqual(
     [
@@ -1719,6 +1721,7 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
         settled?.boundBy,
         settled?.settled,
         Date.parse(String(settled?.boundAt)) >= archiveFrom,
+        settled?.settledByArchiveOf,
       ],
       logged.some((l) =>
         l.includes(
@@ -1731,12 +1734,31 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
     [
       200,
       false,
-      ['synth-ws-b2', 'owner', true, true],
+      ['synth-ws-b2', 'owner', true, true, 'synth-b'],
       true,
       null,
       [200, null, 'Synth G (sample)'],
     ],
-    'B archived: G is linked to synth-ws-b2 now, by the owner’s act, as the only company left (logged); no tie; G’s agent answers from it'
+    'B archived: G is linked to synth-ws-b2 now, by the owner’s act, as the only company left (logged), its file naming B as the archive that did it; no tie; G’s agent answers from it'
+  );
+  // tools r124 (lead r122 S3): the archive's answer carries G as Link's
+  // does, and the page's row gets the archived company's id (ids only).
+  const wsOf = async (id: string) =>
+    (
+      (await call('GET', '/api/companies', MAIN_TOKEN)).json.companies as {
+        id: string;
+        workspace: Record<string, unknown> | null;
+      }[]
+    ).find((c) => c.id === id)?.workspace ?? null;
+  t.deepEqual(
+    [(archived.json as { settled?: unknown }).settled, await wsOf('synth-g')],
+    [{ id: 'synth-g', workspace: settled }, settled],
+    'the archive’s answer: settled is G with its link; the list shows G’s link with settledByArchiveOf synth-b'
+  );
+  t.deepEqual(
+    Object.keys(settled ?? {}).sort(),
+    ['boundAt', 'boundBy', 'settled', 'settledByArchiveOf', 'workspaceSlug'],
+    'the record keeps ids only (no name, no key)'
   );
   const f1 = JSON.parse((await record(keys.g.approver)).text) as {
     company: { open: boolean; settledAt: string | null };
@@ -1778,14 +1800,16 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
       await seen(keys.g.agent, 'synth-ws-b2'),
       await seen(keys.b.agent, 'synth-ws-b2'),
       await contestOf('synth-g'),
+      (await wsOf('synth-g'))?.settledByArchiveOf,
     ],
     [
       settled?.boundAt,
       [200, null, 'Synth G (sample)'],
       [403, 'workspace_has_company', null],
       null,
+      'synth-b',
     ],
-    'the same after a restart, G’s settled time too'
+    'the same after a restart, G’s settled time and the archive that settled it too'
   );
 });
 
