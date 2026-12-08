@@ -1795,6 +1795,10 @@ export default language({
       '{count} of {lines} lines have no receipt (the remark says why).',
     'claimReceipts.onlyLine':
       'Its only line has no receipt (the remark says why).',
+    'claimReceipts.batch.one':
+      '{count} claim has lines without a receipt (see the documents below).',
+    'claimReceipts.batch.other':
+      '{count} claims have lines without a receipt (see the documents below).',
     'csvImports.title': 'CSV imports',
     'csvImports.intro':
       'The agent imports CSV files with a saved mapping (import_csv). This page shows the mappings and what was imported; it imports nothing.',

@@ -1761,6 +1761,8 @@ export default language({
       '{count} trong {lines} dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
     'claimReceipts.onlyLine':
       'Dòng duy nhất không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+    'claimReceipts.batch.other':
+      '{count} đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
     'csvImports.title': 'Nhập CSV',
     'csvImports.intro':
       'Agent nhập tệp CSV theo một ánh xạ đã lưu (import_csv). Trang này cho xem các ánh xạ và những gì đã nhập; trang không nhập gì.',

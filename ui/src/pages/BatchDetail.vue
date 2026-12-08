@@ -86,6 +86,17 @@ async function load() {
 const issue = computed(() => (batch.value ? summaryBalanceIssue(batch.value.summary) : null));
 const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) : new Map()));
 const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
+/**
+ * #96 (Product/UX r175 S3 2): how many of the batch's claims have lines
+ * without a receipt, said in the summary above the decision (the lines
+ * themselves are in the documents below it).
+ */
+const claimsWithout = computed(
+  () =>
+    (batch.value?.items ?? []).filter(
+      (i) => (i.claimReceipts?.withoutReceipt ?? 0) > 0
+    ).length
+);
 const kinds = computed(() =>
   Object.entries(batch.value?.summary.bySchema ?? {})
     .map(([k, n]) => `${typeName(k)} × ${n}`)
@@ -524,6 +535,12 @@ const typeName = (
                   documents: batch.documents,
                 })
               }}
+              <span
+                v-if="claimsWithout"
+                class="block text-status-warn-fg"
+                data-test="batch-claims-without-receipt"
+                >{{ tn('claimReceipts.batch', claimsWithout) }}</span
+              >
             </dd>
           </div>
           <div class="flex gap-2">
