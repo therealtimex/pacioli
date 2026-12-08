@@ -471,7 +471,13 @@ usePageTitle(() =>
           :warning="imbalance"
           :entered="entered"
           entered-on-approval
-        />
+        >
+          <!-- #96 (Product/UX r175 S3 1): just under the Remark it points
+               to; outside what is signed. -->
+          <template #after-fields>
+            <ClaimReceiptsNote :claim="approval.claimReceipts" />
+          </template>
+        </DocumentContent>
       </Card>
 
       <!-- r36: what it posts, as signed; checked against the draft now. -->
@@ -487,8 +493,6 @@ usePageTitle(() =>
         on-approval
         boxed
       />
-      <!-- #96: a claim's lines without a receipt; not part of what is signed. -->
-      <ClaimReceiptsNote :claim="approval.claimReceipts" />
 
       <DecisionRecord
         v-if="approval.decision"
