@@ -63,9 +63,11 @@ import {
 } from '../imports/bankLayouts';
 import {
   APP_DATE_FORMATS,
+  AppLine,
   AppStatement,
   PAYMENT_APP_LAYOUTS,
   PaymentAppLayout,
+  EVENTBRITE_FEE_TAX,
   nameKey,
   parsePaymentApp,
   zelleCounterparty,
@@ -459,8 +461,6 @@ async function leafAccount(fyo: Fyo, field: string, value: string) {
   return res.name;
 }
 
-const FEE_TAX_PREFIX = 'Eventbrite tax on fees';
-
 /**
  * The fee account used at the last import with this layout (any app
  * account): the default the tool remembers. Read from the fee lines
@@ -478,9 +478,48 @@ async function rememberedFeeAccount(
     limit: 50,
   })) as { counterAccount?: string; description?: string }[];
   const row = rows.find(
-    (r) => !(r.description ?? '').startsWith(FEE_TAX_PREFIX)
+    (r) => !(r.description ?? '').startsWith(EVENTBRITE_FEE_TAX)
   );
   return row?.counterAccount ?? null;
+}
+
+/**
+ * #92 N1: an overlapping re-export. The statement holds only the rows not
+ * imported before, so its balances are the ones around those rows (from
+ * PayPal's running Balance), not the whole file's. When the new rows are
+ * not one unbroken run of the file, or the file has no per-row balances
+ * (Venmo, Eventbrite), no balances are taken and the note says why.
+ */
+function freshBalances(
+  parsed: AppStatement,
+  fresh: AppLine[],
+  duplicateRows: number[]
+): Pick<AppStatement, 'openingBalance' | 'closingBalance' | 'balanceNote'> {
+  const whole = {
+    openingBalance: parsed.openingBalance,
+    closingBalance: parsed.closingBalance,
+    balanceNote: parsed.balanceNote,
+  };
+  if (!duplicateRows.length || !fresh.length || whole.openingBalance === null) {
+    return whole;
+  }
+  const rows = new Set(fresh.map((l) => l.row));
+  const chain = parsed.rowBalances ?? [];
+  const at = chain.flatMap((r, i) => (rows.has(r.row) ? [i] : []));
+  const first = at[0];
+  const last = at[at.length - 1];
+  if (at.length === rows.size && at.length && last - first + 1 === at.length) {
+    return {
+      openingBalance: chain[first].before,
+      closingBalance: chain[last].after,
+      balanceNote: null,
+    };
+  }
+  return {
+    openingBalance: null,
+    closingBalance: null,
+    balanceNote: `rows ${duplicateRows.join(', ')} were imported before, and the file's balances (${whole.openingBalance} to ${whole.closingBalance ?? '?'}) are not this statement's, which holds only the new rows; give openingBalance and closingBalance`,
+  };
 }
 
 /** Transaction ids already imported on the account. */
@@ -531,6 +570,11 @@ async function importPaymentApp(
     .flatMap((id) => parsed.rowsById.get(id) ?? [])
     .sort((a, b) => a - b);
   const fresh = parsed.lines.filter((l) => !seen.has(l.externalId));
+  const { openingBalance, closingBalance, balanceNote } = freshBalances(
+    parsed,
+    fresh,
+    duplicateRows
+  );
 
   // Fee and transfer accounts.
   const freshFees = fresh.some((l) => l.kind === 'Fee');
@@ -615,9 +659,9 @@ async function importPaymentApp(
     feeTaxAccount: parsed.hasFeeTax ? feeTaxAccount : null,
     transferAccount,
     converted: parsed.converted,
-    openingBalance: parsed.openingBalance,
-    closingBalance: parsed.closingBalance,
-    balanceNote: parsed.balanceNote,
+    openingBalance,
+    closingBalance,
+    balanceNote,
     ...(layout === 'eventbrite' ? { reserveHeld: parsed.reserveHeld } : {}),
   };
 
@@ -669,8 +713,8 @@ async function importPaymentApp(
       lines,
       source: args.source,
       currency: accountCurrency,
-      openingBalance: args.openingBalance ?? parsed.openingBalance ?? undefined,
-      closingBalance: args.closingBalance ?? parsed.closingBalance ?? undefined,
+      openingBalance: args.openingBalance ?? openingBalance ?? undefined,
+      closingBalance: args.closingBalance ?? closingBalance ?? undefined,
     })
   );
   const kinds = new Map<string, string>();
@@ -789,6 +833,29 @@ const suggestInput = s.object({
   ),
 });
 
+/**
+ * The Party whose name is `counterparty`, case, accents and punctuation
+ * ignored (nameKey). #92 N3: first only the parties whose name contains the
+ * counterparty's longest word (SQL LIKE, so case-blind for ASCII); every
+ * party is read only when that finds none, so a name that differs by an
+ * accent ("José" for "Jose") still matches.
+ */
+async function partyNamed(fyo: Fyo, counterparty: string) {
+  const key = nameKey(counterparty);
+  if (!key) return null;
+  const word = key.split(' ').reduce((a, b) => (b.length > a.length ? b : a));
+  const named = (rows: { name: string }[]) =>
+    rows.find((p) => nameKey(p.name) === key)?.name ?? null;
+  const near = (await fyo.db.getAllRaw('Party', {
+    fields: ['name'],
+    filters: { name: ['like', `%${word}%`] },
+  })) as { name: string }[];
+  return (
+    named(near) ??
+    named((await fyo.db.getAllRaw('Party', { fields: ['name'] })) as { name: string }[])
+  );
+}
+
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
@@ -800,14 +867,9 @@ export const suggestMatchesTool: ReadTool = {
     const candidates = await bankCall(() => suggestMatches(ctx.fyo, line.name, windowDays));
     // #92: the other party, from the export or a Zelle description.
     const counterparty = line.counterparty || zelleCounterparty(line.description);
-    let partyMatch: string | null = null;
-    if (counterparty) {
-      const key = nameKey(counterparty);
-      const parties = (await ctx.fyo.db.getAllRaw('Party', {
-        fields: ['name'],
-      })) as { name: string }[];
-      partyMatch = parties.find((p) => nameKey(p.name) === key)?.name ?? null;
-    }
+    const partyMatch = counterparty
+      ? await partyNamed(ctx.fyo, counterparty)
+      : null;
     const ranked = candidates
       .map((c, i) => ({ c, i, party: !!partyMatch && c.party === partyMatch }))
       .sort(

@@ -12,6 +12,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **Refunds come in with their sign; pending, held, denied and memo rows aren't imported** and are counted by kind. A row already imported (same transaction id on the same account) is skipped on a second import. A row in another currency is refused with its row number, unless PayPal's own conversion rows convert it, at the export's figures.
   - **Zelle on a bank statement:** `suggest_matches` reads the name from "Zelle payment from …" and the like, names the matching party and puts its payments first.
   - Nothing posts on import; every line is drafted and approved as before.
+  - **A re-export that overlaps an earlier import** makes a statement of its new rows only, with the opening and closing balance around those rows (from PayPal's running Balance), not the whole file's. When the new rows aren't one unbroken run, or the file has no running balance, no balances are taken and `balanceNote` says why.
 
 ### Changed
 - **Pacioli runs on Node 24.22.2 only, the Node RealTimeX ships; Node 22 is no longer tested or supported.** `package.json` asks for Node 24.22.2 or later (`engines`), CI runs on Node 24.22.2 only, and `local-app/check-build.mjs` no longer needs a second Node: it checks that the linked `better-sqlite3` build folder is unchanged file by file (bytes, inode, size, modified and changed times).
