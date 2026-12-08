@@ -40,6 +40,16 @@ const pricingText = computed(() => {
     : t('signedPosting.pricing', { why });
 });
 const state = computed(() => signedPostingState(props.approval));
+/**
+ * #87 S4 (lead r173): an approval that can't post (an earlier key, or a
+ * signature failing) says "It doesn't post as it stands" below; the check
+ * mark speaks of the content then, not of posting.
+ */
+const sameWords = computed(() =>
+  ['unverifiable', 'invalid'].includes(props.approval.effectiveStatus ?? '')
+    ? t('signedPosting.sameContent')
+    : t('signedPosting.same')
+);
 const lines = computed(() => props.approval.posting ?? []);
 const total = (side: 'debit' | 'credit') =>
   unitsToString(
@@ -192,7 +202,7 @@ const diffAccount = computed(() =>
         class="text-sm text-status-success-fg"
         data-test="signed-posting-same"
       >
-        ✓ {{ t('signedPosting.same') }}
+        ✓ {{ sameWords }}
       </p>
     </template>
   </Card>

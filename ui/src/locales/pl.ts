@@ -257,6 +257,8 @@ export default language({
     'signedPosting.col.credit': 'Ma',
     'signedPosting.col.total': 'Razem',
     'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
+    'signedPosting.sameContent':
+      'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
     'signedPosting.partyNote':
       'Podpisane wiersze podają kontrahenta dokumentu przy każdym koncie.',
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
@@ -764,6 +766,8 @@ export default language({
     'home.fiscalYear': 'rok obrotowy',
     'home.waiting': 'Czeka na zatwierdzenie',
     'home.waitingCount': 'Czeka: {what}',
+    'home.waitingCountChanged':
+      'Czeka: {what}, w tym zmienione od prośby: {changed}',
     'home.bankHidden.one':
       '{count} konto bankowe bez salda, wyciągu i operacji nie jest tu wymienione.',
     'home.bankHidden.few':

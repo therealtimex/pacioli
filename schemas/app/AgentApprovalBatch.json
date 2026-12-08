@@ -87,6 +87,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "askedBy",
+      "label": "Asked By (approval UI)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "approverId",
       "label": "Approver",
       "fieldtype": "Data",

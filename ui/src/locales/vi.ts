@@ -238,6 +238,8 @@ export default language({
     'signedPosting.col.credit': 'Có',
     'signedPosting.col.total': 'Tổng',
     'signedPosting.same': 'Chứng từ nháp vẫn ghi sổ đúng như trên.',
+    'signedPosting.sameContent':
+      'Chứng từ nháp không đổi từ khi xin duyệt: đây vẫn là các dòng của nó.',
     'signedPosting.partyNote':
       'Các dòng đã ký ghi tên đối tượng của chứng từ trên từng tài khoản.',
     'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
@@ -711,6 +713,8 @@ export default language({
     'home.fiscalYear': 'năm tài chính',
     'home.waiting': 'Đang chờ phê duyệt',
     'home.waitingCount': '{what} đang chờ',
+    'home.waitingCountChanged':
+      '{what} đang chờ, trong đó {changed} đã thay đổi từ khi xin duyệt',
     'home.bankHidden.other':
       '{count} tài khoản ngân hàng không có số dư, sao kê hay dòng sao kê không được liệt kê ở đây.',
     'list.and': ' và ',
