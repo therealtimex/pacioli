@@ -589,6 +589,7 @@ export default language({
     'decide.confirmAs': 'Jako {label}',
     'approverKind.human': 'Człowiek',
     'approverKind.delegate': 'Pełnomocnik',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Podaj uzasadnienie.',
     'decide.needName':
@@ -1141,6 +1142,10 @@ export default language({
     'settings.confirm.send': 'Tak, zmień',
     'settings.log.title': 'Działania zatwierdzających',
     'settings.log.empty': 'Na razie bez zmian.',
+    'settings.log.keyReplaced':
+      'Klucz zatwierdzającego wymieniony: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli uruchomiono z innym kluczem zatwierdzającego. Zatwierdzenia podjęte wcześniejszym kluczem niczego nie księgują, dopóki nie zostaną ponownie zgłoszone i zatwierdzone.',
     'settings.log.id': 'Id',
     'settings.log.at': 'Kiedy',
     'settings.log.who': 'Kto',
@@ -1240,7 +1245,7 @@ export default language({
     'close.history.none': 'brak zamknięcia',
     'quotes.title': 'Oferty',
     'quotes.intro':
-      'Oferty sprzedaży, od najnowszych, z fakturami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
+      'Oferty sprzedaży, od najnowszych, z fakturami i zamówieniami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
     'quotes.filter.all': 'Wszystkie',
     'quotes.filter.open': 'Bez faktury',
     'quotes.filter.invoiced': 'Zafakturowane',
@@ -1248,8 +1253,13 @@ export default language({
     'quotes.col.quote': 'Oferta',
     'quotes.col.customer': 'Klient',
     'quotes.col.total': 'Razem',
-    'quotes.col.invoices': 'Faktury z oferty',
+    'quotes.col.invoices': 'Faktury i zamówienia',
     'quotes.notInvoiced': 'Bez faktury',
+    'quotes.ordered': 'Zamówiono:',
+    'quotes.orderedMore.one': 'i jeszcze {count}',
+    'quotes.orderedMore.few': 'i jeszcze {count}',
+    'quotes.orderedMore.many': 'i jeszcze {count}',
+    'quotes.orderedMore.other': 'i jeszcze {count}',
     'quotes.truncated': 'Pokazano najnowsze: {count}.',
     'quotes.back': '← Wszystkie oferty',
     'quotes.heading': 'Oferta',
@@ -2556,7 +2566,7 @@ export default language({
     'orders.status.confirmed': 'Potwierdzone',
     'orders.status.closed': 'Zamknięte',
     'orders.status.cancelled': 'Anulowane',
-    'orders.state.open': 'Nic jeszcze nie wydano ani nie zafakturowano',
+    'orders.state.open': 'Nie wydano',
     'orders.state.partlyDone': 'Częściowo wydane lub zafakturowane',
     'orders.state.delivered': 'Wydane, nie w pełni zafakturowane',
     'orders.state.billed': 'Zafakturowane, nie w pełni wydane',
@@ -2565,8 +2575,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'Do zafakturowania',
     'orders.state.partlyBilled': 'Częściowo zafakturowane',
-    'orders.state.purchase.open':
-      'Nic jeszcze nie przyjęto ani nie zafakturowano',
+    'orders.state.purchase.open': 'Nie przyjęto',
     'orders.state.purchase.partlyDone': 'Częściowo przyjęte lub zafakturowane',
     'orders.state.purchase.delivered': 'Przyjęte, nie w pełni zafakturowane',
     'orders.state.purchase.billed': 'Zafakturowane, nie w pełni przyjęte',

@@ -2,7 +2,9 @@
  * Pacioli headless server: start/stop the HTTP server around the core.
  */
 import path from 'path';
-import { whileCompaniesOpen } from './companies';
+import { companies, whileCompaniesOpen } from './companies';
+import { runInCompany } from '../agent-tools/companyContext';
+import { noteApproverKey } from '../agent-tools/approverKeyLog';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
@@ -88,6 +90,8 @@ export async function startServer(
         // #46 P2: the further companies, one folder each beside main's file.
         if (config.dbPath !== ':memory:')
           await openCompanyFolders(path.dirname(config.dbPath));
+        // #87 3c (lead r170): a replaced approver key, in each company's log.
+        await noteApproverKeys();
       });
     } catch (error) {
       await closeHttp(server);
@@ -124,6 +128,36 @@ export async function startServer(
       resetCompanySetup();
     },
   };
+}
+
+/**
+ * #87 3c (lead r170): each open company compares its approver key's id
+ * with the one it last ran with and records a replacement (ids only). A
+ * failure is said without the key and doesn't stop the start: the next
+ * start compares again.
+ */
+async function noteApproverKeys(): Promise<void> {
+  for (const company of companies()) {
+    const fyo = company.fyo();
+    if (!fyo) continue;
+    try {
+      const id = await runInCompany(company, () =>
+        noteApproverKey(fyo, company.approverToken())
+      );
+      if (id)
+        console.log(
+          `[pacioli] ${company.id}: the approver key was replaced since the last start; recorded as ${id}`
+        );
+    } catch (e) {
+      console.error(
+        `[pacioli] ${
+          company.id
+        }: the approver key's id could not be compared or stored (${
+          e instanceof Error ? e.name : 'error'
+        }); it is compared again at the next start`
+      );
+    }
+  }
 }
 
 function closeHttp(server: http.Server): Promise<void> {

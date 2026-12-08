@@ -2482,6 +2482,7 @@ async function documentHistory(
       ref: a.id,
       effectiveStatus: a.effectiveStatus,
       ...(a.askedAgain ? { again: true } : {}),
+      ...(a.askedAgainAs ? { askedAgainAs: a.askedAgainAs } : {}),
     });
     if (a.decision)
       out.push({

@@ -97,6 +97,14 @@ const orderedAs = (orders: { name: string; status: string }[]) =>
   [...orders].reverse().find((o) => o.status !== 'cancelled')?.name ?? null;
 
 /**
+ * #75 (task 75): how many other orders not cancelled were made from it,
+ * besides `orderedAs` (0 when none), so the page can say "SO-… and N more"
+ * from the same rule as the agent's answer.
+ */
+const orderedMore = (orders: { status: string }[]) =>
+  Math.max(0, orders.filter((o) => o.status !== 'cancelled').length - 1);
+
+/**
  * A quote's amounts at the currency's minor unit. The core rounds only
  * invoice lines and taxes (Invoice.minorUnitDecimals), so a quote can hold
  * 59.9994 for 18% of 333.33, or 399.99999999984 for 4 Box of 12 at 100.00.
@@ -143,7 +151,11 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
 
 async function quoteOrders(fyo: Fyo, quote: string) {
   const orders = await ordersFrom(fyo, quote);
-  return { orders, orderedAs: orderedAs(orders) };
+  return {
+    orders,
+    orderedAs: orderedAs(orders),
+    orderedMore: orderedMore(orders),
+  };
 }
 
 const quoteFields = {
@@ -492,7 +504,7 @@ export const getQuoteTool: ReadTool = {
   name: 'get_quote',
   kind: 'read',
   description:
-    'One sales quote: customer, date, lines, totals, terms, the invoices made from it (name, date, grand total, status), and (#75) the sales orders made from it (name, date, grand total, status) with `orderedAs`, the order it became (the newest not cancelled; null: none).',
+    'One sales quote: customer, date, lines, totals, terms, the invoices made from it (name, date, grand total, status), and (#75) the sales orders made from it (name, date, grand total, status) with `orderedAs`, the order it became (the newest not cancelled; null: none), and `orderedMore`, how many other orders not cancelled.',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     return serializeQuote(
@@ -527,7 +539,7 @@ export const listQuotesTool: ReadTool = {
   name: 'list_quotes',
   kind: 'read',
   description:
-    'Sales quotes, newest first: name, status, customer, date, grand total, the invoices made from each, and (#75) the sales orders made from each with `orderedAs`, the order it became (the newest not cancelled; null: none). Filter by party, by invoiced or by ordered (true or false).',
+    'Sales quotes, newest first: name, status, customer, date, grand total, the invoices made from each, and (#75) the sales orders made from each with `orderedAs`, the order it became (the newest not cancelled; null: none), and `orderedMore`, how many other orders not cancelled. Filter by party, by invoiced or by ordered (true or false).',
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const { fyo } = ctx;

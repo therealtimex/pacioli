@@ -535,6 +535,7 @@ export default language({
     'decide.confirmAs': 'Với tư cách {label}',
     'approverKind.human': 'Người',
     'approverKind.delegate': 'Delegate',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Hãy nêu lý do.',
     'decide.needName':
@@ -1063,6 +1064,9 @@ export default language({
     'settings.confirm.send': 'Đồng ý, thay đổi',
     'settings.log.title': 'Thao tác của người duyệt',
     'settings.log.empty': 'Chưa có thay đổi.',
+    'settings.log.keyReplaced': 'Đã thay mã người duyệt: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli đã khởi động với một mã người duyệt khác. Các phê duyệt quyết định bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và phê duyệt.',
     'settings.log.id': 'Mã',
     'settings.log.at': 'Thời điểm',
     'settings.log.who': 'Người thực hiện',
@@ -1154,7 +1158,7 @@ export default language({
     'close.history.none': 'không khóa',
     'quotes.title': 'Báo giá',
     'quotes.intro':
-      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
+      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn và đơn hàng lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
     'quotes.filter.all': 'Tất cả',
     'quotes.filter.open': 'Chưa lập hóa đơn',
     'quotes.filter.invoiced': 'Đã lập hóa đơn',
@@ -1162,8 +1166,10 @@ export default language({
     'quotes.col.quote': 'Báo giá',
     'quotes.col.customer': 'Khách hàng',
     'quotes.col.total': 'Tổng cộng',
-    'quotes.col.invoices': 'Hóa đơn lập từ báo giá',
+    'quotes.col.invoices': 'Hóa đơn và đơn hàng',
     'quotes.notInvoiced': 'Chưa lập hóa đơn',
+    'quotes.ordered': 'Đã đặt hàng:',
+    'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
     'quotes.back': '← Tất cả báo giá',
     'quotes.heading': 'Báo giá',
@@ -2091,7 +2097,7 @@ export default language({
     'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
     'till.session.superseded':
       'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
-    'till.session.asked': 'Đã yêu cầu duyệt lại:',
+    'till.session.asked': 'Đã xin duyệt lại:',
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
@@ -2412,7 +2418,7 @@ export default language({
     'orders.status.confirmed': 'Đã xác nhận',
     'orders.status.closed': 'Đã đóng',
     'orders.status.cancelled': 'Đã hủy',
-    'orders.state.open': 'Chưa giao, chưa lập hóa đơn',
+    'orders.state.open': 'Chưa giao',
     'orders.state.partlyDone': 'Đã giao hoặc lập hóa đơn một phần',
     'orders.state.delivered': 'Đã giao đủ, chưa lập đủ hóa đơn',
     'orders.state.billed': 'Đã lập đủ hóa đơn, chưa giao đủ',
@@ -2421,7 +2427,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'Chờ lập hóa đơn',
     'orders.state.partlyBilled': 'Đã lập hóa đơn một phần',
-    'orders.state.purchase.open': 'Chưa nhận, chưa nhận hóa đơn',
+    'orders.state.purchase.open': 'Chưa nhận hàng',
     'orders.state.purchase.partlyDone': 'Đã nhận hàng hoặc hóa đơn một phần',
     'orders.state.purchase.delivered': 'Đã nhận đủ hàng, chưa đủ hóa đơn',
     'orders.state.purchase.billed': 'Đã đủ hóa đơn, chưa nhận đủ hàng',

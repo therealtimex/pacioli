@@ -605,7 +605,17 @@ export async function handleApprovalsRequest(
       });
       const out = [];
       // agent-dev r13 note 1: the list skips the posting check (the detail does it).
-      for (const r of records) out.push(await describeApproval(fyo, r, { checkPosting: false }));
+      // #86 S3-3 (Product/UX on 0be1c0da, lead r171): the Approvals page and
+      // Home read this list, so a drifted single is stale here too, as in
+      // kind=all (drift is worked out only for open pricing-dependent sales
+      // invoices).
+      for (const r of records)
+        out.push(
+          await describeApproval(fyo, r, {
+            checkPosting: false,
+            checkPricing: true,
+          })
+        );
       return out;
     });
     return {
