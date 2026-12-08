@@ -71,7 +71,7 @@ yarn
 yarn test
 ```
 
-Start the server (Node 24.22.2, the RealTimeX host's; Node 22.16 is tested too):
+Start the server (Node 24.22.2, the RealTimeX host's and the only one Pacioli supports):
 
 ```bash
 PACIOLI_DB=/tmp/acme.books.db PACIOLI_COMPANY_NAME="Acme" yarn server

@@ -33,7 +33,7 @@ Register `$BOOKS/app/current` as a Local App (see `local-app/README.md`) with th
 
 | Variable | Value |
 |---|---|
-| `PACIOLI_NODE` | the path to Node 22.16 |
+| `PACIOLI_NODE` | the path to Node 24.22.2 (or leave it unset when the host's `npm` runs Node 24.22.2) |
 | `PACIOLI_DATA_DIR` | `$BOOKS/company` |
 | `RTX_PORT`, `PORT`, `PACIOLI_PORT` | a free port, not the test company's. Set all three: the host may set `PORT` itself. |
 | `PACIOLI_COUNTRY` | `Vietnam` |
@@ -124,7 +124,7 @@ yarn rta:check --dir $BOOKS --db <a copy of the company file> \
   --sales-account <leaf revenue account> --bank VND=<main VND bank account> --blank-rate KCT --only 23
 ```
 
-- Run it on a `sqlite3 .backup` copy, never the live file, under Node 22.16.
+- Run it on a `sqlite3 .backup` copy, never the live file, under Node 24.22.2.
 - Invariant 23 checks:
   - every bank account's balance at each month end against its statement;
   - each quarter's VAT against `expected.json`;

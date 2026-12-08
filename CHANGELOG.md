@@ -55,6 +55,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **The skill's helper reads the tool manifest with the key** ([#83](https://github.com/therealtimex/pacioli/issues/83)). `pacioli-call.js --manifest` reads `GET /api/agent-tools` with the company's agent key from RealTimeX's secrets, sent only to Pacioli on this computer and masked in what it prints, and the skill's "Read it first" uses it. A reader that stops early no longer makes the helper fail when the program reading it holds a socket rather than a pipe (as RealTimeX's does on macOS).
 
 ### Changed
+- **Pacioli runs on Node 24.22.2 only, the Node RealTimeX ships; Node 22 is no longer tested or supported.** `package.json` asks for Node 24.22.2 or later (`engines`), CI runs on Node 24.22.2 only, and `local-app/check-build.mjs` no longer needs a second Node: it checks that the linked `better-sqlite3` build folder is unchanged file by file (bytes, inode, size, modified time).
 - **Sales and Purchases in the navigation, and the waiting count beside Approvals** ([#71](https://github.com/therealtimex/pacioli/issues/71)).
   - Trading now starts with **Sales** (quotes, orders, New sales invoice) and **Purchases** (purchase orders, New purchase invoice). Quotes and orders are no longer in Lists. Every older address still opens the same page.
   - **Approvals** shows how many requests wait for your decision, and so does **Menu** on a narrow window. It updates when you move to another page.

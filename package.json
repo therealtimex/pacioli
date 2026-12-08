@@ -103,6 +103,6 @@
   },
   "license": "AGPL-3.0-only",
   "engines": {
-    "node": ">=20"
+    "node": ">=24.22.2"
   }
 }

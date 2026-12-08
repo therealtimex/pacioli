@@ -35,7 +35,7 @@ body:
     attributes:
       label: 'Node version'
       description: '`runtime.node` from `/api/health`'
-      placeholder: ex. v22.16.0
+      placeholder: ex. v24.22.2
     validations:
       required: true
 

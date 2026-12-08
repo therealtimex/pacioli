@@ -7,8 +7,8 @@
  * - core2 r102 (core-verify r51 notes 1-2): `Etc/GMT±n` is refused (IANA's
  *   inverted sign); a name in neither list takes IANA's case from the
  *   runtime when that is the same name, else it is refused naming the one
- *   it stands for; the old US rule names are refused alike on Node 22 and
- *   24; IANA's current names ICU spells the old way (Europe/Kyiv) are kept;
+ *   it stands for; the old US rule names are refused (Node 24's ICU keeps
+ *   them as names of their own); IANA's current names ICU spells the old way (Europe/Kyiv) are kept;
  *   `UTC` and `Etc/UTC` are taken. Every refusal says why, on all four
  *   ways in. A name stored before these checks reads as stored.
  * - The country's: Pacioli's table (Vietnam), countryInfo's single zone
