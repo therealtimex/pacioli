@@ -2095,7 +2095,7 @@ export default language({
     'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
     'till.session.superseded':
       'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
-    'till.session.asked': 'Đã yêu cầu duyệt lại:',
+    'till.session.asked': 'Đã xin duyệt lại:',
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',

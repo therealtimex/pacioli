@@ -231,6 +231,7 @@ The routes return the agent tools' results; `format=csv` (default `json`) gives 
 - **`history`** (#69), oldest first, each `{ at, event, by, ref }`:
   - `drafted`: by the first agent call that named it, else the person who drafted it in the UI, else unknown (`by` null);
   - for each single approval and batch: `requested` (with `effectiveStatus`, so an unused or lapsed one says so), `approved` or `rejected`, then `posted`, `cancelled` (a cancel's) or `confirmed` (#53). `ref` is the APR or APB.
+    - A single's `requested` also has `again: true` when it was asked again in the approval UI (`by` is who pressed), and `askedAgainAs`, the newer request for the same document and action, when there is one and this one didn't post (#87).
 
 - **An order** (#53) is as `get_order` gives it, without its progress and documents (`GET /api/view/order/:name` has those). It includes its `signOff`, and its `approvals` are its `confirm` approvals, each with `order`: what it signed (party, date, currency, `exchangeRate`, line count, `netTotal`, `grandTotal`, `companyTotal`) and the order's `status` now. No ledger entries: an order posts nothing.
 

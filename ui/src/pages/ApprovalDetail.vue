@@ -278,7 +278,7 @@ usePageTitle(() =>
           <StatusBadge
             :status="approval.status"
             :effective-status="approval.effectiveStatus"
-            :asked-again-as="approval.askedAgainAs"
+            :asked-again-as="newerRequest"
           />
           <Badge v-if="approval.action === 'cancel'" variant="danger">
             {{ t('action.cancel') }}

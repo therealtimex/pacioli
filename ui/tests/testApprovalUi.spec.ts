@@ -31916,6 +31916,11 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     let second = '';
     try {
       const offered = page.byTest('own-request-again-send').length;
+      const badge = () => [
+        page.where('data-status', 'askedAgain').length,
+        page.where('data-status', 'unverifiable').length,
+      ];
+      const badgeBefore = badge();
       await (
         page.byTest('own-request-again-send')[0]?.props
           .onClick as () => Promise<void>
@@ -31926,6 +31931,16 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
         .map((n) => textOf(n))
         .join(' ');
       second = line.match(/APR-\d+/)?.[0] ?? '';
+      // Product/UX S4-1 on 0be1c0da (lead r171): the header badge moves
+      // with the press, no reload.
+      t.deepEqual(
+        [badgeBefore, badge()],
+        [
+          [0, 1],
+          [1, 0],
+        ],
+        'the header badge: "Needs a new request" before the press, "Asked again" right after'
+      );
       t.deepEqual(
         [
           offered,
@@ -31994,6 +32009,42 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     } finally {
       old.unmount();
     }
+    // S4-1: the document's History gives the earlier request the newer one.
+    const doc = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je}`,
+      { schemaName: 'JournalEntry', name: je },
+      useApi
+    );
+    try {
+      for (let i = 0; i < 200 && !doc.byTest('doc-history-row').length; i++)
+        await new Promise((r) => setTimeout(r, 30));
+      const statusOf = (ref: string) =>
+        doc
+          .byTest('doc-history-row')
+          .filter(
+            (r) =>
+              r.props['data-event'] === 'requested' &&
+              allNodes(r).some(
+                (n) =>
+                  n.props['data-test'] === 'doc-history-ref' &&
+                  n.props.href === `/a/${ref}`
+              )
+          )
+          .map(
+            (r) =>
+              allNodes(r).find(
+                (n) => n.props['data-test'] === 'doc-history-status'
+              )?.props['data-status'] ?? null
+          );
+      t.deepEqual(
+        [statusOf(first), statusOf(second)],
+        [['askedAgain'], ['pending']],
+        'History: the earlier request reads "Asked again", the new one "Pending"'
+      );
+    } finally {
+      doc.unmount();
+    }
   } finally {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
     session.name = beforeName;
@@ -32017,6 +32068,43 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     ],
     ['history.requested', 'history.requestedAgain', 'history.approved'],
     'a request asked again in the UI says so in the History'
+  );
+  t.end();
+});
+
+test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  const shownOf = async (effectiveStatus: string) =>
+    /data-status="([^"]+)"/.exec(
+      await renderSfc(badge, {
+        status: effectiveStatus === 'posted' ? 'approved' : effectiveStatus,
+        effectiveStatus,
+        askedAgainAs: 'APR-0099',
+      })
+    )?.[1];
+  const states = [
+    'pending',
+    'approved',
+    'stale',
+    'unverifiable',
+    'posted',
+    'unused',
+    'lapsed',
+    'rejected',
+  ];
+  t.deepEqual(
+    await Promise.all(states.map(shownOf)),
+    [
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'posted',
+      'unused',
+      'lapsed',
+      'rejected',
+    ],
+    'with a newer request: the waiting ones read "Asked again"; posted, "Not used", lapsed and rejected say themselves'
   );
   t.end();
 });
@@ -32155,6 +32243,17 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
     ),
     [true, true, true],
     'one name for asking again'
+  );
+  // Product/UX S4-2 on 0be1c0da: the line after asking again says the same
+  // on the approval page and the till session page (vi "Đã xin duyệt lại:").
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'own.requestedAgain') ===
+        translate(l, 'till.session.asked')
+    ),
+    [true, true, true],
+    'one line for "asked again" on both pages'
   );
   // S4-1: vi says "mã người duyệt" for the approver key.
   t.notOk(

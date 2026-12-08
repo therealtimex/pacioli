@@ -1102,12 +1102,17 @@ test('#87 (Product/UX r168): askedBy: who asked again, shown on both approvals, 
     t.deepEqual(
       doc.history
         .filter((h: Json) => h.event === 'requested')
-        .map((h: Json) => [h.ref, h.by, h.again ?? false]),
+        .map((h: Json) => [
+          h.ref,
+          h.by,
+          h.again ?? false,
+          h.askedAgainAs ?? null,
+        ]),
       [
-        [first, 'Lan Nguyen', false],
-        [second.id, 'Minh Tran', true],
+        [first, 'Lan Nguyen', false, second.id],
+        [second.id, 'Minh Tran', true, null],
       ],
-      'History: asked, then asked again by Minh'
+      'History: asked, then asked again by Minh; the first names the newer request (lead r171 S4-1)'
     );
     // The first request names no askedBy apart from the drafter.
     t.equal(
