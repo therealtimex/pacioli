@@ -684,13 +684,12 @@ test("task 70: the inbox's Decided filters, the action filter, waiting=0, and th
         (r: Any) => r.status === 'approved' && r.effectiveStatus === 'unused'
       ),
       ids(approved).includes(unused),
-      ids(approved).includes(n.siAsk),
       approved.requests.every(
-        (r: Any) => r.status === 'approved' && r.effectiveStatus !== 'unused'
+        (r: Any) => r.status === 'approved' && r.effectiveStatus === 'approved'
       ),
     ],
-    [true, true, false, true, true],
-    'status=unused: approved and of no use now; status=approved: the rest of the approved'
+    [true, true, false, true],
+    'status=unused: approved and of no use now; status=approved: approved and still to post (task 70 v2: its badge)'
   );
   t.deepEqual(
     ids(superseded).sort(),
@@ -709,11 +708,6 @@ test("task 70: the inbox's Decided filters, the action filter, waiting=0, and th
     ) && ids(superseded).includes(supBatch),
     'status=superseded: nothing else'
   );
-  t.equal(
-    approved.total + unusedL.total + rejectedL.total + superseded.total,
-    notWaiting.total,
-    'the four filters split what does not wait, each row once'
-  );
   const cancels = await list({ waiting: '1', action: 'cancel' });
   t.deepEqual(
     [
@@ -723,6 +717,94 @@ test("task 70: the inbox's Decided filters, the action filter, waiting=0, and th
     ],
     [true, true, cancels.requests.length],
     'action=cancel with waiting=1: the waiting cancel requests only, filtered before paging'
+  );
+
+  // Task 70 v2 (Product/UX S3 1 on v1): the Decided filter finds the rows by
+  // the word their badge shows (the effective status; a newer request for
+  // the same document: Asked again), not by the stored status.
+  // An approved batch another replaced before it posted: its badge says
+  // Superseded, so it's under Superseded, not Approved.
+  const approvedSup = await batch([
+    ['SalesInvoice', await sale('OV Cedar', '2026-05-07', 1)],
+  ]);
+  await decideBatch(
+    fyo,
+    approvedSup,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  await fyo.db.update('AgentApprovalBatch', {
+    name: approvedSup,
+    supersededBy: n.batch,
+  } as Any);
+  // An approved single whose draft changed and was asked for again: a newer
+  // request for the same document.
+  const againDraft = await sale('OV Birch', '2026-05-08', 1);
+  const againOld = await ask('SalesInvoice', againDraft);
+  await approve(againOld);
+  await write('update_draft_invoice', {
+    schemaName: 'SalesInvoice',
+    name: againDraft,
+    party: 'OV Birch',
+    date: '2026-05-08',
+    items: [svc(2, '100.00')],
+  });
+  const againNew = await ask('SalesInvoice', againDraft);
+  const shownOf = (r: Any) => {
+    const e =
+      r.effectiveStatus && r.effectiveStatus !== r.status
+        ? r.effectiveStatus
+        : r.status;
+    return r.askedAgainAs &&
+      ['pending', 'approved', 'stale', 'unverifiable'].includes(e)
+      ? 'asked-again'
+      : e;
+  };
+  const decidedNow = await list({ waiting: '0' });
+  const byShown = new Map<string, string[]>();
+  for (const r of decidedNow.requests as Any[])
+    byShown.set(shownOf(r), [...(byShown.get(shownOf(r)) ?? []), r.id]);
+  const shownWords = [...byShown.keys()].sort();
+  const filtered: Record<string, string[]> = {};
+  for (const w of shownWords)
+    filtered[w] = ids(await list({ waiting: '0', status: w }));
+  t.deepEqual(
+    shownWords.map((w) => [w, [...filtered[w]].sort()]),
+    shownWords.map((w) => [w, [...byShown.get(w)!].sort()]),
+    `each Decided filter finds exactly the rows whose badge says it (${shownWords.join(', ')})`
+  );
+  const shownRow = (id: string) =>
+    shownOf((decidedNow.requests as Any[]).find((r) => r.id === id) ?? {});
+  t.deepEqual(
+    [
+      shownRow(approvedSup),
+      ids(await list({ waiting: '0', status: 'superseded' })).includes(
+        approvedSup
+      ),
+      ids(await list({ waiting: '0', status: 'approved' })).includes(
+        approvedSup
+      ),
+    ],
+    ['superseded', true, false],
+    'an approved batch replaced before it posted: under Superseded (its badge), not Approved'
+  );
+  t.ok(
+    againNew !== againOld &&
+      (filtered[shownRow(againOld)] ?? []).includes(againOld),
+    `an approved single asked for again: under its badge's word (${shownRow(
+      againOld
+    )})`
+  );
+  const posts = await list({ waiting: '0', status: 'posted' });
+  t.ok(
+    posts.total > 0 &&
+      (posts.requests as Any[]).every((r) => shownOf(r) === 'posted'),
+    'status=posted: the posted requests only (Approved keeps those still to post)'
   );
   const page = await get({
     kind: 'all',

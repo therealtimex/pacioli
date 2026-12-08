@@ -179,6 +179,53 @@ const DECIDED = [
       parties: { first: 'Green Fig', more: 0 },
     }),
   }),
+  // Task 70 v2 (Product/UX S3 5): approved, then replaced before it posted.
+  batch({
+    id: 'APB-0097',
+    status: 'approved',
+    effectiveStatus: 'superseded',
+    supersededBy: 'APB-0100',
+    requestedAt: '2026-05-28T02:00:00.000Z',
+    posted: 0,
+    decision: {
+      decision: 'approve',
+      approverId: 'Lan Sample',
+      approverKind: 'human',
+      reason: 'checked',
+      decidedAt: '2026-05-28T03:00:00.000Z',
+      signatureValid: true,
+    },
+    overview: {
+      documents: 2,
+      byType: [salesType(2, '40.00')],
+      total: { amount: '40.00', currency: 'USD' },
+      parties: { first: 'Green Fig', more: 1 },
+      dateRange: { from: '2026-05-27', to: '2026-05-27' },
+    },
+  }),
+  // Approved, nothing posted yet: no "Posted 0 of 2".
+  batch({
+    id: 'APB-0096',
+    status: 'approved',
+    effectiveStatus: 'approved',
+    requestedAt: '2026-05-27T02:00:00.000Z',
+    posted: 0,
+    decision: {
+      decision: 'approve',
+      approverId: 'spend-policy',
+      approverKind: 'delegate',
+      reason: 'within the limit',
+      decidedAt: '2026-05-27T03:00:00.000Z',
+      signatureValid: true,
+    },
+    overview: {
+      documents: 2,
+      byType: [salesType(2, '30.00')],
+      total: { amount: '30.00', currency: 'USD' },
+      parties: { first: 'Green Fig', more: 0 },
+      dateRange: { from: '2026-05-26', to: '2026-05-26' },
+    },
+  }),
 ];
 
 let sharedSession: typeof import('../src/lib/session') | null = null;
@@ -403,6 +450,22 @@ test('task 70: old addresses open the right tab; Decided is newest first with it
       { waiting: false, order: 'desc', status: 'superseded', action: 'cancel' },
     ],
     ['/approvals?status=decided', 'decided', { waiting: false, order: 'desc' }],
+    // Task 70 v2 (S3 1): every badge word a decided row can show is a filter.
+    [
+      '/approvals?status=asked-again',
+      'decided',
+      { waiting: false, order: 'desc', status: 'asked-again' },
+    ],
+    [
+      '/approvals?status=unverifiable',
+      'decided',
+      { waiting: false, order: 'desc', status: 'unverifiable' },
+    ],
+    [
+      '/approvals?status=posted',
+      'decided',
+      { waiting: false, order: 'desc', status: 'posted' },
+    ],
   ] as [string, string, Query][]) {
     const { api, asked } = fakeApi();
     const m = await mountInbox(route, api);
@@ -422,15 +485,33 @@ test('task 70: old addresses open the right tab; Decided is newest first with it
   const m = await mountInbox('/approvals?status=decided', api);
   try {
     await until(() => rowIds(m).length > 0);
-    t.deepEqual(rowIds(m), ['APB-0099', 'APR-0098'], 'decided, newest first');
+    t.deepEqual(
+      rowIds(m),
+      ['APB-0099', 'APR-0098', 'APB-0097', 'APB-0096'],
+      'decided, newest first'
+    );
     t.deepEqual(
       [
         inRow(m, 'APB-0099', 'row-decided-by'),
         inRow(m, 'APR-0098', 'row-decided-by'),
-        inRow(m, 'APB-0099', 'row-posted'),
+        inRow(m, 'APB-0096', 'row-decided-by'),
       ],
-      ['by Lan Sample', 'by the Delegate spend-policy', 'Posted 3 of 5'],
-      'the decider by name (a Delegate said so); a decided batch: how many posted'
+      [
+        'Approved by Lan Sample',
+        'Rejected by the Delegate spend-policy',
+        'Approved by the Delegate spend-policy',
+      ],
+      'task 70 v2 (Product/UX S2): the decision by name, not the badge’s word (a Delegate said so)'
+    );
+    t.deepEqual(
+      [
+        inRow(m, 'APB-0099', 'row-posted'),
+        inRow(m, 'APB-0097', 'row-posted'),
+        inRow(m, 'APB-0097', 'row-replaced'),
+        inRow(m, 'APB-0096', 'row-posted'),
+      ],
+      ['Posted 3 of 5', '', 'asked again as APB-0100', ''],
+      'task 70 v2 (S3 5): "Posted x of y" only on a posted row; a superseded batch names its replacement; approved, none posted: no count'
     );
     t.notOk(
       /\(Human\)|Human:/.test(flat(m.root)),
@@ -463,6 +544,58 @@ test('task 70: old addresses open the right tab; Decided is newest first with it
     );
   } finally {
     m.unmount();
+  }
+});
+
+test('task 70 v2 (Product/UX S2, S3 1): who decided in each language; the Decided filter offers the badges’ words', async (t) => {
+  for (const [lang, approved, rejected] of [
+    ['en', 'Approved by Lan Sample', 'Rejected by the Delegate spend-policy'],
+    ['vi', 'Duyệt bởi Lan Sample', 'Từ chối bởi Delegate spend-policy'],
+    [
+      'pl',
+      'Zatwierdzone przez: Lan Sample',
+      'Odrzucone przez pełnomocnika: spend-policy',
+    ],
+  ] as [Lang, string, string][]) {
+    const { api } = fakeApi();
+    const m = await mountInbox('/approvals?status=decided', api, lang);
+    try {
+      await until(() => rowIds(m).length > 0);
+      t.deepEqual(
+        [
+          inRow(m, 'APB-0099', 'row-decided-by'),
+          inRow(m, 'APR-0098', 'row-decided-by'),
+        ],
+        [approved, rejected],
+        `${lang}: an approve row and a reject row name the decision and who made it`
+      );
+      if (lang === 'en') {
+        const options = allNodes(m.one('decided-filter')!)
+          .filter((n) => n.tag === 'option')
+          .map((n) => `${n.props.value}=${flat(n)}`);
+        t.deepEqual(
+          options,
+          [
+            'decided=All decided',
+            'approved=Approved',
+            'posted=Posted',
+            'partly-posted=Partly posted',
+            'unused=Not used',
+            'stale=Changed since request',
+            'unverifiable=Needs a new request',
+            'asked-again=Asked again',
+            'lapsed=Lapsed',
+            'superseded=Superseded',
+            'rejected=Rejected',
+            'invalid=INVALID',
+            'self-approved=Self-approved',
+          ],
+          'the filter offers each word a decided row’s badge can show, as the badge says it, then Self-approved'
+        );
+      }
+    } finally {
+      m.unmount();
+    }
   }
 });
 
