@@ -704,6 +704,7 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
     [[D.kappa, '300.00', '40.00', '260.00']],
     'the letter states what Kappa actually gave'
   );
+  keep('donor-letter-kappa-credit-note.pdf', lk.pdfBase64);
   const lt = (await renderDonorLetter(lk.letter)).texts.join(' ');
   t.ok(
     lt.includes('300.00') && lt.includes('260.00') && !lt.includes('400.00'),
@@ -713,6 +714,7 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
     party: 'Donor Iota',
     year: 2026,
   });
+  keep('donor-letter-iota-refund-not-in-letter.pdf', li.pdfBase64);
   t.deepEqual(
     li.covered.map((c: Any) => [c.name, c.amount]),
     [[D.iota260, '260.00']],
