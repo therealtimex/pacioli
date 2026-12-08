@@ -674,6 +674,72 @@ test('91b v2: the later-year credit note, the words, Value described by its warn
   page.unmount();
 });
 
+test('91b v3: the card headline is the letter; net received only when it differs', async (t) => {
+  const m = en();
+  const page = await mountDonors(() => {
+    const v = donors();
+    // Beta: 300 in the letter, a 60 journal refund under Adjustments.
+    v.donors[0].total = '240.00';
+    v.donors[0].deductible = '240.00';
+    v.donors[0].letter = {
+      total: '300.00',
+      valueInReturn: '0.00',
+      deductible: '300.00',
+    };
+    v.donors[1].letter = {
+      total: '1000.00',
+      valueInReturn: '120.00',
+      deductible: '880.00',
+    };
+    return v;
+  });
+  const card = (party: string) => page.where('data-party', party)[0];
+  const totals = (party: string) =>
+    allNodes(card(party)).find((n) => n.props['data-test'] === 'donor-totals');
+  const beta = textOf(totals('Donor Beta')!).replace(/\s+/g, ' ');
+  t.ok(beta.includes(m['donors.inLetter']), `labelled In the letter (${beta})`);
+  t.equal(m['donors.inLetter'], 'In the letter');
+  t.deepEqual(
+    allNodes(totals('Donor Beta')!)
+      .filter((n) => n.tag === 'dd')
+      .map((n) => textOf(n).trim()),
+    ['300.00', '0.00', '300.00'],
+    'Beta: 300 / 0 / 300, as the letter has them'
+  );
+  const net = allNodes(card('Donor Beta')).find(
+    (n) => n.props['data-test'] === 'donor-net-received'
+  );
+  t.ok(
+    net &&
+      textOf(net)
+        .replace(/\s+/g, ' ')
+        .includes(
+          m['donors.netReceived']
+            .replace('{year}', '2026')
+            .replace('{amount}', '240.00')
+        ),
+    `Net received in 2026: 240.00 (${net && textOf(net)})`
+  );
+  t.ok(
+    allNodes(card('Donor Beta')).some(
+      (n) => n.props['data-test'] === 'donor-adjustments'
+    ),
+    'the Adjustments row stays'
+  );
+  t.notOk(
+    allNodes(card('Festival Sponsor')).some(
+      (n) => n.props['data-test'] === 'donor-net-received'
+    ),
+    'no net line when the letter and the net agree'
+  );
+  for (const l of LANGUAGES)
+    t.ok(
+      l.messages['donors.inLetter'] && l.messages['donors.netReceived'],
+      `${l.code}: the words`
+    );
+  page.unmount();
+});
+
 test('91b item 5: the S4s on the page', async (t) => {
   const m = en();
   const page = await mountDonors(() => {

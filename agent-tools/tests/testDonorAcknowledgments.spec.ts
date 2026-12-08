@@ -690,6 +690,12 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
   const refund = iota.adjustments.find((a: Any) => a.name === D.iotaRefund);
   t.equal(refund?.amount, '-60.00', 'the journal refund is an adjustment');
   t.equal(refund?.inLetter, false, 'not in the letter: the card says so');
+  // 91b v3 (Product/UX, v0.4.6 check): the card's headline is the letter's.
+  t.deepEqual(
+    iota.letter,
+    { total: '260.00', valueInReturn: '0.00', deductible: '260.00' },
+    'Iota: in the letter 260 / 0 / 260; the refund stays an adjustment'
+  );
 
   const kappa = donor(r, 'Donor Kappa');
   const k = contribution(r, 'Donor Kappa', D.kappa);
@@ -709,6 +715,11 @@ test('v2 S2: refunds net all three totals; a credit note against the gift nets i
     [kappa.total, kappa.valueInReturn, kappa.deductible],
     ['300.00', '40.00', '260.00'],
     'and the card adds up'
+  );
+  t.deepEqual(
+    kappa.letter,
+    { total: '300.00', valueInReturn: '40.00', deductible: '260.00' },
+    'Kappa: the credit note is in the letter, so letter = net (v3)'
   );
 
   const lk = await write('print_donor_letter', {

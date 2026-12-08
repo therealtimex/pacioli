@@ -67,6 +67,8 @@ export interface Donor {
     /** 91b v2: a credit note in a later year than its gift. */
     laterYear?: { gift: string; giftYear: number; creditNotes: DonorReturn[] };
   }[];
+  /** 91b v3: the letter's totals (the contributions, no adjustments). */
+  letter?: { total: string; valueInReturn: string; deductible: string };
   total: string;
   valueInReturn: string;
   deductible: string;
