@@ -215,6 +215,65 @@ export default language({
     'rnb.toStockTie': 'Stock and the ledger',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Overdue',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Donors',
+    'donors.title': 'Donors',
+    'donors.intro':
+      'Contributions by donor for a calendar year, the value of goods or services given in return, and the acknowledgment letters US donors need (IRS Publication 1771). Nothing here posts or changes a document.',
+    'donors.preview': 'Preview: review with a US tax preparer',
+    'donors.year': 'Year',
+    'donors.check.title': 'Letters to send',
+    'donors.check.help':
+      'A letter is needed for a contribution of 250 or more, and a disclosure for a contribution over 75 when the donor got something in return.',
+    'donors.check.ok': 'Nothing to send for {year}.',
+    'donors.check.needsAck': 'needs a letter',
+    'donors.check.needsDisclosure':
+      'needs a disclosure of the {value} given in return',
+    'donors.none':
+      'No contributions in {year}. Ask your agent to mark the income accounts that hold donations as contribution accounts.',
+    'donors.status.due': 'Letter due',
+    'donors.status.sent': 'Letter made {date}',
+    'donors.letter': 'Letter (PDF)',
+    'donors.letterHelp':
+      'Making the letter records it for this year, and the check clears. The letter is in English.',
+    'donors.letterReason': 'Donor letter for {year}, from the Donors page',
+    'donors.letterDone': 'Letter for {party} saved and recorded ({name}).',
+    'donors.col.document': 'Document',
+    'donors.col.date': 'Date',
+    'donors.col.amount': 'Received',
+    'donors.col.value': 'Given in return',
+    'donors.col.deductible': 'Deductible',
+    'donors.col.letter': 'Letter',
+    'donors.acknowledged.yes': 'Made',
+    'donors.acknowledged.no': 'Not made',
+    'donors.value.edit': 'Value in return',
+    'donors.value.label': 'Value',
+    'donors.value.description': 'What was given',
+    'donors.value.placeholder': 'e.g. 2 festival tickets',
+    'donors.value.save': 'Save',
+    'donors.value.cancel': 'Cancel',
+    'donors.value.invalid':
+      'Enter an amount of 0 or more, with at most 2 decimals.',
+    'donors.value.reason': 'Value in return, set on the Donors page',
+    'donors.value.done': 'Value in return saved for {document}.',
+    'donors.adjustments': 'Adjustments',
+    'donors.adjustmentsHelp':
+      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+    'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
+    'donors.pledgedHelp':
+      'Invoiced but not paid by the year’s end. A letter counts only what was received.',
+    'donors.pledged': 'Pledged, not yet received',
+    'donors.value.needsDescription':
+      'Say what was given: the letter describes it with its value.',
+    'donors.lessReturn': 'less {document} ({amount})',
+    'donors.returnedInFull': 'returned in full:',
+    'donors.inKind.title': 'In-kind contributions',
+    'donors.inKind.help':
+      'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',
+    'donors.inKind.notChecked':
+      'In-kind contributions are not in this check yet.',
+    'donors.unattributed':
+      '{count} entries on contribution accounts name no donor ({total}). Add the donor to the line to include them.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What this approval posts',
@@ -1509,6 +1568,9 @@ export default language({
     'setup.country': 'Country',
     'setup.currency': 'Currency',
     'setup.chart': 'Chart of accounts',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
     'setup.fiscalYear': 'Fiscal year',
     'setup.who': 'Who creates it',
     'setup.token': 'Approver key',
@@ -1789,6 +1851,16 @@ export default language({
     'importSource.on': 'on {date}',
     'importSource.unsigned':
       'Not part of what is approved: read from the import record.',
+    'claimReceipts.without.one':
+      '{count} of {lines} lines has no receipt (the remark says why).',
+    'claimReceipts.without.other':
+      '{count} of {lines} lines have no receipt (the remark says why).',
+    'claimReceipts.onlyLine':
+      'Its only line has no receipt (the remark says why).',
+    'claimReceipts.batch.one':
+      '{count} claim has lines without a receipt (see the documents below).',
+    'claimReceipts.batch.other':
+      '{count} claims have lines without a receipt (see the documents below).',
     'csvImports.title': 'CSV imports',
     'csvImports.intro':
       'The agent imports CSV files with a saved mapping (import_csv). This page shows the mappings and what was imported; it imports nothing.',
@@ -3128,6 +3200,8 @@ export default language({
       '({count} refused calls since {since})',
     'companies.workspace.refusedBefore.owner': 'Before you linked it:',
     'companies.workspace.refusedBefore.first_call': 'Before it was linked:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Earlier:',
     'companies.workspace.contest':
       'Not linked: this company and {others} are both set to workspace {slug}, from the same moment (often a copied company folder), so Pacioli links neither and refuses that workspace’s calls. Link the company that keeps its books there; the other needs a workspace of its own.',
     'agentAccess.other.refused':
@@ -3277,6 +3351,19 @@ export default language({
     'settings.zone.confirmUtcWhat':
       '{country} has no single time zone, so times are in UTC until you pick one.',
     'settings.zone.useComputer': 'Use {zone}, this computer’s time zone',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      '{country} has several time zones, so times are in UTC until you pick one.',
+    'setup.timeZoneAskSeveral':
+      '{country} has several time zones. Pick the company’s (optional): without one, times are shown in UTC until you pick it in Settings.',
+    'zone.unknown':
+      'Pacioli doesn’t know “{name}” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+    'zone.offset':
+      '“{name}” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+    'zone.est':
+      '“{name}” is Panama’s time all year, with no daylight saving, not US Eastern time. For US Eastern time type New York (America/New_York).',
+    'zone.mst':
+      '“{name}” is Phoenix’s time all year, with no daylight saving, not US Mountain time. For US Mountain time type Denver (America/Denver).',
     'home.zone.fallbackSeveral':
       'Times on these pages are in UTC until you pick this company’s time zone: {country} has several time zones.',
     'home.zone.fallbackNone':
@@ -3319,5 +3406,74 @@ export default language({
     'zone.city.Europe/Paris': 'Paris',
     'zone.city.America/New_York': 'New York',
     'zone.city.America/Los_Angeles': 'Los Angeles',
+    // #89: the US nonprofit pack (reportingPack "us-nonprofit"): t() reads
+    // np.<key> first for a pack company (ui/src/lib/session.ts).
+    'np.nav.profitAndLoss': 'Statement of activities',
+    'np.nav.balanceSheet': 'Financial position',
+    'np.pl.title': 'Statement of activities',
+    'np.pl.netProfit': 'Change in net assets',
+    'np.bs.title': 'Statement of financial position',
+    'np.bs.balanced':
+      'Balanced: assets {assets} = liabilities and net assets {both}.',
+    'np.bs.unbalanced':
+      'Not balanced: assets {assets}, liabilities and net assets {both}.',
+    'np.bs.equity': 'Net assets',
+    'np.bs.totalEquity': 'Total net assets',
+    'np.bs.totalLiabilityAndEquity': 'Total liabilities and net assets',
+    'np.bs.profitBroughtForward': 'Change in net assets brought forward',
+    'np.bs.profitForPeriod': 'Change in net assets for the period',
+    'np.chart.range':
+      '{from} to {to}, in {currency}. From the statement of activities and the bank ledgers.',
+    'np.chart.netByMonth': 'Change in net assets by month',
+    'np.chart.netHint': 'Above the line: net assets grew. Below it: they fell.',
+    'np.chart.net': 'Change in net assets',
+    'np.statement.openPl':
+      '{amount}: the statement of activities behind it, {column}',
+    'np.pl.withClosingEntries':
+      'Closing entries are counted here, as the statement of financial position counts them.',
+    'np.nav.changesInEquity': 'Changes in net assets',
+    'np.cf.method':
+      'Indirect method: from the change in net assets, adjusted for non-cash items, gains and deficits whose cash is shown under investing or financing, and working capital.',
+    'np.cf.netProfit': 'Change in net assets for the period',
+    'np.cf.line.disposalGainLoss':
+      'Gain or deficit on disposal of fixed assets',
+    'np.cf.line.otherEquity': 'Other net asset movements',
+    'np.cf.line.ownerContributions':
+      'Entries made directly to net assets: increases',
+    'np.cf.line.distributions':
+      'Entries made directly to net assets: decreases',
+    'np.cf.basis.accounts':
+      'Financial position accounts and their lines: {count}',
+    'np.cf.source.equity': 'A net assets account',
+    'np.cf.source.equityRoot': 'Under net assets',
+    'np.ce.title': 'Statement of changes in net assets',
+    'np.ce.col.capital': 'Contributed net assets',
+    'np.ce.col.sharePremium': 'Other contributed net assets',
+    'np.ce.col.otherEquity': 'With donor restrictions',
+    'np.ce.col.retainedEarnings': 'Without donor restrictions',
+    'np.ce.col.unclosedProfit': 'Change in net assets not yet closed',
+    'np.ce.row.profit': 'Change in net assets',
+    'np.ce.row.contributions': 'Entries made directly to net assets: increases',
+    'np.ce.row.distributions': 'Entries made directly to net assets: decreases',
+    'np.ce.row.profitClosed': 'Closed to net assets without donor restrictions',
+    'np.ce.basis.title': 'How the net assets accounts are classified',
+    'np.ce.basis.accounts': 'Net assets accounts: {count}',
+    'np.forms.statement.profitAndLoss': 'statement of activities',
+    'np.forms.statement.balanceSheet': 'statement of financial position',
+    'np.forms.statement.changesInEquity': 'changes in net assets',
+    'np.budgets.help':
+      'Actual is the ledger’s movement in each month, in the account’s own direction (expense and asset: debit − credit; revenue, liability and net assets: credit − debit). Variance = actual − budget: above zero is over budget, below zero under budget. A group is the sum of its accounts. Year-end closing entries are left out of revenue and expense, as in the statement of activities.',
+    'np.budgets.balanceSheetNote':
+      'For financial position accounts (assets, liabilities, net assets), actual is the net movement in the period, not the balance.',
+    'np.budgets.root.Equity': 'Net assets',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Revenue and support and expenses by month',
+    'np.chart.income': 'Revenue and support',
+    'np.pl.totalIncome': 'Total revenue and support',
+    'np.pl.totalExpense': 'Total expenses',
+    'np.ce.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Closing entries in the period: {count}.',
+    'np.cf.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Cash accounts: {cash}.',
   },
 });

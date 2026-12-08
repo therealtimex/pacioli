@@ -1,0 +1,4 @@
+"Date","Time","TimeZone","Name","Type","Status","Currency","Gross","Fee","Net","Transaction ID","Reference Txn ID","Balance","Balance Impact"
+"01/11/2026","09:00:00","PST","Example Customer F","Express Checkout Payment","Completed","USD","30.00","-1.17","28.83","3CC00000000000001","","118.87","Credit"
+"01/11/2026","09:30:00","PST","Example Customer G","Express Checkout Payment","Completed","GBP","40.00","-1.60","38.40","3CC00000000000002","","38.40","Credit"
+"01/12/2026","10:00:00","PST","Example Customer H","Express Checkout Payment","Completed","GBP","10.00","-0.50","9.50","3CC00000000000003","","47.90","Credit"

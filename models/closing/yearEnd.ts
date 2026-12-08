@@ -34,6 +34,11 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { ValidationError } from 'fyo/utils/errors';
 import { ModelNameEnum } from 'models/types';
+import {
+  reportingPack,
+  US_NONPROFIT,
+  US_NONPROFIT_ACCOUNTS,
+} from 'models/statements/packWords';
 import type { Money } from 'pesa';
 import { calendarDateString } from 'models/posting/postingContent';
 import { parseCalendarDate, toCalendarDate } from 'utils/dates';
@@ -168,6 +173,17 @@ export async function closingPack(
   const retained = byCode(TT133_CLOSING.retained);
   if (summary && retained && !summary.isGroup && !retained.isGroup) {
     return { kind: 'TT133', summary: summary.name, retained: retained.name };
+  }
+
+  // #89: the US nonprofit pack closes the year into net assets without
+  // donor restrictions (3100); with donor restrictions (3200) is left alone.
+  if ((await reportingPack(fyo)) === US_NONPROFIT) {
+    const target = byCode(US_NONPROFIT_ACCOUNTS.withoutDonorRestrictions);
+    return {
+      kind: 'generic',
+      summary: null,
+      retained: target && !target.isGroup ? target.name : null,
+    };
   }
 
   const named = accounts.get('Retained Earnings');

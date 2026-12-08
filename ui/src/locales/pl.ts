@@ -234,6 +234,66 @@ export default language({
     'rnb.toStockTie': 'Magazyn a księga',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Zaległości',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Darczyńcy',
+    'donors.title': 'Darczyńcy',
+    'donors.intro':
+      'Darowizny według darczyńcy za rok kalendarzowy, wartość towarów lub usług przekazanych w zamian oraz potwierdzenia, których potrzebują darczyńcy w USA (IRS Publication 1771). Nic tutaj nie księguje ani nie zmienia dokumentów.',
+    'donors.preview':
+      'Wersja wstępna: do przejrzenia przez amerykańskiego doradcę podatkowego',
+    'donors.year': 'Rok',
+    'donors.check.title': 'Listy do wysłania',
+    'donors.check.help':
+      'Darowizna 250 lub więcej wymaga potwierdzenia, a darowizna powyżej 75, za którą darczyńca coś otrzymał, także ujawnienia.',
+    'donors.check.ok': 'Nic do wysłania za {year}.',
+    'donors.check.needsAck': 'wymaga potwierdzenia',
+    'donors.check.needsDisclosure':
+      'wymaga ujawnienia {value} przekazanych w zamian',
+    'donors.none':
+      'Brak darowizn w {year}. Poproś agenta, aby oznaczył konta przychodów z darowizn jako konta darowizn.',
+    'donors.status.due': 'Do wysłania',
+    'donors.status.sent': 'List utworzono {date}',
+    'donors.letter': 'List (PDF)',
+    'donors.letterHelp':
+      'Utworzenie listu zapisuje go za ten rok, a sprawdzenie przestaje go wskazywać. List jest po angielsku.',
+    'donors.letterReason': 'List do darczyńcy za {year}, ze strony Darczyńcy',
+    'donors.letterDone': 'List do {party} zapisany i odnotowany ({name}).',
+    'donors.col.document': 'Dokument',
+    'donors.col.date': 'Data',
+    'donors.col.amount': 'Otrzymano',
+    'donors.col.value': 'W zamian',
+    'donors.col.deductible': 'Do odliczenia',
+    'donors.col.letter': 'List',
+    'donors.acknowledged.yes': 'Utworzono',
+    'donors.acknowledged.no': 'Nie utworzono',
+    'donors.value.edit': 'Wartość w zamian',
+    'donors.value.label': 'Wartość',
+    'donors.value.description': 'Co przekazano',
+    'donors.value.placeholder': 'np. 2 bilety na festiwal',
+    'donors.value.save': 'Zapisz',
+    'donors.value.cancel': 'Anuluj',
+    'donors.value.invalid':
+      'Podaj kwotę 0 lub większą, najwyżej 2 miejsca po przecinku.',
+    'donors.value.reason': 'Wartość w zamian, ustawiona na stronie Darczyńcy',
+    'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
+    'donors.adjustments': 'Korekty',
+    'donors.adjustmentsHelp':
+      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca do faktury darowizny pomniejsza tę darowiznę, także w liście.',
+    'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
+    'donors.pledgedHelp':
+      'Zafakturowano, ale nie zapłacono do końca roku. List obejmuje tylko otrzymane kwoty.',
+    'donors.pledged': 'Zadeklarowano, jeszcze nie otrzymano',
+    'donors.value.needsDescription':
+      'Podaj, co przekazano: list opisuje to razem z wartością.',
+    'donors.lessReturn': 'minus {document} ({amount})',
+    'donors.returnedInFull': 'zwrócono w całości:',
+    'donors.inKind.title': 'Darowizny rzeczowe',
+    'donors.inKind.help':
+      'Rzeczy lub usługi są w liście opisane, nie wycenione. Listy dla nich nie są jeszcze gotowe.',
+    'donors.inKind.notChecked':
+      'Darowizny rzeczowe nie są jeszcze w tym sprawdzeniu.',
+    'donors.unattributed':
+      'Wpisy na kontach darowizn bez darczyńcy: {count} ({total}). Dodaj darczyńcę do wiersza, aby je uwzględnić.',
     'contacts.statement': 'Wyciąg rozrachunków',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Co księguje to zatwierdzenie',
@@ -1583,6 +1643,9 @@ export default language({
     'setup.country': 'Kraj',
     'setup.currency': 'Waluta',
     'setup.chart': 'Plan kont',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): dla stowarzyszenia lub organizacji charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Planu kont nie można później zmienić.',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
     'setup.token': 'Klucz zatwierdzającego',
@@ -1864,6 +1927,24 @@ export default language({
     'importSource.on': 'dnia {date}',
     'importSource.unsigned':
       'Nie należy do zatwierdzanej treści: odczytane z zapisu importu.',
+    'claimReceipts.without.one':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.few':
+      '{count} z {lines} pozycji nie mają dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.many':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.other':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.onlyLine':
+      'Jedyna pozycja nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.batch.one':
+      '{count} rozliczenie ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+    'claimReceipts.batch.few':
+      '{count} rozliczenia mają pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+    'claimReceipts.batch.many':
+      '{count} rozliczeń ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+    'claimReceipts.batch.other':
+      '{count} rozliczenia ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
     'csvImports.title': 'Importy CSV',
     'csvImports.intro':
       'Agent importuje pliki CSV według zapisanego mapowania (import_csv). Ta strona pokazuje mapowania i to, co zaimportowano; sama niczego nie importuje.',
@@ -3246,6 +3327,8 @@ export default language({
     'companies.workspace.refusedBefore.owner':
       'Przed połączeniem przez Ciebie:',
     'companies.workspace.refusedBefore.first_call': 'Przed połączeniem:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Wcześniej:',
     'companies.workspace.contest':
       'Niepołączona: ta firma i {others} mają ustawiony obszar roboczy {slug} z tej samej chwili (często to skopiowany folder firmy), więc Pacioli nie łączy żadnej i odrzuca wywołania z tego obszaru. Połącz firmę, która prowadzi tam księgi; druga potrzebuje własnego obszaru roboczego.',
     'agentAccess.other.refused':
@@ -3423,18 +3506,31 @@ export default language({
     'settings.zone.fallbackWords': 'UTC (nie wybrano)',
     // ui r135 (Product/UX S3s, S4s on #84 P2).
     'settings.zone.source.fallbackSeveral':
-      'UTC, dopóki nie wybierzesz strefy: {country} ma kilka stref czasowych.',
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy, {country}, ma kilka stref czasowych.',
     'settings.zone.source.fallbackNone':
-      'UTC, dopóki nie wybierzesz strefy: {country} nie ma jednej strefy czasowej.',
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy, {country}, nie ma jednej strefy czasowej.',
     'settings.zone.backToUtc': 'Wróć do UTC',
     'settings.zone.confirmUtc': 'Znowu pokazywać godziny tej firmy w UTC?',
     'settings.zone.confirmUtcWhat':
-      '{country} nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
+      'Kraj firmy, {country}, nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
     'settings.zone.useComputer': 'Użyj strefy {zone}, strefy tego komputera',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      'Kraj firmy, {country}, ma kilka stref czasowych, więc godziny są w UTC, dopóki nie wybierzesz jednej.',
+    'setup.timeZoneAskSeveral':
+      'Kraj firmy, {country}, ma kilka stref czasowych. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+    'zone.unknown':
+      'Pacioli nie zna strefy czasowej „{name}”. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+    'zone.offset':
+      '„{name}” to przesunięcie, nie miejsce. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+    'zone.est':
+      '„{name}” to czas Panamy przez cały rok, bez czasu letniego, a nie czas wschodni USA. Dla czasu wschodniego USA wpisz Nowy Jork (America/New_York).',
+    'zone.mst':
+      '„{name}” to czas Phoenix przez cały rok, bez czasu letniego, a nie czas górski USA. Dla czasu górskiego USA wpisz Denver (America/Denver).',
     'home.zone.fallbackSeveral':
-      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} ma kilka stref czasowych.',
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, {country}, ma kilka stref czasowych.',
     'home.zone.fallbackNone':
-      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} nie ma jednej strefy czasowej.',
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, {country}, nie ma jednej strefy czasowej.',
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',
     'settings.log.action.cashier_revoke': 'Odwołano kasjera: {name}',
@@ -3458,7 +3554,7 @@ export default language({
     'setup.timeZoneCountry':
       '{zone}, strefa kraju. Możesz ją później zmienić w Ustawieniach.',
     'setup.timeZoneAsk':
-      '{country} nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+      'Kraj firmy, {country}, nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
     'setup.timeZoneNone': 'UTC, dopóki nie wybierzesz strefy w Ustawieniach',
     // A place's own name in this language; any other zone: its IANA name's last part.
     'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',
@@ -3474,5 +3570,75 @@ export default language({
     'zone.city.Europe/Paris': 'Paryż',
     'zone.city.America/New_York': 'Nowy Jork',
     'zone.city.America/Los_Angeles': 'Los Angeles',
+    // #89: the US nonprofit pack (reportingPack "us-nonprofit"): t() reads
+    // np.<key> first for a pack company (ui/src/lib/session.ts).
+    'np.nav.profitAndLoss': 'Sprawozdanie z działalności',
+    'np.nav.balanceSheet': 'Sytuacja finansowa',
+    'np.pl.title': 'Sprawozdanie z działalności',
+    'np.pl.netProfit': 'Zmiana aktywów netto',
+    'np.bs.title': 'Sprawozdanie z sytuacji finansowej',
+    'np.bs.balanced':
+      'Bilansuje się: aktywa {assets} = zobowiązania i aktywa netto {both}.',
+    'np.bs.unbalanced':
+      'Nie bilansuje się: aktywa {assets}, zobowiązania i aktywa netto {both}.',
+    'np.bs.equity': 'Aktywa netto',
+    'np.bs.totalEquity': 'Aktywa netto razem',
+    'np.bs.totalLiabilityAndEquity': 'Zobowiązania i aktywa netto razem',
+    'np.bs.profitBroughtForward': 'Zmiana aktywów netto z lat ubiegłych',
+    'np.bs.profitForPeriod': 'Zmiana aktywów netto w okresie',
+    'np.chart.range':
+      '{from} – {to}, w {currency}. Ze sprawozdania z działalności i ksiąg bankowych.',
+    'np.chart.netByMonth': 'Zmiana aktywów netto w miesiącach',
+    'np.chart.netHint': 'Nad linią: aktywa netto wzrosły. Pod linią: spadły.',
+    'np.chart.net': 'Zmiana aktywów netto',
+    'np.statement.openPl':
+      '{amount}: sprawozdanie z działalności za tą kwotą, {column}',
+    'np.pl.withClosingEntries':
+      'Zapisy zamknięcia są tu uwzględnione, tak jak w sprawozdaniu z sytuacji finansowej.',
+    'np.nav.changesInEquity': 'Zmiany w aktywach netto',
+    'np.cf.method':
+      'Metoda pośrednia: od zmiany aktywów netto, skorygowanej o pozycje niepieniężne, nadwyżki i niedobory, których przepływy wykazano w działalności inwestycyjnej lub finansowej, oraz środki obrotowe netto.',
+    'np.cf.netProfit': 'Zmiana aktywów netto w okresie',
+    'np.cf.line.disposalGainLoss':
+      'Nadwyżka lub niedobór ze zbycia środków trwałych',
+    'np.cf.line.otherEquity': 'Pozostałe zmiany aktywów netto',
+    'np.cf.line.ownerContributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.cf.line.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
+    'np.cf.basis.accounts': 'Konta sytuacji finansowej i ich pozycje: {count}',
+    'np.cf.source.equity': 'Konto aktywów netto',
+    'np.cf.source.equityRoot': 'W aktywach netto',
+    'np.ce.title': 'Zestawienie zmian w aktywach netto',
+    'np.ce.col.capital': 'Wniesione aktywa netto',
+    'np.ce.col.sharePremium': 'Pozostałe wniesione aktywa netto',
+    'np.ce.col.otherEquity': 'Z ograniczeniami darczyńców',
+    'np.ce.col.retainedEarnings': 'Bez ograniczeń darczyńców',
+    'np.ce.col.unclosedProfit': 'Zmiana aktywów netto jeszcze niezamknięta',
+    'np.ce.row.profit': 'Zmiana aktywów netto',
+    'np.ce.row.contributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.ce.row.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
+    'np.ce.row.profitClosed': 'Przeniesione do aktywów netto bez ograniczeń',
+    'np.ce.basis.title': 'Jak sklasyfikowano konta aktywów netto',
+    'np.ce.basis.accounts': 'Konta aktywów netto: {count}',
+    'np.forms.statement.profitAndLoss': 'sprawozdanie z działalności',
+    'np.forms.statement.balanceSheet': 'sprawozdanie z sytuacji finansowej',
+    'np.forms.statement.changesInEquity': 'zmiany w aktywach netto',
+    'np.budgets.help':
+      'Wykonanie to obroty w księdze w danym miesiącu, w kierunku samego konta (koszty i aktywa: Wn − Ma; przychody, zobowiązania i aktywa netto: Ma − Wn). Odchylenie = wykonanie − budżet: powyżej zera to przekroczenie budżetu, poniżej zera wykonanie poniżej budżetu. Grupa to suma jej kont. Zapisy zamknięcia roku są pominięte w przychodach i kosztach, jak w sprawozdaniu z działalności.',
+    'np.budgets.balanceSheetNote':
+      'Dla kont sytuacji finansowej (aktywa, zobowiązania, aktywa netto) wykonanie to obroty netto w okresie, nie saldo.',
+    'np.budgets.root.Equity': 'Aktywa netto',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Przychody, wsparcie i koszty według miesięcy',
+    'np.chart.income': 'Przychody i wsparcie',
+    'np.pl.totalIncome': 'Przychody i wsparcie razem',
+    'np.pl.totalExpense': 'Koszty razem',
+    'np.ce.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Zapisy zamykające w okresie: {count}.',
+    'np.cf.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Rachunki pieniężne: {cash}.',
   },
 });

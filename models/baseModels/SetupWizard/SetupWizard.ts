@@ -19,7 +19,26 @@ function getCurrencyList(): { countryCode: string; name: string }[] {
   return result;
 }
 
-export function getCOAList() {
+/**
+ * A chart setup offers. Pacioli (#89): `pack` names a reporting pack's
+ * chart (fixtures/verified/<pack>.json) and the id setup accepts for it
+ * ("us-nonprofit"); `optional` charts are offered for their country but
+ * never its default (the Standard chart stays the United States' default).
+ */
+export interface COAEntry {
+  name: string;
+  countryCode: string;
+  pack?: string;
+  optional?: boolean;
+}
+
+/** The chart a setup value names: its name, or a pack's id. */
+export function findCOA(value: unknown): COAEntry | undefined {
+  if (typeof value !== 'string') return undefined;
+  return getCOAList().find((c) => c.name === value || c.pack === value);
+}
+
+export function getCOAList(): COAEntry[] {
   return [
     { name: t`Standard Chart of Accounts`, countryCode: '' },
 
@@ -38,6 +57,12 @@ export function getCOAList() {
     { countryCode: 'sg', name: 'Singapore - Chart of Accounts' },
     { countryCode: 'fr', name: 'France - Plan Comptable General' },
     { countryCode: 'vn', name: 'Vietnam - Hệ thống tài khoản TT133' },
+    {
+      countryCode: 'us',
+      name: 'United States - Nonprofit (net assets)',
+      pack: 'us-nonprofit',
+      optional: true,
+    },
     /*  
     { countryCode: 'th', name: 'Thailand - Chart of Accounts' },
     { countryCode: 'us', name: 'United States - Chart of Accounts' },
@@ -164,7 +189,9 @@ export class SetupWizard extends Doc {
           return;
         }
         const coaList = getCOAList();
-        const coa = coaList.find(({ countryCode }) => countryCode === code);
+        const coa = coaList.find(
+          ({ countryCode, optional }) => countryCode === code && !optional
+        );
         return coa?.name ?? coaList[0].name;
       },
       dependsOn: ['country'],

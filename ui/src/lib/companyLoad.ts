@@ -14,6 +14,11 @@
  *   boot window's 503 core_not_ready) is tried again after a short wait; a
  *   refusal (4xx) is not. After the last try, the browser's zone, named.
  *
+ * - ui r136 (verifier r27 note 1): a try that hasn't answered after
+ *   `TRY_LIMIT` ms counts as no answer, so a server that takes the call
+ *   and then stalls ends the wait too (three tries), never a page held
+ *   for good.
+ *
  * An answer for an earlier token is dropped. No Vue component, no DOM:
  * tested in ui/tests/testApprovalUi.spec.ts.
  */
@@ -25,22 +30,40 @@ import type { CompanyView } from './views';
 /** The waits before each further try, in ms: three tries in all. */
 export const RETRY_WAITS = [400, 1600];
 
+/** How long one try may take before it counts as no answer, in ms. */
+export const TRY_LIMIT = 5000;
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** `p`, or a rejection (no answer: worth another try) after `ms`. */
+function limited<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer after ${ms} ms`)), ms);
+  });
+  return Promise.race([p, late]).finally(() => {
+    if (timer !== undefined) clearTimeout(timer);
+  });
+}
 
 /** True for a failure another try might not have: no answer, or a 5xx. */
 export function worthRetrying(err: unknown): boolean {
   return !(err instanceof ApiError) || err.status >= 500;
 }
 
-/** `fn`, tried again after each of `waits` while it fails for want of a server. */
+/**
+ * `fn`, tried again after each of `waits` while it fails for want of a
+ * server; a try longer than `limit` ms is one that failed (no answer).
+ */
 export async function retried<T>(
   fn: () => Promise<T>,
   waits: readonly number[] = RETRY_WAITS,
-  sleep: (ms: number) => Promise<unknown> = wait
+  sleep: (ms: number) => Promise<unknown> = wait,
+  limit: number = TRY_LIMIT
 ): Promise<T> {
   for (let i = 0; ; i++) {
     try {
-      return await fn();
+      return await limited(fn(), limit);
     } catch (err) {
       if (i >= waits.length || !worthRetrying(err)) throw err;
       await sleep(waits[i]);
@@ -76,12 +99,13 @@ export async function loadCompany(
   opts: {
     waits?: readonly number[];
     sleep?: (ms: number) => Promise<unknown>;
+    limit?: number;
   } = {}
 ): Promise<void> {
   if (!token || session.company) return;
   const current = () => session.token === token;
   const tries = <T>(fn: () => Promise<T>) =>
-    retried(fn, opts.waits, opts.sleep);
+    retried(fn, opts.waits, opts.sleep, opts.limit);
   session.zoneLoading = true;
   try {
     try {

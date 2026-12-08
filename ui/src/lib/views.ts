@@ -20,6 +20,8 @@ export interface CompanyView {
   fiscalYearEnd?: string;
   /** Nothing dated on or before it posts (#35); null when open. */
   lockDate?: string | null;
+  /** #89: "us-nonprofit" for a company on the US nonprofit pack, else null. */
+  reportingPack?: 'us-nonprofit' | null;
   settings?: {
     enablePartialPayment: boolean;
     enableInventory: boolean;

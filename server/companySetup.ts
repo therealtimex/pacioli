@@ -12,7 +12,7 @@
  */
 import { AgentToolError } from 'agent-tools/errors';
 import { DEFAULT_DATE_FORMAT } from 'fyo/utils/consts';
-import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
+import { findCOA, getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import {
   countryTimeZones,
   countryZoneFor,
@@ -104,6 +104,7 @@ export function offeredCountries(): OfferedCountry[] {
   const charts = getCOAList().map((c) => ({
     name: String(c.name),
     code: c.countryCode,
+    optional: Boolean(c.optional),
   }));
   const standard = charts[0].name;
   return Object.keys(info)
@@ -127,7 +128,9 @@ export function offeredCountries(): OfferedCountry[] {
         timeZone: countryZoneFor(name),
         timeZones: countryTimeZones(code),
         charts: [...own.map((x) => x.name), standard],
-        defaultChart: own[0]?.name ?? standard,
+        // #89: an optional chart (the US nonprofit one) is offered next
+        // to the default, never as it.
+        defaultChart: own.find((x) => !x.optional)?.name ?? standard,
       };
     });
 }
@@ -228,13 +231,15 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
       `"${currency}" is not a currency setup knows (a 3-letter ISO code of one of the countries offered, e.g. VND, USD)`
     );
   }
-  const chart = text('chartOfAccounts', 200);
+  const given = text('chartOfAccounts', 200);
+  // #89: a pack's chart by its id ("us-nonprofit") as well as its name.
+  const chart = given ? findCOA(given)?.name ?? given : given;
   if (chart && !country.charts.includes(chart)) {
     throw new CompanySetupFieldError(
       'chartOfAccounts',
-      `"${chart}" is not offered for ${country.name} (${country.charts.join(
-        ', '
-      )})`
+      `"${given ?? chart}" is not offered for ${
+        country.name
+      } (${country.charts.join(', ')})`
     );
   }
   const fiscalYearStart = text('fiscalYearStart', 10);

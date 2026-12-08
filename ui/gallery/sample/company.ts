@@ -15,6 +15,7 @@ export const COMPANY: CompanyView = {
   fiscalYearStart: '2026-01-01',
   fiscalYearEnd: '2026-12-31',
   lockDate: null,
+  reportingPack: null,
   settings: {
     enablePartialPayment: true,
     enableInventory: true,
