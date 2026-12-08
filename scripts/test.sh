@@ -48,10 +48,11 @@
 # (core2 r111) and ui testCashFlowBroughtIn (core2 r112), and #93's spec,
 # 286 (lead's merge, 2026-12-08); 289 with #84 r136's, #91's and #96's
 # specs (lead's merge, 2026-12-08); 291 with #89's testUsNonprofit and
-# testNonprofitWords (task 89).
+# testNonprofitWords (task 89); 292 with #90's testDonorRestrictions
+# (task 90ui).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=291
+MIN_SPEC_FILES=292
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

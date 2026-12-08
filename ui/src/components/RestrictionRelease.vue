@@ -1,0 +1,231 @@
+<script setup lang="ts">
+/**
+ * #90: release a donor restriction, as a draft (the "#90 contract" §3:
+ * POST /api/ui/drafts/restriction-release, the approver token, the
+ * signed-in name as `draftedBy`). The amount left blank releases all that
+ * is left; the date, and what it was spent on. It says that it makes a
+ * draft that waits for approval: nothing here posts or approves.
+ *
+ * The page's own checks first (lib/restrictions releaseIssues), then the
+ * core's refusals, each in words at its field (`amount`, `date`, the
+ * restriction) when its code is known, else the server's text there.
+ */
+import { nextTick, ref } from 'vue';
+import { ApiError } from '../lib/api';
+import { saveKey } from '../lib/draftForm';
+import { amt, today } from '../lib/format';
+import {
+  releaseBody,
+  releaseField,
+  releaseIssues,
+  restrictionRefusal,
+  type DonorRestriction,
+  type ReleaseForm,
+  type ReleaseIssue,
+} from '../lib/restrictions';
+import { session, t } from '../lib/session';
+import { api, handleError, token } from '../lib/useApi';
+import Alert from './ui/Alert.vue';
+import Button from './ui/Button.vue';
+import FieldError from './ui/FieldError.vue';
+import Input from './ui/Input.vue';
+import Label from './ui/Label.vue';
+import Textarea from './ui/Textarea.vue';
+
+const props = withDefaults(
+  defineProps<{
+    restriction: DonorRestriction;
+    currency: string | null;
+    decimals?: number;
+    /** The date the form starts with (the page's as-of date). */
+    date?: string;
+    /** For the gallery: issues to show as if checked. */
+    initialIssues?: ReleaseIssue[];
+  }>(),
+  { decimals: 2, date: '', initialIssues: () => [] }
+);
+const emit = defineEmits<{
+  (
+    e: 'saved',
+    out: { name: string; amount: string; restriction: string; reason: string }
+  ): void;
+  (e: 'cancel'): void;
+}>();
+
+const form = ref<ReleaseForm>({
+  restriction: props.restriction.name,
+  amount: '',
+  date: props.date || today(),
+  reason: '',
+});
+const issues = ref<ReleaseIssue[]>([...props.initialIssues]);
+const saving = ref(false);
+const refused = ref('');
+const issueAt = (field: ReleaseIssue['field']) =>
+  issues.value.find((i) => i.field === field);
+const issueText = (i: ReleaseIssue | undefined) =>
+  i ? (i.key ? t(i.key, i.params ?? {}) : i.message ?? '') : '';
+const id = (f: string) =>
+  `rr-${f}-${props.restriction.name.replace(/[^\w-]+/g, '-')}`;
+
+async function focusFirst() {
+  await nextTick();
+  const f = issues.value[0]?.field;
+  if (f && f !== 'form' && f !== 'restriction')
+    document.getElementById(id(f))?.focus();
+}
+
+async function save() {
+  const r = props.restriction;
+  refused.value = '';
+  issues.value = releaseIssues(form.value, r.left, props.decimals);
+  if (issues.value.length) return focusFirst();
+  saving.value = true;
+  try {
+    const out = await api.createDraft(
+      token(),
+      'restriction-release',
+      releaseBody(
+        form.value,
+        session.name,
+        saveKey(Date.now(), Math.random, 'rr'),
+        r.left
+      )
+    );
+    const d = out.draft as {
+      name?: string;
+      amount?: string;
+      journalEntry?: { name?: string };
+    };
+    emit('saved', {
+      name: String(d.journalEntry?.name ?? d.name ?? ''),
+      amount: String(d.amount ?? form.value.amount),
+      restriction: r.name,
+      reason: form.value.reason.trim(),
+    });
+  } catch (err) {
+    const d = (
+      err instanceof ApiError ? err.details ?? {} : {}
+    ) as { reason?: unknown; field?: unknown };
+    if (err instanceof ApiError && (d.reason || d.field)) {
+      const words = restrictionRefusal(err.details, {
+        restriction: form.value.restriction,
+        amount: form.value.amount.trim() || r.left,
+        date: form.value.date,
+        availableFrom: r.availableFrom ?? undefined,
+      });
+      issues.value = [
+        { field: releaseField(err.details), ...(words ?? {}), message: err.message },
+      ];
+      return focusFirst();
+    }
+    refused.value = handleError(err);
+  } finally {
+    saving.value = false;
+  }
+}
+</script>
+
+<template>
+  <form
+    class="release-form space-y-3"
+    novalidate
+    data-test="release-form"
+    @submit.prevent="save"
+  >
+    <h3 class="font-semibold break-words">
+      {{ t('restrictions.release.title', { restriction: restriction.name }) }}
+    </h3>
+    <p class="text-sm text-text-muted">
+      {{ t('restrictions.release.waitsNote') }}
+    </p>
+    <Alert v-if="refused" tone="error" data-test="release-refused">{{
+      refused
+    }}</Alert>
+    <div v-if="issueAt('restriction')" data-field="restriction">
+      <FieldError field="restriction">{{
+        issueText(issueAt('restriction'))
+      }}</FieldError>
+    </div>
+    <fieldset :disabled="saving" class="grid gap-3 sm:grid-cols-2">
+      <div class="space-y-1" data-field="amount">
+        <Label :for="id('amount')">{{
+          t('restrictions.release.amount')
+        }}</Label>
+        <Input
+          :id="id('amount')"
+          v-model="form.amount"
+          inputmode="decimal"
+          class="tnum text-right"
+          :placeholder="amt(restriction.left, currency)"
+          :aria-invalid="Boolean(issueAt('amount'))"
+          data-test="release-amount"
+        />
+        <p class="text-xs text-text-muted">
+          {{
+            t('restrictions.release.amountHint', {
+              left: amt(restriction.left, currency),
+            })
+          }}
+        </p>
+        <FieldError v-if="issueAt('amount')" field="amount">{{
+          issueText(issueAt('amount'))
+        }}</FieldError>
+      </div>
+      <div class="space-y-1" data-field="date">
+        <Label :for="id('date')">{{ t('restrictions.release.date') }}</Label>
+        <Input
+          :id="id('date')"
+          v-model="form.date"
+          type="date"
+          class="tnum"
+          :aria-invalid="Boolean(issueAt('date'))"
+          data-test="release-date"
+        />
+        <FieldError v-if="issueAt('date')" field="date">{{
+          issueText(issueAt('date'))
+        }}</FieldError>
+      </div>
+      <div class="space-y-1 sm:col-span-2" data-field="reason">
+        <Label :for="id('reason')">{{
+          t('restrictions.release.reason')
+        }}</Label>
+        <Textarea
+          :id="id('reason')"
+          v-model="form.reason"
+          rows="2"
+          maxlength="2000"
+          :aria-invalid="Boolean(issueAt('reason'))"
+          data-test="release-reason"
+        />
+        <FieldError v-if="issueAt('reason')" field="reason">{{
+          issueText(issueAt('reason'))
+        }}</FieldError>
+      </div>
+    </fieldset>
+    <div class="flex flex-wrap gap-2">
+      <Button type="submit" :loading="saving" data-test="release-save">
+        {{
+          saving
+            ? t('restrictions.release.saving')
+            : t('restrictions.release.save')
+        }}
+      </Button>
+      <Button
+        variant="ghost"
+        :disabled="saving"
+        data-test="release-cancel"
+        @click="emit('cancel')"
+        >{{ t('restrictions.release.cancel') }}</Button
+      >
+    </div>
+  </form>
+</template>
+
+<style>
+/* The release form sits in the restriction's card, set off by a rule. */
+.release-form {
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.75rem;
+}
+</style>

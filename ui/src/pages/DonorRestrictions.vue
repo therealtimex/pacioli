@@ -1,0 +1,228 @@
+<script setup lang="ts">
+/**
+ * #90: donor restrictions, for a company on the US nonprofit pack. Each
+ * restriction a donor put on a gift (a purpose, or a time it can't be used
+ * before): what came in, what was released, anything else, and what is
+ * left, as of a date (GET /api/view/donor-restrictions, core-dev-2's "#90
+ * contract"), one card each (components/RestrictionCard.vue), then the
+ * totals of what is shown.
+ *
+ * A release is made here as a draft (components/RestrictionRelease.vue:
+ * POST /api/ui/drafts/restriction-release): Dr 4800 naming the
+ * restriction / Cr 4800. It waits for approval like any draft
+ * (components/OwnDraftActions.vue) and is never posted from this page.
+ */
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { amt, isIsoDate, today } from '../lib/format';
+import { currencyDecimals } from '../lib/money';
+import {
+  RESTRICTION_STATUSES,
+  keepsRestrictions,
+  readRestrictions,
+  restrictionStatus,
+} from '../lib/restrictions';
+import { session, t } from '../lib/session';
+import { api, token } from '../lib/useApi';
+import { useLoad } from '../lib/useLoad';
+import { usePageTitle } from '../lib/usePageTitle';
+import Alert from '../components/ui/Alert.vue';
+import Card from '../components/ui/Card.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
+import Input from '../components/ui/Input.vue';
+import Label from '../components/ui/Label.vue';
+import Select from '../components/ui/Select.vue';
+import Skeleton from '../components/ui/Skeleton.vue';
+import OwnDraftActions from '../components/OwnDraftActions.vue';
+import RestrictionCard from '../components/RestrictionCard.vue';
+import RestrictionRelease from '../components/RestrictionRelease.vue';
+
+usePageTitle(() => t('restrictions.title'));
+const route = useRoute();
+const router = useRouter();
+
+const pack = computed(() => keepsRestrictions(session.companyView));
+const asOf = computed(() => {
+  const v = route.query.asOf;
+  return typeof v === 'string' && isIsoDate(v) ? v : '';
+});
+const status = computed(() => restrictionStatus(route.query.status));
+const currency = computed(
+  () => session.companyView?.currency ?? session.company?.currency ?? null
+);
+const decimals = computed(
+  () =>
+    session.companyView?.currencyDecimals ?? currencyDecimals(currency.value)
+);
+
+const data = useLoad(async () =>
+  readRestrictions(
+    await api.view<Record<string, unknown>>(token(), 'donor-restrictions', {
+      asOf: asOf.value || undefined,
+      status: status.value,
+    })
+  )
+);
+function setQuery(key: 'asOf' | 'status', v: string) {
+  void router.replace({
+    query: {
+      ...route.query,
+      [key]: v && !(key === 'status' && v === 'open') ? v : undefined,
+    },
+  });
+}
+
+/** The restriction whose release form is open, by name. */
+const releasing = ref('');
+const saved = ref<{
+  name: string;
+  amount: string;
+  restriction: string;
+  reason: string;
+} | null>(null);
+function onSaved(out: NonNullable<typeof saved.value>) {
+  saved.value = out;
+  releasing.value = '';
+  void data.load({ keep: true });
+}
+
+onMounted(() => {
+  if (pack.value) void data.load();
+});
+watch([asOf, status], () => {
+  if (pack.value) void data.load();
+});
+</script>
+
+<template>
+  <main class="mx-auto max-w-5xl p-3 sm:p-6 space-y-4" data-test="restrictions">
+    <div class="space-y-1">
+      <h1 class="text-2xl font-semibold" data-test="restrictions-title">
+        {{ t('restrictions.title') }}
+      </h1>
+      <p class="text-text-muted">{{ t('restrictions.intro') }}</p>
+    </div>
+
+    <Alert v-if="!pack" tone="info" data-test="restrictions-not-pack">{{
+      t('restrictions.refusal.PACK_REQUIRED')
+    }}</Alert>
+
+    <template v-else>
+      <div class="flex flex-wrap items-end gap-3" data-test="restrictions-bar">
+        <div class="space-y-1">
+          <Label for="restrictions-asof">{{ t('restrictions.asOf') }}</Label>
+          <Input
+            id="restrictions-asof"
+            type="date"
+            size="sm"
+            class="tnum"
+            :model-value="asOf || data.data.value?.asOf || today()"
+            data-test="restrictions-asof"
+            @update:model-value="(v: string) => setQuery('asOf', v)"
+          />
+        </div>
+        <div class="space-y-1">
+          <Label for="restrictions-status">{{
+            t('restrictions.status')
+          }}</Label>
+          <Select
+            id="restrictions-status"
+            :model-value="status"
+            data-test="restrictions-status"
+            @update:model-value="(v: string) => setQuery('status', v)"
+          >
+            <option v-for="s in RESTRICTION_STATUSES" :key="s" :value="s">
+              {{ t(`restrictions.status.${s}`) }}
+            </option>
+          </Select>
+        </div>
+      </div>
+
+      <Alert v-if="data.error.value" tone="error">{{ data.error.value }}</Alert>
+      <template v-if="saved">
+        <Alert tone="info" tabindex="-1" data-test="release-saved">
+          {{
+            t('restrictions.release.saved', {
+              name: saved.name,
+              amount: saved.amount
+                ? amt(saved.amount, currency)
+                : t('restrictions.release.all'),
+            })
+          }}
+          <router-link
+            :to="{
+              name: 'document',
+              params: { schemaName: 'JournalEntry', name: saved.name },
+            }"
+            class="link ml-1"
+            >{{ t('restrictions.release.openDraft') }}</router-link
+          >
+        </Alert>
+        <OwnDraftActions
+          schema-name="JournalEntry"
+          :name="saved.name"
+          :summary="`${saved.restriction}: ${saved.reason}`"
+        />
+      </template>
+      <Skeleton
+        v-if="data.loading.value && !data.data.value"
+        :label="t('app.loading')"
+        :lines="4"
+      />
+
+      <template v-if="data.data.value">
+        <EmptyState
+          v-if="!data.data.value.restrictions.length"
+          data-test="restrictions-none"
+        >
+          {{
+            status === 'open'
+              ? t('restrictions.none')
+              : t('restrictions.noneAll')
+          }}
+        </EmptyState>
+
+        <RestrictionCard
+          v-for="r in data.data.value.restrictions"
+          :key="r.name"
+          :restriction="r"
+          :currency="currency"
+          :releasing="releasing === r.name"
+          @release="
+            releasing = r.name;
+            saved = null;
+          "
+        >
+          <RestrictionRelease
+            v-if="releasing === r.name"
+            :restriction="r"
+            :currency="currency"
+            :decimals="decimals"
+            :date="asOf"
+            @saved="onSaved"
+            @cancel="releasing = ''"
+          />
+        </RestrictionCard>
+
+        <Card
+          v-if="data.data.value.restrictions.length"
+          class="p-4"
+          data-test="restrictions-totals"
+        >
+          <h2 class="font-semibold mb-2">{{ t('restrictions.totals') }}</h2>
+          <dl class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+            <div
+              v-for="f in ['contributed', 'released', 'other', 'left'] as const"
+              :key="f"
+            >
+              <dt class="text-text-muted">{{ t(`restrictions.${f}`) }}</dt>
+              <dd class="tnum font-semibold">
+                {{ amt(data.data.value.totals[f], currency) }}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+      </template>
+    </template>
+  </main>
+</template>

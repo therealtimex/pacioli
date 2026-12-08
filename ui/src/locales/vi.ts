@@ -3386,5 +3386,83 @@ export default language({
     'np.budgets.balanceSheetNote':
       'Với tài khoản tình hình tài chính (tài sản, nợ phải trả, tài sản thuần), thực tế là phát sinh thuần trong kỳ, không phải số dư.',
     'np.budgets.root.Equity': 'Tài sản thuần',
+    // #90 (task 90ui): donor restrictions on the owner's pages.
+    'statement.columns.netAssetClass': 'Theo hạn chế của nhà tài trợ',
+    'pl.class.withoutDonorRestrictions': 'Không có hạn chế của nhà tài trợ',
+    'pl.class.withDonorRestrictions': 'Có hạn chế của nhà tài trợ',
+    'pl.groupedNote.netAssetClass':
+      'Hai cột: không có hạn chế của nhà tài trợ và có hạn chế (dòng có ghi một hạn chế), rồi cột tổng. Một lần giải phóng chuyển một số tiền từ cột có hạn chế sang cột không hạn chế: dòng của nó ghi + ở một cột và − ở cột kia, bằng 0 ở cột tổng.',
+    'bs.netAssets.withoutDonorRestrictions':
+      'Trong đó: không có hạn chế của nhà tài trợ',
+    'bs.netAssets.withDonorRestrictions':
+      'Trong đó: có hạn chế của nhà tài trợ',
+    'nav.restrictions': 'Hạn chế của nhà tài trợ',
+    'restrictions.title': 'Hạn chế của nhà tài trợ',
+    'restrictions.intro':
+      'Các khoản tài trợ mà nhà tài trợ giới hạn theo mục đích hoặc thời gian: đã nhận bao nhiêu, đã giải phóng bao nhiêu và còn lại bao nhiêu. Một lần giải phóng là một bản nháp: chỉ được ghi sổ khi đã duyệt.',
+    'restrictions.asOf': 'Tính đến',
+    'restrictions.status': 'Hiển thị',
+    'restrictions.status.open': 'Còn số dư',
+    'restrictions.status.released': 'Đã giải phóng hết',
+    'restrictions.status.all': 'Tất cả',
+    'restrictions.kind.Purpose': 'Mục đích',
+    'restrictions.kind.Time': 'Thời gian',
+    'restrictions.availableFrom': 'Được giải phóng từ {date}',
+    'restrictions.donor': 'Nhà tài trợ',
+    'restrictions.noDonor': 'Không ghi nhà tài trợ',
+    'restrictions.retired': 'Đã ngừng dùng',
+    'restrictions.due': 'Đến hạn giải phóng',
+    'restrictions.contributed': 'Đã nhận',
+    'restrictions.released': 'Đã giải phóng',
+    'restrictions.other': 'Khác (hoàn trả, số dư đầu)',
+    'restrictions.left': 'Còn lại',
+    'restrictions.pendingTitle': 'Đang chờ duyệt',
+    'restrictions.pending': 'Bản nháp giải phóng: {count}, {amount}',
+    'restrictions.entries': 'Bút toán ({count})',
+    'restrictions.entry.contribution': 'Tài trợ',
+    'restrictions.entry.release': 'Giải phóng',
+    'restrictions.entry.opening': 'Số dư đầu',
+    'restrictions.entry.other': 'Khác',
+    'restrictions.totals': 'Tổng các mục đang hiển thị',
+    'restrictions.none':
+      'Không có hạn chế nào còn số dư. Trợ lý của bạn ghi một khoản tài trợ có hạn chế bằng cách chọn hạn chế trên dòng thu.',
+    'restrictions.noneAll': 'Không có hạn chế nào của nhà tài trợ ở đây.',
+    'restrictions.release': 'Giải phóng',
+    'restrictions.releaseLabel': 'Giải phóng từ “{restriction}”',
+    'restrictions.release.title': 'Giải phóng từ “{restriction}”',
+    'restrictions.release.amount': 'Số tiền',
+    'restrictions.release.amountHint':
+      'Để trống để giải phóng toàn bộ phần còn lại ({left}).',
+    'restrictions.release.date': 'Ngày',
+    'restrictions.release.reason': 'Đã chi cho việc gì',
+    'restrictions.release.save': 'Lưu bản nháp giải phóng',
+    'restrictions.release.saving': 'Đang lưu…',
+    'restrictions.release.cancel': 'Hủy',
+    'restrictions.release.waitsNote':
+      'Thao tác này tạo một bản nháp. Bản nháp chờ duyệt và chỉ được ghi sổ khi đã duyệt.',
+    'restrictions.release.saved':
+      'Đã lưu bản nháp giải phóng {name} ({amount}). Bản nháp đang chờ duyệt: chưa có gì được ghi sổ cho đến khi được duyệt.',
+    'restrictions.release.all': 'toàn bộ phần còn lại',
+    'restrictions.release.openDraft': 'Mở bản nháp',
+    'restrictions.release.needDate': 'Nhập ngày.',
+    'restrictions.release.badAmount':
+      'Nhập số tiền lớn hơn 0, hoặc để trống để giải phóng toàn bộ phần còn lại.',
+    'restrictions.release.needReason': 'Ghi rõ đã chi cho việc gì.',
+    'restrictions.refusal.RESTRICTION_EXCEEDED':
+      'Khoản giải phóng {amount} từ "{restriction}" lớn hơn phần còn lại vào ngày {date} ({left}).',
+    'restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE':
+      'Chỉ có thể giải phóng "{restriction}" từ ngày {availableFrom}.',
+    'restrictions.refusal.RESTRICTION_NOT_ALLOWED':
+      'Chỉ dòng thu hoặc tài sản thuần có hạn chế của nhà tài trợ mới được ghi một hạn chế.',
+    'restrictions.refusal.RESTRICTION_REQUIRED':
+      'Tài sản thuần có hạn chế của nhà tài trợ cần ghi rõ hạn chế mà nó thuộc về.',
+    'restrictions.refusal.RESTRICTION_DISABLED':
+      '"{restriction}" đã ngừng dùng.',
+    'restrictions.refusal.RESTRICTION_NOT_FOUND':
+      '"{restriction}" không tồn tại.',
+    'restrictions.refusal.PACK_REQUIRED':
+      'Hạn chế của nhà tài trợ chỉ dùng cho công ty theo hệ thống tài khoản US nonprofit.',
+    'draft.col.donorRestriction': 'Hạn chế của nhà tài trợ',
+    'draft.restrictionNone': 'Không có hạn chế của nhà tài trợ',
   },
 });

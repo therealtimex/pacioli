@@ -27,6 +27,8 @@ export interface JournalLineForm {
   costCenter?: string;
   /** '' or missing for none. */
   project?: string;
+  /** #90: a pack company's donor restriction; '' for without. */
+  donorRestriction?: string;
 }
 
 /** #42: a line's cost centre and project, only those set. */
@@ -184,6 +186,9 @@ export function journalBody(
         ...(d > 0n ? { debit: l.debit.trim() } : { credit: l.credit.trim() }),
         ...(l.party.trim() ? { party: l.party.trim() } : {}),
         ...lineDimensions(l),
+        ...(l.donorRestriction?.trim()
+          ? { donorRestriction: l.donorRestriction.trim() }
+          : {}),
       };
     });
   return {

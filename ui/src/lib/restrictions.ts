@@ -47,7 +47,12 @@ export interface RestrictionsView {
   status: RestrictionStatus;
   currency: string;
   restrictions: DonorRestriction[];
-  totals: { contributed: string; released: string; other: string; left: string };
+  totals: {
+    contributed: string;
+    released: string;
+    other: string;
+    left: string;
+  };
 }
 
 /** Whether the company keeps donor restrictions (the nonprofit pack). */
@@ -112,14 +117,23 @@ export function releaseIssues(
     const issue = amountIssue(a, decimals);
     const units = toUnits(a) ?? 0n;
     if (issue)
-      out.push({ field: 'amount', key: issue, params: { decimals: String(decimals) } });
+      out.push({
+        field: 'amount',
+        key: issue,
+        params: { decimals: String(decimals) },
+      });
     else if (units <= 0n)
       out.push({ field: 'amount', key: 'restrictions.release.badAmount' });
     else if (units > (toUnits(left) ?? 0n))
       out.push({
         field: 'amount',
         key: 'restrictions.refusal.RESTRICTION_EXCEEDED',
-        params: { amount: a, restriction: form.restriction, date: form.date, left },
+        params: {
+          amount: a,
+          restriction: form.restriction,
+          date: form.date,
+          left,
+        },
       });
   }
   if (!form.reason.trim())
@@ -127,15 +141,20 @@ export function releaseIssues(
   return out;
 }
 
-/** The body for POST /api/ui/drafts/restriction-release. */
+/**
+ * The body for POST /api/ui/drafts/restriction-release. A blank amount
+ * sends what the page shows as left (`left`): the form says so, and the
+ * core refuses it, at `amount`, if less is left on the release's date.
+ */
 export function releaseBody(
   form: ReleaseForm,
   draftedBy: string,
-  idempotencyKey: string
+  idempotencyKey: string,
+  left: string
 ): Record<string, unknown> {
   return {
     restriction: form.restriction,
-    ...(form.amount.trim() ? { amount: form.amount.trim() } : {}),
+    amount: form.amount.trim() || left,
     date: form.date,
     reason: form.reason.trim(),
     draftedBy,
@@ -198,9 +217,35 @@ export function restrictionRefusal(
 /** The release form's field a refusal is about (`amount`, `date`, else the restriction). */
 export function releaseField(details: unknown): ReleaseIssue['field'] {
   const d = (details ?? {}) as { field?: unknown; reason?: unknown };
-  if (d.field === 'amount' || d.reason === 'RESTRICTION_EXCEEDED') return 'amount';
+  if (d.field === 'amount' || d.reason === 'RESTRICTION_EXCEEDED')
+    return 'amount';
   if (d.field === 'date' || d.reason === 'RESTRICTION_NOT_YET_AVAILABLE')
     return 'date';
   if (d.field === 'reason') return 'reason';
   return 'restriction';
+}
+
+/**
+ * The view's answer: the contract gives the fields at the top level; a
+ * wrapper key (`donorRestrictions`, as other views have one) is read too.
+ */
+export function readRestrictions(out: unknown): RestrictionsView {
+  const o = (out ?? {}) as Record<string, unknown>;
+  const v = (
+    o.donorRestrictions && typeof o.donorRestrictions === 'object'
+      ? o.donorRestrictions
+      : o
+  ) as Partial<RestrictionsView>;
+  return {
+    asOf: String(v.asOf ?? ''),
+    status: restrictionStatus(v.status),
+    currency: String(v.currency ?? ''),
+    restrictions: Array.isArray(v.restrictions) ? v.restrictions : [],
+    totals: v.totals ?? {
+      contributed: '0',
+      released: '0',
+      other: '0',
+      left: '0',
+    },
+  };
 }

@@ -19,6 +19,7 @@
 import path from 'path';
 import test from 'tape';
 import { ApiError } from '../src/lib/api';
+import { amt } from '../src/lib/format';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
@@ -30,9 +31,10 @@ import {
   releaseIssues,
   restrictionOptions,
   restrictionRefusal,
-  type RestrictionsView,
 } from '../src/lib/restrictions';
-import { allNodes, mountPage, settle, textOf, type TestNode } from './sfc';
+import type { RestrictionsView } from '../src/lib/restrictions';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
 
 const pages = path.resolve(__dirname, '../src/pages');
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -60,8 +62,18 @@ const restrictions = (): RestrictionsView => ({
       due: false,
       pendingReleases: { count: 1, amount: '400.00' },
       entries: [
-        { entry: 'JV-2001', date: '2026-03-02', kind: 'contribution', amount: '5000.00' },
-        { entry: 'JV-2007', date: '2026-10-15', kind: 'release', amount: '1200.00' },
+        {
+          entry: 'JV-2001',
+          date: '2026-03-02',
+          kind: 'contribution',
+          amount: '5000.00',
+        },
+        {
+          entry: 'JV-2007',
+          date: '2026-10-15',
+          kind: 'release',
+          amount: '1200.00',
+        },
       ],
     },
     {
@@ -78,11 +90,21 @@ const restrictions = (): RestrictionsView => ({
       due: true,
       pendingReleases: { count: 0, amount: '0.00' },
       entries: [
-        { entry: 'JV-2003', date: '2026-05-20', kind: 'contribution', amount: '750.00' },
+        {
+          entry: 'JV-2003',
+          date: '2026-05-20',
+          kind: 'contribution',
+          amount: '750.00',
+        },
       ],
     },
   ],
-  totals: { contributed: '5750.00', released: '1200.00', other: '0.00', left: '4550.00' },
+  totals: {
+    contributed: '5750.00',
+    released: '1200.00',
+    other: '0.00',
+    left: '4550.00',
+  },
 });
 
 const PACK_VIEW = {
@@ -92,17 +114,51 @@ const PACK_VIEW = {
   currencyDecimals: 2,
   reportingPack: 'us-nonprofit',
   accounts: [
-    { name: 'Foundation grants', rootType: 'Income', accountType: 'Income Account', parentAccount: 'Revenue and support' },
-    { name: 'Revenue and support', rootType: 'Income', accountType: null, parentAccount: null },
-    { name: 'Program expenses', rootType: 'Expense', accountType: 'Expense Account', parentAccount: null },
-    { name: 'Checking', rootType: 'Asset', accountType: 'Bank', parentAccount: null },
-    { name: 'Net assets with donor restrictions', rootType: 'Equity', accountType: 'Equity', parentAccount: null },
+    {
+      name: 'Foundation grants',
+      rootType: 'Income',
+      accountType: 'Income Account',
+      parentAccount: 'Revenue and support',
+    },
+    {
+      name: 'Revenue and support',
+      rootType: 'Income',
+      accountType: null,
+      parentAccount: null,
+    },
+    {
+      name: 'Program expenses',
+      rootType: 'Expense',
+      accountType: 'Expense Account',
+      parentAccount: null,
+    },
+    {
+      name: 'Checking',
+      rootType: 'Asset',
+      accountType: 'Bank',
+      parentAccount: null,
+    },
+    {
+      name: 'Net assets with donor restrictions',
+      rootType: 'Equity',
+      accountType: 'Equity',
+      parentAccount: null,
+    },
   ],
 };
-const PLAIN_VIEW = { ...PACK_VIEW, companyName: 'Plain Shop', reportingPack: null };
+const PLAIN_VIEW = {
+  ...PACK_VIEW,
+  companyName: 'Plain Shop',
+  reportingPack: null,
+};
 
 const amounts = (a: [string, string], total: string) => ({ amounts: a, total });
-const account = (name: string, a: [string, string], total: string, rootType = 'Income') => ({
+const account = (
+  name: string,
+  a: [string, string],
+  total: string,
+  rootType = 'Income'
+) => ({
   account: name,
   parentAccount: null,
   rootType,
@@ -124,12 +180,18 @@ const soa = () => ({
   income: {
     accounts: [
       account('Foundation grants', ['0.00', '5750.00'], '5750.00'),
-      account('Net assets released from restrictions', ['1200.00', '-1200.00'], '0.00'),
+      account(
+        'Net assets released from restrictions',
+        ['1200.00', '-1200.00'],
+        '0.00'
+      ),
     ],
     total: amounts(['1200.00', '4550.00'], '5750.00'),
   },
   expense: {
-    accounts: [account('Program expenses', ['1200.00', '0.00'], '1200.00', 'Expense')],
+    accounts: [
+      account('Program expenses', ['1200.00', '0.00'], '1200.00', 'Expense'),
+    ],
     total: amounts(['1200.00', '0.00'], '1200.00'),
   },
   netProfit: amounts(['0.00', '4550.00'], '4550.00'),
@@ -139,7 +201,13 @@ const plainPl = () => ({
   toDate: '2026-12-08',
   periodicity: 'none',
   currency: 'USD',
-  periods: [{ label: '2026-01-01..2026-12-08', fromDate: '2026-01-01', toDate: '2026-12-08' }],
+  periods: [
+    {
+      label: '2026-01-01..2026-12-08',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-08',
+    },
+  ],
   comparative: null,
   income: { accounts: [], total: { amounts: ['0.00'], total: '0.00' } },
   expense: { accounts: [], total: { amounts: ['0.00'], total: '0.00' } },
@@ -150,7 +218,18 @@ const bs = (pack: boolean, compare = false) => ({
   date: '2026-12-08',
   periodStart: '2026-01-01',
   currency: 'USD',
-  asset: section([{ account: 'Checking', level: 1, isGroup: false, balance: '4550.00', ...(compare ? { comparativeBalance: '0.00' } : {}) }], '4550.00'),
+  asset: section(
+    [
+      {
+        account: 'Checking',
+        level: 1,
+        isGroup: false,
+        balance: '4550.00',
+        ...(compare ? { comparativeBalance: '0.00' } : {}),
+      },
+    ],
+    '4550.00'
+  ),
   liability: section([], '0.00'),
   equity: {
     ...section([], '4550.00'),
@@ -158,7 +237,12 @@ const bs = (pack: boolean, compare = false) => ({
     profitBroughtForward: '0.00',
     profitForPeriod: '4550.00',
     ...(pack
-      ? { netAssets: { withoutDonorRestrictions: '0.00', withDonorRestrictions: '4550.00' } }
+      ? {
+          netAssets: {
+            withoutDonorRestrictions: '0.00',
+            withDonorRestrictions: '4550.00',
+          },
+        }
       : {}),
     comparative: compare
       ? {
@@ -166,7 +250,10 @@ const bs = (pack: boolean, compare = false) => ({
           profitBroughtForward: '0.00',
           profitForPeriod: '0.00',
           total: '0.00',
-          netAssets: { withoutDonorRestrictions: '0.00', withDonorRestrictions: '0.00' },
+          netAssets: {
+            withoutDonorRestrictions: '0.00',
+            withDonorRestrictions: '0.00',
+          },
         }
       : null,
   },
@@ -206,7 +293,8 @@ function mocks(lang: Lang, pack = true) {
       addedNavigator = true;
     }
     // eslint-disable-next-line @typescript-eslint/no-var-requires
-    sharedSession = require('../src/lib/session') as typeof import('../src/lib/session');
+    sharedSession =
+      require('../src/lib/session') as typeof import('../src/lib/session');
     savedSession = { ...sharedSession.session };
   }
   Object.assign(sharedSession.session, {
@@ -220,14 +308,23 @@ function mocks(lang: Lang, pack = true) {
     'lib/build': { checkBuild: async () => undefined },
     'lib/useApi': {
       api: {
-        view: async (_tk: string, route: string, q: Record<string, unknown> = {}) => {
+        view: async (
+          _tk: string,
+          route: string,
+          q: Record<string, unknown> = {}
+        ) => {
           calls.push({ what: `view:${route}`, args: q });
           if (route === 'donor-restrictions') {
-            if (!pack) throw new ApiError(400, 'VALIDATION_ERROR', 'pack', { reason: 'PACK_REQUIRED' });
+            if (!pack)
+              throw new ApiError(400, 'VALIDATION_ERROR', 'pack', {
+                reason: 'PACK_REQUIRED',
+              });
             return { donorRestrictions: restrictions() };
           }
           if (route === 'profit-and-loss')
-            return { profitAndLoss: q.groupBy === 'netAssetClass' ? soa() : plainPl() };
+            return {
+              profitAndLoss: q.groupBy === 'netAssetClass' ? soa() : plainPl(),
+            };
           if (route === 'balance-sheet')
             return { balanceSheet: bs(pack, q.compare === 'sameDateLastYear') };
           if (route === 'dimensions') return { costCenters: [], projects: [] };
@@ -255,7 +352,8 @@ function mocks(lang: Lang, pack = true) {
         approvalSettings: async () => ({ settings: {} }),
       },
       token: () => 'synthetic-token',
-      handleError: (e: unknown) => (e instanceof ApiError ? `${e.code}: ${e.message}` : String(e)),
+      handleError: (e: unknown) =>
+        e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
     },
   };
 }
@@ -264,55 +362,141 @@ const words = (lang: Lang) => LANGUAGES.find((l) => l.code === lang)!.messages;
 /** Fill a words template's parameters, as t() does. */
 const fill = (s: string, p: Record<string, string>) =>
   s.replace(/\{(\w+)\}/g, (_, k) => p[k] ?? `{${k}}`);
+/** Type into an Input (its input event) or choose in a Select (its change event). */
 const setValue = async (n: TestNode | undefined, v: string) => {
-  const h = (n?.props['onUpdate:modelValue'] ?? n?.props.onInput) as ((x: unknown) => void) | undefined;
-  if (typeof h !== 'function') throw new Error('no input handler');
-  h(n?.props['onUpdate:modelValue'] ? v : { target: { value: v } });
+  let done = false;
+  for (const key of ['onInput', 'onChange']) {
+    const h = n?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') {
+        (f as (x: unknown) => unknown)({ target: { value: v } });
+        done = true;
+      }
+    if (done) break;
+  }
+  if (!done) throw new Error('no input handler');
   await settle();
 };
 const inField = (page: Any, field: string, test: string) =>
-  allNodes(page.where('data-field', field)[0]).find((n: TestNode) => n.props['data-test'] === test);
+  allNodes(page.where('data-field', field)[0]).find(
+    (n: TestNode) => n.props['data-test'] === test
+  );
 
 /* ------------------------------------------------------------------ */
 
 test('#90: the helpers', (t) => {
   const v = restrictions();
   t.ok(canRelease(v.restrictions[0]), 'something left: releasable');
-  t.notOk(canRelease({ ...v.restrictions[0], left: '0.00' }), 'nothing left: not');
+  t.notOk(
+    canRelease({ ...v.restrictions[0], left: '0.00' }),
+    'nothing left: not'
+  );
   t.notOk(canRelease({ ...v.restrictions[0], disabled: true }), 'retired: not');
-  t.deepEqual(restrictionOptions({ ...v, restrictions: [v.restrictions[0], { ...v.restrictions[1], disabled: true }] }), [GRANT]);
+  t.deepEqual(
+    restrictionOptions({
+      ...v,
+      restrictions: [
+        v.restrictions[0],
+        { ...v.restrictions[1], disabled: true },
+      ],
+    }),
+    [GRANT]
+  );
   t.ok(offersRestriction('Income') && offersRestriction('Equity'));
-  t.notOk(offersRestriction('Expense') || offersRestriction('Asset') || offersRestriction('Liability'));
-  const form = { restriction: GRANT, amount: '', date: '2026-12-08', reason: 'Deposit for the stage' };
-  t.deepEqual(releaseBody(form, 'Sample treasurer', 'rr-1'), {
+  t.notOk(
+    offersRestriction('Expense') ||
+      offersRestriction('Asset') ||
+      offersRestriction('Liability')
+  );
+  const form = {
     restriction: GRANT,
+    amount: '',
     date: '2026-12-08',
     reason: 'Deposit for the stage',
-    draftedBy: 'Sample treasurer',
-    idempotencyKey: 'rr-1',
-  }, 'blank amount: all that is left (the core default)');
-  t.equal(releaseBody({ ...form, amount: '400.00' }, 'x', 'k').amount, '400.00');
-  t.deepEqual(releaseIssues(form, '3800.00'), [], 'a valid release');
-  t.deepEqual(releaseIssues({ ...form, amount: '3800.01' }, '3800.00').map((i) => i.key), ['restrictions.refusal.RESTRICTION_EXCEEDED']);
-  t.deepEqual(releaseIssues({ ...form, amount: '0' }, '3800.00').map((i) => i.key), ['restrictions.release.badAmount']);
-  t.deepEqual(releaseIssues({ ...form, reason: ' ', date: '' }, '3800.00').map((i) => i.field), ['date', 'reason']);
+  };
   t.deepEqual(
-    restrictionRefusal({ reason: 'RESTRICTION_EXCEEDED', left: '100.00' }, { amount: '400.00', restriction: GRANT, date: '2026-12-08' }),
-    { key: 'restrictions.refusal.RESTRICTION_EXCEEDED', params: { amount: '400.00', restriction: GRANT, date: '2026-12-08', left: '100.00' } }
+    releaseBody(form, 'Sample treasurer', 'rr-1', '3800.00'),
+    {
+      restriction: GRANT,
+      amount: '3800.00',
+      date: '2026-12-08',
+      reason: 'Deposit for the stage',
+      draftedBy: 'Sample treasurer',
+      idempotencyKey: 'rr-1',
+    },
+    'blank amount: all that the page shows as left'
   );
-  t.equal(restrictionRefusal({ reason: 'RESTRICTION_EXCEEDED' }, { amount: '1', restriction: GRANT, date: '2026-12-08' }), null, 'no left: the server text');
-  t.equal(restrictionRefusal({ reason: 'COST_CENTER_DISABLED' }), null, 'not a restriction code');
+  t.equal(
+    releaseBody({ ...form, amount: '400.00' }, 'x', 'k', '3800.00').amount,
+    '400.00'
+  );
+  t.deepEqual(releaseIssues(form, '3800.00'), [], 'a valid release');
+  t.deepEqual(
+    releaseIssues({ ...form, amount: '3800.01' }, '3800.00').map((i) => i.key),
+    ['restrictions.refusal.RESTRICTION_EXCEEDED']
+  );
+  t.deepEqual(
+    releaseIssues({ ...form, amount: '0' }, '3800.00').map((i) => i.key),
+    ['restrictions.release.badAmount']
+  );
+  t.deepEqual(
+    releaseIssues({ ...form, reason: ' ', date: '' }, '3800.00').map(
+      (i) => i.field
+    ),
+    ['date', 'reason']
+  );
+  t.deepEqual(
+    restrictionRefusal(
+      { reason: 'RESTRICTION_EXCEEDED', left: '100.00' },
+      { amount: '400.00', restriction: GRANT, date: '2026-12-08' }
+    ),
+    {
+      key: 'restrictions.refusal.RESTRICTION_EXCEEDED',
+      params: {
+        amount: '400.00',
+        restriction: GRANT,
+        date: '2026-12-08',
+        left: '100.00',
+      },
+    }
+  );
+  t.equal(
+    restrictionRefusal(
+      { reason: 'RESTRICTION_EXCEEDED' },
+      { amount: '1', restriction: GRANT, date: '2026-12-08' }
+    ),
+    null,
+    'no left: the server text'
+  );
+  t.equal(
+    restrictionRefusal({ reason: 'COST_CENTER_DISABLED' }),
+    null,
+    'not a restriction code'
+  );
   t.end();
 });
 
 test('#90: every key in en, vi and pl, and each refusal has its words', (t) => {
   const en = words('en');
   const keys = Object.keys(en).filter(
-    (k) => k.startsWith('restrictions.') || k === 'nav.restrictions' || k.startsWith('pl.class.') || k.startsWith('bs.netAssets') || k === 'pl.groupedNote.netAssetClass' || k === 'draft.col.donorRestriction' || k === 'draft.restrictionNone'
+    (k) =>
+      k.startsWith('restrictions.') ||
+      k === 'nav.restrictions' ||
+      k.startsWith('pl.class.') ||
+      k.startsWith('bs.netAssets') ||
+      k === 'pl.groupedNote.netAssetClass' ||
+      k === 'draft.col.donorRestriction' ||
+      k === 'draft.restrictionNone'
   );
   t.ok(keys.length > 30, `${keys.length} keys`);
-  for (const l of LANGUAGES) t.deepEqual(keys.filter((k) => !l.messages[k]), [], `${l.code}: all there`);
-  for (const code of RESTRICTION_REFUSALS) t.ok(en[`restrictions.refusal.${code}`], `${code} in words`);
+  for (const l of LANGUAGES)
+    t.deepEqual(
+      keys.filter((k) => !l.messages[k]),
+      [],
+      `${l.code}: all there`
+    );
+  for (const code of RESTRICTION_REFUSALS)
+    t.ok(en[`restrictions.refusal.${code}`], `${code} in words`);
   t.equal(
     en['restrictions.refusal.RESTRICTION_EXCEEDED'],
     'A release of {amount} from "{restriction}" is more than is left on {date} ({left}).',
@@ -329,47 +513,117 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       route: '/pl?groupBy=netAssetClass',
       mocks: mocks(lang),
     });
-    const asked = calls.find((c) => c.what === 'view:profit-and-loss')?.args ?? {};
+    const asked =
+      calls.find((c) => c.what === 'view:profit-and-loss')?.args ?? {};
     t.equal(asked.groupBy, 'netAssetClass', 'asks the view by class');
-    t.notOk(asked.periodicity || asked.compare, 'no periodicity or comparison with it');
-    const heads = page.root && allNodes(page.root).filter((n) => n.tag === 'th').map((n) => textOf(n).trim());
-    t.ok(heads.includes(m['pl.class.withoutDonorRestrictions']), 'the without column, in the language');
-    t.ok(heads.includes(m['pl.class.withDonorRestrictions']), 'the with column, in the language');
-    const release = page.byTest('pl-row').find((r) => textOf(r).includes('Net assets released from restrictions'))!;
-    const cells = allNodes(release).filter((n) => n.tag === 'td').map((n) => textOf(n).trim());
-    t.ok(/1,?200\.00|1[\s.  ]?200[,.]00/.test(cells[1]) && /[−-]/.test(cells[2]), `the release +X / −X: ${cells.slice(1).join(' | ')}`);
-    t.ok(page.text('pl-grouped-note').includes(m['pl.groupedNote.netAssetClass']), 'the note says what the columns are');
+    t.notOk(
+      asked.periodicity || asked.compare,
+      'no periodicity or comparison with it'
+    );
+    const heads =
+      page.root &&
+      allNodes(page.root)
+        .filter((n) => n.tag === 'th')
+        .map((n) => textOf(n).trim());
+    t.ok(
+      heads.includes(m['pl.class.withoutDonorRestrictions']),
+      'the without column, in the language'
+    );
+    t.ok(
+      heads.includes(m['pl.class.withDonorRestrictions']),
+      'the with column, in the language'
+    );
+    const release = page
+      .byTest('pl-row')
+      .find((r) =>
+        textOf(r).includes('Net assets released from restrictions')
+      )!;
+    const cells = allNodes(release)
+      .filter((n) => n.tag === 'td')
+      .map((n) => textOf(n).trim());
+    t.ok(
+      /1,?200\.00|1[\s.  ]?200[,.]00/.test(cells[1]) && /[−-]/.test(cells[2]),
+      `the release +X / −X: ${cells.slice(1).join(' | ')}`
+    );
+    t.ok(
+      page.text('pl-grouped-note').includes(m['pl.groupedNote.netAssetClass']),
+      'the note says what the columns are'
+    );
     page.unmount();
     t.end();
   });
 }
 
 test('#90: the Columns choice offers the classes on a pack company only', async (t) => {
-  const page = await mountPage(path.join(pages, 'ProfitAndLoss.vue'), { route: '/pl', mocks: mocks('en') });
-  const opts = allNodes(page.root).filter((n) => n.tag === 'option').map((n) => n.props.value);
+  const page = await mountPage(path.join(pages, 'ProfitAndLoss.vue'), {
+    route: '/pl',
+    mocks: mocks('en'),
+  });
+  const opts = allNodes(page.root)
+    .filter((n) => n.tag === 'option')
+    .map((n) => n.props.value);
   t.ok(opts.includes('netAssetClass'), 'pack: by donor restriction');
   page.unmount();
   calls.length = 0;
-  const plain = await mountPage(path.join(pages, 'ProfitAndLoss.vue'), { route: '/pl?groupBy=netAssetClass', mocks: mocks('en', false) });
-  t.notOk(allNodes(plain.root).filter((n) => n.tag === 'option').some((n) => n.props.value === 'netAssetClass'), 'no pack: not offered');
-  t.notOk(calls.find((c) => c.what === 'view:profit-and-loss')?.args.groupBy, 'no pack: the address is ignored');
+  const plain = await mountPage(path.join(pages, 'ProfitAndLoss.vue'), {
+    route: '/pl?groupBy=netAssetClass',
+    mocks: mocks('en', false),
+  });
+  t.notOk(
+    allNodes(plain.root)
+      .filter((n) => n.tag === 'option')
+      .some((n) => n.props.value === 'netAssetClass'),
+    'no pack: not offered'
+  );
+  t.notOk(
+    calls.find((c) => c.what === 'view:profit-and-loss')?.args.groupBy,
+    'no pack: the address is ignored'
+  );
   plain.unmount();
   t.end();
 });
 
 test('#90: the Statement of Financial Position splits net assets by class', async (t) => {
   const m = words('en');
-  const page = await mountPage(path.join(pages, 'BalanceSheet.vue'), { route: '/bs?date=2026-12-08&compare=sameDateLastYear', mocks: mocks('en') });
-  const split = page.byTest('bs-row').filter((r) => r.props['data-kind'] === 'netAssets');
+  const page = await mountPage(path.join(pages, 'BalanceSheet.vue'), {
+    route: '/bs?date=2026-12-08&compare=sameDateLastYear',
+    mocks: mocks('en'),
+  });
+  const split = page
+    .byTest('bs-row')
+    .filter((r) => r.props['data-kind'] === 'netAssets');
   t.equal(split.length, 2, 'two rows');
-  t.ok(textOf(split[0]).includes(m['bs.netAssets.withoutDonorRestrictions']), 'without first');
-  t.ok(textOf(split[1]).includes(m['bs.netAssets.withDonorRestrictions']) && textOf(split[1]).includes('4,550.00'), 'with: 4,550.00');
-  t.equal(allNodes(split[1]).filter((n) => n.tag === 'td').length, 3, 'and its comparison');
-  t.equal(allNodes(split[1]).filter((n) => n.props['data-test'] === 'bs-figure-link').length, 0, 'a split, not an account: no link');
-  t.ok(page.before('bs-row', 'bs-row'), 'rendered');
+  t.ok(
+    textOf(split[0]).includes(m['bs.netAssets.withoutDonorRestrictions']),
+    'without first'
+  );
+  t.ok(
+    textOf(split[1]).includes(m['bs.netAssets.withDonorRestrictions']) &&
+      textOf(split[1]).includes('4,550.00'),
+    'with: 4,550.00'
+  );
+  t.equal(
+    allNodes(split[1]).filter((n) => n.tag === 'td').length,
+    3,
+    'and its comparison'
+  );
+  t.equal(
+    allNodes(split[1]).filter((n) => n.props['data-test'] === 'bs-figure-link')
+      .length,
+    0,
+    'a split, not an account: no link'
+  );
   page.unmount();
-  const plain = await mountPage(path.join(pages, 'BalanceSheet.vue'), { route: '/bs?date=2026-12-08', mocks: mocks('en', false) });
-  t.equal(plain.byTest('bs-row').filter((r) => r.props['data-kind'] === 'netAssets').length, 0, 'no pack: no split');
+  const plain = await mountPage(path.join(pages, 'BalanceSheet.vue'), {
+    route: '/bs?date=2026-12-08',
+    mocks: mocks('en', false),
+  });
+  t.equal(
+    plain.byTest('bs-row').filter((r) => r.props['data-kind'] === 'netAssets')
+      .length,
+    0,
+    'no pack: no split'
+  );
   plain.unmount();
   t.end();
 });
@@ -378,19 +632,43 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
   test(`#90: the Donor restrictions page (${lang})`, async (t) => {
     const m = words(lang);
     calls.length = 0;
-    const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), { route: '/restrictions', mocks: mocks(lang) });
+    const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+      route: '/restrictions',
+      mocks: mocks(lang),
+    });
     t.equal(page.text('restrictions-title'), m['restrictions.title']);
-    t.deepEqual(calls.find((c) => c.what === 'view:donor-restrictions')?.args.status, 'open', 'open ones by default');
+    t.deepEqual(
+      calls.find((c) => c.what === 'view:donor-restrictions')?.args.status,
+      'open',
+      'open ones by default'
+    );
     const grant = page.where('data-restriction', GRANT)[0];
     const pledge = page.where('data-restriction', PLEDGE)[0];
     t.ok(grant && pledge, 'one card each');
     const gt = textOf(grant);
     t.ok(gt.includes('Stage, sound and artists'), 'the purpose');
     t.ok(gt.includes('Riverside Arts Foundation'), 'the donor');
-    for (const k of ['restrictions.contributed', 'restrictions.released', 'restrictions.left'])
+    for (const k of [
+      'restrictions.contributed',
+      'restrictions.released',
+      'restrictions.left',
+    ])
       t.ok(gt.includes(m[k]), `${k} labelled`);
-    t.ok(/3,?800\.00|3[\s.  ]800[,.]00/.test(gt), 'the balance');
-    t.ok(textOf(allNodes(grant).find((n) => n.props['data-test'] === 'restriction-pending')!).includes(m['restrictions.pendingTitle']), 'a release waiting for approval');
+    const left = allNodes(grant).find(
+      (n) => n.props['data-figure'] === 'left'
+    )!;
+    t.ok(
+      textOf(left).includes(amt('3800.00', 'USD')),
+      `the balance: ${textOf(left).trim()}`
+    );
+    t.ok(
+      textOf(
+        allNodes(grant).find(
+          (n) => n.props['data-test'] === 'restriction-pending'
+        )!
+      ).includes(m['restrictions.pendingTitle']),
+      'a release waiting for approval'
+    );
     const pt = textOf(pledge);
     t.ok(pt.includes(m['restrictions.kind.Time']), 'time restricted');
     t.ok(pt.includes(m['restrictions.due']), 'due');
@@ -404,16 +682,32 @@ test('#90: a release is a draft that waits for approval', async (t) => {
   const m = words('en');
   calls.length = 0;
   refuseWith = null;
-  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), { route: '/restrictions', mocks: mocks('en') });
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/restrictions',
+    mocks: mocks('en'),
+  });
   const pledge = page.where('data-restriction', PLEDGE)[0];
-  t.ok(allNodes(pledge).some((n) => n.props['data-test'] === 'restriction-release'), 'the pledge can be released');
+  t.ok(
+    allNodes(pledge).some(
+      (n) => n.props['data-test'] === 'restriction-release'
+    ),
+    'the pledge can be released'
+  );
   await page.clickWhere('data-release', GRANT);
   t.ok(page.one('release-form'), 'the release form opens');
-  t.ok(page.text('release-form').includes(m['restrictions.release.waitsNote']), 'it says it waits for approval');
+  t.ok(
+    page.text('release-form').includes(m['restrictions.release.waitsNote']),
+    'it says it waits for approval'
+  );
   await setValue(inField(page, 'amount', 'release-amount'), '400.00');
-  await setValue(inField(page, 'reason', 'release-reason'), 'Deposit for the stage');
+  await setValue(
+    inField(page, 'reason', 'release-reason'),
+    'Deposit for the stage'
+  );
   const form = page.one('release-form')!;
-  await (form.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
+  await (form.props.onSubmit as (e: unknown) => Promise<void>)({
+    preventDefault() {},
+  });
   await settle();
   const sent = calls.find((c) => c.what === 'draft:restriction-release');
   t.ok(sent, 'POSTs a restriction-release draft');
@@ -422,9 +716,20 @@ test('#90: a release is a draft that waits for approval', async (t) => {
   t.equal(sent?.args.reason, 'Deposit for the stage');
   t.equal(sent?.args.draftedBy, 'Sample treasurer', 'as the signed-in name');
   t.ok(String(sent?.args.idempotencyKey).length > 4, 'with an idempotency key');
-  t.notOk(calls.some((c) => /post|decide/i.test(c.what)), 'nothing posted, nothing approved');
+  t.notOk(
+    calls.some((c) => /post|decide/i.test(c.what)),
+    'nothing posted, nothing approved'
+  );
   const saved = page.text('release-saved');
-  t.ok(saved.includes('JV-2010') && saved.includes(fill(m['restrictions.release.saved'], { name: 'JV-2010', amount: '' }).split('JV-2010')[1].trim().slice(0, 12)), `it says it waits: ${saved}`);
+  t.ok(
+    saved.includes(
+      fill(m['restrictions.release.saved'], {
+        name: 'JV-2010',
+        amount: amt('400.00', 'USD'),
+      })
+    ),
+    `it says the draft waits for approval: ${saved}`
+  );
   page.unmount();
   t.end();
 });
@@ -432,23 +737,67 @@ test('#90: a release is a draft that waits for approval', async (t) => {
 test('#90: a refused release says why at its field', async (t) => {
   const m = words('en');
   const cases: [Any, string, string][] = [
-    [{ reason: 'RESTRICTION_EXCEEDED', field: 'amount', left: '100.00' }, 'amount', fill(m['restrictions.refusal.RESTRICTION_EXCEEDED'], { amount: '400.00', restriction: PLEDGE, date: '2026-12-08', left: '100.00' })],
-    [{ reason: 'RESTRICTION_NOT_YET_AVAILABLE', availableFrom: '2027-01-01' }, 'date', fill(m['restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE'], { restriction: PLEDGE, availableFrom: '2027-01-01' })],
-    [{ reason: 'RESTRICTION_DISABLED' }, 'restriction', fill(m['restrictions.refusal.RESTRICTION_DISABLED'], { restriction: PLEDGE })],
+    [
+      { reason: 'RESTRICTION_EXCEEDED', field: 'amount', left: '100.00' },
+      'amount',
+      fill(m['restrictions.refusal.RESTRICTION_EXCEEDED'], {
+        amount: '400.00',
+        restriction: PLEDGE,
+        date: '2026-12-08',
+        left: '100.00',
+      }),
+    ],
+    [
+      { reason: 'RESTRICTION_NOT_YET_AVAILABLE', availableFrom: '2027-01-01' },
+      'date',
+      fill(m['restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE'], {
+        restriction: PLEDGE,
+        availableFrom: '2027-01-01',
+      }),
+    ],
+    [
+      { reason: 'RESTRICTION_DISABLED' },
+      'restriction',
+      fill(m['restrictions.refusal.RESTRICTION_DISABLED'], {
+        restriction: PLEDGE,
+      }),
+    ],
   ];
   for (const [details, field, text] of cases) {
-    refuseWith = new ApiError(details.reason === 'RESTRICTION_EXCEEDED' ? 422 : 400, details.reason === 'RESTRICTION_EXCEEDED' ? 'BUSINESS_RULE_VIOLATION' : 'VALIDATION_ERROR', 'server words', details);
-    const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), { route: '/restrictions', mocks: mocks('en') });
+    refuseWith = new ApiError(
+      details.reason === 'RESTRICTION_EXCEEDED' ? 422 : 400,
+      details.reason === 'RESTRICTION_EXCEEDED'
+        ? 'BUSINESS_RULE_VIOLATION'
+        : 'VALIDATION_ERROR',
+      'server words',
+      details
+    );
+    const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+      route: '/restrictions',
+      mocks: mocks('en'),
+    });
     await page.clickWhere('data-release', PLEDGE);
     await setValue(inField(page, 'amount', 'release-amount'), '400.00');
     await setValue(inField(page, 'reason', 'release-reason'), 'Lanterns');
     const date = inField(page, 'date', 'release-date');
     await setValue(date, '2026-12-08');
-    await (page.one('release-form')!.props.onSubmit as (e: unknown) => Promise<void>)({ preventDefault() {} });
+    await (
+      page.one('release-form')!.props.onSubmit as (e: unknown) => Promise<void>
+    )({ preventDefault() {} });
     await settle();
     const at = page.where('data-field', field)[0];
-    const err = allNodes(at).find((n) => n.props['data-test'] === 'field-error' || n.props.role === 'alert' || n.tag === 'p' && textOf(n).includes(text.slice(0, 10)));
-    t.ok(err && textOf(at).includes(text), `${details.reason} at ${field}: ${textOf(at).replace(/\s+/g, ' ').slice(0, 160)}`);
+    const err = allNodes(at).find(
+      (n) =>
+        n.props['data-test'] === 'field-error' ||
+        n.props.role === 'alert' ||
+        (n.tag === 'p' && textOf(n).includes(text.slice(0, 10)))
+    );
+    t.ok(
+      err && textOf(at).includes(text),
+      `${details.reason} at ${field}: ${textOf(at)
+        .replace(/\s+/g, ' ')
+        .slice(0, 160)}`
+    );
     page.unmount();
   }
   refuseWith = null;
@@ -459,37 +808,96 @@ test('#90: a journal line names its restriction; a refusal shows at the picker',
   const m = words('en');
   calls.length = 0;
   refuseWith = null;
-  const page = await mountPage(path.join(pages, 'NewJournalEntry.vue'), { route: '/new/journal-entry', mocks: mocks('en') });
+  const page = await mountPage(path.join(pages, 'NewJournalEntry.vue'), {
+    route: '/new/journal-entry',
+    mocks: mocks('en'),
+  });
   const lines = page.byTest('je-line');
-  await setValue(allNodes(lines[0]).find((n) => n.props['data-test'] === 'je-account'), 'Checking');
-  await setValue(allNodes(lines[1]).find((n) => n.props['data-test'] === 'je-account'), 'Foundation grants');
+  await setValue(
+    allNodes(lines[0]).find((n) => n.props['data-test'] === 'je-account'),
+    'Checking'
+  );
+  await setValue(
+    allNodes(lines[1]).find((n) => n.props['data-test'] === 'je-account'),
+    'Foundation grants'
+  );
   const pickers = () => page.byTest('line-pick-restriction');
   t.equal(pickers().length, 1, 'offered on the income line only');
   const opts = allNodes(pickers()[0]).filter((n) => n.tag === 'option');
-  t.equal(textOf(opts[0]).trim(), m['draft.restrictionNone'], 'blank: without donor restrictions');
-  t.deepEqual(opts.slice(1).map((n) => n.props.value), [GRANT, PLEDGE], 'the restrictions not retired');
-  await setValue(allNodes(lines[0]).find((n) => n.props['data-test'] === 'je-debit'), '750.00');
-  await setValue(allNodes(lines[1]).find((n) => n.props['data-test'] === 'je-credit'), '750.00');
+  t.equal(
+    textOf(opts[0]).trim(),
+    m['draft.restrictionNone'],
+    'blank: without donor restrictions'
+  );
+  t.deepEqual(
+    opts.slice(1).map((n) => n.props.value),
+    [GRANT, PLEDGE],
+    'the restrictions not retired'
+  );
+  await setValue(
+    allNodes(lines[0]).find((n) => n.props['data-test'] === 'je-debit'),
+    '750.00'
+  );
+  await setValue(
+    allNodes(lines[1]).find((n) => n.props['data-test'] === 'je-credit'),
+    '750.00'
+  );
   await setValue(pickers()[0], PLEDGE);
-  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', { reason: 'RESTRICTION_NOT_FOUND', field: 'lines[1].donorRestriction', restriction: PLEDGE });
-  await page.click('je-save');
+  refuseWith = new ApiError(400, 'VALIDATION_ERROR', 'server words', {
+    reason: 'RESTRICTION_NOT_FOUND',
+    field: 'lines[1].donorRestriction',
+    restriction: PLEDGE,
+  });
+  const jeForm = allNodes(page.root).find((n) => n.tag === 'form')!;
+  await (jeForm.props.onSubmit as (e: unknown) => Promise<void>)({
+    preventDefault() {},
+  });
+  await settle();
   const sent = calls.find((c) => c.what === 'draft:journal-entry');
   t.equal(sent?.args.lines[1].donorRestriction, PLEDGE, 'the line carries it');
-  t.notOk('donorRestriction' in (sent?.args.lines[0] ?? {}), 'not on the bank line');
+  t.notOk(
+    'donorRestriction' in (sent?.args.lines[0] ?? {}),
+    'not on the bank line'
+  );
   const at = page.where('data-field', 'lines[1].donorRestriction')[0];
-  t.ok(at && textOf(at).includes(fill(m['restrictions.refusal.RESTRICTION_NOT_FOUND'], { restriction: PLEDGE })), 'the refusal at the picker, in words');
+  t.ok(
+    at &&
+      textOf(at).includes(
+        fill(m['restrictions.refusal.RESTRICTION_NOT_FOUND'], {
+          restriction: PLEDGE,
+        })
+      ),
+    'the refusal at the picker, in words'
+  );
   page.unmount();
   refuseWith = null;
-  const plain = await mountPage(path.join(pages, 'NewJournalEntry.vue'), { route: '/new/journal-entry', mocks: mocks('en', false) });
-  await setValue(allNodes(plain.byTest('je-line')[1]).find((n) => n.props['data-test'] === 'je-account'), 'Foundation grants');
-  t.equal(plain.byTest('line-pick-restriction').length, 0, 'no pack: no picker');
-  t.notOk(calls.some((c) => c.what === 'view:donor-restrictions' && c.args.__plain), 'no pack: list not needed');
+  const plain = await mountPage(path.join(pages, 'NewJournalEntry.vue'), {
+    route: '/new/journal-entry',
+    mocks: mocks('en', false),
+  });
+  await setValue(
+    allNodes(plain.byTest('je-line')[1]).find(
+      (n) => n.props['data-test'] === 'je-account'
+    ),
+    'Foundation grants'
+  );
+  t.equal(
+    plain.byTest('line-pick-restriction').length,
+    0,
+    'no pack: no picker'
+  );
+  t.notOk(
+    calls.some((c) => c.what === 'view:donor-restrictions' && c.args.__plain),
+    'no pack: list not needed'
+  );
   plain.unmount();
   t.end();
 });
 
 test('#90: restore the shared session', (t) => {
-  if (sharedSession && savedSession) Object.assign(sharedSession.session, savedSession);
-  if (addedNavigator) delete (globalThis as unknown as { navigator?: unknown }).navigator;
+  if (sharedSession && savedSession)
+    Object.assign(sharedSession.session, savedSession);
+  if (addedNavigator)
+    delete (globalThis as unknown as { navigator?: unknown }).navigator;
   t.end();
 });

@@ -11,6 +11,9 @@
  * carry `periodStart`). R2: every
  * account's balance opens its ledger from the period start to the date
  * (the view's `ledger`), and the profit for the period opens the P&L.
+ *
+ * #90: a pack company's net assets, without and with donor restrictions,
+ * as two rows under the total (`equity.netAssets`, and the comparison's).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -57,7 +60,8 @@ function setBar(key: string, v: string) {
 /** #72 R2: where a balance goes: its ledger, or for the profit the P&L. */
 function figureLink(r: BalanceRow, comparative: boolean) {
   const b = bs.data.value;
-  if (!b) return null;
+  // #90: net assets by class is a split of the total, with no ledger behind it.
+  if (!b || r.kind === 'netAssets') return null;
   if (r.kind === 'profit')
     return profitLink(comparative ? r.comparativeProfit : r.profit);
   return ledgerLink(

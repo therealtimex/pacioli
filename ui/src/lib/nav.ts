@@ -9,6 +9,7 @@ import { computed, onUnmounted, ref, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import { session } from './session';
 import { isIndia } from './gst';
+import { keepsRestrictions } from './restrictions';
 
 /** #71 (task 71): which side of the books a page is on. */
 export type Side = 'sales' | 'purchase';
@@ -28,6 +29,8 @@ export interface Link {
   also?: string[];
   /** r40 (#24): shown only for an India company (the GST register). */
   india?: boolean;
+  /** #90: shown only for a company on the US nonprofit pack. */
+  pack?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
   approverOnly?: boolean;
 }
@@ -54,6 +57,8 @@ const REPORTS: Link[] = [
   { to: '/budgets/projects', key: 'nav.projectComparison' },
   // #91: donors, acknowledgment letters and the quid pro quo check.
   { to: '/donors', key: 'nav.donors' },
+  // #90: donor restrictions, for a company on the US nonprofit pack only.
+  { to: '/restrictions', key: 'nav.restrictions', pack: true },
 ];
 // #71 (task 71, the sections round): quotes, orders and a new invoice,
 // by side (#47's orders are one page for both, by ?side=). Customers and
@@ -222,6 +227,7 @@ export function useNav() {
     links.filter(
       (l) =>
         (!l.india || isIndia(session.companyView?.country)) &&
+        (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier')
     );
   const active = (g: Group) =>
@@ -280,6 +286,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'party-statement': 'statement.title',
   overdue: 'overdue.title',
   donors: 'donors.title',
+  restrictions: 'restrictions.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -355,6 +362,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'party-statement': '72',
   overdue: '72',
   donors: '72',
+  restrictions: '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',
