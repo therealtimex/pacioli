@@ -347,17 +347,59 @@ test('two budgets of overlapping years naming a project: refused until `budgets`
   const lines = csv.csv.trim().split('\n');
   t.equal(
     lines[0],
-    'section,account,accountNumber,kind,project,budget,actual,percentOfBudget,changeAmount,changePercent'
+    'section,account,accountNumber,kind,project,budget,actual,percentOfBudget,changeAmount,changePercent,budgets'
   );
   t.ok(
     lines.some((l: string) =>
-      l.endsWith(`,account,${F25},9000.00,8640.00,96.0,1440.00,20.0`)
+      l.endsWith(`,account,${F25},9000.00,8640.00,96.0,1440.00,20.0,`)
     ),
-    'the food row for Festival 2025'
+    'the food row for Festival 2025 (no budgets cell on an account row)'
   );
   t.ok(
-    lines.some((l: string) => l.startsWith(`net,,,net,${F25},`)),
-    'the net row'
+    lines.some(
+      (l: string) =>
+        l.startsWith(`expense,,,total,${F25},`) &&
+        l.endsWith(',Events 2024 (2024); Events 2025 revised (2025)')
+    ),
+    'v2 (lead): the total row names the budgets summed for the project, with their year'
+  );
+  t.ok(
+    lines.some(
+      (l: string) =>
+        l.startsWith(`net,,,net,${F25},`) &&
+        l.endsWith(',Events 2024 (2024); Events 2025 revised (2025)')
+    ),
+    'the net row, too'
+  );
+  t.ok(
+    lines.some(
+      (l: string) =>
+        l.startsWith(`net,,,net,${F24},`) && l.endsWith(',Events 2024 (2024)')
+    ),
+    "Festival 2024's own budgets"
+  );
+  t.deepEqual(
+    c.budgetsByProject,
+    [
+      {
+        project: F24,
+        budgets: [
+          { name: 'Events 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+        ],
+      },
+      {
+        project: F25,
+        budgets: [
+          { name: 'Events 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+          {
+            name: 'Events 2025 revised',
+            fromDate: '2025-01-01',
+            toDate: '2025-12-31',
+          },
+        ],
+      },
+    ],
+    'v2 (lead): the JSON names, per project, the budgets summed'
   );
   const v = await view('project-comparison', {
     projects: JSON.stringify([F24, F25]),
@@ -365,6 +407,43 @@ test('two budgets of overlapping years naming a project: refused until `budgets`
   });
   t.equal(v.status, 200, 'the view takes a JSON array too');
   t.deepEqual(v.payload.net, c.net, 'and gives the same figures');
+  t.deepEqual(
+    v.payload.budgetsByProject,
+    c.budgetsByProject,
+    'and the same budgets'
+  );
+});
+
+test('v2 (R2): set_budget finds a project and a cost centre whatever the letter case, and stores their names', async (t) => {
+  const out = await write('set_budget', {
+    name: 'Case 2025',
+    fromDate: '2025-01-01',
+    toDate: '2025-12-31',
+    lines: [
+      {
+        account: a.food,
+        period: '2025-02',
+        amount: '10',
+        project: '  festival 2025 ',
+        costCenter: 'MAIN STAGE',
+      },
+    ],
+  });
+  t.deepEqual(
+    [out.budget.lines[0].project, out.budget.lines[0].costCenter],
+    [F25, 'Main stage'],
+    'stored as the project and centre are named'
+  );
+  const c = await read('get_project_comparison', {
+    projects: [F25],
+    budgets: ['Events 2024', 'Events 2025', 'Case 2025'],
+  });
+  t.equal(
+    c.expense.accounts.find((r: Any) => r.account === a.food).projects[0]
+      .budget,
+    '8510.00',
+    'and the comparison counts the line (2,000 + 6,500 + 10)'
+  );
 });
 
 test('percentOf: one decimal, half away from zero; null at 0', async (t) => {
