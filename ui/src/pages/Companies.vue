@@ -395,8 +395,10 @@ function menuOutside(e: Event) {
   const id = menuFor.value;
   if (!id) return;
   const box = document.querySelector(`[data-actions-for="${id}"]`);
-  if (box && e.target instanceof Node && !box.contains(e.target))
-    closeMenu(false);
+  // tools r119: the target as a Node by what it is (pointerdown's target
+  // is always one), so the outside click can be pinned without a DOM.
+  const target = e.target as Node | null;
+  if (box && target && !box.contains(target)) closeMenu(false);
 }
 watch(menuFor, (id) => {
   if (typeof document === 'undefined') return;
@@ -657,7 +659,15 @@ function switchCompany() {
         <!-- lead r113 (Product/UX S4-4): on a 72 rem page (nav.ts), the
              workspace column has a floor and the buttons a cap, so a flag
              reads in a few lines at 1280 px, not seven. -->
-        <table class="tbl tbl-cards" role="table" data-test="companies-table">
+        <!-- tools r119 (Product/UX S3 1 on 54959bc4): the table needs about
+             550 px, so it turns to cards below 640 (tbl-cards-wide), not
+             480: no sideways scroll at 480-560, and no scroll box to hide
+             the Actions column. -->
+        <table
+          class="tbl tbl-cards-wide"
+          role="table"
+          data-test="companies-table"
+        >
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader">{{ t('companies.col.name') }}</th>
@@ -1595,5 +1605,15 @@ function switchCompany() {
 }
 .companies-menu-panel .ui-btn {
   justify-content: flex-start;
+}
+/* tools r121 (lead r121, Product/UX S2 on fb5cf359): in cards (the table's
+   tbl-cards-wide step, below 640 px) the button sits at the card's left, so
+   the panel opens from its left edge; with its right edge on the button's,
+   a long panel (vi, pl) began off the window. */
+@media (max-width: 639px) {
+  .companies-menu-panel {
+    left: 0;
+    right: auto;
+  }
 }
 </style>

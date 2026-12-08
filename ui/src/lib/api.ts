@@ -734,6 +734,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       token: string,
       body: {
         draftedBy: string;
+        /** #87 (Product/UX r168): who pressed, when not the drafter. */
+        askedBy?: string;
         reason: string;
         schemaName: string;
         name: string;

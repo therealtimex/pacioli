@@ -40,6 +40,8 @@ export async function requestFromUi(
   fyo: Fyo,
   input: {
     draftedBy: string;
+    /** #87 (Product/UX r168): who pressed (default: draftedBy). */
+    askedBy?: string;
     reason: string;
     schemaName?: PostableSchema;
     name?: string;
@@ -50,6 +52,7 @@ export async function requestFromUi(
   if (!draftedBy)
     throw fieldError('draftedBy', 'must name the person who drafted it');
   const key = `ui-${randomUUID()}`;
+  const askedBy = input.askedBy?.trim() || draftedBy;
 
   if (input.documents) {
     if (input.schemaName || input.name) {
@@ -92,6 +95,7 @@ export async function requestFromUi(
     reason: input.reason,
     key,
     draftedBy,
+    askedBy,
   });
   return {
     kind: 'approval' as const,

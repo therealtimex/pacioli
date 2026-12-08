@@ -427,6 +427,7 @@ const filterWord = (f: DecidedFilter) =>
               <StatusBadge
                 :status="r.status"
                 :effective-status="r.effectiveStatus"
+                :asked-again-as="r.askedAgainAs"
               />
               <span
                 v-if="decidedBy(r)"

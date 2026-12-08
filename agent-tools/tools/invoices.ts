@@ -79,7 +79,7 @@ import {
 import { withDbTransaction } from 'models/dbTransaction';
 import { defaultGstExportFor } from 'models/regionalModels/in/exports';
 import type { GstExportType } from 'models/regionalModels/in/exports';
-import { redeemableLoyaltyPoints } from 'models/helpers';
+import { loyaltyAmountOf, redeemableLoyaltyPoints } from 'models/helpers';
 import { getCurrencyMinorUnit, roundHalfAwayFromZero } from 'utils/currency';
 import { LineUnit, isWholeUnit, lineUnitFor } from './units';
 import { isStockSchema, serializeStockDocument } from './stock';
@@ -953,13 +953,17 @@ export async function applyContent(fyo: Fyo, doc: Doc, input: InvoiceContent) {
     const total = await (
       doc as Doc & { getGrandTotal(): Promise<Money> }
     ).getGrandTotal();
-    const value = fyo.pesa(input.redeemLoyaltyPoints * factor);
+    // #88 (lead r167, verifier-2 core2-verify r103 note 2): the core's
+    // rounded value (333 points at 0.015 USD is 5.00, not 4.995), so the
+    // tool takes what the core takes and words it as the core posts it.
+    const worth = (points: number) => loyaltyAmountOf(fyo, points, factor);
+    const value = worth(input.redeemLoyaltyPoints);
     if (value.gt(total)) {
       // The most points whose value fits, in exact money (verifier-2 r32:
       // 0.29 / 0.01 is 28.999… in a double).
       let most = factor > 0 ? Math.floor(total.float / factor) : 0;
-      while (factor > 0 && fyo.pesa((most + 1) * factor).lte(total)) most++;
-      while (most > 0 && fyo.pesa(most * factor).gt(total)) most--;
+      while (factor > 0 && worth(most + 1).lte(total)) most++;
+      while (most > 0 && worth(most).gt(total)) most--;
       throw validationError([
         {
           field: 'redeemLoyaltyPoints',
