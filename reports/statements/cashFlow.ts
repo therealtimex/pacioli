@@ -57,14 +57,20 @@
  *   effect of exchange rate changes on cash, like a revaluation of cash:
  *   taken out of operating by `realisedExchangeOnCash` and added to the
  *   exchange effect. Same per-line rule and guard as above.
- * - Opening balances (#85): an opening entry (entryType "Opening Entry")
- *   dated a period's first day holds the balances the books start from;
- *   it is no cash flow. Its rows on cash are in the period's opening cash,
- *   and its other rows (opening capital, receivables, payables, and any
- *   income or expense carried in an opening made mid-year) are no
- *   movement of the period, so they are on no line and not in the profit.
- *   Rows dated before the first day are in the opening anyway. An opening
- *   entry dated later in the period is read like any other entry.
+ * - Opening balances (#85; lead r111, r112): an opening entry (entryType
+ *   "Opening Entry") where the books start (no live row dated before it:
+ *   bookStartOpenings) holds the balances the books start from; it is no
+ *   cash flow, wherever it falls. Its other rows (opening capital,
+ *   receivables, payables, and any income or expense carried in an opening
+ *   made mid-year) are no movement of the period, so they are on no line
+ *   and not in the profit. Its rows on cash: on a range's first day
+ *   (`rangeStarts`) in the opening cash; anywhere else (later in the first
+ *   period, or in a later period, its first day included) `openingBalances`,
+ *   the opening balances brought in, in that period. So each period and the
+ *   whole range read opening cash + opening balances brought in + net
+ *   change = closing cash. Rows dated before the first day are in the
+ *   opening anyway. An opening entry dated after earlier rows is read like
+ *   any other entry, whatever its date (r112, option B).
  * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
  *   the disposal entry's movements are moved, not changed. Its cost off
  *   the asset account and the accumulated depreciation it takes off leave
@@ -95,7 +101,13 @@ import {
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import { roundHalfAwayFromZero } from 'utils/currency';
-import { liveRowsUpTo, openingEntriesOf, opensSpan, Span } from './ledger';
+import {
+  bookStartOpenings,
+  liveRowsUpTo,
+  openingEntriesOf,
+  opensSpan,
+  Span,
+} from './ledger';
 
 export const REVALUATION_ENTRY_TYPE = 'Exchange Rate Revaluation';
 
@@ -113,11 +125,19 @@ export interface CashFlowData {
   classification: Classification;
   closingEntries: ClosingEntry[];
   revaluationEntries: string[];
-  /** #85: the opening entries counted in a period's opening cash. */
+  /** #85: the opening entries counted in a period's opening (cash or brought in). */
   openingEntries: string[];
+  /**
+   * Lead r111: each opening entry counted, per period: its date, its cash,
+   * and whether that cash is in the period's opening cash or its opening
+   * balances brought in.
+   */
+  openingDetails: OpeningDetail[];
   cashAccounts: string[];
   periods: Span[];
   openingCash: Money[];
+  /** Lead r111: per period, the cash an opening entry brought in after its first day. */
+  openingBalances: Money[];
   closingCash: Money[];
   /** The cash accounts' own rows in each period, debit − credit. */
   cashMovement: Money[];
@@ -126,6 +146,15 @@ export interface CashFlowData {
   /** Movements of balance-sheet accounts with no classification. */
   unclassified: { account: string; amounts: Money[] }[];
   exchangeEffect: Money[];
+}
+
+export interface OpeningDetail {
+  entry: string;
+  date: string;
+  /** The index in `periods`. */
+  period: number;
+  cash: Money;
+  countedIn: 'openingCash' | 'openingBalances';
 }
 
 const ORDER = new Map(CASH_FLOW_LINES.map((l, i) => [l.key, i]));
@@ -227,10 +256,16 @@ async function realisedOn(
   return out;
 }
 
-/** The figures for each span (oldest or not: each is computed on its own). */
+/**
+ * The figures for each span (oldest or not: each is computed on its own).
+ * `rangeStarts`: the indexes of the spans that start a range a reader
+ * totals (the main periods' first, a comparison's first); an opening entry
+ * on such a span's first day is its opening cash (lead r111).
+ */
 export async function cashFlowData(
   fyo: Fyo,
-  periods: Span[]
+  periods: Span[],
+  rangeStarts: number[] = [0]
 ): Promise<CashFlowData> {
   const last = periods.reduce(
     (a, p) => (p.toDate > a ? p.toDate : a),
@@ -254,7 +289,10 @@ export async function cashFlowData(
   );
 
   const opening = await openingEntriesOf(fyo);
+  const starts = bookStartOpenings(all, opening);
+  const firstOfRange = new Set(rangeStarts);
   const openingUsed = new Set<string>();
+  const details = new Map<string, OpeningDetail>();
 
   const zero = () => periods.map(() => fyo.pesa(0));
   const classOf = (account: string) => classification.accounts.get(account);
@@ -262,6 +300,7 @@ export async function cashFlowData(
     classOf(account)?.cashFlow?.section === 'cash';
 
   const openingCash = zero();
+  const openingBalances = zero();
   const closingCash = zero();
   const cashMovement = zero();
   const netProfit = zero();
@@ -277,13 +316,30 @@ export async function cashFlowData(
     const cd = r.credit.sub(r.debit);
     const cash = isCash(r.account);
     periods.forEach((p, i) => {
-      // #85 (see the header): an opening entry on the first day opens the
-      // period.
-      const opens = opensSpan(r, p, opening);
-      if (opens) openingUsed.add(r.referenceName);
+      // #85 (see the header): an opening entry where the books start opens
+      // the period it falls in.
+      const opens = opensSpan(r, p, opening, starts);
+      const asStart = opens && r.date === p.fromDate && firstOfRange.has(i);
+      if (opens) {
+        openingUsed.add(r.referenceName);
+        const key = `${i}\u0000${r.referenceName}`;
+        let d = details.get(key);
+        if (!d) {
+          d = {
+            entry: r.referenceName,
+            date: r.date,
+            period: i,
+            cash: fyo.pesa(0),
+            countedIn: asStart ? 'openingCash' : 'openingBalances',
+          };
+          details.set(key, d);
+        }
+        if (cash) d.cash = d.cash.add(dc);
+      }
       if (cash) {
-        if (r.date < p.fromDate || opens)
+        if (r.date < p.fromDate || asStart)
           openingCash[i] = openingCash[i].add(dc);
+        else if (opens) openingBalances[i] = openingBalances[i].add(dc);
         if (r.date <= p.toDate) closingCash[i] = closingCash[i].add(dc);
       }
       if (r.date < p.fromDate || r.date > p.toDate || opens) return;
@@ -348,8 +404,20 @@ export async function cashFlowData(
     const cash = isCash(part.account);
     periods.forEach((p, i) => {
       if (date < p.fromDate || date > p.toDate) return;
-      // #85: an opening entry on the first day moves nothing in the period.
-      if (date === p.fromDate && opening.has(part.entry)) return;
+      // #85: an opening entry that opens the period moves nothing in it.
+      if (
+        opensSpan(
+          {
+            date,
+            referenceType: ModelNameEnum.JournalEntry,
+            referenceName: part.entry,
+          },
+          p,
+          opening,
+          starts
+        )
+      )
+        return;
       if (cash) {
         realisedOnCash[i] = realisedOnCash[i].add(part.amount);
         return;
@@ -471,9 +539,16 @@ export async function cashFlowData(
     closingEntries,
     revaluationEntries: [...revaluationUsed].sort(),
     openingEntries: [...openingUsed].sort(),
+    openingDetails: [...details.values()].sort(
+      (a, b) =>
+        a.period - b.period ||
+        a.date.localeCompare(b.date) ||
+        a.entry.localeCompare(b.entry)
+    ),
     cashAccounts,
     periods,
     openingCash,
+    openingBalances,
     closingCash,
     cashMovement,
     netProfit,

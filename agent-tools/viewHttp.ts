@@ -651,8 +651,9 @@ async function movementsOf(
  * comparative ones) opens the ledger of each of `basis.cashAccounts`, whose
  * openings and closings add up to openingCash and closingCash (D2 (a)), and
  * of each account row's `account` (D2 (b), lead r81). #85: an opening entry
- * dated a period's first day is in its openingCash but in its ledgers'
- * first day, not their openings; on an account row its rows are in `moved`.
+ * counted in a period is in its openingCash (on the range's first day) or
+ * its openingBalances (lead r111), but in its ledgers' days, not their
+ * openings; on an account row its rows are in `moved`.
  *
  * An account row's figure is its cash effect (credit − debit) less what the
  * statement shows of it elsewhere: `moved` (per period, total, comparative),

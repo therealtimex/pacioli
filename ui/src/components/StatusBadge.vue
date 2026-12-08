@@ -9,6 +9,7 @@
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
+import { shownStatus } from '../lib/statusShown';
 import Badge from './ui/Badge.vue';
 
 const props = defineProps<{
@@ -23,17 +24,13 @@ const props = defineProps<{
 }>();
 
 /**
- * The states a newer request takes over (lead r171, S4-1 in History): a
- * posted, unused, lapsed or rejected one keeps its own word, which says
- * more ("Not used" names what posted instead).
+ * The word shown (lib/statusShown.ts; task 70 v2 shares it with the
+ * inbox). A newer request takes over a pending, approved, stale or
+ * unverifiable state (lead r171, S4-1 in History); a posted, unused, lapsed
+ * or rejected one keeps its own word, which says more ("Not used" names
+ * what posted instead).
  */
-const ASKED_AGAIN_OVER = ['pending', 'approved', 'stale', 'unverifiable'];
-
-const shown = computed(() => {
-  const e = props.effectiveStatus;
-  const s = e && e !== props.status ? e : props.status;
-  return props.askedAgainAs && ASKED_AGAIN_OVER.includes(s) ? 'askedAgain' : s;
-});
+const shown = computed(() => shownStatus(props));
 
 const variant = computed(() => {
   switch (shown.value) {
