@@ -5385,6 +5385,7 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
         fiscalYearStart: '2026-01-01',
         fiscalYearEnd: '2026-12-31',
         chartOfAccounts: 'TT133',
+        timeZone: '',
       },
       {
         companyName: '',
@@ -5393,9 +5394,10 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
         fiscalYearStart: '2026-04-01',
         fiscalYearEnd: '2027-03-31',
         chartOfAccounts: '',
+        timeZone: '',
       },
     ],
-    'a country’s defaults: currency, chart, fiscal year'
+    'a country’s defaults: currency, chart, fiscal year (#84: no zone picked)'
   );
   t.equal(
     formFor({ ...vn, name: 'Åland Islands', currency: null }, '2026-11-29')
@@ -5412,6 +5414,7 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
         fiscalYearStart: '2026-02-30',
         fiscalYearEnd: '',
         chartOfAccounts: 'X',
+        timeZone: '',
       },
       [vn, india]
     ).map((i) => i.field),
@@ -21956,7 +21959,7 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
 test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each reason with its own count; dates on one line; “before the link” by the latest refusal; “key” throughout; a call naming a workspace links it', async (t) => {
   const ses = await import('../src/lib/session');
   const co = await import('../src/lib/companies');
-  const { when } = await import('../src/lib/format');
+  const { when, whenBare } = await import('../src/lib/format');
   type N = import('./sfc').TestNode;
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
@@ -22171,7 +22174,9 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
     const archivedCell = page
       .byTest('companies-archived-row')
       .flatMap((r) => allNodes(r))
-      .find((n) => flat(n) === when(LATER) && n.tag === 'td');
+      // ui r133 (#84 P2): the archived cell is under a zoned heading, so it
+      // holds the bare time (its data-label names the zone).
+      .find((n) => flat(n) === whenBare(LATER) && n.tag === 'td');
     t.ok(
       String(archivedCell?.props.class ?? '')
         .split(/\s+/)
@@ -30715,6 +30720,705 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
     null,
     'control: an approved one still says it'
   );
+});
+
+test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours away; a fallback company in UTC; calendar dates unchanged', async (t) => {
+  const ses = await import('../src/lib/session');
+  const fmt = await import('../src/lib/format');
+  const zl = await import('../src/lib/zone');
+  type N133 = import('./sfc').TestNode;
+  const flat = (n: N133 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N133 | undefined, value: string) => {
+    for (const hd of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(hd) ? hd : [hd])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  // The oracle: Intl's own wall clock for a zone, not zone.ts.
+  const wall = (iso: string, zone: string) =>
+    new Date(iso).toLocaleString('sv-SE', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+  const HCM = 'Asia/Ho_Chi_Minh';
+  const LA = 'America/Los_Angeles';
+  const AT = '2026-12-07T07:05:00.000Z';
+  const wasTZ = process.env.TZ;
+  const wasView = ses.session.companyView;
+  const wasLang = ses.session.lang;
+  // The "browser" is in Los Angeles: 15 hours behind Ho Chi Minh in December.
+  process.env.TZ = LA;
+  ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+  try {
+    t.deepEqual(
+      [zl.browserZone(), new Date(AT).getHours(), wall(AT, HCM), wall(AT, LA)],
+      [LA, 23, '2026-12-07 14:05', '2026-12-06 23:05'],
+      'the browser here: Los Angeles, 23:05 on the 6th when it is 14:05 on the 7th in Ho Chi Minh'
+    );
+
+    // 1. The wall clock in a zone; midnight is 00 (never 24).
+    t.deepEqual(
+      [
+        zl.zonedParts(AT, HCM),
+        zl.zonedParts(AT, LA),
+        zl.zonedParts(AT, 'UTC'),
+        zl.zonedParts('2026-12-31T17:00:00Z', HCM),
+        zl.zonedParts('not a time', HCM),
+      ],
+      [
+        { date: '2026-12-07', time: '14:05' },
+        { date: '2026-12-06', time: '23:05' },
+        { date: '2026-12-07', time: '07:05' },
+        { date: '2027-01-01', time: '00:00' },
+        null,
+      ],
+      'zonedParts: the date and HH:mm in the zone asked, whatever the browser’s'
+    );
+    t.deepEqual(
+      [
+        zl.isZone(HCM),
+        zl.isZone('Mars/Base'),
+        zl.isZone(''),
+        zl.shownZone('Mars/Base'),
+        zl.shownZone(null),
+        zl.shownZone(HCM),
+      ],
+      [true, false, false, LA, LA, HCM],
+      'a zone the browser doesn’t know, or none: the browser’s, named as such'
+    );
+
+    // 2. The zone's name for people, in en, vi and pl.
+    const names = [
+      'Asia/Ho_Chi_Minh',
+      'Asia/Saigon',
+      'Europe/Warsaw',
+      'America/New_York',
+      'America/Port_of_Spain',
+      'UTC',
+      'Etc/UTC',
+    ];
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).map((l) =>
+        names.map((z) => zl.zoneLabel(z, l))
+      ),
+      [
+        [
+          'Ho Chi Minh',
+          'Ho Chi Minh',
+          'Warsaw',
+          'New York',
+          'Port of Spain',
+          'UTC',
+          'UTC',
+        ],
+        [
+          'TP Hồ Chí Minh',
+          'TP Hồ Chí Minh',
+          'Warsaw',
+          'New York',
+          'Port of Spain',
+          'UTC',
+          'UTC',
+        ],
+        [
+          'Ho Chi Minh',
+          'Ho Chi Minh',
+          'Warszawa',
+          'Nowy Jork',
+          'Port of Spain',
+          'UTC',
+          'UTC',
+        ],
+      ],
+      'zoneLabel: the language’s own name for a place it has, else the IANA name’s last part with spaces; UTC as UTC'
+    );
+    const cityKeys = (l: 'en' | 'vi' | 'pl') =>
+      Object.keys(TABLES[l])
+        .filter((k) => k.startsWith('zone.city.'))
+        .sort();
+    t.deepEqual(
+      [
+        cityKeys('vi'),
+        cityKeys('pl'),
+        cityKeys('en').every((k) => zl.isZone(k.slice('zone.city.'.length))),
+      ],
+      [cityKeys('en'), cityKeys('en'), true],
+      'the same place names in en, vi and pl, each a zone this runtime knows'
+    );
+    t.deepEqual(
+      [
+        zl.zoneWords(HCM, 'en'),
+        zl.zoneWords('UTC', 'en'),
+        zl.zoneChoices(['America/Chicago']),
+        zl.zoneChoices().includes('UTC'),
+        zl.zoneChoices().length > 100,
+      ],
+      [
+        'Ho Chi Minh (Asia/Ho_Chi_Minh)',
+        'UTC',
+        ['America/Chicago'],
+        true,
+        true,
+      ],
+      'zoneWords names the place and the IANA name; a zone field suggests the country’s zones, else every zone with UTC'
+    );
+
+    // 3. when, whenBare, zoned, day: the company in Ho Chi Minh.
+    const real = (
+      await api.view<{ company: import('../src/lib/views').CompanyView }>(
+        APPROVER_TOKEN,
+        'company'
+      )
+    ).company;
+    const at = (lang: 'en' | 'vi' | 'pl') => {
+      ses.session.lang = lang;
+      return [
+        fmt.when(AT),
+        fmt.whenBare(AT),
+        fmt.zoned('X'),
+        fmt.day('2026-12-07'),
+      ];
+    };
+    ses.session.companyView = { ...real, timeZone: HCM, timeZoneSource: 'set' };
+    const inHcm = [at('en'), at('vi'), at('pl')];
+    ses.session.companyView = {
+      ...real,
+      timeZone: 'UTC',
+      timeZoneSource: 'fallback',
+    };
+    const inUtc = at('en');
+    ses.session.companyView = null;
+    const noView = at('en');
+    ses.session.companyView = { ...real, timeZone: HCM, timeZoneSource: 'set' };
+    const todayHcm = fmt.today() === zl.zonedParts(new Date(), HCM)!.date;
+    t.deepEqual(
+      [inHcm, inUtc, noView, todayHcm],
+      [
+        [
+          [
+            '2026-12-07 14:05 (Ho Chi Minh)',
+            '2026-12-07 14:05',
+            'X (Ho Chi Minh)',
+            '2026-12-07',
+          ],
+          [
+            '2026-12-07 14:05 (giờ TP Hồ Chí Minh)',
+            '2026-12-07 14:05',
+            'X (giờ TP Hồ Chí Minh)',
+            '2026-12-07',
+          ],
+          [
+            '07.12.2026 14:05 (Ho Chi Minh)',
+            '07.12.2026 14:05',
+            'X (Ho Chi Minh)',
+            '07.12.2026',
+          ],
+        ],
+        ['2026-12-07 07:05 (UTC)', '2026-12-07 07:05', 'X (UTC)', '2026-12-07'],
+        [
+          '2026-12-06 23:05 (Los Angeles)',
+          '2026-12-06 23:05',
+          'X (Los Angeles)',
+          '2026-12-07',
+        ],
+        true,
+      ],
+      'when: the company’s wall clock with its zone named (en, vi, pl); a fallback company in UTC; before the company view, the browser’s, named; the calendar date as it is; today is the company’s'
+    );
+    ses.session.lang = 'en';
+
+    // 4. The suite's company is in the United States: several zones, none
+    // picked, so the server gives UTC (fallback). Home says so, once.
+    t.deepEqual(
+      [real.timeZone, real.timeZoneSource],
+      ['UTC', 'fallback'],
+      'the server: a United States company with no zone picked reads UTC (fallback)'
+    );
+    ses.session.companyView = real;
+    const home = await mountApp('Home.vue', '/');
+    await until(
+      () =>
+        home.byTest('home-company')[0] !== undefined &&
+        home.text('home-company') !== ''
+    );
+    await until(() => home.byTest('home-zone-fallback').length > 0);
+    t.deepEqual(
+      [
+        home.text('home-zone-fallback'),
+        String(home.one('home-zone-pick')?.props.href),
+      ],
+      [
+        `${translate('en', 'home.zone.fallback')} ${translate(
+          'en',
+          'home.zone.pick'
+        )}`,
+        '/settings',
+      ],
+      'Home, fallback: times read as UTC until a zone is picked; a link to Settings'
+    );
+    home.unmount();
+
+    // A fresh approval: its requested time and its JE's posting date.
+    const je = await draftJE('2026-11-28', '84.00', 'r133 zone (synthetic)');
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r133-zone'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    const apr = (await api.getApproval(APPROVER_TOKEN, String(req.approval.id)))
+      .approval;
+    const detail = async () => {
+      const d = await mountApp('ApprovalDetail.vue', `/a/${apr.id}`, {
+        id: String(apr.id),
+      });
+      await until(() => d.byTest('requested').length > 0);
+      const out = { requested: d.text('requested'), page: flat(d.root) };
+      d.unmount();
+      return out;
+    };
+    const utcDetail = await detail();
+
+    // 5. Settings: the zone, where it came from; a refused name in the
+    // server's words; set; back to the country's.
+    const sent: Record<string, unknown>[] = [];
+    const mocks = {
+      'lib/useApi': {
+        api: {
+          ...api,
+          setApprovalSettings: async (
+            tk: string,
+            body: Parameters<typeof api.setApprovalSettings>[1]
+          ) => {
+            sent.push({ ...body });
+            return api.setApprovalSettings(tk, body);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    };
+    const readCard = (sp: Awaited<ReturnType<typeof mountApp>>) => ({
+      source: sp.one('time-zone')?.props['data-source'],
+      state: sp.text('zone-state'),
+      from: sp.text('zone-source'),
+      country: sp.byTest('zone-country').length,
+    });
+    const newestRow = (sp: Awaited<ReturnType<typeof mountApp>>) => {
+      const tbl = sp.byTest('actions-table')[0];
+      const head = allNodes(tbl)
+        .filter((n) => n.tag === 'th')
+        .map(flat);
+      const row = allNodes(tbl).find(
+        (n) => n.tag === 'tr' && n.props['data-id']
+      );
+      const cell = (label: string) =>
+        flat(
+          allNodes(row!).find(
+            (n) => n.tag === 'td' && n.props['data-label'] === label
+          )
+        );
+      return {
+        head: head[1],
+        id: String(row?.props['data-id']),
+        at: cell('When (Ho Chi Minh)') || cell('When (UTC)'),
+        change: cell(translate('en', 'settings.log.change')),
+      };
+    };
+    const choose = async (
+      sp: Awaited<ReturnType<typeof mountApp>>,
+      name: string | null,
+      reason: string
+    ) => {
+      if (name !== null) fire(sp.one('zone-name') ?? undefined, name);
+      fire(sp.one('zone-reason') ?? undefined, reason);
+      await sp.click(name === null ? 'zone-country' : 'zone-set');
+      const dialog = flat(sp.one('settings-confirm') ?? undefined);
+      void (sp.one('settings-send')?.props.onClick as () => unknown)();
+      await until(
+        () =>
+          sp.byTest('settings-notice').length > 0 ||
+          sp.byTest('settings-error').length > 0
+      );
+      return dialog;
+    };
+    ses.session.companyView = { ...real };
+    const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
+    await until(() => sp.byTest('time-zone').length > 0);
+    const fallbackCard = readCard(sp);
+    // Nothing typed: said at the field, nothing sent.
+    fire(sp.one('zone-reason') ?? undefined, 'r133: none');
+    await sp.click('zone-set');
+    const empty = [
+      sp
+        .byTest('field-error')
+        .map((n) => `${n.props['data-field']} ${flat(n)}`),
+      sent.length,
+    ];
+    const refusedDialog = await choose(sp, 'Etc/GMT+7', 'r133: an offset');
+    const refused = sp.text('settings-error');
+    await sp.click('settings-cancel');
+    const setDialog = await choose(
+      sp,
+      'Asia/Ho_Chi_Minh',
+      'r133: the shop is in Vietnam'
+    );
+    await until(() => sp.byTest('settings-notice').length > 0);
+    const setNotice = sp.text('settings-notice');
+    const setCard = readCard(sp);
+    const viewAfterSet = [
+      ses.session.companyView?.timeZone,
+      ses.session.companyView?.timeZoneSource,
+    ];
+    await until(() => newestRow(sp).change.startsWith('Time zone'));
+    const setRow = newestRow(sp);
+    sp.unmount();
+    const actions = (await api.approverActions(APPROVER_TOKEN, 5)).actions;
+    const setAt = actions.find((a) => a.id === setRow.id)?.at ?? '';
+    t.deepEqual(
+      [
+        fallbackCard,
+        empty,
+        refusedDialog.includes('Show this company’s times in Etc/GMT+7?'),
+        zl.zoneWords('Etc/GMT+7', 'en'),
+      ],
+      [
+        {
+          source: 'fallback',
+          state: 'Now: UTC',
+          from: translate('en', 'settings.zone.source.fallback'),
+          country: 0,
+        },
+        [['timeZone Give a time zone, e.g. Asia/Ho_Chi_Minh.'], 0],
+        true,
+        'Etc/GMT+7',
+      ],
+      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name asked about as it is (never "GMT+7", whose sign reads the wrong way)'
+    );
+    t.ok(
+      refused.startsWith('Not changed: ') &&
+        refused.includes('"Etc/GMT+7" is an offset, not a place'),
+      `a refused name: the server's words, as given (${refused})`
+    );
+    t.deepEqual(
+      [
+        sent.map((b) => b.timeZone),
+        setDialog.includes(translate('en', 'settings.zone.confirmWhat')),
+        setNotice.replace(/APA-\S+\)/, 'APA-…)'),
+        setCard,
+        viewAfterSet,
+        setRow.head,
+        setRow.change,
+        setRow.at,
+      ],
+      [
+        ['Etc/GMT+7', 'Asia/Ho_Chi_Minh'],
+        true,
+        'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh) (recorded as APA-…).',
+        {
+          source: 'set',
+          state: 'Now: Ho Chi Minh (Asia/Ho_Chi_Minh)',
+          from: 'Picked for this company.',
+          country: 1,
+        },
+        [HCM, 'set'],
+        'When (Ho Chi Minh)',
+        'Time zone: UTC (none picked) → Ho Chi Minh (Asia/Ho_Chi_Minh)',
+        wall(setAt, HCM),
+      ],
+      'set: confirmed, recorded; the page’s times follow at once (the session’s company view); the log names the zone in its heading and says the change from → to'
+    );
+    t.notEqual(
+      wall(setAt, HCM),
+      wall(setAt, LA),
+      'and that time is not the browser’s'
+    );
+
+    // ApprovalDetail, then Home, with the company in Ho Chi Minh.
+    const hcmDetail = await detail();
+    const home2 = await mountApp('Home.vue', '/');
+    await until(() => home2.text('home-company') !== '');
+    await settle();
+    const homeNoNote = home2.byTest('home-zone-fallback').length;
+    home2.unmount();
+
+    // Back to the country's: the company is on UTC again.
+    const sp2 = await mountApp('Settings.vue', '/settings', {}, mocks);
+    await until(() => sp2.byTest('zone-country').length > 0);
+    const backDialog = await choose(sp2, null, 'r133: back');
+    await until(() => sp2.byTest('settings-notice').length > 0);
+    const backCard = readCard(sp2);
+    await until(
+      () =>
+        newestRow(sp2).change.startsWith('Time zone') &&
+        newestRow(sp2).id !== setRow.id
+    );
+    const backRow = newestRow(sp2);
+    sp2.unmount();
+    t.deepEqual(
+      [
+        sent.at(-1)?.timeZone,
+        backDialog.includes('Go back to the country’s time zone?'),
+        backCard,
+        [
+          ses.session.companyView?.timeZone,
+          ses.session.companyView?.timeZoneSource,
+        ],
+        backRow.head,
+        backRow.change,
+      ],
+      [
+        null,
+        true,
+        {
+          source: 'fallback',
+          state: 'Now: UTC',
+          from: translate('en', 'settings.zone.source.fallback'),
+          country: 0,
+        },
+        ['UTC', 'fallback'],
+        'When (UTC)',
+        'Time zone: Ho Chi Minh (Asia/Ho_Chi_Minh) → UTC (none picked)',
+      ],
+      'use the country’s: null sent; fallback again (UTC), recorded from → to'
+    );
+    const utcAgain = await detail();
+    t.deepEqual(
+      [
+        utcDetail.requested.includes(`${wall(apr.requestedAt, 'UTC')} (UTC)`),
+        hcmDetail.requested.includes(
+          `${wall(apr.requestedAt, HCM)} (Ho Chi Minh)`
+        ),
+        utcAgain.requested.includes(`${wall(apr.requestedAt, 'UTC')} (UTC)`),
+        [utcDetail, hcmDetail, utcAgain].map((d) =>
+          d.requested.includes(wall(apr.requestedAt, LA))
+        ),
+        [utcDetail, hcmDetail, utcAgain].map(
+          (d) => d.page.includes('2026-11-28') && !d.page.includes('2026-11-27')
+        ),
+        homeNoNote,
+      ],
+      [true, true, true, [false, false, false], [true, true, true], 0],
+      `the approval page: requested at the company’s time (UTC, then Ho Chi Minh, then UTC), never the browser’s; the JE’s posting date 2026-11-28 under each; Home drops the UTC note once a zone is picked (${hcmDetail.requested})`
+    );
+
+    // 6. Setup: a country with one zone says it; one with none or several
+    // asks (optional); an older server: nothing.
+    const country = (over: Partial<SetupCountry>): SetupCountry => ({
+      name: 'Vietnam',
+      code: 'vn',
+      currency: 'VND',
+      fiscalYearStart: null,
+      dateFormat: 'dd/MM/yyyy',
+      charts: [],
+      defaultChart: null,
+      ...over,
+    });
+    const zoneField = (c: SetupCountry | null) =>
+      renderSfc(path.join(root, 'ui/src/components/SetupTimeZone.vue'), {
+        country: c,
+        modelValue: '',
+        id: 'z',
+      });
+    const plain = (html: string) =>
+      html
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const [given, asks, older] = await Promise.all([
+      zoneField(country({ timeZone: HCM })),
+      zoneField(
+        country({
+          name: 'United States',
+          code: 'us',
+          timeZone: null,
+          timeZones: ['America/New_York', 'America/Chicago'],
+        })
+      ),
+      zoneField(country({})),
+    ]);
+    t.deepEqual(
+      [
+        plain(given),
+        /data-test="setup-zone"/.test(given),
+        /data-test="setup-zone"/.test(asks),
+        [...asks.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]),
+        plain(asks).includes(
+          'United States has no single time zone. Pick the company’s (optional)'
+        ),
+        plain(older),
+      ],
+      [
+        'Time zone Ho Chi Minh (Asia/Ho_Chi_Minh), from the country. You can change it later in Settings.',
+        false,
+        true,
+        ['America/New_York', 'America/Chicago'],
+        true,
+        '',
+      ],
+      'setup: the country’s zone said; a country with no single one asks (its zones suggested, optional); nothing from an older server'
+    );
+    const us = country({
+      name: 'United States',
+      code: 'us',
+      currency: 'USD',
+      timeZone: null,
+    });
+    t.deepEqual(
+      [
+        formFor(us, '2026-12-07').timeZone,
+        'timeZone' in setupBody(formFor(us, '2026-12-07', 'U')),
+        setupBody({
+          ...formFor(us, '2026-12-07', 'U'),
+          timeZone: ' America/Chicago ',
+        }).timeZone,
+        setupField('timeZone'),
+      ],
+      ['', false, 'America/Chicago', 'timeZone'],
+      'setup’s body: the zone only when picked (trimmed); the server’s refusal of it shows at the field'
+    );
+
+    // 7. Every time a page shows goes through format.ts: no page reads a
+    // Date's own (the browser's) clock, and a bare time sits under a
+    // heading that names the zone.
+    const clock: string[] = [];
+    const bare: string[] = [];
+    const walk = (d: string): void => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(vue|ts)$/.test(e.name) && !/lib\/zone\.ts$/.test(p)) {
+          const src = fs.readFileSync(p, 'utf8');
+          if (
+            /\.(getHours|getMinutes|toLocaleTimeString)\(|toLocaleString\([^)]*\{[^}]*hour/.test(
+              src
+            )
+          )
+            clock.push(path.relative(root, p));
+          if (
+            /\bwhenBare\(/.test(src) &&
+            !/\bzoned\(/.test(src) &&
+            !/lib\/format\.ts$/.test(p)
+          )
+            bare.push(path.relative(root, p));
+        }
+      }
+    };
+    walk(path.join(root, 'ui', 'src'));
+    t.deepEqual(
+      [clock, bare],
+      [[], []],
+      'no page reads the browser’s clock for a time; whenBare only beside a zoned heading'
+    );
+
+    // 8. In Chromium set to Los Angeles: the company in Ho Chi Minh.
+    const envChromium = process.env.PACIOLI_CHROMIUM ?? '';
+    const { chromium } = await import('playwright');
+    const linuxShell =
+      process.platform === 'linux' &&
+      !(envChromium && fs.existsSync(envChromium));
+    let chromiumPath = envChromium;
+    if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
+      try {
+        chromiumPath = chromium.executablePath();
+      } catch {
+        chromiumPath = '';
+      }
+    }
+    const noChromium = `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the r133 zone browser leg did not run`;
+    if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
+      t.skip(noChromium);
+    } else {
+      let browser: import('playwright').Browser | null = null;
+      try {
+        browser = await chromium.launch(
+          linuxShell ? {} : { executablePath: chromiumPath }
+        );
+      } catch (err) {
+        if (!(linuxShell && /Executable doesn't exist/i.test(String(err))))
+          throw err;
+        t.skip(noChromium);
+      }
+      if (browser) {
+        try {
+          await api.setApprovalSettings(APPROVER_TOKEN, {
+            timeZone: HCM,
+            approverId: 'Zone Owner',
+            approverKind: 'human',
+            reason: 'r133 browser leg',
+          });
+          const context = await browser.newContext({ timezoneId: LA });
+          const page = await context.newPage();
+          const errors: string[] = [];
+          page.on('pageerror', (e) => errors.push(e.message));
+          await page.goto(`${server!.url}/`);
+          await page.waitForSelector('[data-test=token]');
+          await page.fill('[data-test=token]', APPROVER_TOKEN);
+          await page.fill('[data-test=name]', 'Zone Owner');
+          await page.click('button[type=submit]');
+          await page.waitForSelector('[data-test=nav]');
+          await page.goto(`${server!.url}/#/a/${apr.id}`);
+          await page.waitForSelector('[data-test=requested]');
+          await page.waitForFunction(
+            (s) =>
+              document
+                .querySelector('[data-test=requested]')
+                ?.textContent?.includes(s) ?? false,
+            '(Ho Chi Minh)',
+            { timeout: 15000 }
+          );
+          const seen = await page.evaluate(() => ({
+            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            requested:
+              document
+                .querySelector('[data-test=requested]')
+                ?.textContent?.replace(/\s+/g, ' ')
+                .trim() ?? '',
+            dated: (document.querySelector('main')?.textContent ?? '').includes(
+              '2026-11-28'
+            ),
+          }));
+          await context.close();
+          t.deepEqual(
+            [
+              seen.zone,
+              seen.requested.includes(
+                `${wall(apr.requestedAt, HCM)} (Ho Chi Minh)`
+              ),
+              seen.requested.includes(wall(apr.requestedAt, LA)),
+              seen.dated,
+              errors,
+            ],
+            [LA, true, false, true, []],
+            `in Chromium at ${LA}: the requested time in Ho Chi Minh, named; not the browser’s; the posting date 2026-11-28 as it is (${seen.requested})`
+          );
+        } finally {
+          await api.setApprovalSettings(APPROVER_TOKEN, {
+            timeZone: null,
+            approverId: 'Zone Owner',
+            approverKind: 'human',
+            reason: 'r133 browser leg: back',
+          });
+          await browser.close();
+        }
+      }
+    }
+  } finally {
+    if (wasTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = wasTZ;
+    ses.session.companyView = wasView;
+    ses.session.lang = wasLang;
+  }
+  t.end();
 });
 
 test('cleanup: approval UI server', async (t) => {

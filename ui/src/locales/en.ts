@@ -3038,5 +3038,54 @@ export default language({
       'You now keep several companies, so every agent needs its own company’s key, your main company’s agent too. Without it, its calls are refused.',
     'companies.agents.showMain': 'Show your main company’s agent key',
     'companies.agents.done': 'Done',
+    // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
+    'time.zoned': '{time} ({zone})',
+    'time.heading': '{heading} ({zone})',
+    'settings.zone.title': 'Time zone',
+    'settings.zone.what':
+      'The times on this company’s pages (approvals, history, the till, alerts) are shown in this zone, whatever the browser’s is. Posting and due dates are calendar dates: they don’t change. Agents can’t change this.',
+    'settings.zone.state': 'Now: {zone}',
+    'settings.zone.source.set': 'Picked for this company.',
+    'settings.zone.source.country': 'The country’s time zone.',
+    'settings.zone.source.fallback':
+      'UTC until you pick one: the company’s country has several time zones, or none.',
+    'settings.zone.field': 'Time zone (IANA name)',
+    'settings.zone.help':
+      'A place name such as Asia/Ho_Chi_Minh or America/New_York; the list suggests them.',
+    'settings.zone.set': 'Use this time zone',
+    'settings.zone.useCountry': 'Use the country’s',
+    'settings.zone.badName': 'Give a time zone, e.g. Asia/Ho_Chi_Minh.',
+    'settings.zone.confirmSet': 'Show this company’s times in {zone}?',
+    'settings.zone.confirmCountry': 'Go back to the country’s time zone?',
+    'settings.zone.confirmWhat':
+      'From now on every time on this company’s pages is shown in it, for everyone who signs in to it. Stored times and calendar dates don’t change.',
+    'settings.zone.changed':
+      'Times are now shown in {zone} (recorded as {id}).',
+    'settings.zone.change': 'Time zone: {from} → {to}',
+    'settings.zone.fromCountry': '{zone}, the country’s',
+    'settings.zone.fallbackWords': 'UTC (none picked)',
+    'home.zone.fallback':
+      'Times on these pages are in UTC until you pick this company’s time zone (its country has several, or none).',
+    'home.zone.pick': 'Pick the time zone',
+    'setup.timeZone': 'Time zone',
+    'setup.timeZoneCountry':
+      '{zone}, from the country. You can change it later in Settings.',
+    'setup.timeZoneAsk':
+      '{country} has no single time zone. Pick the company’s (optional): without one, times are shown in UTC until you pick it in Settings.',
+    'setup.timeZoneNone': 'UTC until you pick one in Settings',
+    // A place's own name in this language; any other zone: its IANA name's last part.
+    'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'zone.city.Asia/Saigon': 'Ho Chi Minh',
+    'zone.city.Asia/Kolkata': 'Kolkata',
+    'zone.city.Asia/Calcutta': 'Kolkata',
+    'zone.city.Asia/Tokyo': 'Tokyo',
+    'zone.city.Asia/Shanghai': 'Shanghai',
+    'zone.city.Asia/Singapore': 'Singapore',
+    'zone.city.Europe/Zurich': 'Zurich',
+    'zone.city.Europe/Warsaw': 'Warsaw',
+    'zone.city.Europe/London': 'London',
+    'zone.city.Europe/Paris': 'Paris',
+    'zone.city.America/New_York': 'New York',
+    'zone.city.America/Los_Angeles': 'Los Angeles',
   },
 });

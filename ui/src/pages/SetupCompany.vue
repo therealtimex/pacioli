@@ -46,6 +46,8 @@ import Input from '../components/ui/Input.vue';
 import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
+import SetupTimeZone from '../components/SetupTimeZone.vue';
+import { zoneWords } from '../lib/zone';
 
 const router = useRouter();
 const status = ref<SetupStatus | null>(null);
@@ -249,6 +251,17 @@ const dateFormatShown = computed(() => {
   return example
     ? t('setup.dateFormatExample', { pattern, example })
     : pattern;
+});
+/**
+ * #84: the zone the company starts with, for the confirmation: the
+ * country's, the one picked, or UTC until one is picked. Null from an
+ * older server (no line).
+ */
+const zoneShown = computed(() => {
+  const c = country.value;
+  if (!c || c.timeZone === undefined) return null;
+  const z = c.timeZone ?? form.value?.timeZone.trim();
+  return z ? zoneWords(z, session.lang) : t('setup.timeZoneNone');
 });
 </script>
 
@@ -458,6 +471,13 @@ const dateFormatShown = computed(() => {
           <HelpText>{{ t('setup.dateFormatHelp') }}</HelpText>
         </div>
 
+        <SetupTimeZone
+          id="setup-zone"
+          v-model="form.timeZone"
+          :country="country"
+          :issue="issue('timeZone')"
+        />
+
         <fieldset class="space-y-4 border-t border-border pt-4">
           <legend class="font-semibold">{{ t('setup.who') }}</legend>
           <div class="space-y-1" data-field="name">
@@ -540,6 +560,10 @@ const dateFormatShown = computed(() => {
         <div class="flex gap-2">
           <dt class="text-text-muted">{{ t('setup.dateFormat') }}:</dt>
           <dd class="tnum">{{ dateFormatShown }}</dd>
+        </div>
+        <div v-if="zoneShown" class="flex gap-2" data-test="setup-confirm-zone">
+          <dt class="text-text-muted">{{ t('setup.timeZone') }}:</dt>
+          <dd>{{ zoneShown }}</dd>
         </div>
       </dl>
       <Alert

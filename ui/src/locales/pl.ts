@@ -3159,5 +3159,54 @@ export default language({
       'Masz teraz kilka firm, więc każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Bez niego jego wywołania są odrzucane.',
     'companies.agents.showMain': 'Pokaż klucz agenta firmy głównej',
     'companies.agents.done': 'Gotowe',
+    // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
+    'time.zoned': '{time} ({zone})',
+    'time.heading': '{heading} ({zone})',
+    'settings.zone.title': 'Strefa czasowa',
+    'settings.zone.what':
+      'Godziny na stronach tej firmy (zatwierdzenia, historia, kasa, alerty) są pokazywane w tej strefie, niezależnie od strefy przeglądarki. Daty księgowania i terminy płatności to daty kalendarzowe: nie zmieniają się. Agenci nie mogą tego zmienić.',
+    'settings.zone.state': 'Teraz: {zone}',
+    'settings.zone.source.set': 'Wybrana dla tej firmy.',
+    'settings.zone.source.country': 'Strefa czasowa kraju firmy.',
+    'settings.zone.source.fallback':
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy ma kilka stref czasowych albo żadnej.',
+    'settings.zone.field': 'Strefa czasowa (nazwa IANA)',
+    'settings.zone.help':
+      'Nazwa miejsca, np. Europe/Warsaw lub America/New_York; lista podpowiada nazwy.',
+    'settings.zone.set': 'Użyj tej strefy',
+    'settings.zone.useCountry': 'Użyj strefy kraju',
+    'settings.zone.badName': 'Podaj strefę czasową, np. Europe/Warsaw.',
+    'settings.zone.confirmSet': 'Pokazywać godziny tej firmy w strefie {zone}?',
+    'settings.zone.confirmCountry': 'Wrócić do strefy czasowej kraju?',
+    'settings.zone.confirmWhat':
+      'Od teraz każda godzina na stronach tej firmy jest pokazywana w tej strefie, dla każdego, kto się do niej loguje. Zapisane godziny i daty kalendarzowe się nie zmieniają.',
+    'settings.zone.changed':
+      'Godziny są teraz pokazywane w strefie {zone} (zapisano jako {id}).',
+    'settings.zone.change': 'Strefa czasowa: {from} → {to}',
+    'settings.zone.fromCountry': '{zone}, strefa kraju',
+    'settings.zone.fallbackWords': 'UTC (nie wybrano)',
+    'home.zone.fallback':
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy (jej kraj ma kilka stref albo żadnej).',
+    'home.zone.pick': 'Wybierz strefę czasową',
+    'setup.timeZone': 'Strefa czasowa',
+    'setup.timeZoneCountry':
+      '{zone}, strefa kraju. Możesz ją później zmienić w Ustawieniach.',
+    'setup.timeZoneAsk':
+      '{country} nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+    'setup.timeZoneNone': 'UTC, dopóki nie wybierzesz strefy w Ustawieniach',
+    // A place's own name in this language; any other zone: its IANA name's last part.
+    'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'zone.city.Asia/Saigon': 'Ho Chi Minh',
+    'zone.city.Asia/Kolkata': 'Kalkuta',
+    'zone.city.Asia/Calcutta': 'Kalkuta',
+    'zone.city.Asia/Tokyo': 'Tokio',
+    'zone.city.Asia/Shanghai': 'Szanghaj',
+    'zone.city.Asia/Singapore': 'Singapur',
+    'zone.city.Europe/Zurich': 'Zurych',
+    'zone.city.Europe/Warsaw': 'Warszawa',
+    'zone.city.Europe/London': 'Londyn',
+    'zone.city.Europe/Paris': 'Paryż',
+    'zone.city.America/New_York': 'Nowy Jork',
+    'zone.city.America/Los_Angeles': 'Los Angeles',
   },
 });

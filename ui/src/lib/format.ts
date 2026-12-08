@@ -2,6 +2,7 @@
 import { currencyDecimals, formatAmount, formatNumber, toUnits } from './money';
 import { session, t } from './session';
 import { formatDay } from './i18n';
+import { shownZone, zonedParts, zoneLabel } from './zone';
 
 /** The company's own decimals (company view) for its currency; Intl's otherwise. */
 export function decimalsFor(code: string | null) {
@@ -51,14 +52,43 @@ export function day(
   return iso ? formatDay(lang, iso) : '';
 }
 
-/** An ISO timestamp in the viewer's time zone: its date (as `day`) HH:mm. */
-export function when(iso: string | null | undefined) {
+/**
+ * #84: the zone this page's times are in: the company's (the company view),
+ * the browser's until that answers.
+ */
+export function zone(): string {
+  return shownZone(session.companyView?.timeZone);
+}
+
+/** #84: that zone's name for people, in the session's language. */
+export function zoneName(): string {
+  return zoneLabel(zone(), session.lang);
+}
+
+/**
+ * #84: an ISO timestamp in the company's time zone, its date (as `day`) and
+ * HH:mm, without the zone's name: for a table whose column heading names it
+ * (`zoned`). Anywhere else, `when`.
+ */
+export function whenBare(iso: string | null | undefined) {
   if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  const p = (n: number) => String(n).padStart(2, '0');
-  const date = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  return `${day(date)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const p = zonedParts(iso, zone());
+  return p ? `${day(p.date)} ${p.time}` : iso;
+}
+
+/**
+ * An ISO timestamp in the company's time zone (#84), its date (as `day`),
+ * HH:mm and the zone named: "2026-12-07 14:05 (Ho Chi Minh)".
+ */
+export function when(iso: string | null | undefined) {
+  const bare = whenBare(iso);
+  if (!bare || bare === iso) return bare;
+  return t('time.zoned', { time: bare, zone: zoneName() });
+}
+
+/** #84: a column heading naming the zone its times are in: "When (Ho Chi Minh)". */
+export function zoned(heading: string) {
+  return t('time.heading', { heading, zone: zoneName() });
 }
 
 /** A view's period label: a month ("2026-10") as it is, a range
@@ -75,11 +105,9 @@ export function dateRange(from: string | null, to: string | null) {
   return from === to ? day(from) : `${day(from)} – ${day(to)}`;
 }
 
-/** Today in the viewer's time zone, YYYY-MM-DD. */
+/** Today in the company's time zone (#84; the browser's until it is known), YYYY-MM-DD. */
 export function today() {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  return zonedParts(new Date(), zone())!.date;
 }
 
 /**

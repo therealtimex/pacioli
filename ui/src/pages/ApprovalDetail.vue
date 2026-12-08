@@ -271,7 +271,7 @@ usePageTitle(() =>
               : t('doc.post')
           }}
         </p>
-        <p class="text-text-muted">
+        <p class="text-text-muted" data-test="requested">
           {{
             t('batch.requested', {
               who: approval.requestedBy,

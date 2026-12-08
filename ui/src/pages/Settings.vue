@@ -13,12 +13,19 @@
  * amount in the company currency (a purchase order above it needs a Human's
  * approval to be confirmed; 0: every one with a positive total), or cleared
  * (null: none needs one).
+ *
+ * #84: the company's time zone, the same way: shown with where it came from
+ * (picked, the country's, or UTC for want of one), set to an IANA name, or
+ * back to the country's (null). The server checks the name and says why it
+ * refuses one; those words are shown as they come. Once changed, every
+ * time on the pages follows it (the session's company view is updated).
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { ApiError, isTokenRefusal, type ApproverAction } from '../lib/api';
 import { refusalText } from '../lib/ownDraft';
 import { session, t } from '../lib/session';
-import { amt, when } from '../lib/format';
+import { amt, whenBare, zoned } from '../lib/format';
+import { zoneChoices, zoneWords } from '../lib/zone';
 import { toUnits } from '../lib/money';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
@@ -39,9 +46,21 @@ const thAmount = ref('');
 const thReason = ref('');
 const thIssue = ref('');
 const thReasonMissing = ref(false);
-/** What the confirmation is for: the second approver, or the threshold. */
+/** #84: the company's time zone now, and where it came from. */
+const tz = ref<{
+  timeZone: string;
+  timeZoneSource: 'set' | 'country' | 'fallback';
+} | null>(null);
+const tzName = ref('');
+const tzReason = ref('');
+const tzIssue = ref('');
+const tzReasonMissing = ref(false);
+const tzChoices = zoneChoices();
+/** What the confirmation is for: the second approver, the threshold or the zone. */
 const pending = ref<
-  { kind: 'second' } | { kind: 'threshold'; value: string | null }
+  | { kind: 'second' }
+  | { kind: 'threshold'; value: string | null }
+  | { kind: 'zone'; value: string | null }
 >({ kind: 'second' });
 const companyCurrency = computed(
   () => session.companyView?.currency ?? session.company?.currency ?? ''
@@ -84,6 +103,13 @@ async function load() {
     ]);
     current.value = s.settings.requireSecondApprover;
     threshold.value = s.settings.purchaseOrderApprovalAbove ?? null;
+    tz.value = s.settings.timeZone
+      ? {
+          timeZone: s.settings.timeZone,
+          timeZoneSource: s.settings.timeZoneSource ?? 'set',
+        }
+      : null;
+    keepZone(s.settings);
     actions.value = a.actions;
     more.value = a.actions.length >= shown.value;
   } catch (err) {
@@ -135,9 +161,44 @@ function askThreshold(clear: boolean) {
   pending.value = { kind: 'threshold', value: clear ? null : v };
   confirming.value = true;
 }
+/** #84: set the zone (a name, checked by the server) or go back to the country's. */
+function askZone(country: boolean) {
+  sendError.value = '';
+  notice.value = '';
+  const v = tzName.value.trim();
+  tzIssue.value = !country && !v ? 'settings.zone.badName' : '';
+  tzReasonMissing.value = !tzReason.value.trim();
+  if (tzIssue.value || tzReasonMissing.value) return;
+  pending.value = { kind: 'zone', value: country ? null : v };
+  confirming.value = true;
+}
+/**
+ * #84: the zone the server now gives, into the session's company view, so
+ * every page's times follow it at once.
+ */
+function keepZone(s: { timeZone?: string; timeZoneSource?: string }) {
+  const cv = session.companyView;
+  if (!cv || !s.timeZone) return;
+  cv.timeZone = s.timeZone;
+  cv.timeZoneSource = s.timeZoneSource as typeof cv.timeZoneSource;
+}
+/** A zone in words, with where it came from (the log, the state line). */
+function zoneState(zone: unknown, source: unknown): string {
+  if (typeof zone !== 'string' || !zone) return '—';
+  if (source === 'fallback') return t('settings.zone.fallbackWords');
+  const words = zoneWords(zone, session.lang);
+  return source === 'country'
+    ? t('settings.zone.fromCountry', { zone: words })
+    : words;
+}
 /** The reason the confirmation shows and sends. */
 const activeReason = computed(() =>
-  (pending.value.kind === 'second' ? reason.value : thReason.value).trim()
+  (pending.value.kind === 'second'
+    ? reason.value
+    : pending.value.kind === 'zone'
+    ? tzReason.value
+    : thReason.value
+  ).trim()
 );
 
 async function send() {
@@ -154,11 +215,16 @@ async function send() {
       token(),
       p.kind === 'second'
         ? { requireSecondApprover: next.value, ...who }
+        : p.kind === 'zone'
+        ? { timeZone: p.value, ...who }
         : { purchaseOrderApprovalAbove: p.value, ...who }
     );
     confirming.value = false;
     if (p.kind === 'second') reason.value = '';
-    else {
+    else if (p.kind === 'zone') {
+      tzReason.value = '';
+      tzName.value = '';
+    } else {
       thReason.value = '';
       thAmount.value = '';
     }
@@ -170,6 +236,11 @@ async function send() {
           state: t(
             out.settings.requireSecondApprover ? 'settings.on' : 'settings.off'
           ),
+          id: out.actionId ?? '',
+        })
+      : p.kind === 'zone'
+      ? t('settings.zone.changed', {
+          zone: zoneState(out.settings.timeZone, out.settings.timeZoneSource),
           id: out.actionId ?? '',
         })
       : t('settings.threshold.changed', {
@@ -201,6 +272,13 @@ function thresholdChange(a: ApproverAction): string {
   return `${t('settings.threshold.title')}: ${thresholdWords(
     a.detail.from
   )} → ${thresholdWords(a.detail.to)}`;
+}
+/** #84: a change of the time zone, each side with where it came from. */
+function zoneChange(a: ApproverAction): string {
+  return t('settings.zone.change', {
+    from: zoneState(a.detail.from, a.detail.fromSource),
+    to: zoneState(a.detail.to, a.detail.toSource),
+  });
 }
 </script>
 
@@ -333,6 +411,85 @@ function thresholdChange(a: ApproverAction): string {
       </div>
     </Card>
 
+    <!-- #84: the company's time zone. -->
+    <Card
+      v-if="current !== null && tz"
+      class="p-4 sm:p-6 space-y-4"
+      data-test="time-zone"
+      :data-zone="tz.timeZone"
+      :data-source="tz.timeZoneSource"
+    >
+      <div class="space-y-1">
+        <h2 class="font-semibold text-lg">{{ t('settings.zone.title') }}</h2>
+        <p>{{ t('settings.zone.what') }}</p>
+        <p class="font-semibold" data-test="zone-state">
+          {{
+            t('settings.zone.state', {
+              zone:
+                tz.timeZoneSource === 'fallback'
+                  ? 'UTC'
+                  : zoneWords(tz.timeZone, session.lang),
+            })
+          }}
+        </p>
+        <p data-test="zone-source">
+          {{ t(`settings.zone.source.${tz.timeZoneSource}`) }}
+        </p>
+      </div>
+      <div class="space-y-1" data-field="timeZone">
+        <Label for="zone-name">{{ t('settings.zone.field') }}</Label>
+        <Input
+          id="zone-name"
+          v-model="tzName"
+          list="zone-choices"
+          autocomplete="off"
+          spellcheck="false"
+          class="w-full max-w-sm"
+          :aria-invalid="!!tzIssue"
+          aria-describedby="zone-help"
+          data-test="zone-name"
+        />
+        <datalist id="zone-choices">
+          <option v-for="z in tzChoices" :key="z" :value="z" />
+        </datalist>
+        <HelpText id="zone-help">{{ t('settings.zone.help') }}</HelpText>
+        <FieldError v-if="tzIssue" field="timeZone">{{
+          t(tzIssue)
+        }}</FieldError>
+      </div>
+      <div class="space-y-2">
+        <Label for="zone-reason">{{ t('settings.reason') }}</Label>
+        <Textarea
+          id="zone-reason"
+          v-model="tzReason"
+          rows="2"
+          maxlength="2000"
+          :aria-invalid="tzReasonMissing"
+          data-test="zone-reason"
+          @input="tzReasonMissing = false"
+        />
+        <FieldError v-if="tzReasonMissing" field="zoneReason">{{
+          t('decide.needReason')
+        }}</FieldError>
+        <HelpText>{{
+          t('settings.reasonHelp', { name: session.name })
+        }}</HelpText>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button data-test="zone-set" @click="askZone(false)">
+          {{ t('settings.zone.set') }}
+        </Button>
+        <Button
+          v-if="tz.timeZoneSource === 'set'"
+          variant="outline"
+          data-test="zone-country"
+          @click="askZone(true)"
+        >
+          {{ t('settings.zone.useCountry') }}
+        </Button>
+      </div>
+    </Card>
+
     <section class="space-y-2" data-test="approver-actions">
       <h2 class="font-semibold text-lg">{{ t('settings.log.title') }}</h2>
       <p v-if="!loading && !actions.length" class="text-text-muted">
@@ -350,7 +507,7 @@ function thresholdChange(a: ApproverAction): string {
         <thead role="rowgroup">
           <tr role="row">
             <th role="columnheader">{{ t('settings.log.id') }}</th>
-            <th role="columnheader">{{ t('settings.log.at') }}</th>
+            <th role="columnheader">{{ zoned(t('settings.log.at')) }}</th>
             <th role="columnheader">{{ t('settings.log.who') }}</th>
             <th role="columnheader">
               {{ t('settings.log.change') }}
@@ -364,9 +521,9 @@ function thresholdChange(a: ApproverAction): string {
             <td
               class="whitespace-nowrap"
               role="cell"
-              :data-label="t('settings.log.at')"
+              :data-label="zoned(t('settings.log.at'))"
             >
-              {{ when(a.at) }}
+              {{ whenBare(a.at) }}
             </td>
             <td role="cell" :data-label="t('settings.log.who')">
               {{
@@ -382,6 +539,8 @@ function thresholdChange(a: ApproverAction): string {
                   ? change(a)
                   : a.action === 'set_purchase_order_approval_above'
                   ? thresholdChange(a)
+                  : a.action === 'set_company_time_zone'
+                  ? zoneChange(a)
                   : a.action
               }}
             </td>
@@ -422,6 +581,12 @@ function thresholdChange(a: ApproverAction): string {
                   : 'settings.threshold.confirmSet',
                 { state: thresholdWords(pending.value) }
               )
+            : pending.kind === 'zone'
+            ? pending.value === null
+              ? t('settings.zone.confirmCountry')
+              : t('settings.zone.confirmSet', {
+                  zone: zoneWords(pending.value, session.lang),
+                })
             : t(next ? 'settings.confirm.on' : 'settings.confirm.off')
         }}
       </template>
@@ -430,6 +595,8 @@ function thresholdChange(a: ApproverAction): string {
           {{
             pending.kind === 'threshold'
               ? t('settings.threshold.confirmWhat')
+              : pending.kind === 'zone'
+              ? t('settings.zone.confirmWhat')
               : t(next ? 'settings.confirm.onWhat' : 'settings.confirm.offWhat')
           }}
         </p>
