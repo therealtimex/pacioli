@@ -2416,6 +2416,45 @@ export default language({
     'budgets.more.few': '{count} konta więcej',
     'budgets.more.many': '{count} kont więcej',
     'budgets.more.other': '{count} konta więcej',
+    // #93: projects compared (lib/projectComparison.ts).
+    'nav.projectComparison': 'Porównanie projektów',
+    'budgets.toProjects': 'Porównaj projekty (wydarzenia) w kolejnych latach',
+    'projects.title': 'Porównanie projektów',
+    'projects.intro':
+      'Projekty obok siebie, np. to samo wydarzenie rok po roku: dla każdego konta budżet, wykonanie i wykonanie jako procent budżetu każdego projektu oraz zmiana względem poprzedniego projektu. Budżety ustala agent (set_budget); ta strona je pokazuje i niczego nie zmienia.',
+    'projects.toBudgets': 'Wróć do budżetów',
+    'projects.chosen': 'Projekty do porównania, w kolejności',
+    'projects.pick':
+      'Wybierz projekty do porównania, od najstarszego. Każdy porównywany jest z poprzednim.',
+    'projects.earlier': 'Przesuń {project} wcześniej',
+    'projects.later': 'Przesuń {project} później',
+    'projects.remove': 'Usuń {project}',
+    'projects.add': 'Dodaj projekt',
+    'projects.addChoose': 'Wybierz projekt…',
+    'projects.none':
+      'Nie ma jeszcze projektów. Projekty zakłada się w sekcji Miejsca powstawania kosztów i projekty.',
+    'projects.help':
+      'Dane projektu obejmują cały projekt, niezależnie od dat: każdy zaksięgowany zapis z tym projektem i każdą pozycję budżetu, która go wskazuje, w dowolnym roku obrotowym. Koszty zapłacone w roku przed wydarzeniem liczą się więc do tego wydarzenia.',
+    'projects.conflict':
+      '{project} ma pozycje w budżetach {budgets}, które obejmują ten sam rok, więc jego budżet liczyłby się dwa razy. Wybierz budżety do uwzględnienia.',
+    'projects.whichBudgets': 'Budżety do uwzględnienia',
+    'projects.countThese': 'Uwzględnij te budżety',
+    'projects.counted': 'Uwzględnione budżety: {budgets}.',
+    'projects.countAll': 'Uwzględnij wszystkie budżety',
+    'projects.noRows':
+      'Dla tych projektów nic nie zaplanowano ani nie zaksięgowano.',
+    'projects.frame': 'Porównanie projektów według kont',
+    'projects.percent': '% budżetu',
+    'projects.change': 'Zmiana względem {previous}',
+    'projects.changePercent': 'Zmiana %',
+    'projects.section.income': 'Przychody',
+    'projects.section.expense': 'Koszty',
+    'projects.total.income': 'Przychody razem',
+    'projects.total.expense': 'Koszty razem',
+    'projects.net': 'Wynik (przychody − koszty)',
+    'projects.noBudget': 'brak budżetu',
+    'projects.whole':
+      'Wykonanie liczone jest w kierunku konta (przychody: Ma − Wn; koszty: Wn − Ma). Zapisy zamknięcia roku są pominięte. Procenty zaokrąglone do jednego miejsca po przecinku; „—” oznacza brak podstawy do dzielenia.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Księgowanie się zatrzyma: konto jest wyłączone',
     'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',

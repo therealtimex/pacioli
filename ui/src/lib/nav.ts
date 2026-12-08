@@ -49,7 +49,9 @@ const REPORTS: Link[] = [
   // r40 (#24): India's GST register, for an India company only.
   { to: '/gst', key: 'nav.gst', india: true },
   // #43: budgets against actuals.
-  { to: '/budgets', key: 'nav.budgets' },
+  { to: '/budgets', key: 'nav.budgets', exact: true },
+  // #93: projects (events) compared across years.
+  { to: '/budgets/projects', key: 'nav.projectComparison' },
 ];
 // #71 (task 71, the sections round): quotes, orders and a new invoice,
 // by side (#47's orders are one page for both, by ?side=). Customers and
@@ -288,6 +290,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   'till-cashiers': 'nav.tillCashiers',
   'csv-imports': 'csvImports.title',
   budgets: 'nav.budgets',
+  'project-comparison': 'nav.projectComparison',
   'gst-register': 'gst.title',
 };
 
@@ -320,6 +323,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'gst-register': 'full',
   'statutory-forms': 'full',
   budgets: 'full',
+  'project-comparison': 'full',
   quotes: 'full',
   orders: 'full',
   till: 'full',

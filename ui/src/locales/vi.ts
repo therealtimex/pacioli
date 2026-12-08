@@ -2266,6 +2266,44 @@ export default language({
     'budgets.lineChanged': '{before} → {after} cả năm',
     'budgets.monthsChanged.other': '({count} tháng thay đổi)',
     'budgets.more.other': 'thêm {count} tài khoản',
+    // #93: projects compared (lib/projectComparison.ts).
+    'nav.projectComparison': 'So sánh dự án',
+    'budgets.toProjects': 'So sánh các dự án (sự kiện) qua các năm',
+    'projects.title': 'So sánh dự án',
+    'projects.intro':
+      'Các dự án đặt cạnh nhau, ví dụ một sự kiện qua từng năm: với mỗi tài khoản, ngân sách, thực tế và tỷ lệ thực tế trên ngân sách của từng dự án, cùng mức thay đổi so với dự án trước đó. Agent lập ngân sách (set_budget); trang này chỉ hiển thị, không thay đổi gì.',
+    'projects.toBudgets': 'Quay lại Ngân sách',
+    'projects.chosen': 'Các dự án cần so sánh, theo thứ tự',
+    'projects.pick':
+      'Chọn các dự án cần so sánh, cũ nhất trước. Mỗi dự án được so với dự án đứng trước nó.',
+    'projects.earlier': 'Đưa {project} lên trước',
+    'projects.later': 'Đưa {project} ra sau',
+    'projects.remove': 'Bỏ {project}',
+    'projects.add': 'Thêm dự án',
+    'projects.addChoose': 'Chọn dự án…',
+    'projects.none':
+      'Chưa có dự án nào. Dự án được lập trong mục Trung tâm chi phí và dự án.',
+    'projects.help':
+      'Số liệu của một dự án tính cho cả dự án, bất kể ngày tháng: mọi bút toán đã ghi sổ gắn với dự án và mọi dòng ngân sách ghi tên dự án, ở bất kỳ năm tài chính nào. Vì vậy chi phí trả từ năm trước sự kiện vẫn tính cho sự kiện đó.',
+    'projects.conflict':
+      '{project} có dòng ngân sách trong {budgets}, cùng một năm, nên ngân sách sẽ bị tính hai lần. Hãy chọn các ngân sách cần tính.',
+    'projects.whichBudgets': 'Ngân sách cần tính',
+    'projects.countThese': 'Tính các ngân sách này',
+    'projects.counted': 'Ngân sách được tính: {budgets}.',
+    'projects.countAll': 'Tính mọi ngân sách',
+    'projects.noRows': 'Các dự án này chưa có ngân sách hay số liệu nào.',
+    'projects.frame': 'So sánh dự án theo tài khoản',
+    'projects.percent': '% ngân sách',
+    'projects.change': 'Thay đổi so với {previous}',
+    'projects.changePercent': '% thay đổi',
+    'projects.section.income': 'Doanh thu',
+    'projects.section.expense': 'Chi phí',
+    'projects.total.income': 'Tổng doanh thu',
+    'projects.total.expense': 'Tổng chi phí',
+    'projects.net': 'Chênh lệch (doanh thu − chi phí)',
+    'projects.noBudget': 'không có ngân sách',
+    'projects.whole':
+      'Thực tế tính theo chiều của tài khoản (doanh thu: có − nợ; chi phí: nợ − có). Không tính bút toán kết chuyển cuối năm. Tỷ lệ làm tròn đến một chữ số thập phân; “—” nghĩa là không có số để chia.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Ghi sổ sẽ dừng lại: có tài khoản đã ngừng sử dụng',
     'disabled.item':
