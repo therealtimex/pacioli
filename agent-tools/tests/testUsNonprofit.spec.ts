@@ -188,6 +188,36 @@ test('chart lines for #90 and #94 exist after setup', async (t) => {
   );
 });
 
+test("v2: setup's own accounts sit in the chart's plan", async (t) => {
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'parentAccount', 'accountType'],
+  })) as Any[];
+  t.deepEqual(
+    rows.filter((r) => r.parentAccount && !r.accountNumber).map((r) => r.name),
+    [],
+    'every account under a root has a number'
+  );
+  const bank = rows.find((r) => r.accountType === 'Bank' && r.parentAccount);
+  t.deepEqual(
+    [bank?.name, bank?.accountNumber, bank?.parentAccount],
+    ['1021 - Bank', '1021', '1020 - Bank accounts'],
+    'the bank account: 1021 under 1020'
+  );
+  t.deepEqual(
+    [
+      await fyo.getValue('POSSettings', 'cashSurplusAccount'),
+      await fyo.getValue('POSSettings', 'cashShortageAccount'),
+      rows.find((r) => r.accountNumber === '6970')?.parentAccount,
+    ],
+    [
+      '6970 - Cash over/short',
+      '6970 - Cash over/short',
+      '6000 - Management and general',
+    ],
+    "the till's over/short: 6970 under Management and general"
+  );
+});
+
 test('the festival month, approved and posted', async (t) => {
   const je = async (date: string, ref: string, lines: Any[]) =>
     (
@@ -283,6 +313,93 @@ test('cash flow and changes in net assets: no profit words', async (t) => {
     const csv = (await read(tool, { ...range, format: 'csv' })).csv as string;
     t.notOk(FORBIDDEN.test(csv), `${tool}: none in the CSV`);
   }
+});
+
+test('v2: changes in net assets: without before with, no owner rows while zero', async (t) => {
+  const range = { fromDate: '2026-01-01', toDate: '2026-06-30' };
+  const ce = await read('get_changes_in_equity', range);
+  t.deepEqual(
+    (ce.columns as Any[]).map((c) => c.label),
+    [
+      'Without donor restrictions',
+      'With donor restrictions',
+      'Change in net assets not yet closed',
+    ],
+    'Without donor restrictions first (US practice)'
+  );
+  t.deepEqual(
+    (ce.rows as Any[]).map((r) => r.row),
+    ['opening', 'profit', 'other', 'profitClosed', 'closing'],
+    'no contributions or distributions rows while both are zero'
+  );
+  const csv = (await read('get_changes_in_equity', { ...range, format: 'csv' }))
+    .csv as string;
+  t.ok(
+    csv.startsWith(
+      'period,row,label,withoutDonorRestrictions,withDonorRestrictions,'
+    ),
+    'the CSV columns in the same order'
+  );
+  t.notOk(
+    /contributionsToNetAssets|distributions/i.test(csv),
+    'nor in the CSV'
+  );
+  const pl = (await read('get_profit_and_loss', { ...range, format: 'csv' }))
+    .csv as string;
+  t.ok(
+    pl.includes('income,Total revenue and support,Total revenue and support,'),
+    'P&L CSV: Total revenue and support'
+  );
+  t.ok(
+    pl.includes('expense,Total expenses,Total expenses,'),
+    'P&L CSV: Total expenses'
+  );
+});
+
+test('v2: an entry made directly to net assets is shown, so worded', async (t) => {
+  const { packEquityRows, packText } = (await import(
+    'models/statements/packWords'
+  )) as Any;
+  const z = { amounts: { retainedEarnings: '0.00' }, total: '0.00' };
+  const nz = { amounts: { retainedEarnings: '5.00' }, total: '5.00' };
+  const rows = (c: Any, d: Any) => [
+    { row: 'opening', ...z },
+    { row: 'contributions', ...c },
+    { row: 'distributions', ...d },
+    { row: 'closing', ...z },
+  ];
+  const keys = (rs: Any[]) => rs.map((r) => r.row);
+  t.deepEqual(
+    keys(packEquityRows('us-nonprofit', rows(z, z), [])),
+    ['opening', 'closing'],
+    'both zero: hidden'
+  );
+  t.deepEqual(
+    keys(packEquityRows('us-nonprofit', rows(nz, z), [])),
+    ['opening', 'contributions', 'closing'],
+    'one not zero: shown'
+  );
+  t.deepEqual(
+    keys(packEquityRows('us-nonprofit', rows(z, z), rows(z, nz))),
+    ['opening', 'distributions', 'closing'],
+    'not zero in the comparison: shown in both'
+  );
+  t.deepEqual(
+    keys(packEquityRows(null, rows(z, z), [])),
+    ['opening', 'contributions', 'distributions', 'closing'],
+    'no pack: every row, as before'
+  );
+  t.deepEqual(
+    [
+      packText('us-nonprofit', 'Owner contributions'),
+      packText('us-nonprofit', 'Draws and dividends'),
+    ],
+    [
+      'Entries made directly to net assets: increases',
+      'Entries made directly to net assets: decreases',
+    ],
+    'their words for the pack'
+  );
 });
 
 test('year-end close: into net assets without donor restrictions', async (t) => {
@@ -460,3 +577,218 @@ test('setup refuses the pack for another country', async (t) => {
 });
 
 closeTestFyo(std, __filename);
+
+/* ------------------------------------------------------------------ */
+/* v2 (Product/UX S3 1): statement lines in the chart's order          */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A company with 1.00 on every income, expense and equity leaf (and the
+ * bank), so every line shows; its statements' account column in order.
+ */
+async function everyLine(company: Fyo, chart?: string) {
+  const options = await resolveSetupWizardOptions(company, {
+    country: 'United States',
+    companyName: 'Line Order Society',
+    fiscalYearStart: '2026-01-01',
+    ...(chart ? { chartOfAccounts: chart } : {}),
+  });
+  await setupInstance(':memory:', options, company);
+  const accts = (await company.db.getAllRaw('Account', {
+    fields: ['name', 'rootType', 'isGroup', 'accountType'],
+  })) as Any[];
+  const leaf = (type: string) =>
+    accts.find((a) => a.accountType === type && !Number(a.isGroup)).name;
+  const je = company.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: new Date('2026-06-06T00:00:00'),
+  });
+  let net = 0;
+  for (const a of accts) {
+    if (Number(a.isGroup)) continue;
+    if (!['Income', 'Expense', 'Equity'].includes(a.rootType)) continue;
+    const debit = a.rootType === 'Expense' ? 1 : 0;
+    net += debit ? -1 : 1;
+    await je.append('accounts', {
+      account: a.name,
+      debit: company.pesa(debit),
+      credit: company.pesa(1 - debit),
+    } as Any);
+  }
+  await je.append('accounts', {
+    account: leaf('Bank'),
+    debit: company.pesa(1),
+    credit: company.pesa(0),
+  } as Any);
+  await je.append('accounts', {
+    account: leaf('Cash'),
+    debit: company.pesa(Math.max(net - 1, 0)),
+    credit: company.pesa(Math.max(1 - net, 0)),
+  } as Any);
+  await je.sync();
+  await je.submit();
+  const run = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(company, tool, input)).result as Any;
+  const column = (csv: string, section: string) =>
+    csv
+      .split('\n')
+      .slice(1)
+      .map((l) => l.split(','))
+      .filter((c) => c[0] === section && c[4] !== '')
+      .map((c) => c[1]);
+  const pl = (
+    await run('get_profit_and_loss', {
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+      format: 'csv',
+    })
+  ).csv as string;
+  const bs = (
+    await run('get_balance_sheet', { date: '2026-12-31', format: 'csv' })
+  ).csv as string;
+  return { pl, bs, column };
+}
+
+const ord: Fyo = getTestFyo();
+
+test('v2: the nonprofit statements list lines in account-number order', async (t) => {
+  const { pl, bs, column } = await everyLine(ord, 'us-nonprofit');
+  const num = (c: string[]) => c.map((n) => n.split(' - ')[0]);
+  t.deepEqual(
+    num(column(pl, 'income')),
+    [
+      'Revenue and support',
+      '4100',
+      '4110',
+      '4120',
+      '4130',
+      '4140',
+      '4200',
+      '4210',
+      '4220',
+      '4300',
+      '4310',
+      '4320',
+      '4330',
+      '4340',
+      '4800',
+      '4900',
+      '4910',
+      '4920',
+      '4930',
+    ],
+    'revenue: contributions first, 4800 before other income'
+  );
+  t.deepEqual(
+    num(column(pl, 'expense')),
+    [
+      'Expenses',
+      '5000',
+      '5100',
+      '5200',
+      '5300',
+      '5400',
+      '6000',
+      '6100',
+      '6200',
+      '6300',
+      '6400',
+      '6900',
+      '6950',
+      '6960',
+      '6970',
+      '7000',
+      '7100',
+      '7200',
+      '7300',
+      '8000',
+      '8100',
+      '8200',
+      '8300',
+      '8400',
+      '9000',
+      '9100',
+      '9200',
+      '9300',
+    ],
+    'expenses: program services first'
+  );
+  t.deepEqual(
+    num(column(bs, 'netAssets')),
+    ['Net assets', '3100', '3200'],
+    'net assets: without donor restrictions first'
+  );
+  t.deepEqual(
+    num(column(bs, 'asset')),
+    ['Assets', '1000', '1010', '1020', '1021'],
+    'assets: cash, then the bank under 1020'
+  );
+});
+
+closeTestFyo(ord, __filename);
+
+const ordStd: Fyo = getTestFyo();
+
+test("v2: a Standard company's lines in the chart's own order", async (t) => {
+  const { pl, bs, column } = await everyLine(ordStd);
+  t.deepEqual(
+    column(pl, 'income'),
+    [
+      'Income',
+      'Direct Income',
+      'Sales',
+      'Service',
+      'Indirect Income',
+      'Discounts',
+    ],
+    'income: direct before indirect'
+  );
+  t.deepEqual(
+    column(pl, 'expense'),
+    [
+      'Expenses',
+      'Direct Expenses',
+      'Stock Expenses',
+      'Cost of Goods Sold',
+      'Expenses Included In Valuation',
+      'Stock Adjustment',
+      'Indirect Expenses',
+      'Administrative Expenses',
+      'Commission on Sales',
+      'Depreciation',
+      'Entertainment Expenses',
+      'Freight and Forwarding Charges',
+      'Legal Expenses',
+      'Marketing Expenses',
+      'Miscellaneous Expenses',
+      'Office Maintenance Expenses',
+      'Office Rent',
+      'Postal Expenses',
+      'Print and Stationery',
+      'Round Off',
+      'Salary',
+      'Sales Expenses',
+      'Telephone Expenses',
+      'Travel Expenses',
+      'Utility Expenses',
+      'Write Off',
+      'Exchange Gain/Loss',
+      'Gain/Loss on Asset Disposal',
+      'Cash Over/Short',
+    ],
+    "expenses: the chart's order, setup's Cash Over/Short last"
+  );
+  t.deepEqual(
+    column(bs, 'equity'),
+    [
+      'Equity',
+      'Capital Stock',
+      'Dividends Paid',
+      'Opening Balance Equity',
+      'Retained Earnings',
+    ],
+    "equity: the chart's order"
+  );
+});
+
+closeTestFyo(ordStd, __filename);
