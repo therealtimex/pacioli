@@ -162,6 +162,18 @@
       "target": "Currency"
     },
     {
+      "fieldname": "contribution",
+      "label": "Contribution",
+      "fieldtype": "Select",
+      "description": "Pacioli (#91): whether credits to this Income account are donor contributions (IRS Publication 1771 acknowledgments). Empty: as the parent account. Cash: contributions. In-kind: non-cash contributions (described, not valued). None: not contributions, whatever the parent says.",
+      "options": [
+        { "value": "", "label": "As parent" },
+        { "value": "Cash", "label": "Cash" },
+        { "value": "In-kind", "label": "In-kind" },
+        { "value": "None", "label": "None" }
+      ]
+    },
+    {
       "fieldname": "disabled",
       "label": "Disabled",
       "fieldtype": "Check",

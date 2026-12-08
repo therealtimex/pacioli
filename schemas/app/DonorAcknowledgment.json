@@ -1,0 +1,21 @@
+{
+  "name": "DonorAcknowledgment",
+  "label": "Donor Acknowledgment",
+  "naming": "manual",
+  "isSingle": false,
+  "description": "Pacioli (#91): a donor acknowledgment letter produced for one donor and calendar year, and the contributions it covered as they were then. Not a posting.",
+  "fields": [
+    { "fieldname": "name", "label": "Name", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "party", "label": "Donor", "fieldtype": "Link", "target": "Party", "required": true, "readOnly": true },
+    { "fieldname": "year", "label": "Year", "fieldtype": "Int", "required": true, "readOnly": true },
+    { "fieldname": "date", "label": "Letter Date", "fieldtype": "Date", "required": true, "readOnly": true },
+    { "fieldname": "covered", "label": "Contributions Covered", "fieldtype": "Text", "required": true, "readOnly": true },
+    { "fieldname": "total", "label": "Total Received", "fieldtype": "Currency", "readOnly": true },
+    { "fieldname": "valueInReturn", "label": "Value in Return", "fieldtype": "Currency", "readOnly": true },
+    { "fieldname": "deductible", "label": "Deductible", "fieldtype": "Currency", "readOnly": true },
+    { "fieldname": "letterSha256", "label": "Letter SHA-256", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "producedBy", "label": "Produced By", "fieldtype": "Data", "readOnly": true },
+    { "fieldname": "reason", "label": "Reason", "fieldtype": "Text", "readOnly": true }
+  ],
+  "keywordFields": ["party", "year"]
+}
