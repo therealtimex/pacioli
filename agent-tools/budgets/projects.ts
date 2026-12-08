@@ -84,6 +84,15 @@ export interface ProjectComparison {
   budgets: string[];
   /** v2: per project, in order, the budgets its lines were summed from. */
   budgetsByProject: ProjectBudgets[];
+  /**
+   * v2 (S2-1): budgets of overlapping years naming a listed project in
+   * common, and the one of each that was counted (`budgets` chose it).
+   */
+  overlaps: {
+    projects: string[];
+    budgets: { name: string; fromDate: string; toDate: string }[];
+    counted: string;
+  }[];
   note: string;
   income: ProjectComparisonSection;
   expense: ProjectComparisonSection;
@@ -274,7 +283,8 @@ export function compareProjects(args: {
  * The comparison's CSV: one row per account (or total) and project. v2
  * (lead): the total and net rows name, in `budgets`, the budgets the
  * project's lines were summed from, each with its year ("Events 2024
- * (2024); Events 2025 (2025)").
+ * (2024) + Events 2025 (2025)"); their `account` reads "Total income",
+ * "Total expense" or "Net".
  */
 export function comparisonCsv(
   c: Pick<ProjectComparison, 'income' | 'expense' | 'net'>,
@@ -283,7 +293,7 @@ export function comparisonCsv(
   const named = new Map(
     budgetsByProject.map((p) => [
       p.project,
-      p.budgets.map((b) => `${b.name} (${budgetYear(b)})`).join('; '),
+      p.budgets.map((b) => `${b.name} (${budgetYear(b)})`).join(' + '),
     ])
   );
   const header = [
@@ -325,9 +335,17 @@ export function comparisonCsv(
       for (const f of r.projects)
         out.push(line(key, r.account, r.accountNumber, 'account', f));
     for (const f of c[key].total.projects)
-      out.push(line(key, '', null, 'total', f));
+      out.push(
+        line(
+          key,
+          key === 'income' ? 'Total income' : 'Total expense',
+          null,
+          'total',
+          f
+        )
+      );
   }
-  for (const f of c.net.projects) out.push(line('net', '', null, 'net', f));
+  for (const f of c.net.projects) out.push(line('net', 'Net', null, 'net', f));
   return `${out.join('\n')}\n`;
 }
 

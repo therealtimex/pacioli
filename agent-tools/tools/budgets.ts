@@ -24,6 +24,7 @@ import {
   varianceRows,
 } from '../budgets/budgets';
 import {
+  budgetYear,
   COMPARISON_NOTE,
   compareProjects,
   comparisonCsv,
@@ -832,7 +833,7 @@ export const comparisonInput = s.object({
       min: 1,
       max: 50,
       description:
-        'Count only these budgets\' lines. Needed when a project\'s lines sit in two budgets of overlapping fiscal years (e.g. "Original 2025" and "Revised 2025"), which would otherwise count twice.',
+        'The choice between budgets that overlap: when a project\'s lines sit in two budgets of overlapping fiscal years (e.g. "Original 2025" and "Revised 2025"), which would count twice, name the one to count. Only overlaps are chosen: a budget that overlaps no other always counts. Choosing two of one overlap is refused (CONFLICT), as is choosing none.',
     })
   ),
   format: s.optional(
@@ -882,70 +883,112 @@ export async function projectComparison(
     });
   if (issues.length) throw validationError(issues);
 
-  let only: Set<string> | null = null;
-  if (input.budgets) {
-    only = new Set<string>();
-    for (const [i, typed] of input.budgets.entries()) {
-      const found = await findBudgetName(fyo, typed);
-      if (!found)
-        throw fieldError(
-          `budgets[${i}]`,
-          `budget "${typed}" does not exist (set_budget)`,
-          'NOT_FOUND'
-        );
-      only.add(found);
-    }
+  // The budgets the caller chose between (v2, S2-1: only an overlap's
+  // choice; every other budget counts).
+  const chosen = new Set<string>();
+  for (const [i, typed] of (input.budgets ?? []).entries()) {
+    const found = await findBudgetName(fyo, typed);
+    if (!found)
+      throw fieldError(
+        `budgets[${i}]`,
+        `budget "${typed}" does not exist (set_budget)`,
+        'NOT_FOUND'
+      );
+    chosen.add(found);
   }
-  const lines = (await projectBudgetLines(fyo, projects)).filter(
-    (l) => !only || only.has(l.budget)
-  );
-  const used = [...new Set(lines.map((l) => l.budget))].sort((a, b) =>
+  const allLines = await projectBudgetLines(fyo, projects);
+  const named = [...new Set(allLines.map((l) => l.budget))].sort((a, b) =>
     a.localeCompare(b)
   );
   const dates = new Map<string, { from: string; to: string }>();
-  for (const b of used) {
+  for (const b of named) {
     const one = await getBudget(fyo, b);
     if (one) dates.set(b, { from: one.fromDate, to: one.toDate });
   }
+  const dated = (name: string) => ({
+    name,
+    fromDate: dates.get(name)?.from ?? '',
+    toDate: dates.get(name)?.to ?? '',
+  });
+  const projectsOf = (b: string) =>
+    new Set(allLines.filter((l) => l.budget === b).map((l) => l.project));
+  // Two budgets whose years overlap and that name a listed project in
+  // common would count it twice (an original and its revision): such
+  // budgets, joined, are an overlap, and exactly one of each counts.
+  const parent = new Map(named.map((b) => [b, b]));
+  const root = (b: string): string =>
+    parent.get(b) === b ? b : root(parent.get(b)!);
+  for (const [i, x] of named.entries())
+    for (const y of named.slice(i + 1)) {
+      const dx = dates.get(x);
+      const dy = dates.get(y);
+      if (!dx || !dy || !(dx.from <= dy.to && dy.from <= dx.to)) continue;
+      const px = projectsOf(x);
+      if (![...projectsOf(y)].some((p) => px.has(p))) continue;
+      parent.set(root(y), root(x));
+    }
+  const groups = new Map<string, string[]>();
+  for (const b of named)
+    groups.set(root(b), [...(groups.get(root(b)) ?? []), b]);
+  const overlaps = [...groups.values()]
+    .filter((g) => g.length > 1)
+    .map((g) => {
+      const counts = projects.filter(
+        (p) => g.filter((b) => projectsOf(b).has(p)).length > 1
+      );
+      const picked = g.filter((b) => chosen.has(b));
+      return { projects: counts, members: g, picked };
+    });
+  const unresolved = overlaps.filter((o) => o.picked.length !== 1);
+  if (unresolved.length) {
+    const o = unresolved[0];
+    const names = o.members;
+    const list =
+      names.length === 2
+        ? `${names[0]} and ${names[1]}`
+        : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    const years = [...new Set(names.map((n) => budgetYear(dated(n))))];
+    const both = names.length === 2 ? 'both' : 'all';
+    const why =
+      o.picked.length > 1
+        ? `${o.picked.join(' and ')} were both chosen; choose one of them`
+        : `give \`budgets\` with one of them (e.g. ["${
+            names[names.length - 1]
+          }"]); budgets that overlap no other always count`;
+    throw new AgentToolError(
+      'CONFLICT',
+      `budgets: project "${
+        o.projects[0]
+      }" has lines in ${list}, ${both} for ${years.join(
+        ', '
+      )}; they would count twice: ${why}.`,
+      {
+        field: 'budgets',
+        issues: [
+          { field: 'budgets', message: 'choose one budget of each overlap' },
+        ],
+        project: o.projects[0],
+        budgets: names,
+        overlaps: overlaps.map((x) => ({
+          projects: x.projects,
+          budgets: x.members.map(dated),
+        })),
+      }
+    );
+  }
+  const dropped = new Set(
+    overlaps.flatMap((o) => o.members.filter((b) => b !== o.picked[0]))
+  );
+  const lines = allLines.filter((l) => !dropped.has(l.budget));
+  const used = named.filter((b) => !dropped.has(b));
   // v2 (lead's addition): per project, the budgets its lines were summed
   // from, with their dates, so a reader sees what "budget" means.
   const budgetsByProject = projects.map((project) => ({
     project,
     budgets: used
       .filter((b) => lines.some((l) => l.budget === b && l.project === project))
-      .map((name) => ({
-        name,
-        fromDate: dates.get(name)?.from ?? '',
-        toDate: dates.get(name)?.to ?? '',
-      })),
+      .map(dated),
   }));
-  // Two budgets of overlapping years naming the same project would count
-  // twice (an original and its revision): ask which (plan §6).
-  if (!only) {
-    for (const p of projects) {
-      const mine = used.filter((b) =>
-        lines.some((l) => l.budget === b && l.project === p)
-      );
-      for (const [i, x] of mine.entries())
-        for (const y of mine.slice(i + 1)) {
-          const dx = dates.get(x)!;
-          const dy = dates.get(y)!;
-          if (dx.from <= dy.to && dy.from <= dx.to)
-            throw new AgentToolError(
-              'CONFLICT',
-              `budgets: project "${p}" has lines in budgets "${x}" and "${y}", whose years overlap; they would count twice. Give \`budgets\` to say which to count (e.g. ["${y}"]).`,
-              {
-                field: 'budgets',
-                issues: [
-                  { field: 'budgets', message: 'which budgets to count' },
-                ],
-                project: p,
-                budgets: [x, y],
-              }
-            );
-        }
-    }
-  }
   const accounts = await loadAccounts(fyo);
   const budget = new Map<string, Map<string, Units>>();
   for (const l of lines) {
@@ -966,6 +1009,11 @@ export async function projectComparison(
     currency: companyCurrency(fyo),
     budgets: used,
     budgetsByProject,
+    overlaps: overlaps.map((o) => ({
+      projects: o.projects,
+      budgets: o.members.map(dated),
+      counted: o.picked[0],
+    })),
     note: COMPARISON_NOTE,
     ...figures,
   };
@@ -978,7 +1026,7 @@ export const getProjectComparisonTool: ReadTool = {
   name: 'get_project_comparison',
   kind: 'read',
   description:
-    'Projects compared side by side (#93), e.g. an event across years ("Festival 2023", "Festival 2024", "Festival 2025"): per income and expense account, then each section\'s total and the net (income − expense), for each project in the order given: `budget` (the sum of every budget line naming the project, whatever its budget, fiscal year or month; null: no budget), `actual` (every posted ledger row tagged with the project, any date, in the account\'s own direction; closing entries left out), `percentOfBudget` (actual ÷ budget × 100, one decimal) and `change` from the previous project in the list (`amount` and `percent` of the previous actual; null for the first). A project\'s figures are for the whole project, so costs that start in the year before the event count. A project with no rows shows 0. `budgetsByProject` names, per project, the budgets whose lines were summed (name, fromDate, toDate); `budgets` is their union. Refused: an unknown project (NOT_FOUND), one twice; a project with lines in two budgets of overlapping years (CONFLICT on `budgets`: give `budgets`, the ones to count). format csv adds `csv`. Amounts are exact decimal strings in the company currency.',
+    'Projects compared side by side (#93), e.g. an event across years ("Festival 2023", "Festival 2024", "Festival 2025"): per income and expense account, then each section\'s total and the net (income − expense), for each project in the order given: `budget` (the sum of every budget line naming the project, whatever its budget, fiscal year or month; null: no budget), `actual` (every posted ledger row tagged with the project, any date, in the account\'s own direction; closing entries left out), `percentOfBudget` (actual ÷ budget × 100, one decimal) and `change` from the previous project in the list (`amount` and `percent` of the previous actual; null for the first). A project\'s figures are for the whole project, so costs that start in the year before the event count. A project with no rows shows 0. `budgetsByProject` names, per project, the budgets whose lines were summed (name, fromDate, toDate); `budgets` is their union. Refused: an unknown project (NOT_FOUND), one twice; a project with lines in two budgets of overlapping years, unless `budgets` chooses exactly one of them (CONFLICT on `budgets`; `details.overlaps` lists every overlap with the dates of its budgets). Budgets that overlap no other always count; `overlaps` in the answer says which one of each overlap was counted. format csv adds `csv`. Amounts are exact decimal strings in the company currency.',
   input: comparisonInput,
   async run(ctx, input: ComparisonArgs) {
     return projectComparison(ctx.fyo, input);
