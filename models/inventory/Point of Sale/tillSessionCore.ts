@@ -35,10 +35,10 @@ import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
 import { isPesa } from 'fyo/utils';
 import { ValidationError } from 'fyo/utils/errors';
+import { companyTimeZone, dateIn } from 'models/companyTimeZone';
 import { withDbTransaction } from 'models/dbTransaction';
 import { recordNumberSeriesDiscard } from 'models/numberSeriesDiscard';
 import { ModelNameEnum } from 'models/types';
-import { toCalendarDate } from 'utils/dates';
 import type { Money } from 'pesa';
 
 export class TillSessionError extends ValidationError {
@@ -1352,10 +1352,15 @@ export async function draftTillClosingEntry(
     const fmt = (m: Money) => fyo.format(m, 'Currency');
     const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
       entryType: 'Journal Entry',
-      // The closing count's calendar day where the till is (process time
-      // zone, as every document date).
+      // #84 (lead core2 r109): the closing count's calendar day in the
+      // company's zone, as the session's sales are dated (companyToday),
+      // not the machine's: a session closed short at 23:30 in Los Angeles
+      // on a Ho Chi Minh machine posts its entry on the sales' day.
       date: new Date(
-        `${toCalendarDate(new Date(String(s.closedAt))) ?? ''}T00:00:00`
+        `${dateIn(
+          new Date(String(s.closedAt)),
+          (await companyTimeZone(fyo)).timeZone
+        )}T00:00:00`
       ),
       tillSession: input.session,
       userRemark: [
