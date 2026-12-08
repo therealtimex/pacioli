@@ -11,11 +11,20 @@ import { computed } from 'vue';
 import { t } from '../lib/session';
 import Badge from './ui/Badge.vue';
 
-const props = defineProps<{ status: string; effectiveStatus?: string }>();
+const props = defineProps<{
+  status: string;
+  effectiveStatus?: string;
+  /**
+   * #87 S3-4 (Product/UX r168): a newer request for the same document
+   * exists; an unposted one then reads "Asked again", neutral.
+   */
+  askedAgainAs?: string | null;
+}>();
 
 const shown = computed(() => {
   const e = props.effectiveStatus;
-  return e && e !== props.status ? e : props.status;
+  const s = e && e !== props.status ? e : props.status;
+  return props.askedAgainAs && s !== 'posted' ? 'askedAgain' : s;
 });
 
 const variant = computed(() => {
@@ -33,6 +42,7 @@ const variant = computed(() => {
     case 'lapsed':
       return 'danger';
     case 'unused':
+    case 'askedAgain':
       return 'default';
     default:
       return 'default';

@@ -50,11 +50,12 @@ import {
   companyCurrencyOf,
   documentContentOf,
   firstDrafter,
+  pricingDependent,
   passedOverOnRequest,
 } from './approvals';
 import type { SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
-import { pricingDrift } from './tools/pricingApply';
+import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import { ModelNameEnum } from 'models/types';
 import type { BatchView } from './viewTypes';
 import {
@@ -1807,45 +1808,34 @@ type NotCurrentItem = {
   name: string;
   status: string;
   pricingDrift?: string[];
+  /** #86 S3-5: the same, as facts a page words in its own language. */
+  pricingDriftFacts?: DriftFact[];
 };
-
-/**
- * #86 (lead r165, core-dev-2's r101 proposal): whether a batch item's
- * signed content leans on pricing that can change without its rows: a
- * line's pricing rule, a coupon, or a loyalty redemption.
- */
-function pricingDependent(snapshot: Record<string, unknown>): boolean {
-  const c = documentContentOf(snapshot) ?? {};
-  const lines = Array.isArray(c.items)
-    ? (c.items as Record<string, unknown>[])
-    : [];
-  return (
-    c.redeemLoyaltyPoints === true ||
-    (Array.isArray(c.coupons) && c.coupons.length > 0) ||
-    lines.some((l) => Boolean(l?.pricingRule))
-  );
-}
 
 /**
  * #86: why an unposted sales invoice item's pricing or loyalty redemption
  * no longer holds (posting's own check, pricingDrift), or [] when it does,
  * or when its content leans on none.
  */
-async function itemPricingDrift(fyo: Fyo, item: BatchItem): Promise<string[]> {
+async function itemPricingDrift(
+  fyo: Fyo,
+  item: BatchItem
+): Promise<DriftLine[]> {
   if (item.consumedAt || item.schemaName !== ModelNameEnum.SalesInvoice)
     return [];
   if (!pricingDependent(item.snapshot)) return [];
   if (!(await fyo.db.exists(item.schemaName, item.name))) return [];
   const doc = await loadProjected(fyo, item.schemaName, item.name);
   if (doc.submitted || doc.cancelled) return [];
-  return pricingDrift(fyo, doc);
+  return pricingDriftFacts(fyo, doc);
 }
 
-const pricingChanged = (i: BatchItem, drift: string[]): NotCurrentItem => ({
+const pricingChanged = (i: BatchItem, drift: DriftLine[]): NotCurrentItem => ({
   schemaName: i.schemaName,
   name: i.name,
   status: 'pricing changed',
-  pricingDrift: drift,
+  pricingDrift: drift.map((d) => d.text),
+  pricingDriftFacts: drift.map((d) => d.fact),
 });
 
 /**

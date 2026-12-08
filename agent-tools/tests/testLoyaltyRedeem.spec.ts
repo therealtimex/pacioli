@@ -866,6 +866,10 @@ test('#86 a batch: the item is "pricing changed" (full and quick check), approve
           name: redeeming,
           status: 'pricing changed',
           pricingDrift: [OFF],
+          // #86 S3-5: the same as facts, for the page's own words.
+          pricingDriftFacts: [
+            { kind: 'loyaltyProgram', program: 'Club', state: 'off' },
+          ],
         },
       ],
     ],

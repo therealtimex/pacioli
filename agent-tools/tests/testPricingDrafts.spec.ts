@@ -576,4 +576,56 @@ test('#86 (verifier r119 note 1): a batch item priced by a rule reads pricing ch
   }
 });
 
+test('#86 S3-3 and S3-5 (Product/UX r168): a drifted single lists as stale, like its page; the drift comes as facts too', async (t) => {
+  const inv = (await draft([line('Coup')], { coupons: ['COUP50'] })).name;
+  const id = (
+    await write('request_approval', { schemaName: 'SalesInvoice', name: inv })
+  ).approval.id as string;
+  const listed = async () =>
+    (
+      (
+        await handleApprovalsRequest(
+          {
+            method: 'GET',
+            query: { kind: 'all', limit: '200' },
+            body: undefined,
+            headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+          },
+          { getFyo: () => fyo }
+        )
+      ).payload as Any
+    ).requests.find((r: Any) => r.id === id);
+  t.equal(
+    (await listed()).effectiveStatus,
+    'pending',
+    'asked: pending in the list'
+  );
+  await write('update_coupon_code', { code: 'COUP50', enabled: false });
+  try {
+    const row = await listed();
+    t.deepEqual(
+      [row.effectiveStatus, row.pricingDriftFacts],
+      ['stale', [{ kind: 'coupon', code: 'COUP50', state: 'off' }]],
+      'switched off: stale in the list, with the drift as facts'
+    );
+    const page = await run('get_approval', { id });
+    t.deepEqual(
+      [page.effectiveStatus, page.pricingDrift, page.pricingDriftFacts],
+      [
+        'stale',
+        ['coupon COUP50 is disabled'],
+        [{ kind: 'coupon', code: 'COUP50', state: 'off' }],
+      ],
+      'its page: the same, in English for agents and as facts'
+    );
+  } finally {
+    await write('update_coupon_code', { code: 'COUP50', enabled: true });
+  }
+  t.equal(
+    (await listed()).effectiveStatus,
+    'pending',
+    'switched back on: pending again'
+  );
+});
+
 closeTestFyo(fyo, __filename);

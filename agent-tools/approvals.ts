@@ -76,7 +76,11 @@ import {
   requestPostingOf,
 } from './postingPreview';
 import { canonical } from './store';
-import { pricingDrift } from './tools/pricingApply';
+import {
+  DriftLine,
+  pricingDrift,
+  pricingDriftFacts,
+} from './tools/pricingApply';
 import {
   documentFacts,
   overviewOf,
@@ -443,6 +447,11 @@ export interface ApprovalRecord {
   requestedAt: string | null;
   /** #11: the person who drafted it in the approval UI; null for an agent's request. */
   draftedBy: string | null;
+  /**
+   * #87 (Product/UX r168): who pressed in the approval UI (unsigned, like
+   * requestReason); null for an agent's request or a row written before.
+   */
+  askedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
   decisionReason: string | null;
@@ -496,6 +505,7 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
     draftedBy: (row.draftedBy as string) || null,
+    askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     decisionReason: (row.decisionReason as string) || null,
@@ -861,6 +871,98 @@ async function unusedOf(
 }
 
 /**
+ * #87 S3-4 and askedBy (Product/UX r168): an approval's place among the
+ * requests for the same document and action. `askedAgain`: this one was
+ * asked for in the UI after an earlier request (who asked, for whose
+ * draft, and the earlier one's id, status and signature check).
+ * `askedAgainAs`: a newer request exists (its id), so this page links to it
+ * instead of offering to ask again; never on a posted one.
+ */
+async function requestChain(
+  fyo: Fyo,
+  a: ApprovalRecord,
+  token: string | null,
+  siblings?: ApprovalRecord[]
+): Promise<{
+  askedAgain: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: {
+      id: string;
+      status: string;
+      signatureCheck: SignatureCheck | null;
+    };
+  } | null;
+  askedAgainAs: string | null;
+}> {
+  const rows = (
+    siblings ??
+    (await listApprovalRecords(fyo, {
+      schemaName: a.schemaName,
+      name: a.name,
+      action: a.action,
+    }))
+  ).filter(
+    (r) =>
+      r.id !== a.id &&
+      r.schemaName === a.schemaName &&
+      r.name === a.name &&
+      r.action === a.action
+  );
+  const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
+  const before = (x: ApprovalRecord, y: ApprovalRecord) =>
+    (x.requestedAt ?? '').localeCompare(y.requestedAt ?? '') ||
+    seq(x.id) - seq(y.id);
+  const earlier =
+    rows
+      .filter((r) => before(r, a) < 0)
+      .sort(before)
+      .pop() ?? null;
+  const newest = a.consumedAt
+    ? null
+    : rows
+        .filter((r) => before(r, a) > 0)
+        .sort(before)
+        .pop() ?? null;
+  return {
+    askedAgain:
+      a.askedBy && earlier
+        ? {
+            by: a.askedBy,
+            at: a.requestedAt,
+            draftedBy: a.draftedBy,
+            earlier: {
+              id: earlier.id,
+              status: earlier.status,
+              signatureCheck: token
+                ? approvalSignatureCheck(token, earlier)
+                : null,
+            },
+          }
+        : null,
+    askedAgainAs: newest?.id ?? null,
+  };
+}
+
+/**
+ * #86 (lead r165, core-dev-2's r101 proposal): whether an approval's or
+ * batch item's signed content leans on pricing that can change without its rows: a
+ * line's pricing rule, a coupon, or a loyalty redemption.
+ */
+export function pricingDependent(snapshot: Record<string, unknown>): boolean {
+  const c = documentContentOf(snapshot) ?? {};
+  const lines = Array.isArray(c.items)
+    ? (c.items as Record<string, unknown>[])
+    : [];
+  return (
+    c.redeemLoyaltyPoints === true ||
+    (Array.isArray(c.coupons) && c.coupons.length > 0) ||
+    lines.some((l) => Boolean(l?.pricingRule))
+  );
+}
+
+/**
  * Approval as shown to agents and approvers, with its current standing.
  *
  * `checkPosting` (default true): compare a current draft's posting with the
@@ -873,9 +975,22 @@ async function unusedOf(
 export async function describeApproval(
   fyo: Fyo,
   a: ApprovalRecord,
-  options: { checkPosting?: boolean } = {}
+  options: {
+    checkPosting?: boolean;
+    /**
+     * #86 S3-3 (Product/UX r168): the pricing drift check without the other
+     * posting checks, for the list (only for content that leans on pricing).
+     */
+    checkPricing?: boolean;
+    /**
+     * #87 S3-4: the requests for the same document and action, when the
+     * caller has them (the list); else read here.
+     */
+    siblings?: ApprovalRecord[];
+  } = {}
 ): Promise<ApprovalView> {
   const checkPosting = options.checkPosting ?? true;
+  const checkPricing = checkPosting || options.checkPricing === true;
   let currentContentHash: string | null = null;
   let documentStatus: string | null = null;
   let current = false;
@@ -897,7 +1012,7 @@ export async function describeApproval(
   // pricing rule, coupon or loyalty program changed, switched off or used
   // up since the request (pricingDrift, the posting check's own words).
   // Same reach as postsToDisabled: the details, not the lists.
-  let drift: string[] = [];
+  let drift: DriftLine[] = [];
   if (await fyo.db.exists(a.schemaName, a.name)) {
     const doc = await loadProjected(fyo, a.schemaName, a.name);
     const content = approvalContent(doc, a.action);
@@ -909,20 +1024,24 @@ export async function describeApproval(
         fyo.format(fyo.pesa(x), 'Currency')
       );
     }
-    if (
-      checkPosting &&
+    const open =
       current &&
       !a.consumedAt &&
       a.action === 'submit' &&
       (a.status === 'pending' || a.status === 'approved') &&
-      documentStatus === 'Draft'
-    ) {
+      documentStatus === 'Draft';
+    if (checkPosting && open) {
       const accounts = await disabledPostingAccounts(doc);
       if (accounts.length)
         postsToDisabled.push({ schemaName: a.schemaName, name: a.name, accounts });
-      if (a.schemaName === ModelNameEnum.SalesInvoice)
-        drift = await pricingDrift(fyo, doc);
     }
+    if (
+      checkPricing &&
+      open &&
+      a.schemaName === ModelNameEnum.SalesInvoice &&
+      pricingDependent(a.snapshot)
+    )
+      drift = await pricingDriftFacts(fyo, doc);
   }
 
   const token = approverToken();
@@ -969,6 +1088,8 @@ export async function describeApproval(
     requestKey: a.requestKey,
     requestedAt: a.requestedAt,
     draftedBy: a.draftedBy,
+    askedBy: a.askedBy,
+    ...(await requestChain(fyo, a, token, options.siblings)),
     selfApproved: a.selfApproved,
     decision: a.decidedAt
       ? {
@@ -998,7 +1119,13 @@ export async function describeApproval(
     ...(postsToDisabled.length ? { postsToDisabled } : {}),
     // #86: why posting would refuse it though it reads unchanged; only
     // when there is something to say.
-    ...(drift.length ? { pricingDrift: drift } : {}),
+    ...(drift.length
+      ? {
+          pricingDrift: drift.map((d) => d.text),
+          // #86 S3-5 (Product/UX r168): the same, as facts to word per language.
+          pricingDriftFacts: drift.map((d) => d.fact),
+        }
+      : {}),
     unused,
     postingChecked: checkPosting && Boolean(a.posting),
     // What the approver would approve does not balance: warn, never hide it.
@@ -1253,6 +1380,11 @@ export async function requestApproval(
     draftedBy?: string | null;
     /** #70: a cancel's replacement, as the agent names it (unsigned). */
     replacement?: { schemaName: string; name: string } | null;
+    /**
+     * #87 (Product/UX r168): who pressed, from the approver surface only
+     * (unsigned, shown with the request; draftedBy is the drafter).
+     */
+    askedBy?: string | null;
   }
 ): Promise<{ record: ApprovalRecord; created: boolean; superseded: string[] }> {
   const action: ApprovalAction = args.action ?? 'submit';
@@ -1406,6 +1538,9 @@ export async function requestApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(draftedBy && args.askedBy?.trim()
+          ? { askedBy: args.askedBy.trim() }
+          : {}),
         ...(replacement ? { replacement: JSON.stringify(replacement) } : {}),
       },
       false

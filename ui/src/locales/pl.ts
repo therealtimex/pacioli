@@ -114,6 +114,7 @@ export default language({
     'status.stale': 'Zmienione od wniosku',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
+    'status.askedAgain': 'Poproszono ponownie',
     'status.unused': 'Nieużyta',
     'filter.unused': 'Nieużyte',
     'unused.posted':
@@ -266,6 +267,37 @@ export default language({
       'Księgowanie odrzuciłoby ten szkic w obecnej postaci.',
     'signedPosting.pricing':
       'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie.',
+    'batch.itemState.missing': 'usunięty',
+    'batch.itemState.cancelled': 'anulowany',
+    'batch.itemState.submitted': 'już zaksięgowany',
+    'batch.itemState.changed': 'zmieniony od prośby',
+    'batch.itemState.postsDifferently': 'księguje się inaczej',
+    'batch.itemState.pricingChanged': 'zmiana cennika',
+    'drift.rule.gone': 'reguła cenowa {rule} dla {item} już nie istnieje',
+    'drift.rule.off': 'reguła cenowa {rule} dla {item} jest wyłączona',
+    'drift.rule.couponOnly':
+      'reguła cenowa {rule} dla {item} działa teraz tylko z kodem rabatowym',
+    'drift.rule.changed':
+      'reguła cenowa {rule} dla {item} zmieniła się od przygotowania szkicu',
+    'drift.rule.notApplicable':
+      'reguła cenowa {rule} nie dotyczy już {item} (daty, ilość lub kwota)',
+    'drift.coupon.gone': 'kod rabatowy {code} już nie istnieje',
+    'drift.coupon.off': 'kod rabatowy {code} jest wyłączony',
+    'drift.coupon.usedUp': 'kod rabatowy {code} został wykorzystany',
+    'drift.coupon.notApplicable':
+      'kod rabatowy {code} już nie obowiązuje (daty lub kwoty)',
+    'drift.loyaltyPoints':
+      'klient ma teraz {balance} punktów lojalnościowych do wykorzystania na dzień {date}, a nie {points}, które wykorzystuje ten szkic',
+    'drift.loyaltyProgram.gone':
+      'program lojalnościowy {program} już nie istnieje',
+    'drift.loyaltyProgram.off':
+      'program lojalnościowy {program} jest wyłączony',
+    'drift.loyaltyProgram.usedUp':
+      'program lojalnościowy {program} został wykorzystany',
+    'drift.loyaltyProgram.usedUpOf':
+      'program lojalnościowy {program} został wykorzystany ({used} z {limit} użyć)',
+    'signedPosting.pricingSwitchOn':
+      'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie albo włącz ponownie {names}.',
     'signedPosting.nothing': 'nic',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -419,7 +451,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Nieaktywny (nieprzyjęty)',
     'stock.serialStatus.Delivered': 'Wydany',
     'status.invalid': 'NIEPRAWIDŁOWE',
-    'status.unverifiable': 'Zatwierdź ponownie',
+    'status.unverifiable': 'Wymaga nowej prośby',
 
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
@@ -894,6 +926,7 @@ export default language({
     'history.title': 'Historia',
     'history.drafted': 'Utworzono szkic',
     'history.requested': 'Poproszono o zatwierdzenie',
+    'history.requestedAgain': 'Ponowna prośba o zatwierdzenie',
     'history.approved': 'Zatwierdzono',
     'history.rejected': 'Odrzucono',
     'history.posted': 'Zaksięgowano',
@@ -1054,6 +1087,13 @@ export default language({
     'own.requestAgainText':
       'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
     'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'own.askedAgainFor':
+      '{by} ponownie poprosił(a) o zatwierdzenie {at}, dla szkicu, który przygotował(a) {drafter}.',
+    'own.askedAgainBy': '{by} ponownie poprosił(a) o zatwierdzenie {at}.',
+    'own.earlierKey':
+      '{id} zatwierdzono wcześniejszym kluczem zatwierdzającego.',
+    'own.earlierInvalid':
+      '{id} zatwierdzono, ale jego podpis nie potwierdza się dzisiejszym kluczem.',
     'own.requestedAgain': 'Ponownie poproszono o zatwierdzenie:',
     'own.requestFailed': 'Nie poproszono o zatwierdzenie: {message}',
     'own.failed': 'Nie zatwierdzono ani nie zaksięgowano: {message}',
@@ -2188,7 +2228,7 @@ export default language({
     'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.againHelp':
-      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się albo został odrzucony). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Gotówka',

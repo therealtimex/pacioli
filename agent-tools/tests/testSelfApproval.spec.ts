@@ -30,6 +30,7 @@ import {
 } from '../approvals';
 import { principalKey, runAsApprover } from '../selfApproval';
 import { handleApprovalsRequest } from '../approverHttp';
+import { handleViewRequest } from '../viewHttp';
 import { batchSignatureValid, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -1018,6 +1019,105 @@ test('#87 (verifier r120 note 1): the first recorded drafter, not the latest', a
     [200, first, 'Lan Nguyen'],
     "asked again by someone else: Lan's pending request"
   );
+});
+
+test('#87 (Product/UX r168): askedBy: who asked again, shown on both approvals, in the list and in the History; draftedBy stays the drafter', async (t) => {
+  const je = await draftJE('28.00', 'asked again by Minh (askedBy)');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  t.equal((await decide(first, 'Minh Tran')).status, 200, 'Minh approves');
+  const REPLACED = 'test-approver-token-self-r168-replaced-6543';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const again = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        askedBy: 'Minh Tran',
+        reason: `UI draft ${je} again`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.equal(again.status, 201, 'a new request');
+    const second = again.payload.approval;
+    t.deepEqual(
+      [second.draftedBy, second.askedBy],
+      ['Lan Nguyen', 'Minh Tran'],
+      'draftedBy the drafter, askedBy who pressed'
+    );
+    t.deepEqual(
+      second.askedAgain && {
+        by: second.askedAgain.by,
+        draftedBy: second.askedAgain.draftedBy,
+        earlier: second.askedAgain.earlier,
+        at: second.askedAgain.at === second.requestedAt,
+      },
+      {
+        by: 'Minh Tran',
+        draftedBy: 'Lan Nguyen',
+        earlier: {
+          id: first,
+          status: 'approved',
+          signatureCheck: 'earlierKey',
+        },
+        at: true,
+      },
+      'the new one: asked again by Minh, for Lan’s draft, after the earlier one (approved with an earlier key)'
+    );
+    t.equal(second.askedAgainAs, null, 'nothing newer than it');
+    const old = (await approver('GET', { id: first }, undefined, REPLACED))
+      .payload.approval;
+    t.deepEqual(
+      [old.askedAgainAs, old.askedAgain],
+      [second.id, null],
+      'the old one knows: asked again as the new one'
+    );
+    const list = (
+      await approver('GET', {}, undefined, REPLACED, {
+        kind: 'all',
+        limit: '200',
+      })
+    ).payload.requests as Json[];
+    t.deepEqual(
+      [first, second.id].map(
+        (id) => list.find((r) => r.id === id)?.askedAgainAs ?? null
+      ),
+      [second.id, null],
+      'the list says so too'
+    );
+    const doc = (
+      await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'document',
+          params: { schemaName: 'JournalEntry', name: je },
+          query: {},
+          headers: { authorization: `Bearer ${REPLACED}` },
+        },
+        { getFyo: () => fyo }
+      )
+    ).payload as Json;
+    t.deepEqual(
+      doc.history
+        .filter((h: Json) => h.event === 'requested')
+        .map((h: Json) => [h.ref, h.by, h.again ?? false]),
+      [
+        [first, 'Lan Nguyen', false],
+        [second.id, 'Minh Tran', true],
+      ],
+      'History: asked, then asked again by Minh'
+    );
+    // The first request names no askedBy apart from the drafter.
+    t.equal(
+      (await getApproval(fyo, first))!.askedBy,
+      'Lan Nguyen',
+      'the first: Lan asked'
+    );
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
 });
 
 test('the two paths stay apart', async (t) => {
