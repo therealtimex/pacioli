@@ -15,12 +15,14 @@ import {
   approvalContent,
   contentMatches,
   listApprovalRecords,
+  uncheckable,
+  uncheckableWords,
 } from '../approvals';
 import {
   AGENT_APPROVAL_BATCH,
   MAX_BATCH_DOCUMENTS,
   batchIntegrityProblem,
-  batchSignatureValid,
+  batchSignatureCheck,
   consumeApprovalRef,
   describeBatch,
   getBatch,
@@ -105,7 +107,7 @@ export const getBatchApprovalTool: ReadTool = {
   name: 'get_batch_approval',
   kind: 'read',
   description:
-    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision, how many documents are posted, `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch).',
+    'One approval batch: status (pending, approved, rejected), effectiveStatus (adds stale, partly-posted, posted, invalid, lapsed, and unverifiable: approved with an approver key replaced since, so it posts nothing until a new batch is requested and approved), the summary the approver saw (counts, debit and credit per account, date range), the batch hash, the decision (with `signatureCheck`: valid, invalid, earlierKey or noKey), how many documents are posted, `submitRefusals` (submits of its drafts refused by a core or tool rule, with codes) and `lapsed` (one of its drafts was discarded after such a refusal: the batch posts none of its other drafts, which need a new batch).',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     const batch = await getBatch(ctx.fyo, input.id);
@@ -244,10 +246,26 @@ export async function postApprovedBatch(
   // Lead r42: verified with this company's token only (refused otherwise).
   assertApproverCompany(fyo);
   const token = approverToken();
+  const check = token ? batchSignatureCheck(token, batch) : null;
+  const integrity = batchIntegrityProblem(batch, items);
+  // #87 (lead r164): decided with a key today's can't check. Refused as
+  // before (the gate is unchanged), in words that say why and to ask again.
+  if (check && uncheckable(check) && !integrity) {
+    throw new AgentToolError(
+      'APPROVAL_INVALID',
+      `Approval batch ${batch.id} ${uncheckableWords(
+        check
+      )}. Nothing was posted. It needs approving again: ${
+        batch.till
+          ? `the cashier requests till session ${batch.till.session}'s batch again (closing)`
+          : 'request a new batch (request_batch_approval) for its drafts'
+      }, and an approver approves that one.`,
+      { field: 'batchId', batchId: batch.id, signature: check }
+    );
+  }
   const problem =
-    (!token || !batchSignatureValid(token, batch)
-      ? 'its decision signature does not verify'
-      : null) ?? batchIntegrityProblem(batch, items);
+    (check !== 'valid' ? 'its decision signature does not verify' : null) ??
+    integrity;
   if (problem) {
     throw new AgentToolError(
       'APPROVAL_INVALID',

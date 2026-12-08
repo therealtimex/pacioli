@@ -32,6 +32,7 @@ import {
 import { mainCompany } from '../companies';
 import { archivedCompanies, brokenCompanies } from '../companyFolders';
 import { HttpError, RouteContext, Router } from '../http';
+import { bindingOf } from '../workspaceBinding';
 import { approverAct } from './cashiers';
 
 function approverOnly(ctx: RouteContext): void {
@@ -82,15 +83,34 @@ function withoutWorkspaces(v: RefusalView): RefusalView {
   };
 }
 
+/**
+ * tools r116 (Product/UX's new S3 on 99fbc137): when the company was linked
+ * as the only company left set to a workspace (its tie ended), and since
+ * when, so a tied refusal from before reads in the past. No slug: a further
+ * company's approver reads it too.
+ */
+function settledAt(id: string): string | null {
+  const b = bindingOf(id);
+  return b?.settled === true && b.boundAt ? b.boundAt : null;
+}
+
 function view(ctx: RouteContext) {
   approverOnly(ctx);
   const c = company();
   if (c.id !== MAIN_COMPANY)
     return {
       owner: false,
-      company: { id: c.id, ...withoutWorkspaces(agentRefusalsView(c.id)) },
+      company: {
+        id: c.id,
+        ...withoutWorkspaces(agentRefusalsView(c.id)),
+        settledAt: settledAt(c.id),
+      },
     };
-  const own = { id: c.id, ...agentRefusalsView(c.id) };
+  const own = {
+    id: c.id,
+    ...agentRefusalsView(c.id),
+    settledAt: settledAt(c.id),
+  };
   const installation = agentRefusalsView(INSTALLATION);
   return {
     owner: true,

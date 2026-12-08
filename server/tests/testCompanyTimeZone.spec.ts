@@ -200,6 +200,51 @@ test('time zone (r102): offsets, aliases and rule names refused, saying why; cur
   t.end();
 });
 
+test('time zone (r103): Etc/GMT±0 points to UTC; EST, MST, HST name the place too', (t) => {
+  t.deepEqual(
+    ['Etc/GMT+0', 'Etc/GMT-0', 'etc/gmt+0', 'ETC/GMT-00'].map(timeZoneName),
+    [null, null, null, null],
+    'Etc/GMT±0: refused, as before'
+  );
+  t.deepEqual(
+    ['Etc/GMT+0', 'etc/gmt-0'].map(timeZoneRefusal),
+    ['is an offset of zero, not a place: use UTC', 'is an offset of zero, not a place: use UTC'],
+    'its refusal points to UTC, not to a place name (verifier-2 r102 note 1)'
+  );
+  t.match(timeZoneRefusal('Etc/GMT+1') ?? '', /use a place name \(Asia\/Ho_Chi_Minh\)$/, 'a non-zero offset: as before');
+  t.deepEqual(
+    ['EST', 'est', 'MST', 'HST'].map(timeZoneName),
+    [null, null, null, null],
+    'EST, MST, HST: refused, any case'
+  );
+  t.deepEqual(
+    ['EST', 'mst', 'HST'].map(timeZoneRefusal),
+    [
+      'is an alias of America/Panama; for US Eastern time use America/New_York',
+      'is an alias of America/Phoenix; for US Mountain time use America/Denver',
+      'is an alias of Pacific/Honolulu; for Hawaii use Pacific/Honolulu, for the Aleutian Islands America/Adak',
+    ],
+    "IANA's link, and the place an owner typing it most likely means (verifier-2 r102 note 2)"
+  );
+  t.deepEqual(
+    ['America/Panama', 'America/New_York', 'America/Phoenix', 'America/Denver', 'Pacific/Honolulu', 'America/Adak'].map(
+      timeZoneName
+    ),
+    ['America/Panama', 'America/New_York', 'America/Phoenix', 'America/Denver', 'Pacific/Honolulu', 'America/Adak'],
+    'every name the words offer is taken'
+  );
+  t.deepEqual(
+    ['EST5EDT', 'CET', 'US/Eastern'].map(timeZoneRefusal),
+    [
+      'is a rule name, not a place: use a place name (America/New_York)',
+      'is an alias: use the name it stands for (Europe/Brussels)',
+      'is an alias: use the name it stands for (America/New_York)',
+    ],
+    'rule names and other aliases: as before'
+  );
+  t.end();
+});
+
 test("time zone: the country's, else UTC said so (lead r90: no US guess)", (t) => {
   t.deepEqual(
     ['vn', 'VN', 'ke', 'us', 'ca', 'zz', '', null].map((c) => countryTimeZone(c)),

@@ -761,6 +761,37 @@ test('loyalty points redeemed: the row says where they went; ties before and aft
   );
 });
 
+test("#69 (lead r164) a redeeming invoice cancelled: its loyalty row isn't listed as if it stood", async (t) => {
+  const inv = await sale('ST Loyal', '2026-03-04', 1, '100.00', {
+    redeemLoyaltyPoints: 200,
+  });
+  await post('SalesInvoice', inv);
+  const before = (await view('SalesInvoice', inv)).document;
+  t.deepEqual(
+    rows(before),
+    [['loyalty', null, null, '2.00']],
+    'posted: the loyalty row, 2.00'
+  );
+  const req = await write('request_approval', {
+    schemaName: 'SalesInvoice',
+    name: inv,
+    action: 'cancel',
+  });
+  await approve(req.approval.id);
+  await write('cancel_document', { schemaName: 'SalesInvoice', name: inv });
+  const after = (await view('SalesInvoice', inv)).document;
+  t.equal(
+    Number(await fyo.getValue('SalesInvoice', inv, 'cancelled')),
+    1,
+    'the invoice is cancelled'
+  );
+  t.deepEqual(
+    rows(after),
+    [],
+    'cancelled: no loyalty row (the cancel reversed it)'
+  );
+});
+
 test('close', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
   await closeTestFyo(fyo, __filename);

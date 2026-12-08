@@ -14,6 +14,21 @@ const props = defineProps<{
   posted?: { at: string; by: string } | null;
   /** #11: who drafted it in the approval UI (the record's, signed). */
   draftedBy?: string | null;
+  /**
+   * #87: the approval's or batch's effectiveStatus; `unverifiable` (approved
+   * under a key today's can't check, not posted) says to approve it again.
+   */
+  effectiveStatus?: string;
+  /**
+   * #87 S2 (Product/UX r168): who can ask again for an `unverifiable` one,
+   * so the words don't send the owner to a button that isn't there:
+   * `agent` (an agent's request: ask the agent), `till` (a till session's
+   * batch: its session page, `tillSession` linked), `ui` (a UI draft: its
+   * page's alert already says so, with the button: no sentence here).
+   * Unset: the general sentence.
+   */
+  againVia?: 'agent' | 'till' | 'ui' | null;
+  tillSession?: string | null;
 }>();
 const label = computed(() => decisionLabel(props.decision));
 /**
@@ -21,6 +36,39 @@ const label = computed(() => decisionLabel(props.decision));
  * (self-approved)"), never as an approval by someone else.
  */
 const self = computed(() => props.decision.selfApproved === true);
+/**
+ * #87 (lead r164): signed with an earlier approver key (or none recorded):
+ * today's key can't check it, which isn't tampering. Approved and not
+ * posted (`unverifiable`), it doesn't post: it says to approve it again.
+ */
+const uncheckableText = computed(() => {
+  const check = props.decision.signatureCheck;
+  if (check !== 'earlierKey' && check !== 'noKey') return '';
+  const words = t(
+    check === 'earlierKey'
+      ? 'decision.signatureEarlierKey'
+      : 'decision.signatureNoKey'
+  );
+  return words;
+});
+/**
+ * #87 S2: the sentence after it, for an approved one not posted under such
+ * a key (`unverifiable`). A till batch's ends with its session, linked
+ * after a space (a link glued to punctuation reads as one word: testDesign).
+ * Null: no sentence.
+ */
+const againText = computed<string | null>(() => {
+  if (!uncheckableText.value || props.effectiveStatus !== 'unverifiable')
+    return null;
+  if (props.againVia === 'ui') return null;
+  if (props.againVia === 'till' && props.tillSession)
+    return t('decision.approveAgainTill');
+  return t(
+    props.againVia === 'agent'
+      ? 'decision.approveAgainAgent'
+      : 'decision.approveAgain'
+  );
+});
 </script>
 
 <template>
@@ -65,6 +113,29 @@ const self = computed(() => props.decision.selfApproved === true);
     <Alert v-else-if="decision.signatureValid === false" tone="error">{{
       t('decision.signatureInvalid')
     }}</Alert>
+    <!-- #87: an earlier approver key, or none recorded (uncheckableText). -->
+    <Alert
+      v-else-if="uncheckableText"
+      tone="warn"
+      data-test="decision-signature-uncheckable"
+      :data-check="decision.signatureCheck"
+      >{{ uncheckableText
+      }}<span
+        v-if="againText"
+        data-test="decision-ask-again"
+        :data-via="againVia ?? ''"
+        >{{ ' ' }}{{ againText
+        }}<template v-if="againVia === 'till' && tillSession"
+          >{{ ' '
+          }}<router-link
+            :to="{ name: 'till-session', params: { name: tillSession } }"
+            data-test="decision-till-link"
+            class="link"
+            >{{ tillSession }}</router-link
+          ></template
+        ></span
+      ></Alert
+    >
     <p v-else class="text-text-muted">{{ t('decision.signatureUnknown') }}</p>
     <p v-if="posted" class="text-text-muted">
       {{ t('decision.posted', { at: when(posted.at), by: posted.by }) }}

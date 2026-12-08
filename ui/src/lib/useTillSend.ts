@@ -32,16 +32,20 @@ function detailOf(err: unknown): string {
  * A refusal the till routes name (lib/till.ts TILL_REFUSAL_CODES) in words,
  * with its code; where the server's message names the particulars (which
  * payment, which document, how much), that too. null for anything else
- * (the page's usual handling then).
+ * (the page's usual handling then). `tillDefault`: the till's own default
+ * customer, where the page knows it (lead r132).
  */
-export function tillRefusalText(err: unknown): string | null {
+export function tillRefusalText(
+  err: unknown,
+  tillDefault?: string | null
+): string | null {
   if (!(err instanceof ApiError)) return null;
   // #65 P2: keyed on details.reason first (a view's FORBIDDEN carries it).
   // #79 (Product/UX r111 S3): its words only, without the code; a wait.
   const wait = tillWaitOf(err);
   if (wait) return wait.words;
   // #80 (lead r161): a customer refusal, worded for who asks, with its code.
-  const customer = customerRefusalText(err, session.role);
+  const customer = customerRefusalText(err, session.role, tillDefault);
   if (customer) return `${customer} (${err.code})`;
   const k = tillRefusalKey(err.code);
   if (!k) return null;

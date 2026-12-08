@@ -128,6 +128,13 @@ const node = (kind: TestNode['kind'], tag = '', text = ''): TestNode => {
     scrollIntoView: { value: () => undefined },
     querySelector: { value: (sel: string) => query(n, sel)[0] ?? null },
     querySelectorAll: { value: (sel: string) => query(n, sel) },
+    // tools r118: Node.contains (itself or a descendant), for focusout.
+    contains: {
+      value: (other: TestNode | null | undefined) => {
+        for (let x = other ?? null; x; x = x.parent) if (x === n) return true;
+        return false;
+      },
+    },
   });
   return n;
 };

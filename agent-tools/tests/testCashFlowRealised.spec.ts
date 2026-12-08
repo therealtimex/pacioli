@@ -441,7 +441,7 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
     ]);
     // Half spent on an expense at 26,000: 12,500,000 off the bank's book,
     // a 500,000 gain (515-05).
-    await je('2027-07-01', 'CHI-EUR', [
+    docs.chiEur = await je('2027-07-01', 'CHI-EUR', [
       { account: acc('6422'), debit: '13000000' },
       { account: acc('1122-07'), foreignCredit: '500', exchangeRate: '26000' },
     ]);
@@ -488,6 +488,70 @@ import { Any, APPROVER_TOKEN, harness, line, rows } from './cashFlowHarness';
         }),
         `VN 2027 ${periodicity}, with the EUR bank`
       );
+  });
+
+  // verifier-2 r99 note 1 (their P8, lead r103): the guard on a cash line.
+  // CHI-EUR's EUR bank line with its stored rate changed to 26,500: the line
+  // no longer explains its amount (500 × 26,500 ≠ 13,000,000), so the entry
+  // is read as posted: July's 500,000 stays in operating, not on the
+  // exchange effect. August's sale is untouched. Restored after.
+  test('Vietnam 2027: a EUR bank line whose stored rate no longer explains it: the entry as posted', async (t) => {
+    const [bank] = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['name', 'exchangeRate'],
+      filters: { parent: docs.chiEur, account: acc('1122-07') },
+    })) as Any[];
+    t.equal(
+      Number(bank?.exchangeRate),
+      26000,
+      'CHI-EUR: the bank line at 26,000'
+    );
+    const july = async () => {
+      const cf = await read('get_cash_flow_statement', {
+        fromDate: '2027-06-01',
+        toDate: '2027-08-31',
+        periodicity: 'monthly',
+      });
+      return {
+        cf,
+        got: {
+          realisedExchangeOnCash:
+            line(cf, 'operating', 'realisedExchangeOnCash')?.amounts ?? null,
+          operating: cf.operating.total.amounts,
+          exchangeEffect: cf.exchangeEffect.amounts,
+          netChange: cf.netChange.amounts,
+          reconciles: cf.reconciles,
+        },
+      };
+    };
+    await fyo.db.update('JournalEntryAccount', {
+      name: bank.name,
+      exchangeRate: 26500,
+    });
+    try {
+      const { cf, got } = await july();
+      t.deepEqual(
+        got,
+        {
+          realisedExchangeOnCash: ['0.00', '0.00', '500000.00'],
+          operating: ['0.00', '-12500000.00', '0.00'],
+          exchangeEffect: ['0.00', '0.00', '-500000.00'],
+          netChange: ['0.00', '-12500000.00', '-500000.00'],
+          reconciles: true,
+        },
+        'July as posted: operating −12,500,000, no exchange effect; August as before'
+      );
+      await tieOut(t, cf, 'VN 2027-06..08 (bank line rate changed)');
+    } finally {
+      await fyo.db.update('JournalEntryAccount', {
+        name: bank.name,
+        exchangeRate: 26000,
+      });
+    }
+    t.deepEqual(
+      (await july()).got.exchangeEffect,
+      ['0.00', '500000.00', '-500000.00'],
+      'restored: July’s 500,000 on the exchange effect again'
+    );
   });
 
   test('cleanup: Vietnam', async () => {

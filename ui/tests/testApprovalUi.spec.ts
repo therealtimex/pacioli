@@ -5385,6 +5385,7 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
         fiscalYearStart: '2026-01-01',
         fiscalYearEnd: '2026-12-31',
         chartOfAccounts: 'TT133',
+        timeZone: '',
       },
       {
         companyName: '',
@@ -5393,9 +5394,10 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
         fiscalYearStart: '2026-04-01',
         fiscalYearEnd: '2027-03-31',
         chartOfAccounts: '',
+        timeZone: '',
       },
     ],
-    'a country’s defaults: currency, chart, fiscal year'
+    'a country’s defaults: currency, chart, fiscal year (#84: no zone picked)'
   );
   t.equal(
     formFor({ ...vn, name: 'Åland Islands', currency: null }, '2026-11-29')
@@ -5412,6 +5414,7 @@ test('ui r18: the company setup page (#25), without a server', async (t) => {
         fiscalYearStart: '2026-02-30',
         fiscalYearEnd: '',
         chartOfAccounts: 'X',
+        timeZone: '',
       },
       [vn, india]
     ).map((i) => i.field),
@@ -12402,10 +12405,67 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       till.canRequestAgain({ status: 'open', closedAt: null }, null),
       till.canRequestAgain({ ...counted, status: 'posted' }, null),
       till.canRequestAgain({ ...counted, status: 'closed' }, null),
+      // #87 (verifier-2 r117): approved under a replaced approver key.
+      till.canRequestAgain(
+        { ...counted, status: 'approved' },
+        b({ status: 'approved', effectiveStatus: 'unverifiable' })
+      ),
     ],
-    [true, true, true, false, false, false, false, false, false, false],
-    'asked again: stale, rejected, or approved but no longer able to post; never a current one, a superseded one, an open, a posted or an empty closed session'
+    [true, true, true, false, false, false, false, false, false, false, true],
+    'asked again: stale, rejected, or approved but no longer able to post (some drafts changed, or #87: decided under a replaced key); never a current one, a superseded one, an open, a posted or an empty closed session'
   );
+  // #87 (verifier-2 r117 note 2): a UI draft approved under a replaced key
+  // is asked for again from its approval page.
+  {
+    const { canRequestOwnAgain } = await import('../src/lib/ownDraft');
+    const own = {
+      draftedBy: 'Lan',
+      action: 'submit',
+      effectiveStatus: 'unverifiable',
+      posted: null,
+    };
+    t.deepEqual(
+      [
+        canRequestOwnAgain(own),
+        canRequestOwnAgain({ ...own, draftedBy: null }),
+        canRequestOwnAgain({ ...own, effectiveStatus: 'approved' }),
+        canRequestOwnAgain({ ...own, action: 'cancel' }),
+        canRequestOwnAgain({ ...own, posted: { at: 'x', by: 'y' } }),
+      ],
+      [true, false, false, false, false],
+      "a UI draft's unverifiable approval: asked again from its page; an agent's (the agent asks), a current one, a cancel, a posted one: not"
+    );
+    // #87 (verifier-2 r118): asked again by someone else, the request
+    // names the draft's maker, not the person signed in.
+    const { requestAgainBody } = await import('../src/lib/ownDraft');
+    const a = {
+      draftedBy: 'Lan Nguyen',
+      schemaName: 'JournalEntry',
+      name: 'JV-1001',
+    };
+    t.deepEqual(
+      requestAgainBody(a, 'Minh Tran'),
+      {
+        draftedBy: 'Lan Nguyen',
+        reason:
+          'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again by Minh Tran',
+        schemaName: 'JournalEntry',
+        name: 'JV-1001',
+      },
+      "asked again by Minh: Lan's draft stays Lan's; the reason names who asked"
+    );
+    t.deepEqual(
+      [
+        requestAgainBody(a, 'lan nguyen').draftedBy,
+        requestAgainBody(a, 'lan nguyen').reason,
+      ],
+      [
+        'Lan Nguyen',
+        'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again',
+      ],
+      'asked again by the drafter: no second name'
+    );
+  }
   t.equal(
     view.postingNotice({
       decision: { decision: 'approve' },
@@ -15189,6 +15249,95 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
     ['80mm', '210mm', '215.9mm'],
     'a page’s width from points: an 80 mm receipt, A4 (210 mm), US Letter'
   );
+  t.end();
+});
+
+test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since the request: said on its detail, Approve withheld', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const why = ['loyalty program Club is disabled'];
+  const base = {
+    id: 'APR-1',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    action: 'submit',
+    posting: [
+      { account: 'Debtors', party: 'Loyal', debit: '150.00', credit: '0.00' },
+      { account: 'Sales', party: null, debit: '0.00', credit: '150.00' },
+    ],
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+    snapshotValid: true,
+  };
+  const drifted = { ...base, effectiveStatus: 'stale', pricingDrift: why };
+  t.deepEqual(
+    [
+      v.signedPostingState(base as never),
+      v.signedPostingState(drifted as never),
+      v.signedPostingState({
+        ...drifted,
+        postsDifferently: {
+          account: 'Sales',
+          party: null,
+          approved: 'Cr $150.00',
+          now: 'Cr $140.00',
+        },
+      } as never),
+    ],
+    ['same', 'pricing', 'differs'],
+    'the rows the same but the pricing changed: "pricing", not "same"; rows that differ say so first'
+  );
+  t.deepEqual(
+    [
+      v.approvalApproveBlockers(base as never),
+      v.approvalApproveBlockers(drifted as never),
+      v.approvalApproveBlockers({
+        ...drifted,
+        status: 'approved',
+      } as never),
+    ],
+    [[], ['block.pricingDrift'], []],
+    'pending with drift: Approve withheld, saying why; approved: nothing to approve'
+  );
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const html = await renderSfc(file, { approval: drifted });
+      t.ok(
+        /data-test="pricing-drift"/.test(html) &&
+          /data-state="pricing"/.test(html) &&
+          plain(html).includes(translate(lang, 'signedPosting.pricingTitle')) &&
+          plain(html).includes(
+            translate(lang, 'signedPosting.pricing', { why: why.join('; ') })
+          ) &&
+          !plain(html).includes(translate(lang, 'signedPosting.same')) &&
+          (html.match(/data-test="signed-posting-line"/g) ?? []).length === 2,
+        `${lang}: why, stale, ask the agent to update it; the signed rows, not "still posts exactly this"`
+      );
+      const fresh = await renderSfc(file, { approval: base });
+      t.notOk(/pricing-drift/.test(fresh), `${lang}: fresh: no warning`);
+      t.ok(
+        translate(lang, 'block.pricingDrift') !== 'block.pricingDrift',
+        `${lang}: the Approve blocker in words`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
   t.end();
 });
 
@@ -21753,7 +21902,7 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
         [
           'synth-d',
           'contest',
-          `${ses.t('agentAccess.other.contest', {
+          `${ses.t('agentAccess.other.contestTwo', {
             names: 'Synth D (sample) and Synth E (sample)',
             slug: 'synth-ws-t',
           })} ${open}`,
@@ -21810,7 +21959,7 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
 test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each reason with its own count; dates on one line; “before the link” by the latest refusal; “key” throughout; a call naming a workspace links it', async (t) => {
   const ses = await import('../src/lib/session');
   const co = await import('../src/lib/companies');
-  const { when } = await import('../src/lib/format');
+  const { when, whenBare } = await import('../src/lib/format');
   type N = import('./sfc').TestNode;
   const until = async (ok: () => boolean) => {
     for (let i = 0; i < 100 && !ok(); i++)
@@ -22025,7 +22174,9 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
     const archivedCell = page
       .byTest('companies-archived-row')
       .flatMap((r) => allNodes(r))
-      .find((n) => flat(n) === when(LATER) && n.tag === 'td');
+      // ui r133 (#84 P2): the archived cell is under a zoned heading, so it
+      // holds the bare time (its data-label names the zone).
+      .find((n) => flat(n) === whenBare(LATER) && n.tag === 'td');
     t.ok(
       String(archivedCell?.props.class ?? '')
         .split(/\s+/)
@@ -22103,12 +22254,12 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
       (['vi'] as const).flatMap((l) =>
         ownKeys(l)
           .filter((k) =>
-            (TABLES[l] as Record<string, string>)[k].includes('mã người duyệt')
+            /mã (phê )?duyệt/i.test((TABLES[l] as Record<string, string>)[k])
           )
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'S4-5 in Vietnamese: one word for the approver’s key (mã duyệt)'
+      'S4-5 in Vietnamese: one word for the approver’s key (tools r116, Product/UX: “mã người duyệt”, as on sign-in and setup; no “mã duyệt”)'
     );
     const en = TABLES.en as Record<string, string>;
     t.deepEqual(
@@ -22139,6 +22290,491 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
   } finally {
     ses.signOut();
   }
+  t.end();
+});
+
+test('tools r116 (lead r116 (2), Product/UX): a row’s actions are one Actions disclosure: its full items in order, Escape and a choice close it, focus goes back to it after a dialog, and the actions column has no 16 rem width', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // Outside a panel, a row has one button: Actions.
+    const rowButtons = (id: string) =>
+      allNodes(
+        page
+          .byTest('companies-row')
+          .find((r) => r.props['data-company'] === id)!
+      ).filter((n) => n.tag === 'button' && !allNodes(panel(id)!).includes(n));
+    t.deepEqual(
+      [
+        ['main', 'synth-a', 'synth-b'].map((id) =>
+          rowButtons(id).map((n) => [
+            flat(n),
+            n.props['aria-label'],
+            n.props['aria-controls'] === panel(id)?.props.id,
+            n.props.id,
+          ])
+        ),
+        state(),
+        panel('main')?.props.role,
+      ],
+      [
+        [
+          [
+            [
+              'Actions',
+              'Actions for Synth Main (sample)',
+              true,
+              'companies-actions-button-main',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth A (sample)',
+              true,
+              'companies-actions-button-synth-a',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth B (sample)',
+              true,
+              'companies-actions-button-synth-b',
+            ],
+          ],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        undefined,
+      ],
+      'one Actions button per row, named for its company, controlling its panel (a disclosure, no menu role); all closed'
+    );
+    const word = (k: string) => ses.t(k);
+    t.deepEqual(
+      [items('main'), items('synth-a'), items('synth-b')],
+      [
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-rename', word('companies.rename')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-link', word('companies.link')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+      ],
+      'the items keep their full words, in order: Show agent key, Replace agent key, Link or Unlink; then Show approver key (not main’s) and Rename; Archive last (not main)'
+    );
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const openA = state();
+    call(button('synth-b'), 'onClick');
+    await settle(2);
+    const openB = state();
+    focusedAfter.length = 0;
+    call(box('synth-b'), 'onKeydown', { key: 'Escape', stopPropagation() {} });
+    await settle(4);
+    const escaped = [state(), [...focusedAfter]];
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const toggled = state();
+    // A choice: the menu closes, its dialog opens; Cancel hands focus back
+    // to that row's Actions button.
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    focusedAfter.length = 0;
+    call(inBox('synth-a', 'companies-rename')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length > 0);
+    const chosen = [state(), page.byTest('companies-act').length];
+    call(page.byTest('companies-act-cancel')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length === 0);
+    await settle(4);
+    t.deepEqual(
+      [openA, openB, escaped, toggled, chosen, [...focusedAfter]],
+      [
+        [
+          ['false', false],
+          ['true', true],
+          ['false', false],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['true', true],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          ['#companies-actions-button-synth-b'],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          1,
+        ],
+        ['#companies-actions-button-synth-a'],
+      ],
+      'Actions opens its panel (one at a time); Escape closes it and focus goes back to its button; pressed again it closes; a choice closes it and opens its dialog, and Cancel hands focus back to that row’s Actions'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  const src = fs.readFileSync(
+    path.join(root, 'ui/src/pages/Companies.vue'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      /\.companies-acts\s*\{[^}]*width/.test(src),
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        (TABLES[l] as Record<string, string>)['companies.actions'],
+        (TABLES[l] as Record<string, string>)['companies.actionsFor'],
+      ]),
+    ],
+    [
+      false,
+      [
+        ['Actions', 'Actions for {name}'],
+        ['Thao tác', 'Thao tác cho {name}'],
+        ['Działania', 'Działania: {name}'],
+      ],
+    ],
+    'no 16 rem width on the actions column, so the name gets the room; Actions in en, vi and pl'
+  );
+  t.end();
+});
+
+test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open Actions panel closes it without moving focus: a Tab past its last item, Shift+Tab out of its first; moving inside it, or a pointer on its own Actions button, does not', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // The events a browser sends: focusout bubbles to the row's box, with
+    // relatedTarget the element taking focus (null when none does).
+    const leave = (id: string, to: N | null | undefined) =>
+      call(box(id), 'onFocusout', {
+        currentTarget: box(id),
+        relatedTarget: to ?? null,
+      });
+    const item = (id: string, test: string) =>
+      allNodes(panel(id)!).find((n) => n.props['data-test'] === test);
+    const open = async (id: string) => {
+      call(button(id), 'onClick');
+      await settle(2);
+    };
+    const steps: [string, unknown][] = [];
+    const step = async (name: string, act: () => void) => {
+      focusedAfter.length = 0;
+      act();
+      await settle(4);
+      steps.push([name, [state(), [...focusedAfter]]]);
+    };
+    await open('synth-a');
+    // Tabbing in: the button to the first item, then item to item.
+    await step('Actions → its first item', () =>
+      leave('synth-a', item('synth-a', 'companies-agent-key'))
+    );
+    await step('item → next item', () =>
+      leave('synth-a', item('synth-a', 'companies-replace-key'))
+    );
+    // Tab past the last item: the next row's Actions button.
+    await step('Archive → the next row’s Actions', () =>
+      leave('synth-a', button('synth-b'))
+    );
+    // Shift+Tab out of the first item: its own Actions button.
+    await open('synth-a');
+    await step('first item → its own Actions (Shift+Tab)', () =>
+      leave('synth-a', button('synth-a'))
+    );
+    // Shift+Tab from the Actions button itself, panel open: out of the row.
+    await open('synth-a');
+    await step('Actions → before the row (Shift+Tab)', () =>
+      leave('synth-a', button('main'))
+    );
+    // No relatedTarget (a click on what takes no focus, as a Safari button):
+    // left to the outside pointerdown, so a click on an item still lands.
+    await open('synth-a');
+    await step('to nothing', () => leave('synth-a', null));
+    // A pointer on its own Actions button while focus is in the panel: the
+    // focusout to the button doesn't close it, the click does (not reopen).
+    await step('pointer on Actions, focus out to it, click', () => {
+      call(button('synth-a'), 'onPointerdown');
+      leave('synth-a', button('synth-a'));
+      call(button('synth-a'), 'onClick');
+    });
+    // Another row's focusout while synth-a is closed changes nothing.
+    await open('synth-b');
+    await step('a closed row’s focusout', () =>
+      leave('synth-a', button('main'))
+    );
+    const A = [
+      ['false', false],
+      ['true', true],
+      ['false', false],
+    ];
+    const B = [
+      ['false', false],
+      ['false', false],
+      ['true', true],
+    ];
+    const NONE = [
+      ['false', false],
+      ['false', false],
+      ['false', false],
+    ];
+    t.deepEqual(
+      steps,
+      [
+        ['Actions → its first item', [A, []]],
+        ['item → next item', [A, []]],
+        ['Archive → the next row’s Actions', [NONE, []]],
+        ['first item → its own Actions (Shift+Tab)', [NONE, []]],
+        ['Actions → before the row (Shift+Tab)', [NONE, []]],
+        ['to nothing', [A, []]],
+        ['pointer on Actions, focus out to it, click', [NONE, []]],
+        ['a closed row’s focusout', [B, []]],
+      ],
+      'focus moving into the panel keeps it open; leaving it (Tab past the last item, Shift+Tab out of the first, or out of the row) closes it, focus not moved; no relatedTarget leaves it to the pointerdown; a pointer on Actions closes it by its click'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", never "token"; Vietnamese has one form; a refused sign-in says no server sentence', async (t) => {
+  // What stays: the setting names, the file names, and RealTimeX's own
+  // "API key / Token" field.
+  const KEEP = [
+    'PACIOLI_APPROVER_TOKEN',
+    'PACIOLI_AGENT_TOOL_TOKEN',
+    'approver.token',
+    'agent.token',
+    'API key / Token',
+  ];
+  const READ = /^(signin|setup|till|agentKey|agentAccess|companies|cashiers)\./;
+  const said = (['en', 'vi', 'pl'] as const).flatMap((l) =>
+    Object.entries(TABLES[l] as Record<string, string>)
+      .filter(([k]) => READ.test(k))
+      .filter(([, v]) =>
+        /token/i.test(KEEP.reduce((x, w) => x.split(w).join(''), v))
+      )
+      .map(([k]) => `${l}:${k}`)
+  );
+  const vi = Object.entries(TABLES.vi as Record<string, string>)
+    .filter(([k]) => READ.test(k))
+    .filter(([, v]) => /mã (phê )?duyệt|mã người phê duyệt/i.test(v))
+    .map(([k]) => k);
+  const en = TABLES.en as Record<string, string>;
+  const ses = await import('../src/lib/session');
+  t.deepEqual(
+    [
+      said,
+      vi,
+      en['signin.token'],
+      en['setup.token'],
+      ses.t('signin.wrongToken', { message: 'Invalid approver token.' }),
+      ses.t('signin.expired', { message: 'Invalid approver token.' }),
+    ],
+    [
+      [],
+      [],
+      'Approver key or cashier sign-in',
+      'Approver key',
+      'That key was refused.',
+      'Your key was refused; sign in again.',
+    ],
+    'sign-in, setup, the till, the agent key page, alerts and Companies say “key” (only the setting and file names, and RealTimeX’s field, keep “token”); vi says “mã người duyệt” only; the server’s English sentence (which says “token”) isn’t appended to a refused sign-in'
+  );
   t.end();
 });
 
@@ -22210,7 +22846,9 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       row('synth-t', 'Synth T (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['main'] },
       }),
-      // V and W: another tie; V was also refused from another workspace.
+      // V and W: another tie; V was also refused with no workspace, and
+      // (tools r115, verifier-2 r80 note 2) from a workspace that keeps
+      // another company: that one has its own line, outside the tie's count.
       row('synth-v', 'Synth V (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
         workspaceRefusal: {
@@ -22220,6 +22858,13 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               count: 1,
               firstAt: LINKED,
               lastAt: LINKED,
+              tied: false,
+            },
+            {
+              reason: 'workspace_has_company',
+              count: 2,
+              firstAt: FIRST,
+              lastAt: FIRST,
               tied: false,
             },
           ]),
@@ -22247,6 +22892,27 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           settled: true,
         },
         workspaceRefusal: tiedRefusal(1),
+      }),
+      // tools r116 (Product/UX S4-2): a tie of three says "none of them".
+      row('synth-x', 'Synth X (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-y', 'synth-z'],
+        },
+        // One call refused from it (S4-3: "at", not "since").
+        workspaceRefusal: tiedRefusal(1),
+      }),
+      row('synth-y', 'Synth Y (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-z'],
+        },
+      }),
+      row('synth-z', 'Synth Z (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-y'],
+        },
       }),
     ],
     broken: [],
@@ -22286,6 +22952,8 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
     },
   });
   const sent: [string, Record<string, unknown>][] = [];
+  // tools r116 (Product/UX's new S3): the company left when its tie ended.
+  let settledAt: string | null = null;
   const mocks = (owner: boolean) => ({
     'lib/useApi': {
       api: {
@@ -22294,7 +22962,10 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           owner
             ? view
             : { ...view, owner: false, companies: [view.companies[5]] },
-        agentAccess: async () => tiedAccess(owner),
+        agentAccess: async () => {
+          const a = tiedAccess(owner);
+          return { ...a, company: { ...a.company, settledAt } };
+        },
         linkWorkspace: (async (
           _tk: string,
           id: string,
@@ -22331,7 +23002,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
   try {
     ses.signIn(APPROVER_TOKEN, 'Demo Owner');
     const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
-    await until(() => page.byTest('companies-row').length === 6);
+    await until(() => page.byTest('companies-row').length === 9);
     const cell = (id: string) => ({
       none: inRow(rowOf(page, id), 'companies-workspace-none').length,
       refused: inRow(rowOf(page, id), 'companies-workspace-refused-reason').map(
@@ -22367,13 +23038,47 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
                 at: when(LINKED),
               })} ${ses.tn('companies.workspace.refusedCount', 1)}`,
             ],
+            [
+              'workspace_has_company',
+              `${ses.t('companies.workspace.refused.workspace_has_company', {
+                at: when(FIRST),
+              })} ${ses.tn('companies.workspace.refusedSince', 2, {
+                since: when(FIRST),
+              })}`,
+            ],
           ],
           contest: [
             `${contest('synth-ws-v', 'Synth W (sample)')} ${tieCount(3)}`,
           ],
         },
       ],
-      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books”; a refusal of another kind keeps its own sentence'
+      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books” for them; a refusal of another kind, or from a workspace that keeps another company (verifier-2 r80 note 2), keeps its own sentence outside the tie’s count'
+    );
+    // tools r116 (Product/UX S4-1, S4-3): each reason is a line of its own;
+    // one call in a tie says "at", in Vietnamese too.
+    const xCount = () =>
+      inRow(rowOf(page, 'synth-x'), 'companies-workspace-contest-refused').map(
+        flat
+      );
+    t.deepEqual(
+      [
+        inRow(rowOf(page, 'synth-v'), 'companies-workspace-refused-reason').map(
+          (n) =>
+            String(n.props.class ?? '')
+              .split(/\s+/)
+              .includes('block')
+        ),
+        xCount(),
+      ],
+      [
+        [true, true],
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+      ],
+      'S4-1: each refused reason on a line of its own; S4-3: one call from a tie “at” its time'
     );
     t.deepEqual(
       [
@@ -22432,6 +23137,26 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S4-3: Link on a tied company says what happens to the other either way; after it, the notice also says the other is now linked to the shared workspace'
     );
     page.unmount();
+    // S4-3 in Vietnamese, which has one plural form: its own words for one.
+    ses.session.lang = 'vi';
+    try {
+      const vi = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+      await until(() => vi.byTest('companies-row').length === 9);
+      t.deepEqual(
+        inRow(rowOf(vi, 'synth-x'), 'companies-workspace-contest-refused').map(
+          flat
+        ),
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+        'S4-3, vi: “(1 lệnh gọi từ đó bị từ chối, lúc …)”, not “kể từ”'
+      );
+      vi.unmount();
+    } finally {
+      ses.session.lang = 'en';
+    }
 
     // The owner's Home: one line per tie (S4-1), U's before its link
     // (S4-2); main's own tie alert isn't shown above its tie line (S3).
@@ -22451,7 +23176,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'main',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth Main (sample) and Synth T (sample)',
               slug: 'synth-ws-t',
             })} ${open}`,
@@ -22459,7 +23184,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'synth-v',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth V (sample) and Synth W (sample)',
               slug: 'synth-ws-v',
             })} ${open}`,
@@ -22471,10 +23196,18 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               name: 'Synth U (sample)',
             })} ${open}`,
           ],
+          [
+            'synth-x',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth X (sample), Synth Y (sample), and Synth Z (sample)',
+              slug: 'synth-ws-x',
+            })} ${open}`,
+          ],
         ],
         0,
       ],
-      'the owner’s Home: each tie once, naming both companies and the workspace; U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
+      'the owner’s Home: each tie once, naming its companies and the workspace (two: “neither is linked”, tools r116 S4-2; three: “none of them”); U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
     );
     home.unmount();
 
@@ -22501,6 +23234,69 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S3: a further approver reads that the key came from a workspace two companies are set to, refused until the owner links one, and to ask the owner (not “keeps another company’s books”)'
     );
     approver.unmount();
+    // tools r116 (Product/UX's new S3): the tie ended by the other company's
+    // first call, U linked as the one left: the alert stays, in the past,
+    // with nothing to ask or open; Dismiss is what's left.
+    settledAt = LINKED;
+    const after = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => after.byTest('home-agent-alert').length > 0);
+    const settledAlert = after.byTest('home-agent-alert')[0];
+    const inAlert = (id: string) =>
+      allNodes(settledAlert).filter((n) => n.props['data-test'] === id);
+    t.deepEqual(
+      [
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied_settled', {
+            at: when(REFUSED),
+            linkedAt: when(LINKED),
+          })
+        ),
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied', { at: when(REFUSED) })
+        ),
+        inAlert('home-agent-alert-ask-owner').length,
+        inAlert('home-agent-alert-action').length,
+        inAlert('home-agent-alert-dismiss').length,
+      ],
+      [true, false, 0, 0, 1],
+      'new S3: once the tie ended with this company linked, its tied refusal is told in the past, with when it was linked; no “ask the owner”, no Open Companies, only Dismiss'
+    );
+    after.unmount();
+    settledAt = null;
+    const alertOf = (settled: string | null, at = REFUSED) =>
+      aa.openAlerts({
+        ...tiedAccess(false),
+        company: {
+          ...tiedAccess(false).company,
+          byReason: [{ ...tiedAccess(false).company.byReason[0], lastAt: at }],
+          settledAt: settled,
+        },
+      } as never)[0].settledAt;
+    t.deepEqual(
+      [
+        alertOf(LINKED),
+        alertOf(FIRST),
+        alertOf(null),
+        aa.alertReasonKey({
+          reason: 'workspace_has_company',
+          tied: true,
+          settledAt: LINKED,
+        }),
+        aa.alertReasonKey({
+          reason: 'workspace_mismatch',
+          tied: false,
+          settledAt: LINKED,
+        }),
+      ],
+      [
+        LINKED,
+        null,
+        null,
+        'agentAccess.reason.workspace_tied_settled',
+        'agentAccess.reason.workspace_mismatch',
+      ],
+      'new S3: the past words only for a tied refusal from before the settle (a link older than the refusal, or none, keeps the tie’s words)'
+    );
     t.deepEqual(
       [
         aa.entryShortKey({ reason: 'workspace_has_company', tied: true }),
@@ -22534,12 +23330,15 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           'companies.act.what.linkTied',
           'companies.done.linkSettled',
           'companies.refused.workspaceContested',
+          'agentAccess.reason.workspace_tied_settled',
+          'agentAccess.other.contestTwo',
+          'companies.workspace.contestRefusedOnce',
         ]
           .filter((k) => !(TABLES[l] as Record<string, string>)[k])
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'the r113 words in en, vi and pl'
+      'the r113 and r116 words in en, vi and pl'
     );
   } finally {
     ses.signOut();
@@ -24861,7 +25660,7 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   const eLedger = await ledgerOf(
     Object.fromEntries(
       Object.entries(eLink.query).filter(
-        ([k]) => !['via', 'back', 'figure'].includes(k)
+        ([k]) => !['via', 'back', 'figure', 'figurePeriod'].includes(k)
       )
     )
   );
@@ -24907,7 +25706,9 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
           })
         ),
         /\b(Dr|Cr)\b/.test(parts),
-        Object.keys(sent).filter((k) => ['via', 'back', 'figure'].includes(k)),
+        Object.keys(sent).filter((k) =>
+          ['via', 'back', 'figure', 'figurePeriod'].includes(k)
+        ),
         backLink?.props.href,
         backLink?.props['data-via'],
         backLink && textOf(backLink).trim(),
@@ -24950,6 +25751,21 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   } finally {
     lp.unmount();
   }
+
+  /** A link's query as a comparable key: non-empty values, sorted. */
+  const qKey = (q: Record<string, unknown>) =>
+    JSON.stringify(
+      Object.entries(q)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => [k, String(v)])
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    );
+  const withoutOrigin = (q: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(q).filter(
+        ([k]) => !['via', 'back', 'figure', 'figurePeriod'].includes(k)
+      )
+    );
 
   // Lead r130: a cash-flow figure's ledger says the figure as the cash flow
   // shows it, beside the movement; its way back is the cash flow.
@@ -25000,22 +25816,55 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
         cfAccount.total
       )})" beside the movement; "← Cash flow statement" goes back`
     );
+    // Lead r132 (Product/UX S3): the ledger's own To changes; the figure is
+    // for the cash flow's period, so it leaves the chip; the movement is the
+    // new period's; the way back keeps the cash flow's own period.
+    const toField = allNodes(cp.root).find(
+      (n) => n.tag === 'input' && n.props.id === 'period-to'
+    );
+    const onInput = toField?.props.onInput;
+    for (const f of Array.isArray(onInput) ? onInput : [onInput])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)({ target: { value: '2026-06-30' } });
+    await until(
+      () =>
+        cp.route().query.to === '2026-06-30' &&
+        !textOf(cp.byTest('ledger-filter-parts')[0]).includes('(in the cash')
+    );
+    for (let i = 0; i < 10; i++) await settle(2);
+    const half = await ledgerOf({
+      ...withoutOrigin(cLink.query),
+      to: '2026-06-30',
+    });
+    const hparts = textOf(cp.byTest('ledger-filter-parts')[0]).replace(
+      /\s+/g,
+      ' '
+    );
+    const hBack = cp.byTest('ledger-back')[0];
+    t.deepEqual(
+      [
+        cp.route().query.to,
+        hparts.includes(
+          translate('en', 'ledger.filter.movement', {
+            amount: fmt.drcr(half.movement),
+          }).replace(/\s+/g, ' ')
+        ),
+        hparts.includes('(in the cash flow'),
+        hBack?.props.href,
+      ],
+      [
+        '2026-06-30',
+        true,
+        false,
+        `/cf?${new URLSearchParams(cfBack).toString()}`,
+      ],
+      `lead r132: the ledger's To changed to 2026-06-30: the chip has that period's movement (${fmt.drcr(
+        half.movement
+      )}) and no cash flow figure; "← Cash flow statement" still goes back to the cash flow's own period`
+    );
   } finally {
     cp.unmount();
   }
-
-  /** A link's query as a comparable key: non-empty values, sorted. */
-  const qKey = (q: Record<string, unknown>) =>
-    JSON.stringify(
-      Object.entries(q)
-        .filter(([, v]) => v !== undefined && v !== null && v !== '')
-        .map(([k, v]) => [k, String(v)])
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    );
-  const withoutOrigin = (q: Record<string, string>) =>
-    Object.fromEntries(
-      Object.entries(q).filter(([k]) => !['via', 'back', 'figure'].includes(k))
-    );
 
   // verifier-2 r24 Y5: the P&L by cost centre, mounted. The Unassigned
   // column's figures link to the ledger of the rows with no centre; that
@@ -25232,6 +26081,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
   );
   // Lead r130: a link carries where it came from; the ledger's way back.
   const per = { from: '2026-01-01', to: '2026-03-31' };
+  const perKey = '2026-01-01..2026-03-31';
   t.deepEqual(
     [
       st.ledgerLink('Cash', per, {
@@ -25249,9 +26099,25 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
         per
       ),
       st.ledgerBack({ via: 'bs', back: 'date=2026-03-31' }, per),
-      st.ledgerBack({ via: 'cf', back: '', figure: '-190050.10' }, per),
-      st.ledgerBack({ via: 'cf', figure: '1e3' }, per).figure,
-      st.ledgerBack({ via: 'pl', figure: '5.00' }, per).figure,
+      st.ledgerBack(
+        { via: 'cf', back: '', figure: '-190050.10', figurePeriod: perKey },
+        per
+      ),
+      st.ledgerBack({ via: 'cf', figure: '1e3', figurePeriod: perKey }, per)
+        .figure,
+      st.ledgerBack({ via: 'pl', figure: '5.00', figurePeriod: perKey }, per)
+        .figure,
+      // Lead r132: the ledger's own dates changed (To 2026-10-05), so the
+      // figure is for another period; and a figure without its period.
+      st.ledgerBack(
+        {
+          via: 'cf',
+          figure: '-190050.10',
+          figurePeriod: '2026-10-01..2026-11-30',
+        },
+        { from: '2026-10-01', to: '2026-10-05' }
+      ),
+      st.ledgerBack({ via: 'cf', figure: '-190050.10' }, per).figure,
       st.ledgerBack({ via: 'toString' }, per),
       st.ledgerBack({}, per),
     ],
@@ -25262,6 +26128,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
         via: 'cf',
         back: 'from=2026-01-01&periodicity=none',
         figure: '-190050.10',
+        figurePeriod: perKey,
       },
       { account: 'Sales', ...per, via: 'pl', back: 'to=2026-03-31' },
       {
@@ -25280,10 +26147,16 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
       { via: 'cf', to: { path: '/cf', query: {} }, figure: '-190050.10' },
       null,
       null,
+      {
+        via: 'cf',
+        to: { path: '/cf', query: {} },
+        figure: null,
+      },
+      null,
       { via: null, to: { path: '/tb', query: per }, figure: null },
       { via: null, to: { path: '/tb', query: per }, figure: null },
     ],
-    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal'
+    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal, and (lead r132) only while the ledger shows the period it is for; the way back keeps the statement’s own period'
   );
   t.deepEqual(
     [
@@ -30428,6 +31301,845 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
     'a credit note: what it took off its original (linked), no refunds yet, still owed back; no due date or overdue'
   );
   cnPage.unmount();
+  t.end();
+});
+
+test('#87 (lead r164): a decision with an earlier approver key is said as one, not as tampered', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  // SSR escapes the words' apostrophes ("can't"): decode before comparing.
+  const text = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const decision = (
+    signatureCheck: string,
+    signatureValid: boolean | null
+  ) => ({
+    decision: 'approve',
+    approverId: 'Lan',
+    approverKind: 'human',
+    reason: 'checked',
+    decidedAt: '2026-04-20T10:00:00Z',
+    keyId: '0123456789abcdef',
+    signatureValid,
+    signatureCheck,
+  });
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const earlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(earlier).includes(translate(lang, 'decision.signatureEarlierKey')) &&
+        text(earlier).includes(translate(lang, 'decision.approveAgain')) &&
+        !text(earlier).includes(translate(lang, 'decision.signatureInvalid')) &&
+        /data-check="earlierKey"/.test(earlier) &&
+        /data-tone="warn"/.test(earlier),
+      `${lang}: approved, not posted, an earlier key: said so (a warning), and to approve it again; not "invalid"`
+    );
+    // #87 S2 (Product/UX r168): the sentence names who can ask again.
+    const via = (againVia: string, tillSession: string | null = null) =>
+      renderSfc(record, {
+        decision: decision('earlierKey', null),
+        effectiveStatus: 'unverifiable',
+        againVia,
+        tillSession,
+      });
+    const agent = text(await via('agent'));
+    t.ok(
+      agent.includes(translate(lang, 'decision.approveAgainAgent')) &&
+        !agent.includes(translate(lang, 'decision.approveAgain')) &&
+        // The second sentence starts with a space: the two don't run together.
+        /data-test="decision-ask-again"[^>]*> \S/.test(await via('agent')),
+      `${lang}: an agent's request: ask the agent to request approval again`
+    );
+    const uiHtml = await via('ui');
+    t.ok(
+      text(uiHtml).includes(translate(lang, 'decision.signatureEarlierKey')) &&
+        !/data-test="decision-ask-again"/.test(uiHtml),
+      `${lang}: a UI draft: the key line only (the alert above has the button)`
+    );
+    const tillHtml = await via('till', 'TILL-0007');
+    t.ok(
+      text(tillHtml).includes(
+        `${translate(lang, 'decision.approveAgainTill')} TILL-0007`
+      ) &&
+        /data-test="decision-till-link"[^>]*>TILL-0007</.test(tillHtml) &&
+        !text(tillHtml).includes(translate(lang, 'decision.approveAgain')),
+      `${lang}: a till batch: ask again on its till session page, the session linked`
+    );
+    const noSession = text(await via('till', null));
+    t.ok(
+      noSession.includes(translate(lang, 'decision.approveAgain')) &&
+        !noSession.includes(translate(lang, 'decision.approveAgainTill')),
+      `${lang}: a till batch whose session isn't known: the general sentence`
+    );
+    const postedEarlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'posted',
+    });
+    t.ok(
+      text(postedEarlier).includes(
+        translate(lang, 'decision.signatureEarlierKey')
+      ) &&
+        !text(postedEarlier).includes(translate(lang, 'decision.approveAgain')),
+      `${lang}: posted with an earlier key: said so, nothing to approve again`
+    );
+    const noKey = await renderSfc(record, {
+      decision: decision('noKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(noKey).includes(translate(lang, 'decision.signatureNoKey')) &&
+        !text(noKey).includes(translate(lang, 'decision.signatureInvalid')),
+      `${lang}: no key recorded: unchecked, not "invalid"`
+    );
+    const tampered = await renderSfc(record, {
+      decision: decision('invalid', false),
+      effectiveStatus: 'invalid',
+    });
+    t.ok(
+      text(tampered).includes(translate(lang, 'decision.signatureInvalid')) &&
+        !/data-test="decision-signature-uncheckable"/.test(tampered),
+      `${lang}: failing under its own key: still "SIGNATURE INVALID"`
+    );
+    const shown = await renderSfc(badge, {
+      status: 'approved',
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      /data-status="unverifiable"/.test(shown) &&
+        text(shown).includes(translate(lang, 'status.unverifiable')),
+      `${lang}: the badge says "${translate(lang, 'status.unverifiable')}"`
+    );
+  }
+  session.lang = 'en';
+  t.equal(translate('en', 'status.unverifiable'), 'Approve again');
+  t.equal(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'unverifiable',
+    }),
+    null,
+    'no "the agent posts it next" for one that posts nothing'
+  );
+  t.notEqual(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'approved',
+    }),
+    null,
+    'control: an approved one still says it'
+  );
+});
+
+test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours away; a fallback company in UTC; calendar dates unchanged', async (t) => {
+  const ses = await import('../src/lib/session');
+  const fmt = await import('../src/lib/format');
+  const zl = await import('../src/lib/zone');
+  type N133 = import('./sfc').TestNode;
+  const flat = (n: N133 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N133 | undefined, value: string) => {
+    for (const hd of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(hd) ? hd : [hd])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  // The oracle: Intl's own wall clock for a zone, not zone.ts.
+  const wall = (iso: string, zone: string) =>
+    new Date(iso).toLocaleString('sv-SE', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+  const HCM = 'Asia/Ho_Chi_Minh';
+  const LA = 'America/Los_Angeles';
+  const AT = '2026-12-07T07:05:00.000Z';
+  const wasTZ = process.env.TZ;
+  const wasView = ses.session.companyView;
+  const wasLang = ses.session.lang;
+  // The "browser" is in Los Angeles: 15 hours behind Ho Chi Minh in December.
+  process.env.TZ = LA;
+  ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+  try {
+    t.deepEqual(
+      [zl.browserZone(), new Date(AT).getHours(), wall(AT, HCM), wall(AT, LA)],
+      [LA, 23, '2026-12-07 14:05', '2026-12-06 23:05'],
+      'the browser here: Los Angeles, 23:05 on the 6th when it is 14:05 on the 7th in Ho Chi Minh'
+    );
+
+    // 1. The wall clock in a zone; midnight is 00 (never 24).
+    t.deepEqual(
+      [
+        zl.zonedParts(AT, HCM),
+        zl.zonedParts(AT, LA),
+        zl.zonedParts(AT, 'UTC'),
+        zl.zonedParts('2026-12-31T17:00:00Z', HCM),
+        zl.zonedParts('not a time', HCM),
+      ],
+      [
+        { date: '2026-12-07', time: '14:05' },
+        { date: '2026-12-06', time: '23:05' },
+        { date: '2026-12-07', time: '07:05' },
+        { date: '2027-01-01', time: '00:00' },
+        null,
+      ],
+      'zonedParts: the date and HH:mm in the zone asked, whatever the browser’s'
+    );
+    t.deepEqual(
+      [
+        zl.isZone(HCM),
+        zl.isZone('Mars/Base'),
+        zl.isZone(''),
+        zl.shownZone('Mars/Base'),
+        zl.shownZone(null),
+        zl.shownZone(HCM),
+      ],
+      [true, false, false, LA, LA, HCM],
+      'a zone the browser doesn’t know, or none: the browser’s, named as such'
+    );
+
+    // 2. The zone's name for people, in en, vi and pl.
+    const names = [
+      'Asia/Ho_Chi_Minh',
+      'Asia/Saigon',
+      'Europe/Warsaw',
+      'America/New_York',
+      'America/Port_of_Spain',
+      'UTC',
+      'Etc/UTC',
+    ];
+    t.deepEqual(
+      (['en', 'vi', 'pl'] as const).map((l) =>
+        names.map((z) => zl.zoneLabel(z, l))
+      ),
+      [
+        [
+          'Ho Chi Minh',
+          'Ho Chi Minh',
+          'Warsaw',
+          'New York',
+          'Port of Spain',
+          'UTC',
+          'UTC',
+        ],
+        [
+          'TP Hồ Chí Minh',
+          'TP Hồ Chí Minh',
+          'Warsaw',
+          'New York',
+          'Port of Spain',
+          'UTC',
+          'UTC',
+        ],
+        [
+          'Ho Chi Minh',
+          'Ho Chi Minh',
+          'Warszawa',
+          'Nowy Jork',
+          'Port of Spain',
+          'UTC',
+          'UTC',
+        ],
+      ],
+      'zoneLabel: the language’s own name for a place it has, else the IANA name’s last part with spaces; UTC as UTC'
+    );
+    const cityKeys = (l: 'en' | 'vi' | 'pl') =>
+      Object.keys(TABLES[l])
+        .filter((k) => k.startsWith('zone.city.'))
+        .sort();
+    t.deepEqual(
+      [
+        cityKeys('vi'),
+        cityKeys('pl'),
+        cityKeys('en').every((k) => zl.isZone(k.slice('zone.city.'.length))),
+      ],
+      [cityKeys('en'), cityKeys('en'), true],
+      'the same place names in en, vi and pl, each a zone this runtime knows'
+    );
+    t.deepEqual(
+      [
+        zl.zoneWords(HCM, 'en'),
+        zl.zoneWords('UTC', 'en'),
+        zl.zoneChoices(['America/Chicago']),
+        zl.zoneChoices().includes('UTC'),
+        zl.zoneChoices().length > 100,
+      ],
+      [
+        'Ho Chi Minh (Asia/Ho_Chi_Minh)',
+        'UTC',
+        ['America/Chicago'],
+        true,
+        true,
+      ],
+      'zoneWords names the place and the IANA name; a zone field suggests the country’s zones, else every zone with UTC'
+    );
+
+    // 3. when, whenBare, zoned, day: the company in Ho Chi Minh.
+    const real = (
+      await api.view<{ company: import('../src/lib/views').CompanyView }>(
+        APPROVER_TOKEN,
+        'company'
+      )
+    ).company;
+    const at = (lang: 'en' | 'vi' | 'pl') => {
+      ses.session.lang = lang;
+      return [
+        fmt.when(AT),
+        fmt.whenBare(AT),
+        fmt.zoned('X'),
+        fmt.day('2026-12-07'),
+      ];
+    };
+    ses.session.companyView = { ...real, timeZone: HCM, timeZoneSource: 'set' };
+    const inHcm = [at('en'), at('vi'), at('pl')];
+    ses.session.companyView = {
+      ...real,
+      timeZone: 'UTC',
+      timeZoneSource: 'fallback',
+    };
+    const inUtc = at('en');
+    ses.session.companyView = null;
+    const noView = at('en');
+    ses.session.companyView = { ...real, timeZone: HCM, timeZoneSource: 'set' };
+    const todayHcm = fmt.today() === zl.zonedParts(new Date(), HCM)!.date;
+    t.deepEqual(
+      [inHcm, inUtc, noView, todayHcm],
+      [
+        [
+          [
+            '2026-12-07 14:05 (Ho Chi Minh)',
+            '2026-12-07 14:05',
+            'X (Ho Chi Minh)',
+            '2026-12-07',
+          ],
+          [
+            '2026-12-07 14:05 (giờ TP Hồ Chí Minh)',
+            '2026-12-07 14:05',
+            'X (giờ TP Hồ Chí Minh)',
+            '2026-12-07',
+          ],
+          [
+            '07.12.2026 14:05 (Ho Chi Minh)',
+            '07.12.2026 14:05',
+            'X (Ho Chi Minh)',
+            '07.12.2026',
+          ],
+        ],
+        ['2026-12-07 07:05 (UTC)', '2026-12-07 07:05', 'X (UTC)', '2026-12-07'],
+        [
+          '2026-12-06 23:05 (Los Angeles)',
+          '2026-12-06 23:05',
+          'X (Los Angeles)',
+          '2026-12-07',
+        ],
+        true,
+      ],
+      'when: the company’s wall clock with its zone named (en, vi, pl); a fallback company in UTC; before the company view, the browser’s, named; the calendar date as it is; today is the company’s'
+    );
+    ses.session.lang = 'en';
+
+    // 4. The suite's company is in the United States: several zones, none
+    // picked, so the server gives UTC (fallback). Home says so, once.
+    t.deepEqual(
+      [real.timeZone, real.timeZoneSource],
+      ['UTC', 'fallback'],
+      'the server: a United States company with no zone picked reads UTC (fallback)'
+    );
+    ses.session.companyView = real;
+    const home = await mountApp('Home.vue', '/');
+    await until(
+      () =>
+        home.byTest('home-company')[0] !== undefined &&
+        home.text('home-company') !== ''
+    );
+    await until(() => home.byTest('home-zone-fallback').length > 0);
+    t.deepEqual(
+      [
+        home.text('home-zone-fallback'),
+        String(home.one('home-zone-pick')?.props.href),
+      ],
+      [
+        `${translate('en', 'home.zone.fallback')} ${translate(
+          'en',
+          'home.zone.pick'
+        )}`,
+        '/settings',
+      ],
+      'Home, fallback: times read as UTC until a zone is picked; a link to Settings'
+    );
+    home.unmount();
+
+    // A fresh approval: its requested time and its JE's posting date.
+    const je = await draftJE('2026-11-28', '84.00', 'r133 zone (synthetic)');
+    const req = await agentTool('request_approval', {
+      idempotencyKey: key('r133-zone'),
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    const apr = (await api.getApproval(APPROVER_TOKEN, String(req.approval.id)))
+      .approval;
+    const detail = async () => {
+      const d = await mountApp('ApprovalDetail.vue', `/a/${apr.id}`, {
+        id: String(apr.id),
+      });
+      await until(() => d.byTest('requested').length > 0);
+      const out = { requested: d.text('requested'), page: flat(d.root) };
+      d.unmount();
+      return out;
+    };
+    const utcDetail = await detail();
+
+    // 5. Settings: the zone, where it came from; a refused name in the
+    // server's words; set; back to the country's.
+    const sent: Record<string, unknown>[] = [];
+    const mocks = {
+      'lib/useApi': {
+        api: {
+          ...api,
+          setApprovalSettings: async (
+            tk: string,
+            body: Parameters<typeof api.setApprovalSettings>[1]
+          ) => {
+            sent.push({ ...body });
+            return api.setApprovalSettings(tk, body);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    };
+    const readCard = (sp: Awaited<ReturnType<typeof mountApp>>) => ({
+      source: sp.one('time-zone')?.props['data-source'],
+      state: sp.text('zone-state'),
+      from: sp.text('zone-source'),
+      country: sp.byTest('zone-country').length,
+    });
+    const newestRow = (sp: Awaited<ReturnType<typeof mountApp>>) => {
+      const tbl = sp.byTest('actions-table')[0];
+      const head = allNodes(tbl)
+        .filter((n) => n.tag === 'th')
+        .map(flat);
+      const row = allNodes(tbl).find(
+        (n) => n.tag === 'tr' && n.props['data-id']
+      );
+      const cell = (label: string) =>
+        flat(
+          allNodes(row!).find(
+            (n) => n.tag === 'td' && n.props['data-label'] === label
+          )
+        );
+      return {
+        head: head[1],
+        id: String(row?.props['data-id']),
+        at: cell('When (Ho Chi Minh)') || cell('When (UTC)'),
+        change: cell(translate('en', 'settings.log.change')),
+      };
+    };
+    const choose = async (
+      sp: Awaited<ReturnType<typeof mountApp>>,
+      name: string | null,
+      reason: string
+    ) => {
+      if (name !== null) fire(sp.one('zone-name') ?? undefined, name);
+      fire(sp.one('zone-reason') ?? undefined, reason);
+      await sp.click(name === null ? 'zone-country' : 'zone-set');
+      const dialog = flat(sp.one('settings-confirm') ?? undefined);
+      void (sp.one('settings-send')?.props.onClick as () => unknown)();
+      await until(
+        () =>
+          sp.byTest('settings-notice').length > 0 ||
+          sp.byTest('settings-error').length > 0
+      );
+      return dialog;
+    };
+    ses.session.companyView = { ...real };
+    const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
+    await until(() => sp.byTest('time-zone').length > 0);
+    const fallbackCard = readCard(sp);
+    // Nothing typed: said at the field, nothing sent.
+    fire(sp.one('zone-reason') ?? undefined, 'r133: none');
+    await sp.click('zone-set');
+    const empty = [
+      sp
+        .byTest('field-error')
+        .map((n) => `${n.props['data-field']} ${flat(n)}`),
+      sent.length,
+    ];
+    const refusedDialog = await choose(sp, 'Etc/GMT+7', 'r133: an offset');
+    const refused = sp.text('settings-error');
+    await sp.click('settings-cancel');
+    const setDialog = await choose(
+      sp,
+      'Asia/Ho_Chi_Minh',
+      'r133: the shop is in Vietnam'
+    );
+    await until(() => sp.byTest('settings-notice').length > 0);
+    const setNotice = sp.text('settings-notice');
+    const setCard = readCard(sp);
+    const viewAfterSet = [
+      ses.session.companyView?.timeZone,
+      ses.session.companyView?.timeZoneSource,
+    ];
+    await until(() => newestRow(sp).change.startsWith('Time zone'));
+    const setRow = newestRow(sp);
+    sp.unmount();
+    const actions = (await api.approverActions(APPROVER_TOKEN, 5)).actions;
+    const setAt = actions.find((a) => a.id === setRow.id)?.at ?? '';
+    t.deepEqual(
+      [
+        fallbackCard,
+        empty,
+        refusedDialog.includes('Show this company’s times in Etc/GMT+7?'),
+        zl.zoneWords('Etc/GMT+7', 'en'),
+      ],
+      [
+        {
+          source: 'fallback',
+          state: 'Now: UTC',
+          from: translate('en', 'settings.zone.source.fallback'),
+          country: 0,
+        },
+        [['timeZone Give a time zone, e.g. Asia/Ho_Chi_Minh.'], 0],
+        true,
+        'Etc/GMT+7',
+      ],
+      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name asked about as it is (never "GMT+7", whose sign reads the wrong way)'
+    );
+    t.ok(
+      refused.startsWith('Not changed: ') &&
+        refused.includes('"Etc/GMT+7" is an offset, not a place'),
+      `a refused name: the server's words, as given (${refused})`
+    );
+    t.deepEqual(
+      [
+        sent.map((b) => b.timeZone),
+        setDialog.includes(translate('en', 'settings.zone.confirmWhat')),
+        setNotice.replace(/APA-\S+\)/, 'APA-…)'),
+        setCard,
+        viewAfterSet,
+        setRow.head,
+        setRow.change,
+        setRow.at,
+      ],
+      [
+        ['Etc/GMT+7', 'Asia/Ho_Chi_Minh'],
+        true,
+        'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh) (recorded as APA-…).',
+        {
+          source: 'set',
+          state: 'Now: Ho Chi Minh (Asia/Ho_Chi_Minh)',
+          from: 'Picked for this company.',
+          country: 1,
+        },
+        [HCM, 'set'],
+        'When (Ho Chi Minh)',
+        'Time zone: UTC (none picked) → Ho Chi Minh (Asia/Ho_Chi_Minh)',
+        wall(setAt, HCM),
+      ],
+      'set: confirmed, recorded; the page’s times follow at once (the session’s company view); the log names the zone in its heading and says the change from → to'
+    );
+    t.notEqual(
+      wall(setAt, HCM),
+      wall(setAt, LA),
+      'and that time is not the browser’s'
+    );
+
+    // ApprovalDetail, then Home, with the company in Ho Chi Minh.
+    const hcmDetail = await detail();
+    const home2 = await mountApp('Home.vue', '/');
+    await until(() => home2.text('home-company') !== '');
+    await settle();
+    const homeNoNote = home2.byTest('home-zone-fallback').length;
+    home2.unmount();
+
+    // Back to the country's: the company is on UTC again.
+    const sp2 = await mountApp('Settings.vue', '/settings', {}, mocks);
+    await until(() => sp2.byTest('zone-country').length > 0);
+    const backDialog = await choose(sp2, null, 'r133: back');
+    await until(() => sp2.byTest('settings-notice').length > 0);
+    const backCard = readCard(sp2);
+    await until(
+      () =>
+        newestRow(sp2).change.startsWith('Time zone') &&
+        newestRow(sp2).id !== setRow.id
+    );
+    const backRow = newestRow(sp2);
+    sp2.unmount();
+    t.deepEqual(
+      [
+        sent.at(-1)?.timeZone,
+        backDialog.includes('Go back to the country’s time zone?'),
+        backCard,
+        [
+          ses.session.companyView?.timeZone,
+          ses.session.companyView?.timeZoneSource,
+        ],
+        backRow.head,
+        backRow.change,
+      ],
+      [
+        null,
+        true,
+        {
+          source: 'fallback',
+          state: 'Now: UTC',
+          from: translate('en', 'settings.zone.source.fallback'),
+          country: 0,
+        },
+        ['UTC', 'fallback'],
+        'When (UTC)',
+        'Time zone: Ho Chi Minh (Asia/Ho_Chi_Minh) → UTC (none picked)',
+      ],
+      'use the country’s: null sent; fallback again (UTC), recorded from → to'
+    );
+    const utcAgain = await detail();
+    t.deepEqual(
+      [
+        utcDetail.requested.includes(`${wall(apr.requestedAt, 'UTC')} (UTC)`),
+        hcmDetail.requested.includes(
+          `${wall(apr.requestedAt, HCM)} (Ho Chi Minh)`
+        ),
+        utcAgain.requested.includes(`${wall(apr.requestedAt, 'UTC')} (UTC)`),
+        [utcDetail, hcmDetail, utcAgain].map((d) =>
+          d.requested.includes(wall(apr.requestedAt, LA))
+        ),
+        [utcDetail, hcmDetail, utcAgain].map(
+          (d) => d.page.includes('2026-11-28') && !d.page.includes('2026-11-27')
+        ),
+        homeNoNote,
+      ],
+      [true, true, true, [false, false, false], [true, true, true], 0],
+      `the approval page: requested at the company’s time (UTC, then Ho Chi Minh, then UTC), never the browser’s; the JE’s posting date 2026-11-28 under each; Home drops the UTC note once a zone is picked (${hcmDetail.requested})`
+    );
+
+    // 6. Setup: a country with one zone says it; one with none or several
+    // asks (optional); an older server: nothing.
+    const country = (over: Partial<SetupCountry>): SetupCountry => ({
+      name: 'Vietnam',
+      code: 'vn',
+      currency: 'VND',
+      fiscalYearStart: null,
+      dateFormat: 'dd/MM/yyyy',
+      charts: [],
+      defaultChart: null,
+      ...over,
+    });
+    const zoneField = (c: SetupCountry | null) =>
+      renderSfc(path.join(root, 'ui/src/components/SetupTimeZone.vue'), {
+        country: c,
+        modelValue: '',
+        id: 'z',
+      });
+    const plain = (html: string) =>
+      html
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const [given, asks, older] = await Promise.all([
+      zoneField(country({ timeZone: HCM })),
+      zoneField(
+        country({
+          name: 'United States',
+          code: 'us',
+          timeZone: null,
+          timeZones: ['America/New_York', 'America/Chicago'],
+        })
+      ),
+      zoneField(country({})),
+    ]);
+    t.deepEqual(
+      [
+        plain(given),
+        /data-test="setup-zone"/.test(given),
+        /data-test="setup-zone"/.test(asks),
+        [...asks.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]),
+        plain(asks).includes(
+          'United States has no single time zone. Pick the company’s (optional)'
+        ),
+        plain(older),
+      ],
+      [
+        'Time zone Ho Chi Minh (Asia/Ho_Chi_Minh), from the country. You can change it later in Settings.',
+        false,
+        true,
+        ['America/New_York', 'America/Chicago'],
+        true,
+        '',
+      ],
+      'setup: the country’s zone said; a country with no single one asks (its zones suggested, optional); nothing from an older server'
+    );
+    const us = country({
+      name: 'United States',
+      code: 'us',
+      currency: 'USD',
+      timeZone: null,
+    });
+    t.deepEqual(
+      [
+        formFor(us, '2026-12-07').timeZone,
+        'timeZone' in setupBody(formFor(us, '2026-12-07', 'U')),
+        setupBody({
+          ...formFor(us, '2026-12-07', 'U'),
+          timeZone: ' America/Chicago ',
+        }).timeZone,
+        setupField('timeZone'),
+      ],
+      ['', false, 'America/Chicago', 'timeZone'],
+      'setup’s body: the zone only when picked (trimmed); the server’s refusal of it shows at the field'
+    );
+
+    // 7. Every time a page shows goes through format.ts: no page reads a
+    // Date's own (the browser's) clock, and a bare time sits under a
+    // heading that names the zone.
+    const clock: string[] = [];
+    const bare: string[] = [];
+    const walk = (d: string): void => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        const p = path.join(d, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(vue|ts)$/.test(e.name) && !/lib\/zone\.ts$/.test(p)) {
+          const src = fs.readFileSync(p, 'utf8');
+          if (
+            /\.(getHours|getMinutes|toLocaleTimeString)\(|toLocaleString\([^)]*\{[^}]*hour/.test(
+              src
+            )
+          )
+            clock.push(path.relative(root, p));
+          if (
+            /\bwhenBare\(/.test(src) &&
+            !/\bzoned\(/.test(src) &&
+            !/lib\/format\.ts$/.test(p)
+          )
+            bare.push(path.relative(root, p));
+        }
+      }
+    };
+    walk(path.join(root, 'ui', 'src'));
+    t.deepEqual(
+      [clock, bare],
+      [[], []],
+      'no page reads the browser’s clock for a time; whenBare only beside a zoned heading'
+    );
+
+    // 8. In Chromium set to Los Angeles: the company in Ho Chi Minh.
+    const envChromium = process.env.PACIOLI_CHROMIUM ?? '';
+    const { chromium } = await import('playwright');
+    const linuxShell =
+      process.platform === 'linux' &&
+      !(envChromium && fs.existsSync(envChromium));
+    let chromiumPath = envChromium;
+    if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
+      try {
+        chromiumPath = chromium.executablePath();
+      } catch {
+        chromiumPath = '';
+      }
+    }
+    const noChromium = `SKIP: no Chromium on this host (PACIOLI_CHROMIUM unset or missing; Playwright's not downloaded): the r133 zone browser leg did not run`;
+    if (!linuxShell && (!chromiumPath || !fs.existsSync(chromiumPath))) {
+      t.skip(noChromium);
+    } else {
+      let browser: import('playwright').Browser | null = null;
+      try {
+        browser = await chromium.launch(
+          linuxShell ? {} : { executablePath: chromiumPath }
+        );
+      } catch (err) {
+        if (!(linuxShell && /Executable doesn't exist/i.test(String(err))))
+          throw err;
+        t.skip(noChromium);
+      }
+      if (browser) {
+        try {
+          await api.setApprovalSettings(APPROVER_TOKEN, {
+            timeZone: HCM,
+            approverId: 'Zone Owner',
+            approverKind: 'human',
+            reason: 'r133 browser leg',
+          });
+          const context = await browser.newContext({ timezoneId: LA });
+          const page = await context.newPage();
+          const errors: string[] = [];
+          page.on('pageerror', (e) => errors.push(e.message));
+          await page.goto(`${server!.url}/`);
+          await page.waitForSelector('[data-test=token]');
+          await page.fill('[data-test=token]', APPROVER_TOKEN);
+          await page.fill('[data-test=name]', 'Zone Owner');
+          await page.click('button[type=submit]');
+          await page.waitForSelector('[data-test=nav]');
+          await page.goto(`${server!.url}/#/a/${apr.id}`);
+          await page.waitForSelector('[data-test=requested]');
+          await page.waitForFunction(
+            (s) =>
+              document
+                .querySelector('[data-test=requested]')
+                ?.textContent?.includes(s) ?? false,
+            '(Ho Chi Minh)',
+            { timeout: 15000 }
+          );
+          const seen = await page.evaluate(() => ({
+            zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            requested:
+              document
+                .querySelector('[data-test=requested]')
+                ?.textContent?.replace(/\s+/g, ' ')
+                .trim() ?? '',
+            dated: (document.querySelector('main')?.textContent ?? '').includes(
+              '2026-11-28'
+            ),
+          }));
+          await context.close();
+          t.deepEqual(
+            [
+              seen.zone,
+              seen.requested.includes(
+                `${wall(apr.requestedAt, HCM)} (Ho Chi Minh)`
+              ),
+              seen.requested.includes(wall(apr.requestedAt, LA)),
+              seen.dated,
+              errors,
+            ],
+            [LA, true, false, true, []],
+            `in Chromium at ${LA}: the requested time in Ho Chi Minh, named; not the browser’s; the posting date 2026-11-28 as it is (${seen.requested})`
+          );
+        } finally {
+          await api.setApprovalSettings(APPROVER_TOKEN, {
+            timeZone: null,
+            approverId: 'Zone Owner',
+            approverKind: 'human',
+            reason: 'r133 browser leg: back',
+          });
+          await browser.close();
+        }
+      }
+    }
+  } finally {
+    if (wasTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = wasTZ;
+    ses.session.companyView = wasView;
+    ses.session.lang = wasLang;
+  }
   t.end();
 });
 
