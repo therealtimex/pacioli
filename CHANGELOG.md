@@ -4,6 +4,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Added
+- **Event budgets: a budget line can name a project and a cost centre, and projects can be compared across years** ([#93](https://github.com/therealtimex/pacioli/issues/93)). An organisation that runs its year as events (a festival, a gala) budgets each event and sees, per account, each event's budget, actual, actual as a percentage of budget, and the change from the previous event. A project's figures cover the whole project, whatever the dates, so costs paid in the year before the event count. The agent's `get_project_comparison`, its CSV and the new "Projects compared" page (in Reports, from Budgets) show the same figures. The budget-against-actual report can be narrowed to a project or a cost centre. Nothing posts differently: a budget is not a posting.
+
 ### Changed
 - **The Approvals page and Home read each document's earlier and later requests once, not once per row** ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r172), so the list stays quick on a company with many requests.
 - **Vietnamese and Polish words for a replaced approver key** ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r172): the reason and the log entry read as Product/UX proposed.

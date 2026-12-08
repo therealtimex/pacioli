@@ -94,6 +94,7 @@ export function register(router: Router) {
   router.get('/api/view/csv-imports', respond('csv-imports'));
   router.get('/api/view/budgets', respond('budgets'));
   router.get('/api/view/budget-variance', respond('budget-variance'));
+  router.get('/api/view/project-comparison', respond('project-comparison'));
   router.get('/api/view/expense-claims', respond('expense-claims'));
   // #42 P4: the cost centres and projects (ui-dev's pickers and settings).
   router.get('/api/view/dimensions', respond('dimensions'));

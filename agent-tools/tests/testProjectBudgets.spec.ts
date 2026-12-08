@@ -37,9 +37,7 @@ const write = (tool: string, input: Record<string, unknown>) =>
     reason: 'project budgets test',
     ...input,
   });
-const refused = async (
-  fn: () => Promise<unknown>
-): Promise<AgentToolError> => {
+const refused = async (fn: () => Promise<unknown>): Promise<AgentToolError> => {
   try {
     await fn();
   } catch (err) {
@@ -283,7 +281,12 @@ test('refusals: unknown project, a group centre, a project on a balance sheet ac
       fromDate: '2025-01-01',
       toDate: '2025-12-31',
       lines: [
-        { account: a.food, period: '2025-01', amount: '1', costCenter: 'Events' },
+        {
+          account: a.food,
+          period: '2025-01',
+          amount: '1',
+          costCenter: 'Events',
+        },
       ],
     })
   );
@@ -293,10 +296,113 @@ test('refusals: unknown project, a group centre, a project on a balance sheet ac
       name: 'Bad account',
       fromDate: '2025-01-01',
       toDate: '2025-12-31',
-      lines: [{ account: a.bank, period: '2025-01', amount: '1', project: F25 }],
+      lines: [
+        { account: a.bank, period: '2025-01', amount: '1', project: F25 },
+      ],
     })
   );
   t.equal(bs.code, 'VALIDATION_ERROR', 'a project on a balance sheet account');
+});
+
+test('two budgets of overlapping years naming a project: refused until `budgets` says which', async (t) => {
+  await write('set_budget', {
+    name: 'Events 2025 revised',
+    fromDate: '2025-01-01',
+    toDate: '2025-12-31',
+    lines: [
+      { account: a.food, period: '2025-06', amount: '7000', project: F25 },
+    ],
+  });
+  const e = await refused(() =>
+    read('get_project_comparison', { projects: [F24, F25] })
+  );
+  t.equal(e.code, 'CONFLICT', 'CONFLICT');
+  t.equal(e.details?.field, 'budgets', 'on budgets');
+  t.deepEqual(
+    e.details?.budgets,
+    ['Events 2025', 'Events 2025 revised'],
+    'naming the two budgets'
+  );
+  const c = await read('get_project_comparison', {
+    projects: [F24, F25],
+    budgets: ['Events 2024', 'events 2025 REVISED'],
+  });
+  t.deepEqual(
+    c.budgets,
+    ['Events 2024', 'Events 2025 revised'],
+    'the budgets counted'
+  );
+  const food = c.expense.accounts.find((r: Any) => r.account === a.food);
+  t.equal(
+    food.projects[1].budget,
+    '9000.00',
+    'Festival 2025: 2,000 (2024) + 7,000 (revised)'
+  );
+  t.equal(food.projects[1].percentOfBudget, '96.0');
+  const csv = await read('get_project_comparison', {
+    projects: [F24, F25],
+    budgets: ['Events 2024', 'Events 2025 revised'],
+    format: 'csv',
+  });
+  const lines = csv.csv.trim().split('\n');
+  t.equal(
+    lines[0],
+    'section,account,accountNumber,kind,project,budget,actual,percentOfBudget,changeAmount,changePercent'
+  );
+  t.ok(
+    lines.some((l: string) =>
+      l.endsWith(`,account,${F25},9000.00,8640.00,96.0,1440.00,20.0`)
+    ),
+    'the food row for Festival 2025'
+  );
+  t.ok(
+    lines.some((l: string) => l.startsWith(`net,,,net,${F25},`)),
+    'the net row'
+  );
+  const v = await view('project-comparison', {
+    projects: JSON.stringify([F24, F25]),
+    budgets: 'Events 2024,Events 2025 revised',
+  });
+  t.equal(v.status, 200, 'the view takes a JSON array too');
+  t.deepEqual(v.payload.net, c.net, 'and gives the same figures');
+});
+
+test('percentOf: one decimal, half away from zero; null at 0', async (t) => {
+  const { percentOf } = await import('../budgets/projects');
+  const u = (x: string) => BigInt(x) * 10n ** 12n;
+  t.equal(percentOf(u('7200'), u('8000')), '90.0');
+  t.equal(percentOf(u('8640'), u('8500')), '101.6', '101.647…');
+  t.equal(percentOf(u('1'), u('8')), '12.5', '12.5 exactly');
+  t.equal(percentOf(u('1'), u('16')), '6.3', '6.25 → 6.3');
+  t.equal(percentOf(-u('1'), u('16')), '-6.3', '−6.25 → −6.3');
+  t.equal(percentOf(u('0'), u('5')), '0.0');
+  t.equal(percentOf(u('5'), u('0')), null);
+});
+
+test('a project named by a budget line is in use: deleting it is refused in words', async (t) => {
+  await write('create_project', { name: 'Festival 2022' });
+  await write('set_budget', {
+    name: 'Planning 2024',
+    fromDate: '2024-01-01',
+    toDate: '2024-12-31',
+    lines: [
+      {
+        account: a.food,
+        period: '2024-03',
+        amount: '100',
+        project: 'Festival 2022',
+      },
+    ],
+  });
+  const doc = await fyo.doc.getDoc('Project', 'Festival 2022');
+  let message = '';
+  try {
+    await doc.delete();
+  } catch (err) {
+    message = (err as Error).message;
+  }
+  t.ok(/in use: Budget Planning 2024/.test(message), `refused: ${message}`);
+  t.ok(await fyo.db.exists('Project', 'Festival 2022'), 'still there');
 });
 
 closeTestFyo(fyo, __filename);

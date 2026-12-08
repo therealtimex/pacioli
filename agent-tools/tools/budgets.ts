@@ -23,6 +23,14 @@ import {
   spread,
   varianceRows,
 } from '../budgets/budgets';
+import {
+  COMPARISON_NOTE,
+  compareProjects,
+  comparisonCsv,
+  ProjectComparison,
+  projectActuals,
+  projectBudgetLines,
+} from '../budgets/projects';
 import { parseUnits, SCALE, Units, ZERO } from '../decimal';
 import {
   AgentToolError,
@@ -35,7 +43,13 @@ import { dateFromISO, dateToISO } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { principalKey } from '../selfApproval';
 import { ReadTool, WriteTool } from '../types';
+import { dimensionTest } from 'models/baseModels/CostCenter/dimensions';
 import { findChartAccount } from './chart';
+import {
+  dimensionFilterInputs,
+  dimensionFilterOf,
+  filterEcho,
+} from './statements';
 import { companyDecimals } from './imports';
 import { csvLine } from './vnReports';
 
@@ -46,7 +60,26 @@ export interface BudgetOut {
   fromDate: string;
   toDate: string;
   description: string | null;
-  lines: { account: string; period: string; amount: string }[];
+  lines: BudgetLineOut[];
+}
+
+/** #93: a line's cost centre and project, null when none. */
+export interface BudgetLineOut {
+  account: string;
+  costCenter: string | null;
+  project: string | null;
+  period: string;
+  amount: string;
+}
+
+/** A line's order: account, month, cost centre, project (none first). */
+export function lineOrder(a: BudgetLineOut, b: BudgetLineOut): number {
+  return (
+    a.account.localeCompare(b.account) ||
+    a.period.localeCompare(b.period) ||
+    (a.costCenter ?? '').localeCompare(b.costCenter ?? '') ||
+    (a.project ?? '').localeCompare(b.project ?? '')
+  );
 }
 
 export async function getBudget(
@@ -61,20 +94,18 @@ export async function getBudget(
   const decimals = companyDecimals(fyo);
   const lines = (
     (await fyo.db.getAllRaw(BUDGET_LINE, {
-      fields: ['account', 'period', 'amount'],
+      fields: ['account', 'costCenter', 'project', 'period', 'amount'],
       filters: { parent: name, parentSchemaName: BUDGET },
     })) as Record<string, unknown>[]
   )
     .map((l) => ({
       account: l.account as string,
+      costCenter: (l.costCenter as string) || null,
+      project: (l.project as string) || null,
       period: l.period as string,
       amount: show(parseUnits(String(l.amount ?? '0')) ?? ZERO, decimals),
     }))
-    .sort((a, b) =>
-      a.account === b.account
-        ? a.period.localeCompare(b.period)
-        : a.account.localeCompare(b.account)
-    );
+    .sort(lineOrder);
   return {
     name: row.name as string,
     fromDate: dateToISO(row.fromDate) ?? String(row.fromDate),
@@ -155,6 +186,24 @@ const periodField = (description: string) =>
     description,
   });
 
+/** #93: a line's optional cost centre and project. */
+const lineDimensionInputs = {
+  costCenter: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "#93: the line's cost centre (list_dimensions): a leaf centre, as on ledger rows; disabled ones are accepted (a budget posts nothing). Only on an income or expense account.",
+    })
+  ),
+  project: s.optional(
+    s.string({
+      max: 140,
+      description:
+        "#93: the line's project (list_dimensions), e.g. an event; closed or disabled ones are accepted (a past event's budget stays correctable). Only on an income or expense account. get_project_comparison counts a project's lines whatever the budget or month.",
+    })
+  ),
+};
+
 const setInput = s.object({
   ...writeFields,
   name: s.optional(
@@ -185,6 +234,7 @@ const setInput = s.object({
           max: 200,
           description: 'A leaf account, by name or code.',
         }),
+        ...lineDimensionInputs,
         period: periodField('The month, YYYY-MM, within the budget.'),
         amount: s.money({
           signed: true,
@@ -202,6 +252,7 @@ const setInput = s.object({
           max: 200,
           description: 'A leaf account, by name or code.',
         }),
+        ...lineDimensionInputs,
         amount: s.money({
           signed: true,
           description:
@@ -218,7 +269,7 @@ export const setBudgetTool: WriteTool = {
   name: 'set_budget',
   kind: 'write',
   description:
-    "Create or change a budget (#43): one fiscal year (fromDate..toDate) in months, by name; several per year are allowed (\"Original 2027\", \"Revised 2027\"). Give `name` to create one (a name that exists is refused, CONFLICT) or `budget` to change an existing one (NOT_FOUND if there is none): its dates, description and lines are replaced. Names are trimmed and composed (NFC), stored as typed, and compared ignoring letter case and extra spaces: a name differing from an existing one only so is refused (CONFLICT, naming it), and `budget` finds a budget whatever the case. `lines`: an amount per leaf account and month (YYYY-MM); `annual`: a year's amount per account, spread evenly over the months (the remainder on the last); at least one line in all. Amounts are in the company currency at its minor unit, in the account's own direction (an expense's spending, an income's earnings, a balance sheet account's net movement). A recorded configuration change (AuditRecord BudgetAdded / BudgetChanged, with the lines before and after), no approval: it posts nothing. The same budget again is changed false. Refused, each naming its line: a group account (budget its leaves; the report sums them), a disabled account or one in another currency, a month outside the year, an account and month twice, an amount finer than the minor unit; and dates that are not one fiscal year.",
+    "Create or change a budget (#43): one fiscal year (fromDate..toDate) in months, by name; several per year are allowed (\"Original 2027\", \"Revised 2027\"). Give `name` to create one (a name that exists is refused, CONFLICT) or `budget` to change an existing one (NOT_FOUND if there is none): its dates, description and lines are replaced. Names are trimmed and composed (NFC), stored as typed, and compared ignoring letter case and extra spaces: a name differing from an existing one only so is refused (CONFLICT, naming it), and `budget` finds a budget whatever the case. `lines`: an amount per leaf account and month (YYYY-MM); `annual`: a year's amount per account, spread evenly over the months (the remainder on the last); at least one line in all. #93: a line may name a `costCenter` (a leaf) and a `project` (e.g. an event), on an income or expense account only; get_project_comparison counts a project's lines whatever the budget or month. Amounts are in the company currency at its minor unit, in the account's own direction (an expense's spending, an income's earnings, a balance sheet account's net movement). A recorded configuration change (AuditRecord BudgetAdded / BudgetChanged, with the lines before and after), no approval: it posts nothing. The same budget again is changed false. Refused, each naming its line: a group account (budget its leaves; the report sums them), a disabled account or one in another currency, a month outside the year, an account, month, cost centre and project twice, an unknown or group cost centre, an unknown project, a centre or project on a balance sheet account, an amount finer than the minor unit; and dates that are not one fiscal year.",
   input: setInput,
   async run(ctx, input: SetArgs, call) {
     const { fyo } = ctx;
@@ -308,7 +359,7 @@ export const setBudgetTool: WriteTool = {
           issues.push({ field: at, message: problem });
           return null;
         }
-        return a.name;
+        return a;
       } catch (err) {
         // lead r72: only findChartAccount's own refusals become issues; a
         // database error is rethrown for toAgentToolError.
@@ -327,15 +378,63 @@ export const setBudgetTool: WriteTool = {
           message: `has more than the currency's ${decimals} decimal place(s) (${currency})`,
         });
     };
+    // #93: a line's cost centre (a leaf, as ledger rows take) and project,
+    // only on an income or expense account (only those rows carry them).
+    const dimensionsOf = async (
+      l: { costCenter?: string; project?: string },
+      account: { name: string; rootType: string } | null,
+      at: string
+    ) => {
+      const costCenter = l.costCenter?.trim() || null;
+      const project = l.project?.trim() || null;
+      if (costCenter) {
+        const [c] = (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
+          fields: ['name', 'isGroup'],
+          filters: { name: costCenter },
+        })) as { name: string; isGroup: unknown }[];
+        if (!c)
+          issues.push({
+            field: `${at}.costCenter`,
+            message: `cost centre "${costCenter}" does not exist (see list_dimensions)`,
+          });
+        else if (Number(c.isGroup))
+          issues.push({
+            field: `${at}.costCenter`,
+            message: `"${costCenter}" is a group: budget its leaf centres (get_budget_variance by the group sums them)`,
+          });
+      }
+      if (project && !(await fyo.db.exists(ModelNameEnum.Project, project)))
+        issues.push({
+          field: `${at}.project`,
+          message: `project "${project}" does not exist (see list_dimensions)`,
+        });
+      if (
+        (costCenter || project) &&
+        account &&
+        account.rootType !== 'Income' &&
+        account.rootType !== 'Expense'
+      )
+        issues.push({
+          field: `${at}.${project ? 'project' : 'costCenter'}`,
+          message: `"${
+            account.name
+          }" is a ${account.rootType.toLowerCase()} account: only income and expense lines take a cost centre or project, as on ledger rows`,
+        });
+      return { costCenter, project };
+    };
     const out: {
       account: string;
+      costCenter: string | null;
+      project: string | null;
       period: string;
       amount: Units;
       at: string;
     }[] = [];
     for (const [i, l] of (input.lines ?? []).entries()) {
       const at = `lines[${i}]`;
-      const account = await accountOf(l.account, `${at}.account`);
+      const acc = await accountOf(l.account, `${at}.account`);
+      const account = acc?.name ?? null;
+      const dims = await dimensionsOf(l, acc, at);
       if (!months.includes(l.period))
         issues.push({
           field: `${at}.period`,
@@ -345,16 +444,18 @@ export const setBudgetTool: WriteTool = {
         });
       const amount = parseUnits(l.amount) as Units;
       minor(amount, `${at}.amount`);
-      if (account) out.push({ account, period: l.period, amount, at });
+      if (account) out.push({ account, ...dims, period: l.period, amount, at });
     }
     for (const [i, a] of (input.annual ?? []).entries()) {
       const at = `annual[${i}]`;
-      const account = await accountOf(a.account, `${at}.account`);
+      const acc = await accountOf(a.account, `${at}.account`);
+      const account = acc?.name ?? null;
+      const dims = await dimensionsOf(a, acc, at);
       const amount = parseUnits(a.amount) as Units;
       minor(amount, `${at}.amount`);
       if (account)
         spread(amount, months.length, decimals).forEach((part, k) =>
-          out.push({ account, period: months[k], amount: part, at })
+          out.push({ account, ...dims, period: months[k], amount: part, at })
         );
     }
     if (!input.lines?.length && !input.annual?.length)
@@ -365,12 +466,15 @@ export const setBudgetTool: WriteTool = {
       });
     const seen = new Map<string, string>();
     for (const l of out) {
-      const key = `${l.account}\u0000${l.period}`;
+      const key = [l.account, l.period, l.costCenter, l.project].join('\u0000');
       const first = seen.get(key);
+      const dims = [l.costCenter, l.project].filter(Boolean).join(', ');
       if (first)
         issues.push({
           field: l.at,
-          message: `${l.account} ${l.period} is also in ${first}: one amount per account and month`,
+          message: `${l.account} ${l.period}${
+            dims ? ` (${dims})` : ''
+          } is also in ${first}: one amount per account, month, cost centre and project`,
         });
       else seen.set(key, l.at);
     }
@@ -379,14 +483,12 @@ export const setBudgetTool: WriteTool = {
     const lines = out
       .map((l) => ({
         account: l.account,
+        costCenter: l.costCenter,
+        project: l.project,
         period: l.period,
         amount: show(l.amount, decimals),
       }))
-      .sort((a, b) =>
-        a.account === b.account
-          ? a.period.localeCompare(b.period)
-          : a.account.localeCompare(b.account)
-      );
+      .sort(lineOrder);
     const after: BudgetOut = {
       name,
       fromDate: input.fromDate,
@@ -521,6 +623,7 @@ export const varianceInput = s.object({
         'Only this account and what is under it (name or code; a group takes its subtree).',
     })
   ),
+  ...dimensionFilterInputs,
   cumulative: s.optional(
     s.boolean('Add the running budget, actual and variance from fromPeriod.')
   ),
@@ -561,8 +664,16 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
   const within = input.account
     ? (await findChartAccount(fyo, input.account, 'account')).name
     : null;
+  // #93: the same cost centre / project filter on the lines and the rows
+  // (as the P&L's: a centre takes its descendants; null: none set).
+  const dimensions = await dimensionFilterOf(fyo, {
+    costCenter: input.costCenter,
+    project: input.project,
+  });
+  const keep = await dimensionTest(fyo, dimensions);
   const budgetMap = new Map<string, Map<string, Units>>();
   for (const l of budget.lines) {
+    if (!keep(l)) continue;
     const byMonth = budgetMap.get(l.account) ?? new Map<string, Units>();
     byMonth.set(
       l.period,
@@ -570,7 +681,7 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
     );
     budgetMap.set(l.account, byMonth);
   }
-  const actual = await actualsOf(fyo, accounts, months);
+  const actual = await actualsOf(fyo, accounts, months, keep);
   const rows = varianceRows(accounts, months, budgetMap, actual, within);
   const v = (u: Units) => show(u, decimals);
   const out = rows.map((r) => {
@@ -611,6 +722,7 @@ export async function budgetVariance(fyo: Fyo, input: VarianceArgs) {
     fromPeriod: from,
     toPeriod: to,
     currency: companyCurrency(fyo),
+    filters: filterEcho(dimensions),
     note: ACTUAL_NOTE,
     rows: out,
   };
@@ -665,10 +777,169 @@ export const getBudgetVarianceTool: ReadTool = {
   name: 'get_budget_variance',
   kind: 'read',
   description:
-    "Budget against actuals (#43) for a budget, by name: per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children; rows posted on a group itself are their own row under it, postedOnGroup true) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree. format csv: one row per account and month. Amounts are exact decimal strings in the company currency.",
+    "Budget against actuals (#43) for a budget, by name: per account and month, the budget, the actual and the variance = actual − budget, with each account's groups up the tree (the sums of their children; rows posted on a group itself are their own row under it, postedOnGroup true) and each row's total for the range; `cumulative` adds the running totals. The actual is the live ledger's net movement in the month in the account's own direction (for a balance sheet account, the movement, not the balance); year-end closing entries are left out for income and expense, so the actuals match the monthly P&L. `note` says so. A disabled account's rows still show, with disabled true. fromPeriod/toPeriod (YYYY-MM) narrow the months; `account` narrows to a subtree; #93: `costCenter` (with the centres under it) and `project` narrow the budget lines and the ledger rows alike (null: those without one), echoed in `filters`. format csv: one row per account and month. Amounts are exact decimal strings in the company currency.",
   input: varianceInput,
   async run(ctx, input: VarianceArgs) {
     return budgetVariance(ctx.fyo, input);
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/* get_project_comparison (#93)                                        */
+/* ------------------------------------------------------------------ */
+
+export const comparisonInput = s.object({
+  projects: s.array(
+    s.string({ min: 1, max: 140, description: 'A project, by name.' }),
+    {
+      min: 1,
+      max: 12,
+      description:
+        'The projects to compare, in order (e.g. ["Festival 2023", "Festival 2024", "Festival 2025"]): each one\'s change is from the one before it. No project twice.',
+    }
+  ),
+  budgets: s.optional(
+    s.array(s.string({ min: 1, max: 60, description: 'A budget, by name.' }), {
+      min: 1,
+      max: 50,
+      description:
+        'Count only these budgets\' lines. Needed when a project\'s lines sit in two budgets of overlapping fiscal years (e.g. "Original 2025" and "Revised 2025"), which would otherwise count twice.',
+    })
+  ),
+  format: s.optional(
+    s.enum(
+      ['json', 'csv'] as const,
+      'csv: one row per account (or total) and project.'
+    )
+  ),
+});
+export type ComparisonArgs = InferShape<typeof comparisonInput.shape>;
+
+export async function projectComparison(
+  fyo: Fyo,
+  input: ComparisonArgs
+): Promise<ProjectComparison> {
+  // Each project by name, letter case ignored (as create_project compares).
+  const known = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Project, {
+      fields: ['name'],
+    })) as { name: string }[]
+  ).map((r) => r.name);
+  const issues: FieldIssue[] = [];
+  const projects: string[] = [];
+  for (const [i, typed] of input.projects.entries()) {
+    const t = typed.trim();
+    const name =
+      known.find((n) => n === t) ??
+      known.find((n) => n.toLowerCase() === t.toLowerCase());
+    if (!name) {
+      issues.push({
+        field: `projects[${i}]`,
+        message: `project "${t}" does not exist (see list_dimensions)`,
+      });
+      continue;
+    }
+    if (projects.includes(name))
+      issues.push({
+        field: `projects[${i}]`,
+        message: `"${name}" is in the list twice`,
+      });
+    projects.push(name);
+  }
+  if (issues.some((x) => /does not exist/.test(x.message)))
+    throw new AgentToolError('NOT_FOUND', `projects: ${issues[0].message}`, {
+      field: issues[0].field,
+      issues,
+    });
+  if (issues.length) throw validationError(issues);
+
+  let only: Set<string> | null = null;
+  if (input.budgets) {
+    only = new Set<string>();
+    for (const [i, typed] of input.budgets.entries()) {
+      const found = await findBudgetName(fyo, typed);
+      if (!found)
+        throw fieldError(
+          `budgets[${i}]`,
+          `budget "${typed}" does not exist (set_budget)`,
+          'NOT_FOUND'
+        );
+      only.add(found);
+    }
+  }
+  const lines = (await projectBudgetLines(fyo, projects)).filter(
+    (l) => !only || only.has(l.budget)
+  );
+  const used = [...new Set(lines.map((l) => l.budget))].sort((a, b) =>
+    a.localeCompare(b)
+  );
+  // Two budgets of overlapping years naming the same project would count
+  // twice (an original and its revision): ask which (plan §6).
+  if (!only) {
+    const dates = new Map<string, { from: string; to: string }>();
+    for (const b of used) {
+      const one = await getBudget(fyo, b);
+      if (one) dates.set(b, { from: one.fromDate, to: one.toDate });
+    }
+    for (const p of projects) {
+      const mine = used.filter((b) =>
+        lines.some((l) => l.budget === b && l.project === p)
+      );
+      for (const [i, x] of mine.entries())
+        for (const y of mine.slice(i + 1)) {
+          const dx = dates.get(x)!;
+          const dy = dates.get(y)!;
+          if (dx.from <= dy.to && dy.from <= dx.to)
+            throw new AgentToolError(
+              'CONFLICT',
+              `budgets: project "${p}" has lines in budgets "${x}" and "${y}", whose years overlap; they would count twice. Give \`budgets\` to say which to count (e.g. ["${y}"]).`,
+              {
+                field: 'budgets',
+                issues: [
+                  { field: 'budgets', message: 'which budgets to count' },
+                ],
+                project: p,
+                budgets: [x, y],
+              }
+            );
+        }
+    }
+  }
+  const accounts = await loadAccounts(fyo);
+  const budget = new Map<string, Map<string, Units>>();
+  for (const l of lines) {
+    const by = budget.get(l.account) ?? new Map<string, Units>();
+    by.set(l.project, (by.get(l.project) ?? ZERO) + l.amount);
+    budget.set(l.account, by);
+  }
+  const actual = await projectActuals(fyo, accounts, projects);
+  const figures = compareProjects({
+    projects,
+    accounts,
+    budget,
+    actual,
+    decimals: companyDecimals(fyo),
+  });
+  const result: ProjectComparison = {
+    projects,
+    currency: companyCurrency(fyo),
+    budgets: used,
+    note: COMPARISON_NOTE,
+    ...figures,
+  };
+  return input.format === 'csv'
+    ? { ...result, csv: comparisonCsv(figures) }
+    : result;
+}
+
+export const getProjectComparisonTool: ReadTool = {
+  name: 'get_project_comparison',
+  kind: 'read',
+  description:
+    'Projects compared side by side (#93), e.g. an event across years ("Festival 2023", "Festival 2024", "Festival 2025"): per income and expense account, then each section\'s total and the net (income − expense), for each project in the order given: `budget` (the sum of every budget line naming the project, whatever its budget, fiscal year or month; null: no budget), `actual` (every posted ledger row tagged with the project, any date, in the account\'s own direction; closing entries left out), `percentOfBudget` (actual ÷ budget × 100, one decimal) and `change` from the previous project in the list (`amount` and `percent` of the previous actual; null for the first). A project\'s figures are for the whole project, so costs that start in the year before the event count. A project with no rows shows 0. Refused: an unknown project (NOT_FOUND), one twice; a project with lines in two budgets of overlapping years (CONFLICT on `budgets`: give `budgets`, the ones to count). format csv adds `csv`. Amounts are exact decimal strings in the company currency.',
+  input: comparisonInput,
+  async run(ctx, input: ComparisonArgs) {
+    return projectComparison(ctx.fyo, input);
   },
 };
 
@@ -676,4 +947,5 @@ export const BUDGET_TOOLS = [
   setBudgetTool,
   getBudgetsTool,
   getBudgetVarianceTool,
+  getProjectComparisonTool,
 ];
