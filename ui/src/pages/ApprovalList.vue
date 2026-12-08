@@ -129,10 +129,16 @@ async function load(append = false, size = INBOX_PAGE) {
     ]);
     if (seq !== latest) return;
     const got = page.requests.map(inboxRow);
-    rows.value = append ? [...rows.value, ...got] : got;
+    // Verifier v1 note 2: a request decided while paging shifts the
+    // offset; a row already shown isn't added twice.
+    const seen = new Set(rows.value.map((r) => r.id));
+    rows.value = append
+      ? [...rows.value, ...got.filter((r) => !seen.has(r.id))]
+      : got;
     failed.value = '';
     // S3 3: after Show more, focus the first new row.
-    if (append && got.length) void focusAfter(`#${rowLinkId(got[0].id)}`);
+    const firstNew = append ? got.find((r) => !seen.has(r.id)) : undefined;
+    if (firstNew) void focusAfter(`#${rowLinkId(firstNew.id)}`);
     total.value = page.total;
     waitingCount.value = page.waitingCount;
     if (first) oldest.value = first.requests[0]?.id ?? null;
@@ -448,7 +454,13 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
         }}
         <template v-if="tab === 'waiting'" #description>
           <RouterLink
-            :to="{ name: 'list', query: { status: 'decided' } }"
+            :to="{
+              name: 'list',
+              query: {
+                status: 'decided',
+                ...(actionFilter === 'all' ? {} : { action: actionFilter }),
+              },
+            }"
             class="link"
             data-test="to-decided"
             @click.prevent="toDecided"

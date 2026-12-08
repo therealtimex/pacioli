@@ -1046,6 +1046,72 @@ test('task 70 v2 (S3 4, S4s): a till closing with no sales, waiting badges, a ch
   );
 });
 
+test('task 70 v2 (verifier v1 notes 2 and 4): Show more adds no row twice; the empty Waiting link keeps the action', async (t) => {
+  const many = Array.from({ length: 101 }, (_, i) =>
+    single({
+      id: `APR-${String(500 - i).padStart(4, '0')}`,
+      name: `SINV-${2000 + i}`,
+      status: 'rejected',
+      effectiveStatus: 'rejected',
+      requestedAt: `2026-05-01T02:${String(59 - (i % 60)).padStart(
+        2,
+        '0'
+      )}:00.000Z`,
+      snapshot: { name: `SINV-${2000 + i}`, date: '2026-05-01' },
+      overview: overview({ kind: 'invoice' }),
+    })
+  );
+  const { api } = fakeApi({
+    inbox: async (q) => {
+      const offset = Number(q.offset ?? 0);
+      // A request decided meanwhile shifted the list: the second page
+      // starts one row early.
+      const requests =
+        q.limit === 1
+          ? []
+          : offset === 0
+          ? many.slice(0, 100)
+          : many.slice(99, 101);
+      return {
+        count: requests.length,
+        total: 101,
+        waitingCount: 0,
+        offset,
+        limit: q.limit,
+        requests,
+      };
+    },
+  });
+  const m = await mountInbox('/approvals?status=decided', api);
+  try {
+    await until(() => rowIds(m).length === 100);
+    await m.click('show-more');
+    await until(() => rowIds(m).length > 100);
+    t.deepEqual(
+      [rowIds(m).length, new Set(rowIds(m)).size],
+      [101, 101],
+      'the second page’s repeated row is shown once'
+    );
+  } finally {
+    m.unmount();
+  }
+  const none = fakeApi({ waiting: [], decided: [] });
+  const e = await mountInbox('/approvals?action=cancel', none.api);
+  try {
+    await until(() => e.byTest('empty').length > 0);
+    t.equal(
+      String(
+        allNodes(e.one('to-decided')!).find((n) => n.props.href)?.props.href ??
+          e.one('to-decided')?.props.href
+      ),
+      '/approvals?status=decided&action=cancel',
+      'the link to Decided keeps the action filter'
+    );
+  } finally {
+    e.unmount();
+  }
+});
+
 test('task 70: put the session back', (t) => {
   if (sharedSession && savedSession)
     Object.assign(sharedSession.session, savedSession);
