@@ -2857,7 +2857,7 @@ export default language({
     'cashiers.refused.tokenInvalid':
       'Ten login kasjera nie działa: został cofnięty, jest nieznany albo należy do firmy, która nie jest otwarta. Poproś zatwierdzającego o nowy.',
     'cashiers.refused.notAllowed':
-      'Login kasjera działa tylko przy kasie; to wymaga loginu zatwierdzającego.',
+      'Login kasjera działa tylko przy kasie; to wymaga klucza zatwierdzającego.',
     'cashiers.refused.fields':
       'Podaj imię i nazwisko kasjera: najwyżej 140 znaków, bez znaków sterujących.',
     'cashiers.refused.approverFields':
