@@ -194,6 +194,20 @@ test('tracking read from the item now; a line with deliveries stays tracked', as
     [true, false, 0],
     'the item switched off after the order, nothing delivered: no delivery side now'
   );
+  // lead core2-task r110 (my r92 (3); milestone v0.4.4 note 1): an order
+  // with no stock-tracked line, a tracked-off product included, reads
+  // "to bill", with the line's figure still to bill.
+  t.deepEqual(
+    [
+      untracked.lines[0].toBill,
+      untracked.deliverySide,
+      untracked.state,
+      untracked.toDeliver,
+      untracked.toBill,
+    ],
+    [2, false, 'to bill', false, true],
+    'a tracked-off product: 2 to bill on its line; the order has no delivery side and reads "to bill"'
+  );
   await item.setAndSync({ trackItem: true });
   await draftStockTransferFromOrder(fyo, {
     schemaName: SO,
