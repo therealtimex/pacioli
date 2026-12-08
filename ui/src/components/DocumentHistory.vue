@@ -14,6 +14,8 @@ import {
 } from '../lib/settlements';
 import { unusedWords } from '../lib/view';
 import { t } from '../lib/session';
+// Product/UX r173 S4 2: no raw `till:` (a cashier's name for theirs).
+import { requesterText } from '../lib/cashierNames';
 import { when } from '../lib/format';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
@@ -105,13 +107,15 @@ const unusedNote = (r: HistoryRow) => {
         <span
           v-else-if="r.by && r.event !== 'drafted'"
           class="text-sm text-text-muted wrap-anywhere"
-          >{{ t('history.by', { by: r.by }) }}</span
+          >{{ t('history.by', { by: requesterText(r.by) }) }}</span
         >
         <span
           v-if="r.event === 'drafted'"
           class="text-sm text-text-muted wrap-anywhere"
           >{{
-            r.by ? t('history.by', { by: r.by }) : t('history.byUnknown')
+            r.by
+              ? t('history.by', { by: requesterText(r.by) })
+              : t('history.byUnknown')
           }}</span
         >
         <p
