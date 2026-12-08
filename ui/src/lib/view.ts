@@ -103,9 +103,8 @@ export interface BatchItem {
    * #22: where import_csv made it from, read from the import record (not
    * signed, not part of what is approved), or null.
    */
-  importSource?:
-    | import('./imports').ImportSource
-    | null /** #96: a claim document's receipt lines (not signed). */;
+  importSource?: import('./imports').ImportSource | null;
+  /** #96: a claim document's receipt lines (not signed). */
   claimReceipts?: ClaimReceipts | null;
 }
 
@@ -311,7 +310,8 @@ export interface Approval {
    * its document posted under another, cancelled, or discarded
    * (`effectiveStatus: 'unused'`). It authorises nothing.
    */
-  unused?: Unused | null /** #96: an expense claim's receipt lines (the detail only; not signed). */;
+  unused?: Unused | null;
+  /** #96: an expense claim's receipt lines (the detail only; not signed). */
   claimReceipts?: ClaimReceipts | null;
 }
 

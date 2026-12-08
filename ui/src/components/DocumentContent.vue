@@ -159,6 +159,9 @@ const typeName = (
         </dd>
       </div>
     </dl>
+    <!-- #96 (Product/UX r175 S3 1): a note on the fields, read with them
+         (an expense claim's lines without a receipt, under its Remark). -->
+    <slot name="after-fields" />
 
     <div v-if="lines && view.lines.length">
       <h4 class="font-semibold mb-1">

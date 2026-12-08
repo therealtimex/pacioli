@@ -1934,6 +1934,14 @@ export default language({
       '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
     'claimReceipts.onlyLine':
       'Jedyna pozycja nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.batch.one':
+      '{count} rozliczenie ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+    'claimReceipts.batch.few':
+      '{count} rozliczenia mają pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+    'claimReceipts.batch.many':
+      '{count} rozliczeń ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+    'claimReceipts.batch.other':
+      '{count} rozliczenia ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
     'csvImports.title': 'Importy CSV',
     'csvImports.intro':
       'Agent importuje pliki CSV według zapisanego mapowania (import_csv). Ta strona pokazuje mapowania i to, co zaimportowano; sama niczego nie importuje.',

@@ -15,6 +15,7 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { CLAIM_SOURCE } from '../claims/claims';
 import { AgentToolError } from '../errors';
@@ -255,8 +256,8 @@ test('#96 the festival claim: 800.00 less 50.00 and 600.00 collected, 150.00 to 
   );
   t.equal(
     out.journalEntry.userRemark,
-    'Volunteer expense claim VC-2026-01 (Volunteer A (sample)): paper lanterns; table cloths; raffle prizes, market (no receipt: cash at a market stall); raffle prizes, fair (no receipt: receipt lost); less collected: change float back 50.00; raffle sales 600.00',
-    'the remark: a volunteer, each line without a receipt and why, the netting'
+    'Volunteer expense claim VC-2026-01 (Volunteer A (sample)): paper lanterns; table cloths; raffle prizes, market (no receipt: cash at a market stall); raffle prizes, fair (no receipt: receipt lost); less collected: change float back 50.00; raffle sales 600.00; to pay 150.00',
+    'the remark: a volunteer, each line without a receipt and why, the netting, what is left to pay (Product/UX r175 S4)'
   );
 });
 
@@ -570,6 +571,32 @@ test('#96 the same claim again; a changed float is another claim', async (t) => 
     'CONFLICT',
     'the same lines filed as an employee: a different claim'
   );
+  // Verifier r130 note 2: a no-receipt mark is part of the claim.
+  const base = festival();
+  const fewer = await refusal('create_draft_expense_claim', {
+    ...base,
+    receipts: base.receipts.map((r, i) =>
+      i === 3
+        ? {
+            ...r,
+            noReceipt: undefined,
+            noReceiptReason: undefined,
+          }
+        : r
+    ),
+  });
+  t.deepEqual(
+    [fewer.code, fieldsOf(fewer)],
+    ['CONFLICT', ['reference']],
+    'one mark fewer: a different claim, not the same one again'
+  );
+  const why = await refusal('create_draft_expense_claim', {
+    ...base,
+    receipts: base.receipts.map((r, i) =>
+      i === 3 ? { ...r, noReceiptReason: 'left at the fair' } : r
+    ),
+  });
+  t.equal(why.code, 'CONFLICT', 'another reason: a different claim');
 });
 
 test('#96 the bank-line payment settles it; paid reads posted payments only', async (t) => {
@@ -651,6 +678,33 @@ test('#96 the bank-line payment settles it; paid reads posted payments only', as
     (await state(VOL, 'VC-2026-01')).slice(0, 2),
     ['paid', '0.00'],
     'the payment posted: paid, nothing owed'
+  );
+
+  // Verifier r130 note 1: a cancelled payment no longer pays it.
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: pay.draft.name,
+    action: 'cancel',
+  });
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'paid to the wrong account',
+    },
+    APPROVER_TOKEN
+  );
+  await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: pay.draft.name,
+  });
+  t.deepEqual(
+    (await state(VOL, 'VC-2026-01')).slice(0, 2),
+    ['posted', '150.00'],
+    'the payment cancelled: posted again, 150.00 owed'
   );
 });
 
@@ -774,6 +828,48 @@ test('#96 a volunteer with an open advance: credited only when it is named', asy
     lines(named.journalEntry).slice(1),
     [['Volunteer Advances', -50, VOL2]],
     'the advance named: credited first'
+  );
+  // Product/UX r175 S4: netted, the remark closes on the advance and what
+  // is left to pay (70.00 open, 50.00 already in a draft: 20.00 left).
+  const both = await write(
+    'create_draft_expense_claim',
+    claim('VC-2026-07', {
+      advanceAccount: 'Volunteer Advances',
+      receipts: [
+        {
+          date: '2026-06-04',
+          description: 'tables hire',
+          expenseAccount: 'Decorations',
+          amount: '50.00',
+          noReceipt: true,
+          noReceiptReason: 'paid in cash',
+        },
+      ],
+      collected: [
+        {
+          description: 'raffle sales',
+          amount: '10.00',
+          account: 'Raffle income',
+        },
+      ],
+    })
+  );
+  t.deepEqual(
+    [lines(both.journalEntry).slice(1), both.journalEntry.userRemark],
+    [
+      [
+        ['Raffle income', -10, null],
+        ['Volunteer Advances', -20, VOL2],
+        [PAYABLE, -20, VOL2],
+      ],
+      `Volunteer expense claim VC-2026-07 (${VOL2}): tables hire (no receipt: paid in cash); less collected: raffle sales 10.00; from the advance 20.00; to pay 20.00`,
+    ],
+    'the advance takes what is open, the payable the rest; the remark says both'
+  );
+  t.equal(
+    plain.journalEntry.userRemark,
+    `Volunteer expense claim VC-2026-04 (${VOL2}): chairs hire (no receipt: paid in cash)`,
+    'nothing netted: no "to pay" (the #44 remark plus the mark)'
   );
 });
 
