@@ -355,7 +355,13 @@ const typeName = (
           }}
         </p>
         <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
-          {{ draftedByText(batch.draftedBy) }}
+          {{
+            draftedByText(
+              batch.draftedBy,
+              Boolean(tillSectionOf(batch.summary)) ||
+                batch.requestedBy.startsWith('till:')
+            )
+          }}
         </p>
         <p class="break-words">
           <span class="text-text-muted"
@@ -619,6 +625,7 @@ const typeName = (
         :effective-status="batch.effectiveStatus"
         :again-via="batchAgainVia(batch)"
         :till-session="tillSectionOf(batch.summary)?.session ?? null"
+        :newer="batch.supersededBy ?? null"
       />
 
       <!-- r29: a superseded batch offers nothing: its replacement is decided. -->

@@ -29,6 +29,12 @@ const props = defineProps<{
    */
   againVia?: 'agent' | 'till' | 'ui' | null;
   tillSession?: string | null;
+  /**
+   * Product/UX r173 S4 3: a newer request already exists (an approval's
+   * askedAgainAs, a batch's supersededBy): the sentence ends "…then approve
+   * <id> instead", not "approve the new request".
+   */
+  newer?: string | null;
 }>();
 const label = computed(() => decisionLabel(props.decision));
 /**
@@ -61,13 +67,15 @@ const againText = computed<string | null>(() => {
   if (!uncheckableText.value || props.effectiveStatus !== 'unverifiable')
     return null;
   if (props.againVia === 'ui') return null;
-  if (props.againVia === 'till' && props.tillSession)
-    return t('decision.approveAgainTill');
-  return t(
-    props.againVia === 'agent'
+  const key =
+    props.againVia === 'till' && props.tillSession
+      ? 'decision.approveAgainTill'
+      : props.againVia === 'agent'
       ? 'decision.approveAgainAgent'
-      : 'decision.approveAgain'
-  );
+      : 'decision.approveAgain';
+  return props.newer
+    ? t(`${key}Newer`, { id: props.newer })
+    : t(key);
 });
 </script>
 

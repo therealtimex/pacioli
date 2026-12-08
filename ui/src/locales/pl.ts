@@ -246,7 +246,7 @@ export default language({
     'signedPosting.col.total': 'Razem',
     'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
     'signedPosting.sameContent':
-      'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
+      'Szkic nie zmienił się od wniosku: to nadal jego pozycje.',
     'signedPosting.partyNote':
       'Podpisane wiersze podają kontrahenta dokumentu przy każdym koncie.',
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
@@ -620,6 +620,12 @@ export default language({
       'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź nowe żądanie.',
     'decision.approveAgainTill':
       'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź nowy pakiet. Jego zmiana:',
+    'decision.approveAgainNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie, a potem zatwierdź zamiast tego {id}.',
+    'decision.approveAgainAgentNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź zamiast tego {id}.',
+    'decision.approveAgainTillNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź zamiast tego {id}. Jego zmiana:',
     'decision.posted': 'Zaksięgowano {at}, {by}',
 
     'block.integrity': 'pakiet nie przechodzi kontroli integralności',
@@ -765,7 +771,7 @@ export default language({
     'home.waiting': 'Czeka na zatwierdzenie',
     'home.waitingCount': 'Czeka: {what}',
     'home.waitingCountChanged':
-      'Czeka: {what}, w tym zmienione od prośby: {changed}',
+      'Czeka: {what}, w tym zmienione od wniosku: {changed}',
     'home.bankHidden.one':
       '{count} konto bankowe bez salda, wyciągu i operacji nie jest tu wymienione.',
     'home.bankHidden.few':
@@ -3035,6 +3041,7 @@ export default language({
     'own.draftedByCashier':
       'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
     'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',
     'till.signInMark': 'logowanie kasjera',
     'till.cashierOnly':
       'Tę zmianę otworzył(a) własnym logowaniem kasjera {name}: tylko ta osoba sprzedaje i przyjmuje zwroty na tej zmianie. Możesz ją zamknąć albo anulować na niej sprzedaż.',

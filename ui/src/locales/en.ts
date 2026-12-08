@@ -582,6 +582,13 @@ export default language({
       "It doesn't post as it stands: ask the agent to request approval again, then approve the new request.",
     'decision.approveAgainTill':
       "It doesn't post as it stands: ask for approval again on its till session page, then approve the new batch. Its till session:",
+    // Product/UX r173 S4 3: a newer request exists: approve that one.
+    'decision.approveAgainNewer':
+      "It doesn't post as it stands: request approval again, then approve {id} instead.",
+    'decision.approveAgainAgentNewer':
+      "It doesn't post as it stands: ask the agent to request approval again, then approve {id} instead.",
+    'decision.approveAgainTillNewer':
+      "It doesn't post as it stands: ask for approval again on its till session page, then approve {id} instead. Its till session:",
     'decision.posted': 'Posted at {at} by {by}',
 
     'block.integrity': 'the batch fails its integrity check',
@@ -2925,6 +2932,8 @@ export default language({
     'own.draftedByCashier':
       'Drafted at the till by {name}, with their cashier sign-in',
     'own.draftedAtTill': 'drafted at the till by a cashier',
+    // Product/UX r173 S4 2: an owner's till batch.
+    'own.draftedAtTillBy': 'Drafted at the till by {name}',
     'till.signInMark': 'cashier sign-in',
     'till.cashierOnly':
       '{name} opened this session with their cashier sign-in: only they sell or take returns in it. You can close it, or discard a sale in it.',

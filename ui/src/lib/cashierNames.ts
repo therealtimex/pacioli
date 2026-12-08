@@ -59,13 +59,21 @@ export function cashierName(who: string | null | undefined): string | null {
   return read.byId[id]?.fullName ?? t('cashiers.someone');
 }
 
-/** "Drafted in the approval UI by …", or at the till by a cashier. */
-export function draftedByText(draftedBy: string): string {
+/**
+ * "Drafted in the approval UI by …", or at the till: by a cashier (their
+ * sign-in), or (Product/UX r173 S4 2) by the owner who ran the till.
+ */
+export function draftedByText(draftedBy: string, atTill = false): string {
   const name = cashierName(draftedBy);
-  return name === null
-    ? t('own.draftedBy', { name: draftedBy })
-    : t('own.draftedByCashier', { name });
+  if (name !== null) return t('own.draftedByCashier', { name });
+  return atTill
+    ? t('own.draftedAtTillBy', { name: requesterText(draftedBy) })
+    : t('own.draftedBy', { name: draftedBy });
 }
 
-/** A requester as shown: a cashier's name for `till:cashier:<id>`. */
-export const requesterText = (who: string) => cashierName(who) ?? who;
+/**
+ * A requester as shown: a cashier's name for `till:cashier:<id>`; an owner's
+ * till batch without the raw `till:` (Product/UX r173 S4 2).
+ */
+export const requesterText = (who: string) =>
+  cashierName(who) ?? who.replace(/^till:/, '');
