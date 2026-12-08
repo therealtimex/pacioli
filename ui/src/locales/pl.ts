@@ -1247,15 +1247,20 @@ export default language({
     'quotes.intro':
       'Oferty sprzedaży, od najnowszych, z fakturami i zamówieniami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
     'quotes.filter.all': 'Wszystkie',
-    'quotes.filter.open': 'Bez faktury',
+    // #75 task 75 v2: open, nothing made from it (no invoice, no order).
+    'quotes.filter.open': 'Otwarte',
+    'quotes.filter.notInvoiced': 'Bez faktury',
     'quotes.filter.invoiced': 'Zafakturowane',
     'quotes.empty': 'Brak ofert.',
     'quotes.col.quote': 'Oferta',
     'quotes.col.customer': 'Klient',
     'quotes.col.total': 'Razem',
     'quotes.col.invoices': 'Faktury i zamówienia',
-    'quotes.notInvoiced': 'Bez faktury',
+    // #75 task 75 v2: no invoice and no order made from it.
+    'quotes.nothingYet': 'Jeszcze nic',
     'quotes.ordered': 'Zamówiono:',
+    // #75 task 75 v2 (lead): the order it became is still a draft.
+    'quotes.orderDrafted': 'Szkic zamówienia:',
     'quotes.orderedMore.one': 'i jeszcze {count}',
     'quotes.orderedMore.few': 'i jeszcze {count}',
     'quotes.orderedMore.many': 'i jeszcze {count}',
@@ -1269,6 +1274,8 @@ export default language({
     'quotes.terms': 'Warunki',
     'quotes.invoicesTitle': 'Faktury utworzone z tej oferty',
     'quotes.noInvoices': 'Jeszcze żadnej.',
+    'quotes.ordersTitle': 'Zamówienia utworzone z tej oferty',
+    'quotes.noOrders': 'Jeszcze żadnego.',
     'prices.title': 'Ceny i jednostki',
     'prices.intro':
       'Cenniki podają stawkę pozycji, gdy agent przygotowuje szkic; jednostki pozwalają wprowadzić pozycję w kartonach, opakowaniach lub innych jednostkach i zapisać ją w jednostce magazynowej towaru. Tutaj tylko do odczytu.',
