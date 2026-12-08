@@ -1,0 +1,252 @@
+/**
+ * #89: the US nonprofit pack, end to end, on a synthetic association
+ * ("Riverside Community Association", made up; shared rule 9).
+ *
+ * - setup with chartOfAccounts "us-nonprofit": the nonprofit chart (net
+ *   assets without and with donor restrictions; no Capital Stock, Retained
+ *   Earnings or Opening Balance Equity), the pack stored on the company;
+ * - the issue's example: a festival month taking 42,500 (registrations,
+ *   sponsorships, raffle) and spending 40,000 (direct costs of special
+ *   events), approved and posted;
+ * - the Statement of Activities reads "Change in net assets" 2,500, the
+ *   Statement of Financial Position balances with net assets;
+ * - the year-end close goes to Net assets without donor restrictions and
+ *   leaves the with-restrictions account alone;
+ * - no profit, loss, equity or retained-earnings words in any statement
+ *   tool's text or CSV.
+ */
+import { Fyo } from 'fyo';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+
+const APPROVER_TOKEN = 'test-approver-token-us-nonprofit-0123456789';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const fyo: Fyo = getTestFyo({ postingGate: approvalsPostingGate });
+let seq = 0;
+const read = async (tool: string, input: Record<string, unknown> = {}) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+const write = (tool: string, input: Record<string, unknown>) =>
+  read(tool, {
+    idempotencyKey: `np-${tool}-${++seq}`,
+    agentId: 'us-nonprofit-agent',
+    reason: 'the festival month',
+    ...input,
+  });
+async function post(names: string[]) {
+  const req = await write('request_batch_approval', {
+    documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
+  });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'checked',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (out.posted !== names.length) {
+    throw new Error(`posted ${String(out.posted)}: ${JSON.stringify(out)}`);
+  }
+}
+
+/** Account names by number, after setup. */
+const byNumber = new Map<string, string>();
+const acc = (n: string) => {
+  const name = byNumber.get(n);
+  if (!name) throw new Error(`no account ${n}`);
+  return name;
+};
+
+/** Every human-readable string (has a space) in a value, keys left out. */
+function texts(v: unknown, out: string[] = []): string[] {
+  if (typeof v === 'string') {
+    if (/\s/.test(v)) out.push(v);
+  } else if (Array.isArray(v)) {
+    for (const x of v) texts(x, out);
+  } else if (v && typeof v === 'object') {
+    for (const x of Object.values(v)) texts(x, out);
+  }
+  return out;
+}
+const FORBIDDEN = /retained earnings|profit|\bloss\b|equity|capital stock/i;
+const offending = (v: unknown) => texts(v).filter((s) => FORBIDDEN.test(s));
+
+test('setup with the us-nonprofit chart', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'United States',
+    companyName: 'Riverside Community Association',
+    fiscalYearStart: '2026-01-01',
+    chartOfAccounts: 'us-nonprofit',
+  });
+  await setupInstance(':memory:', options, fyo);
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'rootType', 'isGroup'],
+  })) as Any[];
+  for (const r of rows) {
+    if (r.accountNumber) byNumber.set(String(r.accountNumber), r.name);
+  }
+  const names = rows.map((r) => String(r.name));
+  t.deepEqual(
+    [acc('3100'), acc('3200')],
+    [
+      '3100 - Net assets without donor restrictions',
+      '3200 - Net assets with donor restrictions',
+    ],
+    'net assets without and with donor restrictions'
+  );
+  t.deepEqual(
+    names.filter((n) =>
+      /retained earnings|capital stock|opening balance equity|dividends/i.test(n)
+    ),
+    [],
+    'no Capital Stock, Retained Earnings, Opening Balance Equity or Dividends'
+  );
+  const roots = (n: string) => rows.find((r) => r.accountNumber === n)?.rootType;
+  t.deepEqual(
+    ['3100', '3200', '4300', '8000', '5000', '6000', '7000'].map(roots),
+    ['Equity', 'Equity', 'Income', 'Expense', 'Expense', 'Expense', 'Expense'],
+    'net assets are equity; special events income; functional expense groups'
+  );
+  t.equal(
+    await fyo.getValue('AccountingSettings', 'reportingPack'),
+    'us-nonprofit',
+    'the pack is stored on the company'
+  );
+  const ctx = await read('get_company_context');
+  t.equal(ctx.reportingPack, 'us-nonprofit', 'get_company_context says so');
+});
+
+test('the festival month, approved and posted', async (t) => {
+  const je = async (date: string, ref: string, lines: Any[]) =>
+    (
+      await write('create_draft_journal_entry', {
+        date,
+        referenceNumber: ref,
+        userRemark: `synthetic ${ref}`,
+        lines,
+      })
+    ).name as string;
+  const cash = acc('1010');
+  const names = [
+    await je('2026-06-06', 'FEST-REG', [
+      { account: cash, debit: '20000' },
+      { account: acc('4310'), credit: '20000' },
+    ]),
+    await je('2026-06-06', 'FEST-SPONSOR', [
+      { account: cash, debit: '15000' },
+      { account: acc('4320'), credit: '15000' },
+    ]),
+    await je('2026-06-07', 'FEST-RAFFLE', [
+      { account: cash, debit: '7500' },
+      { account: acc('4330'), credit: '7500' },
+    ]),
+    await je('2026-06-10', 'FEST-VENUE', [
+      { account: acc('8100'), debit: '25000' },
+      { account: cash, credit: '25000' },
+    ]),
+    await je('2026-06-10', 'FEST-FOOD', [
+      { account: acc('8200'), debit: '12000' },
+      { account: cash, credit: '12000' },
+    ]),
+    await je('2026-06-12', 'FEST-PRIZES', [
+      { account: acc('8300'), debit: '3000' },
+      { account: cash, credit: '3000' },
+    ]),
+  ];
+  await post(names);
+  t.pass('six entries posted');
+});
+
+test('Statement of Activities: change in net assets 2,500', async (t) => {
+  const range = { fromDate: '2026-06-01', toDate: '2026-06-30' };
+  const pl = await read('get_profit_and_loss', {
+    ...range,
+    periodicity: 'monthly',
+  });
+  t.equal(pl.title, 'Statement of Activities', 'its name');
+  t.equal(pl.reportingPack, 'us-nonprofit');
+  t.deepEqual(
+    [pl.income.total, pl.expense.total, pl.netProfit.total],
+    ['42500.00', '40000.00', '2500.00'],
+    '42,500 in, 40,000 out, change in net assets 2,500'
+  );
+  const csv = (await read('get_profit_and_loss', { ...range, format: 'csv' }))
+    .csv as string;
+  t.ok(
+    csv.includes('Change in net assets,Change in net assets'),
+    'the CSV total row says Change in net assets'
+  );
+  t.deepEqual(offending(pl), [], 'no profit words in the answer');
+  t.notOk(FORBIDDEN.test(csv), 'no profit words in the CSV');
+});
+
+test('Statement of Financial Position: balances with net assets', async (t) => {
+  const bs = await read('get_balance_sheet', { date: '2026-06-30' });
+  t.equal(bs.title, 'Statement of Financial Position', 'its name');
+  t.ok(bs.balanced, 'balanced');
+  t.deepEqual(
+    [bs.totalAsset, bs.totalEquity, bs.totalLiabilityAndEquity],
+    ['2500.00', '2500.00', '2500.00'],
+    'assets 2,500 = liabilities and net assets 2,500'
+  );
+  const csv = (
+    await read('get_balance_sheet', { date: '2026-06-30', format: 'csv' })
+  ).csv as string;
+  for (const w of [
+    'Total net assets',
+    'Total liabilities and net assets',
+    'Change in net assets for the period',
+  ]) {
+    t.ok(csv.includes(w), `the CSV says "${w}"`);
+  }
+  t.deepEqual(offending(bs), [], 'no profit or equity words in the answer');
+  t.notOk(FORBIDDEN.test(csv), 'no profit or equity words in the CSV');
+});
+
+test('cash flow and changes in net assets: no profit words', async (t) => {
+  const range = { fromDate: '2026-01-01', toDate: '2026-06-30' };
+  for (const tool of ['get_cash_flow_statement', 'get_changes_in_equity']) {
+    const out = await read(tool, range);
+    t.deepEqual(offending(out), [], `${tool}: none in the answer`);
+    const csv = (await read(tool, { ...range, format: 'csv' })).csv as string;
+    t.notOk(FORBIDDEN.test(csv), `${tool}: none in the CSV`);
+  }
+});
+
+test('year-end close: into net assets without donor restrictions', async (t) => {
+  const out = await write('create_draft_closing_entries', {
+    toDate: '2026-12-31',
+  });
+  t.deepEqual(
+    [out.profit, out.drafts.length, out.retainedEarningsAccount],
+    ['2500.00', 1, acc('3100')],
+    'one closing draft of 2,500 to 3100'
+  );
+  t.deepEqual(offending(out), [], 'no profit words in the closing plan');
+  await post(out.drafts.map((d: Any) => d.name));
+  const bs = await read('get_balance_sheet', { date: '2026-12-31' });
+  const bal = (name: string) =>
+    (bs.equity.accounts as Any[]).find((a) => a.account === name)?.balance;
+  t.deepEqual(
+    [bal(acc('3100')), bal(acc('3200')), bs.totalEquity, bs.balanced],
+    ['2500.00', '0.00', '2500.00', true],
+    '3100 holds the 2,500; 3200 untouched; still balanced'
+  );
+  t.deepEqual(offending(bs), [], 'none after the close either');
+});
+
+closeTestFyo(fyo, __filename);
