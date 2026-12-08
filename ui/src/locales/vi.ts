@@ -284,11 +284,11 @@ export default language({
     'donors.value.editFor': 'Giá trị trao lại, {document}',
     'donors.value.overGift': 'Lớn hơn khoản tài trợ',
     'donors.missing.address':
-      'Thư đang thiếu địa chỉ công ty. Hãy nhờ agent đặt địa chỉ.',
+      'Thư đang thiếu địa chỉ công ty. Hãy nhờ agent bổ sung địa chỉ.',
     'donors.missing.ein':
-      'Thư đang thiếu EIN của công ty. Hãy nhờ agent đặt EIN.',
+      'Thư đang thiếu EIN của công ty. Hãy nhờ agent bổ sung EIN.',
     'donors.missing.both':
-      'Thư đang thiếu địa chỉ và EIN của công ty. Hãy nhờ agent đặt chúng.',
+      'Thư đang thiếu địa chỉ và EIN của công ty. Hãy nhờ agent bổ sung cả hai.',
     'donors.laterCreditNote':
       ', giấy báo có cho {gift} (khoản tài trợ năm {year}). Thư năm {year} không thay đổi: hãy hỏi chuyên viên thuế của bạn.',
     'donors.status.madeNothingNow':
