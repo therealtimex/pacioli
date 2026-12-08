@@ -33,6 +33,8 @@ export interface DonorContribution {
   invoiceDate?: string | null;
   invoiced?: string;
   pledged?: string;
+  /** v3: the whole value in return, across the years it is paid in. */
+  valueInReturnTotal?: string;
 }
 
 export interface DonorReturn {
