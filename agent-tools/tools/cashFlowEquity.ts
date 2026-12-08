@@ -15,6 +15,8 @@
 import {
   packCode,
   packHead,
+  packEquityColumns,
+  packEquityRows,
   packText,
   reportingPack,
   ReportingPack,
@@ -876,7 +878,16 @@ export const getChangesInEquityTool: ReadTool = {
     const comparative = cmp
       ? { compare: args.compare!, ...equityPeriodOut(periods[1], labels, pack) }
       : null;
-    const columns = periods[0].columns.map((c) => ({
+    // #89 v2 (Product/UX S3 3): a pack company has no owner rows unless
+    // one is not zero, and its columns read without before with.
+    const shownRows = (rows: typeof current.rows) =>
+      packEquityRows(pack, rows, [
+        ...current.rows,
+        ...(comparative?.rows ?? []),
+      ]);
+    current.rows = shownRows(current.rows);
+    if (comparative) comparative.rows = shownRows(comparative.rows);
+    const columns = packEquityColumns(pack, periods[0].columns).map((c) => ({
       key: c,
       label: packText(pack, COLUMN_LABELS[c]),
     }));

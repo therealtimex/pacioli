@@ -55,11 +55,16 @@ const US_NONPROFIT_TEXT: Record<string, string> = {
   'Profit Brought Forward': 'Change in net assets brought forward',
   'Profit for the Period': 'Change in net assets for the period',
   'Total Equity': 'Total net assets',
+  // #89 v2 (Product/UX S4 1).
+  'Total Income': 'Total revenue and support',
+  'Total Expense': 'Total expenses',
   'Total Liability and Equity': 'Total liabilities and net assets',
   // Cash flow (tools/cashFlowEquity.ts, models/statements/classification.ts).
   'Net profit': 'Change in net assets',
-  'Owner contributions': 'Contributions to net assets',
-  'Draws and dividends paid': 'Distributions paid',
+  // #89 v2 (Product/UX S3 3): no owners. Shown only when not zero (an
+  // equity account classified so), on changes in net assets and cash flow.
+  'Owner contributions': 'Entries made directly to net assets: increases',
+  'Draws and dividends paid': 'Entries made directly to net assets: decreases',
   'Other equity movements': 'Other net asset movements',
   // Changes in equity: columns (Q3) and rows
   // (reports/statements/changesInEquity.ts).
@@ -69,7 +74,7 @@ const US_NONPROFIT_TEXT: Record<string, string> = {
   'Additional paid-in capital': 'Other contributed net assets',
   'Profit not yet closed': 'Change in net assets not yet closed',
   'Profit for the period': 'Change in net assets',
-  'Draws and dividends': 'Distributions',
+  'Draws and dividends': 'Entries made directly to net assets: decreases',
   'Profit closed to equity': 'Closed to net assets without donor restrictions',
 };
 
@@ -104,6 +109,45 @@ export function statementTitle(
   kind: StatementKind
 ): string {
   return packText(pack, STATEMENT_TITLES[kind]);
+}
+
+/**
+ * #89 v2 (Product/UX S3 3): the columns of changes in net assets for a
+ * pack company: without donor restrictions before with (US practice),
+ * the others after them in their order. No pack: as given.
+ */
+export function packEquityColumns<C extends string>(
+  pack: ReportingPack | null,
+  columns: C[]
+): C[] {
+  if (pack !== US_NONPROFIT) return columns;
+  const first = ['retainedEarnings', 'otherEquity'].filter((c) =>
+    columns.includes(c as C)
+  ) as C[];
+  return [...first, ...columns.filter((c) => !first.includes(c))];
+}
+
+/** The owner rows of changes in equity, which a nonprofit has none of. */
+const OWNER_ROWS = ['contributions', 'distributions'];
+
+/**
+ * #89 v2 (Product/UX S3 3): the rows of changes in net assets for a pack
+ * company: contributions and distributions only when one of their amounts
+ * is not zero, in this period or the comparison (so both tables have the
+ * same rows). No pack: every row.
+ */
+export function packEquityRows<
+  R extends { row: string; amounts: Record<string, string>; total: string }
+>(pack: ReportingPack | null, rows: R[], comparison: R[]): R[] {
+  if (pack !== US_NONPROFIT) return rows;
+  const nonZero = (r: R) =>
+    [r.total, ...Object.values(r.amounts)].some((v) => Number(v) !== 0);
+  const shown = new Set(
+    [...rows, ...comparison]
+      .filter((r) => OWNER_ROWS.includes(r.row) && nonZero(r))
+      .map((r) => r.row)
+  );
+  return rows.filter((r) => !OWNER_ROWS.includes(r.row) || shown.has(r.row));
 }
 
 /** The pack's chart: where the year's result goes on a year-end close. */

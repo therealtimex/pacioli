@@ -1537,6 +1537,9 @@ export default language({
     'setup.country': 'Quốc gia',
     'setup.currency': 'Tiền tệ',
     'setup.chart': 'Hệ thống tài khoản',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): cho hội hoặc tổ chức từ thiện. Tài sản thuần thay cho vốn chủ sở hữu, cùng Báo cáo hoạt động và Báo cáo tình hình tài chính. Không thể đổi hệ thống tài khoản sau này.',
     'setup.fiscalYear': 'Năm tài chính',
     'setup.who': 'Người tạo',
     'setup.token': 'Mã người duyệt',
@@ -3358,8 +3361,8 @@ export default language({
     'np.cf.netProfit': 'Thay đổi tài sản thuần trong kỳ',
     'np.cf.line.disposalGainLoss': 'Chênh lệch do thanh lý tài sản cố định',
     'np.cf.line.otherEquity': 'Biến động tài sản thuần khác',
-    'np.cf.line.ownerContributions': 'Đóng góp vào tài sản thuần',
-    'np.cf.line.distributions': 'Khoản đã phân phối',
+    'np.cf.line.ownerContributions': 'Ghi trực tiếp vào tài sản thuần: tăng',
+    'np.cf.line.distributions': 'Ghi trực tiếp vào tài sản thuần: giảm',
     'np.cf.basis.accounts':
       'Tài khoản tình hình tài chính và chỉ tiêu của chúng: {count}',
     'np.cf.source.equity': 'Một tài khoản tài sản thuần',
@@ -3371,8 +3374,8 @@ export default language({
     'np.ce.col.retainedEarnings': 'Không có hạn chế của nhà tài trợ',
     'np.ce.col.unclosedProfit': 'Thay đổi tài sản thuần chưa kết chuyển',
     'np.ce.row.profit': 'Thay đổi tài sản thuần',
-    'np.ce.row.contributions': 'Đóng góp vào tài sản thuần',
-    'np.ce.row.distributions': 'Khoản đã phân phối',
+    'np.ce.row.contributions': 'Ghi trực tiếp vào tài sản thuần: tăng',
+    'np.ce.row.distributions': 'Ghi trực tiếp vào tài sản thuần: giảm',
     'np.ce.row.profitClosed': 'Kết chuyển vào tài sản thuần không có hạn chế',
     'np.ce.basis.title': 'Cách phân loại các tài khoản tài sản thuần',
     'np.ce.basis.accounts': 'Tài khoản tài sản thuần: {count}',
@@ -3384,5 +3387,14 @@ export default language({
     'np.budgets.balanceSheetNote':
       'Với tài khoản tình hình tài chính (tài sản, nợ phải trả, tài sản thuần), thực tế là phát sinh thuần trong kỳ, không phải số dư.',
     'np.budgets.root.Equity': 'Tài sản thuần',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Doanh thu, tài trợ và chi phí theo tháng',
+    'np.chart.income': 'Doanh thu và tài trợ',
+    'np.pl.totalIncome': 'Tổng doanh thu và tài trợ',
+    'np.pl.totalExpense': 'Tổng chi phí',
+    'np.ce.basis.chart':
+      'Hệ thống tài khoản: United States - Nonprofit (net assets). Bút toán kết chuyển trong kỳ: {count}.',
+    'np.cf.basis.chart':
+      'Hệ thống tài khoản: United States - Nonprofit (net assets). Tài khoản tiền: {cash}.',
   },
 });

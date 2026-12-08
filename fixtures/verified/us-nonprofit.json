@@ -9,6 +9,11 @@
     "roundOffAccount": "6900",
     "discountAccount": "4930"
   },
+  "bankAccountNumber": "1021",
+  "tillDefaults": {
+    "cashSurplusAccount": "6970",
+    "cashShortageAccount": "6970"
+  },
   "tree": {
     "Assets": {
       "rootType": "Asset",
@@ -126,7 +131,8 @@
         },
         "Round off": { "accountNumber": "6900", "accountType": "Round Off" },
         "Write off": { "accountNumber": "6950" },
-        "Foreign exchange differences": { "accountNumber": "6960" }
+        "Foreign exchange differences": { "accountNumber": "6960" },
+        "Cash over/short": { "accountNumber": "6970" }
       },
       "Fundraising": {
         "accountNumber": "7000",

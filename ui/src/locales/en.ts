@@ -1568,6 +1568,9 @@ export default language({
     'setup.country': 'Country',
     'setup.currency': 'Currency',
     'setup.chart': 'Chart of accounts',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
     'setup.fiscalYear': 'Fiscal year',
     'setup.who': 'Who creates it',
     'setup.token': 'Approver key',
@@ -3431,8 +3434,10 @@ export default language({
     'np.cf.line.disposalGainLoss':
       'Gain or deficit on disposal of fixed assets',
     'np.cf.line.otherEquity': 'Other net asset movements',
-    'np.cf.line.ownerContributions': 'Contributions to net assets',
-    'np.cf.line.distributions': 'Distributions paid',
+    'np.cf.line.ownerContributions':
+      'Entries made directly to net assets: increases',
+    'np.cf.line.distributions':
+      'Entries made directly to net assets: decreases',
     'np.cf.basis.accounts':
       'Financial position accounts and their lines: {count}',
     'np.cf.source.equity': 'A net assets account',
@@ -3444,8 +3449,8 @@ export default language({
     'np.ce.col.retainedEarnings': 'Without donor restrictions',
     'np.ce.col.unclosedProfit': 'Change in net assets not yet closed',
     'np.ce.row.profit': 'Change in net assets',
-    'np.ce.row.contributions': 'Contributions to net assets',
-    'np.ce.row.distributions': 'Distributions',
+    'np.ce.row.contributions': 'Entries made directly to net assets: increases',
+    'np.ce.row.distributions': 'Entries made directly to net assets: decreases',
     'np.ce.row.profitClosed': 'Closed to net assets without donor restrictions',
     'np.ce.basis.title': 'How the net assets accounts are classified',
     'np.ce.basis.accounts': 'Net assets accounts: {count}',
@@ -3457,5 +3462,14 @@ export default language({
     'np.budgets.balanceSheetNote':
       'For financial position accounts (assets, liabilities, net assets), actual is the net movement in the period, not the balance.',
     'np.budgets.root.Equity': 'Net assets',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Revenue and support and expenses by month',
+    'np.chart.income': 'Revenue and support',
+    'np.pl.totalIncome': 'Total revenue and support',
+    'np.pl.totalExpense': 'Total expenses',
+    'np.ce.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Closing entries in the period: {count}.',
+    'np.cf.basis.chart':
+      'Chart: United States - Nonprofit (net assets). Cash accounts: {cash}.',
   },
 });

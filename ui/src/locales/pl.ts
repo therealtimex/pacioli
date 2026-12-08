@@ -1643,6 +1643,9 @@ export default language({
     'setup.country': 'Kraj',
     'setup.currency': 'Waluta',
     'setup.chart': 'Plan kont',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): dla stowarzyszenia lub organizacji charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Planu kont nie można później zmienić.',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
     'setup.token': 'Klucz zatwierdzającego',
@@ -3591,8 +3594,10 @@ export default language({
     'np.cf.line.disposalGainLoss':
       'Nadwyżka lub niedobór ze zbycia środków trwałych',
     'np.cf.line.otherEquity': 'Pozostałe zmiany aktywów netto',
-    'np.cf.line.ownerContributions': 'Wpłaty do aktywów netto',
-    'np.cf.line.distributions': 'Wypłacone podziały',
+    'np.cf.line.ownerContributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.cf.line.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
     'np.cf.basis.accounts': 'Konta sytuacji finansowej i ich pozycje: {count}',
     'np.cf.source.equity': 'Konto aktywów netto',
     'np.cf.source.equityRoot': 'W aktywach netto',
@@ -3603,8 +3608,10 @@ export default language({
     'np.ce.col.retainedEarnings': 'Bez ograniczeń darczyńców',
     'np.ce.col.unclosedProfit': 'Zmiana aktywów netto jeszcze niezamknięta',
     'np.ce.row.profit': 'Zmiana aktywów netto',
-    'np.ce.row.contributions': 'Wpłaty do aktywów netto',
-    'np.ce.row.distributions': 'Podziały',
+    'np.ce.row.contributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.ce.row.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
     'np.ce.row.profitClosed': 'Przeniesione do aktywów netto bez ograniczeń',
     'np.ce.basis.title': 'Jak sklasyfikowano konta aktywów netto',
     'np.ce.basis.accounts': 'Konta aktywów netto: {count}',
@@ -3616,5 +3623,14 @@ export default language({
     'np.budgets.balanceSheetNote':
       'Dla kont sytuacji finansowej (aktywa, zobowiązania, aktywa netto) wykonanie to obroty netto w okresie, nie saldo.',
     'np.budgets.root.Equity': 'Aktywa netto',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Przychody, wsparcie i koszty według miesięcy',
+    'np.chart.income': 'Przychody i wsparcie',
+    'np.pl.totalIncome': 'Przychody i wsparcie razem',
+    'np.pl.totalExpense': 'Koszty razem',
+    'np.ce.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Zapisy zamykające w okresie: {count}.',
+    'np.cf.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Rachunki pieniężne: {cash}.',
   },
 });
