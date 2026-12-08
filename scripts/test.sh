@@ -39,10 +39,11 @@
 # testWorkspaceBinding (tools r101); 272 with #78's testCashFlowRealised;
 # 273 with #84's testCompanyTimeZone (core r90); 276 with #86's
 # testLoyaltyDriftWords (core2 r102; master had 275 under a floor of 274);
-# 277 with r103's testLoyaltySubCent (core2 r103).
+# 277 with r103's testLoyaltySubCent (core2 r103); 279 on 1233e64d's 278,
+# with #75's testOrderQuoteStatus (task 75).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=278
+MIN_SPEC_FILES=279
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
