@@ -280,7 +280,7 @@ export default language({
     'donors.netReceived': 'Otrzymano netto w {year}: {amount}',
     'donors.adjustments': 'Korekty',
     'donors.adjustmentsHelp':
-      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca z roku darowizny pomniejsza tę darowiznę, także w liście; korekta z późniejszego roku nie, i jest wymieniona tutaj.',
+      'Zwroty i darowizny zwrócone w całości są odejmowane od kwoty otrzymanej netto. Faktura korygująca z roku darowizny pomniejsza tę darowiznę, także w liście; korekta z późniejszego roku nie, i jest wymieniona tutaj.',
     'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
     'donors.pledgedHelp':
       'Zafakturowano, ale nie zapłacono do końca roku. List obejmuje tylko otrzymane kwoty.',

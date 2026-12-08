@@ -6,33 +6,51 @@
 export const PRINT_LANGUAGES = ['en', 'vi', 'pl'] as const;
 export type PrintLanguage = typeof PRINT_LANGUAGES[number];
 
-/** The tax id's own name in the countries that have one Pacioli knows. */
-const OWN_TAX_ID: Record<string, string> = {
-  'united states': 'EIN',
-  us: 'EIN',
-  vietnam: 'MST',
-  vn: 'MST',
-  poland: 'NIP',
-  pl: 'NIP',
+/**
+ * The tax id's own name in the countries Pacioli knows one for, the
+ * language it is used in, and its English word when printed in another.
+ */
+const OWN_TAX_ID: Record<
+  string,
+  { name: string; language: PrintLanguage; en: string }
+> = {
+  'united states': { name: 'EIN', language: 'en', en: 'Tax ID' },
+  us: { name: 'EIN', language: 'en', en: 'Tax ID' },
+  vietnam: { name: 'MST', language: 'vi', en: 'Tax code' },
+  vn: { name: 'MST', language: 'vi', en: 'Tax code' },
+  poland: { name: 'NIP', language: 'pl', en: 'Tax ID' },
+  pl: { name: 'NIP', language: 'pl', en: 'Tax ID' },
 };
+/** The print language's word, for a country with no name of its own. */
 const TAX_ID: Record<PrintLanguage, string> = {
   en: 'Tax ID',
   vi: 'MST',
   pl: 'NIP',
 };
+/** The print language's word before a local name in brackets. */
+const TAX_ID_WORD: Record<Exclude<PrintLanguage, 'en'>, string> = {
+  vi: 'Mã số thuế',
+  pl: 'Numer podatkowy',
+};
 
 /**
- * 91b v3 (Product/UX S3): the tax id is labelled by the company's country,
- * not the print language: a US company's is "EIN" in every language, a
- * Vietnamese company's "MST", a Polish company's "NIP"; any other's is
- * "Tax ID" in the print language. The party's id on the same page takes
- * the same label.
+ * 91b v3/v4 (the lead's rule, from Product/UX): the tax id is labelled by
+ * the company's country. In that country's own language, its local name
+ * alone ("EIN" in en for a US company, "MST" in vi for a Vietnamese one,
+ * "NIP" in pl for a Polish one); in any other language, the print
+ * language's word with the local name in brackets ("Tax code (MST)",
+ * "Mã số thuế (EIN)"). Any other country: the print language's word, as
+ * before. The party's id on the same page takes the same label.
  */
 export function taxIdLabel(
   country: string | null | undefined,
   language: PrintLanguage
 ): string {
-  return OWN_TAX_ID[(country ?? '').trim().toLowerCase()] ?? TAX_ID[language];
+  const own = OWN_TAX_ID[(country ?? '').trim().toLowerCase()];
+  if (!own) return TAX_ID[language];
+  if (own.language === language) return own.name;
+  const word = language === 'en' ? own.en : TAX_ID_WORD[language];
+  return `${word} (${own.name})`;
 }
 
 export function printLanguage(

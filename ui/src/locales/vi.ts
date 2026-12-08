@@ -260,7 +260,7 @@ export default language({
     'donors.netReceived': 'Thực nhận ròng năm {year}: {amount}',
     'donors.adjustments': 'Điều chỉnh',
     'donors.adjustmentsHelp':
-      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập trong cùng năm với khoản tài trợ được trừ vào chính khoản đó, cả trong thư; giấy báo có lập vào năm sau thì không, và được liệt kê ở đây.',
+      'Khoản hoàn tiền và khoản bị trả lại toàn bộ được trừ khỏi Thực nhận ròng. Giấy báo có lập trong cùng năm với khoản tài trợ được trừ vào chính khoản đó, cả trong thư; giấy báo có lập vào năm sau thì không, và được liệt kê ở đây.',
     'donors.notInLetter':
       'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
     'donors.pledgedHelp':

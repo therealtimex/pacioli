@@ -260,7 +260,7 @@ export default language({
     'donors.netReceived': 'Net received in {year}: {amount}',
     'donors.adjustments': 'Adjustments',
     'donors.adjustmentsHelp':
-      'Refunds and gifts returned in full, netted into the totals. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
+      'Refunds and gifts returned in full are taken off Net received. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
     'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
     'donors.pledgedHelp':
       'Invoiced but not paid by the year’s end. A letter counts only what was received.',
