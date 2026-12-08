@@ -20,6 +20,12 @@
  *                                       reopen: true and a reason (reopen)
  * #11 (v0.2), drafts a person makes in the approval UI (agent-tools/
  * approverPost.ts, selfApproval.ts):
+ *   POST /api/approvals/contribution-value  #91 { schemaName, name, row?,
+ *                                         value, description?, approverId,
+ *                                         approverKind, reason }
+ *   POST /api/approvals/donor-letter    #91 { party, year, approverId,
+ *                                         approverKind, reason }: the letter
+ *                                         PDF, recorded as produced
  *   POST /api/approvals/request         { draftedBy, reason, schemaName, name }
  *                                       or { draftedBy, reason, documents: [...] }
  *                                       → an APR or APB recording draftedBy
@@ -104,6 +110,11 @@ import type {
   InboxRow,
 } from './viewTypes';
 import { InferShape, s } from './spec';
+import {
+  approverKey,
+  produceDonorLetter,
+  setContributionValue,
+} from './tools/donors';
 
 export interface ApprovalsRequest {
   method: string;
@@ -164,6 +175,90 @@ async function handlePeriodLock(
     status: 200,
     payload: { success: true, ...out.result, periodLock: out.lock },
   };
+}
+
+/* #91: the Donors page's two writes. Neither posts nor touches an
+ * approval: a value in return (never changes the posting) and a donor
+ * letter (records that it was produced). The same functions as the
+ * agent's set_contribution_value and print_donor_letter. */
+export const CONTRIBUTION_VALUE_ID = 'contribution-value';
+export const DONOR_LETTER_ID = 'donor-letter';
+
+const approverWho = {
+  approverId: s.string({
+    max: 200,
+    description: 'Who (a person, or a Delegate id).',
+  }),
+  approverKind: s.enum(['human', 'delegate'] as const),
+  reason: s.string({
+    max: 2000,
+    description: 'Why; recorded in the audit log.',
+  }),
+};
+
+const contributionValueSpec = s.object({
+  schemaName: s.enum(['SalesInvoice', 'JournalEntry'] as const),
+  name: s.string({ max: 200 }),
+  row: s.optional(s.string({ max: 200 })),
+  value: s.string({ max: 30 }),
+  description: s.optional(s.nullable(s.string({ max: 200 }))),
+  ...approverWho,
+});
+
+const donorLetterSpec = s.object({
+  party: s.string({ max: 200 }),
+  year: s.int({ min: 1900, max: 2999 }),
+  ...approverWho,
+});
+
+async function handleDonorWrite(
+  fyo: Fyo,
+  request: ApprovalsRequest
+): Promise<{ status: number; payload: unknown }> {
+  if (request.action) {
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `/api/approvals/${request.id}/${request.action} does not exist; POST /api/approvals/${request.id}`
+    );
+  }
+  if (request.method !== 'POST') {
+    throw new AgentToolError(
+      'METHOD_NOT_ALLOWED',
+      `Use POST /api/approvals/${request.id}`
+    );
+  }
+  if (request.id === CONTRIBUTION_VALUE_ID) {
+    const input = parse<InferShape<typeof contributionValueSpec.shape>>(
+      contributionValueSpec,
+      request.body
+    );
+    const out = await serialized(() =>
+      setContributionValue(fyo, input, {
+        by: input.approverId,
+        reason: input.reason,
+        key: approverKey('contribution-value'),
+        tool: 'approver:contribution-value',
+      })
+    );
+    return { status: 200, payload: { success: true, contributionValue: out } };
+  }
+  const input = parse<InferShape<typeof donorLetterSpec.shape>>(
+    donorLetterSpec,
+    request.body
+  );
+  const out = await serialized(() =>
+    produceDonorLetter(
+      fyo,
+      { party: input.party, year: input.year },
+      {
+        by: input.approverId,
+        reason: input.reason,
+        key: approverKey('donor-letter'),
+        tool: 'approver:donor-letter',
+      }
+    )
+  );
+  return { status: 200, payload: { success: true, letter: out } };
 }
 
 const documentRef = s.object({
@@ -480,6 +575,13 @@ export async function handleApprovalsRequest(
 
     if (request.id && BATCH_ID.test(request.id)) {
       return await handleBatch(fyo, request, token);
+    }
+
+    if (
+      request.id === CONTRIBUTION_VALUE_ID ||
+      request.id === DONOR_LETTER_ID
+    ) {
+      return await handleDonorWrite(fyo, request);
     }
 
     if (request.id === PERIOD_LOCK_ID) {
