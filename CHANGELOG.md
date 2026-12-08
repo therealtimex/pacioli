@@ -14,6 +14,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **Home**: a year with nothing booked yet shows what to do next instead of empty charts.
   - **Status colours** are the same everywhere: Draft a plain outline, Waiting amber, Posted green, Rejected or Cancelled red, Not used grey.
 
+### Fixed
+- **PayPal, Venmo and Eventbrite imports** ([#92](https://github.com/therealtimex/pacioli/issues/92), task 92 follow-ups): **A re-export that overlaps an earlier import** makes a statement of its new rows only, with the opening and closing balance around those rows (from PayPal's running Balance), not the whole file's. When the new rows aren't one unbroken run, or the file has no running balance, no balances are taken and `balanceNote` says why.
+
 ## v0.4.6 (preview), 2026-12-08
 
 For US nonprofits: donor acknowledgment letters with quid pro quo disclosures, as a preview (#91); PayPal, Venmo and Eventbrite exports import as bank statements with gross, fee and payouts as transfers (#92); and expense claims for volunteers, with lines without a receipt counted on the card and the batch (#96). Approvals opens on what waits for you (#70). A time zone is checked at the field and the receipt names it (#84), archiving says what happens to the workspace (#83), books that start partway through a statement add up (#85), and an agent's request asked again after an earlier approver key says so (#86, #87).
