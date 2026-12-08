@@ -1176,7 +1176,7 @@ export default language({
     'close.history.none': 'not closed',
     'quotes.title': 'Quotes',
     'quotes.intro':
-      'Sales quotes, newest first, with the invoices made from each. A quote never posts.',
+      'Sales quotes, newest first, with the invoices and orders made from each. A quote never posts.',
     'quotes.filter.all': 'All',
     'quotes.filter.open': 'Not invoiced',
     'quotes.filter.invoiced': 'Invoiced',
@@ -1184,8 +1184,12 @@ export default language({
     'quotes.col.quote': 'Quote',
     'quotes.col.customer': 'Customer',
     'quotes.col.total': 'Total',
-    'quotes.col.invoices': 'Invoices made from it',
+    'quotes.col.invoices': 'Invoices and orders',
     'quotes.notInvoiced': 'Not invoiced',
+    // #75: a quote that became an order, then the order's name, linked.
+    'quotes.ordered': 'Ordered:',
+    'quotes.orderedMore.one': 'and {count} more',
+    'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
     'quotes.back': '← All quotes',
     'quotes.heading': 'Quote',
@@ -2455,7 +2459,8 @@ export default language({
     'orders.status.confirmed': 'Confirmed',
     'orders.status.closed': 'Closed',
     'orders.status.cancelled': 'Cancelled',
-    'orders.state.open': 'Nothing delivered or billed yet',
+    // #75 (task 75): goods ordered, nothing delivered (or billed) yet.
+    'orders.state.open': 'Not delivered',
     'orders.state.partlyDone': 'Partly delivered or billed',
     'orders.state.delivered': 'Delivered, not all billed',
     'orders.state.billed': 'Billed, not all delivered',
@@ -2464,7 +2469,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'To bill',
     'orders.state.partlyBilled': 'Partly billed',
-    'orders.state.purchase.open': 'Nothing received or billed yet',
+    'orders.state.purchase.open': 'Not received',
     'orders.state.purchase.partlyDone': 'Partly received or billed',
     'orders.state.purchase.delivered': 'Received, not all billed',
     'orders.state.purchase.billed': 'Billed, not all received',
