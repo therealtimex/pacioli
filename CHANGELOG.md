@@ -5,6 +5,8 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Changed
+- **The waiting count beside Approvals updates at once** ([#71](https://github.com/therealtimex/pacioli/issues/71), task 71 v2) when you approve, reject, post or ask for approval (again) on the page you're on, or close a till; before, only on the next page.
+- **A document's own page opens its section in the navigation** ([#71](https://github.com/therealtimex/pacioli/issues/71), task 71 v2): a sales invoice's, quote's or order's opens **Sales**, a purchase invoice's or order's opens **Purchases**.
 - **The Approvals page and Home read each document's earlier and later requests once, not once per row** ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r172), so the list stays quick on a company with many requests.
 - **Vietnamese and Polish words for a replaced approver key** ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r172): the reason and the log entry read as Product/UX proposed.
 - **An archived company no longer holds its workspace** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r122). Archiving removes its link, so the workspace is free for another company. If it was one of two companies set to one workspace, the other is linked to it at once, as the only company left. Unarchived, it comes back linked to none; it doesn't take the workspace back.
