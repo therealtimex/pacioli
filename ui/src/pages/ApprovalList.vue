@@ -32,7 +32,7 @@ import {
 } from '../lib/inbox';
 import { t, tn } from '../lib/session';
 import { isCashierWho, requesterText } from '../lib/cashierNames';
-import { amt, day, when } from '../lib/format';
+import { amt, day, when, whenBare } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -169,6 +169,20 @@ const decidedBy = (r: InboxListRow) =>
         name: r.decision.approverId,
       }
     : null;
+/**
+ * The time asked in the company's zone (#84), as `when` says it, in two
+ * pieces each kept whole: the date and time, then the zone's words ("(Ho Chi
+ * Minh)", vi "(giờ Hồ Chí Minh)"), so a line breaks only between them. Every
+ * language's time.zoned starts with "{time} " (testInbox pins it).
+ */
+const askedAt = (iso: string) => {
+  const time = whenBare(iso);
+  const whole = when(iso);
+  return {
+    time,
+    zone: time && whole.startsWith(time) ? whole.slice(time.length).trim() : '',
+  };
+};
 /** "Asked" before the time asked; every language's key ends with {when}. */
 const askedWords = computed(() =>
   t('inbox.askedAt')
@@ -403,8 +417,14 @@ const filterWord = (f: DecidedFilter) =>
               <span data-test="row-asked"
                 >{{ askedWords }}
                 <span class="whitespace-nowrap" data-test="row-asked-at">{{
-                  when(r.requestedAt)
-                }}</span></span
+                  askedAt(r.requestedAt).time
+                }}</span
+                ><template v-if="askedAt(r.requestedAt).zone"
+                  >{{ ' '
+                  }}<span class="whitespace-nowrap" data-test="row-zone">{{
+                    askedAt(r.requestedAt).zone
+                  }}</span></template
+                ></span
               >
               · <span class="id whitespace-nowrap">{{ r.id }}</span>
               <span v-if="r.draftedBy" data-test="row-drafted-in-ui">

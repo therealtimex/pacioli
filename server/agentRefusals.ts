@@ -18,7 +18,8 @@
  *   part or digest of it, the body, the caller's agentId or reason, the
  *   address or the headers: what the caller sends is never written here.
  * - Bounded whatever the call rate: per scope one bucket per (reason,
- *   folder) and a ring of the last RING entries, repeats within a minute
+ *   folder), a has_company refusal from a tied workspace in a bucket of
+ *   its own, and a ring of the last RING entries, repeats within a minute
  *   merged into one.
  * - Kept across restarts in a 0600 JSON file (a company's in its folder,
  *   main's and the installation's in the data folder), written at most once
@@ -530,8 +531,14 @@ export function recordAgentRefusal(scopeId: string, r: Refusal): void {
     const heldBy =
       r.reason === 'workspace_has_company' ? folderId(r.heldBy) : null;
     const tied = r.reason === 'workspace_has_company' && r.tied === true;
+    // tools r115 (verifier-2 r80 note 2): a tie's has_company refusals keep
+    // a bucket of their own, so an untied one (the workspace keeps another
+    // company) neither adds to the tie line's count nor loses its own line.
     const bucket = s.buckets.find(
-      (b) => b.reason === r.reason && b.companyId === companyId
+      (b) =>
+        b.reason === r.reason &&
+        b.companyId === companyId &&
+        b.lastTied === tied
     );
     if (bucket) {
       bucket.count += 1;

@@ -43,41 +43,40 @@ export default language({
 
     'signin.title': 'Zaloguj się',
     'signin.intro':
-      'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Aby zatwierdzić lub odrzucić, zaloguj się tokenem zatwierdzającego. Agent nigdy nie ma tego tokenu.',
+      'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Aby zatwierdzić lub odrzucić, zaloguj się kluczem zatwierdzającego. Agent nigdy nie ma tego klucza.',
     'signin.where.file':
-      'Token zatwierdzającego jest w tym pliku, na komputerze, na którym działa Pacioli:',
+      'Klucz zatwierdzającego jest w tym pliku, na komputerze, na którym działa Pacioli:',
     'signin.where.copy':
       'Aby skopiować go do schowka bez wyświetlania, uruchom to polecenie w terminalu na tym komputerze, a potem wklej tutaj:',
     'signin.where.copyButton': 'Kopiuj polecenie',
     'signin.where.copied':
-      'Polecenie skopiowane. Uruchom je w terminalu, a potem wklej tutaj token.',
+      'Polecenie skopiowane. Uruchom je w terminalu, a potem wklej tutaj klucz.',
     'signin.where.copyFailed':
       'Nie udało się skopiować. Zaznacz polecenie i skopiuj je.',
     'signin.where.env':
-      'Ten serwer bierze token zatwierdzającego z ustawienia PACIOLI_APPROVER_TOKEN podanego przy uruchomieniu, nie z pliku. Zapytaj osobę, która go uruchomiła.',
+      'Ten serwer bierze klucz zatwierdzającego z ustawienia PACIOLI_APPROVER_TOKEN podanego przy uruchomieniu, nie z pliku. Zapytaj osobę, która go uruchomiła.',
     'signin.where.plugin':
-      'Pacioli zainstalowano jako wtyczkę RealTimeX. Token zatwierdzającego pokazano raz, podczas konfiguracji. Jeśli go nie masz, ustaw nowy na stronie konfiguracji.',
+      'Pacioli zainstalowano jako wtyczkę RealTimeX. Klucz zatwierdzającego pokazano raz, podczas konfiguracji. Jeśli go nie masz, ustaw nowy na stronie konfiguracji.',
     'signin.where.setupLink': 'Otwórz stronę konfiguracji',
     'signin.where.unknown':
-      'Token jest w pliku approver.token w katalogu danych Pacioli, na komputerze, na którym działa Pacioli.',
+      'Klucz jest w pliku approver.token w katalogu danych Pacioli, na komputerze, na którym działa Pacioli.',
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Token zatwierdzającego lub kasjera',
+    'signin.token': 'Klucz zatwierdzającego lub login kasjera',
     'signin.name': 'Twoje imię i nazwisko',
     'signin.nameHelp': 'Zapisywane przy każdej Twojej decyzji.',
     'signin.submit': 'Zaloguj',
     'signin.checking': 'Sprawdzanie…',
     'signin.session':
-      'Token jest przechowywany tylko w tej karcie przeglądarki, do wylogowania lub zamknięcia karty.',
-    'signin.needToken': 'Wklej token zatwierdzającego.',
+      'Klucz jest przechowywany tylko w tej karcie przeglądarki, do wylogowania lub zamknięcia karty.',
+    'signin.needToken': 'Wklej klucz zatwierdzającego lub login kasjera.',
     'signin.needName': 'Wpisz swoje imię i nazwisko.',
-    'signin.wrongToken': 'Ten token został odrzucony: {message}',
+    'signin.wrongToken': 'Ten klucz został odrzucony.',
     'signin.agentToken':
-      'To jest token agenta. Nie może niczego zatwierdzić. Użyj tokenu zatwierdzającego.',
+      'To jest klucz agenta. Nie może niczego zatwierdzić. Użyj klucza zatwierdzającego.',
     'signin.disabled': 'Serwer nie może przyjmować decyzji: {message}',
-    'signin.expired':
-      'Twój token został odrzucony; zaloguj się ponownie. ({message})',
+    'signin.expired': 'Twój klucz został odrzucony; zaloguj się ponownie.',
 
     'list.title': 'Zatwierdzenia',
     'list.filter': 'Status',
@@ -1506,7 +1505,7 @@ export default language({
     'setup.chart': 'Plan kont',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
-    'setup.token': 'Token zatwierdzającego',
+    'setup.token': 'Klucz zatwierdzającego',
     'setup.create': 'Załóż firmę…',
     'setup.confirm.title': 'Założyć tę firmę?',
     'setup.confirm.send': 'Tak, załóż',
@@ -1518,13 +1517,13 @@ export default language({
     'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
     'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
     'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
-    'setup.issue.token': 'Podaj token zatwierdzającego.',
-    'setup.refused.token': 'To nie jest token zatwierdzającego.',
-    'setup.refused.agent': 'To token agenta: agenci nie zakładają firmy.',
+    'setup.issue.token': 'Podaj klucz zatwierdzającego.',
+    'setup.refused.token': 'To nie jest klucz zatwierdzającego.',
+    'setup.refused.agent': 'To klucz agenta: agenci nie zakładają firmy.',
     'setup.refused.exists':
       'Firma już istnieje: zakłada się ją raz. Zaloguj się.',
     'setup.refused.notConfigured':
-      'Serwer nie ma skonfigurowanego tokenu zatwierdzającego; powiadom osobę, która go prowadzi.',
+      'Serwer nie ma ustawionego klucza zatwierdzającego; powiadom osobę, która go prowadzi.',
     'setup.refused.invalid': 'Serwer odrzucił pole.',
     'setup.countryHelp':
       'Kraj proponuje poniżej walutę, plan kont, rok obrotowy i format daty; trzy pierwsze można zmienić.',
@@ -1535,20 +1534,20 @@ export default language({
     'setup.dateFormat': 'Format daty',
     'setup.dateFormatHelp': 'Ustala go kraj; nie można go tu zmienić.',
     'setup.tokenHelp':
-      'Zapisany token zatwierdzającego (jest też w pliku approver.token w folderze danych). Pozostaje tylko w tej karcie przeglądarki.',
+      'Zapisany klucz zatwierdzającego (jest też w pliku approver.token w folderze danych). Pozostaje tylko w tej karcie przeglądarki.',
     'setup.tokenFromAbove':
-      'Uzupełniony tokenem pokazanym powyżej. Pozostaje tylko w tej karcie przeglądarki.',
+      'Uzupełniony kluczem pokazanym powyżej. Pozostaje tylko w tej karcie przeglądarki.',
     'setup.tokenShownElsewhere':
-      'Token został już pokazany (na /setup lub przed przeładowaniem): podaj zapisany token.',
+      'Klucz został już pokazany (na /setup lub przed przeładowaniem): podaj zapisany klucz.',
     'setup.confirm.what':
       'To tworzy księgi firmy: firmę, jej plan kont i rok obrotowy, jak poniżej. Robi się to raz.',
     'setup.issue.end':
       'Żaden roczny rok obrotowy nie kończy się tego dnia; podaj pierwszy dzień.',
     'setup.issue.saved':
-      'Najpierw zapisz token zatwierdzającego, potem zaznacz pole.',
+      'Najpierw zapisz klucz zatwierdzającego, potem zaznacz pole.',
     'setup.refused.claim':
-      'Najpierw pokaż token zatwierdzającego powyżej i zapisz go.',
-    'setup.claim.title': 'Twój token zatwierdzającego',
+      'Najpierw pokaż klucz zatwierdzającego powyżej i zapisz go.',
+    'setup.claim.title': 'Twój klucz zatwierdzającego',
     'setup.claim.once': 'Pacioli pokazuje go tylko raz.',
     'setup.claim.save':
       'Zapisz go w menedżerze haseł, zanim przejdziesz dalej.',
@@ -1556,18 +1555,18 @@ export default language({
       'Tworzysz nim firmę, a potem logujesz się i zatwierdzasz.',
     'setup.claim.never':
       'Nigdy nie dawaj go agentowi, nie wklejaj do czatu ani nie zapisuj tam, gdzie agent może go odczytać. Agent, który go ma, może zatwierdzić własną pracę.',
-    'setup.claim.show': 'Pokaż mój token zatwierdzającego',
+    'setup.claim.show': 'Pokaż mój klucz zatwierdzającego',
     'setup.claim.copy': 'Kopiuj',
     'setup.claim.copied': 'Skopiowano.',
     'setup.claim.copyFailed':
       'Nie udało się skopiować: zaznacz go i skopiuj samodzielnie.',
     'setup.claim.notAgain':
-      'Ta strona nie pokaże go ponownie. Po przeładowaniu zniknie: podasz zapisany token.',
-    'setup.claim.saved': 'Token jest zapisany w menedżerze haseł.',
+      'Ta strona nie pokaże go ponownie. Po przeładowaniu zniknie: podasz zapisany klucz.',
+    'setup.claim.saved': 'Klucz jest zapisany w menedżerze haseł.',
     'setup.claim.shown':
-      'Token zatwierdzającego został już pokazany. Podaj poniżej zapisany token.',
+      'Klucz zatwierdzającego został już pokazany. Podaj poniżej zapisany klucz.',
     'setup.claim.browserOnly':
-      'Token pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
+      'Klucz pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
     'setup.dateFormatExample': '{pattern} (np. {example})',
     'sources.pdf.prev': 'Poprzednia strona',
     'sources.pdf.next': 'Następna strona',
@@ -1862,7 +1861,7 @@ export default language({
     'till.title': 'Kasa',
     'till.ownerRun': 'Każdy przy tym ekranie może zatwierdzać.',
     'till.ownerRunHelp':
-      'Ta kasa jest zalogowana tokenem zatwierdzającego, więc oprócz sprzedaży może też zatwierdzać i księgować. Używaj jej tylko w sklepie prowadzonym przez właściciela i wyloguj się przed odejściem.',
+      'Ta kasa jest zalogowana kluczem zatwierdzającego, więc oprócz sprzedaży może też zatwierdzać i księgować. Używaj jej tylko w sklepie prowadzonym przez właściciela i wyloguj się przed odejściem.',
     'till.toClose': 'Zamknij kasę',
     'till.toSessions': 'Zmiany kasowe',
     'till.toTill': 'Wróć do kasy',
@@ -1947,8 +1946,8 @@ export default language({
     'till.issue.discount': 'Rabat to procent od 0 do 100.',
     'till.issue.stock': 'Dostępne tylko {available} {unit}.',
     'till.customer': 'Klient',
-    'till.customerRequired':
-      'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
+    'till.customerRequiredDefault':
+      'Wybierz klienta. Klient domyślny tej kasy to „{name}”.',
     'till.wait.closing':
       'Zmiana {session} jest zamknięta i czeka na zatwierdzenie przez właściciela. Gdy właściciel ją zatwierdzi i zaksięguje, możesz otworzyć własną zmianę.',
     'till.wait.approved':
@@ -3016,7 +3015,7 @@ export default language({
       'W RealTimeX: trzymaj go w sekretach RealTimeX i podaj agentowi nazwę tej pozycji.',
     'agentKey.where.fileQ': 'Gdzie jest na tym komputerze?',
     'agentKey.where.file':
-      'W pliku agent.token, w folderze danych Pacioli, obok pliku tokenu zatwierdzającego.',
+      'W pliku agent.token, w folderze danych Pacioli, obok approver.token.',
     'agentKey.never':
       'Nigdy nie wklejaj klucza do czatu i nigdy nie dawaj agentowi swojego klucza zatwierdzającego.',
     'agentKey.confirm.title': 'Pokazać klucz agenta?',
@@ -3118,6 +3117,16 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który mają ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił, dopóki właściciel nie połączy jednej z nich.',
     'agentAccess.askOwnerTied': 'Poproś właściciela na stronie Firmy.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który miały ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił. Od {linkedAt} ta firma jest połączona z tym obszarem jako jedyna firma, która ma go jeszcze ustawiony. Jeśli jej agent już działa, odrzuć ten alert.',
+    'agentAccess.other.contestTwo':
+      '{names} mają ustawiony ten sam obszar roboczy, {slug}, więc żadna z nich nie jest połączona.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Działania',
+    'companies.actionsFor': 'Działania: {name}',
+    'companies.workspace.contestRefusedOnce':
+      '(1 odrzucone wywołanie z niego, {since})',
     'agentAccess.short.workspace_tied':
       'Z obszaru roboczego, który mają ustawiony dwie firmy',
     'companies.workspace.refused.workspace_tied':
@@ -3226,5 +3235,54 @@ export default language({
     'inbox.n.StockMovement.few': '{count} dokumenty magazynowe',
     'inbox.n.StockMovement.many': '{count} dokumentów magazynowych',
     'inbox.n.StockMovement.other': '{count} dokumentu magazynowego',
+    // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
+    'time.zoned': '{time} ({zone})',
+    'time.heading': '{heading} ({zone})',
+    'settings.zone.title': 'Strefa czasowa',
+    'settings.zone.what':
+      'Godziny na stronach tej firmy (zatwierdzenia, historia, kasa, alerty) są pokazywane w tej strefie, niezależnie od strefy przeglądarki. Daty księgowania i terminy płatności to daty kalendarzowe: nie zmieniają się. Agenci nie mogą tego zmienić.',
+    'settings.zone.state': 'Teraz: {zone}',
+    'settings.zone.source.set': 'Wybrana dla tej firmy.',
+    'settings.zone.source.country': 'Strefa czasowa kraju firmy.',
+    'settings.zone.source.fallback':
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy ma kilka stref czasowych albo żadnej.',
+    'settings.zone.field': 'Strefa czasowa (nazwa IANA)',
+    'settings.zone.help':
+      'Nazwa miejsca, np. Europe/Warsaw lub America/New_York; lista podpowiada nazwy.',
+    'settings.zone.set': 'Użyj tej strefy',
+    'settings.zone.useCountry': 'Użyj strefy kraju',
+    'settings.zone.badName': 'Podaj strefę czasową, np. Europe/Warsaw.',
+    'settings.zone.confirmSet': 'Pokazywać godziny tej firmy w strefie {zone}?',
+    'settings.zone.confirmCountry': 'Wrócić do strefy czasowej kraju?',
+    'settings.zone.confirmWhat':
+      'Od teraz każda godzina na stronach tej firmy jest pokazywana w tej strefie, dla każdego, kto się do niej loguje. Zapisane godziny i daty kalendarzowe się nie zmieniają.',
+    'settings.zone.changed':
+      'Godziny są teraz pokazywane w strefie {zone} (zapisano jako {id}).',
+    'settings.zone.change': 'Strefa czasowa: {from} → {to}',
+    'settings.zone.fromCountry': '{zone}, strefa kraju',
+    'settings.zone.fallbackWords': 'UTC (nie wybrano)',
+    'home.zone.fallback':
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy (jej kraj ma kilka stref albo żadnej).',
+    'home.zone.pick': 'Wybierz strefę czasową',
+    'setup.timeZone': 'Strefa czasowa',
+    'setup.timeZoneCountry':
+      '{zone}, strefa kraju. Możesz ją później zmienić w Ustawieniach.',
+    'setup.timeZoneAsk':
+      '{country} nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+    'setup.timeZoneNone': 'UTC, dopóki nie wybierzesz strefy w Ustawieniach',
+    // A place's own name in this language; any other zone: its IANA name's last part.
+    'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',
+    'zone.city.Asia/Saigon': 'Ho Chi Minh',
+    'zone.city.Asia/Kolkata': 'Kalkuta',
+    'zone.city.Asia/Calcutta': 'Kalkuta',
+    'zone.city.Asia/Tokyo': 'Tokio',
+    'zone.city.Asia/Shanghai': 'Szanghaj',
+    'zone.city.Asia/Singapore': 'Singapur',
+    'zone.city.Europe/Zurich': 'Zurych',
+    'zone.city.Europe/Warsaw': 'Warszawa',
+    'zone.city.Europe/London': 'Londyn',
+    'zone.city.Europe/Paris': 'Paryż',
+    'zone.city.America/New_York': 'Nowy Jork',
+    'zone.city.America/Los_Angeles': 'Los Angeles',
   },
 });

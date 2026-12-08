@@ -667,6 +667,8 @@ test('task 70: the count words: every type, every language, every plural form', 
           ['inbox.decidedBy', / \{name\}$/],
           ['inbox.decidedByDelegate', / \{name\}$/],
           ['inbox.askedAt', / \{when\}$/],
+          // #84: the time first, its zone's words after (the row keeps each whole).
+          ['time.zoned', /^\{time\} \S/],
         ] as [string, RegExp][]
       )
         .filter(([k, end]) => !end.test(TABLES[l][k] ?? ''))
