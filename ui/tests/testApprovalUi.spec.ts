@@ -27732,11 +27732,17 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
     for (const f of Array.isArray(onInput) ? onInput : [onInput])
       if (typeof f === 'function')
         (f as (x: unknown) => unknown)({ target: { value: '2026-06-30' } });
-    await until(
-      () =>
+    // #76 v2 (verifier-76 follow-up 1): while the Ledger reloads, the parts
+    // can be absent for a moment; wait for them, not read nothing (it
+    // flaked on the farm on c225655a, 0c345333 and 405971ff).
+    await until(() => {
+      const parts = cp.byTest('ledger-filter-parts')[0];
+      return (
         cp.route().query.to === '2026-06-30' &&
-        !textOf(cp.byTest('ledger-filter-parts')[0]).includes('(in the cash')
-    );
+        !!parts &&
+        !textOf(parts).includes('(in the cash')
+      );
+    });
     for (let i = 0; i < 10; i++) await settle(2);
     const half = await ledgerOf({
       ...withoutOrigin(cLink.query),

@@ -13,6 +13,7 @@
 import { computed, onMounted } from 'vue';
 import { readDimensions, treeRows, type Dimensions } from '../lib/dimensions';
 import { amt, day } from '../lib/format';
+import { toUnits } from '../lib/money';
 import { t } from '../lib/session';
 import type { GroupedProfitAndLoss } from '../lib/statements';
 import { api, token } from '../lib/useApi';
@@ -59,6 +60,21 @@ const figures = computed(() => {
   });
   return out;
 });
+/**
+ * #76 v2 (Product/UX S4 3): the lines with no centre (the view's
+ * Unassigned column), so the centres aren't read as the whole business.
+ * Shown only when something is booked there.
+ */
+const unassigned = computed(() => {
+  const pl = byCentre.data.value;
+  if (!pl || !Array.isArray(pl.columns)) return null;
+  const i = pl.columns.findIndex((c) => c.key === null);
+  if (i < 0) return null;
+  const income = pl.income.total.amounts[i] ?? '0';
+  const cost = pl.expense.total.amounts[i] ?? '0';
+  const zero = (v: string) => !v || toUnits(v) === 0n;
+  return zero(income) && zero(cost) ? null : { income, cost };
+});
 const plLink = { name: 'profit-and-loss', query: { groupBy: 'costCenter' } };
 </script>
 
@@ -92,6 +108,18 @@ const plLink = { name: 'profit-and-loss', query: { groupBy: 'costCenter' } };
           <router-link class="link" :to="plLink" data-test="dims-pl-link">{{
             t('dims.toPl')
           }}</router-link>
+        </p>
+        <p
+          v-if="unassigned"
+          class="text-sm tabular-nums"
+          data-test="dims-cc-unassigned"
+        >
+          {{
+            t('dims.unassigned', {
+              income: amt(unassigned.income),
+              cost: amt(unassigned.cost),
+            })
+          }}
         </p>
         <Alert v-if="byCentre.error.value" tone="warn">{{
           byCentre.error.value

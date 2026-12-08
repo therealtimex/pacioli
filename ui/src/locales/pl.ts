@@ -70,7 +70,7 @@ export default language({
       'Klucz zatwierdzającego właściciela jest przechowywany na komputerze, na którym działa Pacioli.',
     'signin.where.title': 'Gdzie go znaleźć?',
     'signin.cashierLabel':
-      'Kasjer? Wklej login otrzymany od właściciela; imię nie jest potrzebne.',
+      'Kasjer? Wklej klucz logowania otrzymany od właściciela; imię nie jest potrzebne.',
     'signin.as': 'Logowanie jako {name}',
     'signin.notYou': 'To nie Ty?',
     'signin.submit': 'Zaloguj',
@@ -1304,6 +1304,7 @@ export default language({
     'close.reviewOpen.few': 'Przejrzyj {count} otwarte pozycje',
     'close.reviewOpen.many': 'Przejrzyj {count} otwartych pozycji',
     'close.reviewOpen.other': 'Przejrzyj {count} otwartej pozycji',
+    'close.closeAnyway': 'Zamknij mimo to…',
     'close.confirm.closeSend': 'Tak, zamknij księgi',
     'close.confirm.moveTitle': 'Otworzyć ponownie: zamknięte tylko do {date}?',
     'close.confirm.moveWhat':
@@ -2829,7 +2830,7 @@ export default language({
       'Osobna firma w tej instalacji, z własnymi księgami i kluczami.',
     'companies.new.advanced': 'Zaawansowane',
     'companies.keyRule':
-      'Ponowne pokazanie klucza: klucz agenta dowolnej firmy oraz klucz zatwierdzającego kolejnej firmy można pokazać tu ponownie, a każde pokazanie jest zapisywane. Twój własny klucz zatwierdzającego i login kasjera nie są nigdy pokazywane ponownie.',
+      'Klucz agenta każdej otwartej firmy oraz klucz zatwierdzającego kolejnej firmy można tu pokazać ponownie; każde pokazanie jest zapisywane. Twój własny klucz zatwierdzającego i klucz logowania kasjera nie są nigdy pokazywane ponownie.',
     'companies.new.id': 'Jej identyfikator',
     'companies.new.idHelp':
       'Małe litery, cyfry i myślniki, najwyżej 40; nazywa folder firmy.',
@@ -3035,6 +3036,8 @@ export default language({
     'dims.col.cost': 'Koszty',
     'dims.ytd': 'Od początku roku, {from} – {to}',
     'dims.toPl': 'Rachunek zysków i strat według centrów kosztów',
+    'dims.unassigned':
+      'Bez przypisanego centrum: przychody {income} · koszty {cost}',
     'dims.open': 'otwarty',
     'dims.closed': 'zamknięty',
     'cashiers.refused.tokenInvalid':

@@ -7,12 +7,13 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Changed
 - **The owner pages are plainer** ([#76](https://github.com/therealtimex/pacioli/issues/76), task 76, from Product/UX's review of v0.4.0).
   - **Sign in** asks you to "Paste your sign-in key", says in one line where the owner's key is kept, and puts the file and the copy command behind **Where is it?**. It remembers the last name used on this device (never anything from the key) and shows "Signing in as …" with **Not you?**. Cashiers have their own line.
-  - **Cost centres** shows each centre's income and cost for the year to date, with a link to the profit and loss by cost centre.
-  - **Companies** puts a new company's id behind **Advanced**, and says once when a key can be shown again: any company's agent key, and a further company's approver key, each time recorded; never your own approver key or a cashier's sign-in. Replace agent key and Unlink no longer say the new key is shown only once.
-  - **Month end**, while the period isn't ready, offers **Review the N open items** first; closing anyway is second, and its confirmation lists what stays open.
+  - **Cost centres** shows each centre's income and cost for the year to date, and what isn't assigned to a centre, with a link to the profit and loss by cost centre.
+  - **Companies** puts a new company's id behind **Advanced**, and says once when a key can be shown again: any open company's agent key, and a further company's approver key, each showing recorded; never your own approver key or a cashier's sign-in key. Replace agent key and Unlink no longer say the new key is shown only once.
+  - **Month end**, while the period isn't ready, offers **Review the N open items** first, right under the summary, and it takes you to the first open list; each open check in the summary links to its list. Closing anyway is second, and its confirmation lists what stays open.
   - **Settings**: "Require a second approver" is a switch; the reason is asked in its confirmation.
   - **Home**: a year with nothing booked yet shows what to do next instead of empty charts.
-  - **Status colours** are the same everywhere: Draft a plain outline, Waiting amber, Posted green, Rejected or Cancelled red, Not used grey.
+  - **Status colours** are the same everywhere: Draft a plain outline, Waiting amber, Posted green, Rejected or Cancelled red, Not used grey. An order's progress ("To bill") has the same colour on the list and on its page.
+  - **The Settings switch** is easy to see when off, in light and dark.
 
 ### Fixed
 - **PayPal, Venmo and Eventbrite imports** ([#92](https://github.com/therealtimex/pacioli/issues/92), task 92 follow-ups): **A re-export that overlaps an earlier import** makes a statement of its new rows only, with the opening and closing balance around those rows (from PayPal's running Balance), not the whole file's. When the new rows aren't one unbroken run, or the file has no running balance, no balances are taken and `balanceNote` says why.

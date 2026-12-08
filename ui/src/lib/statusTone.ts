@@ -25,3 +25,12 @@ export function documentTone(status: string | null | undefined): DocumentTone {
       return 'default';
   }
 }
+
+/**
+ * #76 v2 (Product/UX S4 4): a confirmed order's progress ("To deliver",
+ * "To bill", …) in one colour on the Orders list and on the order's page:
+ * blue while under way, green once completed.
+ */
+export function orderStateTone(state: string | null | undefined): DocumentTone {
+  return state === 'completed' ? 'success' : 'info';
+}

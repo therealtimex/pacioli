@@ -32,7 +32,9 @@ const emit = defineEmits<{ (e: 'toggle'): void }>();
   width: 2.75rem;
   height: 1.5rem;
   padding: 0.125rem;
-  border: 1px solid var(--color-border);
+  /* #76 v2 (Product/UX S4 2): the off edge reaches 3:1 against the card
+     in light and dark (testDesign pins it). */
+  border: 2px solid var(--color-text-muted);
   border-radius: 9999px;
   background: var(--color-chrome);
   cursor: pointer;
@@ -40,7 +42,7 @@ const emit = defineEmits<{ (e: 'toggle'): void }>();
   transition-duration: 150ms;
 }
 .ui-switch[aria-checked='true'] {
-  border-color: var(--color-status-success-border);
+  border-color: var(--color-status-success-fg);
   background: var(--color-status-success-fg);
 }
 .ui-switch:focus-visible {
@@ -52,15 +54,16 @@ const emit = defineEmits<{ (e: 'toggle'): void }>();
   opacity: 0.5;
 }
 .ui-switch-thumb {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: 1rem;
+  height: 1rem;
   border-radius: 9999px;
-  background: var(--color-secondary);
+  background: var(--color-text-muted);
   box-shadow: var(--shadow-sm);
   transition: transform 150ms;
 }
 .ui-switch[aria-checked='true'] .ui-switch-thumb {
   transform: translateX(1.25rem);
+  background: var(--color-secondary);
 }
 @media (prefers-reduced-motion: reduce) {
   .ui-switch,

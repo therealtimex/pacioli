@@ -1216,6 +1216,7 @@ export default language({
       'Còn dở dang trong kỳ: {count}. Sau khi khóa, các chứng từ nháp và yêu cầu duyệt đó không thể ghi sổ cho đến khi mở lại.',
     'close.confirm.openList': 'Những việc còn dở dang:',
     'close.reviewOpen.other': 'Xem {count} việc còn dở dang',
+    'close.closeAnyway': 'Vẫn khóa sổ…',
     'close.confirm.closeSend': 'Có, khóa sổ',
     'close.confirm.moveTitle': 'Mở lại: chỉ khóa đến hết ngày {date}?',
     'close.confirm.moveWhat':
@@ -2653,7 +2654,7 @@ export default language({
       'Một công ty riêng trên bản cài đặt này, với sổ sách và mã riêng.',
     'companies.new.advanced': 'Nâng cao',
     'companies.keyRule':
-      'Hiện lại một mã: mã agent của bất kỳ công ty nào, và mã người duyệt của một công ty thêm, có thể được hiện lại ở đây, và mỗi lần đều được ghi lại. Mã người duyệt của chính bạn và mã đăng nhập của thu ngân không bao giờ được hiện lại.',
+      'Mã agent của bất kỳ công ty nào đang mở, và mã người duyệt của một công ty thêm, có thể được hiện lại ở đây; mỗi lần hiện đều được ghi lại. Mã người duyệt của chính bạn và mã đăng nhập của thu ngân không bao giờ được hiện lại.',
     'companies.new.id': 'Mã định danh',
     'companies.new.idHelp':
       'Chữ thường, chữ số và gạch nối, tối đa 40 ký tự; đó là tên thư mục của công ty.',
@@ -2856,6 +2857,8 @@ export default language({
     'dims.col.cost': 'Chi phí',
     'dims.ytd': 'Từ đầu năm đến nay, {from} – {to}',
     'dims.toPl': 'Lãi lỗ theo trung tâm chi phí',
+    'dims.unassigned':
+      'Chưa gán trung tâm chi phí: thu nhập {income} · chi phí {cost}',
     'dims.open': 'đang mở',
     'dims.closed': 'đã đóng',
     'cashiers.refused.tokenInvalid':
