@@ -39,6 +39,13 @@ export interface Decision {
    * (stored by the approval core and covered by its signature).
    */
   selfApproved?: boolean;
+  /**
+   * #95: the sign-in that decided: `owner` (the company's approver key) or
+   * a named approver's `APC-…`; null on decisions made before #95.
+   */
+  approverCredential?: string | null;
+  /** #95: when that named approver's sign-in was revoked, if it was. */
+  credentialRevokedAt?: string | null;
 }
 
 export interface Imbalance {
@@ -120,6 +127,12 @@ export interface Lapse {
   discarded: { schemaName: string; name: string };
   /** Who discarded the draft (the agent's id). */
   by: string | null;
+  /**
+   * #95: the lapse in the server's words; with `APPROVER_REVOKED` (the
+   * named approver who approved it was revoked before it posted) it says
+   * whose sign-in, by whom and why, and `discarded` names the document.
+   */
+  message?: string | null;
 }
 
 /** A submit under the approval that a core or tool rule refused. */

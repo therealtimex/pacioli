@@ -1,0 +1,1118 @@
+/**
+ * #95 (lead ui r138): named approvers and viewers, the owner's pages,
+ * rendered with the server mocked (core-dev's contract, issue/95-viewers
+ * a1f0112d), on synthetic data only (shared rule 9: no real token; every
+ * token here is made of zeros and a test's own letters).
+ * - Settings → Sign-ins (Credentials.vue): the list oldest first; make an
+ *   approver or a viewer, its token shown once with the words; revoke with
+ *   a reason and the requests it lapsed, each linked; the reads, 100 a
+ *   page; the owner's name.
+ * - Sign-in by kind: a person's token asks whoami, never a name; a viewer
+ *   lands on the approvals list, reads only (no decide, post, new, print),
+ *   with the banner; a named approver decides as a Human under their own
+ *   name (no Delegate), and doesn't open the owner's pages.
+ * - A decision's credential and "(sign-in revoked …)"; an APPROVER_REVOKED
+ *   lapse with the server's message.
+ * - The refusals in words; a revoked sign-in signs out with its words.
+ * - en, vi and pl: every key, the same placeholders.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as build from '../src/lib/build';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import {
+  credentialOf,
+  credentialRefusalKey,
+  CREDENTIAL_REFUSALS,
+  isCredentialTokenInvalid,
+  lapsedLink,
+  nameIssue,
+  nameMismatchParams,
+  OWNER_PAGES,
+  personShapeOf,
+  READS_PAGE,
+  readsPages,
+  redirectFor,
+  VIEWER_HOME,
+  VIEWER_PAGES,
+} from '../src/lib/credentials';
+import type { Credential, CredentialRead } from '../src/lib/credentials';
+import fs from 'fs';
+import { WAITING_JOURNAL } from '../gallery/sample/inbox';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+const src = path.resolve(__dirname, '../src');
+/** The app's routes, read from router.ts (it imports every page). */
+function appRoutes(): { path: string; name?: string }[] {
+  const text = fs.readFileSync(path.join(src, 'router.ts'), 'utf8');
+  return [
+    ...text.matchAll(/\{\s*path:\s*'([^']+)',\s*(?:name:\s*'([^']+)')?/g),
+  ].map((m) => ({ path: m[1], ...(m[2] ? { name: m[2] } : {}) }));
+}
+const pages = path.join(src, 'pages');
+const parts = path.join(src, 'components');
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+/** Synthetic tokens of the server's shapes: zeros, never a real one. */
+const VIEWER_TOKEN = `pacioli-viewer-${'0'.repeat(64)}`;
+const APPROVER_TOKEN = `pacioli-approver-${'0'.repeat(63)}a`;
+const OWNER_TOKEN = 'synthetic-owner-key';
+const MADE_TOKEN = `pacioli-viewer-${'0'.repeat(62)}bc`;
+
+let shared: typeof import('../src/lib/session') | null = null;
+let saved: Record<string, unknown> | null = null;
+let addedNavigator = false;
+let addedWindow = false;
+const stored: Record<string, string> = {};
+function ses() {
+  if (!shared) {
+    const g = globalThis as Any;
+    if (typeof navigator === 'undefined') {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en', clipboard: { writeText: async () => {} } },
+      });
+      addedNavigator = true;
+    }
+    if (!('window' in g)) {
+      g.window = {
+        addEventListener() {},
+        removeEventListener() {},
+        matchMedia: () => ({ matches: false }),
+        sessionStorage: {
+          getItem: (k: string) => stored[k] ?? null,
+          setItem: (k: string, v: string) => {
+            stored[k] = v;
+          },
+          removeItem: (k: string) => {
+            delete stored[k];
+          },
+        },
+      };
+      addedWindow = true;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    shared =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    saved = { ...shared.session, decider: { ...shared.session.decider } };
+  }
+  return shared;
+}
+/** Signed in as: the owner, a named approver, or a viewer. */
+function as(
+  who: 'owner' | 'approver' | 'viewer',
+  lang: Lang = 'en',
+  name = 'Sample Person'
+) {
+  const s = ses();
+  const token =
+    who === 'owner'
+      ? OWNER_TOKEN
+      : who === 'viewer'
+      ? VIEWER_TOKEN
+      : APPROVER_TOKEN;
+  s.signIn(
+    token,
+    name,
+    who === 'viewer' ? 'viewer' : 'approver',
+    null,
+    who === 'owner' ? 'owner' : 'CRED-0002'
+  );
+  Object.assign(s.session, { lang, companyView: null });
+}
+
+const cred = (
+  id: string,
+  kind: 'approver' | 'viewer',
+  fullName: string,
+  madeAt: string,
+  revoked: { at: string; reason: string } | null = null
+): Credential => ({
+  id,
+  kind,
+  fullName,
+  madeAt,
+  madeBy: 'Sample Owner',
+  revokedAt: revoked?.at ?? null,
+  revokedBy: revoked ? 'Sample Owner' : null,
+  revokeReason: revoked?.reason ?? null,
+});
+const read = (i: number): CredentialRead => ({
+  id: `READ-${i}`,
+  credential: 'CRED-0001',
+  credentialKind: 'viewer',
+  at: '2026-12-08T03:00:00.000Z',
+  route: 'view',
+  path: '/api/view/trial-balance',
+  query: i === 0 ? { to: '2026-11-30' } : null,
+});
+
+type Call = { what: string; args: Any[] };
+const calls: Call[] = [];
+function credentialsApi(opts: { ownerName?: string | null } = {}) {
+  let list = [
+    // Given newest first: the page lists oldest first.
+    cred('CRED-0003', 'approver', 'Sample Approver', '2026-12-03T01:00:00Z'),
+    // Ids not in date order: the list sorts by when made, not by id.
+    cred('CRED-0005', 'viewer', 'Sample Viewer', '2026-12-01T01:00:00Z', {
+      at: '2026-12-02T01:00:00Z',
+      reason: 'Left the board (synthetic)',
+    }),
+    cred('CRED-0002', 'viewer', 'Sample Auditor', '2026-12-02T01:00:00Z'),
+  ];
+  let ownerName = opts.ownerName ?? null;
+  const note = (what: string, ...args: Any[]) => calls.push({ what, args });
+  return {
+    credentials: async (...a: Any[]) => {
+      note('credentials', ...a);
+      return { credentials: list };
+    },
+    approvalSettings: async () => ({
+      settings: { requireSecondApprover: false, ownerApproverName: ownerName },
+    }),
+    setApprovalSettings: async (...a: Any[]) => {
+      note('setApprovalSettings', ...a);
+      ownerName = a[1].ownerApproverName;
+      return { settings: { ownerApproverName: ownerName } };
+    },
+    newCredential: async (...a: Any[]) => {
+      note('newCredential', ...a);
+      const c = cred(
+        'CRED-0004',
+        a[1].kind,
+        a[1].fullName,
+        '2026-12-08T01:00:00Z'
+      );
+      list = [c, ...list];
+      return { credential: c, token: MADE_TOKEN };
+    },
+    revokeCredential: async (...a: Any[]) => {
+      note('revokeCredential', ...a);
+      list = list.map((c) =>
+        c.id === a[1]
+          ? { ...c, revokedAt: '2026-12-08T02:00:00Z', revokedBy: 'x' }
+          : c
+      );
+      return {
+        credential: list.find((c) => c.id === a[1]),
+        lapsed: [
+          {
+            id: 'APR-0007',
+            kind: 'approval',
+            schemaName: 'JournalEntry',
+            name: 'JV-1007',
+          },
+          { id: 'BAT-0002', kind: 'batch', schemaName: 'Batch', name: 'B-2' },
+        ],
+      };
+    },
+    credentialReads: async (...a: Any[]) => {
+      note('credentialReads', ...a);
+      const offset = a[2] as number;
+      const total = 250;
+      const n = Math.min(READS_PAGE, total - offset);
+      return {
+        credential: list[0],
+        total,
+        reads: Array.from({ length: n }, (_, i) => read(offset + i)),
+      };
+    },
+  };
+}
+const handleError = (e: unknown) =>
+  e instanceof ApiError ? `${e.code}: ${e.message}` : String(e);
+function mocks(api: Record<string, unknown>, tk = OWNER_TOKEN) {
+  return {
+    'lib/focusHeading': { ...focusHeading },
+    'lib/build': {
+      ...build,
+      checkBuild: async () => false,
+    },
+    'lib/useApi': { api, token: () => tk, handleError },
+  };
+}
+const fire = (n: TestNode | undefined, value: string) => {
+  for (const key of ['onInput', 'onUpdate:modelValue']) {
+    const h = n?.props[key];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)(
+          key === 'onInput' ? { target: { value } } : value
+        );
+  }
+};
+const submit = async (n: TestNode | null | undefined) => {
+  await (n?.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  await settle();
+};
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const words = (lang: Lang) =>
+  LANGUAGES.find((l) => l.code === lang)!.messages as Record<string, string>;
+const fill = (s: string, p: Record<string, string | number>) =>
+  s.replace(/\{(\w+)\}/g, (_, k) => String(p[k]));
+
+test('#95: the helpers', (t) => {
+  t.equal(personShapeOf(` ${VIEWER_TOKEN} `), 'viewer');
+  t.equal(personShapeOf(APPROVER_TOKEN), 'approver');
+  t.equal(personShapeOf(OWNER_TOKEN), null, "the owner's key: not a person's");
+  t.equal(personShapeOf('pacioli-cashier-00'), null);
+
+  // The router's rule: a viewer to the approvals list from any page not
+  // theirs; a named approver home from the owner's pages; the owner free.
+  t.equal(VIEWER_HOME, 'list');
+  t.equal(redirectFor('viewer', false, 'list'), null);
+  t.equal(redirectFor('viewer', false, 'trial-balance'), null);
+  for (const page of [
+    'home',
+    'settings',
+    'credentials',
+    'new',
+    'till',
+    'month-end',
+  ])
+    t.equal(
+      redirectFor('viewer', false, page),
+      'list',
+      `viewer: ${page} → list`
+    );
+  for (const page of OWNER_PAGES) {
+    t.equal(
+      redirectFor('approver', true, page),
+      'home',
+      `named: ${page} → home`
+    );
+    t.equal(redirectFor('approver', false, page), null, `owner: ${page} opens`);
+  }
+  t.equal(redirectFor('approver', true, 'detail'), null);
+  t.equal(redirectFor('cashier', false, 'till'), null);
+  t.ok(OWNER_PAGES.has('credentials'), 'the sign-ins page is the owner’s');
+  const names = new Set(appRoutes().map((r) => String(r.name ?? '')));
+  t.deepEqual(
+    [...VIEWER_PAGES, ...OWNER_PAGES].filter((n) => !names.has(n)),
+    [],
+    'every page named is a route'
+  );
+  t.notOk(VIEWER_PAGES.has('home'), 'no Home for a viewer');
+  t.equal(
+    appRoutes().find((r) => r.name === 'credentials')?.path,
+    '/settings/sign-ins'
+  );
+
+  // The refusals: both envelopes of a sign-in refused.
+  for (const code of [
+    'VIEWER_NOT_ALLOWED',
+    'OWNER_ONLY',
+    'READ_NOT_RECORDED',
+    'APPROVER_NAME_MISMATCH',
+  ]) {
+    t.ok(credentialRefusalKey(code), code);
+    t.notOk(isCredentialTokenInvalid(code), `${code}: stays signed in`);
+  }
+  for (const code of [
+    'VIEWER_TOKEN_INVALID',
+    'viewer_token_invalid',
+    'APPROVER_TOKEN_INVALID',
+    'approver_token_invalid',
+  ]) {
+    t.ok(credentialRefusalKey(code), code);
+    t.ok(isCredentialTokenInvalid(code), `${code}: signs out`);
+  }
+  t.notOk(isCredentialTokenInvalid('TOKEN_INVALID'));
+  t.equal(credentialRefusalKey('FORBIDDEN'), null);
+  t.deepEqual(
+    nameMismatchParams({ ownerApproverName: 'Sample Owner' }, 'Somebody'),
+    { name: 'Sample Owner', given: 'Somebody' }
+  );
+  t.deepEqual(nameMismatchParams(null, 'x'), { name: '', given: 'x' });
+
+  t.equal(nameIssue('  '), 'credentials.make.nameRequired');
+  t.equal(nameIssue('a'.repeat(141)), 'credentials.make.nameBad');
+  t.equal(nameIssue('two\nlines'), 'credentials.make.nameBad');
+  t.equal(nameIssue('Nguyễn Văn A'), null);
+  t.deepEqual(credentialOf('owner'), { kind: 'owner' });
+  t.deepEqual(credentialOf('CRED-1'), { kind: 'person', id: 'CRED-1' });
+  t.equal(credentialOf(null), null);
+  t.deepEqual(
+    lapsedLink({ id: 'BAT-1', kind: 'batch', schemaName: 'x', name: 'y' }),
+    { name: 'detail', params: { id: 'BAT-1' } }
+  );
+  t.equal(READS_PAGE, 100);
+  t.deepEqual(readsPages(0, 0), { pages: 1, page: 1 });
+  t.deepEqual(readsPages(100, 0), { pages: 1, page: 1 });
+  t.deepEqual(readsPages(250, 200), { pages: 3, page: 3 });
+  t.end();
+});
+
+test('#95: every key in en, vi and pl, with the same placeholders', (t) => {
+  const en = words('en');
+  const base = (k: string) => k.replace(/\.(one|few|many|other)$/, '');
+  const keys = Object.keys(en).filter(
+    (k) =>
+      k.startsWith('credentials.') ||
+      k.startsWith('settings.signIns.') ||
+      k.startsWith('decision.credential.') ||
+      k.startsWith('signin.person.') ||
+      [
+        'viewer.banner',
+        'app.role.viewer',
+        'app.role.namedApprover',
+        'lapsed.revoked',
+      ].includes(k)
+  );
+  t.ok(keys.length > 70, `${keys.length} keys`);
+  for (const key of Object.values(CREDENTIAL_REFUSALS))
+    t.ok(en[key], `${key}: in en`);
+  const ph = (s: string) =>
+    [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+  for (const l of LANGUAGES) {
+    const m = l.messages as Record<string, string>;
+    const have = new Set(Object.keys(m).map(base));
+    t.deepEqual(
+      keys.filter((k) => !have.has(base(k))),
+      [],
+      `${l.code}: every key`
+    );
+    const off = keys
+      .filter((k) => !/\.(one|few|many|other)$/.test(k))
+      .filter((k) => m[k] && ph(m[k]).join() !== ph(en[k]).join());
+    t.deepEqual(off, [], `${l.code}: the same placeholders`);
+  }
+  // The brief's words, exactly.
+  t.equal(
+    en['credentials.made.once'],
+    'This is shown once. It can’t be shown again: if it’s lost, revoke it and make a new one.'
+  );
+  t.equal(
+    en['viewer.banner'],
+    'Signed in as {name}, viewer: you can read the books, not change them.'
+  );
+  t.equal(en['decision.credential.revoked'], '(sign-in revoked {date})');
+  t.ok(
+    en['credentials.lapsed'].startsWith('These requests need a new decision:')
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+  test(`#95: Settings → Sign-ins, the owner's, in ${lang}`, async (t) => {
+    const m = words(lang);
+    as('owner', lang, 'Sample Owner');
+    calls.length = 0;
+    const page = await mountPage(path.join(pages, 'Credentials.vue'), {
+      route: '/settings/sign-ins',
+      mocks: mocks(credentialsApi({ ownerName: 'Sample Owner' })),
+    });
+    try {
+      t.equal(flat(page.root.children[0] as TestNode).length > 0, true);
+      t.ok(
+        allNodes(page.root).some(
+          (n) => n.tag === 'h1' && flat(n) === m['credentials.title']
+        ),
+        'the title in the language'
+      );
+      // The list, oldest first; a revoked one says when, who and why.
+      const rows = page.byTest('credentials-row');
+      t.deepEqual(
+        rows.map((r) => r.props['data-id']),
+        ['CRED-0005', 'CRED-0002', 'CRED-0003'],
+        'oldest first'
+      );
+      const state = page.byTest('credentials-state').map(flat);
+      t.ok(state[0].includes('Left the board (synthetic)'), 'why revoked');
+      t.equal(state[1], m['credentials.active']);
+      t.deepEqual(page.byTest('credentials-kind').map(flat), [
+        m['credentials.kind.viewer'],
+        m['credentials.kind.viewer'],
+        m['credentials.kind.approver'],
+      ]);
+      t.equal(
+        page.byTest('credentials-revoke').length,
+        2,
+        'Revoke on the two still active, not the revoked one'
+      );
+      t.notOk(
+        flat(page.root).includes('pacioli-'),
+        'no token anywhere in the list'
+      );
+      t.equal(
+        page.text('credentials-owner-name'),
+        fill(m['credentials.owner.is'], { name: 'Sample Owner' }),
+        "the owner's name"
+      );
+
+      // Make: nothing sent without a name and a reason.
+      await submit(page.one('credentials-new'));
+      t.equal(calls.filter((c) => c.what === 'newCredential').length, 0);
+      t.deepEqual(
+        allNodes(page.root)
+          .filter(
+            (n) =>
+              n.props['data-field'] === 'fullName' ||
+              n.props['data-field'] === 'reason'
+          )
+          .map(flat),
+        [m['credentials.make.nameRequired'], m['credentials.reasonRequired']],
+        'both fields say what is missing'
+      );
+      const byId = (id: string) => page.where('id', id)[0];
+      fire(byId('credentials-name'), '  Sample Treasurer ');
+      fire(
+        byId('credentials-reason'),
+        'Reads the books for the audit (synthetic)'
+      );
+      const viewerRadio = page.one('credentials-kind-viewer');
+      fire(viewerRadio ?? undefined, 'viewer');
+      (viewerRadio?.props.onChange as ((e: unknown) => void) | undefined)?.({
+        target: { checked: true, value: 'viewer' },
+      });
+      await settle();
+      await submit(page.one('credentials-new'));
+      const made = calls.find((c) => c.what === 'newCredential');
+      t.deepEqual(
+        made && {
+          token: made.args[0],
+          kind: made.args[1].kind,
+          fullName: made.args[1].fullName,
+          approverId: made.args[1].approverId,
+          reason: made.args[1].reason,
+        },
+        {
+          token: OWNER_TOKEN,
+          kind: 'viewer',
+          fullName: 'Sample Treasurer',
+          approverId: 'Sample Owner',
+          reason: 'Reads the books for the audit (synthetic)',
+        },
+        "POST /api/approvals/credentials: the kind, the name, the owner's act"
+      );
+      // The token, once, with the words and Copy.
+      t.equal(page.byTest('credentials-made').length, 1, 'the dialog');
+      t.equal(page.one('credentials-token')?.props.value, MADE_TOKEN);
+      t.equal(page.text('credentials-made-once'), m['credentials.made.once']);
+      t.equal(page.byTest('credentials-copy').length, 1, 'Copy');
+      await page.click('credentials-made-close');
+      t.equal(page.byTest('credentials-token').length, 0, 'closed: gone');
+      t.notOk(
+        JSON.stringify(stored).includes(MADE_TOKEN),
+        'never kept in the browser'
+      );
+      t.equal(
+        page.text('credentials-notice'),
+        fill(m['credentials.made.added.viewer'], { name: 'Sample Treasurer' })
+      );
+      t.equal(page.byTest('credentials-row').length, 4, 'listed');
+
+      // Revoke: a reason first; then the lapsed requests, each linked.
+      await page.clickWhere('data-test', 'credentials-revoke');
+      t.equal(page.byTest('credentials-revoke-confirm').length, 1);
+      await page.click('credentials-revoke-send');
+      t.equal(calls.filter((c) => c.what === 'revokeCredential').length, 0);
+      t.equal(
+        flat(page.where('data-field', 'revokeReason')[0]),
+        m['credentials.reasonRequired']
+      );
+      fire(byId('credentials-revoke-reason'), 'Left the company (synthetic)');
+      await settle();
+      await page.click('credentials-revoke-send');
+      const rv = calls.find((c) => c.what === 'revokeCredential');
+      t.deepEqual(
+        rv && [rv.args[1], rv.args[2].reason, rv.args[2].approverId],
+        ['CRED-0002', 'Left the company (synthetic)', 'Sample Owner'],
+        'POST …/CRED-0002/revoke with the reason, as the owner'
+      );
+      t.ok(
+        page
+          .text('credentials-lapsed')
+          .startsWith(
+            fill(m['credentials.lapsed'], { name: 'Sample Auditor' })
+          ),
+        'These requests need a new decision'
+      );
+      const links = page
+        .byTest('credentials-lapsed-item')
+        .map((li) => allNodes(li).find((n) => n.tag === 'a')?.props.href);
+      t.deepEqual(links, ['/a/APR-0007', '/a/BAT-0002'], 'each linked');
+
+      // Reads: 100 a page, newest first from the server.
+      calls.length = 0;
+      await page.clickWhere('data-test', 'credentials-reads');
+      t.deepEqual(
+        calls.map((c) => [c.what, c.args[1], c.args[2], c.args[3]]),
+        [['credentialReads', 'CRED-0005', 0, 100]]
+      );
+      t.equal(page.byTest('credentials-read').length, 100, 'a page of 100');
+      t.equal(
+        page.text('credentials-reads-page'),
+        fill(m['credentials.reads.page'], { page: 1, pages: 3 })
+      );
+      await page.click('credentials-reads-older');
+      await page.click('credentials-reads-older');
+      t.deepEqual(
+        calls.map((c) => c.args[2]),
+        [0, 100, 200],
+        'Older: the next 100'
+      );
+      t.equal(page.byTest('credentials-read').length, 50, 'the last 50');
+      t.equal(page.one('credentials-reads-older')?.props.disabled, true);
+
+      // The owner's name, with a reason.
+      await page.click('credentials-owner-edit');
+      fire(byId('credentials-owner-name'), 'Sample Owner Two');
+      fire(byId('credentials-owner-reason'), 'Name corrected (synthetic)');
+      await settle();
+      await submit(page.one('credentials-owner-form'));
+      const set = calls.find((c) => c.what === 'setApprovalSettings');
+      t.deepEqual(set && [set.args[1].ownerApproverName, set.args[1].reason], [
+        'Sample Owner Two',
+        'Name corrected (synthetic)',
+      ]);
+      t.equal(
+        page.text('credentials-owner-name'),
+        fill(m['credentials.owner.is'], { name: 'Sample Owner Two' })
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('#95: Settings links to the sign-ins', async (t) => {
+  as('owner');
+  const page = await mountPage(path.join(pages, 'Settings.vue'), {
+    route: '/settings',
+    mocks: mocks({
+      approvalSettings: async () => ({
+        settings: { requireSecondApprover: false },
+      }),
+      approverActions: async () => ({ actions: [] }),
+      periodLock: async () => ({ lock: null }),
+      companyZone: async () => ({ zone: null }),
+      view: async () => ({}),
+    }),
+  });
+  try {
+    const open = page.one('settings-sign-ins-open');
+    t.equal(open?.props.href, '/settings/sign-ins', 'Open sign-ins');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('#95: a person’s sign-in asks whoami, not a name', async (t) => {
+  ses().signOut();
+  const asked: string[] = [];
+  const who = {
+    [VIEWER_TOKEN]: {
+      kind: 'viewer',
+      name: 'Sample Viewer',
+      credential: 'CRED-0001',
+    },
+    [APPROVER_TOKEN]: {
+      kind: 'approver',
+      name: 'Sample Approver',
+      credential: 'CRED-0003',
+    },
+  } as Record<string, Any>;
+  const api = {
+    whoami: async (tk: string) => {
+      asked.push('whoami');
+      if (!who[tk])
+        throw new ApiError(401, 'VIEWER_TOKEN_INVALID', 'revoked', null);
+      return who[tk];
+    },
+    session: async () => {
+      asked.push('session');
+      throw new ApiError(403, 'VIEWER_NOT_ALLOWED', 'x');
+    },
+    check: async () => asked.push('check'),
+  };
+  const out: Any[] = [];
+  for (const [tk, next] of [
+    [VIEWER_TOKEN, '/settings'],
+    [VIEWER_TOKEN, '/tb'],
+    [APPROVER_TOKEN, '/settings'],
+    [`pacioli-viewer-${'0'.repeat(63)}f`, '/'],
+  ] as const) {
+    ses().signOut();
+    asked.length = 0;
+    const page = await mountPage(path.join(pages, 'SignIn.vue'), {
+      route: `/signin?next=${encodeURIComponent(next)}`,
+      mocks: mocks(api, ''),
+    });
+    try {
+      fire(page.where('id', 'token')[0] ?? page.one('token') ?? undefined, tk);
+      await settle();
+      const person = page.one('signin-person');
+      const nameField = page.byTest('name').length;
+      await submit(page.one('signin'));
+      out.push({
+        kind: person?.props['data-kind'],
+        nameField,
+        asked: [...asked],
+        role: ses().session.role,
+        name: ses().session.token ? ses().session.name : null,
+        credential: ses().session.credential,
+        at: page.route().name,
+        error: page.text('signin-error'),
+      });
+    } finally {
+      page.unmount();
+    }
+  }
+  const en = words('en');
+  t.deepEqual(
+    out[0],
+    {
+      kind: 'viewer',
+      nameField: 0,
+      asked: ['whoami'],
+      role: 'viewer',
+      name: 'Sample Viewer',
+      credential: 'CRED-0001',
+      at: 'list',
+      error: '',
+    },
+    'a viewer: no name asked; lands on the approvals list, not settings'
+  );
+  t.equal(
+    out[1].at,
+    'trial-balance',
+    'a viewer opens a statement it asked for'
+  );
+  t.deepEqual(
+    [out[2].role, out[2].name, out[2].credential, out[2].at],
+    ['approver', 'Sample Approver', 'CRED-0003', 'home'],
+    'a named approver under its own name; not settings: Home'
+  );
+  t.deepEqual(
+    [out[3].role, out[3].name, out[3].error],
+    ['approver', null, en['credentials.refused.viewerTokenInvalid']],
+    'a revoked viewer sign-in: refused in words, not signed in'
+  );
+  ses().signOut();
+  t.end();
+});
+
+test('#95: a viewer reads: no decide, post, new or print; the banner', async (t) => {
+  const en = words('en');
+  const detail = async (who: 'owner' | 'viewer') => {
+    as(who, 'en', who === 'viewer' ? 'Sample Viewer' : 'Sample Owner');
+    const page = await mountPage(path.join(pages, 'ApprovalDetail.vue'), {
+      route: '/a/APR-0007',
+      props: { id: 'APR-0007' },
+      mocks: mocks(
+        {
+          getApproval: async () => ({ approval: WAITING_JOURNAL }),
+          approvalSettings: async () => ({
+            settings: { requireSecondApprover: false },
+          }),
+          view: async () => ({}),
+        },
+        who === 'viewer' ? VIEWER_TOKEN : OWNER_TOKEN
+      ),
+    });
+    for (
+      let i = 0;
+      i < 40 &&
+      !page.byTest('decision-or-wait').length &&
+      !flat(page.root).includes('JV-1007');
+      i++
+    )
+      await settle(2);
+    const out = {
+      decide: page.byTest('decide').length,
+      approve: page.byTest('approve').length,
+      shows: flat(page.root).includes('JV-1007'),
+    };
+    page.unmount();
+    return out;
+  };
+  const owner = await detail('owner');
+  const viewer = await detail('viewer');
+  t.deepEqual(
+    [owner.shows, owner.decide > 0],
+    [true, true],
+    'the owner: the request and its decide panel'
+  );
+  t.deepEqual(
+    [viewer.shows, viewer.decide, viewer.approve],
+    [true, 0, 0],
+    'a viewer: the request, no decide panel at all (absent, not disabled)'
+  );
+
+  // The list: no "New" for a viewer.
+  const list = async (who: 'owner' | 'viewer') => {
+    as(who);
+    const page = await mountPage(path.join(pages, 'ApprovalList.vue'), {
+      route: '/approvals',
+      mocks: mocks({
+        inbox: async () => ({ approvals: [], batches: [] }),
+        listApprovals: async () => ({ approvals: [] }),
+        listBatches: async () => ({ batches: [] }),
+        view: async () => ({}),
+      }),
+    });
+    const n = allNodes(page.root).filter((x) =>
+      /^new-(?!links$)/.test(String(x.props['data-test'] ?? ''))
+    ).length;
+    page.unmount();
+    return n;
+  };
+  const ownerNew = await list('owner');
+  const viewerNew = await list('viewer');
+  t.ok(ownerNew > 0, `the owner: New (${ownerNew})`);
+  t.equal(viewerNew, 0, 'a viewer: no New');
+
+  // A document: no Print for a viewer.
+  const doc = async (who: 'owner' | 'viewer') => {
+    as(who);
+    const page = await mountPage(path.join(pages, 'DocumentPage.vue'), {
+      route: '/doc/SalesInvoice/SINV-1001',
+      props: { schemaName: 'SalesInvoice', name: 'SINV-1001' },
+      mocks: mocks({
+        view: async () =>
+          JSON.parse(
+            fs.readFileSync(
+              path.join(
+                __dirname,
+                'fixtures/view/document-SalesInvoice-SINV-1001.json'
+              ),
+              'utf8'
+            )
+          ),
+      }),
+    });
+    for (let i = 0; i < 20 && !flat(page.root).includes('SINV-1001'); i++)
+      await settle(2);
+    const n = page.byTest('print').length;
+    page.unmount();
+    return n;
+  };
+  t.deepEqual(
+    [await doc('owner'), await doc('viewer')],
+    [1, 0],
+    'Print for the owner, none for a viewer'
+  );
+
+  // The shell: the banner, in the viewer's name.
+  as('viewer', 'en', 'Sample Viewer');
+  const app = await mountPage(path.join(src, 'App.vue'), {
+    route: '/approvals',
+    mocks: mocks(
+      {
+        session: async () => ({ company: null, role: 'viewer' }),
+        companies: async () => ({ companies: [] }),
+        companyView: async () => ({}),
+        view: async () => ({}),
+        waitingCount: async () => ({ waiting: 0 }),
+        onApprovalsChanged: () => () => undefined,
+        inbox: async () => ({ approvals: [], batches: [] }),
+      },
+      VIEWER_TOKEN
+    ),
+  });
+  t.equal(
+    app.text('viewer-banner'),
+    fill(en['viewer.banner'], { name: 'Sample Viewer' }),
+    'Signed in as Sample Viewer, viewer: …'
+  );
+  app.unmount();
+  as('owner');
+  const ownerApp = await mountPage(path.join(src, 'App.vue'), {
+    route: '/approvals',
+    mocks: mocks({
+      session: async () => ({ company: null, role: 'approver' }),
+      companies: async () => ({ companies: [] }),
+      companyView: async () => ({}),
+      view: async () => ({}),
+      waitingCount: async () => ({ waiting: 0 }),
+      onApprovalsChanged: () => () => undefined,
+      inbox: async () => ({ approvals: [], batches: [] }),
+    }),
+  });
+  t.equal(ownerApp.byTest('viewer-banner').length, 0, 'none for the owner');
+  ownerApp.unmount();
+  t.end();
+});
+
+test('#95: the menu offers a viewer only what it reads', async (t) => {
+  const hrefsAs = async (who: 'owner' | 'approver' | 'viewer') => {
+    as(who);
+    const nav = await mountPage(path.join(parts, 'NavBar.vue'), {
+      route: who === 'viewer' ? '/approvals' : '/',
+      mocks: mocks({ waitingCount: async () => ({ waiting: 0 }) }),
+    });
+    const seen = new Set<string>();
+    const hrefs = () =>
+      allNodes(nav.root)
+        .filter((n) => n.tag === 'a')
+        .map((n) => String(n.props.href));
+    for (const h of hrefs()) seen.add(h);
+    for (const top of [...seen]) {
+      await nav.push(top);
+      for (const h of hrefs()) seen.add(h);
+    }
+    const names = [...seen].map((h) =>
+      String(nav.router.resolve(h).name ?? '')
+    );
+    nav.unmount();
+    return names;
+  };
+  const viewer = await hrefsAs('viewer');
+  t.ok(viewer.includes('list'), 'the approvals list');
+  t.ok(viewer.includes('trial-balance'), 'the statements');
+  t.deepEqual(
+    viewer.filter((n) => !VIEWER_PAGES.has(n)),
+    [],
+    'nothing a viewer doesn’t read (no Home, settings, new, till)'
+  );
+  const named = await hrefsAs('approver');
+  t.deepEqual(
+    named.filter((n) => OWNER_PAGES.has(n)),
+    [],
+    "a named approver: none of the owner's pages"
+  );
+  const owner = await hrefsAs('owner');
+  t.ok(owner.includes('home') && owner.includes('settings'), 'the owner: all');
+  t.end();
+});
+
+test('#95: a named approver decides as a Human, under its own name', async (t) => {
+  const panel = async (who: 'owner' | 'approver') => {
+    as(who, 'en', who === 'owner' ? 'Sample Owner' : 'Sample Approver');
+    ses().session.decider.kind = 'delegate';
+    const page = await mountPage(path.join(parts, 'DecidePanel.vue'), {
+      props: {
+        id: 'APR-0007',
+        status: 'pending',
+        blockers: [],
+        confirm: {
+          kind: 'single',
+          schemaName: 'JournalEntry',
+          name: 'JV-1007',
+        },
+      },
+      mocks: mocks({
+        approvalSettings: async () => ({
+          settings: { requireSecondApprover: false },
+        }),
+      }),
+    });
+    const out = {
+      delegate: page.byTest('as-delegate').length,
+      kind: ses().session.decider.kind,
+      text: page.text('decide'),
+    };
+    page.unmount();
+    return out;
+  };
+  const named = await panel('approver');
+  t.deepEqual(
+    [named.delegate, named.kind],
+    [0, 'human'],
+    'no Delegate, and a kept Delegate choice is put back to Human'
+  );
+  t.ok(named.text.includes('Sample Approver'), 'its own name, shown');
+  const owner = await panel('owner');
+  t.deepEqual([owner.delegate, owner.kind], [1, 'delegate'], 'the owner: both');
+  ses().session.decider.kind = 'human';
+  t.end();
+});
+
+test('#95: a decision’s sign-in, and a lapse when it was revoked', async (t) => {
+  as('owner');
+  const en = words('en');
+  const decision = (
+    approverCredential: string | null,
+    revoked: string | null
+  ) => ({
+    decision: 'approve',
+    approverId: 'Sample Approver',
+    approverKind: 'human',
+    reason: 'Checked (synthetic)',
+    decidedAt: '2026-12-07T03:00:00.000Z',
+    signatureValid: true,
+    approverCredential,
+    credentialRevokedAt: revoked,
+  });
+  const record = async (c: string | null, r: string | null) => {
+    const page = await mountPage(path.join(parts, 'DecisionRecord.vue'), {
+      props: { decision: decision(c, r) },
+      mocks: mocks({}),
+    });
+    const out: (string | null)[] = [
+      (page.one('decision-credential')?.props['data-credential'] as
+        | string
+        | undefined) ?? null,
+      page.text('decision-credential'),
+      page.text('decision-credential-revoked'),
+    ];
+    page.unmount();
+    return out;
+  };
+  t.deepEqual(
+    await record('owner', null),
+    ['owner', en['decision.credential.owner'], ''],
+    "the owner's key"
+  );
+  const person = await record('CRED-0003', '2026-12-08T02:00:00.000Z');
+  t.equal(person[0], 'CRED-0003');
+  t.ok(
+    String(person[1]).startsWith(
+      fill(en['decision.credential.person'], { id: 'CRED-0003' })
+    ),
+    'their own sign-in, by id'
+  );
+  t.ok(
+    /^\(sign-in revoked \d{4}-\d{2}-\d{2}\)$/.test(String(person[2])),
+    `marked: ${person[2]}`
+  );
+  t.deepEqual(
+    await record(null, null),
+    [null, '', ''],
+    'an older decision: nothing'
+  );
+
+  const lapse = async (code: string) => {
+    const page = await mountPage(path.join(parts, 'LapsedNote.vue'), {
+      props: {
+        lapsed: {
+          at: '2026-12-08T02:00:00.000Z',
+          code,
+          discarded: { schemaName: 'JournalEntry', name: 'JV-1007' },
+          by: null,
+          message:
+            "Sample Approver's sign-in was revoked by Sample Owner: left (synthetic)",
+        },
+      },
+      mocks: mocks({}),
+    });
+    const out = [
+      page.byTest('lapsed-revoked').length,
+      page.text('lapsed-message'),
+      page.byTest('lapsed-what').length,
+    ];
+    page.unmount();
+    return out;
+  };
+  t.deepEqual(
+    await lapse('APPROVER_REVOKED'),
+    [
+      1,
+      "Sample Approver's sign-in was revoked by Sample Owner: left (synthetic)",
+      0,
+    ],
+    'APPROVER_REVOKED: our words and the server’s message'
+  );
+  t.deepEqual(
+    (await lapse('DRAFT_CHANGED')).slice(0, 1),
+    [0],
+    'other lapses as before'
+  );
+  t.end();
+});
+
+test('#95: the refusals in words; a revoked sign-in signs out', async (t) => {
+  // The real handleError, its router a stand-in that records where it
+  // sends the page (as the #79 test in testApprovalUi): loaded as a module
+  // of its own, the router's cache entry put back after.
+  const { Module } = await import('module');
+  const routerPath = require.resolve('../src/router');
+  const useApiPath = require.resolve('../src/lib/useApi');
+  const cachedRouter = require.cache[routerPath];
+  const pushes: unknown[] = [];
+  require.cache[routerPath] = {
+    id: routerPath,
+    filename: routerPath,
+    loaded: true,
+    exports: {
+      router: {
+        push: async (to: unknown) => {
+          pushes.push(to);
+        },
+      },
+    },
+  } as unknown as NodeJS.Module;
+  let real: typeof import('../src/lib/useApi');
+  try {
+    const m = new Module(useApiPath) as InstanceType<typeof Module> & {
+      load(f: string): void;
+    };
+    m.filename = useApiPath;
+    m.paths = (
+      Module as unknown as { _nodeModulePaths(d: string): string[] }
+    )._nodeModulePaths(path.dirname(useApiPath));
+    m.load(useApiPath);
+    real = m.exports as typeof import('../src/lib/useApi');
+  } finally {
+    if (cachedRouter) require.cache[routerPath] = cachedRouter;
+    else delete require.cache[routerPath];
+  }
+  const en = words('en');
+  as('owner', 'en', 'Somebody');
+  const mismatch = real.handleError(
+    new ApiError(403, 'APPROVER_NAME_MISMATCH', 'x', {
+      ownerApproverName: 'Sample Owner',
+    })
+  );
+  t.equal(
+    mismatch,
+    `${fill(en['credentials.refused.nameMismatch'], {
+      name: 'Sample Owner',
+      given: 'Somebody',
+    })} (APPROVER_NAME_MISMATCH)`,
+    'the name the key decides as, and the name given'
+  );
+  for (const [code, key] of [
+    ['VIEWER_NOT_ALLOWED', 'credentials.refused.viewerNotAllowed'],
+    ['OWNER_ONLY', 'credentials.refused.ownerOnly'],
+    ['READ_NOT_RECORDED', 'credentials.refused.readNotRecorded'],
+  ]) {
+    t.equal(
+      real.handleError(
+        new ApiError(code === 'READ_NOT_RECORDED' ? 503 : 403, code, 'x')
+      ),
+      `${en[key]} (${code})`,
+      code
+    );
+  }
+  t.equal(ses().session.token, OWNER_TOKEN, 'still signed in');
+  for (const code of ['approver_token_invalid', 'VIEWER_TOKEN_INVALID']) {
+    as(code.startsWith('v') ? 'viewer' : 'approver');
+    pushes.length = 0;
+    const said = real.handleError(new ApiError(401, code, 'x'));
+    t.deepEqual(
+      [said, ses().session.token, ses().session.notice, pushes],
+      [
+        en[credentialRefusalKey(code)!],
+        null,
+        en[credentialRefusalKey(code)!],
+        [{ name: 'signin' }],
+      ],
+      `${code}: signed out, back to the sign-in with its words`
+    );
+  }
+  t.end();
+});
+
+test('#95: teardown', (t) => {
+  if (shared && saved) {
+    const { decider, ...rest } = saved as Any;
+    Object.assign(shared.session, rest);
+    Object.assign(shared.session.decider, decider);
+  }
+  if (addedNavigator) delete (globalThis as Any).navigator;
+  if (addedWindow) delete (globalThis as Any).window;
+  t.end();
+});

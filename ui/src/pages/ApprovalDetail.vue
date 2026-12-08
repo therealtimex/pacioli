@@ -121,10 +121,16 @@ async function decided(replayed: boolean) {
  * #11: approved, not posted, drafted in the UI: posted from here (the core's
  * post route and posting gate), by the signed-in person.
  */
+/**
+ * #95: a viewer's sign-in reads the request and changes nothing: no
+ * decide panel, Post or Ask again (absent, not disabled).
+ */
+const reader = computed(() => session.role === 'viewer');
 const ownPost = computed(() => {
   const a = approval.value;
   return Boolean(
-    a?.draftedBy &&
+    !reader.value &&
+      a?.draftedBy &&
       // r36: it would be refused at posting (SignedPosting says why).
       !a.postsDifferently &&
       // r39: an unused approval authorises nothing.
@@ -166,7 +172,7 @@ async function postOwn() {
  * key replaced since: asked for again from here (canRequestOwnAgain).
  */
 const ownAgain = computed(() =>
-  approval.value ? canRequestOwnAgain(approval.value) : false
+  approval.value && !reader.value ? canRequestOwnAgain(approval.value) : false
 );
 const askingAgain = ref(false);
 const askAgainError = ref('');
@@ -505,7 +511,7 @@ usePageTitle(() =>
       />
 
       <DecidePanel
-        v-if="approval.status === 'pending' || !approval.decision"
+        v-if="!reader && (approval.status === 'pending' || !approval.decision)"
         :id="approval.id"
         :status="approval.status"
         :blockers="blockers"
@@ -518,7 +524,7 @@ usePageTitle(() =>
         }"
         @decided="decided"
       />
-      <Alert v-else tone="info" data-test="already">{{
+      <Alert v-else-if="!reader" tone="info" data-test="already">{{
         t('decide.already')
       }}</Alert>
     </template>

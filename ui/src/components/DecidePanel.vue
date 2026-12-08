@@ -5,8 +5,8 @@
  * (default), or a Delegate with its own id, whose reason starts by saying on
  * whose authority. Same token either way; the server checks everything again.
  */
-import { computed, nextTick, onMounted, ref } from 'vue';
-import { session, t, tn } from '../lib/session';
+import { computed, nextTick, onMounted, ref, watchEffect } from 'vue';
+import { isNamedApprover, session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt } from '../lib/format';
 import {
@@ -50,7 +50,14 @@ const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
 const reason = ref('');
 // Kept for this tab's session with the Delegate's id and authority, so
 // deciding a run of batches (or reloading) keeps the choice whole.
+/** #95: a named approver's sign-in (lib/session isNamedApprover). */
+const named = computed(() => isNamedApprover());
 const decider = session.decider;
+// ... and only as a Human (the server refuses a Delegate from it): a choice
+// kept from before can't carry over.
+watchEffect(() => {
+  if (named.value && decider.kind !== 'human') decider.kind = 'human';
+});
 const choice = ref<'approve' | 'reject' | null>(null);
 const sending = ref(false);
 const error = ref('');
@@ -207,7 +214,9 @@ async function send() {
               t('decide.signedInName', { name: session.name })
             }}</span>
           </label>
-          <label class="radio">
+          <!-- #95: a named approver's sign-in decides as its own name, a
+               Human; a Delegate decides with the owner's key. -->
+          <label v-if="!named" class="radio">
             <input
               v-model="decider.kind"
               type="radio"

@@ -155,9 +155,14 @@ const askedAgainText = computed(() => {
 const posting = computed(() =>
   batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
 );
+/**
+ * #95: a viewer's sign-in reads the request and changes nothing: no
+ * decide panel, Post or Ask again (absent, not disabled).
+ */
+const reader = computed(() => session.role === 'viewer');
 const ownPost = computed(() => {
   const b = batch.value;
-  return Boolean(b?.draftedBy && postingNotice(b));
+  return Boolean(!reader.value && b?.draftedBy && postingNotice(b));
 });
 const postingOwn = ref(false);
 const postError = ref('');
@@ -217,7 +222,9 @@ const asked = new Set<string>();
 const REASON_REQUESTS = 4;
 async function loadReasons() {
   const b = batch.value;
-  if (!b) return;
+  // #95: the agent's actions are no view of a viewer's (VIEWER_VIEWS): the
+  // snapshot's own line.
+  if (!b || reader.value) return;
   const wanted = (b.items ?? []).filter(
     (i) =>
       i.schemaName === 'JournalEntry' &&
@@ -663,7 +670,7 @@ const typeName = (
         >
       </Alert>
       <DecidePanel
-        v-else-if="batch.status === 'pending' || !batch.decision"
+        v-else-if="!reader && (batch.status === 'pending' || !batch.decision)"
         :id="batch.id"
         :status="batch.status"
         :blockers="blockers"
@@ -676,7 +683,7 @@ const typeName = (
         }"
         @decided="decided"
       />
-      <Alert v-else tone="info" data-test="already">{{
+      <Alert v-else-if="!reader" tone="info" data-test="already">{{
         t('decide.already')
       }}</Alert>
 

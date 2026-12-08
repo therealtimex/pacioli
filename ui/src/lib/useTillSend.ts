@@ -45,7 +45,12 @@ export function tillRefusalText(
   const wait = tillWaitOf(err);
   if (wait) return wait.words;
   // #80 (lead r161): a customer refusal, worded for who asks, with its code.
-  const customer = customerRefusalText(err, session.role, tillDefault);
+  // #95: a viewer never reaches the till: the approver's words otherwise.
+  const customer = customerRefusalText(
+    err,
+    session.role === 'cashier' ? 'cashier' : 'approver',
+    tillDefault
+  );
   if (customer) return `${customer} (${err.code})`;
   const k = tillRefusalKey(err.code);
   if (!k) return null;

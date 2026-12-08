@@ -34,7 +34,7 @@ const LANG_KEY = 'pacioli.ui.lang';
  * #65: who the token is: the company's approver, or one of its cashiers
  * (GET /api/session `role`), which picks the menu. Kept with the token.
  */
-export type Role = 'approver' | 'cashier';
+export type Role = 'approver' | 'cashier' | 'viewer';
 export interface CashierSelf {
   id: string;
   fullName: string;
@@ -45,6 +45,8 @@ interface Stored {
   name: string;
   role?: Role;
   cashier?: CashierSelf | null;
+  /** #95: `owner`, a named approver's or viewer's id (APC-…), or unknown. */
+  credential?: string | null;
 }
 
 function readSession(): Stored | null {
@@ -107,9 +109,20 @@ const stored = readSession();
 export const session = reactive({
   token: stored?.token ?? (null as string | null),
   name: stored?.name ?? '',
-  /** #65: the approver, or a cashier (who sees only the till). */
-  role: (stored?.role === 'cashier' ? 'cashier' : 'approver') as Role,
+  /**
+   * #65: the approver, or a cashier (who sees only the till). #95: or a
+   * viewer, who reads the books and changes nothing.
+   */
+  role: (stored?.role === 'cashier' || stored?.role === 'viewer'
+    ? stored.role
+    : 'approver') as Role,
   cashier: null as CashierSelf | null,
+  /**
+   * #95: the credential signed in: `owner` (the company's approver key) or
+   * a named approver's or viewer's `APC-…` (whose name is the sign-in's:
+   * it can't be changed here). Null: not said (an older server: the owner).
+   */
+  credential: (stored?.credential ?? null) as string | null,
   /** Why the last session ended, shown on the sign-in screen. */
   notice: '' as string,
   lang: readLang(),
@@ -155,7 +168,8 @@ export function signIn(
   token: string,
   name: string,
   role: Role = 'approver',
-  cashier: CashierSelf | null = null
+  cashier: CashierSelf | null = null,
+  credential: string | null = null
 ) {
   // #46: what the last session loaded was for its company: never carried
   // over to this one (switching company is signing in with its token).
@@ -170,8 +184,15 @@ export function signIn(
   session.name = name;
   session.role = role;
   session.cashier = role === 'cashier' ? cashier : null;
+  session.credential = credential;
   session.notice = '';
-  const kept: Stored = { token, name, role, cashier: session.cashier };
+  const kept: Stored = {
+    token,
+    name,
+    role,
+    cashier: session.cashier,
+    credential,
+  };
   try {
     window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(kept));
   } catch {
@@ -183,6 +204,7 @@ export function signOut(notice = '') {
   session.token = null;
   session.role = 'approver';
   session.cashier = null;
+  session.credential = null;
   session.company = null;
   session.companyView = null;
   session.zoneLoading = false;
@@ -217,4 +239,21 @@ export function tn(
   params: Record<string, string | number> = {}
 ) {
   return translateCount(session.lang, key, count, params);
+}
+
+/**
+ * #95: a named approver's sign-in (its name is fixed: it decides as that
+ * person, as a Human, and never opens the owner's pages).
+ */
+export function isNamedApprover(): boolean {
+  return (
+    session.role === 'approver' &&
+    !!session.credential &&
+    session.credential !== 'owner'
+  );
+}
+
+/** #95: the owner's sign-in (the company's approver key, or not said). */
+export function isOwnerSignIn(): boolean {
+  return session.role === 'approver' && !isNamedApprover();
 }

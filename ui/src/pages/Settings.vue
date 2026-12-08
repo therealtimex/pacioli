@@ -694,6 +694,19 @@ function zoneChange(a: ApproverAction): string {
       </div>
     </Card>
 
+    <!-- #95: who else signs in: named approvers and viewers (their page). -->
+    <Card class="p-4 sm:p-6 space-y-2" data-test="settings-sign-ins">
+      <h2 class="font-semibold text-lg">{{ t('settings.signIns.title') }}</h2>
+      <p class="text-sm text-text-muted">{{ t('settings.signIns.intro') }}</p>
+      <Button
+        variant="outline"
+        size="sm"
+        :to="{ name: 'credentials' }"
+        data-test="settings-sign-ins-open"
+        >{{ t('settings.signIns.open') }}</Button
+      >
+    </Card>
+
     <section class="space-y-2" data-test="approver-actions">
       <h2 class="font-semibold text-lg">{{ t('settings.log.title') }}</h2>
       <p v-if="!loading && !actions.length" class="text-text-muted">

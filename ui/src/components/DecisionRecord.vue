@@ -3,7 +3,8 @@ import { computed } from 'vue';
 import { decisionLabel, type Decision } from '../lib/view';
 import { t } from '../lib/session';
 import { draftedByText } from '../lib/cashierNames';
-import { when } from '../lib/format';
+import { when, zonedDay } from '../lib/format';
+import { credentialOf } from '../lib/credentials';
 import Alert from './ui/Alert.vue';
 import DeciderLabel from './DeciderLabel.vue';
 import Card from './ui/Card.vue';
@@ -37,6 +38,14 @@ const props = defineProps<{
   newer?: string | null;
 }>();
 const label = computed(() => decisionLabel(props.decision));
+/**
+ * #95: the sign-in that decided: the owner's approver key, or a named
+ * approver's own (its id), marked when it was revoked since. Nothing for a
+ * decision from before #95 (none recorded).
+ */
+const credential = computed(() =>
+  credentialOf(props.decision.approverCredential)
+);
 /**
  * #11: a self-approval is always said as one ("Drafted and approved by …
  * (self-approved)"), never as an approval by someone else.
@@ -111,6 +120,30 @@ const againText = computed<string | null>(() => {
           at: when(decision.decidedAt),
         })
       }}</strong>
+    </p>
+    <p
+      v-if="credential"
+      class="text-sm text-text-muted break-words"
+      :data-credential="decision.approverCredential"
+      data-test="decision-credential"
+    >
+      {{
+        credential.kind === 'owner'
+          ? t('decision.credential.owner')
+          : t('decision.credential.person', { id: credential.id })
+      }}<template
+        v-if="credential.kind === 'person' && decision.credentialRevokedAt"
+        >{{ ' '
+        }}<span
+          class="font-semibold text-status-warn-fg"
+          data-test="decision-credential-revoked"
+          >{{
+            t('decision.credential.revoked', {
+              date: zonedDay(decision.credentialRevokedAt),
+            })
+          }}</span
+        ></template
+      >
     </p>
     <p class="whitespace-pre-wrap break-words">
       {{ t('decision.reason', { reason: decision.reason }) }}

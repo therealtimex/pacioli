@@ -29,7 +29,22 @@ const doc = (d: { schemaName: string; name: string }) =>
       <p class="font-semibold" data-test="lapsed-title">
         {{ t(batch ? 'lapsed.batchTitle' : 'lapsed.title') }}
       </p>
-      <p data-test="lapsed-what">
+      <!-- #95: a named approver's sign-in revoked before it posted: who,
+           by whom and why, in the server's words (APPROVER_REVOKED). -->
+      <p v-if="lapsed.code === 'APPROVER_REVOKED'" data-test="lapsed-revoked">
+        {{
+          t('lapsed.revoked', {
+            document: doc(lapsed.discarded),
+            at: when(lapsed.at),
+          })
+        }}<template v-if="lapsed.message"
+          >{{ ' '
+          }}<span lang="en" data-test="lapsed-message">{{
+            lapsed.message
+          }}</span></template
+        >
+      </p>
+      <p v-else data-test="lapsed-what">
         {{
           lapsed.by
             ? t('lapsed.what', {
