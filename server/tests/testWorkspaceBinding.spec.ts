@@ -117,8 +117,7 @@ const agent = (key: string | null, ws?: string) =>
 /** [status, code, the company named] of an agent call. */
 async function seen(key: string | null, ws?: string) {
   const r = await agent(key, ws);
-  const name =
-    /Synth (Main|A|B|C|D|E|F|G) \(sample\)/.exec(r.text)?.[0] ?? null;
+  const name = /Synth (Main|[A-I]) \(sample\)/.exec(r.text)?.[0] ?? null;
   return [r.status, code(r) ?? null, name];
 }
 const act = (extra: Record<string, unknown> = {}) => ({
@@ -1574,9 +1573,10 @@ test('tools r122 (lead r121 S3): an archived company holds no workspace: its wor
         )
       ),
       await seen(keys.b.agent, WS_B),
+      'settled' in (archived.json as Record<string, unknown>),
     ],
-    [200, false, true, [401, 'company_token_required', null]],
-    'B archived: its workspace.json goes (logged), and its key is refused'
+    [200, false, true, [401, 'company_token_required', null], false],
+    'B archived: its workspace.json goes (logged), and its key is refused; linked alone, its answer settles no one (tools r124)'
   );
   t.deepEqual(
     [
@@ -1607,8 +1607,9 @@ test('tools r122 (lead r121 S3): an archived company holds no workspace: its wor
       archiveRow?.id,
       archiveRow?.workspaceReleased,
       archiveRow?.workspaceSettled,
+      archiveRow?.workspaceFileKept,
     ],
-    ['synth-b', WS_B, null],
+    ['synth-b', WS_B, null, false],
     'main’s log: the archive says which workspace it freed'
   );
   const replace = await call(
@@ -1709,6 +1710,7 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
     boundBy: string;
     boundAt: string;
     settled?: boolean;
+    settledByArchiveOf?: string;
   } | null;
   t.deepEqual(
     [
@@ -1719,6 +1721,7 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
         settled?.boundBy,
         settled?.settled,
         Date.parse(String(settled?.boundAt)) >= archiveFrom,
+        settled?.settledByArchiveOf,
       ],
       logged.some((l) =>
         l.includes(
@@ -1731,12 +1734,31 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
     [
       200,
       false,
-      ['synth-ws-b2', 'owner', true, true],
+      ['synth-ws-b2', 'owner', true, true, 'synth-b'],
       true,
       null,
       [200, null, 'Synth G (sample)'],
     ],
-    'B archived: G is linked to synth-ws-b2 now, by the owner’s act, as the only company left (logged); no tie; G’s agent answers from it'
+    'B archived: G is linked to synth-ws-b2 now, by the owner’s act, as the only company left (logged), its file naming B as the archive that did it; no tie; G’s agent answers from it'
+  );
+  // tools r124 (lead r122 S3): the archive's answer carries G as Link's
+  // does, and the page's row gets the archived company's id (ids only).
+  const wsOf = async (id: string) =>
+    (
+      (await call('GET', '/api/companies', MAIN_TOKEN)).json.companies as {
+        id: string;
+        workspace: Record<string, unknown> | null;
+      }[]
+    ).find((c) => c.id === id)?.workspace ?? null;
+  t.deepEqual(
+    [(archived.json as { settled?: unknown }).settled, await wsOf('synth-g')],
+    [{ id: 'synth-g', workspace: settled }, settled],
+    'the archive’s answer: settled is G with its link; the list shows G’s link with settledByArchiveOf synth-b'
+  );
+  t.deepEqual(
+    Object.keys(settled ?? {}).sort(),
+    ['boundAt', 'boundBy', 'settled', 'settledByArchiveOf', 'workspaceSlug'],
+    'the record keeps ids only (no name, no key)'
   );
   const f1 = JSON.parse((await record(keys.g.approver)).text) as {
     company: { open: boolean; settledAt: string | null };
@@ -1778,14 +1800,16 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
       await seen(keys.g.agent, 'synth-ws-b2'),
       await seen(keys.b.agent, 'synth-ws-b2'),
       await contestOf('synth-g'),
+      (await wsOf('synth-g'))?.settledByArchiveOf,
     ],
     [
       settled?.boundAt,
       [200, null, 'Synth G (sample)'],
       [403, 'workspace_has_company', null],
       null,
+      'synth-b',
     ],
-    'the same after a restart, G’s settled time too'
+    'the same after a restart, G’s settled time and the archive that settled it too'
   );
 });
 
@@ -1849,6 +1873,103 @@ test('tools r122 (lead r121 S3): a workspace.json left in an archived folder hol
   const { ARCHIVED_FILE } = await import('../companyFolders');
   const { ARCHIVED_MARK } = await import('../workspaceBinding');
   t.equal(ARCHIVED_MARK, ARCHIVED_FILE, 'the archived marker’s name is one');
+});
+
+test('tools r123 (verifier-2 r85 note 1): an archive whose workspace.json can’t be removed still frees the workspace at once, without a restart; unarchiving refuses until the file goes, then comes back linked to none', async (t) => {
+  const h = await make('synth-h', 'Synth H (sample)');
+  const i = await make('synth-i', 'Synth I (sample)');
+  const WS_H = 'synth-ws-h';
+  t.deepEqual(
+    [await seen(h.agent, WS_H), binding('synth-h')?.workspaceSlug],
+    [[200, null, 'Synth H (sample)'], WS_H],
+    'H’s first call links it to its workspace'
+  );
+  // A delete that fails: a folder where H's file was (rmSync without
+  // recursive refuses a folder on every platform, root or not).
+  fs.rmSync(bindingFile('synth-h'));
+  fs.mkdirSync(bindingFile('synth-h'));
+  logged.length = 0;
+  const archived = await call(
+    'POST',
+    '/api/companies/synth-h/archive',
+    MAIN_TOKEN,
+    act()
+  );
+  t.deepEqual(
+    [
+      archived.status,
+      fs.existsSync(bindingFile('synth-h')),
+      logged.some((l) =>
+        l.includes(
+          "company synth-h was archived, but its workspace.json can't be removed ("
+        )
+      ),
+      logged.some((l) =>
+        l.includes(
+          `company synth-h was archived: it holds no workspace now (it was linked to ${WS_H})`
+        )
+      ),
+      await seen(h.agent, WS_H),
+    ],
+    [200, true, true, true, [401, 'company_token_required', null]],
+    'H archived although its file stays (both logged); its key is refused'
+  );
+  t.deepEqual(
+    [
+      await seen(i.agent, WS_H),
+      binding('synth-i')?.workspaceSlug,
+      binding('synth-i')?.boundBy,
+    ],
+    [[200, null, 'Synth I (sample)'], WS_H, 'first_call'],
+    'the workspace is free now, not after a restart: I’s first call from it links I there'
+  );
+  const archiveRow = (await actions()).find(
+    ([a, d]) =>
+      a === 'company_archive' && (d as Record<string, unknown>).id === 'synth-h'
+  )?.[1] as Record<string, unknown> | undefined;
+  t.deepEqual(
+    [archiveRow?.workspaceReleased, archiveRow?.workspaceFileKept],
+    [WS_H, true],
+    'main’s log: the archive freed WS_H and says the file stayed'
+  );
+  const stuck = await call(
+    'POST',
+    '/api/companies/synth-h/unarchive',
+    MAIN_TOKEN,
+    act()
+  );
+  t.deepEqual(
+    [
+      stuck.status,
+      code(stuck),
+      fs.existsSync(path.join(folder('synth-h'), 'archived.json')),
+      await seen(h.agent, WS_H),
+    ],
+    [500, 'workspace_not_saved', true, [401, 'company_token_required', null]],
+    'unarchiving while the file can’t go is refused: H stays archived'
+  );
+  fs.rmdirSync(bindingFile('synth-h'));
+  const back = await call(
+    'POST',
+    '/api/companies/synth-h/unarchive',
+    MAIN_TOKEN,
+    act()
+  );
+  t.deepEqual(
+    [back.status, binding('synth-h'), await seen(h.agent, WS_H)],
+    [200, null, [403, 'workspace_has_company', null]],
+    'once it can go, H comes back linked to none, and I keeps WS_H'
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [await seen(i.agent, WS_H), await seen(h.agent, WS_H)],
+    [
+      [200, null, 'Synth I (sample)'],
+      [403, 'workspace_has_company', null],
+    ],
+    'the same after a restart'
+  );
 });
 
 test("#83 P4: a folder's stray copy of a workspace's file goes when that workspace's link changes, so a restart doesn't link it there", async (t) => {

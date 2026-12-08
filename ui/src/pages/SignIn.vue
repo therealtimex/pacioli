@@ -37,6 +37,14 @@ const error = ref('');
  */
 const errorField = ref<'token' | 'name' | null>(null);
 const checking = ref(false);
+/**
+ * tools r124 (lead r122, verifier-2 r85 note 2, Product/UX: yes): after
+ * every refusal, focus goes to the marked field: the name for a missing
+ * name, the key otherwise (as r119 put it there after a refused key). The
+ * checks made before sending left it on the Sign in button.
+ */
+const focusMarked = () =>
+  focusAfter(errorField.value === 'name' ? '#signin-name' : '#signin-token');
 /** #65: a cashier's sign-in: no name asked (the approver gave theirs). */
 const cashierToken = computed(() => isCashierToken(tokenInput.value));
 
@@ -47,11 +55,13 @@ async function submit() {
   if (!token) {
     error.value = t('signin.needToken');
     errorField.value = 'token';
+    void focusMarked();
     return;
   }
   if (!cashierToken.value && !name.value.trim()) {
     error.value = t('signin.needName');
     errorField.value = 'name';
+    void focusMarked();
     return;
   }
   checking.value = true;
@@ -72,6 +82,7 @@ async function submit() {
     if (!name.value.trim()) {
       error.value = t('signin.needName');
       errorField.value = 'name';
+      void focusMarked();
       return;
     }
     await api.check(token);
@@ -105,7 +116,7 @@ async function submit() {
     // back on the key field, as setup puts it on the field it refused; the
     // button was disabled while the key was checked, so focus fell to the
     // page. The words are announced by the alert.
-    void focusAfter('#signin-token');
+    void focusMarked();
   } finally {
     checking.value = false;
   }
