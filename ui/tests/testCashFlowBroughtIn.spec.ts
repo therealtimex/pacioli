@@ -135,6 +135,10 @@ async function cashFlowPage(
             .map(words)
             .join(' ')
         : null,
+      // #85 S4 (core2 r113): each entry named in a tie-out, as a link.
+      links: m
+        .byTest('cf-tie-entry')
+        .map((n) => [words(n), String(n.props.href ?? '')]),
       list: m.one('cf-tie-columns')
         ? {
             open: Boolean(m.one('cf-tie-columns')!.props.open),
@@ -215,6 +219,8 @@ test('en: 2026 by quarter: the brought-in row, the Total and each column tie out
       totalTies: true,
       broughtRow:
         'Opening balances brought in 0.00 0.00 12,000.00 0.00 12,000.00',
+      // The alert's, Q3's and the listed Total's: each the entry's page.
+      links: [0, 1, 2].map(() => [ob, `/doc/JournalEntry/${ob}`]),
       list: {
         open: false,
         columns: [
@@ -245,6 +251,7 @@ test('en: 2026 in one column: the Total with the brought-in term; no per-column 
       total: `Cash at the start 0.00 + opening balances brought in 12,000.00 (${ob}, 2026-07-01) + net change 400.00 = cash at the end 12,400.00, as the cash accounts say.`,
       totalTies: true,
       broughtRow: 'Opening balances brought in 12,000.00',
+      links: [[ob, `/doc/JournalEntry/${ob}`]],
       list: null,
     },
     'one column: 0 + 12,000 + 400 = 12,400'
@@ -311,6 +318,88 @@ for (const [lang, total] of [
       [got.total, got.broughtRow?.startsWith(BROUGHT[lang]) ?? false],
       [total(ob), true],
       `${lang}: the Total's tie-out names the entry and its day`
+    );
+    t.end();
+  });
+}
+
+test('en: a range that starts where the books start (2026-07-01 – 12-31 by quarter): its start says which entry it takes, linked', async (t) => {
+  const got = await cashFlowPage(
+    'en',
+    'from=2026-07-01&to=2026-12-31&periodicity=quarterly'
+  );
+  const opened = `12,000.00 (includes ${ob}'s opening balances)`;
+  const ok = (open: string, change: string, close: string) =>
+    `Cash at the start ${open} + net change ${change} = cash at the end ${close}, as the cash accounts say.`;
+  t.deepEqual(
+    got,
+    {
+      total: ok(opened, '400.00', '12,400.00'),
+      totalTies: true,
+      broughtRow: null,
+      links: [0, 1, 2].map(() => [ob, `/doc/JournalEntry/${ob}`]),
+      list: {
+        open: false,
+        columns: [
+          [true, `2026-07 – 2026-09: ${ok(opened, '400.00', '12,400.00')}`],
+          [true, `2026-10 – 2026-12: ${ok('12,400.00', '0.00', '12,400.00')}`],
+          [true, `Total: ${ok(opened, '400.00', '12,400.00')}`],
+        ],
+      },
+    },
+    'the start (Q3 and the Total) names the opening entry it takes, as a link; Q4 starts from Q3 and names none (before S4: "Cash at the start 12,000.00 + …")'
+  );
+  t.end();
+});
+
+test('en: two opening entries in the start are both named, each linked', async (t) => {
+  const got = await cashFlowPage(
+    'en',
+    'from=2026-07-01&to=2026-12-31&periodicity=none',
+    (p) => {
+      // A second book-start opening, as the view would list it.
+      const d = p.cashFlow.basis.openingEntryDetails;
+      d.push({
+        ...d.find((x: Any) => x.countedIn === 'openingCash'),
+        entry: 'JV-9001',
+      });
+    }
+  );
+  t.deepEqual(
+    [got.total, got.links],
+    [
+      `Cash at the start 12,000.00 (includes the opening balances of ${ob}, JV-9001) + net change 400.00 = cash at the end 12,400.00, as the cash accounts say.`,
+      [
+        [ob, `/doc/JournalEntry/${ob}`],
+        ['JV-9001', '/doc/JournalEntry/JV-9001'],
+      ],
+    ],
+    'both named in the start, in order, each its own link'
+  );
+  t.end();
+});
+
+for (const [lang, total] of [
+  [
+    'vi',
+    (e: string) =>
+      `Tiền đầu kỳ 12.000,00 (gồm số dư đầu kỳ của ${e}) + thay đổi thuần 400,00 = tiền cuối kỳ 12.400,00, đúng như các tài khoản tiền.`,
+  ],
+  [
+    'pl',
+    (e: string) =>
+      `Środki na początek 12 000,00 (w tym salda otwarcia z ${e}) + zmiana netto 400,00 = środki na koniec 12 400,00, zgodnie z kontami środków pieniężnych.`,
+  ],
+] as [Lang, (e: string) => string][]) {
+  test(`${lang}: a range that starts where the books start: the start names its entry in its words`, async (t) => {
+    const got = await cashFlowPage(
+      lang,
+      'from=2026-07-01&to=2026-12-31&periodicity=none'
+    );
+    t.deepEqual(
+      [got.total, got.links],
+      [total(ob), [[ob, `/doc/JournalEntry/${ob}`]]],
+      `${lang}: the start names the entry, linked`
     );
     t.end();
   });

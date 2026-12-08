@@ -93,27 +93,59 @@ const tieOuts = computed(() =>
 const totalTie = computed(
   () => tieOuts.value.find((x) => x.key === 'total') ?? null
 );
-/** #85: a tie-out in words, the entries brought in named with their day. */
-function tieText(x: CashFlowTieOut) {
-  const opening = amt(x.opening);
+/**
+ * #85: a tie-out in words, the entries brought in named with their day; S4
+ * (core2 r113): a start that takes an opening entry (the range starts where
+ * the books start) says so, and each entry named links to the entry, as
+ * the figures link to the ledger. The words are the locale's; an entry
+ * goes in as a marker and comes out as its own part, so no markup is built
+ * from text.
+ */
+type TiePart = { text: string; entry?: undefined } | { entry: string };
+const MARK = '\u0001';
+function tieParts(x: CashFlowTieOut): TiePart[] {
+  const named: string[] = [];
+  const ref = (entry: string) => `${MARK}${named.push(entry) - 1}${MARK}`;
+  const opening = x.openedBy.length
+    ? t(
+        x.openedBy.length === 1
+          ? 'cf.openingIncludesOne'
+          : 'cf.openingIncludesMany',
+        { amount: amt(x.opening), entries: x.openedBy.map(ref).join(', ') }
+      )
+    : amt(x.opening);
   const change = amt(x.change);
   const closing = amt(x.closing);
+  let text: string;
   if (!x.broughtIn)
-    return t(x.ties ? 'cf.tieOut' : 'cf.tieOutBroken', {
+    text = t(x.ties ? 'cf.tieOut' : 'cf.tieOutBroken', {
       opening,
       change,
       closing,
     });
-  const entries = x.entries
-    .map((e) => t('cf.tieOutEntry', { entry: e.entry, date: day(e.date) }))
-    .join('; ');
-  return t(x.ties ? 'cf.tieOutBrought' : 'cf.tieOutBroughtBroken', {
-    opening,
-    brought: entries ? `${amt(x.broughtIn)} (${entries})` : amt(x.broughtIn),
-    change,
-    closing,
-  });
+  else {
+    const entries = x.entries
+      .map((e) =>
+        t('cf.tieOutEntry', { entry: ref(e.entry), date: day(e.date) })
+      )
+      .join('; ');
+    text = t(x.ties ? 'cf.tieOutBrought' : 'cf.tieOutBroughtBroken', {
+      opening,
+      brought: entries ? `${amt(x.broughtIn)} (${entries})` : amt(x.broughtIn),
+      change,
+      closing,
+    });
+  }
+  return text
+    .split(MARK)
+    .map((p, i): TiePart => (i % 2 ? { entry: named[Number(p)] } : { text: p }))
+    .filter((p) => p.entry !== undefined || p.text !== '');
 }
+/** An entry named in a tie-out: its page (an opening entry is a journal entry). */
+const entryLink = (entry: string) => ({
+  name: 'document',
+  params: { schemaName: 'JournalEntry', name: entry },
+});
 const columnTieOuts = computed(() =>
   tieOuts.value.length > 1
     ? tieOuts.value.map((x, j) => ({
@@ -225,7 +257,15 @@ watch(
         :tone="totalTie.ties ? 'ok' : 'error'"
         data-test="cf-reconciles"
         :data-reconciles="totalTie.ties"
-        >{{ tieText(totalTie) }}</Alert
+        ><template v-for="(p, k) in tieParts(totalTie)" :key="k"
+          ><router-link
+            v-if="p.entry !== undefined"
+            :to="entryLink(p.entry)"
+            class="link"
+            data-test="cf-tie-entry"
+            >{{ p.entry }}</router-link
+          ><template v-else>{{ p.text }}</template></template
+        ></Alert
       >
       <details
         v-if="columnTieOuts.length"
@@ -258,8 +298,16 @@ watch(
               "
             />
             <span
-              ><span class="font-semibold">{{ x.column }}:</span>
-              {{ tieText(x) }}</span
+              ><span class="font-semibold">{{ x.column }}:</span>{{ ' '
+              }}<template v-for="(p, k) in tieParts(x)" :key="k"
+                ><router-link
+                  v-if="p.entry !== undefined"
+                  :to="entryLink(p.entry)"
+                  class="link"
+                  data-test="cf-tie-entry"
+                  >{{ p.entry }}</router-link
+                ><template v-else>{{ p.text }}</template></template
+              ></span
             >
           </li>
         </ul>

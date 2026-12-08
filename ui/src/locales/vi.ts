@@ -758,6 +758,8 @@ export default language({
     'cf.tieOutBroughtBroken':
       'Tiền đầu kỳ {opening} + số dư đầu kỳ mang sang {brought} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
     'cf.tieOutEntry': '{entry}, {date}',
+    'cf.openingIncludesOne': '{amount} (gồm số dư đầu kỳ của {entries})',
+    'cf.openingIncludesMany': '{amount} (gồm số dư đầu kỳ của {entries})',
     'cf.tieOutColumns': 'Từng cột khớp số thế nào',
     'cf.tieOutColumnsBroken': 'Từng cột khớp số thế nào: có cột không khớp',
     'side.dr': 'Nợ',
