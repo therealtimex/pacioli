@@ -26,8 +26,10 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - Vietnamese and Polish name RealTimeX's **Settings → Secrets** in their own words, with the English in brackets.
 - **Companies says "key" throughout, each refused reason with its own count, and the tool manifest read without a key no longer raises the owner's alert** ([#83](https://github.com/therealtimex/pacioli/issues/83), lead r113).
   - The page says **key** everywhere it said token (approver key, agent key), in English, Vietnamese and Polish.
+  - So do sign-in, setup, the till and the agent key page (tools r116): "Approver key or cashier sign-in", "Your approver key", and so on. Vietnamese says "mã người duyệt" throughout. A refused sign-in no longer adds the server's English sentence. The setting names (`PACIOLI_APPROVER_TOKEN`, `PACIOLI_AGENT_TOOL_TOKEN`) and the file names (`approver.token`, `agent.token`) are unchanged.
   - A company's row says each reason its agent key was refused for, with its own time and count, instead of the first reason with all of them.
   - Dates on Companies stay on one line, and the table uses the page's width.
+  - Each company's row has one **Actions** button (tools r116), named "Actions for" the company, that opens its actions with their full words: Show agent key, Replace agent key, Link or Unlink, Show approver key, Rename, Archive. Escape, a click outside, or focus leaving it (a Tab past its last item) closes it; after a dialog, focus goes back to it. The company's name gets the room the row of buttons took.
   - The words say that only a call naming a workspace links a company to it; a call that names none links nothing.
   - `GET /api/agent-tools` without a key is still refused with several companies (401), but it isn't recorded as the agent's refused call: a check after each restart sent it, and the owner's Home counted one refusal about a minute after every restart. With a wrong key it's recorded as before, and so is every tool call.
 - **A tie between two companies reads as one thing to do** ([#83](https://github.com/therealtimex/pacioli/issues/83), lead r113, Product/UX's P4 look).
@@ -35,6 +37,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The owner's Link of a third company to a tied workspace is refused with its own words (409 `workspace_contested`).
   - When a tie ends, the company left is linked as the only company left set to that workspace, now, by that act, and its row says so; it no longer shows the copied file's time. **Link** on a tied company says what happens to the other, and the notice after it says the other is linked too.
   - The owner's Home says "…was refused for its workspace before it was linked" when every refusal came before a first call linked the company.
+  - During a tie, a call refused from a workspace that keeps another company keeps its own line and count on the row; the tie line counts only the calls from the tied workspace.
+  - The boot log says the company left is linked to the workspace now, as the only company left (written to its `workspace.json`).
+  - Once a tie ends by the other company's first call, the company left's alert tells its refusal in the past, says since when the company is linked to that workspace, and asks to dismiss it once its agent works; it no longer sends its approver to the owner.
+  - Each refused reason on a company's row is a line of its own. Home says "so neither is linked" for a tie of two companies, and Vietnamese says one call refused from a tie "at" its time.
+- **The skill's helper reads the tool manifest with the key** ([#83](https://github.com/therealtimex/pacioli/issues/83)). `pacioli-call.js --manifest` reads `GET /api/agent-tools` with the company's agent key from RealTimeX's secrets, sent only to Pacioli on this computer and masked in what it prints, and the skill's "Read it first" uses it. A reader that stops early no longer makes the helper fail when the program reading it holds a socket rather than a pipe (as RealTimeX's does on macOS).
 
 ### Changed
 - **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).

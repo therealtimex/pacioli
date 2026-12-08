@@ -334,7 +334,88 @@ function openAct(
   actPending.value = null;
 }
 function closeAct() {
-  if (!actSending.value) act.value = null;
+  if (actSending.value) return;
+  const id = act.value?.id;
+  act.value = null;
+  // tools r116: a dialog closed without acting: back to its row's Actions.
+  if (id) void focusAfter(`#companies-actions-button-${id}`);
+}
+
+/**
+ * tools r116 (lead r116 (2), Product/UX): each row's actions are in one
+ * Actions disclosure, like the account menu: ordinary buttons inside, no
+ * menu role. Escape closes it and puts focus back on its button; a click
+ * outside closes it and leaves focus where the click put it; so does focus
+ * leaving the panel (tools r118, below).
+ */
+const menuFor = ref<string | null>(null);
+const actionsId = (id: string) => `companies-actions-button-${id}`;
+const actionsButton = (id: string) => document.getElementById(actionsId(id));
+function closeMenu(focus: boolean) {
+  const id = menuFor.value;
+  menuFor.value = null;
+  if (focus && id) void focusAfter(`#${actionsId(id)}`);
+}
+function onMenuKey(e: KeyboardEvent) {
+  pointerOnToggle = false;
+  if (e.key !== 'Escape' || !menuFor.value) return;
+  e.stopPropagation();
+  closeMenu(true);
+}
+/**
+ * tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open
+ * panel closes it, so a Tab past its last item doesn't land on the next
+ * row's Actions button under it (WCAG 2.2 2.4.11), and Shift+Tab out of its
+ * first item (to its own Actions button) closes it too. Focus isn't moved:
+ * it's already where the person sent it. Focus moving into the panel (from
+ * its Actions button, or item to item) keeps it open.
+ * - No relatedTarget (focus went nowhere, or a click on something that
+ *   takes no focus, as a button in Safari): left to the outside pointerdown.
+ * - A pointer pressed on the row's own Actions button while focus is in the
+ *   panel: its click toggles the panel shut. Closing it here first would
+ *   make that click open it again.
+ */
+let pointerOnToggle = false;
+function onMenuFocusOut(e: FocusEvent, id: string) {
+  if (menuFor.value !== id) return;
+  if (pointerOnToggle) {
+    pointerOnToggle = false;
+    return;
+  }
+  const to = e.relatedTarget as Node | null;
+  const box = e.currentTarget as Element | null;
+  const panel = box?.querySelector('[data-test="companies-actions-panel"]');
+  if (to && panel && !panel.contains(to)) closeMenu(false);
+}
+function toggleMenu(id: string) {
+  pointerOnToggle = false;
+  menuFor.value = menuFor.value === id ? null : id;
+}
+function menuOutside(e: Event) {
+  const id = menuFor.value;
+  if (!id) return;
+  const box = document.querySelector(`[data-actions-for="${id}"]`);
+  if (box && e.target instanceof Node && !box.contains(e.target))
+    closeMenu(false);
+}
+watch(menuFor, (id) => {
+  if (typeof document === 'undefined') return;
+  if (id) document.addEventListener('pointerdown', menuOutside);
+  else document.removeEventListener('pointerdown', menuOutside);
+});
+onBeforeUnmount(() => {
+  if (typeof document !== 'undefined')
+    document.removeEventListener('pointerdown', menuOutside);
+});
+/**
+ * An item: the menu closes and focus goes back to the row's Actions button
+ * first, so the dialog (which returns focus to whatever opened it) hands
+ * it back there when it closes. After a Link, the notice still takes it.
+ */
+function pick(kind: ActKind, c: Parameters<typeof openAct>[1]) {
+  menuFor.value = null;
+  actionsButton(c.id)?.focus();
+  openAct(kind, c);
 }
 const actIssues = computed(() => {
   if (!actTried.value || !act.value) return {};
@@ -476,6 +557,12 @@ async function sendAct() {
     // key (no key to show), to the notice that says what happened.
     else if (notice.value && (a.kind === 'link' || a.kind === 'unlink'))
       void focusAfter('#companies-notice');
+    // tools r116 (lead r116 (2)): otherwise (Rename), back to the row's
+    // Actions button. Archive and Unarchive move the row between the lists:
+    // the notice that says so.
+    else if (a.kind === 'archive' || a.kind === 'unarchive')
+      void focusAfter('#companies-notice');
+    else void focusAfter(`#companies-actions-button-${a.id}`);
     // tools-verify2 r72: the list reloads with what's shown kept, so the key
     // card (and the focus on it) stays while it does.
     await list.load({ keep: true });
@@ -691,15 +778,17 @@ function switchCompany() {
                   <!-- lead r113: each reason with its own count, the told
                        one first (not the first reason with all of them). -->
                   <!-- lead r113 (S3): during a tie, its refusals are the tie
-                       line's. -->
+                       line's. tools r116 (Product/UX S4-1): each reason on a
+                       line of its own. -->
                   <template
                     v-for="(x, i) in shownRefusalLines(
                       c.workspaceRefusal,
                       !!c.workspaceContest
                     )"
-                    :key="x.reason"
+                    :key="refusalLineKey(x)"
                     ><template v-if="i">{{ ' ' }}</template
                     ><span
+                      class="block"
                       :data-reason="x.reason"
                       data-test="companies-workspace-refused-reason"
                       ><template
@@ -741,7 +830,8 @@ function switchCompany() {
                       others: contestNames(c.workspaceContest.with),
                     })
                   }}<!-- lead r113 (S3): the calls it refused, here and not as
-                       a sentence of their own. --><template
+                       a sentence of their own; tools r116 (Product/UX S4-3):
+                       one call has words of its own ("at", not "since"). --><template
                     v-for="n in [tieRefusals(c.workspaceRefusal)]"
                     :key="c.id"
                     ><template v-if="n"
@@ -749,9 +839,17 @@ function switchCompany() {
                       }}<span
                         v-for="p in [
                           aroundDate(
-                            tn('companies.workspace.contestRefused', n.count, {
-                              since: DATE_MARK,
-                            }),
+                            n.count === 1
+                              ? t('companies.workspace.contestRefusedOnce', {
+                                  since: DATE_MARK,
+                                })
+                              : tn(
+                                  'companies.workspace.contestRefused',
+                                  n.count,
+                                  {
+                                    since: DATE_MARK,
+                                  }
+                                ),
                             n.firstAt
                           ),
                         ]"
@@ -774,63 +872,93 @@ function switchCompany() {
                 class="companies-acts"
                 :data-label="t('companies.col.actions')"
               >
-                <div class="flex flex-wrap gap-2">
+                <div
+                  class="companies-menu"
+                  :data-actions-for="c.id"
+                  @keydown="onMenuKey"
+                  @focusout="onMenuFocusOut($event, c.id)"
+                >
                   <Button
+                    :id="actionsId(c.id)"
                     variant="outline"
                     size="sm"
-                    data-test="companies-rename"
-                    @click="openAct('rename', c)"
-                    >{{ t('companies.rename') }}</Button
+                    :aria-expanded="menuFor === c.id ? 'true' : 'false'"
+                    :aria-controls="`companies-actions-${c.id}`"
+                    :aria-label="
+                      t('companies.actionsFor', { name: c.name || c.id })
+                    "
+                    data-test="companies-actions"
+                    @pointerdown="pointerOnToggle = true"
+                    @click="toggleMenu(c.id)"
+                    >{{ t('companies.actions') }}</Button
                   >
-                  <!-- #68: every open company's agent key, main's too. -->
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-test="companies-agent-key"
-                    @click="openAct('agentKey', c)"
-                    >{{ t('companies.agentKey') }}</Button
+                  <!-- Each item keeps its full words, in this order: the
+                       agent key, Replace, Link or Unlink; then the approver
+                       key and Rename; Archive last. -->
+                  <div
+                    v-show="menuFor === c.id"
+                    :id="`companies-actions-${c.id}`"
+                    class="companies-menu-panel"
+                    data-test="companies-actions-panel"
                   >
-                  <!-- #83 P3 (lead r101): the owner-only workspace actions. -->
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    data-test="companies-replace-key"
-                    @click="openAct('replaceKey', c)"
-                    >{{ t('companies.replaceKey') }}</Button
-                  >
-                  <Button
-                    v-if="c.workspace"
-                    variant="outline"
-                    size="sm"
-                    data-test="companies-unlink"
-                    @click="openAct('unlink', c)"
-                    >{{ t('companies.unlink') }}</Button
-                  >
-                  <Button
-                    v-else
-                    variant="outline"
-                    size="sm"
-                    data-test="companies-link"
-                    @click="openAct('link', c)"
-                    >{{ t('companies.link') }}</Button
-                  >
-                  <!-- main is never archived, nor its approver token shown. -->
-                  <template v-if="c.id !== 'main'">
+                    <!-- #68: every open company's agent key, main's too. -->
                     <Button
-                      variant="outline"
+                      variant="ghost"
+                      size="sm"
+                      data-test="companies-agent-key"
+                      @click="pick('agentKey', c)"
+                      >{{ t('companies.agentKey') }}</Button
+                    >
+                    <!-- #83 P3 (lead r101): the owner-only workspace actions. -->
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      data-test="companies-replace-key"
+                      @click="pick('replaceKey', c)"
+                      >{{ t('companies.replaceKey') }}</Button
+                    >
+                    <Button
+                      v-if="c.workspace"
+                      variant="ghost"
+                      size="sm"
+                      data-test="companies-unlink"
+                      @click="pick('unlink', c)"
+                      >{{ t('companies.unlink') }}</Button
+                    >
+                    <Button
+                      v-else
+                      variant="ghost"
+                      size="sm"
+                      data-test="companies-link"
+                      @click="pick('link', c)"
+                      >{{ t('companies.link') }}</Button
+                    >
+                    <!-- main's approver key is never shown here. -->
+                    <Button
+                      v-if="c.id !== 'main'"
+                      variant="ghost"
                       size="sm"
                       data-test="companies-reveal"
-                      @click="openAct('reveal', c)"
+                      @click="pick('reveal', c)"
                       >{{ t('companies.reveal') }}</Button
                     >
                     <Button
-                      variant="outline"
+                      variant="ghost"
+                      size="sm"
+                      data-test="companies-rename"
+                      @click="pick('rename', c)"
+                      >{{ t('companies.rename') }}</Button
+                    >
+                    <!-- main is never archived. -->
+                    <Button
+                      v-if="c.id !== 'main'"
+                      variant="ghost"
                       size="sm"
                       data-test="companies-archive"
-                      @click="openAct('archive', c)"
+                      @click="pick('archive', c)"
                       >{{ t('companies.archive') }}</Button
                     >
-                  </template>
+                  </div>
                 </div>
               </td>
             </tr>
@@ -1430,18 +1558,42 @@ function switchCompany() {
 
 <style>
 /* lead r113 (Product/UX S4-4): with room for them (1280 px with the sidebar
-   gives 64 rem), the workspace column gets a floor, the buttons wrap two to
-   a line within a cap, and an id isn't broken at its hyphen, so a flag isn't
-   squeezed into a narrow column. Narrower, the table is as before. */
+   gives 64 rem), the workspace column gets a floor and an id isn't broken at
+   its hyphen, so a flag isn't squeezed into a narrow column. Narrower, the
+   table is as before. tools r116: the actions are one button now, so the
+   16 rem cap on their column is gone and the name gets the room. */
 @container content (min-width: 62rem) {
   .companies-ws {
     min-width: 18rem;
   }
-  .companies-acts {
-    width: 16rem;
-  }
   .companies-id {
     white-space: nowrap;
   }
+}
+/* tools r116 (lead r116 (2)): a row's Actions disclosure, laid out as the
+   account menu's panel: under its button, its right edge on the button's. */
+.companies-menu {
+  position: relative;
+  display: inline-block;
+}
+.companies-menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.375rem);
+  z-index: 30;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-lg);
+}
+.companies-menu-panel .ui-btn {
+  justify-content: flex-start;
 }
 </style>

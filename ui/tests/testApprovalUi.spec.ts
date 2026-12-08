@@ -21902,7 +21902,7 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
         [
           'synth-d',
           'contest',
-          `${ses.t('agentAccess.other.contest', {
+          `${ses.t('agentAccess.other.contestTwo', {
             names: 'Synth D (sample) and Synth E (sample)',
             slug: 'synth-ws-t',
           })} ${open}`,
@@ -22254,12 +22254,12 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
       (['vi'] as const).flatMap((l) =>
         ownKeys(l)
           .filter((k) =>
-            (TABLES[l] as Record<string, string>)[k].includes('mã người duyệt')
+            /mã (phê )?duyệt/i.test((TABLES[l] as Record<string, string>)[k])
           )
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'S4-5 in Vietnamese: one word for the approver’s key (mã duyệt)'
+      'S4-5 in Vietnamese: one word for the approver’s key (tools r116, Product/UX: “mã người duyệt”, as on sign-in and setup; no “mã duyệt”)'
     );
     const en = TABLES.en as Record<string, string>;
     t.deepEqual(
@@ -22290,6 +22290,491 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
   } finally {
     ses.signOut();
   }
+  t.end();
+});
+
+test('tools r116 (lead r116 (2), Product/UX): a row’s actions are one Actions disclosure: its full items in order, Escape and a choice close it, focus goes back to it after a dialog, and the actions column has no 16 rem width', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // Outside a panel, a row has one button: Actions.
+    const rowButtons = (id: string) =>
+      allNodes(
+        page
+          .byTest('companies-row')
+          .find((r) => r.props['data-company'] === id)!
+      ).filter((n) => n.tag === 'button' && !allNodes(panel(id)!).includes(n));
+    t.deepEqual(
+      [
+        ['main', 'synth-a', 'synth-b'].map((id) =>
+          rowButtons(id).map((n) => [
+            flat(n),
+            n.props['aria-label'],
+            n.props['aria-controls'] === panel(id)?.props.id,
+            n.props.id,
+          ])
+        ),
+        state(),
+        panel('main')?.props.role,
+      ],
+      [
+        [
+          [
+            [
+              'Actions',
+              'Actions for Synth Main (sample)',
+              true,
+              'companies-actions-button-main',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth A (sample)',
+              true,
+              'companies-actions-button-synth-a',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth B (sample)',
+              true,
+              'companies-actions-button-synth-b',
+            ],
+          ],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        undefined,
+      ],
+      'one Actions button per row, named for its company, controlling its panel (a disclosure, no menu role); all closed'
+    );
+    const word = (k: string) => ses.t(k);
+    t.deepEqual(
+      [items('main'), items('synth-a'), items('synth-b')],
+      [
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-rename', word('companies.rename')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-link', word('companies.link')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+      ],
+      'the items keep their full words, in order: Show agent key, Replace agent key, Link or Unlink; then Show approver key (not main’s) and Rename; Archive last (not main)'
+    );
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const openA = state();
+    call(button('synth-b'), 'onClick');
+    await settle(2);
+    const openB = state();
+    focusedAfter.length = 0;
+    call(box('synth-b'), 'onKeydown', { key: 'Escape', stopPropagation() {} });
+    await settle(4);
+    const escaped = [state(), [...focusedAfter]];
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const toggled = state();
+    // A choice: the menu closes, its dialog opens; Cancel hands focus back
+    // to that row's Actions button.
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    focusedAfter.length = 0;
+    call(inBox('synth-a', 'companies-rename')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length > 0);
+    const chosen = [state(), page.byTest('companies-act').length];
+    call(page.byTest('companies-act-cancel')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length === 0);
+    await settle(4);
+    t.deepEqual(
+      [openA, openB, escaped, toggled, chosen, [...focusedAfter]],
+      [
+        [
+          ['false', false],
+          ['true', true],
+          ['false', false],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['true', true],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          ['#companies-actions-button-synth-b'],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          1,
+        ],
+        ['#companies-actions-button-synth-a'],
+      ],
+      'Actions opens its panel (one at a time); Escape closes it and focus goes back to its button; pressed again it closes; a choice closes it and opens its dialog, and Cancel hands focus back to that row’s Actions'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  const src = fs.readFileSync(
+    path.join(root, 'ui/src/pages/Companies.vue'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      /\.companies-acts\s*\{[^}]*width/.test(src),
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        (TABLES[l] as Record<string, string>)['companies.actions'],
+        (TABLES[l] as Record<string, string>)['companies.actionsFor'],
+      ]),
+    ],
+    [
+      false,
+      [
+        ['Actions', 'Actions for {name}'],
+        ['Thao tác', 'Thao tác cho {name}'],
+        ['Działania', 'Działania: {name}'],
+      ],
+    ],
+    'no 16 rem width on the actions column, so the name gets the room; Actions in en, vi and pl'
+  );
+  t.end();
+});
+
+test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open Actions panel closes it without moving focus: a Tab past its last item, Shift+Tab out of its first; moving inside it, or a pointer on its own Actions button, does not', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // The events a browser sends: focusout bubbles to the row's box, with
+    // relatedTarget the element taking focus (null when none does).
+    const leave = (id: string, to: N | null | undefined) =>
+      call(box(id), 'onFocusout', {
+        currentTarget: box(id),
+        relatedTarget: to ?? null,
+      });
+    const item = (id: string, test: string) =>
+      allNodes(panel(id)!).find((n) => n.props['data-test'] === test);
+    const open = async (id: string) => {
+      call(button(id), 'onClick');
+      await settle(2);
+    };
+    const steps: [string, unknown][] = [];
+    const step = async (name: string, act: () => void) => {
+      focusedAfter.length = 0;
+      act();
+      await settle(4);
+      steps.push([name, [state(), [...focusedAfter]]]);
+    };
+    await open('synth-a');
+    // Tabbing in: the button to the first item, then item to item.
+    await step('Actions → its first item', () =>
+      leave('synth-a', item('synth-a', 'companies-agent-key'))
+    );
+    await step('item → next item', () =>
+      leave('synth-a', item('synth-a', 'companies-replace-key'))
+    );
+    // Tab past the last item: the next row's Actions button.
+    await step('Archive → the next row’s Actions', () =>
+      leave('synth-a', button('synth-b'))
+    );
+    // Shift+Tab out of the first item: its own Actions button.
+    await open('synth-a');
+    await step('first item → its own Actions (Shift+Tab)', () =>
+      leave('synth-a', button('synth-a'))
+    );
+    // Shift+Tab from the Actions button itself, panel open: out of the row.
+    await open('synth-a');
+    await step('Actions → before the row (Shift+Tab)', () =>
+      leave('synth-a', button('main'))
+    );
+    // No relatedTarget (a click on what takes no focus, as a Safari button):
+    // left to the outside pointerdown, so a click on an item still lands.
+    await open('synth-a');
+    await step('to nothing', () => leave('synth-a', null));
+    // A pointer on its own Actions button while focus is in the panel: the
+    // focusout to the button doesn't close it, the click does (not reopen).
+    await step('pointer on Actions, focus out to it, click', () => {
+      call(button('synth-a'), 'onPointerdown');
+      leave('synth-a', button('synth-a'));
+      call(button('synth-a'), 'onClick');
+    });
+    // Another row's focusout while synth-a is closed changes nothing.
+    await open('synth-b');
+    await step('a closed row’s focusout', () =>
+      leave('synth-a', button('main'))
+    );
+    const A = [
+      ['false', false],
+      ['true', true],
+      ['false', false],
+    ];
+    const B = [
+      ['false', false],
+      ['false', false],
+      ['true', true],
+    ];
+    const NONE = [
+      ['false', false],
+      ['false', false],
+      ['false', false],
+    ];
+    t.deepEqual(
+      steps,
+      [
+        ['Actions → its first item', [A, []]],
+        ['item → next item', [A, []]],
+        ['Archive → the next row’s Actions', [NONE, []]],
+        ['first item → its own Actions (Shift+Tab)', [NONE, []]],
+        ['Actions → before the row (Shift+Tab)', [NONE, []]],
+        ['to nothing', [A, []]],
+        ['pointer on Actions, focus out to it, click', [NONE, []]],
+        ['a closed row’s focusout', [B, []]],
+      ],
+      'focus moving into the panel keeps it open; leaving it (Tab past the last item, Shift+Tab out of the first, or out of the row) closes it, focus not moved; no relatedTarget leaves it to the pointerdown; a pointer on Actions closes it by its click'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", never "token"; Vietnamese has one form; a refused sign-in says no server sentence', async (t) => {
+  // What stays: the setting names, the file names, and RealTimeX's own
+  // "API key / Token" field.
+  const KEEP = [
+    'PACIOLI_APPROVER_TOKEN',
+    'PACIOLI_AGENT_TOOL_TOKEN',
+    'approver.token',
+    'agent.token',
+    'API key / Token',
+  ];
+  const READ = /^(signin|setup|till|agentKey|agentAccess|companies|cashiers)\./;
+  const said = (['en', 'vi', 'pl'] as const).flatMap((l) =>
+    Object.entries(TABLES[l] as Record<string, string>)
+      .filter(([k]) => READ.test(k))
+      .filter(([, v]) =>
+        /token/i.test(KEEP.reduce((x, w) => x.split(w).join(''), v))
+      )
+      .map(([k]) => `${l}:${k}`)
+  );
+  const vi = Object.entries(TABLES.vi as Record<string, string>)
+    .filter(([k]) => READ.test(k))
+    .filter(([, v]) => /mã (phê )?duyệt|mã người phê duyệt/i.test(v))
+    .map(([k]) => k);
+  const en = TABLES.en as Record<string, string>;
+  const ses = await import('../src/lib/session');
+  t.deepEqual(
+    [
+      said,
+      vi,
+      en['signin.token'],
+      en['setup.token'],
+      ses.t('signin.wrongToken', { message: 'Invalid approver token.' }),
+      ses.t('signin.expired', { message: 'Invalid approver token.' }),
+    ],
+    [
+      [],
+      [],
+      'Approver key or cashier sign-in',
+      'Approver key',
+      'That key was refused.',
+      'Your key was refused; sign in again.',
+    ],
+    'sign-in, setup, the till, the agent key page, alerts and Companies say “key” (only the setting and file names, and RealTimeX’s field, keep “token”); vi says “mã người duyệt” only; the server’s English sentence (which says “token”) isn’t appended to a refused sign-in'
+  );
   t.end();
 });
 
@@ -22361,7 +22846,9 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       row('synth-t', 'Synth T (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['main'] },
       }),
-      // V and W: another tie; V was also refused from another workspace.
+      // V and W: another tie; V was also refused with no workspace, and
+      // (tools r115, verifier-2 r80 note 2) from a workspace that keeps
+      // another company: that one has its own line, outside the tie's count.
       row('synth-v', 'Synth V (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
         workspaceRefusal: {
@@ -22371,6 +22858,13 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               count: 1,
               firstAt: LINKED,
               lastAt: LINKED,
+              tied: false,
+            },
+            {
+              reason: 'workspace_has_company',
+              count: 2,
+              firstAt: FIRST,
+              lastAt: FIRST,
               tied: false,
             },
           ]),
@@ -22398,6 +22892,27 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           settled: true,
         },
         workspaceRefusal: tiedRefusal(1),
+      }),
+      // tools r116 (Product/UX S4-2): a tie of three says "none of them".
+      row('synth-x', 'Synth X (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-y', 'synth-z'],
+        },
+        // One call refused from it (S4-3: "at", not "since").
+        workspaceRefusal: tiedRefusal(1),
+      }),
+      row('synth-y', 'Synth Y (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-z'],
+        },
+      }),
+      row('synth-z', 'Synth Z (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-y'],
+        },
       }),
     ],
     broken: [],
@@ -22437,6 +22952,8 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
     },
   });
   const sent: [string, Record<string, unknown>][] = [];
+  // tools r116 (Product/UX's new S3): the company left when its tie ended.
+  let settledAt: string | null = null;
   const mocks = (owner: boolean) => ({
     'lib/useApi': {
       api: {
@@ -22445,7 +22962,10 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           owner
             ? view
             : { ...view, owner: false, companies: [view.companies[5]] },
-        agentAccess: async () => tiedAccess(owner),
+        agentAccess: async () => {
+          const a = tiedAccess(owner);
+          return { ...a, company: { ...a.company, settledAt } };
+        },
         linkWorkspace: (async (
           _tk: string,
           id: string,
@@ -22482,7 +23002,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
   try {
     ses.signIn(APPROVER_TOKEN, 'Demo Owner');
     const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
-    await until(() => page.byTest('companies-row').length === 6);
+    await until(() => page.byTest('companies-row').length === 9);
     const cell = (id: string) => ({
       none: inRow(rowOf(page, id), 'companies-workspace-none').length,
       refused: inRow(rowOf(page, id), 'companies-workspace-refused-reason').map(
@@ -22518,13 +23038,47 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
                 at: when(LINKED),
               })} ${ses.tn('companies.workspace.refusedCount', 1)}`,
             ],
+            [
+              'workspace_has_company',
+              `${ses.t('companies.workspace.refused.workspace_has_company', {
+                at: when(FIRST),
+              })} ${ses.tn('companies.workspace.refusedSince', 2, {
+                since: when(FIRST),
+              })}`,
+            ],
           ],
           contest: [
             `${contest('synth-ws-v', 'Synth W (sample)')} ${tieCount(3)}`,
           ],
         },
       ],
-      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books”; a refusal of another kind keeps its own sentence'
+      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books” for them; a refusal of another kind, or from a workspace that keeps another company (verifier-2 r80 note 2), keeps its own sentence outside the tie’s count'
+    );
+    // tools r116 (Product/UX S4-1, S4-3): each reason is a line of its own;
+    // one call in a tie says "at", in Vietnamese too.
+    const xCount = () =>
+      inRow(rowOf(page, 'synth-x'), 'companies-workspace-contest-refused').map(
+        flat
+      );
+    t.deepEqual(
+      [
+        inRow(rowOf(page, 'synth-v'), 'companies-workspace-refused-reason').map(
+          (n) =>
+            String(n.props.class ?? '')
+              .split(/\s+/)
+              .includes('block')
+        ),
+        xCount(),
+      ],
+      [
+        [true, true],
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+      ],
+      'S4-1: each refused reason on a line of its own; S4-3: one call from a tie “at” its time'
     );
     t.deepEqual(
       [
@@ -22583,6 +23137,26 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S4-3: Link on a tied company says what happens to the other either way; after it, the notice also says the other is now linked to the shared workspace'
     );
     page.unmount();
+    // S4-3 in Vietnamese, which has one plural form: its own words for one.
+    ses.session.lang = 'vi';
+    try {
+      const vi = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+      await until(() => vi.byTest('companies-row').length === 9);
+      t.deepEqual(
+        inRow(rowOf(vi, 'synth-x'), 'companies-workspace-contest-refused').map(
+          flat
+        ),
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+        'S4-3, vi: “(1 lệnh gọi từ đó bị từ chối, lúc …)”, not “kể từ”'
+      );
+      vi.unmount();
+    } finally {
+      ses.session.lang = 'en';
+    }
 
     // The owner's Home: one line per tie (S4-1), U's before its link
     // (S4-2); main's own tie alert isn't shown above its tie line (S3).
@@ -22602,7 +23176,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'main',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth Main (sample) and Synth T (sample)',
               slug: 'synth-ws-t',
             })} ${open}`,
@@ -22610,7 +23184,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'synth-v',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth V (sample) and Synth W (sample)',
               slug: 'synth-ws-v',
             })} ${open}`,
@@ -22622,10 +23196,18 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               name: 'Synth U (sample)',
             })} ${open}`,
           ],
+          [
+            'synth-x',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth X (sample), Synth Y (sample), and Synth Z (sample)',
+              slug: 'synth-ws-x',
+            })} ${open}`,
+          ],
         ],
         0,
       ],
-      'the owner’s Home: each tie once, naming both companies and the workspace; U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
+      'the owner’s Home: each tie once, naming its companies and the workspace (two: “neither is linked”, tools r116 S4-2; three: “none of them”); U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
     );
     home.unmount();
 
@@ -22652,6 +23234,69 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S3: a further approver reads that the key came from a workspace two companies are set to, refused until the owner links one, and to ask the owner (not “keeps another company’s books”)'
     );
     approver.unmount();
+    // tools r116 (Product/UX's new S3): the tie ended by the other company's
+    // first call, U linked as the one left: the alert stays, in the past,
+    // with nothing to ask or open; Dismiss is what's left.
+    settledAt = LINKED;
+    const after = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => after.byTest('home-agent-alert').length > 0);
+    const settledAlert = after.byTest('home-agent-alert')[0];
+    const inAlert = (id: string) =>
+      allNodes(settledAlert).filter((n) => n.props['data-test'] === id);
+    t.deepEqual(
+      [
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied_settled', {
+            at: when(REFUSED),
+            linkedAt: when(LINKED),
+          })
+        ),
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied', { at: when(REFUSED) })
+        ),
+        inAlert('home-agent-alert-ask-owner').length,
+        inAlert('home-agent-alert-action').length,
+        inAlert('home-agent-alert-dismiss').length,
+      ],
+      [true, false, 0, 0, 1],
+      'new S3: once the tie ended with this company linked, its tied refusal is told in the past, with when it was linked; no “ask the owner”, no Open Companies, only Dismiss'
+    );
+    after.unmount();
+    settledAt = null;
+    const alertOf = (settled: string | null, at = REFUSED) =>
+      aa.openAlerts({
+        ...tiedAccess(false),
+        company: {
+          ...tiedAccess(false).company,
+          byReason: [{ ...tiedAccess(false).company.byReason[0], lastAt: at }],
+          settledAt: settled,
+        },
+      } as never)[0].settledAt;
+    t.deepEqual(
+      [
+        alertOf(LINKED),
+        alertOf(FIRST),
+        alertOf(null),
+        aa.alertReasonKey({
+          reason: 'workspace_has_company',
+          tied: true,
+          settledAt: LINKED,
+        }),
+        aa.alertReasonKey({
+          reason: 'workspace_mismatch',
+          tied: false,
+          settledAt: LINKED,
+        }),
+      ],
+      [
+        LINKED,
+        null,
+        null,
+        'agentAccess.reason.workspace_tied_settled',
+        'agentAccess.reason.workspace_mismatch',
+      ],
+      'new S3: the past words only for a tied refusal from before the settle (a link older than the refusal, or none, keeps the tie’s words)'
+    );
     t.deepEqual(
       [
         aa.entryShortKey({ reason: 'workspace_has_company', tied: true }),
@@ -22685,12 +23330,15 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           'companies.act.what.linkTied',
           'companies.done.linkSettled',
           'companies.refused.workspaceContested',
+          'agentAccess.reason.workspace_tied_settled',
+          'agentAccess.other.contestTwo',
+          'companies.workspace.contestRefusedOnce',
         ]
           .filter((k) => !(TABLES[l] as Record<string, string>)[k])
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'the r113 words in en, vi and pl'
+      'the r113 and r116 words in en, vi and pl'
     );
   } finally {
     ses.signOut();

@@ -107,8 +107,9 @@ const allAlerts = computed(() => openAlerts(access.data.value));
  */
 const isWorkspace = (a: AccessAlert) =>
   a.scope === 'company' && WORKSPACE_REASONS.includes(a.reason);
+// tools r116 (Product/UX's new S3): a tie that ended has nothing to ask.
 const askOwner = (a: AccessAlert) =>
-  isWorkspace(a) && access.data.value?.owner === false;
+  isWorkspace(a) && access.data.value?.owner === false && !a.settledAt;
 const alertTo = (a: AccessAlert) =>
   isWorkspace(a)
     ? {
@@ -156,7 +157,11 @@ const alerts = computed(() =>
 const alertWords = (a: AccessAlert) =>
   a.agentConnected
     ? t('agentAccess.reason.approver_key_connected')
-    : t(alertReasonKey(a)!, { at: when(a.at), name: a.name });
+    : t(alertReasonKey(a)!, {
+        at: when(a.at),
+        name: a.name,
+        linkedAt: a.settledAt ? when(a.settledAt) : '',
+      });
 /** lead r113 (S4-1): a tie's companies as the language lists them. */
 const namesWords = (names: string[]) =>
   listNames(names, pack(session.lang).locale);
@@ -269,8 +274,11 @@ onMounted(() => {
             )
           }}
         </p>
+        <!-- tools r116 (Product/UX's new S3): a tie that ended with this
+             company linked: its words say to dismiss it once the agent
+             works, so there's nothing to open. -->
         <Button
-          v-else
+          v-else-if="!a.settledAt"
           :to="alertTo(a)"
           size="sm"
           data-test="home-agent-alert-action"
@@ -313,7 +321,8 @@ onMounted(() => {
     >
       <ul class="space-y-1">
         <!-- lead r113 (S4-1): one line per tie, naming its companies and
-             workspace; (S4-2) a refusal before a first call's link says so. -->
+             workspace; (S4-2) a refusal before a first call's link says so.
+             tools r116 (Product/UX S4-2): a tie of two says "neither". -->
         <li
           v-for="x in attention"
           :key="x.slug ?? x.id"
@@ -322,11 +331,16 @@ onMounted(() => {
           data-test="home-workspace-other"
         >
           {{
-            t(`agentAccess.other.${x.why}`, {
-              name: x.names[0],
-              names: namesWords(x.names),
-              slug: x.slug ?? '',
-            })
+            t(
+              x.why === 'contest' && x.names.length === 2
+                ? 'agentAccess.other.contestTwo'
+                : `agentAccess.other.${x.why}`,
+              {
+                name: x.names[0],
+                names: namesWords(x.names),
+                slug: x.slug ?? '',
+              }
+            )
           }}{{ ' '
           }}<RouterLink
             class="link"
