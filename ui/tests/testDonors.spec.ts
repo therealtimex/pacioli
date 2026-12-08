@@ -63,7 +63,17 @@ const donors = (): DonorsView => ({
         },
       ],
       inKind: [],
-      adjustments: [],
+      adjustments: [
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-1009',
+          date: '2026-04-05',
+          kind: 'Cash',
+          amount: '-60.00',
+          inLetter: false,
+          returnedInFull: false,
+        },
+      ],
       total: '300.00',
       valueInReturn: '0.00',
       deductible: '300.00',
@@ -194,6 +204,28 @@ test('#91: the helpers', (t) => {
   t.end();
 });
 
+test('#91 v2: words a treasurer reads right (Product/UX S3 3, 5, 7)', (t) => {
+  const en = LANGUAGES.find((l) => l.code === 'en')!.messages;
+  t.ok(
+    en['donors.status.sent'].startsWith('Letter made'),
+    'S3 3: "Letter made", not "sent"'
+  );
+  t.equal(en['donors.acknowledged.yes'], 'Made');
+  t.ok(
+    en['donors.none'].includes('Ask your agent'),
+    'S3 5: the agent marks the accounts'
+  );
+  t.equal(
+    en['donors.notInLetter'],
+    'Not in the letter: check with your tax preparer.'
+  );
+  for (const l of LANGUAGES) {
+    const words = `${l.messages['donors.status.sent']} ${l.messages['donors.acknowledged.yes']} ${l.messages['donors.letterHelp']}`;
+    t.notOk(/sent|gửi|wysła/i.test(words), `${l.code}: nothing says sent`);
+  }
+  t.end();
+});
+
 test('#91: every donors key in en, vi and pl', (t) => {
   const en = LANGUAGES.find((l) => l.code === 'en')!.messages;
   const keys = Object.keys(en).filter(
@@ -244,6 +276,12 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
       'Beta: letter sent'
     );
     t.ok(page.text('donor-totals').length > 0, 'totals shown');
+    // v2 (lead): a journal refund the books can't tie to one gift is not in
+    // the letter, and the card says so beside it.
+    t.ok(
+      page.text('donor-adjustment-note').includes(m['donors.notInLetter']),
+      'beside the refund: not in the letter'
+    );
 
     posts.length = 0;
     await page.clickWhere('data-test', 'donor-letter');

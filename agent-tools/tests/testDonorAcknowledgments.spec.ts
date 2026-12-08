@@ -428,6 +428,7 @@ test('the issue example: 1,000 with 120 in return, 880 deductible', async (t) =>
     schemaName: 'JournalEntry',
     name: D.gamma260,
     value: '300.00',
+    description: 'a test over-value',
   });
   t.equal(over.deductible, '0.00', 'deductible is never below 0');
   await write('set_contribution_value', {
@@ -561,11 +562,20 @@ test('a credit note after the letter: an adjustment, the letter unchanged (lead 
   await post([{ schemaName: 'SalesInvoice', name: cn.name }]);
   const r = await read('get_donor_contributions', { year: 2026 });
   const g = donor(r, 'Donor Gamma');
+  const returned = g.adjustments.find((a: Any) => a.name === D.gamma50);
   t.ok(
-    g.adjustments.some((a: Any) => a.name === cn.name && a.amount === '-50.00'),
-    'the credit note is an adjustment'
+    returned?.returnedInFull &&
+      returned.returns.some(
+        (x: Any) => x.name === cn.name && x.amount === '-50.00'
+      ),
+    'v2: the credit note against its invoice nets that gift to 0: returned in full, an adjustment'
   );
   t.equal(g.total, '260.00', 'the totals net it: 50 + 260 − 50');
+  t.deepEqual(
+    [g.total, g.valueInReturn, g.deductible],
+    ['260.00', '0.00', '260.00'],
+    'v2 S2: the three totals add up'
+  );
   t.notOk(
     g.contributions.some((x: Any) => x.name === cn.name),
     'not a contribution'
@@ -612,6 +622,128 @@ test('in-kind: listed, described not valued, in no check or letter (lead Q5)', a
     value: '10.00',
   });
   t.equal(e.details?.field, 'name', 'no value on an in-kind line');
+});
+
+test('v2 S2: refunds net all three totals; a credit note against the gift nets into it, letter too (lead)', async (t) => {
+  for (const name of ['Donor Iota', 'Donor Kappa']) {
+    await write('create_party', { name, role: 'Customer' });
+  }
+  // A journal-entry refund the books can't tie to one gift.
+  D.iota260 = await gift('Donor Iota', '2026-04-01', '260.00');
+  D.iotaRefund = await journal('2026-04-05', [
+    { account: 'Individual Gifts', debit: '60.00', party: 'Donor Iota' },
+    { account: 'Cash', credit: '60.00' },
+  ]);
+  // A credit note made against the gift's invoice, before the letter.
+  const inv = await write('create_draft_sales_invoice', {
+    party: 'Donor Kappa',
+    date: '2026-05-01',
+    items: [
+      { item: 'Festival Sponsorship', quantity: 4, rate: '100.00', tax: null },
+    ],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: inv.name }]);
+  D.kappa = inv.name;
+  await write('set_contribution_value', {
+    schemaName: 'SalesInvoice',
+    name: D.kappa,
+    value: '40.00',
+    description: 'a dinner seat',
+  });
+  const cn = await write('create_draft_credit_note', {
+    invoiceType: 'SalesInvoice',
+    invoice: D.kappa,
+    date: '2026-05-10',
+    lines: [{ item: 'Festival Sponsorship', quantity: 1 }],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: cn.name }]);
+  D.kappaCn = cn.name;
+
+  const r = await read('get_donor_contributions', { year: 2026 });
+  const iota = donor(r, 'Donor Iota');
+  t.deepEqual(
+    [iota.total, iota.valueInReturn, iota.deductible],
+    ['200.00', '0.00', '200.00'],
+    'Iota: given 260, refunded 60: 200 / 0 / 200 (Product/UX S2)'
+  );
+  const refund = iota.adjustments.find((a: Any) => a.name === D.iotaRefund);
+  t.equal(refund?.amount, '-60.00', 'the journal refund is an adjustment');
+  t.equal(refund?.inLetter, false, 'not in the letter: the card says so');
+
+  const kappa = donor(r, 'Donor Kappa');
+  const k = contribution(r, 'Donor Kappa', D.kappa);
+  t.deepEqual(
+    [k?.amount, k?.valueInReturn, k?.deductible],
+    ['300.00', '40.00', '260.00'],
+    'Kappa: 400 less the 100 credit note against it: 300, 40 back, 260 deductible'
+  );
+  t.ok(
+    k?.returns?.some(
+      (x: Any) => x.name === D.kappaCn && x.amount === '-100.00'
+    ),
+    'the credit note is named on the gift'
+  );
+  t.equal(kappa.adjustments.length, 0, 'not a separate adjustment');
+  t.deepEqual(
+    [kappa.total, kappa.valueInReturn, kappa.deductible],
+    ['300.00', '40.00', '260.00'],
+    'and the card adds up'
+  );
+
+  const lk = await write('print_donor_letter', {
+    party: 'Donor Kappa',
+    year: 2026,
+  });
+  t.deepEqual(
+    lk.covered.map((c: Any) => [
+      c.name,
+      c.amount,
+      c.valueInReturn,
+      c.deductible,
+    ]),
+    [[D.kappa, '300.00', '40.00', '260.00']],
+    'the letter states what Kappa actually gave'
+  );
+  const lt = (await renderDonorLetter(lk.letter)).texts.join(' ');
+  t.ok(
+    lt.includes('300.00') && lt.includes('260.00') && !lt.includes('400.00'),
+    'the letter reads 300 / 260, not 400'
+  );
+  const li = await write('print_donor_letter', {
+    party: 'Donor Iota',
+    year: 2026,
+  });
+  t.deepEqual(
+    li.covered.map((c: Any) => [c.name, c.amount]),
+    [[D.iota260, '260.00']],
+    'the journal refund stays out of the letter (Q2)'
+  );
+});
+
+test('v2 S3 1: a value above 0 needs a description', async (t) => {
+  const e = await fails('set_contribution_value', {
+    schemaName: 'SalesInvoice',
+    name: D.sponsor,
+    value: '75.00',
+  });
+  t.equal(e.details?.field, 'description', 'refused on description');
+  const blank = await fails('set_contribution_value', {
+    schemaName: 'SalesInvoice',
+    name: D.sponsor,
+    value: '75.00',
+    description: '   ',
+  });
+  t.equal(blank.details?.field, 'description', 'blank is none');
+  const p = await approverPost('contribution-value', {
+    schemaName: 'SalesInvoice',
+    name: D.sponsor,
+    value: '75.00',
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'no description',
+  });
+  t.equal(p.status, 400, 'the page POST too');
+  t.equal(p.payload.details?.field, 'description');
 });
 
 test('views and the approver POSTs', async (t) => {
