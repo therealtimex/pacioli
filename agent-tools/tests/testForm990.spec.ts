@@ -4,12 +4,13 @@
  * with the issue's festival (sponsorships 12,000, registrations 24,000,
  * raffle sales 2,500: 38,500, so 990-N in its first year).
  *
- * The company has the Standard US chart until #89 lands; its reporting pack
- * is set through the tool's one reader (setReportingPackForTests). Part VIII
- * and Part IX come with #89's chart.
+ * The company is set up on #89's US nonprofit chart; a second one, on the
+ * Standard US chart, is refused. Part VIII by account (1c, 8a/8b, 9a/9b,
+ * membership dues on 2 or 1b) and Part IX by function.
  */
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
+import type { Fyo } from 'fyo';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
@@ -24,13 +25,14 @@ import {
 } from 'regional/forms/us990';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
-import { setReportingPackForTests } from '../tools/us990';
 import { handleViewRequest } from '../viewHttp';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const APPROVER_TOKEN = 'test-approver-token-form990-0123456789';
 const fyo = getTestFyo();
+/** A company on the Standard US chart, for the gate. */
+const std = getTestFyo();
 
 const summary = async (input: Record<string, unknown>) =>
   (await invokeAgentTool(fyo, 'get_form_990_summary', input)).result as Any;
@@ -226,9 +228,13 @@ test('the return: 990 at 200,000 receipts or 500,000 assets whatever the test; e
 });
 
 // ---------------------------------------------------------- on the books
-let cash = '';
-let loan = '';
-const income: string[] = [];
+/** Account names by number, after setup (the pack's chart is numbered). */
+const byNumber = new Map<string, string>();
+const n = (num: string) => {
+  const name = byNumber.get(num);
+  if (!name) throw new Error(`no account ${num}`);
+  return name;
+};
 async function post(date: string, rows: [string, number, number][]) {
   const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
     entryType: 'Journal Entry',
@@ -236,84 +242,112 @@ async function post(date: string, rows: [string, number, number][]) {
   });
   for (const [account, debit, credit] of rows)
     await je.append('accounts', {
-      account,
+      account: n(account),
       debit: fyo.pesa(debit),
       credit: fyo.pesa(credit),
     } as Any);
   await je.sync();
   await je.submit();
 }
+async function loadChart() {
+  for (const r of (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber'],
+  })) as Any[])
+    if (r.accountNumber) byNumber.set(String(r.accountNumber), r.name);
+}
+/** A company's own account, under a numbered group of the chart. */
+async function ownAccount(number: string, name: string, parent: string) {
+  // A number, or a root's name (the roots have none).
+  const parentAccount = /^\d+$/.test(parent) ? n(parent) : parent;
+  const parentDoc = await fyo.doc.getDoc('Account', parentAccount);
+  const doc = fyo.doc.getNewDoc('Account', {
+    name,
+    accountNumber: number,
+    parentAccount,
+    rootType: parentDoc.rootType as string,
+    isGroup: false,
+  });
+  await doc.sync();
+  await loadChart();
+}
+const line = (r: Any, code: string) =>
+  r.partVIII.lines.find((l: Any) => l.line === code);
 
-test('setup: a US company, the festival booked in 2026', async (t) => {
+test('setup: a company on the US nonprofit chart, the festival booked in 2026', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   const options = await resolveSetupWizardOptions(fyo, {
     country: 'United States',
     companyName: 'Riverside Festival Synthetic',
     fiscalYearStart: '2026-01-01',
+    chartOfAccounts: 'us-nonprofit',
   });
   await setupInstance(':memory:', options, fyo);
-  const leaves = async (filters: Record<string, unknown>) =>
-    (
-      (await fyo.db.getAllRaw('Account', {
-        fields: ['name'],
-        filters: { isGroup: false, ...filters },
-        orderBy: 'name',
-      })) as Any[]
-    ).map((r) => r.name as string);
-  cash = (await leaves({ accountType: 'Cash' }))[0];
-  loan = (await leaves({ rootType: 'Liability', accountType: '' }))[0];
-  income.push(...(await leaves({ rootType: 'Income' })).slice(0, 3));
-  // Sponsorships, registrations, raffle sales; the event's costs are
-  // expenses and never reduce gross receipts.
+  await loadChart();
+  // Sponsorships, registrations, raffle tickets; the event's and the
+  // raffle's costs are expenses and never reduce gross receipts.
   await post('2026-06-01', [
-    [cash, 12000, 0],
-    [income[0], 0, 12000],
+    ['1010', 12000, 0],
+    ['4320', 0, 12000],
   ]);
   await post('2026-06-20', [
-    [cash, 24000, 0],
-    [income[1], 0, 24000],
+    ['1010', 24000, 0],
+    ['4310', 0, 24000],
   ]);
   await post('2026-06-21', [
-    [cash, 2500, 0],
-    [income[2], 0, 2500],
+    ['1010', 2500, 0],
+    ['4340', 0, 2500],
   ]);
-  const expense = (await leaves({ rootType: 'Expense' }))[0];
   await post('2026-06-22', [
-    [expense, 30000, 0],
-    [cash, 0, 30000],
+    ['8100', 20000, 0],
+    ['8300', 8000, 0],
+    ['8400', 2000, 0],
+    ['1010', 0, 30000],
   ]);
-  t.ok(
-    cash && loan && income.length === 3 && expense,
-    `accounts: ${cash}, ${loan}, ${income.join(', ')}, ${expense}`
+  t.equal(
+    await fyo.getValue('AccountingSettings', 'reportingPack'),
+    'us-nonprofit',
+    'the pack is set at setup'
   );
 });
 
-test('the gate: only a company set up with the US nonprofit pack', async (t) => {
-  setReportingPackForTests(null);
-  const none = await refusal({ fiscalYear: '2026', firstTaxYear: '2026' });
-  let message = '';
+test('the gate: a company on the Standard US chart is refused, and is not offered US-990-PVIII', async (t) => {
+  await setupInstance(
+    ':memory:',
+    await resolveSetupWizardOptions(std, {
+      country: 'United States',
+      companyName: 'Standard Synthetic',
+      fiscalYearStart: '2026-01-01',
+    }),
+    std
+  );
+  let refused: AgentToolError | null = null;
   try {
-    await summary({ fiscalYear: '2026' });
+    await invokeAgentTool(std, 'get_form_990_summary', { fiscalYear: '2026' });
   } catch (e) {
-    message = (e as Error).message;
+    refused = e as AgentToolError;
   }
-  setReportingPackForTests('in-something');
-  const other = await refusal({ fiscalYear: '2026' });
-  setReportingPackForTests('us-nonprofit');
+  const offered = async (f: Fyo) =>
+    (
+      (await invokeAgentTool(f, 'list_statutory_forms', {})).result as Any
+    ).forms.find((x: Any) => x.id === 'US-990-PVIII')?.applies;
   t.deepEqual(
     [
-      none,
-      other,
-      /reportingPack "us-nonprofit"/.test(message),
-      /at setup/.test(message),
+      refused?.code,
+      (refused?.details as Any)?.reason,
+      /reportingPack "us-nonprofit"/.test(refused?.message ?? ''),
+      /at setup/.test(refused?.message ?? ''),
+      await offered(std),
+      await offered(fyo),
     ],
     [
-      ['BUSINESS_RULE_VIOLATION', 'FORM_990_NOT_A_NONPROFIT'],
-      ['BUSINESS_RULE_VIOLATION', 'FORM_990_NOT_A_NONPROFIT'],
+      'BUSINESS_RULE_VIOLATION',
+      'FORM_990_NOT_A_NONPROFIT',
       true,
+      true,
+      false,
       true,
     ],
-    'no pack, or another pack: refused, naming the pack and how a company gets it (setup)'
+    'refused, naming the pack and how a company gets it (setup); the form applies to the pack company only'
   );
 });
 
@@ -339,8 +373,8 @@ test('books from June: without firstTaxYear, 2026 is not wholly in them, so its 
   t.ok(/38,500 in 2026 \(at least\)/.test(r.reasons[0]), r.reasons[0]);
   // From here the books start on the year's first day: a member's loan.
   await post('2026-01-01', [
-    [cash, 1000, 0],
-    [loan, 0, 1000],
+    ['1010', 1000, 0],
+    ['2700', 0, 1000],
   ]);
 });
 
@@ -387,6 +421,133 @@ test('the festival, its first tax year: gross receipts 38,500, 990-N', async (t)
   t.ok(
     /38,500.*first tax year.*75,000.*990-N/.test(r.reasons[0]),
     `the reason says it: ${r.reasons[0]}`
+  );
+});
+
+test('Part VIII: sponsorships on 1c, registrations on 8a, the raffle on 9a, their costs on 8b and 9b; gross receipts tie', async (t) => {
+  const r = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
+  const amounts = (codes: string[]) => codes.map((c) => [c, line(r, c).amount]);
+  t.deepEqual(
+    amounts(['1c', '1h', '8a', '8b', '8c', '9a', '9b', '9c', '12', 'GR']),
+    [
+      ['1c', '12000.00'],
+      ['1h', '12000.00'],
+      ['8a', '24000.00'],
+      ['8b', '28000.00'],
+      ['8c', '-4000.00'],
+      ['9a', '2500.00'],
+      ['9b', '2000.00'],
+      ['9c', '500.00'],
+      ['12', '8500.00'],
+      ['GR', '38500.00'],
+    ],
+    '1c 12,000; 8a 24,000 less 8b 28,000; 9a 2,500 less 9b 2,000; total revenue 8,500; gross receipts 12 + 8b + 9b = 38,500'
+  );
+  t.deepEqual(
+    [
+      line(r, '1c').accounts.map((a: Any) => [a.accountNumber, a.amount]),
+      line(r, '8b').accounts.map((a: Any) => [a.accountNumber, a.amount]),
+      line(r, '9a').accounts.map((a: Any) => [a.accountNumber, a.amount]),
+      r.partVIII.check,
+      r.partVIII.unmapped,
+      [line(r, '10c').none !== undefined, line(r, '10c').amount],
+      line(r, '1g').memo,
+    ],
+    [
+      [['4320', '12000.00']],
+      [
+        ['8100', '20000.00'],
+        ['8300', '8000.00'],
+      ],
+      [['4340', '2500.00']],
+      {
+        grossReceipts: '38500.00',
+        partVIII: '38500.00',
+        ties: true,
+        difference: '0.00',
+      },
+      [],
+      [true, '0.00'],
+      true,
+    ],
+    'each line names its accounts, positive; the check ties; nothing unmapped; 10a–c none until a sales-of-inventory account; 1g a memo'
+  );
+  const form = (
+    await invokeAgentTool(fyo, 'get_statutory_form', {
+      form: 'US-990-PVIII',
+      fromDate: '2026-01-01',
+      toDate: '2026-12-31',
+    })
+  ).result as Any;
+  t.deepEqual(
+    [
+      ['1c', '8a', '9a', '12', 'GR'].map(
+        (c) => form.lines.find((l: Any) => l.code === c).amounts.current
+      ),
+      form.coverage,
+    ],
+    [
+      ['12000.00', '24000.00', '2500.00', '8500.00', '38500.00'],
+      { unmapped: [], overlapping: [], oneSided: [] },
+    ],
+    'get_statutory_form US-990-PVIII gives the same lines; the chart’s income accounts all mapped, none twice (1g reads 1f.1, not 4130 again)'
+  );
+});
+
+test('Part IX: columns by group, lines by account; an unnamed account on 24e; event, gaming and exchange costs left out', async (t) => {
+  await ownAccount('5500', 'Volunteer travel', '5000');
+  // Paid by a member's loan, so cash and total assets stay as they are.
+  await post('2026-07-01', [
+    ['5100', 3000, 0],
+    ['6200', 1000, 0],
+    ['7200', 500, 0],
+    ['5200', 200, 0],
+    ['5500', 700, 0],
+    ['6960', 50, 0],
+    ['2700', 0, 5450],
+  ]);
+  const r = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
+  const rows = r.partIX.lines
+    .filter((l: Any) => l.total !== '0.00')
+    .map((l: Any) => [l.line, l.total, l.program, l.management, l.fundraising]);
+  t.deepEqual(
+    rows,
+    [
+      ['7', '3000.00', '3000.00', '0.00', '0.00'],
+      ['11g', '1000.00', '0.00', '1000.00', '0.00'],
+      ['13', '700.00', '200.00', '0.00', '500.00'],
+      ['24e', '700.00', '700.00', '0.00', '0.00'],
+      ['25', '5400.00', '3900.00', '1000.00', '500.00'],
+    ],
+    '5xxx program, 6xxx management, 7xxx fundraising; A = B + C + D'
+  );
+  t.deepEqual(
+    [
+      r.partIX.requiredFor,
+      r.partIX.unmappedToLine,
+      r.partIX.notInPartIX.map((x: Any) => [x.accountNumber, x.amount]),
+      r.partIX.check,
+      r.returnType,
+    ],
+    [
+      ['990'],
+      [{ accountNumber: '5500', account: 'Volunteer travel' }],
+      [
+        ['6960', '50.00'],
+        ['8100', '20000.00'],
+        ['8300', '8000.00'],
+        ['8400', '2000.00'],
+      ],
+      {
+        expenses: '35450.00',
+        leftOut: '30050.00',
+        partIX: '5400.00',
+        ties: true,
+        difference: '0.00',
+      },
+      '990-N',
+    ],
+    'the company’s own 5500 on 24e and listed; 81xx–84xx and 6960 not in Part IX, with where they go; the check ties to the year’s expenses'
   );
 });
 
@@ -457,7 +618,7 @@ test('without firstTaxYear, or with earlier years missing: undetermined, never z
   );
 });
 
-test('refusals: a stated year that is in the books, twice, after the year; firstTaxYear after the year', async (t) => {
+test('refusals: a stated year that is in the books, twice, after the year; firstTaxYear after the year; dues accounts', async (t) => {
   t.deepEqual(
     [
       await refusal({
@@ -483,6 +644,10 @@ test('refusals: a stated year that is in the books, twice, after the year; first
       }),
       await refusal({ fiscalYear: '2026', firstTaxYear: '2027' }),
       await refusal({ fiscalYear: '26' }),
+      await refusal({ fiscalYear: '2026', duesOnLine1b: ['4210'] }),
+      await refusal({ fiscalYear: '2026', duesOnLine1b: ['5100'] }),
+      await refusal({ fiscalYear: '2026', duesOnLine1b: ['4299'] }),
+      await refusal({ fiscalYear: '2026', duesOnLine1b: ['4220', '4220'] }),
     ],
     [
       ['VALIDATION_ERROR', 'statedGrossReceipts[0].fiscalYear'],
@@ -490,15 +655,105 @@ test('refusals: a stated year that is in the books, twice, after the year; first
       ['VALIDATION_ERROR', 'statedGrossReceipts[0].fiscalYear'],
       ['VALIDATION_ERROR', 'firstTaxYear'],
       ['VALIDATION_ERROR', 'fiscalYear'],
+      ['VALIDATION_ERROR', 'duesOnLine1b[0]'],
+      ['VALIDATION_ERROR', 'duesOnLine1b[0]'],
+      ['NOT_FOUND', 'duesOnLine1b[0]'],
+      ['VALIDATION_ERROR', 'duesOnLine1b[1]'],
     ],
     'each refusal names its field'
   );
 });
 
+test('membership dues: line 2 by default; line 1b when the account is set there', async (t) => {
+  await post('2026-08-01', [
+    ['2700', 1000, 0],
+    ['4220', 0, 1000],
+  ]);
+  const plain = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
+  const moved = await summary({
+    fiscalYear: '2026',
+    firstTaxYear: '2026',
+    duesOnLine1b: ['4220'],
+  });
+  const pick = (r: Any) => [
+    r.partVIII.duesOnLine1b,
+    ['1b', '1h', '2b', '2g', 'GR'].map((c) => [
+      c,
+      line(r, c).amount,
+      line(r, c).accounts.map((a: Any) => a.accountNumber),
+    ]),
+    r.partVIII.check.ties,
+    r.grossReceipts.amount,
+  ];
+  t.deepEqual(
+    [pick(plain), pick(moved), line(moved, '2b').none],
+    [
+      [
+        [],
+        [
+          ['1b', '0.00', []],
+          ['1h', '12000.00', []],
+          ['2b', '1000.00', ['4220']],
+          ['2g', '1000.00', []],
+          ['GR', '39500.00', []],
+        ],
+        true,
+        '39500.00',
+      ],
+      [
+        ['4220'],
+        [
+          ['1b', '1000.00', ['4220']],
+          ['1h', '13000.00', []],
+          ['2b', '0.00', []],
+          ['2g', '0.00', []],
+          ['GR', '39500.00', []],
+        ],
+        true,
+        '39500.00',
+      ],
+      '4220 is set on line 1b',
+    ],
+    'dues 1,000: on 2b by default; on 1b (and out of line 2) when set there; gross receipts the same'
+  );
+});
+
+test('an income account the mapping misses is listed, and the check says by how much', async (t) => {
+  await ownAccount(
+    '4500',
+    'Rental income (own account)',
+    'Revenue and support'
+  );
+  await post('2026-08-02', [
+    ['1010', 300, 0],
+    ['4500', 0, 300],
+  ]);
+  const r = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
+  t.deepEqual(
+    [r.partVIII.unmapped, r.partVIII.leftOut, r.partVIII.check],
+    [
+      [{ account: 'Rental income (own account)', accountNumber: '4500' }],
+      [{ account: 'Rental income (own account)', amount: '300.00' }],
+      {
+        grossReceipts: '39800.00',
+        partVIII: '39500.00',
+        ties: false,
+        difference: '-300.00',
+      },
+    ],
+    'the own 4500 is unmapped, with its 300, and the check is 300 short'
+  );
+  // Put back: keep the remaining tests' figures.
+  await post('2026-08-03', [
+    ['4500', 300, 0],
+    ['1010', 0, 300],
+  ]);
+});
+
 test('assets: 500,000 at the year’s end makes it 990, whatever the receipts', async (t) => {
   await post('2026-12-30', [
-    [cash, 490500, 0],
-    [loan, 0, 490500],
+    ['1010', 490500, 0],
+    ['2700', 0, 490500],
   ]);
   const r = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
   t.deepEqual(
@@ -526,10 +781,35 @@ test('the CSV and the view', async (t) => {
       c.returnType,
       lines[0],
       lines[1],
-      lines.some((l) => l.startsWith('grossReceipts,38500.00')),
+      lines.some((l) => l.startsWith('grossReceipts,39500.00')),
+      lines.includes('part,line,label,amount,accounts,note'),
+      lines.includes(
+        'VIII,1c,Fundraising events,12000.00,4320,sponsorships at events (4320)'
+      ),
+      lines.includes(
+        'VIII,8b,Less: direct expenses (fundraising events),28000.00,8100 8300,'
+      ),
+      lines.includes(
+        'part,line,label,total,program,management,fundraising,accounts'
+      ),
+      lines.includes(
+        'IX,25,Total functional expenses,5400.00,3900.00,1000.00,500.00,'
+      ),
+      lines.some((l) => /^VIII,10c,[^,]*,,,no sales-of-inventory/.test(l)),
     ],
-    ['990', 'key,value,source,note', `status,${FORM_990_PREVIEW_NOTE}`, true],
-    'the CSV: the preview line first, then the figures'
+    [
+      '990',
+      'key,value,source,note',
+      `status,${FORM_990_PREVIEW_NOTE}`,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ],
+    'the CSV: the preview line first, the figures, then Part VIII and Part IX; a none line has no amount'
   );
   const view = (query: Record<string, string>) =>
     handleViewRequest(
@@ -546,21 +826,32 @@ test('the CSV and the view', async (t) => {
     firstTaxYear: '2020',
     'stated.2024': '30000.00',
     'stated.2025': '1000.00',
+    duesOnLine1b: '4220',
   });
+  const f = (ok.payload as Any).form990;
   t.deepEqual(
     [
       ok.status,
-      (ok.payload as Any).form990.returnType,
-      (ok.payload as Any).form990.normally.years.map(
-        (y: Any) => y.statedSource ?? y.source
-      ),
+      f.returnType,
+      f.normally.years.map((y: Any) => y.statedSource ?? y.source),
+      f.partVIII.duesOnLine1b,
     ],
-    [200, '990', ['stated on the page', 'stated on the page', 'books']],
-    'the view is the tool, stated years by query'
+    [
+      200,
+      '990',
+      ['stated on the page', 'stated on the page', 'books'],
+      ['4220'],
+    ],
+    'the view is the tool: stated years and dues on 1b by query'
   );
   t.equal((await view({ fiscalYear: 'x' })).status, 400, 'a bad year: 400');
-  setReportingPackForTests(undefined);
+  t.equal(
+    (await view({ fiscalYear: '2026', duesOnLine1b: '42x' })).status,
+    400,
+    'a bad account list: 400'
+  );
   delete process.env.PACIOLI_APPROVER_TOKEN;
 });
 
+closeTestFyo(std, __filename);
 closeTestFyo(fyo, __filename);

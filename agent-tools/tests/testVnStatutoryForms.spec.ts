@@ -282,8 +282,9 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
       ['IN-GSTR-3B', false, 'preview'],
+      ['US-990-PVIII', false, 'preview'],
     ],
-    "both apply to a TT133 company, both previews; India's do not"
+    "both apply to a TT133 company, both previews; India's and the US nonprofit form (#94) do not"
   );
   t.deepEqual(
     list.forms.map((f: Any) => [f.id, f.checks.map((c: Any) => c.lines)]),
@@ -293,6 +294,7 @@ test('the forms are listed for this company, as previews', async (t) => {
       ['IN-SCH3-BS', [['I.T', 'II.T']]],
       ['IN-SCH3-PL', [['XV', 'PL']]],
       ['IN-GSTR-3B', []],
+      ['US-990-PVIII', []],
     ],
     'the list says which ties each form checks'
   );

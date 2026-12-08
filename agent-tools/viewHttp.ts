@@ -1033,6 +1033,13 @@ const form990Query = s.object({
     s.string({ pattern: /^\d{4}$/, patternHint: 'a year, e.g. 2024' })
   ),
   format: s.optional(s.enum(['json', 'csv'] as const)),
+  /** Account numbers whose dues go on Part VIII line 1b, separated by commas. */
+  duesOnLine1b: s.optional(
+    s.string({
+      pattern: /^\d{3,10}(,\d{3,10})*$/,
+      patternHint: 'account numbers separated by commas, e.g. 4220',
+    })
+  ),
 });
 // #91: donor contributions and the acknowledgment check, per calendar year.
 const yearQuery = {
@@ -2064,6 +2071,7 @@ const ROUTES: Record<
           firstTaxYear: q.firstTaxYear,
           format: q.format,
           statedGrossReceipts: stated.length ? stated : undefined,
+          duesOnLine1b: q.duesOnLine1b?.split(','),
         })
       ),
     };

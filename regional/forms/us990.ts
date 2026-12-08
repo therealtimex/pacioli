@@ -18,6 +18,8 @@
  * with a US preparer, and never a filing.
  */
 
+import type { AccountTerm, FormDefinition } from './types';
+
 export const FORM_990_PREVIEW_NOTE =
   'Preview: review with a US preparer. Not a filing.';
 
@@ -329,3 +331,389 @@ export function decideReturn(input: {
     ],
   };
 }
+
+// ------------------------------------------------------------ Part VIII
+
+/**
+ * Accounts a company may put on line 1b (membership dues that are
+ * contributions: members get no significant benefit for them) instead of
+ * their default line, by account number. The pack's 4220 Membership dues is
+ * on line 2 (program service revenue) unless named here (lead r126 Q3).
+ */
+export const DUES_DEFAULT_ACCOUNT = '4220';
+
+/** Which income account numbers may move to 1b: contributions and program service revenue. */
+export function mayGoOnLine1b(accountNumber: string): boolean {
+  return (
+    /^4[12]\d*$/.test(accountNumber) &&
+    !['4130', '4140', '4210'].some((p) => accountNumber.startsWith(p))
+  );
+}
+
+const L = (en: string) => ({ local: en, en });
+const credit = (prefixes: string[], exclude: string[] = []): AccountTerm => ({
+  prefixes,
+  ...(exclude.length ? { exclude } : {}),
+  measure: 'movement',
+  side: 'net',
+  // Income is a credit: shown positive.
+  sign: -1,
+});
+const debit = (prefixes: string[]): AccountTerm => ({
+  prefixes,
+  measure: 'movement',
+  side: 'net',
+});
+const none = (reason: string) => ({ kind: 'none' as const, reason });
+const accounts = (...terms: AccountTerm[]) => ({
+  kind: 'accounts' as const,
+  terms,
+});
+const formula = (expression: string) => ({
+  kind: 'formula' as const,
+  expression,
+});
+
+/**
+ * Form 990 Part VIII (Statement of Revenue), column (A), on the US
+ * nonprofit chart (#89), by account number; a company's own sub-accounts
+ * land on their group's line. `onLine1b`: account numbers set on line 1b
+ * (membership dues that are contributions), off their default line.
+ */
+export function partVIIIDefinition(
+  onLine1b: readonly string[] = []
+): FormDefinition {
+  const moved = [...onLine1b];
+  const duesMoved = moved.includes(DUES_DEFAULT_ACCOUNT);
+  return {
+    id: 'US-990-PVIII',
+    country: 'United States',
+    name: L('Form 990, Part VIII: Statement of Revenue (column A)'),
+    basis:
+      'IRS Form 990 and its Instructions, Part VIII; mapped to the US nonprofit chart (#89) by account number',
+    status: 'preview',
+    statusNote: FORM_990_PREVIEW_NOTE,
+    kind: 'period',
+    columns: ['current'],
+    columnLabels: { current: L('(A) Total revenue') },
+    excludeClosingEntries: true,
+    csvHeaders: { label: 'Line', code: 'Line no.', note: 'Note' },
+    // 4800 (net assets released from restrictions, #90) nets to zero: a
+    // release debits and credits it. It is not revenue.
+    coverage: { rootTypes: ['Income'], exclude: ['4800'] },
+    appliesTo: {
+      country: 'United States',
+      accountCodes: ['4140', '4320', '4340', '8400'],
+    },
+    lines: [
+      {
+        code: '1a',
+        label: L('Federated campaigns'),
+        level: 1,
+        source: none(
+          'no account in the pack: add a 41xx sub-account and it goes on 1f'
+        ),
+      },
+      {
+        code: '1b',
+        label: L('Membership dues'),
+        level: 1,
+        note: 'dues that are contributions (no significant benefit to members)',
+        source: moved.length
+          ? accounts(credit(moved))
+          : none(
+              `membership dues (${DUES_DEFAULT_ACCOUNT}) are on line 2 by default; an account whose dues give members no significant benefit can be set on 1b`
+            ),
+      },
+      {
+        code: '1c',
+        label: L('Fundraising events'),
+        level: 1,
+        note: 'sponsorships at events (4320)',
+        source: accounts(credit(['4320'])),
+      },
+      {
+        code: '1d',
+        label: L('Related organizations'),
+        level: 1,
+        source: none('no account in the pack'),
+      },
+      {
+        code: '1e',
+        label: L('Government grants (contributions)'),
+        level: 1,
+        source: accounts(credit(['4140'])),
+      },
+      {
+        code: '1f.1',
+        label: L('All other contributions: in-kind (4130)'),
+        level: 2,
+        source: accounts(credit(['4130'])),
+      },
+      {
+        code: '1f.2',
+        label: L('All other contributions: the rest of 41xx'),
+        level: 2,
+        source: accounts(credit(['41'], ['4130', '4140', ...moved])),
+      },
+      {
+        code: '1f',
+        label: L(
+          'All other contributions, gifts, grants, and similar amounts not included above'
+        ),
+        level: 1,
+        source: formula('1f.1 + 1f.2'),
+      },
+      {
+        code: '1g',
+        label: L('Noncash contributions included in lines 1a–1f'),
+        level: 1,
+        memo: true,
+        note: 'in-kind (4130) only',
+        source: formula('1f.1'),
+      },
+      {
+        code: '1h',
+        label: L('Total. Add lines 1a–1f'),
+        level: 1,
+        source: formula('1a + 1b + 1c + 1d + 1e + 1f'),
+      },
+      {
+        code: '2a',
+        label: L('Program service revenue: program fees (4210)'),
+        level: 1,
+        source: accounts(credit(['4210'])),
+      },
+      {
+        code: '2b',
+        label: L('Program service revenue: membership dues (4220)'),
+        level: 1,
+        source: duesMoved
+          ? none(`${DUES_DEFAULT_ACCOUNT} is set on line 1b`)
+          : accounts(credit([DUES_DEFAULT_ACCOUNT])),
+      },
+      {
+        code: '2c',
+        label: L('Program service revenue'),
+        level: 1,
+        source: none('a company’s own 42xx accounts are on 2f in this preview'),
+      },
+      {
+        code: '2d',
+        label: L('Program service revenue'),
+        level: 1,
+        source: none('a company’s own 42xx accounts are on 2f in this preview'),
+      },
+      {
+        code: '2e',
+        label: L('Program service revenue'),
+        level: 1,
+        source: none('a company’s own 42xx accounts are on 2f in this preview'),
+      },
+      {
+        code: '2f',
+        label: L('All other program service revenue'),
+        level: 1,
+        source: accounts(
+          credit(['42'], ['4210', DUES_DEFAULT_ACCOUNT, ...moved])
+        ),
+      },
+      {
+        code: '2g',
+        label: L('Total. Add lines 2a–2f'),
+        level: 1,
+        source: formula('2a + 2b + 2c + 2d + 2e + 2f'),
+      },
+      {
+        code: '3',
+        label: L(
+          'Investment income (including dividends, interest, and other similar amounts)'
+        ),
+        level: 0,
+        source: accounts(credit(['4910'])),
+      },
+      {
+        code: '4',
+        label: L('Income from investment of tax-exempt bond proceeds'),
+        level: 0,
+        source: none('no account in the pack'),
+      },
+      {
+        code: '5',
+        label: L('Royalties'),
+        level: 0,
+        source: none('no account in the pack'),
+      },
+      {
+        code: '6d',
+        label: L('Net rental income or (loss)'),
+        level: 0,
+        source: none('no account in the pack'),
+      },
+      {
+        code: '7d',
+        label: L('Net gain or (loss) from sales of assets'),
+        level: 0,
+        source: none('no account in the pack'),
+      },
+      {
+        code: '8a',
+        label: L('Gross income from fundraising events'),
+        level: 0,
+        note: 'not including the 1c contributions',
+        source: accounts(credit(['43'], ['4320', '4340'])),
+      },
+      {
+        code: '8b',
+        label: L('Less: direct expenses (fundraising events)'),
+        level: 1,
+        source: accounts(debit(['81', '82', '83'])),
+      },
+      {
+        code: '8c',
+        label: L('Net income or (loss) from fundraising events'),
+        level: 1,
+        source: formula('8a - 8b'),
+      },
+      {
+        code: '9a',
+        label: L('Gross income from gaming activities'),
+        level: 0,
+        source: accounts(credit(['4340'])),
+      },
+      {
+        code: '9b',
+        label: L('Less: direct expenses (gaming)'),
+        level: 1,
+        source: accounts(debit(['84'])),
+      },
+      {
+        code: '9c',
+        label: L('Net income or (loss) from gaming activities'),
+        level: 1,
+        source: formula('9a - 9b'),
+      },
+      {
+        code: '10c',
+        label: L('Net income or (loss) from sales of inventory'),
+        level: 0,
+        source: none(
+          'no sales-of-inventory account in the pack yet; 9100 Cost of goods sold would be 10b'
+        ),
+      },
+      {
+        code: '11a',
+        label: L('Other revenue: miscellaneous income (4920)'),
+        level: 1,
+        source: accounts(credit(['4920'])),
+      },
+      {
+        code: '11b',
+        label: L('Other revenue: discounts (4930)'),
+        level: 1,
+        note: 'net, usually negative',
+        source: accounts(credit(['4930'])),
+      },
+      {
+        code: '11d',
+        label: L('All other revenue'),
+        level: 1,
+        source: accounts(credit(['49'], ['4910', '4920', '4930'])),
+      },
+      {
+        code: '11e',
+        label: L('Total. Add lines 11a–11d'),
+        level: 1,
+        source: formula('11a + 11b + 11d'),
+      },
+      {
+        code: '12',
+        label: L('Total revenue'),
+        level: 0,
+        top: true,
+        source: formula('1h + 2g + 3 + 4 + 5 + 6d + 7d + 8c + 9c + 10c + 11e'),
+      },
+      {
+        code: 'GR',
+        label: L('Gross receipts: line 12 + 6b + 7b + 8b + 9b + 10b'),
+        level: 0,
+        top: true,
+        note: '6b, 7b and 10b have no account in the pack',
+        source: formula('12 + 8b + 9b'),
+      },
+    ],
+  };
+}
+
+/** Part VIII with the pack's defaults (membership dues on line 2). */
+export const US_990_PVIII: FormDefinition = partVIIIDefinition();
+
+// ------------------------------------------------------------- Part IX
+
+export type FunctionalColumn = 'program' | 'management' | 'fundraising';
+
+/** The column by the account's group: 5xxx, 6xxx, 7xxx. */
+export function partIXColumn(accountNumber: string): FunctionalColumn | null {
+  return accountNumber.startsWith('5')
+    ? 'program'
+    : accountNumber.startsWith('6')
+    ? 'management'
+    : accountNumber.startsWith('7')
+    ? 'fundraising'
+    : null;
+}
+
+/** Expense accounts that are not in Part IX, and where they go. */
+export const PART_IX_LEFT_OUT: readonly { prefix: string; why: string }[] = [
+  {
+    prefix: '6960',
+    why: 'foreign exchange differences: the preparer places them (Part VIII 11 or Part IX 24)',
+  },
+  { prefix: '81', why: 'direct costs of fundraising events: Part VIII 8b' },
+  { prefix: '82', why: 'direct costs of fundraising events: Part VIII 8b' },
+  { prefix: '83', why: 'direct costs of fundraising events: Part VIII 8b' },
+  { prefix: '84', why: 'direct costs of gaming: Part VIII 9b' },
+  {
+    prefix: '9100',
+    why: 'cost of goods sold: Part VIII 10b (no sales-of-inventory account yet)',
+  },
+  { prefix: '9200', why: 'stock adjustment: the preparer places it' },
+  {
+    prefix: '9300',
+    why: 'expenses included in valuation: the preparer places them',
+  },
+];
+
+export interface PartIXLine {
+  line: string;
+  label: string;
+  /** Account numbers (prefixes) on this line; 24e takes the rest. */
+  prefixes: string[];
+  note?: string;
+}
+
+export const PART_IX_LINES: readonly PartIXLine[] = [
+  {
+    line: '7',
+    label: 'Other salaries and wages',
+    prefixes: ['5100', '6100', '7100'],
+    note: 'salaries and benefits together: lines 5, 8 and 9 (officers, pensions, benefits) need a split the pack doesn’t have',
+  },
+  {
+    line: '11g',
+    label: 'Fees for services (nonemployees): other',
+    prefixes: ['6200'],
+  },
+  { line: '13', label: 'Office expenses', prefixes: ['5200', '7200'] },
+  { line: '16', label: 'Occupancy', prefixes: ['5300', '6300'] },
+  {
+    line: '22',
+    label: 'Depreciation, depletion, and amortization',
+    prefixes: ['6400'],
+  },
+  {
+    line: '24e',
+    label: 'All other expenses',
+    prefixes: ['5400', '7300', '69'],
+  },
+];
