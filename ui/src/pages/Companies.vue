@@ -69,6 +69,7 @@ import {
 } from '../lib/companies';
 import { fiscalYearEnd, fiscalYearStartFrom } from '../lib/setup';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
+import { checkZoneField } from '../lib/zone';
 import { today, when, whenBare, zoned } from '../lib/format';
 import { session, signOut, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -230,6 +231,22 @@ async function create() {
   tried.value = true;
   sendError.value = '';
   if (Object.keys(newCompanyIssues(form, countries.value)).length) return;
+  // ui r136 (Product/UX S3 1): a zone name the list doesn't have is said at
+  // the field, in the page's language, before anything is sent.
+  if (chosen.value && chosen.value.timeZone === null) {
+    const z = checkZoneField(
+      form.timeZone,
+      chosen.value.timeZones,
+      session.lang,
+      t
+    );
+    if ('issue' in z) {
+      zoneIssue.value = z.issue;
+      void focusAfter('#companies-zone');
+      return;
+    }
+    if (z.zone) form.timeZone = z.zone;
+  }
   sending.value = true;
   try {
     made.value = await api.newCompany(

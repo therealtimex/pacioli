@@ -47,7 +47,7 @@ import Label from '../components/ui/Label.vue';
 import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
-import { zoneWords } from '../lib/zone';
+import { checkZoneField, zoneWords } from '../lib/zone';
 
 const router = useRouter();
 const status = ref<SetupStatus | null>(null);
@@ -187,6 +187,14 @@ async function ask() {
   const found = new Map<string, string>();
   for (const i of setupIssues(form.value, countries.value))
     found.set(i.field, t(i.key));
+  // ui r136 (Product/UX S3 1): a zone name the list doesn't have is said at
+  // the field, in the page's language, before the confirmation.
+  const c = countries.value.find((x) => x.name === form.value?.country);
+  if (c && c.timeZone === null) {
+    const z = checkZoneField(form.value.timeZone, c.timeZones, session.lang, t);
+    if ('issue' in z) found.set('timeZone', z.issue);
+    else if (z.zone) form.value.timeZone = z.zone;
+  }
   if (!name.value.trim()) found.set('name', t('signin.needName'));
   if (!approverToken.value.trim()) found.set('token', t('setup.issue.token'));
   if (shown.value && !saved.value) found.set('saved', t('setup.issue.saved'));

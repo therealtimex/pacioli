@@ -3205,6 +3205,19 @@ export default language({
     'settings.zone.confirmUtcWhat':
       '{country} không có một múi giờ duy nhất, nên thời điểm hiển thị theo UTC cho đến khi bạn chọn.',
     'settings.zone.useComputer': 'Dùng {zone}, múi giờ của máy tính này',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      '{country} có nhiều múi giờ, nên thời điểm hiển thị theo UTC cho đến khi bạn chọn.',
+    'setup.timeZoneAskSeveral':
+      '{country} có nhiều múi giờ. Chọn múi giờ của công ty (không bắt buộc): nếu không chọn, thời điểm hiển thị theo UTC cho đến khi bạn chọn trong Cài đặt.',
+    'zone.unknown':
+      'Pacioli không biết múi giờ “{name}”. Nhập tên thành phố đặt tên cho múi giờ (Hồ Chí Minh, New York) hoặc chọn trong danh sách.',
+    'zone.offset':
+      '“{name}” là độ lệch giờ, không phải một địa danh. Nhập tên thành phố đặt tên cho múi giờ (Hồ Chí Minh, New York) hoặc chọn trong danh sách.',
+    'zone.est':
+      '“{name}” là giờ Panama quanh năm, không đổi giờ mùa hè, không phải giờ miền Đông Hoa Kỳ. Với giờ miền Đông Hoa Kỳ, hãy nhập New York (America/New_York).',
+    'zone.mst':
+      '“{name}” là giờ Phoenix quanh năm, không đổi giờ mùa hè, không phải giờ miền núi Hoa Kỳ. Với giờ miền núi Hoa Kỳ, hãy nhập Denver (America/Denver).',
     'home.zone.fallbackSeveral':
       'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: {country} có nhiều múi giờ.',
     'home.zone.fallbackNone':

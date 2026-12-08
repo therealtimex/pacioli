@@ -34468,9 +34468,16 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         .map((n) => `${n.props['data-field']} ${flat(n)}`),
       sent.length,
     ];
-    const refusedDialog = await choose(sp, 'Etc/GMT+7', 'r133: an offset');
-    const refused = sp.text('settings-error');
-    await sp.click('settings-cancel');
+    // ui r136 (Product/UX S3 1): an offset is said at the field, in the
+    // page's words; nothing opens and nothing is sent.
+    fire(sp.one('zone-name') ?? undefined, 'Etc/GMT+7');
+    await sp.click('zone-set');
+    await settle();
+    // The dialog's box is on the page only while it is open.
+    const refusedOpen = sp.byTest('settings-confirm').length > 0;
+    const refused = sp
+      .byTest('field-error')
+      .map((n) => `${n.props['data-field']} ${flat(n)}`);
     const setDialog = await choose(
       sp,
       'Asia/Ho_Chi_Minh',
@@ -34489,12 +34496,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     const actions = (await api.approverActions(APPROVER_TOKEN, 5)).actions;
     const setAt = actions.find((a) => a.id === setRow.id)?.at ?? '';
     t.deepEqual(
-      [
-        fallbackCard,
-        empty,
-        refusedDialog.includes('Show this company’s times in Etc/GMT+7?'),
-        zl.zoneWords('Etc/GMT+7', 'en'),
-      ],
+      [fallbackCard, empty, refusedOpen, zl.zoneWords('Etc/GMT+7', 'en')],
       [
         {
           source: 'fallback',
@@ -34503,15 +34505,17 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
           country: 0,
         },
         [['timeZone Give a time zone, e.g. Asia/Ho_Chi_Minh.'], 0],
-        true,
+        false,
         'Etc/GMT+7',
       ],
-      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name asked about as it is (never "GMT+7", whose sign reads the wrong way)'
+      'Settings, fallback: "Now: UTC" and why; no "use the country’s"; an empty name said at the field, nothing sent; an Etc/ name is shown as it is (never "GMT+7", whose sign reads the wrong way), and (ui r136) typed, it opens no confirmation'
     );
-    t.ok(
-      refused.startsWith('Not changed: ') &&
-        refused.includes('"Etc/GMT+7" is an offset, not a place'),
-      `a refused name: the server's words, as given (${refused})`
+    t.deepEqual(
+      refused,
+      [
+        'timeZone “Etc/GMT+7” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+      ],
+      'ui r136 (S3 1): an offset typed is said at the field before any confirmation (the server is never asked)'
     );
     t.deepEqual(
       [
@@ -34525,7 +34529,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         setRow.at,
       ],
       [
-        ['Etc/GMT+7', 'Asia/Ho_Chi_Minh'],
+        ['Asia/Ho_Chi_Minh'],
         true,
         'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh). Recorded as APA-….',
         {
@@ -34663,7 +34667,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
           .map((m) => m[1])
           .slice(0, 2),
         plain(asks).includes(
-          'United States has no single time zone. Pick the company’s (optional)'
+          'United States has several time zones. Pick the company’s (optional)'
         ),
         plain(older),
       ],
@@ -34675,7 +34679,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         true,
         '',
       ],
-      'setup: the country’s zone said; a country with no single one asks (its zones suggested, optional); nothing from an older server'
+      'setup: the country’s zone said; a country with several asks (its zones suggested, optional; ui r136: "several"); nothing from an older server'
     );
     const us = country({
       name: 'United States',
@@ -35091,11 +35095,11 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
         HCM,
         HCM,
         'Europe/Warsaw',
-        null,
+        LA,
         null,
         null,
       ],
-      'a typed place or another spelling is the list’s name; an alias or an unknown place is left as typed (the server says why)'
+      'a typed place or another spelling is the list’s name; (ui r136) an alias as the browser reads it; an unknown place matches nothing'
     );
     t.deepEqual(
       [
@@ -35409,6 +35413,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       at: AT,
     }));
     let fakeLog = false;
+    let refuseZone = false;
     const mocks = {
       'lib/useApi': {
         api: {
@@ -35430,6 +35435,15 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
             body: Parameters<typeof api.setApprovalSettings>[1]
           ) => {
             sent.push({ ...body });
+            // ui r136: a refusal the page can't foresee (a server that
+            // knows fewer zones than the browser), synthetic: typed names
+            // the page doesn't know no longer reach the server.
+            if (refuseZone && typeof body.timeZone === 'string')
+              throw new ApiError(
+                400,
+                'VALIDATION_ERROR',
+                `timeZone: "${body.timeZone}" is not known to this server (synthetic)`
+              );
             return api.setApprovalSettings(tk, body);
           },
         },
@@ -35466,13 +35480,20 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
     const typedDialog = flat(sp.one('settings-confirm') ?? undefined);
     const typedField = sp.one('zone-name')?.props.value;
     await sp.click('settings-cancel');
+    // ui r136 (S3 1): an alias, as the browser reads it, in the confirmation.
+    fire(sp.one('zone-name') ?? undefined, 'US/Pacific');
+    await sp.click('zone-set');
+    const aliasDialog = flat(sp.one('settings-confirm') ?? undefined);
+    await sp.click('settings-cancel');
     // A refused name: the server's words from the quoted name on; after
     // Go back, kept under the field, which describes itself with them and
     // takes focus.
-    fire(sp.one('zone-name') ?? undefined, 'US/Pacific');
+    refuseZone = true;
+    fire(sp.one('zone-name') ?? undefined, 'America/Chicago');
     await sp.click('zone-set');
     void (sp.one('settings-send')?.props.onClick as () => unknown)();
     await until(() => sp.byTest('settings-error').length > 0);
+    refuseZone = false;
     const refusedWords = sp.text('settings-error');
     const beforeBack = focusedAfter.length;
     await sp.click('settings-cancel');
@@ -35483,9 +35504,10 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       invalid: sp.one('zone-name')?.props['aria-invalid'],
       describedBy: sp.one('zone-name')?.props['aria-describedby'],
       focused: focusedAfter.slice(beforeBack),
-      dialog: sp.byTest('settings-confirm').some((n) => n.props.open === true),
+      // ui r136: the dialog's box is on the page only while it is open.
+      dialog: sp.byTest('settings-confirm').length > 0,
     };
-    fire(sp.one('zone-name') ?? undefined, 'America/Chicago');
+    fire(sp.one('zone-name') ?? undefined, 'America/New_York');
     await until(() => sp.byTest('zone-refused').length === 0);
     const clearedOnEdit = sp.byTest('zone-refused').length;
     sp.unmount();
@@ -35517,13 +35539,18 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
       ],
       'S3 4: ?focus=zone lands on the zone field; S4 5: the country and its case named; S3 5: this computer’s zone in one tap, a typed place in the list’s spelling, in the field and the confirmation (S4 4)'
     );
+    t.ok(
+      aliasDialog.includes(
+        'Show this company’s times in Los Angeles (America/Los_Angeles)?'
+      ) && !aliasDialog.includes('US/Pacific'),
+      'ui r136 (S3 1): "US/Pacific" confirmed as the zone the browser reads it as'
+    );
     t.deepEqual(
       [refusedWords, kept, clearedOnEdit],
       [
-        'Not changed: "US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+        'Not changed: "America/Chicago" is not known to this server (synthetic)',
         {
-          words:
-            '"US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+          words: '"America/Chicago" is not known to this server (synthetic)',
           id: 'zone-refused',
           invalid: true,
           describedBy: 'zone-help zone-refused',
@@ -35572,7 +35599,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
           offerWhenSet,
           backDialog.includes('Show this company’s times in UTC again?'),
           backDialog.includes(
-            'United States has no single time zone, so times are in UTC until you pick one.'
+            'United States has several time zones, so times are in UTC until you pick one.'
           ),
           sent.at(-1)?.timeZone,
           notice.replace(/APA-[^\s.]+/, 'APA-…'),
@@ -35587,7 +35614,7 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
           'Times are now shown in UTC (none picked). Recorded as APA-….',
           ['UTC', 'UTC'],
         ],
-        'S3 2: "Go back to UTC" and why, for a country with no single zone; S4 3: one pair of brackets; the session’s company and its view agree after the change'
+        'S3 2: "Go back to UTC" and why, for a country with several zones (ui r136 S4 1: "several"); S4 3: one pair of brackets; the session’s company and its view agree after the change'
       );
     } finally {
       await api.setApprovalSettings(APPROVER_TOKEN, {
@@ -35768,6 +35795,844 @@ test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held wh
     ses.session.companyView = was.view;
     ses.session.lang = was.lang;
     ses.session.role = was.role;
+  }
+  t.end();
+});
+
+test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation, in the page’s language; an alias as the browser reads it; older names; "several time zones" and the country in vi and pl; no "Go back to UTC" on UTC; focus where the page asks', async (t) => {
+  const ses = await import('../src/lib/session');
+  const zl = await import('../src/lib/zone');
+  const cn = await import('../src/lib/countryName');
+  type N = import('./sfc').TestNode;
+  const flat = (n: N | undefined | null) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N | undefined | null, value: string) => {
+    for (const hd of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(hd) ? hd : [hd])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const HCM = 'Asia/Ho_Chi_Minh';
+  const LA = 'America/Los_Angeles';
+  const US_ZONES = ['America/New_York', 'America/Chicago', LA];
+  const unknownEn = (name: string) =>
+    `Pacioli doesn’t know “${name}” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.`;
+  const offsetEn = (name: string) =>
+    `“${name}” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.`;
+  const estEn = (name: string) =>
+    `“${name}” is Panama’s time all year, with no daylight saving, not US Eastern time. For US Eastern time type New York (America/New_York).`;
+  const mstEn = (name: string) =>
+    `“${name}” is Phoenix’s time all year, with no daylight saving, not US Mountain time. For US Mountain time type Denver (America/Denver).`;
+  const wasTZ = process.env.TZ;
+  const was = {
+    company: ses.session.company,
+    view: ses.session.companyView,
+    lang: ses.session.lang,
+  };
+  process.env.TZ = LA;
+  ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+  ses.session.lang = 'en';
+  try {
+    // 1. zone.ts: Product/UX's six names, aliases, older names, offsets.
+    const choices = zl.zoneChoices(US_ZONES);
+    const read = (s: string, lang = 'en') => {
+      const r = zl.readZone(s, choices, lang);
+      return !r ? null : 'zone' in r ? r.zone : r.refused;
+    };
+    t.deepEqual(
+      ['hanoi', 'Vietnam', 'Saigon', 'Springfield', 'pacific', 'GMT+7'].map(
+        (x) => read(x)
+      ),
+      ['unknown', 'unknown', HCM, 'unknown', 'unknown', 'offset'],
+      'S3 1: Product/UX’s six: "Saigon" is Ho Chi Minh (S4 5); "GMT+7" an offset; the other four match nothing'
+    );
+    t.deepEqual(
+      [
+        read('US/Pacific'),
+        read('us/pacific'),
+        read('GMT'),
+        read('Etc/UTC'),
+        read('calcutta'),
+        read('Kiev'),
+        read('Hồ Chí Minh', 'vi'),
+        read('Nowy Jork', 'pl'),
+        read('+07:00'),
+        read('UTC-05:00'),
+        read('Etc/GMT+7'),
+        read('Asia/Atlantis'),
+        read('   '),
+      ],
+      [
+        LA,
+        LA,
+        'UTC',
+        'UTC',
+        'Asia/Kolkata',
+        'Europe/Kyiv',
+        HCM,
+        'America/New_York',
+        'offset',
+        'offset',
+        'offset',
+        'unknown',
+        null,
+      ],
+      'S3 1: an alias as the browser reads it (US/Pacific → Los Angeles, GMT → UTC); S4 5: older names alone (Calcutta, Kiev); a place in vi with its accents, in pl in its own name; an offset in any spelling; nothing typed is no read'
+    );
+    // Each language's example places are ones the page takes, in that language.
+    const examples = (['en', 'vi', 'pl'] as const).map((l) => {
+      const m = /\(([^,()]+), ([^()]+)\)/.exec(translate(l, 'zone.unknown'));
+      return m
+        ? [m[1], m[2]].map((x) => zl.matchZone(x, choices, l) !== null)
+        : [];
+    });
+    t.deepEqual(
+      examples,
+      [
+        [true, true],
+        [true, true],
+        [true, true],
+      ],
+      'the cities the words suggest are read as zones, in en, vi and pl'
+    );
+    // Verifier r28 R1: EST and MST are refused at the field, naming the
+    // zone meant, never confirmed as Panama or Phoenix (the server's rule,
+    // models/companyTimeZone.ts); HST is Hawaii's own time, so Honolulu.
+    t.deepEqual(
+      [
+        read('EST'),
+        read('est'),
+        read(' Est '),
+        read('MST'),
+        read('mst'),
+        read('HST'),
+        read('EST5EDT'),
+        read('pst8pdt'),
+        read('US/Eastern'),
+        read('America/Panama'),
+      ],
+      [
+        'est',
+        'est',
+        'est',
+        'mst',
+        'mst',
+        'Pacific/Honolulu',
+        'America/New_York',
+        LA,
+        'America/New_York',
+        'America/Panama',
+      ],
+      'verifier r28 R1: "EST"/"MST" in any case are refused at the field, not read as Panama/Phoenix; HST is Honolulu; the rule names (EST5EDT, pst8pdt) are their place on every runtime; US/Eastern is New York; Panama typed by its name is Panama'
+    );
+    const fieldWords = (['en', 'vi', 'pl'] as const).map((l) =>
+      ['EST', 'mst'].map((x) => {
+        const r = zl.checkZoneField(x, US_ZONES, l, (k, v) =>
+          translate(l, k, v)
+        );
+        return 'issue' in r
+          ? [
+              r.issue.includes(
+                `(${x === 'EST' ? 'America/New_York' : 'America/Denver'})`
+              ),
+              /Panam|Phoenix/.test(r.issue),
+              r.issue.includes(x),
+            ]
+          : r.zone;
+      })
+    );
+    t.deepEqual(
+      fieldWords,
+      [0, 0, 0].map(() => [
+        [true, true, true],
+        [true, true, true],
+      ]),
+      'verifier r28 R1: setup and New company say it at the field in en, vi and pl, naming the zone to type (New York, Denver), the place the name is (Panama, Phoenix) and the name typed; nothing to send'
+    );
+    t.deepEqual(
+      [
+        zl.checkZoneField('EST', US_ZONES, 'en', (k, v) =>
+          translate('en', k, v)
+        ),
+      ],
+      [{ issue: estEn('EST') }],
+      'verifier r28 R1: the words for EST in English'
+    );
+    t.deepEqual(
+      (['vi', 'pl'] as const).map(
+        (l) =>
+          [
+            'zone.unknown',
+            'zone.offset',
+            'zone.est',
+            'zone.mst',
+            'settings.zone.confirmUtcWhatSeveral',
+            'setup.timeZoneAskSeveral',
+          ].filter((k) => !(k in TABLES[l])).length
+      ),
+      [0, 0],
+      'the r136 words in vi and pl'
+    );
+
+    // S4 2: the country's name from its code, in vi and pl.
+    t.deepEqual(
+      [
+        cn.countryName('United States', 'vi'),
+        cn.countryName('United States', 'pl'),
+        cn.countryName('United States', 'en'),
+        cn.countryName('Russian Federation', 'pl'),
+        cn.countryName('Vietnam', 'pl', 'vn'),
+        cn.countryName('Nowhere (sample)', 'vi'),
+        cn.countryName('', 'pl'),
+      ],
+      [
+        'Hoa Kỳ',
+        'Stany Zjednoczone',
+        'United States',
+        'Rosja',
+        'Wietnam',
+        'Nowhere (sample)',
+        '',
+      ],
+      'S4 2: a country in vi and pl by its code (given, or the list’s); English and an unknown name as given'
+    );
+    const info = JSON.parse(
+      fs.readFileSync(path.join(root, 'fixtures/countryInfo.json'), 'utf8')
+    ) as Record<string, { code?: string; timezones?: string[] } | null>;
+    t.deepEqual(
+      cn.COUNTRY_CODES,
+      Object.fromEntries(
+        Object.entries(info)
+          .filter(([, i]) => i?.code && (i.timezones ?? []).length !== 1)
+          .map(([n, i]) => [n, i!.code])
+      ),
+      'the code list is countryInfo’s countries with several zones or none, each with its code'
+    );
+
+    // Verifier r27 note 1: a try that never answers counts as no answer
+    // after the limit: three tries, then the browser's zone; the page is
+    // never held for good.
+    const cl = await import('../src/lib/companyLoad');
+    const fmt = await import('../src/lib/format');
+    const never = () => new Promise<never>(() => undefined);
+    // Without the limit these calls never end: the guard makes that a
+    // failure here instead of a hung spec.
+    const guard = <T>(p: Promise<T>) =>
+      Promise.race([
+        p,
+        new Promise<'held for good'>((res) =>
+          setTimeout(() => res('held for good'), 2000).unref()
+        ),
+      ]);
+    let stalled = 0;
+    const stalledEnd = await guard(
+      cl.retried(
+        () => {
+          stalled++;
+          return never();
+        },
+        cl.RETRY_WAITS,
+        async () => undefined,
+        20
+      )
+    ).catch((e: Error) => e.message);
+    ses.signIn('synthetic-token-stall', 'Zone Cashier', 'cashier');
+    const started = Date.now();
+    await guard(
+      cl.loadCompany(
+        'synthetic-token-stall',
+        {
+          session: never,
+          companies: never,
+          companyView: never,
+        },
+        { sleep: async () => undefined, limit: 20 }
+      )
+    );
+    const held = [
+      ses.session.zoneLoading,
+      fmt.zone(),
+      Date.now() - started < 2000,
+    ];
+    ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+    t.deepEqual(
+      [stalledEnd, stalled, held, cl.TRY_LIMIT],
+      ['no answer after 20 ms', 3, [false, LA, true], 5000],
+      'verifier r27 note 1: a server that takes the call and never answers: each try ends at the limit (5 s), three tries, then the browser’s zone; the page isn’t held'
+    );
+
+    // 2. Settings on the suite's company (United States, UTC).
+    const real = (
+      await api.view<{ company: import('../src/lib/views').CompanyView }>(
+        APPROVER_TOKEN,
+        'company'
+      )
+    ).company;
+    const withZones = (v: import('../src/lib/views').CompanyView) => ({
+      ...v,
+      countryTimeZones: v.countryTimeZones ?? US_ZONES,
+    });
+    const sent: Record<string, unknown>[] = [];
+    const mocks = {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (tk: string, route: string, q?: unknown) => {
+            const out = await (
+              api.view as (
+                ...a: unknown[]
+              ) => Promise<{ company: import('../src/lib/views').CompanyView }>
+            )(tk, route, q);
+            return route === 'company'
+              ? { ...out, company: withZones(out.company) }
+              : out;
+          },
+          setApprovalSettings: async (
+            tk: string,
+            body: Parameters<typeof api.setApprovalSettings>[1]
+          ) => {
+            sent.push({ ...body });
+            return api.setApprovalSettings(tk, body);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    };
+    const zoneErrors = (sp: Awaited<ReturnType<typeof mountApp>>) =>
+      sp
+        .byTest('field-error')
+        .filter((n) => n.props['data-field'] === 'timeZone')
+        .map((n) => flat(n));
+    // The dialog's box is on the page only while it is open.
+    const isOpen = (sp: Awaited<ReturnType<typeof mountApp>>) =>
+      sp.byTest('settings-confirm').length > 0;
+    ses.session.company = { id: 'synth', name: 'Synth', currency: 'USD' };
+    ses.session.companyView = withZones(real);
+    const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
+    await until(() => sp.byTest('time-zone').length > 0);
+    // S4 4: one tap with no reason: focus to the Reason field, nothing opens.
+    let mark = focusedAfter.length;
+    await sp.click('zone-computer');
+    await until(() => focusedAfter.length > mark);
+    const tapNoReason = {
+      focus: focusedAfter.slice(mark),
+      open: isOpen(sp),
+      invalid: sp.one('zone-reason')?.props['aria-invalid'],
+    };
+    fire(sp.one('zone-reason'), 'r136: names');
+    const six: Record<string, unknown>[] = [];
+    for (const name of [
+      'hanoi',
+      'Vietnam',
+      'Springfield',
+      'pacific',
+      'GMT+7',
+      'EST',
+      'mst',
+    ]) {
+      fire(sp.one('zone-name'), name);
+      mark = focusedAfter.length;
+      await sp.click('zone-set');
+      await until(() => focusedAfter.length > mark);
+      six.push({
+        name,
+        open: isOpen(sp),
+        words: zoneErrors(sp),
+        focus: focusedAfter.slice(mark),
+        invalid: sp.one('zone-name')?.props['aria-invalid'],
+        describedBy: sp.one('zone-name')?.props['aria-describedby'],
+      });
+    }
+    fire(sp.one('zone-name'), 'Saigon');
+    await settle();
+    const clearedOnEdit = zoneErrors(sp).length;
+    await sp.click('zone-set');
+    const saigon = [
+      isOpen(sp),
+      flat(sp.one('settings-confirm')).includes(
+        'Show this company’s times in Ho Chi Minh (Asia/Ho_Chi_Minh)?'
+      ),
+      sp.one('zone-name')?.props.value,
+    ];
+    await sp.click('settings-cancel');
+    sp.unmount();
+    t.deepEqual(
+      tapNoReason,
+      { focus: ['#zone-reason'], open: false, invalid: true },
+      'S4 4: this computer’s zone in one tap with no reason: the Reason field is red and takes focus; nothing opens'
+    );
+    t.deepEqual(
+      six,
+      ['hanoi', 'Vietnam', 'Springfield', 'pacific']
+        .map((name) => ({
+          name,
+          open: false,
+          words: [unknownEn(name)],
+          focus: ['#zone-name'],
+          invalid: true,
+          describedBy: 'zone-help zone-issue',
+        }))
+        .concat([
+          {
+            name: 'GMT+7',
+            open: false,
+            words: [offsetEn('GMT+7')],
+            focus: ['#zone-name'],
+            invalid: true,
+            describedBy: 'zone-help zone-issue',
+          },
+          ...[
+            ['EST', estEn('EST')],
+            ['mst', mstEn('mst')],
+          ].map(([name, words]) => ({
+            name,
+            open: false,
+            words: [words],
+            focus: ['#zone-name'],
+            invalid: true,
+            describedBy: 'zone-help zone-issue',
+          })),
+        ]),
+      'S3 1: a name the list doesn’t have is said at the field (its description, focus in it) and no confirmation opens'
+    );
+    t.deepEqual(
+      [clearedOnEdit, saigon, sent.length],
+      [0, [true, true, HCM], 0],
+      'editing the name clears the words; "Saigon" is confirmed as Ho Chi Minh; nothing was sent'
+    );
+
+    // vi and pl: the words at the field, the country named, "several".
+    const inLang: Record<string, unknown>[] = [];
+    for (const lang of ['vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const p = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => p.byTest('time-zone').length > 0);
+      fire(p.one('zone-reason'), 'r136');
+      fire(p.one('zone-name'), 'hanoi');
+      mark = focusedAfter.length;
+      await p.click('zone-set');
+      await until(() => focusedAfter.length > mark);
+      inLang.push({
+        lang,
+        source: p.text('zone-source'),
+        words: zoneErrors(p),
+      });
+      p.unmount();
+      const home = await mountApp('Home.vue', '/', {}, mocks);
+      await until(() => home.byTest('home-zone-fallback').length > 0);
+      inLang.push({ lang, home: home.text('home-zone-fallback') });
+      home.unmount();
+    }
+    ses.session.lang = 'en';
+    t.deepEqual(
+      inLang,
+      [
+        {
+          lang: 'vi',
+          source: 'Dùng UTC cho đến khi bạn chọn: Hoa Kỳ có nhiều múi giờ.',
+          words: [
+            'Pacioli không biết múi giờ “hanoi”. Nhập tên thành phố đặt tên cho múi giờ (Hồ Chí Minh, New York) hoặc chọn trong danh sách.',
+          ],
+        },
+        {
+          lang: 'vi',
+          home: 'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: Hoa Kỳ có nhiều múi giờ. Chọn múi giờ',
+        },
+        {
+          lang: 'pl',
+          source:
+            'UTC, dopóki nie wybierzesz strefy: kraj firmy, Stany Zjednoczone, ma kilka stref czasowych.',
+          words: [
+            'Pacioli nie zna strefy czasowej „hanoi”. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+          ],
+        },
+        {
+          lang: 'pl',
+          home: 'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, Stany Zjednoczone, ma kilka stref czasowych. Wybierz strefę czasową',
+        },
+      ],
+      'S3 1 in vi and pl: the words at the field in the page’s language; S4 2: the country in the page’s language, pl worded so number doesn’t matter'
+    );
+
+    // S4 3: picked UTC: no "Go back to UTC" (it would change nothing).
+    // Verifier r27 note 2: this computer's zone (Los Angeles) isn't offered
+    // when it is already the company's.
+    const byZone: Record<string, unknown> = {};
+    for (const zone of ['UTC', HCM, LA]) {
+      await api.setApprovalSettings(APPROVER_TOKEN, {
+        timeZone: zone,
+        approverId: 'Zone Owner',
+        approverKind: 'human',
+        reason: `r136: ${zone}`,
+      });
+      ses.session.companyView = withZones({
+        ...real,
+        timeZone: zone,
+        timeZoneSource: 'set',
+      });
+      const p = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => p.byTest('time-zone').length > 0);
+      byZone[zone] = [
+        p.one('time-zone')?.props['data-source'],
+        p.byTest('zone-country').length,
+        p.byTest('zone-computer').length,
+      ];
+      p.unmount();
+    }
+    await api.setApprovalSettings(APPROVER_TOKEN, {
+      timeZone: null,
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'r136: back',
+    });
+    ses.session.companyView = withZones(real);
+    t.deepEqual(
+      byZone,
+      { UTC: ['set', 0, 1], [HCM]: ['set', 1, 1], [LA]: ['set', 1, 0] },
+      'S4 3: UTC picked: no "Go back to UTC"; another zone picked: offered; verifier r27 note 2: this computer’s zone offered only when it isn’t the company’s'
+    );
+
+    // 3. Setup's field: one tap keeps focus in the field (S3 2); a name
+    // nothing matches said when the field is left (S3 1); "several" and
+    // the country in the page's language (S4 1, S4 2).
+    const usCountry: SetupCountry = {
+      name: 'United States',
+      code: 'us',
+      currency: 'USD',
+      fiscalYearStart: null,
+      dateFormat: 'MM/dd/yyyy',
+      charts: [],
+      defaultChart: null,
+      timeZone: null,
+      timeZones: US_ZONES,
+    };
+    const fieldFile = path.join(root, 'ui/src/components/SetupTimeZone.vue');
+    const focused: string[] = [];
+    const fieldMocks = {
+      '../lib/focusHeading': {
+        focusAfter: async (sel: string) => {
+          focused.push(sel);
+          return true;
+        },
+      },
+    };
+    const emitted: string[] = [];
+    const onUpdate = (v: string) => emitted.push(v);
+    const tap = mountSfc(
+      fieldFile,
+      {
+        country: usCountry,
+        modelValue: '',
+        id: 'z',
+        'onUpdate:modelValue': onUpdate,
+      },
+      fieldMocks
+    );
+    tap.click('setup-zone-computer');
+    await settle();
+    tap.unmount();
+    const tapped = [[...emitted], [...focused]];
+    emitted.length = 0;
+    const left: Record<string, unknown>[] = [];
+    for (const name of ['hanoi', 'saigon']) {
+      const f = mountSfc(
+        fieldFile,
+        {
+          country: usCountry,
+          modelValue: name,
+          id: 'z',
+          'onUpdate:modelValue': onUpdate,
+        },
+        fieldMocks
+      );
+      fire(f.byTest('setup-zone'), name);
+      await settle();
+      left.push({
+        name,
+        words: allNodes(f.root)
+          .filter((n) => n.props['data-test'] === 'field-error')
+          .map((n) => flat(n)),
+        invalid: f.byTest('setup-zone')?.props['aria-invalid'],
+        emitted: emitted.splice(0),
+      });
+      f.unmount();
+    }
+    t.deepEqual(
+      tapped,
+      [[LA], ['#z']],
+      'S3 2: setup’s one tap puts this computer’s zone in the field and focus stays in it'
+    );
+    t.deepEqual(
+      left,
+      [
+        {
+          name: 'hanoi',
+          words: [unknownEn('hanoi')],
+          invalid: true,
+          emitted: ['hanoi'],
+        },
+        { name: 'saigon', words: [], invalid: false, emitted: ['saigon', HCM] },
+      ],
+      'S3 1 on setup: a name nothing matches is said at the field when it is left; an older name becomes the list’s'
+    );
+    const help = async (c: SetupCountry, lang: 'en' | 'vi' | 'pl') => {
+      ses.session.lang = lang;
+      const html = await renderSfc(fieldFile, {
+        country: c,
+        modelValue: '',
+        id: 'z',
+      });
+      ses.session.lang = 'en';
+      return (
+        /data-test="setup-zone-help"[^>]*>([\s\S]*?)<\/p>/.exec(html)?.[1] ?? ''
+      )
+        .replace(/<[^>]*>/g, '')
+        .trim();
+    };
+    const none = { ...usCountry, name: 'Taiwan', code: 'tw', timeZones: [] };
+    t.deepEqual(
+      [
+        await help(usCountry, 'en'),
+        await help(usCountry, 'vi'),
+        await help(usCountry, 'pl'),
+        await help(none, 'en'),
+      ].map((s) => s.split('.')[0]),
+      [
+        'United States has several time zones',
+        'Hoa Kỳ có nhiều múi giờ',
+        'Kraj firmy, Stany Zjednoczone, ma kilka stref czasowych',
+        'Taiwan has no single time zone',
+      ],
+      'S4 1, S4 2: setup says "several" for a country with several, the country in the page’s language; "no single" for one with none'
+    );
+
+    // 4. New company (Companies): checked before sending.
+    const made: Record<string, unknown>[] = [];
+    const co = await mountApp(
+      'Companies.vue',
+      '/companies',
+      {},
+      {
+        'lib/useApi': {
+          api: {
+            ...api,
+            companies: async () => ({
+              owner: true,
+              companies: [],
+              broken: [],
+              archived: [],
+              countries: [usCountry],
+            }),
+            newCompany: async (_tk: string, body: Record<string, unknown>) => {
+              made.push(body);
+              throw new ApiError(
+                400,
+                'VALIDATION_ERROR',
+                'r136: stop here (synthetic)'
+              );
+            },
+          },
+          token: () => APPROVER_TOKEN,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => co.byTest('companies-new').length > 0);
+    fire(co.where('id', 'companies-name')[0], 'R136 Zone Co (sample)');
+    fire(co.where('id', 'companies-id')[0], 'r136-zone-co');
+    fire(co.where('id', 'companies-country')[0], 'United States');
+    await settle();
+    const submit = async () => {
+      await (
+        co.byTest('companies-new')[0]?.props.onSubmit as (
+          e: unknown
+        ) => Promise<unknown>
+      )({ preventDefault() {} });
+      await settle();
+    };
+    fire(co.where('id', 'companies-zone')[0], 'hanoi');
+    // Typed, then sent a moment later (the field's watcher has run).
+    await settle();
+    mark = focusedAfter.length;
+    await submit();
+    const coRefused = [
+      made.length,
+      co
+        .byTest('field-error')
+        .filter((n) => n.props['data-field'] === 'timeZone')
+        .map((n) => flat(n)),
+      focusedAfter.slice(mark),
+    ];
+    fire(co.where('id', 'companies-zone')[0], 'US/Pacific');
+    await settle();
+    await submit();
+    co.unmount();
+    t.deepEqual(
+      [coRefused, made.map((b) => b.timeZone)],
+      [[0, [unknownEn('hanoi')], ['#companies-zone']], [LA]],
+      'S3 1 on New company: "hanoi" said at the field, focus there, nothing sent; "US/Pacific" sent as America/Los_Angeles'
+    );
+  } finally {
+    if (wasTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = wasTZ;
+    ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+    ses.session.company = was.company;
+    ses.session.companyView = was.view;
+    ses.session.lang = was.lang;
+  }
+  t.end();
+});
+
+test('ui r136 (#84, Product/UX S3 1): the setup page checks the zone name before its confirmation, in the page’s language', async (t) => {
+  const file = path.join(root, 'ui', 'src', 'pages', 'SetupCompany.vue');
+  const ses = await import('../src/lib/session');
+  const us: SetupCountry = {
+    name: 'United States',
+    code: 'us',
+    currency: 'USD',
+    fiscalYearStart: '01-01',
+    dateFormat: 'MM/dd/yyyy',
+    charts: [],
+    defaultChart: null,
+    timeZone: null,
+    timeZones: ['America/New_York', 'America/Chicago', 'America/Los_Angeles'],
+  };
+  const created: Record<string, unknown>[] = [];
+  // Dialog shows its slots when open (no document for its focus handling).
+  const DialogStub = {
+    default: {
+      props: ['open', 'dismissal'],
+      setup(
+        p: { open: boolean },
+        {
+          slots,
+          attrs,
+        }: {
+          slots: Record<string, (() => unknown) | undefined>;
+          attrs: Record<string, unknown>;
+        }
+      ) {
+        return () =>
+          p.open
+            ? h('div', { 'data-test': attrs['data-test'] }, [
+                slots.title?.(),
+                slots.description?.(),
+                slots.default?.(),
+                slots.footer?.(),
+              ] as never)
+            : null;
+      },
+    },
+  };
+  const mocks = {
+    'vue-router': { useRouter: () => ({ replace: async () => undefined }) },
+    '../lib/useApi': {
+      api: {
+        setupStatus: async () => ({
+          setupNeeded: true,
+          mode: 'page',
+          claim: { required: false, done: false },
+          countries: [us],
+        }),
+        createCompany: async (_tk: string, body: Record<string, unknown>) => {
+          created.push(body);
+          return { created: true, company: {} };
+        },
+      },
+    },
+    '../lib/session': {
+      session: { token: '', name: '', lang: 'en' },
+      signIn: () => undefined,
+      t: ses.t,
+    },
+    '../lib/setupGate': { setupFinished: () => undefined },
+    '../components/ui/Dialog.vue': DialogStub,
+  };
+  const g = globalThis as Record<string, unknown>;
+  const before = {
+    document: g.document,
+    setInterval: g.setInterval,
+    clearInterval: g.clearInterval,
+  };
+  Object.assign(g, {
+    document: { querySelector: () => null },
+    setInterval: () => 1,
+    clearInterval: () => undefined,
+  });
+  const flush = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  };
+  const type = (v: ReturnType<typeof mountSfc>, id: string, value: string) =>
+    (v.byTest(id)!.props.onInput as (e: unknown) => void)({
+      target: { value },
+    });
+  const submit = (v: ReturnType<typeof mountSfc>) =>
+    (
+      allNodes(v.root).find((n) => n.tag === 'form')!.props.onSubmit as (
+        e: unknown
+      ) => void
+    )({ preventDefault() {} });
+  const zoneError = (v: ReturnType<typeof mountSfc>) =>
+    allNodes(v.root)
+      .filter(
+        (n) =>
+          n.props['data-test'] === 'field-error' &&
+          n.props['data-field'] === 'timeZone'
+      )
+      .map((n) => textOf(n).replace(/\s+/g, ' ').trim());
+  const wasLang = ses.session.lang;
+  ses.session.lang = 'en';
+  try {
+    const v = mountSfc(file, {}, mocks);
+    await flush();
+    type(v, 'setup-company-name', 'R136 Zone Co (sample)');
+    type(v, 'setup-person', 'Sample Owner');
+    type(v, 'setup-token', 'r136-synthetic-token-'.padEnd(48, 'x'));
+    // Typed, not left: the page checks it when asked to create.
+    type(v, 'setup-zone', 'hanoi');
+    await flush();
+    submit(v);
+    await flush();
+    const refused = [!!v.byTest('setup-confirm'), zoneError(v), created.length];
+    type(v, 'setup-zone', 'US/Pacific');
+    await flush();
+    submit(v);
+    await flush();
+    const asked = [
+      !!v.byTest('setup-confirm'),
+      v.byTest('setup-zone')?.props.value,
+      textOf(v.byTest('setup-confirm-zone')!).replace(/\s+/g, ' ').trim(),
+    ];
+    v.click('setup-send');
+    await flush();
+    v.unmount();
+    t.deepEqual(
+      [refused, asked, created.map((b) => b.timeZone)],
+      [
+        [
+          false,
+          [
+            'Pacioli doesn’t know “hanoi” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+          ],
+          0,
+        ],
+        [
+          true,
+          'America/Los_Angeles',
+          'Time zone:Los Angeles (America/Los_Angeles)',
+        ],
+        ['America/Los_Angeles'],
+      ],
+      'S3 1 on the setup page: "hanoi" is said at the field and no confirmation opens; "US/Pacific" is confirmed and sent as America/Los_Angeles'
+    );
+  } finally {
+    Object.assign(g, before);
+    ses.session.lang = wasLang;
   }
   t.end();
 });

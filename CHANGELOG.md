@@ -5,6 +5,11 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **The company's time zone: names checked at the field, "several" in every language** ([#84](https://github.com/therealtimex/pacioli/issues/84), Product/UX's look at part 2's follow-ups).
+  - A name the page doesn't know ("hanoi", "GMT+7") is said at the field, in the page's language, before any confirmation, in Settings, setup and New company. An alias is read the way the browser reads it ("US/Pacific" is confirmed as Los Angeles), and older names alone ("Saigon", "Calcutta", "Kiev") as today's. Setup's one tap leaves focus in the field.
+  - "EST" and "MST" are refused at the field, naming the zone meant ("For US Eastern time type New York (America/New_York)"), not confirmed as Panama or Phoenix, IANA's zones for them, which have no daylight saving. "HST" is Honolulu. The old US rule names ("EST5EDT") read as their place on every browser.
+  - "has several time zones" when the country lists more than one, with the country's name in Vietnamese and Polish ("Hoa Kỳ", "Stany Zjednoczone"); no **Go back to UTC** while the zone is UTC; a missing reason takes focus.
+  - The page's wait for the company's zone has a limit: a try that gets no answer in 5 s counts as no answer, and after three the page uses the browser's zone and says so.
 - **Approvals opens on what waits for you** ([#70](https://github.com/therealtimex/pacioli/issues/70), part 1: the inbox).
   - **Two tabs:** **Waiting for you**, oldest first, with its count, and **Decided**, newest first. Decided has one filter, with each word a decided request's badge can show (Approved, Posted, Not used, Asked again, Needs a new request, Superseded, Rejected …) or Self-approved. Each word finds the requests whose badge says it. Old links to a status open the right tab. The action filter stays.
   - **Each request says what it is about:** "5 sales invoices" (or the one document), the total and its currency, who ("Blue Door Café and 4 more"), the dates and when it was asked, then the agent's note, marked "Agent:" and cut to two lines. A batch with several types or currencies shows each type's own total. These come from what was signed, not from the drafts now.

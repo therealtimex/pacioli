@@ -14,15 +14,25 @@
  * typed place ("los angeles") becomes the list's name when the field is
  * left; a refusal reads from the quoted name on ("timeZone:" dropped) and
  * is the field's description.
+ *
+ * ui r136 (Product/UX on r135): a name nothing in the list matches is said
+ * at the field when it is left, in the page's language (S3 1; the pages
+ * check again before sending); the one tap leaves focus in the field
+ * (S3 2); a country with several zones says so, named in the page's
+ * language (S4 1, S4 2).
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { countryName } from '../lib/countryName';
+import { focusAfter } from '../lib/focusHeading';
 import type { SetupCountry } from '../lib/setup';
 import { session, t } from '../lib/session';
 import {
   computerZone,
-  matchZone,
+  countryZoneCase,
+  readZone,
   sameZone,
   zoneChoices,
+  zoneReadKey,
   zoneRefusal,
   zoneWords,
 } from '../lib/zone';
@@ -47,13 +57,46 @@ const computer = computerZone();
 const offerComputer = computed(
   () => asks.value && !sameZone(computer, props.modelValue.trim())
 );
+/** ui r136 (S3 1): the words for a name the list doesn't have, once the field is left. */
+const typedIssue = ref('');
 const issueWords = computed(() =>
-  props.issue ? zoneRefusal(props.issue) : ''
+  props.issue ? zoneRefusal(props.issue) : typedIssue.value
 );
-/** A place or another spelling typed, as the list's name, once the field is left. */
+/** ui r136 (S4 1, S4 2): "several" or "no single", the country named in the page's language. */
+const askWords = computed(() =>
+  t(
+    countryZoneCase(props.country?.timeZones) === 'several'
+      ? 'setup.timeZoneAskSeveral'
+      : 'setup.timeZoneAsk',
+    {
+      country: countryName(
+        props.country?.name ?? '',
+        session.lang,
+        props.country?.code
+      ),
+    }
+  )
+);
+/**
+ * A place or another spelling typed, as the list's name, once the field
+ * is left; a name the list doesn't have, said at the field (S3 1).
+ */
 function settle() {
-  const listed = matchZone(props.modelValue, choices.value, session.lang);
-  if (listed && listed !== props.modelValue) emit('update:modelValue', listed);
+  const r = readZone(props.modelValue, choices.value, session.lang);
+  typedIssue.value =
+    r && 'refused' in r ? t(zoneReadKey(r), { name: r.name }) : '';
+  if (r && 'zone' in r && r.zone !== props.modelValue)
+    emit('update:modelValue', r.zone);
+}
+function typed(v: string) {
+  typedIssue.value = '';
+  emit('update:modelValue', v);
+}
+/** ui r136 (S3 2): this computer's zone, focus kept in the field (the link hides). */
+async function useComputer() {
+  typedIssue.value = '';
+  emit('update:modelValue', computer);
+  await focusAfter(`#${props.id}`);
 }
 </script>
 
@@ -84,19 +127,19 @@ function settle() {
       autocomplete="off"
       spellcheck="false"
       class="w-full max-w-sm"
-      :aria-invalid="!!issue"
-      :aria-describedby="issue ? `${id}-help ${id}-error` : `${id}-help`"
+      :aria-invalid="!!issueWords"
+      :aria-describedby="issueWords ? `${id}-help ${id}-error` : `${id}-help`"
       data-test="setup-zone"
-      @update:model-value="(v: string) => emit('update:modelValue', v)"
+      @update:model-value="typed"
       @change="settle"
     />
     <datalist :id="`${id}-choices`">
       <option v-for="z in choices" :key="z" :value="z" />
     </datalist>
-    <HelpText :id="`${id}-help`">{{
-      t('setup.timeZoneAsk', { country: country?.name ?? '' })
+    <HelpText :id="`${id}-help`" data-test="setup-zone-help">{{
+      askWords
     }}</HelpText>
-    <FieldError v-if="issue" :id="`${id}-error`" field="timeZone">{{
+    <FieldError v-if="issueWords" :id="`${id}-error`" field="timeZone">{{
       issueWords
     }}</FieldError>
     <button
@@ -105,7 +148,7 @@ function settle() {
       class="link block text-left text-sm"
       data-test="setup-zone-computer"
       :data-zone="computer"
-      @click="emit('update:modelValue', computer)"
+      @click="useComputer"
     >
       {{
         t('settings.zone.useComputer', {
