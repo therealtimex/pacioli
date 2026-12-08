@@ -24,6 +24,8 @@
  * All names and figures are made up (shared rule 9).
  */
 import { createHash } from 'crypto';
+import fs from 'fs';
+import path from 'path';
 import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
@@ -35,6 +37,13 @@ import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
 import { handleApprovalsRequest } from '../approverHttp';
 import { renderDonorLetter } from '../print/donorLetterPdf';
+
+/** PACIOLI_RECEIPT_OUT=<dir>: keep the letters for a look (as the statement PDFs). */
+function keep(name: string, base64: string) {
+  const dir = process.env.PACIOLI_RECEIPT_OUT;
+  if (dir)
+    fs.writeFileSync(path.join(dir, name), Buffer.from(base64, 'base64'));
+}
 
 const APPROVER_TOKEN = 'test-approver-token-donors91-0123456789';
 const AGENT_TOKEN = 'test-agent-token-donors91-0123456789';
@@ -452,6 +461,7 @@ test('the check before and after the letters', async (t) => {
     'donors91-letter-sponsor'
   );
   t.ok(letter.pdfBase64.startsWith('JVBER'), 'a PDF');
+  keep('donor-letter-sponsor.pdf', letter.pdfBase64);
   t.equal(letter.letter.status, 'preview');
   const texts = (await renderDonorLetter(letter.letter)).texts.join(' ');
   for (const s of [
@@ -486,6 +496,7 @@ test('the check before and after the letters', async (t) => {
     party: 'Donor Beta',
     year: 2026,
   });
+  keep('donor-letter-beta.pdf', beta.pdfBase64);
   const bt = (await renderDonorLetter(beta.letter)).texts.join(' ');
   t.ok(
     bt.includes(
@@ -634,6 +645,7 @@ test('views and the approver POSTs', async (t) => {
   });
   t.equal(l.status, 200, 'the Human produces a letter');
   t.ok(l.payload.letter.pdfBase64.startsWith('JVBER'));
+  keep('donor-letter-beta-two-gifts.pdf', l.payload.letter.pdfBase64);
   t.equal(
     (await read('get_donor_acknowledgment_check', { year: 2026 })).ok,
     true,
