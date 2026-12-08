@@ -187,7 +187,7 @@ test('the np. overrides: in every language, and one switch', async (t) => {
     ses.session.companyView = (await view(std, 'company', {})).company;
     const plain = [ses.t('pl.title'), ses.t('bs.title'), ses.t('nav.home')];
     ses.session.companyView = (await view(fyo, 'company', {})).company;
-    t.equal(ses.session.companyView?.reportingPack, 'us-nonprofit');
+    t.equal((ses.session.companyView as Any)?.reportingPack, 'us-nonprofit');
     t.deepEqual(
       [ses.t('pl.title'), ses.t('bs.title'), ses.t('nav.home')],
       ['Statement of activities', 'Statement of financial position', plain[2]],
