@@ -386,6 +386,64 @@ async function receive(
     );
   });
 
+  // 91b v3 (Product/UX S3): a US company's tax id is "EIN" in every
+  // language, on the statement, the invoice and the payment receipt.
+  test('91b v3: US prints in vi and pl say EIN', async (t) => {
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: '12-3456789' });
+    const { printModel } = await import('../print/printModel');
+    const { pdfLibEngine } = await import('../print/pdfEngine');
+    const invoice = (
+      (await fyo.db.getAllRaw('SalesInvoice', {
+        fields: ['name'],
+        filters: { submitted: true },
+        limit: 1,
+      })) as Any[]
+    )[0].name;
+    const payment = (
+      (await fyo.db.getAllRaw('Payment', {
+        fields: ['name'],
+        filters: { submitted: true },
+        limit: 1,
+      })) as Any[]
+    )[0].name;
+    for (const language of ['vi', 'pl'] as const) {
+      const out = await read('print_party_statement', {
+        party: 'Acme Test',
+        fromDate: '2026-02-01',
+        toDate: '2026-03-31',
+        language,
+      });
+      const texts = (await renderStatement(out.statement)).texts;
+      t.ok(
+        texts.includes('EIN: 12-3456789'),
+        `statement ${language}: EIN: 12-3456789`
+      );
+      t.notOk(
+        texts.some((x) => /^(Tax ID|MST|NIP):/.test(x)),
+        `statement ${language}: no other label`
+      );
+      for (const [schemaName, name] of [
+        ['SalesInvoice', invoice],
+        ['Payment', payment],
+      ]) {
+        const m = await printModel(
+          fyo,
+          schemaName as Any,
+          name,
+          'name',
+          language
+        );
+        t.equal((m as Any).taxIdLabel, 'EIN', `${schemaName} ${language}: EIN`);
+        const drawn = (await pdfLibEngine.render(m, { fontDirs: [] })).texts;
+        t.ok(
+          drawn.includes('EIN: 12-3456789'),
+          `${schemaName} ${language}: drawn EIN: 12-3456789`
+        );
+      }
+    }
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: null });
+  });
+
   closeTestFyo(fyo, `${__filename}-US`);
 }
 

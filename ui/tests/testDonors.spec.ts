@@ -559,6 +559,21 @@ test('91b item 4 (Product/UX S3 8; v2 S4 1): the page says what the letter misse
     'nothing said when nothing is missing'
   );
   fine.unmount();
+  // 91b v3 (Product/UX S4): the vi words.
+  const vi = LANGUAGES.find((l) => l.code === 'vi')!.messages;
+  t.deepEqual(
+    [
+      vi['donors.missing.address'],
+      vi['donors.missing.ein'],
+      vi['donors.missing.both'],
+    ],
+    [
+      'Thư đang thiếu địa chỉ công ty. Hãy nhờ agent bổ sung địa chỉ.',
+      'Thư đang thiếu EIN của công ty. Hãy nhờ agent bổ sung EIN.',
+      'Thư đang thiếu địa chỉ và EIN của công ty. Hãy nhờ agent bổ sung cả hai.',
+    ],
+    'vi: bổ sung, and cả hai for both'
+  );
   for (const l of LANGUAGES)
     t.notOk(
       Object.entries(l.messages).some(

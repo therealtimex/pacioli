@@ -547,6 +547,7 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
       session: opened.session,
       cashTendered: 520,
     });
+    u.sale = inv.name!;
     const out = await read('print_till_receipt', { invoice: inv.name });
     keep('till-receipt-us.pdf', out.pdfBase64);
     const r = out.receipt;
@@ -571,6 +572,21 @@ async function drawn(fyo: Fyo, invoice: string, extra = {}) {
     );
     t.deepEqual(claims(texts, 'en'), [], 'no invoice claim');
     t.notOk(/draft/i.test(texts.join(' ')), 'no DRAFT');
+  });
+
+  // 91b v3 (Product/UX S3): the tax id is labelled by the company's
+  // country: a US company's is "EIN" in every language.
+  test('91b v3: a US receipt says EIN in en, vi and pl', async (t) => {
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: '12-3456789' });
+    for (const language of ['en', 'vi', 'pl'] as const) {
+      const texts = await drawn(fyo, u.sale, { language });
+      t.ok(texts.includes('EIN: 12-3456789'), `${language}: EIN: 12-3456789`);
+      t.notOk(
+        texts.some((x) => /^(Tax ID|MST|NIP):/.test(x)),
+        `${language}: no other label`
+      );
+    }
+    await fyo.singles.AccountingSettings?.setAndSync({ taxId: null });
   });
 
   test('US: one cash payment for two sales; a payment outside the session', async (t) => {

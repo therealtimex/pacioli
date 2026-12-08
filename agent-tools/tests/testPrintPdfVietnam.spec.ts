@@ -228,6 +228,13 @@ test('#59: labels in the company language (vi), English or Polish when asked', a
     'DRAFT',
   ])
     t.ok(enTexts.includes(s), `en: ${s}`);
+  // 91b v3 (Product/UX S3): the tax id is labelled by the company's country:
+  // a Vietnamese company's is "MST", in English too (it read "Tax ID").
+  t.deepEqual(
+    [vi.print.taxIdLabel, en.print.taxIdLabel],
+    ['MST', 'MST'],
+    'a VN company: MST in vi and en'
+  );
 
   const pl = await run('print_document', {
     schemaName: 'SalesInvoice',
