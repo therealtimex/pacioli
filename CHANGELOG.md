@@ -5,6 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Expense claims for volunteers** ([#96](https://github.com/therealtimex/pacioli/issues/96)): any party can claim. A line without a receipt is allowed, marked with why, and the approval card and the batch page say how many lines have none. Cash the volunteer collected (raffle sales, a change float) is netted, so only the difference is owed. `get_expense_claims` says a claim is paid once posted payments cover it, and a bank-line payment of more than is owed is flagged.
 - **The company's time zone: names checked at the field, "several" in every language** ([#84](https://github.com/therealtimex/pacioli/issues/84), Product/UX's look at part 2's follow-ups).
   - A name the page doesn't know ("hanoi", "GMT+7") is said at the field, in the page's language, before any confirmation, in Settings, setup and New company. An alias is read the way the browser reads it ("US/Pacific" is confirmed as Los Angeles), and older names alone ("Saigon", "Calcutta", "Kiev") as today's. Setup's one tap leaves focus in the field.
   - "EST" and "MST" are refused at the field, naming the zone meant ("For US Eastern time type New York (America/New_York)"), not confirmed as Panama or Phoenix, IANA's zones for them, which have no daylight saving. "HST" is Honolulu. The old US rule names ("EST5EDT") read as their place on every browser.
