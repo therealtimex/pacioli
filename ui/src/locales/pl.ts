@@ -2453,8 +2453,13 @@ export default language({
     'projects.total.expense': 'Koszty razem',
     'projects.net': 'Wynik (przychody − koszty)',
     'projects.noBudget': 'brak budżetu',
+    'projects.budgetsTitle': 'Budżety zsumowane dla każdego projektu',
+    'projects.budgetsOf': '{project}: {budgets}',
+    'projects.budgetsNone': '{project}: brak budżetu',
+    'projects.unticked':
+      'Nieoznaczone budżety nie są uwzględniane dla żadnego projektu. Zaznacz jeden z dwóch budżetów obejmujących ten sam rok.',
     'projects.whole':
-      'Wykonanie liczone jest w kierunku konta (przychody: Ma − Wn; koszty: Wn − Ma). Zapisy zamknięcia roku są pominięte. Procenty zaokrąglone do jednego miejsca po przecinku; „—” oznacza brak podstawy do dzielenia.',
+      'Wykonanie liczone jest w kierunku konta (przychody: Ma − Wn; koszty: Wn − Ma). Zapisy zamknięcia roku są pominięte. Budżet sumy obejmuje konta, które mają budżet, a wykonanie wszystkie konta, więc koszt bez budżetu podnosi procent sumy; budżet wyniku liczy sekcję bez budżetu jako 0. Procenty zaokrąglone do jednego miejsca po przecinku; „—” oznacza brak podstawy do dzielenia.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Księgowanie się zatrzyma: konto jest wyłączone',
     'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',

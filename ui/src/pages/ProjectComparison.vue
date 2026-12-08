@@ -16,7 +16,9 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   budgetsConflictOf,
+  budgetsText,
   changePercentText,
+  defaultTicked,
   comparisonCsvName,
   comparisonParams,
   MAX_PROJECTS,
@@ -136,10 +138,18 @@ async function csv() {
     )
   ).csv;
 }
-/** The budgets to count, as ticked (the ones counted so far by default). */
+/**
+ * The budgets to count, as ticked: those counted so far less the two that
+ * overlap (lib defaultTicked).
+ */
 const ticked = ref<string[]>([]);
 watch(conflict, (x) => {
-  if (x) ticked.value = budgetsChosen.value.length ? [...budgetsChosen.value] : [];
+  if (x)
+    ticked.value = defaultTicked(
+      budgetList.value.map((b) => b.name),
+      budgetsChosen.value,
+      x
+    );
 });
 function toggle(name: string, on: boolean) {
   ticked.value = on
@@ -276,6 +286,9 @@ watch(
       }}</Alert>
       <fieldset class="space-y-1">
         <legend class="font-semibold">{{ t('projects.whichBudgets') }}</legend>
+        <p class="text-sm text-text-muted" data-test="projects-unticked">
+          {{ t('projects.unticked') }}
+        </p>
         <label
           v-for="b in budgetList"
           :key="b.name"
@@ -548,6 +561,31 @@ watch(
           </tbody>
         </table>
       </Card>
+      <section
+        class="text-sm space-y-1"
+        :aria-label="t('projects.budgetsTitle')"
+        data-test="projects-budgets"
+      >
+        <h2 class="font-semibold">{{ t('projects.budgetsTitle') }}</h2>
+        <ul class="space-y-0.5">
+          <li
+            v-for="p in c.budgetsByProject ?? []"
+            :key="p.project"
+            class="break-words"
+            :data-project="p.project"
+            data-test="projects-budgets-of"
+          >
+            {{
+              p.budgets.length
+                ? t('projects.budgetsOf', {
+                    project: p.project,
+                    budgets: budgetsText(p),
+                  })
+                : t('projects.budgetsNone', { project: p.project })
+            }}
+          </li>
+        </ul>
+      </section>
       <p class="text-sm text-text-muted" data-test="projects-note">
         {{ t('projects.whole') }}
       </p>

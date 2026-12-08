@@ -2302,8 +2302,13 @@ export default language({
     'projects.total.expense': 'Tổng chi phí',
     'projects.net': 'Chênh lệch (doanh thu − chi phí)',
     'projects.noBudget': 'không có ngân sách',
+    'projects.budgetsTitle': 'Ngân sách được cộng cho từng dự án',
+    'projects.budgetsOf': '{project}: {budgets}',
+    'projects.budgetsNone': '{project}: không có ngân sách',
+    'projects.unticked':
+      'Ngân sách không được đánh dấu sẽ không được tính, cho mọi dự án. Hãy đánh dấu một trong hai ngân sách cùng năm.',
     'projects.whole':
-      'Thực tế tính theo chiều của tài khoản (doanh thu: có − nợ; chi phí: nợ − có). Không tính bút toán kết chuyển cuối năm. Tỷ lệ làm tròn đến một chữ số thập phân; “—” nghĩa là không có số để chia.',
+      'Thực tế tính theo chiều của tài khoản (doanh thu: có − nợ; chi phí: nợ − có). Không tính bút toán kết chuyển cuối năm. Ngân sách của dòng tổng cộng các tài khoản có ngân sách, còn thực tế tính mọi tài khoản, nên chi phí không có ngân sách làm tăng tỷ lệ của dòng tổng; ngân sách của chênh lệch coi phần không có ngân sách là 0. Tỷ lệ làm tròn đến một chữ số thập phân; “—” nghĩa là không có số để chia.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Ghi sổ sẽ dừng lại: có tài khoản đã ngừng sử dụng',
     'disabled.item':

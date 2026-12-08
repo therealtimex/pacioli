@@ -64,11 +64,26 @@ export interface ProjectComparisonSection {
   total: { projects: ProjectFigures[] };
 }
 
+/** v2 (lead): the budgets one project's lines were summed from. */
+export interface ProjectBudgets {
+  project: string;
+  budgets: { name: string; fromDate: string; toDate: string }[];
+}
+
+/** A budget's fiscal year in words: "2024", or "2024–2025" across two. */
+export function budgetYear(b: { fromDate: string; toDate: string }): string {
+  const from = b.fromDate.slice(0, 4);
+  const to = b.toDate.slice(0, 4);
+  return from === to ? from : `${from}–${to}`;
+}
+
 export interface ProjectComparison {
   projects: string[];
   currency: string;
-  /** The budgets whose lines were counted, by name. */
+  /** The budgets whose lines were counted, by name (all projects). */
   budgets: string[];
+  /** v2: per project, in order, the budgets its lines were summed from. */
+  budgetsByProject: ProjectBudgets[];
   note: string;
   income: ProjectComparisonSection;
   expense: ProjectComparisonSection;
@@ -78,7 +93,7 @@ export interface ProjectComparison {
 }
 
 export const COMPARISON_NOTE =
-  "A project's budget and actual are for the whole project, whatever the dates: actual is every posted ledger row tagged with the project on an income or expense account (closing entries left out), in the account's own direction (income credit − debit, expense debit − credit); budget is every budget line naming the project, whatever its budget, fiscal year or month. budget null: no budget. percentOfBudget = actual ÷ budget × 100 and change.percent = change ÷ |previous actual| × 100, one decimal, rounded half away from zero; null when the divisor is 0. change compares each project with the one before it in the list.";
+  "A project's budget and actual are for the whole project, whatever the dates (budgetsByProject names the budgets summed for each): actual is every posted ledger row tagged with the project on an income or expense account (closing entries left out), in the account's own direction (income credit − debit, expense debit − credit); budget is every budget line naming the project, whatever its budget, fiscal year or month. budget null: no budget. percentOfBudget = actual ÷ budget × 100 and change.percent = change ÷ |previous actual| × 100, one decimal, rounded half away from zero; null when the divisor is 0. change compares each project with the one before it in the list. A section's total budget sums the accounts that have one, while its actual counts every account, so an unbudgeted cost raises the total's percentOfBudget; the net's budget counts a section with no budget as 0.";
 
 /** a ÷ b × 100 at one decimal, half away from zero; null when b is 0. */
 export function percentOf(a: Units, b: Units): string | null {
@@ -255,10 +270,22 @@ export function compareProjects(args: {
   };
 }
 
-/** The comparison's CSV: one row per account (or total) and project. */
+/**
+ * The comparison's CSV: one row per account (or total) and project. v2
+ * (lead): the total and net rows name, in `budgets`, the budgets the
+ * project's lines were summed from, each with its year ("Events 2024
+ * (2024); Events 2025 (2025)").
+ */
 export function comparisonCsv(
-  c: Pick<ProjectComparison, 'income' | 'expense' | 'net'>
+  c: Pick<ProjectComparison, 'income' | 'expense' | 'net'>,
+  budgetsByProject: ProjectBudgets[] = []
 ): string {
+  const named = new Map(
+    budgetsByProject.map((p) => [
+      p.project,
+      p.budgets.map((b) => `${b.name} (${budgetYear(b)})`).join('; '),
+    ])
+  );
   const header = [
     'section',
     'account',
@@ -270,6 +297,7 @@ export function comparisonCsv(
     'percentOfBudget',
     'changeAmount',
     'changePercent',
+    'budgets',
   ];
   const line = (
     section: string,
@@ -289,6 +317,7 @@ export function comparisonCsv(
       f.percentOfBudget,
       f.change?.amount,
       f.change?.percent,
+      kind === 'account' ? null : named.get(f.project) ?? '',
     ]);
   const out = [csvLine(header)];
   for (const key of ['income', 'expense'] as const) {

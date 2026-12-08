@@ -186,6 +186,27 @@ const periodField = (description: string) =>
     description,
   });
 
+/**
+ * #93: a cost centre or project by name: the name as typed, else one that
+ * differs only in letter case (as create_project compares names). Null if
+ * none.
+ */
+export async function dimensionNamed(
+  fyo: Fyo,
+  schemaName: string,
+  typed: string
+): Promise<{ name: string; isGroup: boolean } | null> {
+  const t = typed.trim();
+  const rows = (await fyo.db.getAllRaw(schemaName, {
+    fields:
+      schemaName === ModelNameEnum.CostCenter ? ['name', 'isGroup'] : ['name'],
+  })) as { name: string; isGroup?: unknown }[];
+  const r =
+    rows.find((x) => x.name === t) ??
+    rows.find((x) => x.name.toLowerCase() === t.toLowerCase());
+  return r ? { name: r.name, isGroup: Boolean(Number(r.isGroup ?? 0)) } : null;
+}
+
 /** #93: a line's optional cost centre and project. */
 const lineDimensionInputs = {
   costCenter: s.optional(
@@ -385,25 +406,33 @@ export const setBudgetTool: WriteTool = {
       account: { name: string; rootType: string } | null,
       at: string
     ) => {
-      const costCenter = l.costCenter?.trim() || null;
-      const project = l.project?.trim() || null;
+      // v2 (verifier R2): found as the comparison finds them, the name
+      // as typed, else ignoring letter case; the stored name is kept.
+      let costCenter = l.costCenter?.trim() || null;
+      let project = l.project?.trim() || null;
       if (costCenter) {
-        const [c] = (await fyo.db.getAllRaw(ModelNameEnum.CostCenter, {
-          fields: ['name', 'isGroup'],
-          filters: { name: costCenter },
-        })) as { name: string; isGroup: unknown }[];
+        const c = await dimensionNamed(
+          fyo,
+          ModelNameEnum.CostCenter,
+          costCenter
+        );
+        if (c) costCenter = c.name;
         if (!c)
           issues.push({
             field: `${at}.costCenter`,
             message: `cost centre "${costCenter}" does not exist (see list_dimensions)`,
           });
-        else if (Number(c.isGroup))
+        else if (c.isGroup)
           issues.push({
             field: `${at}.costCenter`,
             message: `"${costCenter}" is a group: budget its leaf centres (get_budget_variance by the group sums them)`,
           });
       }
-      if (project && !(await fyo.db.exists(ModelNameEnum.Project, project)))
+      const p = project
+        ? await dimensionNamed(fyo, ModelNameEnum.Project, project)
+        : null;
+      if (p) project = p.name;
+      else if (project)
         issues.push({
           field: `${at}.project`,
           message: `project "${project}" does not exist (see list_dimensions)`,
@@ -873,14 +902,26 @@ export async function projectComparison(
   const used = [...new Set(lines.map((l) => l.budget))].sort((a, b) =>
     a.localeCompare(b)
   );
+  const dates = new Map<string, { from: string; to: string }>();
+  for (const b of used) {
+    const one = await getBudget(fyo, b);
+    if (one) dates.set(b, { from: one.fromDate, to: one.toDate });
+  }
+  // v2 (lead's addition): per project, the budgets its lines were summed
+  // from, with their dates, so a reader sees what "budget" means.
+  const budgetsByProject = projects.map((project) => ({
+    project,
+    budgets: used
+      .filter((b) => lines.some((l) => l.budget === b && l.project === project))
+      .map((name) => ({
+        name,
+        fromDate: dates.get(name)?.from ?? '',
+        toDate: dates.get(name)?.to ?? '',
+      })),
+  }));
   // Two budgets of overlapping years naming the same project would count
   // twice (an original and its revision): ask which (plan §6).
   if (!only) {
-    const dates = new Map<string, { from: string; to: string }>();
-    for (const b of used) {
-      const one = await getBudget(fyo, b);
-      if (one) dates.set(b, { from: one.fromDate, to: one.toDate });
-    }
     for (const p of projects) {
       const mine = used.filter((b) =>
         lines.some((l) => l.budget === b && l.project === p)
@@ -924,11 +965,12 @@ export async function projectComparison(
     projects,
     currency: companyCurrency(fyo),
     budgets: used,
+    budgetsByProject,
     note: COMPARISON_NOTE,
     ...figures,
   };
   return input.format === 'csv'
-    ? { ...result, csv: comparisonCsv(figures) }
+    ? { ...result, csv: comparisonCsv(figures, budgetsByProject) }
     : result;
 }
 
@@ -936,7 +978,7 @@ export const getProjectComparisonTool: ReadTool = {
   name: 'get_project_comparison',
   kind: 'read',
   description:
-    'Projects compared side by side (#93), e.g. an event across years ("Festival 2023", "Festival 2024", "Festival 2025"): per income and expense account, then each section\'s total and the net (income − expense), for each project in the order given: `budget` (the sum of every budget line naming the project, whatever its budget, fiscal year or month; null: no budget), `actual` (every posted ledger row tagged with the project, any date, in the account\'s own direction; closing entries left out), `percentOfBudget` (actual ÷ budget × 100, one decimal) and `change` from the previous project in the list (`amount` and `percent` of the previous actual; null for the first). A project\'s figures are for the whole project, so costs that start in the year before the event count. A project with no rows shows 0. Refused: an unknown project (NOT_FOUND), one twice; a project with lines in two budgets of overlapping years (CONFLICT on `budgets`: give `budgets`, the ones to count). format csv adds `csv`. Amounts are exact decimal strings in the company currency.',
+    'Projects compared side by side (#93), e.g. an event across years ("Festival 2023", "Festival 2024", "Festival 2025"): per income and expense account, then each section\'s total and the net (income − expense), for each project in the order given: `budget` (the sum of every budget line naming the project, whatever its budget, fiscal year or month; null: no budget), `actual` (every posted ledger row tagged with the project, any date, in the account\'s own direction; closing entries left out), `percentOfBudget` (actual ÷ budget × 100, one decimal) and `change` from the previous project in the list (`amount` and `percent` of the previous actual; null for the first). A project\'s figures are for the whole project, so costs that start in the year before the event count. A project with no rows shows 0. `budgetsByProject` names, per project, the budgets whose lines were summed (name, fromDate, toDate); `budgets` is their union. Refused: an unknown project (NOT_FOUND), one twice; a project with lines in two budgets of overlapping years (CONFLICT on `budgets`: give `budgets`, the ones to count). format csv adds `csv`. Amounts are exact decimal strings in the company currency.',
   input: comparisonInput,
   async run(ctx, input: ComparisonArgs) {
     return projectComparison(ctx.fyo, input);

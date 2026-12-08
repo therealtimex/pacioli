@@ -1,6 +1,6 @@
 /**
  * #93 projects compared, read-only for the page (ProjectComparison.vue). No
- * Vue, no DOM (tested in ui/tests/testProjectComparison.spec.ts).
+ * Vue, no DOM (tested in ui/tests/testApprovalUi.spec.ts, the #93 test).
  *
  * `GET /api/view/project-comparison?projects&budgets&format`, as the agent's
  * `get_project_comparison`: per income and expense account, each project's
@@ -37,10 +37,17 @@ export interface ProjectComparisonSection {
   total: { projects: ProjectFigures[] };
 }
 
+/** v2 (lead): the budgets one project's lines were summed from. */
+export interface ProjectBudgets {
+  project: string;
+  budgets: { name: string; fromDate: string; toDate: string }[];
+}
+
 export interface ProjectComparison {
   projects: string[];
   currency: string;
   budgets: string[];
+  budgetsByProject: ProjectBudgets[];
   note: string;
   income: ProjectComparisonSection;
   expense: ProjectComparisonSection;
@@ -127,6 +134,33 @@ export function comparisonCsvName(projects: string[]): string {
     .join('-')
     .slice(0, 180)
     .concat('.csv');
+}
+
+/** A budget's fiscal year in words: "2024", or "2024–2025" across two. */
+export function budgetYear(b: { fromDate: string; toDate: string }): string {
+  const from = b.fromDate.slice(0, 4);
+  const to = b.toDate.slice(0, 4);
+  return from === to ? from : `${from}–${to}`;
+}
+
+/** A project's budgets as the footnote names them: "Events 2024 (2024), …". */
+export const budgetsText = (p: ProjectBudgets): string =>
+  p.budgets.map((b) => `${b.name} (${budgetYear(b)})`).join(', ');
+
+/**
+ * The budgets ticked when the view refuses overlapping budgets (verifier
+ * v1 note 1): those counted so far (the address's, else every budget),
+ * less the two that overlap, so the reader picks one of them and a
+ * project's other years' budgets don't drop out unseen.
+ */
+export function defaultTicked(
+  all: string[],
+  chosen: string[],
+  conflict: BudgetsConflict
+): string[] {
+  return (chosen.length ? chosen : all).filter(
+    (b) => !conflict.budgets.includes(b)
+  );
 }
 
 /** The overlapping budgets the view named in a 409, else null. */

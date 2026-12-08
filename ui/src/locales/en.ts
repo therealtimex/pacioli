@@ -2345,8 +2345,13 @@ export default language({
     'projects.total.expense': 'Total expenses',
     'projects.net': 'Net (income − expenses)',
     'projects.noBudget': 'no budget',
+    'projects.budgetsTitle': 'Budgets summed for each project',
+    'projects.budgetsOf': '{project}: {budgets}',
+    'projects.budgetsNone': '{project}: no budget',
+    'projects.unticked':
+      'Budgets not ticked are not counted, for any project. Tick one of the two that cover the same year.',
     'projects.whole':
-      'Actual is in the account’s own direction (income: credit − debit; expenses: debit − credit). Year-end closing entries are left out. Percentages are rounded to one decimal; “—” means there is nothing to divide by.',
+      'Actual is in the account’s own direction (income: credit − debit; expenses: debit − credit). Year-end closing entries are left out. A total’s budget adds up the accounts that have one, while its actual counts every account, so an unbudgeted cost raises the total’s percentage; the net’s budget counts a section with no budget as 0. Percentages are rounded to one decimal; “—” means there is nothing to divide by.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Posting would stop: an account is disabled',
     'disabled.item': '{document} posts to {accounts}, now disabled.',

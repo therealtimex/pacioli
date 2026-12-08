@@ -17973,6 +17973,16 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
         budgets: ['X', 'Y'],
       }),
       pc.budgetsConflictOf({ field: 'projects[0]' }),
+      pc.budgetYear({ fromDate: '2024-01-01', toDate: '2024-12-31' }),
+      pc.budgetYear({ fromDate: '2024-07-01', toDate: '2025-06-30' }),
+      pc.defaultTicked(['E 2024', 'O 2025', 'R 2025'], [], {
+        project: 'P',
+        budgets: ['O 2025', 'R 2025'],
+      }),
+      pc.defaultTicked(['E 2024', 'O 2025', 'R 2025'], ['E 2024', 'R 2025'], {
+        project: 'P',
+        budgets: ['O 2025', 'R 2025'],
+      }),
     ],
     [
       ['A', 'B'],
@@ -17989,6 +17999,10 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       { projects: '["A, Ltd","B"]', budgets: undefined, format: undefined },
       { project: 'P', budgets: ['X', 'Y'] },
       null,
+      '2024',
+      '2024–2025',
+      ['E 2024'],
+      ['E 2024'],
     ],
     'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark), the view’s query (a JSON array), the 409'
   );
@@ -18132,6 +18146,35 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       true,
     ],
     'the page: the projects in order, the view’s budget, actual, % and change; the net row'
+  );
+  const year = pc.budgetYear({ fromDate, toDate });
+  t.deepEqual(
+    [
+      view.budgetsByProject.map((p) => [
+        p.project,
+        p.budgets.map((x) => x.name),
+      ]),
+      page
+        .byTest('projects-budgets-of')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
+    ],
+    [
+      [
+        ['T93 Fest A', ['T93 Plan']],
+        ['T93 Fest B', ['T93 Plan']],
+      ],
+      [
+        translate('en', 'projects.budgetsOf', {
+          project: 'T93 Fest A',
+          budgets: `T93 Plan (${year})`,
+        }),
+        translate('en', 'projects.budgetsOf', {
+          project: 'T93 Fest B',
+          budgets: `T93 Plan (${year})`,
+        }),
+      ],
+    ],
+    'v2 (lead): the page always names the budgets summed for each project, with their year'
   );
   page.unmount();
 
