@@ -159,7 +159,8 @@ export interface ApproverActionRecord {
   id: string;
   action: string;
   approverId: string;
-  approverKind: 'human' | 'delegate';
+  /** `system`: Pacioli itself (#87: the approver key replaced at a start). */
+  approverKind: 'human' | 'delegate' | 'system';
   reason: string;
   detail: Record<string, unknown>;
   at: string | null;
@@ -228,7 +229,7 @@ export async function listApproverActions(
       id: r.name as string,
       action: r.action as string,
       approverId: r.approverId as string,
-      approverKind: r.approverKind as 'human' | 'delegate',
+      approverKind: r.approverKind as ApproverActionRecord['approverKind'],
       reason: r.reason as string,
       detail,
       at: created && !Number.isNaN(+created) ? created.toISOString() : null,

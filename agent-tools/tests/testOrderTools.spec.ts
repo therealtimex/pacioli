@@ -692,9 +692,21 @@ test('VN quote → order → invoice', async (t) => {
   // #75 (lead r128, S3-6): the quote says it became an order, naming it.
   const got = await V.read('get_quote', { name: q.name });
   t.deepEqual(
-    [got.orders.map((x: Any) => [x.name, x.status]), got.orderedAs],
-    [[[o.order.name, 'confirmed']], o.order.name],
-    'get_quote: the order made from it, and orderedAs names it'
+    [
+      got.orders.map((x: Any) => [x.name, x.status]),
+      got.orderedAs,
+      got.orderedMore,
+    ],
+    [[[o.order.name, 'confirmed']], o.order.name, 0],
+    'get_quote: the order made from it, and orderedAs names it; no more'
+  );
+  // #75 task 75 v2 (lead: "Ordered" only for a confirmed order; the server
+  // sends its status next to orderedAs), and each order's state, as
+  // get_order gives it, for the quote page's list of its orders.
+  t.deepEqual(
+    [got.orderedAsStatus, got.orders.map((x: Any) => x.state)],
+    ['confirmed', ['open']],
+    'get_quote: orderedAsStatus confirmed; the order with its state (goods, nothing delivered: open)'
   );
   const q2 = await V.write('create_draft_quote', {
     party: 'KH Đặt Hàng',
@@ -709,16 +721,21 @@ test('VN quote → order → invoice', async (t) => {
   const quotes = async (ordered?: boolean) =>
     (
       await V.read('list_quotes', ordered === undefined ? {} : { ordered })
-    ).quotes.map((x: Any) => [x.name, x.orderedAs]);
+    ).quotes.map((x: Any) => [
+      x.name,
+      x.orderedAs,
+      x.orderedMore,
+      x.orderedAsStatus,
+    ]);
   t.deepEqual(
     (await quotes()).filter(([name]: string[]) =>
       [q.name, q2.name].includes(name)
     ),
     [
-      [q2.name, null],
-      [q.name, o.order.name],
+      [q2.name, null, 0, null],
+      [q.name, o.order.name, 0, 'confirmed'],
     ],
-    'list_quotes: orderedAs per quote; its only order cancelled, null'
+    'list_quotes: orderedAs, orderedMore and orderedAsStatus per quote; its only order cancelled, null, 0 and null'
   );
   t.deepEqual(
     [
@@ -741,7 +758,16 @@ test('VN quote → order → invoice', async (t) => {
   });
   const got2 = await V.read('get_quote', { name: q2.name });
   t.deepEqual(
-    [got2.orders.map((x: Any) => [x.name, x.status]), got2.orderedAs],
+    [got2.orderedAsStatus, got2.orders.map((x: Any) => x.state)],
+    ['draft', ['cancelled', 'open', 'open']],
+    'its live orders all drafts: orderedAsStatus draft (the page says "Order drafted"); each order with its state'
+  );
+  t.deepEqual(
+    [
+      got2.orders.map((x: Any) => [x.name, x.status]),
+      got2.orderedAs,
+      got2.orderedMore,
+    ],
     [
       [
         [o2.order.name, 'cancelled'],
@@ -749,8 +775,40 @@ test('VN quote → order → invoice', async (t) => {
         [o4.order.name, 'draft'],
       ],
       o4.order.name,
+      1,
     ],
-    'two live orders from one quote: orders oldest first; orderedAs the newest'
+    'two live orders from one quote: orders oldest first; orderedAs the newest; orderedMore 1 (the cancelled one not counted)'
+  );
+  // #75 task 75 (lead: "the first and 'and N more'"): list_quotes and the
+  // view give the same count as get_quote, so the page words what the agent
+  // reads.
+  const row2 = (await V.read('list_quotes', { ordered: true })).quotes.find(
+    (x: Any) => x.name === q2.name
+  );
+  t.deepEqual(
+    [row2?.orderedAs, row2?.orderedMore, row2?.orderedAsStatus],
+    [o4.order.name, 1, 'draft'],
+    'list_quotes: the same orderedAs, orderedMore and orderedAsStatus'
+  );
+  // #75 task 75 v2 (lead): "Ordered" only for a confirmed order. Once one
+  // of its live orders is confirmed, the quote names that one, though a
+  // newer draft exists: the newest confirmed order, else the newest draft.
+  await V.write('confirm_order', { order: o3.order.name });
+  const got3 = await V.read('get_quote', { name: q2.name });
+  const row3 = (await V.read('list_quotes', { ordered: true })).quotes.find(
+    (x: Any) => x.name === q2.name
+  );
+  t.deepEqual(
+    [
+      got3.orderedAs,
+      got3.orderedAsStatus,
+      got3.orderedMore,
+      row3?.orderedAs,
+      row3?.orderedAsStatus,
+      row3?.orderedMore,
+    ],
+    [o3.order.name, 'confirmed', 1, o3.order.name, 'confirmed', 1],
+    'an older confirmed order and a newer draft: orderedAs the confirmed one, orderedAsStatus confirmed, orderedMore 1, in get_quote and list_quotes'
   );
 });
 

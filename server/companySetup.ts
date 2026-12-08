@@ -15,7 +15,7 @@ import { DEFAULT_DATE_FORMAT } from 'fyo/utils/consts';
 import { getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
 import {
   countryTimeZones,
-  setupTimeZone,
+  countryZoneFor,
   timeZoneName,
   timeZoneRefusal,
 } from 'models/companyTimeZone';
@@ -24,6 +24,7 @@ import path from 'path';
 import { getCountryInfo } from 'utils/misc';
 import { whileCompaniesOpen } from './companies';
 import { openCompanyFolders } from './companyFolders';
+import { noteApproverKeys } from './approverKeys';
 import {
   CoreInfo,
   initCore,
@@ -82,7 +83,11 @@ export interface OfferedCountry {
   /** MM-DD, or null when the country has none (the calendar year then). */
   fiscalYearStart: string | null;
   dateFormat: string | null;
-  /** #84: the zone setup gives it, or null when it has several (none). */
+  /**
+   * #84: the zone a new company of the country reads from it, or null when
+   * it has several (none). Shown only: setup stores a zone only when one
+   * is given (lead core2 r106).
+   */
   timeZone: string | null;
   /**
    * #84 (lead core2 r105 item 2): the country's own zones (its setup zone
@@ -119,7 +124,7 @@ export function offeredCountries(): OfferedCountry[] {
         // countryInfo's: core applies none of those; Vietnam's regional
         // setup sets dd/MM/yyyy (regional/vn.ts).
         dateFormat: storedDateFormat(name),
-        timeZone: setupTimeZone(name),
+        timeZone: countryZoneFor(name),
         timeZones: countryTimeZones(code),
         charts: [...own.map((x) => x.name), standard],
         defaultChart: own[0]?.name ?? standard,
@@ -287,6 +292,9 @@ export async function createCompanyFromSetup(
     // main's file, as at a start with a company (server/app.ts), so the
     // owner can make one without a restart.
     if (dbPath !== ':memory:') await openCompanyFolders(path.dirname(dbPath));
+    // Milestone v0.4.4 note 2 (agent r173): the new company's key id stored
+    // when it is made, as each start does (server/app.ts).
+    await noteApproverKeys();
     return made;
   });
   return { info, created };

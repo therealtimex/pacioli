@@ -11,6 +11,7 @@ import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import { handleApprovalsRequest } from '../approverHttp';
 import { handleViewRequest } from '../viewHttp';
 import { getApproval } from '../approvals';
+import { decideBatch, describeBatch, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
@@ -302,6 +303,70 @@ test('a redemption worth more than the invoice: refused on the field, with the f
     schemaName: 'SalesInvoice',
     name: exact.name,
   });
+});
+
+test("#88 (lead r167): a point value finer than a cent: the core's rounded value, taken and worded as 5.00", async (t) => {
+  await write('create_loyalty_program', {
+    name: 'Fine',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.015,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await write('create_party', { name: 'Fine Buyer', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Fine Buyer',
+    program: 'Fine',
+  });
+  await post((await draft('Fine Buyer', '400.00')).name);
+  // 333 × 0.015 = 4.995 unrounded, which is more than a 4.99 invoice
+  // only after rounding (5.00): the tool and the core agree on 5.00.
+  const fits = await draft('Fine Buyer', '5.00', { redeemLoyaltyPoints: 333 });
+  t.equal(fits.grandTotal, '0.00', '333 points on 5.00: taken, 0.00 left');
+  t.equal(
+    (fits.loyaltyRedemption as Any).value,
+    '5.00',
+    'the redemption reported as 5.00, as the core posts it'
+  );
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: fits.name });
+  const over = await fails('create_draft_sales_invoice', {
+    party: 'Fine Buyer',
+    date: '2026-10-05',
+    items: [{ item: 'Beans', quantity: 1, rate: '4.99', tax: null }],
+    redeemLoyaltyPoints: 333,
+  });
+  t.ok(
+    /333 points are worth 5\.00; the invoice is 4\.99: redeem at most 332 points/.test(
+      JSON.stringify(over.details)
+    ),
+    'over the invoice: worded 5.00, not 4.995; at most 332 (4.98)'
+  );
+  // Rounded down: 333 × 0.011 = 3.663 is 3.66 in the core, so a 3.66
+  // invoice takes them; the unrounded value refused it.
+  await write('create_loyalty_program', {
+    name: 'Finer',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.011,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await write('create_party', { name: 'Finer Buyer', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Finer Buyer',
+    program: 'Finer',
+  });
+  await post((await draft('Finer Buyer', '400.00')).name);
+  const down = await draft('Finer Buyer', '3.66', { redeemLoyaltyPoints: 333 });
+  t.deepEqual(
+    [down.grandTotal, (down.loyaltyRedemption as Any).value],
+    ['0.00', '3.66'],
+    '333 × 0.011 on 3.66: taken (3.663 rounds to 3.66), 0.00 left'
+  );
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: down.name });
 });
 
 test('a foreign-currency invoice: points are not redeemed on it, said on the field', async (t) => {
@@ -651,6 +716,280 @@ test('the customer-loyalty view takes asOf and agrees with the tool', async (t) 
   );
   const other = await view({ asOf: '2026-10-20', limit: '5' });
   t.equal(other.status, 400, 'any other query field is still refused');
+});
+
+/*
+ * #86 (lead r165, core-dev-2's r101 proposal): a redeeming draft whose
+ * program is switched off or used up after it was asked doesn't read
+ * fresh, can't be approved, and posting refuses it as before.
+ */
+const program = () => fyo.doc.getDoc('LoyaltyProgram', 'Club');
+const decideOne = (id: string) =>
+  handleApprovalsRequest(
+    {
+      method: 'POST',
+      id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+const requestOne = async (name: string) =>
+  (await write('request_approval', { schemaName: 'SalesInvoice', name }))
+    .approval.id as string;
+const OFF = 'loyalty program Club is disabled';
+
+test('#86 (lead r165) switched off after the request: stale with why, approve refused; back on: fresh, posts', async (t) => {
+  await post((await draft('Loyal', '1000.00')).name);
+  const inv = (await draft('Loyal', '200.00', { redeemLoyaltyPoints: 50 }))
+    .name;
+  const id = await requestOne(inv);
+  const before = await run('get_approval', { id });
+  t.deepEqual(
+    [before.effectiveStatus, before.pricingDrift],
+    ['pending', undefined],
+    'asked: pending, nothing to say'
+  );
+
+  await write('update_loyalty_program', { name: 'Club', enabled: false });
+  const off = await run('get_approval', { id });
+  t.deepEqual(
+    [
+      off.status,
+      off.effectiveStatus,
+      off.current,
+      off.postsDifferently,
+      off.pricingDrift,
+    ],
+    ['pending', 'stale', true, null, [OFF]],
+    'switched off: stale, with why (content and rows unchanged)'
+  );
+  const listed = (
+    await run('list_approvals', { status: 'pending' })
+  ).approvals.find((a: Any) => a.id === id);
+  t.equal(
+    listed?.pricingDrift,
+    undefined,
+    'the list does not check it (the detail does)'
+  );
+
+  const refused = await decideOne(id);
+  t.deepEqual(
+    [
+      refused.status,
+      (refused.payload as Any).code,
+      (refused.payload as Any).details?.pricingDrift,
+    ],
+    [409, 'APPROVAL_STALE', [OFF]],
+    'approving it: refused, APPROVAL_STALE, naming why'
+  );
+  t.ok(
+    /loyalty program Club is disabled/.test((refused.payload as Any).error) &&
+      /update_draft_invoice/.test((refused.payload as Any).error),
+    'in words: why, and to update the draft'
+  );
+  t.equal(
+    (await getApproval(fyo, id))?.status,
+    'pending',
+    'nothing was approved'
+  );
+
+  await write('update_loyalty_program', { name: 'Club', enabled: true });
+  const on = await run('get_approval', { id });
+  t.deepEqual(
+    [on.effectiveStatus, on.pricingDrift],
+    ['pending', undefined],
+    'back on: fresh again'
+  );
+  t.equal((await decideOne(id)).status, 200, 'and it can be approved');
+  await write('submit_document', { schemaName: 'SalesInvoice', name: inv });
+  t.pass('then it posts');
+});
+
+test('#86 approved, then switched off: stale, and posting refuses it as before', async (t) => {
+  const inv = (await draft('Loyal', '200.00', { redeemLoyaltyPoints: 40 }))
+    .name;
+  const id = await approve(inv);
+  await write('update_loyalty_program', { name: 'Club', enabled: false });
+  const a = await run('get_approval', { id });
+  t.deepEqual(
+    [a.status, a.effectiveStatus, a.pricingDrift],
+    ['approved', 'stale', [OFF]],
+    'approved, then switched off: stale, not "approved"'
+  );
+  const err = await fails('submit_document', {
+    schemaName: 'SalesInvoice',
+    name: inv,
+  });
+  t.equal(err.code, 'APPROVAL_STALE', 'posting: APPROVAL_STALE, as before');
+  t.ok(
+    /its pricing or loyalty redemption changed since it was drafted \(loyalty program Club is disabled\)/.test(
+      err.message
+    ),
+    "posting's words unchanged"
+  );
+  await write('update_loyalty_program', { name: 'Club', enabled: true });
+  t.equal(
+    (await run('get_approval', { id })).effectiveStatus,
+    'approved',
+    'back on: approved again'
+  );
+  await write('submit_document', { schemaName: 'SalesInvoice', name: inv });
+  t.pass('and it posts');
+});
+
+test('#86 used up after the request (the core disables it at its limit): stale', async (t) => {
+  const p = await program();
+  const used = Number(p.used ?? 0);
+  await p.setAndSync({ maximumUse: used + 1 });
+  const inv = (await draft('Loyal', '200.00', { redeemLoyaltyPoints: 30 }))
+    .name;
+  const id = await requestOne(inv);
+  t.equal(
+    (await run('get_approval', { id })).effectiveStatus,
+    'pending',
+    'asked: pending'
+  );
+  await post(
+    (
+      await draft('Loyal', '100.00', { redeemLoyaltyPoints: 30 })
+    ).name
+  );
+  const q = await program();
+  t.deepEqual(
+    [Boolean(q.isEnabled), Boolean(q.disabledByUsage)],
+    [false, true],
+    'another redemption used it up: the core disabled it'
+  );
+  const a = await run('get_approval', { id });
+  t.deepEqual(
+    [a.effectiveStatus, a.pricingDrift],
+    [
+      'stale',
+      [`loyalty program Club is used up (${used + 1} of ${used + 1} uses)`],
+    ],
+    'the waiting draft: stale, with why (core-dev-2 86b64ac4: "used up")'
+  );
+  t.equal(
+    ((await decideOne(id)).payload as Any).code,
+    'APPROVAL_STALE',
+    'approving it: refused'
+  );
+  await (
+    await program()
+  ).setAndSync({ maximumUse: 0, isEnabled: true, disabledByUsage: false });
+  t.equal(
+    (await run('get_approval', { id })).effectiveStatus,
+    'pending',
+    'no limit, on again: fresh'
+  );
+});
+
+test('#86 a batch: the item is "pricing changed" (full and quick check), approve refused; back on, it posts', async (t) => {
+  const redeeming = (
+    await draft('Loyal', '150.00', { redeemLoyaltyPoints: 20 })
+  ).name;
+  const plain = (await draft('Walk In', '80.00')).name;
+  const batchId = (
+    await write('request_batch_approval', {
+      documents: [redeeming, plain].map((name) => ({
+        schemaName: 'SalesInvoice',
+        name,
+      })),
+    })
+  ).batch.id as string;
+  const fresh = await run('get_batch_approval', {
+    id: batchId,
+    checkCurrent: true,
+  });
+  t.deepEqual(
+    [fresh.effectiveStatus, fresh.notCurrent],
+    ['pending', []],
+    'asked: pending, every item current'
+  );
+
+  await write('update_loyalty_program', { name: 'Club', enabled: false });
+  const full = await run('get_batch_approval', {
+    id: batchId,
+    checkCurrent: true,
+  });
+  t.deepEqual(
+    [full.effectiveStatus, full.staleBecause, full.notCurrent],
+    [
+      'stale',
+      'pricing changed',
+      [
+        {
+          schemaName: 'SalesInvoice',
+          name: redeeming,
+          status: 'pricing changed',
+          pricingDrift: [OFF],
+          // #86 S3-5: the same as facts, for the page's own words.
+          pricingDriftFacts: [
+            { kind: 'loyaltyProgram', program: 'Club', state: 'off' },
+          ],
+        },
+      ],
+    ],
+    'switched off: the redeeming item only, "pricing changed", with why'
+  );
+  const quick = await describeBatch(fyo, (await getBatch(fyo, batchId))!, {
+    checkCurrent: 'quick',
+  });
+  t.deepEqual(
+    [quick.effectiveStatus, quick.notCurrent?.map((n: Any) => n.name)],
+    ['stale', [redeeming]],
+    'the quick check (rows unchanged) sees it too'
+  );
+
+  const decide = () =>
+    decideBatch(
+      fyo,
+      batchId,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      APPROVER_TOKEN
+    );
+  let err: Any = null;
+  try {
+    await decide();
+  } catch (e) {
+    err = e;
+  }
+  t.deepEqual(
+    [
+      err?.code,
+      err?.details?.notCurrent?.[0]?.status,
+      err?.details?.notCurrent?.[0]?.pricingDrift,
+    ],
+    ['APPROVAL_STALE', 'pricing changed', [OFF]],
+    'approving the batch: refused, naming the item and why'
+  );
+  t.ok(
+    /pricing changed \(loyalty program Club is disabled\)/.test(
+      String(err?.message)
+    ),
+    'in words'
+  );
+
+  await write('update_loyalty_program', { name: 'Club', enabled: true });
+  await decide();
+  await write('submit_batch', { batchId });
+  t.equal(
+    (await run('get_batch_approval', { id: batchId })).effectiveStatus,
+    'posted',
+    'back on: approved, and both post'
+  );
 });
 
 closeTestFyo(fyo, __filename);

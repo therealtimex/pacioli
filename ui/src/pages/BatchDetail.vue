@@ -21,10 +21,20 @@ import {
 import { session, t, tn } from '../lib/session';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, when } from '../lib/format';
+import { driftWords, itemStateText } from '../lib/drift';
 import { api, handleError, token } from '../lib/useApi';
-import { draftedByText, requesterText } from '../lib/cashierNames';
+import {
+  cashierName,
+  draftedByText,
+  requesterText,
+} from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
-import { batchStopText, refusalText } from '../lib/ownDraft';
+import {
+  askedAgainWords,
+  batchAgainVia,
+  batchStopText,
+  refusalText,
+} from '../lib/ownDraft';
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
@@ -120,6 +130,16 @@ function setAll(show: boolean) {
 
 // The agent's step (submit_batch); a batch asked for in the UI (#11) is
 // posted from here instead (ownPost).
+/**
+ * #87 S3 (lead r173): a till session's newer batch says who asked, for
+ * whose draft, and why the batch it replaced didn't stand.
+ */
+const askedAgainText = computed(() => {
+  const g = batch.value?.askedAgain;
+  return g
+    ? askedAgainWords(g, t, when, (w) => cashierName(w) ?? w)
+    : '';
+});
 const posting = computed(() =>
   batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
 );
@@ -347,6 +367,9 @@ const typeName = (
         </p>
       </header>
 
+      <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
+        askedAgainText
+      }}</Alert>
       <LapsedNote
         :lapsed="batch.lapsed"
         :refusals="batch.submitRefusals ?? []"
@@ -463,7 +486,13 @@ const typeName = (
             v-for="n in batch.notCurrent.slice(0, 20)"
             :key="`${n.schemaName} ${n.name}`"
           >
-            {{ typeName(n.schemaName) }} {{ n.name }}: {{ n.status }}
+            {{ typeName(n.schemaName) }} {{ n.name }}:
+            {{ itemStateText(n.status, t)
+            }}<template v-if="n.pricingDrift?.length">
+              ({{
+                driftWords(n.pricingDriftFacts, n.pricingDrift, t)
+              }})</template
+            >
           </li>
         </ul>
       </Alert>
@@ -587,6 +616,9 @@ const typeName = (
         v-if="batch.decision"
         :decision="batch.decision"
         :drafted-by="batch.draftedBy"
+        :effective-status="batch.effectiveStatus"
+        :again-via="batchAgainVia(batch)"
+        :till-session="tillSectionOf(batch.summary)?.session ?? null"
       />
 
       <!-- r29: a superseded batch offers nothing: its replacement is decided. -->

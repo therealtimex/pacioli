@@ -33,7 +33,30 @@ export interface QuoteInvoice {
   status: string;
 }
 
-export interface QuoteSummary {
+/** #75: a sales order made from a quote (agent-dev's quote views). */
+export interface QuoteOrder {
+  name: string;
+  date: string | null;
+  grandTotal: string;
+  status: string;
+  /** Task 75 v2: its state as get_order gives it (the one quote's view). */
+  state?: string;
+}
+
+/**
+ * #75: what a quote became, from the view: the order it became (the newest
+ * confirmed or closed one, else the newest draft; null: none), its status
+ * (task 75 v2: "Ordered" or "Order drafted") and how many other orders not
+ * cancelled.
+ */
+export interface QuoteOrdered {
+  orders?: QuoteOrder[];
+  orderedAs?: string | null;
+  orderedAsStatus?: string | null;
+  orderedMore?: number;
+}
+
+export interface QuoteSummary extends QuoteOrdered {
   name: string;
   status: string;
   party: string;
@@ -48,7 +71,7 @@ export interface QuotesView {
   quotes: QuoteSummary[];
 }
 
-export interface QuoteView {
+export interface QuoteView extends QuoteOrdered {
   name: string;
   status: string;
   party: string;
@@ -96,12 +119,30 @@ export interface UnitsView {
   }[];
 }
 
-/** The quotes list's tabs: all, not yet invoiced, invoiced. */
-export const QUOTE_FILTERS = ['all', 'open', 'invoiced'] as const;
+/**
+ * The quotes list's tabs: all, open (#75 task 75 v2: nothing made from it,
+ * no invoice and no order), not yet invoiced, invoiced.
+ */
+export const QUOTE_FILTERS = [
+  'all',
+  'open',
+  'notInvoiced',
+  'invoiced',
+] as const;
 export type QuoteFilter = typeof QUOTE_FILTERS[number];
 
+/** The view's `invoiced` for a tab. */
 export function quoteFilterParam(f: QuoteFilter): string | undefined {
-  return f === 'open' ? 'false' : f === 'invoiced' ? 'true' : undefined;
+  return f === 'open' || f === 'notInvoiced'
+    ? 'false'
+    : f === 'invoiced'
+    ? 'true'
+    : undefined;
+}
+
+/** The view's `ordered` for a tab (task 75 v2: open, no order). */
+export function quoteOrderedParam(f: QuoteFilter): string | undefined {
+  return f === 'open' ? 'false' : undefined;
 }
 
 /** An entered line on an approval: the unit as given, and its stock unit. */

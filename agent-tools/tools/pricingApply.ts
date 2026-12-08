@@ -298,17 +298,17 @@ export function ruleExpectation(
  * applied rule changed, was disabled or no longer applies to the line; a
  * coupon is gone, disabled, out of its dates or amounts, or used up.
  */
-export async function pricingDrift(
+export async function pricingDriftFacts(
   fyo: Fyo,
   doc: Doc,
   requested: string[] = []
-): Promise<string[]> {
+): Promise<DriftLine[]> {
   const details = (doc.pricingRuleDetail as Doc[]) ?? [];
   const coupons = ((doc.coupons as Doc[]) ?? [])
     .map((c) => c.coupons as string)
     .filter(Boolean);
-  if (!details.length && !coupons.length) return loyaltyDrift(fyo, doc);
-  const drift: string[] = [];
+  if (!details.length && !coupons.length) return loyaltyDriftFacts(fyo, doc);
+  const drift: DriftLine[] = [];
   const rows = (doc.items as Doc[]) ?? [];
   const seen = new Set<string>();
   for (const d of details) {
@@ -319,22 +319,39 @@ export async function pricingDrift(
     const row = rows.find((r) => r.item === item);
     if (!row) continue;
     if (!(await fyo.db.exists('PricingRule', name))) {
-      drift.push(`pricing rule ${name} on ${item} no longer exists`);
+      drift.push(
+        line(`pricing rule ${name} on ${item} no longer exists`, {
+          kind: 'rule',
+          rule: name,
+          item,
+          state: 'gone',
+        })
+      );
       continue;
     }
     const rule = (await fyo.doc.getDoc('PricingRule', name, {
       skipDocumentCache: true,
     })) as PricingRule;
     if (!rule.isEnabled) {
-      drift.push(`pricing rule ${name} on ${item} is disabled`);
+      drift.push(
+        line(`pricing rule ${name} on ${item} is disabled`, {
+          kind: 'rule',
+          rule: name,
+          item,
+          state: 'off',
+        })
+      );
       continue;
     }
     if (rule.isCouponCodeBased && !(await rulesOfCoupons(fyo, doc)).has(name)) {
       drift.push(
-        couponOnlyLine(
-          (await codesByRule(fyo, requested)).get(name),
-          name,
-          item
+        line(
+          couponOnlyLine(
+            (await codesByRule(fyo, requested)).get(name),
+            name,
+            item
+          ),
+          { kind: 'rule', rule: name, item, state: 'couponOnly' }
         )
       );
       continue;
@@ -352,9 +369,12 @@ export async function pricingDrift(
         : false;
     if (!now) {
       drift.push(
-        `pricing rule ${name} on ${item} is now ${
-          effect ? `${effect.kind} ${effect.value}` : 'not a price discount'
-        }, not what the draft carries`
+        line(
+          `pricing rule ${name} on ${item} is now ${
+            effect ? `${effect.kind} ${effect.value}` : 'not a price discount'
+          }, not what the draft carries`,
+          { kind: 'rule', rule: name, item, state: 'changed' }
+        )
       );
       continue;
     }
@@ -368,28 +388,56 @@ export async function pricingDrift(
       !canApplyPricingRule(rule, doc.date as Date, basis.quantity, basis.amount)
     ) {
       drift.push(
-        `pricing rule ${name} no longer applies to ${item} (dates, quantity or amount)`
+        line(
+          `pricing rule ${name} no longer applies to ${item} (dates, quantity or amount)`,
+          { kind: 'rule', rule: name, item, state: 'notApplicable' }
+        )
       );
     }
   }
   for (const code of coupons) {
     if (!(await fyo.db.exists('CouponCode', code))) {
-      drift.push(`coupon ${code} no longer exists`);
+      drift.push(
+        line(`coupon ${code} no longer exists`, {
+          kind: 'coupon',
+          code,
+          state: 'gone',
+        })
+      );
       continue;
     }
     const coupon = (await fyo.doc.getDoc('CouponCode', code, {
       skipDocumentCache: true,
     })) as CouponCode;
     const maximumUse = Number(coupon.maximumUse ?? 0);
-    if (!coupon.isEnabled) drift.push(`coupon ${code} is disabled`);
+    if (!coupon.isEnabled)
+      drift.push(
+        line(`coupon ${code} is disabled`, {
+          kind: 'coupon',
+          code,
+          state: 'off',
+        })
+      );
     else if (maximumUse > 0 && Number(coupon.used ?? 0) >= maximumUse)
-      drift.push(`coupon ${code} is used up`);
+      drift.push(
+        line(`coupon ${code} is used up`, {
+          kind: 'coupon',
+          code,
+          state: 'usedUp',
+        })
+      );
     else if (
       !canApplyCouponCode(coupon, doc.grandTotal as Money, doc.date as Date)
     )
-      drift.push(`coupon ${code} no longer applies (dates or amounts)`);
+      drift.push(
+        line(`coupon ${code} no longer applies (dates or amounts)`, {
+          kind: 'coupon',
+          code,
+          state: 'notApplicable',
+        })
+      );
   }
-  return [...drift, ...(await loyaltyDrift(fyo, doc))];
+  return [...drift, ...(await loyaltyDriftFacts(fyo, doc))];
 }
 
 /**
@@ -398,9 +446,12 @@ export async function pricingDrift(
  * (another redemption posted since, or points expired), or the program was
  * disabled (by the owner, or by the core at its use limit: "used up").
  */
-export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
+export async function loyaltyDriftFacts(
+  fyo: Fyo,
+  doc: Doc
+): Promise<DriftLine[]> {
   if (!doc.redeemLoyaltyPoints || !doc.loyaltyProgram) return [];
-  const drift: string[] = [];
+  const drift: DriftLine[] = [];
   const program = doc.loyaltyProgram as string;
   const points = Number(doc.loyaltyPoints ?? 0);
   // Lead r9 add: the core's redeemable balance as at the invoice date, so
@@ -409,11 +460,20 @@ export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
   const balance = await redeemableLoyaltyPoints(fyo, doc.party as string, date);
   if (points > balance) {
     drift.push(
-      `the customer has ${balance} loyalty points redeemable on ${date} now, not the ${points} this draft redeems`
+      line(
+        `the customer has ${balance} loyalty points redeemable on ${date} now, not the ${points} this draft redeems`,
+        { kind: 'loyaltyPoints', balance, points, date }
+      )
     );
   }
   if (!(await fyo.db.exists('LoyaltyProgram', program))) {
-    drift.push(`loyalty program ${program} no longer exists`);
+    drift.push(
+      line(`loyalty program ${program} no longer exists`, {
+        kind: 'loyaltyProgram',
+        program,
+        state: 'gone',
+      })
+    );
     return drift;
   }
   const raw = (await fyo.db.get('LoyaltyProgram', program, [
@@ -433,12 +493,69 @@ export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
   const maximumUse = Number(raw.maximumUse ?? 0);
   if (!raw.isEnabled && raw.disabledByUsage)
     drift.push(
-      `loyalty program ${program} is used up (${used} of ${maximumUse} uses)`
+      line(
+        `loyalty program ${program} is used up (${used} of ${maximumUse} uses)`,
+        {
+          kind: 'loyaltyProgram',
+          program,
+          state: 'usedUp',
+          used,
+          limit: maximumUse,
+        }
+      )
     );
-  else if (!raw.isEnabled) drift.push(`loyalty program ${program} is disabled`);
+  else if (!raw.isEnabled)
+    drift.push(
+      line(`loyalty program ${program} is disabled`, {
+        kind: 'loyaltyProgram',
+        program,
+        state: 'off',
+      })
+    );
   // A changed expense account is not drift: the core re-reads it on the
   // posting save and the approval signs it (loyaltyExpenseAccount, shape 3),
   // so the gate refuses an approval for the old one and posts to the new one
   // once approved again.
   return drift;
+}
+
+/**
+ * #86 S3-5 (Product/UX r168): a drift line as facts, so a page words it in
+ * its own language; `text` is the English agents and refusals read.
+ */
+export type DriftFact =
+  | {
+      kind: 'rule';
+      rule: string;
+      item: string;
+      state: 'gone' | 'off' | 'couponOnly' | 'changed' | 'notApplicable';
+    }
+  | {
+      kind: 'coupon';
+      code: string;
+      state: 'gone' | 'off' | 'usedUp' | 'notApplicable';
+    }
+  | { kind: 'loyaltyPoints'; balance: number; points: number; date: string }
+  | {
+      kind: 'loyaltyProgram';
+      program: string;
+      state: 'gone' | 'off' | 'usedUp';
+      used?: number;
+      limit?: number;
+    };
+export type DriftLine = { text: string; fact: DriftFact };
+const line = (text: string, fact: DriftFact): DriftLine => ({ text, fact });
+
+/** The drift in English (posting's refusal, agents' views). */
+export async function pricingDrift(
+  fyo: Fyo,
+  doc: Doc,
+  requested: string[] = []
+): Promise<string[]> {
+  return (await pricingDriftFacts(fyo, doc, requested)).map((d) => d.text);
+}
+
+/** #16: the loyalty part, in English. */
+export async function loyaltyDrift(fyo: Fyo, doc: Doc): Promise<string[]> {
+  return (await loyaltyDriftFacts(fyo, doc)).map((d) => d.text);
 }

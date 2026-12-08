@@ -1,15 +1,19 @@
 <script setup lang="ts">
 /**
  * #12 one sales quote (GET /api/view/quotes/:name): its lines, totals and
- * terms, and the invoices made from it. A quote never posts (postsToLedger
- * false): no approval and no posting step here. A line in another unit
+ * terms, the order it became (#75: "Ordered: SO-1001", linked, and "and N
+ * more" for other live orders; task 75 v2: "Order drafted: SO-1001" while
+ * that order is a draft), the orders made from it (name, date, state, as
+ * the orders list words it) and the invoices made from it. A quote
+ * never posts (postsToLedger false): no approval and no posting step here. A line in another unit
  * (#17) reads as entered ("2 Box at 100.00"), with the stock unit it is
  * stored in under it.
  */
 import { onMounted, watch } from 'vue';
 import type { QuoteView } from '../lib/catalog';
-import { t } from '../lib/session';
+import { t, tn } from '../lib/session';
 import { documentStatusKey } from '../lib/views';
+import { orderShownKey } from '../lib/orders';
 import { amt, day, num } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
@@ -38,6 +42,15 @@ const statusWords = (s: string) => {
   const k = documentStatusKey(s);
   return k ? t(k) : s;
 };
+/** An order's state as the orders list words it (none: no words). */
+const orderWords = (o: { status: string; state?: string }) => {
+  const k = orderShownKey({
+    schemaName: 'SalesOrder',
+    status: o.status,
+    state: o.state ?? '',
+  });
+  return k ? t(k) : '';
+};
 </script>
 
 <template>
@@ -59,6 +72,25 @@ const statusWords = (s: string) => {
         </h1>
         <Badge variant="outline">{{ t('docStatus.Draft') }}</Badge>
       </header>
+      <p v-if="quote.data.value.orderedAs" data-test="quote-outcome">
+        {{
+          t(
+            quote.data.value.orderedAsStatus === 'draft'
+              ? 'quotes.orderDrafted'
+              : 'quotes.ordered'
+          )
+        }}{{ ' '
+        }}<router-link
+          :to="{ name: 'order', params: { name: quote.data.value.orderedAs } }"
+          class="link id"
+          >{{ quote.data.value.orderedAs }}</router-link
+        ><template v-if="quote.data.value.orderedMore"
+          >{{ ' '
+          }}{{
+            tn('quotes.orderedMore', quote.data.value.orderedMore)
+          }}</template
+        >
+      </p>
       <Alert tone="info" data-test="quote-never-posts">{{
         t('quotes.neverPosts')
       }}</Alert>
@@ -201,6 +233,31 @@ const statusWords = (s: string) => {
           <span class="text-text-muted">{{ t('quotes.terms') }}:</span>{{ ' '
           }}{{ quote.data.value.terms }}
         </p>
+      </Card>
+
+      <Card class="p-4 space-y-2" data-test="quote-orders">
+        <h2 class="font-semibold text-lg">{{ t('quotes.ordersTitle') }}</h2>
+        <p v-if="!quote.data.value.orders?.length" class="text-text-muted">
+          {{ t('quotes.noOrders') }}
+        </p>
+        <ul v-else class="space-y-1">
+          <li
+            v-for="o in quote.data.value.orders"
+            :key="o.name"
+            class="flex flex-wrap gap-x-2"
+            data-test="quote-order"
+          >
+            <router-link
+              :to="{ name: 'order', params: { name: o.name } }"
+              class="link id"
+              >{{ o.name }}</router-link
+            >
+            <span>{{ o.date ? day(o.date) : '' }}</span>
+            <span class="text-text-muted" data-test="quote-order-state">{{
+              orderWords(o)
+            }}</span>
+          </li>
+        </ul>
       </Card>
 
       <Card class="p-4 space-y-2" data-test="quote-invoices">

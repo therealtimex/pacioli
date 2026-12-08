@@ -48,6 +48,7 @@ import {
   lineSpec,
   validateContent,
 } from './invoices';
+import { SALES_ORDER, orderStateOf } from './orders';
 
 export const SALES_QUOTE = 'SalesQuote';
 
@@ -75,26 +76,51 @@ async function invoicesFrom(fyo: Fyo, quote: string) {
 
 /**
  * #75 (lead r128, S3-6): the sales orders made from `quote`, oldest first,
- * with each order's status (draft, confirmed, closed, cancelled).
+ * with each order's status (draft, confirmed, closed, cancelled). With
+ * `withState` (get_quote; task 75 v2), each also with its state as
+ * get_order gives it (open, partly done, to bill, ..., closed, cancelled).
  */
-async function ordersFrom(fyo: Fyo, quote: string) {
-  const rows = (await fyo.db.getAllRaw('SalesOrder', {
+async function ordersFrom(fyo: Fyo, quote: string, withState = false) {
+  const rows = (await fyo.db.getAllRaw(SALES_ORDER, {
     fields: ['name', 'date', 'grandTotal', 'status'],
     filters: { quote },
     orderBy: 'created',
     order: 'asc',
   })) as Record<string, unknown>[];
-  return rows.map((r) => ({
-    name: r.name as string,
-    date: dateToISO(r.date),
-    grandTotal: moneyToString(fyo.pesa(r.grandTotal as string)),
-    status: (r.status as string) || 'draft',
-  }));
+  const out = [];
+  for (const r of rows) {
+    const name = r.name as string;
+    out.push({
+      name,
+      date: dateToISO(r.date),
+      grandTotal: moneyToString(fyo.pesa(r.grandTotal as string)),
+      status: (r.status as string) || 'draft',
+      ...(withState
+        ? { state: await orderStateOf(fyo, { schemaName: SALES_ORDER, name }) }
+        : {}),
+    });
+  }
+  return out;
 }
 
-/** The newest order made from the quote that isn't cancelled; else null. */
-const orderedAs = (orders: { name: string; status: string }[]) =>
-  [...orders].reverse().find((o) => o.status !== 'cancelled')?.name ?? null;
+/**
+ * The order the quote became: the newest live (not cancelled) order, and
+ * (#75 task 75 v2, lead: "Ordered" only for a confirmed order) a confirmed
+ * or closed one before a draft: the newest of those, else the newest
+ * draft; null when every order is cancelled or there is none.
+ */
+const orderedAsOf = (orders: { name: string; status: string }[]) => {
+  const live = [...orders].reverse().filter((o) => o.status !== 'cancelled');
+  return live.find((o) => o.status !== 'draft') ?? live[0] ?? null;
+};
+
+/**
+ * #75 (task 75): how many other orders not cancelled were made from it,
+ * besides `orderedAs` (0 when none), so the page can say "SO-… and N more"
+ * from the same rule as the agent's answer.
+ */
+const orderedMore = (orders: { status: string }[]) =>
+  Math.max(0, orders.filter((o) => o.status !== 'cancelled').length - 1);
 
 /**
  * A quote's amounts at the currency's minor unit. The core rounds only
@@ -135,15 +161,23 @@ export async function serializeQuote(fyo: Fyo, doc: Doc) {
     priceList: (doc.priceList as string) || null,
     postsToLedger: false,
     invoices: await invoicesFrom(fyo, doc.name as string),
-    // #75 (lead r128, S3-6): the orders made from it, and the one it
-    // became (null: none, or all cancelled).
-    ...(await quoteOrders(fyo, doc.name as string)),
+    // #75 (lead r128, S3-6): the orders made from it, each with its state
+    // (task 75 v2), and the one it became (null: none, or all cancelled).
+    ...(await quoteOrders(fyo, doc.name as string, true)),
   };
 }
 
-async function quoteOrders(fyo: Fyo, quote: string) {
-  const orders = await ordersFrom(fyo, quote);
-  return { orders, orderedAs: orderedAs(orders) };
+async function quoteOrders(fyo: Fyo, quote: string, withState = false) {
+  const orders = await ordersFrom(fyo, quote, withState);
+  const as = orderedAsOf(orders);
+  return {
+    orders,
+    orderedAs: as?.name ?? null,
+    // #75 task 75 v2: its status (confirmed, closed, draft; null: none), so
+    // the page says "Ordered" or "Order drafted".
+    orderedAsStatus: as?.status ?? null,
+    orderedMore: orderedMore(orders),
+  };
 }
 
 const quoteFields = {
@@ -492,7 +526,7 @@ export const getQuoteTool: ReadTool = {
   name: 'get_quote',
   kind: 'read',
   description:
-    'One sales quote: customer, date, lines, totals, terms, the invoices made from it (name, date, grand total, status), and (#75) the sales orders made from it (name, date, grand total, status) with `orderedAs`, the order it became (the newest not cancelled; null: none).',
+    'One sales quote: customer, date, lines, totals, terms, the invoices made from it (name, date, grand total, status), and (#75) the sales orders made from it (name, date, grand total, status, and its state as get_order gives it) with `orderedAs`, the order it became (the newest confirmed or closed one, else the newest draft; null: none, or all cancelled), `orderedAsStatus`, its status (confirmed, closed or draft; null), and `orderedMore`, how many other orders not cancelled.',
   input: getInput,
   async run(ctx, input: InferShape<typeof getInput.shape>) {
     return serializeQuote(
@@ -527,7 +561,7 @@ export const listQuotesTool: ReadTool = {
   name: 'list_quotes',
   kind: 'read',
   description:
-    'Sales quotes, newest first: name, status, customer, date, grand total, the invoices made from each, and (#75) the sales orders made from each with `orderedAs`, the order it became (the newest not cancelled; null: none). Filter by party, by invoiced or by ordered (true or false).',
+    "Sales quotes, newest first: name, status, customer, date, grand total, the invoices made from each, and (#75) the sales orders made from each (name, date, grand total, status; get_quote adds each one's state) with `orderedAs`, the order it became (the newest confirmed or closed one, else the newest draft; null: none, or all cancelled), `orderedAsStatus`, its status (confirmed, closed or draft; null), and `orderedMore`, how many other orders not cancelled. Filter by party, by invoiced or by ordered (true or false; a draft order counts as ordered).",
   input: listInput,
   async run(ctx, input: InferShape<typeof listInput.shape>) {
     const { fyo } = ctx;

@@ -100,7 +100,7 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 
 - **Build it and open it:** `yarn gallery:build` writes static files to `ui/gallery/dist` (not committed). Then `yarn gallery:preview` serves them to this computer only (127.0.0.1, port 7468, or `--port <n>`; `--port 0` takes a free one) and prints the address to open. Opening `index.html` as a file gives a blank page: the browser refuses its script from `file://`. The preview is a small server on Node's `http` (`ui/gallery/preview.mjs`), read-only, serving the build's own files and nothing else. The assets are relative, so the same files also work under any path: `--base /pacioli/` serves them where GitHub Pages does. `yarn gallery:typecheck` checks the gallery with the UI's types.
 - **Published:** on GitHub Pages, at `https://therealtimex.github.io/pacioli/`. The workflow `.github/workflows/gallery-pages.yml` runs on a push to master that touches the UI: it builds the gallery, checks the built folder (`node ui/gallery/check.cjs ui/gallery/dist`) and publishes that folder only. The check refuses a fetch or other network call, an `/api/` address, an Authorization header, a token-shaped string, a local path, a local address, and any host but GitHub (the repository's links) and `www.w3.org` (SVG's namespace). It needs no secret.
-- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. At 1024 the frame also draws the sidebar, as a 256 px band, and puts the page in a 768 px `content` container, so the `@container content` rules (the approvals list's cards, the ledger's) apply as in the app. At the other widths the sidebar is hidden and the container is the whole frame. The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`. The bar takes its own height and the frame the rest of the window, so the page doesn't scroll as well as the frame (with under 16rem left, the frame stays 16rem and the page scrolls).
+- **The review bar:** the page (a component), the scenario (one state, or all of them), the theme and the width (1920, 1280, 1024 with the sidebar open, 560, 390). The page draws in an iframe at that width, so the app's media queries apply. At 1024 the frame also draws the sidebar, as a 256 px band, and puts the page in a 768 px `content` container, so the `@container content` rules (the ledger's cards) apply as in the app. At the other widths the sidebar is hidden and the container is the whole frame. The address keeps the choice: a review can link straight to `#page=button&scenario=focus&theme=dark&width=390`. The bar takes its own height and the frame the rest of the window, so the page doesn't scroll as well as the frame (with under 16rem left, the frame stays 16rem and the page scrolls).
 - **Focus states:** one page can focus one element only, so under All states a focus state looks like its default. Each one links "Show this state alone", which opens the review bar on it with its focus ring, as a modal dialog's link does.
 - **No server, no token:** the gallery calls no API, stores nothing and holds no token. The sample company is Larkspur Coffee Roasters (sample), USD, in `ui/gallery/sample/`: synthetic only, and pure data (only `import type`).
 - **The sample data is a contract:** it is typed with the view API's own types (`agent-tools/viewTypes.ts`, types only, and the UI's `lib/views.ts`), so a change of shape fails `yarn gallery:typecheck`. `testApprovalUi` also compares its keys with the suite's server.
@@ -126,32 +126,33 @@ The Pacioli design gallery (`ui/gallery/`, #77) draws the real components from `
 Check every page at these widths:
 
 - **A wide window, 1920 px** (or 1440 px with the sidebar hidden): nothing is stretched past its page's width, and there's no centred empty band.
-- **1280 px:** desktop. Tables in full, except the approvals list with the sidebar open (cards, below).
+- **1280 px:** desktop. Tables in full. The approvals inbox is a list of rows at every width (task 70).
 - **1024 px with the sidebar open:** about 720 px of content. Side-by-side layouts (the decision panel, the till's pay box) stack here, because they follow the content's width, not the window's (a container query on the content). Here:
 
-  - The approvals list is cards. It is a table from 66 rem of content (a 1312 px window with the sidebar open), and in it document numbers, dates, the requester and a decider's id wrap only between words, never inside one ("JV-1004" and "verifier-invariants" stay whole). Check it in both themes: dark's font is the wider.
+  - In the approvals inbox's rows, dates, the time asked, the request's id and a decider's id wrap only between words, never inside one ("APR-0007" and "delegate:spend-policy-v1" stay whole). Check it in both themes: dark's font is the wider.
   - The general ledger is cards too. It is a table from 52 rem of content, where a row's document wraps between its type and its number.
   - The trial balance fits as a table: a long account name wraps at its spaces.
 
   Check fits in both themes: light uses the system font and dark uses Plus Jakarta Sans, so the same table differs in width by up to about 20 px.
 
 - **560 px:** the RealTimeX Local App panel.
-  - The approvals list and bank accounts become cards.
-  - The bank statement, a document's ledger lines, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
+  - Bank accounts become cards. The approvals inbox keeps its rows; their parts wrap.
+  - A document's lines (on the review page and the document page) and the document page's ledger are cards up to 639 px (`tbl-cards-wide`; #71). The bank statement, an invoice's items and taxes, and a payment's references keep their tables and fit the panel: long names wrap in their cells.
   - **A ledger with foreign columns** (currency, foreign amount, rate) is too wide for the panel as a table, so it is cards up to 639 px (`tbl-cards-wide`). So is the approver action log.
   - **A draft form's lines** (#11) are stacked, labelled fields in a bordered box up to 639 px, and one row of fields from 640 px.
   - **The financial statements** (profit and loss, balance sheet, general ledger) are cards up to 639 px too (`tbl-cards-wide`). Each figure is labelled with its column: the period, or the comparison's period.
   - **Month end, quotes, prices and units** (v0.3) use the same patterns: the quote list, a quote's lines, the unreconciled bank lines and the lock history are cards up to 639 px (`tbl-cards-wide`); price lists, rates and units are cards below 480 px (`tbl-cards`). A bank line's description wraps anywhere (`cell-text`).
-- **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways.
+- **Wide reports:** a profit and loss by month for a whole year, with a comparison, has 26 figure columns and cannot fit 1280 px. It is the one table that scrolls sideways, inside its own box: the box can take focus (so the keyboard scrolls it), and from 640 px the account column stays in place (`tbl-sticky`). The page itself never scrolls sideways. Every statement's box is focusable and named (#71): a region labelled with the statement ("Profit & loss: scrolls sideways when wider than the page"), or the tab panel its tab names (the trial balance, budgets).
 - **The navigation** (#71) is a left sidebar from 1024 px, 16 rem wide:
 
-  - Pacioli and the company at the top, then Home and Approvals;
-  - then three groups: Trading (Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
+  - Pacioli and the company at the top, then Home and Approvals, with how many requests wait for a decision beside Approvals (none shown at 0, or when the count can't be read). It is read again after each page change, and at once after an approval, a rejection, a post, a request for approval or a till's closing made in the app. The number is hidden from screen readers, which hear "3 waiting" instead;
+  - then three groups: Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end) and Manage (Lists, Agent activity, Settings, Companies);
+  - Sales holds quotes, orders and New sales invoice; Purchases, purchase orders and New purchase invoice. Orders are one page for both sides (`?side=purchase`), and an order's own page opens the section of its side. So does a document's page: a sales invoice, quote or order opens Sales, a purchase invoice or order Purchases (its pages under it, none current); other documents open none. Cost centres are a column of the profit and loss (Reports), and their list stays in Lists. Every older address opens the same page;
   - a section's pages show under it while one of them is open. The open section is bold, without the fill: only the current page looks selected;
   - at the foot, the account (name and role) opens the theme, the language and Sign out;
   - **Hide** gives the page the full width and is remembered on the device; Menu in the bar brings the sidebar back.
 
-  Below 1024 px, one row: Menu · Pacioli · company. Menu opens the same list as a modal panel from the left:
+  Below 1024 px, one row: Menu (with the waiting count) · Pacioli · company. Menu opens the same list as a modal panel from the left:
 
   - focus starts on the current page's item, and the page behind doesn't scroll;
   - Escape, Close or the backdrop give focus back to Menu;

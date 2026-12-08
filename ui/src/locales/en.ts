@@ -35,64 +35,52 @@ export default language({
 
     'signin.title': 'Sign in',
     'signin.intro':
-      'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver token. The agent never has this token.',
+      'An agent drafts the books; nothing posts until you approve it. To approve or reject, sign in with the approver key. The agent never has this key.',
     'signin.where.file':
-      'The approver token is in this file, on the computer running Pacioli:',
+      'The approver key is in this file, on the computer running Pacioli:',
     'signin.where.copy':
       'To put it on your clipboard without showing it, run this command in a terminal on that computer, then paste here:',
     'signin.where.copyButton': 'Copy the command',
     'signin.where.copied':
-      'Command copied. Run it in a terminal, then paste the token here.',
+      'Command copied. Run it in a terminal, then paste the key here.',
     'signin.where.copyFailed':
       'Could not copy. Select the command and copy it.',
     'signin.where.env':
-      'This server takes its approver token from the PACIOLI_APPROVER_TOKEN setting it was started with, not from a file. Ask whoever started it.',
+      'This server takes its approver key from the PACIOLI_APPROVER_TOKEN setting it was started with, not from a file. Ask whoever started it.',
     'signin.where.plugin':
-      'This Pacioli was installed as a RealTimeX plugin. Its approver token was shown once, at setup. If you don’t have it, reset it on the setup page.',
+      'This Pacioli was installed as a RealTimeX plugin. Its approver key was shown once, at setup. If you don’t have it, reset it on the setup page.',
     'signin.where.setupLink': 'Open the setup page',
     'signin.where.unknown':
-      'The token is in the file approver.token in Pacioli’s data directory, on the computer running Pacioli.',
+      'The key is in the file approver.token in Pacioli’s data folder, on the computer running Pacioli.',
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Approver or cashier token',
+    'signin.token': 'Approver key or cashier sign-in',
     'signin.name': 'Your name',
     'signin.nameHelp': 'Recorded with every decision you make.',
     'signin.submit': 'Sign in',
     'signin.checking': 'Checking…',
     'signin.session':
-      'The token is kept only in this browser tab until you sign out or close it.',
-    'signin.needToken': 'Paste the approver token.',
+      'The key is kept only in this browser tab until you sign out or close it.',
+    'signin.needToken': 'Paste the approver key or the cashier’s sign-in.',
     'signin.needName': 'Enter your name.',
-    'signin.wrongToken': 'That token was refused: {message}',
+    'signin.wrongToken': 'That key was refused.',
     'signin.agentToken':
-      'That is the agent’s token. It cannot approve anything. Use the approver token.',
+      'That is the agent’s key. It can’t approve anything: use the approver key.',
     'signin.disabled': 'The server cannot take decisions: {message}',
-    'signin.expired': 'Your token was refused; sign in again. ({message})',
+    'signin.expired': 'Your key was refused; sign in again.',
 
     'list.title': 'Approvals',
     'list.filter': 'Status',
     'list.empty': 'Nothing here.',
     'list.emptyPending': 'Nothing is waiting for your approval.',
-    'list.col.id': 'Id',
-    'list.col.kind': 'Kind',
-    'list.col.documents': 'Documents',
-    'list.col.dates': 'Dates',
-    'list.col.requestedBy': 'Requested by',
-    'list.col.requestedAt': 'Requested at',
-    'list.col.reason': 'Agent’s reason',
     'list.col.status': 'Status',
     'list.refresh': 'Refresh',
-    'list.count': '{count} shown',
 
-    'filter.all': 'All',
-    'filter.pending': 'Pending',
     'filter.approved': 'Approved',
     'filter.rejected': 'Rejected',
     'filter.superseded': 'Superseded',
 
-    'kind.batch': 'Batch',
-    'kind.single': 'Single',
     'action.submit': 'Post',
     'action.cancel': 'CANCEL',
 
@@ -105,6 +93,7 @@ export default language({
     'status.stale': 'Changed since request',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
+    'status.askedAgain': 'Asked again',
     'status.unused': 'Not used',
     'filter.unused': 'Not used',
     'unused.posted': 'Not used: {document} was posted under another approval.',
@@ -237,11 +226,46 @@ export default language({
     'signedPosting.col.credit': 'Credit',
     'signedPosting.col.total': 'Total',
     'signedPosting.same': 'The draft still posts exactly this.',
+    // #87 S4 (lead r173): over "It doesn't post as it stands": the content.
+    'signedPosting.sameContent':
+      'The draft is unchanged since the request: these are still its lines.',
     'signedPosting.partyNote':
       'The signed rows name the document’s party on each account.',
     'signedPosting.differsTitle': 'The draft now posts differently.',
     'signedPosting.differs':
       '{account}: approved {approved}, now {now}. This approval is stale: ask the agent to request approval again.',
+    'signedPosting.pricingTitle':
+      'Posting would refuse this draft as it stands.',
+    'signedPosting.pricing':
+      'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again.',
+    'batch.itemState.missing': 'deleted',
+    'batch.itemState.cancelled': 'cancelled',
+    'batch.itemState.submitted': 'already posted',
+    'batch.itemState.changed': 'changed since the request',
+    'batch.itemState.postsDifferently': 'posts differently',
+    'batch.itemState.pricingChanged': 'pricing changed',
+    'drift.rule.gone': 'pricing rule {rule} on {item} no longer exists',
+    'drift.rule.off': 'pricing rule {rule} on {item} is switched off',
+    'drift.rule.couponOnly':
+      'pricing rule {rule} on {item} now applies only with a coupon code',
+    'drift.rule.changed':
+      'pricing rule {rule} on {item} changed since the draft',
+    'drift.rule.notApplicable':
+      'pricing rule {rule} no longer applies to {item} (dates, quantity or amount)',
+    'drift.coupon.gone': 'coupon {code} no longer exists',
+    'drift.coupon.off': 'coupon {code} is switched off',
+    'drift.coupon.usedUp': 'coupon {code} is used up',
+    'drift.coupon.notApplicable':
+      'coupon {code} no longer applies (dates or amounts)',
+    'drift.loyaltyPoints':
+      'the customer has {balance} loyalty points to redeem on {date} now, not the {points} this draft redeems',
+    'drift.loyaltyProgram.gone': 'loyalty program {program} no longer exists',
+    'drift.loyaltyProgram.off': 'loyalty program {program} is switched off',
+    'drift.loyaltyProgram.usedUp': 'loyalty program {program} is used up',
+    'drift.loyaltyProgram.usedUpOf':
+      'loyalty program {program} is used up ({used} of {limit} uses)',
+    'signedPosting.pricingSwitchOn':
+      'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again, or switch {names} back on.',
     'signedPosting.nothing': 'nothing',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -377,6 +401,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Inactive (not received)',
     'stock.serialStatus.Delivered': 'Delivered',
     'status.invalid': 'INVALID',
+    'status.unverifiable': 'Needs a new request',
 
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
@@ -450,6 +475,7 @@ export default language({
     'doc.total': 'Total',
     'line.exchangeDifference': 'exchange difference',
     'line.fxAdjustment': 'FX adjustment',
+    'line.loyaltyPoints': 'loyalty points redeemed: {count}',
     'partial.writeoff':
       'Write-off or payment taxes are not itemised in these lines.',
     'partial.discount': 'Discounts are not itemised in these lines.',
@@ -513,6 +539,7 @@ export default language({
     'decide.confirmAs': 'As {label}',
     'approverKind.human': 'Human',
     'approverKind.delegate': 'Delegate',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Give a reason.',
     'decide.needName':
@@ -545,6 +572,16 @@ export default language({
     'decision.signatureInvalid':
       'SIGNATURE INVALID: this decision was not made through the approver surface.',
     'decision.signatureUnknown': 'Signature not checked',
+    'decision.signatureEarlierKey':
+      "Decided with an earlier approver key, replaced since: Pacioli can't check this signature with today's key.",
+    'decision.signatureNoKey':
+      "No approver key was recorded with this decision, and today's key doesn't verify it: Pacioli can't check this signature.",
+    'decision.approveAgain':
+      "It doesn't post as it stands: request approval again, and approve the new request.",
+    'decision.approveAgainAgent':
+      "It doesn't post as it stands: ask the agent to request approval again, then approve the new request.",
+    'decision.approveAgainTill':
+      "It doesn't post as it stands: ask for approval again on its till session page, then approve the new batch. Its till session:",
     'decision.posted': 'Posted at {at} by {by}',
 
     'block.integrity': 'the batch fails its integrity check',
@@ -554,6 +591,8 @@ export default language({
     'block.unbalancedDoc': 'the document does not balance',
     'block.snapshot': 'the stored content does not match its hash',
     'block.stale': 'the document changed since the request',
+    'block.pricingDrift':
+      'its pricing or loyalty redemption changed since the request',
 
     // Read-only views (WP5)
     'nav.home': 'Home',
@@ -670,11 +709,21 @@ export default language({
       'Cash at the start {opening} + net change {change} = cash at the end {closing}, as the cash accounts say.',
     'cf.tieOutBroken':
       "Cash at the start {opening} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
+    'cf.tieOutBrought':
+      'Cash at the start {opening} + opening balances brought in {brought} + net change {change} = cash at the end {closing}, as the cash accounts say.',
+    'cf.tieOutBroughtBroken':
+      "Cash at the start {opening} + opening balances brought in {brought} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.tieOutColumns': 'How each column adds up',
+    'cf.tieOutColumnsBroken': "How each column adds up: one doesn't tie out",
     'side.dr': 'Dr',
     'side.cr': 'Cr',
     'home.fiscalYear': 'fiscal year',
     'home.waiting': 'Waiting for approval',
     'home.waitingCount': '{what} waiting',
+    // #86 S4 (lead r173): how many of them changed since the request.
+    'home.waitingCountChanged':
+      '{what} waiting, {changed} of them changed since the request',
     'home.bankHidden.one':
       '{count} bank account with no balance, no statement and no lines is not listed here.',
     'home.bankHidden.other':
@@ -826,6 +875,7 @@ export default language({
     'history.title': 'History',
     'history.drafted': 'Drafted',
     'history.requested': 'Approval asked',
+    'history.requestedAgain': 'Approval asked again',
     'history.approved': 'Approved',
     'history.rejected': 'Rejected',
     'history.posted': 'Posted',
@@ -980,6 +1030,15 @@ export default language({
     'own.draftedInUi': 'drafted in the UI',
     'own.draftedBy': 'Drafted in the approval UI by {name}',
     'own.reasonLabel': 'Reason given',
+    'own.requestAgainText':
+      "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
+    'own.requestAgain': 'Ask for approval again',
+    'own.askedAgainFor': 'Asked again by {by} at {at}, for {drafter}’s draft.',
+    'own.askedAgainBy': 'Asked again by {by} at {at}.',
+    'own.earlierKey': '{id} was approved with an earlier approver key.',
+    'own.earlierInvalid':
+      '{id} was approved, but its signature doesn’t verify under today’s key.',
+    'own.requestedAgain': 'Asked for approval again:',
     'own.requestFailed': 'Not asked for approval: {message}',
     'own.failed': 'Not approved or posted: {message}',
     'own.note.self':
@@ -1024,6 +1083,9 @@ export default language({
     'settings.confirm.send': 'Yes, change it',
     'settings.log.title': 'Approver actions',
     'settings.log.empty': 'No changes yet.',
+    'settings.log.keyReplaced': 'Approver key replaced: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli started with a different approver key. Approvals decided with the earlier key post nothing until they are asked for again and approved.',
     'settings.log.id': 'Id',
     'settings.log.at': 'When',
     'settings.log.who': 'Who',
@@ -1119,16 +1181,25 @@ export default language({
     'close.history.none': 'not closed',
     'quotes.title': 'Quotes',
     'quotes.intro':
-      'Sales quotes, newest first, with the invoices made from each. A quote never posts.',
+      'Sales quotes, newest first, with the invoices and orders made from each. A quote never posts.',
     'quotes.filter.all': 'All',
-    'quotes.filter.open': 'Not invoiced',
+    // #75 task 75 v2: open, nothing made from it (no invoice, no order).
+    'quotes.filter.open': 'Open',
+    'quotes.filter.notInvoiced': 'Not invoiced',
     'quotes.filter.invoiced': 'Invoiced',
     'quotes.empty': 'No quotes here.',
     'quotes.col.quote': 'Quote',
     'quotes.col.customer': 'Customer',
     'quotes.col.total': 'Total',
-    'quotes.col.invoices': 'Invoices made from it',
-    'quotes.notInvoiced': 'Not invoiced',
+    'quotes.col.invoices': 'Invoices and orders',
+    // #75 task 75 v2: no invoice and no order made from it.
+    'quotes.nothingYet': 'None yet',
+    // #75: a quote that became an order, then the order's name, linked.
+    'quotes.ordered': 'Ordered:',
+    // #75 task 75 v2 (lead): the order it became is still a draft.
+    'quotes.orderDrafted': 'Order drafted:',
+    'quotes.orderedMore.one': 'and {count} more',
+    'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
     'quotes.back': '← All quotes',
     'quotes.heading': 'Quote',
@@ -1138,6 +1209,8 @@ export default language({
     'quotes.terms': 'Terms',
     'quotes.invoicesTitle': 'Invoices made from this quote',
     'quotes.noInvoices': 'None yet.',
+    'quotes.ordersTitle': 'Orders made from this quote',
+    'quotes.noOrders': 'None yet.',
     'prices.title': 'Prices & units',
     'prices.intro':
       "Price lists give a line its rate when an agent drafts it; units let a line be entered in boxes, packs or other units and stored in the item's stock unit. Read-only here.",
@@ -1197,6 +1270,7 @@ export default language({
     'cf.exchangeEffect': 'Effect of exchange rate changes on cash',
     'cf.netChange': 'Net change in cash',
     'cf.openingCash': 'Cash at the beginning',
+    'cf.openingBalances': 'Opening balances brought in',
     'cf.closingCash': 'Cash at the end',
     'cf.line.depreciation': 'Depreciation and amortisation',
     'cf.line.provisions': 'Provisions',
@@ -1252,6 +1326,8 @@ export default language({
     'ce.col.retainedEarnings': 'Retained earnings',
     'ce.col.unclosedProfit': 'Profit not yet closed',
     'ce.row.opening': 'Opening balance',
+    'ce.openingBroughtIn':
+      'The opening balance includes the opening balances brought in on {date} ({entries}), where the books start.',
     'ce.row.profit': 'Profit for the period',
     'ce.row.contributions': 'Owner contributions',
     'ce.row.distributions': 'Draws and dividends',
@@ -1425,7 +1501,7 @@ export default language({
     'setup.chart': 'Chart of accounts',
     'setup.fiscalYear': 'Fiscal year',
     'setup.who': 'Who creates it',
-    'setup.token': 'Approver token',
+    'setup.token': 'Approver key',
     'setup.create': 'Create the company…',
     'setup.confirm.title': 'Create this company?',
     'setup.confirm.send': 'Yes, create it',
@@ -1437,14 +1513,14 @@ export default language({
     'setup.issue.currency': 'A three-letter currency code, e.g. VND.',
     'setup.issue.start': "Give the fiscal year's first day.",
     'setup.issue.chart': "Choose one of the country's charts.",
-    'setup.issue.token': 'Give the approver token.',
-    'setup.refused.token': 'That is not the approver token.',
+    'setup.issue.token': 'Give the approver key.',
+    'setup.refused.token': 'That isn’t the approver key.',
     'setup.refused.agent':
-      "That is the agent's token: agents do not create the company.",
+      'That is the agent’s key: agents don’t make the company.',
     'setup.refused.exists':
       'A company exists already: setup creates it once. Sign in instead.',
     'setup.refused.notConfigured':
-      'The server has no approver token configured; tell whoever runs it.',
+      'The server has no approver key set; tell whoever runs it.',
     'setup.refused.invalid': 'The server refused a field.',
     'setup.countryHelp':
       'The country proposes the currency, chart, fiscal year and date format below; change any of the first three.',
@@ -1455,25 +1531,25 @@ export default language({
     'setup.dateFormat': 'Date format',
     'setup.dateFormatHelp': "Set by the country; it can't be changed here.",
     'setup.tokenHelp':
-      'The approver token you saved (it is also in the approver.token file in the data folder). It stays in this browser tab only.',
+      'The approver key you saved (it is also in the approver.token file in the data folder). It stays in this browser tab only.',
     'setup.tokenFromAbove':
-      'Filled from the token shown above. It stays in this browser tab only.',
+      'Filled from the key shown above. It stays in this browser tab only.',
     'setup.tokenShownElsewhere':
-      'The token was already shown (on /setup or before a reload): give the one you saved.',
+      'The key was already shown (on /setup or before a reload): give the one you saved.',
     'setup.confirm.what':
       "This creates the company's books: the company, its chart of accounts and its fiscal year, as below. It is done once.",
     'setup.issue.end':
       'No one-year fiscal year ends that day; give the first day instead.',
-    'setup.issue.saved': 'Save the approver token first, then tick the box.',
-    'setup.refused.claim': 'Show the approver token above first, and save it.',
-    'setup.claim.title': 'Your approver token',
+    'setup.issue.saved': 'Save the approver key first, then tick the box.',
+    'setup.refused.claim': 'Show the approver key above first, and save it.',
+    'setup.claim.title': 'Your approver key',
     'setup.claim.once': 'Pacioli shows it once.',
     'setup.claim.save': 'Save it in your password manager before you go on.',
     'setup.claim.use':
       'You create the company with it, then sign in and approve with it.',
     'setup.claim.never':
       'Never give it to an agent, paste it into a chat, or save it where an agent can read it. An agent that has it can approve its own work.',
-    'setup.claim.show': 'Show my approver token',
+    'setup.claim.show': 'Show my approver key',
     'setup.claim.copy': 'Copy',
     'setup.claim.copied': 'Copied.',
     'setup.claim.copyFailed': 'Could not copy: select it and copy it yourself.',
@@ -1481,9 +1557,9 @@ export default language({
       'This page will not show it again. After a reload it is gone: you give the one you saved.',
     'setup.claim.saved': 'I saved it in my password manager.',
     'setup.claim.shown':
-      'The approver token was already shown. Give the one you saved below.',
+      'The approver key was already shown. Give the one you saved below.',
     'setup.claim.browserOnly':
-      'The token is shown only to this page, opened in a browser on this computer.',
+      'The key is shown only to this page, opened in a browser on this computer.',
     'setup.dateFormatExample': '{pattern} (e.g. {example})',
     'sources.pdf.prev': 'Previous page',
     'sources.pdf.next': 'Next page',
@@ -1766,7 +1842,7 @@ export default language({
     'till.title': 'Till',
     'till.ownerRun': 'Anyone at this screen can approve.',
     'till.ownerRunHelp':
-      'This till is signed in with the approver token, so it can approve and post as well as sell. Use it only in a shop the owner runs, and sign out before leaving it.',
+      'This till is signed in with the approver key, so it can approve and post as well as sell. Use it only in a shop the owner runs, and sign out before leaving it.',
     'till.toClose': 'Close the till',
     'till.toSessions': 'Till sessions',
     'till.toTill': 'Back to the till',
@@ -1849,7 +1925,8 @@ export default language({
     'till.issue.discount': 'The discount is a percentage from 0 to 100.',
     'till.issue.stock': 'Only {available} {unit} available.',
     'till.customer': 'Customer',
-    'till.customerRequired': 'Choose a customer: this till has no default one.',
+    'till.customerRequiredDefault':
+      'Choose a customer. This till’s default is “{name}”.',
     'till.wait.closing':
       "Session {session} is closed and waits for the owner's approval. Once the owner approves and posts it, you can open your own.",
     'till.wait.approved':
@@ -2072,7 +2149,7 @@ export default language({
     'till.session.asked': 'Asked for approval again:',
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.againHelp':
-      'The session’s batch can no longer post as it is (it changed, or was rejected). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
+      'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Cash',
@@ -2243,6 +2320,57 @@ export default language({
     'budgets.monthsChanged.other': '({count} months changed)',
     'budgets.more.one': '{count} more account',
     'budgets.more.other': '{count} more accounts',
+    // #93: projects compared (lib/projectComparison.ts).
+    'nav.projectComparison': 'Projects compared',
+    'budgets.toProjects': 'Compare projects (events) across years',
+    'budgets.onlyYear':
+      'Only {project}’s lines and entries in this budget’s year. The whole event, including deposits paid the year before:',
+    'budgets.compareProject': 'Compare {project} across years',
+    'projects.title': 'Projects compared',
+    'projects.intro':
+      'Projects side by side, such as an event year after year: for each account, each project’s budget, actual and actual as a percentage of budget, and the change from the project before it. The agent sets the budgets; this page shows them and changes nothing.',
+    'projects.toBudgets': 'Back to Budgets',
+    'projects.chosen': 'Projects to compare, in order',
+    'projects.pick':
+      'Choose the projects to compare, oldest first. Each one is compared with the one before it.',
+    'projects.earlier': 'Move {project} earlier',
+    'projects.later': 'Move {project} later',
+    'projects.remove': 'Remove {project}',
+    'projects.add': 'Add a project',
+    'projects.addChoose': 'Choose a project…',
+    'projects.none': 'No project yet. Projects are set up under',
+    'projects.noneLink': 'Cost centres and projects',
+    'projects.help':
+      'A project’s figures cover the whole project, whatever the dates: every posted entry tagged with it, and every budget line naming it, in any fiscal year. So costs paid in the year before an event count for that event.',
+    'projects.conflict':
+      '{project} has budget lines in {budgets}, both for {year}, so its budget would count twice. Choose one budget for each year below; the other budgets always count.',
+    'projects.overlap.two': '{project} has two budgets for {year}:',
+    'projects.overlap.many': '{project} has {count} budgets for {year}:',
+    'projects.countThese': 'Count these budgets',
+    'projects.counted': 'Budgets counted where they overlap: {budgets}.',
+    'projects.chooseAgain': 'Choose again',
+    'projects.noRows': 'Nothing is budgeted or recorded for these projects.',
+    'projects.frame': 'Projects compared, by account',
+    'projects.percent': '% of budget',
+    'projects.change': 'Change from {previous}',
+    'projects.changePercent': 'Change %',
+    'projects.changeFrom': 'Change from',
+    'projects.figuresLine': 'Budget {budget} · Actual {actual} · {percent}',
+    'projects.figuresNoBudget': 'No budget · Actual {actual}',
+    'projects.changeLine': 'Change from {previous}: {amount} ({percent})',
+    'projects.changeLineAmount': 'Change from {previous}: {amount}',
+    'projects.section.income': 'Income',
+    'projects.section.expense': 'Expenses',
+    'projects.total.income': 'Total income',
+    'projects.total.expense': 'Total expenses',
+    'projects.net': 'Net (income − expenses)',
+    'projects.noBudget': 'no budget',
+    'projects.budgetsTitle': 'Budgets summed for each project',
+    'projects.budgetsSummed': 'Budgets summed',
+    'projects.budgetsOf': '{project}: {budgets}',
+    'projects.budgetsNone': '{project}: no budget',
+    'projects.whole':
+      'Actual is in the account’s own direction: income is money earned (credit − debit), expenses are money spent (debit − credit). Year-end closing entries are left out. Totals include accounts with no budget: a total’s budget adds up the accounts that have one, while its actual counts every account, so an unbudgeted cost raises the total’s percentage. The net’s budget counts a section with no budget as 0. Percentages are rounded to one decimal; “—” means there is nothing to divide by.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Posting would stop: an account is disabled',
     'disabled.item': '{document} posts to {accounts}, now disabled.',
@@ -2397,7 +2525,8 @@ export default language({
     'orders.status.confirmed': 'Confirmed',
     'orders.status.closed': 'Closed',
     'orders.status.cancelled': 'Cancelled',
-    'orders.state.open': 'Nothing delivered or billed yet',
+    // #75 (task 75): goods ordered, nothing delivered (or billed) yet.
+    'orders.state.open': 'Not delivered',
     'orders.state.partlyDone': 'Partly delivered or billed',
     'orders.state.delivered': 'Delivered, not all billed',
     'orders.state.billed': 'Billed, not all delivered',
@@ -2406,7 +2535,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'To bill',
     'orders.state.partlyBilled': 'Partly billed',
-    'orders.state.purchase.open': 'Nothing received or billed yet',
+    'orders.state.purchase.open': 'Not received',
     'orders.state.purchase.partlyDone': 'Partly received or billed',
     'orders.state.purchase.delivered': 'Received, not all billed',
     'orders.state.purchase.billed': 'Billed, not all received',
@@ -2533,9 +2662,9 @@ export default language({
     'companies.act.what.rename':
       'The company’s name only; its id, books and keys stay.',
     'companies.act.what.archive':
-      '{name} closes: its keys stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
+      '{name} closes: its keys stop working, it no longer opens, and its workspace is free. Its books stay on disk. Approved work not yet posted stops this.',
     'companies.act.what.unarchive':
-      '{name} is backed up first, then opened again with its own keys.',
+      '{name} is backed up first, then opened again with its own keys, linked to no workspace.',
     'companies.act.what.reveal':
       'Its approver key is shown on this page only, and the showing is recorded. Whoever has it approves for {name}: never give it to an agent.',
     'companies.act.send.rename': 'Rename',
@@ -2689,7 +2818,7 @@ export default language({
     'cashiers.refused.tokenInvalid':
       'This cashier sign-in doesn’t work: it was revoked, is unknown, or belongs to a company that isn’t open. Ask the approver for a new one.',
     'cashiers.refused.notAllowed':
-      'A cashier sign-in reaches only the till; this needs the approver’s sign-in.',
+      'A cashier sign-in reaches only the till; this needs the approver key.',
     'cashiers.refused.fields':
       'Give the cashier’s full name: at most 140 characters, no control characters.',
     'cashiers.refused.approverFields':
@@ -2810,6 +2939,11 @@ export default language({
     'app.role.owner': 'Owner',
     'app.role.approver': 'Approver',
     'app.role.cashier': 'Cashier',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Sales',
+    'nav.purchases': 'Purchases',
+    'nav.waiting': '{count} waiting',
+    'app.menuWaiting': '{count} waiting for approval',
     // #68 P2 (S1-1, S3-8, S3-11): the agent's refused calls and its key.
     'agentAccess.reason.cashier_sign_ins':
       'Your agent was refused at {at}. This company has cashier sign-ins, so your agent now needs its key on this computer too.',
@@ -2897,7 +3031,7 @@ export default language({
       'In RealTimeX: keep it in RealTimeX secrets, and give the agent the item’s name.',
     'agentKey.where.fileQ': 'Where is it on this computer?',
     'agentKey.where.file':
-      'In the file agent.token, in Pacioli’s data folder, next to the approver token’s file.',
+      'In the file agent.token, in Pacioli’s data folder, next to approver.token.',
     'agentKey.never':
       'Never paste the key into a chat, and never give the agent your approver key.',
     'agentKey.confirm.title': 'Show the agent key?',
@@ -2991,6 +3125,16 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'This company’s agent key came at {at} from a RealTimeX workspace that two companies here are set to, so Pacioli refused it until the owner links one of them.',
     'agentAccess.askOwnerTied': 'Ask the owner on Companies.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'This company’s agent key came at {at} from a RealTimeX workspace two companies here were set to, so Pacioli refused it. Since {linkedAt} this company is linked to that workspace, as the only company left set to it. If its agent works now, dismiss this.',
+    'agentAccess.other.contestTwo':
+      '{names} are set to the same workspace, {slug}, so neither is linked.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Actions',
+    'companies.actionsFor': 'Actions for {name}',
+    'companies.workspace.contestRefusedOnce':
+      '(1 refused call from it, at {since})',
     'agentAccess.short.workspace_tied':
       'From a workspace two companies are set to',
     'companies.workspace.refused.workspace_tied':
@@ -3016,6 +3160,66 @@ export default language({
       'You now keep several companies, so every agent needs its own company’s key, your main company’s agent too. Without it, its calls are refused.',
     'companies.agents.showMain': 'Show your main company’s agent key',
     'companies.agents.done': 'Done',
+    // Task 70 (#70 S2-1): the approvals inbox.
+    'inbox.tab.waiting': 'Waiting for you',
+    'inbox.tab.waitingCount': 'Waiting for you ({count})',
+    'inbox.tab.decided': 'Decided',
+    'inbox.filter.label': 'Show',
+    'inbox.filter.all': 'All decided',
+    'inbox.reviewOldest': 'Review the oldest',
+    'inbox.loadError':
+      'Couldn’t load the approvals. Nothing was decided or posted.',
+    'inbox.retry': 'Try again',
+    'inbox.empty.waiting': 'You’re all caught up.',
+    'inbox.empty.waitingAction': 'Nothing of this action is waiting for you.',
+    'inbox.empty.decided': 'Nothing has been decided yet.',
+    'inbox.empty.decidedFilter': 'Nothing decided matches this filter.',
+    'inbox.toDecided': 'See what was decided',
+    'inbox.partiesMore': '{first} and {count} more',
+    'inbox.askedAt': 'Asked {when}',
+    // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
+    'inbox.approvedBy': 'Approved by {name}',
+    'inbox.rejectedBy': 'Rejected by {name}',
+    'inbox.approvedByDelegate': 'Approved by the Delegate',
+    'inbox.rejectedByDelegate': 'Rejected by the Delegate',
+    'inbox.replacedBy': 'asked again as {id}',
+    'inbox.new': 'New',
+    'inbox.changedSingle':
+      'This document changed since the request. Approving will be refused; ask the agent to request again.',
+    'inbox.atTill': 'at the till',
+    'inbox.daysAgo.one': '{count} day ago',
+    'inbox.daysAgo.other': '{count} days ago',
+    'inbox.posted': 'Posted {posted} of {documents}',
+    'inbox.agentNote': 'Agent:',
+    'inbox.tillSession': 'Till closing',
+    'inbox.shown': 'Showing {shown} of {total}',
+    'inbox.showMore': 'Show more',
+    'inbox.n.SalesInvoice.one': '{count} sales invoice',
+    'inbox.n.SalesInvoice.other': '{count} sales invoices',
+    'inbox.n.SalesInvoice.return.one': '{count} credit note',
+    'inbox.n.SalesInvoice.return.other': '{count} credit notes',
+    'inbox.n.PurchaseInvoice.one': '{count} purchase invoice',
+    'inbox.n.PurchaseInvoice.other': '{count} purchase invoices',
+    'inbox.n.PurchaseInvoice.return.one': '{count} debit note',
+    'inbox.n.PurchaseInvoice.return.other': '{count} debit notes',
+    'inbox.n.Payment.one': '{count} payment',
+    'inbox.n.Payment.other': '{count} payments',
+    'inbox.n.Payment.Receive.one': '{count} payment received',
+    'inbox.n.Payment.Receive.other': '{count} payments received',
+    'inbox.n.Payment.Pay.one': '{count} payment made',
+    'inbox.n.Payment.Pay.other': '{count} payments made',
+    'inbox.n.JournalEntry.one': '{count} journal entry',
+    'inbox.n.JournalEntry.other': '{count} journal entries',
+    'inbox.n.Shipment.one': '{count} shipment',
+    'inbox.n.Shipment.other': '{count} shipments',
+    'inbox.n.Shipment.return.one': '{count} sales return',
+    'inbox.n.Shipment.return.other': '{count} sales returns',
+    'inbox.n.PurchaseReceipt.one': '{count} purchase receipt',
+    'inbox.n.PurchaseReceipt.other': '{count} purchase receipts',
+    'inbox.n.PurchaseReceipt.return.one': '{count} purchase return',
+    'inbox.n.PurchaseReceipt.return.other': '{count} purchase returns',
+    'inbox.n.StockMovement.one': '{count} stock movement',
+    'inbox.n.StockMovement.other': '{count} stock movements',
     // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
     'time.zoned': '{time} ({zone})',
     'time.heading': '{heading} ({zone})',

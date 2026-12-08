@@ -12,6 +12,8 @@
  * host serves it under a sub-path.
  */
 import type { Approval, ApproverKind, Batch } from './view';
+import { inboxSearch } from './inbox';
+import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import { dispositionName, sourceState } from './sources';
@@ -289,6 +291,25 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
    * same body under the same key after no answer. Refusals come in the
    * approval routes' envelope, `{ success: false, error, code, details }`.
    */
+  /**
+   * #71 v2 (task 71, S4 1): who wants to know when the approvals changed
+   * (the shell, to read the waiting count again): told after a decision, a
+   * request (asked or asked again), a post and a till's closing went
+   * through; never after a refusal, a read or a draft.
+   */
+  const changeListeners = new Set<() => void>();
+  const changing = async <T>(p: Promise<T>): Promise<T> => {
+    const out = await p;
+    for (const fn of [...changeListeners]) {
+      try {
+        fn();
+      } catch {
+        /* a listener's failure isn't the caller's */
+      }
+    }
+    return out;
+  };
+
   const tillPost = <T>(token: string, path: string, body: object) =>
     call<T>(token, 'POST', `api/till/${path}`, body);
   const at = (session: string, rest = '') =>
@@ -359,7 +380,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
      * (`batch: null`, `closed`).
      */
     close: (token: string, session: string, body: Record<string, unknown>) =>
-      tillPost<CloseResult>(token, at(session, '/close'), body),
+      changing(tillPost<CloseResult>(token, at(session, '/close'), body)),
   };
 
   return {
@@ -613,12 +634,37 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
 
     /** A harmless read that proves the token. */
+    /**
+     * #71 v2: `fn` is called after each change to the approvals made
+     * through this client; the result stops it.
+     */
+    onApprovalsChanged: (fn: () => void) => {
+      changeListeners.add(fn);
+      return () => {
+        changeListeners.delete(fn);
+      };
+    },
+
     check: (token: string) =>
       call<{ count: number }>(
         token,
         'GET',
         'api/approvals?status=pending&limit=1'
       ),
+
+    /**
+     * #71 (task 71): how many requests wait for a decision, for the
+     * navigation. Task 70: `waiting=1&limit=0` is the inbox route's count
+     * only, from two reads of names, no request loaded.
+     */
+    waitingCount: async (token: string) =>
+      (
+        await call<{ waitingCount: number }>(
+          token,
+          'GET',
+          'api/approvals?kind=all&waiting=1&limit=0'
+        )
+      ).waitingCount,
 
     /** `selfApproved: true` lists self-approvals only (#11). */
     listBatches: (token: string, status?: string, selfApproved?: boolean) =>
@@ -633,6 +679,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'GET',
         `api/approvals?limit=500${listQuery(status, selfApproved)}`
+      ),
+
+    /**
+     * Task 70 (#70): the inbox, singles and batches in one list, a tab and
+     * filter at a time (lib/inbox.ts inboxQuery), paged.
+     */
+    listInbox: (token: string, q: InboxQuery) =>
+      call<InboxAnswer>(
+        token,
+        'GET',
+        `api/approvals?kind=all&${inboxSearch(q)}`
       ),
 
     /** A batch with its items and their stored snapshots. */
@@ -669,17 +726,19 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         reason: string;
       }
     ) =>
-      call<{ replayed: boolean; batch?: Batch; approval?: Approval }>(
-        token,
-        'POST',
-        `api/approvals/${encodeURIComponent(id)}/decide`,
-        {
-          decision: input.decision,
-          approverId: input.approverId,
-          approverKind:
-            input.approverKind === 'delegate' ? 'delegate' : 'human',
-          reason: input.reason,
-        }
+      changing(
+        call<{ replayed: boolean; batch?: Batch; approval?: Approval }>(
+          token,
+          'POST',
+          `api/approvals/${encodeURIComponent(id)}/decide`,
+          {
+            decision: input.decision,
+            approverId: input.approverId,
+            approverKind:
+              input.approverKind === 'delegate' ? 'delegate' : 'human',
+            reason: input.reason,
+          }
+        )
       ),
 
     /**
@@ -708,16 +767,20 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       token: string,
       body: {
         draftedBy: string;
+        /** #87 (Product/UX r168): who pressed, when not the drafter. */
+        askedBy?: string;
         reason: string;
         schemaName: string;
         name: string;
       }
     ) =>
-      call<{ kind: 'approval'; created: boolean; approval: Approval }>(
-        token,
-        'POST',
-        'api/approvals/request',
-        body
+      changing(
+        call<{ kind: 'approval'; created: boolean; approval: Approval }>(
+          token,
+          'POST',
+          'api/approvals/request',
+          body
+        )
       ),
 
     /**
@@ -725,28 +788,32 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
      * posting gate decides (an agent's request is refused here: FORBIDDEN).
      */
     postApproval: (token: string, id: string, postedBy: string) =>
-      call<{ replayed: boolean; usedApproval?: string; approval: Approval }>(
-        token,
-        'POST',
-        `api/approvals/${encodeURIComponent(id)}/post`,
-        { postedBy }
+      changing(
+        call<{ replayed: boolean; usedApproval?: string; approval: Approval }>(
+          token,
+          'POST',
+          `api/approvals/${encodeURIComponent(id)}/post`,
+          { postedBy }
+        )
       ),
 
     /** #11: post an approved batch that was requested from the UI. */
     postBatch: (token: string, id: string, postedBy: string) =>
-      call<{
-        result: {
-          /** How many posted in this call. */
-          posted: number;
-          complete: boolean;
-          remaining: number;
-          /** #35: e.g. PERIOD_LOCKED; nothing after it posted. */
-          stoppedAt: BatchStop | null;
-        };
-        batch: Batch;
-      }>(token, 'POST', `api/approvals/${encodeURIComponent(id)}/post`, {
-        postedBy,
-      }),
+      changing(
+        call<{
+          result: {
+            /** How many posted in this call. */
+            posted: number;
+            complete: boolean;
+            remaining: number;
+            /** #35: e.g. PERIOD_LOCKED; nothing after it posted. */
+            stoppedAt: BatchStop | null;
+          };
+          batch: Batch;
+        }>(token, 'POST', `api/approvals/${encodeURIComponent(id)}/post`, {
+          postedBy,
+        })
+      ),
 
     /** #11: the company's approval settings ("Require a second approver"). */
     approvalSettings: (token: string) =>
@@ -859,7 +926,8 @@ export interface ApproverAction {
   id: string;
   action: string;
   approverId: string;
-  approverKind: ApproverKind;
+  /** `system`: Pacioli itself (#87: the approver key replaced at a start). */
+  approverKind: ApproverKind | 'system';
   reason: string;
   detail: Record<string, unknown>;
   at: string | null;

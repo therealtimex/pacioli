@@ -7,8 +7,8 @@
  * - core2 r102 (core-verify r51 notes 1-2): `Etc/GMT±n` is refused (IANA's
  *   inverted sign); a name in neither list takes IANA's case from the
  *   runtime when that is the same name, else it is refused naming the one
- *   it stands for; the old US rule names are refused alike on Node 22 and
- *   24; IANA's current names ICU spells the old way (Europe/Kyiv) are kept;
+ *   it stands for; the old US rule names are refused (Node 24's ICU keeps
+ *   them as names of their own); IANA's current names ICU spells the old way (Europe/Kyiv) are kept;
  *   `UTC` and `Etc/UTC` are taken. Every refusal says why, on all four
  *   ways in. A name stored before these checks reads as stored.
  * - The country's: Pacioli's table (Vietnam), countryInfo's single zone
@@ -30,6 +30,7 @@ import os from 'os';
 import path from 'path';
 import {
   countryTimeZone,
+  countryZoneFor,
   setupTimeZone,
   timeZoneName,
   timeZoneRefusal,
@@ -199,6 +200,51 @@ test('time zone (r102): offsets, aliases and rule names refused, saying why; cur
   t.end();
 });
 
+test('time zone (r103): Etc/GMT±0 points to UTC; EST, MST, HST name the place too', (t) => {
+  t.deepEqual(
+    ['Etc/GMT+0', 'Etc/GMT-0', 'etc/gmt+0', 'ETC/GMT-00'].map(timeZoneName),
+    [null, null, null, null],
+    'Etc/GMT±0: refused, as before'
+  );
+  t.deepEqual(
+    ['Etc/GMT+0', 'etc/gmt-0'].map(timeZoneRefusal),
+    ['is an offset of zero, not a place: use UTC', 'is an offset of zero, not a place: use UTC'],
+    'its refusal points to UTC, not to a place name (verifier-2 r102 note 1)'
+  );
+  t.match(timeZoneRefusal('Etc/GMT+1') ?? '', /use a place name \(Asia\/Ho_Chi_Minh\)$/, 'a non-zero offset: as before');
+  t.deepEqual(
+    ['EST', 'est', 'MST', 'HST'].map(timeZoneName),
+    [null, null, null, null],
+    'EST, MST, HST: refused, any case'
+  );
+  t.deepEqual(
+    ['EST', 'mst', 'HST'].map(timeZoneRefusal),
+    [
+      'is an alias of America/Panama; for US Eastern time use America/New_York',
+      'is an alias of America/Phoenix; for US Mountain time use America/Denver',
+      'is an alias of Pacific/Honolulu; for Hawaii use Pacific/Honolulu, for the Aleutian Islands America/Adak',
+    ],
+    "IANA's link, and the place an owner typing it most likely means (verifier-2 r102 note 2)"
+  );
+  t.deepEqual(
+    ['America/Panama', 'America/New_York', 'America/Phoenix', 'America/Denver', 'Pacific/Honolulu', 'America/Adak'].map(
+      timeZoneName
+    ),
+    ['America/Panama', 'America/New_York', 'America/Phoenix', 'America/Denver', 'Pacific/Honolulu', 'America/Adak'],
+    'every name the words offer is taken'
+  );
+  t.deepEqual(
+    ['EST5EDT', 'CET', 'US/Eastern'].map(timeZoneRefusal),
+    [
+      'is a rule name, not a place: use a place name (America/New_York)',
+      'is an alias: use the name it stands for (Europe/Brussels)',
+      'is an alias: use the name it stands for (America/New_York)',
+    ],
+    'rule names and other aliases: as before'
+  );
+  t.end();
+});
+
 test("time zone: the country's, else UTC said so (lead r90: no US guess)", (t) => {
   t.deepEqual(
     ['vn', 'VN', 'ke', 'us', 'ca', 'zz', '', null].map((c) => countryTimeZone(c)),
@@ -216,19 +262,23 @@ test("time zone: the country's, else UTC said so (lead r90: no US guess)", (t) =
   );
   t.deepEqual(
     [
-      setupTimeZone('Vietnam'),
-      setupTimeZone('Kenya'),
-      setupTimeZone('United States'),
-      setupTimeZone('Canada'),
-      setupTimeZone('United States', 'America/Chicago'),
+      setupTimeZone(),
+      setupTimeZone(null),
+      setupTimeZone(''),
+      setupTimeZone('America/Chicago'),
     ],
-    ['Asia/Ho_Chi_Minh', 'Africa/Nairobi', null, null, 'America/Chicago'],
-    'setup stores the given zone, else the country’s; nothing for a country with several'
+    [null, null, null, 'America/Chicago'],
+    'lead core2 r106: setup stores only a zone given; none from the country'
+  );
+  t.deepEqual(
+    ['Vietnam', 'Kenya', 'United States', 'Canada'].map(countryZoneFor),
+    ['Asia/Ho_Chi_Minh', 'Africa/Nairobi', null, null],
+    "the zone a new company reads from its country (shown at setup, not stored); nothing for a country with several"
   );
   t.end();
 });
 
-test('time zone: a Vietnam company is set up with its zone; the view and the agent read it', async (t) => {
+test('time zone: a Vietnam company set up without a zone stores none and reads its country’s (lead core2 r106); the view and the agent read it', async (t) => {
   process.env.PACIOLI_APPROVER_TOKEN = MAIN_TOKEN;
   process.env.PACIOLI_AGENT_TOOL_TOKEN = MAIN_AGENT;
   delete process.env.PACIOLI_SETUP_CLAIM_FILE;
@@ -237,19 +287,19 @@ test('time zone: a Vietnam company is set up with its zone; the view and the age
     dbPath,
     newCompany: { companyName: 'Time Zone Sample Co', country: 'Vietnam' },
   });
-  t.deepEqual(zoneRows(dbPath), [{ value: 'Asia/Ho_Chi_Minh' }], 'stored at setup');
+  t.deepEqual(zoneRows(dbPath), [], 'no timeZone row: none was given (r106)');
   t.deepEqual(
     await zoneSeen(MAIN_AGENT, MAIN_TOKEN),
     {
-      view: ['Asia/Ho_Chi_Minh', 'set'],
-      tool: ['Asia/Ho_Chi_Minh', 'set'],
+      view: ['Asia/Ho_Chi_Minh', 'country'],
+      tool: ['Asia/Ho_Chi_Minh', 'country'],
     },
-    'the company view and get_company_context: Asia/Ho_Chi_Minh'
+    "the company view and get_company_context: Asia/Ho_Chi_Minh, the country's"
   );
   const settings = await call('GET', '/api/approvals/settings', MAIN_TOKEN);
   t.deepEqual(
     [settings.status, settings.json.settings.timeZone, settings.json.settings.timeZoneSource],
-    [200, 'Asia/Ho_Chi_Minh', 'set'],
+    [200, 'Asia/Ho_Chi_Minh', 'country'],
     'the approval settings show it'
   );
 });
@@ -272,7 +322,7 @@ test('time zone: the owner sets it (recorded), the same again changes nothing, a
     [
       'set_company_time_zone',
       'owner-1',
-      { from: 'Asia/Ho_Chi_Minh', fromSource: 'set', to: 'Asia/Bangkok', toSource: 'set' },
+      { from: 'Asia/Ho_Chi_Minh', fromSource: 'country', to: 'Asia/Bangkok', toSource: 'set' },
     ],
     'the approver action: who, and the zone before and after'
   );
@@ -446,8 +496,8 @@ test('time zone: further companies: a US one gets no guess, one names its zone, 
   further['tz-ke'] = { approver: ke.json.approverToken, agent: ke.json.agentToken };
   t.deepEqual(
     zoneRows(path.join(dir, 'companies', 'tz-ke', 'pacioli.books.db')),
-    [{ value: 'Africa/Nairobi' }],
-    "Kenya: countryInfo's single zone, stored at setup"
+    [],
+    "Kenya: no row (r106); it reads countryInfo's single zone"
   );
 
   const bad = await call('POST', '/api/companies', MAIN_TOKEN, {
@@ -476,7 +526,7 @@ test('time zone: further companies: a US one gets no guess, one names its zone, 
   t.notOk(fs.existsSync(path.join(dir, 'companies', 'tz-etc')), 'no folder made');
 });
 
-test("time zone (core2 r105 item 1): /api/session's company carries its zone, from get_company_context's source, for the approver and a cashier; never another company's", async (t) => {
+test("time zone (core2 r105 item 1, r106 item 2): /api/session's company and the companies list carry each company's zone, from get_company_context's source, for the approver and a cashier; never another company's", async (t) => {
   const list = await call('GET', '/api/companies', MAIN_TOKEN);
   const ids = (list.json.companies as Any[]).map((c) => c.id);
   t.deepEqual(ids, ['main', 'tz-us', 'tz-chi', 'tz-ke'], 'main and three further companies open');
@@ -497,8 +547,21 @@ test("time zone (core2 r105 item 1): /api/session's company carries its zone, fr
   }
   t.deepEqual(
     [seen['tz-us'], seen['tz-chi'], seen['tz-ke']],
-    [['UTC', 'fallback'], ['America/Chicago', 'set'], ['Africa/Nairobi', 'set']],
+    [['UTC', 'fallback'], ['America/Chicago', 'set'], ['Africa/Nairobi', 'country']],
     "each company's own zone: no other company's leaks into a session"
+  );
+  // r106 item 2: the owner's list, each row its own company's zone; a
+  // further company's list (its one row) the same.
+  t.deepEqual(
+    (list.json.companies as Any[]).map((c) => [c.id, c.timeZone, c.timeZoneSource]),
+    ids.map((id) => [id, ...(seen[id] as unknown[])]),
+    "the owner's list: each row carries its company's zone, as its session"
+  );
+  const chiList = await call('GET', '/api/companies', further['tz-chi'].approver);
+  t.deepEqual(
+    [chiList.json.owner, (chiList.json.companies as Any[]).map((c) => [c.id, c.timeZone, c.timeZoneSource])],
+    [false, [['tz-chi', 'America/Chicago', 'set']]],
+    "tz-chi's own list: its one row, its zone"
   );
 
   // A cashier of the Chicago company: the zone too, though the company
@@ -589,6 +652,29 @@ test('time zone: the setup page offers each country’s zone and takes one, refu
   const made = await call('POST', '/api/setup/company', MAIN_TOKEN, { companyName: 'Sample Page Co', country: 'United States', timeZone: 'America/Los_Angeles' });
   t.equal(made.status, 200, `made (${code(made) ?? 'ok'})`);
   t.deepEqual(zoneRows(pageDb), [{ value: 'America/Los_Angeles' }], 'the zone the page gave, stored');
+
+  // lead core2 r106: the PACIOLI_* start stores a zone it is given (`set`),
+  // and none without one (`country`).
+  for (const [name, given, rows, source] of [
+    ['given', 'Asia/Ho_Chi_Minh', [{ value: 'Asia/Ho_Chi_Minh' }], 'set'],
+    ['none', undefined, [], 'country'],
+  ] as const) {
+    const startDb = path.join(dir, `start-${name}`, 'pacioli.books.db');
+    await restart({
+      port: 0,
+      dbPath: startDb,
+      newCompany: {
+        companyName: `Sample Start ${name} Co`,
+        country: 'Vietnam',
+        ...(given ? { timeZone: given } : {}),
+      },
+    });
+    t.deepEqual(
+      [zoneRows(startDb), (await zoneSeen(MAIN_AGENT, MAIN_TOKEN)).tool],
+      [rows, ['Asia/Ho_Chi_Minh', source]],
+      `the start, Vietnam, zone ${given ?? 'not given'}: ${rows.length ? 'stored' : 'nothing stored'}, ${source}`
+    );
+  }
 });
 
 test('close', async (t) => {

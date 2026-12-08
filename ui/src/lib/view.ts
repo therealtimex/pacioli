@@ -29,6 +29,12 @@ export interface Decision {
   keyId?: string | null;
   signatureValid: boolean | null;
   /**
+   * #87 (lead r164): what the signature says under today's approver key.
+   * earlierKey and noKey can't be checked with it: neither valid nor
+   * called tampered, and they post nothing (approved again).
+   */
+  signatureCheck?: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+  /**
    * #11: the approver drafted it themselves in the UI and approved it
    * (stored by the approval core and covered by its signature).
    */
@@ -154,10 +160,28 @@ export interface Batch {
    * the core); null or absent for an agent's request.
    */
   draftedBy?: string | null;
+  /**
+   * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
+   * draft, the batch it replaced; null for a first request.
+   */
+  askedAgain?: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: { id: string; status: string; signatureCheck: string | null };
+  } | null;
   /** #11: approved by the person who drafted it (signed, v3). */
   selfApproved?: boolean;
   decision: Decision | null;
-  notCurrent?: { schemaName: string; name: string; status: string }[];
+  notCurrent?: {
+    schemaName: string;
+    name: string;
+    status: string;
+    /** #86: with status `pricing changed`, why. */
+    pricingDrift?: string[];
+    /** #86 S3-5: the same, as facts worded per language (driftWords). */
+    pricingDriftFacts?: DriftFact[];
+  }[];
   items?: BatchItem[];
   lapsed?: Lapse | null;
   submitRefusals?: SubmitRefusal[];
@@ -169,6 +193,31 @@ export interface Batch {
    */
   supersededBy?: string | null;
 }
+
+/**
+ * #86 S3-5 (Product/UX r168): a pricing drift line as facts, worded per
+ * language on the page (the server's DriftFact).
+ */
+export type DriftFact =
+  | {
+      kind: 'rule';
+      rule: string;
+      item: string;
+      state: 'gone' | 'off' | 'couponOnly' | 'changed' | 'notApplicable';
+    }
+  | {
+      kind: 'coupon';
+      code: string;
+      state: 'gone' | 'off' | 'usedUp' | 'notApplicable';
+    }
+  | { kind: 'loyaltyPoints'; balance: number; points: number; date: string }
+  | {
+      kind: 'loyaltyProgram';
+      program: string;
+      state: 'gone' | 'off' | 'usedUp';
+      used?: number;
+      limit?: number;
+    };
 
 export interface Approval {
   id: string;
@@ -190,6 +239,17 @@ export interface Approval {
    * the core); null or absent for an agent's request.
    */
   draftedBy?: string | null;
+  /** #87 (Product/UX r168): who pressed in the approval UI. */
+  askedBy?: string | null;
+  /** #87: asked for again in the UI after an earlier request. */
+  askedAgain?: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: { id: string; status: string; signatureCheck: string | null };
+  } | null;
+  /** #87 S3-4: a newer request for the same document and action. */
+  askedAgainAs?: string | null;
   /** #11: approved by the person who drafted it (signed, v3). */
   selfApproved?: boolean;
   decision: Decision | null;
@@ -204,6 +264,14 @@ export interface Approval {
    * round gives it on a single approval's detail).
    */
   postsToDisabled?: PostsToDisabled[];
+  /**
+   * #86 (lead r165): posting would refuse it though its rows are the same
+   * (a pricing rule, coupon or loyalty program changed, switched off or
+   * used up); the server's words. The approval is then `stale`.
+   */
+  pricingDrift?: string[];
+  /** #86 S3-5 (Product/UX r168): the same, as facts (driftWords). */
+  pricingDriftFacts?: DriftFact[];
   /**
    * r36 (core-dev-2 r13, master d5c4621e): what it posts, per account and
    * party, signed with the decision (v4/v5); null for a cancel and for an
@@ -352,6 +420,8 @@ export function signedPartyNote(a: {
  * - `none`: a cancel (it reverses what posted), nothing to show;
  * - `notRecorded`: an approval made before postings were signed;
  * - `differs`: the draft now posts differently (stale: ask again);
+ * - `pricing` (#86): its rows are the same, but posting would refuse it
+ *   (a pricing rule, coupon or loyalty program changed): stale;
  * - `same`: checked, it still posts exactly this;
  * - `signed`: shown, not checked now (posted, or no longer a draft).
  */
@@ -365,12 +435,15 @@ export function signedPostingState(
     | 'posted'
     | 'documentStatus'
     | 'current'
+    | 'pricingDrift'
   >
-): 'none' | 'notRecorded' | 'differs' | 'same' | 'signed' {
+): 'none' | 'notRecorded' | 'differs' | 'pricing' | 'same' | 'signed' {
   // A cancel reverses what posted; #53's confirm posts nothing.
   if (a.action === 'cancel' || a.action === 'confirm') return 'none';
   if (!a.posting) return 'notRecorded';
   if (a.postsDifferently) return 'differs';
+  // #86: never "still posts exactly this" for a draft posting would refuse.
+  if (a.pricingDrift?.length) return 'pricing';
   // The server compares only a current, unposted draft's posting.
   return a.postingChecked &&
     !a.posted &&
@@ -579,6 +652,9 @@ export function approvalApproveBlockers(a: Approval): string[] {
   if (a.effectiveStatus === 'invalid' && a.snapshotValid !== false)
     out.push('block.invalid');
   if (a.status === 'pending' && a.current === false) out.push('block.stale');
+  // #86: approving is refused (APPROVAL_STALE) while posting would refuse it.
+  if (a.status === 'pending' && a.pricingDrift?.length)
+    out.push('block.pricingDrift');
   if (a.status === 'pending' && a.postsToDisabled?.length)
     out.push('block.postsToDisabled');
   if (approvalImbalance(a)) out.push('block.unbalancedDoc');
@@ -694,6 +770,8 @@ export interface ListRow {
   notCurrent: number;
   /** Its draft was discarded after a refused submit: it posts nothing. */
   lapsed: boolean;
+  /** #87 S3-4: a newer request for the same document (singles only). */
+  askedAgainAs: string | null;
 }
 
 export function batchRow(b: Batch): ListRow {
@@ -722,6 +800,7 @@ export function batchRow(b: Batch): ListRow {
     flags,
     notCurrent: b.status === 'pending' ? b.notCurrent?.length ?? 0 : 0,
     lapsed: isLapsed(b),
+    askedAgainAs: null,
   };
 }
 
@@ -756,6 +835,7 @@ export function approvalRow(a: Approval): ListRow {
     flags,
     notCurrent: 0,
     lapsed: isLapsed(a),
+    askedAgainAs: a.askedAgainAs ?? null,
   };
 }
 
@@ -799,6 +879,8 @@ export interface LedgerLine {
   rate: string | null;
   /** i18n key: exchange difference / FX adjustment line. */
   note: string | null;
+  /** #69 (lead r164, S4): the note's values (the points redeemed). */
+  noteParams?: Record<string, string>;
   /** A journal line against an invoice: the invoice it settles. */
   reference: { schemaName: string; name: string } | null;
   /** #42: the line's cost centre and project, only when set (signed). */
@@ -1058,7 +1140,15 @@ export function documentView(
       const left =
         sumUnits(lines.map((l) => l.credit)) -
         sumUnits(lines.map((l) => l.debit));
-      push(c.loyaltyExpenseAccount, left > 0n ? left : 0n, null);
+      // #69 (lead r164, Product/UX S4): the line says why it's there.
+      if (
+        push(c.loyaltyExpenseAccount, left > 0n ? left : 0n, null) &&
+        c.loyaltyPoints
+      )
+        Object.assign(lines[lines.length - 1], {
+          note: 'line.loyaltyPoints',
+          noteParams: { count: String(c.loyaltyPoints) },
+        });
     }
     partial = discounted
       ? 'partial.discount'
@@ -1324,6 +1414,9 @@ export function postingNotice(r: {
   if (r.effectiveStatus === 'superseded') return null;
   // r39: nor an unused one (its document posted or went another way).
   if (r.effectiveStatus === 'unused') return null;
+  // #87: nor one decided under a key today's can't check: it posts
+  // nothing, and the decision says to approve it again.
+  if (r.effectiveStatus === 'unverifiable') return null;
   if (r.posted >= r.documents) return null;
   return {
     key: r.posted === 0 ? 'posting.next' : 'posting.advancing',

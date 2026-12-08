@@ -17,9 +17,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest]
-        # 24.22.2: the RealTimeX host's Node (the plugin's Local App runs on it).
-        # 22.16: still tested (Pacioli RTA runs on it until it moves).
-        node: ['24.22.2', '22.16.0']
+        # 24.22.2: the RealTimeX host's Node (the plugin's Local App runs on
+        # it), and the only Node Pacioli supports.
+        node: ['24.22.2']
         tz: ['UTC', 'Asia/Ho_Chi_Minh']
         # #55: a zone west of UTC (dates that fall on the day before), and
         # Linux (no macOS fonts, another file system), on the host's Node.

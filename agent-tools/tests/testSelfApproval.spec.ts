@@ -23,12 +23,14 @@ import { closeTestFyo, getTestFyo, setupTestFyo } from 'tests/helpers';
 import {
   approvalContent,
   findCurrentApproval,
+  firstDrafter,
   getApproval,
   loadProjected,
   signatureValid,
 } from '../approvals';
 import { principalKey, runAsApprover } from '../selfApproval';
 import { handleApprovalsRequest } from '../approverHttp';
+import { handleViewRequest } from '../viewHttp';
 import { batchSignatureValid, getBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -487,6 +489,76 @@ test('another person approves a UI draft: not a self-approval', async (t) => {
   );
 });
 
+test('#87 (verifier-2 r117 note 2): a UI draft approved under a replaced key: unverifiable; requested again from the UI, approved, posted', async (t) => {
+  const je = await draftJE('16.00', 'approved, then the key replaced');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  await decide(first, 'Minh Tran', 'human');
+  // A made-up replacement key (rule 9: synthetic).
+  const REPLACED = 'test-approver-token-self-replaced-9876';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const shown = (await approver('GET', { id: first }, undefined, REPLACED))
+      .payload.approval;
+    t.deepEqual(
+      [shown.effectiveStatus, shown.decision.signatureCheck],
+      ['unverifiable', 'earlierKey'],
+      'unverifiable, an earlier key'
+    );
+    const post = await approver(
+      'POST',
+      { id: first, action: 'post' },
+      { postedBy: 'Lan Nguyen' },
+      REPLACED
+    );
+    t.deepEqual(
+      [post.status >= 400, post.payload.code],
+      [true, 'APPROVAL_INVALID'],
+      'posting it from the UI: refused'
+    );
+    t.notOk(await submitted(je), 'not posted');
+    const again = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        reason: `UI draft ${je} again`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.equal(again.status, 201, 'the UI request again: a new request');
+    const second = again.payload.approval.id as string;
+    t.notEqual(second, first, 'not the old one');
+    await approver(
+      'POST',
+      { id: second, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: 'approve by Minh Tran',
+      },
+      REPLACED
+    );
+    t.equal(
+      (
+        await approver(
+          'POST',
+          { id: second, action: 'post' },
+          { postedBy: 'Lan Nguyen' },
+          REPLACED
+        )
+      ).status,
+      200,
+      "approved with today's key: posted from the UI"
+    );
+    t.ok(await submitted(je), 'posted');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+});
+
 test('a Delegate cannot self-approve', async (t) => {
   const je = await draftJE('16.00', 'delegate self');
   const id = (await requestUi(je, 'pacioli-lead')).payload.approval
@@ -690,6 +762,762 @@ test('Require a second approver: recorded, refuses self-approval, and blocks an 
     'the earlier self-approval posts again'
   );
   t.ok(await submitted(early));
+});
+
+test('#87 (verifier-2 r118): asked again by someone else, a UI draft keeps its drafter; with a second approver required, the drafter cannot approve it', async (t) => {
+  const setSecond = (value: boolean, token: string) =>
+    approver(
+      'POST',
+      { action: 'settings' },
+      {
+        requireSecondApprover: value,
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: value ? 'two people (r118 pin)' : 'back to one (r118 pin)',
+      },
+      token
+    );
+  t.equal(
+    (await setSecond(true, APPROVER_TOKEN)).status,
+    200,
+    'second approver on'
+  );
+  const je = await draftJE('22.00', 'drafted by Lan, asked again by Minh');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  t.equal((await decide(first, 'Minh Tran')).status, 200, 'Minh approves');
+  // A made-up replacement key (rule 9: synthetic).
+  const REPLACED = 'test-approver-token-self-r118-replaced-5432';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    // As the r164 page sent it: the signed-in person (Minh) as draftedBy.
+    const again = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Minh Tran',
+        reason: `UI draft ${je} again`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.equal(again.status, 201, 'a new request');
+    const second = again.payload.approval;
+    t.deepEqual(
+      [second.draftedBy, second.requestedBy],
+      ['Lan Nguyen', 'Minh Tran'],
+      'the drafter stays Lan; Minh is recorded as who asked'
+    );
+    // As the page sends it now (the approval's own draftedBy): the same one.
+    const page = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        reason: `UI draft ${je} again; asked again by Minh Tran`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.deepEqual(
+      [page.status, page.payload.approval.id],
+      [200, second.id],
+      "the page's body: the same pending request"
+    );
+    const self = await approver(
+      'POST',
+      { id: second.id, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Lan Nguyen',
+        approverKind: 'human',
+        reason: 'approve by Lan Nguyen',
+      },
+      REPLACED
+    );
+    t.deepEqual(
+      [self.status, self.payload.code],
+      [403, 'SECOND_APPROVER_REQUIRED'],
+      'Lan, the drafter, cannot approve it'
+    );
+    t.equal(
+      (await getApproval(fyo, second.id))!.status,
+      'pending',
+      'nothing decided'
+    );
+    t.notOk(await submitted(je), 'not posted');
+    const other = await approver(
+      'POST',
+      { id: second.id, action: 'decide' },
+      {
+        decision: 'approve',
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: 'approve by Minh Tran',
+      },
+      REPLACED
+    );
+    t.deepEqual(
+      [other.status, other.payload.approval.selfApproved],
+      [200, false],
+      'Minh approves it'
+    );
+    t.equal(
+      (
+        await approver(
+          'POST',
+          { id: second.id, action: 'post' },
+          { postedBy: 'Lan Nguyen' },
+          REPLACED
+        )
+      ).status,
+      200,
+      'and it posts'
+    );
+    t.ok(await submitted(je), 'posted');
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    t.equal(
+      (await setSecond(false, APPROVER_TOKEN)).status,
+      200,
+      'second approver off'
+    );
+  }
+});
+
+test("#87 (lead r167): a UI batch keeps each draft's first drafter, whoever claims; with a second approver required, the drafter cannot approve it", async (t) => {
+  const setSecond = (value: boolean) =>
+    approver(
+      'POST',
+      { action: 'settings' },
+      {
+        requireSecondApprover: value,
+        approverId: 'Minh Tran',
+        approverKind: 'human',
+        reason: value ? 'two people (r167 pin)' : 'back to one (r167 pin)',
+      }
+    );
+  const batchUi = (names: string[], draftedBy: string) =>
+    approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy,
+        reason: `UI batch of ${names.join(', ')}`,
+        documents: names.map((name) => ({ schemaName: 'JournalEntry', name })),
+      }
+    );
+  const batches = async () =>
+    (
+      (await fyo.db.getAllRaw('AgentApprovalBatch', {
+        fields: ['name'],
+      })) as unknown[]
+    ).length;
+  t.equal((await setSecond(true)).status, 200, 'second approver on');
+  try {
+    // Lan drafts two JEs and asks for one in the UI.
+    const x = await draftJE('23.00', 'Lan, then a batch claimed by Minh');
+    const y = await draftJE('24.00', 'Lan, then a batch claimed by Minh');
+    t.equal((await requestUi(x)).status, 201, 'Lan asks for x');
+    t.equal((await requestUi(y)).status, 201, 'Lan asks for y');
+    // A token holder asks for both in a batch, claiming Minh drafted them.
+    const req = await batchUi([x, y], 'Minh Tran');
+    t.equal(req.status, 201, 'a batch');
+    const id = req.payload.batch.id as string;
+    t.equal(
+      req.payload.batch.draftedBy,
+      'Lan Nguyen',
+      "the batch's drafter stays Lan"
+    );
+    const self = await decide(id, 'Lan Nguyen');
+    t.deepEqual(
+      [self.status, self.payload.code],
+      [403, 'SECOND_APPROVER_REQUIRED'],
+      'Lan, the drafter, cannot approve the batch'
+    );
+    t.equal((await getBatch(fyo, id))!.status, 'pending', 'nothing decided');
+    const other = await decide(id, 'Minh Tran');
+    t.deepEqual(
+      [other.status, other.payload.batch?.selfApproved],
+      [200, false],
+      'Minh approves it'
+    );
+
+    // The other way: first asked in a UI batch, then alone.
+    const z = await draftJE('25.00', 'Lan in a batch, then alone by Minh');
+    t.equal(
+      (await batchUi([z], 'Lan Nguyen')).status,
+      201,
+      'Lan asks for z in a batch'
+    );
+    const single = await requestUi(z, 'Minh Tran');
+    t.equal(single.status, 201, 'then alone, claimed by Minh');
+    t.equal(
+      single.payload.approval.draftedBy,
+      'Lan Nguyen',
+      "a single request reads the batch's drafter too"
+    );
+
+    // Drafts with different drafters don't share a batch.
+    const w = await draftJE('26.00', 'never asked for');
+    const before = await batches();
+    const mixed = await batchUi([x, w], 'Minh Tran');
+    t.deepEqual(
+      [mixed.status, mixed.payload.code, mixed.payload.details?.field],
+      [400, 'VALIDATION_ERROR', 'documents'],
+      "Lan's draft and one Minh claims: refused"
+    );
+    t.ok(
+      /Lan Nguyen \(JournalEntry .+\); Minh Tran \(JournalEntry .+\)/.test(
+        String(mixed.payload.error)
+      ),
+      'in words: who drafted which'
+    );
+    t.equal(await batches(), before, 'nothing requested');
+  } finally {
+    t.equal((await setSecond(false)).status, 200, 'second approver off');
+  }
+});
+
+test('#87 (verifier r120 note 1): the first recorded drafter, not the latest', async (t) => {
+  const je = await draftJE('27.00', 'first and latest drafter');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  // A later row naming someone else, as an r164 page request could have
+  // written before r118's fix (made-up FIX- id, superseded, inert).
+  const row = (await fyo.db.get('AgentApproval', first)) as Record<
+    string,
+    unknown
+  >;
+  await fyo.doc
+    .getNewDoc(
+      'AgentApproval',
+      {
+        name: 'FIX-R167-0001',
+        referenceType: 'JournalEntry',
+        referenceName: je,
+        action: 'submit',
+        status: 'superseded',
+        contentHash: row.contentHash as string,
+        snapshot: row.snapshot as string,
+        requestedBy: 'Minh Tran',
+        requestReason: 'a later row (r167 pin)',
+        requestKey: 'fix-r167-0001',
+        draftedBy: 'Minh Tran',
+      },
+      false
+    )
+    .sync();
+  t.equal(
+    await firstDrafter(fyo, 'JournalEntry', je),
+    'Lan Nguyen',
+    'the first: Lan'
+  );
+  const again = await requestUi(je, 'Hoa Pham');
+  t.deepEqual(
+    [again.status, again.payload.approval.id, again.payload.approval.draftedBy],
+    [200, first, 'Lan Nguyen'],
+    "asked again by someone else: Lan's pending request"
+  );
+});
+
+test('#87 (Product/UX r168): askedBy: who asked again, shown on both approvals, in the list and in the History; draftedBy stays the drafter', async (t) => {
+  const je = await draftJE('28.00', 'asked again by Minh (askedBy)');
+  const first = (await requestUi(je)).payload.approval.id as string;
+  t.equal((await decide(first, 'Minh Tran')).status, 200, 'Minh approves');
+  const REPLACED = 'test-approver-token-self-r168-replaced-6543';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const again = await approver(
+      'POST',
+      { action: 'request' },
+      {
+        draftedBy: 'Lan Nguyen',
+        askedBy: 'Minh Tran',
+        reason: `UI draft ${je} again`,
+        schemaName: 'JournalEntry',
+        name: je,
+      },
+      REPLACED
+    );
+    t.equal(again.status, 201, 'a new request');
+    const second = again.payload.approval;
+    t.deepEqual(
+      [second.draftedBy, second.askedBy],
+      ['Lan Nguyen', 'Minh Tran'],
+      'draftedBy the drafter, askedBy who pressed'
+    );
+    t.deepEqual(
+      second.askedAgain && {
+        by: second.askedAgain.by,
+        draftedBy: second.askedAgain.draftedBy,
+        earlier: second.askedAgain.earlier,
+        at: second.askedAgain.at === second.requestedAt,
+      },
+      {
+        by: 'Minh Tran',
+        draftedBy: 'Lan Nguyen',
+        earlier: {
+          id: first,
+          status: 'approved',
+          signatureCheck: 'earlierKey',
+        },
+        at: true,
+      },
+      'the new one: asked again by Minh, for Lan’s draft, after the earlier one (approved with an earlier key)'
+    );
+    t.equal(second.askedAgainAs, null, 'nothing newer than it');
+    const old = (await approver('GET', { id: first }, undefined, REPLACED))
+      .payload.approval;
+    t.deepEqual(
+      [old.askedAgainAs, old.askedAgain],
+      [second.id, null],
+      'the old one knows: asked again as the new one'
+    );
+    const list = (
+      await approver('GET', {}, undefined, REPLACED, {
+        kind: 'all',
+        limit: '200',
+      })
+    ).payload.requests as Json[];
+    t.deepEqual(
+      [first, second.id].map(
+        (id) => list.find((r) => r.id === id)?.askedAgainAs ?? null
+      ),
+      [second.id, null],
+      'the list says so too'
+    );
+    const doc = (
+      await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'document',
+          params: { schemaName: 'JournalEntry', name: je },
+          query: {},
+          headers: { authorization: `Bearer ${REPLACED}` },
+        },
+        { getFyo: () => fyo }
+      )
+    ).payload as Json;
+    t.deepEqual(
+      doc.history
+        .filter((h: Json) => h.event === 'requested')
+        .map((h: Json) => [
+          h.ref,
+          h.by,
+          h.again ?? false,
+          h.askedAgainAs ?? null,
+        ]),
+      [
+        [first, 'Lan Nguyen', false, second.id],
+        [second.id, 'Minh Tran', true, null],
+      ],
+      'History: asked, then asked again by Minh; the first names the newer request (lead r171 S4-1)'
+    );
+    // The first request names no askedBy apart from the drafter.
+    t.equal(
+      (await getApproval(fyo, first))!.askedBy,
+      'Lan Nguyen',
+      'the first: Lan asked'
+    );
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+});
+
+test('#87 S3 (lead r173): the agent\'s route asked again: who asked, for whose draft, the earlier approval and why; History "asked again"', async (t) => {
+  const je = await draftJE('29.00', 'asked again by an agent');
+  const ask = (agentId: string) =>
+    run('request_approval', {
+      idempotencyKey: k('r173-ask'),
+      agentId,
+      reason: `agent request ${je}`,
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+  const first = (await ask('bookkeeper-agent')).approval.id as string;
+  t.equal((await decide(first, 'Minh Tran')).status, 200, 'Minh approves');
+  const REPLACED = 'test-approver-token-self-r173-replaced-6543';
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const again = await ask('closing-agent');
+    t.equal(
+      again.alreadyRequested,
+      false,
+      'a new request (the approved one is passed over)'
+    );
+    const second = again.approval;
+    t.deepEqual(
+      [second.draftedBy ?? null, second.askedBy ?? null],
+      [null, null],
+      "an agent's request: no UI drafter, no askedBy"
+    );
+    t.deepEqual(
+      second.askedAgain && {
+        by: second.askedAgain.by,
+        draftedBy: second.askedAgain.draftedBy,
+        earlier: second.askedAgain.earlier,
+        at: second.askedAgain.at === second.requestedAt,
+      },
+      {
+        by: 'closing-agent',
+        draftedBy: 'bookkeeper-agent',
+        earlier: {
+          id: first,
+          status: 'approved',
+          signatureCheck: 'earlierKey',
+        },
+        at: true,
+      },
+      "asked again by closing-agent, for bookkeeper-agent's draft, after the earlier one (approved with an earlier key)"
+    );
+    const old = (await approver('GET', { id: first }, undefined, REPLACED))
+      .payload.approval;
+    t.deepEqual(
+      [old.askedAgainAs, old.askedAgain],
+      [second.id, null],
+      'the earlier one links forward to the new one'
+    );
+    const doc = (
+      await handleViewRequest(
+        {
+          method: 'GET',
+          route: 'document',
+          params: { schemaName: 'JournalEntry', name: je },
+          query: {},
+          headers: { authorization: `Bearer ${REPLACED}` },
+        },
+        { getFyo: () => fyo }
+      )
+    ).payload as Json;
+    t.deepEqual(
+      doc.history
+        .filter((h: Json) => h.event === 'requested')
+        .map((h: Json) => [
+          h.ref,
+          h.by,
+          h.again ?? false,
+          h.askedAgainAs ?? null,
+        ]),
+      [
+        [first, 'bookkeeper-agent', false, second.id],
+        [second.id, 'closing-agent', true, null],
+      ],
+      'History: asked, then asked again by closing-agent'
+    );
+    // The same agent asking again: by and draftedBy the same agent.
+    const je2 = await draftJE('29.50', 'asked again by the same agent');
+    const a1 = await run('request_approval', {
+      idempotencyKey: k('r173-same'),
+      agentId: 'bookkeeper-agent',
+      reason: 'same agent',
+      schemaName: 'JournalEntry',
+      name: je2,
+    });
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    t.equal(
+      (await decide(a1.approval.id, 'Minh Tran')).status,
+      200,
+      'approved'
+    );
+    process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+    const a2 = await run('request_approval', {
+      idempotencyKey: k('r173-same'),
+      agentId: 'bookkeeper-agent',
+      reason: 'same agent, again',
+      schemaName: 'JournalEntry',
+      name: je2,
+    });
+    t.deepEqual(
+      [a2.approval.askedAgain?.by, a2.approval.askedAgain?.draftedBy],
+      ['bookkeeper-agent', 'bookkeeper-agent'],
+      'the same agent: by and for itself'
+    );
+    t.equal(a1.approval.askedAgain, null, 'a first request: not asked again');
+    // Verifier r127 note 1: a draft Lan made in the UI, then an agent asks.
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    const je3 = await draftJE('29.75', 'UI draft, then an agent asks');
+    const ui = (await requestUi(je3)).payload.approval.id as string;
+    const ag = await run('request_approval', {
+      idempotencyKey: k('r173-ui-then-agent'),
+      agentId: 'closing-agent',
+      reason: 'agent after a UI request',
+      schemaName: 'JournalEntry',
+      name: je3,
+    });
+    t.deepEqual(
+      [
+        ag.approval.askedAgain?.by,
+        ag.approval.askedAgain?.draftedBy,
+        ag.approval.askedAgain?.earlier?.id,
+      ],
+      ['closing-agent', 'Lan Nguyen', ui],
+      "an agent asking after a UI request: for Lan's draft (the first request's drafter)"
+    );
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  }
+});
+
+test('#87 (verifier r123 note 1): askedAgainAs is null once an approval posted, even with a later request', async (t) => {
+  // A later row for the same draft and action (made-up FIX- id): a posted
+  // document can't be asked for again, so it's written by hand.
+  const laterRow = async (je: string, of: string, n: string) => {
+    const row = (await fyo.db.get('AgentApproval', of)) as Record<
+      string,
+      unknown
+    >;
+    await fyo.doc
+      .getNewDoc(
+        'AgentApproval',
+        {
+          name: n,
+          referenceType: 'JournalEntry',
+          referenceName: je,
+          action: 'submit',
+          status: 'pending',
+          contentHash: row.contentHash as string,
+          snapshot: row.snapshot as string,
+          requestedBy: 'Minh Tran',
+          requestReason: 'a later row (r170 pin)',
+          requestKey: n.toLowerCase(),
+        },
+        false
+      )
+      .sync();
+  };
+  const askedAgainAs = async (id: string) =>
+    (await approver('GET', { id })).payload.approval.askedAgainAs as
+      | string
+      | null;
+  const ask = async (je: string) => {
+    const req = await run('request_approval', {
+      idempotencyKey: k('r170-ask'),
+      ...who,
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    await decide(req.approval.id, 'Lan Nguyen');
+    return req.approval.id as string;
+  };
+  // Control: approved, not posted: the later row is its asked-again-as.
+  const open = await draftJE('31.00', 'r170 approved, not posted');
+  const openId = await ask(open);
+  await laterRow(open, openId, 'FIX-R170-0001');
+  t.equal(
+    await askedAgainAs(openId),
+    'FIX-R170-0001',
+    'approved, not posted: the later request is named'
+  );
+  // Posted: nothing, though a later row exists.
+  const done = await draftJE('32.00', 'r170 approved and posted');
+  const doneId = await ask(done);
+  await run('submit_document', {
+    idempotencyKey: k('r170-sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: done,
+  });
+  t.ok(await submitted(done), 'posted');
+  await laterRow(done, doneId, 'FIX-R170-0002');
+  t.equal(
+    await askedAgainAs(doneId),
+    null,
+    'posted: askedAgainAs null (it was used to post)'
+  );
+});
+
+test("#87 (verifier r124 note 1): the plain list reads each document's requests once, not once per row (200 rows, 4 documents)", async (t) => {
+  // 4 drafts, each asked for once and approved, then 49 later rows each
+  // (made-up FIX-R172- ids): 200 requests on 4 documents.
+  const docs: string[] = [];
+  for (let d = 1; d <= 4; d++) {
+    const je = await draftJE(`4${d}.00`, `r172 document ${d}`);
+    const req = await run('request_approval', {
+      idempotencyKey: k('r172-ask'),
+      ...who,
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    await decide(req.approval.id, 'Lan Nguyen');
+    const row = (await fyo.db.get('AgentApproval', req.approval.id)) as Record<
+      string,
+      unknown
+    >;
+    for (let i = 1; i <= 49; i++) {
+      const n = `FIX-R172-${d}${String(i).padStart(3, '0')}`;
+      await fyo.db.insert('AgentApproval', {
+        name: n,
+        referenceType: 'JournalEntry',
+        referenceName: je,
+        action: 'submit',
+        status: i % 2 ? 'rejected' : 'pending',
+        contentHash: row.contentHash,
+        snapshot: row.snapshot,
+        requestedBy: 'Minh Tran',
+        askedBy: 'Minh Tran',
+        requestReason: 'a later row (r172 pin)',
+        requestKey: n.toLowerCase(),
+        createdBy: 'fixture',
+        modifiedBy: 'fixture',
+        created: `2026-03-0${d + 2}T10:${String(i).padStart(2, '0')}:00.000Z`,
+        modified: `2026-03-0${d + 2}T10:${String(i).padStart(2, '0')}:00.000Z`,
+        selfApproved: false,
+      } as never);
+    }
+    docs.push(je);
+  }
+
+  // Count the reads of one document's requests (the plain list's main read
+  // has no reference filter).
+  const db = fyo.db as unknown as {
+    getAllRaw: (...a: unknown[]) => Promise<unknown>;
+  };
+  const real = db.getAllRaw;
+  const listed = async (query: Record<string, string>) => {
+    const reads: string[] = [];
+    db.getAllRaw = async (...a: unknown[]) => {
+      const opts = a[1] as { filters?: Record<string, unknown> } | undefined;
+      if (a[0] === 'AgentApproval' && opts?.filters?.referenceName)
+        reads.push(String(opts.filters.referenceName));
+      return real.apply(fyo.db, a);
+    };
+    try {
+      const out = await approver('GET', {}, undefined, APPROVER_TOKEN, query);
+      t.equal(out.status, 200, `${JSON.stringify(query)}: 200`);
+      return { approvals: out.payload.approvals as Json[], reads };
+    } finally {
+      db.getAllRaw = real;
+    }
+  };
+
+  const all = await listed({ limit: '500' });
+  const ours = all.approvals.filter((a) => docs.includes(a.name as string));
+  t.equal(ours.length, 200, 'the 200 requests are listed');
+  const shownDocs = new Set(
+    all.approvals.map((a) => `${a.schemaName} ${a.name}`)
+  );
+  t.equal(
+    all.reads.length,
+    shownDocs.size,
+    `one read per listed document (${shownDocs.size}), not per row (${all.approvals.length})`
+  );
+  t.deepEqual(
+    docs.map((d) => all.reads.filter((r) => r === d).length),
+    [1, 1, 1, 1],
+    'each of the 4 documents read once'
+  );
+
+  // The chain is the one a row's own read gives: each row but the newest
+  // names the newest, each later one its earlier (asked again); the status
+  // filter hides no sibling.
+  const own = async (id: string) => {
+    const r = (await approver('GET', { id })).payload.approval as Json;
+    return [r.askedAgainAs ?? null, r.askedAgain?.earlier?.id ?? null];
+  };
+  const sample = (list: Json[]) =>
+    docs.flatMap((d) =>
+      list
+        .filter((a) => a.name === d)
+        .filter((_, i, l) => i < 2 || i >= l.length - 2)
+    );
+  for (const a of sample(ours))
+    t.deepEqual(
+      [a.askedAgainAs ?? null, a.askedAgain?.earlier?.id ?? null],
+      await own(a.id as string),
+      `${a.id as string} (${a.status as string}): as its own read`
+    );
+  t.equal(
+    ours.filter((a) => a.askedAgainAs).length,
+    196,
+    'all but the newest of each document name a newer request'
+  );
+
+  const pending = await listed({ limit: '500', status: 'pending' });
+  const ourPending = pending.approvals.filter((a) =>
+    docs.includes(a.name as string)
+  );
+  t.equal(ourPending.length, 96, 'the 96 pending ones with ?status=pending');
+  t.deepEqual(
+    docs.map((d) => pending.reads.filter((r) => r === d).length),
+    [1, 1, 1, 1],
+    'each document read once there too'
+  );
+  for (const a of sample(ourPending))
+    t.deepEqual(
+      [a.askedAgainAs ?? null, a.askedAgain?.earlier?.id ?? null],
+      await own(a.id as string),
+      `${a.id as string} (pending): as its own read, rejected siblings included`
+    );
+});
+
+test('#87 (r172): in the plain list, an unused approval names the approval its document went through for the same action, not a newer one for another action', async (t) => {
+  const je = await draftJE('45.00', 'r172 unused, same action');
+  const req = await run('request_approval', {
+    idempotencyKey: k('r172-unused'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const used = req.approval.id as string;
+  await decide(used, 'Lan Nguyen');
+  await run('submit_document', {
+    idempotencyKey: k('r172-unused-sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  t.ok(await submitted(je), 'posted under the first approval');
+  const row = (await fyo.db.get('AgentApproval', used)) as Record<
+    string,
+    unknown
+  >;
+  // Made-up rows: an approved submit request left unused, and a newer,
+  // used cancel request (a cancel request's own approval, consumed).
+  const add = async (
+    n: string,
+    action: string,
+    minute: string,
+    used: boolean
+  ) =>
+    fyo.db.insert('AgentApproval', {
+      name: n,
+      referenceType: 'JournalEntry',
+      referenceName: je,
+      action,
+      status: 'approved',
+      contentHash: row.contentHash,
+      snapshot: row.snapshot,
+      requestedBy: 'Minh Tran',
+      requestReason: 'r172 unused pin',
+      requestKey: n.toLowerCase(),
+      approverId: 'Lan Nguyen',
+      approverKind: 'human',
+      decidedAt: `2026-12-08T09:${minute}:00.000Z`,
+      ...(used
+        ? {
+            consumedAt: `2026-12-08T09:${minute}:30.000Z`,
+            consumedBy: 'self-agent',
+          }
+        : {}),
+      createdBy: 'fixture',
+      modifiedBy: 'fixture',
+      created: `2026-12-08T09:${minute}:00.000Z`,
+      modified: `2026-12-08T09:${minute}:00.000Z`,
+      selfApproved: false,
+    } as never);
+  await add('FIX-R172-U001', 'submit', '01', false);
+  await add('FIX-R172-U002', 'cancel', '02', true);
+  const listed = (
+    await approver('GET', {}, undefined, APPROVER_TOKEN, { limit: '500' })
+  ).payload.approvals as Json[];
+  const own = (await approver('GET', { id: 'FIX-R172-U001' })).payload
+    .approval as Json;
+  t.deepEqual(
+    [listed.find((a) => a.id === 'FIX-R172-U001')?.unused?.by, own.unused?.by],
+    [used, used],
+    'listed and read on its own: "under approval" the used submit one, not the newer cancel one'
+  );
 });
 
 test('the two paths stay apart', async (t) => {

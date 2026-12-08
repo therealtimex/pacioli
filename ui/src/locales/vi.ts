@@ -34,9 +34,9 @@ export default language({
 
     'signin.title': 'Đăng nhập',
     'signin.intro':
-      'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người phê duyệt. Agent không bao giờ có mã này.',
+      'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người duyệt. Agent không bao giờ có mã này.',
     'signin.where.file':
-      'Mã người phê duyệt nằm trong tệp này, trên máy chạy Pacioli:',
+      'Mã người duyệt nằm trong tệp này, trên máy chạy Pacioli:',
     'signin.where.copy':
       'Để chép mã vào bộ nhớ tạm mà không hiển thị, hãy chạy lệnh này trong cửa sổ dòng lệnh trên máy đó, rồi dán vào đây:',
     'signin.where.copyButton': 'Chép lệnh',
@@ -44,53 +44,42 @@ export default language({
       'Đã chép lệnh. Hãy chạy lệnh trong cửa sổ dòng lệnh, rồi dán mã vào đây.',
     'signin.where.copyFailed': 'Không chép được. Hãy chọn lệnh và tự chép.',
     'signin.where.env':
-      'Máy chủ này lấy mã người phê duyệt từ biến PACIOLI_APPROVER_TOKEN khi khởi động, không phải từ tệp. Hãy hỏi người đã khởi động máy chủ.',
+      'Máy chủ này lấy mã người duyệt từ biến PACIOLI_APPROVER_TOKEN khi khởi động, không phải từ tệp. Hãy hỏi người đã khởi động máy chủ.',
     'signin.where.plugin':
-      'Pacioli này được cài như một plugin của RealTimeX. Mã người phê duyệt chỉ hiện một lần, lúc thiết lập. Nếu bạn không có mã, hãy đặt lại mã trên trang thiết lập.',
+      'Pacioli này được cài như một plugin của RealTimeX. Mã người duyệt chỉ hiện một lần, lúc thiết lập. Nếu bạn không có mã, hãy đặt lại mã trên trang thiết lập.',
     'signin.where.setupLink': 'Mở trang thiết lập',
     'signin.where.unknown':
       'Mã nằm trong tệp approver.token trong thư mục dữ liệu của Pacioli, trên máy chạy Pacioli.',
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Mã người phê duyệt hoặc thu ngân',
+    'signin.token': 'Mã người duyệt hoặc mã đăng nhập của thu ngân',
     'signin.name': 'Tên của bạn',
     'signin.nameHelp': 'Được ghi kèm mỗi quyết định của bạn.',
     'signin.submit': 'Đăng nhập',
     'signin.checking': 'Đang kiểm tra…',
     'signin.session':
       'Mã chỉ được giữ trong thẻ trình duyệt này cho đến khi bạn đăng xuất hoặc đóng thẻ.',
-    'signin.needToken': 'Hãy dán mã người phê duyệt.',
+    'signin.needToken':
+      'Hãy dán mã người duyệt hoặc mã đăng nhập của thu ngân.',
     'signin.needName': 'Hãy nhập tên của bạn.',
-    'signin.wrongToken': 'Mã bị từ chối: {message}',
+    'signin.wrongToken': 'Mã bị từ chối.',
     'signin.agentToken':
-      'Đây là mã của agent, không thể phê duyệt. Hãy dùng mã người phê duyệt.',
+      'Đây là mã của agent, không thể duyệt gì. Hãy dùng mã người duyệt.',
     'signin.disabled': 'Máy chủ không nhận quyết định: {message}',
-    'signin.expired': 'Mã bị từ chối; hãy đăng nhập lại. ({message})',
+    'signin.expired': 'Mã bị từ chối; hãy đăng nhập lại.',
 
     'list.title': 'Yêu cầu phê duyệt',
     'list.filter': 'Trạng thái',
     'list.empty': 'Không có gì.',
     'list.emptyPending': 'Không có gì đang chờ bạn phê duyệt.',
-    'list.col.id': 'Mã',
-    'list.col.kind': 'Loại',
-    'list.col.documents': 'Chứng từ',
-    'list.col.dates': 'Ngày',
-    'list.col.requestedBy': 'Người yêu cầu',
-    'list.col.requestedAt': 'Thời điểm yêu cầu',
-    'list.col.reason': 'Lý do của agent',
     'list.col.status': 'Trạng thái',
     'list.refresh': 'Làm mới',
-    'list.count': 'Hiển thị {count}',
 
-    'filter.all': 'Tất cả',
-    'filter.pending': 'Chờ duyệt',
     'filter.approved': 'Đã duyệt',
     'filter.rejected': 'Đã từ chối',
     'filter.superseded': 'Đã thay thế',
 
-    'kind.batch': 'Lô',
-    'kind.single': 'Đơn lẻ',
     'action.submit': 'Ghi sổ',
     'action.cancel': 'HỦY',
 
@@ -103,6 +92,7 @@ export default language({
     'status.stale': 'Đã thay đổi sau yêu cầu',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
+    'status.askedAgain': 'Đã xin duyệt lại',
     'status.unused': 'Không dùng',
     'filter.unused': 'Không dùng',
     'unused.posted':
@@ -236,11 +226,45 @@ export default language({
     'signedPosting.col.credit': 'Có',
     'signedPosting.col.total': 'Tổng',
     'signedPosting.same': 'Chứng từ nháp vẫn ghi sổ đúng như trên.',
+    'signedPosting.sameContent':
+      'Chứng từ nháp không đổi từ khi xin duyệt: đây vẫn là các dòng của nó.',
     'signedPosting.partyNote':
       'Các dòng đã ký ghi tên đối tượng của chứng từ trên từng tài khoản.',
     'signedPosting.differsTitle': 'Chứng từ nháp giờ ghi sổ khác.',
     'signedPosting.differs':
       '{account}: đã duyệt {approved}, hiện tại {now}. Phê duyệt này đã cũ: hãy yêu cầu agent gửi duyệt lại.',
+    'signedPosting.pricingTitle':
+      'Ở trạng thái này, bản nháp sẽ bị từ chối khi ghi sổ.',
+    'signedPosting.pricing':
+      'Các dòng vẫn như cũ, nhưng giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu: {why}. Phê duyệt này đã cũ: hãy yêu cầu agent cập nhật bản nháp và xin duyệt lại.',
+    'batch.itemState.missing': 'đã bị xóa',
+    'batch.itemState.cancelled': 'đã hủy',
+    'batch.itemState.submitted': 'đã ghi sổ',
+    'batch.itemState.changed': 'đã thay đổi kể từ khi yêu cầu',
+    'batch.itemState.postsDifferently': 'ghi sổ khác với khi duyệt',
+    'batch.itemState.pricingChanged': 'giá đã thay đổi',
+    'drift.rule.gone': 'chính sách giá {rule} cho {item} không còn nữa',
+    'drift.rule.off': 'chính sách giá {rule} cho {item} đã bị tắt',
+    'drift.rule.couponOnly':
+      'chính sách giá {rule} cho {item} giờ chỉ áp dụng khi có mã giảm giá',
+    'drift.rule.changed':
+      'chính sách giá {rule} cho {item} đã thay đổi kể từ khi lập nháp',
+    'drift.rule.notApplicable':
+      'chính sách giá {rule} không còn áp dụng cho {item} (ngày, số lượng hoặc số tiền)',
+    'drift.coupon.gone': 'mã giảm giá {code} không còn nữa',
+    'drift.coupon.off': 'mã giảm giá {code} đã bị tắt',
+    'drift.coupon.usedUp': 'mã giảm giá {code} đã hết lượt dùng',
+    'drift.coupon.notApplicable':
+      'mã giảm giá {code} không còn áp dụng (ngày hoặc số tiền)',
+    'drift.loyaltyPoints':
+      'khách hàng hiện chỉ còn {balance} điểm thưởng đổi được vào ngày {date}, không phải {points} điểm như bản nháp',
+    'drift.loyaltyProgram.gone': 'chương trình {program} không còn nữa',
+    'drift.loyaltyProgram.off': 'chương trình {program} đã bị tắt',
+    'drift.loyaltyProgram.usedUp': 'chương trình {program} đã hết lượt dùng',
+    'drift.loyaltyProgram.usedUpOf':
+      'chương trình {program} đã hết lượt dùng ({used}/{limit} lượt)',
+    'signedPosting.pricingSwitchOn':
+      'Các dòng vẫn như cũ, nhưng giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu: {why}. Phê duyệt này đã cũ: hãy yêu cầu agent cập nhật bản nháp và xin duyệt lại, hoặc bật lại {names}.',
     'signedPosting.nothing': 'không có',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -367,6 +391,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Chưa nhập kho',
     'stock.serialStatus.Delivered': 'Đã giao',
     'status.invalid': 'KHÔNG HỢP LỆ',
+    'status.unverifiable': 'Cần xin duyệt lại',
 
     'flag.unbalanced': 'Tổng không cân',
     'flag.unbalancedDocs': 'Có chứng từ không cân',
@@ -437,6 +462,7 @@ export default language({
     'doc.total': 'Tổng',
     'line.exchangeDifference': 'chênh lệch tỷ giá',
     'line.fxAdjustment': 'điều chỉnh tỷ giá',
+    'line.loyaltyPoints': 'điểm thưởng đã đổi: {count}',
     'partial.writeoff':
       'Khoản xóa nợ hoặc thuế thanh toán không được liệt kê trong các dòng này.',
     'partial.discount': 'Chiết khấu không được liệt kê trong các dòng này.',
@@ -499,6 +525,7 @@ export default language({
     'decide.confirmAs': 'Với tư cách {label}',
     'approverKind.human': 'Người',
     'approverKind.delegate': 'Delegate',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Hãy nêu lý do.',
     'decide.needName':
@@ -530,6 +557,16 @@ export default language({
     'decision.signatureInvalid':
       'CHỮ KÝ KHÔNG HỢP LỆ: quyết định này không được đưa ra qua màn hình phê duyệt.',
     'decision.signatureUnknown': 'Chưa kiểm tra chữ ký',
+    'decision.signatureEarlierKey':
+      'Quyết định bằng một mã người duyệt trước đây, đã được thay: Pacioli không thể kiểm tra chữ ký này bằng mã hiện tại.',
+    'decision.signatureNoKey':
+      'Quyết định này không ghi mã người duyệt, và mã hiện tại không xác minh được: Pacioli không thể kiểm tra chữ ký này.',
+    'decision.approveAgain':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại và phê duyệt yêu cầu mới.',
+    'decision.approveAgainAgent':
+      'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
+    'decision.approveAgainTill':
+      'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt lô mới. Ca của nó:',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
 
     'block.integrity': 'lô không qua kiểm tra toàn vẹn',
@@ -539,6 +576,8 @@ export default language({
     'block.unbalancedDoc': 'chứng từ không cân',
     'block.snapshot': 'nội dung lưu trữ không khớp mã băm',
     'block.stale': 'chứng từ đã thay đổi sau yêu cầu',
+    'block.pricingDrift':
+      'giá hoặc phần đổi điểm thưởng đã thay đổi kể từ khi yêu cầu',
 
     // Read-only views (WP5)
     'nav.home': 'Tổng quan',
@@ -657,11 +696,20 @@ export default language({
       'Tiền đầu kỳ {opening} + thay đổi thuần {change} = tiền cuối kỳ {closing}, đúng như các tài khoản tiền.',
     'cf.tieOutBroken':
       'Tiền đầu kỳ {opening} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
+    'cf.tieOutBrought':
+      'Tiền đầu kỳ {opening} + số dư đầu kỳ mang sang {brought} + thay đổi thuần {change} = tiền cuối kỳ {closing}, đúng như các tài khoản tiền.',
+    'cf.tieOutBroughtBroken':
+      'Tiền đầu kỳ {opening} + số dư đầu kỳ mang sang {brought} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.tieOutColumns': 'Từng cột khớp số thế nào',
+    'cf.tieOutColumnsBroken': 'Từng cột khớp số thế nào: có cột không khớp',
     'side.dr': 'Nợ',
     'side.cr': 'Có',
     'home.fiscalYear': 'năm tài chính',
     'home.waiting': 'Đang chờ phê duyệt',
     'home.waitingCount': '{what} đang chờ',
+    'home.waitingCountChanged':
+      '{what} đang chờ, trong đó {changed} đã thay đổi từ khi xin duyệt',
     'home.bankHidden.other':
       '{count} tài khoản ngân hàng không có số dư, sao kê hay dòng sao kê không được liệt kê ở đây.',
     'list.and': ' và ',
@@ -807,6 +855,7 @@ export default language({
     'history.title': 'Lịch sử',
     'history.drafted': 'Lập nháp',
     'history.requested': 'Gửi duyệt',
+    'history.requestedAgain': 'Xin duyệt lại',
     'history.approved': 'Đã duyệt',
     'history.rejected': 'Từ chối',
     'history.posted': 'Đã ghi sổ',
@@ -959,6 +1008,16 @@ export default language({
     'own.draftedInUi': 'lập trên giao diện',
     'own.draftedBy': 'Do {name} lập trên giao diện duyệt',
     'own.reasonLabel': 'Lý do',
+    'own.requestAgainText':
+      'Lập tại đây và được duyệt bằng mã người duyệt trước đây: chưa thể ghi sổ như hiện tại. Hãy xin duyệt lại, rồi duyệt yêu cầu mới.',
+    'own.requestAgain': 'Xin duyệt lại',
+    'own.askedAgainFor':
+      '{by} đã xin duyệt lại lúc {at}, cho bản nháp của {drafter}.',
+    'own.askedAgainBy': '{by} đã xin duyệt lại lúc {at}.',
+    'own.earlierKey': '{id} đã được duyệt bằng mã người duyệt trước đây.',
+    'own.earlierInvalid':
+      '{id} đã được duyệt, nhưng chữ ký không xác minh được bằng mã hiện tại.',
+    'own.requestedAgain': 'Đã xin duyệt lại:',
     'own.requestFailed': 'Chưa gửi xin duyệt: {message}',
     'own.failed': 'Chưa duyệt hoặc chưa ghi sổ: {message}',
     'own.note.self':
@@ -1004,6 +1063,9 @@ export default language({
     'settings.confirm.send': 'Đồng ý, thay đổi',
     'settings.log.title': 'Thao tác của người duyệt',
     'settings.log.empty': 'Chưa có thay đổi.',
+    'settings.log.keyReplaced': 'Đã thay mã người duyệt: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli đã khởi động với một mã người duyệt khác. Các yêu cầu đã được duyệt bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và được phê duyệt.',
     'settings.log.id': 'Mã',
     'settings.log.at': 'Thời điểm',
     'settings.log.who': 'Người thực hiện',
@@ -1095,16 +1157,23 @@ export default language({
     'close.history.none': 'không khóa',
     'quotes.title': 'Báo giá',
     'quotes.intro':
-      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
+      'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn và đơn hàng lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
     'quotes.filter.all': 'Tất cả',
-    'quotes.filter.open': 'Chưa lập hóa đơn',
+    // #75 task 75 v2: open, nothing made from it (no invoice, no order).
+    'quotes.filter.open': 'Đang mở',
+    'quotes.filter.notInvoiced': 'Chưa lập hóa đơn',
     'quotes.filter.invoiced': 'Đã lập hóa đơn',
     'quotes.empty': 'Không có báo giá nào.',
     'quotes.col.quote': 'Báo giá',
     'quotes.col.customer': 'Khách hàng',
     'quotes.col.total': 'Tổng cộng',
-    'quotes.col.invoices': 'Hóa đơn lập từ báo giá',
-    'quotes.notInvoiced': 'Chưa lập hóa đơn',
+    'quotes.col.invoices': 'Hóa đơn và đơn hàng',
+    // #75 task 75 v2: no invoice and no order made from it.
+    'quotes.nothingYet': 'Chưa có',
+    'quotes.ordered': 'Đã đặt hàng:',
+    // #75 task 75 v2 (lead): the order it became is still a draft.
+    'quotes.orderDrafted': 'Đã lập nháp đơn hàng:',
+    'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
     'quotes.back': '← Tất cả báo giá',
     'quotes.heading': 'Báo giá',
@@ -1114,9 +1183,11 @@ export default language({
     'quotes.terms': 'Điều khoản',
     'quotes.invoicesTitle': 'Hóa đơn lập từ báo giá này',
     'quotes.noInvoices': 'Chưa có.',
+    'quotes.ordersTitle': 'Đơn hàng lập từ báo giá này',
+    'quotes.noOrders': 'Chưa có.',
     'prices.title': 'Bảng giá & đơn vị',
     'prices.intro':
-      'Bảng giá cung cấp đơn giá cho dòng khi tác tử lập nháp; đơn vị cho phép nhập dòng theo thùng, lốc hoặc đơn vị khác và lưu theo đơn vị tồn kho của mặt hàng. Ở đây chỉ để xem.',
+      'Bảng giá cung cấp đơn giá cho dòng khi agent lập nháp; đơn vị cho phép nhập dòng theo thùng, lốc hoặc đơn vị khác và lưu theo đơn vị tồn kho của mặt hàng. Ở đây chỉ để xem.',
     'prices.tab.prices': 'Bảng giá',
     'prices.tab.units': 'Đơn vị',
     'prices.empty': 'Chưa có bảng giá.',
@@ -1174,6 +1245,7 @@ export default language({
     'cf.exchangeEffect': 'Ảnh hưởng của thay đổi tỷ giá đến tiền',
     'cf.netChange': 'Lưu chuyển tiền thuần trong kỳ',
     'cf.openingCash': 'Tiền đầu kỳ',
+    'cf.openingBalances': 'Số dư đầu kỳ mang sang',
     'cf.closingCash': 'Tiền cuối kỳ',
     'cf.line.depreciation': 'Khấu hao TSCĐ',
     'cf.line.provisions': 'Các khoản dự phòng',
@@ -1230,6 +1302,8 @@ export default language({
     'ce.col.retainedEarnings': 'Lợi nhuận chưa phân phối',
     'ce.col.unclosedProfit': 'Lợi nhuận chưa kết chuyển',
     'ce.row.opening': 'Số dư đầu kỳ',
+    'ce.openingBroughtIn':
+      'Số dư đầu kỳ gồm số dư mang sang ngày {date} ({entries}), ngày sổ sách bắt đầu.',
     'ce.row.profit': 'Lợi nhuận trong kỳ',
     'ce.row.contributions': 'Vốn góp thêm',
     'ce.row.distributions': 'Rút vốn và chia lợi nhuận',
@@ -1411,7 +1485,7 @@ export default language({
     'setup.issue.chart': 'Chọn một hệ thống tài khoản của quốc gia.',
     'setup.issue.token': 'Nhập mã người duyệt.',
     'setup.refused.token': 'Đó không phải mã người duyệt.',
-    'setup.refused.agent': 'Đó là mã của tác tử: tác tử không tạo công ty.',
+    'setup.refused.agent': 'Đó là mã của agent: agent không tạo công ty.',
     'setup.refused.exists':
       'Công ty đã tồn tại: chỉ thiết lập một lần. Hãy đăng nhập.',
     'setup.refused.notConfigured':
@@ -1731,7 +1805,7 @@ export default language({
     'till.title': 'Quầy bán hàng',
     'till.ownerRun': 'Bất kỳ ai đứng ở màn hình này đều có thể phê duyệt.',
     'till.ownerRunHelp':
-      'Quầy này đăng nhập bằng mã phê duyệt, nên ngoài bán hàng còn có thể phê duyệt và ghi sổ. Chỉ dùng ở cửa hàng do chủ trực tiếp đứng quầy, và đăng xuất trước khi rời quầy.',
+      'Quầy này đăng nhập bằng mã người duyệt, nên ngoài bán hàng còn có thể phê duyệt và ghi sổ. Chỉ dùng ở cửa hàng do chủ trực tiếp đứng quầy, và đăng xuất trước khi rời quầy.',
     'till.toClose': 'Đóng ca',
     'till.toSessions': 'Các ca bán hàng',
     'till.toTill': 'Về quầy bán hàng',
@@ -1813,8 +1887,8 @@ export default language({
     'till.issue.discount': 'Chiết khấu là phần trăm từ 0 đến 100.',
     'till.issue.stock': 'Chỉ còn {available} {unit}.',
     'till.customer': 'Khách hàng',
-    'till.customerRequired':
-      'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
+    'till.customerRequiredDefault':
+      'Hãy chọn khách hàng. Khách hàng mặc định của quầy này là “{name}”.',
     'till.wait.closing':
       'Ca {session} đã đóng và đang chờ chủ duyệt. Khi chủ duyệt và ghi sổ, bạn có thể mở ca của mình.',
     'till.wait.approved':
@@ -2032,10 +2106,10 @@ export default language({
     'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
     'till.session.superseded':
       'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
-    'till.session.asked': 'Đã yêu cầu duyệt lại:',
-    'till.session.requestAgain': 'Yêu cầu duyệt lại',
+    'till.session.asked': 'Đã xin duyệt lại:',
+    'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.againHelp':
-      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi hoặc bị từ chối). Hãy yêu cầu lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
+      'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Tiền mặt',
@@ -2201,6 +2275,57 @@ export default language({
     'budgets.lineChanged': '{before} → {after} cả năm',
     'budgets.monthsChanged.other': '({count} tháng thay đổi)',
     'budgets.more.other': 'thêm {count} tài khoản',
+    // #93: projects compared (lib/projectComparison.ts).
+    'nav.projectComparison': 'So sánh dự án',
+    'budgets.toProjects': 'So sánh các dự án (sự kiện) qua các năm',
+    'budgets.onlyYear':
+      'Chỉ các dòng và bút toán của {project} trong năm của ngân sách này. Toàn bộ sự kiện, kể cả tiền đặt cọc trả từ năm trước:',
+    'budgets.compareProject': 'So sánh {project} qua các năm',
+    'projects.title': 'So sánh dự án',
+    'projects.intro':
+      'Các dự án đặt cạnh nhau, ví dụ một sự kiện qua từng năm: với mỗi tài khoản, ngân sách, thực tế và tỷ lệ thực tế trên ngân sách của từng dự án, cùng mức thay đổi so với dự án trước đó. Agent lập ngân sách; trang này chỉ hiển thị, không thay đổi gì.',
+    'projects.toBudgets': 'Quay lại Ngân sách',
+    'projects.chosen': 'Các dự án cần so sánh, theo thứ tự',
+    'projects.pick':
+      'Chọn các dự án cần so sánh, cũ nhất trước. Mỗi dự án được so với dự án đứng trước nó.',
+    'projects.earlier': 'Đưa {project} lên trước',
+    'projects.later': 'Đưa {project} ra sau',
+    'projects.remove': 'Bỏ {project}',
+    'projects.add': 'Thêm dự án',
+    'projects.addChoose': 'Chọn dự án…',
+    'projects.none': 'Chưa có dự án nào. Dự án được lập trong mục',
+    'projects.noneLink': 'Trung tâm chi phí và dự án',
+    'projects.help':
+      'Số liệu của một dự án tính cho cả dự án, bất kể ngày tháng: mọi bút toán đã ghi sổ gắn với dự án và mọi dòng ngân sách ghi tên dự án, ở bất kỳ năm tài chính nào. Vì vậy chi phí trả từ năm trước sự kiện vẫn tính cho sự kiện đó.',
+    'projects.conflict':
+      '{project} có dòng ngân sách trong {budgets}, cùng cho năm {year}, nên ngân sách sẽ bị tính hai lần. Hãy chọn một ngân sách cho mỗi năm bên dưới; các ngân sách khác luôn được tính.',
+    'projects.overlap.two': '{project} có hai ngân sách cho năm {year}:',
+    'projects.overlap.many': '{project} có {count} ngân sách cho năm {year}:',
+    'projects.countThese': 'Tính các ngân sách này',
+    'projects.counted': 'Ngân sách được tính ở phần trùng năm: {budgets}.',
+    'projects.chooseAgain': 'Chọn lại',
+    'projects.noRows': 'Các dự án này chưa có ngân sách hay số liệu nào.',
+    'projects.frame': 'So sánh dự án theo tài khoản',
+    'projects.percent': '% ngân sách',
+    'projects.change': 'Thay đổi so với {previous}',
+    'projects.changePercent': '% thay đổi',
+    'projects.changeFrom': 'Thay đổi so với',
+    'projects.figuresLine': 'Ngân sách {budget} · Thực tế {actual} · {percent}',
+    'projects.figuresNoBudget': 'Không có ngân sách · Thực tế {actual}',
+    'projects.changeLine': 'Thay đổi so với {previous}: {amount} ({percent})',
+    'projects.changeLineAmount': 'Thay đổi so với {previous}: {amount}',
+    'projects.section.income': 'Doanh thu',
+    'projects.section.expense': 'Chi phí',
+    'projects.total.income': 'Tổng doanh thu',
+    'projects.total.expense': 'Tổng chi phí',
+    'projects.net': 'Chênh lệch (doanh thu − chi phí)',
+    'projects.noBudget': 'không có ngân sách',
+    'projects.budgetsTitle': 'Ngân sách được cộng cho từng dự án',
+    'projects.budgetsSummed': 'Ngân sách được cộng',
+    'projects.budgetsOf': '{project}: {budgets}',
+    'projects.budgetsNone': '{project}: không có ngân sách',
+    'projects.whole':
+      'Thực tế tính theo chiều của tài khoản: doanh thu là tiền thu được (có − nợ), chi phí là tiền chi ra (nợ − có). Không tính bút toán kết chuyển cuối năm. Dòng tổng gồm cả tài khoản không có ngân sách: ngân sách của dòng tổng cộng các tài khoản có ngân sách, còn thực tế tính mọi tài khoản, nên chi phí không có ngân sách làm tăng tỷ lệ của dòng tổng. Ngân sách của chênh lệch coi phần không có ngân sách là 0. Tỷ lệ làm tròn đến một chữ số thập phân; “—” nghĩa là không có số để chia.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Ghi sổ sẽ dừng lại: có tài khoản đã ngừng sử dụng',
     'disabled.item':
@@ -2353,7 +2478,7 @@ export default language({
     'orders.status.confirmed': 'Đã xác nhận',
     'orders.status.closed': 'Đã đóng',
     'orders.status.cancelled': 'Đã hủy',
-    'orders.state.open': 'Chưa giao, chưa lập hóa đơn',
+    'orders.state.open': 'Chưa giao',
     'orders.state.partlyDone': 'Đã giao hoặc lập hóa đơn một phần',
     'orders.state.delivered': 'Đã giao đủ, chưa lập đủ hóa đơn',
     'orders.state.billed': 'Đã lập đủ hóa đơn, chưa giao đủ',
@@ -2362,7 +2487,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'Chờ lập hóa đơn',
     'orders.state.partlyBilled': 'Đã lập hóa đơn một phần',
-    'orders.state.purchase.open': 'Chưa nhận, chưa nhận hóa đơn',
+    'orders.state.purchase.open': 'Chưa nhận hàng',
     'orders.state.purchase.partlyDone': 'Đã nhận hàng hoặc hóa đơn một phần',
     'orders.state.purchase.delivered': 'Đã nhận đủ hàng, chưa đủ hóa đơn',
     'orders.state.purchase.billed': 'Đã đủ hóa đơn, chưa nhận đủ hàng',
@@ -2406,13 +2531,13 @@ export default language({
     'nav.companies': 'Công ty',
     'companies.title': 'Công ty',
     'companies.intro':
-      'Mỗi công ty có sổ sách riêng và hai mã riêng: mã duyệt cho bạn, mã agent cho agent của công ty đó.',
+      'Mỗi công ty có sổ sách riêng và hai mã riêng: mã người duyệt cho bạn, mã agent cho agent của công ty đó.',
     'companies.current': 'Bạn đang đăng nhập vào',
     'companies.switchHow':
-      'Để làm việc ở công ty khác, hãy đăng xuất rồi đăng nhập bằng mã duyệt của công ty đó. Pacioli không giữ mã nào của công ty khác.',
+      'Để làm việc ở công ty khác, hãy đăng xuất rồi đăng nhập bằng mã người duyệt của công ty đó. Pacioli không giữ mã nào của công ty khác.',
     'companies.switch': 'Đăng xuất để chuyển công ty',
     'companies.notOwner':
-      'Chỉ chủ cài đặt (mã duyệt của công ty đầu tiên) mới xem được mọi công ty và tạo công ty mới.',
+      'Chỉ chủ cài đặt (mã người duyệt của công ty đầu tiên) mới xem được mọi công ty và tạo công ty mới.',
     'companies.list': 'Mọi công ty',
     'companies.col.name': 'Công ty',
     'companies.col.id': 'Mã định danh',
@@ -2428,7 +2553,7 @@ export default language({
     'companies.broken.duplicate_tokens':
       'thư mục này giữ cùng mã với một thư mục khác nên không được mở: hãy chuyển các thư mục trùng ra chỗ khác, chỉ giữ lại một',
     'companies.made': 'Đã tạo {name}.',
-    'companies.token.approverToken': 'Mã duyệt của công ty',
+    'companies.token.approverToken': 'Mã người duyệt của công ty',
     'companies.token.approverTokenHelp':
       'Của bạn: dùng để đăng nhập vào công ty này và duyệt. Không bao giờ đưa cho agent.',
     'companies.token.agentToken': 'Mã agent của công ty',
@@ -2454,7 +2579,7 @@ export default language({
       'Không bắt buộc: mặc định là tiền tệ của quốc gia.',
     'companies.new.send': 'Tạo công ty',
     'companies.refused.ownerOnly':
-      'Chỉ chủ cài đặt (mã duyệt của công ty đầu tiên) mới tạo được công ty.',
+      'Chỉ chủ cài đặt (mã người duyệt của công ty đầu tiên) mới tạo được công ty.',
     'companies.refused.id':
       'Không dùng được mã định danh đó: chữ thường, chữ số và gạch nối, tối đa 40 ký tự, không phải “main”.',
     'companies.refused.exists': 'Đã có công ty với mã định danh đó.',
@@ -2463,16 +2588,16 @@ export default language({
       'Đã mở đủ số công ty được mở cùng lúc. Hãy hỏi người quản lý bản cài đặt này.',
     'companies.refused.noDataDir':
       'Công ty gốc của bản cài đặt này chưa nằm trên tệp, nên chưa tạo thêm công ty được.',
-    'companies.col.actions': 'Thao tác',
+    'companies.col.actions': 'Việc có thể làm',
     'companies.col.archivedAt': 'Lưu trữ lúc',
     'companies.rename': 'Đổi tên',
     'companies.archive': 'Lưu trữ',
     'companies.unarchive': 'Mở lại',
-    'companies.reveal': 'Xem mã duyệt',
+    'companies.reveal': 'Xem mã người duyệt',
     'companies.archivedTitle': 'Công ty đã lưu trữ',
     'companies.archivedIntro':
       'Vẫn giữ trên đĩa, không mở. Khi mở lại, công ty được sao lưu trước rồi mới mở.',
-    'companies.revealed': 'Mã duyệt của {name}',
+    'companies.revealed': 'Mã người duyệt của {name}',
     'companies.revealedNotAgain':
       'Chỉ hiện trên trang này. Bạn có thể hiện lại từ danh sách; mỗi lần đều được ghi lại.',
     'companies.revealedSaved': 'Tôi đã lưu mã',
@@ -2482,15 +2607,15 @@ export default language({
     'companies.act.title.rename': 'Đổi tên {name}',
     'companies.act.title.archive': 'Lưu trữ {name}',
     'companies.act.title.unarchive': 'Mở lại {name}',
-    'companies.act.title.reveal': 'Xem mã duyệt của {name}',
+    'companies.act.title.reveal': 'Xem mã người duyệt của {name}',
     'companies.act.what.rename':
       'Chỉ đổi tên công ty; mã định danh, sổ sách và các mã truy cập giữ nguyên.',
     'companies.act.what.archive':
-      '{name} sẽ đóng: các mã truy cập ngừng hoạt động và công ty không còn mở. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không còn giữ không gian làm việc của nó. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
     'companies.act.what.unarchive':
-      '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó.',
+      '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó, chưa liên kết với không gian làm việc nào.',
     'companies.act.what.reveal':
-      'Mã duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
+      'Mã người duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
     'companies.act.send.rename': 'Đổi tên',
     'companies.act.send.archive': 'Lưu trữ',
     'companies.act.send.unarchive': 'Mở lại',
@@ -2511,7 +2636,7 @@ export default language({
     'companies.pending.approvals': 'Phê duyệt:',
     'companies.pending.batches': 'Lô:',
     'companies.pending.where':
-      'Đây là của công ty đó: đăng nhập bằng mã duyệt của công ty đó để ghi sổ hoặc từ chối, rồi lưu trữ.',
+      'Đây là của công ty đó: đăng nhập bằng mã người duyệt của công ty đó để ghi sổ hoặc từ chối, rồi lưu trữ.',
     'companies.refused.ownerFields': 'Thao tác cần tên của bạn và lý do.',
     'companies.refused.notFound': 'Không có công ty này.',
     'companies.refused.archived': 'Công ty này đã được lưu trữ.',
@@ -2523,7 +2648,7 @@ export default language({
     'companies.refused.mainNotArchivable':
       'Không thể lưu trữ công ty gốc của bản cài đặt này.',
     'companies.refused.mainTokenNotShown':
-      'Mã duyệt của công ty gốc không hiện ở đây.',
+      'Mã người duyệt của công ty gốc không hiện ở đây.',
     'companies.refused.confirmRequired': 'Cần bạn xác nhận trước khi hiện mã.',
     'companies.refused.backupFailed': 'Sao lưu thất bại nên chưa mở gì.',
     'companies.refused.notReady':
@@ -2640,7 +2765,7 @@ export default language({
     'cashiers.refused.tokenInvalid':
       'Mã đăng nhập thu ngân này không dùng được: đã bị thu hồi, không rõ, hoặc thuộc công ty chưa mở. Hãy xin người duyệt mã mới.',
     'cashiers.refused.notAllowed':
-      'Mã thu ngân chỉ dùng cho quầy thu ngân; việc này cần mã của người duyệt.',
+      'Mã thu ngân chỉ dùng cho quầy thu ngân; việc này cần mã người duyệt.',
     'cashiers.refused.fields':
       'Hãy nhập họ tên thu ngân: tối đa 140 ký tự, không có ký tự điều khiển.',
     'cashiers.refused.approverFields': 'Thao tác cần tên của bạn và lý do.',
@@ -2759,11 +2884,16 @@ export default language({
     'app.role.owner': 'Chủ sở hữu',
     'app.role.approver': 'Người duyệt',
     'app.role.cashier': 'Thu ngân',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Bán hàng',
+    'nav.purchases': 'Mua hàng',
+    'nav.waiting': '{count} đang chờ',
+    'app.menuWaiting': '{count} đang chờ phê duyệt',
     // #68 P2 (S1-1, S3-8, S3-11): các lệnh gọi bị từ chối của agent và mã agent.
     'agentAccess.reason.cashier_sign_ins':
       'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
     'agentAccess.reason.approver_key':
-      'Agent của bạn đã gửi mã duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent, đưa cho agent mã agent của nó, và thay mã duyệt của bạn.',
+      'Agent của bạn đã gửi mã người duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent, đưa cho agent mã agent của nó, và thay mã người duyệt của bạn.',
     'agentAccess.reason.remote_bad_key':
       'Một agent trên máy khác bị từ chối lúc {at}: mã của nó bị thiếu hoặc sai.',
     'agentAccess.reason.no_key':
@@ -2776,7 +2906,7 @@ export default language({
       'Agent của {name} bị từ chối lúc {at}: thư mục của công ty đó không mở được (xem trang Công ty).',
     'agentAccess.short.cashier_sign_ins':
       'Không có mã agent: công ty này có thu ngân đăng nhập',
-    'agentAccess.short.approver_key': 'Agent đã gửi mã duyệt',
+    'agentAccess.short.approver_key': 'Agent đã gửi mã người duyệt',
     'agentAccess.short.remote_bad_key': 'Từ máy khác: mã bị thiếu hoặc sai',
     'agentAccess.short.no_key': 'Không gửi mã công ty',
     'agentAccess.short.unknown_key': 'Mã không thuộc công ty nào',
@@ -2805,16 +2935,16 @@ export default language({
       'Nếu bạn muốn chủ sở hữu liên kết công ty với một không gian làm việc mới, hãy nhờ họ trên trang Công ty.',
     'agentAccess.dismiss': 'Bỏ qua',
     'agentAccess.reason.approver_key_connected':
-      'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
+      'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã người duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
     'agentAccess.dismissReplace':
-      'Chỉ bỏ qua cảnh báo này sau khi bạn đã thay mã duyệt.',
+      'Chỉ bỏ qua cảnh báo này sau khi bạn đã thay mã người duyệt.',
     'agentAccess.dismissWorkspace':
       'Chỉ bỏ qua cảnh báo này khi mã agent của công ty này chỉ còn ở không gian làm việc của chính nó.',
     'agentAccess.dismissTitle': 'Bỏ qua cảnh báo này?',
     'agentAccess.dismissWhat':
       'Cảnh báo rời khỏi Trang chủ cho đến khi agent bị từ chối lần nữa. Các lệnh gọi bị từ chối vẫn được liệt kê trong Hoạt động của agent.',
     'agentAccess.details': 'Chi tiết',
-    'agentAccess.howReplace': 'Cách thay mã duyệt',
+    'agentAccess.howReplace': 'Cách thay mã người duyệt',
     'agentAccess.refusedTitle': 'Bị từ chối trước khi vào sổ sách',
     'agentAccess.refusedIntro':
       'Các lệnh gọi Pacioli đã từ chối vì mã của agent bị thiếu hoặc sai, hoặc được gửi từ sai không gian làm việc. Không có gì được lập nháp.',
@@ -2822,13 +2952,13 @@ export default language({
     'agentAccess.col.times': 'Số lần',
     'agentKey.title': 'Kết nối agent của bạn',
     'agentKey.intro':
-      'Agent của bạn lập nháp sổ sách của {name} bằng mã riêng của nó, mã agent. Với mã này agent không duyệt được gì. Không bao giờ đưa cho nó mã duyệt của bạn.',
+      'Agent của bạn lập nháp sổ sách của {name} bằng mã riêng của nó, mã agent. Với mã này agent không duyệt được gì. Không bao giờ đưa cho nó mã người duyệt của bạn.',
     'agentKey.inUse': 'Lần cuối agent của bạn gửi mã của nó lúc {at}.',
     'agentKey.notSeen': 'Pacioli chưa thấy agent của bạn gửi mã của nó.',
     'agentKey.connected':
       'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}.',
     'agentKey.connectedReplace':
-      'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}. Giờ hãy thay mã duyệt của bạn.',
+      'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}. Giờ hãy thay mã người duyệt của bạn.',
     'agentKey.key': 'Mã agent',
     'agentKey.keyWhat':
       'Hiện mã để sao chép cho agent của bạn. Mỗi lần hiện đều được ghi lại, kèm tên và lý do của bạn.',
@@ -2843,9 +2973,9 @@ export default language({
       'Trong RealTimeX: lưu mã trong mục bí mật (secrets) của RealTimeX, rồi đưa cho agent tên của mục đó.',
     'agentKey.where.fileQ': 'Mã nằm ở đâu trên máy này?',
     'agentKey.where.file':
-      'Trong tệp agent.token, ở thư mục dữ liệu của Pacioli, cạnh tệp mã duyệt.',
+      'Trong tệp agent.token, ở thư mục dữ liệu của Pacioli, cạnh tệp approver.token.',
     'agentKey.never':
-      'Không bao giờ dán mã vào cuộc trò chuyện, và không bao giờ đưa cho agent mã duyệt của bạn.',
+      'Không bao giờ dán mã vào cuộc trò chuyện, và không bao giờ đưa cho agent mã người duyệt của bạn.',
     'agentKey.confirm.title': 'Hiện mã agent?',
     'agentKey.confirm.what':
       'Mã chỉ hiện trên trang này. Ai có mã thì lập nháp được cho {name}, nhưng không duyệt được. Lần hiện được ghi lại kèm tên và lý do của bạn, không bao giờ kèm mã.',
@@ -2936,6 +3066,16 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây cùng được đặt cho, nên Pacioli đã từ chối cho đến khi chủ sở hữu liên kết một trong hai công ty.',
     'agentAccess.askOwnerTied': 'Hãy nhờ chủ sở hữu trên trang Công ty.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây từng cùng được đặt cho, nên Pacioli đã từ chối. Từ {linkedAt}, công ty này được liên kết với không gian làm việc đó, vì là công ty duy nhất còn được đặt cho không gian này. Nếu agent của công ty đã hoạt động, hãy bỏ qua thông báo này.',
+    'agentAccess.other.contestTwo':
+      '{names} cùng được đặt cho một không gian làm việc, {slug}, nên cả hai đều chưa được liên kết.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Thao tác',
+    'companies.actionsFor': 'Thao tác cho {name}',
+    'companies.workspace.contestRefusedOnce':
+      '(1 lệnh gọi từ đó bị từ chối, lúc {since})',
     'agentAccess.short.workspace_tied':
       'Từ không gian làm việc mà hai công ty cùng được đặt cho',
     'companies.workspace.refused.workspace_tied':
@@ -2959,6 +3099,55 @@ export default language({
       'Giờ bạn có nhiều công ty, nên mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Không có mã, các lệnh gọi của nó bị từ chối.',
     'companies.agents.showMain': 'Xem mã agent của công ty chính',
     'companies.agents.done': 'Xong',
+    // Task 70 (#70 S2-1): the approvals inbox.
+    'inbox.tab.waiting': 'Chờ bạn duyệt',
+    'inbox.tab.waitingCount': 'Chờ bạn duyệt ({count})',
+    'inbox.tab.decided': 'Đã quyết định',
+    'inbox.filter.label': 'Hiển thị',
+    'inbox.filter.all': 'Mọi yêu cầu đã quyết định',
+    'inbox.reviewOldest': 'Xem yêu cầu cũ nhất',
+    'inbox.loadError':
+      'Không tải được các yêu cầu phê duyệt. Chưa có gì được quyết định hay ghi sổ.',
+    'inbox.retry': 'Thử lại',
+    'inbox.empty.waiting': 'Bạn đã xử lý hết.',
+    'inbox.empty.waitingAction':
+      'Không có yêu cầu nào thuộc thao tác này đang chờ bạn.',
+    'inbox.empty.decided': 'Chưa có yêu cầu nào được quyết định.',
+    'inbox.empty.decidedFilter':
+      'Không có yêu cầu đã quyết định nào khớp bộ lọc này.',
+    'inbox.toDecided': 'Xem các yêu cầu đã quyết định',
+    'inbox.partiesMore': '{first} và {count} bên khác',
+    'inbox.askedAt': 'Yêu cầu lúc {when}',
+    // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
+    'inbox.approvedBy': 'Duyệt bởi {name}',
+    'inbox.rejectedBy': 'Từ chối bởi {name}',
+    'inbox.approvedByDelegate': 'Duyệt bởi Delegate',
+    'inbox.rejectedByDelegate': 'Từ chối bởi Delegate',
+    'inbox.replacedBy': 'đã yêu cầu lại thành {id}',
+    'inbox.new': 'Tạo mới',
+    'inbox.changedSingle':
+      'Chứng từ này đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
+    'inbox.atTill': 'tại quầy',
+    'inbox.daysAgo.other': '{count} ngày trước',
+    'inbox.posted': 'Đã ghi sổ {posted}/{documents}',
+    'inbox.agentNote': 'Agent:',
+    'inbox.tillSession': 'Đóng ca',
+    'inbox.shown': 'Hiển thị {shown}/{total}',
+    'inbox.showMore': 'Xem thêm',
+    'inbox.n.SalesInvoice.other': '{count} hóa đơn bán hàng',
+    'inbox.n.SalesInvoice.return.other': '{count} chứng từ hàng bán trả lại',
+    'inbox.n.PurchaseInvoice.other': '{count} hóa đơn mua hàng',
+    'inbox.n.PurchaseInvoice.return.other': '{count} chứng từ trả lại hàng mua',
+    'inbox.n.Payment.other': '{count} phiếu thu/chi',
+    'inbox.n.Payment.Receive.other': '{count} phiếu thu',
+    'inbox.n.Payment.Pay.other': '{count} phiếu chi',
+    'inbox.n.JournalEntry.other': '{count} bút toán',
+    'inbox.n.Shipment.other': '{count} phiếu xuất kho bán hàng',
+    'inbox.n.Shipment.return.other': '{count} phiếu nhập kho hàng bán trả lại',
+    'inbox.n.PurchaseReceipt.other': '{count} phiếu nhập kho mua hàng',
+    'inbox.n.PurchaseReceipt.return.other':
+      '{count} phiếu xuất kho trả lại hàng mua',
+    'inbox.n.StockMovement.other': '{count} phiếu kho',
     // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
     'time.zoned': '{time} (giờ {zone})',
     'time.heading': '{heading} (giờ {zone})',

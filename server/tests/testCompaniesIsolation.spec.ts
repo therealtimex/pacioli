@@ -336,6 +336,8 @@ const UNREACHED_TOOLS = [
   'get_bank_reconciliation (statement)',
   'calculate_vn_payroll (employees)',
   'get_budget_variance (budget)',
+  // #93: the sweep's companies have no projects.
+  'get_project_comparison (projects)',
 ];
 
 const results: Record<

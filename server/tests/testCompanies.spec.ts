@@ -379,9 +379,10 @@ test('companies: a token is one company: session, list, a view, an agent tool', 
         name: 'Công ty Tách Biệt',
         currency: 'VND',
         country: 'vn',
-        // #84 (core2 r105 item 1): its zone, stored at setup.
+        // #84 (core2 r105 item 1): its zone, its country's (r106: setup
+        // stores none that wasn't given).
         timeZone: 'Asia/Ho_Chi_Minh',
-        timeZoneSource: 'set',
+        timeZoneSource: 'country',
       },
     ],
     "acme's session"

@@ -9,7 +9,7 @@ It takes about ten minutes on macOS or Linux. Pacioli is a preview, so use a sam
 
 ## 1. Install Node 24.22.2 and yarn
 
-Pacioli's server runs on **Node 24.22.2**. It also works on Node 22.16, which is still tested, but 24.22.2 is what to use, for two reasons:
+Pacioli's server runs on **Node 24.22.2** only, for two reasons:
 - RealTimeX runs Local Apps on its own Node 24.22.2, so 24.22.2 is what Pacioli ships on.
 - Pacioli stores data with `better-sqlite3`, a native module built for one Node version. Install and run with the same Node, or it won't load.
 
@@ -67,7 +67,7 @@ export PACIOLI_DATA_DIR="$PWD/.pacioli" PACIOLI_PORT=7430
 curl -s http://127.0.0.1:7430/api/health
 ```
 
-The answer has `"status":"ok"` and `"version":"0.4.3"`.
+The answer has `"status":"ok"` and `"version":"0.4.4"`.
 
 The server listens on `127.0.0.1` only. `PACIOLI_COUNTRY` takes any country in `fixtures/countryInfo.json`, for example `"Vietnam"` for the TT133 chart (`docs/vietnam-pack.md`). The other settings are listed in `server/README.md` and `local-app/README.md`.
 
@@ -229,10 +229,10 @@ The build:
 
 **The app folder must have a real `node_modules` directory, not a symlink** to another checkout's. Otherwise the rebuild for 24.22.2 would change the other checkout's modules, and a server or test run there would stop loading `better-sqlite3`. `build.mjs` refuses to finish without a directory of its own.
 
-To check this from a checkout whose `node_modules` is a symlink, run `local-app/check-build.mjs` with a **different** Node, e.g. 22.16, so a rebuild in the wrong place would show. It takes a minute or two and ends with `[check-build] PASS: linked module unchanged …`:
+To check this from a checkout whose `node_modules` is a symlink, run `local-app/check-build.mjs`. It builds into a temporary folder from a worktree whose `node_modules` links to a clone of yours, and fails if any file in the linked `better-sqlite3` build folder changed (bytes, inode, size, or modified or changed time), so a rebuild in the wrong place shows even though both are built for Node 24.22.2. It takes a minute or two and ends with `[check-build] PASS: linked module unchanged …`:
 
 ```sh
-nvm exec 22.16.0 node local-app/check-build.mjs --node "$(nvm which 24.22.2)"
+node local-app/check-build.mjs --node "$(nvm which 24.22.2)"
 ```
 
 Then register `~/.pacioli/app/current` with RealTimeX, with the home URL `http://localhost:{port}/` and `PACIOLI_NODE` set to the Node 24.22.2 binary if the host's `npm` belongs to another Node. To install Pacioli the way a user does, use the plugin instead ([`plugin/README.md`](../plugin/README.md)). The commands are in [`local-app/README.md`](../local-app/README.md).

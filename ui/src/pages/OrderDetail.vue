@@ -20,6 +20,7 @@ import {
   type OrderView,
 } from '../lib/orders';
 import { canPrint } from '../lib/print';
+import { usePageSide } from '../lib/nav';
 import { documentTypeName } from '../lib/docTypes';
 import { t } from '../lib/session';
 import { amt, day, num } from '../lib/format';
@@ -71,6 +72,8 @@ const usedApproval = computed(() =>
   o.value && o.value.status !== 'draft' ? signOff.value?.approval ?? null : null
 );
 const purchase = computed(() => sideOf(o.value?.schemaName ?? '') === 'purchase');
+// #71 (task 71): the navigation opens Purchases for a purchase order.
+usePageSide(() => (o.value ? (purchase.value ? 'purchase' : 'sales') : null));
 /** Each line's progress, by its order line. */
 const progress = computed(
   () =>

@@ -5,13 +5,22 @@
  * closing), a column per equity component the chart has, then the profit
  * not yet closed and the total. With a comparison, the same table for the
  * comparison period under it. Then the classification `basis`.
+ *
+ * #85 (core2 r112): when the books start inside the range, the opening row
+ * takes their opening balances: a line under the table's title says so, with
+ * the day and the entries (the view's `openingEntryDetails`).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ceTable, equityLabel, type ChangesInEquity } from '../lib/reports';
+import {
+  ceBroughtIn,
+  ceTable,
+  equityLabel,
+  type ChangesInEquity,
+} from '../lib/reports';
 import { csvFileName } from '../lib/statements';
 import { t } from '../lib/session';
-import { amt } from '../lib/format';
+import { amt, day } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
@@ -61,6 +70,7 @@ const tables = computed(() => {
       key: 'current',
       title: t('pl.range', { from: d.fromDate, to: d.toDate }),
       rows: ceTable(d.columns, d.rows),
+      broughtIn: ceBroughtIn(d.fromDate, d.openingEntryDetails),
     },
   ];
   if (d.comparative)
@@ -71,6 +81,10 @@ const tables = computed(() => {
         to: d.comparative.toDate,
       }),
       rows: ceTable(d.columns, d.comparative.rows),
+      broughtIn: ceBroughtIn(
+        d.comparative.fromDate,
+        d.comparative.openingEntryDetails
+      ),
     });
   return out;
 });
@@ -147,6 +161,10 @@ watch([period, compare], () => void ce.load());
         tabindex="0"
         as="div"
         class="overflow-x-auto p-0"
+        role="region"
+        :aria-label="
+          t('statement.frame', { title: `${t('ce.title')}, ${tb.title}` })
+        "
         :data-test="`ce-${tb.key}`"
       >
         <h2
@@ -155,6 +173,18 @@ watch([period, compare], () => void ce.load());
         >
           {{ tb.title }}
         </h2>
+        <p
+          v-if="tb.broughtIn"
+          class="px-4 pt-1 text-sm text-text-muted"
+          data-test="ce-brought-in"
+        >
+          {{
+            t('ce.openingBroughtIn', {
+              date: day(tb.broughtIn.date),
+              entries: tb.broughtIn.entries,
+            })
+          }}
+        </p>
         <table class="tbl tbl-cards tbl-cards-wide tbl-sticky" role="table">
           <thead role="rowgroup">
             <tr role="row">

@@ -2,7 +2,8 @@
  * Pacioli headless server: start/stop the HTTP server around the core.
  */
 import path from 'path';
-import { whileCompaniesOpen } from './companies';
+import { companies, whileCompaniesOpen } from './companies';
+import { noteApproverKeys } from './approverKeys';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
@@ -88,6 +89,8 @@ export async function startServer(
         // #46 P2: the further companies, one folder each beside main's file.
         if (config.dbPath !== ':memory:')
           await openCompanyFolders(path.dirname(config.dbPath));
+        // #87 3c (lead r170): a replaced approver key, in each company's log.
+        await noteApproverKeys();
       });
     } catch (error) {
       await closeHttp(server);

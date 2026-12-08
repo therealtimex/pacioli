@@ -3,22 +3,39 @@
  * An approval's state, in RealTimeX's status colours (docs/design.md,
  * "Meanings"): waiting for a decision is warning; approved and posted is
  * success; rejected, stale, lapsed or invalid is danger; superseded and
- * (r39) unused, an approval that authorises nothing now, are neutral.
+ * (r39) unused, an approval that authorises nothing now, are neutral;
+ * (#87) unverifiable, approved under a key replaced since, is warning: it
+ * is approved again, nothing is wrong with it.
  */
 import { computed } from 'vue';
 import { t } from '../lib/session';
+import { shownStatus } from '../lib/statusShown';
 import Badge from './ui/Badge.vue';
 
-const props = defineProps<{ status: string; effectiveStatus?: string }>();
+const props = defineProps<{
+  status: string;
+  effectiveStatus?: string;
+  /**
+   * #87 S3-4 (Product/UX r168): a newer request for the same document
+   * exists; one still waiting on a request then reads "Asked again",
+   * neutral.
+   */
+  askedAgainAs?: string | null;
+}>();
 
-const shown = computed(() => {
-  const e = props.effectiveStatus;
-  return e && e !== props.status ? e : props.status;
-});
+/**
+ * The word shown (lib/statusShown.ts; task 70 v2 shares it with the
+ * inbox). A newer request takes over a pending, approved, stale or
+ * unverifiable state (lead r171, S4-1 in History); a posted, unused, lapsed
+ * or rejected one keeps its own word, which says more ("Not used" names
+ * what posted instead).
+ */
+const shown = computed(() => shownStatus(props));
 
 const variant = computed(() => {
   switch (shown.value) {
     case 'pending':
+    case 'unverifiable':
       return 'warning';
     case 'approved':
     case 'posted':
@@ -30,6 +47,7 @@ const variant = computed(() => {
     case 'lapsed':
       return 'danger';
     case 'unused':
+    case 'askedAgain':
       return 'default';
     default:
       return 'default';

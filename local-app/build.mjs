@@ -2,7 +2,8 @@
 /**
  * Build a runnable Pacioli Local App folder for the RealTimeX host's Node
  * (24.22.2, module ABI 137) from a commit, without touching this checkout's
- * node_modules (which may be built for another Node, e.g. 22.16).
+ * node_modules (which may be a symlink to another checkout's, or rebuilt
+ * there at any time).
  *
  *   node local-app/build.mjs [--ref HEAD] [--out ~/.pacioli/app]
  *                            [--node <path to node>]

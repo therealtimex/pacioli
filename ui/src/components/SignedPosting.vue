@@ -19,13 +19,37 @@ import {
 } from '../lib/view';
 import { t } from '../lib/session';
 import { amt } from '../lib/format';
+import { driftWords, switchedOff } from '../lib/drift';
 import { toUnits, unitsToString } from '../lib/money';
 import Alert from './ui/Alert.vue';
 import Card from './ui/Card.vue';
 import LineDimensions from './LineDimensions.vue';
 
 const props = defineProps<{ approval: Approval; currency?: string | null }>();
+
+/**
+ * #86 S3-5 (Product/UX r168): the drift in the page's language (its facts),
+ * and S4-3: what was switched off can be switched back on.
+ */
+const pricingText = computed(() => {
+  const a = props.approval;
+  const why = driftWords(a.pricingDriftFacts, a.pricingDrift, t);
+  const off = switchedOff(a.pricingDriftFacts);
+  return off.length
+    ? t('signedPosting.pricingSwitchOn', { why, names: off.join(', ') })
+    : t('signedPosting.pricing', { why });
+});
 const state = computed(() => signedPostingState(props.approval));
+/**
+ * #87 S4 (lead r173): an approval that can't post (an earlier key, or a
+ * signature failing) says "It doesn't post as it stands" below; the check
+ * mark speaks of the content then, not of posting.
+ */
+const sameWords = computed(() =>
+  ['unverifiable', 'invalid'].includes(props.approval.effectiveStatus ?? '')
+    ? t('signedPosting.sameContent')
+    : t('signedPosting.same')
+);
 const lines = computed(() => props.approval.posting ?? []);
 const total = (side: 'debit' | 'credit') =>
   unitsToString(
@@ -62,6 +86,12 @@ const diffAccount = computed(() =>
         now: sideWords(diff.now),
       })
     }}
+  </Alert>
+  <!-- #86: the rows are the same, but posting would refuse the draft. -->
+  <Alert v-if="state === 'pricing'" tone="error" data-test="pricing-drift">
+    <strong>{{ t('signedPosting.pricingTitle') }}</strong>
+    {{ ' ' }}
+    {{ pricingText }}
   </Alert>
   <Card
     v-if="state !== 'none'"
@@ -172,7 +202,7 @@ const diffAccount = computed(() =>
         class="text-sm text-status-success-fg"
         data-test="signed-posting-same"
       >
-        ✓ {{ t('signedPosting.same') }}
+        ✓ {{ sameWords }}
       </p>
     </template>
   </Card>

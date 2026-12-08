@@ -40,14 +40,23 @@ import {
   contentMatches,
   journalImbalance,
   keyIdFor,
+  signatureCheckOf,
+  signatureValidOf,
+  uncheckable,
   loadProjected,
   assertApproverCompany,
   requireApproverToken,
   checked,
   companyCurrencyOf,
   documentContentOf,
+  firstDrafter,
+  pricingDependent,
+  passedOverOnRequest,
 } from './approvals';
+import type { SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
+import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
+import { ModelNameEnum } from 'models/types';
 import type { BatchView } from './viewTypes';
 import {
   assertSelfApprovalAllowed,
@@ -128,6 +137,11 @@ export interface BatchRecord {
   requestedAt: string | null;
   /** #11: the person who requested it from the approval UI; null for an agent. */
   draftedBy: string | null;
+  /**
+   * #87 S3 (lead r173): who asked from the approval UI (a till session's
+   * closer; unsigned); null for an agent's batch and older rows.
+   */
+  askedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
   decisionReason: string | null;
@@ -277,6 +291,15 @@ export function batchSignatureValid(token: string, b: BatchRecord): boolean {
   return timingSafeEqual(expected, Buffer.from(b.signature, 'hex'));
 }
 
+/** #87 (lead r164): a batch's signature under `token` (null: not decided). */
+export function batchSignatureCheck(
+  token: string,
+  b: BatchRecord
+): SignatureCheck | null {
+  if (!b.decidedAt) return null;
+  return signatureCheckOf(token, b.keyId, (t) => batchSignatureValid(t, b));
+}
+
 export const itemSnapshotValid = (i: BatchItem) =>
   contentHashOf(i.snapshot) === i.contentHash;
 
@@ -302,6 +325,7 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
     draftedBy: (row.draftedBy as string) || null,
+    askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
     decisionReason: (row.decisionReason as string) || null,
@@ -733,6 +757,45 @@ async function exportRefusalOf(
 }
 
 /**
+ * #87 (lead r167): the drafter a UI batch records: every draft's first
+ * recorded drafter, or the claim for a draft never asked for in the UI.
+ * Refused when they name more than one person.
+ */
+async function batchDrafter(
+  fyo: Fyo,
+  documents: BatchDocumentRef[],
+  claimed: string
+): Promise<string> {
+  const groups: { by: string; drafts: string[] }[] = [];
+  for (const d of documents) {
+    const by = (await firstDrafter(fyo, d.schemaName, d.name)) ?? claimed;
+    const group = groups.find((g) => samePrincipal(g.by, by));
+    if (group) group.drafts.push(`${d.schemaName} ${d.name}`);
+    else groups.push({ by, drafts: [`${d.schemaName} ${d.name}`] });
+  }
+  if (groups.length > 1) {
+    const said = groups
+      .map((g) => `${g.by} (${g.drafts.join(', ')})`)
+      .join('; ');
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `documents: these drafts were drafted by different people: ${said}. A batch has one drafter, so the second-approver rule can read it: ask for each person's drafts in a batch of their own. Nothing was requested.`,
+      {
+        field: 'documents',
+        issues: [
+          {
+            field: 'documents',
+            message: `drafted by different people: ${said}`,
+          },
+        ],
+        drafters: groups.map((g) => ({ draftedBy: g.by, documents: g.drafts })),
+      }
+    );
+  }
+  return groups[0].by;
+}
+
+/**
  * Create (or complete, when `resumeId` names a batch this call started) a
  * pending batch. Every document must be a draft. An open batch (pending or
  * approved) with exactly the same items is returned instead.
@@ -748,15 +811,15 @@ export async function requestBatchApproval(
     onCreate?: (id: string) => Promise<void>;
     /** #11: set only by the approver surface; agent tools never pass it. */
     draftedBy?: string | null;
+    /** #87 S3 (lead r173): who asked, with draftedBy only (unsigned). */
+    askedBy?: string | null;
     /** #21: a till session's batch (requestTillSessionBatch only). */
     till?: TillHeader | null;
   }
 ): Promise<{ batch: BatchRecord; items: BatchItem[]; created: boolean }> {
   const { documents } = args;
   const till = args.till ?? null;
-  const draftedBy = args.draftedBy?.trim() || null;
-  const sameOrigin = (b: BatchRecord) =>
-    draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
+  const claimed = args.draftedBy?.trim() || null;
   if (!documents.length) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
@@ -801,6 +864,17 @@ export async function requestBatchApproval(
       }
     );
   }
+
+  // #87 (lead r167): a UI batch's drafter is each draft's first recorded
+  // drafter (a single approval or a batch, firstDrafter), whoever claims
+  // otherwise; a draft never asked for in the UI takes the claim. Drafts
+  // with different drafters don't share a batch: the second-approver rule
+  // reads one drafter per batch.
+  const draftedBy = claimed
+    ? await batchDrafter(fyo, documents, claimed)
+    : null;
+  const sameOrigin = (b: BatchRecord) =>
+    draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
 
   // What each draft would post now (formulas re-applied, as for one approval).
   const planned: PlannedItem[] = [];
@@ -1034,9 +1108,27 @@ export async function requestBatchApproval(
     }
   }
 
+  // #87 (lead r164): an approved batch decided under a key today's can't
+  // check posts nothing, so it doesn't stand for this request: asking
+  // again makes a new batch. Without a token to check with, as before.
+  let token: string | null = null;
+  try {
+    token = approverToken();
+  } catch {
+    token = null;
+  }
+  // #87 (lead r167): an approved batch whose signature fails under today's
+  // key (invalid) is passed over the same way: it posts nothing either.
+  const stands = (b: BatchRecord) =>
+    b.status === 'pending' ||
+    !(token && passedOverOnRequest(batchSignatureCheck(token, b)));
   for (const status of ['pending', 'approved'] as const) {
     const same = (await listBatches(fyo, { status })).find(
-      (b) => b.batchHash === batchHash && sameOrigin(b) && !b.supersededBy
+      (b) =>
+        b.batchHash === batchHash &&
+        sameOrigin(b) &&
+        !b.supersededBy &&
+        stands(b)
     );
     if (same) {
       const items = await getBatchItems(fyo, same.id);
@@ -1059,6 +1151,9 @@ export async function requestBatchApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(draftedBy && args.askedBy?.trim()
+          ? { askedBy: args.askedBy.trim() }
+          : {}),
         ...(till
           ? { tillSession: till.session, till: JSON.stringify(till) }
           : {}),
@@ -1207,12 +1302,10 @@ export async function describeBatch(
   const items = await getBatchItems(fyo, batch.id);
   const integrity = batchIntegrityProblem(batch, items);
   const token = approverToken();
-  const signature =
-    batch.decidedAt && token ? batchSignatureValid(token, batch) : null;
+  const signatureCheck = token ? batchSignatureCheck(token, batch) : null;
   const posted = items.filter((i) => i.consumedAt).length;
 
-  let stale: { schemaName: string; name: string; status: string }[] | null =
-    null;
+  let stale: NotCurrentItem[] | null = null;
   // agent-dev's review of 8220d3d2: an unposted item that posts to an account
   // disabled since it was approved. It is not stale (its content and posting
   // are as approved), but Post would stop at it: say so before.
@@ -1254,18 +1347,25 @@ export async function describeBatch(
       ) {
         // Unchanged rows: still a draft, posting what it was approved for.
         projection.foreign.push(...pendingForeignRowsOf(fyo, i.snapshot));
+        // #86: unless its pricing or redemption no longer holds (rows alike).
+        const drift = await itemPricingDrift(fyo, i);
+        if (drift.length) stale.push(pricingChanged(i, drift));
         continue;
       }
       const state = await itemState(fyo, i, projection);
       if (state !== 'current')
         stale.push({ schemaName: i.schemaName, name: i.name, status: state });
+      else {
+        const drift = await itemPricingDrift(fyo, i);
+        if (drift.length) stale.push(pricingChanged(i, drift));
+      }
     }
   }
 
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, batch.id);
   let effectiveStatus: string = batch.status;
-  if (integrity || signature === false) effectiveStatus = 'invalid';
+  if (integrity || signatureCheck === 'invalid') effectiveStatus = 'invalid';
   else if (batch.supersededBy && posted < items.length)
     effectiveStatus = 'superseded';
   else if (batch.status === 'approved' && posted === items.length)
@@ -1275,6 +1375,15 @@ export async function describeBatch(
     effectiveStatus = 'partly-posted';
   else if (stale && stale.length && batch.status !== 'rejected')
     effectiveStatus = 'stale';
+  // #87 (lead r164): approved under a key today's can't check: what isn't
+  // posted yet posts nothing (the gate checks under today's key), so it is
+  // approved again. After superseded, posted, lapsed and stale.
+  if (
+    batch.status === 'approved' &&
+    uncheckable(signatureCheck) &&
+    (effectiveStatus === 'approved' || effectiveStatus === 'partly-posted')
+  )
+    effectiveStatus = 'unverifiable';
 
   const tillSection = batch.till
     ? {
@@ -1321,6 +1430,7 @@ export async function describeBatch(
     requestKey: batch.requestKey,
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
+    askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
     decision: batch.decidedAt
@@ -1332,7 +1442,8 @@ export async function describeBatch(
           reason: batch.decisionReason,
           decidedAt: batch.decidedAt,
           keyId: batch.keyId,
-          signatureValid: signature,
+          signatureValid: signatureValidOf(signatureCheck),
+          signatureCheck,
         }
       : null,
     lapsed: events.lapsed,
@@ -1407,6 +1518,35 @@ export async function describeBatch(
 export type TillSessionRequest =
   | { batch: BatchRecord; items: BatchItem[]; created: boolean; closed?: never }
   | { batch: null; items: []; created: false; closed: ClosedTillSession };
+
+/**
+ * #87 S3 (lead r173), the till batch's "asked again": the batch this one
+ * replaced (its supersededBy names this one; a till session's newer
+ * request), who asked (askedBy, else the drafter), for whose draft, and the
+ * earlier one's status and signature check. Null for a first request.
+ */
+export async function batchAskedAgain(
+  fyo: Fyo,
+  b: BatchRecord,
+  token: string | null
+): Promise<BatchView['askedAgain']> {
+  const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH, {
+    fields: ['name'],
+    filters: { supersededBy: b.id },
+  })) as { name: string }[];
+  const earlier = rows.length ? await getBatch(fyo, rows[0].name) : null;
+  if (!earlier) return null;
+  return {
+    by: b.askedBy ?? b.draftedBy ?? b.requestedBy,
+    at: b.requestedAt,
+    draftedBy: b.draftedBy,
+    earlier: {
+      id: earlier.id,
+      status: earlier.status,
+      signatureCheck: token ? batchSignatureCheck(token, earlier) : null,
+    },
+  };
+}
 
 export async function requestTillSessionBatch(
   fyo: Fyo,
@@ -1487,7 +1627,12 @@ export async function requestTillSessionBatch(
   if (closed) return { batch: null, items: [], created: false, closed };
   if (s.status === 'approved' && prevBatch) {
     const shown = await describeBatch(fyo, prevBatch, { checkCurrent: true });
-    if (!(shown.notCurrent?.length ?? 0)) {
+    // #87 (lead r164): one decided under a key today's can't check posts
+    // nothing, so it is requested again, as a stale one is.
+    if (
+      !(shown.notCurrent?.length ?? 0) &&
+      shown.effectiveStatus !== 'unverifiable'
+    ) {
       throw new AgentToolError(
         'CONFLICT',
         `Till session ${args.session} is ${state}: its batch ${prevBatch.id} is approved and current; post it (${postedCount} of ${prevItems.length} posted) rather than requesting again. Nothing was requested.`,
@@ -1558,6 +1703,9 @@ export async function requestTillSessionBatch(
     resumeId: args.resumeId,
     onCreate: args.onCreate,
     draftedBy: args.draftedBy,
+    // #87 S3 (lead r173): who closed (or asked again), shown when a newer
+    // batch replaces one.
+    askedBy: args.closedBy ?? args.draftedBy,
     till: header,
   });
   // C2: the earlier batch, if undecided or stuck, is superseded by this one
@@ -1698,6 +1846,42 @@ async function syncTillSessionStatus(fyo: Fyo, batch: BatchRecord) {
   fyo.doc.removeFromCache('TillSession', session);
 }
 
+/** An unposted item that isn't as approved, and why (#86: the drift). */
+type NotCurrentItem = {
+  schemaName: string;
+  name: string;
+  status: string;
+  pricingDrift?: string[];
+  /** #86 S3-5: the same, as facts a page words in its own language. */
+  pricingDriftFacts?: DriftFact[];
+};
+
+/**
+ * #86: why an unposted sales invoice item's pricing or loyalty redemption
+ * no longer holds (posting's own check, pricingDrift), or [] when it does,
+ * or when its content leans on none.
+ */
+async function itemPricingDrift(
+  fyo: Fyo,
+  item: BatchItem
+): Promise<DriftLine[]> {
+  if (item.consumedAt || item.schemaName !== ModelNameEnum.SalesInvoice)
+    return [];
+  if (!pricingDependent(item.snapshot)) return [];
+  if (!(await fyo.db.exists(item.schemaName, item.name))) return [];
+  const doc = await loadProjected(fyo, item.schemaName, item.name);
+  if (doc.submitted || doc.cancelled) return [];
+  return pricingDriftFacts(fyo, doc);
+}
+
+const pricingChanged = (i: BatchItem, drift: DriftLine[]): NotCurrentItem => ({
+  schemaName: i.schemaName,
+  name: i.name,
+  status: 'pricing changed',
+  pricingDrift: drift.map((d) => d.text),
+  pricingDriftFacts: drift.map((d) => d.fact),
+});
+
 /**
  * 'current' if the draft would still post exactly what the item holds,
  * projected with `pending` (the rows of the batch's earlier drafts) as
@@ -1836,8 +2020,7 @@ export async function decideBatch(
       if (!doc.submitted && !doc.cancelled)
         await assertAccountsEnabledFor(doc, 'id');
     }
-    const notCurrent: { schemaName: string; name: string; status: string }[] =
-      [];
+    const notCurrent: NotCurrentItem[] = [];
     const projection: Projection = { foreign: [], stock: [] };
     for (const i of items) {
       const state = await itemState(fyo, i, projection);
@@ -1847,6 +2030,12 @@ export async function decideBatch(
           name: i.name,
           status: state,
         });
+      else {
+        // #86 (lead r165): nor one whose pricing or loyalty redemption
+        // posting would refuse (APPROVAL_STALE there too).
+        const drift = await itemPricingDrift(fyo, i);
+        if (drift.length) notCurrent.push(pricingChanged(i, drift));
+      }
     }
     if (notCurrent.length) {
       throw new AgentToolError(
@@ -1855,7 +2044,12 @@ export async function decideBatch(
           items.length
         } documents no longer match what was requested (${notCurrent
           .slice(0, 5)
-          .map((n) => `${n.schemaName} ${n.name}: ${n.status}`)
+          .map(
+            (n) =>
+              `${n.schemaName} ${n.name}: ${n.status}${
+                n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
+              }`
+          )
           .join(', ')}${
           notCurrent.length > 5 ? ', …' : ''
         }). Nothing was approved; ${
@@ -1961,6 +2155,12 @@ export async function findBatchItemFor(
   item: BatchItem | null;
   pending: string[];
   invalid: string[];
+  /**
+   * #87 (lead r164): approved batches whose signature today's key can't
+   * check (decided with an earlier key, or none recorded): they post
+   * nothing and are approved again.
+   */
+  uncheckable: { batchId: string; check: SignatureCheck }[];
   stale: string[];
   lapsed: string[];
   postsDifferently: {
@@ -1983,6 +2183,7 @@ export async function findBatchItemFor(
   })) as Record<string, unknown>[];
   const pending: string[] = [];
   const invalid: string[] = [];
+  const uncheckableBatches: { batchId: string; check: SignatureCheck }[] = [];
   const stale: string[] = [];
   const lapsed: string[] = [];
   const postsDifferently: {
@@ -1999,6 +2200,7 @@ export async function findBatchItemFor(
       item: null,
       pending,
       invalid,
+      uncheckable: uncheckableBatches,
       stale,
       lapsed,
       postsDifferently,
@@ -2041,10 +2243,16 @@ export async function findBatchItemFor(
       pending.push(batch.id);
       continue;
     }
-    if (
-      !batchSignatureValid(token, batch) ||
-      batchIntegrityProblem(batch, await getBatchItems(fyo, batch.id))
-    ) {
+    const check = batchSignatureCheck(token, batch);
+    const integrity = batchIntegrityProblem(
+      batch,
+      await getBatchItems(fyo, batch.id)
+    );
+    if (check && uncheckable(check) && !integrity) {
+      uncheckableBatches.push({ batchId: batch.id, check });
+      continue;
+    }
+    if (check !== 'valid' || integrity) {
       invalid.push(batch.id);
       continue;
     }
@@ -2070,6 +2278,7 @@ export async function findBatchItemFor(
       item,
       pending,
       invalid,
+      uncheckable: uncheckableBatches,
       stale,
       lapsed,
       postsDifferently,
@@ -2080,6 +2289,7 @@ export async function findBatchItemFor(
     item: null,
     pending,
     invalid,
+    uncheckable: uncheckableBatches,
     stale,
     lapsed,
     postsDifferently,

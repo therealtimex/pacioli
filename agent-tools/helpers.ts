@@ -4,6 +4,7 @@ import {
   parseAddressSnapshot,
 } from 'models/baseModels/Invoice/addressSnapshot';
 import { formatAddress } from './addressFormat';
+import { loyaltyAmountOf } from 'models/helpers';
 import {
   foreignInvoicePosition,
   isForeignCurrencyDoc,
@@ -178,7 +179,8 @@ export async function loyaltyRedemption(fyo: Fyo, doc: Doc) {
     loyaltyRedemption: {
       program: doc.loyaltyProgram as string,
       points,
-      value: moneyToString(fyo.pesa(points * factor)),
+      // #88: the core's rounded value (333 × 0.015 USD is 5.00).
+      value: moneyToString(loyaltyAmountOf(fyo, points, factor)),
       expenseAccount: (doc.loyaltyExpenseAccount as string) || null,
     },
   };

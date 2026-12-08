@@ -45,7 +45,7 @@ const IANA_SHAPE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/;
 
 /**
  * IANA's current names that neither list has: countryInfo predates them and
- * ICU (Node 22 and 24) still spells them the old way (`Europe/Kyiv` resolves
+ * ICU (Node 24.22.2) still spells them the old way (`Europe/Kyiv` resolves
  * to `Europe/Kiev`). Without them the alias rule would refuse a country's
  * own name and send the owner to the old one.
  */
@@ -59,15 +59,33 @@ const CURRENT_IANA_NAMES = [
 ];
 
 /**
- * The old US rule names: tzdata 2024b made them links to a place, and
- * Node 22 resolves them to it while Node 24 keeps them, so they are refused
- * the same way on both, naming the place.
+ * The old US rule names: tzdata 2024b made them links to a place, but
+ * Node 24's ICU keeps them as names of their own (`EST5EDT` resolves to
+ * itself), so without this list they would be taken. They are refused,
+ * naming the place.
  */
 const RULE_NAMES: Readonly<Record<string, string>> = {
   est5edt: 'America/New_York',
   cst6cdt: 'America/Chicago',
   mst7mdt: 'America/Denver',
   pst8pdt: 'America/Los_Angeles',
+};
+
+/**
+ * Lead core2-task r103 (verifier-2 r102 note 2): the US abbreviations IANA
+ * links to a place without daylight saving (tzdata 2024b). They stay refused
+ * as aliases of that place, IANA's own link, but say which place an owner
+ * typing them most likely means, as the rule names do: `EST` is Panama's
+ * time all year, not New York's. Fixed here, not read from the runtime, so
+ * the words are the same on every Node.
+ */
+const US_ABBREVIATIONS: Readonly<Record<string, [string, string]>> = {
+  est: ['America/Panama', 'for US Eastern time use America/New_York'],
+  mst: ['America/Phoenix', 'for US Mountain time use America/Denver'],
+  hst: [
+    'Pacific/Honolulu',
+    'for Hawaii use Pacific/Honolulu, for the Aleutian Islands America/Adak',
+  ],
 };
 
 let spellings: Map<string, string> | null = null;
@@ -103,6 +121,8 @@ function spellingOf(name: string): string | undefined {
  * the alias rule.
  */
 const ETC_OFFSET = /^etc\/gmt[+-]\d+$/i;
+/** Lead r103 (verifier-2 r102 note 1): `Etc/GMT+0`, `Etc/GMT-0`: UTC. */
+const ETC_ZERO = /^etc\/gmt[+-]0+$/i;
 
 /** What the runtime resolves a name to, or null when it doesn't know it. */
 function resolvedZone(name: string): string | null {
@@ -123,6 +143,8 @@ function check(value: unknown): Checked {
   if (typeof value !== 'string') return notIana;
   const v = value.trim();
   if (!v || v.length > 64 || !IANA_SHAPE.test(v)) return notIana;
+  if (ETC_ZERO.test(v))
+    return { refused: 'is an offset of zero, not a place: use UTC' };
   if (ETC_OFFSET.test(v))
     return {
       refused:
@@ -133,6 +155,11 @@ function check(value: unknown): Checked {
     return {
       refused: `is a rule name, not a place: use a place name (${place})`,
     };
+  const abbreviation = US_ABBREVIATIONS[v.toLowerCase()];
+  if (abbreviation)
+    return {
+      refused: `is an alias of ${abbreviation[0]}; ${abbreviation[1]}`,
+    };
   const resolved = resolvedZone(v);
   if (!resolved) return notIana;
   const spelled = spellingOf(v);
@@ -140,7 +167,7 @@ function check(value: unknown): Checked {
   // core-verify r51 note 1 (lead r102): a name in neither list (a link
   // such as `us/pacific`, which Intl takes in any case) takes IANA's case
   // from the runtime when that is the same name; else it is refused, naming
-  // the zone it stands for. On Node 22.16 and 24.22 no name reaches the
+  // the zone it stands for. On Node 24.22 no name reaches the
   // first branch (checked over /usr/share/zoneinfo: one the runtime
   // resolves to itself is in supportedValuesOf, but Etc/GMT±n and the rule
   // names, refused above); it stays so a later runtime never answers "use
@@ -212,15 +239,23 @@ export function countryTimeZone(
 }
 
 /**
- * The zone to store when a company is set up: the one given (checked by
- * the caller), else the country's when it has one; null (nothing stored)
- * when the country has none, so the owner is asked rather than told UTC.
+ * The zone to store when a company is set up: only the one given (checked
+ * by the caller); null otherwise, nothing stored. #84 (lead core2 r106,
+ * verifier ui-verify r26 note 2): a zone from the country isn't stored, so
+ * it reads `country`, as a file made before #84 does, and "Use the
+ * country's" means something. Companies set up between P1 and r106 keep
+ * their stored row (no migration).
  */
-export function setupTimeZone(
-  country: string,
-  given?: string | null
-): string | null {
-  if (given) return given;
+export function setupTimeZone(given?: string | null): string | null {
+  return given ? given : null;
+}
+
+/**
+ * The zone a new company of this country (its name, e.g. `Vietnam`) reads
+ * from its country, or null when it has several or none (the owner picks).
+ * Shown at setup; never stored by setup.
+ */
+export function countryZoneFor(country: string): string | null {
   const derived = countryTimeZone(getCountryCodeFromCountry(country));
   return derived.timeZoneSource === 'country' ? derived.timeZone : null;
 }

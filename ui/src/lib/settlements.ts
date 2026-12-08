@@ -171,8 +171,12 @@ const EVENTS = [
   'confirmed',
 ];
 
-/** A history event in words; one the UI doesn't know: null (shown as given). */
-export function historyEventKey(event: string): string | null {
+/**
+ * A history event in words; one the UI doesn't know: null (shown as given).
+ * #87 (Product/UX r168): a request asked again in the UI says so.
+ */
+export function historyEventKey(event: string, again = false): string | null {
+  if (event === 'requested' && again) return 'history.requestedAgain';
   return EVENTS.includes(event) ? `history.${event}` : null;
 }
 
@@ -182,7 +186,7 @@ export function historyEventKey(event: string): string | null {
  * pending, never used, lapsed or stale. Approved, rejected and posted are
  * their own lines below.
  */
-const UNTOLD = ['pending', 'unused', 'lapsed', 'stale'];
+const UNTOLD = ['pending', 'unused', 'lapsed', 'stale', 'unverifiable'];
 export function historyShowsStatus(status: string | null | undefined): boolean {
   return Boolean(status && UNTOLD.includes(status));
 }

@@ -690,7 +690,7 @@ export async function profitAndLossByDimension(
 /* #42 P4 step 4 (lead r120): by cost centre and project               */
 /* ------------------------------------------------------------------ */
 
-const dimensionFilterInputs = {
+export const dimensionFilterInputs = {
   costCenter: s.optional(
     s.nullable(
       s.string({

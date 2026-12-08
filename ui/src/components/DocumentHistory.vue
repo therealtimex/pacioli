@@ -31,7 +31,7 @@ const props = defineProps<{
 }>();
 
 const eventWords = (r: HistoryRow) => {
-  const k = historyEventKey(r.event);
+  const k = historyEventKey(r.event, r.again === true);
   return k ? t(k) : r.event;
 };
 /** An unused approval's why, in words (as its own page says it). */
@@ -97,6 +97,7 @@ const unusedNote = (r: HistoryRow) => {
           <StatusBadge
             v-if="historyShowsStatus(r.effectiveStatus)"
             :status="r.effectiveStatus!"
+            :asked-again-as="r.askedAgainAs ?? null"
             data-test="doc-history-status"
           />
         </template>

@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { focusAfter } from '../lib/focusHeading';
 /**
  * One single-document approval: the stored snapshot, hash, state and
  * decision, and (r36) what it signed it posts, checked against the draft.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
+import { RouterLink } from 'vue-router';
 import {
   approvalApproveBlockers,
   approvalImbalance,
@@ -19,7 +21,13 @@ import { documentTypeName } from '../lib/docTypes';
 import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
-import { refusalText } from '../lib/ownDraft';
+import {
+  approvalAgainVia,
+  askedAgainWords,
+  canRequestOwnAgain,
+  refusalText,
+  requestAgainBody,
+} from '../lib/ownDraft';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -120,6 +128,8 @@ const ownPost = computed(() => {
       !a.postsDifferently &&
       // r39: an unused approval authorises nothing.
       a.effectiveStatus !== 'unused' &&
+      // #87: nor one decided under a key today's can't check.
+      a.effectiveStatus !== 'unverifiable' &&
       a.action === 'submit' &&
       a.decision?.decision === 'approve' &&
       !a.posted &&
@@ -147,6 +157,55 @@ async function postOwn() {
         : handleError(err);
   } finally {
     postingOwn.value = false;
+  }
+}
+
+/**
+ * #87 (verifier-2 r117 note 2): drafted here and approved under an approver
+ * key replaced since: asked for again from here (canRequestOwnAgain).
+ */
+const ownAgain = computed(() =>
+  approval.value ? canRequestOwnAgain(approval.value) : false
+);
+const askingAgain = ref(false);
+const askAgainError = ref('');
+const askedAgain = ref<Approval | null>(null);
+/**
+ * #87 S3-4 (Product/UX r168): the newer request for this document, asked
+ * for here just now or before (the server's askedAgainAs): linked in the
+ * place of the button.
+ */
+const newerRequest = computed(
+  () => askedAgain.value?.id ?? approval.value?.askedAgainAs ?? null
+);
+/** #87 (Product/UX r168): who asked again, for whose draft, after which. */
+const askedAgainText = computed(() => {
+  const g = approval.value?.askedAgain;
+  return g ? askedAgainWords(g, t, when) : '';
+});
+
+async function requestOwnAgain() {
+  const a = approval.value;
+  if (!a?.draftedBy) return;
+  askingAgain.value = true;
+  askAgainError.value = '';
+  try {
+    // #87 (verifier-2 r118): the draft's maker, not whoever asks.
+    askedAgain.value = (
+      await api.requestApproval(
+        token(),
+        requestAgainBody({ ...a, draftedBy: a.draftedBy }, session.name)
+      )
+    ).approval;
+    // S3-4: focus goes to the line that says so, not the page body.
+    void focusAfter('[data-test="own-requested-again"]');
+  } catch (err) {
+    askAgainError.value =
+      err instanceof ApiError && !isTokenRefusal(err)
+        ? refusalText(err, 'own.requestFailed', t)
+        : handleError(err);
+  } finally {
+    askingAgain.value = false;
   }
 }
 
@@ -205,6 +264,7 @@ usePageTitle(() =>
           <StatusBadge
             :status="approval.status"
             :effective-status="approval.effectiveStatus"
+            :asked-again-as="newerRequest"
           />
           <Badge v-if="approval.action === 'cancel'" variant="danger">
             {{ t('action.cancel') }}
@@ -290,6 +350,46 @@ usePageTitle(() =>
           </Button>
         </div>
       </Alert>
+      <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
+        askedAgainText
+      }}</Alert>
+      <Alert
+        v-if="ownAgain && !newerRequest"
+        tone="warn"
+        data-test="own-request-again"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span>{{ t('own.requestAgainText') }}</span>
+          <Button
+            size="sm"
+            :loading="askingAgain"
+            data-test="own-request-again-send"
+            @click="requestOwnAgain"
+          >
+            {{ t('own.requestAgain') }}
+          </Button>
+        </div>
+      </Alert>
+      <Alert
+        v-if="newerRequest"
+        :tone="askedAgain ? 'ok' : 'info'"
+        tabindex="-1"
+        data-test="own-requested-again"
+      >
+        {{ t('own.requestedAgain') }}
+        <RouterLink
+          :to="{ name: 'detail', params: { id: newerRequest } }"
+          class="underline"
+          data-test="own-requested-again-link"
+          >{{ newerRequest }}</RouterLink
+        >
+      </Alert>
+      <Alert
+        v-if="askAgainError"
+        tone="error"
+        data-test="own-request-again-error"
+        >{{ askAgainError }}</Alert
+      >
       <Alert v-if="postError" tone="error" data-test="own-post-error">{{
         postError
       }}</Alert>
@@ -392,6 +492,8 @@ usePageTitle(() =>
         :decision="approval.decision"
         :posted="approval.posted"
         :drafted-by="approval.draftedBy"
+        :effective-status="approval.effectiveStatus"
+        :again-via="approvalAgainVia(approval)"
       />
 
       <DecidePanel

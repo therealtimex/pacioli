@@ -291,9 +291,10 @@ test('the approver surface: GET and POST /api/approvals/settings set and clear i
       {
         requireSecondApprover: false,
         purchaseOrderApprovalAbove: '30000000.00',
-        // #84: the company's zone, stored at setup (a Vietnam company).
+        // #84: the company's zone, its country's (a Vietnam company; lead
+        // core2 r106: setup stores no zone that wasn't given).
         timeZone: 'Asia/Ho_Chi_Minh',
-        timeZoneSource: 'set',
+        timeZoneSource: 'country',
       },
     ],
     'GET: both settings and the time zone (#84)'

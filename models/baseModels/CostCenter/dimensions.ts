@@ -410,6 +410,21 @@ export async function assertDimensionNotInUse(doc: Doc): Promise<void> {
   if (rows) {
     uses.push(`${rows} ledger row${rows === 1 ? '' : 's'}`);
   }
+  // #93: budget lines name a cost centre or project too (a budget posts
+  // nothing, so they aren't in DIMENSION_LINES' save checks).
+  const budgets = [
+    ...new Set(
+      (
+        (await fyo.db.getAllRaw('BudgetLine', {
+          fields: ['parent'],
+          filters: { [field]: name },
+        })) as Raw[]
+      ).map((r) => String(r.parent))
+    ),
+  ].sort();
+  for (const b of budgets) {
+    uses.push(`Budget ${b}`);
+  }
   if (centre) {
     for (const schema of [ModelNameEnum.Account, ModelNameEnum.Item]) {
       for (const r of (await fyo.db.getAllRaw(schema, {

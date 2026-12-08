@@ -77,8 +77,19 @@ export interface DecisionView {
   reason: string | null;
   decidedAt: string | null;
   keyId: string | null;
-  /** null when no approver token is configured to check it. */
+  /**
+   * true or false when today's approver key can tell; null when it can't:
+   * no approver token configured, or (#87) signed with an earlier key or
+   * none recorded (`signatureCheck` says which).
+   */
   signatureValid: boolean | null;
+  /**
+   * #87 (lead r164): `valid`; `invalid` (fails under the key it names,
+   * today's); `earlierKey` (names a key replaced since: today's can't
+   * check it); `noKey` (names none, and today's doesn't verify it). null
+   * when no approver token is configured. Only `valid` posts.
+   */
+  signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
 }
 
 /** Posting under a request: when, by whom, with which key. */
@@ -203,6 +214,28 @@ export interface ReplacementView extends DocumentFacts {
 /* A single approval (APR-…)                                           */
 /* ------------------------------------------------------------------ */
 
+/** #86 S3-5: a pricing drift line as facts (pricingApply's DriftFact). */
+export type DriftFactView =
+  | {
+      kind: 'rule';
+      rule: string;
+      item: string;
+      state: 'gone' | 'off' | 'couponOnly' | 'changed' | 'notApplicable';
+    }
+  | {
+      kind: 'coupon';
+      code: string;
+      state: 'gone' | 'off' | 'usedUp' | 'notApplicable';
+    }
+  | { kind: 'loyaltyPoints'; balance: number; points: number; date: string }
+  | {
+      kind: 'loyaltyProgram';
+      program: string;
+      state: 'gone' | 'off' | 'usedUp';
+      used?: number;
+      limit?: number;
+    };
+
 export interface ApprovalView {
   id: string;
   schemaName: string;
@@ -221,6 +254,21 @@ export interface ApprovalView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /** #87 (Product/UX r168): who pressed in the approval UI (unsigned). */
+  askedBy: string | null;
+  /** #87: asked for again in the UI after an earlier request. */
+  askedAgain: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: {
+      id: string;
+      status: string;
+      signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+    };
+  } | null;
+  /** #87 S3-4: a newer request for the same document and action. */
+  askedAgainAs: string | null;
   selfApproved: boolean;
   decision: DecisionView | null;
   posted: PostedView | null;
@@ -238,6 +286,16 @@ export interface ApprovalView {
     now: string;
   } | null;
   postsToDisabled?: PostsToDisabledView[];
+  /**
+   * #86 (lead r165): why posting would refuse it though its content and
+   * rows are unchanged (a pricing rule, coupon or loyalty program changed,
+   * switched off or used up), in the posting check's words. Only on the
+   * detail of a current, unposted submit draft, and only when non-empty;
+   * the approval is then `stale`.
+   */
+  pricingDrift?: string[];
+  /** #86 S3-5 (Product/UX r168): the same, as facts (pricingApply DriftFact). */
+  pricingDriftFacts?: DriftFactView[];
   unused: {
     because: 'posted' | 'cancelled' | 'discarded';
     by: string | null;
@@ -387,13 +445,34 @@ export interface BatchView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /**
+   * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
+   * draft, and the batch it replaced (status, signature check); null else.
+   */
+  askedAgain: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: {
+      id: string;
+      status: string;
+      signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+    };
+  } | null;
   selfApproved: boolean;
   supersededBy?: string;
   decision: DecisionView | null;
   lapsed: LapsedView | null;
   submitRefusals: SubmitRefusalView[];
   /** Pending drafts no longer as approved: missing, changed, submitted… */
-  notCurrent?: { schemaName: string; name: string; status: string }[];
+  /** #86: status `pricing changed` carries `pricingDrift` (the why). */
+  notCurrent?: {
+    schemaName: string;
+    name: string;
+    status: string;
+    pricingDrift?: string[];
+    pricingDriftFacts?: DriftFactView[];
+  }[];
   postsToDisabled?: PostsToDisabledView[];
   staleBecause?: string;
   /** With `?items=1` (or `?snapshots=1`). */
@@ -527,6 +606,10 @@ export interface DocumentApprovalRow {
   requestedBy: string;
   requestedAt: string | null;
   requestReason: string;
+  /** #87 (Product/UX r168): asked again in the UI (who, after which). */
+  askedAgain: { by: string; earlier: string } | null;
+  /** #87 S3-4: a newer request for the same document and action. */
+  askedAgainAs: string | null;
   decision: DecisionView | null;
   posted: PostedView | null;
   order?: ApprovalView['order'];
@@ -541,6 +624,8 @@ export interface DocumentBatchRow {
   itemCount: number;
   requestedBy: string;
   requestedAt: string | null;
+  /** #87 S3 (lead r173): asked again (a till session's newer batch). */
+  askedAgain: { by: string; earlier: string } | null;
   decision: {
     approverId: string | null;
     approverKind: ApproverKind | null;
@@ -566,6 +651,14 @@ export interface HistoryEventView {
   ref: string | null;
   /** On `requested`: the request's effective status. */
   effectiveStatus?: string;
+  /** #87: on `requested`, asked again in the approval UI (`by` pressed). */
+  again?: boolean;
+  /**
+   * #87 S4-1 (Product/UX on 0be1c0da): on `requested`, a newer request for
+   * the same document and action (absent when none, or once this one
+   * posted), so its badge reads "Asked again" as in the list.
+   */
+  askedAgainAs?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1167,8 +1260,37 @@ export interface CashFlowBody {
   exchangeEffect: StatementFigures;
   netChange: StatementFigures;
   openingCash: StatementFigures;
+  /** Lead r111 (#85): the cash an opening entry where the books start brought in after a range's first day. */
+  openingBalances: StatementFigures;
   closingCash: StatementFigures;
   reconciles: boolean;
+  /**
+   * Lead r112 (#85): whether each column ties out (opening cash + opening
+   * balances brought in + net change = closing cash, the net change being
+   * the cash accounts' own movement), and each range's Total; `reconciles`
+   * is all of them.
+   */
+  tiesOut: CashFlowTiesOut;
+}
+
+/** Lead r112 (#85): the tie-out per column, as StatementFigures' shape. */
+export interface CashFlowTiesOut {
+  amounts: boolean[];
+  total: boolean;
+  comparative?: { amounts: boolean[]; total: boolean };
+}
+
+/** Lead r111 (#85): an opening entry counted in a period, with its cash. */
+export interface CashFlowOpeningEntryDetail {
+  entry: string;
+  date: string;
+  /** The index in `periods` (or in comparative.periods when `comparative`). */
+  period: number;
+  comparative: boolean;
+  /** Its rows on the cash accounts, debit − credit. */
+  cash: string;
+  /** Where that cash is: the period's openingCash or its openingBalances. */
+  countedIn: 'openingCash' | 'openingBalances';
 }
 
 /** The cash flow's `basis`. */
@@ -1180,8 +1302,10 @@ export interface CashFlowBasis {
   settings: CompanySetting[];
   closingEntries: ClosingEntry[];
   revaluationEntries: string[];
-  /** #85: opening entries counted in a period's opening cash. */
+  /** #85: opening entries counted in a period's opening (cash or brought in). */
   openingEntries: string[];
+  /** Lead r111: per period counted in, each one's date, cash and where its cash is. */
+  openingEntryDetails: CashFlowOpeningEntryDetail[];
 }
 
 interface CashFlowHead {
@@ -1205,6 +1329,7 @@ export interface CashFlowCsvAnswer extends CashFlowHead {
   netProfit: StatementFigures;
   netChange: StatementFigures;
   openingCash: StatementFigures;
+  openingBalances: StatementFigures;
   closingCash: StatementFigures;
   reconciles: boolean;
   rowCount: number;
@@ -1243,6 +1368,14 @@ export interface ChangesInEquityPeriod {
   closingEntries: ClosingEntry[];
   /** #85: opening entries counted in the opening row. */
   openingEntries: string[];
+  /** Lead r112 (#85): those entries with their dates (one after fromDate starts the books mid-range). */
+  openingEntryDetails: ChangesInEquityOpeningEntry[];
+}
+
+/** Lead r112 (#85): an opening entry counted in the opening row, and its date. */
+export interface ChangesInEquityOpeningEntry {
+  entry: string;
+  date: string;
 }
 
 /** The changes in equity `comparative` (with compare). */
@@ -1272,6 +1405,8 @@ export interface ChangesInEquityAnswer extends ChangesInEquityHead {
   closingEntries: ClosingEntry[];
   /** #85: opening entries counted in the opening row. */
   openingEntries: string[];
+  /** Lead r112 (#85): those entries with their dates. */
+  openingEntryDetails: ChangesInEquityOpeningEntry[];
   comparative: ChangesInEquityComparative | null;
   basis: ChangesInEquityBasis;
 }

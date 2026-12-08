@@ -74,6 +74,7 @@ import {
   enteredUnits,
   isSignedShape,
   quoteFilterParam,
+  quoteOrderedParam,
   rateInUnit,
   signedEnteredUnits,
 } from '../src/lib/catalog';
@@ -446,6 +447,21 @@ function mountApp(
       ...mocks,
     },
   });
+}
+
+/**
+ * Task 70: the inbox shows 100 rows, then Show more by 100. Wait for the
+ * row with this id, asking for more until it's there or there is no more.
+ */
+async function showRow(
+  m: Awaited<ReturnType<typeof mountApp>>,
+  id: string
+): Promise<boolean> {
+  for (let i = 0; i < 200 && !m.where('data-id', id).length; i++) {
+    if (m.byTest('show-more').length) await m.click('show-more');
+    await settle(2);
+  }
+  return m.where('data-id', id).length > 0;
 }
 
 /**
@@ -3911,6 +3927,10 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
     await settle(2);
   const docLedger = cardsOf(dp3.byTest('doc-ledger')[0]);
   dp3.unmount();
+  t.ok(
+    docLedger.classes.includes('tbl-cards-wide'),
+    'the document page’s ledger is cards up to 639 px (#71, task 71: the 560 px panel)'
+  );
   shown3['doc-ledger'] = cardOk(docLedger);
   t.deepEqual(
     shown3,
@@ -3982,8 +4002,8 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
   const plain4 = await linesOf('document-JournalEntry-JV-1001.json');
   t.deepEqual(
     [foreign4.wide, plain4.wide],
-    [true, false],
-    'the lines table takes tbl-cards-wide exactly when the foreign columns show'
+    [true, true],
+    'the lines table is cards up to 639 px, with or without the foreign columns (#71, task 71: the 560 px panel)'
   );
   const css = src('styles.css');
   const phone = [...css.matchAll(/@media \(max-width: 479px\) \{[\s\S]*?\n\}/g)]
@@ -8257,9 +8277,17 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
     'the lock history newest first, a page at a time'
   );
   t.deepEqual(
-    (['all', 'open', 'invoiced'] as const).map(quoteFilterParam),
-    [undefined, 'false', 'true'],
-    'the quotes tabs ask the view for invoiced=false / true'
+    (['all', 'open', 'notInvoiced', 'invoiced'] as const).map((f) => [
+      quoteFilterParam(f),
+      quoteOrderedParam(f),
+    ]),
+    [
+      [undefined, undefined],
+      ['false', 'false'],
+      ['false', undefined],
+      ['true', undefined],
+    ],
+    'the quotes tabs ask the view for invoiced=false / true; open (#75 task 75 v2) also for ordered=false'
   );
 
   // The entered unit on an approval: only while the snapshot describes the
@@ -8922,36 +8950,29 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     own.unmount();
     ses11.signOut();
   }
-  // The list shows the latest filter's answer only: "All" answering late
-  // never lands under "Self-approved"; a new tab starts empty.
+  // The list shows the latest filter's answer only: "All decided" answering
+  // late never lands under "Self-approved"; a new tab starts empty. Task 70:
+  // one inbox list (listInbox); "All" is Decided with no filter now. The
+  // oldest waiting request (Review the oldest, limit 1) answers at once.
   const heldAll: (() => void)[] = [];
-  const listOf = async (
-    kind: 'approvals' | 'batches',
-    tk: string,
-    status?: string,
-    self?: boolean
-  ) =>
-    kind === 'approvals'
-      ? api.listApprovals(tk, status, self)
-      : api.listBatches(tk, status, self);
   const heldSelf: (() => void)[] = [];
-  const lateAll = <T>(self: boolean | undefined, run: () => Promise<T>) =>
-    new Promise<T>((resolve, reject) =>
-      (self ? heldSelf : heldAll).push(() => run().then(resolve, reject))
-    );
+  type InboxQ = Parameters<typeof api.listInbox>[1];
+  const lateInbox = (tk: string, q: InboxQ) =>
+    q.limit === 1
+      ? api.listInbox(tk, q)
+      : new Promise<Awaited<ReturnType<typeof api.listInbox>>>(
+          (resolve, reject) =>
+            (q.selfApproved ? heldSelf : heldAll).push(() =>
+              api.listInbox(tk, q).then(resolve, reject)
+            )
+        );
   const tabs = await mountApp(
     'ApprovalList.vue',
-    '/approvals',
+    '/approvals?status=decided',
     {},
     {
       'lib/useApi': {
-        api: {
-          ...api,
-          listApprovals: (tk: string, st?: string, self?: boolean) =>
-            lateAll(self, () => listOf('approvals', tk, st, self)),
-          listBatches: (tk: string, st?: string, self?: boolean) =>
-            lateAll(self, () => listOf('batches', tk, st, self)),
-        },
+        api: { ...api, listInbox: lateInbox },
         token: () => APPROVER_TOKEN,
         handleError: String,
       },
@@ -8959,10 +8980,8 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
   );
   try {
     const rowIds = () =>
-      allNodes(tabs.root)
-        .filter((n) => n.tag === 'tr' && n.props['data-id'])
-        .map((n) => String(n.props['data-id']));
-    // "All" answers first: its rows shown.
+      tabs.byTest('row').map((n) => String(n.props['data-id']));
+    // "All decided" answers first: its rows shown.
     for (const go of heldAll.splice(0)) go();
     for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
     const allShown = rowIds().length;
@@ -8971,8 +8990,8 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     const emptyAtSwitch = rowIds().length;
     for (const go of heldSelf.splice(0)) go();
     for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
-    // Then All again (held) and back to Self-approved: All answers last.
-    await tabs.push('/approvals');
+    // Then All decided again (held) and back to Self-approved: it answers last.
+    await tabs.push('/approvals?status=decided');
     await tabs.push('/approvals?status=self-approved');
     for (const go of heldSelf.splice(0)) go();
     for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
@@ -8992,7 +9011,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
         afterLate,
       ],
       [true, true, selfIds],
-      `the list drops an earlier filter’s late answer: "All" answering after "Self-approved" leaves its ${selfIds.length} rows`
+      `the list drops an earlier filter’s late answer: "All decided" answering after "Self-approved" leaves its ${selfIds.length} rows`
     );
     t.deepEqual(
       [allShown > 0, emptyAtSwitch],
@@ -9285,20 +9304,23 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     [[invoice], []],
     'quotes: each with the invoices made from it'
   );
-  const only = async (f: 'open' | 'invoiced') =>
+  const only = async (f: 'open' | 'notInvoiced' | 'invoiced') =>
     (
       await api.view<{ quotes: QuotesView }>(APPROVER_TOKEN, 'quotes', {
         invoiced: quoteFilterParam(f),
+        ordered: quoteOrderedParam(f),
       })
     ).quotes.quotes.map((q) => q.name);
   t.deepEqual(
     [
+      (await only('notInvoiced')).includes(q2.name),
+      (await only('notInvoiced')).includes(q1.name),
+      (await only('invoiced')).includes(q1.name),
       (await only('open')).includes(q2.name),
       (await only('open')).includes(q1.name),
-      (await only('invoiced')).includes(q1.name),
     ],
-    [true, false, true],
-    'the Not invoiced and Invoiced tabs'
+    [true, false, true, true, false],
+    'the Not invoiced and Invoiced tabs; Open (#75 task 75 v2): nothing made from it'
   );
   const quote = (
     await api.view<{ quote: QuoteView }>(
@@ -10578,10 +10600,31 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
     {},
     {
       'lib/useApi': {
+        // Task 70: the inbox's one list, the row with its overview.
         api: {
           ...api,
-          listBatches: async () => ({ batches: [] }),
-          listApprovals: async () => ({ approvals: [credit] }),
+          listInbox: async () => ({
+            count: 1,
+            total: 1,
+            waitingCount: 1,
+            offset: 0,
+            limit: 100,
+            requests: [
+              {
+                ...credit,
+                kind: 'single',
+                overview: {
+                  kind: 'invoice',
+                  documents: 1,
+                  postedCount: 0,
+                  byType: [],
+                  total: null,
+                  parties: { first: null, more: 0 },
+                  dateRange: { from: '2026-05-02', to: '2026-05-02' },
+                },
+              },
+            ],
+          }),
         },
         token: () => APPROVER_TOKEN,
         handleError: String,
@@ -11643,7 +11686,11 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
   } finally {
     lapsing.unmount();
   }
-  const list27 = await mountApp('ApprovalList.vue', '/approvals');
+  // Task 70: both are decided (approved, then lapsed): the Decided tab.
+  const list27 = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=decided'
+  );
   for (let i = 0; i < 40 && !list27.where('data-id', batchId).length; i++)
     await settle(2);
   const rowOf = (id: string) => list27.where('data-id', id)[0];
@@ -11651,7 +11698,8 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
     rowOf(id)
       ? allNodes(rowOf(id)!).some((n) => n.props['data-test'] === 'row-lapsed')
       : null;
-  const cards27 = list27.byTest('card-lapsed').length;
+  // Task 70: one layout at every width (no table and cards any more).
+  const cards27 = list27.byTest('row-lapsed').length;
   const rowsMarked = [marked(batchId), marked(String(approval))];
   list27.unmount();
   t.deepEqual(
@@ -11665,7 +11713,7 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
       true,
       true,
     ],
-    'the approval and batch pages say it (the batch whole); a batch that lapses while its page is open says so after Check again; the list marks both, in the table and in the cards'
+    'the approval and batch pages say it (the batch whole); a batch that lapses while its page is open says so after Check again; the list (Decided) marks both rows'
   );
   // A lapsed self-approval offers no "Post now": the same approval, made
   // one's own, with its lapse and without (a fake answer of the server's).
@@ -12406,10 +12454,88 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       till.canRequestAgain({ status: 'open', closedAt: null }, null),
       till.canRequestAgain({ ...counted, status: 'posted' }, null),
       till.canRequestAgain({ ...counted, status: 'closed' }, null),
+      // #87 (verifier-2 r117): approved under a replaced approver key.
+      till.canRequestAgain(
+        { ...counted, status: 'approved' },
+        b({ status: 'approved', effectiveStatus: 'unverifiable' })
+      ),
     ],
-    [true, true, true, false, false, false, false, false, false, false],
-    'asked again: stale, rejected, or approved but no longer able to post; never a current one, a superseded one, an open, a posted or an empty closed session'
+    [true, true, true, false, false, false, false, false, false, false, true],
+    'asked again: stale, rejected, or approved but no longer able to post (some drafts changed, or #87: decided under a replaced key); never a current one, a superseded one, an open, a posted or an empty closed session'
   );
+  // #87 (verifier-2 r117 note 2): a UI draft approved under a replaced key
+  // is asked for again from its approval page.
+  {
+    const { canRequestOwnAgain } = await import('../src/lib/ownDraft');
+    const own = {
+      draftedBy: 'Lan',
+      action: 'submit',
+      effectiveStatus: 'unverifiable',
+      posted: null,
+    };
+    t.deepEqual(
+      [
+        canRequestOwnAgain(own),
+        canRequestOwnAgain({ ...own, draftedBy: null }),
+        canRequestOwnAgain({ ...own, effectiveStatus: 'approved' }),
+        canRequestOwnAgain({ ...own, action: 'cancel' }),
+        canRequestOwnAgain({ ...own, posted: { at: 'x', by: 'y' } }),
+      ],
+      [true, false, false, false, false],
+      "a UI draft's unverifiable approval: asked again from its page; an agent's (the agent asks), a current one, a cancel, a posted one: not"
+    );
+    // #87 S2 (verifier r122 note 1): which sentence each page's
+    // DecisionRecord gets: who can ask again.
+    const { approvalAgainVia, batchAgainVia } = await import(
+      '../src/lib/ownDraft'
+    );
+    t.deepEqual(
+      [
+        approvalAgainVia(own),
+        approvalAgainVia({ ...own, draftedBy: null }),
+        approvalAgainVia({ ...own, action: 'cancel' }),
+        batchAgainVia({
+          summary: { till: { session: 'TILL-0007' } },
+          draftedBy: 'cashier:lan',
+        }),
+        batchAgainVia({ summary: {}, draftedBy: null }),
+        batchAgainVia({ summary: null, draftedBy: 'Lan Nguyen' }),
+      ],
+      ['ui', 'agent', null, 'till', 'agent', null],
+      "a UI draft this page can ask for: 'ui'; an agent's: 'agent'; a UI draft it can't: null (the general sentence); a till batch: 'till' (before its cashier drafter); an agent's batch: 'agent'; a UI batch: null"
+    );
+    // #87 (verifier-2 r118): asked again by someone else, the request
+    // names the draft's maker, not the person signed in.
+    const { requestAgainBody } = await import('../src/lib/ownDraft');
+    const a = {
+      draftedBy: 'Lan Nguyen',
+      schemaName: 'JournalEntry',
+      name: 'JV-1001',
+    };
+    t.deepEqual(
+      requestAgainBody(a, 'Minh Tran'),
+      {
+        draftedBy: 'Lan Nguyen',
+        askedBy: 'Minh Tran',
+        reason:
+          'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again by Minh Tran',
+        schemaName: 'JournalEntry',
+        name: 'JV-1001',
+      },
+      "asked again by Minh: Lan's draft stays Lan's; the reason names who asked"
+    );
+    t.deepEqual(
+      [
+        requestAgainBody(a, 'lan nguyen').draftedBy,
+        requestAgainBody(a, 'lan nguyen').reason,
+      ],
+      [
+        'Lan Nguyen',
+        'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again',
+      ],
+      'asked again by the drafter: no second name'
+    );
+  }
   t.equal(
     view.postingNotice({
       decision: { decision: 'approve' },
@@ -14348,6 +14474,14 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       ],
       `the session page: ask again, one click: the close route again with the recorded count and cash-out; no answer blocks it ("Not recorded"); Try again sends it under the same key; the new batch named (${askedId})`
     );
+    // #87 S3-4 (Product/UX r168): focus goes to the line naming it, found
+    // on the page when the real focusAfter would look.
+    await settle();
+    t.deepEqual(
+      focusChecks.filter((c) => c.sel === '[data-test="till-session-asked"]'),
+      [{ sel: '[data-test="till-session-asked"]', found: true }],
+      'after the press: focus to "asked again" with its batch, on the page'
+    );
   } finally {
     sp33.unmount();
   }
@@ -15196,6 +15330,260 @@ test('ui r35 (#45): the statement as tools-dev’s PDF on the statement page; on
   t.end();
 });
 
+test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since the request: said on its detail, Approve withheld', async (t) => {
+  const v = await import('../src/lib/view');
+  const { session } = await import('../src/lib/session');
+  const why = ['loyalty program Club is disabled'];
+  const base = {
+    id: 'APR-1',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    action: 'submit',
+    posting: [
+      { account: 'Debtors', party: 'Loyal', debit: '150.00', credit: '0.00' },
+      { account: 'Sales', party: null, debit: '0.00', credit: '150.00' },
+    ],
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+    snapshotValid: true,
+  };
+  const drifted = { ...base, effectiveStatus: 'stale', pricingDrift: why };
+  t.deepEqual(
+    [
+      v.signedPostingState(base as never),
+      v.signedPostingState(drifted as never),
+      v.signedPostingState({
+        ...drifted,
+        postsDifferently: {
+          account: 'Sales',
+          party: null,
+          approved: 'Cr $150.00',
+          now: 'Cr $140.00',
+        },
+      } as never),
+    ],
+    ['same', 'pricing', 'differs'],
+    'the rows the same but the pricing changed: "pricing", not "same"; rows that differ say so first'
+  );
+  t.deepEqual(
+    [
+      v.approvalApproveBlockers(base as never),
+      v.approvalApproveBlockers(drifted as never),
+      v.approvalApproveBlockers({
+        ...drifted,
+        status: 'approved',
+      } as never),
+    ],
+    [[], ['block.pricingDrift'], []],
+    'pending with drift: Approve withheld, saying why; approved: nothing to approve'
+  );
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const html = await renderSfc(file, { approval: drifted });
+      t.ok(
+        /data-test="pricing-drift"/.test(html) &&
+          /data-state="pricing"/.test(html) &&
+          plain(html).includes(translate(lang, 'signedPosting.pricingTitle')) &&
+          plain(html).includes(
+            translate(lang, 'signedPosting.pricing', { why: why.join('; ') })
+          ) &&
+          !plain(html).includes(translate(lang, 'signedPosting.same')) &&
+          (html.match(/data-test="signed-posting-line"/g) ?? []).length === 2,
+        `${lang}: why, stale, ask the agent to update it; the signed rows, not "still posts exactly this"`
+      );
+      const fresh = await renderSfc(file, { approval: base });
+      t.notOk(/pricing-drift/.test(fresh), `${lang}: fresh: no warning`);
+      t.ok(
+        translate(lang, 'block.pricingDrift') !== 'block.pricingDrift',
+        `${lang}: the Approve blocker in words`
+      );
+    }
+  } finally {
+    session.lang = before;
+  }
+  t.end();
+});
+
+test('#86 S3-5 and S4-3 (Product/UX r168): the drift worded per language from its facts; what was switched off can be switched back on', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const d = await import('../src/lib/drift');
+  const off = [
+    { kind: 'loyaltyProgram', program: 'Club', state: 'off' },
+  ] as const;
+  const usedUp = [
+    {
+      kind: 'loyaltyProgram',
+      program: 'Club',
+      state: 'usedUp',
+      used: 3,
+      limit: 3,
+    },
+    { kind: 'coupon', code: 'COUP50', state: 'usedUp' },
+  ] as const;
+  const english = ['loyalty program Club is disabled'];
+  const base = {
+    id: 'APR-1',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'pending',
+    effectiveStatus: 'stale',
+    action: 'submit',
+    posting: [
+      { account: 'Debtors', party: 'Loyal', debit: '150.00', credit: '0.00' },
+      { account: 'Sales', party: null, debit: '0.00', credit: '150.00' },
+    ],
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+    snapshotValid: true,
+    pricingDrift: english,
+  };
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const tl = (k: string, p?: Record<string, string | number>) =>
+        translate(lang, k, p);
+      const offText = plain(
+        await renderSfc(file, {
+          approval: { ...base, pricingDriftFacts: off },
+        })
+      );
+      t.ok(
+        offText.includes(
+          tl('signedPosting.pricingSwitchOn', {
+            why: tl('drift.loyaltyProgram.off', { program: 'Club' }),
+            names: 'Club',
+          })
+        ),
+        `${lang}: switched off, in its words, and "switch Club back on"`
+      );
+      t.notOk(
+        lang !== 'en' && offText.includes('is disabled'),
+        `${lang}: none of the server's English`
+      );
+      const upText = plain(
+        await renderSfc(file, {
+          approval: {
+            ...base,
+            pricingDrift: [
+              'loyalty program Club is used up (3 of 3 uses)',
+              'coupon COUP50 is used up',
+            ],
+            pricingDriftFacts: usedUp,
+          },
+        })
+      );
+      t.ok(
+        upText.includes(
+          tl('signedPosting.pricing', {
+            why: [
+              tl('drift.loyaltyProgram.usedUpOf', {
+                program: 'Club',
+                used: '3',
+                limit: '3',
+              }),
+              tl('drift.coupon.usedUp', { code: 'COUP50' }),
+            ].join('; '),
+          })
+        ),
+        `${lang}: used up: the count, no "switch back on"`
+      );
+      // Every fact kind and state has its words in every language.
+      const facts = [
+        ...(
+          ['gone', 'off', 'couponOnly', 'changed', 'notApplicable'] as const
+        ).map(
+          (state) =>
+            ({ kind: 'rule', rule: 'Pct', item: 'Pen', state } as const)
+        ),
+        ...(['gone', 'off', 'usedUp', 'notApplicable'] as const).map(
+          (state) => ({ kind: 'coupon', code: 'COUP50', state } as const)
+        ),
+        {
+          kind: 'loyaltyPoints',
+          balance: 20,
+          points: 50,
+          date: '2026-03-10',
+        } as const,
+        ...(['gone', 'off', 'usedUp'] as const).map(
+          (state) =>
+            ({ kind: 'loyaltyProgram', program: 'Club', state } as const)
+        ),
+      ];
+      const words = facts.map((f) => d.driftClause(f, tl));
+      t.deepEqual(
+        words.filter((w) => w.startsWith('drift.') || /\{\w+\}/.test(w)),
+        [],
+        `${lang}: all ${facts.length} facts in words, nothing left unfilled`
+      );
+      t.deepEqual(
+        [
+          'missing',
+          'cancelled',
+          'submitted',
+          'changed',
+          'posts differently',
+          'pricing changed',
+          'odd',
+        ]
+          .map((s) => d.itemStateText(s, tl))
+          .filter((w) => w.startsWith('batch.itemState.')),
+        [],
+        `${lang}: a batch item's state in words`
+      );
+    }
+    t.equal(
+      d.driftWords(undefined, english, (k) => k),
+      'loyalty program Club is disabled',
+      'no facts (an older server): its English, as before'
+    );
+    t.deepEqual(
+      d.switchedOff([
+        ...off,
+        { kind: 'coupon', code: 'COUP50', state: 'off' },
+        { kind: 'rule', rule: 'Pct', item: 'Pen', state: 'off' },
+        { kind: 'coupon', code: 'X', state: 'usedUp' },
+      ]),
+      ['Club', 'COUP50', 'Pct'],
+      'switched off: the program, the coupon and the rule; not one used up'
+    );
+    t.equal(
+      d.itemStateText('odd', (k) => k),
+      'odd',
+      'a state the page does not know: as given'
+    );
+  } finally {
+    session.lang = before;
+  }
+  t.end();
+});
+
 test('ui r36: what a single approval signed it posts, on its detail; a draft that now posts differently said', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
@@ -15371,6 +15759,7 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
     id: String(got.id),
   });
   const list36 = await mountApp('ApprovalList.vue', '/approvals');
+  await showRow(list36, String(got.id));
   t.ok(
     detail36.byTest('signed-posting').length === 1 &&
       detail36.byTest('signed-posting-line').length ===
@@ -15611,6 +16000,9 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     'ApprovalList.vue',
     '/approvals?status=approved'
   );
+  // Task 70: each filter is the server's, paged: every page looked at.
+  await showRow(unusedTab, String(got.id));
+  await showRow(approvedTab2, String(got.id));
   const unusedPage = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
     id: String(got.id),
   });
@@ -17592,6 +17984,509 @@ test('ui r51 (#43 follow-up): running figures from the view; a group’s own row
   t.end();
 });
 
+test('#93: projects compared (the page shows the view’s figures); the budgets page filters by project', async (t) => {
+  const pc = await import('../src/lib/projectComparison');
+  const { amt } = await import('../src/lib/format');
+  const { formatAmount } = await import('../src/lib/money');
+  const overlaps = [
+    {
+      projects: ['P'],
+      budgets: [
+        { name: 'O 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+      ],
+    },
+  ];
+  for (const lang of ['en', 'vi', 'pl'] as const)
+    t.deepEqual(
+      Object.keys(TABLES.en)
+        .filter(
+          (k) =>
+            k.startsWith('projects.') ||
+            k === 'nav.projectComparison' ||
+            k === 'budgets.toProjects' ||
+            k === 'budgets.onlyYear' ||
+            k === 'budgets.compareProject'
+        )
+        .filter((k) => !(k in TABLES[lang])),
+      [],
+      `${lang}: every projects word`
+    );
+  t.deepEqual(
+    [
+      pc.namesFromQuery([' A ', 'B', 'A', '', 3]),
+      pc.namesFromQuery('Solo'),
+      pc.namesFromQuery(undefined),
+      pc.moved(['A', 'B', 'C'], 'C', -1),
+      pc.moved(['A', 'B', 'C'], 'A', -1),
+      pc.changePercentText('20.0'),
+      pc.changePercentText('-4.5'),
+      pc.changePercentText('0.0'),
+      pc.changePercentText(null),
+      pc.percentText('101.6'),
+      pc.percentText('101.6', 'pl'),
+      pc.comparisonParams(['A, Ltd', 'B'], []),
+      pc.budgetsConflictOf({
+        field: 'budgets',
+        project: 'P',
+        budgets: ['X', 'Y'],
+      }),
+      pc.budgetsConflictOf({ field: 'projects[0]' }),
+      pc.budgetYear({ fromDate: '2024-01-01', toDate: '2024-12-31' }),
+      pc.budgetYear({ fromDate: '2024-07-01', toDate: '2025-06-30' }),
+      pc.picksOf(overlaps, []),
+      pc.picksOf(overlaps, ['E 2024', 'R 2025']),
+      pc.picksOf(overlaps, ['O 2025', 'R 2025']),
+      pc.budgetsFromPicks(['R 2025', null]),
+      pc.budgetsFromPicks(['B 2028', 'B 2028']),
+      pc.signedAmount('2000.00', (v) => v),
+      pc.signedAmount('-500.00', (v) => v),
+      pc.signedAmount('-0.00', (v) => v),
+      pc.changeCell({ amount: '1440.00', percent: '20.0' }, amt),
+      pc.changeCell({ amount: '-500.00', percent: null }, amt),
+      pc.andList(['Events 2025', 'Events 2025 (revised)']),
+      pc.budgetsText({
+        project: 'F',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+          { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        ],
+      }),
+    ],
+    [
+      ['A', 'B'],
+      ['Solo'],
+      [],
+      ['A', 'C', 'B'],
+      ['A', 'B', 'C'],
+      '+20.0%',
+      `−${formatAmount('4.5', 1, 'en')}%`,
+      '0.0%',
+      null,
+      '101.6%',
+      `${formatAmount('101.6', 1, 'pl')}%`,
+      { projects: '["A, Ltd","B"]', budgets: undefined, format: undefined },
+      {
+        project: 'P',
+        budgets: ['X', 'Y'],
+        overlaps: [
+          {
+            projects: ['P'],
+            budgets: [
+              { name: 'X', fromDate: '', toDate: '' },
+              { name: 'Y', fromDate: '', toDate: '' },
+            ],
+          },
+        ],
+      },
+      null,
+      '2024',
+      '2024–2025',
+      [null],
+      ['R 2025'],
+      [null],
+      ['R 2025'],
+      ['B 2028'],
+      '+2000.00',
+      '−500.00',
+      '0.00',
+      `+${amt('1440.00')} · +20.0%`,
+      `−${amt('500.00')}`,
+      'Events 2025 and Events 2025 (revised)',
+      'E 2024 (2024) + R 2025 (2025)',
+    ],
+    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +'
+  );
+  // v3: where the frame opens (S3 1), the page CSV's last row (S3 2), the
+  // Budgets link's address (S4 4).
+  const f = (project: string, budget: string | null, change: boolean) => ({
+    project,
+    budget,
+    actual: '1.00',
+    percentOfBudget: null,
+    change: change ? { amount: '0.00', percent: null } : null,
+  });
+  const small = {
+    projects: ['A', 'B'],
+    currency: 'USD',
+    budgets: ['E 2024', 'R 2025'],
+    budgetsByProject: [
+      {
+        project: 'A',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+        ],
+      },
+      {
+        project: 'B',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+          { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        ],
+      },
+    ],
+    overlaps: [],
+    note: '',
+    income: {
+      accounts: [],
+      total: { projects: [f('A', null, false), f('B', null, true)] },
+    },
+    expense: {
+      accounts: [],
+      total: { projects: [f('A', null, false), f('B', null, true)] },
+    },
+    net: { projects: [f('A', null, false), f('B', null, true)] },
+  };
+  const conflict = { project: 'P', budgets: ['O 2025', 'R 2025'], overlaps };
+  t.deepEqual(
+    [
+      pc.frameStart(768, 1354, 718),
+      pc.frameStart(640, 1354, 590),
+      pc.frameStart(639, 1354, 590),
+      pc.frameStart(1280, 900, 974),
+      pc
+        .sideBySideCsv(small, {
+          account: 'Account',
+          budget: 'Budget',
+          actual: 'Actual',
+          percent: '%',
+          change: (p) => `Change from ${p}`,
+          changePercent: 'Change %',
+          totalIncome: 'Total income',
+          totalExpense: 'Total expenses',
+          net: 'Net',
+          budgetsSummed: 'Budgets summed',
+        })
+        .trimEnd()
+        .split('\n')
+        .slice(-1)[0],
+      pc.compareQuery('P', 'R 2025', conflict),
+      pc.compareQuery('P', 'E 2024', conflict),
+      pc.compareQuery('P', 'R 2025', null),
+    ],
+    [
+      636,
+      764,
+      0,
+      0,
+      'Budgets summed,E 2024 (2024),,,E 2024 (2024) + R 2025 (2025),,,,',
+      { projects: ['P'], budgets: ['R 2025'] },
+      { projects: ['P'] },
+      { projects: ['P'] },
+    ],
+    'v3: the frame opens at its end wherever the table shows (768: 636 px in; 640 too), at its start below 640 (S3 1); the page CSV ends with "Budgets summed", each project’s list in its Budget column (S3 2); the Budgets link carries the budget read only when it is in an overlap (S4 4)'
+  );
+
+  // On the suite's server: two synthetic events, a budget naming each,
+  // food posted on each through approval.
+  const fyo = getFyo();
+  const { dateToISO } = await import('agent-tools/money');
+  const [stored] = await fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const md = (dateToISO(stored?.value) ?? '2026-01-01').slice(5);
+  const fromDate = `${md <= '11-24' ? 2026 : 2025}-${md}`;
+  const end = new Date(`${fromDate}T00:00:00.000Z`);
+  end.setUTCFullYear(end.getUTCFullYear() + 1);
+  end.setUTCDate(end.getUTCDate() - 1);
+  const toDate = end.toISOString().slice(0, 10);
+  const [parent] = (await fyo.db.getAllRaw('Account', {
+    fields: ['name'],
+    filters: { rootType: 'Expense', isGroup: true, disabled: false },
+    orderBy: 'name',
+    order: 'asc',
+  })) as { name: string }[];
+  await agentTool('create_account', {
+    idempotencyKey: key('t93-food'),
+    name: 'T93 Food',
+    parentAccount: parent.name,
+    isGroup: false,
+  });
+  for (const p of ['T93 Fest A', 'T93 Fest B'])
+    await agentTool('create_project', {
+      idempotencyKey: key(`t93-${p.replace(/\s+/g, '-')}`),
+      name: p,
+    });
+  await agentTool('set_budget', {
+    idempotencyKey: key('t93-budget'),
+    name: 'T93 Plan',
+    fromDate,
+    toDate,
+    lines: [
+      {
+        account: 'T93 Food',
+        period: '2026-11',
+        amount: '100',
+        project: 'T93 Fest A',
+      },
+      {
+        account: 'T93 Food',
+        period: '2026-11',
+        amount: '80',
+        project: 'T93 Fest B',
+      },
+    ],
+  });
+  const names: string[] = [];
+  for (const [project, amount] of [
+    ['T93 Fest A', 70],
+    ['T93 Fest B', 90],
+  ] as const) {
+    const je = fyo.doc.getNewDoc('JournalEntry', {
+      entryType: 'Journal Entry',
+      date: '2026-11-24',
+      userRemark: `t93 food (synthetic)`,
+      accounts: [
+        {
+          account: 'T93 Food',
+          debit: fyo.pesa(amount),
+          credit: fyo.pesa(0),
+          project,
+        },
+        { account: 'Cash', debit: fyo.pesa(0), credit: fyo.pesa(amount) },
+      ],
+    });
+    await je.sync();
+    names.push(je.name as string);
+  }
+  const batch = await requestBatch(names);
+  await api.decide(APPROVER_TOKEN, batch.id, {
+    decision: 'approve',
+    approverId: 'T93 Owner',
+    reason: 'checked (synthetic, #93)',
+  });
+  t.ok(
+    (
+      await agentTool('submit_batch', {
+        idempotencyKey: key('t93-submit'),
+        batchId: batch.id,
+      })
+    ).complete,
+    'food posted on both events'
+  );
+
+  const view = (await api.view(
+    APPROVER_TOKEN,
+    'project-comparison',
+    pc.comparisonParams(['T93 Fest A', 'T93 Fest B'], [])
+  )) as import('../src/lib/projectComparison').ProjectComparison;
+  const food = view.expense.accounts.find((r) => r.account === 'T93 Food')!;
+  t.deepEqual(
+    food.projects.map((f) => [f.budget, f.actual, f.percentOfBudget, f.change]),
+    [
+      ['100.00', '70.00', '70.0', null],
+      ['80.00', '90.00', '112.5', { amount: '20.00', percent: '28.6' }],
+    ],
+    'the view: A 100 / 70 (70%); B 80 / 90 (112.5%), +20 (+28.6%) on A'
+  );
+
+  const page = await mountApp(
+    'ProjectComparison.vue',
+    `/budgets/projects?projects=${encodeURIComponent(
+      'T93 Fest A'
+    )}&projects=${encodeURIComponent('T93 Fest B')}`
+  );
+  const row = page
+    .byTest('projects-row')
+    .find((n) => n.props['data-account'] === 'T93 Food');
+  const cells = (id: string) =>
+    row
+      ? allNodes(row)
+          .filter((n) => n.props['data-test'] === id)
+          .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+      : [];
+  t.deepEqual(
+    [
+      page.byTest('projects-chosen').map((n) => n.props['data-project']),
+      cells('projects-budget-cell'),
+      cells('projects-actual-cell'),
+      cells('projects-percent-cell'),
+      cells('projects-change-cell'),
+      page.byTest('projects-row').some((n) => n.props['data-total'] === 'net'),
+      page
+        .byTest('projects-table')
+        .flatMap((tb) => allNodes(tb))
+        .filter((n) => n.tag === 'th')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
+    ],
+    [
+      ['T93 Fest A', 'T93 Fest B'],
+      [amt('100.00'), amt('80.00')],
+      [amt('70.00'), amt('90.00')],
+      ['70.0%', '112.5%'],
+      [`+${amt('20.00')} · +28.6%`],
+      true,
+      [
+        translate('en', 'budgets.account'),
+        'T93 Fest A',
+        'T93 Fest B',
+        translate('en', 'budgets.figure.budget'),
+        translate('en', 'budgets.figure.actual'),
+        translate('en', 'projects.percent'),
+        translate('en', 'budgets.figure.budget'),
+        translate('en', 'budgets.figure.actual'),
+        translate('en', 'projects.percent'),
+        `${translate('en', 'projects.changeFrom')} T93 Fest A`,
+      ],
+    ],
+    'the page: the projects in order, the view’s budget, actual and %; v2 (S2-2): one Change column per later project, amount and %, headed “Change from” the one before; the net row'
+  );
+  // v2 (S2-3): on a phone, each account a card, its lines grouped by project.
+  const card = page
+    .byTest('projects-card')
+    .find((n) => n.props['data-account'] === 'T93 Food');
+  const inCard = (id: string) =>
+    card
+      ? allNodes(card)
+          .filter((n) => n.props['data-test'] === id)
+          .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+      : [];
+  t.deepEqual(
+    [
+      card
+        ? allNodes(card)
+            .filter((n) => n.props['data-test'] === 'projects-card-project')
+            .map((n) => n.props['data-project'])
+        : [],
+      inCard('projects-card-figures'),
+      inCard('projects-card-change'),
+    ],
+    [
+      ['T93 Fest A', 'T93 Fest B'],
+      [
+        translate('en', 'projects.figuresLine', {
+          budget: amt('100.00'),
+          actual: amt('70.00'),
+          percent: '70.0%',
+        }),
+        translate('en', 'projects.figuresLine', {
+          budget: amt('80.00'),
+          actual: amt('90.00'),
+          percent: '112.5%',
+        }),
+      ],
+      [
+        translate('en', 'projects.changeLine', {
+          previous: 'T93 Fest A',
+          amount: `+${amt('20.00')}`,
+          percent: '+28.6%',
+        }),
+      ],
+    ],
+    'v2 (S2-3): the phone card names each project once, then budget · actual · %, then the change from the one before on its own line'
+  );
+  const year = pc.budgetYear({ fromDate, toDate });
+  t.deepEqual(
+    [
+      view.budgetsByProject.map((p) => [
+        p.project,
+        p.budgets.map((x) => x.name),
+      ]),
+      page
+        .byTest('projects-budgets-of')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
+    ],
+    [
+      [
+        ['T93 Fest A', ['T93 Plan']],
+        ['T93 Fest B', ['T93 Plan']],
+      ],
+      [
+        translate('en', 'projects.budgetsOf', {
+          project: 'T93 Fest A',
+          budgets: `T93 Plan (${year})`,
+        }),
+        translate('en', 'projects.budgetsOf', {
+          project: 'T93 Fest B',
+          budgets: `T93 Plan (${year})`,
+        }),
+      ],
+    ],
+    'v2 (lead): the page always names the budgets summed for each project, with their year'
+  );
+  page.unmount();
+
+  // v3 (S4 4): a revision of T93 Plan for the same year, naming Fest B, so
+  // T93 Plan is in Fest B's overlap.
+  await agentTool('set_budget', {
+    idempotencyKey: key('t93-budget-revised'),
+    name: 'T93 Plan revised',
+    fromDate,
+    toDate,
+    lines: [
+      {
+        account: 'T93 Food',
+        period: '2026-11',
+        amount: '85',
+        project: 'T93 Fest B',
+      },
+    ],
+  });
+  const calls: [string, Record<string, unknown>][] = [];
+  const recording = {
+    ...api,
+    view: (
+      tk: string,
+      name: string,
+      q?: Record<string, string | undefined>
+    ) => {
+      calls.push([name, { ...(q ?? {}) }]);
+      return api.view(tk, name, q);
+    },
+  };
+  const bPage = await mountApp(
+    'Budgets.vue',
+    `/budgets?budget=${encodeURIComponent(
+      'T93 Plan'
+    )}&project=${encodeURIComponent('T93 Fest B')}`,
+    {},
+    {
+      'lib/useApi': {
+        api: recording,
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  const total = (id: string) => {
+    const r = bPage
+      .byTest('budget-row')
+      .find((n) => n.props['data-account'] === 'T93 Food');
+    const c = r && allNodes(r).find((n) => n.props['data-test'] === id);
+    return c ? textOf(c).trim() : '';
+  };
+  t.deepEqual(
+    [
+      calls.some(
+        ([n, q]) => n === 'budget-variance' && q.project === 'T93 Fest B'
+      ),
+      total('budget-total-budget'),
+      Boolean(bPage.one('dim-filter')),
+      Boolean(bPage.one('budgets-to-projects')),
+      textOf(bPage.one('budget-project-year')!).replace(/\s+/g, ' ').trim(),
+      decodeURIComponent(
+        String(bPage.one('budget-project-compare')?.props.href ?? '')
+      ).replace(/\+/g, ' '),
+    ],
+    [
+      true,
+      amt('80.00'),
+      true,
+      true,
+      `${translate('en', 'budgets.onlyYear', {
+        project: 'T93 Fest B',
+      })} ${translate('en', 'budgets.compareProject', {
+        project: 'T93 Fest B',
+      })}.`,
+      '/budgets/projects?projects=T93 Fest B&budgets=T93 Plan',
+    ],
+    'the budgets page asks the variance for the project in its address (80 budgeted on B), offers the filter and links Projects compared; v2 (S3 5): narrowed to a project, it says it shows one year and links the comparison with that project chosen; v3 (S4 4): T93 Plan is in Fest B’s overlap, so the link carries it'
+  );
+  bPage.unmount();
+  t.end();
+});
+
 test('ui r52: a single approval names an account disabled since, before Post (as a batch does)', async (t) => {
   const v = await import('../src/lib/view');
   const { session } = await import('../src/lib/session');
@@ -17855,6 +18750,9 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           [
             'nav.home',
             'nav.approvals',
+            // Task 71: Sales and Purchases lead Trading (testNavSections).
+            'nav.sales',
+            'nav.purchases',
             'nav.till',
             'nav.bank',
             'nav.stock',
@@ -17882,7 +18780,7 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
       ],
       navLib.GROUPS.map((g) => g.key).sort(),
     ],
-    'the list: Home and Approvals, then Trading (Till, Bank, Stock), Books (Reports, Month end), Manage (Lists, Agent activity, Settings, Companies), every section once; on the P&L, Reports’ pages under it, the P&L current; a cashier’s, the till’s pages only'
+    'the list: Home and Approvals, then Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end), Manage (Lists, Agent activity, Settings, Companies), every section once; on the P&L, Reports’ pages under it, the P&L current; a cashier’s, the till’s pages only'
   );
 
   // 2. The Menu's panel (MenuDrawer), open: a modal with Close, the list
@@ -18948,7 +19846,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // and starts at the content's left edge; a full page fills the content;
     // the balance sheet's table (four columns or fewer) is within 48 rem.
     const capOf: Record<string, number> = {
-      // lead r103 (Product/UX U1 review S2 2): 72 until #70's list.
+      // lead r103 (Product/UX U1 review S2 2): 72 (the shell's default
+      // width; task 70's list of rows keeps it).
       '/approvals': 72,
       // S2 1: a statement of four figure columns or fewer: a 48 rem page.
       '/bs': 48,
@@ -19083,7 +19982,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     const narrowWalk: Record<string, unknown> = {};
     for (const w of [1024, 1152, 1279]) {
       await page.setViewportSize({ width: w, height: 900 });
-      for (const route of ['/approvals?filter=all', '/gl']) {
+      for (const route of ['/approvals?status=decided', '/gl']) {
         await page.goto(`${server!.url}/#${route}`);
         await page.waitForSelector(
           route === '/gl' ? '[data-test=gl-table]' : 'main h1'
@@ -19111,48 +20010,35 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         });
       }
     }
-    // At 1312 (the table's tightest, 1056 px of content: verifier-2 r80
-    // moved the switch to 66 rem) and 1440.
+    // Task 70: one row layout at every width (no table): at 390, 1312 and
+    // 1440 each date, the time asked, its zone (#84) and the request's id
+    // are kept whole. Task 70 v3 (Product/UX S4 on v2): a Delegate's row
+    // says "… by the Delegate" and never shows its raw id.
     const chip: Record<number, unknown> = {};
-    for (const w of [1312, 1440]) {
+    for (const w of [390, 1312, 1440]) {
       await page.setViewportSize({ width: w, height: 900 });
-      await page.goto(`${server!.url}/#/approvals?filter=all`);
-      await page.waitForSelector('[data-test=list] [data-test=decider-label]');
+      await page.goto(`${server!.url}/#/approvals?status=decided`);
+      await page.waitForSelector('[data-test=list] [data-test=row-decided-by]');
       chip[w] = await page.evaluate((id) => {
+        if (
+          document.querySelector('[data-test=list]')!.textContent!.includes(id)
+        )
+          return 'the Delegate id shows';
         const c = [
           ...document.querySelectorAll(
-            '[data-test=list] [data-test=decider-label]'
+            '[data-test=list] [data-test=row-decided-by]'
           ),
-        ].find((x) => x.textContent!.includes(id));
+        ].find((x) => / by the Delegate$/.test(x.textContent!.trim()));
         if (!c) return 'missing';
         const broken: string[] = [];
-        // The chip, and each row's dates and time (which now wrap between
-        // their dates, never inside one).
         const cells = [
-          c,
           ...document.querySelectorAll(
-            '[data-test=list] tbody td:nth-child(5), [data-test=list] tbody td:nth-child(7)'
-          ),
-          // lead r106 (the U1 recheck 3): Kind's documents and the
-          // requester too ("JV-1004", "scenario-driver" stay whole).
-          ...document.querySelectorAll(
-            '[data-test=list] tbody td:nth-child(3) > span.block, [data-test=list] tbody td:nth-child(6)'
+            '[data-test=list] [data-test=row-day], [data-test=list] [data-test=row-asked-at], [data-test=list] [data-test=row-zone], [data-test=list] .id'
           ),
         ];
         for (const cell of cells) {
-          // Each piece of a date or time is kept whole on purpose: it only
-          // shows when the table is tight, so check it even when it isn't.
-          if (cell !== c) {
-            const pieces = cell.querySelectorAll(
-              ':scope > span.whitespace-nowrap'
-            );
-            // Every cell with text is made of pieces (each word kept).
-            if (cell.textContent!.trim() && !pieces.length)
-              broken.push(`not in pieces: ${cell.textContent!.trim()}`);
-            for (const piece of pieces)
-              if (getComputedStyle(piece).whiteSpace !== 'nowrap')
-                broken.push(`not kept whole: ${piece.textContent!}`);
-          }
+          if (getComputedStyle(cell).whiteSpace !== 'nowrap')
+            broken.push(`not kept whole: ${cell.textContent!.trim()}`);
           const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
           for (let n = walk.nextNode(); n; n = walk.nextNode()) {
             for (const m of n.textContent!.matchAll(/\S+/g)) {
@@ -19183,9 +20069,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
             },
           ])
         ),
-        { 1312: [], 1440: [] },
+        { 390: [], 1312: [], 1440: [] },
       ],
-      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1312 and 1440 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (decided, task 70) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 390, 1312 and 1440 a Delegate id without spaces is never broken, and no date, time asked or request id breaks inside'
     );
 
     // #72 R1 (lead r124; the bookkeeper's v0.4.1 note: the P&L by month at
@@ -19351,11 +20237,11 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     );
 
     // verifier-2 r80 (lead r106: pin the switch edges in both themes): with
-    // the scenario's requester "verifier-invariants", a Human chip
-    // "verifier-probe" and r103's long Delegate id in the list, the
-    // approvals list is cards to 1055 px of content (1311 with the sidebar)
-    // and a table that fits its box from 1056 (1312), light and dark; the
-    // requester on one line.
+    // the scenario's requester "verifier-invariants", a Human decider
+    // "verifier-probe" and r103's long Delegate id in the list. Task 70: the
+    // inbox has one row layout (no table-to-cards switch at 66 rem); at the
+    // old edge, 1311 and 1312 with the sidebar, light and dark, nothing
+    // scrolls sideways and the decider's name is on one line.
     const vje = await draftJE('2026-11-28', '17.00', 'r80 edge (synthetic)');
     const vreq = await agentTool('request_approval', {
       agentId: 'verifier-invariants',
@@ -19373,7 +20259,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     for (const th of ['light', 'dark']) {
       for (const w of [1311, 1312]) {
         await page.setViewportSize({ width: w, height: 900 });
-        await page.goto(`${server!.url}/#/approvals?filter=all`);
+        // Task 70: one row layout at every width; the decision is Decided's.
+        await page.goto(`${server!.url}/#/approvals?status=decided`);
         await page.waitForFunction(() =>
           document
             .querySelector('main')
@@ -19384,11 +20271,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         await page.waitForTimeout(100);
         edge[`${th} ${w}`] = await page.evaluate(() => {
           const d = document.documentElement;
-          const wide = document.querySelector('main .list-wide') as HTMLElement;
-          const shown = wide.getClientRects().length > 0;
           const who = [
-            ...wide.querySelectorAll('tbody td:nth-child(6) span'),
-          ].find((x) => x.textContent === 'verifier-invariants');
+            ...document.querySelectorAll('main [data-test=row-decider]'),
+          ].find((x) => x.textContent!.trim() === 'verifier-probe');
           return {
             sidebar:
               (document.querySelector('[data-test=sidebar]')?.getClientRects()
@@ -19398,10 +20283,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
                 .querySelector('[data-test=content]')!
                 .getBoundingClientRect().width
             ),
-            table: shown,
             page: d.scrollWidth - d.clientWidth,
-            box: shown ? wide.scrollWidth - wide.clientWidth : null,
-            oneLine: shown ? who?.getClientRects().length === 1 : null,
+            oneLine: who ? who.getClientRects().length === 1 : null,
           };
         });
       }
@@ -19410,22 +20293,143 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     t.deepEqual(
       edge,
       Object.fromEntries(
-        Object.keys(edge).map((k) => {
-          const table = k.endsWith(' 1312');
-          return [
-            k,
-            {
-              sidebar: true,
-              content: table ? 1056 : 1055,
-              table,
-              page: 0,
-              box: table ? 0 : null,
-              oneLine: table ? true : null,
-            },
-          ];
-        })
+        Object.keys(edge).map((k) => [
+          k,
+          {
+            sidebar: true,
+            content: k.endsWith(' 1312') ? 1056 : 1055,
+            page: 0,
+            oneLine: true,
+          },
+        ])
       ),
-      'verifier-2 r80 in Chromium, light and dark, the sidebar open: with "verifier-invariants" as a requester, a Human chip and a long Delegate id, the approvals list is cards at 1311 (1055 px of content) and a table that fits its box at 1312 (1056 px, 66 rem), the requester on one line'
+      'verifier-2 r80 in Chromium, light and dark, the sidebar open at 1311 and 1312 (task 70: the inbox is rows at every width, no switch): a Human decider "verifier-probe" and a long Delegate id in the list, nothing scrolls sideways, the decider’s name on one line'
+    );
+
+    // tools r121 (lead r121, Product/UX S2 on fb5cf359): in cards (below
+    // 640 px) a row's Actions button sits at the card's left, so its panel
+    // opens from the button's left edge. Before, its right edge was on the
+    // button's and a six-item panel in vi started off the window (−63 px).
+    // The built page in vi; only the companies list is this test's (a
+    // further company's row has all six items), the rest is the suite's
+    // server.
+    const menuPage = await browser.newPage({
+      viewport: { width: 560, height: 800 },
+    });
+    const menuEdges: Record<string, unknown> = {};
+    try {
+      await menuPage.addInitScript(() =>
+        window.localStorage.setItem('pacioli.ui.lang', 'vi')
+      );
+      const listed = (id: string, name: string) => ({
+        id,
+        name,
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: null,
+        workspaceRefusal: null,
+        workspaceContest: null,
+      });
+      const companiesView = {
+        owner: true,
+        companies: [
+          listed('main', 'Synth Main (sample)'),
+          listed('synth-a', 'Synth A (sample)'),
+          listed('synth-b', 'Synth B (sample)'),
+        ],
+        broken: [],
+        archived: [],
+        countries: [],
+      };
+      await menuPage.route(
+        (u) => u.pathname === '/api/companies',
+        (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify(companiesView),
+              })
+            : route.continue()
+      );
+      await menuPage.goto(`${server!.url}/`);
+      await menuPage.fill('[data-test=token]', APPROVER_TOKEN);
+      await menuPage.fill('[data-test=name]', 'Smoke Owner');
+      await menuPage.click('button[type=submit]');
+      // At 560 the sidebar is behind Menu: there, not shown.
+      await menuPage.waitForSelector('[data-test=nav]', { state: 'attached' });
+      await menuPage.goto(`${server!.url}/#/companies`);
+      await menuPage.waitForSelector('[data-actions-for="synth-a"]');
+      for (const width of [639, 560, 390]) {
+        await menuPage.setViewportSize({ width, height: 800 });
+        await menuPage.evaluate(() => document.fonts.ready);
+        await menuPage.click(
+          '[data-actions-for="synth-a"] [data-test=companies-actions]'
+        );
+        await menuPage.waitForSelector(
+          '[data-actions-for="synth-a"] [data-test=companies-actions-panel]',
+          { state: 'visible' }
+        );
+        menuEdges[width] = await menuPage.evaluate(() => {
+          const box = document.querySelector('[data-actions-for="synth-a"]')!;
+          const p = box
+            .querySelector('[data-test=companies-actions-panel]')!
+            .getBoundingClientRect();
+          const b = box
+            .querySelector('[data-test=companies-actions]')!
+            .getBoundingClientRect();
+          const d = document.documentElement;
+          const cell = box.closest('td')!.getBoundingClientRect();
+          return {
+            lang: d.lang,
+            buttonAtCellLeft:
+              Math.abs(b.left - cell.left) <=
+              1 + parseFloat(getComputedStyle(box.closest('td')!).paddingLeft),
+            items: box.querySelectorAll(
+              '[data-test=companies-actions-panel] button'
+            ).length,
+            inside: p.left >= 0 && p.right <= d.clientWidth,
+            fromButtonLeft: Math.abs(p.left - b.left) <= 1,
+            sideways: d.scrollWidth > d.clientWidth,
+          };
+        });
+        await menuPage.keyboard.press('Escape');
+      }
+      // At 640 it's a table again: the panel's right edge on the button's.
+      await menuPage.setViewportSize({ width: 640, height: 800 });
+      await menuPage.click(
+        '[data-actions-for="synth-a"] [data-test=companies-actions]'
+      );
+      menuEdges[640] = await menuPage.evaluate(() => {
+        const box = document.querySelector('[data-actions-for="synth-a"]')!;
+        const p = box
+          .querySelector('[data-test=companies-actions-panel]')!
+          .getBoundingClientRect();
+        const b = box
+          .querySelector('[data-test=companies-actions]')!
+          .getBoundingClientRect();
+        return { fromButtonRight: Math.abs(p.right - b.right) <= 1 };
+      });
+    } finally {
+      await menuPage.close();
+    }
+    const whole = {
+      lang: 'vi',
+      buttonAtCellLeft: true,
+      items: 6,
+      inside: true,
+      fromButtonLeft: true,
+      sideways: false,
+    };
+    t.deepEqual(
+      menuEdges,
+      {
+        639: whole,
+        560: whole,
+        390: whole,
+        640: { fromButtonRight: true },
+      },
+      'tools r121 (lead r121, Product/UX S2 on fb5cf359) in Chromium, vi: in cards (639, 560, 390) the Actions button is at the cell’s left (its label on a line of its own, tools r122) and a further company’s six-item Actions panel opens from its button’s left edge and is whole in the window, no sideways scroll; at 640 (a table) its right edge is on the button’s'
     );
 
     // r103 (S3 7): a cashier with a long name at 390: the account button
@@ -21757,7 +22761,7 @@ test('#83 P4 (lead r112: S3-4, S3-5, Product/UX S4 on 727d3146, verifier r79 not
         [
           'synth-d',
           'contest',
-          `${ses.t('agentAccess.other.contest', {
+          `${ses.t('agentAccess.other.contestTwo', {
             names: 'Synth D (sample) and Synth E (sample)',
             slug: 'synth-ws-t',
           })} ${open}`,
@@ -22109,12 +23113,12 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
       (['vi'] as const).flatMap((l) =>
         ownKeys(l)
           .filter((k) =>
-            (TABLES[l] as Record<string, string>)[k].includes('mã người duyệt')
+            /mã (phê )?duyệt/i.test((TABLES[l] as Record<string, string>)[k])
           )
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'S4-5 in Vietnamese: one word for the approver’s key (mã duyệt)'
+      'S4-5 in Vietnamese: one word for the approver’s key (tools r116, Product/UX: “mã người duyệt”, as on sign-in and setup; no “mã duyệt”)'
     );
     const en = TABLES.en as Record<string, string>;
     t.deepEqual(
@@ -22145,6 +23149,860 @@ test('lead r113 (#83: Product/UX S4-4, S4-5, release check S4; bookkeeper): each
   } finally {
     ses.signOut();
   }
+  t.end();
+});
+
+test('tools r116 (lead r116 (2), Product/UX): a row’s actions are one Actions disclosure: its full items in order, Escape and a choice close it, focus goes back to it after a dialog, and the actions column has no 16 rem width', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // Outside a panel, a row has one button: Actions.
+    const rowButtons = (id: string) =>
+      allNodes(
+        page
+          .byTest('companies-row')
+          .find((r) => r.props['data-company'] === id)!
+      ).filter((n) => n.tag === 'button' && !allNodes(panel(id)!).includes(n));
+    t.deepEqual(
+      [
+        ['main', 'synth-a', 'synth-b'].map((id) =>
+          rowButtons(id).map((n) => [
+            flat(n),
+            n.props['aria-label'],
+            n.props['aria-controls'] === panel(id)?.props.id,
+            n.props.id,
+          ])
+        ),
+        state(),
+        panel('main')?.props.role,
+      ],
+      [
+        [
+          [
+            [
+              'Actions',
+              'Actions for Synth Main (sample)',
+              true,
+              'companies-actions-button-main',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth A (sample)',
+              true,
+              'companies-actions-button-synth-a',
+            ],
+          ],
+          [
+            [
+              'Actions',
+              'Actions for Synth B (sample)',
+              true,
+              'companies-actions-button-synth-b',
+            ],
+          ],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        undefined,
+      ],
+      'one Actions button per row, named for its company, controlling its panel (a disclosure, no menu role); all closed'
+    );
+    const word = (k: string) => ses.t(k);
+    t.deepEqual(
+      [items('main'), items('synth-a'), items('synth-b')],
+      [
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-rename', word('companies.rename')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-link', word('companies.link')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+        [
+          ['companies-agent-key', word('companies.agentKey')],
+          ['companies-replace-key', word('companies.replaceKey')],
+          ['companies-unlink', word('companies.unlink')],
+          ['companies-reveal', word('companies.reveal')],
+          ['companies-rename', word('companies.rename')],
+          ['companies-archive', word('companies.archive')],
+        ],
+      ],
+      'the items keep their full words, in order: Show agent key, Replace agent key, Link or Unlink; then Show approver key (not main’s) and Rename; Archive last (not main)'
+    );
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const openA = state();
+    call(button('synth-b'), 'onClick');
+    await settle(2);
+    const openB = state();
+    focusedAfter.length = 0;
+    call(box('synth-b'), 'onKeydown', { key: 'Escape', stopPropagation() {} });
+    await settle(4);
+    const escaped = [state(), [...focusedAfter]];
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    const toggled = state();
+    // A choice: the menu closes, its dialog opens; Cancel hands focus back
+    // to that row's Actions button.
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    focusedAfter.length = 0;
+    call(inBox('synth-a', 'companies-rename')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length > 0);
+    const chosen = [state(), page.byTest('companies-act').length];
+    call(page.byTest('companies-act-cancel')[0], 'onClick');
+    await until(() => page.byTest('companies-act-cancel').length === 0);
+    await settle(4);
+    t.deepEqual(
+      [openA, openB, escaped, toggled, chosen, [...focusedAfter]],
+      [
+        [
+          ['false', false],
+          ['true', true],
+          ['false', false],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['true', true],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          ['#companies-actions-button-synth-b'],
+        ],
+        [
+          ['false', false],
+          ['false', false],
+          ['false', false],
+        ],
+        [
+          [
+            ['false', false],
+            ['false', false],
+            ['false', false],
+          ],
+          1,
+        ],
+        ['#companies-actions-button-synth-a'],
+      ],
+      'Actions opens its panel (one at a time); Escape closes it and focus goes back to its button; pressed again it closes; a choice closes it and opens its dialog, and Cancel hands focus back to that row’s Actions'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  const src = fs.readFileSync(
+    path.join(root, 'ui/src/pages/Companies.vue'),
+    'utf8'
+  );
+  t.deepEqual(
+    [
+      /\.companies-acts\s*\{[^}]*width/.test(src),
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        (TABLES[l] as Record<string, string>)['companies.actions'],
+        (TABLES[l] as Record<string, string>)['companies.actionsFor'],
+      ]),
+    ],
+    [
+      false,
+      [
+        ['Actions', 'Actions for {name}'],
+        ['Thao tác', 'Thao tác cho {name}'],
+        ['Działania', 'Działania: {name}'],
+      ],
+    ],
+    'no 16 rem width on the actions column, so the name gets the room; Actions in en, vi and pl'
+  );
+  t.end();
+});
+
+test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open Actions panel closes it without moving focus: a Tab past its last item, Shift+Tab out of its first; moving inside it, or a pointer on its own Actions button, does not', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: { ...api, companies: async () => view },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // The events a browser sends: focusout bubbles to the row's box, with
+    // relatedTarget the element taking focus (null when none does).
+    const leave = (id: string, to: N | null | undefined) =>
+      call(box(id), 'onFocusout', {
+        currentTarget: box(id),
+        relatedTarget: to ?? null,
+      });
+    const item = (id: string, test: string) =>
+      allNodes(panel(id)!).find((n) => n.props['data-test'] === test);
+    const open = async (id: string) => {
+      call(button(id), 'onClick');
+      await settle(2);
+    };
+    const steps: [string, unknown][] = [];
+    const step = async (name: string, act: () => void) => {
+      focusedAfter.length = 0;
+      act();
+      await settle(4);
+      steps.push([name, [state(), [...focusedAfter]]]);
+    };
+    await open('synth-a');
+    // Tabbing in: the button to the first item, then item to item.
+    await step('Actions → its first item', () =>
+      leave('synth-a', item('synth-a', 'companies-agent-key'))
+    );
+    await step('item → next item', () =>
+      leave('synth-a', item('synth-a', 'companies-replace-key'))
+    );
+    // Tab past the last item: the next row's Actions button.
+    await step('Archive → the next row’s Actions', () =>
+      leave('synth-a', button('synth-b'))
+    );
+    // Shift+Tab out of the first item: its own Actions button.
+    await open('synth-a');
+    await step('first item → its own Actions (Shift+Tab)', () =>
+      leave('synth-a', button('synth-a'))
+    );
+    // Shift+Tab from the Actions button itself, panel open: out of the row.
+    await open('synth-a');
+    await step('Actions → before the row (Shift+Tab)', () =>
+      leave('synth-a', button('main'))
+    );
+    // No relatedTarget (a click on what takes no focus, as a Safari button):
+    // left to the outside pointerdown, so a click on an item still lands.
+    await open('synth-a');
+    await step('to nothing', () => leave('synth-a', null));
+    // A pointer on its own Actions button while focus is in the panel: the
+    // focusout to the button doesn't close it, the click does (not reopen).
+    await step('pointer on Actions, focus out to it, click', () => {
+      call(button('synth-a'), 'onPointerdown');
+      leave('synth-a', button('synth-a'));
+      call(button('synth-a'), 'onClick');
+    });
+    // verifier-2 r82 note 1 (their X1): a press on the open row's Actions
+    // dragged off, no click, moves no focus and sets the pointer flag; the
+    // Shift+Tab that follows clears it by its keydown, so its focusout out of
+    // the row closes the panel.
+    await open('synth-a');
+    await step('press on Actions, no click, then Shift+Tab out', () => {
+      call(button('synth-a'), 'onPointerdown');
+      call(box('synth-a'), 'onKeydown', {
+        key: 'Tab',
+        shiftKey: true,
+        stopPropagation: () => undefined,
+      });
+      leave('synth-a', button('main'));
+    });
+    // Another row's focusout while synth-a is closed changes nothing.
+    await open('synth-b');
+    await step('a closed row’s focusout', () =>
+      leave('synth-a', button('main'))
+    );
+    const A = [
+      ['false', false],
+      ['true', true],
+      ['false', false],
+    ];
+    const B = [
+      ['false', false],
+      ['false', false],
+      ['true', true],
+    ];
+    const NONE = [
+      ['false', false],
+      ['false', false],
+      ['false', false],
+    ];
+    t.deepEqual(
+      steps,
+      [
+        ['Actions → its first item', [A, []]],
+        ['item → next item', [A, []]],
+        ['Archive → the next row’s Actions', [NONE, []]],
+        ['first item → its own Actions (Shift+Tab)', [NONE, []]],
+        ['Actions → before the row (Shift+Tab)', [NONE, []]],
+        ['to nothing', [A, []]],
+        ['pointer on Actions, focus out to it, click', [NONE, []]],
+        ['press on Actions, no click, then Shift+Tab out', [NONE, []]],
+        ['a closed row’s focusout', [B, []]],
+      ],
+      'focus moving into the panel keeps it open; leaving it (Tab past the last item, Shift+Tab out of the first, or out of the row) closes it, focus not moved; no relatedTarget leaves it to the pointerdown; a pointer on Actions closes it by its click; a press on Actions with no click doesn’t keep it open past the next key (verifier-2 r82 note 1)'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  t.end();
+});
+
+test('tools r119 (lead r118 “then”, Product/UX on 54959bc4): Companies is cards below 640 px; a click outside an open Actions panel closes it, focus not moved; a finished Rename gives focus back to its Actions; a refused sign-in puts focus on the key field; the till’s refusal asks for the approver key', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const renamed: [string, string][] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => view,
+        renameCompany: async (
+          _tk: string,
+          id: string,
+          body: { companyName: string }
+        ) => {
+          renamed.push([id, body.companyName]);
+          return { id, before: 'Synth A (sample)', after: body.companyName };
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // S3 1: the table turns to cards below 640 px (tbl-cards-wide), not 480.
+    const tableClass = String(page.byTest('companies-table')[0]?.props.class);
+    // The outside click: the page's pointerdown listener on the document,
+    // and its box looked up there, through the rendered nodes.
+    const doc = globalThis.document as unknown as {
+      addEventListener: (ev: string, h: unknown) => void;
+      removeEventListener: (ev: string, h: unknown) => void;
+      querySelector: (sel: string) => unknown;
+    };
+    const saved = { ...doc };
+    const saw = { add: doc.addEventListener, remove: doc.removeEventListener };
+    const downs = new Set<(e: unknown) => void>();
+    const outside: unknown[] = [];
+    try {
+      doc.addEventListener = (ev, h) => {
+        if (ev === 'pointerdown') downs.add(h as (e: unknown) => void);
+      };
+      doc.removeEventListener = (ev, h) => {
+        if (ev === 'pointerdown') downs.delete(h as (e: unknown) => void);
+      };
+      doc.querySelector = (sel) =>
+        (
+          page.root as unknown as { querySelector: (q: string) => unknown }
+        ).querySelector(sel);
+      const down = async (target: N | undefined) => {
+        focusedAfter.length = 0;
+        for (const h of [...downs]) h({ target });
+        await settle(4);
+        outside.push([state(), downs.size, [...focusedAfter]]);
+      };
+      call(button('synth-a'), 'onClick');
+      await settle(2);
+      outside.push([state(), downs.size]);
+      await down(
+        allNodes(panel('synth-a')!).find(
+          (n) => n.props['data-test'] === 'companies-rename'
+        )
+      );
+      await down(button('synth-a'));
+      await down(button('synth-b'));
+    } finally {
+      doc.addEventListener = saw.add;
+      doc.removeEventListener = saw.remove;
+      doc.querySelector = saved.querySelector;
+    }
+    const A = [
+      ['false', false],
+      ['true', true],
+      ['false', false],
+    ];
+    const NONE = [
+      ['false', false],
+      ['false', false],
+      ['false', false],
+    ];
+    t.deepEqual(
+      [tableClass.split(/\s+/).sort(), outside],
+      [
+        ['tbl', 'tbl-cards-wide'],
+        [
+          [A, 1],
+          [A, 1, []],
+          [A, 1, []],
+          [NONE, 0, []],
+        ],
+      ],
+      'cards below 640 px; the open panel listens for a pointerdown: on its own item or its Actions button it stays open, elsewhere it closes, focus not moved, and the listener goes'
+    );
+    // A finished Rename: focus back to that row's Actions button.
+    const fire = (n: N | undefined, value: string) => {
+      for (const h of [n?.props.onInput, n?.props.onChange])
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)({ target: { value } });
+    };
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    call(
+      allNodes(panel('synth-a')!).find(
+        (n) => n.props['data-test'] === 'companies-rename'
+      ),
+      'onClick'
+    );
+    await until(() => page.byTest('companies-act-name').length > 0);
+    fire(page.byTest('companies-act-name')[0], 'Synth A Renamed (sample)');
+    fire(page.byTest('companies-act-reason')[0], 'r119: the name changed');
+    focusedAfter.length = 0;
+    call(page.byTest('companies-act-send')[0], 'onClick');
+    await until(() => page.byTest('companies-act-send').length === 0);
+    await settle(6);
+    t.deepEqual(
+      [renamed, [...focusedAfter]],
+      [
+        [['synth-a', 'Synth A Renamed (sample)']],
+        ['#companies-actions-button-synth-a'],
+      ],
+      'a finished Rename gives focus back to that row’s Actions button, as Cancel does'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  // S4 1: a refused sign-in puts focus back on the key field (the button
+  // was disabled while the key was checked, so focus fell to the page). The
+  // suite's real server refuses a made-up key.
+  ses.signOut();
+  const sp = await mountApp(
+    'SignIn.vue',
+    '/signin',
+    {},
+    { 'lib/useApi': { api, token: () => null, handleError: String } }
+  );
+  await until(() => sp.where('id', 'signin-token').length > 0);
+  const fill = async (id: string, v: string) => {
+    const f0 = sp.where('id', id)[0];
+    for (const h of [f0?.props.onInput, f0?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value: v } });
+    await settle(2);
+  };
+  await fill('signin-name', 'Synth Owner');
+  await fill('signin-token', 'synthetic-wrong-approver-key-r119');
+  focusedAfter.length = 0;
+  const form = allNodes(sp.root).find((n) => n.tag === 'form');
+  await (form?.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  for (let i = 0; i < 20; i++) await settle(2);
+  const refused = [flat(sp.byTest('signin-error')[0]), [...focusedAfter]];
+  sp.unmount();
+  t.deepEqual(
+    refused,
+    [ses.t('signin.wrongToken'), ['#signin-token']],
+    'a refused sign-in puts focus back on the key field'
+  );
+  // S4 2: the till refused to a cashier sign-in asks for the approver key.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        (TABLES[l] as Record<string, string>)['cashiers.refused.notAllowed']
+    ),
+    [
+      'A cashier sign-in reaches only the till; this needs the approver key.',
+      'Mã thu ngân chỉ dùng cho quầy thu ngân; việc này cần mã người duyệt.',
+      'Login kasjera działa tylko przy kasie; to wymaga klucza zatwierdzającego.',
+    ],
+    'a cashier sign-in refused: “this needs the approver key” (vi “mã người duyệt”, pl “klucz zatwierdzającego”)'
+  );
+  t.end();
+});
+
+test('tools r122 (lead r121, Product/UX S4 1 and S4 2 on fb5cf359): a sign-in refusal marks the field it is about, aria-invalid and described by the alert (a missing or refused key the key field, a missing name the name field, an unreachable server neither); the actions column says what you can do in vi and pl', async (t) => {
+  const ses = await import('../src/lib/session');
+  ses.signOut();
+  const flat = (n: TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const attempt = async (
+    key: string,
+    name: string,
+    session?: () => Promise<never>
+  ) => {
+    const sp = await mountApp(
+      'SignIn.vue',
+      '/signin',
+      {},
+      {
+        'lib/useApi': {
+          api: session ? { ...api, session } : api,
+          token: () => null,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => sp.where('id', 'signin-token').length > 0);
+    const fill = async (id: string, v: string) => {
+      const f0 = sp.where('id', id)[0];
+      for (const h of [f0?.props.onInput, f0?.props.onChange])
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)({ target: { value: v } });
+      await settle(2);
+    };
+    await fill('signin-name', name);
+    await fill('signin-token', key);
+    const form = allNodes(sp.root).find((n) => n.tag === 'form');
+    await (form?.props.onSubmit as (e: unknown) => unknown)({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 20; i++) await settle(2);
+    const field = (id: string) => {
+      const f = sp.where('id', id)[0];
+      return [
+        f?.props['aria-invalid'] ?? null,
+        f?.props['aria-describedby'] ?? null,
+      ];
+    };
+    const alert = sp.byTest('signin-error')[0];
+    const read = {
+      alert: [alert?.props.id ?? null, flat(alert)],
+      token: field('signin-token'),
+      name: field('signin-name'),
+    };
+    sp.unmount();
+    return read;
+  };
+  const NAME_OK = [null, 'signin-name-help'];
+  const read = {
+    noKey: await attempt('', 'Synth Owner'),
+    noName: await attempt('synthetic-approver-key-r122', ''),
+    refused: await attempt('synthetic-wrong-approver-key-r122', 'Synth Owner'),
+    unreachable: await attempt(
+      'synthetic-approver-key-r122',
+      'Synth Owner',
+      async () => {
+        throw new ApiError(0, 'unreachable', 'synthetic: no server (r122)');
+      }
+    ),
+  };
+  t.deepEqual(
+    read,
+    {
+      noKey: {
+        alert: ['signin-error', ses.t('signin.needToken')],
+        token: ['true', 'signin-error'],
+        name: NAME_OK,
+      },
+      noName: {
+        alert: ['signin-error', ses.t('signin.needName')],
+        token: [null, null],
+        name: ['true', 'signin-name-help signin-error'],
+      },
+      refused: {
+        alert: ['signin-error', ses.t('signin.wrongToken')],
+        token: ['true', 'signin-error'],
+        name: NAME_OK,
+      },
+      unreachable: {
+        alert: ['signin-error', ses.t('app.unreachable')],
+        token: [null, null],
+        name: NAME_OK,
+      },
+    },
+    'S4 2: the refused field is aria-invalid and described by the alert (id signin-error); the other field is as before; an unreachable server marks neither'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) => (TABLES[l] as Record<string, string>)['companies.col.actions']
+    ),
+    ['What you can do', 'Việc có thể làm', 'Co możesz zrobić'],
+    'S4 1: a card’s actions label says what you can do in en, vi and pl, not the button’s word again'
+  );
+  t.end();
+});
+
+test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", never "token"; Vietnamese has one form; a refused sign-in says no server sentence', async (t) => {
+  // What stays: the setting names, the file names, and RealTimeX's own
+  // "API key / Token" field.
+  const KEEP = [
+    'PACIOLI_APPROVER_TOKEN',
+    'PACIOLI_AGENT_TOOL_TOKEN',
+    'approver.token',
+    'agent.token',
+    'API key / Token',
+  ];
+  const READ = /^(signin|setup|till|agentKey|agentAccess|companies|cashiers)\./;
+  const said = (['en', 'vi', 'pl'] as const).flatMap((l) =>
+    Object.entries(TABLES[l] as Record<string, string>)
+      .filter(([k]) => READ.test(k))
+      .filter(([, v]) =>
+        /token/i.test(KEEP.reduce((x, w) => x.split(w).join(''), v))
+      )
+      .map(([k]) => `${l}:${k}`)
+  );
+  const vi = Object.entries(TABLES.vi as Record<string, string>)
+    .filter(([k]) => READ.test(k))
+    .filter(([, v]) => /mã (phê )?duyệt|mã người phê duyệt/i.test(v))
+    .map(([k]) => k);
+  const en = TABLES.en as Record<string, string>;
+  const ses = await import('../src/lib/session');
+  t.deepEqual(
+    [
+      said,
+      vi,
+      en['signin.token'],
+      en['setup.token'],
+      ses.t('signin.wrongToken', { message: 'Invalid approver token.' }),
+      ses.t('signin.expired', { message: 'Invalid approver token.' }),
+    ],
+    [
+      [],
+      [],
+      'Approver key or cashier sign-in',
+      'Approver key',
+      'That key was refused.',
+      'Your key was refused; sign in again.',
+    ],
+    'sign-in, setup, the till, the agent key page, alerts and Companies say “key” (only the setting and file names, and RealTimeX’s field, keep “token”); vi says “mã người duyệt” only; the server’s English sentence (which says “token”) isn’t appended to a refused sign-in'
+  );
   t.end();
 });
 
@@ -22216,7 +24074,9 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       row('synth-t', 'Synth T (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-t', with: ['main'] },
       }),
-      // V and W: another tie; V was also refused from another workspace.
+      // V and W: another tie; V was also refused with no workspace, and
+      // (tools r115, verifier-2 r80 note 2) from a workspace that keeps
+      // another company: that one has its own line, outside the tie's count.
       row('synth-v', 'Synth V (sample)', {
         workspaceContest: { workspaceSlug: 'synth-ws-v', with: ['synth-w'] },
         workspaceRefusal: {
@@ -22226,6 +24086,13 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               count: 1,
               firstAt: LINKED,
               lastAt: LINKED,
+              tied: false,
+            },
+            {
+              reason: 'workspace_has_company',
+              count: 2,
+              firstAt: FIRST,
+              lastAt: FIRST,
               tied: false,
             },
           ]),
@@ -22253,6 +24120,27 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           settled: true,
         },
         workspaceRefusal: tiedRefusal(1),
+      }),
+      // tools r116 (Product/UX S4-2): a tie of three says "none of them".
+      row('synth-x', 'Synth X (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-y', 'synth-z'],
+        },
+        // One call refused from it (S4-3: "at", not "since").
+        workspaceRefusal: tiedRefusal(1),
+      }),
+      row('synth-y', 'Synth Y (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-z'],
+        },
+      }),
+      row('synth-z', 'Synth Z (sample)', {
+        workspaceContest: {
+          workspaceSlug: 'synth-ws-x',
+          with: ['synth-x', 'synth-y'],
+        },
       }),
     ],
     broken: [],
@@ -22292,6 +24180,8 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
     },
   });
   const sent: [string, Record<string, unknown>][] = [];
+  // tools r116 (Product/UX's new S3): the company left when its tie ended.
+  let settledAt: string | null = null;
   const mocks = (owner: boolean) => ({
     'lib/useApi': {
       api: {
@@ -22300,7 +24190,10 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           owner
             ? view
             : { ...view, owner: false, companies: [view.companies[5]] },
-        agentAccess: async () => tiedAccess(owner),
+        agentAccess: async () => {
+          const a = tiedAccess(owner);
+          return { ...a, company: { ...a.company, settledAt } };
+        },
         linkWorkspace: (async (
           _tk: string,
           id: string,
@@ -22337,7 +24230,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
   try {
     ses.signIn(APPROVER_TOKEN, 'Demo Owner');
     const page = await mountApp('Companies.vue', '/companies', {}, mocks(true));
-    await until(() => page.byTest('companies-row').length === 6);
+    await until(() => page.byTest('companies-row').length === 9);
     const cell = (id: string) => ({
       none: inRow(rowOf(page, id), 'companies-workspace-none').length,
       refused: inRow(rowOf(page, id), 'companies-workspace-refused-reason').map(
@@ -22373,13 +24266,47 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
                 at: when(LINKED),
               })} ${ses.tn('companies.workspace.refusedCount', 1)}`,
             ],
+            [
+              'workspace_has_company',
+              `${ses.t('companies.workspace.refused.workspace_has_company', {
+                at: when(FIRST),
+              })} ${ses.tn('companies.workspace.refusedSince', 2, {
+                since: when(FIRST),
+              })}`,
+            ],
           ],
           contest: [
             `${contest('synth-ws-v', 'Synth W (sample)')} ${tieCount(3)}`,
           ],
         },
       ],
-      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books”; a refusal of another kind keeps its own sentence'
+      'S3: in a tie the row is the tie line, with the calls refused from the tied workspace (“from it since …”), no “Not linked yet” and no “keeps another company’s books” for them; a refusal of another kind, or from a workspace that keeps another company (verifier-2 r80 note 2), keeps its own sentence outside the tie’s count'
+    );
+    // tools r116 (Product/UX S4-1, S4-3): each reason is a line of its own;
+    // one call in a tie says "at", in Vietnamese too.
+    const xCount = () =>
+      inRow(rowOf(page, 'synth-x'), 'companies-workspace-contest-refused').map(
+        flat
+      );
+    t.deepEqual(
+      [
+        inRow(rowOf(page, 'synth-v'), 'companies-workspace-refused-reason').map(
+          (n) =>
+            String(n.props.class ?? '')
+              .split(/\s+/)
+              .includes('block')
+        ),
+        xCount(),
+      ],
+      [
+        [true, true],
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+      ],
+      'S4-1: each refused reason on a line of its own; S4-3: one call from a tie “at” its time'
     );
     t.deepEqual(
       [
@@ -22438,6 +24365,26 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S4-3: Link on a tied company says what happens to the other either way; after it, the notice also says the other is now linked to the shared workspace'
     );
     page.unmount();
+    // S4-3 in Vietnamese, which has one plural form: its own words for one.
+    ses.session.lang = 'vi';
+    try {
+      const vi = await mountApp('Companies.vue', '/companies', {}, mocks(true));
+      await until(() => vi.byTest('companies-row').length === 9);
+      t.deepEqual(
+        inRow(rowOf(vi, 'synth-x'), 'companies-workspace-contest-refused').map(
+          flat
+        ),
+        [
+          ses.t('companies.workspace.contestRefusedOnce', {
+            since: when(FIRST),
+          }),
+        ],
+        'S4-3, vi: “(1 lệnh gọi từ đó bị từ chối, lúc …)”, not “kể từ”'
+      );
+      vi.unmount();
+    } finally {
+      ses.session.lang = 'en';
+    }
 
     // The owner's Home: one line per tie (S4-1), U's before its link
     // (S4-2); main's own tie alert isn't shown above its tie line (S3).
@@ -22457,7 +24404,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'main',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth Main (sample) and Synth T (sample)',
               slug: 'synth-ws-t',
             })} ${open}`,
@@ -22465,7 +24412,7 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           [
             'synth-v',
             'contest',
-            `${ses.t('agentAccess.other.contest', {
+            `${ses.t('agentAccess.other.contestTwo', {
               names: 'Synth V (sample) and Synth W (sample)',
               slug: 'synth-ws-v',
             })} ${open}`,
@@ -22477,10 +24424,18 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
               name: 'Synth U (sample)',
             })} ${open}`,
           ],
+          [
+            'synth-x',
+            'contest',
+            `${ses.t('agentAccess.other.contest', {
+              names: 'Synth X (sample), Synth Y (sample), and Synth Z (sample)',
+              slug: 'synth-ws-x',
+            })} ${open}`,
+          ],
         ],
         0,
       ],
-      'the owner’s Home: each tie once, naming both companies and the workspace; U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
+      'the owner’s Home: each tie once, naming its companies and the workspace (two: “neither is linked”, tools r116 S4-2; three: “none of them”); U “before it was linked”; main’s tie refusal has no alert of its own over its tie line'
     );
     home.unmount();
 
@@ -22507,6 +24462,69 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
       'S3: a further approver reads that the key came from a workspace two companies are set to, refused until the owner links one, and to ask the owner (not “keeps another company’s books”)'
     );
     approver.unmount();
+    // tools r116 (Product/UX's new S3): the tie ended by the other company's
+    // first call, U linked as the one left: the alert stays, in the past,
+    // with nothing to ask or open; Dismiss is what's left.
+    settledAt = LINKED;
+    const after = await mountApp('Home.vue', '/', {}, mocks(false));
+    await until(() => after.byTest('home-agent-alert').length > 0);
+    const settledAlert = after.byTest('home-agent-alert')[0];
+    const inAlert = (id: string) =>
+      allNodes(settledAlert).filter((n) => n.props['data-test'] === id);
+    t.deepEqual(
+      [
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied_settled', {
+            at: when(REFUSED),
+            linkedAt: when(LINKED),
+          })
+        ),
+        flat(settledAlert).includes(
+          ses.t('agentAccess.reason.workspace_tied', { at: when(REFUSED) })
+        ),
+        inAlert('home-agent-alert-ask-owner').length,
+        inAlert('home-agent-alert-action').length,
+        inAlert('home-agent-alert-dismiss').length,
+      ],
+      [true, false, 0, 0, 1],
+      'new S3: once the tie ended with this company linked, its tied refusal is told in the past, with when it was linked; no “ask the owner”, no Open Companies, only Dismiss'
+    );
+    after.unmount();
+    settledAt = null;
+    const alertOf = (settled: string | null, at = REFUSED) =>
+      aa.openAlerts({
+        ...tiedAccess(false),
+        company: {
+          ...tiedAccess(false).company,
+          byReason: [{ ...tiedAccess(false).company.byReason[0], lastAt: at }],
+          settledAt: settled,
+        },
+      } as never)[0].settledAt;
+    t.deepEqual(
+      [
+        alertOf(LINKED),
+        alertOf(FIRST),
+        alertOf(null),
+        aa.alertReasonKey({
+          reason: 'workspace_has_company',
+          tied: true,
+          settledAt: LINKED,
+        }),
+        aa.alertReasonKey({
+          reason: 'workspace_mismatch',
+          tied: false,
+          settledAt: LINKED,
+        }),
+      ],
+      [
+        LINKED,
+        null,
+        null,
+        'agentAccess.reason.workspace_tied_settled',
+        'agentAccess.reason.workspace_mismatch',
+      ],
+      'new S3: the past words only for a tied refusal from before the settle (a link older than the refusal, or none, keeps the tie’s words)'
+    );
     t.deepEqual(
       [
         aa.entryShortKey({ reason: 'workspace_has_company', tied: true }),
@@ -22540,12 +24558,15 @@ test('lead r113 (Product/UX’s P4 look: S3, S4-1, S4-2, S4-3): a tie’s refusa
           'companies.act.what.linkTied',
           'companies.done.linkSettled',
           'companies.refused.workspaceContested',
+          'agentAccess.reason.workspace_tied_settled',
+          'agentAccess.other.contestTwo',
+          'companies.workspace.contestRefusedOnce',
         ]
           .filter((k) => !(TABLES[l] as Record<string, string>)[k])
           .map((k) => `${l}:${k}`)
       ),
       [],
-      'the r113 words in en, vi and pl'
+      'the r113 and r116 words in en, vi and pl'
     );
   } finally {
     ses.signOut();
@@ -23295,39 +25316,46 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     `the approval card: “${cardOut.title}”, the order as signed (each line as entered), its total against the threshold; it posts nothing, no posting preview`
   );
 
-  // 5. The list by action: confirm shows it; post doesn't.
-  const listAt = async (action: string) => {
-    const m = await mountApp('ApprovalList.vue', `/approvals?action=${action}`);
+  // 5. The list by action: confirm shows it; post doesn't. Task 70: the
+  // order waits (Waiting for you); Post is read in both tabs.
+  const listAt = async (action: string, status?: string) => {
+    const m = await mountApp(
+      'ApprovalList.vue',
+      `/approvals?action=${action}${status ? `&status=${status}` : ''}`
+    );
     await until(
       () => m.byTest('list').length > 0 || m.byTest('empty').length > 0
     );
-    const ids = m.byTest('list')[0]
-      ? allNodes(m.byTest('list')[0])
-          .filter((n) => n.tag === 'tr' && n.props['data-id'])
-          .map((n) => String(n.props['data-id']))
-      : [];
+    const ids = m.byTest('row').map((n) => String(n.props['data-id']));
     const confirmBadges = m.byTest('row-confirm').length;
     m.unmount();
     return { ids, confirmBadges };
   };
   const confirmRows = await listAt('confirm');
-  const postRows = await listAt('submit');
+  const postWaiting = await listAt('submit');
+  const postDecided = await listAt('submit', 'decided');
+  const postRows = {
+    ids: [...postWaiting.ids, ...postDecided.ids],
+    confirmBadges: postWaiting.confirmBadges + postDecided.confirmBadges,
+  };
   t.deepEqual(
     [
       confirmRows.ids.includes(approvalId),
       confirmRows.ids.length === confirmRows.confirmBadges,
       postRows.ids.includes(approvalId),
       postRows.ids.length > 0,
+      postRows.confirmBadges,
     ],
-    [true, true, false, true],
-    'the list by action: “Confirm an order” lists confirm approvals only (each marked); “Post” lists none of them'
+    [true, true, false, true, 0],
+    'the list by action: “Confirm an order” lists confirm approvals only (each marked); “Post”, waiting or decided, lists none of them'
   );
   // verifier-2's r66 note 1: the filter is kept in the address. Chosen in
   // the select, it writes ?action= beside the status; "every action"
-  // removes it.
+  // removes it. Task 70: on Decided's filter (Waiting has no status word:
+  // `?status=pending` is Waiting, and its address drops it).
   const chooser = await mountApp(
     'ApprovalList.vue',
-    '/approvals?status=pending'
+    '/approvals?status=rejected'
   );
   await until(() => chooser.byTest('action-filter').length > 0);
   const choose = async (value: string) => {
@@ -23339,7 +25367,7 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
   chooser.unmount();
   t.deepEqual(
     chosen,
-    [{ status: 'pending', action: 'confirm' }, { status: 'pending' }],
+    [{ status: 'rejected', action: 'confirm' }, { status: 'rejected' }],
     'the action chosen is kept in the address beside the status; “every action” takes it out'
   );
 
@@ -24867,7 +26895,7 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   const eLedger = await ledgerOf(
     Object.fromEntries(
       Object.entries(eLink.query).filter(
-        ([k]) => !['via', 'back', 'figure'].includes(k)
+        ([k]) => !['via', 'back', 'figure', 'figurePeriod'].includes(k)
       )
     )
   );
@@ -24913,7 +26941,9 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
           })
         ),
         /\b(Dr|Cr)\b/.test(parts),
-        Object.keys(sent).filter((k) => ['via', 'back', 'figure'].includes(k)),
+        Object.keys(sent).filter((k) =>
+          ['via', 'back', 'figure', 'figurePeriod'].includes(k)
+        ),
         backLink?.props.href,
         backLink?.props['data-via'],
         backLink && textOf(backLink).trim(),
@@ -24956,6 +26986,21 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   } finally {
     lp.unmount();
   }
+
+  /** A link's query as a comparable key: non-empty values, sorted. */
+  const qKey = (q: Record<string, unknown>) =>
+    JSON.stringify(
+      Object.entries(q)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => [k, String(v)])
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    );
+  const withoutOrigin = (q: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(q).filter(
+        ([k]) => !['via', 'back', 'figure', 'figurePeriod'].includes(k)
+      )
+    );
 
   // Lead r130: a cash-flow figure's ledger says the figure as the cash flow
   // shows it, beside the movement; its way back is the cash flow.
@@ -25006,22 +27051,55 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
         cfAccount.total
       )})" beside the movement; "← Cash flow statement" goes back`
     );
+    // Lead r132 (Product/UX S3): the ledger's own To changes; the figure is
+    // for the cash flow's period, so it leaves the chip; the movement is the
+    // new period's; the way back keeps the cash flow's own period.
+    const toField = allNodes(cp.root).find(
+      (n) => n.tag === 'input' && n.props.id === 'period-to'
+    );
+    const onInput = toField?.props.onInput;
+    for (const f of Array.isArray(onInput) ? onInput : [onInput])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)({ target: { value: '2026-06-30' } });
+    await until(
+      () =>
+        cp.route().query.to === '2026-06-30' &&
+        !textOf(cp.byTest('ledger-filter-parts')[0]).includes('(in the cash')
+    );
+    for (let i = 0; i < 10; i++) await settle(2);
+    const half = await ledgerOf({
+      ...withoutOrigin(cLink.query),
+      to: '2026-06-30',
+    });
+    const hparts = textOf(cp.byTest('ledger-filter-parts')[0]).replace(
+      /\s+/g,
+      ' '
+    );
+    const hBack = cp.byTest('ledger-back')[0];
+    t.deepEqual(
+      [
+        cp.route().query.to,
+        hparts.includes(
+          translate('en', 'ledger.filter.movement', {
+            amount: fmt.drcr(half.movement),
+          }).replace(/\s+/g, ' ')
+        ),
+        hparts.includes('(in the cash flow'),
+        hBack?.props.href,
+      ],
+      [
+        '2026-06-30',
+        true,
+        false,
+        `/cf?${new URLSearchParams(cfBack).toString()}`,
+      ],
+      `lead r132: the ledger's To changed to 2026-06-30: the chip has that period's movement (${fmt.drcr(
+        half.movement
+      )}) and no cash flow figure; "← Cash flow statement" still goes back to the cash flow's own period`
+    );
   } finally {
     cp.unmount();
   }
-
-  /** A link's query as a comparable key: non-empty values, sorted. */
-  const qKey = (q: Record<string, unknown>) =>
-    JSON.stringify(
-      Object.entries(q)
-        .filter(([, v]) => v !== undefined && v !== null && v !== '')
-        .map(([k, v]) => [k, String(v)])
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    );
-  const withoutOrigin = (q: Record<string, string>) =>
-    Object.fromEntries(
-      Object.entries(q).filter(([k]) => !['via', 'back', 'figure'].includes(k))
-    );
 
   // verifier-2 r24 Y5: the P&L by cost centre, mounted. The Unassigned
   // column's figures link to the ledger of the rows with no centre; that
@@ -25238,6 +27316,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
   );
   // Lead r130: a link carries where it came from; the ledger's way back.
   const per = { from: '2026-01-01', to: '2026-03-31' };
+  const perKey = '2026-01-01..2026-03-31';
   t.deepEqual(
     [
       st.ledgerLink('Cash', per, {
@@ -25255,9 +27334,25 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
         per
       ),
       st.ledgerBack({ via: 'bs', back: 'date=2026-03-31' }, per),
-      st.ledgerBack({ via: 'cf', back: '', figure: '-190050.10' }, per),
-      st.ledgerBack({ via: 'cf', figure: '1e3' }, per).figure,
-      st.ledgerBack({ via: 'pl', figure: '5.00' }, per).figure,
+      st.ledgerBack(
+        { via: 'cf', back: '', figure: '-190050.10', figurePeriod: perKey },
+        per
+      ),
+      st.ledgerBack({ via: 'cf', figure: '1e3', figurePeriod: perKey }, per)
+        .figure,
+      st.ledgerBack({ via: 'pl', figure: '5.00', figurePeriod: perKey }, per)
+        .figure,
+      // Lead r132: the ledger's own dates changed (To 2026-10-05), so the
+      // figure is for another period; and a figure without its period.
+      st.ledgerBack(
+        {
+          via: 'cf',
+          figure: '-190050.10',
+          figurePeriod: '2026-10-01..2026-11-30',
+        },
+        { from: '2026-10-01', to: '2026-10-05' }
+      ),
+      st.ledgerBack({ via: 'cf', figure: '-190050.10' }, per).figure,
       st.ledgerBack({ via: 'toString' }, per),
       st.ledgerBack({}, per),
     ],
@@ -25268,6 +27363,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
         via: 'cf',
         back: 'from=2026-01-01&periodicity=none',
         figure: '-190050.10',
+        figurePeriod: perKey,
       },
       { account: 'Sales', ...per, via: 'pl', back: 'to=2026-03-31' },
       {
@@ -25286,10 +27382,16 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
       { via: 'cf', to: { path: '/cf', query: {} }, figure: '-190050.10' },
       null,
       null,
+      {
+        via: 'cf',
+        to: { path: '/cf', query: {} },
+        figure: null,
+      },
+      null,
       { via: null, to: { path: '/tb', query: per }, figure: null },
       { via: null, to: { path: '/tb', query: per }, figure: null },
     ],
-    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal'
+    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal, and (lead r132) only while the ledger shows the period it is for; the way back keeps the statement’s own period'
   );
   t.deepEqual(
     [
@@ -27033,7 +29135,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     });
     await until(() => flat(bp.byTest('drafted-by')[0]) === named);
     const al = await mount('ApprovalList.vue', '/approvals');
-    await until(() => al.where('data-id', batchId).length > 0);
+    await showRow(al, batchId);
     await until(() =>
       flat(al.where('data-id', batchId)[0]).includes(A.cashier.fullName)
     );
@@ -27061,19 +29163,14 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         ),
         flat(al.where('data-id', batchId)[0]).split('cashier:').length - 1,
         // verifier-2 r73: the phone's card layout says the same (lead r87:
-        // with the new reason, no `cashier:` there either).
+        // with the new reason, no `cashier:` there either). Task 70: one
+        // row at every width, the reason as its note.
         ((c) => [
           c.includes(A.cashier.fullName),
           c.includes(translate('en', 'own.draftedAtTill')),
           c.split('cashier:').length - 1,
           c.includes(b.requestReason),
-        ])(
-          flat(
-            (al.byTest('list-cards')[0]?.children ?? []).find((li) =>
-              flat(li).includes(batchId)
-            )
-          )
-        ),
+        ])(flat(al.where('data-id', batchId)[0])),
         sp.byTest('cashier-mark').map((m) => m.props['data-login']),
         sp.byTest('till-session-batch')[0]?.tag,
         cashierName('cashier:CSH-00000000'),
@@ -30189,7 +32286,7 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
         'cancelled',
         'confirmed',
         'odd',
-      ].map(historyEventKey),
+      ].map((e) => historyEventKey(e)),
     ],
     [
       [
@@ -30435,6 +32532,798 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
   );
   cnPage.unmount();
   t.end();
+});
+
+test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a replaced key: who asked, for whose draft; the old page links the new request, no button; focus to that line', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const je = await draftJE(
+    '2026-04-21',
+    '41.00',
+    'r168 asked again (synthetic)'
+  );
+  const first = (
+    await api.requestApproval(APPROVER_TOKEN, {
+      draftedBy: 'Lan Pham (sample)',
+      reason: `UI draft ${je} (synthetic)`,
+      schemaName: 'JournalEntry',
+      name: je,
+    })
+  ).approval.id;
+  await api.decide(APPROVER_TOKEN, first, {
+    decision: 'approve',
+    approverId: 'Hoa (sample)',
+    reason: 'checked (synthetic)',
+  });
+  const REPLACED = 'test-approver-token-ui-r168-replaced-24680';
+  const sent: Record<string, unknown>[] = [];
+  const asking = {
+    ...api,
+    requestApproval: (
+      tk: string,
+      body: Parameters<typeof api.requestApproval>[1]
+    ) => {
+      sent.push(body);
+      return api.requestApproval(tk, body);
+    },
+  };
+  const useApi = {
+    'lib/useApi': { api: asking, token: () => REPLACED, handleError: String },
+  };
+  const beforeName = session.name;
+  const beforeLang = session.lang;
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  session.name = 'Minh Tran (sample)';
+  session.lang = 'en';
+  try {
+    const page = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${first}`,
+      { id: first },
+      useApi
+    );
+    let second = '';
+    try {
+      const offered = page.byTest('own-request-again-send').length;
+      const badge = () => [
+        page.where('data-status', 'askedAgain').length,
+        page.where('data-status', 'unverifiable').length,
+      ];
+      const badgeBefore = badge();
+      await (
+        page.byTest('own-request-again-send')[0]?.props
+          .onClick as () => Promise<void>
+      )?.();
+      await settle();
+      const line = page
+        .byTest('own-requested-again')
+        .map((n) => textOf(n))
+        .join(' ');
+      second = line.match(/APR-\d+/)?.[0] ?? '';
+      // Product/UX S4-1 on 0be1c0da (lead r171): the header badge moves
+      // with the press, no reload.
+      t.deepEqual(
+        [badgeBefore, badge()],
+        [
+          [0, 1],
+          [1, 0],
+        ],
+        'the header badge: "Needs a new request" before the press, "Asked again" right after'
+      );
+      t.deepEqual(
+        [
+          offered,
+          sent.map((b) => [b.draftedBy, b.askedBy]),
+          Boolean(second) && second !== first,
+          page.byTest('own-request-again-send').length,
+          focusChecks
+            .filter((c) => c.sel === '[data-test="own-requested-again"]')
+            .slice(-1),
+        ],
+        [
+          1,
+          [['Lan Pham (sample)', 'Minh Tran (sample)']],
+          true,
+          0,
+          [{ sel: '[data-test="own-requested-again"]', found: true }],
+        ],
+        `pressed once: Lan's draft, asked by Minh; the new request named (${second}), the button gone; focus to that line, on the page`
+      );
+    } finally {
+      page.unmount();
+    }
+    const next = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${second}`,
+      { id: second },
+      useApi
+    );
+    try {
+      const by = next
+        .byTest('asked-again-by')
+        .map((n) => textOf(n))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      t.ok(
+        by.startsWith('Asked again by Minh Tran (sample) at ') &&
+          by.endsWith(
+            `, for Lan Pham (sample)’s draft. ${first} was approved with an earlier approver key.`
+          ),
+        `the new one says who asked, for whose draft, and why: "${by}"`
+      );
+    } finally {
+      next.unmount();
+    }
+    const old = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${first}`,
+      { id: first },
+      useApi
+    );
+    try {
+      t.deepEqual(
+        [
+          old.byTest('own-request-again-send').length,
+          old.byTest('own-requested-again-link').map((n) => textOf(n).trim()),
+          [
+            old.where('data-status', 'askedAgain').length,
+            old.where('data-status', 'unverifiable').length,
+          ],
+          old.byTest('asked-again-by').length,
+        ],
+        [0, [second], [1, 0], 0],
+        'opened later, the old one: "Asked for approval again" with the new one linked, no button; its badge "Asked again" (neutral)'
+      );
+    } finally {
+      old.unmount();
+    }
+    // S4-1: the document's History gives the earlier request the newer one.
+    const doc = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je}`,
+      { schemaName: 'JournalEntry', name: je },
+      useApi
+    );
+    try {
+      for (let i = 0; i < 200 && !doc.byTest('doc-history-row').length; i++)
+        await new Promise((r) => setTimeout(r, 30));
+      const statusOf = (ref: string) =>
+        doc
+          .byTest('doc-history-row')
+          .filter(
+            (r) =>
+              r.props['data-event'] === 'requested' &&
+              allNodes(r).some(
+                (n) =>
+                  n.props['data-test'] === 'doc-history-ref' &&
+                  n.props.href === `/a/${ref}`
+              )
+          )
+          .map(
+            (r) =>
+              allNodes(r).find(
+                (n) => n.props['data-test'] === 'doc-history-status'
+              )?.props['data-status'] ?? null
+          );
+      t.deepEqual(
+        [statusOf(first), statusOf(second)],
+        [['askedAgain'], ['pending']],
+        'History: the earlier request reads "Asked again", the new one "Pending"'
+      );
+    } finally {
+      doc.unmount();
+    }
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    session.name = beforeName;
+    session.lang = beforeLang;
+  }
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'history.requestedAgain') !== 'history.requestedAgain' &&
+        translate(l, 'status.askedAgain') !== 'status.askedAgain'
+    ),
+    [true, true, true],
+    'History "Approval asked again" and the badge, in each language'
+  );
+  const { historyEventKey } = await import('../src/lib/settlements');
+  t.deepEqual(
+    [
+      historyEventKey('requested'),
+      historyEventKey('requested', true),
+      historyEventKey('approved', true),
+    ],
+    ['history.requested', 'history.requestedAgain', 'history.approved'],
+    'a request asked again in the UI says so in the History'
+  );
+  t.end();
+});
+
+test('#87 S3 (lead r173): the agent\'s route asked again under a replaced key: who asked, for whose draft and why, word for word in en, vi and pl; History "Approval asked again"', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const je = await draftJE(
+    '2026-04-22',
+    '43.00',
+    'r173 asked again by an agent (synthetic)'
+  );
+  const first = (
+    await agentTool('request_approval', {
+      idempotencyKey: key('r173-first'),
+      agentId: 'bookkeeper-agent',
+      schemaName: 'JournalEntry',
+      name: je,
+    })
+  ).approval.id as string;
+  await api.decide(APPROVER_TOKEN, first, {
+    decision: 'approve',
+    approverId: 'Hoa (sample)',
+    reason: 'checked (synthetic)',
+  });
+  const REPLACED = 'test-approver-token-ui-r173-replaced-13579';
+  const beforeLang = session.lang;
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  try {
+    const second = (
+      await agentTool('request_approval', {
+        idempotencyKey: key('r173-again'),
+        agentId: 'closing-agent',
+        schemaName: 'JournalEntry',
+        name: je,
+      })
+    ).approval.id as string;
+    t.notEqual(second, first, 'a new request');
+    const useApi = {
+      'lib/useApi': { api, token: () => REPLACED, handleError: String },
+    };
+    const said: Record<string, string> = {};
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const page = await mountApp(
+        'ApprovalDetail.vue',
+        `/a/${second}`,
+        { id: second },
+        useApi
+      );
+      try {
+        said[lang] = page
+          .byTest('asked-again-by')
+          .map((n) => textOf(n))
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          // The time is the page's clock and zone: not part of the words.
+          .replace(/ (at|lúc) .+?, (for|cho)/, ' $1 <at>, $2')
+          .replace(/zatwierdzenie .+?, dla/, 'zatwierdzenie <at>, dla');
+      } finally {
+        page.unmount();
+      }
+    }
+    t.deepEqual(
+      said,
+      {
+        en: `Asked again by closing-agent at <at>, for bookkeeper-agent’s draft. ${first} was approved with an earlier approver key.`,
+        vi: `closing-agent đã xin duyệt lại lúc <at>, cho bản nháp của bookkeeper-agent. ${first} đã được duyệt bằng mã người duyệt trước đây.`,
+        pl: `closing-agent ponownie poprosił(a) o zatwierdzenie <at>, dla szkicu, który przygotował(a) bookkeeper-agent. ${first} zatwierdzono wcześniejszym kluczem zatwierdzającego.`,
+      },
+      'the new request says who asked, for whose draft, and why'
+    );
+    session.lang = 'en';
+    const doc = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je}`,
+      { schemaName: 'JournalEntry', name: je },
+      useApi
+    );
+    try {
+      for (let i = 0; i < 200 && !doc.byTest('doc-history-row').length; i++)
+        await new Promise((r) => setTimeout(r, 30));
+      t.deepEqual(
+        doc
+          .byTest('doc-history-row')
+          .filter((r) => r.props['data-event'] === 'requested')
+          .map((r) => textOf(r).replace(/\s+/g, ' ').trim())
+          .map((x) => [
+            /Approval asked again/.test(x),
+            (x.match(/APR-\d+/) ?? [''])[0],
+            (x.match(/by (\S+)/) ?? ['', ''])[1],
+          ]),
+        [
+          [false, first, 'bookkeeper-agent'],
+          [true, second, 'closing-agent'],
+        ],
+        'History: "Approval asked" by bookkeeper-agent, then "Approval asked again" by closing-agent'
+      );
+    } finally {
+      doc.unmount();
+    }
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    session.lang = beforeLang;
+  }
+  t.end();
+});
+
+test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and the content line on an approval that can't post; #87 S3 the till batch's asked-again line; en, vi and pl", async (t) => {
+  const { session } = await import('../src/lib/session');
+  const beforeLang = session.lang;
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+  const flatText = (n: unknown) =>
+    textOf(n as never)
+      .replace(/\s+/g, ' ')
+      .trim();
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const tl = (k: string, p?: Record<string, string | number>) =>
+        translate(lang, k, p);
+      // #86 S4: two batches (one changed) and one single approval (changed).
+      const home = await mountApp(
+        'Home.vue',
+        '/',
+        {},
+        {
+          'lib/useApi': {
+            api: {
+              ...api,
+              listBatches: async () => ({
+                batches: [
+                  { id: 'APB-1', effectiveStatus: 'stale' },
+                  { id: 'APB-2', effectiveStatus: 'pending' },
+                ],
+              }),
+              listApprovals: async () => ({
+                approvals: [
+                  { id: 'APR-1', effectiveStatus: 'stale' },
+                  // Pending but not changed: a signature failing.
+                  { id: 'APR-2', effectiveStatus: 'invalid' },
+                ],
+              }),
+            },
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        }
+      );
+      try {
+        await until(() => home.byTest('waiting-link').length > 0);
+        t.equal(
+          flatText(home.byTest('waiting-link')[0]).replace(/ →$/, ''),
+          {
+            en: '2 batches and 2 single approvals waiting, 2 of them changed since the request',
+            vi: '2 lô và 2 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
+            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od prośby: 2',
+          }[lang],
+          `${lang}: Home says how many waiting requests changed`
+        );
+      } finally {
+        home.unmount();
+      }
+
+      // #87 S4 1: an approved session whose batch can't post.
+      const sessions = (
+        await api.view<{
+          sessions: import('../src/lib/till').TillSessionRow[];
+        }>(APPROVER_TOKEN, 'till-sessions', {})
+      ).sessions.filter((x) => x.closedAt);
+      const name = sessions[0]?.name ?? '';
+      const header = async (effectiveStatus: string) => {
+        const page = await mountApp(
+          'TillSession.vue',
+          `/till/sessions/${name}`,
+          { name },
+          {
+            'lib/useApi': {
+              api: {
+                ...api,
+                view: async (
+                  tk: string,
+                  n: string,
+                  q?: Record<string, string | undefined>
+                ) => {
+                  const r = await api.view<{
+                    session: Record<string, unknown>;
+                  }>(tk, n, q);
+                  return n.startsWith('till-sessions/')
+                    ? {
+                        session: {
+                          ...r.session,
+                          status: 'approved',
+                          batch: 'APB-9173',
+                        },
+                      }
+                    : r;
+                },
+                getBatchItems: async () => ({
+                  batch: {
+                    id: 'APB-9173',
+                    status: 'approved',
+                    effectiveStatus,
+                    notCurrent: [],
+                  },
+                  items: [],
+                }),
+              },
+              token: () => APPROVER_TOKEN,
+              handleError: String,
+            },
+          }
+        );
+        try {
+          await until(() => page.byTest('till-session-line').length > 0);
+          await until(
+            () =>
+              page.byTest('till-session-again').length > 0 ||
+              effectiveStatus === 'approved'
+          );
+          await settle();
+          return flatText(page.byTest('till-session-line')[0]);
+        } finally {
+          page.unmount();
+        }
+      };
+      const cannot = await header('unverifiable');
+      const can = await header('approved');
+      t.deepEqual(
+        [
+          cannot.includes(`${tl('status.unverifiable')} APB-9173`),
+          cannot.includes(tl('till.status.approved')),
+          can.includes(`${tl('till.status.approved')} APB-9173`),
+        ],
+        [true, false, true],
+        `${lang}: the header says "${tl(
+          'status.unverifiable'
+        )}" when its approved batch can't post; "${tl(
+          'till.status.approved'
+        )}" when it can`
+      );
+
+      // #87 S4 2: the check mark over "It doesn't post as it stands".
+      const signed = path.join(root, 'ui/src/components/SignedPosting.vue');
+      const approval = {
+        id: 'APR-1',
+        schemaName: 'JournalEntry',
+        name: 'JV-1',
+        status: 'approved',
+        action: 'submit',
+        posting: [
+          { account: 'Cash', party: null, debit: '10.00', credit: '0.00' },
+          { account: 'Sales', party: null, debit: '0.00', credit: '10.00' },
+        ],
+        postsDifferently: null,
+        postingChecked: true,
+        posted: null,
+        documentStatus: 'Draft',
+        current: true,
+        snapshotValid: true,
+      };
+      const plain = (h: string) =>
+        h
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/&#39;/g, "'")
+          .replace(/\s+/g, ' ');
+      const said = async (effectiveStatus: string) =>
+        plain(
+          await renderSfc(signed, {
+            approval: { ...approval, effectiveStatus },
+          })
+        );
+      const words = {
+        en: 'The draft is unchanged since the request: these are still its lines.',
+        vi: 'Chứng từ nháp không đổi từ khi xin duyệt: đây vẫn là các dòng của nó.',
+        pl: 'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
+      }[lang];
+      const unverifiable = await said('unverifiable');
+      const invalid = await said('invalid');
+      const approved = await said('approved');
+      t.deepEqual(
+        [
+          unverifiable.includes(words),
+          unverifiable.includes(tl('signedPosting.same')),
+          invalid.includes(words),
+          approved.includes(tl('signedPosting.same')),
+          approved.includes(words),
+        ],
+        [true, false, true, true, false],
+        `${lang}: can't post (an earlier key, or invalid): the content line; one that posts: "still posts exactly this"`
+      );
+
+      // #87 S3: the till batch asked again (a real batch, its view given
+      // askedAgain as the server answers it).
+      const real = (await api.listBatches(APPROVER_TOKEN)).batches[0];
+      const batchPage = await mountApp(
+        'BatchDetail.vue',
+        `/a/${real.id}`,
+        { id: real.id },
+        {
+          'lib/useApi': {
+            api: {
+              ...api,
+              getBatch: async (tk: string, id: string) => {
+                const r = await api.getBatch(tk, id);
+                return {
+                  ...r,
+                  batch: {
+                    ...r.batch,
+                    askedAgain: {
+                      by: 'Lan Owner',
+                      at: '2026-04-22T03:00:00.000Z',
+                      draftedBy: 'Sam',
+                      earlier: {
+                        id: 'APB-0001',
+                        status: 'approved',
+                        signatureCheck: 'earlierKey',
+                      },
+                    },
+                  },
+                };
+              },
+            },
+            token: () => APPROVER_TOKEN,
+            handleError: String,
+          },
+        }
+      );
+      try {
+        await until(() => batchPage.byTest('asked-again-by').length > 0);
+        t.equal(
+          flatText(batchPage.byTest('asked-again-by')[0])
+            // The time is the page's clock and zone: not part of the words.
+            .replace(/ (at|lúc) .+?, (for|cho)/, ' $1 <at>, $2')
+            .replace(/zatwierdzenie .+?, dla/, 'zatwierdzenie <at>, dla'),
+          {
+            en: 'Asked again by Lan Owner at <at>, for Sam’s draft. APB-0001 was approved with an earlier approver key.',
+            vi: 'Lan Owner đã xin duyệt lại lúc <at>, cho bản nháp của Sam. APB-0001 đã được duyệt bằng mã người duyệt trước đây.',
+            pl: 'Lan Owner ponownie poprosił(a) o zatwierdzenie <at>, dla szkicu, który przygotował(a) Sam. APB-0001 zatwierdzono wcześniejszym kluczem zatwierdzającego.',
+          }[lang],
+          `${lang}: the till batch's line: who asked, for whose draft, why`
+        );
+      } finally {
+        batchPage.unmount();
+      }
+    }
+  } finally {
+    session.lang = beforeLang;
+  }
+  t.end();
+});
+
+test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  const shownOf = async (effectiveStatus: string) =>
+    /data-status="([^"]+)"/.exec(
+      await renderSfc(badge, {
+        status: effectiveStatus === 'posted' ? 'approved' : effectiveStatus,
+        effectiveStatus,
+        askedAgainAs: 'APR-0099',
+      })
+    )?.[1];
+  const states = [
+    'pending',
+    'approved',
+    'stale',
+    'unverifiable',
+    'posted',
+    'unused',
+    'lapsed',
+    'rejected',
+  ];
+  t.deepEqual(
+    await Promise.all(states.map(shownOf)),
+    [
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'posted',
+      'unused',
+      'lapsed',
+      'rejected',
+    ],
+    'with a newer request: the waiting ones read "Asked again"; posted, "Not used", lapsed and rejected say themselves'
+  );
+  t.end();
+});
+
+test('#87 (lead r164): a decision with an earlier approver key is said as one, not as tampered', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  // SSR escapes the words' apostrophes ("can't"): decode before comparing.
+  const text = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const decision = (
+    signatureCheck: string,
+    signatureValid: boolean | null
+  ) => ({
+    decision: 'approve',
+    approverId: 'Lan',
+    approverKind: 'human',
+    reason: 'checked',
+    decidedAt: '2026-04-20T10:00:00Z',
+    keyId: '0123456789abcdef',
+    signatureValid,
+    signatureCheck,
+  });
+  for (const lang of ['en', 'vi', 'pl'] as const) {
+    session.lang = lang;
+    const earlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(earlier).includes(translate(lang, 'decision.signatureEarlierKey')) &&
+        text(earlier).includes(translate(lang, 'decision.approveAgain')) &&
+        !text(earlier).includes(translate(lang, 'decision.signatureInvalid')) &&
+        /data-check="earlierKey"/.test(earlier) &&
+        /data-tone="warn"/.test(earlier),
+      `${lang}: approved, not posted, an earlier key: said so (a warning), and to approve it again; not "invalid"`
+    );
+    // #87 S2 (Product/UX r168): the sentence names who can ask again.
+    const via = (againVia: string, tillSession: string | null = null) =>
+      renderSfc(record, {
+        decision: decision('earlierKey', null),
+        effectiveStatus: 'unverifiable',
+        againVia,
+        tillSession,
+      });
+    const agent = text(await via('agent'));
+    t.ok(
+      agent.includes(translate(lang, 'decision.approveAgainAgent')) &&
+        !agent.includes(translate(lang, 'decision.approveAgain')) &&
+        // The second sentence starts with a space: the two don't run together.
+        /data-test="decision-ask-again"[^>]*> \S/.test(await via('agent')),
+      `${lang}: an agent's request: ask the agent to request approval again`
+    );
+    const uiHtml = await via('ui');
+    t.ok(
+      text(uiHtml).includes(translate(lang, 'decision.signatureEarlierKey')) &&
+        !/data-test="decision-ask-again"/.test(uiHtml),
+      `${lang}: a UI draft: the key line only (the alert above has the button)`
+    );
+    const tillHtml = await via('till', 'TILL-0007');
+    t.ok(
+      text(tillHtml).includes(
+        `${translate(lang, 'decision.approveAgainTill')} TILL-0007`
+      ) &&
+        /data-test="decision-till-link"[^>]*>TILL-0007</.test(tillHtml) &&
+        !text(tillHtml).includes(translate(lang, 'decision.approveAgain')),
+      `${lang}: a till batch: ask again on its till session page, the session linked`
+    );
+    const noSession = text(await via('till', null));
+    t.ok(
+      noSession.includes(translate(lang, 'decision.approveAgain')) &&
+        !noSession.includes(translate(lang, 'decision.approveAgainTill')),
+      `${lang}: a till batch whose session isn't known: the general sentence`
+    );
+    const postedEarlier = await renderSfc(record, {
+      decision: decision('earlierKey', null),
+      effectiveStatus: 'posted',
+    });
+    t.ok(
+      text(postedEarlier).includes(
+        translate(lang, 'decision.signatureEarlierKey')
+      ) &&
+        !text(postedEarlier).includes(translate(lang, 'decision.approveAgain')),
+      `${lang}: posted with an earlier key: said so, nothing to approve again`
+    );
+    const noKey = await renderSfc(record, {
+      decision: decision('noKey', null),
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      text(noKey).includes(translate(lang, 'decision.signatureNoKey')) &&
+        !text(noKey).includes(translate(lang, 'decision.signatureInvalid')),
+      `${lang}: no key recorded: unchecked, not "invalid"`
+    );
+    const tampered = await renderSfc(record, {
+      decision: decision('invalid', false),
+      effectiveStatus: 'invalid',
+    });
+    t.ok(
+      text(tampered).includes(translate(lang, 'decision.signatureInvalid')) &&
+        !/data-test="decision-signature-uncheckable"/.test(tampered),
+      `${lang}: failing under its own key: still "SIGNATURE INVALID"`
+    );
+    const shown = await renderSfc(badge, {
+      status: 'approved',
+      effectiveStatus: 'unverifiable',
+    });
+    t.ok(
+      /data-status="unverifiable"/.test(shown) &&
+        text(shown).includes(translate(lang, 'status.unverifiable')),
+      `${lang}: the badge says "${translate(lang, 'status.unverifiable')}"`
+    );
+  }
+  session.lang = 'en';
+  // Product/UX r168 S3-1: not an order the owner can't carry out there.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) =>
+      translate(l, 'status.unverifiable')
+    ),
+    ['Needs a new request', 'Cần xin duyệt lại', 'Wymaga nowej prośby'],
+    'the badge: needs a new request'
+  );
+  // S4-2: one action, one name, on the approval page and the till session page.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'own.requestAgain') ===
+        translate(l, 'till.session.requestAgain')
+    ),
+    [true, true, true],
+    'one name for asking again'
+  );
+  // Product/UX S4-2 on 0be1c0da: the line after asking again says the same
+  // on the approval page and the till session page (vi "Đã xin duyệt lại:").
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'own.requestedAgain') ===
+        translate(l, 'till.session.asked')
+    ),
+    [true, true, true],
+    'one line for "asked again" on both pages'
+  );
+  // S4-1: vi says "mã người duyệt" for the approver key.
+  t.notOk(
+    /khóa (phê|người) duyệt/.test(
+      [
+        'decision.signatureEarlierKey',
+        'decision.signatureNoKey',
+        'own.requestAgainText',
+        'till.session.againHelp',
+      ]
+        .map((k) => translate('vi', k))
+        .join(' ')
+    ),
+    'vi: no "khóa phê duyệt" / "khóa người duyệt"'
+  );
+  // Product/UX on f7d393ed (lead r169): vi says "agent", never "tác tử".
+  t.deepEqual(
+    Object.entries(TABLES.vi as Record<string, string>)
+      .filter(([, v]) => v.includes('tác tử'))
+      .map(([k]) => k),
+    [],
+    'vi: "agent" everywhere, no "tác tử"'
+  );
+  t.equal(
+    ['decision.approveAgainAgent', 'setup.refused.agent'].every((k) =>
+      translate('vi', k).includes('agent')
+    ),
+    true,
+    'vi: the two former "tác tử" lines say "agent"'
+  );
+  t.equal(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'unverifiable',
+    }),
+    null,
+    'no "the agent posts it next" for one that posts nothing'
+  );
+  t.notEqual(
+    postingNotice({
+      decision: { decision: 'approve' },
+      posted: 0,
+      documents: 1,
+      effectiveStatus: 'approved',
+    }),
+    null,
+    'control: an approved one still says it'
+  );
 });
 
 test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours away; a fallback company in UTC; calendar dates unchanged', async (t) => {
@@ -31236,6 +34125,108 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     ses.session.companyView = wasView;
     ses.session.lang = wasLang;
   }
+  t.end();
+});
+
+test('#87 3c (lead r170): Settings\u2019 log says a replaced approver key by its ids, from Pacioli, in en, vi and pl', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N170 = import('./sfc').TestNode;
+  const flat = (n: N170 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const wasLang = ses.session.lang;
+  ses.session.company = (await api.session(APPROVER_TOKEN)).company as never;
+  // A made-up row, as the server records it at a start (ids only).
+  const keyRow = {
+    id: 'APA-9001',
+    action: 'approver_key_replaced',
+    approverId: 'pacioli',
+    approverKind: 'system' as const,
+    reason: 'Pacioli started with a different approver key (server words).',
+    detail: { from: '1a2b3c4d5e6f7a8b', to: '9c8d7e6f5a4b3c2d' },
+    at: '2026-12-08T01:00:00.000Z',
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        approverActions: async (tk: string, limit?: number) => {
+          const real = await api.approverActions(tk, limit);
+          return { ...real, actions: [keyRow, ...real.actions] };
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const seen: Record<string, string[]> = {};
+  ses.signIn(APPROVER_TOKEN, 'Key Log Owner (sample)');
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => sp.byTest('actions-table').length > 0);
+      const row = allNodes(sp.byTest('actions-table')[0]).find(
+        (n) => n.tag === 'tr' && n.props['data-id'] === 'APA-9001'
+      );
+      const cell = (key: string) =>
+        flat(
+          allNodes(row!).find(
+            (n) =>
+              n.tag === 'td' && n.props['data-label'] === translate(lang, key)
+          )
+        );
+      seen[lang] = [
+        cell('settings.log.who'),
+        cell('settings.log.change'),
+        cell('settings.log.reason'),
+      ];
+      sp.unmount();
+    }
+  } finally {
+    ses.session.lang = wasLang;
+  }
+  t.deepEqual(
+    seen,
+    Object.fromEntries(
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        l,
+        [
+          translate(l, 'approverKind.system'),
+          translate(l, 'settings.log.keyReplaced', {
+            from: '1a2b3c4d5e6f7a8b',
+            to: '9c8d7e6f5a4b3c2d',
+          }),
+          translate(l, 'settings.log.keyReplacedReason'),
+        ],
+      ])
+    ),
+    'who: Pacioli; the change: the two ids; the reason in the page\u2019s words, not the server\u2019s English'
+  );
+  t.deepEqual(
+    [
+      seen.en[1],
+      seen.pl[1],
+      seen.vi[2],
+      ...(['en', 'vi', 'pl'] as const).map((l) =>
+        /\{|\}|approver_key_replaced|pacioli/.test(seen[l].join(' '))
+      ),
+    ],
+    [
+      'Approver key replaced: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 2: the form of "Odrzucono".
+      'Wymieniono klucz zatwierdzającego: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 1.
+      'Pacioli đã khởi động với một mã người duyệt khác. Các yêu cầu đã được duyệt bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và được phê duyệt.',
+      false,
+      false,
+      false,
+    ],
+    'en reads "Approver key replaced: from → to", pl and vi in Product/UX\u2019s words; no placeholder, action code or approver id shows in any language'
+  );
   t.end();
 });
 

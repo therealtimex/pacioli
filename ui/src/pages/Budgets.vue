@@ -14,8 +14,10 @@
  * - The running figures come from the view (`cumulative=true`, lead r51).
  * - Rows posted on a group itself: their own row under the group
  *   (`postedOnGroup`), "posted on the group itself", not budgeted.
+ * - #93: a cost centre / project filter (the P&L's DimensionFilter) narrows
+ *   the lines and the rows alike; Projects compared is linked.
  */
-import { computed, onMounted, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
   budgetChangeSummary,
@@ -35,6 +37,19 @@ import {
   type BudgetVariance,
   type Figure,
 } from '../lib/budgets';
+import {
+  dimensionQuery,
+  filterOptions,
+  readDimensions,
+  type DimensionQuery,
+} from '../lib/dimensions';
+import {
+  budgetsConflictOf,
+  compareQuery,
+  comparisonParams,
+  type BudgetsConflict,
+} from '../lib/projectComparison';
+import { ApiError } from '../lib/api';
 import { t, tn } from '../lib/session';
 import { amt, dateRange, periodText, when } from '../lib/format';
 import { api, token } from '../lib/useApi';
@@ -49,6 +64,7 @@ import Select from '../components/ui/Select.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import Tabs from '../components/ui/Tabs.vue';
 import CsvButton from '../components/CsvButton.vue';
+import DimensionFilter from '../components/DimensionFilter.vue';
 
 usePageTitle(() => t('budgets.title'));
 const route = useRoute();
@@ -95,6 +111,46 @@ const figure = computed<Figure>(() =>
     : 'variance'
 );
 const cumulative = computed(() => q('cumulative') === '1');
+/** #93: the lines and rows of a cost centre or project (or none set). */
+const dims = computed(() => dimensionQuery(route.query));
+const dimsKey = computed(() => JSON.stringify(dims.value));
+const dimOptions = ref<ReturnType<typeof filterOptions>>({
+  costCenters: [],
+  projects: [],
+});
+function setDims(x: DimensionQuery) {
+  setQuery({
+    costCenter: x.costCenter,
+    project: x.project,
+    unassigned: x.unassigned,
+  });
+}
+
+/**
+ * v3 (S4 4): narrowed to a project, whether the budget being read is in
+ * one of the project's overlaps (the comparison's 409), so the link to the
+ * comparison carries it and counts what was just read.
+ */
+const projectOverlap = ref<BudgetsConflict | null>(null);
+watch(
+  () => JSON.stringify([dims.value.project ?? null, chosen.value ?? null]),
+  async () => {
+    projectOverlap.value = null;
+    const project = dims.value.project;
+    if (typeof project !== 'string' || !project || !chosen.value) return;
+    try {
+      await api.view(
+        token(),
+        'project-comparison',
+        comparisonParams([project], [])
+      );
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409)
+        projectOverlap.value = budgetsConflictOf(err.details);
+    }
+  },
+  { immediate: true }
+);
 
 const detail = useLoad(async () =>
   chosen.value
@@ -111,6 +167,7 @@ const params = (format?: string) => ({
   toPeriod: toPeriod.value,
   account: account.value || undefined,
   cumulative: cumulative.value ? 'true' : undefined,
+  ...dims.value,
   format,
 });
 const variance = useLoad(async () =>
@@ -168,10 +225,21 @@ const monthRange = (from: string, to: string) =>
 const SHOWN = 4;
 
 onMounted(list.load);
+onMounted(async () => {
+  try {
+    dimOptions.value = filterOptions(
+      readDimensions(
+        await api.view<Record<string, unknown>>(token(), 'dimensions')
+      )
+    );
+  } catch {
+    /* no filter offered */
+  }
+});
 watch(chosen, () => {
   void detail.load();
 });
-watch([chosen, fromPeriod, toPeriod, account, cumulative], () => {
+watch([chosen, fromPeriod, toPeriod, account, cumulative, dimsKey], () => {
   void variance.load();
 });
 </script>
@@ -184,6 +252,14 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative], () => {
     <div class="space-y-1">
       <h1 class="text-2xl font-semibold">{{ t('budgets.title') }}</h1>
       <p class="text-text-muted">{{ t('budgets.intro') }}</p>
+      <p class="text-sm">
+        <router-link
+          class="link"
+          :to="{ name: 'project-comparison' }"
+          data-test="budgets-to-projects"
+          >{{ t('budgets.toProjects') }}</router-link
+        >
+      </p>
     </div>
 
     <Alert v-if="list.error.value" tone="error">{{ list.error.value }}</Alert>
@@ -318,6 +394,12 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative], () => {
             (x) => setQuery({ cumulative: x === '1' ? '1' : undefined })
           "
         />
+        <DimensionFilter
+          :query="dims"
+          :options="dimOptions"
+          id-base="budget-dims"
+          @change="setDims"
+        />
         <CsvButton
           v-if="v"
           :fetch-csv="csv"
@@ -327,6 +409,10 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative], () => {
               fromPeriod: v.fromPeriod,
               toPeriod: v.toPeriod,
               account: account || null,
+              dimension:
+                dims.costCenter ??
+                dims.project ??
+                (dims.unassigned ? `no-${dims.unassigned}` : null),
             })
           "
         />
@@ -334,6 +420,26 @@ watch([chosen, fromPeriod, toPeriod, account, cumulative], () => {
 
       <p class="text-sm text-text-muted" data-test="budget-help">
         {{ t('budgets.help') }}
+      </p>
+      <!-- #93 S3 5: narrowed to a project, this is one year of it. -->
+      <p
+        v-if="typeof dims.project === 'string' && dims.project"
+        class="text-sm"
+        data-test="budget-project-year"
+      >
+        {{ t('budgets.onlyYear', { project: dims.project }) }}
+        {{ ' ' }}
+        <router-link
+          class="link"
+          :to="{
+            name: 'project-comparison',
+            query: compareQuery(dims.project, chosen ?? null, projectOverlap),
+          }"
+          data-test="budget-project-compare"
+          >{{
+            t('budgets.compareProject', { project: dims.project })
+          }}.</router-link
+        >
       </p>
       <Alert
         v-if="anyBalanceSheet"

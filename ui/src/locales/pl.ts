@@ -43,65 +43,52 @@ export default language({
 
     'signin.title': 'Zaloguj się',
     'signin.intro':
-      'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Aby zatwierdzić lub odrzucić, zaloguj się tokenem zatwierdzającego. Agent nigdy nie ma tego tokenu.',
+      'Agent przygotowuje księgowania; nic nie zostanie zaksięgowane, dopóki tego nie zatwierdzisz. Aby zatwierdzić lub odrzucić, zaloguj się kluczem zatwierdzającego. Agent nigdy nie ma tego klucza.',
     'signin.where.file':
-      'Token zatwierdzającego jest w tym pliku, na komputerze, na którym działa Pacioli:',
+      'Klucz zatwierdzającego jest w tym pliku, na komputerze, na którym działa Pacioli:',
     'signin.where.copy':
       'Aby skopiować go do schowka bez wyświetlania, uruchom to polecenie w terminalu na tym komputerze, a potem wklej tutaj:',
     'signin.where.copyButton': 'Kopiuj polecenie',
     'signin.where.copied':
-      'Polecenie skopiowane. Uruchom je w terminalu, a potem wklej tutaj token.',
+      'Polecenie skopiowane. Uruchom je w terminalu, a potem wklej tutaj klucz.',
     'signin.where.copyFailed':
       'Nie udało się skopiować. Zaznacz polecenie i skopiuj je.',
     'signin.where.env':
-      'Ten serwer bierze token zatwierdzającego z ustawienia PACIOLI_APPROVER_TOKEN podanego przy uruchomieniu, nie z pliku. Zapytaj osobę, która go uruchomiła.',
+      'Ten serwer bierze klucz zatwierdzającego z ustawienia PACIOLI_APPROVER_TOKEN podanego przy uruchomieniu, nie z pliku. Zapytaj osobę, która go uruchomiła.',
     'signin.where.plugin':
-      'Pacioli zainstalowano jako wtyczkę RealTimeX. Token zatwierdzającego pokazano raz, podczas konfiguracji. Jeśli go nie masz, ustaw nowy na stronie konfiguracji.',
+      'Pacioli zainstalowano jako wtyczkę RealTimeX. Klucz zatwierdzającego pokazano raz, podczas konfiguracji. Jeśli go nie masz, ustaw nowy na stronie konfiguracji.',
     'signin.where.setupLink': 'Otwórz stronę konfiguracji',
     'signin.where.unknown':
-      'Token jest w pliku approver.token w katalogu danych Pacioli, na komputerze, na którym działa Pacioli.',
+      'Klucz jest w pliku approver.token w katalogu danych Pacioli, na komputerze, na którym działa Pacioli.',
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Token zatwierdzającego lub kasjera',
+    'signin.token': 'Klucz zatwierdzającego lub login kasjera',
     'signin.name': 'Twoje imię i nazwisko',
     'signin.nameHelp': 'Zapisywane przy każdej Twojej decyzji.',
     'signin.submit': 'Zaloguj',
     'signin.checking': 'Sprawdzanie…',
     'signin.session':
-      'Token jest przechowywany tylko w tej karcie przeglądarki, do wylogowania lub zamknięcia karty.',
-    'signin.needToken': 'Wklej token zatwierdzającego.',
+      'Klucz jest przechowywany tylko w tej karcie przeglądarki, do wylogowania lub zamknięcia karty.',
+    'signin.needToken': 'Wklej klucz zatwierdzającego lub login kasjera.',
     'signin.needName': 'Wpisz swoje imię i nazwisko.',
-    'signin.wrongToken': 'Ten token został odrzucony: {message}',
+    'signin.wrongToken': 'Ten klucz został odrzucony.',
     'signin.agentToken':
-      'To jest token agenta. Nie może niczego zatwierdzić. Użyj tokenu zatwierdzającego.',
+      'To jest klucz agenta. Nie może niczego zatwierdzić. Użyj klucza zatwierdzającego.',
     'signin.disabled': 'Serwer nie może przyjmować decyzji: {message}',
-    'signin.expired':
-      'Twój token został odrzucony; zaloguj się ponownie. ({message})',
+    'signin.expired': 'Twój klucz został odrzucony; zaloguj się ponownie.',
 
     'list.title': 'Zatwierdzenia',
     'list.filter': 'Status',
     'list.empty': 'Nic tu nie ma.',
     'list.emptyPending': 'Nic nie czeka na Twoje zatwierdzenie.',
-    'list.col.id': 'Id',
-    'list.col.kind': 'Rodzaj',
-    'list.col.documents': 'Dokumenty',
-    'list.col.dates': 'Daty',
-    'list.col.requestedBy': 'Wnioskujący',
-    'list.col.requestedAt': 'Data wniosku',
-    'list.col.reason': 'Uzasadnienie agenta',
     'list.col.status': 'Status',
     'list.refresh': 'Odśwież',
-    'list.count': 'Pokazano: {count}',
 
-    'filter.all': 'Wszystkie',
-    'filter.pending': 'Oczekujące',
     'filter.approved': 'Zatwierdzone',
     'filter.rejected': 'Odrzucone',
     'filter.superseded': 'Zastąpione',
 
-    'kind.batch': 'Pakiet',
-    'kind.single': 'Pojedyncze',
     'action.submit': 'Zaksięguj',
     'action.cancel': 'ANULOWANIE',
 
@@ -114,6 +101,7 @@ export default language({
     'status.stale': 'Zmienione od wniosku',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
+    'status.askedAgain': 'Poproszono ponownie',
     'status.unused': 'Nieużyta',
     'filter.unused': 'Nieużyte',
     'unused.posted':
@@ -257,11 +245,48 @@ export default language({
     'signedPosting.col.credit': 'Ma',
     'signedPosting.col.total': 'Razem',
     'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
+    'signedPosting.sameContent':
+      'Szkic nie zmienił się od prośby: to nadal jego pozycje.',
     'signedPosting.partyNote':
       'Podpisane wiersze podają kontrahenta dokumentu przy każdym koncie.',
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
     'signedPosting.differs':
       '{account}: zatwierdzono {approved}, teraz {now}. To zatwierdzenie jest nieaktualne: poproś agenta o ponowny wniosek.',
+    'signedPosting.pricingTitle':
+      'Księgowanie odrzuciłoby ten szkic w obecnej postaci.',
+    'signedPosting.pricing':
+      'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie.',
+    'batch.itemState.missing': 'usunięty',
+    'batch.itemState.cancelled': 'anulowany',
+    'batch.itemState.submitted': 'już zaksięgowany',
+    'batch.itemState.changed': 'zmieniony od prośby',
+    'batch.itemState.postsDifferently': 'księguje się inaczej',
+    'batch.itemState.pricingChanged': 'zmiana cennika',
+    'drift.rule.gone': 'reguła cenowa {rule} dla {item} już nie istnieje',
+    'drift.rule.off': 'reguła cenowa {rule} dla {item} jest wyłączona',
+    'drift.rule.couponOnly':
+      'reguła cenowa {rule} dla {item} działa teraz tylko z kodem rabatowym',
+    'drift.rule.changed':
+      'reguła cenowa {rule} dla {item} zmieniła się od przygotowania szkicu',
+    'drift.rule.notApplicable':
+      'reguła cenowa {rule} nie dotyczy już {item} (daty, ilość lub kwota)',
+    'drift.coupon.gone': 'kod rabatowy {code} już nie istnieje',
+    'drift.coupon.off': 'kod rabatowy {code} jest wyłączony',
+    'drift.coupon.usedUp': 'kod rabatowy {code} został wykorzystany',
+    'drift.coupon.notApplicable':
+      'kod rabatowy {code} już nie obowiązuje (daty lub kwoty)',
+    'drift.loyaltyPoints':
+      'klient ma teraz {balance} punktów lojalnościowych do wykorzystania na dzień {date}, a nie {points}, które wykorzystuje ten szkic',
+    'drift.loyaltyProgram.gone':
+      'program lojalnościowy {program} już nie istnieje',
+    'drift.loyaltyProgram.off':
+      'program lojalnościowy {program} jest wyłączony',
+    'drift.loyaltyProgram.usedUp':
+      'program lojalnościowy {program} został wykorzystany',
+    'drift.loyaltyProgram.usedUpOf':
+      'program lojalnościowy {program} został wykorzystany ({used} z {limit} użyć)',
+    'signedPosting.pricingSwitchOn':
+      'Wiersze są takie same, ale cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby: {why}. To zatwierdzenie jest nieaktualne: poproś agenta o aktualizację szkicu i ponowną prośbę o zatwierdzenie albo włącz ponownie {names}.',
     'signedPosting.nothing': 'nic',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -415,6 +440,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Nieaktywny (nieprzyjęty)',
     'stock.serialStatus.Delivered': 'Wydany',
     'status.invalid': 'NIEPRAWIDŁOWE',
+    'status.unverifiable': 'Wymaga nowej prośby',
 
     'flag.unbalanced': 'Sumy się nie bilansują',
     'flag.unbalancedDocs': 'Niezbilansowany dokument',
@@ -489,6 +515,7 @@ export default language({
     'doc.total': 'Razem',
     'line.exchangeDifference': 'różnica kursowa',
     'line.fxAdjustment': 'korekta kursowa',
+    'line.loyaltyPoints': 'wykorzystane punkty lojalnościowe: {count}',
     'partial.writeoff':
       'Odpisy i podatki od płatności nie są wyszczególnione w tych zapisach.',
     'partial.discount': 'Rabaty nie są wyszczególnione w tych zapisach.',
@@ -552,6 +579,7 @@ export default language({
     'decide.confirmAs': 'Jako {label}',
     'approverKind.human': 'Człowiek',
     'approverKind.delegate': 'Pełnomocnik',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Podaj uzasadnienie.',
     'decide.needName':
@@ -582,6 +610,16 @@ export default language({
     'decision.signatureInvalid':
       'PODPIS NIEPRAWIDŁOWY: ta decyzja nie została podjęta przez interfejs zatwierdzającego.',
     'decision.signatureUnknown': 'Podpisu nie sprawdzono',
+    'decision.signatureEarlierKey':
+      'Decyzja podjęta wcześniejszym kluczem zatwierdzającego, wymienionym od tego czasu: Pacioli nie może sprawdzić tego podpisu dzisiejszym kluczem.',
+    'decision.signatureNoKey':
+      'Przy tej decyzji nie zapisano klucza zatwierdzającego, a dzisiejszy klucz jej nie potwierdza: Pacioli nie może sprawdzić tego podpisu.',
+    'decision.approveAgain':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie i zatwierdź nowe żądanie.',
+    'decision.approveAgainAgent':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź nowe żądanie.',
+    'decision.approveAgainTill':
+      'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź nowy pakiet. Jego zmiana:',
     'decision.posted': 'Zaksięgowano {at}, {by}',
 
     'block.integrity': 'pakiet nie przechodzi kontroli integralności',
@@ -591,6 +629,8 @@ export default language({
     'block.unbalancedDoc': 'dokument się nie bilansuje',
     'block.snapshot': 'zapisana treść nie zgadza się ze swoim skrótem',
     'block.stale': 'dokument zmienił się od wniosku',
+    'block.pricingDrift':
+      'cennik lub wykorzystanie punktów lojalnościowych zmieniły się od prośby',
 
     // Read-only views (WP5)
     'nav.home': 'Start',
@@ -709,11 +749,21 @@ export default language({
       'Środki na początek {opening} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
     'cf.tieOutBroken':
       'Środki na początek {opening} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
+    'cf.tieOutBrought':
+      'Środki na początek {opening} + wprowadzone salda otwarcia {brought} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
+    'cf.tieOutBroughtBroken':
+      'Środki na początek {opening} + wprowadzone salda otwarcia {brought} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.tieOutColumns': 'Jak sumuje się każda kolumna',
+    'cf.tieOutColumnsBroken':
+      'Jak sumuje się każda kolumna: jedna się nie zgadza',
     'side.dr': 'Wn',
     'side.cr': 'Ma',
     'home.fiscalYear': 'rok obrotowy',
     'home.waiting': 'Czeka na zatwierdzenie',
     'home.waitingCount': 'Czeka: {what}',
+    'home.waitingCountChanged':
+      'Czeka: {what}, w tym zmienione od prośby: {changed}',
     'home.bankHidden.one':
       '{count} konto bankowe bez salda, wyciągu i operacji nie jest tu wymienione.',
     'home.bankHidden.few':
@@ -876,6 +926,7 @@ export default language({
     'history.title': 'Historia',
     'history.drafted': 'Utworzono szkic',
     'history.requested': 'Poproszono o zatwierdzenie',
+    'history.requestedAgain': 'Ponowna prośba o zatwierdzenie',
     'history.approved': 'Zatwierdzono',
     'history.rejected': 'Odrzucono',
     'history.posted': 'Zaksięgowano',
@@ -1033,6 +1084,17 @@ export default language({
     'own.draftedInUi': 'przygotowane w interfejsie',
     'own.draftedBy': 'Przygotowane w interfejsie zatwierdzeń przez: {name}',
     'own.reasonLabel': 'Podane uzasadnienie',
+    'own.requestAgainText':
+      'Przygotowany tutaj i zatwierdzony wcześniejszym kluczem zatwierdzającego: w tej postaci nie zostanie zaksięgowany. Poproś ponownie o zatwierdzenie, a potem zatwierdź nową prośbę.',
+    'own.requestAgain': 'Poproś ponownie o zatwierdzenie',
+    'own.askedAgainFor':
+      '{by} ponownie poprosił(a) o zatwierdzenie {at}, dla szkicu, który przygotował(a) {drafter}.',
+    'own.askedAgainBy': '{by} ponownie poprosił(a) o zatwierdzenie {at}.',
+    'own.earlierKey':
+      '{id} zatwierdzono wcześniejszym kluczem zatwierdzającego.',
+    'own.earlierInvalid':
+      '{id} zatwierdzono, ale jego podpis nie potwierdza się dzisiejszym kluczem.',
+    'own.requestedAgain': 'Ponownie poproszono o zatwierdzenie:',
     'own.requestFailed': 'Nie poproszono o zatwierdzenie: {message}',
     'own.failed': 'Nie zatwierdzono ani nie zaksięgowano: {message}',
     'own.note.self':
@@ -1080,6 +1142,10 @@ export default language({
     'settings.confirm.send': 'Tak, zmień',
     'settings.log.title': 'Działania zatwierdzających',
     'settings.log.empty': 'Na razie bez zmian.',
+    'settings.log.keyReplaced':
+      'Wymieniono klucz zatwierdzającego: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli uruchomiono z innym kluczem zatwierdzającego. Zatwierdzenia podjęte wcześniejszym kluczem niczego nie księgują, dopóki nie zostaną ponownie zgłoszone i zatwierdzone.',
     'settings.log.id': 'Id',
     'settings.log.at': 'Kiedy',
     'settings.log.who': 'Kto',
@@ -1179,16 +1245,26 @@ export default language({
     'close.history.none': 'brak zamknięcia',
     'quotes.title': 'Oferty',
     'quotes.intro':
-      'Oferty sprzedaży, od najnowszych, z fakturami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
+      'Oferty sprzedaży, od najnowszych, z fakturami i zamówieniami utworzonymi z każdej z nich. Oferta nigdy nie jest księgowana.',
     'quotes.filter.all': 'Wszystkie',
-    'quotes.filter.open': 'Bez faktury',
+    // #75 task 75 v2: open, nothing made from it (no invoice, no order).
+    'quotes.filter.open': 'Otwarte',
+    'quotes.filter.notInvoiced': 'Bez faktury',
     'quotes.filter.invoiced': 'Zafakturowane',
     'quotes.empty': 'Brak ofert.',
     'quotes.col.quote': 'Oferta',
     'quotes.col.customer': 'Klient',
     'quotes.col.total': 'Razem',
-    'quotes.col.invoices': 'Faktury z oferty',
-    'quotes.notInvoiced': 'Bez faktury',
+    'quotes.col.invoices': 'Faktury i zamówienia',
+    // #75 task 75 v2: no invoice and no order made from it.
+    'quotes.nothingYet': 'Jeszcze nic',
+    'quotes.ordered': 'Zamówiono:',
+    // #75 task 75 v2 (lead): the order it became is still a draft.
+    'quotes.orderDrafted': 'Szkic zamówienia:',
+    'quotes.orderedMore.one': 'i jeszcze {count}',
+    'quotes.orderedMore.few': 'i jeszcze {count}',
+    'quotes.orderedMore.many': 'i jeszcze {count}',
+    'quotes.orderedMore.other': 'i jeszcze {count}',
     'quotes.truncated': 'Pokazano najnowsze: {count}.',
     'quotes.back': '← Wszystkie oferty',
     'quotes.heading': 'Oferta',
@@ -1198,6 +1274,8 @@ export default language({
     'quotes.terms': 'Warunki',
     'quotes.invoicesTitle': 'Faktury utworzone z tej oferty',
     'quotes.noInvoices': 'Jeszcze żadnej.',
+    'quotes.ordersTitle': 'Zamówienia utworzone z tej oferty',
+    'quotes.noOrders': 'Jeszcze żadnego.',
     'prices.title': 'Ceny i jednostki',
     'prices.intro':
       'Cenniki podają stawkę pozycji, gdy agent przygotowuje szkic; jednostki pozwalają wprowadzić pozycję w kartonach, opakowaniach lub innych jednostkach i zapisać ją w jednostce magazynowej towaru. Tutaj tylko do odczytu.',
@@ -1260,6 +1338,7 @@ export default language({
     'cf.exchangeEffect': 'Wpływ zmian kursów walut na środki pieniężne',
     'cf.netChange': 'Zmiana netto środków pieniężnych',
     'cf.openingCash': 'Środki pieniężne na początek',
+    'cf.openingBalances': 'Wprowadzone salda otwarcia',
     'cf.closingCash': 'Środki pieniężne na koniec',
     'cf.line.depreciation': 'Amortyzacja',
     'cf.line.provisions': 'Rezerwy',
@@ -1316,6 +1395,8 @@ export default language({
     'ce.col.retainedEarnings': 'Zyski zatrzymane',
     'ce.col.unclosedProfit': 'Zysk jeszcze niezamknięty',
     'ce.row.opening': 'Stan na początek',
+    'ce.openingBroughtIn':
+      'Stan na początek obejmuje salda otwarcia wprowadzone {date} ({entries}), gdy zaczynają się księgi.',
     'ce.row.profit': 'Zysk okresu',
     'ce.row.contributions': 'Wkłady właścicieli',
     'ce.row.distributions': 'Wypłaty i dywidendy',
@@ -1496,7 +1577,7 @@ export default language({
     'setup.chart': 'Plan kont',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
-    'setup.token': 'Token zatwierdzającego',
+    'setup.token': 'Klucz zatwierdzającego',
     'setup.create': 'Załóż firmę…',
     'setup.confirm.title': 'Założyć tę firmę?',
     'setup.confirm.send': 'Tak, załóż',
@@ -1508,13 +1589,13 @@ export default language({
     'setup.issue.currency': 'Trzyliterowy kod waluty, np. PLN.',
     'setup.issue.start': 'Podaj pierwszy dzień roku obrotowego.',
     'setup.issue.chart': 'Wybierz jeden z planów kont kraju.',
-    'setup.issue.token': 'Podaj token zatwierdzającego.',
-    'setup.refused.token': 'To nie jest token zatwierdzającego.',
-    'setup.refused.agent': 'To token agenta: agenci nie zakładają firmy.',
+    'setup.issue.token': 'Podaj klucz zatwierdzającego.',
+    'setup.refused.token': 'To nie jest klucz zatwierdzającego.',
+    'setup.refused.agent': 'To klucz agenta: agenci nie zakładają firmy.',
     'setup.refused.exists':
       'Firma już istnieje: zakłada się ją raz. Zaloguj się.',
     'setup.refused.notConfigured':
-      'Serwer nie ma skonfigurowanego tokenu zatwierdzającego; powiadom osobę, która go prowadzi.',
+      'Serwer nie ma ustawionego klucza zatwierdzającego; powiadom osobę, która go prowadzi.',
     'setup.refused.invalid': 'Serwer odrzucił pole.',
     'setup.countryHelp':
       'Kraj proponuje poniżej walutę, plan kont, rok obrotowy i format daty; trzy pierwsze można zmienić.',
@@ -1525,20 +1606,20 @@ export default language({
     'setup.dateFormat': 'Format daty',
     'setup.dateFormatHelp': 'Ustala go kraj; nie można go tu zmienić.',
     'setup.tokenHelp':
-      'Zapisany token zatwierdzającego (jest też w pliku approver.token w folderze danych). Pozostaje tylko w tej karcie przeglądarki.',
+      'Zapisany klucz zatwierdzającego (jest też w pliku approver.token w folderze danych). Pozostaje tylko w tej karcie przeglądarki.',
     'setup.tokenFromAbove':
-      'Uzupełniony tokenem pokazanym powyżej. Pozostaje tylko w tej karcie przeglądarki.',
+      'Uzupełniony kluczem pokazanym powyżej. Pozostaje tylko w tej karcie przeglądarki.',
     'setup.tokenShownElsewhere':
-      'Token został już pokazany (na /setup lub przed przeładowaniem): podaj zapisany token.',
+      'Klucz został już pokazany (na /setup lub przed przeładowaniem): podaj zapisany klucz.',
     'setup.confirm.what':
       'To tworzy księgi firmy: firmę, jej plan kont i rok obrotowy, jak poniżej. Robi się to raz.',
     'setup.issue.end':
       'Żaden roczny rok obrotowy nie kończy się tego dnia; podaj pierwszy dzień.',
     'setup.issue.saved':
-      'Najpierw zapisz token zatwierdzającego, potem zaznacz pole.',
+      'Najpierw zapisz klucz zatwierdzającego, potem zaznacz pole.',
     'setup.refused.claim':
-      'Najpierw pokaż token zatwierdzającego powyżej i zapisz go.',
-    'setup.claim.title': 'Twój token zatwierdzającego',
+      'Najpierw pokaż klucz zatwierdzającego powyżej i zapisz go.',
+    'setup.claim.title': 'Twój klucz zatwierdzającego',
     'setup.claim.once': 'Pacioli pokazuje go tylko raz.',
     'setup.claim.save':
       'Zapisz go w menedżerze haseł, zanim przejdziesz dalej.',
@@ -1546,18 +1627,18 @@ export default language({
       'Tworzysz nim firmę, a potem logujesz się i zatwierdzasz.',
     'setup.claim.never':
       'Nigdy nie dawaj go agentowi, nie wklejaj do czatu ani nie zapisuj tam, gdzie agent może go odczytać. Agent, który go ma, może zatwierdzić własną pracę.',
-    'setup.claim.show': 'Pokaż mój token zatwierdzającego',
+    'setup.claim.show': 'Pokaż mój klucz zatwierdzającego',
     'setup.claim.copy': 'Kopiuj',
     'setup.claim.copied': 'Skopiowano.',
     'setup.claim.copyFailed':
       'Nie udało się skopiować: zaznacz go i skopiuj samodzielnie.',
     'setup.claim.notAgain':
-      'Ta strona nie pokaże go ponownie. Po przeładowaniu zniknie: podasz zapisany token.',
-    'setup.claim.saved': 'Token jest zapisany w menedżerze haseł.',
+      'Ta strona nie pokaże go ponownie. Po przeładowaniu zniknie: podasz zapisany klucz.',
+    'setup.claim.saved': 'Klucz jest zapisany w menedżerze haseł.',
     'setup.claim.shown':
-      'Token zatwierdzającego został już pokazany. Podaj poniżej zapisany token.',
+      'Klucz zatwierdzającego został już pokazany. Podaj poniżej zapisany klucz.',
     'setup.claim.browserOnly':
-      'Token pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
+      'Klucz pokazuje się tylko tej stronie, otwartej w przeglądarce na tym komputerze.',
     'setup.dateFormatExample': '{pattern} (np. {example})',
     'sources.pdf.prev': 'Poprzednia strona',
     'sources.pdf.next': 'Następna strona',
@@ -1852,7 +1933,7 @@ export default language({
     'till.title': 'Kasa',
     'till.ownerRun': 'Każdy przy tym ekranie może zatwierdzać.',
     'till.ownerRunHelp':
-      'Ta kasa jest zalogowana tokenem zatwierdzającego, więc oprócz sprzedaży może też zatwierdzać i księgować. Używaj jej tylko w sklepie prowadzonym przez właściciela i wyloguj się przed odejściem.',
+      'Ta kasa jest zalogowana kluczem zatwierdzającego, więc oprócz sprzedaży może też zatwierdzać i księgować. Używaj jej tylko w sklepie prowadzonym przez właściciela i wyloguj się przed odejściem.',
     'till.toClose': 'Zamknij kasę',
     'till.toSessions': 'Zmiany kasowe',
     'till.toTill': 'Wróć do kasy',
@@ -1937,8 +2018,8 @@ export default language({
     'till.issue.discount': 'Rabat to procent od 0 do 100.',
     'till.issue.stock': 'Dostępne tylko {available} {unit}.',
     'till.customer': 'Klient',
-    'till.customerRequired':
-      'Wybierz klienta: ta kasa nie ma klienta domyślnego.',
+    'till.customerRequiredDefault':
+      'Wybierz klienta. Klient domyślny tej kasy to „{name}”.',
     'till.wait.closing':
       'Zmiana {session} jest zamknięta i czeka na zatwierdzenie przez właściciela. Gdy właściciel ją zatwierdzi i zaksięguje, możesz otworzyć własną zmianę.',
     'till.wait.approved':
@@ -2166,7 +2247,7 @@ export default language({
     'till.session.asked': 'Ponownie poproszono o zatwierdzenie:',
     'till.session.requestAgain': 'Poproś ponownie o zatwierdzenie',
     'till.session.againHelp':
-      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się albo został odrzucony). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
+      'Pakiet tej zmiany nie może zostać zaksięgowany w obecnej postaci (zmienił się, został odrzucony albo zatwierdzony wcześniejszym kluczem zatwierdzającego). Poproś ponownie: nowy pakiet bierze szkice zmiany w obecnej postaci, a stary zostaje odłożony.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Gotówka',
@@ -2345,6 +2426,59 @@ export default language({
     'budgets.more.few': '{count} konta więcej',
     'budgets.more.many': '{count} kont więcej',
     'budgets.more.other': '{count} konta więcej',
+    // #93: projects compared (lib/projectComparison.ts).
+    'nav.projectComparison': 'Porównanie projektów',
+    'budgets.toProjects': 'Porównaj projekty (wydarzenia) w kolejnych latach',
+    'budgets.onlyYear':
+      'Tylko pozycje i zapisy projektu {project} w roku tego budżetu. Całe wydarzenie, łącznie z zaliczkami zapłaconymi rok wcześniej:',
+    'budgets.compareProject': 'Porównaj {project} w kolejnych latach',
+    'projects.title': 'Porównanie projektów',
+    'projects.intro':
+      'Projekty obok siebie, np. to samo wydarzenie rok po roku: dla każdego konta budżet, wykonanie i wykonanie jako procent budżetu każdego projektu oraz zmiana względem poprzedniego projektu. Budżety ustala agent; ta strona je pokazuje i niczego nie zmienia.',
+    'projects.toBudgets': 'Wróć do budżetów',
+    'projects.chosen': 'Projekty do porównania, w kolejności',
+    'projects.pick':
+      'Wybierz projekty do porównania, od najstarszego. Każdy porównywany jest z poprzednim.',
+    'projects.earlier': 'Przesuń {project} wcześniej',
+    'projects.later': 'Przesuń {project} później',
+    'projects.remove': 'Usuń {project}',
+    'projects.add': 'Dodaj projekt',
+    'projects.addChoose': 'Wybierz projekt…',
+    'projects.none': 'Nie ma jeszcze projektów. Projekty zakłada się w sekcji',
+    'projects.noneLink': 'Miejsca powstawania kosztów i projekty',
+    'projects.help':
+      'Dane projektu obejmują cały projekt, niezależnie od dat: każdy zaksięgowany zapis z tym projektem i każdą pozycję budżetu, która go wskazuje, w dowolnym roku obrotowym. Koszty zapłacone w roku przed wydarzeniem liczą się więc do tego wydarzenia.',
+    'projects.conflict':
+      '{project} ma pozycje w budżetach {budgets}, oba na rok {year}, więc jego budżet liczyłby się dwa razy. Wybierz poniżej jeden budżet na każdy rok; pozostałe budżety liczą się zawsze.',
+    'projects.overlap.two': '{project} ma dwa budżety na rok {year}:',
+    'projects.overlap.many': '{project} ma {count} budżety na rok {year}:',
+    'projects.countThese': 'Uwzględnij te budżety',
+    'projects.counted':
+      'Uwzględnione budżety tam, gdzie się nakładają: {budgets}.',
+    'projects.chooseAgain': 'Wybierz ponownie',
+    'projects.noRows':
+      'Dla tych projektów nic nie zaplanowano ani nie zaksięgowano.',
+    'projects.frame': 'Porównanie projektów według kont',
+    'projects.percent': '% budżetu',
+    'projects.change': 'Zmiana względem {previous}',
+    'projects.changePercent': 'Zmiana %',
+    'projects.changeFrom': 'Zmiana względem',
+    'projects.figuresLine': 'Budżet {budget} · Wykonanie {actual} · {percent}',
+    'projects.figuresNoBudget': 'Brak budżetu · Wykonanie {actual}',
+    'projects.changeLine': 'Zmiana względem {previous}: {amount} ({percent})',
+    'projects.changeLineAmount': 'Zmiana względem {previous}: {amount}',
+    'projects.section.income': 'Przychody',
+    'projects.section.expense': 'Koszty',
+    'projects.total.income': 'Przychody razem',
+    'projects.total.expense': 'Koszty razem',
+    'projects.net': 'Wynik (przychody − koszty)',
+    'projects.noBudget': 'brak budżetu',
+    'projects.budgetsTitle': 'Budżety zsumowane dla każdego projektu',
+    'projects.budgetsSummed': 'Zsumowane budżety',
+    'projects.budgetsOf': '{project}: {budgets}',
+    'projects.budgetsNone': '{project}: brak budżetu',
+    'projects.whole':
+      'Wykonanie liczone jest w kierunku konta: przychody to pieniądze zarobione (Ma − Wn), koszty to pieniądze wydane (Wn − Ma). Zapisy zamknięcia roku są pominięte. Sumy obejmują konta bez budżetu: budżet sumy obejmuje konta, które mają budżet, a wykonanie wszystkie konta, więc koszt bez budżetu podnosi procent sumy. Budżet wyniku liczy sekcję bez budżetu jako 0. Procenty zaokrąglone do jednego miejsca po przecinku; „—” oznacza brak podstawy do dzielenia.',
     // r45: an account disabled after the approval (postsToDisabled).
     'disabled.title': 'Księgowanie się zatrzyma: konto jest wyłączone',
     'disabled.item': '{document} księguje na {accounts}, obecnie wyłączone.',
@@ -2491,11 +2625,11 @@ export default language({
     'orders.col.billed': 'Zafakturowano',
     'orders.col.returned': 'Zwrócono',
     'orders.col.lineLeft': 'Pozostało',
-    'orders.status.draft': 'Wersja robocza',
+    'orders.status.draft': 'Szkic',
     'orders.status.confirmed': 'Potwierdzone',
     'orders.status.closed': 'Zamknięte',
     'orders.status.cancelled': 'Anulowane',
-    'orders.state.open': 'Nic jeszcze nie wydano ani nie zafakturowano',
+    'orders.state.open': 'Nie wydano',
     'orders.state.partlyDone': 'Częściowo wydane lub zafakturowane',
     'orders.state.delivered': 'Wydane, nie w pełni zafakturowane',
     'orders.state.billed': 'Zafakturowane, nie w pełni wydane',
@@ -2504,8 +2638,7 @@ export default language({
     // only), sales or purchase alike.
     'orders.state.toBill': 'Do zafakturowania',
     'orders.state.partlyBilled': 'Częściowo zafakturowane',
-    'orders.state.purchase.open':
-      'Nic jeszcze nie przyjęto ani nie zafakturowano',
+    'orders.state.purchase.open': 'Nie przyjęto',
     'orders.state.purchase.partlyDone': 'Częściowo przyjęte lub zafakturowane',
     'orders.state.purchase.delivered': 'Przyjęte, nie w pełni zafakturowane',
     'orders.state.purchase.billed': 'Zafakturowane, nie w pełni przyjęte',
@@ -2549,7 +2682,7 @@ export default language({
     'orders.terms': 'Warunki',
     'orders.documents': 'Utworzone z tego zamówienia',
     'orders.noDocuments': 'Nic jeszcze z niego nie utworzono.',
-    'orders.made.draft': 'Wersja robocza',
+    'orders.made.draft': 'Szkic',
     'orders.made.posted': 'Zaksięgowany',
     'orders.made.cancelled': 'Anulowany',
     'orders.refusal.ORDER_QUANTITY_REFUSED':
@@ -2615,7 +2748,7 @@ export default language({
       'Otwarto już tyle firm, ile może być otwartych jednocześnie. Zapytaj osobę prowadzącą tę instalację.',
     'companies.refused.noDataDir':
       'Własna firma tej instalacji nie jest jeszcze w pliku, więc nie można założyć kolejnej.',
-    'companies.col.actions': 'Działania',
+    'companies.col.actions': 'Co możesz zrobić',
     'companies.col.archivedAt': 'Zarchiwizowano',
     'companies.rename': 'Zmień nazwę',
     'companies.archive': 'Archiwizuj',
@@ -2638,9 +2771,9 @@ export default language({
     'companies.act.what.rename':
       'Tylko nazwa firmy; jej identyfikator, księgi i klucze zostają.',
     'companies.act.what.archive':
-      '{name} zostanie zamknięta: jej klucze przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a jej obszar roboczy zostanie zwolniony. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
     'companies.act.what.unarchive':
-      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami.',
+      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami, bez połączonego obszaru roboczego.',
     'companies.act.what.reveal':
       'Klucz zatwierdzającego pojawi się tylko na tej stronie, a pokazanie zostanie zapisane. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
     'companies.act.send.rename': 'Zmień nazwę',
@@ -2796,7 +2929,7 @@ export default language({
     'cashiers.refused.tokenInvalid':
       'Ten login kasjera nie działa: został cofnięty, jest nieznany albo należy do firmy, która nie jest otwarta. Poproś zatwierdzającego o nowy.',
     'cashiers.refused.notAllowed':
-      'Login kasjera działa tylko przy kasie; to wymaga loginu zatwierdzającego.',
+      'Login kasjera działa tylko przy kasie; to wymaga klucza zatwierdzającego.',
     'cashiers.refused.fields':
       'Podaj imię i nazwisko kasjera: najwyżej 140 znaków, bez znaków sterujących.',
     'cashiers.refused.approverFields':
@@ -2917,6 +3050,11 @@ export default language({
     'app.role.owner': 'Właściciel',
     'app.role.approver': 'Zatwierdzający',
     'app.role.cashier': 'Kasjer',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Sprzedaż',
+    'nav.purchases': 'Zakupy',
+    'nav.waiting': 'Czeka: {count}',
+    'app.menuWaiting': 'Czeka na zatwierdzenie: {count}',
     // #68 P2 (S1-1, S3-8, S3-11): odrzucone wywołania agenta i jego klucz.
     'agentAccess.reason.cashier_sign_ins':
       'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
@@ -3006,7 +3144,7 @@ export default language({
       'W RealTimeX: trzymaj go w sekretach RealTimeX i podaj agentowi nazwę tej pozycji.',
     'agentKey.where.fileQ': 'Gdzie jest na tym komputerze?',
     'agentKey.where.file':
-      'W pliku agent.token, w folderze danych Pacioli, obok pliku tokenu zatwierdzającego.',
+      'W pliku agent.token, w folderze danych Pacioli, obok approver.token.',
     'agentKey.never':
       'Nigdy nie wklejaj klucza do czatu i nigdy nie dawaj agentowi swojego klucza zatwierdzającego.',
     'agentKey.confirm.title': 'Pokazać klucz agenta?',
@@ -3108,6 +3246,16 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który mają ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił, dopóki właściciel nie połączy jednej z nich.',
     'agentAccess.askOwnerTied': 'Poproś właściciela na stronie Firmy.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'Klucz agenta tej firmy przyszedł o {at} z obszaru roboczego RealTimeX, który miały ustawiony dwie tutejsze firmy, więc Pacioli go odrzucił. Od {linkedAt} ta firma jest połączona z tym obszarem jako jedyna firma, która ma go jeszcze ustawiony. Jeśli jej agent już działa, odrzuć ten alert.',
+    'agentAccess.other.contestTwo':
+      '{names} mają ustawiony ten sam obszar roboczy, {slug}, więc żadna z nich nie jest połączona.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Działania',
+    'companies.actionsFor': 'Działania: {name}',
+    'companies.workspace.contestRefusedOnce':
+      '(1 odrzucone wywołanie z niego, {since})',
     'agentAccess.short.workspace_tied':
       'Z obszaru roboczego, który mają ustawiony dwie firmy',
     'companies.workspace.refused.workspace_tied':
@@ -3137,6 +3285,97 @@ export default language({
       'Masz teraz kilka firm, więc każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Bez niego jego wywołania są odrzucane.',
     'companies.agents.showMain': 'Pokaż klucz agenta firmy głównej',
     'companies.agents.done': 'Gotowe',
+    // Task 70 (#70 S2-1): the approvals inbox.
+    'inbox.tab.waiting': 'Czekają na Ciebie',
+    'inbox.tab.waitingCount': 'Czekają na Ciebie ({count})',
+    'inbox.tab.decided': 'Rozstrzygnięte',
+    'inbox.filter.label': 'Pokaż',
+    'inbox.filter.all': 'Wszystkie rozstrzygnięte',
+    'inbox.reviewOldest': 'Sprawdź najstarszy wniosek',
+    'inbox.loadError':
+      'Nie udało się wczytać zatwierdzeń. Nic nie zostało rozstrzygnięte ani zaksięgowane.',
+    'inbox.retry': 'Spróbuj ponownie',
+    'inbox.empty.waiting': 'Wszystko załatwione.',
+    'inbox.empty.waitingAction': 'Nic z tym działaniem nie czeka na Ciebie.',
+    'inbox.empty.decided': 'Nic jeszcze nie zostało rozstrzygnięte.',
+    'inbox.empty.decidedFilter':
+      'Nic rozstrzygniętego nie pasuje do tego filtra.',
+    'inbox.toDecided': 'Zobacz rozstrzygnięte',
+    'inbox.partiesMore': '{first} i jeszcze {count}',
+    'inbox.askedAt': 'Wniosek z {when}',
+    // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
+    'inbox.approvedBy': 'Zatwierdzone przez: {name}',
+    'inbox.rejectedBy': 'Odrzucone przez: {name}',
+    'inbox.approvedByDelegate': 'Zatwierdzone przez pełnomocnika',
+    'inbox.rejectedByDelegate': 'Odrzucone przez pełnomocnika',
+    'inbox.replacedBy': 'ponowiony jako {id}',
+    'inbox.new': 'Utwórz',
+    'inbox.changedSingle':
+      'Ten dokument zmienił się od wniosku. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
+    'inbox.atTill': 'przy kasie',
+    'inbox.daysAgo.one': '{count} dzień temu',
+    'inbox.daysAgo.few': '{count} dni temu',
+    'inbox.daysAgo.many': '{count} dni temu',
+    'inbox.daysAgo.other': '{count} dnia temu',
+    'inbox.posted': 'Zaksięgowano {posted} z {documents}',
+    'inbox.agentNote': 'Agent:',
+    'inbox.tillSession': 'Zamknięcie zmiany',
+    'inbox.shown': 'Pokazano {shown} z {total}',
+    'inbox.showMore': 'Pokaż więcej',
+    'inbox.n.SalesInvoice.one': '{count} faktura sprzedaży',
+    'inbox.n.SalesInvoice.few': '{count} faktury sprzedaży',
+    'inbox.n.SalesInvoice.many': '{count} faktur sprzedaży',
+    'inbox.n.SalesInvoice.other': '{count} faktury sprzedaży',
+    'inbox.n.SalesInvoice.return.one': '{count} faktura korygująca sprzedaży',
+    'inbox.n.SalesInvoice.return.few': '{count} faktury korygujące sprzedaży',
+    'inbox.n.SalesInvoice.return.many': '{count} faktur korygujących sprzedaży',
+    'inbox.n.SalesInvoice.return.other':
+      '{count} faktury korygującej sprzedaży',
+    'inbox.n.PurchaseInvoice.one': '{count} faktura zakupu',
+    'inbox.n.PurchaseInvoice.few': '{count} faktury zakupu',
+    'inbox.n.PurchaseInvoice.many': '{count} faktur zakupu',
+    'inbox.n.PurchaseInvoice.other': '{count} faktury zakupu',
+    'inbox.n.PurchaseInvoice.return.one': '{count} faktura korygująca zakupu',
+    'inbox.n.PurchaseInvoice.return.few': '{count} faktury korygujące zakupu',
+    'inbox.n.PurchaseInvoice.return.many': '{count} faktur korygujących zakupu',
+    'inbox.n.PurchaseInvoice.return.other':
+      '{count} faktury korygującej zakupu',
+    'inbox.n.Payment.one': '{count} płatność',
+    'inbox.n.Payment.few': '{count} płatności',
+    'inbox.n.Payment.many': '{count} płatności',
+    'inbox.n.Payment.other': '{count} płatności',
+    'inbox.n.Payment.Receive.one': '{count} płatność przychodząca',
+    'inbox.n.Payment.Receive.few': '{count} płatności przychodzące',
+    'inbox.n.Payment.Receive.many': '{count} płatności przychodzących',
+    'inbox.n.Payment.Receive.other': '{count} płatności przychodzącej',
+    'inbox.n.Payment.Pay.one': '{count} płatność wychodząca',
+    'inbox.n.Payment.Pay.few': '{count} płatności wychodzące',
+    'inbox.n.Payment.Pay.many': '{count} płatności wychodzących',
+    'inbox.n.Payment.Pay.other': '{count} płatności wychodzącej',
+    'inbox.n.JournalEntry.one': '{count} polecenie księgowania',
+    'inbox.n.JournalEntry.few': '{count} polecenia księgowania',
+    'inbox.n.JournalEntry.many': '{count} poleceń księgowania',
+    'inbox.n.JournalEntry.other': '{count} polecenia księgowania',
+    'inbox.n.Shipment.one': '{count} wydanie zewnętrzne (WZ)',
+    'inbox.n.Shipment.few': '{count} wydania zewnętrzne (WZ)',
+    'inbox.n.Shipment.many': '{count} wydań zewnętrznych (WZ)',
+    'inbox.n.Shipment.other': '{count} wydania zewnętrznego (WZ)',
+    'inbox.n.Shipment.return.one': '{count} zwrot od odbiorcy',
+    'inbox.n.Shipment.return.few': '{count} zwroty od odbiorców',
+    'inbox.n.Shipment.return.many': '{count} zwrotów od odbiorców',
+    'inbox.n.Shipment.return.other': '{count} zwrotu od odbiorcy',
+    'inbox.n.PurchaseReceipt.one': '{count} przyjęcie zewnętrzne (PZ)',
+    'inbox.n.PurchaseReceipt.few': '{count} przyjęcia zewnętrzne (PZ)',
+    'inbox.n.PurchaseReceipt.many': '{count} przyjęć zewnętrznych (PZ)',
+    'inbox.n.PurchaseReceipt.other': '{count} przyjęcia zewnętrznego (PZ)',
+    'inbox.n.PurchaseReceipt.return.one': '{count} zwrot do dostawcy',
+    'inbox.n.PurchaseReceipt.return.few': '{count} zwroty do dostawców',
+    'inbox.n.PurchaseReceipt.return.many': '{count} zwrotów do dostawców',
+    'inbox.n.PurchaseReceipt.return.other': '{count} zwrotu do dostawcy',
+    'inbox.n.StockMovement.one': '{count} dokument magazynowy',
+    'inbox.n.StockMovement.few': '{count} dokumenty magazynowe',
+    'inbox.n.StockMovement.many': '{count} dokumentów magazynowych',
+    'inbox.n.StockMovement.other': '{count} dokumentu magazynowego',
     // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
     'time.zoned': '{time} ({zone})',
     'time.heading': '{heading} ({zone})',
