@@ -641,13 +641,14 @@ async function saveValue(c: DonorContribution, row: string) {
                     >{{ r.name }}</router-link
                   >
                   · <span class="tnum">{{ day(r.date) }}</span> ·
-                  <span class="tnum">{{ amt(r.amount) }}</span
-                  >{{
+                  <!-- One text: the sentence opens with its own comma. -->
+                  <span class="tnum">{{
+                    amt(r.amount) +
                     t('donors.laterCreditNote', {
                       gift: a.laterYear.gift,
                       year: String(a.laterYear.giftYear),
                     })
-                  }}
+                  }}</span>
                 </li>
               </template>
               <li v-else>
