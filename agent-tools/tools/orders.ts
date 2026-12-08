@@ -345,6 +345,18 @@ function progressOf(progress: OrderLineProgress[], status: string) {
   };
 }
 
+/**
+ * #75 task 75 v2: an order's state alone, as get_order gives it (for the
+ * quote page's list of the orders made from a quote).
+ */
+export async function orderStateOf(
+  fyo: Fyo,
+  ref: OrderRef
+): Promise<string> {
+  const o = await loadOrder(fyo, ref);
+  return progressOf(await orderProgress(fyo, o), o.status ?? 'draft').state;
+}
+
 /** The documents made from an order (invoices, transfers), any state. */
 async function madeFrom(fyo: Fyo, o: Order) {
   const out: {
