@@ -921,6 +921,113 @@ test('v2 addendum 2–3: the 250 test on the contribution, the 75 on the payment
   t.notOk(ack('Donor Pi') || ack('Donor Omicron'), 'neither needs a letter');
 });
 
+test('v3 P1: a gift entry still cancels after its account stops being a contribution account (core-dev, lead a)', async (t) => {
+  await write('create_account', {
+    name: 'Appeal Gifts',
+    parentAccount: 'Donations and Sponsorships',
+    isGroup: false,
+  });
+  await write('create_party', { name: 'Donor Upsilon', role: 'Customer' });
+  const je = await journal('2026-07-07', [
+    { account: 'Cash', debit: '500.00' },
+    { account: 'Appeal Gifts', credit: '500.00', party: 'Donor Upsilon' },
+  ]);
+  await write('set_account_contribution', {
+    account: 'Appeal Gifts',
+    contribution: 'None',
+  });
+  const posted = await fyo.doc.getDoc('JournalEntry', je, {
+    skipDocumentCache: true,
+  });
+  // A posted entry's lines don't change through the document: the core
+  // keeps them (what lead's option (a) relies on).
+  const line = (posted.accounts as Any[])[1];
+  await line.set('party', 'Donor Beta');
+  const edited = await posted.sync().then(
+    () => null,
+    (e: Error) => e
+  );
+  const stored = (await fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['party'],
+    filters: { parent: je, account: 'Appeal Gifts' },
+  })) as Any[];
+  t.ok(
+    edited !== null || stored[0].party === 'Donor Upsilon',
+    `a posted line's party is not changed by a re-save (${
+      edited?.message ?? 'kept'
+    })`
+  );
+  const fresh = await fyo.doc.getDoc('JournalEntry', je, {
+    skipDocumentCache: true,
+  });
+  const cancelled = await fresh.cancel().then(
+    () => null,
+    (e: Error) => e
+  );
+  t.equal(
+    cancelled?.message ?? null,
+    null,
+    'cancelled, not JOURNAL_PARTY_NOT_ALLOWED'
+  );
+  const live = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['name'],
+    filters: { referenceName: je, reverted: false },
+  })) as Any[];
+  t.equal(live.length, 0, 'its ledger rows are reverted');
+  const draft = await write('create_draft_journal_entry', {
+    date: '2026-07-08',
+    userRemark: 'gift',
+    lines: [
+      { account: 'Cash', debit: '5.00' },
+      { account: 'Appeal Gifts', credit: '5.00', party: 'Donor Upsilon' },
+    ],
+  }).catch((e: AgentToolError) => e);
+  t.ok(
+    draft instanceof AgentToolError &&
+      JSON.stringify(draft.details).includes('JOURNAL_PARTY_NOT_ALLOWED'),
+    'a new entry naming a donor on it is refused'
+  );
+});
+
+test("v3 P2: a payee's gift by journal entry doesn't lower their 1099 total (core-dev)", async (t) => {
+  await write('create_party', { name: 'Board Member Phi', role: 'Supplier' });
+  await write('set_party_1099', {
+    party: 'Board Member Phi',
+    is1099Payee: true,
+    form: 'MISC',
+    box: '10',
+    tin: '123-45-6789',
+  });
+  const payable = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountType: 'Payable', isGroup: false },
+      orderBy: 'name',
+    })) as Any[]
+  )[0].name as string;
+  await journal('2026-03-03', [
+    { account: payable, debit: '1000.00', party: 'Board Member Phi' },
+    { account: 'Cash', credit: '1000.00' },
+  ]);
+  D.phiGift = await gift('Board Member Phi', '2026-04-04', '500.00');
+  const r = await read('get_1099_totals', { year: 2026 });
+  const phi = r.reportable.find((p: Any) => p.party === 'Board Member Phi');
+  t.equal(phi?.total, '1000.00', 'paid 1,000: the 500 gift is not a refund');
+  t.ok(phi, 'and still reportable (MISC 10: 600)');
+  t.notOk(
+    JSON.stringify(phi?.documents ?? []).includes(D.phiGift),
+    'the gift entry is not one of its documents'
+  );
+  t.ok(
+    contribution(
+      await read('get_donor_contributions', { year: 2026 }),
+      'Board Member Phi',
+      D.phiGift
+    ),
+    'and it is their contribution'
+  );
+});
+
 test('views and the approver POSTs', async (t) => {
   const v = await view('donors', { year: '2026' });
   t.equal(v.status, 200);
