@@ -29,8 +29,7 @@ import { ReadTool, ToolContext } from '../types';
 const describeSchemaInput = s.object({
   schemaName: s.string({
     max: 100,
-    description:
-      'Record type, e.g. "SalesInvoice", "Payment", "Party", "Item".',
+    description: 'Record type, e.g. "SalesInvoice", "Payment", "Party", "Item".',
   }),
 });
 
@@ -101,8 +100,7 @@ export const describeSchema: ReadTool = {
       naming: schema.naming ?? null,
       fields: describeFields(ctx, schema.name, 1),
       conventions: {
-        money:
-          'Currency fields are exchanged as decimal strings, e.g. "1250.00".',
+        money: 'Currency fields are exchanged as decimal strings, e.g. "1250.00".',
         dates: 'Dates are exchanged as YYYY-MM-DD.',
       },
     });
@@ -126,11 +124,7 @@ export const getCompanyContext: ReadTool = {
       orderBy: 'name',
       order: 'asc',
     });
-    const taxes = await fyo.db.getAllRaw('Tax', {
-      fields: ['name'],
-      orderBy: 'name',
-      order: 'asc',
-    });
+    const taxes = await fyo.db.getAllRaw('Tax', { fields: ['name'], orderBy: 'name', order: 'asc' });
     const taxDetails = await fyo.db.getAllRaw('TaxDetail', {
       fields: ['parent', 'account', 'rate'],
     });
@@ -168,14 +162,12 @@ export const getCompanyContext: ReadTool = {
         writeOffAccount: acc.writeOffAccount ?? null,
       },
       // A disabled account (set_account_disabled) takes no new drafts.
-      accounts: accounts
-        .filter((a) => !a.disabled)
-        .map((a) => ({
-          name: a.name,
-          rootType: a.rootType,
-          accountType: a.accountType || null,
-          parentAccount: a.parentAccount || null,
-        })),
+      accounts: accounts.filter((a) => !a.disabled).map((a) => ({
+        name: a.name,
+        rootType: a.rootType,
+        accountType: a.accountType || null,
+        parentAccount: a.parentAccount || null,
+      })),
       taxTemplates: taxes.map((t) => ({
         name: t.name,
         details: taxDetails
@@ -192,19 +184,13 @@ export const getCompanyContext: ReadTool = {
 };
 
 const outstandingInput = s.object({
-  party: s.optional(
-    s.string({ max: 200, description: 'Only invoices for this party.' })
-  ),
+  party: s.optional(s.string({ max: 200, description: 'Only invoices for this party.' })),
 });
 
-function outstandingTool(
-  schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVOICE
-): ReadTool {
+function outstandingTool(schemaName: typeof SALES_INVOICE | typeof PURCHASE_INVOICE): ReadTool {
   const sales = schemaName === SALES_INVOICE;
   return {
-    name: sales
-      ? 'list_outstanding_invoices'
-      : 'list_outstanding_purchase_invoices',
+    name: sales ? 'list_outstanding_invoices' : 'list_outstanding_purchase_invoices',
     kind: 'read',
     description: sales
       ? 'Submitted, uncancelled sales invoices with a non-zero outstanding amount (unpaid or partly paid; money customers owe), oldest first, with the total outstanding.'
@@ -212,26 +198,11 @@ function outstandingTool(
     input: outstandingInput,
     async run(ctx, input: InferShape<typeof outstandingInput.shape>) {
       const { fyo } = ctx;
-      const filters: Record<string, unknown> = {
-        submitted: true,
-        cancelled: false,
-      };
+      const filters: Record<string, unknown> = { submitted: true, cancelled: false };
       if (input.party) filters.party = input.party;
 
       const rows = (await fyo.db.getAll(schemaName, {
-        fields: [
-          'name',
-          'party',
-          'date',
-          'currency',
-          'exchangeRate',
-          'grandTotal',
-          'baseGrandTotal',
-          'outstandingAmount',
-          'submitted',
-          'cancelled',
-          'returnAgainst',
-        ],
+        fields: ['name', 'party', 'date', 'currency', 'exchangeRate', 'grandTotal', 'baseGrandTotal', 'outstandingAmount', 'submitted', 'cancelled', 'returnAgainst'],
         filters: filters as never,
         orderBy: 'date',
         order: 'asc',
@@ -253,11 +224,7 @@ function outstandingTool(
       const foreignTotals: Record<string, Money> = {};
       for (const r of open) {
         if (!isForeignCurrencyDoc(fyo, r.currency) || r.returnAgainst) continue;
-        const position = await foreignInvoicePosition(
-          fyo,
-          schemaName,
-          r.name as string
-        );
+        const position = await foreignInvoicePosition(fyo, schemaName, r.name as string);
         if (!position) continue;
         foreign.set(r.name as string, {
           currency: position.currency,
@@ -265,9 +232,7 @@ function outstandingTool(
           grandTotal: moneyToString(r.grandTotal),
           outstanding: moneyToString(position.foreign),
         });
-        foreignTotals[position.currency] = (
-          foreignTotals[position.currency] ?? fyo.pesa(0)
-        ).add(position.foreign);
+        foreignTotals[position.currency] = (foreignTotals[position.currency] ?? fyo.pesa(0)).add(position.foreign);
       }
 
       return {
@@ -278,10 +243,7 @@ function outstandingTool(
         ),
         count: open.length,
         totalOutstanding: moneyToString(
-          sumMoney(
-            fyo,
-            open.map((r) => r.outstandingAmount as Money)
-          )
+          sumMoney(fyo, open.map((r) => r.outstandingAmount as Money))
         ),
         invoices: open.map((r) => ({
           name: r.name,
@@ -291,9 +253,7 @@ function outstandingTool(
           outstandingAmount: moneyToString(r.outstandingAmount),
           status: docStatus(r as unknown as Doc),
           isReturn: Boolean(r.returnAgainst),
-          ...(foreign.has(r.name as string)
-            ? { foreign: foreign.get(r.name as string) }
-            : {}),
+          ...(foreign.has(r.name as string) ? { foreign: foreign.get(r.name as string) } : {}),
         })),
       };
     },
@@ -301,8 +261,7 @@ function outstandingTool(
 }
 
 export const listOutstandingInvoices = outstandingTool(SALES_INVOICE);
-export const listOutstandingPurchaseInvoices =
-  outstandingTool(PURCHASE_INVOICE);
+export const listOutstandingPurchaseInvoices = outstandingTool(PURCHASE_INVOICE);
 
 const agentActionsInput = s.object({
   agentId: s.optional(s.string({ max: 200 })),
@@ -314,10 +273,7 @@ const agentActionsInput = s.object({
     })
   ),
   referenceName: s.optional(
-    s.string({
-      max: 200,
-      description: 'Document name, e.g. "SINV-1001" or "PAY-1003".',
-    })
+    s.string({ max: 200, description: 'Document name, e.g. "SINV-1001" or "PAY-1003".' })
   ),
   idempotencyKey: s.optional(s.string({ max: 200 })),
   status: s.optional(s.enum(['pending', 'completed', 'failed'] as const)),
