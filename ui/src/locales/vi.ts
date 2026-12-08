@@ -53,9 +53,16 @@ export default language({
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Mã người duyệt hoặc mã đăng nhập của thu ngân',
+    'signin.token': 'Dán mã đăng nhập của bạn',
     'signin.name': 'Tên của bạn',
     'signin.nameHelp': 'Được ghi kèm mỗi quyết định của bạn.',
+    'signin.where.line':
+      'Mã người duyệt của chủ doanh nghiệp được lưu trên máy tính chạy Pacioli.',
+    'signin.where.title': 'Mã ở đâu?',
+    'signin.cashierLabel':
+      'Thu ngân? Dán mã đăng nhập chủ doanh nghiệp đã đưa cho bạn; không cần nhập tên.',
+    'signin.as': 'Đăng nhập với tên {name}',
+    'signin.notYou': 'Không phải bạn?',
     'signin.submit': 'Đăng nhập',
     'signin.checking': 'Đang kiểm tra…',
     'signin.session':
@@ -699,6 +706,10 @@ export default language({
     'bs.totalLiabilityAndEquity': 'Tổng nợ phải trả và vốn chủ sở hữu',
     'bs.profitBroughtForward': 'Lợi nhuận kỳ trước chuyển sang',
     'bs.profitForPeriod': 'Lợi nhuận trong kỳ',
+    'chart.empty': 'Năm nay chưa có gì được ghi sổ.',
+    'chart.emptyNext':
+      'Hãy nhờ agent ghi lại hóa đơn bán và hóa đơn mua của bạn; chúng hiện ở đây sau khi bạn duyệt.',
+    'chart.emptyLink': 'Mở Phê duyệt',
     'chart.title': 'Năm tài chính này',
     'chart.range':
       'Từ {from} đến {to}, đơn vị {currency}. Lấy từ báo cáo kết quả kinh doanh và sổ các tài khoản ngân hàng.',
@@ -779,7 +790,7 @@ export default language({
     'home.waitingCountChanged':
       '{what} đang chờ, trong đó {changed} đã thay đổi từ khi xin duyệt',
     'home.bankHidden.other':
-      '{count} tài khoản ngân hàng không có số dư, sao kê hay dòng sao kê không được liệt kê ở đây.',
+      '{count} tài khoản ngân hàng chưa có gì nên không được hiển thị.',
     'list.and': ' và ',
     'count.batch.other': '{count} lô',
     'count.single.other': '{count} yêu cầu đơn lẻ',
@@ -1113,8 +1124,7 @@ export default language({
     'settings.second.what':
       'Khi bật, không ai được tự duyệt chứng từ mình lập trên giao diện duyệt: người khác phải duyệt. Chứng từ do agent lập không bị ảnh hưởng; chúng luôn cần người duyệt.',
     'settings.second.state': 'Hiện tại: {state}',
-    'settings.second.turnOn': 'Bật',
-    'settings.second.turnOff': 'Tắt',
+    'settings.second.switch': 'Cần thêm một người thứ hai duyệt',
     'settings.reason': 'Lý do (bắt buộc, lưu cùng thay đổi)',
     'settings.reasonHelp':
       'Ghi lại là thao tác của người duyệt {name} (Human).',
@@ -1204,6 +1214,8 @@ export default language({
       'Không chứng từ nào ghi ngày từ {date} trở về trước, trong kỳ này hay kỳ trước, được ghi sổ hay hủy cho đến khi người duyệt mở lại.',
     'close.confirm.stillOpen':
       'Còn dở dang trong kỳ: {count}. Sau khi khóa, các chứng từ nháp và yêu cầu duyệt đó không thể ghi sổ cho đến khi mở lại.',
+    'close.confirm.openList': 'Những việc còn dở dang:',
+    'close.reviewOpen.other': 'Xem {count} việc còn dở dang',
     'close.confirm.closeSend': 'Có, khóa sổ',
     'close.confirm.moveTitle': 'Mở lại: chỉ khóa đến hết ngày {date}?',
     'close.confirm.moveWhat':
@@ -2637,6 +2649,9 @@ export default language({
     'companies.new.title': 'Công ty mới',
     'companies.new.intro':
       'Một công ty riêng trên bản cài đặt này, với sổ sách và mã riêng.',
+    'companies.new.advanced': 'Nâng cao',
+    'companies.keyRule':
+      'Hiện lại một mã: mã agent của bất kỳ công ty nào, và mã người duyệt của một công ty thêm, có thể được hiện lại ở đây, và mỗi lần đều được ghi lại. Mã người duyệt của chính bạn và mã đăng nhập của thu ngân không bao giờ được hiện lại.',
     'companies.new.id': 'Mã định danh',
     'companies.new.idHelp':
       'Chữ thường, chữ số và gạch nối, tối đa 40 ký tự; đó là tên thư mục của công ty.',
@@ -2835,6 +2850,10 @@ export default language({
     'dims.col.project': 'Dự án',
     'dims.col.party': 'Đối tác',
     'dims.col.status': 'Trạng thái',
+    'dims.col.income': 'Thu nhập',
+    'dims.col.cost': 'Chi phí',
+    'dims.ytd': 'Từ đầu năm đến nay, {from} – {to}',
+    'dims.toPl': 'Lãi lỗ theo trung tâm chi phí',
     'dims.open': 'đang mở',
     'dims.closed': 'đã đóng',
     'cashiers.refused.tokenInvalid':
@@ -3095,9 +3114,9 @@ export default language({
     'companies.link': 'Liên kết với không gian làm việc',
     'companies.act.title.replaceKey': 'Thay mã agent của {name}',
     'companies.act.what.replaceKey':
-      '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Liên kết không gian làm việc vẫn giữ. Được ghi vào nhật ký của bạn.',
+      '{name} nhận mã agent mới, hiện ngay bây giờ; bạn có thể hiện lại ở đây, và mỗi lần đều được ghi lại. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Liên kết không gian làm việc vẫn giữ. Được ghi vào nhật ký của bạn.',
     'companies.act.what.replaceKeyUnlinked':
-      '{name} nhận mã agent mới, chỉ hiện một lần trên trang này. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Công ty chưa liên kết với không gian làm việc nào. Được ghi vào nhật ký của bạn.',
+      '{name} nhận mã agent mới, hiện ngay bây giờ; bạn có thể hiện lại ở đây, và mỗi lần đều được ghi lại. Mã cũ bị từ chối từ lệnh gọi tiếp theo, dù nó ở đâu. Công ty chưa liên kết với không gian làm việc nào. Được ghi vào nhật ký của bạn.',
     'companies.act.then.replaceKey':
       'Sau đó, hãy đặt mã mới vào secret của không gian làm việc {slug} trong RealTimeX (Cài đặt → Bí mật [Settings → Secrets]), thay cho mã cũ.',
     'companies.act.then.replaceKeyUnlinked':
@@ -3105,7 +3124,7 @@ export default language({
     'companies.act.send.replaceKey': 'Thay mã',
     'companies.act.title.unlink': 'Bỏ liên kết {name} khỏi {slug}',
     'companies.act.what.unlink':
-      '{name} không còn liên kết với không gian làm việc {slug} và nhận mã agent mới, chỉ hiện một lần trên trang này, nên không gian cũ không dùng được nữa. Được ghi vào nhật ký của bạn.',
+      '{name} không còn liên kết với không gian làm việc {slug} và nhận mã agent mới, nên không gian cũ không dùng được nữa. Mã mới hiện ngay bây giờ; bạn có thể hiện lại ở đây, và mỗi lần đều được ghi lại. Được ghi vào nhật ký của bạn.',
     'companies.act.then.unlink':
       'Sau đó, hãy đặt mã mới vào secret của không gian làm việc giữ sổ sách của {name} từ nay (RealTimeX, Cài đặt → Bí mật [Settings → Secrets]), và xoá secret của không gian cũ.',
     'companies.act.send.unlink': 'Bỏ liên kết',

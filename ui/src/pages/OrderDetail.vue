@@ -28,6 +28,7 @@ import { unitLabel } from '../lib/till';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
+import { documentTone } from '../lib/statusTone';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
 import Card from '../components/ui/Card.vue';
@@ -92,13 +93,8 @@ const stateWords = computed(() => {
   // #75 (lead r111): a state with no words shows no badge, never raw.
   return k ? t(k) : null;
 });
-const statusTone = computed(() =>
-  o.value?.status === 'draft'
-    ? 'warning'
-    : o.value?.status === 'confirmed'
-    ? 'info'
-    : 'default'
-);
+/** #76 S4-3: the documents' status colours (lib/statusTone). */
+const statusTone = computed(() => documentTone(o.value?.status));
 /** A quantity with its unit in words ("Unit" is the core's default name). */
 const qty = (q: number, unit: string | null) =>
   unit ? `${num(q)} ${unitLabel(unit)}` : num(q);

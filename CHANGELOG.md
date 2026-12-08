@@ -22,6 +22,14 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - For the navigation, the server counts what waits without loading any request (`GET /api/approvals?kind=all&waiting=1&limit=0`). The inbox list (`kind=all`) also takes `status`, `action` and `waiting=0`. Nothing stored, signed or posted changes.
 
 ### Changed
+- **The owner pages are plainer** ([#76](https://github.com/therealtimex/pacioli/issues/76), task 76, from Product/UX's review of v0.4.0).
+  - **Sign in** asks you to "Paste your sign-in key", says in one line where the owner's key is kept, and puts the file and the copy command behind **Where is it?**. It remembers the last name used on this device (never anything from the key) and shows "Signing in as …" with **Not you?**. Cashiers have their own line.
+  - **Cost centres** shows each centre's income and cost for the year to date, with a link to the profit and loss by cost centre.
+  - **Companies** puts a new company's id behind **Advanced**, and says once when a key can be shown again: any company's agent key, and a further company's approver key, each time recorded; never your own approver key or a cashier's sign-in. Replace agent key and Unlink no longer say the new key is shown only once.
+  - **Month end**, while the period isn't ready, offers **Review the N open items** first; closing anyway is second, and its confirmation lists what stays open.
+  - **Settings**: "Require a second approver" is a switch; the reason is asked in its confirmation.
+  - **Home**: a year with nothing booked yet shows what to do next instead of empty charts.
+  - **Status colours** are the same everywhere: Draft a plain outline, Waiting amber, Posted green, Rejected or Cancelled red, Not used grey.
 - **Archiving says what happens to the workspace** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r124). The Archive dialog says the workspace is free for another company only when the company is linked to one, and names it. In a tie of two it says the other company is then linked; after the archive the notice says so too, and that company's row reads "Linked …, as the only company left set to it when you archived …". After any refused sign-in, focus moves to the marked field, the checks made before sending included.
 - **A tie's line comes first, and alerts count what they say** ([#83](https://github.com/therealtimex/pacioli/issues/83), tools r125). On Companies, a company set to the same workspace as another shows that line first, with its other refused calls after it under "Earlier:". An agent alert's "N refused calls since …" now counts only the calls of the reason it describes, not every refused call of the run.
 - **The receipt names its time zone as the pages do** ([#84](https://github.com/therealtimex/pacioli/issues/84), tools r125): "2026-12-07 23:30 (Los Angeles)", in the receipt's language ("(Việt Nam)", "(Warszawa)"), not the IANA id.

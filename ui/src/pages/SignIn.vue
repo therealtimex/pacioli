@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import { session, signIn, t } from '../lib/session';
 import { focusAfter } from '../lib/focusHeading';
+import { rememberName, rememberedName } from '../lib/signinName';
 import { api } from '../lib/useApi';
 import {
   cashierMayOpen,
@@ -26,7 +27,18 @@ import TokenWhere from '../components/TokenWhere.vue';
 const router = useRouter();
 const route = useRoute();
 const tokenInput = ref('');
-const name = ref(session.name);
+/**
+ * #76 S2-4 (lead: A): the last name used on this device is offered as
+ * "Signing in as {name}", not asked again; "Not you?" opens the field.
+ */
+const remembered = rememberedName();
+const name = ref(remembered || session.name);
+const askName = ref(!remembered);
+function notYou() {
+  askName.value = true;
+  name.value = '';
+  void focusAfter('#signin-name');
+}
 const error = ref('');
 /**
  * tools r121 (lead r121, Product/UX S4 2 on fb5cf359): the field the
@@ -59,6 +71,7 @@ async function submit() {
     return;
   }
   if (!cashierToken.value && !name.value.trim()) {
+    askName.value = true;
     error.value = t('signin.needName');
     errorField.value = 'name';
     void focusMarked();
@@ -80,6 +93,7 @@ async function submit() {
       return;
     }
     if (!name.value.trim()) {
+      askName.value = true;
       error.value = t('signin.needName');
       errorField.value = 'name';
       void focusMarked();
@@ -87,6 +101,7 @@ async function submit() {
     }
     await api.check(token);
     signIn(token, name.value.trim());
+    rememberName(name.value);
     tokenInput.value = '';
     await router.replace(next);
   } catch (err) {
@@ -134,7 +149,13 @@ async function submit() {
     >
       <h1 class="text-2xl font-semibold">{{ t('signin.title') }}</h1>
       <p class="text-text-muted">{{ t('signin.intro') }}</p>
-      <TokenWhere />
+      <p data-test="signin-where-line">{{ t('signin.where.line') }}</p>
+      <details class="text-sm" data-test="signin-where">
+        <summary class="link cursor-pointer w-fit">
+          {{ t('signin.where.title') }}
+        </summary>
+        <div class="pt-2"><TokenWhere /></div>
+      </details>
 
       <Alert v-if="session.notice" tone="warn">{{ session.notice }}</Alert>
 
@@ -155,8 +176,25 @@ async function submit() {
           data-test="token"
         />
       </div>
+      <p class="text-sm text-text-muted" data-test="signin-cashier-label">
+        {{ t('signin.cashierLabel') }}
+      </p>
       <p v-if="cashierToken" class="text-sm" data-test="signin-cashier">
         {{ t('signin.cashier') }}
+      </p>
+      <p
+        v-else-if="!askName"
+        class="text-sm flex flex-wrap items-center gap-x-2"
+        data-test="signin-as"
+      >
+        <span>{{ t('signin.as', { name }) }}</span>
+        <Button
+          variant="link"
+          size="sm"
+          data-test="signin-not-you"
+          @click="notYou"
+          >{{ t('signin.notYou') }}</Button
+        >
       </p>
       <div v-else class="space-y-2">
         <Label for="signin-name">{{ t('signin.name') }}</Label>
