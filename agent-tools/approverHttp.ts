@@ -609,13 +609,31 @@ export async function handleApprovalsRequest(
       // Home read this list, so a drifted single is stale here too, as in
       // kind=all (drift is worked out only for open pricing-dependent sales
       // invoices).
-      for (const r of records)
+      // Verifier r124 note 1: each document's requests are read once, for
+      // every row of it (all statuses and actions: a status filter must not
+      // hide a newer or earlier request), not once per row.
+      const byDoc = new Map<
+        string,
+        Awaited<ReturnType<typeof listApprovalRecords>>
+      >();
+      for (const r of records) {
+        const key = `${r.schemaName}\u0000${r.name}`;
+        let siblings = byDoc.get(key);
+        if (!siblings) {
+          siblings = await listApprovalRecords(fyo, {
+            schemaName: r.schemaName,
+            name: r.name,
+          });
+          byDoc.set(key, siblings);
+        }
         out.push(
           await describeApproval(fyo, r, {
             checkPosting: false,
             checkPricing: true,
+            siblings,
           })
         );
+      }
       return out;
     });
     return {
