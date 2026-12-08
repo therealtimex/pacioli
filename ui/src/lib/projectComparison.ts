@@ -56,7 +56,8 @@ export interface ProjectComparison {
   csv?: string;
 }
 
-/** v2 (S2-1): budgets of overlapping years naming a project in common. */
+/** v4: the budgets of overlapping years naming one project (or several
+ * projects overlapping in the same budgets); one of them counts for them. */
 export interface Overlap {
   projects: string[];
   budgets: { name: string; fromDate: string; toDate: string }[];
@@ -256,8 +257,10 @@ export function picksOf(
 }
 
 /** The `budgets` to ask for: one pick per overlap, the unpicked left out. */
-export const budgetsFromPicks = (picks: (string | null)[]): string[] =>
-  picks.filter((p): p is string => Boolean(p));
+export const budgetsFromPicks = (picks: (string | null)[]): string[] => [
+  // v4: one budget can be the pick of two overlaps (a chain), once.
+  ...new Set(picks.filter((p): p is string => Boolean(p))),
+];
 
 /** The overlapping budgets the view named in a 409, else null. */
 export function budgetsConflictOf(details: unknown): BudgetsConflict | null {

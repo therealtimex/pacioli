@@ -910,35 +910,51 @@ export async function projectComparison(
     fromDate: dates.get(name)?.from ?? '',
     toDate: dates.get(name)?.to ?? '',
   });
-  const projectsOf = (b: string) =>
-    new Set(allLines.filter((l) => l.budget === b).map((l) => l.project));
-  // Two budgets whose years overlap and that name a listed project in
-  // common would count it twice (an original and its revision): such
-  // budgets, joined, are an overlap, and exactly one of each counts.
-  const parent = new Map(named.map((b) => [b, b]));
-  const root = (b: string): string =>
-    parent.get(b) === b ? b : root(parent.get(b)!);
-  for (const [i, x] of named.entries())
-    for (const y of named.slice(i + 1)) {
-      const dx = dates.get(x);
-      const dy = dates.get(y);
-      if (!dx || !dy || !(dx.from <= dy.to && dy.from <= dx.to)) continue;
-      const px = projectsOf(x);
-      if (![...projectsOf(y)].some((p) => px.has(p))) continue;
-      parent.set(root(y), root(x));
+  // v3 (verifier R1): overlaps are per project. For each listed project,
+  // the budgets naming it whose dates overlap (joined) would count it
+  // twice (an original and its revision): exactly one of them counts for
+  // that project. A budget's lines for any other project are untouched.
+  // Two projects overlapping in the same budgets share one entry.
+  const overlapping = (x: string, y: string) => {
+    const dx = dates.get(x);
+    const dy = dates.get(y);
+    return Boolean(dx && dy && dx.from <= dy.to && dy.from <= dx.to);
+  };
+  const byKey = new Map<
+    string,
+    { projects: string[]; members: string[]; picked: string[] }
+  >();
+  /** Per project, its overlaps' keys, each budget to its overlap. */
+  const overlapOf = new Map<string, Map<string, string>>();
+  for (const p of projects) {
+    const own = named.filter((b) =>
+      allLines.some((l) => l.budget === b && l.project === p)
+    );
+    const parent = new Map(own.map((b) => [b, b]));
+    const root = (b: string): string =>
+      parent.get(b) === b ? b : root(parent.get(b)!);
+    for (const [i, x] of own.entries())
+      for (const y of own.slice(i + 1))
+        if (overlapping(x, y)) parent.set(root(y), root(x));
+    const groups = new Map<string, string[]>();
+    for (const b of own)
+      groups.set(root(b), [...(groups.get(root(b)) ?? []), b]);
+    const mine = new Map<string, string>();
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const key = g.join('\u0000');
+      const o = byKey.get(key) ?? {
+        projects: [],
+        members: g,
+        picked: g.filter((b) => chosen.has(b)),
+      };
+      o.projects.push(p);
+      byKey.set(key, o);
+      for (const b of g) mine.set(b, key);
     }
-  const groups = new Map<string, string[]>();
-  for (const b of named)
-    groups.set(root(b), [...(groups.get(root(b)) ?? []), b]);
-  const overlaps = [...groups.values()]
-    .filter((g) => g.length > 1)
-    .map((g) => {
-      const counts = projects.filter(
-        (p) => g.filter((b) => projectsOf(b).has(p)).length > 1
-      );
-      const picked = g.filter((b) => chosen.has(b));
-      return { projects: counts, members: g, picked };
-    });
+    overlapOf.set(p, mine);
+  }
+  const overlaps = [...byKey.values()];
   const unresolved = overlaps.filter((o) => o.picked.length !== 1);
   if (unresolved.length) {
     const o = unresolved[0];
@@ -949,17 +965,18 @@ export async function projectComparison(
         : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
     const years = [...new Set(names.map((n) => budgetYear(dated(n))))];
     const both = names.length === 2 ? 'both' : 'all';
+    const who = o.projects.map((p) => `"${p}"`).join(' and ');
     const why =
       o.picked.length > 1
         ? `${o.picked.join(' and ')} were both chosen; choose one of them`
         : `give \`budgets\` with one of them (e.g. ["${
             names[names.length - 1]
-          }"]); budgets that overlap no other always count`;
+          }"]); budgets that overlap no other for a project always count for it`;
     throw new AgentToolError(
       'CONFLICT',
-      `budgets: project "${
-        o.projects[0]
-      }" has lines in ${list}, ${both} for ${years.join(
+      `budgets: project${o.projects.length > 1 ? 's' : ''} ${who} ${
+        o.projects.length > 1 ? 'have' : 'has'
+      } lines in ${list}, ${both} for ${years.join(
         ', '
       )}; they would count twice: ${why}.`,
       {
@@ -976,11 +993,13 @@ export async function projectComparison(
       }
     );
   }
-  const dropped = new Set(
-    overlaps.flatMap((o) => o.members.filter((b) => b !== o.picked[0]))
-  );
-  const lines = allLines.filter((l) => !dropped.has(l.budget));
-  const used = named.filter((b) => !dropped.has(b));
+  // A line (budget b, project p) counts unless b is in one of p's overlaps
+  // and isn't the one chosen in it.
+  const lines = allLines.filter((l) => {
+    const key = overlapOf.get(l.project)?.get(l.budget);
+    return key === undefined || byKey.get(key)!.picked[0] === l.budget;
+  });
+  const used = named.filter((b) => lines.some((l) => l.budget === b));
   // v2 (lead's addition): per project, the budgets its lines were summed
   // from, with their dates, so a reader sees what "budget" means.
   const budgetsByProject = projects.map((project) => ({
@@ -1026,7 +1045,7 @@ export const getProjectComparisonTool: ReadTool = {
   name: 'get_project_comparison',
   kind: 'read',
   description:
-    'Projects compared side by side (#93), e.g. an event across years ("Festival 2023", "Festival 2024", "Festival 2025"): per income and expense account, then each section\'s total and the net (income − expense), for each project in the order given: `budget` (the sum of every budget line naming the project, whatever its budget, fiscal year or month; null: no budget), `actual` (every posted ledger row tagged with the project, any date, in the account\'s own direction; closing entries left out), `percentOfBudget` (actual ÷ budget × 100, one decimal) and `change` from the previous project in the list (`amount` and `percent` of the previous actual; null for the first). A project\'s figures are for the whole project, so costs that start in the year before the event count. A project with no rows shows 0. `budgetsByProject` names, per project, the budgets whose lines were summed (name, fromDate, toDate); `budgets` is their union. Refused: an unknown project (NOT_FOUND), one twice; a project with lines in two budgets of overlapping years, unless `budgets` chooses exactly one of them (CONFLICT on `budgets`; `details.overlaps` lists every overlap with the dates of its budgets). Budgets that overlap no other always count; `overlaps` in the answer says which one of each overlap was counted. format csv adds `csv`. Amounts are exact decimal strings in the company currency.',
+    'Projects compared side by side (#93), e.g. an event across years ("Festival 2023", "Festival 2024", "Festival 2025"): per income and expense account, then each section\'s total and the net (income − expense), for each project in the order given: `budget` (the sum of every budget line naming the project, whatever its budget, fiscal year or month; null: no budget), `actual` (every posted ledger row tagged with the project, any date, in the account\'s own direction; closing entries left out), `percentOfBudget` (actual ÷ budget × 100, one decimal) and `change` from the previous project in the list (`amount` and `percent` of the previous actual; null for the first). A project\'s figures are for the whole project, so costs that start in the year before the event count. A project with no rows shows 0. `budgetsByProject` names, per project, the budgets whose lines were summed (name, fromDate, toDate); `budgets` is their union. Refused: an unknown project (NOT_FOUND), one twice; a project with lines in two budgets of overlapping years, unless `budgets` chooses exactly one of them (CONFLICT on `budgets`; `details.overlaps` lists every overlap with the dates of its budgets). Overlaps are per project: a budget that overlaps no other naming the same project always counts for it, and choosing between two budgets drops only the lines of the unchosen one for the projects in that overlap (its lines for other projects still count). `overlaps` in the answer says which one of each overlap was counted. format csv adds `csv`. Amounts are exact decimal strings in the company currency.',
   input: comparisonInput,
   async run(ctx, input: ComparisonArgs) {
     return projectComparison(ctx.fyo, input);
