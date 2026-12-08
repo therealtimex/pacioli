@@ -1143,7 +1143,7 @@ export default language({
     'settings.log.title': 'Działania zatwierdzających',
     'settings.log.empty': 'Na razie bez zmian.',
     'settings.log.keyReplaced':
-      'Klucz zatwierdzającego wymieniony: {from} → {to}',
+      'Wymieniono klucz zatwierdzającego: {from} → {to}',
     'settings.log.keyReplacedReason':
       'Pacioli uruchomiono z innym kluczem zatwierdzającego. Zatwierdzenia podjęte wcześniejszym kluczem niczego nie księgują, dopóki nie zostaną ponownie zgłoszone i zatwierdzone.',
     'settings.log.id': 'Id',
@@ -2685,7 +2685,7 @@ export default language({
       'Otwarto już tyle firm, ile może być otwartych jednocześnie. Zapytaj osobę prowadzącą tę instalację.',
     'companies.refused.noDataDir':
       'Własna firma tej instalacji nie jest jeszcze w pliku, więc nie można założyć kolejnej.',
-    'companies.col.actions': 'Działania',
+    'companies.col.actions': 'Co możesz zrobić',
     'companies.col.archivedAt': 'Zarchiwizowano',
     'companies.rename': 'Zmień nazwę',
     'companies.archive': 'Archiwizuj',
@@ -2708,9 +2708,9 @@ export default language({
     'companies.act.what.rename':
       'Tylko nazwa firmy; jej identyfikator, księgi i klucze zostają.',
     'companies.act.what.archive':
-      '{name} zostanie zamknięta: jej klucze przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a jej obszar roboczy zostanie zwolniony. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
     'companies.act.what.unarchive':
-      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami.',
+      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami, bez połączonego obszaru roboczego.',
     'companies.act.what.reveal':
       'Klucz zatwierdzającego pojawi się tylko na tej stronie, a pokazanie zostanie zapisane. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
     'companies.act.send.rename': 'Zmień nazwę',
