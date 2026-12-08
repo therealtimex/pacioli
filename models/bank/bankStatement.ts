@@ -32,7 +32,8 @@
  * amount (what the document posted to the bank account: debit − credit), dated at most 3 calendar days before or after the
  * line (banks book card and transfer movements up to a few days late). One
  * line clears at most one document and one document is cleared by at most
- * one line.
+ * one line on each account (#92: a transfer journal entry between two bank
+ * accounts is cleared once on each).
  *
  * `suggestMatches` keeps to that window. `reconcileBankLine` also accepts a
  * document dated any time before the line (a cheque cleared weeks after it
@@ -105,6 +106,16 @@ export interface BankLine {
   status: BankLineStatus;
   payment: string | null;
   journalEntry: string | null;
+  /**
+   * Pacioli (#92): payment-app lines only (null on a bank line): Gross, Fee
+   * or Transfer; the service's transaction id; the fee or bank account its
+   * draft goes to; the name in the export; the layout.
+   */
+  kind: 'Gross' | 'Fee' | 'Transfer' | null;
+  externalId: string | null;
+  counterAccount: string | null;
+  counterparty: string | null;
+  layout: string | null;
 }
 
 export interface MatchCandidate {
@@ -315,6 +326,16 @@ export async function importBankLines(
       occurrence: line.occurrence,
       hash: line.hash,
       status: 'Unreconciled',
+      // Pacioli (#92): payment-app lines; not in the hash.
+      ...(line.extra
+        ? {
+            kind: line.extra.kind,
+            externalId: line.extra.externalId,
+            counterAccount: line.extra.counterAccount ?? null,
+            counterparty: line.extra.counterparty ?? null,
+            layout: line.extra.layout,
+          }
+        : {}),
     });
     await doc.sync();
     created.push(doc.name!);
@@ -535,6 +556,11 @@ const LINE_FIELDS = [
   'status',
   'payment',
   'journalEntry',
+  'kind',
+  'externalId',
+  'counterAccount',
+  'counterparty',
+  'layout',
 ];
 
 function toLine(fyo: Fyo, raw: Record<string, unknown>): BankLine {
@@ -551,6 +577,11 @@ function toLine(fyo: Fyo, raw: Record<string, unknown>): BankLine {
     status: (raw.status as BankLineStatus) ?? 'Unreconciled',
     payment: (raw.payment as string) || null,
     journalEntry: (raw.journalEntry as string) || null,
+    kind: (raw.kind as BankLine['kind']) || null,
+    externalId: (raw.externalId as string) || null,
+    counterAccount: (raw.counterAccount as string) || null,
+    counterparty: (raw.counterparty as string) || null,
+    layout: (raw.layout as string) || null,
   };
 }
 
@@ -601,22 +632,40 @@ function shiftDays(date: string, days: number) {
   return d.toISOString().slice(0, 10);
 }
 
-/** Documents already cleared by a reconciled line. */
+/**
+ * Documents already cleared by a reconciled line, keyed by document and the
+ * line's account (`clearedKey`). Pacioli (#92): per account, so a transfer
+ * journal entry between two bank accounts (PayPal → bank) is cleared once on
+ * each: by the PayPal line and by the bank line. A Payment posts to one bank
+ * account only, so for payments this is the per-document rule as before.
+ * Nothing is stored under the key: it is read from the reconciled lines
+ * (their own `account`) each time, so lines reconciled before #92 count on
+ * their account unchanged.
+ */
 async function clearedTargets(fyo: Fyo) {
   const rows = (await fyo.db.getAllRaw(ModelNameEnum.BankStatementLine, {
-    fields: ['name', 'payment', 'journalEntry'],
+    fields: ['name', 'account', 'payment', 'journalEntry'],
     filters: { status: 'Reconciled' },
-  })) as { name: string; payment?: string; journalEntry?: string }[];
+  })) as {
+    name: string;
+    account: string;
+    payment?: string;
+    journalEntry?: string;
+  }[];
   const map = new Map<string, string>();
   for (const r of rows) {
     if (r.payment) {
-      map.set(`Payment:${r.payment}`, r.name);
+      map.set(clearedKey('Payment', r.payment, r.account), r.name);
     }
     if (r.journalEntry) {
-      map.set(`JournalEntry:${r.journalEntry}`, r.name);
+      map.set(clearedKey('JournalEntry', r.journalEntry, r.account), r.name);
     }
   }
   return map;
+}
+
+function clearedKey(schemaName: string, name: string, account: string) {
+  return `${schemaName}:${name}@${account}`;
 }
 
 /**
@@ -759,7 +808,7 @@ export async function suggestMatches(
   return docs
     .filter((d) => sameAmount(line, d))
     .filter((d) => {
-      const by = cleared.get(`${d.schemaName}:${d.name}`);
+      const by = cleared.get(clearedKey(d.schemaName, d.name, line.account));
       return !by || by === line.name;
     })
     .map((d) => ({
@@ -864,7 +913,9 @@ export async function reconcileBankLine(
     );
   }
 
-  const clearedBy = (await clearedTargets(fyo)).get(`${schemaName}:${target}`);
+  const clearedBy = (await clearedTargets(fyo)).get(
+    clearedKey(schemaName, target, line.account)
+  );
   if (clearedBy && clearedBy !== line.name) {
     throw new BankError(
       'BANK_DOCUMENT_ALREADY_RECONCILED',
@@ -888,8 +939,9 @@ export async function reconcileBankLine(
       d.schemaName === schemaName &&
       d.name === target &&
       sameAmount(line, d) &&
-      (!cleared.get(`${d.schemaName}:${d.name}`) ||
-        cleared.get(`${d.schemaName}:${d.name}`) === line.name)
+      (!cleared.get(clearedKey(d.schemaName, d.name, line.account)) ||
+        cleared.get(clearedKey(d.schemaName, d.name, line.account)) ===
+          line.name)
   );
   if (!match) {
     throw new BankError(

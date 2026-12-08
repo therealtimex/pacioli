@@ -68,6 +68,42 @@
       "readOnly": true
     },
     {
+      "fieldname": "kind",
+      "label": "Kind (payment-app line)",
+      "fieldtype": "Select",
+      "readOnly": true,
+      "options": [
+        { "value": "Gross", "label": "Gross" },
+        { "value": "Fee", "label": "Fee" },
+        { "value": "Transfer", "label": "Transfer" }
+      ]
+    },
+    {
+      "fieldname": "externalId",
+      "label": "Transaction ID (payment app)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "counterAccount",
+      "label": "Counter Account (fee or transfer)",
+      "fieldtype": "Link",
+      "target": "Account",
+      "readOnly": true
+    },
+    {
+      "fieldname": "counterparty",
+      "label": "Counterparty (from the export)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
+      "fieldname": "layout",
+      "label": "Layout",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "occurrence",
       "label": "Occurrence",
       "fieldtype": "Int",
