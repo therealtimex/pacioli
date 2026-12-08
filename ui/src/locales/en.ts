@@ -1871,7 +1871,8 @@ export default language({
     'till.issue.discount': 'The discount is a percentage from 0 to 100.',
     'till.issue.stock': 'Only {available} {unit} available.',
     'till.customer': 'Customer',
-    'till.customerRequired': 'Choose a customer: this till has no default one.',
+    'till.customerRequiredDefault':
+      'Choose a customer. This till’s default is “{name}”.',
     'till.wait.closing':
       "Session {session} is closed and waits for the owner's approval. Once the owner approves and posts it, you can open your own.",
     'till.wait.approved':

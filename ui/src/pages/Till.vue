@@ -26,6 +26,7 @@ import {
   cartIssues,
   cashTendered,
   customerRefusalText,
+  customerRequiredText,
   countBody,
   countTotal,
   differenceWords,
@@ -83,7 +84,8 @@ import TillReceipt from '../components/till/TillReceipt.vue';
 import ReceiptPrint from '../components/till/ReceiptPrint.vue';
 
 /** The core's till refusals in words; anything else as usual. */
-const handleError = (err: unknown) => tillRefusalText(err) ?? baseError(err);
+const handleError = (err: unknown) =>
+  tillRefusalText(err, till.value?.customer) ?? baseError(err);
 
 usePageTitle(() => t('till.title'));
 
@@ -471,7 +473,8 @@ async function price() {
   customerError.value = '';
   const name = customer.value.trim();
   if (!name) {
-    await customerFailed(t('till.customerRequired'));
+    // Lead r132: said by whether the till has a default (it was cleared).
+    await customerFailed(customerRequiredText(session.role, till.value.customer));
     return;
   }
   issues.value = cartIssues(cart.value);
@@ -492,7 +495,7 @@ async function price() {
     // #80 (lead r161): the customer refusals by code (details.field
     // 'customer'): no such customer, no receivable account, none chosen.
     // Their guidance stays at Customer, worded for who asks.
-    const words = customerRefusalText(err, session.role);
+    const words = customerRefusalText(err, session.role, till.value?.customer);
     if (words && customer.value.trim() === name) await customerFailed(words);
     else saleError.value = handleError(err);
   } finally {
@@ -1083,15 +1086,6 @@ const canSell = computed(
                 size="sm"
                 autocomplete="off"
               />
-              <p
-                v-if="customerError"
-                id="till-customer-error"
-                data-test="till-customer-error"
-                role="alert"
-                class="text-sm text-status-danger-fg"
-              >
-                {{ customerError }}
-              </p>
             </div>
             <div class="space-y-1">
               <Label for="till-coupon">{{ t('till.coupon') }}</Label>
@@ -1102,6 +1096,17 @@ const canSell = computed(
                 autocomplete="off"
               />
             </div>
+            <!-- Product/UX S4-1 (lead r132): under both fields, the box's
+                 full width, so a tool name isn't broken mid-word. -->
+            <p
+              v-if="customerError"
+              id="till-customer-error"
+              data-test="till-customer-error"
+              role="alert"
+              class="text-sm text-status-danger-fg sm:col-span-2"
+            >
+              {{ customerError }}
+            </p>
             <div class="space-y-1">
               <Label for="till-points">{{ t('till.points') }}</Label>
               <Input

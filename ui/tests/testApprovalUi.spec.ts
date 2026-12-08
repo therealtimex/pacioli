@@ -25660,7 +25660,7 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   const eLedger = await ledgerOf(
     Object.fromEntries(
       Object.entries(eLink.query).filter(
-        ([k]) => !['via', 'back', 'figure'].includes(k)
+        ([k]) => !['via', 'back', 'figure', 'figurePeriod'].includes(k)
       )
     )
   );
@@ -25706,7 +25706,9 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
           })
         ),
         /\b(Dr|Cr)\b/.test(parts),
-        Object.keys(sent).filter((k) => ['via', 'back', 'figure'].includes(k)),
+        Object.keys(sent).filter((k) =>
+          ['via', 'back', 'figure', 'figurePeriod'].includes(k)
+        ),
         backLink?.props.href,
         backLink?.props['data-via'],
         backLink && textOf(backLink).trim(),
@@ -25749,6 +25751,21 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
   } finally {
     lp.unmount();
   }
+
+  /** A link's query as a comparable key: non-empty values, sorted. */
+  const qKey = (q: Record<string, unknown>) =>
+    JSON.stringify(
+      Object.entries(q)
+        .filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => [k, String(v)])
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    );
+  const withoutOrigin = (q: Record<string, string>) =>
+    Object.fromEntries(
+      Object.entries(q).filter(
+        ([k]) => !['via', 'back', 'figure', 'figurePeriod'].includes(k)
+      )
+    );
 
   // Lead r130: a cash-flow figure's ledger says the figure as the cash flow
   // shows it, beside the movement; its way back is the cash flow.
@@ -25799,22 +25816,55 @@ test('ui r124 (#72 R1/R2): every statement figure opens a ledger that adds up to
         cfAccount.total
       )})" beside the movement; "← Cash flow statement" goes back`
     );
+    // Lead r132 (Product/UX S3): the ledger's own To changes; the figure is
+    // for the cash flow's period, so it leaves the chip; the movement is the
+    // new period's; the way back keeps the cash flow's own period.
+    const toField = allNodes(cp.root).find(
+      (n) => n.tag === 'input' && n.props.id === 'period-to'
+    );
+    const onInput = toField?.props.onInput;
+    for (const f of Array.isArray(onInput) ? onInput : [onInput])
+      if (typeof f === 'function')
+        (f as (x: unknown) => unknown)({ target: { value: '2026-06-30' } });
+    await until(
+      () =>
+        cp.route().query.to === '2026-06-30' &&
+        !textOf(cp.byTest('ledger-filter-parts')[0]).includes('(in the cash')
+    );
+    for (let i = 0; i < 10; i++) await settle(2);
+    const half = await ledgerOf({
+      ...withoutOrigin(cLink.query),
+      to: '2026-06-30',
+    });
+    const hparts = textOf(cp.byTest('ledger-filter-parts')[0]).replace(
+      /\s+/g,
+      ' '
+    );
+    const hBack = cp.byTest('ledger-back')[0];
+    t.deepEqual(
+      [
+        cp.route().query.to,
+        hparts.includes(
+          translate('en', 'ledger.filter.movement', {
+            amount: fmt.drcr(half.movement),
+          }).replace(/\s+/g, ' ')
+        ),
+        hparts.includes('(in the cash flow'),
+        hBack?.props.href,
+      ],
+      [
+        '2026-06-30',
+        true,
+        false,
+        `/cf?${new URLSearchParams(cfBack).toString()}`,
+      ],
+      `lead r132: the ledger's To changed to 2026-06-30: the chip has that period's movement (${fmt.drcr(
+        half.movement
+      )}) and no cash flow figure; "← Cash flow statement" still goes back to the cash flow's own period`
+    );
   } finally {
     cp.unmount();
   }
-
-  /** A link's query as a comparable key: non-empty values, sorted. */
-  const qKey = (q: Record<string, unknown>) =>
-    JSON.stringify(
-      Object.entries(q)
-        .filter(([, v]) => v !== undefined && v !== null && v !== '')
-        .map(([k, v]) => [k, String(v)])
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    );
-  const withoutOrigin = (q: Record<string, string>) =>
-    Object.fromEntries(
-      Object.entries(q).filter(([k]) => !['via', 'back', 'figure'].includes(k))
-    );
 
   // verifier-2 r24 Y5: the P&L by cost centre, mounted. The Unassigned
   // column's figures link to the ledger of the rows with no centre; that
@@ -26031,6 +26081,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
   );
   // Lead r130: a link carries where it came from; the ledger's way back.
   const per = { from: '2026-01-01', to: '2026-03-31' };
+  const perKey = '2026-01-01..2026-03-31';
   t.deepEqual(
     [
       st.ledgerLink('Cash', per, {
@@ -26048,9 +26099,25 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
         per
       ),
       st.ledgerBack({ via: 'bs', back: 'date=2026-03-31' }, per),
-      st.ledgerBack({ via: 'cf', back: '', figure: '-190050.10' }, per),
-      st.ledgerBack({ via: 'cf', figure: '1e3' }, per).figure,
-      st.ledgerBack({ via: 'pl', figure: '5.00' }, per).figure,
+      st.ledgerBack(
+        { via: 'cf', back: '', figure: '-190050.10', figurePeriod: perKey },
+        per
+      ),
+      st.ledgerBack({ via: 'cf', figure: '1e3', figurePeriod: perKey }, per)
+        .figure,
+      st.ledgerBack({ via: 'pl', figure: '5.00', figurePeriod: perKey }, per)
+        .figure,
+      // Lead r132: the ledger's own dates changed (To 2026-10-05), so the
+      // figure is for another period; and a figure without its period.
+      st.ledgerBack(
+        {
+          via: 'cf',
+          figure: '-190050.10',
+          figurePeriod: '2026-10-01..2026-11-30',
+        },
+        { from: '2026-10-01', to: '2026-10-05' }
+      ),
+      st.ledgerBack({ via: 'cf', figure: '-190050.10' }, per).figure,
       st.ledgerBack({ via: 'toString' }, per),
       st.ledgerBack({}, per),
     ],
@@ -26061,6 +26128,7 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
         via: 'cf',
         back: 'from=2026-01-01&periodicity=none',
         figure: '-190050.10',
+        figurePeriod: perKey,
       },
       { account: 'Sales', ...per, via: 'pl', back: 'to=2026-03-31' },
       {
@@ -26079,10 +26147,16 @@ test('ui r124 (#72 R1/R2): the statement bar, the date field and the links, by c
       { via: 'cf', to: { path: '/cf', query: {} }, figure: '-190050.10' },
       null,
       null,
+      {
+        via: 'cf',
+        to: { path: '/cf', query: {} },
+        figure: null,
+      },
+      null,
       { via: null, to: { path: '/tb', query: per }, figure: null },
       { via: null, to: { path: '/tb', query: per }, figure: null },
     ],
-    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal'
+    'lead r130: the link carries via, back (the statement’s query, empty values dropped) and a cash flow’s figure only; the way back is that statement with its query; an unknown or inherited via, or none, is the trial balance; a figure only from a cash flow, only a decimal, and (lead r132) only while the ledger shows the period it is for; the way back keeps the statement’s own period'
   );
   t.deepEqual(
     [
