@@ -1,0 +1,302 @@
+/**
+ * #93 event budgets: budget lines by project (and cost centre), the
+ * variance by project, and projects compared across years.
+ *
+ * Lead's decisions (team/task/93/brief.md): a project's budget and actual
+ * are for the whole project, whatever the dates (an event's costs often
+ * start the year before); per account: each project's budget, actual,
+ * actual as % of budget and the change in actual from the previous project.
+ *
+ * The issue's synthetic example: Festival 2024 food budget 8,000, actual
+ * 7,200 (90%); Festival 2025 budget 8,500, actual 8,640 (101.6%), +20% on
+ * 2024. Festival 2025's budget and costs start in fiscal year 2024.
+ *
+ * A synthetic US company; all names and figures are made up (rule 9).
+ */
+import { Fyo } from 'fyo';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { dateFromISO } from '../money';
+import { handleViewRequest, ViewRoute } from '../viewHttp';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const APPROVER_TOKEN = 'test-approver-token-project-budgets-0123';
+const fyo = getTestFyo();
+let seq = 0;
+const read = async (tool: string, input: Record<string, unknown> = {}) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+const write = (tool: string, input: Record<string, unknown>) =>
+  read(tool, {
+    idempotencyKey: `project-budgets-${tool}-${++seq}`,
+    agentId: 'project-budget-agent',
+    reason: 'project budgets test',
+    ...input,
+  });
+const refused = async (
+  fn: () => Promise<unknown>
+): Promise<AgentToolError> => {
+  try {
+    await fn();
+  } catch (err) {
+    if (err instanceof AgentToolError) return err;
+    throw err;
+  }
+  throw new Error('not refused');
+};
+const view = async (route: string, query: Record<string, string> = {}) =>
+  (await handleViewRequest(
+    {
+      method: 'GET',
+      route: route as ViewRoute,
+      params: {},
+      query,
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+
+/** A journal entry posted straight through the core (no gate in tests). */
+async function postJE(
+  f: Fyo,
+  date: string,
+  rows: [string, number, number, Record<string, string>?][]
+) {
+  const je = f.doc.getNewDoc('JournalEntry', {
+    entryType: 'Journal Entry',
+    date: dateFromISO(date),
+  });
+  for (const [account, debit, credit, dims] of rows)
+    await je.append('accounts', {
+      account,
+      debit: f.pesa(debit),
+      credit: f.pesa(credit),
+      ...(dims ?? {}),
+    });
+  await je.sync();
+  await je.submit();
+  return je.name!;
+}
+
+const a: Record<string, string> = {};
+const F23 = 'Festival 2023';
+const F24 = 'Festival 2024';
+const F25 = 'Festival 2025';
+
+test('setup: a US company (fiscal year Jan–Dec), three festival projects, two years of entries', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'United States',
+    companyName: 'Festival Society',
+    fiscalYearStart: '2024-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  const accounts = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'rootType', 'isGroup', 'accountType'],
+    orderBy: 'name',
+    order: 'asc',
+  })) as Any[];
+  const leaf = (rootType: string) =>
+    accounts.filter(
+      (x) => x.rootType === rootType && !Number(x.isGroup) && !x.accountType
+    );
+  a.food = leaf('Expense')[0].name;
+  a.venue = leaf('Expense')[1].name;
+  a.tickets = leaf('Income')[0].name;
+  a.cash = accounts.find(
+    (x) => x.accountType === 'Cash' && !Number(x.isGroup)
+  ).name;
+  a.bank = accounts.find(
+    (x) => x.rootType === 'Asset' && !Number(x.isGroup) && x.name !== a.cash
+  ).name;
+  for (const p of [F23, F24, F25]) await write('create_project', { name: p });
+  await write('create_cost_center', { name: 'Events', isGroup: true });
+  await write('create_cost_center', { name: 'Main stage', parent: 'Events' });
+
+  // Festival 2024: food 7,200 and tickets 18,000, in June 2024.
+  await postJE(fyo, '2024-06-15', [
+    [a.food, 7200, 0, { project: F24, costCenter: 'Main stage' }],
+    [a.cash, 0, 7200],
+  ]);
+  await postJE(fyo, '2024-06-16', [
+    [a.cash, 18000, 0],
+    [a.tickets, 0, 18000, { project: F24 }],
+  ]);
+  // Festival 2025: a food deposit of 1,000 on the last day of fiscal
+  // 2024, the rest (7,640) on the first day of 2025; tickets 25,000.
+  await postJE(fyo, '2024-12-31', [
+    [a.food, 1000, 0, { project: F25 }],
+    [a.cash, 0, 1000],
+  ]);
+  await postJE(fyo, '2025-01-01', [
+    [a.food, 7640, 0, { project: F25 }],
+    [a.cash, 0, 7640],
+  ]);
+  await postJE(fyo, '2025-06-20', [
+    [a.cash, 25000, 0],
+    [a.tickets, 0, 25000, { project: F25 }],
+  ]);
+  // Not a festival's: food 500 in 2025 with no project.
+  await postJE(fyo, '2025-03-03', [
+    [a.food, 500, 0],
+    [a.cash, 0, 500],
+  ]);
+  t.pass('ready');
+});
+
+test('set_budget: lines carry a project and a cost centre', async (t) => {
+  const b24 = await write('set_budget', {
+    name: 'Events 2024',
+    fromDate: '2024-01-01',
+    toDate: '2024-12-31',
+    lines: [
+      {
+        account: a.food,
+        period: '2024-06',
+        amount: '8000',
+        project: F24,
+        costCenter: 'Main stage',
+      },
+      { account: a.tickets, period: '2024-06', amount: '20000', project: F24 },
+      // Festival 2025's budget starts in fiscal 2024.
+      { account: a.food, period: '2024-12', amount: '2000', project: F25 },
+    ],
+  });
+  const f24 = b24.budget.lines.find(
+    (l: Any) => l.project === F24 && l.account === a.food
+  );
+  t.equal(f24?.costCenter, 'Main stage', 'the line keeps its cost centre');
+  t.equal(f24?.project, F24, 'and its project');
+  await write('set_budget', {
+    name: 'Events 2025',
+    fromDate: '2025-01-01',
+    toDate: '2025-12-31',
+    lines: [
+      { account: a.food, period: '2025-06', amount: '6500', project: F25 },
+      { account: a.food, period: '2025-06', amount: '300' },
+    ],
+  });
+  t.pass('the same account and month with and without a project');
+});
+
+test('get_budget_variance: by project, by cost centre (a group takes its descendants), unchanged without', async (t) => {
+  const row = (v: Any, account: string) =>
+    v.rows.find((r: Any) => r.account === account && !r.isGroup);
+  const all = await read('get_budget_variance', { budget: 'Events 2025' });
+  t.equal(
+    row(all, a.food).total.budget,
+    '6800.00',
+    'no filter: every line of the account (6,500 + 300)'
+  );
+  t.equal(
+    row(all, a.food).total.actual,
+    '8140.00',
+    'no filter: every row (7,640 + 500)'
+  );
+  const f25 = await read('get_budget_variance', {
+    budget: 'Events 2025',
+    project: F25,
+  });
+  t.equal(row(f25, a.food).total.budget, '6500.00', 'Festival 2025 lines');
+  t.equal(row(f25, a.food).total.actual, '7640.00', 'Festival 2025 rows');
+  const none = await read('get_budget_variance', {
+    budget: 'Events 2025',
+    project: null,
+  });
+  t.equal(row(none, a.food).total.budget, '300.00', 'null: unassigned lines');
+  t.equal(row(none, a.food).total.actual, '500.00', 'null: unassigned rows');
+  const events = await read('get_budget_variance', {
+    budget: 'Events 2024',
+    costCenter: 'Events',
+  });
+  t.equal(
+    row(events, a.food).total.budget,
+    '8000.00',
+    'the group centre takes its child'
+  );
+  t.equal(row(events, a.food).total.actual, '7200.00');
+});
+
+test('get_project_comparison: the issue example, whole projects across fiscal years', async (t) => {
+  const c = await read('get_project_comparison', {
+    projects: [F23, F24, F25],
+  });
+  t.deepEqual(c.projects, [F23, F24, F25], 'in the order given');
+  const food = c.expense.accounts.find((r: Any) => r.account === a.food);
+  const [p23, p24, p25] = food.projects;
+  t.deepEqual(
+    [p23.budget, p23.actual, p23.percentOfBudget, p23.change],
+    [null, '0.00', null, null],
+    'a project with no rows: 0 and no budget, not an error'
+  );
+  t.deepEqual(
+    [p24.budget, p24.actual, p24.percentOfBudget],
+    ['8000.00', '7200.00', '90.0'],
+    'Festival 2024: 8,000 / 7,200 = 90%'
+  );
+  t.deepEqual(
+    [p25.budget, p25.actual, p25.percentOfBudget],
+    ['8500.00', '8640.00', '101.6'],
+    'Festival 2025: lines and rows in both fiscal years count (2,000 + 6,500; 1,000 + 7,640)'
+  );
+  t.deepEqual(
+    p25.change,
+    { amount: '1440.00', percent: '20.0' },
+    '+1,440, +20% on 2024'
+  );
+  const tickets = c.income.accounts.find((r: Any) => r.account === a.tickets);
+  t.deepEqual(
+    [tickets.projects[2].budget, tickets.projects[2].actual],
+    [null, '25000.00'],
+    'an account with no budget shows the actual and no budget'
+  );
+  t.deepEqual(
+    c.net.projects.map((p: Any) => p.actual),
+    ['0.00', '10800.00', '16360.00'],
+    'net = income − expense'
+  );
+  const csv = await read('get_project_comparison', {
+    projects: [F24, F25],
+    format: 'csv',
+  });
+  t.ok(/^section,account,/.test(csv.csv), 'csv header');
+  const v = await view('project-comparison', {
+    projects: [F23, F24, F25].join(','),
+  });
+  t.equal(v.status, 200, 'the view answers');
+  t.deepEqual(v.payload.expense, c.expense, 'the view gives the tool figures');
+});
+
+test('refusals: unknown project, a group centre, a project on a balance sheet account', async (t) => {
+  const unknown = await refused(() =>
+    read('get_project_comparison', { projects: ['Festival 1999'] })
+  );
+  t.equal(unknown.code, 'NOT_FOUND');
+  const group = await refused(() =>
+    write('set_budget', {
+      name: 'Bad centre',
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+      lines: [
+        { account: a.food, period: '2025-01', amount: '1', costCenter: 'Events' },
+      ],
+    })
+  );
+  t.equal(group.code, 'VALIDATION_ERROR', 'a group cost centre is refused');
+  const bs = await refused(() =>
+    write('set_budget', {
+      name: 'Bad account',
+      fromDate: '2025-01-01',
+      toDate: '2025-12-31',
+      lines: [{ account: a.bank, period: '2025-01', amount: '1', project: F25 }],
+    })
+  );
+  t.equal(bs.code, 'VALIDATION_ERROR', 'a project on a balance sheet account');
+});
+
+closeTestFyo(fyo, __filename);
