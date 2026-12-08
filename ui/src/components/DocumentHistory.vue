@@ -97,6 +97,7 @@ const unusedNote = (r: HistoryRow) => {
           <StatusBadge
             v-if="historyShowsStatus(r.effectiveStatus)"
             :status="r.effectiveStatus!"
+            :asked-again-as="r.askedAgainAs ?? null"
             data-test="doc-history-status"
           />
         </template>

@@ -535,6 +535,7 @@ export default language({
     'decide.confirmAs': 'Với tư cách {label}',
     'approverKind.human': 'Người',
     'approverKind.delegate': 'Delegate',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Hãy nêu lý do.',
     'decide.needName':
@@ -1063,6 +1064,9 @@ export default language({
     'settings.confirm.send': 'Đồng ý, thay đổi',
     'settings.log.title': 'Thao tác của người duyệt',
     'settings.log.empty': 'Chưa có thay đổi.',
+    'settings.log.keyReplaced': 'Đã thay mã người duyệt: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli đã khởi động với một mã người duyệt khác. Các phê duyệt quyết định bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và phê duyệt.',
     'settings.log.id': 'Mã',
     'settings.log.at': 'Thời điểm',
     'settings.log.who': 'Người thực hiện',
@@ -2093,7 +2097,7 @@ export default language({
     'till.session.cashAccount': 'Tài khoản tiền mặt: {account}.',
     'till.session.superseded':
       'Lô {batch} đã được thay bằng một yêu cầu mới hơn và không thể duyệt nữa. Lô cần duyệt:',
-    'till.session.asked': 'Đã yêu cầu duyệt lại:',
+    'till.session.asked': 'Đã xin duyệt lại:',
     'till.session.requestAgain': 'Xin duyệt lại',
     'till.session.againHelp':
       'Lô của ca này không thể ghi sổ như hiện tại (đã thay đổi, bị từ chối, hoặc được duyệt bằng mã người duyệt trước đây). Hãy xin duyệt lại: lô mới lấy các bản nháp của ca như hiện tại, lô cũ được gác lại.',

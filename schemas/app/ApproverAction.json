@@ -33,7 +33,8 @@
       "readOnly": true,
       "options": [
         { "value": "human", "label": "Human" },
-        { "value": "delegate", "label": "Delegate" }
+        { "value": "delegate", "label": "Delegate" },
+        { "value": "system", "label": "Pacioli" }
       ]
     },
     {

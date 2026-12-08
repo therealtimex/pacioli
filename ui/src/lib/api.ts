@@ -874,7 +874,8 @@ export interface ApproverAction {
   id: string;
   action: string;
   approverId: string;
-  approverKind: ApproverKind;
+  /** `system`: Pacioli itself (#87: the approver key replaced at a start). */
+  approverKind: ApproverKind | 'system';
   reason: string;
   detail: Record<string, unknown>;
   at: string | null;
