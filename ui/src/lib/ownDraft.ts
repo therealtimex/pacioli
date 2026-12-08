@@ -10,6 +10,7 @@
  */
 import type { ApiError, BatchStop } from './api';
 import { documentTypeName } from './docTypes';
+import { tillSectionOf } from './till';
 
 /** The page's translator (lib/session's t), passed in: no session here. */
 type Translate = (
@@ -158,6 +159,35 @@ export function canRequestOwnAgain(a: {
 }
 
 /**
+ * #87 S2 (Product/UX r168; verifier r122 note 1): who can ask again for an
+ * `unverifiable` single, for DecisionRecord's sentence: this page (a UI
+ * draft it can ask for), the agent (an agent's request), or null (a UI
+ * draft this page can't ask for: the general sentence).
+ */
+export function approvalAgainVia(a: {
+  draftedBy?: string | null;
+  action?: string;
+  effectiveStatus?: string;
+  posted?: unknown;
+}): 'ui' | 'agent' | null {
+  if (canRequestOwnAgain(a)) return 'ui';
+  return a.draftedBy ? null : 'agent';
+}
+
+/**
+ * The same for a batch: a till session's (its session page asks again,
+ * checked first: a till batch's draftedBy is its cashier), an agent's, or
+ * null (a UI batch).
+ */
+export function batchAgainVia(b: {
+  summary?: unknown;
+  draftedBy?: string | null;
+}): 'till' | 'agent' | null {
+  if (tillSectionOf(b.summary)) return 'till';
+  return b.draftedBy ? null : 'agent';
+}
+
+/**
  * #87 (verifier-2 r118): the request again from a UI draft's approval page.
  * The draft's maker stays its maker, whoever is signed in and asks: the
  * approval's own draftedBy, not the asker (else the drafter could approve
@@ -167,12 +197,20 @@ export function canRequestOwnAgain(a: {
 export function requestAgainBody(
   a: { draftedBy: string; schemaName: string; name: string },
   askedBy: string
-): { draftedBy: string; reason: string; schemaName: string; name: string } {
+): {
+  draftedBy: string;
+  askedBy: string;
+  reason: string;
+  schemaName: string;
+  name: string;
+} {
   const drafter = a.draftedBy.trim();
   const asker = askedBy.trim();
   const base = requestReason(drafter, a.name);
   return {
     draftedBy: drafter,
+    // #87 (Product/UX r168): who pressed, recorded and shown as such.
+    askedBy: asker || drafter,
     reason: (asker && asker.toLowerCase() !== drafter.toLowerCase()
       ? `${base}; asked again by ${asker}`
       : `${base}; asked again`

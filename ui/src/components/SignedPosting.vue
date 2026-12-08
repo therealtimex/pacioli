@@ -19,12 +19,26 @@ import {
 } from '../lib/view';
 import { t } from '../lib/session';
 import { amt } from '../lib/format';
+import { driftWords, switchedOff } from '../lib/drift';
 import { toUnits, unitsToString } from '../lib/money';
 import Alert from './ui/Alert.vue';
 import Card from './ui/Card.vue';
 import LineDimensions from './LineDimensions.vue';
 
 const props = defineProps<{ approval: Approval; currency?: string | null }>();
+
+/**
+ * #86 S3-5 (Product/UX r168): the drift in the page's language (its facts),
+ * and S4-3: what was switched off can be switched back on.
+ */
+const pricingText = computed(() => {
+  const a = props.approval;
+  const why = driftWords(a.pricingDriftFacts, a.pricingDrift, t);
+  const off = switchedOff(a.pricingDriftFacts);
+  return off.length
+    ? t('signedPosting.pricingSwitchOn', { why, names: off.join(', ') })
+    : t('signedPosting.pricing', { why });
+});
 const state = computed(() => signedPostingState(props.approval));
 const lines = computed(() => props.approval.posting ?? []);
 const total = (side: 'debit' | 'credit') =>
@@ -67,11 +81,7 @@ const diffAccount = computed(() =>
   <Alert v-if="state === 'pricing'" tone="error" data-test="pricing-drift">
     <strong>{{ t('signedPosting.pricingTitle') }}</strong>
     {{ ' ' }}
-    {{
-      t('signedPosting.pricing', {
-        why: (approval.pricingDrift ?? []).join('; '),
-      })
-    }}
+    {{ pricingText }}
   </Alert>
   <Card
     v-if="state !== 'none'"

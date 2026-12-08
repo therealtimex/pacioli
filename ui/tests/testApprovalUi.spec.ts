@@ -35,6 +35,7 @@ import test from 'tape';
 import { COMPANY as SAMPLE_COMPANY } from '../gallery/sample/company';
 import { INBOX as SAMPLE_INBOX } from '../gallery/sample/inbox';
 import { ApiError, createApi, isTokenRefusal } from '../src/lib/api';
+import type { ApproverAction } from '../src/lib/api';
 import {
   emptyInvoiceLine,
   invoiceBody,
@@ -12435,6 +12436,26 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       [true, false, false, false, false],
       "a UI draft's unverifiable approval: asked again from its page; an agent's (the agent asks), a current one, a cancel, a posted one: not"
     );
+    // #87 S2 (verifier r122 note 1): which sentence each page's
+    // DecisionRecord gets: who can ask again.
+    const { approvalAgainVia, batchAgainVia } = await import(
+      '../src/lib/ownDraft'
+    );
+    t.deepEqual(
+      [
+        approvalAgainVia(own),
+        approvalAgainVia({ ...own, draftedBy: null }),
+        approvalAgainVia({ ...own, action: 'cancel' }),
+        batchAgainVia({
+          summary: { till: { session: 'TILL-0007' } },
+          draftedBy: 'cashier:lan',
+        }),
+        batchAgainVia({ summary: {}, draftedBy: null }),
+        batchAgainVia({ summary: null, draftedBy: 'Lan Nguyen' }),
+      ],
+      ['ui', 'agent', null, 'till', 'agent', null],
+      "a UI draft this page can ask for: 'ui'; an agent's: 'agent'; a UI draft it can't: null (the general sentence); a till batch: 'till' (before its cashier drafter); an agent's batch: 'agent'; a UI batch: null"
+    );
     // #87 (verifier-2 r118): asked again by someone else, the request
     // names the draft's maker, not the person signed in.
     const { requestAgainBody } = await import('../src/lib/ownDraft');
@@ -12447,6 +12468,7 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       requestAgainBody(a, 'Minh Tran'),
       {
         draftedBy: 'Lan Nguyen',
+        askedBy: 'Minh Tran',
         reason:
           'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again by Minh Tran',
         schemaName: 'JournalEntry',
@@ -14404,6 +14426,14 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       ],
       `the session page: ask again, one click: the close route again with the recorded count and cash-out; no answer blocks it ("Not recorded"); Try again sends it under the same key; the new batch named (${askedId})`
     );
+    // #87 S3-4 (Product/UX r168): focus goes to the line naming it, found
+    // on the page when the real focusAfter would look.
+    await settle();
+    t.deepEqual(
+      focusChecks.filter((c) => c.sel === '[data-test="till-session-asked"]'),
+      [{ sel: '[data-test="till-session-asked"]', found: true }],
+      'after the press: focus to "asked again" with its batch, on the page'
+    );
   } finally {
     sp33.unmount();
   }
@@ -15335,6 +15365,171 @@ test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since
         `${lang}: the Approve blocker in words`
       );
     }
+  } finally {
+    session.lang = before;
+  }
+  t.end();
+});
+
+test('#86 S3-5 and S4-3 (Product/UX r168): the drift worded per language from its facts; what was switched off can be switched back on', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const d = await import('../src/lib/drift');
+  const off = [
+    { kind: 'loyaltyProgram', program: 'Club', state: 'off' },
+  ] as const;
+  const usedUp = [
+    {
+      kind: 'loyaltyProgram',
+      program: 'Club',
+      state: 'usedUp',
+      used: 3,
+      limit: 3,
+    },
+    { kind: 'coupon', code: 'COUP50', state: 'usedUp' },
+  ] as const;
+  const english = ['loyalty program Club is disabled'];
+  const base = {
+    id: 'APR-1',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'pending',
+    effectiveStatus: 'stale',
+    action: 'submit',
+    posting: [
+      { account: 'Debtors', party: 'Loyal', debit: '150.00', credit: '0.00' },
+      { account: 'Sales', party: null, debit: '0.00', credit: '150.00' },
+    ],
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+    snapshotValid: true,
+    pricingDrift: english,
+  };
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const tl = (k: string, p?: Record<string, string | number>) =>
+        translate(lang, k, p);
+      const offText = plain(
+        await renderSfc(file, {
+          approval: { ...base, pricingDriftFacts: off },
+        })
+      );
+      t.ok(
+        offText.includes(
+          tl('signedPosting.pricingSwitchOn', {
+            why: tl('drift.loyaltyProgram.off', { program: 'Club' }),
+            names: 'Club',
+          })
+        ),
+        `${lang}: switched off, in its words, and "switch Club back on"`
+      );
+      t.notOk(
+        lang !== 'en' && offText.includes('is disabled'),
+        `${lang}: none of the server's English`
+      );
+      const upText = plain(
+        await renderSfc(file, {
+          approval: {
+            ...base,
+            pricingDrift: [
+              'loyalty program Club is used up (3 of 3 uses)',
+              'coupon COUP50 is used up',
+            ],
+            pricingDriftFacts: usedUp,
+          },
+        })
+      );
+      t.ok(
+        upText.includes(
+          tl('signedPosting.pricing', {
+            why: [
+              tl('drift.loyaltyProgram.usedUpOf', {
+                program: 'Club',
+                used: '3',
+                limit: '3',
+              }),
+              tl('drift.coupon.usedUp', { code: 'COUP50' }),
+            ].join('; '),
+          })
+        ),
+        `${lang}: used up: the count, no "switch back on"`
+      );
+      // Every fact kind and state has its words in every language.
+      const facts = [
+        ...(
+          ['gone', 'off', 'couponOnly', 'changed', 'notApplicable'] as const
+        ).map(
+          (state) =>
+            ({ kind: 'rule', rule: 'Pct', item: 'Pen', state } as const)
+        ),
+        ...(['gone', 'off', 'usedUp', 'notApplicable'] as const).map(
+          (state) => ({ kind: 'coupon', code: 'COUP50', state } as const)
+        ),
+        {
+          kind: 'loyaltyPoints',
+          balance: 20,
+          points: 50,
+          date: '2026-03-10',
+        } as const,
+        ...(['gone', 'off', 'usedUp'] as const).map(
+          (state) =>
+            ({ kind: 'loyaltyProgram', program: 'Club', state } as const)
+        ),
+      ];
+      const words = facts.map((f) => d.driftClause(f, tl));
+      t.deepEqual(
+        words.filter((w) => w.startsWith('drift.') || /\{\w+\}/.test(w)),
+        [],
+        `${lang}: all ${facts.length} facts in words, nothing left unfilled`
+      );
+      t.deepEqual(
+        [
+          'missing',
+          'cancelled',
+          'submitted',
+          'changed',
+          'posts differently',
+          'pricing changed',
+          'odd',
+        ]
+          .map((s) => d.itemStateText(s, tl))
+          .filter((w) => w.startsWith('batch.itemState.')),
+        [],
+        `${lang}: a batch item's state in words`
+      );
+    }
+    t.equal(
+      d.driftWords(undefined, english, (k) => k),
+      'loyalty program Club is disabled',
+      'no facts (an older server): its English, as before'
+    );
+    t.deepEqual(
+      d.switchedOff([
+        ...off,
+        { kind: 'coupon', code: 'COUP50', state: 'off' },
+        { kind: 'rule', rule: 'Pct', item: 'Pen', state: 'off' },
+        { kind: 'coupon', code: 'X', state: 'usedUp' },
+      ]),
+      ['Club', 'COUP50', 'Pct'],
+      'switched off: the program, the coupon and the rule; not one used up'
+    );
+    t.equal(
+      d.itemStateText('odd', (k) => k),
+      'odd',
+      'a state the page does not know: as given'
+    );
   } finally {
     session.lang = before;
   }
@@ -19573,6 +19768,127 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       'verifier-2 r80 in Chromium, light and dark, the sidebar open: with "verifier-invariants" as a requester, a Human chip and a long Delegate id, the approvals list is cards at 1311 (1055 px of content) and a table that fits its box at 1312 (1056 px, 66 rem), the requester on one line'
     );
 
+    // tools r121 (lead r121, Product/UX S2 on fb5cf359): in cards (below
+    // 640 px) a row's Actions button sits at the card's left, so its panel
+    // opens from the button's left edge. Before, its right edge was on the
+    // button's and a six-item panel in vi started off the window (−63 px).
+    // The built page in vi; only the companies list is this test's (a
+    // further company's row has all six items), the rest is the suite's
+    // server.
+    const menuPage = await browser.newPage({
+      viewport: { width: 560, height: 800 },
+    });
+    const menuEdges: Record<string, unknown> = {};
+    try {
+      await menuPage.addInitScript(() =>
+        window.localStorage.setItem('pacioli.ui.lang', 'vi')
+      );
+      const listed = (id: string, name: string) => ({
+        id,
+        name,
+        currency: 'VND',
+        country: 'Vietnam',
+        workspace: null,
+        workspaceRefusal: null,
+        workspaceContest: null,
+      });
+      const companiesView = {
+        owner: true,
+        companies: [
+          listed('main', 'Synth Main (sample)'),
+          listed('synth-a', 'Synth A (sample)'),
+          listed('synth-b', 'Synth B (sample)'),
+        ],
+        broken: [],
+        archived: [],
+        countries: [],
+      };
+      await menuPage.route(
+        (u) => u.pathname === '/api/companies',
+        (route) =>
+          route.request().method() === 'GET'
+            ? route.fulfill({
+                status: 200,
+                contentType: 'application/json',
+                body: JSON.stringify(companiesView),
+              })
+            : route.continue()
+      );
+      await menuPage.goto(`${server!.url}/`);
+      await menuPage.fill('[data-test=token]', APPROVER_TOKEN);
+      await menuPage.fill('[data-test=name]', 'Smoke Owner');
+      await menuPage.click('button[type=submit]');
+      // At 560 the sidebar is behind Menu: there, not shown.
+      await menuPage.waitForSelector('[data-test=nav]', { state: 'attached' });
+      await menuPage.goto(`${server!.url}/#/companies`);
+      await menuPage.waitForSelector('[data-actions-for="synth-a"]');
+      for (const width of [639, 560, 390]) {
+        await menuPage.setViewportSize({ width, height: 800 });
+        await menuPage.evaluate(() => document.fonts.ready);
+        await menuPage.click(
+          '[data-actions-for="synth-a"] [data-test=companies-actions]'
+        );
+        await menuPage.waitForSelector(
+          '[data-actions-for="synth-a"] [data-test=companies-actions-panel]',
+          { state: 'visible' }
+        );
+        menuEdges[width] = await menuPage.evaluate(() => {
+          const box = document.querySelector('[data-actions-for="synth-a"]')!;
+          const p = box
+            .querySelector('[data-test=companies-actions-panel]')!
+            .getBoundingClientRect();
+          const b = box
+            .querySelector('[data-test=companies-actions]')!
+            .getBoundingClientRect();
+          const d = document.documentElement;
+          return {
+            lang: d.lang,
+            items: box.querySelectorAll(
+              '[data-test=companies-actions-panel] button'
+            ).length,
+            inside: p.left >= 0 && p.right <= d.clientWidth,
+            fromButtonLeft: Math.abs(p.left - b.left) <= 1,
+            sideways: d.scrollWidth > d.clientWidth,
+          };
+        });
+        await menuPage.keyboard.press('Escape');
+      }
+      // At 640 it's a table again: the panel's right edge on the button's.
+      await menuPage.setViewportSize({ width: 640, height: 800 });
+      await menuPage.click(
+        '[data-actions-for="synth-a"] [data-test=companies-actions]'
+      );
+      menuEdges[640] = await menuPage.evaluate(() => {
+        const box = document.querySelector('[data-actions-for="synth-a"]')!;
+        const p = box
+          .querySelector('[data-test=companies-actions-panel]')!
+          .getBoundingClientRect();
+        const b = box
+          .querySelector('[data-test=companies-actions]')!
+          .getBoundingClientRect();
+        return { fromButtonRight: Math.abs(p.right - b.right) <= 1 };
+      });
+    } finally {
+      await menuPage.close();
+    }
+    const whole = {
+      lang: 'vi',
+      items: 6,
+      inside: true,
+      fromButtonLeft: true,
+      sideways: false,
+    };
+    t.deepEqual(
+      menuEdges,
+      {
+        639: whole,
+        560: whole,
+        390: whole,
+        640: { fromButtonRight: true },
+      },
+      'tools r121 (lead r121, Product/UX S2 on fb5cf359) in Chromium, vi: in cards (639, 560, 390) a further company’s six-item Actions panel opens from its button’s left edge and is whole in the window, no sideways scroll; at 640 (a table) its right edge is on the button’s'
+    );
+
     // r103 (S3 7): a cashier with a long name at 390: the account button
     // shrinks and truncates; the bar never overflows the window.
     const long = await api.newCashier(APPROVER_TOKEN, {
@@ -22728,6 +23044,253 @@ test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open 
   } finally {
     ses.signOut();
   }
+  t.end();
+});
+
+test('tools r119 (lead r118 “then”, Product/UX on 54959bc4): Companies is cards below 640 px; a click outside an open Actions panel closes it, focus not moved; a finished Rename gives focus back to its Actions; a refused sign-in puts focus on the key field; the till’s refusal asks for the approver key', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N = TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const call = (n: N | undefined, prop: string, e: unknown = {}) => {
+    const h = n?.props[prop];
+    for (const f of Array.isArray(h) ? h : [h])
+      if (typeof f === 'function') (f as (x: unknown) => unknown)(e);
+  };
+  const shown = (n: N | undefined) =>
+    !!n &&
+    (n as unknown as { style: Record<string, string> }).style.display !==
+      'none';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const row = (
+    id: string,
+    name: string,
+    extra: Partial<import('../src/lib/companies').ListedCompany> = {}
+  ) => ({
+    id,
+    name,
+    currency: 'VND',
+    country: 'Vietnam',
+    workspace: null,
+    workspaceRefusal: null,
+    workspaceContest: null,
+    ...extra,
+  });
+  const LINKED = '2026-12-06T04:00:00.000Z';
+  const view: import('../src/lib/companies').CompaniesView = {
+    owner: true,
+    companies: [
+      row('main', 'Synth Main (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-m',
+          boundAt: LINKED,
+          boundBy: 'owner',
+        },
+      }),
+      row('synth-a', 'Synth A (sample)'),
+      row('synth-b', 'Synth B (sample)', {
+        workspace: {
+          workspaceSlug: 'synth-ws-b',
+          boundAt: LINKED,
+          boundBy: 'first_call',
+        },
+      }),
+    ],
+    broken: [],
+    archived: [],
+    countries: [],
+  };
+  const renamed: [string, string][] = [];
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        companies: async () => view,
+        renameCompany: async (
+          _tk: string,
+          id: string,
+          body: { companyName: string }
+        ) => {
+          renamed.push([id, body.companyName]);
+          return { id, before: 'Synth A (sample)', after: body.companyName };
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  try {
+    ses.signIn(APPROVER_TOKEN, 'Demo Owner');
+    const page = await mountApp('Companies.vue', '/companies', {}, mocks);
+    await until(() => page.byTest('companies-row').length === 3);
+    const box = (id: string) =>
+      page.root &&
+      allNodes(page.root).find((n) => n.props['data-actions-for'] === id);
+    const inBox = (id: string, test: string) =>
+      allNodes(box(id)!).filter((n) => n.props['data-test'] === test);
+    const button = (id: string) => inBox(id, 'companies-actions')[0];
+    const panel = (id: string) => inBox(id, 'companies-actions-panel')[0];
+    const items = (id: string) =>
+      allNodes(panel(id)!)
+        .filter((n) => n.tag === 'button')
+        .map((n) => [n.props['data-test'], flat(n)]);
+    const state = () =>
+      ['main', 'synth-a', 'synth-b'].map((id) => [
+        button(id)?.props['aria-expanded'],
+        shown(panel(id)),
+      ]);
+    // S3 1: the table turns to cards below 640 px (tbl-cards-wide), not 480.
+    const tableClass = String(page.byTest('companies-table')[0]?.props.class);
+    // The outside click: the page's pointerdown listener on the document,
+    // and its box looked up there, through the rendered nodes.
+    const doc = globalThis.document as unknown as {
+      addEventListener: (ev: string, h: unknown) => void;
+      removeEventListener: (ev: string, h: unknown) => void;
+      querySelector: (sel: string) => unknown;
+    };
+    const saved = { ...doc };
+    const saw = { add: doc.addEventListener, remove: doc.removeEventListener };
+    const downs = new Set<(e: unknown) => void>();
+    const outside: unknown[] = [];
+    try {
+      doc.addEventListener = (ev, h) => {
+        if (ev === 'pointerdown') downs.add(h as (e: unknown) => void);
+      };
+      doc.removeEventListener = (ev, h) => {
+        if (ev === 'pointerdown') downs.delete(h as (e: unknown) => void);
+      };
+      doc.querySelector = (sel) =>
+        (
+          page.root as unknown as { querySelector: (q: string) => unknown }
+        ).querySelector(sel);
+      const down = async (target: N | undefined) => {
+        focusedAfter.length = 0;
+        for (const h of [...downs]) h({ target });
+        await settle(4);
+        outside.push([state(), downs.size, [...focusedAfter]]);
+      };
+      call(button('synth-a'), 'onClick');
+      await settle(2);
+      outside.push([state(), downs.size]);
+      await down(
+        allNodes(panel('synth-a')!).find(
+          (n) => n.props['data-test'] === 'companies-rename'
+        )
+      );
+      await down(button('synth-a'));
+      await down(button('synth-b'));
+    } finally {
+      doc.addEventListener = saw.add;
+      doc.removeEventListener = saw.remove;
+      doc.querySelector = saved.querySelector;
+    }
+    const A = [
+      ['false', false],
+      ['true', true],
+      ['false', false],
+    ];
+    const NONE = [
+      ['false', false],
+      ['false', false],
+      ['false', false],
+    ];
+    t.deepEqual(
+      [tableClass.split(/\s+/).sort(), outside],
+      [
+        ['tbl', 'tbl-cards-wide'],
+        [
+          [A, 1],
+          [A, 1, []],
+          [A, 1, []],
+          [NONE, 0, []],
+        ],
+      ],
+      'cards below 640 px; the open panel listens for a pointerdown: on its own item or its Actions button it stays open, elsewhere it closes, focus not moved, and the listener goes'
+    );
+    // A finished Rename: focus back to that row's Actions button.
+    const fire = (n: N | undefined, value: string) => {
+      for (const h of [n?.props.onInput, n?.props.onChange])
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)({ target: { value } });
+    };
+    call(button('synth-a'), 'onClick');
+    await settle(2);
+    call(
+      allNodes(panel('synth-a')!).find(
+        (n) => n.props['data-test'] === 'companies-rename'
+      ),
+      'onClick'
+    );
+    await until(() => page.byTest('companies-act-name').length > 0);
+    fire(page.byTest('companies-act-name')[0], 'Synth A Renamed (sample)');
+    fire(page.byTest('companies-act-reason')[0], 'r119: the name changed');
+    focusedAfter.length = 0;
+    call(page.byTest('companies-act-send')[0], 'onClick');
+    await until(() => page.byTest('companies-act-send').length === 0);
+    await settle(6);
+    t.deepEqual(
+      [renamed, [...focusedAfter]],
+      [
+        [['synth-a', 'Synth A Renamed (sample)']],
+        ['#companies-actions-button-synth-a'],
+      ],
+      'a finished Rename gives focus back to that row’s Actions button, as Cancel does'
+    );
+    page.unmount();
+  } finally {
+    ses.signOut();
+  }
+  // S4 1: a refused sign-in puts focus back on the key field (the button
+  // was disabled while the key was checked, so focus fell to the page). The
+  // suite's real server refuses a made-up key.
+  ses.signOut();
+  const sp = await mountApp(
+    'SignIn.vue',
+    '/signin',
+    {},
+    { 'lib/useApi': { api, token: () => null, handleError: String } }
+  );
+  await until(() => sp.where('id', 'signin-token').length > 0);
+  const fill = async (id: string, v: string) => {
+    const f0 = sp.where('id', id)[0];
+    for (const h of [f0?.props.onInput, f0?.props.onChange])
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value: v } });
+    await settle(2);
+  };
+  await fill('signin-name', 'Synth Owner');
+  await fill('signin-token', 'synthetic-wrong-approver-key-r119');
+  focusedAfter.length = 0;
+  const form = allNodes(sp.root).find((n) => n.tag === 'form');
+  await (form?.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  for (let i = 0; i < 20; i++) await settle(2);
+  const refused = [flat(sp.byTest('signin-error')[0]), [...focusedAfter]];
+  sp.unmount();
+  t.deepEqual(
+    refused,
+    [ses.t('signin.wrongToken'), ['#signin-token']],
+    'a refused sign-in puts focus back on the key field'
+  );
+  // S4 2: the till refused to a cashier sign-in asks for the approver key.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        (TABLES[l] as Record<string, string>)['cashiers.refused.notAllowed']
+    ),
+    [
+      'A cashier sign-in reaches only the till; this needs the approver key.',
+      'Mã thu ngân chỉ dùng cho quầy thu ngân; việc này cần mã người duyệt.',
+      'Login kasjera działa tylko przy kasie; to wymaga klucza zatwierdzającego.',
+    ],
+    'a cashier sign-in refused: “this needs the approver key” (vi “mã người duyệt”, pl “klucz zatwierdzającego”)'
+  );
   t.end();
 });
 
@@ -31056,7 +31619,7 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
         'cancelled',
         'confirmed',
         'odd',
-      ].map(historyEventKey),
+      ].map((e) => historyEventKey(e)),
     ],
     [
       [
@@ -31304,6 +31867,161 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
   t.end();
 });
 
+test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a replaced key: who asked, for whose draft; the old page links the new request, no button; focus to that line', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const je = await draftJE(
+    '2026-04-21',
+    '41.00',
+    'r168 asked again (synthetic)'
+  );
+  const first = (
+    await api.requestApproval(APPROVER_TOKEN, {
+      draftedBy: 'Lan Pham (sample)',
+      reason: `UI draft ${je} (synthetic)`,
+      schemaName: 'JournalEntry',
+      name: je,
+    })
+  ).approval.id;
+  await api.decide(APPROVER_TOKEN, first, {
+    decision: 'approve',
+    approverId: 'Hoa (sample)',
+    reason: 'checked (synthetic)',
+  });
+  const REPLACED = 'test-approver-token-ui-r168-replaced-24680';
+  const sent: Record<string, unknown>[] = [];
+  const asking = {
+    ...api,
+    requestApproval: (
+      tk: string,
+      body: Parameters<typeof api.requestApproval>[1]
+    ) => {
+      sent.push(body);
+      return api.requestApproval(tk, body);
+    },
+  };
+  const useApi = {
+    'lib/useApi': { api: asking, token: () => REPLACED, handleError: String },
+  };
+  const beforeName = session.name;
+  const beforeLang = session.lang;
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  session.name = 'Minh Tran (sample)';
+  session.lang = 'en';
+  try {
+    const page = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${first}`,
+      { id: first },
+      useApi
+    );
+    let second = '';
+    try {
+      const offered = page.byTest('own-request-again-send').length;
+      await (
+        page.byTest('own-request-again-send')[0]?.props
+          .onClick as () => Promise<void>
+      )?.();
+      await settle();
+      const line = page
+        .byTest('own-requested-again')
+        .map((n) => textOf(n))
+        .join(' ');
+      second = line.match(/APR-\d+/)?.[0] ?? '';
+      t.deepEqual(
+        [
+          offered,
+          sent.map((b) => [b.draftedBy, b.askedBy]),
+          Boolean(second) && second !== first,
+          page.byTest('own-request-again-send').length,
+          focusChecks
+            .filter((c) => c.sel === '[data-test="own-requested-again"]')
+            .slice(-1),
+        ],
+        [
+          1,
+          [['Lan Pham (sample)', 'Minh Tran (sample)']],
+          true,
+          0,
+          [{ sel: '[data-test="own-requested-again"]', found: true }],
+        ],
+        `pressed once: Lan's draft, asked by Minh; the new request named (${second}), the button gone; focus to that line, on the page`
+      );
+    } finally {
+      page.unmount();
+    }
+    const next = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${second}`,
+      { id: second },
+      useApi
+    );
+    try {
+      const by = next
+        .byTest('asked-again-by')
+        .map((n) => textOf(n))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      t.ok(
+        by.startsWith('Asked again by Minh Tran (sample) at ') &&
+          by.endsWith(
+            `, for Lan Pham (sample)’s draft. ${first} was approved with an earlier approver key.`
+          ),
+        `the new one says who asked, for whose draft, and why: "${by}"`
+      );
+    } finally {
+      next.unmount();
+    }
+    const old = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${first}`,
+      { id: first },
+      useApi
+    );
+    try {
+      t.deepEqual(
+        [
+          old.byTest('own-request-again-send').length,
+          old.byTest('own-requested-again-link').map((n) => textOf(n).trim()),
+          [
+            old.where('data-status', 'askedAgain').length,
+            old.where('data-status', 'unverifiable').length,
+          ],
+          old.byTest('asked-again-by').length,
+        ],
+        [0, [second], [1, 0], 0],
+        'opened later, the old one: "Asked for approval again" with the new one linked, no button; its badge "Asked again" (neutral)'
+      );
+    } finally {
+      old.unmount();
+    }
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    session.name = beforeName;
+    session.lang = beforeLang;
+  }
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'history.requestedAgain') !== 'history.requestedAgain' &&
+        translate(l, 'status.askedAgain') !== 'status.askedAgain'
+    ),
+    [true, true, true],
+    'History "Approval asked again" and the badge, in each language'
+  );
+  const { historyEventKey } = await import('../src/lib/settlements');
+  t.deepEqual(
+    [
+      historyEventKey('requested'),
+      historyEventKey('requested', true),
+      historyEventKey('approved', true),
+    ],
+    ['history.requested', 'history.requestedAgain', 'history.approved'],
+    'a request asked again in the UI says so in the History'
+  );
+  t.end();
+});
+
 test('#87 (lead r164): a decision with an earlier approver key is said as one, not as tampered', async (t) => {
   const { session } = await import('../src/lib/session');
   const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
@@ -31421,7 +32139,53 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
     );
   }
   session.lang = 'en';
-  t.equal(translate('en', 'status.unverifiable'), 'Approve again');
+  // Product/UX r168 S3-1: not an order the owner can't carry out there.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) =>
+      translate(l, 'status.unverifiable')
+    ),
+    ['Needs a new request', 'Cần xin duyệt lại', 'Wymaga nowej prośby'],
+    'the badge: needs a new request'
+  );
+  // S4-2: one action, one name, on the approval page and the till session page.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'own.requestAgain') ===
+        translate(l, 'till.session.requestAgain')
+    ),
+    [true, true, true],
+    'one name for asking again'
+  );
+  // S4-1: vi says "mã người duyệt" for the approver key.
+  t.notOk(
+    /khóa (phê|người) duyệt/.test(
+      [
+        'decision.signatureEarlierKey',
+        'decision.signatureNoKey',
+        'own.requestAgainText',
+        'till.session.againHelp',
+      ]
+        .map((k) => translate('vi', k))
+        .join(' ')
+    ),
+    'vi: no "khóa phê duyệt" / "khóa người duyệt"'
+  );
+  // Product/UX on f7d393ed (lead r169): vi says "agent", never "tác tử".
+  t.deepEqual(
+    Object.entries(TABLES.vi as Record<string, string>)
+      .filter(([, v]) => v.includes('tác tử'))
+      .map(([k]) => k),
+    [],
+    'vi: "agent" everywhere, no "tác tử"'
+  );
+  t.equal(
+    ['decision.approveAgainAgent', 'setup.refused.agent'].every((k) =>
+      translate('vi', k).includes('agent')
+    ),
+    true,
+    'vi: the two former "tác tử" lines say "agent"'
+  );
   t.equal(
     postingNotice({
       decision: { decision: 'approve' },
@@ -31544,8 +32308,8 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
           'UTC',
         ],
         [
-          'TP Hồ Chí Minh',
-          'TP Hồ Chí Minh',
+          'Việt Nam',
+          'Việt Nam',
           'Warsaw',
           'New York',
           'Port of Spain',
@@ -31581,18 +32345,30 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
       [
         zl.zoneWords(HCM, 'en'),
         zl.zoneWords('UTC', 'en'),
-        zl.zoneChoices(['America/Chicago']),
+        zl.zoneChoices(['America/Chicago'])[0],
+        zl
+          .zoneChoices(['America/Chicago'])
+          .filter((z) => z === 'America/Chicago').length,
         zl.zoneChoices().includes('UTC'),
         zl.zoneChoices().length > 100,
+        // ui r135: IANA's spelling, never ICU's old one.
+        [
+          zl.zoneChoices().includes('Asia/Ho_Chi_Minh'),
+          zl.zoneChoices().includes('Asia/Saigon'),
+          zl.zoneChoices().includes('Asia/Kolkata'),
+          zl.zoneChoices().includes('Asia/Calcutta'),
+        ],
       ],
       [
         'Ho Chi Minh (Asia/Ho_Chi_Minh)',
         'UTC',
-        ['America/Chicago'],
+        'America/Chicago',
+        1,
         true,
         true,
+        [true, false, true, false],
       ],
-      'zoneWords names the place and the IANA name; a zone field suggests the country’s zones, else every zone with UTC'
+      'zoneWords names the place and the IANA name; a zone field lists the country’s zones first, then every zone with UTC, each once, in IANA’s spelling (ui r135)'
     );
 
     // 3. when, whenBare, zoned, day: the company in Ho Chi Minh.
@@ -31634,9 +32410,9 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
             '2026-12-07',
           ],
           [
-            '2026-12-07 14:05 (giờ TP Hồ Chí Minh)',
+            '2026-12-07 14:05 (giờ Việt Nam)',
             '2026-12-07 14:05',
-            'X (giờ TP Hồ Chí Minh)',
+            'X (giờ Việt Nam)',
             '2026-12-07',
           ],
           [
@@ -31667,6 +32443,21 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
       'the server: a United States company with no zone picked reads UTC (fallback)'
     );
     ses.session.companyView = real;
+    // ui r135: the words name the country when the server sends its zones
+    // (core-dev-2 r105); without them, the general words.
+    const realCase = zl.countryZoneCase(real.countryTimeZones);
+    const homeFallbackWords =
+      realCase === 'several'
+        ? translate('en', 'home.zone.fallbackSeveral', {
+            country: String(real.country),
+          })
+        : translate('en', 'home.zone.fallback');
+    const settingsFallbackWords =
+      realCase === 'several'
+        ? translate('en', 'settings.zone.source.fallbackSeveral', {
+            country: String(real.country),
+          })
+        : translate('en', 'settings.zone.source.fallback');
     const home = await mountApp('Home.vue', '/');
     await until(
       () =>
@@ -31680,11 +32471,8 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         String(home.one('home-zone-pick')?.props.href),
       ],
       [
-        `${translate('en', 'home.zone.fallback')} ${translate(
-          'en',
-          'home.zone.pick'
-        )}`,
-        '/settings',
+        `${homeFallbackWords} ${translate('en', 'home.zone.pick')}`,
+        '/settings?focus=zone',
       ],
       'Home, fallback: times read as UTC until a zone is picked; a link to Settings'
     );
@@ -31817,7 +32605,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         {
           source: 'fallback',
           state: 'Now: UTC',
-          from: translate('en', 'settings.zone.source.fallback'),
+          from: settingsFallbackWords,
           country: 0,
         },
         [['timeZone Give a time zone, e.g. Asia/Ho_Chi_Minh.'], 0],
@@ -31835,7 +32623,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
       [
         sent.map((b) => b.timeZone),
         setDialog.includes(translate('en', 'settings.zone.confirmWhat')),
-        setNotice.replace(/APA-\S+\)/, 'APA-…)'),
+        setNotice.replace(/APA-[^\s.]+/, 'APA-…'),
         setCard,
         viewAfterSet,
         setRow.head,
@@ -31845,7 +32633,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
       [
         ['Etc/GMT+7', 'Asia/Ho_Chi_Minh'],
         true,
-        'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh) (recorded as APA-…).',
+        'Times are now shown in Ho Chi Minh (Asia/Ho_Chi_Minh). Recorded as APA-….',
         {
           source: 'set',
           state: 'Now: Ho Chi Minh (Asia/Ho_Chi_Minh)',
@@ -31889,7 +32677,11 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     t.deepEqual(
       [
         sent.at(-1)?.timeZone,
-        backDialog.includes('Go back to the country’s time zone?'),
+        backDialog.includes(
+          realCase === 'several'
+            ? 'Show this company’s times in UTC again?'
+            : 'Go back to the country’s time zone?'
+        ),
         backCard,
         [
           ses.session.companyView?.timeZone,
@@ -31904,7 +32696,7 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         {
           source: 'fallback',
           state: 'Now: UTC',
-          from: translate('en', 'settings.zone.source.fallback'),
+          from: settingsFallbackWords,
           country: 0,
         },
         ['UTC', 'fallback'],
@@ -31973,7 +32765,9 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
         plain(given),
         /data-test="setup-zone"/.test(given),
         /data-test="setup-zone"/.test(asks),
-        [...asks.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]),
+        [...asks.matchAll(/<option value="([^"]+)"/g)]
+          .map((m) => m[1])
+          .slice(0, 2),
         plain(asks).includes(
           'United States has no single time zone. Pick the company’s (optional)'
         ),
@@ -32109,7 +32903,76 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
               '2026-11-28'
             ),
           }));
+          // ui r135 (Product/UX S4 2): reloaded with /api/session first
+          // answering 503 (the boot window) and then slow, the page waits
+          // for the zone (tried again): every time it shows is the
+          // company's, never first the browser's.
+          let sessionCalls = 0;
+          await page.route('**/api/session', async (route) => {
+            sessionCalls++;
+            if (sessionCalls === 1)
+              return route.fulfill({
+                status: 503,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                  error: { code: 'core_not_ready', message: 'synthetic' },
+                }),
+              });
+            await new Promise((r) => setTimeout(r, 700));
+            return route.continue();
+          });
+          await page.addInitScript(() => {
+            const w = window as unknown as {
+              seenRequested: string[];
+              sawHold: boolean;
+            };
+            w.seenRequested = [];
+            w.sawHold = false;
+            new MutationObserver(() => {
+              const r = document.querySelector('[data-test=requested]');
+              if (r?.textContent)
+                w.seenRequested.push(r.textContent.replace(/\s+/g, ' ').trim());
+              if (document.querySelector('[data-test=zone-loading]'))
+                w.sawHold = true;
+            }).observe(document, {
+              subtree: true,
+              childList: true,
+              characterData: true,
+            });
+          });
+          await page.reload();
+          await page.waitForFunction(
+            (s) =>
+              document
+                .querySelector('[data-test=requested]')
+                ?.textContent?.includes(s) ?? false,
+            '(Ho Chi Minh)',
+            { timeout: 15000 }
+          );
+          const firstPaint = await page.evaluate(() => {
+            const w = window as unknown as {
+              seenRequested: string[];
+              sawHold: boolean;
+            };
+            return { seen: [...new Set(w.seenRequested)], hold: w.sawHold };
+          });
           await context.close();
+          t.deepEqual(
+            [
+              sessionCalls >= 2,
+              firstPaint.hold,
+              firstPaint.seen.length > 0 &&
+                firstPaint.seen.every(
+                  (x) =>
+                    x.includes(`${wall(apr.requestedAt, HCM)} (Ho Chi Minh)`) &&
+                    !x.includes(wall(apr.requestedAt, LA))
+                ),
+            ],
+            [true, true, true],
+            `ui r135 (S4 2): /api/session refused once (503) then slow: tried again; the page waited; every requested time it showed was Ho Chi Minh's (${firstPaint.seen.join(
+              ' | '
+            )})`
+          );
           t.deepEqual(
             [
               seen.zone,
@@ -32139,6 +33002,776 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     else process.env.TZ = wasTZ;
     ses.session.companyView = wasView;
     ses.session.lang = wasLang;
+  }
+  t.end();
+});
+
+test('ui r135 (#84 P2, Product/UX S3s and S4s): one zone for every role, held while it loads; Go back to UTC; a refusal kept at the field; this computer’s zone and typed places in IANA’s spelling; the log in words', async (t) => {
+  const ses = await import('../src/lib/session');
+  const fmt = await import('../src/lib/format');
+  const zl = await import('../src/lib/zone');
+  const cl = await import('../src/lib/companyLoad');
+  type N = import('./sfc').TestNode;
+  const flat = (n: N | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const fire = (n: N | undefined, value: string) => {
+    for (const hd of [n?.props.onInput, n?.props.onChange])
+      for (const f of Array.isArray(hd) ? hd : [hd])
+        if (typeof f === 'function')
+          (f as (x: unknown) => unknown)({ target: { value } });
+  };
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const HCM = 'Asia/Ho_Chi_Minh';
+  const LA = 'America/Los_Angeles';
+  const AT = '2026-12-07T07:05:00.000Z';
+  const wasTZ = process.env.TZ;
+  const was = {
+    company: ses.session.company,
+    view: ses.session.companyView,
+    lang: ses.session.lang,
+    role: ses.session.role,
+  };
+  process.env.TZ = LA;
+  ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+  ses.session.lang = 'en';
+  try {
+    // 1. zone.ts: IANA's spelling for ICU's old names; this computer's
+    // zone; two names for one zone; a typed place as the list's name.
+    const choices = zl.zoneChoices(['America/New_York', 'America/Chicago']);
+    t.deepEqual(
+      [
+        zl.ianaName('Asia/Saigon'),
+        zl.ianaName('Asia/Calcutta'),
+        zl.ianaName('Europe/Kiev'),
+        zl.ianaName('America/Chicago'),
+        zl.computerZone(),
+        zl.sameZone('Asia/Saigon', HCM),
+        zl.sameZone('utc', 'UTC'),
+        zl.sameZone(LA, HCM),
+        zl.sameZone(null, HCM),
+        choices.slice(0, 2),
+      ],
+      [
+        HCM,
+        'Asia/Kolkata',
+        'Europe/Kyiv',
+        'America/Chicago',
+        LA,
+        true,
+        true,
+        false,
+        false,
+        ['America/New_York', 'America/Chicago'],
+      ],
+      'IANA’s name for ICU’s old ones; this computer’s zone in it; one zone under two names; the country’s zones first'
+    );
+    process.env.TZ = 'Asia/Saigon';
+    const computerInVietnam = zl.computerZone();
+    process.env.TZ = LA;
+    t.equal(
+      computerInVietnam,
+      HCM,
+      'a computer in Vietnam (ICU says Asia/Saigon) is offered as Asia/Ho_Chi_Minh'
+    );
+    t.deepEqual(
+      [
+        zl.matchZone('los angeles', choices, 'en'),
+        zl.matchZone('  New York ', choices, 'en'),
+        zl.matchZone('asia/tokyo', choices, 'en'),
+        zl.matchZone('Asia/Saigon', choices, 'en'),
+        zl.matchZone('Việt Nam', choices, 'vi'),
+        zl.matchZone('Warszawa', choices, 'pl'),
+        zl.matchZone('US/Pacific', choices, 'en'),
+        zl.matchZone('Atlantis', choices, 'en'),
+        zl.matchZone('', choices, 'en'),
+      ],
+      [
+        LA,
+        'America/New_York',
+        'Asia/Tokyo',
+        HCM,
+        HCM,
+        'Europe/Warsaw',
+        null,
+        null,
+        null,
+      ],
+      'a typed place or another spelling is the list’s name; an alias or an unknown place is left as typed (the server says why)'
+    );
+    t.deepEqual(
+      [
+        zl.countryZoneCase(['Asia/Ho_Chi_Minh']),
+        zl.countryZoneCase(['Asia/Saigon', HCM]),
+        zl.countryZoneCase(['America/New_York', 'America/Chicago']),
+        zl.countryZoneCase([]),
+        zl.countryZoneCase(undefined),
+        zl.zoneRefusal(
+          'VALIDATION_ERROR: timeZone: "US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)'
+        ),
+        zl.zoneRefusal('timeZone: "x" is not an IANA time zone'),
+        zl.zoneRefusal('something else: as it is'),
+      ],
+      [
+        'one',
+        'one',
+        'several',
+        'none',
+        null,
+        '"US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+        '"x" is not an IANA time zone',
+        'something else: as it is',
+      ],
+      'a country’s case from its zones; a zone refusal from the quoted name on'
+    );
+
+    // 2. S3 1: the zone from /api/session, so a cashier (no company view)
+    // reads the same time as the owner.
+    ses.session.company = {
+      id: 'synth',
+      name: 'Synth',
+      currency: 'USD',
+      timeZone: HCM,
+      timeZoneSource: 'set',
+    };
+    ses.session.companyView = null;
+    ses.session.role = 'cashier';
+    const cashierSees = fmt.when(AT);
+    ses.session.role = 'approver';
+    ses.session.company = { id: 'synth', name: 'Synth', currency: 'USD' };
+    ses.session.companyView = {
+      ...(ses.session.companyView ?? {}),
+      timeZone: HCM,
+      timeZoneSource: 'set',
+    } as import('../src/lib/views').CompanyView;
+    const ownerSees = fmt.when(AT);
+    // core-dev-2 r105: a receipt with no time stored has a date only: a
+    // calendar date, never a made-up time or zone (en and pl).
+    const dateOnly = [fmt.when('2026-12-07'), fmt.whenBare('2026-12-07')];
+    ses.session.lang = 'pl';
+    dateOnly.push(fmt.when('2026-12-07'));
+    ses.session.lang = 'en';
+    t.deepEqual(
+      dateOnly,
+      ['2026-12-07', '2026-12-07', '07.12.2026'],
+      'a date alone (a receipt with no time) reads as that calendar date, with no time and no zone'
+    );
+    t.deepEqual(
+      [cashierSees, ownerSees],
+      ['2026-12-07 14:05 (Ho Chi Minh)', '2026-12-07 14:05 (Ho Chi Minh)'],
+      'the same session reads the same time on a cashier’s till (from /api/session) and the owner’s pages (from the company view)'
+    );
+
+    // 3. S4 2: tries again when the server is away (5xx, no answer), not
+    // after a refusal; the zone known, the page goes on; an older answer
+    // for another token is dropped.
+    const waited: number[] = [];
+    const sleep = async (ms: number) => void waited.push(ms);
+    let calls = 0;
+    const flaky = await cl.retried(
+      async () => {
+        if (++calls < 3) throw new ApiError(503, 'core_not_ready', 'synthetic');
+        return 'ok';
+      },
+      cl.RETRY_WAITS,
+      sleep
+    );
+    let refusedCalls = 0;
+    const refused = await cl
+      .retried(
+        async () => {
+          refusedCalls++;
+          throw new ApiError(403, 'FORBIDDEN', 'synthetic');
+        },
+        cl.RETRY_WAITS,
+        sleep
+      )
+      .catch((e: ApiError) => e.status);
+    let downCalls = 0;
+    const down = await cl
+      .retried(
+        async () => {
+          downCalls++;
+          throw new TypeError('fetch failed');
+        },
+        cl.RETRY_WAITS,
+        sleep
+      )
+      .catch((e: Error) => e.name);
+    t.deepEqual(
+      [flaky, calls, refused, refusedCalls, down, downCalls, waited],
+      ['ok', 3, 403, 1, 'TypeError', 3, [400, 1600, 400, 1600]],
+      'tried again after 0.4 s and 1.6 s for a 5xx or no answer; never for a refusal'
+    );
+
+    const log: string[] = [];
+    let releaseView: () => void = () => undefined;
+    const fakeApi = (
+      zone?: string
+    ): import('../src/lib/companyLoad').CompanyLoadApi => ({
+      session: async () => {
+        log.push('session');
+        return {
+          company: {
+            id: 'synth',
+            name: 'Synth',
+            currency: 'USD',
+            country: 'United States',
+            ...(zone ? { timeZone: zone, timeZoneSource: 'set' as const } : {}),
+          },
+        };
+      },
+      companies: async () => {
+        log.push('companies');
+        return { owner: true };
+      },
+      companyView: () =>
+        new Promise((resolve) => {
+          log.push('view');
+          releaseView = () =>
+            resolve({
+              timeZone: 'UTC',
+              timeZoneSource: 'fallback',
+            } as import('../src/lib/views').CompanyView);
+        }),
+    });
+    const fresh = (tk: string, role: 'approver' | 'cashier' = 'approver') => {
+      ses.signIn(tk, 'Zone Owner', role);
+      log.length = 0;
+    };
+    // With r105's zone: known after /api/session; the view comes later.
+    fresh('synthetic-token-a');
+    const a = cl.loadCompany('synthetic-token-a', fakeApi(HCM));
+    const loadingAtStart = ses.session.zoneLoading;
+    await until(() => log.includes('view'));
+    const afterSession = [ses.session.zoneLoading, fmt.zone()];
+    releaseView();
+    await a;
+    // From an older server: the page waits for the company view.
+    fresh('synthetic-token-b');
+    const b = cl.loadCompany('synthetic-token-b', fakeApi());
+    await until(() => log.includes('view'));
+    const olderWaiting = ses.session.zoneLoading;
+    releaseView();
+    await b;
+    const olderDone = [ses.session.zoneLoading, fmt.zone()];
+    // A cashier: /api/session only.
+    fresh('synthetic-token-c', 'cashier');
+    await cl.loadCompany('synthetic-token-c', fakeApi(HCM));
+    const cashier = [ses.session.zoneLoading, fmt.zone(), [...log]];
+    // Every try fails: the browser's zone, named; the page goes on.
+    fresh('synthetic-token-d', 'cashier');
+    await cl.loadCompany(
+      'synthetic-token-d',
+      {
+        ...fakeApi(HCM),
+        session: async () => {
+          log.push('session');
+          throw new ApiError(503, 'core_not_ready', 'synthetic');
+        },
+      },
+      { sleep }
+    );
+    const gaveUp = [ses.session.zoneLoading, fmt.zone(), log.length];
+    // Signed in again meanwhile: the earlier token's answer is dropped.
+    fresh('synthetic-token-e');
+    const e = cl.loadCompany('synthetic-token-e', fakeApi(HCM));
+    fresh('synthetic-token-f');
+    await e;
+    const dropped = [ses.session.company, ses.session.zoneLoading];
+    t.deepEqual(
+      [
+        loadingAtStart,
+        afterSession,
+        olderWaiting,
+        olderDone,
+        cashier,
+        gaveUp,
+        dropped,
+      ],
+      [
+        true,
+        [false, HCM],
+        true,
+        [false, 'UTC'],
+        [false, HCM, ['session']],
+        [false, LA, 3],
+        [null, false],
+      ],
+      'the zone loads with /api/session (every role); the page waits only until it is known, or for the company view from an older server, or until three tries fail (then the browser’s); a later sign-in drops the earlier answer'
+    );
+    // S3 1 on the suite's server (core-dev-2 r105): a real cashier's
+    // /api/session carries the company's zone, so the cashier's pages read
+    // the owner's time.
+    const madeCashier = await api.newCashier(APPROVER_TOKEN, {
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'r135: a cashier reads the company zone (synthetic)',
+      fullName: 'Zone Cashier (sample)',
+    });
+    await api.setApprovalSettings(APPROVER_TOKEN, {
+      timeZone: HCM,
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'r135: the cashier’s zone',
+    });
+    let realCashier: unknown[] = [];
+    try {
+      const loadApi = {
+        session: (tk: string) => api.session(tk),
+        companies: (tk: string) => api.companies(tk),
+        companyView: async (tk: string) =>
+          (
+            await api.view<{
+              company: import('../src/lib/views').CompanyView;
+            }>(tk, 'company')
+          ).company,
+      };
+      const ownerSession = (await api.session(APPROVER_TOKEN)).company;
+      ses.signIn(madeCashier.token, 'Zone Cashier (sample)', 'cashier');
+      await cl.loadCompany(madeCashier.token, loadApi);
+      const cashierView = ses.session.companyView;
+      const cashierTime = fmt.when(AT);
+      ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+      await cl.loadCompany(APPROVER_TOKEN, loadApi);
+      realCashier = [
+        [ownerSession.timeZone, ownerSession.timeZoneSource],
+        cashierView,
+        cashierTime,
+        fmt.when(AT),
+      ];
+    } finally {
+      await api.setApprovalSettings(APPROVER_TOKEN, {
+        timeZone: null,
+        approverId: 'Zone Owner',
+        approverKind: 'human',
+        reason: 'r135: back',
+      });
+      await api.revokeCashier(APPROVER_TOKEN, madeCashier.cashier.id, {
+        approverId: 'Zone Owner',
+        approverKind: 'human',
+        reason: 'r135: done (synthetic)',
+      });
+    }
+    t.deepEqual(
+      realCashier,
+      [
+        [HCM, 'set'],
+        null,
+        '2026-12-07 14:05 (Ho Chi Minh)',
+        '2026-12-07 14:05 (Ho Chi Minh)',
+      ],
+      'S3 1 on the server: /api/session gives the zone; a real cashier (no company view) reads the same time as the owner'
+    );
+    const appSrc = fs.readFileSync(path.join(root, 'ui/src/App.vue'), 'utf8');
+    t.ok(
+      /v-if="session\.token && session\.zoneLoading"[\s\S]*?<router-view v-else \/>/.test(
+        appSrc
+      ),
+      'App.vue shows the page only once the zone is known (or given up on)'
+    );
+    ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+
+    // 4. Settings on the suite's company (United States, UTC): its country's
+    // zones as r105 sends them, so "Go back to UTC" and the case named.
+    const real = (
+      await api.view<{ company: import('../src/lib/views').CompanyView }>(
+        APPROVER_TOKEN,
+        'company'
+      )
+    ).company;
+    const US_ZONES = ['America/New_York', 'America/Chicago', LA];
+    const withZones = (v: import('../src/lib/views').CompanyView) => ({
+      ...v,
+      countryTimeZones: v.countryTimeZones ?? US_ZONES,
+    });
+    const sent: Record<string, unknown>[] = [];
+    const synthLog: ApproverAction[] = [
+      ['cashier_create', { cashier: 'CSH-1', fullName: 'Lan Tran' }],
+      ['cashier_revoke', { cashier: 'CSH-1', fullName: 'Lan Tran' }],
+      ['agent_refusals_dismissed', { scope: 'company', company: 'synth' }],
+      ['agent_token_shown', { company: 'synth' }],
+      ['agent_token_replaced', { id: 'synth-b' }],
+      ['company_create', { id: 'synth-b', name: 'B' }],
+      ['company_archive', { id: 'synth-b', name: 'B' }],
+      ['company_unarchive', { id: 'synth-b' }],
+      ['company_rename', { id: 'synth-b', from: 'B', to: 'C' }],
+      ['company_token_shown', { id: 'synth-b' }],
+      ['workspace_bound', { id: 'synth-b' }],
+      ['workspace_unbound', { id: 'synth-b' }],
+      ['decide_cancel', { name: 'SINV-1001' }],
+      ['something_new', {}],
+    ].map(([action, detail], i) => ({
+      id: `APA-S${i}`,
+      action: action as string,
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'synthetic',
+      detail: detail as Record<string, unknown>,
+      at: AT,
+    }));
+    let fakeLog = false;
+    const mocks = {
+      'lib/useApi': {
+        api: {
+          ...api,
+          view: async (tk: string, route: string, q?: unknown) => {
+            const out = await (
+              api.view as (
+                ...a: unknown[]
+              ) => Promise<{ company: import('../src/lib/views').CompanyView }>
+            )(tk, route, q);
+            return route === 'company'
+              ? { ...out, company: withZones(out.company) }
+              : out;
+          },
+          approverActions: async (tk: string, limit?: number) =>
+            fakeLog ? { actions: synthLog } : api.approverActions(tk, limit),
+          setApprovalSettings: async (
+            tk: string,
+            body: Parameters<typeof api.setApprovalSettings>[1]
+          ) => {
+            sent.push({ ...body });
+            return api.setApprovalSettings(tk, body);
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    };
+    const before = focusedAfter.length;
+    ses.session.company = { id: 'synth', name: 'Synth', currency: 'USD' };
+    ses.session.companyView = withZones(real);
+    const sp = await mountApp(
+      'Settings.vue',
+      '/settings?focus=zone',
+      {},
+      mocks
+    );
+    await until(() => sp.byTest('time-zone').length > 0);
+    await until(() => focusedAfter.length > before);
+    const landed = focusedAfter.slice(before);
+    const fallbackFrom = sp.text('zone-source');
+    const offer = [
+      sp.one('zone-computer')?.props['data-zone'],
+      sp.text('zone-computer'),
+    ];
+    // This computer's zone, one tap: the confirmation names it.
+    fire(sp.one('zone-reason') ?? undefined, 'r135: this computer');
+    await sp.click('zone-computer');
+    const computerDialog = flat(sp.one('settings-confirm') ?? undefined);
+    await sp.click('settings-cancel');
+    // A typed place, any case: the list's spelling, in the field and the
+    // confirmation.
+    fire(sp.one('zone-name') ?? undefined, 'los angeles');
+    await sp.click('zone-set');
+    const typedDialog = flat(sp.one('settings-confirm') ?? undefined);
+    const typedField = sp.one('zone-name')?.props.value;
+    await sp.click('settings-cancel');
+    // A refused name: the server's words from the quoted name on; after
+    // Go back, kept under the field, which describes itself with them and
+    // takes focus.
+    fire(sp.one('zone-name') ?? undefined, 'US/Pacific');
+    await sp.click('zone-set');
+    void (sp.one('settings-send')?.props.onClick as () => unknown)();
+    await until(() => sp.byTest('settings-error').length > 0);
+    const refusedWords = sp.text('settings-error');
+    const beforeBack = focusedAfter.length;
+    await sp.click('settings-cancel');
+    await until(() => focusedAfter.length > beforeBack);
+    const kept = {
+      words: sp.text('zone-refused'),
+      id: sp.one('zone-refused')?.props.id,
+      invalid: sp.one('zone-name')?.props['aria-invalid'],
+      describedBy: sp.one('zone-name')?.props['aria-describedby'],
+      focused: focusedAfter.slice(beforeBack),
+      dialog: sp.byTest('settings-confirm').some((n) => n.props.open === true),
+    };
+    fire(sp.one('zone-name') ?? undefined, 'America/Chicago');
+    await until(() => sp.byTest('zone-refused').length === 0);
+    const clearedOnEdit = sp.byTest('zone-refused').length;
+    sp.unmount();
+    t.deepEqual(
+      [
+        landed,
+        fallbackFrom,
+        offer,
+        computerDialog.includes(
+          'Show this company’s times in Los Angeles (America/Los_Angeles)?'
+        ),
+        typedField,
+        typedDialog.includes(
+          'Show this company’s times in Los Angeles (America/Los_Angeles)?'
+        ),
+        typedDialog.includes('los angeles'),
+      ],
+      [
+        ['#zone-name'],
+        'UTC until you pick one: United States has several time zones.',
+        [
+          LA,
+          'Use Los Angeles (America/Los_Angeles), this computer’s time zone',
+        ],
+        true,
+        LA,
+        true,
+        false,
+      ],
+      'S3 4: ?focus=zone lands on the zone field; S4 5: the country and its case named; S3 5: this computer’s zone in one tap, a typed place in the list’s spelling, in the field and the confirmation (S4 4)'
+    );
+    t.deepEqual(
+      [refusedWords, kept, clearedOnEdit],
+      [
+        'Not changed: "US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+        {
+          words:
+            '"US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+          id: 'zone-refused',
+          invalid: true,
+          describedBy: 'zone-help zone-refused',
+          focused: ['#zone-name'],
+          dialog: false,
+        },
+        0,
+      ],
+      'S4 1: the refusal from the quoted name on; S3 3: after Go back it stays under the field (aria-invalid, aria-describedby) and the field takes focus; editing the name clears it'
+    );
+
+    // Set, then back: on a United States company "Go back to UTC", saying why.
+    await api.setApprovalSettings(APPROVER_TOKEN, {
+      timeZone: HCM,
+      approverId: 'Zone Owner',
+      approverKind: 'human',
+      reason: 'r135: set, to go back',
+    });
+    try {
+      ses.session.companyView = withZones({
+        ...real,
+        timeZone: HCM,
+        timeZoneSource: 'set',
+      });
+      const sp2 = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => sp2.byTest('zone-country').length > 0);
+      const button = [
+        sp2.text('zone-country'),
+        sp2.one('zone-country')?.props['data-utc'],
+      ];
+      const offerWhenSet = sp2.one('zone-computer')?.props['data-zone'];
+      fire(sp2.one('zone-reason') ?? undefined, 'r135: back to UTC');
+      await sp2.click('zone-country');
+      const backDialog = flat(sp2.one('settings-confirm') ?? undefined);
+      void (sp2.one('settings-send')?.props.onClick as () => unknown)();
+      await until(() => sp2.byTest('settings-notice').length > 0);
+      const notice = sp2.text('settings-notice');
+      const sessionAfter = [
+        ses.session.company?.timeZone,
+        ses.session.companyView?.timeZone,
+      ];
+      sp2.unmount();
+      t.deepEqual(
+        [
+          button,
+          offerWhenSet,
+          backDialog.includes('Show this company’s times in UTC again?'),
+          backDialog.includes(
+            'United States has no single time zone, so times are in UTC until you pick one.'
+          ),
+          sent.at(-1)?.timeZone,
+          notice.replace(/APA-[^\s.]+/, 'APA-…'),
+          sessionAfter,
+        ],
+        [
+          ['Go back to UTC', true],
+          LA,
+          true,
+          true,
+          null,
+          'Times are now shown in UTC (none picked). Recorded as APA-….',
+          ['UTC', 'UTC'],
+        ],
+        'S3 2: "Go back to UTC" and why, for a country with no single zone; S4 3: one pair of brackets; the session’s company and its view agree after the change'
+      );
+    } finally {
+      await api.setApprovalSettings(APPROVER_TOKEN, {
+        timeZone: null,
+        approverId: 'Zone Owner',
+        approverKind: 'human',
+        reason: 'r135: back',
+      });
+    }
+
+    // 5. S4 7: every action in the log in words (synthetic rows).
+    fakeLog = true;
+    ses.session.companyView = withZones(real);
+    const sp3 = await mountApp('Settings.vue', '/settings', {}, mocks);
+    await until(() => sp3.byTest('actions-table').length > 0);
+    const changes = allNodes(sp3.byTest('actions-table')[0])
+      .filter(
+        (n) =>
+          n.tag === 'td' &&
+          n.props['data-label'] === translate('en', 'settings.log.change')
+      )
+      .map(flat);
+    sp3.unmount();
+    fakeLog = false;
+    t.deepEqual(
+      changes,
+      [
+        'Cashier added: Lan Tran',
+        'Cashier revoked: Lan Tran',
+        'Agent’s refused calls dismissed',
+        'Agent key shown',
+        'Agent key replaced: synth-b',
+        'Company created: synth-b',
+        'Company archived: synth-b',
+        'Company brought back: synth-b',
+        'Company renamed: synth-b',
+        'Approver key shown: synth-b',
+        'Workspace linked: synth-b',
+        'Workspace unlinked: synth-b',
+        'Cancellation decided: SINV-1001',
+        'something_new',
+      ],
+      'S4 7: the log words every action it knows (a cashier made, an owner’s action, a cancellation); one it doesn’t keeps its name'
+    );
+    t.deepEqual(
+      (['vi', 'pl'] as const).map(
+        (l) =>
+          Object.keys(TABLES.en).filter(
+            (k) =>
+              /^settings\.log\.action\.|^settings\.zone\.(backToUtc|confirmUtc|useComputer|source\.fallback)|^home\.zone\.fallback/.test(
+                k
+              ) && !(k in TABLES[l])
+          ).length
+      ),
+      [0, 0],
+      'the r135 words in vi and pl'
+    );
+
+    // 6. Home: the note names the country and its case; its link lands on
+    // the zone field.
+    const home = await mountApp('Home.vue', '/', {}, mocks);
+    await until(() => home.byTest('home-zone-fallback').length > 0);
+    const note = [
+      home.text('home-zone-fallback'),
+      String(home.one('home-zone-pick')?.props.href),
+    ];
+    home.unmount();
+    t.deepEqual(
+      note,
+      [
+        'Times on these pages are in UTC until you pick this company’s time zone: United States has several time zones. Pick the time zone',
+        '/settings?focus=zone',
+      ],
+      'S4 5: Home names the country and its case; S3 4: "Pick the time zone" goes to the zone field'
+    );
+
+    // Verifier r26 note 1: every bare time sits under a zoned heading. Per
+    // page: as many <th>{{ zoned(…) }} headings as whenBare( cells, and,
+    // where the table turns into cards (data-label), each whenBare cell's
+    // label zoned too.
+    const headingGaps: string[] = [];
+    for (const f of fs.readdirSync(path.join(root, 'ui/src/pages'))) {
+      if (!f.endsWith('.vue')) continue;
+      const src = fs.readFileSync(path.join(root, 'ui/src/pages', f), 'utf8');
+      const bare = (src.match(/\bwhenBare\(/g) ?? []).length;
+      if (!bare) continue;
+      const heads = (src.match(/<th\b[^>]*>\s*\{\{\s*zoned\(/g) ?? []).length;
+      const cells = (
+        src.match(
+          /<td\b[^>]*:data-label="zoned\([^"]*"[^>]*>\s*\{\{\s*whenBare\(/g
+        ) ?? []
+      ).length;
+      if (heads < bare)
+        headingGaps.push(`${f}: ${bare} bare, ${heads} zoned <th>`);
+      if (/data-label=/.test(src) && cells < bare)
+        headingGaps.push(`${f}: ${bare} bare, ${cells} zoned data-label`);
+    }
+    t.deepEqual(
+      headingGaps,
+      [],
+      'verifier r26 note 1: each bare time has a zoned column heading, and a zoned card label where the table becomes cards (ApprovalList, Companies, Settings, TillSessions)'
+    );
+
+    // 7. Setup's zone field: this computer's zone offered where the
+    // country asks; a refusal from the quoted name on, as the field's
+    // description; the country's zones first.
+    const usCountry: SetupCountry = {
+      name: 'United States',
+      code: 'us',
+      currency: 'USD',
+      fiscalYearStart: null,
+      dateFormat: 'MM/dd/yyyy',
+      charts: [],
+      defaultChart: null,
+      timeZone: null,
+      timeZones: ['America/New_York', 'America/Chicago'],
+    };
+    const field = (over: Record<string, unknown>) =>
+      renderSfc(path.join(root, 'ui/src/components/SetupTimeZone.vue'), {
+        country: usCountry,
+        modelValue: '',
+        id: 'z',
+        ...over,
+      });
+    const [blank, picked, refusedField, given] = await Promise.all([
+      field({}),
+      field({ modelValue: LA }),
+      field({
+        issue:
+          'timeZone: "US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)',
+      }),
+      field({
+        country: { ...usCountry, name: 'Vietnam', code: 'vn', timeZone: HCM },
+      }),
+    ]);
+    const plainText = (html: string) =>
+      html
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&quot;/g, '"')
+        .replace(/\s+/g, ' ')
+        .trim();
+    t.deepEqual(
+      [
+        /data-test="setup-zone-computer"[^>]*data-zone="America\/Los_Angeles"/.test(
+          blank
+        ) &&
+          plainText(blank).includes(
+            'Use Los Angeles (America/Los_Angeles), this computer’s time zone'
+          ),
+        /setup-zone-computer/.test(picked),
+        /setup-zone-computer/.test(given),
+        plainText(refusedField).includes(
+          '"US/Pacific" is an alias: use the name it stands for (America/Los_Angeles)'
+        ),
+        plainText(refusedField).includes('timeZone:'),
+        /aria-describedby="z-help z-error"/.test(refusedField) &&
+          /id="z-error"/.test(refusedField),
+        [...blank.matchAll(/<option value="([^"]+)"/g)]
+          .map((m) => m[1])
+          .slice(0, 2),
+      ],
+      [
+        true,
+        false,
+        false,
+        true,
+        false,
+        true,
+        ['America/New_York', 'America/Chicago'],
+      ],
+      'setup: this computer’s zone offered where the country asks and it isn’t picked; the refusal from the quoted name on, the field’s description; the country’s zones first'
+    );
+  } finally {
+    if (wasTZ === undefined) delete process.env.TZ;
+    else process.env.TZ = wasTZ;
+    ses.signIn(APPROVER_TOKEN, 'Zone Owner');
+    ses.session.company = was.company;
+    ses.session.companyView = was.view;
+    ses.session.lang = was.lang;
+    ses.session.role = was.role;
   }
   t.end();
 });

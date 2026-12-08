@@ -261,6 +261,7 @@ const typeName = (
                 <StatusBadge
                   :status="r.status"
                   :effective-status="r.effectiveStatus"
+                  :asked-again-as="r.askedAgainAs"
                 />
                 <span v-if="r.decision" class="block mt-1">
                   <DeciderLabel :decision="r.decision" />
@@ -394,6 +395,7 @@ const typeName = (
               <StatusBadge
                 :status="r.status"
                 :effective-status="r.effectiveStatus"
+                :asked-again-as="r.askedAgainAs"
               />
             </div>
             <p v-if="r.decision" class="flex flex-wrap gap-1">

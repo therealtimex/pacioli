@@ -206,6 +206,15 @@ function refusal(err: unknown): string {
 const refusalCode = (err: unknown): string | undefined =>
   err instanceof ApiError ? err.code : undefined;
 const sendErrorCode = ref<string | undefined>();
+/**
+ * ui r135 (S4 1): the server's refusal of the zone, at the zone field (as
+ * on the setup page), from the quoted name on; gone once the zone changes.
+ */
+const zoneIssue = ref('');
+watch(
+  () => form.timeZone,
+  () => (zoneIssue.value = '')
+);
 
 async function create() {
   tried.value = true;
@@ -225,8 +234,17 @@ async function create() {
     // The new company's keys stay on the page while the list reloads.
     await list.load({ keep: true });
   } catch (err) {
-    sendError.value = refusal(err);
-    sendErrorCode.value = refusalCode(err);
+    const field =
+      err instanceof ApiError
+        ? (err.details as { field?: unknown } | null | undefined)?.field
+        : undefined;
+    if (field === 'timeZone' && err instanceof ApiError) {
+      zoneIssue.value = err.message;
+      void focusAfter('#companies-zone');
+    } else {
+      sendError.value = refusal(err);
+      sendErrorCode.value = refusalCode(err);
+    }
   } finally {
     sending.value = false;
   }
@@ -395,8 +413,10 @@ function menuOutside(e: Event) {
   const id = menuFor.value;
   if (!id) return;
   const box = document.querySelector(`[data-actions-for="${id}"]`);
-  if (box && e.target instanceof Node && !box.contains(e.target))
-    closeMenu(false);
+  // tools r119: the target as a Node by what it is (pointerdown's target
+  // is always one), so the outside click can be pinned without a DOM.
+  const target = e.target as Node | null;
+  if (box && target && !box.contains(target)) closeMenu(false);
 }
 watch(menuFor, (id) => {
   if (typeof document === 'undefined') return;
@@ -657,7 +677,15 @@ function switchCompany() {
         <!-- lead r113 (Product/UX S4-4): on a 72 rem page (nav.ts), the
              workspace column has a floor and the buttons a cap, so a flag
              reads in a few lines at 1280 px, not seven. -->
-        <table class="tbl tbl-cards" role="table" data-test="companies-table">
+        <!-- tools r119 (Product/UX S3 1 on 54959bc4): the table needs about
+             550 px, so it turns to cards below 640 (tbl-cards-wide), not
+             480: no sideways scroll at 480-560, and no scroll box to hide
+             the Actions column. -->
+        <table
+          class="tbl tbl-cards-wide"
+          role="table"
+          data-test="companies-table"
+        >
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader">{{ t('companies.col.name') }}</th>
@@ -1367,6 +1395,7 @@ function switchCompany() {
           id="companies-zone"
           v-model="form.timeZone"
           :country="chosen"
+          :issue="zoneIssue"
         />
         <Alert
           v-if="sendError"
@@ -1595,5 +1624,15 @@ function switchCompany() {
 }
 .companies-menu-panel .ui-btn {
   justify-content: flex-start;
+}
+/* tools r121 (lead r121, Product/UX S2 on fb5cf359): in cards (the table's
+   tbl-cards-wide step, below 640 px) the button sits at the card's left, so
+   the panel opens from its left edge; with its right edge on the button's,
+   a long panel (vi, pl) began off the window. */
+@media (max-width: 639px) {
+  .companies-menu-panel {
+    left: 0;
+    right: auto;
+  }
 }
 </style>

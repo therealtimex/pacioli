@@ -105,6 +105,7 @@ export default language({
     'status.stale': 'Changed since request',
     // r27: lapsed (lead's discard rule, master c7f83aff).
     // r39: unused approvals; an invoice's due date.
+    'status.askedAgain': 'Asked again',
     'status.unused': 'Not used',
     'filter.unused': 'Not used',
     'unused.posted': 'Not used: {document} was posted under another approval.',
@@ -246,6 +247,34 @@ export default language({
       'Posting would refuse this draft as it stands.',
     'signedPosting.pricing':
       'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again.',
+    'batch.itemState.missing': 'deleted',
+    'batch.itemState.cancelled': 'cancelled',
+    'batch.itemState.submitted': 'already posted',
+    'batch.itemState.changed': 'changed since the request',
+    'batch.itemState.postsDifferently': 'posts differently',
+    'batch.itemState.pricingChanged': 'pricing changed',
+    'drift.rule.gone': 'pricing rule {rule} on {item} no longer exists',
+    'drift.rule.off': 'pricing rule {rule} on {item} is switched off',
+    'drift.rule.couponOnly':
+      'pricing rule {rule} on {item} now applies only with a coupon code',
+    'drift.rule.changed':
+      'pricing rule {rule} on {item} changed since the draft',
+    'drift.rule.notApplicable':
+      'pricing rule {rule} no longer applies to {item} (dates, quantity or amount)',
+    'drift.coupon.gone': 'coupon {code} no longer exists',
+    'drift.coupon.off': 'coupon {code} is switched off',
+    'drift.coupon.usedUp': 'coupon {code} is used up',
+    'drift.coupon.notApplicable':
+      'coupon {code} no longer applies (dates or amounts)',
+    'drift.loyaltyPoints':
+      'the customer has {balance} loyalty points to redeem on {date} now, not the {points} this draft redeems',
+    'drift.loyaltyProgram.gone': 'loyalty program {program} no longer exists',
+    'drift.loyaltyProgram.off': 'loyalty program {program} is switched off',
+    'drift.loyaltyProgram.usedUp': 'loyalty program {program} is used up',
+    'drift.loyaltyProgram.usedUpOf':
+      'loyalty program {program} is used up ({used} of {limit} uses)',
+    'signedPosting.pricingSwitchOn':
+      'Its rows are the same, but its pricing or loyalty redemption changed since the request: {why}. This approval is stale: ask the agent to update the draft and request approval again, or switch {names} back on.',
     'signedPosting.nothing': 'nothing',
     'signedPosting.accountParty': '{account} ({party})',
     'signedPosting.notRecorded':
@@ -381,7 +410,7 @@ export default language({
     'stock.serialStatus.Inactive': 'Inactive (not received)',
     'stock.serialStatus.Delivered': 'Delivered',
     'status.invalid': 'INVALID',
-    'status.unverifiable': 'Approve again',
+    'status.unverifiable': 'Needs a new request',
 
     'flag.unbalanced': 'Totals do not balance',
     'flag.unbalancedDocs': 'Unbalanced document',
@@ -844,6 +873,7 @@ export default language({
     'history.title': 'History',
     'history.drafted': 'Drafted',
     'history.requested': 'Approval asked',
+    'history.requestedAgain': 'Approval asked again',
     'history.approved': 'Approved',
     'history.rejected': 'Rejected',
     'history.posted': 'Posted',
@@ -1000,7 +1030,12 @@ export default language({
     'own.reasonLabel': 'Reason given',
     'own.requestAgainText':
       "Drafted here and approved with an earlier approver key: it doesn't post as it stands. Ask for approval again, then approve the new request.",
-    'own.requestAgain': 'Request approval again',
+    'own.requestAgain': 'Ask for approval again',
+    'own.askedAgainFor': 'Asked again by {by} at {at}, for {drafter}’s draft.',
+    'own.askedAgainBy': 'Asked again by {by} at {at}.',
+    'own.earlierKey': '{id} was approved with an earlier approver key.',
+    'own.earlierInvalid':
+      '{id} was approved, but its signature doesn’t verify under today’s key.',
     'own.requestedAgain': 'Asked for approval again:',
     'own.requestFailed': 'Not asked for approval: {message}',
     'own.failed': 'Not approved or posted: {message}',
@@ -2095,7 +2130,7 @@ export default language({
     'till.session.asked': 'Asked for approval again:',
     'till.session.requestAgain': 'Ask for approval again',
     'till.session.againHelp':
-      'The session’s batch can no longer post as it is (it changed, or was rejected). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
+      'The session’s batch can no longer post as it is (it changed, was rejected, or was approved with an earlier approver key). Ask again: the new batch takes the session’s drafts as they are now, and the old one is set aside.',
     // #21 r33: the till routes (master b4224dc3).
     // r44: the core's default payment methods and unit, in words.
     'till.method.Cash': 'Cash',
@@ -2712,7 +2747,7 @@ export default language({
     'cashiers.refused.tokenInvalid':
       'This cashier sign-in doesn’t work: it was revoked, is unknown, or belongs to a company that isn’t open. Ask the approver for a new one.',
     'cashiers.refused.notAllowed':
-      'A cashier sign-in reaches only the till; this needs the approver’s sign-in.',
+      'A cashier sign-in reaches only the till; this needs the approver key.',
     'cashiers.refused.fields':
       'Give the cashier’s full name: at most 140 characters, no control characters.',
     'cashiers.refused.approverFields':
@@ -3070,11 +3105,39 @@ export default language({
     'settings.zone.confirmCountry': 'Go back to the country’s time zone?',
     'settings.zone.confirmWhat':
       'From now on every time on this company’s pages is shown in it, for everyone who signs in to it. Stored times and calendar dates don’t change.',
-    'settings.zone.changed':
-      'Times are now shown in {zone} (recorded as {id}).',
+    'settings.zone.changed': 'Times are now shown in {zone}. Recorded as {id}.',
     'settings.zone.change': 'Time zone: {from} → {to}',
     'settings.zone.fromCountry': '{zone}, the country’s',
     'settings.zone.fallbackWords': 'UTC (none picked)',
+    // ui r135 (Product/UX S3s, S4s on #84 P2).
+    'settings.zone.source.fallbackSeveral':
+      'UTC until you pick one: {country} has several time zones.',
+    'settings.zone.source.fallbackNone':
+      'UTC until you pick one: {country} has no single time zone.',
+    'settings.zone.backToUtc': 'Go back to UTC',
+    'settings.zone.confirmUtc': 'Show this company’s times in UTC again?',
+    'settings.zone.confirmUtcWhat':
+      '{country} has no single time zone, so times are in UTC until you pick one.',
+    'settings.zone.useComputer': 'Use {zone}, this computer’s time zone',
+    'home.zone.fallbackSeveral':
+      'Times on these pages are in UTC until you pick this company’s time zone: {country} has several time zones.',
+    'home.zone.fallbackNone':
+      'Times on these pages are in UTC until you pick this company’s time zone: {country} has no single time zone.',
+    // ui r135 (S4 7): the log's other actions, in words.
+    'settings.log.action.cashier_create': 'Cashier added: {name}',
+    'settings.log.action.cashier_revoke': 'Cashier revoked: {name}',
+    'settings.log.action.agent_refusals_dismissed':
+      'Agent’s refused calls dismissed',
+    'settings.log.action.agent_token_shown': 'Agent key shown',
+    'settings.log.action.agent_token_replaced': 'Agent key replaced: {id}',
+    'settings.log.action.company_create': 'Company created: {id}',
+    'settings.log.action.company_archive': 'Company archived: {id}',
+    'settings.log.action.company_unarchive': 'Company brought back: {id}',
+    'settings.log.action.company_rename': 'Company renamed: {id}',
+    'settings.log.action.company_token_shown': 'Approver key shown: {id}',
+    'settings.log.action.workspace_bound': 'Workspace linked: {id}',
+    'settings.log.action.workspace_unbound': 'Workspace unlinked: {id}',
+    'settings.log.action.decide_cancel': 'Cancellation decided: {name}',
     'home.zone.fallback':
       'Times on these pages are in UTC until you pick this company’s time zone (its country has several, or none).',
     'home.zone.pick': 'Pick the time zone',

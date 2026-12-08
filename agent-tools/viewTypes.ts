@@ -214,6 +214,28 @@ export interface ReplacementView extends DocumentFacts {
 /* A single approval (APR-…)                                           */
 /* ------------------------------------------------------------------ */
 
+/** #86 S3-5: a pricing drift line as facts (pricingApply's DriftFact). */
+export type DriftFactView =
+  | {
+      kind: 'rule';
+      rule: string;
+      item: string;
+      state: 'gone' | 'off' | 'couponOnly' | 'changed' | 'notApplicable';
+    }
+  | {
+      kind: 'coupon';
+      code: string;
+      state: 'gone' | 'off' | 'usedUp' | 'notApplicable';
+    }
+  | { kind: 'loyaltyPoints'; balance: number; points: number; date: string }
+  | {
+      kind: 'loyaltyProgram';
+      program: string;
+      state: 'gone' | 'off' | 'usedUp';
+      used?: number;
+      limit?: number;
+    };
+
 export interface ApprovalView {
   id: string;
   schemaName: string;
@@ -232,6 +254,21 @@ export interface ApprovalView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /** #87 (Product/UX r168): who pressed in the approval UI (unsigned). */
+  askedBy: string | null;
+  /** #87: asked for again in the UI after an earlier request. */
+  askedAgain: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: {
+      id: string;
+      status: string;
+      signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+    };
+  } | null;
+  /** #87 S3-4: a newer request for the same document and action. */
+  askedAgainAs: string | null;
   selfApproved: boolean;
   decision: DecisionView | null;
   posted: PostedView | null;
@@ -257,6 +294,8 @@ export interface ApprovalView {
    * the approval is then `stale`.
    */
   pricingDrift?: string[];
+  /** #86 S3-5 (Product/UX r168): the same, as facts (pricingApply DriftFact). */
+  pricingDriftFacts?: DriftFactView[];
   unused: {
     because: 'posted' | 'cancelled' | 'discarded';
     by: string | null;
@@ -418,6 +457,7 @@ export interface BatchView {
     name: string;
     status: string;
     pricingDrift?: string[];
+    pricingDriftFacts?: DriftFactView[];
   }[];
   postsToDisabled?: PostsToDisabledView[];
   staleBecause?: string;
@@ -552,6 +592,10 @@ export interface DocumentApprovalRow {
   requestedBy: string;
   requestedAt: string | null;
   requestReason: string;
+  /** #87 (Product/UX r168): asked again in the UI (who, after which). */
+  askedAgain: { by: string; earlier: string } | null;
+  /** #87 S3-4: a newer request for the same document and action. */
+  askedAgainAs: string | null;
   decision: DecisionView | null;
   posted: PostedView | null;
   order?: ApprovalView['order'];
@@ -591,6 +635,8 @@ export interface HistoryEventView {
   ref: string | null;
   /** On `requested`: the request's effective status. */
   effectiveStatus?: string;
+  /** #87: on `requested`, asked again in the approval UI (`by` pressed). */
+  again?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
