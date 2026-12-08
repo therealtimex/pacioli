@@ -599,6 +599,207 @@ test('the merged list: singles and batches, waiting or decided, ordered, paged, 
   );
 });
 
+test("task 70: the inbox's Decided filters, the action filter, waiting=0, and the navigation's count from two reads", async (t) => {
+  const reject = (id: string) =>
+    decideApproval(
+      fyo,
+      id,
+      {
+        decision: 'reject',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'not this one',
+      },
+      APPROVER_TOKEN
+    );
+  // Rejected.
+  const rejected = await ask(
+    'SalesInvoice',
+    await sale('OV Birch', '2026-05-02', 1)
+  );
+  await reject(rejected);
+  // Approved, then its draft gone: approved, of no use now (unused).
+  const goneDraft = await sale('OV Birch', '2026-05-03', 1);
+  const unused = await ask('SalesInvoice', goneDraft);
+  await approve(unused);
+  await fyo.db.delete('SalesInvoice', goneDraft);
+  // A single superseded (as asking again for changed content leaves it).
+  const supSingle = await ask(
+    'SalesInvoice',
+    await sale('OV Cedar', '2026-05-04', 1)
+  );
+  await fyo.db.update('AgentApproval', {
+    name: supSingle,
+    status: 'superseded',
+  } as Any);
+  // A pending batch superseded.
+  const supBatch = await batch([
+    ['SalesInvoice', await sale('OV Cedar', '2026-05-05', 1)],
+  ]);
+  await fyo.db.update('AgentApprovalBatch', {
+    name: supBatch,
+    supersededBy: n.batch,
+  } as Any);
+  // A cancel waiting.
+  const posted = await sale('OV Alder', '2026-05-06', 1);
+  await post('SalesInvoice', posted);
+  const cancel = await ask('SalesInvoice', posted, 'cancel');
+
+  const list = async (q: Record<string, string>) =>
+    (await get({ kind: 'all', limit: '500', ...q })).payload as Any;
+  const ids = (a: Any) => (a.requests as Any[]).map((r) => r.id as string);
+  const all = await list({});
+  const [notWaiting, approved, unusedL, rejectedL, superseded] = [
+    await list({ waiting: '0' }),
+    await list({ waiting: '0', status: 'approved' }),
+    await list({ waiting: '0', status: 'unused' }),
+    await list({ waiting: '0', status: 'rejected' }),
+    await list({ waiting: '0', status: 'superseded' }),
+  ];
+  t.deepEqual(
+    [
+      notWaiting.total,
+      notWaiting.requests.some(
+        (r: Any) => r.status === 'pending' && !r.supersededBy
+      ),
+      [rejected, unused, supSingle, supBatch].every((id) =>
+        ids(notWaiting).includes(id)
+      ),
+    ],
+    [all.total - all.waitingCount, false, true],
+    'waiting=0: every row that does not wait (decided and superseded)'
+  );
+  t.deepEqual(
+    [
+      ids(rejectedL).includes(rejected),
+      rejectedL.requests.every((r: Any) => r.status === 'rejected'),
+    ],
+    [true, true],
+    'status=rejected: rejected only'
+  );
+  t.deepEqual(
+    [
+      ids(unusedL).includes(unused),
+      unusedL.requests.every(
+        (r: Any) => r.status === 'approved' && r.effectiveStatus === 'unused'
+      ),
+      ids(approved).includes(unused),
+      ids(approved).includes(n.siAsk),
+      approved.requests.every(
+        (r: Any) => r.status === 'approved' && r.effectiveStatus !== 'unused'
+      ),
+    ],
+    [true, true, false, true, true],
+    'status=unused: approved and of no use now; status=approved: the rest of the approved'
+  );
+  t.deepEqual(
+    ids(superseded).sort(),
+    [
+      supSingle,
+      supBatch,
+      ...ids(superseded).filter((id) => id !== supSingle && id !== supBatch),
+    ].sort(),
+    'status=superseded: the superseded single and the pending batch superseded'
+  );
+  t.ok(
+    superseded.requests.every(
+      (r: Any) =>
+        r.status === 'superseded' ||
+        (r.kind === 'batch' && r.supersededBy && r.status === 'pending')
+    ) && ids(superseded).includes(supBatch),
+    'status=superseded: nothing else'
+  );
+  t.equal(
+    approved.total + unusedL.total + rejectedL.total + superseded.total,
+    notWaiting.total,
+    'the four filters split what does not wait, each row once'
+  );
+  const cancels = await list({ waiting: '1', action: 'cancel' });
+  t.deepEqual(
+    [
+      ids(cancels).includes(cancel),
+      cancels.requests.every((r: Any) => r.action === 'cancel'),
+      cancels.total,
+    ],
+    [true, true, cancels.requests.length],
+    'action=cancel with waiting=1: the waiting cancel requests only, filtered before paging'
+  );
+  const page = await get({
+    kind: 'all',
+    waiting: '0',
+    status: 'approved',
+    limit: '1',
+    offset: '1',
+  });
+  t.deepEqual(
+    [page.payload.count, page.payload.total, page.payload.requests[0]?.id],
+    [
+      Math.min(1, Math.max(0, approved.total - 1)),
+      approved.total,
+      ids(approved)[1],
+    ],
+    'a filter pages as the list does: total before paging'
+  );
+
+  // The navigation's count: two reads of names and statuses, nothing loaded.
+  const waitingList = await list({ waiting: '1' });
+  const db = fyo.db as Any;
+  // Every read of the database during the count: which method, which table,
+  // which fields and filters.
+  const methods = ['getAllRaw', 'get', 'exists', 'getAll'] as const;
+  const originals = Object.fromEntries(methods.map((k) => [k, db[k]]));
+  const reads: string[] = [];
+  for (const k of methods)
+    db[k] = function (schema: string, ...rest: Any[]) {
+      const o = rest[0] && typeof rest[0] === 'object' ? rest[0] : {};
+      reads.push(
+        `${k} ${schema} ${JSON.stringify(o.fields ?? null)} ${JSON.stringify(
+          o.filters ?? null
+        )}`
+      );
+      return originals[k].call(this, schema, ...rest);
+    };
+  let counted: Any;
+  try {
+    counted = (await get({ kind: 'all', waiting: '1', limit: '0' })).payload;
+  } finally {
+    for (const k of methods) db[k] = originals[k];
+  }
+  t.deepEqual(
+    [counted.total, counted.waitingCount, counted.requests, reads.sort()],
+    [
+      waitingList.total,
+      waitingList.total,
+      [],
+      [
+        'getAllRaw AgentApproval ["name"] {"status":"pending"}',
+        'getAllRaw AgentApprovalBatch ["name","supersededBy"] {"status":"pending"}',
+      ],
+    ],
+    `waiting=1&limit=0: the count (${waitingList.total}) from two reads of the waiting rows' names, no record loaded`
+  );
+  const selfCount = (await get({ kind: 'all', selfApproved: '1', limit: '0' }))
+    .payload;
+  t.equal(
+    selfCount.waitingCount,
+    waitingList.total,
+    'waitingCount is every waiting request, whatever the filter (selfApproved too)'
+  );
+
+  for (const [q, field] of [
+    [{ status: 'pending' }, 'status'],
+    [{ action: 'post' }, 'action'],
+    [{ waiting: 'maybe' }, 'waiting'],
+  ] as [Record<string, string>, string][]) {
+    const bad = await get({ kind: 'all', ...q });
+    t.deepEqual(
+      [bad.status, bad.payload.code, bad.payload.details?.issues?.[0]?.field],
+      [400, 'VALIDATION_ERROR', field],
+      `${JSON.stringify(q)}: refused, naming ${field}`
+    );
+  }
+});
+
 test('the old lists carry the overview too', async (t) => {
   const singles = (await get({})).payload.approvals as Any[];
   const batches = (await get({ kind: 'batch' })).payload.batches as Any[];

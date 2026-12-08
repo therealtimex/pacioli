@@ -1,0 +1,731 @@
+/**
+ * Task 70 (#70 S2-1, lead's decisions): the approvals inbox, mounted.
+ *
+ * - Waiting for you is the default, oldest first; Decided is newest first
+ *   with one filter; old addresses open the right tab.
+ * - A row says what ("5 sales invoices"), the total and currency, who
+ *   ("Blue Door Café and 4 more"), the dates, then the agent's note,
+ *   marked; a decider by name, never "(Human)".
+ * - Review the oldest is the primary action; New journal entry is not.
+ * - Loading, the error with Try again, each tab's empty words, Show more.
+ * - The count words for every type, in every language and plural form.
+ *
+ * Synthetic data only (rule 9): made-up parties, ids and figures.
+ */
+import path from 'path';
+import test from 'tape';
+import { ApiError, createApi } from '../src/lib/api';
+import { TABLES, translate, translateCount } from '../src/lib/i18n';
+import type { Lang } from '../src/lib/i18n';
+import { allNodes, mountPage, settle, textOf } from './sfc';
+import type { TestNode } from './sfc';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+const pages = path.resolve(__dirname, '../src/pages');
+
+const overview = (o: Record<string, unknown>) => ({
+  kind: 'batch',
+  documents: 1,
+  postedCount: 0,
+  byType: [],
+  total: null,
+  parties: { first: null, more: 0 },
+  dateRange: { from: null, to: null },
+  ...o,
+});
+const salesType = (count: number, total: string, currency = 'USD') => ({
+  schemaName: 'SalesInvoice',
+  isReturn: false,
+  paymentType: null,
+  count,
+  total,
+  currency,
+});
+function batch(o: Record<string, unknown>) {
+  const ov = overview((o.overview as Record<string, unknown>) ?? {});
+  return {
+    kind: 'batch',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    integrity: { ok: true },
+    documents: ov.documents,
+    posted: 0,
+    summary: {
+      bySchema: { SalesInvoice: ov.documents },
+      dateRange: ov.dateRange,
+      totals: { debit: '1.00', credit: '1.00' },
+      balanced: true,
+      unbalanced: [],
+    },
+    requestedBy: 'sample-agent',
+    requestReason: '',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    lapsed: null,
+    submitRefusals: [],
+    notCurrent: [],
+    ...o,
+    overview: ov,
+  };
+}
+function single(o: Record<string, unknown>) {
+  return {
+    kind: 'single',
+    schemaName: 'SalesInvoice',
+    action: 'submit',
+    status: 'pending',
+    effectiveStatus: 'pending',
+    snapshotValid: true,
+    requestedBy: 'sample-agent',
+    requestReason: '',
+    draftedBy: null,
+    selfApproved: false,
+    decision: null,
+    lapsed: null,
+    submitRefusals: [],
+    imbalance: null,
+    ...o,
+  };
+}
+
+/** Waiting, oldest first (as the server answers order=asc). */
+const WAITING = [
+  batch({
+    id: 'APB-0101',
+    requestedAt: '2026-06-01T02:00:00.000Z',
+    requestReason:
+      'May card sales from the bank feed, each matched to its till receipt; the long note goes on and on so that it needs more than two lines on a phone and is clamped there',
+    overview: {
+      documents: 5,
+      byType: [salesType(5, '1250.00')],
+      total: { amount: '1250.00', currency: 'USD' },
+      parties: { first: 'Blue Door Café', more: 4 },
+      dateRange: { from: '2026-05-28', to: '2026-05-31' },
+    },
+  }),
+  single({
+    id: 'APR-0102',
+    name: 'SINV-1007',
+    requestedAt: '2026-06-02T02:00:00.000Z',
+    requestReason: 'Catering for the June tasting (sample)',
+    snapshot: { name: 'SINV-1007', date: '2026-06-02', party: 'Green Fig' },
+    overview: overview({
+      kind: 'invoice',
+      byType: [salesType(1, '480.00')],
+      total: { amount: '480.00', currency: 'USD' },
+      parties: { first: 'Green Fig', more: 0 },
+      dateRange: { from: '2026-06-02', to: '2026-06-02' },
+    }),
+  }),
+  batch({
+    id: 'APB-0103',
+    requestedAt: '2026-06-03T02:00:00.000Z',
+    requestReason: 'Mixed batch (sample)',
+    overview: {
+      documents: 3,
+      byType: [salesType(2, '200.00'), salesType(1, '90.00', 'EUR')],
+      total: null,
+      parties: { first: 'Green Fig', more: 1 },
+      dateRange: { from: '2026-06-03', to: '2026-06-03' },
+    },
+  }),
+];
+/** Decided, newest first. */
+const DECIDED = [
+  batch({
+    id: 'APB-0099',
+    status: 'approved',
+    effectiveStatus: 'partly-posted',
+    requestedAt: '2026-05-30T02:00:00.000Z',
+    posted: 3,
+    decision: {
+      decision: 'approve',
+      approverId: 'Lan Sample',
+      approverKind: 'human',
+      reason: 'checked',
+      decidedAt: '2026-05-30T03:00:00.000Z',
+      signatureValid: true,
+    },
+    overview: {
+      documents: 5,
+      postedCount: 3,
+      byType: [salesType(5, '500.00')],
+      total: { amount: '500.00', currency: 'USD' },
+      parties: { first: 'Blue Door Café', more: 0 },
+      dateRange: { from: '2026-05-20', to: '2026-05-21' },
+    },
+  }),
+  single({
+    id: 'APR-0098',
+    name: 'SINV-1001',
+    status: 'rejected',
+    effectiveStatus: 'rejected',
+    requestedAt: '2026-05-29T02:00:00.000Z',
+    snapshot: { name: 'SINV-1001', date: '2026-05-29' },
+    decision: {
+      decision: 'reject',
+      approverId: 'spend-policy',
+      approverKind: 'delegate',
+      reason: 'over the limit',
+      decidedAt: '2026-05-29T03:00:00.000Z',
+      signatureValid: true,
+    },
+    overview: overview({
+      kind: 'invoice',
+      total: { amount: '75.00', currency: 'USD' },
+      parties: { first: 'Green Fig', more: 0 },
+    }),
+  }),
+];
+
+let sharedSession: typeof import('../src/lib/session') | null = null;
+let savedSession: Record<string, unknown> | null = null;
+let addedNavigator = false;
+function useSession(lang: Lang) {
+  if (!sharedSession) {
+    if (typeof navigator === 'undefined') {
+      Object.defineProperty(globalThis, 'navigator', {
+        configurable: true,
+        value: { language: 'en' },
+      });
+      addedNavigator = true;
+    }
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    sharedSession =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    savedSession = { ...sharedSession.session };
+  }
+  Object.assign(sharedSession.session, {
+    role: 'approver',
+    name: 'Lan Sample',
+    cashier: null,
+    lang,
+    companyView: null,
+    company: { id: 'sample', name: 'Sample Roasters', currency: 'USD' },
+  });
+}
+
+type Query = Record<string, unknown>;
+/**
+ * A fake server: the inbox list by its query, the old lists from the same
+ * rows (so a page that still reads those has rows to show), and a log of
+ * the inbox queries asked.
+ */
+function fakeApi(
+  opts: {
+    waiting?: Any[];
+    decided?: Any[];
+    total?: number;
+    inbox?: (q: Query) => Promise<Any>;
+  } = {}
+) {
+  const waiting = opts.waiting ?? WAITING;
+  const decided = opts.decided ?? DECIDED;
+  const asked: Query[] = [];
+  const answer = (q: Query) => {
+    const rows = q.waiting ? waiting : decided;
+    const offset = Number(q.offset ?? 0);
+    const limit = Number(q.limit ?? 50);
+    return {
+      count: Math.min(limit, rows.length),
+      total: opts.total ?? rows.length,
+      waitingCount: waiting.length,
+      offset,
+      limit,
+      requests: rows.slice(offset, offset + limit),
+    };
+  };
+  const api = {
+    listInbox: async (_tk: string, q: Query) => {
+      asked.push(q);
+      return opts.inbox ? opts.inbox(q) : answer(q);
+    },
+    waitingCount: async () => waiting.length,
+    listBatches: async (_tk: string, status?: string) => ({
+      batches: [...waiting, ...decided].filter(
+        (r) => r.kind === 'batch' && (!status || r.status === status)
+      ),
+    }),
+    listApprovals: async (_tk: string, status?: string) => ({
+      approvals: [...waiting, ...decided].filter(
+        (r) => r.kind === 'single' && (!status || r.status === status)
+      ),
+    }),
+  };
+  return { api, asked };
+}
+
+async function mountInbox(route: string, api: object, lang: Lang = 'en') {
+  useSession(lang);
+  return mountPage(path.join(pages, 'ApprovalList.vue'), {
+    route,
+    mocks: {
+      'lib/useApi': {
+        api,
+        token: () => 'synthetic-token',
+        handleError: (e: unknown) =>
+          e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+      },
+    },
+  });
+}
+
+type Page = Awaited<ReturnType<typeof mountInbox>>;
+const flat = (n: TestNode | null | undefined) =>
+  n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+const rowIds = (m: Page) =>
+  m.byTest('row').map((n) => String(n.props['data-id']));
+const rowOf = (m: Page, id: string) =>
+  m.byTest('row').find((n) => n.props['data-id'] === id);
+const inRow = (m: Page, id: string, test: string) => {
+  const r = rowOf(m, id);
+  return r ? flat(allNodes(r).find((n) => n.props['data-test'] === test)) : '';
+};
+const activeTab = (m: Page) =>
+  allNodes(m.root)
+    .filter((n) => n.props.role === 'tab' && n.props['aria-selected'] === true)
+    .map((n) => String(n.props['data-tab']));
+async function until(ok: () => boolean) {
+  for (let i = 0; i < 50 && !ok(); i++) await settle(2);
+}
+
+test('task 70: Waiting for you opens first, oldest first; a row says what, how much, who, when, and the agent’s note', async (t) => {
+  const { api, asked } = fakeApi();
+  const m = await mountInbox('/approvals', api);
+  try {
+    await until(() => rowIds(m).length > 0);
+    t.deepEqual(activeTab(m), ['waiting'], 'the Waiting tab is chosen');
+    t.equal(
+      flat(m.byTest('tabs')[0]).includes('Waiting for you (3)'),
+      true,
+      'the tab counts what waits'
+    );
+    t.deepEqual(
+      asked.find((q) => q.limit !== 1),
+      {
+        waiting: true,
+        order: 'asc',
+        limit: 100,
+        offset: 0,
+      },
+      'it asks the server for what waits, oldest first, 100 rows'
+    );
+    t.deepEqual(
+      rowIds(m),
+      ['APB-0101', 'APR-0102', 'APB-0103'],
+      'the rows in the server’s order (oldest first), nothing decided'
+    );
+    t.deepEqual(
+      [
+        inRow(m, 'APB-0101', 'row-what'),
+        inRow(m, 'APB-0101', 'row-total'),
+        inRow(m, 'APB-0101', 'row-who'),
+        inRow(m, 'APB-0101', 'row-dates'),
+      ],
+      [
+        '5 sales invoices',
+        '1,250.00 USD',
+        'Blue Door Café and 4 more ·',
+        '2026-05-28 – 2026-05-31 ·',
+      ],
+      'a batch: "5 sales invoices", its total and currency, who, the dates'
+    );
+    t.deepEqual(
+      [
+        inRow(m, 'APR-0102', 'row-what'),
+        inRow(m, 'APR-0102', 'row-total'),
+        inRow(m, 'APR-0102', 'row-who'),
+      ],
+      ['Sales invoice SINV-1007', '480.00 USD', 'Green Fig ·'],
+      'a single: its document, its total, its party'
+    );
+    t.deepEqual(
+      [inRow(m, 'APB-0103', 'row-what'), inRow(m, 'APB-0103', 'row-total')],
+      ['2 sales invoices (200.00 USD), 1 sales invoice (90.00 EUR)', ''],
+      'no one total (two currencies): each type with its own, no row total'
+    );
+    const note = rowOf(m, 'APB-0101')
+      ? allNodes(rowOf(m, 'APB-0101')!).find(
+          (n) => n.props['data-test'] === 'row-note'
+        )
+      : undefined;
+    t.ok(
+      flat(note).startsWith('Agent: May card sales') &&
+        String(note?.props.class).includes('inbox-note'),
+      'the agent’s note, marked "Agent:", clamped (inbox-note: two lines)'
+    );
+    const review = m.one('review-oldest');
+    t.deepEqual(
+      [
+        flat(review),
+        String(
+          review?.props.href ??
+            allNodes(review!).find((n) => n.props.href)?.props.href
+        ),
+        m.before('review-oldest', 'new-je-link'),
+      ],
+      ['Review the oldest', '/a/APB-0101', true],
+      'the primary action: Review the oldest, to the oldest waiting request, before New journal entry'
+    );
+    const variant = (id: string) =>
+      allNodes(m.one(id)!).find((n) => n.props['data-variant'])?.props[
+        'data-variant'
+      ] ?? m.one(id)?.props['data-variant'];
+    t.deepEqual(
+      [variant('review-oldest'), variant('new-je-link')],
+      ['primary', 'outline'],
+      'New journal entry is secondary'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task 70: old addresses open the right tab; Decided is newest first with its filter; deciders by name, never "(Human)"', async (t) => {
+  for (const [route, tab, query] of [
+    ['/approvals?status=pending', 'waiting', { waiting: true, order: 'asc' }],
+    [
+      '/approvals?status=self-approved',
+      'decided',
+      { waiting: false, order: 'desc', selfApproved: true },
+    ],
+    [
+      '/approvals?status=unused',
+      'decided',
+      { waiting: false, order: 'desc', status: 'unused' },
+    ],
+    [
+      '/approvals?status=superseded&action=cancel',
+      'decided',
+      { waiting: false, order: 'desc', status: 'superseded', action: 'cancel' },
+    ],
+    ['/approvals?status=decided', 'decided', { waiting: false, order: 'desc' }],
+  ] as [string, string, Query][]) {
+    const { api, asked } = fakeApi();
+    const m = await mountInbox(route, api);
+    try {
+      await until(() => asked.length > 0 && !m.byTest('loading').length);
+      t.deepEqual(
+        [activeTab(m), asked.find((q) => q.limit !== 1)],
+        [[tab], { ...query, limit: 100, offset: 0 }],
+        `${route}: the ${tab} tab, asked as ${JSON.stringify(query)}`
+      );
+    } finally {
+      m.unmount();
+    }
+  }
+
+  const { api } = fakeApi();
+  const m = await mountInbox('/approvals?status=decided', api);
+  try {
+    await until(() => rowIds(m).length > 0);
+    t.deepEqual(rowIds(m), ['APB-0099', 'APR-0098'], 'decided, newest first');
+    t.deepEqual(
+      [
+        inRow(m, 'APB-0099', 'row-decided-by'),
+        inRow(m, 'APR-0098', 'row-decided-by'),
+        inRow(m, 'APB-0099', 'row-posted'),
+      ],
+      ['by Lan Sample', 'by the Delegate spend-policy', 'Posted 3 of 5'],
+      'the decider by name (a Delegate said so); a decided batch: how many posted'
+    );
+    t.notOk(
+      /\(Human\)|Human:/.test(flat(m.root)),
+      'no "(Human)" or "Human:" anywhere in the list'
+    );
+    t.deepEqual(
+      [Boolean(m.one('decided-filter')), Boolean(m.one('review-oldest'))],
+      [true, true],
+      'the Decided filter shows; Review the oldest stays (requests wait)'
+    );
+    // Choosing a filter writes the address; the Waiting tab drops it.
+    const choose = (n: TestNode | null, value: string) => {
+      const h = n?.props.onChange;
+      for (const f of Array.isArray(h) ? h : [h])
+        if (typeof f === 'function') f({ target: { value } });
+    };
+    choose(m.one('decided-filter'), 'rejected');
+    await settle(4);
+    const afterFilter = { ...m.route().query };
+    try {
+      await m.clickWhere('data-tab', 'waiting');
+    } catch {
+      // The tab's focus after choosing needs a DOM (querySelector): none here.
+    }
+    await settle(4);
+    t.deepEqual(
+      [afterFilter, { ...m.route().query }],
+      [{ status: 'rejected' }, {}],
+      'a filter goes in the address (status=rejected); Waiting has none'
+    );
+  } finally {
+    m.unmount();
+  }
+});
+
+test('task 70: loading, the error and Try again, each tab’s empty words, Show more by 100', async (t) => {
+  // Loading: skeleton rows, no stale rows.
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const slow = fakeApi({
+    inbox: async (q) => {
+      await held;
+      return {
+        count: 0,
+        total: 0,
+        waitingCount: 0,
+        offset: 0,
+        limit: q.limit,
+        requests: [],
+      };
+    },
+  });
+  const loading = await mountInbox('/approvals', slow.api);
+  try {
+    t.deepEqual(
+      [loading.byTest('loading').length, rowIds(loading).length],
+      [1, 0],
+      'loading: skeleton rows, no rows'
+    );
+    release();
+    await until(() => loading.byTest('empty').length > 0);
+    t.deepEqual(
+      [
+        flat(loading.one('empty')).startsWith('You’re all caught up.'),
+        String(
+          allNodes(loading.one('to-decided')!).find((n) => n.props.href)?.props
+            .href ?? loading.one('to-decided')?.props.href
+        ),
+        loading.one('review-oldest'),
+      ],
+      [true, '/approvals?status=decided', null],
+      'nothing waits: "You’re all caught up." and a link to Decided; no Review the oldest'
+    );
+  } finally {
+    loading.unmount();
+  }
+
+  const none = fakeApi({ waiting: [], decided: [] });
+  const decidedEmpty = await mountInbox('/approvals?status=decided', none.api);
+  const filteredEmpty = await mountInbox(
+    '/approvals?status=rejected',
+    none.api
+  );
+  try {
+    await until(
+      () =>
+        decidedEmpty.byTest('empty').length > 0 &&
+        filteredEmpty.byTest('empty').length > 0
+    );
+    t.deepEqual(
+      [flat(decidedEmpty.one('empty')), flat(filteredEmpty.one('empty'))],
+      ['Nothing has been decided yet.', 'Nothing decided matches this filter.'],
+      'Decided empty, and Decided filtered empty: their own words'
+    );
+  } finally {
+    decidedEmpty.unmount();
+    filteredEmpty.unmount();
+  }
+
+  // The error, then Try again.
+  let fail = true;
+  const flaky = fakeApi();
+  const listInbox = flaky.api.listInbox;
+  flaky.api.listInbox = async (tk: string, q: Query) => {
+    if (fail) throw new ApiError(0, 'NETWORK', 'offline');
+    return listInbox(tk, q);
+  };
+  const err = await mountInbox('/approvals', flaky.api);
+  try {
+    await until(() => err.byTest('load-error').length > 0);
+    const shown = flat(err.one('load-error'));
+    fail = false;
+    await err.click('retry');
+    await until(() => rowIds(err).length > 0);
+    t.deepEqual(
+      [
+        shown.startsWith(
+          'Couldn’t load the approvals. Nothing was decided or posted.'
+        ),
+        rowIds(err).length,
+        err.byTest('load-error').length,
+      ],
+      [true, 3, 0],
+      'the error says nothing was decided or posted; Try again loads the rows'
+    );
+  } finally {
+    err.unmount();
+  }
+
+  // Show more: 150 decided, 100 at a time.
+  const many = Array.from({ length: 150 }, (_, i) =>
+    single({
+      id: `APR-${String(2000 - i).padStart(4, '0')}`,
+      name: `SINV-${2000 - i}`,
+      status: 'approved',
+      effectiveStatus: 'posted',
+      requestedAt: '2026-05-01T00:00:00.000Z',
+      snapshot: { name: `SINV-${2000 - i}` },
+      overview: overview({ kind: 'invoice' }),
+    })
+  );
+  const paged = fakeApi({ decided: many });
+  const pg = await mountInbox('/approvals?status=decided', paged.api);
+  try {
+    await until(() => rowIds(pg).length > 0);
+    const first = [rowIds(pg).length, pg.text('shown')];
+    await pg.click('show-more');
+    await until(() => rowIds(pg).length > 100);
+    t.deepEqual(
+      [
+        ...first,
+        rowIds(pg).length,
+        new Set(rowIds(pg)).size,
+        pg.one('show-more'),
+        paged.asked.filter((q) => q.limit === 100).map((q) => q.offset),
+      ],
+      [100, 'Showing 100 of 150', 150, 150, null, [0, 100]],
+      'Show more asks for the next 100 (offset 100) and adds them; gone at the end'
+    );
+  } finally {
+    pg.unmount();
+  }
+});
+
+test('task 70: the API client asks the server for the inbox and the waiting count', async (t) => {
+  const urls: string[] = [];
+  const client = createApi('/', (async (url: string) => {
+    urls.push(url);
+    return {
+      ok: true,
+      json: async () => ({
+        success: true,
+        count: 0,
+        total: 4,
+        waitingCount: 4,
+        offset: 0,
+        limit: 0,
+        requests: [],
+      }),
+    };
+  }) as unknown as typeof fetch) as Any;
+  // Any: on a master without them, the file still compiles and this fails.
+  const count = await client.waitingCount?.('synthetic-token');
+  await client.listInbox?.('synthetic-token', {
+    waiting: false,
+    order: 'desc',
+    status: 'unused',
+    action: 'cancel',
+    limit: 100,
+    offset: 200,
+  });
+  t.deepEqual(
+    [count, urls],
+    [
+      4,
+      [
+        '/api/approvals?kind=all&waiting=1&limit=0',
+        '/api/approvals?kind=all&waiting=0&order=desc&status=unused&action=cancel&limit=100&offset=200',
+      ],
+    ],
+    'the count from waiting=1&limit=0; the list with its tab, filter, action and page'
+  );
+});
+
+test('task 70: the count words: every type, every language, every plural form', (t) => {
+  const forms: Record<string, string[]> = {
+    en: ['one', 'other'],
+    vi: ['other'],
+    pl: ['one', 'few', 'many', 'other'],
+  };
+  // Loaded here, not at the top: the file then runs (and fails) on a
+  // master without lib/inbox.ts (task 70's fail-before).
+  let COUNTED_TYPES: readonly string[] = [];
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    COUNTED_TYPES = require('../src/lib/inbox').COUNTED_TYPES;
+  } catch (e) {
+    t.fail(`lib/inbox.ts: ${String(e)}`);
+  }
+  t.ok(COUNTED_TYPES.length >= 13, 'the counted types are listed');
+  const missing: string[] = [];
+  for (const lang of Object.keys(forms))
+    for (const type of COUNTED_TYPES)
+      for (const f of forms[lang]) {
+        const v = TABLES[lang as Lang][`inbox.n.${type}.${f}`];
+        if (!v || !v.includes('{count}'))
+          missing.push(`${lang} inbox.n.${type}.${f}`);
+      }
+  t.deepEqual(missing, [], 'each form there, each with its {count}');
+  t.deepEqual(
+    [
+      translateCount('en', 'inbox.n.SalesInvoice', 1),
+      translateCount('en', 'inbox.n.JournalEntry', 2),
+      translateCount('vi', 'inbox.n.SalesInvoice', 5),
+      translateCount('pl', 'inbox.n.SalesInvoice', 1),
+      translateCount('pl', 'inbox.n.SalesInvoice', 3),
+      translateCount('pl', 'inbox.n.SalesInvoice', 5),
+      translateCount('pl', 'inbox.n.SalesInvoice', 22),
+      translate('pl', 'inbox.partiesMore', {
+        first: 'Blue Door Café',
+        count: 4,
+      }),
+    ],
+    [
+      '1 sales invoice',
+      '2 journal entries',
+      '5 hóa đơn bán hàng',
+      '1 faktura sprzedaży',
+      '3 faktury sprzedaży',
+      '5 faktur sprzedaży',
+      '22 faktury sprzedaży',
+      'Blue Door Café i jeszcze 4',
+    ],
+    'English, Vietnamese and Polish counts read right'
+  );
+  t.end();
+});
+
+for (const lang of ['vi', 'pl'] as const) {
+  test(`task 70 ${lang}: the inbox in its own words`, async (t) => {
+    const { api } = fakeApi();
+    const m = await mountInbox('/approvals', api, lang);
+    try {
+      await until(() => rowIds(m).length > 0);
+      t.deepEqual(
+        [
+          inRow(m, 'APB-0101', 'row-what'),
+          flat(m.one('review-oldest')),
+          flat(m.byTest('tabs')[0]).includes(
+            translate(lang, 'inbox.tab.waitingCount', { count: 3 })
+          ),
+          flat(
+            allNodes(rowOf(m, 'APB-0101')!).find(
+              (n) => n.props['data-test'] === 'row-note'
+            )
+          ).startsWith(translate(lang, 'inbox.agentNote')),
+        ],
+        [
+          translateCount(lang, 'inbox.n.SalesInvoice', 5),
+          translate(lang, 'inbox.reviewOldest'),
+          true,
+          true,
+        ],
+        `${lang}: what, the primary action, the tab and the note, in its words`
+      );
+    } finally {
+      m.unmount();
+    }
+  });
+}
+
+test('task 70: put the session back', (t) => {
+  if (sharedSession && savedSession)
+    Object.assign(sharedSession.session, savedSession);
+  if (addedNavigator)
+    delete (globalThis as unknown as { navigator?: unknown }).navigator;
+  t.end();
+});
