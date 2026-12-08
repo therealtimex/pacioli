@@ -81,7 +81,7 @@ Templates can also be made later with the tax template tools (#8). Records made 
 - **Switzerland:** `AccountingSettings.taxId`;
 - **India:** the GSTIN and the party's and address's fields;
 - **Vietnam:** invoice fields;
-- **United States:** the 1099 fields on `Party`, and the sales tax jurisdiction; for nonprofits, `Account.contribution` (contribution accounts) and the donor acknowledgment records (#91, below); and `AccountingSettings.taxId`, the organisation's EIN, which donor letters print (task 91b). Prints label a company's tax id by its country (`taxIdLabel` in `agent-tools/print/language.ts`: US "EIN", Vietnam "MST", Poland "NIP", otherwise "Tax ID" in the print language); a new country with its own name for it adds one line there.
+- **United States:** the 1099 fields on `Party`, and the sales tax jurisdiction; for nonprofits, `Account.contribution` (contribution accounts) and the donor acknowledgment records (#91, below); and `AccountingSettings.taxId`, the organisation's EIN, which donor letters print (task 91b). Prints label a company's tax id by its country (`taxIdLabel` in `agent-tools/print/language.ts`): the local name alone in the country's own language (US "EIN" in English, Vietnam "MST" in Vietnamese, Poland "NIP" in Polish), and in any other language the print language's word with the local name in brackets ("Tax code (MST)", "Mã số thuế (EIN)"); other countries get the print language's word. A new country with its own name for it adds one entry there.
 
 **Checks on those fields** go in a regional model, `models/regionalModels/<code>/`, returned by `getRegionalModels` (`models/index.ts`) for that country code.
 
