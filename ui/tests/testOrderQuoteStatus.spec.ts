@@ -210,7 +210,9 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       state,
       currency: 'USD',
       grandTotal: '600.00',
-      lines: [{ orderItem: 'x', item: 'Sample', ordered: 1, toDeliver: 1, toBill: 1 }],
+      lines: [
+        { orderItem: 'x', item: 'Sample', ordered: 1, toDeliver: 1, toBill: 1 },
+      ],
     });
     const stateOf = async (side: 'sales' | 'purchase', rows: unknown[]) => {
       const page = await mountPage(path.join(pages, 'Orders.vue'), {
@@ -219,17 +221,15 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
           orders: { filter: 'open', count: rows.length, orders: rows },
         })),
       });
-      const out = page
-        .byTest('order-row')
-        .map((r) => [
-          r.props['data-order'],
-          squash(
-            allNodes(r)
-              .filter((n) => n.props['data-test'] === 'order-state')
-              .map(textOf)
-              .join(' ')
-          ),
-        ]);
+      const out = page.byTest('order-row').map((r) => [
+        r.props['data-order'],
+        squash(
+          allNodes(r)
+            .filter((n) => n.props['data-test'] === 'order-state')
+            .map(textOf)
+            .join(' ')
+        ),
+      ]);
       page.unmount();
       return out;
     };
