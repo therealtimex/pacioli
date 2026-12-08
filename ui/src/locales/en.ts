@@ -3128,6 +3128,8 @@ export default language({
       '({count} refused calls since {since})',
     'companies.workspace.refusedBefore.owner': 'Before you linked it:',
     'companies.workspace.refusedBefore.first_call': 'Before it was linked:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Earlier:',
     'companies.workspace.contest':
       'Not linked: this company and {others} are both set to workspace {slug}, from the same moment (often a copied company folder), so Pacioli links neither and refuses that workspace’s calls. Link the company that keeps its books there; the other needs a workspace of its own.',
     'agentAccess.other.refused':
