@@ -754,6 +754,8 @@ export default language({
     'cf.tieOutBroughtBroken':
       'Środki na początek {opening} + wprowadzone salda otwarcia {brought} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
     'cf.tieOutEntry': '{entry}, {date}',
+    'cf.openingIncludesOne': '{amount} (w tym salda otwarcia z {entries})',
+    'cf.openingIncludesMany': '{amount} (w tym salda otwarcia z {entries})',
     'cf.tieOutColumns': 'Jak sumuje się każda kolumna',
     'cf.tieOutColumnsBroken':
       'Jak sumuje się każda kolumna: jedna się nie zgadza',

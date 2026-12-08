@@ -293,6 +293,13 @@ export interface CashFlowTieOut {
   broughtIn: string;
   /** The entries whose cash is that brought-in figure, with their dates. */
   entries: { entry: string; date: string }[];
+  /**
+   * #85 S4 (core2 r113): the opening entries dated the column's first day,
+   * whose cash is in its start (`countedIn: 'openingCash'`): the range
+   * starts where the books start. Only the first column of a side and its
+   * Total have any.
+   */
+  openedBy: string[];
   change: string;
   closing: string;
   ties: boolean;
@@ -314,24 +321,28 @@ export function cfTieOuts(cf: CashFlow): CashFlowTieOut[] {
   const ties = cf.tiesOut
     ? perColumn(cf.tiesOut, cf, false)
     : columns.map(() => cf.reconciles);
-  const details = (cf.basis?.openingEntryDetails ?? []).filter(
-    (d) => d.countedIn === 'openingBalances'
-  );
+  const all = cf.basis?.openingEntryDetails ?? [];
   return columns.map((c, j) => {
     const comparative = c.comparative;
     const period = /^[pc](\d+)$/.exec(c.key);
-    const entries = details
-      .filter(
-        (d) =>
-          d.comparative === comparative &&
-          (!period || d.period === Number(period[1]))
-      )
+    // A column takes its own period's entries, a Total its whole side's.
+    const mine = all.filter(
+      (d) =>
+        d.comparative === comparative &&
+        (!period || d.period === Number(period[1]))
+    );
+    const entries = mine
+      .filter((d) => d.countedIn === 'openingBalances')
       .map((d) => ({ entry: d.entry, date: d.date }));
+    const openedBy = mine
+      .filter((d) => d.countedIn === 'openingCash')
+      .map((d) => d.entry);
     return {
       key: c.key,
       opening: opening[j],
       broughtIn: isZero(brought[j]) ? '' : brought[j],
       entries,
+      openedBy: [...new Set(openedBy)],
       change: change[j],
       closing: closing[j],
       ties: ties[j],
