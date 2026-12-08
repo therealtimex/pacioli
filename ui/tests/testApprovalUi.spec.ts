@@ -33267,6 +33267,135 @@ test('lead r174 (Product/UX r173 S4s): an owner\'s till batch without the raw "t
   t.end();
 });
 
+test("#96 (lead r175): a claim's lines without a receipt, on the approval card and the batch page; en, vi and pl", async (t) => {
+  const { session } = await import('../src/lib/session');
+  const note = path.join(root, 'ui/src/components/ClaimReceiptsNote.vue');
+  const said = async (claim: unknown) =>
+    (await renderSfc(note, { claim }))
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+  const words = {
+    en: [
+      '2 of 4 lines have no receipt (the remark says why).',
+      '1 of 4 lines has no receipt (the remark says why).',
+      '5 of 8 lines have no receipt (the remark says why).',
+      'Its only line has no receipt (the remark says why).',
+    ],
+    vi: [
+      '2 trong 4 dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+      '1 trong 4 dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+      '5 trong 8 dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+      'Dòng duy nhất không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+    ],
+    pl: [
+      '2 z 4 pozycji nie mają dowodu zakupu (powód w uwagach).',
+      '1 z 4 pozycji nie ma dowodu zakupu (powód w uwagach).',
+      '5 z 8 pozycji nie ma dowodu zakupu (powód w uwagach).',
+      'Jedyna pozycja nie ma dowodu zakupu (powód w uwagach).',
+    ],
+  };
+  const beforeLang = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      t.deepEqual(
+        [
+          await said({ lines: 4, withoutReceipt: 2 }),
+          await said({ lines: 4, withoutReceipt: 1 }),
+          await said({ lines: 8, withoutReceipt: 5 }),
+          await said({ lines: 1, withoutReceipt: 1 }),
+          await said({ lines: 3, withoutReceipt: 0 }),
+          await said(null),
+        ],
+        [...words[lang], '', ''],
+        `${lang}: two, one, five of eight, its only line; nothing when every line has one`
+      );
+    }
+  } finally {
+    session.lang = beforeLang;
+  }
+
+  // On the pages: the server's claimReceipts, shown under the files.
+  const claim = {
+    claimant: 'volunteer',
+    party: 'Volunteer A (sample)',
+    reference: 'VC-2026-01',
+    lines: 4,
+    withoutReceipt: 2,
+  };
+  const [single] = (await api.listApprovals(APPROVER_TOKEN)).approvals;
+  const ap = await mountApp(
+    'ApprovalDetail.vue',
+    `/a/${single.id}`,
+    { id: single.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getApproval: async (tk: string, id: string) => {
+            const out = await api.getApproval(tk, id);
+            return { approval: { ...out.approval, claimReceipts: claim } };
+          },
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !ap.byTest('claim-without-receipt').length; i++)
+    await settle(2);
+  const onCard = ap.byTest('claim-without-receipt');
+  t.deepEqual(
+    onCard.map((n) => [
+      textOf(n).trim(),
+      n.props['data-without'],
+      n.props['data-lines'],
+    ]),
+    [[words.en[0], 2, 4]],
+    `the approval card (${single.id}): "${words.en[0]}"`
+  );
+  ap.unmount();
+
+  const [batch] = (await api.listBatches(APPROVER_TOKEN)).batches;
+  const withClaim = <T extends { batch: { items?: unknown[] } }>(out: T) => ({
+    ...out,
+    batch: {
+      ...out.batch,
+      items: (out.batch.items ?? []).map((it, i) =>
+        i === 0 ? { ...(it as object), claimReceipts: claim } : it
+      ),
+    },
+  });
+  const bp = await mountApp(
+    'BatchDetail.vue',
+    `/a/${batch.id}`,
+    { id: batch.id },
+    {
+      'lib/useApi': {
+        api: {
+          ...api,
+          getBatch: async (tk: string, id: string) =>
+            withClaim(await api.getBatch(tk, id)),
+          getBatchItems: async (tk: string, id: string) =>
+            withClaim(await api.getBatchItems(tk, id)),
+        },
+        token: () => APPROVER_TOKEN,
+        handleError: String,
+      },
+    }
+  );
+  for (let i = 0; i < 40 && !bp.byTest('claim-without-receipt').length; i++)
+    await settle(2);
+  t.deepEqual(
+    bp.byTest('claim-without-receipt').map((n) => textOf(n).trim()),
+    [words.en[0]],
+    `the batch page (${batch.id}): its first item's line`
+  );
+  bp.unmount();
+});
+
 test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {
   const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
   const shownOf = async (effectiveStatus: string) =>

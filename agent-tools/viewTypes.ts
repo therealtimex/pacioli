@@ -324,6 +324,20 @@ export interface ApprovalView {
   replacement?: ReplacementView | null;
   /** #70 B: a payment's invoices (the detail only). */
   settles?: PaymentSettleView[];
+  /** #96: an expense claim's receipt lines (the detail only). */
+  claimReceipts?: ClaimReceiptsView | null;
+}
+
+/**
+ * #96: an expense claim document's receipt lines, and how many are marked
+ * as having no receipt; read from the claim's records, never signed.
+ */
+export interface ClaimReceiptsView {
+  claimant: 'employee' | 'volunteer';
+  party: string;
+  reference: string;
+  lines: number;
+  withoutReceipt: number;
 }
 
 /* ------------------------------------------------------------------ */
@@ -422,6 +436,8 @@ export interface BatchItemView extends DocumentFacts {
     number: string | null;
     importedAt: string | null;
   } | null;
+  /** #96: an expense claim's receipt lines (the approver's detail only). */
+  claimReceipts?: ClaimReceiptsView | null;
 }
 
 export interface BatchView {

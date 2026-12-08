@@ -35,6 +35,16 @@ export const CLAIM_SOURCE = {
   content: 'expense-claim-content',
   /** An advance returned through salary (REDUCE_NEXT_SALARY_PAYMENT). */
   salaryReturn: 'expense-advance-salary-return',
+  /**
+   * #96: each receipt line of a filing (key + index), on the document it is
+   * on (the entry, or its VAT invoice). With `noReceipt`, the lines marked
+   * as having no receipt. Both are read for the current filing only (their
+   * import key), so a discarded and refiled claim counts its new lines.
+   */
+  receipt: 'expense-claim-receipt',
+  noReceipt: 'expense-claim-no-receipt',
+  /** #96: the filing is a volunteer's (key), not an employee's. */
+  volunteer: 'expense-claim-volunteer',
 } as const;
 
 /** The key of one claim: the employee's stored name and the reference. */
@@ -74,7 +84,8 @@ export type ClaimAccountRole =
   | 'payable'
   | 'salary'
   | 'expense'
-  | 'bank';
+  | 'bank'
+  | 'collected';
 
 const ROLE_RULE: Record<
   ClaimAccountRole,
@@ -91,6 +102,10 @@ const ROLE_RULE: Record<
   },
   expense: { rootType: 'Expense', what: 'a receipt is an expense' },
   bank: { rootType: null, what: 'money is paid from a bank or cash account' },
+  collected: {
+    rootType: null,
+    what: 'cash collected is income (e.g. raffle sales) or an asset handed back (e.g. a change float)',
+  },
 };
 
 /**
@@ -119,6 +134,14 @@ export async function claimAccount(
     ? ['Bank', 'Cash'].includes(a.accountType ?? '')
       ? null
       : `is not a bank or cash account; ${rule.what}`
+    : role === 'collected'
+    ? !['Income', 'Asset'].includes(a.rootType)
+      ? `is ${
+          a.rootType === 'Expense' ? 'an' : 'a'
+        } ${a.rootType.toLowerCase()} account; ${rule.what}`
+      : ['Receivable', 'Payable'].includes(a.accountType ?? '')
+      ? `is a ${a.accountType ?? ''} account, which takes a party; ${rule.what}`
+      : null
     : a.rootType !== rule.rootType
     ? `is ${
         a.rootType === 'Asset' ? 'an' : 'a'
@@ -217,7 +240,9 @@ export async function employeeParty(
   if (!name || !(await fyo.db.exists('Party', name)))
     throw fieldError(
       field,
-      `no party "${value}"; create the employee first with create_party (role Supplier), by name or a staff code`,
+      field === 'volunteer'
+        ? `no party "${value}"; create the volunteer first with create_party (any role), by name`
+        : `no party "${value}"; create the employee first with create_party (role Supplier), by name or a staff code`,
       'NOT_FOUND'
     );
   return name;

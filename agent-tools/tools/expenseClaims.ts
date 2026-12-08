@@ -106,6 +106,41 @@ const employeeField = s.string({
   description:
     'The employee: an existing party (create_party, role Supplier), by its exact name; a name or a staff code such as "NV001 Lan", the company’s choice.',
 });
+/** #96: a volunteer instead of an employee (the claim tools). */
+const volunteerField = s.optional(
+  s.string({
+    min: 1,
+    max: 140,
+    description:
+      '#96: a volunteer instead of an employee: an existing party of any role (create_party), by its exact name. Give `employee` or `volunteer`, not both. A volunteer’s claim credits no advance unless `advanceAccount` is given.',
+  })
+);
+type ClaimantKind = 'employee' | 'volunteer';
+
+/** #96: the claimant, an employee or a volunteer: exactly one is given. */
+async function claimantOf(
+  fyo: Fyo,
+  input: { employee?: string; volunteer?: string }
+): Promise<{ party: string; kind: ClaimantKind }> {
+  if (input.employee !== undefined && input.volunteer !== undefined)
+    throw validationError([
+      { field: 'volunteer', message: 'give employee or volunteer, not both' },
+    ]);
+  if (input.volunteer !== undefined)
+    return {
+      party: await employeeParty(fyo, input.volunteer, 'volunteer'),
+      kind: 'volunteer',
+    };
+  if (input.employee === undefined)
+    throw validationError([
+      {
+        field: 'employee',
+        message: 'is required: the employee, or `volunteer` for a volunteer',
+      },
+    ]);
+  return { party: await employeeParty(fyo, input.employee), kind: 'employee' };
+}
+
 const referenceField = (what: string) =>
   s.string({
     min: 1,
@@ -352,16 +387,51 @@ const receiptSpec = s.object({
   }),
   source: s.optional(sourceSpec),
   vatInvoice: s.optional(vatInvoiceSpec),
+  noReceipt: s.optional(
+    s.boolean(
+      '#96: true when there is no receipt for this line (e.g. cash at a market stall). Allowed, but marked: the approver sees how many lines have none. Needs `noReceiptReason`; not with `source` or `vatInvoice`.'
+    )
+  ),
+  noReceiptReason: s.optional(
+    s.string({
+      max: 200,
+      description:
+        '#96: why there is no receipt, in a few words (with `noReceipt` only; no run of 9 or more digits).',
+    })
+  ),
+});
+
+const collectedSpec = s.object({
+  description: s.string({
+    min: 1,
+    max: 140,
+    description:
+      'What it is, in a few words, e.g. "raffle sales" or "change float back".',
+  }),
+  amount: s.money({ positive: true, description: 'The cash collected.' }),
+  account: s.string({
+    max: 200,
+    description:
+      'Where it goes: an income account (e.g. "Raffle income") or an asset handed back (e.g. "Cash float"); an enabled leaf in the company currency, not the payable or advance.',
+  }),
 });
 
 const claimInput = s.object({
   ...writeFields,
-  employee: employeeField,
+  employee: s.optional(employeeField),
+  volunteer: volunteerField,
   date: s.date('The claim date: the entry is dated so.'),
   reference: referenceField(
     'The claim’s number, e.g. "CP-2026-07". With the employee, it identifies the claim: the same claim again creates nothing.'
   ),
   receipts: s.array(receiptSpec, { min: 1, max: 100 }),
+  collected: s.optional(
+    s.array(collectedSpec, {
+      max: 20,
+      description:
+        '#96: cash the claimant collected for the organisation (raffle sales, a change float), netted against the claim: one credit line each, so only the difference is owed. At most the receipts; not with a VAT-invoice receipt yet.',
+    })
+  ),
   advanceAccount: advanceField,
   payableAccount: payableField,
   settleAdvance: s.optional(
@@ -406,6 +476,8 @@ interface Receipt {
   expenseAccount: string;
   amount: Units;
   source: (SourceLink & { content: Buffer }) | null;
+  /** #96: why there is no receipt (`noReceipt`), or null. */
+  noReceipt: string | null;
   /** A Vietnamese VAT invoice in the company's name (#44 VAT step). */
   vat: {
     sellerTaxId: string;
@@ -517,6 +589,38 @@ async function readReceipts(fyo: Fyo, input: ClaimArgs) {
         }
       }
     }
+    // #96: a line without a receipt, marked, with why.
+    let noReceipt: string | null = null;
+    const why = r.noReceiptReason?.trim() || null;
+    if (r.noReceipt === true) {
+      if (r.source)
+        issues.push({
+          field: `${at}.noReceipt`,
+          message: 'the line has a file (`source`): leave noReceipt out',
+        });
+      else if (r.vatInvoice)
+        issues.push({
+          field: `${at}.noReceipt`,
+          message: 'a VAT invoice is its receipt: leave noReceipt out',
+        });
+      if (!why)
+        issues.push({
+          field: `${at}.noReceiptReason`,
+          message:
+            'is required with noReceipt: why there is none, in a few words (e.g. "cash at a market stall")',
+        });
+      else if (LONG_DIGITS.test(why))
+        issues.push({
+          field: `${at}.noReceiptReason`,
+          message: LONG_DIGITS_HINT,
+        });
+      else noReceipt = why;
+    } else if (r.noReceiptReason !== undefined) {
+      issues.push({
+        field: `${at}.noReceiptReason`,
+        message: 'goes with noReceipt: true only',
+      });
+    }
     let vat: Receipt['vat'] = null;
     if (r.vatInvoice && !vietnam) {
       issues.push({
@@ -578,6 +682,7 @@ async function readReceipts(fyo: Fyo, input: ClaimArgs) {
       expenseAccount: expense ?? '',
       amount: amount ?? ZERO,
       source,
+      noReceipt,
       vat,
     });
   }
@@ -590,13 +695,139 @@ async function readReceipts(fyo: Fyo, input: ClaimArgs) {
   return out;
 }
 
-/** The claim's identity: what it books, files by hash. */
-function claimHash(input: ClaimArgs, receipts: Receipt[]) {
+/** #96: cash the claimant collected, netted against the claim. */
+interface Collected {
+  index: number;
+  description: string;
+  account: string;
+  amount: Units;
+}
+
+/**
+ * #96: the cash collected, each item checked and named by field. Refused
+ * with a VAT-invoice receipt (not yet: the netting would have to wait for
+ * settle_expense_claim's entry), on the payable or advance account, and
+ * above the receipts (overLimit, details.reason OVER_LIMIT: the surplus is
+ * income with its own entry).
+ */
+async function readCollected(
+  fyo: Fyo,
+  input: ClaimArgs,
+  receipts: Receipt[]
+): Promise<Collected[]> {
+  const given = input.collected ?? [];
+  if (!given.length) return [];
+  const vat = receipts.filter((r) => r.vat).map((r) => r.index);
+  if (vat.length)
+    throw fieldError(
+      'collected',
+      `can't be netted with a VAT-invoice receipt yet (receipt${
+        vat.length > 1 ? 's' : ''
+      } ${vat.join(
+        ', '
+      )}): file the VAT invoices in a claim of their own, or record the collected cash with its own entry`,
+      'BUSINESS_RULE_VIOLATION',
+      { receipts: vat }
+    );
+  const issues: FieldIssue[] = [];
+  const out: Collected[] = [];
+  for (const [i, c] of given.entries()) {
+    const at = `collected[${i}]`;
+    if (LONG_DIGITS.test(c.description))
+      issues.push({ field: `${at}.description`, message: LONG_DIGITS_HINT });
+    let account: string | null = null;
+    try {
+      account = (
+        await claimAccount(fyo, c.account, `${at}.account`, 'collected')
+      ).name;
+    } catch (e) {
+      if (!(e instanceof AgentToolError)) throw e;
+      issues.push({ field: `${at}.account`, message: e.message });
+    }
+    let amount: Units | null = null;
+    try {
+      amount = claimAmount(fyo, c.amount, `${at}.amount`);
+    } catch (e) {
+      if (!(e instanceof AgentToolError)) throw e;
+      issues.push({ field: `${at}.amount`, message: e.message });
+    }
+    out.push({
+      index: i,
+      description: c.description.trim(),
+      account: account ?? '',
+      amount: amount ?? ZERO,
+    });
+  }
+  if (issues.length) throw validationError(issues);
+  const spent = receipts.reduce((a, r) => a + r.amount, ZERO);
+  const netted = out.reduce((a, c) => a + c.amount, ZERO);
+  if (netted > spent)
+    throw overLimit(
+      'collected',
+      `adds up to ${show(fyo, netted)}, more than the receipts (${show(
+        fyo,
+        spent
+      )}): net only up to the receipts, and record the rest with its own income entry (create_draft_journal_entry)`,
+      {
+        reason: 'OVER_LIMIT',
+        receipts: show(fyo, spent),
+        collected: show(fyo, netted),
+      }
+    );
+  return out;
+}
+
+/** #96: cash collected never goes to the payable or the advance. */
+function checkCollectedAccounts(
+  collected: Collected[],
+  accounts: { advance: string | null; payable: string | null }
+) {
+  const issues: FieldIssue[] = [];
+  for (const c of collected) {
+    const field = `collected[${c.index}].account`;
+    if (c.account === accounts.payable)
+      issues.push({
+        field,
+        message:
+          'is the reimbursement payable: cash collected goes to income or back to an asset, and the payable takes only the difference',
+      });
+    else if (c.account === accounts.advance)
+      issues.push({
+        field,
+        message:
+          'is the advance account: cash collected goes to income or back to an asset',
+      });
+  }
+  if (issues.length) throw validationError(issues);
+}
+
+/**
+ * The claim's identity: what it books, files by hash. #96's parts (a
+ * volunteer, a line without a receipt, cash collected) are in it only when
+ * given, so an employee's claim filed before #96 keeps its hash.
+ */
+function claimHash(
+  input: ClaimArgs,
+  receipts: Receipt[],
+  kind: ClaimantKind,
+  collected: Collected[]
+) {
   return createHash('sha256')
     .update(
       canonical({
         date: input.date,
+        ...(kind === 'volunteer' ? { claimant: kind } : {}),
+        ...(collected.length
+          ? {
+              collected: collected.map((c) => ({
+                description: c.description,
+                account: c.account,
+                amount: formatUnits(c.amount),
+              })),
+            }
+          : {}),
         receipts: receipts.map((r) => ({
+          ...(r.noReceipt ? { noReceipt: r.noReceipt } : {}),
           date: r.date,
           description: r.description,
           expenseAccount: r.expenseAccount,
@@ -724,6 +955,91 @@ const claimRefs = (d: ClaimDocs): Ref[] => [
   ...(d.entry ? [d.entry] : []),
   ...(d.settlement ? [d.settlement] : []),
 ];
+
+/* ------------------------------------------------------------------ */
+/* #96: who claims, and the lines without a receipt                     */
+/* ------------------------------------------------------------------ */
+
+/** The claim's current filing (its claim record's import key), or null. */
+async function filingOf(fyo: Fyo, key: string): Promise<string | null> {
+  const id = importRecordId(CLAIM_SOURCE.claim, key);
+  if (!(await fyo.db.exists(AGENT_IMPORT_RECORD, id))) return null;
+  return ((await fyo.db.get(AGENT_IMPORT_RECORD, id)) as { importKey: string })
+    .importKey;
+}
+
+/**
+ * #96: a filing's claimant and its receipt lines: how many, and how many
+ * marked as having no receipt. Read from the current filing's records only,
+ * so a claim discarded and filed again counts its new lines. A claim filed
+ * before #96 has no line records: 0 and 0.
+ */
+async function claimFacts(fyo: Fyo, key: string, filing: string | null) {
+  const mine = async (source: string, prefix: string) =>
+    filing === null
+      ? []
+      : (await recordsOf(fyo, source, prefix)).filter(
+          (r) => r.importKey === filing
+        );
+  const volunteer = (await mine(CLAIM_SOURCE.volunteer, key)).some(
+    (r) => r.sourceKey === key
+  );
+  return {
+    claimant: (volunteer ? 'volunteer' : 'employee') as ClaimantKind,
+    lines: (await mine(CLAIM_SOURCE.receipt, `${key}\u0000`)).length,
+    withoutReceipt: (await mine(CLAIM_SOURCE.noReceipt, `${key}\u0000`)).length,
+  };
+}
+
+/**
+ * #96, for the approval card and the batch page: a claim document's
+ * receipt lines and how many have no receipt, from the current filing's
+ * records; null for a document no claim filed lines on. Read-only, outside
+ * the signed content.
+ */
+export async function claimReceiptsOf(
+  fyo: Fyo,
+  schemaName: string,
+  name: string
+): Promise<{
+  claimant: ClaimantKind;
+  party: string;
+  reference: string;
+  lines: number;
+  withoutReceipt: number;
+} | null> {
+  const rows = (await fyo.db.getAllRaw(AGENT_IMPORT_RECORD, {
+    fields: ['source', 'sourceKey', 'importKey'],
+    filters: {
+      source: ['in', [CLAIM_SOURCE.receipt, CLAIM_SOURCE.noReceipt]],
+      referenceType: schemaName,
+      referenceName: name,
+    } as never,
+  })) as { source: string; sourceKey: string; importKey: string }[];
+  const keys = new Set(
+    rows.map((r) => r.sourceKey.slice(0, r.sourceKey.lastIndexOf('\u0000')))
+  );
+  for (const key of [...keys].sort()) {
+    const filing = await filingOf(fyo, key);
+    const ours = rows.filter(
+      (r) =>
+        r.importKey === filing &&
+        r.sourceKey.slice(0, r.sourceKey.lastIndexOf('\u0000')) === key
+    );
+    const lines = ours.filter((r) => r.source === CLAIM_SOURCE.receipt).length;
+    if (!lines) continue;
+    const [party, reference] = key.split('\u0000');
+    return {
+      claimant: (await claimFacts(fyo, key, filing)).claimant,
+      party,
+      reference,
+      lines,
+      withoutReceipt: ours.filter((r) => r.source === CLAIM_SOURCE.noReceipt)
+        .length,
+    };
+  }
+  return null;
+}
 
 /* ------------------------------------------------------------------ */
 /* lead r40: an advance cancelled under a drafted claim                 */
@@ -930,15 +1246,31 @@ async function credits(
 }
 
 function remarkOf(
+  fyo: Fyo,
   employee: string,
   reference: string,
   receipts: Receipt[],
-  remark: string | null
+  remark: string | null,
+  more: { kind: ClaimantKind; collected: Collected[] } = {
+    kind: 'employee',
+    collected: [],
+  }
 ) {
-  const what = receipts.map((r) => r.description).join('; ');
-  const text = `Expense claim ${reference} (${employee}): ${what}${
-    remark ? ` — ${remark}` : ''
-  }`;
+  // #96: a line without a receipt says so; the cash collected is listed.
+  const what = receipts
+    .map(
+      (r) =>
+        `${r.description}${r.noReceipt ? ` (no receipt: ${r.noReceipt})` : ''}`
+    )
+    .join('; ');
+  const less = more.collected.length
+    ? `; less collected: ${more.collected
+        .map((c) => `${c.description} ${show(fyo, c.amount)}`)
+        .join('; ')}`
+    : '';
+  const text = `${
+    more.kind === 'volunteer' ? 'Volunteer expense claim' : 'Expense claim'
+  } ${reference} (${employee}): ${what}${less}${remark ? ` — ${remark}` : ''}`;
   return text.length > 2000 ? `${text.slice(0, 1999)}…` : text;
 }
 
@@ -966,9 +1298,13 @@ async function claimResult(
     d,
     await claimFlag(fyo, claimKey(employee, reference), d)
   );
+  const facts = await claimFacts(fyo, claimKey(employee, reference), d.filing);
   return {
     employee,
     reference,
+    claimant: facts.claimant,
+    receiptLines: facts.lines,
+    withoutReceipt: facts.withoutReceipt,
     ...state,
     journalEntry: d.entry ? await entryOut(fyo, d.entry.name) : null,
     invoices: await Promise.all(d.invoices.map((i) => invoiceOut(fyo, i.ref))),
@@ -1069,16 +1405,17 @@ export const createDraftExpenseClaimTool: WriteTool = {
   kind: 'write',
   logRequest: logClaimRequest,
   description:
-    "#44: DRAFT an employee's expense claim from their receipts: one journal entry, Dr each receipt's expense account / Cr the employee's open advance (VN 141: posted, less what other drafts already credit, so two draft claims can't settle one advance twice) and, for the rest, the reimbursement payable (VN 3388; elsewhere `payableAccount` is required), both with the employee as party. In Vietnam a receipt that is a VAT invoice in the company's name (`vatInvoice`: the seller's tax code, series, number, and net and VAT per rate as printed; their sum is the amount) becomes a DRAFT purchase invoice to the seller instead, on the receipt's expense account, its input VAT as printed (so it is in the bảng kê). An invoice already in the books (from another claim, or import_purchase_invoices) is used, not drafted twice; one another claim already has, or one already settled, is refused. A journal entry can't settle a draft invoice, so such a claim takes two batches: first the invoices (and the entry for the other receipts), then, once they are posted, settle_expense_claim drafts the entry settling them. A receipt's file (`source`, as attach_source: PDF, image or XML; all files at most 10 MB per call) is attached to its document for the approver; the tool-call log keeps its hash and size only, and a receipt without one is named in `warnings` (SOURCE_MISSING: attach it with attach_source before requesting approval). Refused by receipt and field: an expense account that isn't an enabled expense leaf in the company currency, an amount below the minor unit, a date after the claim, a description with 9 or more digits in a row, a VAT invoice outside Vietnam or whose net + VAT is not the amount. The same employee and reference again: the same documents (duplicate true) and where the claim stands; a different claim under them is a CONFLICT while its documents stand (drafts or posted); once they are discarded or cancelled, the reference can be filed again. Posts nothing: request_batch_approval for `drafts`, then submit_batch.",
+    "#44: DRAFT an employee's expense claim from their receipts: one journal entry, Dr each receipt's expense account / Cr the employee's open advance (VN 141: posted, less what other drafts already credit, so two draft claims can't settle one advance twice) and, for the rest, the reimbursement payable (VN 3388; elsewhere `payableAccount` is required), both with the employee as party. In Vietnam a receipt that is a VAT invoice in the company's name (`vatInvoice`: the seller's tax code, series, number, and net and VAT per rate as printed; their sum is the amount) becomes a DRAFT purchase invoice to the seller instead, on the receipt's expense account, its input VAT as printed (so it is in the bảng kê). An invoice already in the books (from another claim, or import_purchase_invoices) is used, not drafted twice; one another claim already has, or one already settled, is refused. A journal entry can't settle a draft invoice, so such a claim takes two batches: first the invoices (and the entry for the other receipts), then, once they are posted, settle_expense_claim drafts the entry settling them. A receipt's file (`source`, as attach_source: PDF, image or XML; all files at most 10 MB per call) is attached to its document for the approver; the tool-call log keeps its hash and size only, and a receipt without one is named in `warnings` (SOURCE_MISSING: attach it with attach_source before requesting approval). Refused by receipt and field: an expense account that isn't an enabled expense leaf in the company currency, an amount below the minor unit, a date after the claim, a description with 9 or more digits in a row, a VAT invoice outside Vietnam or whose net + VAT is not the amount. The same employee and reference again: the same documents (duplicate true) and where the claim stands; a different claim under them is a CONFLICT while its documents stand (drafts or posted); once they are discarded or cancelled, the reference can be filed again. #96, volunteers: `volunteer` instead of `employee` (any party; no advance unless `advanceAccount` is given; the payable as the company names it). A line may have no receipt (`noReceipt` with `noReceiptReason`): allowed, marked in the entry's remark and counted for the approver (`withoutReceipt`), no SOURCE_MISSING. Cash the claimant collected for the organisation (`collected`: raffle sales to income, a change float back to its asset) is netted, one credit line each, so the payable takes only the difference; refused above the receipts (details.reason OVER_LIMIT: record the surplus with its own income entry), on the payable or advance, or with a VAT-invoice receipt. The payment drafted from the bank line (create_draft_from_bank_line, type JournalEntry, the payable as `account`, the claimant as `party`) settles it: get_expense_claims says paid once it is posted. Posts nothing: request_batch_approval for `drafts`, then submit_batch.",
   input: claimInput,
   async run(ctx, input: ClaimArgs, call) {
     const { fyo } = ctx;
-    const employee = await employeeParty(fyo, input.employee);
+    const { party: employee, kind } = await claimantOf(fyo, input);
     const reference = input.reference.trim();
     const key = claimKey(employee, reference);
     const remark = checkRemark(input.remark, 'remark');
     const receipts = await readReceipts(fyo, input);
-    const hash = claimHash(input, receipts);
+    const collected = await readCollected(fyo, input, receipts);
+    const hash = claimHash(input, receipts, kind, collected);
 
     const before = await claimDocs(fyo, key);
     if (!before.gone && !before.cancelled) {
@@ -1111,14 +1448,21 @@ export const createDraftExpenseClaimTool: WriteTool = {
       };
     }
 
+    // #96: a volunteer's claim credits an advance only when one is named.
     const advance =
-      input.settleAdvance !== false
+      input.settleAdvance !== false &&
+      (kind === 'employee' || input.advanceAccount?.trim())
         ? await advanceAccount(fyo, input.advanceAccount)
         : null;
     let payable: string | null = null;
     const payableOf = async () =>
       (payable ??= await payableAccount(fyo, input.payableAccount));
     if (input.payableAccount) await payableOf();
+    if (collected.length)
+      checkCollectedAccounts(collected, {
+        advance,
+        payable: await payableOf().catch(() => null),
+      });
 
     const plain = receipts.filter((r) => !r.vat);
     const done = await withDbTransaction(fyo, async () => {
@@ -1215,7 +1559,9 @@ export const createDraftExpenseClaimTool: WriteTool = {
       let settled = { advance: ZERO, payable: ZERO };
       if (plain.length) {
         const total = plain.reduce((a, r) => a + r.amount, ZERO);
-        const c = await credits(fyo, employee, total, {
+        // #96: the cash collected is netted: the credits take the rest.
+        const netted = collected.reduce((a, c) => a + c.amount, ZERO);
+        const c = await credits(fyo, employee, total - netted, {
           advance,
           payable: payableOf,
         });
@@ -1223,11 +1569,18 @@ export const createDraftExpenseClaimTool: WriteTool = {
           date: input.date,
           referenceNumber: reference,
           referenceDate: null,
-          userRemark: remarkOf(employee, reference, plain, remark),
+          userRemark: remarkOf(fyo, employee, reference, plain, remark, {
+            kind,
+            collected,
+          }),
           lines: [
             ...plain.map((r) => ({
               account: r.expenseAccount,
               amount: r.amount,
+            })),
+            ...collected.map((x) => ({
+              account: x.account,
+              amount: -x.amount,
             })),
             ...c.lines,
           ],
@@ -1241,12 +1594,23 @@ export const createDraftExpenseClaimTool: WriteTool = {
       const head = entry ?? invoices[0].ref;
       await record(CLAIM_SOURCE.claim, key, head);
       await record(CLAIM_SOURCE.content, `${key}\u0000${hash}`, head);
+      // #96: each line on its document, and those marked as having no
+      // receipt; the filing's claimant when a volunteer.
+      for (const r of receipts) {
+        const on = r.vat
+          ? invoices.find((i) => i.index === r.index)!.ref
+          : entry!;
+        await record(CLAIM_SOURCE.receipt, `${key}\u0000${r.index}`, on);
+        if (r.noReceipt)
+          await record(CLAIM_SOURCE.noReceipt, `${key}\u0000${r.index}`, on);
+      }
+      if (kind === 'volunteer') await record(CLAIM_SOURCE.volunteer, key, head);
       return { head, invoices, settled };
     });
 
     const warnings = [
       ...receipts
-        .filter((r) => !r.source)
+        .filter((r) => !r.source && !r.noReceipt)
         .map((r) => ({
           code: 'SOURCE_MISSING',
           receipt: r.index,
@@ -1270,6 +1634,15 @@ export const createDraftExpenseClaimTool: WriteTool = {
           advance: show(fyo, done.settled.advance),
           payable: show(fyo, done.settled.payable),
         },
+        ...(collected.length
+          ? {
+              collected: collected.map((c) => ({
+                description: c.description,
+                account: c.account,
+                amount: show(fyo, c.amount),
+              })),
+            }
+          : {}),
         warnings,
       }),
       reference: done.head,
@@ -1283,7 +1656,8 @@ export const createDraftExpenseClaimTool: WriteTool = {
 
 const settleInput = s.object({
   ...writeFields,
-  employee: employeeField,
+  employee: s.optional(employeeField),
+  volunteer: volunteerField,
   reference: referenceField('The claim’s reference, as filed.'),
   date: s.date(
     'The settlement date: on or after the invoices’ dates, e.g. the day they were approved.'
@@ -1307,7 +1681,7 @@ export const settleExpenseClaimTool: WriteTool = {
   input: settleInput,
   async run(ctx, input: SettleArgs, call) {
     const { fyo } = ctx;
-    const employee = await employeeParty(fyo, input.employee);
+    const { party: employee } = await claimantOf(fyo, input);
     const reference = input.reference.trim();
     const key = claimKey(employee, reference);
     const remark = checkRemark(input.remark, 'remark');
@@ -1365,8 +1739,11 @@ export const settleExpenseClaimTool: WriteTool = {
         { field: 'reference', drafts }
       );
 
+    // #96: a volunteer's claim (as filed) credits an advance only when named.
+    const { claimant } = await claimFacts(fyo, key, d.filing);
     const advance =
-      input.settleAdvance !== false
+      input.settleAdvance !== false &&
+      (claimant === 'employee' || input.advanceAccount?.trim())
         ? await advanceAccount(fyo, input.advanceAccount)
         : null;
     let payable: string | null = null;
@@ -1399,7 +1776,9 @@ export const settleExpenseClaimTool: WriteTool = {
         payable: payableOf,
       });
       const names = d.invoices.map((i) => i.ref.name).join(', ');
-      const text = `Expense claim ${reference} (${employee}): settles VAT invoices ${names}${
+      const text = `${
+        claimant === 'volunteer' ? 'Volunteer expense claim' : 'Expense claim'
+      } ${reference} (${employee}): settles VAT invoices ${names}${
         remark ? ` — ${remark}` : ''
       }`;
       const name = await createDraftJournalEntry(fyo, {
@@ -1600,7 +1979,8 @@ export const createDraftAdvanceReturnTool: WriteTool = {
 
 const reimburseInput = s.object({
   ...writeFields,
-  employee: employeeField,
+  employee: s.optional(employeeField),
+  volunteer: volunteerField,
   date: s.date('The payment date, YYYY-MM-DD.'),
   bankAccount: s.string({
     max: 200,
@@ -1623,7 +2003,7 @@ export const createDraftReimbursementTool: WriteTool = {
   name: 'create_draft_reimbursement',
   kind: 'write',
   description:
-    '#44: DRAFT the payment of what the company owes an employee for their claims: a Bank or Cash Entry, Dr the reimbursement payable (VN 3388; elsewhere `payableAccount`) with the employee as party / Cr the bank or cash account. `amount` defaults to all that is owed (the posted balance, less draft reimbursements); more is refused. Posts nothing: request_approval, then submit_document.',
+    '#44: DRAFT the payment of what the company owes an employee (#96: or a `volunteer`) for their claims: a Bank or Cash Entry, Dr the reimbursement payable (VN 3388; elsewhere `payableAccount`) with the employee as party / Cr the bank or cash account. `amount` defaults to all that is owed (the posted balance, less draft reimbursements); more is refused. Posts nothing: request_approval, then submit_document.',
   input: reimburseInput,
   async run(ctx, input: ReimburseArgs, call) {
     const { fyo } = ctx;
@@ -1640,7 +2020,7 @@ export const createDraftReimbursementTool: WriteTool = {
         reference: call.reference,
       };
     }
-    const employee = await employeeParty(fyo, input.employee);
+    const { party: employee, kind } = await claimantOf(fyo, input);
     const payable = await payableAccount(fyo, input.payableAccount);
     const bank = await claimAccount(
       fyo,
@@ -1688,6 +2068,7 @@ export const createDraftReimbursementTool: WriteTool = {
     return {
       result: {
         employee,
+        claimant: kind,
         owedBefore: show(fyo, owed),
         journalEntry: await entryOut(fyo, name),
         drafts: [docRef(JOURNAL_ENTRY, name)],
@@ -1704,6 +2085,12 @@ export const createDraftReimbursementTool: WriteTool = {
 export const claimsInput = s.object({
   employee: s.optional(
     s.string({ max: 140, description: 'One employee (party name).' })
+  ),
+  volunteer: s.optional(
+    s.string({
+      max: 140,
+      description: '#96: one volunteer (party name), as `employee` does.',
+    })
   ),
   status: s.optional(
     s.enum(
@@ -1760,7 +2147,7 @@ export const getExpenseClaimsTool: ReadTool = {
   name: 'get_expense_claims',
   kind: 'read',
   description:
-    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, date, state: awaiting approval / awaiting settlement (its VAT invoices posted: settle_expense_claim) / posted / cancelled / incomplete, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default) or all; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
+    "#44: employee expense claims, per employee: the open advance (the advance account's posted balance for them, VN 141), what the company owes them (the reimbursement payable's, VN 3388), what drafts would change on each, their claims (reference, claimant employee or volunteer (#96), date, receipts and how many have none (withoutReceipt), the cash collected netted, state: awaiting approval / awaiting settlement (its VAT invoices posted: settle_expense_claim) / posted / paid (#96: posted, and the payments posted to the payable for them cover it, oldest claim first; drafts never count) / cancelled / incomplete, each document with its status and latest approval) and the salary deductions still to be taken off a salary payment (REDUCE_NEXT_SALARY_PAYMENT). Read from the ledger by (account, party). status open (default) or all; asOf for balances; format csv: one row per employee. Amounts are exact decimal strings in the company currency.",
   input: claimsInput,
   async run(ctx, input: ClaimsArgs) {
     const { fyo } = ctx;
@@ -1795,16 +2182,31 @@ export const getExpenseClaimsTool: ReadTool = {
       let total = ZERO;
       let receipts = 0;
       let date: string | null = null;
+      // #96: the cash collected netted (the entry's credits with no party),
+      // and what its posted documents put on the payable (for `paid`).
+      let collected = ZERO;
+      let onPayable = ZERO;
       if (d.entry) {
         const je = await loadDoc(fyo, JOURNAL_ENTRY, d.entry.name, 'name');
         date = dateToISO(je.date);
         for (const row of (je.accounts as Doc[]) ?? []) {
           const debit = unitsOf(row.debit);
+          if (!row.party && unitsOf(row.credit) > ZERO)
+            collected += unitsOf(row.credit);
           if (row.party || debit <= ZERO) continue;
           total += debit;
           receipts++;
         }
       }
+      for (const ref of [d.entry, d.settlement]) {
+        if (!ref || !payable) continue;
+        const je = await loadDoc(fyo, JOURNAL_ENTRY, ref.name, 'name');
+        if (!je.submitted || je.cancelled) continue;
+        for (const row of (je.accounts as Doc[]) ?? [])
+          if (row.account === payable && row.party === employee)
+            onPayable += unitsOf(row.credit) - unitsOf(row.debit);
+      }
+      const facts = await claimFacts(fyo, r.sourceKey, d.filing);
       for (const i of d.invoices) {
         const raw = await loadRaw(fyo, i.ref.schemaName, i.ref.name);
         if (!raw) continue;
@@ -1816,9 +2218,13 @@ export const getExpenseClaimsTool: ReadTool = {
       const list = byEmployee.get(employee) ?? [];
       list.push({
         reference,
+        claimant: facts.claimant,
         date,
         receipts,
+        withoutReceipt: facts.withoutReceipt,
         total: show(fyo, total),
+        collected: show(fyo, collected),
+        onPayable,
         state: st.state,
         next: st.next,
         flags: st.flags,
@@ -1872,7 +2278,7 @@ export const getExpenseClaimsTool: ReadTool = {
       for (const l of await draftJournalLines(fyo, accounts))
         if (l.party) names.add(l.party);
     }
-    const wanted = input.employee?.normalize('NFC').trim();
+    const wanted = (input.employee ?? input.volunteer)?.normalize('NFC').trim();
     const drafts = await draftJournalLines(fyo, accounts);
     const employees: Record<string, unknown>[] = [];
     for (const name of [...names].sort()) {
@@ -1897,6 +2303,30 @@ export const getExpenseClaimsTool: ReadTool = {
           ? -1
           : 1
       );
+      // #96: a posted claim is paid once the payments posted to the payable
+      // for this claimant cover it, the oldest claim first. Posted rows
+      // only: a draft payment never makes a claim paid.
+      if (payable) {
+        let paidOut = ZERO;
+        for (const row of (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+          fields: ['date', 'debit'],
+          filters: { account: payable, party: name, reverted: false },
+        })) as { date: unknown; debit: unknown }[]) {
+          if (asOf && (ledgerDateToISO(row.date) ?? '') > asOf) continue;
+          paidOut += parseUnits(String(row.debit ?? 0)) ?? ZERO;
+        }
+        let covered = ZERO;
+        for (const c of cl) {
+          const owes = c.onPayable as Units;
+          if (c.state !== 'posted' || owes <= ZERO) continue;
+          covered += owes;
+          if (covered <= paidOut) {
+            c.state = 'paid';
+            c.next = null;
+          }
+        }
+      }
+      for (const c of cl) delete c.onPayable;
       const ded = deductions.get(name) ?? [];
       // Lead r40: the claims flagged, and a posted advance below zero (a
       // flagged claim posted anyway) as a flag, never a bare negative.

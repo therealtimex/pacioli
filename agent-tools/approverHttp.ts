@@ -93,6 +93,7 @@ import {
   listBatches,
 } from './batches';
 import { importSourceOf } from './tools/csvImport';
+import { claimReceiptsOf } from './tools/expenseClaims';
 import { bearerOf } from './http';
 import {
   getPeriodLock,
@@ -719,7 +720,11 @@ export async function handleApprovalsRequest(
         payload: {
           success: true,
           ...answer<ApprovalDetailAnswer>({
-            approval: await serialized(() => describeApproval(fyo, record)),
+            approval: await serialized(async () => ({
+              ...(await describeApproval(fyo, record)),
+              // #96: a claim's lines without a receipt; outside what is signed.
+              claimReceipts: await claimReceiptsOf(fyo, record.schemaName, record.name),
+            })),
           }),
         },
       };
@@ -1016,5 +1021,8 @@ async function withImportSources<T>(fyo: Fyo, described: T): Promise<T> {
       item.schemaName,
       item.name
     );
+  // #96: a claim document's lines without a receipt (not signed either).
+  for (const item of items)
+    (item as Record<string, unknown>).claimReceipts = await claimReceiptsOf(fyo, item.schemaName, item.name);
   return described;
 }
