@@ -30,6 +30,7 @@ import { resolveSetupWizardOptions } from 'server/core';
 import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideApproval } from '../approvals';
 import { decideBatch } from '../batches';
 import { AgentToolError } from '../errors';
 import { invokeAgentTool } from '../invoke';
@@ -928,59 +929,75 @@ test('v3 P1: a gift entry still cancels after its account stops being a contribu
     isGroup: false,
   });
   await write('create_party', { name: 'Donor Upsilon', role: 'Customer' });
-  const je = await journal('2026-07-07', [
-    { account: 'Cash', debit: '500.00' },
-    { account: 'Appeal Gifts', credit: '500.00', party: 'Donor Upsilon' },
-  ]);
+  const lines = (amount: string) => [
+    { account: 'Cash', debit: amount },
+    { account: 'Appeal Gifts', credit: amount, party: 'Donor Upsilon' },
+  ];
+  const je = await journal('2026-07-07', lines('500.00'));
+  const other = await journal('2026-07-08', lines('70.00'));
   await write('set_account_contribution', {
     account: 'Appeal Gifts',
     contribution: 'None',
   });
-  const posted = await fyo.doc.getDoc('JournalEntry', je, {
-    skipDocumentCache: true,
+
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: je,
+    action: 'cancel',
   });
-  // A posted entry's lines don't change through the document: the core
-  // keeps them (what lead's option (a) relies on).
-  const line = (posted.accounts as Any[])[1];
-  await line.set('party', 'Donor Beta');
-  const edited = await posted.sync().then(
-    () => null,
-    (e: Error) => e
+  await decideApproval(
+    fyo,
+    req.approval.id,
+    {
+      decision: 'approve',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'wrong account',
+    },
+    APPROVER_TOKEN
   );
-  const stored = (await fyo.db.getAllRaw('JournalEntryAccount', {
-    fields: ['party'],
-    filters: { parent: je, account: 'Appeal Gifts' },
-  })) as Any[];
-  t.ok(
-    edited !== null || stored[0].party === 'Donor Upsilon',
-    `a posted line's party is not changed by a re-save (${
-      edited?.message ?? 'kept'
-    })`
-  );
-  const fresh = await fyo.doc.getDoc('JournalEntry', je, {
-    skipDocumentCache: true,
-  });
-  const cancelled = await fresh.cancel().then(
-    () => null,
-    (e: Error) => e
-  );
+  const done = await write('cancel_document', {
+    schemaName: 'JournalEntry',
+    name: je,
+  }).catch((e: AgentToolError) => e);
   t.equal(
-    cancelled?.message ?? null,
-    null,
-    'cancelled, not JOURNAL_PARTY_NOT_ALLOWED'
+    (done as Any).status,
+    'Cancelled',
+    `cancelled, not JOURNAL_PARTY_NOT_ALLOWED (${
+      (done as Any).message ?? 'ok'
+    })`
   );
   const live = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
     fields: ['name'],
     filters: { referenceName: je, reverted: false },
   })) as Any[];
   t.equal(live.length, 0, 'its ledger rows are reverted');
+
+  // Only lines as they were posted skip the check: a posted entry re-saved
+  // with a line changed is checked again (Doc.sync would store it).
+  const posted = await fyo.doc.getDoc('JournalEntry', other, {
+    skipDocumentCache: true,
+  });
+  await ((posted.accounts as Any[])[1] as Any).set('party', 'Donor Beta');
+  const edited = await posted.sync().then(
+    () => null,
+    (e: Error) => e
+  );
+  fyo.doc.removeFromCache('JournalEntry', other);
+  const stored = (await fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['party'],
+    filters: { parent: other, account: 'Appeal Gifts' },
+  })) as Any[];
+  t.ok(
+    edited?.message?.includes('a party is allowed only on'),
+    'a posted line changed in place is refused'
+  );
+  t.equal(stored[0].party, 'Donor Upsilon', 'and the stored line is kept');
+
   const draft = await write('create_draft_journal_entry', {
     date: '2026-07-08',
     userRemark: 'gift',
-    lines: [
-      { account: 'Cash', debit: '5.00' },
-      { account: 'Appeal Gifts', credit: '5.00', party: 'Donor Upsilon' },
-    ],
+    lines: lines('5.00'),
   }).catch((e: AgentToolError) => e);
   t.ok(
     draft instanceof AgentToolError &&

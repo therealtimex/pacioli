@@ -39,6 +39,7 @@
 import type { Fyo } from 'fyo';
 import { ValidationError } from 'fyo/utils/errors';
 import { BOXES_1099, Form1099 } from 'models/regionalModels/us/payee1099';
+import { isPartyLedgerAccount } from 'models/baseModels/JournalEntry/journalParty';
 import { calendarDateString } from 'models/posting/postingContent';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
@@ -269,6 +270,19 @@ export async function getForm1099Totals(
     ).map((a) => a.name)
   );
 
+  // #91 v3 (core-dev P2): only the party rows a journal entry could carry
+  // before #91. A donor's row on a contribution (Income) account is a gift,
+  // not a refund from a payee.
+  const partySide = new Set(
+    (
+      (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+        fields: ['name', 'accountType', 'rootType'],
+      })) as { name: string; accountType?: string; rootType?: string }[]
+    )
+      .filter((a) => isPartyLedgerAccount(a.accountType, a.rootType))
+      .map((a) => a.name)
+  );
+
   type Row = {
     account: string;
     party: string | null;
@@ -365,7 +379,9 @@ export async function getForm1099Totals(
     // party netted, then offset by the other parties' nets (#62).
     const perParty = journalPartyAmounts(
       docRows
-        .filter((r) => r.party && !cash.has(r.account))
+        .filter(
+          (r) => r.party && !cash.has(r.account) && partySide.has(r.account)
+        )
         .map((r) => ({
           party: r.party as string,
           debit: money(r.debit),

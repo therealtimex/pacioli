@@ -54,6 +54,53 @@ export class JournalPartyError extends ValidationError {
 /** #44: the roots whose untyped leaves may carry a party (any role). */
 const UNTYPED_PARTY_ROOTS: readonly string[] = ['Asset', 'Liability'];
 
+/**
+ * An entry stored as submitted: its stored lines by row name (account and
+ * party). Otherwise null.
+ */
+async function postedLines(
+  entry: Doc
+): Promise<Map<string, { account: string; party: string }> | null> {
+  if (
+    !entry.name ||
+    !(await entry.fyo.db.exists(entry.schemaName, entry.name))
+  ) {
+    return null;
+  }
+  const [row] = (await entry.fyo.db.getAllRaw(entry.schemaName, {
+    fields: ['submitted'],
+    filters: { name: entry.name },
+  })) as { submitted?: unknown }[];
+  if (!row?.submitted) {
+    return null;
+  }
+  const lines = (await entry.fyo.db.getAllRaw(
+    ModelNameEnum.JournalEntryAccount,
+    { fields: ['name', 'account', 'party'], filters: { parent: entry.name } }
+  )) as { name: string; account?: string; party?: string }[];
+  return new Map(
+    lines.map((l) => [
+      l.name,
+      { account: String(l.account ?? ''), party: String(l.party ?? '') },
+    ])
+  );
+}
+
+/**
+ * #91 v3 (core-dev P2): the accounts a journal line could name a party on
+ * before #91: Receivable, Payable, or an untyped asset or liability. A
+ * contribution line's party is a donor, not a payee or a debtor.
+ */
+export function isPartyLedgerAccount(
+  accountType: string | null | undefined,
+  rootType: string | null | undefined
+): boolean {
+  return (
+    !!ROLES[accountType ?? ''] ||
+    (!accountType && UNTYPED_PARTY_ROOTS.includes(rootType ?? ''))
+  );
+}
+
 const ROLES: Record<string, string[]> = {
   [AccountTypeEnum.Receivable]: ['Customer', 'Both'],
   [AccountTypeEnum.Payable]: ['Supplier', 'Both'],
@@ -61,9 +108,20 @@ const ROLES: Record<string, string[]> = {
 
 export async function validateJournalParties(entry: Doc) {
   const fyo = entry.fyo;
+  // #91 v3 (core-dev P1, lead option a): an entry stored as submitted had
+  // its lines checked when it was posted. Its cancel (or any re-sync) must
+  // not be refused because an account's setting changed since, such as a
+  // contribution account set back to None. Only lines as they were posted
+  // skip: Doc.sync() stores a posted entry's changed line, so a line whose
+  // account or party differs from its stored row is checked as before.
+  const posted = await postedLines(entry);
   for (const line of (entry.accounts ?? []) as Doc[]) {
     const party = line.party as string | undefined;
     if (!party) {
+      continue;
+    }
+    const was = posted?.get(String(line.name ?? ''));
+    if (was && was.account === line.account && was.party === party) {
       continue;
     }
 
