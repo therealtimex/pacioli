@@ -55,7 +55,8 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ### Changed
 - **Sales and Purchases in the navigation, and the waiting count beside Approvals** ([#71](https://github.com/therealtimex/pacioli/issues/71)).
   - Trading now starts with **Sales** (quotes, orders, New sales invoice) and **Purchases** (purchase orders, New purchase invoice). Quotes and orders are no longer in Lists. Every older address still opens the same page.
-  - **Approvals** shows how many requests wait for your decision, and so does **Menu** on a narrow window. It updates when you move to another page.
+  - **Approvals** shows how many requests wait for a decision, and so does **Menu** on a narrow window. It updates when you move to another page, and at once when you approve, reject, post or ask for approval (again) here, or close a till.
+  - A sales invoice's, quote's or order's own page opens **Sales** in the navigation, and a purchase invoice's or order's opens **Purchases**.
   - On the Local App panel (below 640 px), a document's lines and the document page's ledger are labelled cards instead of a table you scroll sideways.
   - The changes in equity and the trial balance scroll in their own frame, which the keyboard reaches and a screen reader names, as the other statements do.
 - **The cash flow statement shows foreign-currency payments at the rate on the day they're paid** ([#78](https://github.com/therealtimex/pacioli/issues/78); IAS 7 §25–28, VAS 24).
