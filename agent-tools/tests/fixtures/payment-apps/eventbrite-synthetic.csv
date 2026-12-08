@@ -1,0 +1,6 @@
+Transaction date,Order ID,Adjustment ID,Transaction type,Item name,Quantity,Currency,Gross sales,Eventbrite Service fee,Payment processing fee,Eventbrite tax,Organizer tax,Net sales,Payout date,Payout ID,Amount,Payout status
+03/01/2026,9000000001,,Order,General admission,2,USD,60.00,4.98,1.89,0.40,0.00,52.73,,,,
+03/02/2026,9000000002,,Order,General admission,1,USD,30.00,2.49,0.96,0.20,0.00,26.35,,,,
+03/03/2026,9000000002,7000000001,Refund,General admission,-1,USD,-30.00,-2.49,-0.96,-0.20,0.00,-26.35,,,,
+,,,,,,USD,,,,,,,03/10/2026,5000000001,50.00,Paid
+,,,,,,USD,,,,,,,03/24/2026,5000000002,2.73,Scheduled
