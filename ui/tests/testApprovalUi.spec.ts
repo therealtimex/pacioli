@@ -884,11 +884,13 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
   // #11 adds request, post and settings: approver token only, like decide.
   t.deepEqual(
     decide.map((r) => r.pattern).sort(),
-    // #11's routes, and #35's period lock (Spike 08 r3): all approver token
-    // only, like decide.
+    // #11's routes, #35's period lock (Spike 08 r3) and #91's donor value
+    // and letter: all approver token only, like decide.
     [
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
+      '/api/approvals/contribution-value',
+      '/api/approvals/donor-letter',
       '/api/approvals/period-lock',
       '/api/approvals/request',
       '/api/approvals/settings',

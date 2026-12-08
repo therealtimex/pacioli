@@ -246,6 +246,58 @@ export default language({
     'rnb.toStockTie': 'Magazyn a księga',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Zaległości',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Darczyńcy',
+    'donors.title': 'Darczyńcy',
+    'donors.intro':
+      'Darowizny według darczyńcy za rok kalendarzowy, wartość towarów lub usług przekazanych w zamian oraz potwierdzenia, których potrzebują darczyńcy w USA (IRS Publication 1771). Nic tutaj nie księguje ani nie zmienia dokumentów.',
+    'donors.preview':
+      'Wersja wstępna: do przejrzenia przez amerykańskiego doradcę podatkowego',
+    'donors.year': 'Rok',
+    'donors.check.title': 'Listy do wysłania',
+    'donors.check.help':
+      'Darowizna 250 lub więcej wymaga potwierdzenia, a darowizna powyżej 75, za którą darczyńca coś otrzymał, także ujawnienia.',
+    'donors.check.ok': 'Nic do wysłania za {year}.',
+    'donors.check.needsAck': 'wymaga potwierdzenia',
+    'donors.check.needsDisclosure':
+      'wymaga ujawnienia {value} przekazanych w zamian',
+    'donors.none':
+      'Brak darowizn w {year}. Najpierw oznacz konta przychodów z darowizn jako konta darowizn.',
+    'donors.status.due': 'Do wysłania',
+    'donors.status.sent': 'Wysłano {date}',
+    'donors.letter': 'List (PDF)',
+    'donors.letterHelp':
+      'Utworzenie listu zapisuje go jako wysłany za ten rok. List jest po angielsku.',
+    'donors.letterReason': 'List do darczyńcy za {year}, ze strony Darczyńcy',
+    'donors.letterDone': 'List do {party} zapisany i odnotowany ({name}).',
+    'donors.col.document': 'Dokument',
+    'donors.col.date': 'Data',
+    'donors.col.amount': 'Otrzymano',
+    'donors.col.value': 'W zamian',
+    'donors.col.deductible': 'Do odliczenia',
+    'donors.col.letter': 'List',
+    'donors.acknowledged.yes': 'Wysłano',
+    'donors.acknowledged.no': 'Nie wysłano',
+    'donors.value.edit': 'Wartość w zamian',
+    'donors.value.label': 'Wartość',
+    'donors.value.description': 'Co przekazano',
+    'donors.value.placeholder': 'np. 2 bilety na festiwal',
+    'donors.value.save': 'Zapisz',
+    'donors.value.cancel': 'Anuluj',
+    'donors.value.invalid':
+      'Podaj kwotę 0 lub większą, najwyżej 2 miejsca po przecinku.',
+    'donors.value.reason': 'Wartość w zamian, ustawiona na stronie Darczyńcy',
+    'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
+    'donors.adjustments': 'Korekty',
+    'donors.adjustmentsHelp':
+      'Faktury korygujące i zwroty na kontach darowizn. Liczą się w sumach, ale nie w liście ani w sprawdzeniu.',
+    'donors.inKind.title': 'Darowizny rzeczowe',
+    'donors.inKind.help':
+      'Rzeczy lub usługi są w liście opisane, nie wycenione. Listy dla nich nie są jeszcze gotowe.',
+    'donors.inKind.notChecked':
+      'Darowizny rzeczowe nie są jeszcze w tym sprawdzeniu.',
+    'donors.unattributed':
+      'Wpisy na kontach darowizn bez darczyńcy: {count} ({total}). Dodaj darczyńcę do wiersza, aby je uwzględnić.',
     'contacts.statement': 'Wyciąg rozrachunków',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Co księguje to zatwierdzenie',

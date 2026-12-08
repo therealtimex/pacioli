@@ -14,6 +14,7 @@
 import type { Approval, ApproverKind, Batch } from './view';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
+import type { DonorLetterOut } from './donors';
 import { dispositionName, sourceState } from './sources';
 import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
 import type {
@@ -869,6 +870,45 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         /** The lock after the change, without its history (GET has that). */
         periodLock: Omit<PeriodLock, 'history'>;
       }>(token, 'POST', 'api/approvals/period-lock', body),
+
+    /** #91: a contribution line's value in return (posts nothing). */
+    setContributionValue: (
+      token: string,
+      body: {
+        schemaName: string;
+        name: string;
+        row?: string;
+        value: string;
+        description?: string | null;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{ contributionValue: { changed: boolean; value: string } }>(
+        token,
+        'POST',
+        'api/approvals/contribution-value',
+        body
+      ),
+
+    /** #91: a donor's letter for a year; recorded as produced (posts nothing). */
+    donorLetter: (
+      token: string,
+      body: {
+        party: string;
+        year: number;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{ letter: DonorLetterOut }>(
+        token,
+        'POST',
+        'api/approvals/donor-letter',
+        body
+      ),
   };
 }
 
