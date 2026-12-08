@@ -1251,7 +1251,12 @@ function remarkOf(
   reference: string,
   receipts: Receipt[],
   remark: string | null,
-  more: { kind: ClaimantKind; collected: Collected[] } = {
+  more: {
+    kind: ClaimantKind;
+    collected: Collected[];
+    /** What the advance and the payable take (the netting closes on it). */
+    credited?: { advance: Units; payable: Units };
+  } = {
     kind: 'employee',
     collected: [],
   }
@@ -1266,7 +1271,12 @@ function remarkOf(
   const less = more.collected.length
     ? `; less collected: ${more.collected
         .map((c) => `${c.description} ${show(fyo, c.amount)}`)
-        .join('; ')}`
+        .join('; ')}${
+        // Product/UX r175 S4: the sum closes on what is left to pay.
+        more.credited && more.credited.advance > ZERO
+          ? `; from the advance ${show(fyo, more.credited.advance)}`
+          : ''
+      }; to pay ${show(fyo, more.credited?.payable ?? ZERO)}`
     : '';
   const text = `${
     more.kind === 'volunteer' ? 'Volunteer expense claim' : 'Expense claim'
@@ -1572,6 +1582,7 @@ export const createDraftExpenseClaimTool: WriteTool = {
           userRemark: remarkOf(fyo, employee, reference, plain, remark, {
             kind,
             collected,
+            credited: { advance: c.advance, payable: c.payable },
           }),
           lines: [
             ...plain.map((r) => ({

@@ -20564,6 +20564,76 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         })
         .catch(() => undefined);
     }
+    // #76 (task 76): the owner pages it changed (sign-in, Cost centres,
+    // Companies, Month end, Settings, Home) at 390, 768 and 1280 px, light
+    // and dark, with no sideways scroll; the pages' content is checked in
+    // ui/tests/testOwnerPages76.
+    const p76 = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+    });
+    const sideways76: string[] = [];
+    const seen76: string[] = [];
+    const sweep76 = async (name: string) => {
+      for (const width of [390, 768, 1280]) {
+        await p76.setViewportSize({ width, height: 800 });
+        for (const th of ['light', 'dark']) {
+          await p76.evaluate(
+            (x) => document.documentElement.setAttribute('data-theme', x),
+            th
+          );
+          await p76.evaluate(() => document.fonts.ready);
+          await p76.waitForTimeout(50);
+          const wide = await p76.evaluate(() => {
+            const d = document.documentElement;
+            return d.scrollWidth > d.clientWidth;
+          });
+          if (wide) sideways76.push(`${name} ${width} ${th}`);
+        }
+      }
+      seen76.push(name);
+    };
+    try {
+      await p76.goto(`${server!.url}/`);
+      await p76.waitForSelector('[data-test=signin-where]');
+      await p76.click('[data-test=signin-where] summary');
+      await sweep76('sign-in');
+      await p76.setViewportSize({ width: 1280, height: 800 });
+      await p76.fill('[data-test=token]', APPROVER_TOKEN);
+      if (await p76.locator('[data-test=name]').count())
+        await p76.fill('[data-test=name]', 'Smoke Owner');
+      await p76.click('button[type=submit]');
+      await p76.waitForSelector('[data-test=nav]', { state: 'attached' });
+      for (const [name, hash, ready] of [
+        ['cost centres', 'dimensions', 'dims-cost-centers'],
+        ['companies', 'companies', 'companies'],
+        ['month end', 'month-end', 'check-items'],
+        ['settings', 'settings', 'second-switch'],
+        ['home', '', 'home-charts'],
+      ]) {
+        await p76.goto(`${server!.url}/#/${hash}`);
+        await p76.waitForSelector(`[data-test=${ready}]`, {
+          state: 'attached',
+        });
+        await sweep76(name);
+      }
+    } finally {
+      await p76.close();
+    }
+    t.deepEqual(
+      [seen76, sideways76],
+      [
+        [
+          'sign-in',
+          'cost centres',
+          'companies',
+          'month end',
+          'settings',
+          'home',
+        ],
+        [],
+      ],
+      '#76 in Chromium: sign-in ("Where is it?" open), Cost centres, Companies, Month end, Settings and Home at 390, 768 and 1280, light and dark: no sideways scroll'
+    );
   } finally {
     await browser.close();
     if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
@@ -24597,7 +24667,8 @@ test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", nev
     [
       [],
       [],
-      'Approver key or cashier sign-in',
+      // #76 S2-4 (task 76): the field asks for the key in the person's words.
+      'Paste your sign-in key',
       'Approver key',
       'That key was refused.',
       'Your key was refused; sign in again.',
@@ -33929,7 +34000,18 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
     lines: 4,
     withoutReceipt: 2,
   };
-  const [single] = (await api.listApprovals(APPROVER_TOKEN)).approvals;
+  // A journal entry's approval with a remark (r176: the line sits under it).
+  let single: { id: string } | null = null;
+  for (const a of (await api.listApprovals(APPROVER_TOKEN)).approvals) {
+    if (a.schemaName !== 'JournalEntry' || a.action !== 'submit') continue;
+    const full = (await api.getApproval(APPROVER_TOKEN, a.id)).approval;
+    const content = full.snapshot as Record<string, unknown> | undefined;
+    if (content?.userRemark) {
+      single = a;
+      break;
+    }
+  }
+  if (!single) throw new Error('no journal entry approval with a remark');
   const ap = await mountApp(
     'ApprovalDetail.vue',
     `/a/${single.id}`,
@@ -33959,6 +34041,28 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
     ]),
     [[words.en[0], 2, 4]],
     `the approval card (${single.id}): "${words.en[0]}"`
+  );
+  // Product/UX r175 S3 1 (lead r176): just under the Remark it points to,
+  // above the lines and the decision.
+  const order = allNodes(ap.root);
+  const at = (f: (n: TestNode) => boolean) => order.findIndex(f);
+  const remarkAt = at(
+    (n) =>
+      n.props['data-test'] === 'doc-field' &&
+      n.props['data-field'] === 'field.remark'
+  );
+  const noteAt = at((n) => n.props['data-test'] === 'claim-without-receipt');
+  const decideAt = at((n) => n.props['data-test'] === 'decide');
+  const lastField = order.reduce(
+    (m, n, i) => (n.props['data-test'] === 'doc-field' ? i : m),
+    -1
+  );
+  t.ok(
+    remarkAt >= 0 &&
+      lastField < noteAt &&
+      noteAt - lastField < 12 &&
+      decideAt > noteAt,
+    `the line comes right after the fields, the Remark among them (${remarkAt} ≤ ${lastField} < ${noteAt}), before the decision (${decideAt})`
   );
   ap.unmount();
 
@@ -33997,7 +34101,44 @@ test("#96 (lead r175): a claim's lines without a receipt, on the approval card a
     [words.en[0]],
     `the batch page (${batch.id}): its first item's line`
   );
+  // Product/UX r175 S3 2 (lead r176): the summary above the decision says
+  // how many claims have lines without a receipt.
+  const summary = bp.byTest('batch-claims-without-receipt');
+  const order2 = allNodes(bp.root);
+  t.ok(
+    summary.length === 1 &&
+      textOf(summary[0]).trim() ===
+        '1 claim has lines without a receipt (see the documents below).' &&
+      order2.indexOf(summary[0]) <
+        order2.findIndex(
+          (n) => n.props['data-test'] === 'claim-without-receipt'
+        ),
+    `the batch summary: "1 claim has lines without a receipt (see the documents below)." above the documents`
+  );
   bp.unmount();
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((lang) =>
+      [1, 2, 5].map((n) => translateCount(lang, 'claimReceipts.batch', n))
+    ),
+    [
+      [
+        '1 claim has lines without a receipt (see the documents below).',
+        '2 claims have lines without a receipt (see the documents below).',
+        '5 claims have lines without a receipt (see the documents below).',
+      ],
+      [
+        '1 đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
+        '2 đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
+        '5 đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
+      ],
+      [
+        '1 rozliczenie ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+        '2 rozliczenia mają pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+        '5 rozliczeń ma pozycje bez dowodu zakupu (zobacz dokumenty poniżej).',
+      ],
+    ],
+    'the batch summary line, en/vi/pl: one, two, five'
+  );
 });
 
 test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {

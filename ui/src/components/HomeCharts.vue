@@ -22,7 +22,9 @@ import { session, t } from '../lib/session';
 import { amt, day, periodText, today } from '../lib/format';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
+import { toUnits } from '../lib/money';
 import Alert from './ui/Alert.vue';
+import EmptyState from './ui/EmptyState.vue';
 import Skeleton from './ui/Skeleton.vue';
 import ChartSvg from './ChartSvg.vue';
 
@@ -64,6 +66,19 @@ const data = useLoad(async () => {
   return { profit, cash: cashMonths(profit.months, ledgers) };
 });
 onMounted(data.load);
+
+/**
+ * #76 S4-2: a year with no income, no expense and no cash yet draws no
+ * chart (its axes would read 0–1): an empty state says what to do next.
+ */
+const empty = computed(() => {
+  const d = data.data.value;
+  if (!d) return false;
+  const zero = (v: string) => !v || toUnits(v) === 0n;
+  return [d.profit.income, d.profit.expense, d.profit.net, d.cash.total].every(
+    (vs) => vs.every(zero)
+  );
+});
 
 const lang = computed(() => session.lang);
 const categories = computed(() =>
@@ -122,7 +137,23 @@ const cashSeries = computed<ChartSeries[]>(() => {
       :label="t('app.loading')"
       :lines="3"
     />
-    <template v-if="data.data.value">
+    <EmptyState
+      v-if="empty"
+      icon="folder-open"
+      data-test="charts-empty"
+    >
+      {{ t('chart.empty') }}
+      <template #description>
+        {{ t('chart.emptyNext') }}
+        <router-link
+          :to="{ name: 'list' }"
+          class="link"
+          data-test="charts-empty-next"
+          >{{ t('chart.emptyLink') }}</router-link
+        >
+      </template>
+    </EmptyState>
+    <template v-if="data.data.value && !empty">
       <!-- 1. Income and expenses by month. -->
       <figure class="space-y-2" data-test="chart-income">
         <figcaption id="chart-income-caption" class="font-medium">

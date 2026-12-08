@@ -4,10 +4,17 @@
  * (GET /api/view/dimensions, agent-dev's r120; the agent creates and edits
  * them through its tools, recorded). A group or disabled centre takes no
  * line; a closed or disabled project neither: each is marked.
+ *
+ * #76 S3-7: each cost centre's income and cost for the year to date, from
+ * one read of the P&L by cost centre (the view's own year to date: no
+ * dates sent), linking to it. A group takes no lines, so it shows no
+ * figures; a centre with nothing booked shows a dash.
  */
 import { computed, onMounted } from 'vue';
 import { readDimensions, treeRows, type Dimensions } from '../lib/dimensions';
+import { amt, day } from '../lib/format';
 import { t } from '../lib/session';
+import type { GroupedProfitAndLoss } from '../lib/statements';
 import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import { usePageTitle } from '../lib/usePageTitle';
@@ -26,6 +33,33 @@ const rows = computed(() =>
   dims.data.value ? treeRows(dims.data.value.costCenters) : []
 );
 const projects = computed(() => dims.data.value?.projects ?? []);
+
+const byCentre = useLoad<GroupedProfitAndLoss>(
+  async () =>
+    (
+      await api.view<{ profitAndLoss: GroupedProfitAndLoss }>(
+        token(),
+        'profit-and-loss',
+        { groupBy: 'costCenter' }
+      )
+    ).profitAndLoss
+);
+onMounted(byCentre.load);
+/** A centre's income and cost this year, or null when nothing is booked. */
+const figures = computed(() => {
+  const pl = byCentre.data.value;
+  const out = new Map<string, { income: string; cost: string }>();
+  if (!pl || !Array.isArray(pl.columns)) return out;
+  pl.columns.forEach((c, i) => {
+    if (c.key === null) return;
+    out.set(c.key, {
+      income: pl.income.total.amounts[i] ?? '0',
+      cost: pl.expense.total.amounts[i] ?? '0',
+    });
+  });
+  return out;
+});
+const plLink = { name: 'profit-and-loss', query: { groupBy: 'costCenter' } };
 </script>
 
 <template>
@@ -45,6 +79,23 @@ const projects = computed(() => dims.data.value?.projects ?? []);
       <Card class="p-4 sm:p-6 space-y-3" data-test="dims-cost-centers">
         <h2 class="font-semibold text-lg">{{ t('dims.costCenters') }}</h2>
         <p class="text-sm text-text-muted">{{ t('dims.leavesOnly') }}</p>
+        <p
+          v-if="byCentre.data.value"
+          class="text-sm flex flex-wrap gap-x-3 gap-y-1"
+        >
+          <span data-test="dims-cc-range">{{
+            t('dims.ytd', {
+              from: day(byCentre.data.value.fromDate),
+              to: day(byCentre.data.value.toDate),
+            })
+          }}</span>
+          <router-link class="link" :to="plLink" data-test="dims-pl-link">{{
+            t('dims.toPl')
+          }}</router-link>
+        </p>
+        <Alert v-if="byCentre.error.value" tone="warn">{{
+          byCentre.error.value
+        }}</Alert>
         <EmptyState v-if="!rows.length" icon="folder-open">{{
           t('dims.noCostCenters')
         }}</EmptyState>
@@ -82,6 +133,27 @@ const projects = computed(() => dims.data.value?.projects ?? []);
               data-test="dims-disabled"
               >{{ t('dims.disabled') }}</Badge
             >
+            <span
+              v-if="byCentre.data.value && !r.node.isGroup"
+              class="ms-auto flex flex-wrap gap-x-4 text-sm tabular-nums"
+            >
+              <span
+                >{{ t('dims.col.income') }}:
+                <span data-test="dims-cc-income">{{
+                  figures.get(r.node.name)
+                    ? amt(figures.get(r.node.name)!.income)
+                    : '—'
+                }}</span></span
+              >
+              <span
+                >{{ t('dims.col.cost') }}:
+                <span data-test="dims-cc-cost">{{
+                  figures.get(r.node.name)
+                    ? amt(figures.get(r.node.name)!.cost)
+                    : '—'
+                }}</span></span
+              >
+            </span>
           </li>
         </ul>
       </Card>
