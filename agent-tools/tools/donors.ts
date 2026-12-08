@@ -230,6 +230,15 @@ export async function donorContributions(
         inLetter: false,
         ...laterYearJson(c, input.year),
       })),
+      // 91b v3 (Product/UX, v0.4.6 check): the letter's three totals, its
+      // contributions only (a credit note on a gift is already in it).
+      letter: {
+        total: money(sum(cash.map((c) => c.amount))),
+        valueInReturn: money(sum(cash.map((c) => c.valueInReturn))),
+        deductible: money(
+          sum(cash.map((c) => deductibleOf(c.amount, c.valueInReturn)))
+        ),
+      },
       // v2 (Product/UX S2): the three totals net the adjustments alike, so
       // received − given in return = deductible (never below 0).
       total: money(sum(cash.map((c) => c.amount)) + cashAdjusted),
@@ -857,7 +866,7 @@ const contributionsInput = s.object({
 export const getDonorContributionsTool: ReadTool = {
   name: 'get_donor_contributions',
   kind: 'read',
-  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A credit note made against a gift's invoice is netted into that gift (its returns), in the letter too. A refund the books can't tie to one gift (a journal entry) is under adjustments (inLetter false), as is a gift returned in full: netted into the donor's three totals, in no letter or check. A credit note dated in a later year than the gift's payment is an adjustment of that later year (a negative amount, inLetter false), with laterYear: the gift, giftYear and the creditNotes of that year (the earlier year's letter isn't changed). lastAcknowledgment: the latest letter's name, date and total received. madeFor: when no letter covers a contribution as it is now, the latest letter that listed it, and its amount then. pledges: unpaid and part-paid invoices, each named. unattributed: contribution-account lines with no party, with their entries (reverse one and enter it again with the donor). letterMissing: what the letter needs and the company lacks, "address" (set_company_contact) and "ein" (update_accounting_settings ein). Read-only.`,
+  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A credit note made against a gift's invoice is netted into that gift (its returns), in the letter too. A refund the books can't tie to one gift (a journal entry) is under adjustments (inLetter false), as is a gift returned in full: netted into the donor's three totals, in no letter or check. A credit note dated in a later year than the gift's payment is an adjustment of that later year (a negative amount, inLetter false), with laterYear: the gift, giftYear and the creditNotes of that year (the earlier year's letter isn't changed). letter: the letter's total, valueInReturn and deductible (its contributions; total, valueInReturn and deductible net the adjustments too). lastAcknowledgment: the latest letter's name, date and total received. madeFor: when no letter covers a contribution as it is now, the latest letter that listed it, and its amount then. pledges: unpaid and part-paid invoices, each named. unattributed: contribution-account lines with no party, with their entries (reverse one and enter it again with the donor). letterMissing: what the letter needs and the company lacks, "address" (set_company_contact) and "ein" (update_accounting_settings ein). Read-only.`,
   input: contributionsInput,
   async run(ctx, i: InferShape<typeof contributionsInput.shape>) {
     const out = await donorContributions(ctx.fyo, {

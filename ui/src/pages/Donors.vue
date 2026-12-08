@@ -319,7 +319,7 @@ async function saveValue(c: DonorContribution, row: string) {
       </EmptyState>
 
       <Card
-        v-for="d in data.data.value.donors.donors"
+        v-for="(d, di) in data.data.value.donors.donors"
         :key="d.party"
         class="p-4 space-y-3"
         :data-party="d.party"
@@ -362,25 +362,55 @@ async function saveValue(c: DonorContribution, row: string) {
             >
           </div>
         </div>
-        <!-- 91b (Product/UX S4 7): an in-kind-only donor has no cash totals. -->
-        <dl
+        <!-- 91b (Product/UX S4 7): an in-kind-only donor has no cash totals.
+             v3 (Product/UX, v0.4.6 check): the headline is the letter's. -->
+        <div
           v-if="d.contributions.length || d.adjustments.length"
-          class="grid grid-cols-3 gap-2 text-sm"
-          data-test="donor-totals"
+          class="space-y-1"
         >
-          <div>
-            <dt class="text-text-muted">{{ t('donors.col.amount') }}</dt>
-            <dd class="tnum font-semibold">{{ amt(d.total) }}</dd>
+          <div data-test="donor-totals">
+            <p :id="`in-letter-${di}`" class="text-sm text-text-muted">
+              {{ t('donors.inLetter') }}
+            </p>
+            <dl
+              class="grid grid-cols-3 gap-2 text-sm"
+              :aria-labelledby="`in-letter-${di}`"
+            >
+              <div>
+                <dt class="text-text-muted">{{ t('donors.col.amount') }}</dt>
+                <dd class="tnum font-semibold">
+                  {{ amt((d.letter ?? d).total) }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-text-muted">{{ t('donors.col.value') }}</dt>
+                <dd class="tnum font-semibold">
+                  {{ amt((d.letter ?? d).valueInReturn) }}
+                </dd>
+              </div>
+              <div>
+                <dt class="text-text-muted">
+                  {{ t('donors.col.deductible') }}
+                </dt>
+                <dd class="tnum font-semibold">
+                  {{ amt((d.letter ?? d).deductible) }}
+                </dd>
+              </div>
+            </dl>
           </div>
-          <div>
-            <dt class="text-text-muted">{{ t('donors.col.value') }}</dt>
-            <dd class="tnum font-semibold">{{ amt(d.valueInReturn) }}</dd>
-          </div>
-          <div>
-            <dt class="text-text-muted">{{ t('donors.col.deductible') }}</dt>
-            <dd class="tnum font-semibold">{{ amt(d.deductible) }}</dd>
-          </div>
-        </dl>
+          <p
+            v-if="d.letter && d.letter.total !== d.total"
+            class="text-sm"
+            data-test="donor-net-received"
+          >
+            {{
+              t('donors.netReceived', {
+                year: String(year),
+                amount: amt(d.total),
+              })
+            }}
+          </p>
+        </div>
         <!-- v2 addendum (lead): invoiced but not yet paid: no letter line. -->
         <div
           v-if="d.pledged && d.pledged !== '0.00'"

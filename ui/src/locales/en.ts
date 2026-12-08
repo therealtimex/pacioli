@@ -256,6 +256,8 @@ export default language({
       'Enter an amount of 0 or more, with at most 2 decimals.',
     'donors.value.reason': 'Value in return, set on the Donors page',
     'donors.value.done': 'Value in return saved for {document}.',
+    'donors.inLetter': 'In the letter',
+    'donors.netReceived': 'Net received in {year}: {amount}',
     'donors.adjustments': 'Adjustments',
     'donors.adjustmentsHelp':
       'Refunds and gifts returned in full, netted into the totals. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',

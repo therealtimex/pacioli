@@ -256,6 +256,8 @@ export default language({
       'Nhập số tiền từ 0 trở lên, tối đa 2 chữ số thập phân.',
     'donors.value.reason': 'Giá trị trao lại, đặt trên trang Nhà tài trợ',
     'donors.value.done': 'Đã lưu giá trị trao lại cho {document}.',
+    'donors.inLetter': 'Trong thư',
+    'donors.netReceived': 'Thực nhận ròng năm {year}: {amount}',
     'donors.adjustments': 'Điều chỉnh',
     'donors.adjustmentsHelp':
       'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập trong cùng năm với khoản tài trợ được trừ vào chính khoản đó, cả trong thư; giấy báo có lập vào năm sau thì không, và được liệt kê ở đây.',

@@ -276,6 +276,8 @@ export default language({
       'Podaj kwotę 0 lub większą, najwyżej 2 miejsca po przecinku.',
     'donors.value.reason': 'Wartość w zamian, ustawiona na stronie Darczyńcy',
     'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
+    'donors.inLetter': 'W liście',
+    'donors.netReceived': 'Otrzymano netto w {year}: {amount}',
     'donors.adjustments': 'Korekty',
     'donors.adjustmentsHelp':
       'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca z roku darowizny pomniejsza tę darowiznę, także w liście; korekta z późniejszego roku nie, i jest wymieniona tutaj.',
