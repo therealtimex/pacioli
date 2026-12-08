@@ -2,7 +2,9 @@
 
 Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`, 0.37.0, stays as Frappe Books left it, because it decides which patches a company file runs (see [`docs/versioning.md`](docs/versioning.md)).
 
-## Unreleased
+## v0.4.5 (preview), 2026-12-08
+
+Budgets can name a project, and projects can be compared across years with budget, actual and change (#93). Pacioli runs on Node 24.22.2 only. Quotes say which order came of them (#75), the waiting count beside Approvals updates at once and a document opens its section (#71), an archived company frees its workspace and a refused sign-in marks its field (#83), and the approval pages read requests once (#87).
 
 ### Added
 - **Event budgets: a budget line can name a project and a cost centre, and projects can be compared across years** ([#93](https://github.com/therealtimex/pacioli/issues/93)). An organisation that runs its year as events (a festival, a gala) budgets each event and sees, per account, each event's budget, actual, actual as a percentage of budget, and the change from the previous event. A project's figures cover the whole project, whatever the dates, so costs paid in the year before the event count. The agent's `get_project_comparison`, its CSV and the new "Projects compared" page (in Reports, from Budgets) show the same figures, and name the budgets summed for each project. Project and cost centre names on budget lines are found whatever their letter case. The budget-against-actual report can be narrowed to a project or a cost centre. Nothing posts differently: a budget is not a posting.
