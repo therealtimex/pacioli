@@ -173,7 +173,11 @@ function mocks(
     name: 'Sample owner',
     lang,
     // 91b (Product/UX S3 4): Donors is a US company's page.
-    companyView: { companyName: 'Example Community Fund', country, currency: 'USD' },
+    companyView: {
+      companyName: 'Example Community Fund',
+      country,
+      currency: 'USD',
+    },
   });
   return {
     'lib/focusHeading': {
@@ -265,8 +269,11 @@ test('#91 v2: words a treasurer reads right (Product/UX S3 3, 5, 7)', (t) => {
 
 test('#91: every donors key in en, vi and pl', (t) => {
   const en = LANGUAGES.find((l) => l.code === 'en')!.messages;
+  // A plural's forms are each language's own (vi has only .other).
   const keys = Object.keys(en).filter(
-    (k) => k.startsWith('donors.') || k === 'nav.donors'
+    (k) =>
+      (k.startsWith('donors.') || k === 'nav.donors') &&
+      !/\.(one|few|many)$/.test(k)
   );
   t.ok(keys.length > 30, `${keys.length} keys`);
   for (const l of LANGUAGES) {
@@ -370,7 +377,11 @@ test('91b item 1 (Product/UX S3 2, v2 S4 2): focus in the value form', async (t)
 
   await input(page, 'v-r2', '12.345');
   await submit(page);
-  t.deepEqual(lastFocus(), { sel: '#v-r2', found: true }, 'a refused value: Value');
+  t.deepEqual(
+    lastFocus(),
+    { sel: '#v-r2', found: true },
+    'a refused value: Value'
+  );
   const err = allNodes(page.root).find(
     (n) => n.props['data-test'] === 'field-error'
   );
@@ -399,7 +410,11 @@ test('91b item 1 (Product/UX S3 2, v2 S4 2): focus in the value form', async (t)
   // Cancel: back to the row's button.
   await page.clickWhere('data-test', 'donor-value-cancel');
   t.notOk(page.one('donor-value-form'), 'Cancel closes');
-  t.deepEqual(lastFocus(), { sel: '#ve-r2', found: true }, 'Cancel: the button');
+  t.deepEqual(
+    lastFocus(),
+    { sel: '#ve-r2', found: true },
+    'Cancel: the button'
+  );
 
   // Escape closes, focus back on the button.
   await page.clickWhere('id', 've-r2');
@@ -411,7 +426,11 @@ test('91b item 1 (Product/UX S3 2, v2 S4 2): focus in the value form', async (t)
   });
   await settle();
   t.notOk(page.one('donor-value-form'), 'Escape closes');
-  t.deepEqual(lastFocus(), { sel: '#ve-r2', found: true }, 'Escape: the button');
+  t.deepEqual(
+    lastFocus(),
+    { sel: '#ve-r2', found: true },
+    'Escape: the button'
+  );
 
   // Save: back to the button.
   await page.clickWhere('id', 've-r2');
@@ -446,7 +465,11 @@ test('91b item 2 (Product/UX S3 4): Donors is for a US company only', async (t) 
     return has;
   };
   t.deepEqual(
-    [await navFor('United States'), await navFor('Vietnam'), await navFor('Poland')],
+    [
+      await navFor('United States'),
+      await navFor('Vietnam'),
+      await navFor('Poland'),
+    ],
     [true, false, false],
     'in the nav for a US company only'
   );
@@ -471,7 +494,12 @@ test('91b item 3 (Product/UX S3 6): entries with no donor, as links, and what to
       total: '45.00',
       note: '',
       entries: [
-        { schemaName: 'JournalEntry', name: 'JV-1020', date: '2026-09-01', amount: '45.00' },
+        {
+          schemaName: 'JournalEntry',
+          name: 'JV-1020',
+          date: '2026-09-01',
+          amount: '45.00',
+        },
       ],
     },
   });
@@ -489,13 +517,10 @@ test('91b item 3 (Product/UX S3 6): entries with no donor, as links, and what to
     'the entry is a link'
   );
   page.unmount();
-  for (const l of LANGUAGES) {
-    const m = l.messages;
-    t.ok(
-      m['donors.unattributed.one'] && m['donors.unattributed.other'],
-      `${l.code}: one and many`
-    );
-  }
+  // Each language has its own plural forms (vi one, pl four): the "ui
+  // i18n" test in testApprovalUi checks them all.
+  for (const l of LANGUAGES)
+    t.ok(l.messages['donors.unattributed.other'], `${l.code}: the count`);
 });
 
 test('91b item 4 (Product/UX S3 8): the page says what the letter misses', async (t) => {
@@ -510,13 +535,13 @@ test('91b item 4 (Product/UX S3 8): the page says what the letter misses', async
       text.includes(en()['donors.missing.ein']),
     `the address and the EIN (${text})`
   );
-  t.ok(
-    page.before('donors-letter-missing', 'donor'),
-    'above the donors'
-  );
+  t.ok(page.before('donors-letter-missing', 'donor'), 'above the donors');
   page.unmount();
   const fine = await mountDonors();
-  t.notOk(fine.one('donors-letter-missing'), 'nothing said when nothing is missing');
+  t.notOk(
+    fine.one('donors-letter-missing'),
+    'nothing said when nothing is missing'
+  );
   fine.unmount();
 });
 
@@ -526,7 +551,10 @@ test('91b item 5: the S4s on the page', async (t) => {
     const v = donors();
     const s = v.donors[1];
     // v2 S4 3: made for 300, changed since.
-    s.contributions[0].madeFor = { acknowledgment: 'DACK-2026-0001', amount: '300.00' };
+    s.contributions[0].madeFor = {
+      acknowledgment: 'DACK-2026-0001',
+      amount: '300.00',
+    };
     // v1 S4 5: a value above the gift.
     s.contributions[0].lines[0].value = '1200.00';
     // v1 S4 7: an in-kind-only donor.
@@ -562,7 +590,11 @@ test('91b item 5: the S4s on the page', async (t) => {
   );
   // v1 S4 2: said once, under the check.
   t.equal(page.byTest('donors-letter-help').length, 1, 'the letter help once');
-  t.ok(page.before('donors-check', 'donors-letter-help') && page.before('donors-letter-help', 'donor'), 'under the check');
+  t.ok(
+    page.before('donors-check', 'donors-letter-help') &&
+      page.before('donors-letter-help', 'donor'),
+    'under the check'
+  );
   // v1 S4 3.
   t.equal(
     m['donors.inKind.help'],
@@ -571,16 +603,26 @@ test('91b item 5: the S4s on the page', async (t) => {
   // v2 S4 3.
   const sponsor = page.where('data-party', 'Festival Sponsor')[0];
   t.ok(
-    textOf(sponsor).includes(m['donors.acknowledged.changed'].replace('{amount}', '300.00')),
+    textOf(sponsor).includes(
+      m['donors.acknowledged.changed'].replace('{amount}', '300.00')
+    ),
     'Made for 300.00, changed since'
   );
   // v1 S4 5.
-  t.ok(textOf(sponsor).includes(m['donors.value.overGift']), 'More than the gift');
+  t.ok(
+    textOf(sponsor).includes(m['donors.value.overGift']),
+    'More than the gift'
+  );
   // v1 S4 7.
   const zeta = page.where('data-party', 'Donor Zeta')[0];
   const zn = allNodes(zeta);
   t.notOk(
-    zn.some((n) => ['donor-totals', 'donor-letter'].includes(String(n.props['data-test'])) || n.tag === 'table'),
+    zn.some(
+      (n) =>
+        ['donor-totals', 'donor-letter'].includes(
+          String(n.props['data-test'])
+        ) || n.tag === 'table'
+    ),
     'an in-kind-only donor: no cash totals, no table, no letter button'
   );
   page.unmount();
@@ -590,7 +632,14 @@ test('91b item 5 (v2 S4 1): a part-paid pledge names its invoice', async (t) => 
   const page = await mountDonors(() => {
     const v = donors();
     v.donors[1].pledges = [
-      { schemaName: 'SalesInvoice', name: 'SINV-1003', date: '2026-06-01', kind: 'Cash', invoiced: '100.00', pledged: '40.00' },
+      {
+        schemaName: 'SalesInvoice',
+        name: 'SINV-1003',
+        date: '2026-06-01',
+        kind: 'Cash',
+        invoiced: '100.00',
+        pledged: '40.00',
+      },
     ];
     v.donors[1].pledged = '40.00';
     return v;

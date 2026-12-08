@@ -270,11 +270,24 @@ export default language({
     'donors.returnedInFull': 'đã trả lại toàn bộ:',
     'donors.inKind.title': 'Đóng góp bằng hiện vật',
     'donors.inKind.help':
-      'Hiện vật hoặc dịch vụ được mô tả trong thư, không định giá. Thư cho loại này chưa có.',
+      'Thư cho quà tặng bằng hiện vật sẽ có sau. Thư mô tả món quà, không ghi giá trị.',
     'donors.inKind.notChecked':
       'Đóng góp bằng hiện vật chưa nằm trong phần kiểm tra này.',
-    'donors.unattributed':
-      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}). Thêm nhà tài trợ vào dòng để tính chúng.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Trang Nhà tài trợ và thư xác nhận dành cho công ty tại Hoa Kỳ.',
+    'donors.check.needsAckAndDisclosure':
+      'cần thư xác nhận có công bố giá trị {value} đã trao lại',
+    'donors.acknowledged.changed': 'Đã tạo với {amount}, đã thay đổi sau đó',
+    'donors.value.editFor': 'Giá trị trao lại, {document}',
+    'donors.value.overGift': 'Lớn hơn khoản tài trợ',
+    'donors.missing.title': 'Thư cần thông tin của tổ chức:',
+    'donors.missing.address': 'địa chỉ: hãy nhờ agent đặt địa chỉ công ty',
+    'donors.missing.ein': 'EIN: hãy nhờ agent đặt EIN của công ty',
+    'donors.unattributed.other':
+      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}):',
+    'donors.unattributedHow':
+      'Bút toán đã ghi sổ không sửa được: hãy đảo bút toán, rồi nhập lại với nhà tài trợ trên dòng.',
     'contacts.statement': 'Bảng kê công nợ',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Bút toán được duyệt',

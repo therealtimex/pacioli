@@ -269,11 +269,27 @@ export default language({
     'donors.returnedInFull': 'returned in full:',
     'donors.inKind.title': 'In-kind contributions',
     'donors.inKind.help':
-      'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',
+      'Letters for gifts of goods come later. They describe the gift without a value.',
     'donors.inKind.notChecked':
       'In-kind contributions are not in this check yet.',
-    'donors.unattributed':
-      '{count} entries on contribution accounts name no donor ({total}). Add the donor to the line to include them.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Donors and their letters are for a company in the United States.',
+    'donors.check.needsAckAndDisclosure':
+      'needs a letter with a disclosure of the {value} given in return',
+    'donors.acknowledged.changed': 'Made for {amount}, changed since',
+    'donors.value.editFor': 'Value in return, {document}',
+    'donors.value.overGift': 'More than the gift',
+    'donors.missing.title': 'The letters need the organisation’s:',
+    'donors.missing.address':
+      'address: ask your agent to set the company’s address',
+    'donors.missing.ein': 'EIN: ask your agent to set the company’s EIN',
+    'donors.unattributed.one':
+      '{count} entry on contribution accounts names no donor ({total}):',
+    'donors.unattributed.other':
+      '{count} entries on contribution accounts name no donor ({total}):',
+    'donors.unattributedHow':
+      'A posted entry can’t be changed: reverse it, then enter it again with the donor on the line.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What this approval posts',

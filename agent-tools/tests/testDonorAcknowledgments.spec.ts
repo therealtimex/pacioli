@@ -1237,7 +1237,10 @@ test("91b item 6: a later year's credit note against an earlier gift is an adjus
   );
   const c27 = await read('get_donor_acknowledgment_check', { year: 2027 });
   t.notOk(
-    listed([...c27.missingAcknowledgments, ...c27.missingDisclosures], inv.name),
+    listed(
+      [...c27.missingAcknowledgments, ...c27.missingDisclosures],
+      inv.name
+    ),
     'in no check'
   );
 });
@@ -1247,7 +1250,10 @@ test('91b item 7: P1 compares the account too (verifier v3m3)', async (t) => {
   const posted = await fyo.doc.getDoc('JournalEntry', je, {
     skipDocumentCache: true,
   });
-  await ((posted.accounts as Any[])[1] as Any).set('account', 'Gift Shop Sales');
+  await ((posted.accounts as Any[])[1] as Any).set(
+    'account',
+    'Gift Shop Sales'
+  );
   const edited = await posted.sync().then(
     () => null,
     (e: Error) => e
@@ -1310,7 +1316,11 @@ test('91b items 3, 4 and v2 S4 1, 3: entries with no donor, what the letter miss
   );
 
   // Item 4: the letter needs the address and the EIN.
-  t.deepEqual(r.letterMissing, ['ein'], 'an address, no EIN: the EIN is missing');
+  t.deepEqual(
+    r.letterMissing,
+    ['ein'],
+    'an address, no EIN: the EIN is missing'
+  );
   const bad = await fails('update_accounting_settings', { ein: '12-345678' });
   t.equal(bad.details?.field, 'ein', 'an EIN is 9 digits');
   const set = await write('update_accounting_settings', { ein: '123456789' });
@@ -1333,7 +1343,10 @@ test('91b items 3, 4 and v2 S4 1, 3: entries with no donor, what the letter miss
   );
   t.equal(letter.letter.rows[0]?.received, '$200.00', 'dollars, not "200.00"');
   t.equal(letter.letter.rows[0]?.date, 'May 1, 2026');
-  t.notOk(letter.letter.intro.includes('Amounts are in'), 'no "Amounts are in USD"');
+  t.notOk(
+    letter.letter.intro.includes('Amounts are in'),
+    'no "Amounts are in USD"'
+  );
   const cleared = await write('update_accounting_settings', { ein: null });
   t.equal(cleared.after.ein, null, 'null clears it');
   t.deepEqual(

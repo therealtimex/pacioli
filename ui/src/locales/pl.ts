@@ -289,11 +289,30 @@ export default language({
     'donors.returnedInFull': 'zwrócono w całości:',
     'donors.inKind.title': 'Darowizny rzeczowe',
     'donors.inKind.help':
-      'Rzeczy lub usługi są w liście opisane, nie wycenione. Listy dla nich nie są jeszcze gotowe.',
+      'Listy dla darowizn rzeczowych pojawią się później. Opisują dar bez podawania wartości.',
     'donors.inKind.notChecked':
       'Darowizny rzeczowe nie są jeszcze w tym sprawdzeniu.',
-    'donors.unattributed':
-      'Wpisy na kontach darowizn bez darczyńcy: {count} ({total}). Dodaj darczyńcę do wiersza, aby je uwzględnić.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Darczyńcy i ich listy są dla firmy w Stanach Zjednoczonych.',
+    'donors.check.needsAckAndDisclosure':
+      'wymaga potwierdzenia z ujawnieniem {value} przekazanych w zamian',
+    'donors.acknowledged.changed': 'Utworzono na {amount}, potem zmieniono',
+    'donors.value.editFor': 'Wartość w zamian, {document}',
+    'donors.value.overGift': 'Więcej niż darowizna',
+    'donors.missing.title': 'Listy wymagają danych organizacji:',
+    'donors.missing.address': 'adres: poproś agenta o ustawienie adresu firmy',
+    'donors.missing.ein': 'EIN: poproś agenta o ustawienie EIN firmy',
+    'donors.unattributed.one':
+      '{count} wpis na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributed.few':
+      '{count} wpisy na kontach darowizn nie wskazują darczyńcy ({total}):',
+    'donors.unattributed.many':
+      '{count} wpisów na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributed.other':
+      '{count} wpisu na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributedHow':
+      'Zaksięgowanego wpisu nie można zmienić: wystornuj go, a potem wprowadź ponownie z darczyńcą w wierszu.',
     'contacts.statement': 'Wyciąg rozrachunków',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Co księguje to zatwierdzenie',
