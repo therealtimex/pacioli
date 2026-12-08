@@ -577,6 +577,7 @@ export default language({
     'decide.confirmAs': 'Jako {label}',
     'approverKind.human': 'Człowiek',
     'approverKind.delegate': 'Pełnomocnik',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Podaj uzasadnienie.',
     'decide.needName':
@@ -1129,6 +1130,10 @@ export default language({
     'settings.confirm.send': 'Tak, zmień',
     'settings.log.title': 'Działania zatwierdzających',
     'settings.log.empty': 'Na razie bez zmian.',
+    'settings.log.keyReplaced':
+      'Klucz zatwierdzającego wymieniony: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli uruchomiono z innym kluczem zatwierdzającego. Zatwierdzenia podjęte wcześniejszym kluczem niczego nie księgują, dopóki nie zostaną ponownie zgłoszone i zatwierdzone.',
     'settings.log.id': 'Id',
     'settings.log.at': 'Kiedy',
     'settings.log.who': 'Kto',

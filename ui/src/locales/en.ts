@@ -536,6 +536,7 @@ export default language({
     'decide.confirmAs': 'As {label}',
     'approverKind.human': 'Human',
     'approverKind.delegate': 'Delegate',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Give a reason.',
     'decide.needName':
@@ -1069,6 +1070,9 @@ export default language({
     'settings.confirm.send': 'Yes, change it',
     'settings.log.title': 'Approver actions',
     'settings.log.empty': 'No changes yet.',
+    'settings.log.keyReplaced': 'Approver key replaced: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli started with a different approver key. Approvals decided with the earlier key post nothing until they are asked for again and approved.',
     'settings.log.id': 'Id',
     'settings.log.at': 'When',
     'settings.log.who': 'Who',

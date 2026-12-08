@@ -1582,9 +1582,9 @@ export async function firstDrafter(
         filters: { name: ['in', batchIds] } as never,
       })) as Record<string, unknown>[])
     : [];
-  // Oldest first: created (millisecond resolution), then the sequence
-  // number within a kind, then singles before batches (an arbitrary but
-  // fixed order for the same millisecond).
+  // Oldest first: created (millisecond resolution), then singles before
+  // batches, then the sequence number within a kind (an arbitrary but
+  // fixed order for the same millisecond; verifier r123).
   const seq = (id: string) => Number(/-(\d+)$/.exec(id)?.[1] ?? 0);
   const rows = [
     ...singles.map((r) => ({ r, kind: 0 })),
