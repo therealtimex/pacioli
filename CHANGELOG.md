@@ -28,6 +28,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **The receipt names its time zone as the pages do** ([#84](https://github.com/therealtimex/pacioli/issues/84), tools r125): "2026-12-07 23:30 (Los Angeles)", in the receipt's language ("(Việt Nam)", "(Warszawa)"), not the IANA id.
 - **An agent's request asked again after an approval decided with an earlier approver key says so, as the owner's does** ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r173): who asked, for whose draft, and why; History says "Approval asked again", and the earlier request links forward. A till session's new batch says the same.
 - **Home's waiting line says how many of the waiting requests changed since the request** ([#86](https://github.com/therealtimex/pacioli/issues/86), agent r173).
+- **The tax id on prints is named by the company's country, not the print language** ([#91](https://github.com/therealtimex/pacioli/issues/91), task 91b). A US company's reads "EIN" in every language, a Vietnamese company's "MST" and a Polish company's "NIP"; any other company's reads "Tax ID" in the print language. This covers invoices, payment receipts, party statements and till receipts. A Vietnamese company's invoice printed in English now reads "MST", not "Tax ID".
 
 ### Fixed
 - **A till session approved but unable to post says "Needs a new request" in its header**, and the posting check over "It doesn't post as it stands" speaks of the content: "The draft is unchanged since the request: these are still its lines." ([#87](https://github.com/therealtimex/pacioli/issues/87), agent r173)
@@ -39,6 +40,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - The cash flow page shows the **Opening balances brought in** row (when there are any), and its tie-out reads "cash at the start + opening balances brought in (the entry, its day) + net change = cash at the end" for the Total and, under it, for each column, each marked as tying out only when the view says that column does. When the range starts where the books start, the cash at the start says so ("12,000.00 (includes JV-1001's opening balances)"), and each entry named in a tie-out links to the entry (r113). The statement of changes in equity says when its opening balance takes the opening balances brought in on a day inside the range (`openingEntryDetails`). In English, Vietnamese and Polish.
   - `basis.openingEntryDetails` gives each opening entry counted: its date, its column (`period`, `comparative`), its cash, and whether that cash is in the column's start or brought in. The CSV has an "Opening balances brought in" row.
   - The statement of changes in equity reads the same entries as the opening balance, not as owner contributions.
+- **Clearing the company's address, phone or email** (`set_company_contact` with null; task 91b): it answered as if done and kept the old value, which printed again. It now clears what is stored.
 
 ## v0.4.5 (preview), 2026-12-08
 
