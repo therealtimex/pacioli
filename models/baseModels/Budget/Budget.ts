@@ -11,7 +11,8 @@ export const BUDGET_PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
  * schema can't hold one line per account and month, so this does, on every
  * path (core-dev-2's review of a5880ec6): each line's period is a month
  * within fromDate..toDate, taken from the calendar dates (never a UTC
- * instant), and an account and month appear once.
+ * instant), and an account and month appear once (#93: once per cost
+ * centre and project).
  */
 export class Budget extends Doc {
   lines?: Doc[];
@@ -52,10 +53,17 @@ export class Budget extends Doc {
         );
       }
 
-      const key = `${account}\u0000${period}`;
+      // #93: a line may name a cost centre and a project; one line per
+      // account, month, cost centre and project.
+      const costCenter = String(line.costCenter ?? '');
+      const project = String(line.project ?? '');
+      const key = [account, period, costCenter, project].join('\u0000');
       if (seen.has(key)) {
+        const dims = [costCenter, project].filter(Boolean).join(', ');
         throw new ValidationError(
-          t`${name}: ${account} ${period} is budgeted twice; one line per account and month.`
+          dims
+            ? t`${name}: ${account} ${period} (${dims}) is budgeted twice; one line per account, month, cost centre and project.`
+            : t`${name}: ${account} ${period} is budgeted twice; one line per account and month.`
         );
       }
       seen.add(key);
