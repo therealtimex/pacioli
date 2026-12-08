@@ -305,6 +305,70 @@ test('a redemption worth more than the invoice: refused on the field, with the f
   });
 });
 
+test("#88 (lead r167): a point value finer than a cent: the core's rounded value, taken and worded as 5.00", async (t) => {
+  await write('create_loyalty_program', {
+    name: 'Fine',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.015,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await write('create_party', { name: 'Fine Buyer', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Fine Buyer',
+    program: 'Fine',
+  });
+  await post((await draft('Fine Buyer', '400.00')).name);
+  // 333 × 0.015 = 4.995 unrounded, which is more than a 4.99 invoice
+  // only after rounding (5.00): the tool and the core agree on 5.00.
+  const fits = await draft('Fine Buyer', '5.00', { redeemLoyaltyPoints: 333 });
+  t.equal(fits.grandTotal, '0.00', '333 points on 5.00: taken, 0.00 left');
+  t.equal(
+    (fits.loyaltyRedemption as Any).value,
+    '5.00',
+    'the redemption reported as 5.00, as the core posts it'
+  );
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: fits.name });
+  const over = await fails('create_draft_sales_invoice', {
+    party: 'Fine Buyer',
+    date: '2026-10-05',
+    items: [{ item: 'Beans', quantity: 1, rate: '4.99', tax: null }],
+    redeemLoyaltyPoints: 333,
+  });
+  t.ok(
+    /333 points are worth 5\.00; the invoice is 4\.99: redeem at most 332 points/.test(
+      JSON.stringify(over.details)
+    ),
+    'over the invoice: worded 5.00, not 4.995; at most 332 (4.98)'
+  );
+  // Rounded down: 333 × 0.011 = 3.663 is 3.66 in the core, so a 3.66
+  // invoice takes them; the unrounded value refused it.
+  await write('create_loyalty_program', {
+    name: 'Finer',
+    fromDate: '2020-01-01',
+    toDate: '2099-12-31',
+    tiers: [{ name: 'Member', pointsPerUnit: 1, minimumSpent: '0.00' }],
+    pointValue: 0.011,
+    expiryDays: 365,
+    expenseAccount: expense,
+  });
+  await write('create_party', { name: 'Finer Buyer', role: 'Customer' });
+  await write('set_customer_loyalty_program', {
+    party: 'Finer Buyer',
+    program: 'Finer',
+  });
+  await post((await draft('Finer Buyer', '400.00')).name);
+  const down = await draft('Finer Buyer', '3.66', { redeemLoyaltyPoints: 333 });
+  t.deepEqual(
+    [down.grandTotal, (down.loyaltyRedemption as Any).value],
+    ['0.00', '3.66'],
+    '333 × 0.011 on 3.66: taken (3.663 rounds to 3.66), 0.00 left'
+  );
+  await write('discard_draft', { schemaName: 'SalesInvoice', name: down.name });
+});
+
 test('a foreign-currency invoice: points are not redeemed on it, said on the field', async (t) => {
   await write('create_party', {
     name: 'Euro Loyal',

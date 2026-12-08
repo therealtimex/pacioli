@@ -31075,6 +31075,21 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
     ),
     'vi: no "khóa phê duyệt" / "khóa người duyệt"'
   );
+  // Product/UX on f7d393ed (lead r169): vi says "agent", never "tác tử".
+  t.deepEqual(
+    Object.entries(TABLES.vi as Record<string, string>)
+      .filter(([, v]) => v.includes('tác tử'))
+      .map(([k]) => k),
+    [],
+    'vi: "agent" everywhere, no "tác tử"'
+  );
+  t.equal(
+    ['decision.approveAgainAgent', 'setup.refused.agent'].every((k) =>
+      translate('vi', k).includes('agent')
+    ),
+    true,
+    'vi: the two former "tác tử" lines say "agent"'
+  );
   t.equal(
     postingNotice({
       decision: { decision: 'approve' },

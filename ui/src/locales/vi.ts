@@ -572,7 +572,7 @@ export default language({
     'decision.approveAgain':
       'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại và phê duyệt yêu cầu mới.',
     'decision.approveAgainAgent':
-      'Ở trạng thái này nó không được ghi sổ: hãy nhờ tác tử yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
+      'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
     'decision.approveAgainTill':
       'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt lô mới. Ca của nó:',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
@@ -1174,7 +1174,7 @@ export default language({
     'quotes.noInvoices': 'Chưa có.',
     'prices.title': 'Bảng giá & đơn vị',
     'prices.intro':
-      'Bảng giá cung cấp đơn giá cho dòng khi tác tử lập nháp; đơn vị cho phép nhập dòng theo thùng, lốc hoặc đơn vị khác và lưu theo đơn vị tồn kho của mặt hàng. Ở đây chỉ để xem.',
+      'Bảng giá cung cấp đơn giá cho dòng khi agent lập nháp; đơn vị cho phép nhập dòng theo thùng, lốc hoặc đơn vị khác và lưu theo đơn vị tồn kho của mặt hàng. Ở đây chỉ để xem.',
     'prices.tab.prices': 'Bảng giá',
     'prices.tab.units': 'Đơn vị',
     'prices.empty': 'Chưa có bảng giá.',
@@ -1469,7 +1469,7 @@ export default language({
     'setup.issue.chart': 'Chọn một hệ thống tài khoản của quốc gia.',
     'setup.issue.token': 'Nhập mã người duyệt.',
     'setup.refused.token': 'Đó không phải mã người duyệt.',
-    'setup.refused.agent': 'Đó là mã của tác tử: tác tử không tạo công ty.',
+    'setup.refused.agent': 'Đó là mã của agent: agent không tạo công ty.',
     'setup.refused.exists':
       'Công ty đã tồn tại: chỉ thiết lập một lần. Hãy đăng nhập.',
     'setup.refused.notConfigured':
