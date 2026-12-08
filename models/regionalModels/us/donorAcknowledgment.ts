@@ -144,6 +144,15 @@ export interface Contribution {
   invoiced?: bigint;
   pledged?: bigint;
   invoiceDate?: string;
+  /**
+   * v3 (lead, verifier v2 must 1): of an invoice gift, the contribution
+   * received by the year's end and before its start; the value in return
+   * is taken in the same share (see contributionsOfYear).
+   */
+  receivedToEnd?: bigint;
+  receivedBefore?: bigint;
+  /** The whole value in return of an invoice gift, across its years. */
+  valueInReturnTotal?: bigint;
 }
 
 export interface CoveredItem {
@@ -301,6 +310,23 @@ export async function contributionsOfYear(
       c.kind
     );
     c.valueInReturn = c.lines.reduce((s, l) => s + l.value, 0n);
+    if (c.invoiced !== undefined) {
+      // v3 (lead): a gift paid in parts takes its value in return in the
+      // same share as the amount received, to the cent; once it is all
+      // received the whole value is taken, so the last payment takes the
+      // remainder and the years add up to the value exactly.
+      const total = c.valueInReturn;
+      const whole = c.invoiced;
+      const valueAt = (received: bigint) =>
+        whole <= 0n || received <= 0n
+          ? 0n
+          : received >= whole
+          ? total
+          : (total * received + whole / 2n) / whole;
+      c.valueInReturnTotal = total;
+      c.valueInReturn =
+        valueAt(c.receivedToEnd ?? 0n) - valueAt(c.receivedBefore ?? 0n);
+    }
   }
   // v2 (lead): a credit note made against a gift's invoice (returnAgainst),
   // for the same donor and kind in the same year, is netted into that gift:
@@ -452,7 +478,8 @@ async function receivedByPayment(
       return v > contribution ? contribution : v;
     };
     const toEnd = share(paidBy(to));
-    const amount = toEnd - share(paidBy(from, true));
+    const before = share(paidBy(from, true));
+    const amount = toEnd - before;
     const firstPaid = settled.find(
       (x) => x.date >= from && x.date <= to && x.amount > 0n
     );
@@ -468,13 +495,18 @@ async function receivedByPayment(
       amount,
       invoiced: contribution,
       pledged: contribution > toEnd ? contribution - toEnd : 0n,
+      receivedToEnd: toEnd,
+      receivedBefore: before,
     });
   }
   return out;
 }
 
-/** Live payments and settling journal lines on these invoices, by date. */
-async function settlementsOf(
+/**
+ * Live payments and settling journal lines on these invoices, by date: a
+ * Receive is money in, a Pay (a refund) money out. Exported for its pin.
+ */
+export async function settlementsOf(
   fyo: Fyo,
   names: string[]
 ): Promise<{ date: string; amount: bigint }[]> {

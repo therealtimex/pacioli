@@ -113,6 +113,7 @@ function invoiceJson(c: Contribution) {
         invoiceDate: c.invoiceDate ?? null,
         invoiced: money(c.invoiced),
         pledged: money(c.pledged ?? 0n),
+        valueInReturnTotal: money(c.valueInReturnTotal ?? c.valueInReturn),
       };
 }
 
@@ -209,7 +210,7 @@ export async function donorContributions(
       total: money(read.unattributed.total),
       note: 'journal lines on contribution accounts with no party: no donor to acknowledge',
     },
-    note: `Preview (#91): review with a US tax preparer. A gift by sales invoice counts only for what was paid in the year (payments allocated to it, pro rata when the invoice has other lines); the rest is pledged (pledges, pledged), with no letter line. A credit note made against a gift's invoice is netted into that gift, in the letter too; a refund the books can't tie to one gift (a journal entry) is an adjustment: netted into the donor's three totals, not in a letter. Deductible is never below 0. ${JE_GIFT}`,
+    note: `Preview (#91): review with a US tax preparer. A gift by sales invoice counts only for what was paid in the year (payments allocated to it, pro rata when the invoice has other lines); the rest is pledged (pledges, pledged), with no letter line. Its value in return is taken in the same share as the amount received in the year (valueInReturnTotal is the whole), the last payment taking the remainder. A credit note made against a gift's invoice is netted into that gift, in the letter too; a refund the books can't tie to one gift (a journal entry) is an adjustment: netted into the donor's three totals, not in a letter. Deductible is never below 0. ${JE_GIFT}`,
   };
 }
 
