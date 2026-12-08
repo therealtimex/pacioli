@@ -32356,7 +32356,11 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
                 ],
               }),
               listApprovals: async () => ({
-                approvals: [{ id: 'APR-1', effectiveStatus: 'stale' }],
+                approvals: [
+                  { id: 'APR-1', effectiveStatus: 'stale' },
+                  // Pending but not changed: a signature failing.
+                  { id: 'APR-2', effectiveStatus: 'invalid' },
+                ],
               }),
             },
             token: () => APPROVER_TOKEN,
@@ -32369,9 +32373,9 @@ test("lead r173: #86 S4 Home counts changed requests; #87 S4 the till header and
         t.equal(
           flatText(home.byTest('waiting-link')[0]).replace(/ →$/, ''),
           {
-            en: '2 batches and 1 single approval waiting, 2 of them changed since the request',
-            vi: '2 lô và 1 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
-            pl: 'Czeka: 2 pakiety i 1 pojedyncze zatwierdzenie, w tym zmienione od prośby: 2',
+            en: '2 batches and 2 single approvals waiting, 2 of them changed since the request',
+            vi: '2 lô và 2 yêu cầu đơn lẻ đang chờ, trong đó 2 đã thay đổi từ khi xin duyệt',
+            pl: 'Czeka: 2 pakiety i 2 pojedyncze zatwierdzenia, w tym zmienione od prośby: 2',
           }[lang],
           `${lang}: Home says how many waiting requests changed`
         );
