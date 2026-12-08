@@ -1,0 +1,342 @@
+/**
+ * Pacioli (#91, preview): US donor acknowledgments and quid pro quo
+ * disclosures (IRS Publication 1771), on a synthetic company.
+ *
+ * The chart: an Income group "Donations and Sponsorships" flagged Cash, with
+ * Event Sponsorships and Individual Gifts (inherit: contributions), In-kind
+ * Gifts (In-kind) and Gift Shop Sales (an explicit None under the flagged
+ * group: not a contribution).
+ *
+ * 2026, by hand:
+ * - Festival Sponsor: a sales invoice of 1,000.00 on Event Sponsorships
+ *   (14 Jun), with two festival tickets at 60 each in return: 120.00, so
+ *   880.00 deductible (the issue's example). Quid pro quo over 75: needs a
+ *   disclosure; 1,000 ≥ 250: needs an acknowledgment.
+ * - Donor Beta: a 300.00 gift by journal entry (Dr Cash, Cr Individual
+ *   Gifts, party Beta; lead BLOCKED-1 A), 10 Mar, nothing in return: the
+ *   "no goods or services" letter. A gift-shop sale to Beta (80.00 on Gift
+ *   Shop Sales) is not a contribution.
+ * - Donor Gamma: a 50.00 invoice with 10.00 in return: quid pro quo, but
+ *   50 ≤ 75 and < 250: in neither list. A 260.00 gift on 31 Dec 2026 is in
+ *   2026; a 500.00 gift on 1 Jan 2027 is in 2027.
+ * - A journal line on Individual Gifts with no party: unattributed.
+ *
+ * All names and figures are made up (shared rule 9).
+ */
+import { createHash } from 'crypto';
+import { resolveSetupWizardOptions } from 'server/core';
+import setupInstance from 'setup/setupInstance';
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { decideBatch } from '../batches';
+import { AgentToolError } from '../errors';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { handleViewRequest } from '../viewHttp';
+import { handleApprovalsRequest } from '../approverHttp';
+import { renderDonorLetter } from '../print/donorLetterPdf';
+
+const APPROVER_TOKEN = 'test-approver-token-donors91-0123456789';
+const AGENT_TOKEN = 'test-agent-token-donors91-0123456789';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+let seq = 0;
+const read = async (tool: string, input: Record<string, unknown>) =>
+  (await invokeAgentTool(fyo, tool, input)).result as Any;
+const who = { agentId: 'donors-agent', reason: 'donor acknowledgment test' };
+const write = (tool: string, input: Record<string, unknown>, key?: string) =>
+  read(tool, { idempotencyKey: key ?? `donors91-${tool}-${++seq}`, ...who, ...input });
+async function fails(tool: string, input: Record<string, unknown>) {
+  try {
+    await write(tool, input);
+  } catch (e) {
+    return e as AgentToolError;
+  }
+  throw new Error(`${tool} did not fail`);
+}
+async function post(docs: { schemaName: string; name: string }[]) {
+  const req = await write('request_batch_approval', { documents: docs });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    { decision: 'approve', approverId: 'human-1', approverKind: 'human', reason: 'ok' },
+    APPROVER_TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (out.posted !== docs.length) throw new Error(JSON.stringify(out.stoppedAt));
+}
+async function invoice(party: string, date: string, item: string, rate: string) {
+  const d = await write('create_draft_sales_invoice', {
+    party,
+    date,
+    items: [{ item, quantity: 1, rate, tax: null }],
+  });
+  await post([{ schemaName: 'SalesInvoice', name: d.name }]);
+  return d.name as string;
+}
+async function journal(date: string, lines: Record<string, unknown>[]) {
+  const j = await write('create_draft_journal_entry', { date, userRemark: 'gift', lines });
+  await post([{ schemaName: 'JournalEntry', name: j.name }]);
+  return j.name as string;
+}
+const gift = (party: string | null, date: string, amount: string) =>
+  journal(date, [
+    { account: 'Cash', debit: amount },
+    { account: 'Individual Gifts', credit: amount, ...(party ? { party } : {}) },
+  ]);
+
+/** Ledger and approvals, hashed: what no new tool or POST may change. */
+const FROZEN = [
+  'AccountingLedgerEntry',
+  'AgentApproval',
+  'AgentApprovalBatch',
+  'AgentApprovalBatchItem',
+  'AgentApprovalEvent',
+];
+async function frozenHash() {
+  const h = createHash('sha256');
+  for (const schemaName of FROZEN) {
+    const rows = await fyo.db.knex!(schemaName).select('*').orderBy('name');
+    h.update(`${schemaName}\0${JSON.stringify(rows)}\0`);
+  }
+  return h.digest('hex');
+}
+
+async function view(route: string, query: Record<string, string>, token = APPROVER_TOKEN) {
+  return (await handleViewRequest(
+    { method: 'GET', route, params: {}, query, headers: { authorization: `Bearer ${token}` } },
+    { getFyo: () => fyo }
+  )) as Any;
+}
+async function approverPost(id: string, body: Record<string, unknown>, token = APPROVER_TOKEN) {
+  return (await handleApprovalsRequest(
+    { method: 'POST', id, body, headers: { authorization: `Bearer ${token}` } },
+    { getFyo: () => fyo }
+  )) as Any;
+}
+
+const D: Record<string, string> = {};
+const donor = (r: Any, party: string) => r.donors.find((d: Any) => d.party === party);
+const contribution = (r: Any, party: string, name: string) =>
+  donor(r, party)?.contributions.find((c: Any) => c.name === name);
+const listed = (list: Any[], name: string) => list.some((x: Any) => x.name === name);
+
+test('setup: a US company, a flagged group, donors', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  process.env.PACIOLI_AGENT_TOOL_TOKEN = AGENT_TOKEN;
+  const options = await resolveSetupWizardOptions(fyo, {
+    country: 'United States',
+    companyName: 'Example Community Fund',
+    fiscalYearStart: '2026-01-01',
+  });
+  await setupInstance(':memory:', options, fyo);
+  await write('set_company_contact', {
+    address: { addressLine1: '1 Example Way', city: 'Springfield', state: 'Oregon', postalCode: '97477', country: 'United States' },
+  });
+  const incomeRoot = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { rootType: 'Income', isGroup: true },
+      orderBy: 'lft',
+    })) as Any[]
+  )[0].name as string;
+  await write('create_account', { name: 'Donations and Sponsorships', parentAccount: incomeRoot, isGroup: true });
+  for (const name of ['Event Sponsorships', 'Individual Gifts', 'In-kind Gifts', 'Gift Shop Sales']) {
+    await write('create_account', { name, parentAccount: 'Donations and Sponsorships', isGroup: false });
+  }
+  for (const [name, account] of [
+    ['Festival Sponsorship', 'Event Sponsorships'],
+    ['Gift Shop Item', 'Gift Shop Sales'],
+  ]) {
+    await write('create_item', { name, for: 'Sales', itemType: 'Service', incomeAccount: account, rate: '1.00', tax: null });
+  }
+  for (const name of ['Festival Sponsor', 'Donor Beta', 'Donor Gamma']) {
+    await write('create_party', { name, role: 'Customer' });
+  }
+  t.pass('company set up');
+});
+
+test('the flag: a group flags its sub-accounts, an explicit None wins (lead)', async (t) => {
+  const g = await write('set_account_contribution', { account: 'Donations and Sponsorships', contribution: 'Cash' });
+  t.equal(g.after.contribution, 'Cash');
+  t.ok(g.auditRecord, 'an AuditRecord');
+  const kinds = (await fyo.db.getAllRaw('AuditRecord', { fields: ['kind'], filters: { name: g.auditRecord } })) as Any[];
+  t.equal(kinds[0].kind, 'AccountContributionChanged');
+  await write('set_account_contribution', { account: 'Gift Shop Sales', contribution: 'None' });
+  await write('set_account_contribution', { account: 'In-kind Gifts', contribution: 'In-kind' });
+
+  const chart = await read('get_chart_of_accounts', {});
+  const flat: Any[] = [];
+  const walk = (xs: Any[]) => xs.forEach((x) => (flat.push(x), walk(x.children ?? [])));
+  walk(chart.accounts ?? chart.chart ?? []);
+  const acc = (n: string) => flat.find((x) => x.name === n);
+  t.equal(acc('Event Sponsorships')?.contributionKind, 'Cash', 'a sub-account of the flagged group counts (inherited)');
+  t.equal(acc('Event Sponsorships')?.contribution, '', 'its own setting is empty: inherited');
+  t.equal(acc('Gift Shop Sales')?.contributionKind, null, "a child's explicit None wins");
+  t.equal(acc('In-kind Gifts')?.contributionKind, 'In-kind');
+
+  const e = await fails('set_account_contribution', { account: 'Cash', contribution: 'Cash' });
+  t.equal(e.details?.field, 'account', 'refused on a non-Income account');
+  const again = await write('set_account_contribution', { account: 'Gift Shop Sales', contribution: 'None' });
+  t.equal(again.changed, false, 'the same value: no change, no record');
+});
+
+test('a journal line on a contribution account takes the donor (BLOCKED-1 A)', async (t) => {
+  const before = (await fyo.db.getAllRaw('Party', { fields: ['outstandingAmount'], filters: { name: 'Donor Beta' } })) as Any[];
+  D.beta300 = await gift('Donor Beta', '2026-03-10', '300.00');
+  const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['account', 'party', 'credit'],
+    filters: { referenceName: D.beta300, reverted: false },
+  })) as Any[];
+  t.equal(rows.find((r) => r.account === 'Individual Gifts')?.party, 'Donor Beta', 'the ledger row carries the party');
+  const after = (await fyo.db.getAllRaw('Party', { fields: ['outstandingAmount'], filters: { name: 'Donor Beta' } })) as Any[];
+  t.equal(String(after[0].outstandingAmount ?? 0), String(before[0].outstandingAmount ?? 0), "the party's outstanding is unchanged");
+  const st = await read('get_party_statement', { party: 'Donor Beta', fromDate: '2026-01-01', toDate: '2026-12-31' });
+  t.equal(st.lines.length, 0, 'not on its statement');
+
+  const draft = await write('create_draft_journal_entry', {
+    date: '2026-03-11',
+    userRemark: 'gift shop',
+    lines: [
+      { account: 'Cash', debit: '10.00' },
+      { account: 'Gift Shop Sales', credit: '10.00', party: 'Donor Beta' },
+    ],
+  }).catch((e: AgentToolError) => e);
+  t.ok(draft instanceof AgentToolError && JSON.stringify(draft.details).includes('JOURNAL_PARTY_NOT_ALLOWED'),
+    'a party on an income line that is not a contribution account is still refused');
+});
+
+test('the issue example: 1,000 with 120 in return, 880 deductible', async (t) => {
+  D.sponsor = await invoice('Festival Sponsor', '2026-06-14', 'Festival Sponsorship', '1000.00');
+  D.shop = await invoice('Donor Beta', '2026-04-02', 'Gift Shop Item', '80.00');
+  D.gamma50 = await invoice('Donor Gamma', '2026-05-05', 'Festival Sponsorship', '50.00');
+  D.gamma260 = await gift('Donor Gamma', '2026-12-31', '260.00');
+  D.gamma2027 = await gift('Donor Gamma', '2027-01-01', '500.00');
+  D.anon = await gift(null, '2026-07-01', '40.00');
+
+  const h0 = await frozenHash();
+  const v = await write('set_contribution_value', {
+    schemaName: 'SalesInvoice',
+    name: D.sponsor,
+    value: '120.00',
+    description: '2 festival tickets',
+  });
+  t.equal(v.value, '120.00');
+  await write('set_contribution_value', { schemaName: 'SalesInvoice', name: D.gamma50, value: '10.00', description: 'a mug' });
+  t.equal(await frozenHash(), h0, 'a value in return changes no ledger row or approval');
+
+  const r = await read('get_donor_contributions', { year: 2026 });
+  const c = contribution(r, 'Festival Sponsor', D.sponsor);
+  t.equal(c?.amount, '1000.00');
+  t.equal(c?.valueInReturn, '120.00');
+  t.equal(c?.deductible, '880.00');
+  t.equal(c?.quidProQuo, true);
+  t.equal(c?.date, '2026-06-14');
+  t.equal(c?.lines?.[0]?.description, '2 festival tickets');
+  t.equal(contribution(r, 'Donor Beta', D.beta300)?.deductible, '300.00');
+  t.notOk(contribution(r, 'Donor Beta', D.shop), 'a gift-shop sale is not a contribution');
+  t.ok(contribution(r, 'Donor Gamma', D.gamma260), '31 Dec is in 2026');
+  t.notOk(contribution(r, 'Donor Gamma', D.gamma2027), '1 Jan 2027 is not');
+  t.equal(r.unattributed.count, 1, 'the line with no party: unattributed');
+  t.equal(r.unattributed.total, '40.00');
+  const r27 = await read('get_donor_contributions', { year: 2027 });
+  t.ok(contribution(r27, 'Donor Gamma', D.gamma2027), '1 Jan 2027 is in 2027');
+
+  const income = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['credit'],
+    filters: { referenceName: D.sponsor, account: 'Event Sponsorships', reverted: false },
+  })) as Any[];
+  t.equal(Number(income[0].credit), 1000, 'the 1,000 stays 1,000 in revenue');
+
+  const e = await fails('set_contribution_value', { schemaName: 'SalesInvoice', name: D.shop, value: '5.00' });
+  t.equal(e.details?.field, 'name', 'refused on a document with no contribution line');
+  const over = await write('set_contribution_value', { schemaName: 'JournalEntry', name: D.gamma260, value: '300.00' });
+  t.equal(over.deductible, '0.00', 'deductible is never below 0');
+  await write('set_contribution_value', { schemaName: 'JournalEntry', name: D.gamma260, value: '0.00' });
+});
+
+test('the check before and after the letters', async (t) => {
+  const c0 = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.equal(c0.ok, false);
+  t.ok(listed(c0.missingAcknowledgments, D.sponsor), 'the 1,000 needs an acknowledgment');
+  t.ok(listed(c0.missingDisclosures, D.sponsor), 'and a disclosure');
+  t.ok(listed(c0.missingAcknowledgments, D.beta300), 'the 300 needs an acknowledgment');
+  t.notOk(listed(c0.missingDisclosures, D.beta300), 'but no disclosure');
+  t.ok(listed(c0.missingAcknowledgments, D.gamma260), 'the 260 too');
+  t.notOk(listed(c0.missingAcknowledgments, D.gamma50), '50 is below 250');
+  t.notOk(listed(c0.missingDisclosures, D.gamma50), 'and 50 is not over 75');
+
+  const h0 = await frozenHash();
+  const letter = await write('print_donor_letter', { party: 'Festival Sponsor', year: 2026 }, 'donors91-letter-sponsor');
+  t.ok(letter.pdfBase64.startsWith('JVBER'), 'a PDF');
+  t.equal(letter.letter.status, 'preview');
+  const texts = (await renderDonorLetter(letter.letter)).texts.join('\n');
+  for (const s of ['1,000.00', '120.00', '880.00', '2 festival tickets', 'Example Community Fund', '1 Example Way', 'Preview: review with a US tax preparer', 'good-faith estimate']) {
+    t.ok(texts.includes(s), `the letter says ${s}`);
+  }
+  t.notOk(texts.includes('No goods or services were provided'), 'no "no goods" sentence for a quid pro quo-only letter');
+  const repeat = await write('print_donor_letter', { party: 'Festival Sponsor', year: 2026 }, 'donors91-letter-sponsor');
+  t.equal(repeat.sha256, letter.sha256, 'the same key: the same letter');
+  const acks = (await fyo.db.getAllRaw('DonorAcknowledgment', { fields: ['name'], filters: { party: 'Festival Sponsor' } })) as Any[];
+  t.equal(acks.length, 1, 'and one record');
+
+  const beta = await write('print_donor_letter', { party: 'Donor Beta', year: 2026 });
+  const bt = (await renderDonorLetter(beta.letter)).texts.join('\n');
+  t.ok(bt.includes('No goods or services were provided in exchange for this contribution'), 'the "no goods or services" letter');
+  t.ok(bt.includes('300.00'));
+  await write('print_donor_letter', { party: 'Donor Gamma', year: 2026 });
+  t.equal(await frozenHash(), h0, 'letters post nothing and touch no approval');
+
+  const c1 = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.equal(c1.ok, true, 'after the letters: nothing missing');
+  t.ok(contribution(await read('get_donor_contributions', { year: 2026 }), 'Festival Sponsor', D.sponsor).acknowledged);
+
+  D.beta400 = await gift('Donor Beta', '2026-09-09', '400.00');
+  const c2 = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.ok(listed(c2.missingAcknowledgments, D.beta400), 'a gift posted after the letter shows again');
+  t.notOk(listed(c2.missingAcknowledgments, D.beta300), 'the acknowledged one does not');
+
+  await write('set_contribution_value', { schemaName: 'SalesInvoice', name: D.sponsor, value: '150.00', description: '2 festival tickets' });
+  const c3 = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.ok(listed(c3.missingDisclosures, D.sponsor), 'a changed value needs a new disclosure');
+  await write('set_contribution_value', { schemaName: 'SalesInvoice', name: D.sponsor, value: '120.00', description: '2 festival tickets' });
+});
+
+test('a credit note after the letter: an adjustment, the letter unchanged (lead Q2)', async (t) => {
+  const [ack] = (await fyo.db.getAllRaw('DonorAcknowledgment', { fields: ['name', 'covered', 'letterSha256'], filters: { party: 'Donor Gamma' } })) as Any[];
+  const cn = await write('create_draft_credit_note', { invoiceType: 'SalesInvoice', invoice: D.gamma50, date: '2026-10-01' });
+  await post([{ schemaName: 'SalesInvoice', name: cn.name }]);
+  const r = await read('get_donor_contributions', { year: 2026 });
+  const g = donor(r, 'Donor Gamma');
+  t.ok(g.adjustments.some((a: Any) => a.name === cn.name && a.amount === '-50.00'), 'the credit note is an adjustment');
+  t.equal(g.total, '260.00', 'the totals net it: 50 + 260 − 50');
+  t.notOk(g.contributions.some((x: Any) => x.name === cn.name), 'not a contribution');
+  const [same] = (await fyo.db.getAllRaw('DonorAcknowledgment', { fields: ['name', 'covered', 'letterSha256'], filters: { party: 'Donor Gamma' } })) as Any[];
+  t.deepEqual(same, ack, 'the recorded letter is unchanged');
+  const c = await read('get_donor_acknowledgment_check', { year: 2026 });
+  t.notOk(listed([...c.missingAcknowledgments, ...c.missingDisclosures], cn.name), 'adjustments are in no check');
+});
+
+test('views and the approver POSTs', async (t) => {
+  const v = await view('donors', { year: '2026' });
+  t.equal(v.status, 200);
+  t.ok(donor(v.payload.donors, 'Festival Sponsor'), 'the donors view');
+  t.equal((await view('donor-check', { year: '2026' })).status, 200);
+  t.equal((await view('donors', { year: '2026' }, AGENT_TOKEN)).status, 403, 'the agent token is refused');
+
+  const h0 = await frozenHash();
+  const p = await approverPost('contribution-value', { schemaName: 'SalesInvoice', name: D.sponsor, value: '120.00', description: '2 festival tickets', approverId: 'human-1', approverKind: 'human', reason: 'checked' });
+  t.equal(p.status, 200, 'the Human sets a value');
+  const l = await approverPost('donor-letter', { party: 'Donor Beta', year: 2026, approverId: 'human-1', approverKind: 'human', reason: 'year-end letter' });
+  t.equal(l.status, 200, 'the Human produces a letter');
+  t.ok(l.payload.letter.pdfBase64.startsWith('JVBER'));
+  t.equal((await read('get_donor_acknowledgment_check', { year: 2026 })).ok, true, 'the 400 is covered now');
+  t.equal(await frozenHash(), h0, 'the POSTs post nothing and touch no approval');
+  t.equal((await approverPost('donor-letter', { party: 'Donor Beta', year: 2026 }, AGENT_TOKEN)).status, 403, 'the agent token is refused');
+});
+
+test('teardown', async () => {
+  await closeTestFyo(fyo, __filename);
+});
