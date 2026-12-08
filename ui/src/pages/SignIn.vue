@@ -8,6 +8,7 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '../lib/api';
 import { session, signIn, t } from '../lib/session';
+import { focusAfter } from '../lib/focusHeading';
 import { api } from '../lib/useApi';
 import {
   cashierMayOpen,
@@ -83,6 +84,11 @@ async function submit() {
     } else {
       error.value = t('app.error', { message: String(err) });
     }
+    // tools r119 (Product/UX S4 1 on 54959bc4): a refused sign-in puts focus
+    // back on the key field, as setup puts it on the field it refused; the
+    // button was disabled while the key was checked, so focus fell to the
+    // page. The words are announced by the alert.
+    void focusAfter('#signin-token');
   } finally {
     checking.value = false;
   }
