@@ -91,6 +91,8 @@ import {
   serializeJournalEntry,
 } from '../helpers';
 import { dateToISO, moneyToString } from '../money';
+import { owedToEmployee, show } from '../claims/claims';
+import { parseUnits, ZERO } from '../decimal';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { draftResult } from './payments';
@@ -1142,6 +1144,38 @@ async function checkDraftArgs(
   return resolved;
 }
 
+/**
+ * #96: a journal entry drafted from a bank line that pays a claimant more
+ * than the claims payable holds for them (posted, less other draft
+ * payments) says so. A warning, never a refusal: such an account may hold
+ * other amounts too. Only for an untyped liability with a party (3388, a
+ * reimbursement payable), the debit the draft puts on it.
+ */
+async function moreThanOwed(fyo: Fyo, entry: string, party: string) {
+  const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
+    fields: ['account', 'party', 'debit'],
+    filters: { parent: entry, party },
+  })) as { account: string; party: string; debit: unknown }[];
+  const out: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    const debit = parseUnits(String(row.debit ?? 0)) ?? ZERO;
+    if (debit <= ZERO) continue;
+    const acc = (await loadRaw(fyo, 'Account', row.account)) as { rootType?: string; accountType?: string | null } | null;
+    if (acc?.rootType !== 'Liability' || acc.accountType) continue;
+    const owed = await owedToEmployee(fyo, row.account, party, [entry]);
+    if (debit <= owed) continue;
+    out.push({
+      code: 'MORE_THAN_OWED',
+      account: row.account,
+      party,
+      amount: show(fyo, debit),
+      owed: show(fyo, owed),
+      message: `the draft pays ${party} ${show(fyo, debit)} on ${row.account}, more than is owed to them there (${show(fyo, owed)}, posted, less other draft payments): check the claim before requesting approval`,
+    });
+  }
+  return out;
+}
+
 async function describeDraft(fyo: Fyo, schemaName: string, name: string) {
   const doc = await loadDoc(fyo, schemaName, name, 'line');
   return schemaName === PAYMENT ? await draftResult(fyo, doc) : await serializeJournalEntry(fyo, doc);
@@ -1151,7 +1185,7 @@ export const createDraftFromBankLineTool: WriteTool = {
   name: 'create_draft_from_bank_line',
   kind: 'write',
   description:
-    'For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line\'s date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT).',
+    'For a bank line nothing matches: create a DRAFT Payment (type Payment, on account, for a party) or JournalEntry (type JournalEntry, bank against `account`, with `party` on a receivable or payable account, or on an untyped asset or liability account such as 141) for the line\'s date and amount. A line on a foreign-currency account takes type JournalEntry only (BANK_FOREIGN_LINE_NEEDS_JOURNAL), with the `exchangeRate` printed on the bank advice (BANK_EXCHANGE_RATE_REQUIRED; Pacioli never picks one) and a company-currency `account` (BANK_COUNTER_ACCOUNT_FOREIGN: book a transfer between foreign accounts with create_draft_journal_entry and reconcile the line to it); a company-currency line takes no rate (BANK_EXCHANGE_RATE_NOT_ALLOWED). Posts nothing; the line becomes Drafted. To finish: request_approval for the draft, the approver approves it, submit_document, then reconcile_bank_line { line, payment | journalEntry }. A line that already has a draft returns that draft (created: false); asking for a different kind of draft is refused (CONFLICT). #96: a journal entry paying a claimant on an untyped liability (3388, a reimbursement payable) more than is owed to them there (posted, less other draft payments) comes with a MORE_THAN_OWED warning; it is still drafted.',
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
@@ -1219,12 +1253,15 @@ export const createDraftFromBankLineTool: WriteTool = {
     );
     await call.attach(result.schemaName, result.name);
     const line = await getBankLine(fyo, result.line);
+    const warnings =
+      result.schemaName === JOURNAL_ENTRY && args.party ? await moreThanOwed(fyo, result.name, args.party) : [];
 
     return {
       result: {
         line: serializeLine(fyo, line),
         created: result.created,
         draft: await describeDraft(fyo, result.schemaName, result.name),
+        ...(warnings.length ? { warnings } : {}),
       },
       reference: { schemaName: result.schemaName, name: result.name },
     };

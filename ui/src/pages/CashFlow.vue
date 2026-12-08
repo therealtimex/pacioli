@@ -11,10 +11,24 @@
  * tie-out line: cash at the start + net change = cash at the end. R2: an
  * account row's figures open its ledger, and the cash lines the cash
  * account's when there is one (the view's `ledger` per column).
+ *
+ * #85 (core2 r112): books that start inside the range bring their opening
+ * balances in: a row "Opening balances brought in" (only when there are
+ * some), and the tie-out reads cash at the start + opening balances brought
+ * in (the entries and their day) + net change = cash at the end, for the
+ * Total and, under it, for each column, each marked as the view's `tiesOut`
+ * says (never recomputed here).
  */
 import { computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { cfColumns, cfLineLabel, cfRows, type CashFlow } from '../lib/reports';
+import {
+  cfColumns,
+  cfLineLabel,
+  cfRows,
+  cfTieOuts,
+  type CashFlow,
+  type CashFlowTieOut,
+} from '../lib/reports';
 import { csvFileName, ledgerLink } from '../lib/statements';
 import { session, t } from '../lib/session';
 import { amt, day, isIsoDate, periodText, today } from '../lib/format';
@@ -23,6 +37,7 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import Alert from '../components/ui/Alert.vue';
 import Card from '../components/ui/Card.vue';
+import Icon from '../components/ui/Icon.vue';
 import Skeleton from '../components/ui/Skeleton.vue';
 import StatementBar from '../components/StatementBar.vue';
 import CsvButton from '../components/CsvButton.vue';
@@ -71,6 +86,74 @@ const cf = useLoad(
 );
 const columns = computed(() => (cf.data.value ? cfColumns(cf.data.value) : []));
 const rows = computed(() => (cf.data.value ? cfRows(cf.data.value) : []));
+const tieOuts = computed(() =>
+  cf.data.value ? cfTieOuts(cf.data.value) : []
+);
+/** The Total's (the main range's) tie-out. */
+const totalTie = computed(
+  () => tieOuts.value.find((x) => x.key === 'total') ?? null
+);
+/**
+ * #85: a tie-out in words, the entries brought in named with their day; S4
+ * (core2 r113): a start that takes an opening entry (the range starts where
+ * the books start) says so, and each entry named links to the entry, as
+ * the figures link to the ledger. The words are the locale's; an entry
+ * goes in as a marker and comes out as its own part, so no markup is built
+ * from text.
+ */
+type TiePart = { text: string; entry?: undefined } | { entry: string };
+const MARK = '\u0001';
+function tieParts(x: CashFlowTieOut): TiePart[] {
+  const named: string[] = [];
+  const ref = (entry: string) => `${MARK}${named.push(entry) - 1}${MARK}`;
+  const opening = x.openedBy.length
+    ? t(
+        x.openedBy.length === 1
+          ? 'cf.openingIncludesOne'
+          : 'cf.openingIncludesMany',
+        { amount: amt(x.opening), entries: x.openedBy.map(ref).join(', ') }
+      )
+    : amt(x.opening);
+  const change = amt(x.change);
+  const closing = amt(x.closing);
+  let text: string;
+  if (!x.broughtIn)
+    text = t(x.ties ? 'cf.tieOut' : 'cf.tieOutBroken', {
+      opening,
+      change,
+      closing,
+    });
+  else {
+    const entries = x.entries
+      .map((e) =>
+        t('cf.tieOutEntry', { entry: ref(e.entry), date: day(e.date) })
+      )
+      .join('; ');
+    text = t(x.ties ? 'cf.tieOutBrought' : 'cf.tieOutBroughtBroken', {
+      opening,
+      brought: entries ? `${amt(x.broughtIn)} (${entries})` : amt(x.broughtIn),
+      change,
+      closing,
+    });
+  }
+  return text
+    .split(MARK)
+    .map((p, i): TiePart => (i % 2 ? { entry: named[Number(p)] } : { text: p }))
+    .filter((p) => p.entry !== undefined || p.text !== '');
+}
+/** An entry named in a tie-out: its page (an opening entry is a journal entry). */
+const entryLink = (entry: string) => ({
+  name: 'document',
+  params: { schemaName: 'JournalEntry', name: entry },
+});
+const columnTieOuts = computed(() =>
+  tieOuts.value.length > 1
+    ? tieOuts.value.map((x, j) => ({
+        ...x,
+        column: columnLabel(columns.value[j]),
+      }))
+    : []
+);
 const columnLabel = (c: {
   label: string;
   labelKey?: boolean;
@@ -167,19 +250,68 @@ watch(
         </template>
       </p>
       <!-- #72 R1: the tie-out, in figures: the whole range's opening, net
-           change and closing, as the view gives them. -->
+           change and closing, as the view gives them; #85: and the opening
+           balances brought in. Under it each column's (core2 r112). -->
       <Alert
-        :tone="cf.data.value.reconciles ? 'ok' : 'error'"
+        v-if="totalTie"
+        :tone="totalTie.ties ? 'ok' : 'error'"
         data-test="cf-reconciles"
-        :data-reconciles="cf.data.value.reconciles"
-        >{{
-          t(cf.data.value.reconciles ? 'cf.tieOut' : 'cf.tieOutBroken', {
-            opening: amt(cf.data.value.openingCash.total),
-            change: amt(cf.data.value.netChange.total),
-            closing: amt(cf.data.value.closingCash.total),
-          })
-        }}</Alert
+        :data-reconciles="totalTie.ties"
+        ><template v-for="(p, k) in tieParts(totalTie)" :key="k"
+          ><router-link
+            v-if="p.entry !== undefined"
+            :to="entryLink(p.entry)"
+            class="link"
+            data-test="cf-tie-entry"
+            >{{ p.entry }}</router-link
+          ><template v-else>{{ p.text }}</template></template
+        ></Alert
       >
+      <details
+        v-if="columnTieOuts.length"
+        class="text-sm"
+        :open="columnTieOuts.some((x) => !x.ties) || undefined"
+        data-test="cf-tie-columns"
+      >
+        <summary class="cursor-pointer link">
+          {{
+            t(
+              columnTieOuts.some((x) => !x.ties)
+                ? 'cf.tieOutColumnsBroken'
+                : 'cf.tieOutColumns'
+            )
+          }}
+        </summary>
+        <ul class="mt-2 space-y-1">
+          <li
+            v-for="x in columnTieOuts"
+            :key="x.key"
+            class="flex gap-2"
+            data-test="cf-tie-column"
+            :data-ties="x.ties"
+          >
+            <Icon
+              :name="x.ties ? 'check-circle' : 'warning-circle'"
+              class="shrink-0 mt-0.5"
+              :class="
+                x.ties ? 'text-status-success-fg' : 'text-status-danger-fg'
+              "
+            />
+            <span
+              ><span class="font-semibold">{{ x.column }}:</span>{{ ' '
+              }}<template v-for="(p, k) in tieParts(x)" :key="k"
+                ><router-link
+                  v-if="p.entry !== undefined"
+                  :to="entryLink(p.entry)"
+                  class="link"
+                  data-test="cf-tie-entry"
+                  >{{ p.entry }}</router-link
+                ><template v-else>{{ p.text }}</template></template
+              ></span
+            >
+          </li>
+        </ul>
+      </details>
       <Card
         id="cf-panel"
         tabindex="0"

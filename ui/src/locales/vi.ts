@@ -73,25 +73,13 @@ export default language({
     'list.filter': 'Trạng thái',
     'list.empty': 'Không có gì.',
     'list.emptyPending': 'Không có gì đang chờ bạn phê duyệt.',
-    'list.col.id': 'Mã',
-    'list.col.kind': 'Loại',
-    'list.col.documents': 'Chứng từ',
-    'list.col.dates': 'Ngày',
-    'list.col.requestedBy': 'Người yêu cầu',
-    'list.col.requestedAt': 'Thời điểm yêu cầu',
-    'list.col.reason': 'Lý do của agent',
     'list.col.status': 'Trạng thái',
     'list.refresh': 'Làm mới',
-    'list.count': 'Hiển thị {count}',
 
-    'filter.all': 'Tất cả',
-    'filter.pending': 'Chờ duyệt',
     'filter.approved': 'Đã duyệt',
     'filter.rejected': 'Đã từ chối',
     'filter.superseded': 'Đã thay thế',
 
-    'kind.batch': 'Lô',
-    'kind.single': 'Đơn lẻ',
     'action.submit': 'Ghi sổ',
     'action.cancel': 'HỦY',
 
@@ -227,6 +215,66 @@ export default language({
     'rnb.toStockTie': 'Kho và sổ cái',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Quá hạn',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Nhà tài trợ',
+    'donors.title': 'Nhà tài trợ',
+    'donors.intro':
+      'Khoản đóng góp theo nhà tài trợ trong một năm dương lịch, giá trị hàng hóa hoặc dịch vụ trao lại, và thư xác nhận mà nhà tài trợ ở Mỹ cần (IRS Publication 1771). Trang này không ghi sổ và không sửa chứng từ nào.',
+    'donors.preview': 'Bản xem trước: cần chuyên viên thuế Mỹ xem lại',
+    'donors.year': 'Năm',
+    'donors.check.title': 'Thư cần gửi',
+    'donors.check.help':
+      'Khoản đóng góp từ 250 trở lên cần thư xác nhận; khoản trên 75 mà nhà tài trợ nhận lại gì đó cần thêm phần công bố.',
+    'donors.check.ok': 'Không có thư nào cần gửi cho năm {year}.',
+    'donors.check.needsAck': 'cần thư xác nhận',
+    'donors.check.needsDisclosure': 'cần công bố giá trị {value} đã trao lại',
+    'donors.none':
+      'Không có khoản đóng góp nào trong năm {year}. Hãy nhờ agent của bạn đánh dấu các tài khoản thu nhập nhận tài trợ là tài khoản đóng góp.',
+    'donors.status.due': 'Cần gửi thư',
+    'donors.status.sent': 'Đã tạo thư {date}',
+    'donors.letter': 'Thư (PDF)',
+    'donors.letterHelp':
+      'Tạo thư sẽ ghi nhận thư cho năm này, và phần kiểm tra được xóa. Thư viết bằng tiếng Anh.',
+    'donors.letterReason':
+      'Thư cho nhà tài trợ năm {year}, từ trang Nhà tài trợ',
+    'donors.letterDone': 'Đã lưu và ghi nhận thư cho {party} ({name}).',
+    'donors.col.document': 'Chứng từ',
+    'donors.col.date': 'Ngày',
+    'donors.col.amount': 'Đã nhận',
+    'donors.col.value': 'Trao lại',
+    'donors.col.deductible': 'Được khấu trừ',
+    'donors.col.letter': 'Thư',
+    'donors.acknowledged.yes': 'Đã tạo',
+    'donors.acknowledged.no': 'Chưa tạo',
+    'donors.value.edit': 'Giá trị trao lại',
+    'donors.value.label': 'Giá trị',
+    'donors.value.description': 'Đã trao gì',
+    'donors.value.placeholder': 'vd. 2 vé lễ hội',
+    'donors.value.save': 'Lưu',
+    'donors.value.cancel': 'Hủy',
+    'donors.value.invalid':
+      'Nhập số tiền từ 0 trở lên, tối đa 2 chữ số thập phân.',
+    'donors.value.reason': 'Giá trị trao lại, đặt trên trang Nhà tài trợ',
+    'donors.value.done': 'Đã lưu giá trị trao lại cho {document}.',
+    'donors.adjustments': 'Điều chỉnh',
+    'donors.adjustmentsHelp':
+      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập theo hóa đơn của một khoản tài trợ được trừ vào chính khoản đó, cả trong thư.',
+    'donors.notInLetter':
+      'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
+    'donors.pledgedHelp':
+      'Đã lập hóa đơn nhưng chưa thanh toán đến cuối năm. Thư chỉ tính số tiền đã nhận.',
+    'donors.pledged': 'Đã cam kết, chưa nhận',
+    'donors.value.needsDescription':
+      'Hãy ghi đã trao gì: thư mô tả nó cùng giá trị.',
+    'donors.lessReturn': 'trừ {document} ({amount})',
+    'donors.returnedInFull': 'đã trả lại toàn bộ:',
+    'donors.inKind.title': 'Đóng góp bằng hiện vật',
+    'donors.inKind.help':
+      'Hiện vật hoặc dịch vụ được mô tả trong thư, không định giá. Thư cho loại này chưa có.',
+    'donors.inKind.notChecked':
+      'Đóng góp bằng hiện vật chưa nằm trong phần kiểm tra này.',
+    'donors.unattributed':
+      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}). Thêm nhà tài trợ vào dòng để tính chúng.',
     'contacts.statement': 'Bảng kê công nợ',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Bút toán được duyệt',
@@ -579,6 +627,12 @@ export default language({
       'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt yêu cầu mới.',
     'decision.approveAgainTill':
       'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt lô mới. Ca của nó:',
+    'decision.approveAgainNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy yêu cầu phê duyệt lại, rồi phê duyệt {id} thay vào đó.',
+    'decision.approveAgainAgentNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy nhờ agent yêu cầu phê duyệt lại, rồi phê duyệt {id} thay vào đó.',
+    'decision.approveAgainTillNewer':
+      'Ở trạng thái này nó không được ghi sổ: hãy xin duyệt lại trên trang của ca, rồi phê duyệt {id} thay vào đó. Ca của nó:',
     'decision.posted': 'Ghi sổ lúc {at} bởi {by}',
 
     'block.integrity': 'lô không qua kiểm tra toàn vẹn',
@@ -708,6 +762,15 @@ export default language({
       'Tiền đầu kỳ {opening} + thay đổi thuần {change} = tiền cuối kỳ {closing}, đúng như các tài khoản tiền.',
     'cf.tieOutBroken':
       'Tiền đầu kỳ {opening} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
+    'cf.tieOutBrought':
+      'Tiền đầu kỳ {opening} + số dư đầu kỳ mang sang {brought} + thay đổi thuần {change} = tiền cuối kỳ {closing}, đúng như các tài khoản tiền.',
+    'cf.tieOutBroughtBroken':
+      'Tiền đầu kỳ {opening} + số dư đầu kỳ mang sang {brought} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.openingIncludesOne': '{amount} (gồm số dư đầu kỳ của {entries})',
+    'cf.openingIncludesMany': '{amount} (gồm số dư đầu kỳ của {entries})',
+    'cf.tieOutColumns': 'Từng cột khớp số thế nào',
+    'cf.tieOutColumnsBroken': 'Từng cột khớp số thế nào: có cột không khớp',
     'side.dr': 'Nợ',
     'side.cr': 'Có',
     'home.fiscalYear': 'năm tài chính',
@@ -1250,6 +1313,7 @@ export default language({
     'cf.exchangeEffect': 'Ảnh hưởng của thay đổi tỷ giá đến tiền',
     'cf.netChange': 'Lưu chuyển tiền thuần trong kỳ',
     'cf.openingCash': 'Tiền đầu kỳ',
+    'cf.openingBalances': 'Số dư đầu kỳ mang sang',
     'cf.closingCash': 'Tiền cuối kỳ',
     'cf.line.depreciation': 'Khấu hao TSCĐ',
     'cf.line.provisions': 'Các khoản dự phòng',
@@ -1306,6 +1370,8 @@ export default language({
     'ce.col.retainedEarnings': 'Lợi nhuận chưa phân phối',
     'ce.col.unclosedProfit': 'Lợi nhuận chưa kết chuyển',
     'ce.row.opening': 'Số dư đầu kỳ',
+    'ce.openingBroughtIn':
+      'Số dư đầu kỳ gồm số dư mang sang ngày {date} ({entries}), ngày sổ sách bắt đầu.',
     'ce.row.profit': 'Lợi nhuận trong kỳ',
     'ce.row.contributions': 'Vốn góp thêm',
     'ce.row.distributions': 'Rút vốn và chia lợi nhuận',
@@ -1751,6 +1817,12 @@ export default language({
     'importSource.on': 'ngày {date}',
     'importSource.unsigned':
       'Không thuộc nội dung được duyệt: đọc từ bản ghi nhập.',
+    'claimReceipts.without.other':
+      '{count} trong {lines} dòng không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+    'claimReceipts.onlyLine':
+      'Dòng duy nhất không có hóa đơn, biên lai (lý do ghi ở diễn giải).',
+    'claimReceipts.batch.other':
+      '{count} đề nghị thanh toán có dòng không có hóa đơn, biên lai (xem các chứng từ bên dưới).',
     'csvImports.title': 'Nhập CSV',
     'csvImports.intro':
       'Agent nhập tệp CSV theo một ánh xạ đã lưu (import_csv). Trang này cho xem các ánh xạ và những gì đã nhập; trang không nhập gì.',
@@ -2612,8 +2684,11 @@ export default language({
     'companies.act.title.reveal': 'Xem mã người duyệt của {name}',
     'companies.act.what.rename':
       'Chỉ đổi tên công ty; mã định danh, sổ sách và các mã truy cập giữ nguyên.',
+    // tools r124 (lead r122 S4): the workspace is free only when it holds one.
     'companies.act.what.archive':
-      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không còn giữ không gian làm việc của nó. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động và công ty không còn mở. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+    'companies.act.what.archiveLinked':
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không gian làm việc {slug} được trả lại cho công ty khác. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
     'companies.act.what.unarchive':
       '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó, chưa liên kết với không gian làm việc nào.',
     'companies.act.what.reveal':
@@ -2866,6 +2941,7 @@ export default language({
     'own.draftedByCashier':
       'Do {name} lập tại quầy, bằng đăng nhập thu ngân của họ',
     'own.draftedAtTill': 'thu ngân lập tại quầy',
+    'own.draftedAtTillBy': 'Do {name} lập tại quầy',
     'till.signInMark': 'đăng nhập thu ngân',
     'till.cashierOnly':
       '{name} đã mở ca này bằng đăng nhập thu ngân của họ: chỉ người đó mới bán hàng hay nhận trả hàng trong ca. Bạn có thể đóng ca, hoặc hủy một lần bán trong ca.',
@@ -3056,6 +3132,8 @@ export default language({
       '({count} lệnh gọi bị từ chối kể từ {since})',
     'companies.workspace.refusedBefore.owner': 'Trước khi bạn liên kết:',
     'companies.workspace.refusedBefore.first_call': 'Trước khi được liên kết:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Trước đó:',
     'companies.workspace.contest':
       'Chưa liên kết: công ty này và {others} cùng được đặt cho không gian làm việc {slug} từ cùng một thời điểm (thường do thư mục công ty bị sao chép), nên Pacioli không liên kết công ty nào và từ chối các lệnh gọi từ không gian làm việc đó. Hãy liên kết công ty giữ sổ sách ở đó; công ty còn lại cần một không gian làm việc riêng.',
     'agentAccess.other.refused':
@@ -3088,6 +3166,13 @@ export default language({
       'Liên kết lúc {at}, do bạn, vì là công ty duy nhất còn được đặt cho không gian này',
     'companies.workspace.sinceSettled.first_call':
       'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này khi agent của công ty kia gọi từ một không gian khác',
+    // tools r124 (lead r122 S3): a tie of two ended by an archive.
+    'companies.act.what.archiveTied':
+      'Khi đó {other} sẽ được liên kết với không gian làm việc {slug}, vì là công ty duy nhất còn được đặt cho đó.',
+    'companies.workspace.sinceSettled.archive':
+      'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này sau khi bạn lưu trữ {other}',
+    'companies.workspace.sinceSettled.archiveUnnamed':
+      'Liên kết lúc {at}, vì là công ty duy nhất còn được đặt cho không gian này sau khi bạn lưu trữ công ty kia',
     'companies.act.what.linkTied':
       '{name} và {others} cùng được đặt cho không gian làm việc {slug}. Nếu liên kết {name} với {slug}, {others} sẽ cần một không gian làm việc riêng. Nếu liên kết {name} với một không gian khác, {others} sẽ được liên kết với {slug}, vì là công ty duy nhất còn được đặt cho đó.',
     'companies.done.linkSettled':
@@ -3101,6 +3186,55 @@ export default language({
       'Giờ bạn có nhiều công ty, nên mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Không có mã, các lệnh gọi của nó bị từ chối.',
     'companies.agents.showMain': 'Xem mã agent của công ty chính',
     'companies.agents.done': 'Xong',
+    // Task 70 (#70 S2-1): the approvals inbox.
+    'inbox.tab.waiting': 'Chờ bạn duyệt',
+    'inbox.tab.waitingCount': 'Chờ bạn duyệt ({count})',
+    'inbox.tab.decided': 'Đã quyết định',
+    'inbox.filter.label': 'Hiển thị',
+    'inbox.filter.all': 'Mọi yêu cầu đã quyết định',
+    'inbox.reviewOldest': 'Xem yêu cầu cũ nhất',
+    'inbox.loadError':
+      'Không tải được các yêu cầu phê duyệt. Chưa có gì được quyết định hay ghi sổ.',
+    'inbox.retry': 'Thử lại',
+    'inbox.empty.waiting': 'Bạn đã xử lý hết.',
+    'inbox.empty.waitingAction':
+      'Không có yêu cầu nào thuộc thao tác này đang chờ bạn.',
+    'inbox.empty.decided': 'Chưa có yêu cầu nào được quyết định.',
+    'inbox.empty.decidedFilter':
+      'Không có yêu cầu đã quyết định nào khớp bộ lọc này.',
+    'inbox.toDecided': 'Xem các yêu cầu đã quyết định',
+    'inbox.partiesMore': '{first} và {count} bên khác',
+    'inbox.askedAt': 'Yêu cầu lúc {when}',
+    // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
+    'inbox.approvedBy': 'Duyệt bởi {name}',
+    'inbox.rejectedBy': 'Từ chối bởi {name}',
+    'inbox.approvedByDelegate': 'Duyệt bởi Delegate',
+    'inbox.rejectedByDelegate': 'Từ chối bởi Delegate',
+    'inbox.replacedBy': 'đã yêu cầu lại thành {id}',
+    'inbox.new': 'Tạo mới',
+    'inbox.changedSingle':
+      'Chứng từ này đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
+    'inbox.atTill': 'tại quầy',
+    'inbox.daysAgo.other': '{count} ngày trước',
+    'inbox.posted': 'Đã ghi sổ {posted}/{documents}',
+    'inbox.agentNote': 'Agent:',
+    'inbox.tillSession': 'Đóng ca',
+    'inbox.shown': 'Hiển thị {shown}/{total}',
+    'inbox.showMore': 'Xem thêm',
+    'inbox.n.SalesInvoice.other': '{count} hóa đơn bán hàng',
+    'inbox.n.SalesInvoice.return.other': '{count} chứng từ hàng bán trả lại',
+    'inbox.n.PurchaseInvoice.other': '{count} hóa đơn mua hàng',
+    'inbox.n.PurchaseInvoice.return.other': '{count} chứng từ trả lại hàng mua',
+    'inbox.n.Payment.other': '{count} phiếu thu/chi',
+    'inbox.n.Payment.Receive.other': '{count} phiếu thu',
+    'inbox.n.Payment.Pay.other': '{count} phiếu chi',
+    'inbox.n.JournalEntry.other': '{count} bút toán',
+    'inbox.n.Shipment.other': '{count} phiếu xuất kho bán hàng',
+    'inbox.n.Shipment.return.other': '{count} phiếu nhập kho hàng bán trả lại',
+    'inbox.n.PurchaseReceipt.other': '{count} phiếu nhập kho mua hàng',
+    'inbox.n.PurchaseReceipt.return.other':
+      '{count} phiếu xuất kho trả lại hàng mua',
+    'inbox.n.StockMovement.other': '{count} phiếu kho',
     // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
     'time.zoned': '{time} (giờ {zone})',
     'time.heading': '{heading} (giờ {zone})',
@@ -3137,6 +3271,19 @@ export default language({
     'settings.zone.confirmUtcWhat':
       '{country} không có một múi giờ duy nhất, nên thời điểm hiển thị theo UTC cho đến khi bạn chọn.',
     'settings.zone.useComputer': 'Dùng {zone}, múi giờ của máy tính này',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      '{country} có nhiều múi giờ, nên thời điểm hiển thị theo UTC cho đến khi bạn chọn.',
+    'setup.timeZoneAskSeveral':
+      '{country} có nhiều múi giờ. Chọn múi giờ của công ty (không bắt buộc): nếu không chọn, thời điểm hiển thị theo UTC cho đến khi bạn chọn trong Cài đặt.',
+    'zone.unknown':
+      'Pacioli không biết múi giờ “{name}”. Nhập tên thành phố đặt tên cho múi giờ (Hồ Chí Minh, New York) hoặc chọn trong danh sách.',
+    'zone.offset':
+      '“{name}” là độ lệch giờ, không phải một địa danh. Nhập tên thành phố đặt tên cho múi giờ (Hồ Chí Minh, New York) hoặc chọn trong danh sách.',
+    'zone.est':
+      '“{name}” là giờ Panama quanh năm, không đổi giờ mùa hè, không phải giờ miền Đông Hoa Kỳ. Với giờ miền Đông Hoa Kỳ, hãy nhập New York (America/New_York).',
+    'zone.mst':
+      '“{name}” là giờ Phoenix quanh năm, không đổi giờ mùa hè, không phải giờ miền núi Hoa Kỳ. Với giờ miền núi Hoa Kỳ, hãy nhập Denver (America/Denver).',
     'home.zone.fallbackSeveral':
       'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty: {country} có nhiều múi giờ.',
     'home.zone.fallbackNone':

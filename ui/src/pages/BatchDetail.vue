@@ -52,6 +52,7 @@ import { signedSources } from '../lib/sources';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
+import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
@@ -85,6 +86,17 @@ async function load() {
 const issue = computed(() => (batch.value ? summaryBalanceIssue(batch.value.summary) : null));
 const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) : new Map()));
 const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
+/**
+ * #96 (Product/UX r175 S3 2): how many of the batch's claims have lines
+ * without a receipt, said in the summary above the decision (the lines
+ * themselves are in the documents below it).
+ */
+const claimsWithout = computed(
+  () =>
+    (batch.value?.items ?? []).filter(
+      (i) => (i.claimReceipts?.withoutReceipt ?? 0) > 0
+    ).length
+);
 const kinds = computed(() =>
   Object.entries(batch.value?.summary.bySchema ?? {})
     .map(([k, n]) => `${typeName(k)} × ${n}`)
@@ -355,7 +367,13 @@ const typeName = (
           }}
         </p>
         <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
-          {{ draftedByText(batch.draftedBy) }}
+          {{
+            draftedByText(
+              batch.draftedBy,
+              Boolean(tillSectionOf(batch.summary)) ||
+                batch.requestedBy.startsWith('till:')
+            )
+          }}
         </p>
         <p class="break-words">
           <span class="text-text-muted"
@@ -517,6 +535,12 @@ const typeName = (
                   documents: batch.documents,
                 })
               }}
+              <span
+                v-if="claimsWithout"
+                class="block text-status-warn-fg"
+                data-test="batch-claims-without-receipt"
+                >{{ tn('claimReceipts.batch', claimsWithout) }}</span
+              >
             </dd>
           </div>
           <div class="flex gap-2">
@@ -619,6 +643,7 @@ const typeName = (
         :effective-status="batch.effectiveStatus"
         :again-via="batchAgainVia(batch)"
         :till-session="tillSectionOf(batch.summary)?.session ?? null"
+        :newer="batch.supersededBy ?? null"
       />
 
       <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
@@ -736,6 +761,11 @@ const typeName = (
             <ImportSourceNote
               v-if="item.importSource"
               :source="item.importSource"
+              class="mt-1 ml-0 sm:ml-11"
+            />
+            <!-- #96: a claim's lines without a receipt (not signed). -->
+            <ClaimReceiptsNote
+              :claim="item.claimReceipts"
               class="mt-1 ml-0 sm:ml-11"
             />
             <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">

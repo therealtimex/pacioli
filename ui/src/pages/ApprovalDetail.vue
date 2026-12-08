@@ -38,6 +38,7 @@ import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import SourceFiles from '../components/SourceFiles.vue';
+import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
@@ -470,7 +471,13 @@ usePageTitle(() =>
           :warning="imbalance"
           :entered="entered"
           entered-on-approval
-        />
+        >
+          <!-- #96 (Product/UX r175 S3 1): just under the Remark it points
+               to; outside what is signed. -->
+          <template #after-fields>
+            <ClaimReceiptsNote :claim="approval.claimReceipts" />
+          </template>
+        </DocumentContent>
       </Card>
 
       <!-- r36: what it posts, as signed; checked against the draft now. -->
@@ -494,6 +501,7 @@ usePageTitle(() =>
         :drafted-by="approval.draftedBy"
         :effective-status="approval.effectiveStatus"
         :again-via="approvalAgainVia(approval)"
+        :newer="newerRequest"
       />
 
       <DecidePanel

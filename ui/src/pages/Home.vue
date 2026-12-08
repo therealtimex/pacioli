@@ -43,6 +43,7 @@ import Textarea from '../components/ui/Textarea.vue';
 import BankAccounts from '../components/BankAccounts.vue';
 import HomeCharts from '../components/HomeCharts.vue';
 import { countryZoneCase } from '../lib/zone';
+import { countryName } from '../lib/countryName';
 
 const router = useRouter();
 /**
@@ -51,10 +52,12 @@ const router = useRouter();
  */
 function zoneFallbackWords(c: CompanyView): string {
   const how = countryZoneCase(c.countryTimeZones);
+  // ui r136 (S4 2): the country named in the page's language.
+  const country = countryName(c.country, session.lang);
   return c.country && how === 'several'
-    ? t('home.zone.fallbackSeveral', { country: c.country })
+    ? t('home.zone.fallbackSeveral', { country })
     : c.country && how === 'none'
-    ? t('home.zone.fallbackNone', { country: c.country })
+    ? t('home.zone.fallbackNone', { country })
     : t('home.zone.fallback');
 }
 const company = useLoad(async () => {

@@ -42,6 +42,7 @@ import GroupAccounts from './pages/GroupAccounts.vue';
 import Dimensions from './pages/Dimensions.vue';
 import PartyStatement from './pages/PartyStatement.vue';
 import Overdue from './pages/Overdue.vue';
+import Donors from './pages/Donors.vue';
 import Quotes from './pages/Quotes.vue';
 import QuoteDetail from './pages/QuoteDetail.vue';
 import Orders from './pages/Orders.vue';
@@ -120,6 +121,8 @@ export const router = createRouter({
     // r30 (#45): a party's statement; what is overdue.
     { path: '/statement', name: 'party-statement', component: PartyStatement },
     { path: '/overdue', name: 'overdue', component: Overdue },
+    // #91: donors and their acknowledgment letters.
+    { path: '/donors', name: 'donors', component: Donors },
     // #35: the pre-close check, closing and reopening the books.
     { path: '/month-end', name: 'month-end', component: MonthEnd },
     // r20: #37 and #38.
