@@ -12,8 +12,11 @@
  * host serves it under a sub-path.
  */
 import type { Approval, ApproverKind, Batch } from './view';
+import { inboxSearch } from './inbox';
+import type { InboxAnswer, InboxQuery } from './inbox';
 import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
+import type { DonorLetterOut } from './donors';
 import { dispositionName, sourceState } from './sources';
 import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
 import type {
@@ -492,6 +495,11 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
     archiveCompany: (token: string, id: string, body: OwnerActBody) =>
       call<{
         company: { id: string; name: string | null; archivedAt: string };
+        /** tools r124 (lead r122 S3): the one left in its tie, linked now. */
+        settled?: {
+          id: string;
+          workspace: import('./companies').CompanyWorkspace;
+        };
       }>(
         token,
         'POST',
@@ -651,15 +659,16 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       ),
 
     /**
-     * #71 (task 71): how many requests wait for a decision (#70's inbox
-     * route with no rows: `limit=0` describes none), for the navigation.
+     * #71 (task 71): how many requests wait for a decision, for the
+     * navigation. Task 70: `waiting=1&limit=0` is the inbox route's count
+     * only, from two reads of names, no request loaded.
      */
     waitingCount: async (token: string) =>
       (
         await call<{ waitingCount: number }>(
           token,
           'GET',
-          'api/approvals?kind=all&limit=0'
+          'api/approvals?kind=all&waiting=1&limit=0'
         )
       ).waitingCount,
 
@@ -676,6 +685,17 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         token,
         'GET',
         `api/approvals?limit=500${listQuery(status, selfApproved)}`
+      ),
+
+    /**
+     * Task 70 (#70): the inbox, singles and batches in one list, a tab and
+     * filter at a time (lib/inbox.ts inboxQuery), paged.
+     */
+    listInbox: (token: string, q: InboxQuery) =>
+      call<InboxAnswer>(
+        token,
+        'GET',
+        `api/approvals?kind=all&${inboxSearch(q)}`
       ),
 
     /** A batch with its items and their stored snapshots. */
@@ -869,6 +889,45 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         /** The lock after the change, without its history (GET has that). */
         periodLock: Omit<PeriodLock, 'history'>;
       }>(token, 'POST', 'api/approvals/period-lock', body),
+
+    /** #91: a contribution line's value in return (posts nothing). */
+    setContributionValue: (
+      token: string,
+      body: {
+        schemaName: string;
+        name: string;
+        row?: string;
+        value: string;
+        description?: string | null;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{ contributionValue: { changed: boolean; value: string } }>(
+        token,
+        'POST',
+        'api/approvals/contribution-value',
+        body
+      ),
+
+    /** #91: a donor's letter for a year; recorded as produced (posts nothing). */
+    donorLetter: (
+      token: string,
+      body: {
+        party: string;
+        year: number;
+        approverId: string;
+        approverKind: 'human' | 'delegate';
+        reason: string;
+      }
+    ) =>
+      call<{ letter: DonorLetterOut }>(
+        token,
+        'POST',
+        'api/approvals/donor-letter',
+        body
+      ),
   };
 }
 

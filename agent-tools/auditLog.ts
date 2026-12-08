@@ -40,7 +40,11 @@ export type ConfigAuditKind =
   | 'CostCenterAdded'
   | 'CostCenterChanged'
   | 'ProjectAdded'
-  | 'ProjectChanged';
+  | 'ProjectChanged'
+  // #91: donor acknowledgments.
+  | 'AccountContributionChanged'
+  | 'ContributionValueChanged'
+  | 'DonorLetterRecorded';
 
 export interface ConfigAudit {
   /** The tool that made the change, e.g. `rename_account`. */

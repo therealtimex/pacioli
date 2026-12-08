@@ -82,25 +82,13 @@ export default language({
     'list.filter': 'Status',
     'list.empty': 'Nic tu nie ma.',
     'list.emptyPending': 'Nic nie czeka na Twoje zatwierdzenie.',
-    'list.col.id': 'Id',
-    'list.col.kind': 'Rodzaj',
-    'list.col.documents': 'Dokumenty',
-    'list.col.dates': 'Daty',
-    'list.col.requestedBy': 'Wnioskujący',
-    'list.col.requestedAt': 'Data wniosku',
-    'list.col.reason': 'Uzasadnienie agenta',
     'list.col.status': 'Status',
     'list.refresh': 'Odśwież',
-    'list.count': 'Pokazano: {count}',
 
-    'filter.all': 'Wszystkie',
-    'filter.pending': 'Oczekujące',
     'filter.approved': 'Zatwierdzone',
     'filter.rejected': 'Odrzucone',
     'filter.superseded': 'Zastąpione',
 
-    'kind.batch': 'Pakiet',
-    'kind.single': 'Pojedyncze',
     'action.submit': 'Zaksięguj',
     'action.cancel': 'ANULOWANIE',
 
@@ -246,6 +234,66 @@ export default language({
     'rnb.toStockTie': 'Magazyn a księga',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Zaległości',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Darczyńcy',
+    'donors.title': 'Darczyńcy',
+    'donors.intro':
+      'Darowizny według darczyńcy za rok kalendarzowy, wartość towarów lub usług przekazanych w zamian oraz potwierdzenia, których potrzebują darczyńcy w USA (IRS Publication 1771). Nic tutaj nie księguje ani nie zmienia dokumentów.',
+    'donors.preview':
+      'Wersja wstępna: do przejrzenia przez amerykańskiego doradcę podatkowego',
+    'donors.year': 'Rok',
+    'donors.check.title': 'Listy do wysłania',
+    'donors.check.help':
+      'Darowizna 250 lub więcej wymaga potwierdzenia, a darowizna powyżej 75, za którą darczyńca coś otrzymał, także ujawnienia.',
+    'donors.check.ok': 'Nic do wysłania za {year}.',
+    'donors.check.needsAck': 'wymaga potwierdzenia',
+    'donors.check.needsDisclosure':
+      'wymaga ujawnienia {value} przekazanych w zamian',
+    'donors.none':
+      'Brak darowizn w {year}. Poproś agenta, aby oznaczył konta przychodów z darowizn jako konta darowizn.',
+    'donors.status.due': 'Do wysłania',
+    'donors.status.sent': 'List utworzono {date}',
+    'donors.letter': 'List (PDF)',
+    'donors.letterHelp':
+      'Utworzenie listu zapisuje go za ten rok, a sprawdzenie przestaje go wskazywać. List jest po angielsku.',
+    'donors.letterReason': 'List do darczyńcy za {year}, ze strony Darczyńcy',
+    'donors.letterDone': 'List do {party} zapisany i odnotowany ({name}).',
+    'donors.col.document': 'Dokument',
+    'donors.col.date': 'Data',
+    'donors.col.amount': 'Otrzymano',
+    'donors.col.value': 'W zamian',
+    'donors.col.deductible': 'Do odliczenia',
+    'donors.col.letter': 'List',
+    'donors.acknowledged.yes': 'Utworzono',
+    'donors.acknowledged.no': 'Nie utworzono',
+    'donors.value.edit': 'Wartość w zamian',
+    'donors.value.label': 'Wartość',
+    'donors.value.description': 'Co przekazano',
+    'donors.value.placeholder': 'np. 2 bilety na festiwal',
+    'donors.value.save': 'Zapisz',
+    'donors.value.cancel': 'Anuluj',
+    'donors.value.invalid':
+      'Podaj kwotę 0 lub większą, najwyżej 2 miejsca po przecinku.',
+    'donors.value.reason': 'Wartość w zamian, ustawiona na stronie Darczyńcy',
+    'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
+    'donors.adjustments': 'Korekty',
+    'donors.adjustmentsHelp':
+      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca do faktury darowizny pomniejsza tę darowiznę, także w liście.',
+    'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
+    'donors.pledgedHelp':
+      'Zafakturowano, ale nie zapłacono do końca roku. List obejmuje tylko otrzymane kwoty.',
+    'donors.pledged': 'Zadeklarowano, jeszcze nie otrzymano',
+    'donors.value.needsDescription':
+      'Podaj, co przekazano: list opisuje to razem z wartością.',
+    'donors.lessReturn': 'minus {document} ({amount})',
+    'donors.returnedInFull': 'zwrócono w całości:',
+    'donors.inKind.title': 'Darowizny rzeczowe',
+    'donors.inKind.help':
+      'Rzeczy lub usługi są w liście opisane, nie wycenione. Listy dla nich nie są jeszcze gotowe.',
+    'donors.inKind.notChecked':
+      'Darowizny rzeczowe nie są jeszcze w tym sprawdzeniu.',
+    'donors.unattributed':
+      'Wpisy na kontach darowizn bez darczyńcy: {count} ({total}). Dodaj darczyńcę do wiersza, aby je uwzględnić.',
     'contacts.statement': 'Wyciąg rozrachunków',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Co księguje to zatwierdzenie',
@@ -257,6 +305,8 @@ export default language({
     'signedPosting.col.credit': 'Ma',
     'signedPosting.col.total': 'Razem',
     'signedPosting.same': 'Szkic nadal księguje dokładnie to.',
+    'signedPosting.sameContent':
+      'Szkic nie zmienił się od wniosku: to nadal jego pozycje.',
     'signedPosting.partyNote':
       'Podpisane wiersze podają kontrahenta dokumentu przy każdym koncie.',
     'signedPosting.differsTitle': 'Szkic księguje teraz inaczej.',
@@ -630,6 +680,12 @@ export default language({
       'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź nowe żądanie.',
     'decision.approveAgainTill':
       'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź nowy pakiet. Jego zmiana:',
+    'decision.approveAgainNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś ponownie o zatwierdzenie, a potem zatwierdź zamiast tego {id}.',
+    'decision.approveAgainAgentNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: poproś agenta, aby ponownie poprosił o zatwierdzenie, a potem zatwierdź zamiast tego {id}.',
+    'decision.approveAgainTillNewer':
+      'W obecnej postaci nie zostanie zaksięgowane: ponownie poproś o zatwierdzenie na stronie zmiany, a potem zatwierdź zamiast tego {id}. Jego zmiana:',
     'decision.posted': 'Zaksięgowano {at}, {by}',
 
     'block.integrity': 'pakiet nie przechodzi kontroli integralności',
@@ -759,11 +815,23 @@ export default language({
       'Środki na początek {opening} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
     'cf.tieOutBroken':
       'Środki na początek {opening} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
+    'cf.tieOutBrought':
+      'Środki na początek {opening} + wprowadzone salda otwarcia {brought} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
+    'cf.tieOutBroughtBroken':
+      'Środki na początek {opening} + wprowadzone salda otwarcia {brought} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.openingIncludesOne': '{amount} (w tym salda otwarcia z {entries})',
+    'cf.openingIncludesMany': '{amount} (w tym salda otwarcia z {entries})',
+    'cf.tieOutColumns': 'Jak sumuje się każda kolumna',
+    'cf.tieOutColumnsBroken':
+      'Jak sumuje się każda kolumna: jedna się nie zgadza',
     'side.dr': 'Wn',
     'side.cr': 'Ma',
     'home.fiscalYear': 'rok obrotowy',
     'home.waiting': 'Czeka na zatwierdzenie',
     'home.waitingCount': 'Czeka: {what}',
+    'home.waitingCountChanged':
+      'Czeka: {what}, w tym zmienione od wniosku: {changed}',
     'home.bankHidden.one':
       '{count} konto bankowe bez salda, wyciągu i operacji nie jest tu wymienione.',
     'home.bankHidden.few':
@@ -1338,6 +1406,7 @@ export default language({
     'cf.exchangeEffect': 'Wpływ zmian kursów walut na środki pieniężne',
     'cf.netChange': 'Zmiana netto środków pieniężnych',
     'cf.openingCash': 'Środki pieniężne na początek',
+    'cf.openingBalances': 'Wprowadzone salda otwarcia',
     'cf.closingCash': 'Środki pieniężne na koniec',
     'cf.line.depreciation': 'Amortyzacja',
     'cf.line.provisions': 'Rezerwy',
@@ -1394,6 +1463,8 @@ export default language({
     'ce.col.retainedEarnings': 'Zyski zatrzymane',
     'ce.col.unclosedProfit': 'Zysk jeszcze niezamknięty',
     'ce.row.opening': 'Stan na początek',
+    'ce.openingBroughtIn':
+      'Stan na początek obejmuje salda otwarcia wprowadzone {date} ({entries}), gdy zaczynają się księgi.',
     'ce.row.profit': 'Zysk okresu',
     'ce.row.contributions': 'Wkłady właścicieli',
     'ce.row.distributions': 'Wypłaty i dywidendy',
@@ -1853,6 +1924,16 @@ export default language({
     'importSource.on': 'dnia {date}',
     'importSource.unsigned':
       'Nie należy do zatwierdzanej treści: odczytane z zapisu importu.',
+    'claimReceipts.without.one':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.few':
+      '{count} z {lines} pozycji nie mają dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.many':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.without.other':
+      '{count} z {lines} pozycji nie ma dowodu zakupu (powód w uwagach).',
+    'claimReceipts.onlyLine':
+      'Jedyna pozycja nie ma dowodu zakupu (powód w uwagach).',
     'csvImports.title': 'Importy CSV',
     'csvImports.intro':
       'Agent importuje pliki CSV według zapisanego mapowania (import_csv). Ta strona pokazuje mapowania i to, co zaimportowano; sama niczego nie importuje.',
@@ -2767,8 +2848,11 @@ export default language({
     'companies.act.title.reveal': 'Klucz zatwierdzającego: {name}',
     'companies.act.what.rename':
       'Tylko nazwa firmy; jej identyfikator, księgi i klucze zostają.',
+    // tools r124 (lead r122 S4): the workspace is free only when it holds one.
     'companies.act.what.archive':
-      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a jej obszar roboczy zostanie zwolniony. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+      '{name} zostanie zamknięta: jej klucze przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+    'companies.act.what.archiveLinked':
+      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a obszar roboczy {slug} zostanie zwolniony dla innej firmy. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
     'companies.act.what.unarchive':
       'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami, bez połączonego obszaru roboczego.',
     'companies.act.what.reveal':
@@ -3027,6 +3111,7 @@ export default language({
     'own.draftedByCashier':
       'Przygotowane przy kasie, własnym logowaniem kasjera, przez: {name}',
     'own.draftedAtTill': 'przygotowane przy kasie przez kasjera',
+    'own.draftedAtTillBy': 'Przygotowane przy kasie przez: {name}',
     'till.signInMark': 'logowanie kasjera',
     'till.cashierOnly':
       'Tę zmianę otworzył(a) własnym logowaniem kasjera {name}: tylko ta osoba sprzedaje i przyjmuje zwroty na tej zmianie. Możesz ją zamknąć albo anulować na niej sprzedaż.',
@@ -3231,6 +3316,8 @@ export default language({
     'companies.workspace.refusedBefore.owner':
       'Przed połączeniem przez Ciebie:',
     'companies.workspace.refusedBefore.first_call': 'Przed połączeniem:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Wcześniej:',
     'companies.workspace.contest':
       'Niepołączona: ta firma i {others} mają ustawiony obszar roboczy {slug} z tej samej chwili (często to skopiowany folder firmy), więc Pacioli nie łączy żadnej i odrzuca wywołania z tego obszaru. Połącz firmę, która prowadzi tam księgi; druga potrzebuje własnego obszaru roboczego.',
     'agentAccess.other.refused':
@@ -3269,6 +3356,13 @@ export default language({
       'Połączona {at}, przez Ciebie, jako jedyna firma, która ma jeszcze ustawiony ten obszar',
     'companies.workspace.sinceSettled.first_call':
       'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, gdy agent drugiej firmy wywołał z innego obszaru',
+    // tools r124 (lead r122 S3): a tie of two ended by an archive.
+    'companies.act.what.archiveTied':
+      'Wtedy {other} zostanie połączona z obszarem roboczym {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
+    'companies.workspace.sinceSettled.archive':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, po zarchiwizowaniu firmy {other}',
+    'companies.workspace.sinceSettled.archiveUnnamed':
+      'Połączona {at}, jako jedyna firma, która ma jeszcze ustawiony ten obszar, po zarchiwizowaniu drugiej firmy',
     'companies.act.what.linkTied':
       '{name} i {others} mają ustawiony obszar roboczy {slug}. Jeśli połączysz {name} z {slug}, {others} będzie potrzebować własnego obszaru roboczego. Jeśli połączysz ją z innym obszarem, {others} zostanie połączona z {slug} jako jedyna firma, która ma go jeszcze ustawiony.',
     'companies.done.linkSettled':
@@ -3282,6 +3376,97 @@ export default language({
       'Masz teraz kilka firm, więc każdy agent potrzebuje klucza swojej firmy, także agent firmy głównej. Bez niego jego wywołania są odrzucane.',
     'companies.agents.showMain': 'Pokaż klucz agenta firmy głównej',
     'companies.agents.done': 'Gotowe',
+    // Task 70 (#70 S2-1): the approvals inbox.
+    'inbox.tab.waiting': 'Czekają na Ciebie',
+    'inbox.tab.waitingCount': 'Czekają na Ciebie ({count})',
+    'inbox.tab.decided': 'Rozstrzygnięte',
+    'inbox.filter.label': 'Pokaż',
+    'inbox.filter.all': 'Wszystkie rozstrzygnięte',
+    'inbox.reviewOldest': 'Sprawdź najstarszy wniosek',
+    'inbox.loadError':
+      'Nie udało się wczytać zatwierdzeń. Nic nie zostało rozstrzygnięte ani zaksięgowane.',
+    'inbox.retry': 'Spróbuj ponownie',
+    'inbox.empty.waiting': 'Wszystko załatwione.',
+    'inbox.empty.waitingAction': 'Nic z tym działaniem nie czeka na Ciebie.',
+    'inbox.empty.decided': 'Nic jeszcze nie zostało rozstrzygnięte.',
+    'inbox.empty.decidedFilter':
+      'Nic rozstrzygniętego nie pasuje do tego filtra.',
+    'inbox.toDecided': 'Zobacz rozstrzygnięte',
+    'inbox.partiesMore': '{first} i jeszcze {count}',
+    'inbox.askedAt': 'Wniosek z {when}',
+    // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
+    'inbox.approvedBy': 'Zatwierdzone przez: {name}',
+    'inbox.rejectedBy': 'Odrzucone przez: {name}',
+    'inbox.approvedByDelegate': 'Zatwierdzone przez pełnomocnika',
+    'inbox.rejectedByDelegate': 'Odrzucone przez pełnomocnika',
+    'inbox.replacedBy': 'ponowiony jako {id}',
+    'inbox.new': 'Utwórz',
+    'inbox.changedSingle':
+      'Ten dokument zmienił się od wniosku. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
+    'inbox.atTill': 'przy kasie',
+    'inbox.daysAgo.one': '{count} dzień temu',
+    'inbox.daysAgo.few': '{count} dni temu',
+    'inbox.daysAgo.many': '{count} dni temu',
+    'inbox.daysAgo.other': '{count} dnia temu',
+    'inbox.posted': 'Zaksięgowano {posted} z {documents}',
+    'inbox.agentNote': 'Agent:',
+    'inbox.tillSession': 'Zamknięcie zmiany',
+    'inbox.shown': 'Pokazano {shown} z {total}',
+    'inbox.showMore': 'Pokaż więcej',
+    'inbox.n.SalesInvoice.one': '{count} faktura sprzedaży',
+    'inbox.n.SalesInvoice.few': '{count} faktury sprzedaży',
+    'inbox.n.SalesInvoice.many': '{count} faktur sprzedaży',
+    'inbox.n.SalesInvoice.other': '{count} faktury sprzedaży',
+    'inbox.n.SalesInvoice.return.one': '{count} faktura korygująca sprzedaży',
+    'inbox.n.SalesInvoice.return.few': '{count} faktury korygujące sprzedaży',
+    'inbox.n.SalesInvoice.return.many': '{count} faktur korygujących sprzedaży',
+    'inbox.n.SalesInvoice.return.other':
+      '{count} faktury korygującej sprzedaży',
+    'inbox.n.PurchaseInvoice.one': '{count} faktura zakupu',
+    'inbox.n.PurchaseInvoice.few': '{count} faktury zakupu',
+    'inbox.n.PurchaseInvoice.many': '{count} faktur zakupu',
+    'inbox.n.PurchaseInvoice.other': '{count} faktury zakupu',
+    'inbox.n.PurchaseInvoice.return.one': '{count} faktura korygująca zakupu',
+    'inbox.n.PurchaseInvoice.return.few': '{count} faktury korygujące zakupu',
+    'inbox.n.PurchaseInvoice.return.many': '{count} faktur korygujących zakupu',
+    'inbox.n.PurchaseInvoice.return.other':
+      '{count} faktury korygującej zakupu',
+    'inbox.n.Payment.one': '{count} płatność',
+    'inbox.n.Payment.few': '{count} płatności',
+    'inbox.n.Payment.many': '{count} płatności',
+    'inbox.n.Payment.other': '{count} płatności',
+    'inbox.n.Payment.Receive.one': '{count} płatność przychodząca',
+    'inbox.n.Payment.Receive.few': '{count} płatności przychodzące',
+    'inbox.n.Payment.Receive.many': '{count} płatności przychodzących',
+    'inbox.n.Payment.Receive.other': '{count} płatności przychodzącej',
+    'inbox.n.Payment.Pay.one': '{count} płatność wychodząca',
+    'inbox.n.Payment.Pay.few': '{count} płatności wychodzące',
+    'inbox.n.Payment.Pay.many': '{count} płatności wychodzących',
+    'inbox.n.Payment.Pay.other': '{count} płatności wychodzącej',
+    'inbox.n.JournalEntry.one': '{count} polecenie księgowania',
+    'inbox.n.JournalEntry.few': '{count} polecenia księgowania',
+    'inbox.n.JournalEntry.many': '{count} poleceń księgowania',
+    'inbox.n.JournalEntry.other': '{count} polecenia księgowania',
+    'inbox.n.Shipment.one': '{count} wydanie zewnętrzne (WZ)',
+    'inbox.n.Shipment.few': '{count} wydania zewnętrzne (WZ)',
+    'inbox.n.Shipment.many': '{count} wydań zewnętrznych (WZ)',
+    'inbox.n.Shipment.other': '{count} wydania zewnętrznego (WZ)',
+    'inbox.n.Shipment.return.one': '{count} zwrot od odbiorcy',
+    'inbox.n.Shipment.return.few': '{count} zwroty od odbiorców',
+    'inbox.n.Shipment.return.many': '{count} zwrotów od odbiorców',
+    'inbox.n.Shipment.return.other': '{count} zwrotu od odbiorcy',
+    'inbox.n.PurchaseReceipt.one': '{count} przyjęcie zewnętrzne (PZ)',
+    'inbox.n.PurchaseReceipt.few': '{count} przyjęcia zewnętrzne (PZ)',
+    'inbox.n.PurchaseReceipt.many': '{count} przyjęć zewnętrznych (PZ)',
+    'inbox.n.PurchaseReceipt.other': '{count} przyjęcia zewnętrznego (PZ)',
+    'inbox.n.PurchaseReceipt.return.one': '{count} zwrot do dostawcy',
+    'inbox.n.PurchaseReceipt.return.few': '{count} zwroty do dostawców',
+    'inbox.n.PurchaseReceipt.return.many': '{count} zwrotów do dostawców',
+    'inbox.n.PurchaseReceipt.return.other': '{count} zwrotu do dostawcy',
+    'inbox.n.StockMovement.one': '{count} dokument magazynowy',
+    'inbox.n.StockMovement.few': '{count} dokumenty magazynowe',
+    'inbox.n.StockMovement.many': '{count} dokumentów magazynowych',
+    'inbox.n.StockMovement.other': '{count} dokumentu magazynowego',
     // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
     'time.zoned': '{time} ({zone})',
     'time.heading': '{heading} ({zone})',
@@ -3310,18 +3495,31 @@ export default language({
     'settings.zone.fallbackWords': 'UTC (nie wybrano)',
     // ui r135 (Product/UX S3s, S4s on #84 P2).
     'settings.zone.source.fallbackSeveral':
-      'UTC, dopóki nie wybierzesz strefy: {country} ma kilka stref czasowych.',
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy, {country}, ma kilka stref czasowych.',
     'settings.zone.source.fallbackNone':
-      'UTC, dopóki nie wybierzesz strefy: {country} nie ma jednej strefy czasowej.',
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy, {country}, nie ma jednej strefy czasowej.',
     'settings.zone.backToUtc': 'Wróć do UTC',
     'settings.zone.confirmUtc': 'Znowu pokazywać godziny tej firmy w UTC?',
     'settings.zone.confirmUtcWhat':
-      '{country} nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
+      'Kraj firmy, {country}, nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
     'settings.zone.useComputer': 'Użyj strefy {zone}, strefy tego komputera',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      'Kraj firmy, {country}, ma kilka stref czasowych, więc godziny są w UTC, dopóki nie wybierzesz jednej.',
+    'setup.timeZoneAskSeveral':
+      'Kraj firmy, {country}, ma kilka stref czasowych. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+    'zone.unknown':
+      'Pacioli nie zna strefy czasowej „{name}”. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+    'zone.offset':
+      '„{name}” to przesunięcie, nie miejsce. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+    'zone.est':
+      '„{name}” to czas Panamy przez cały rok, bez czasu letniego, a nie czas wschodni USA. Dla czasu wschodniego USA wpisz Nowy Jork (America/New_York).',
+    'zone.mst':
+      '„{name}” to czas Phoenix przez cały rok, bez czasu letniego, a nie czas górski USA. Dla czasu górskiego USA wpisz Denver (America/Denver).',
     'home.zone.fallbackSeveral':
-      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} ma kilka stref czasowych.',
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, {country}, ma kilka stref czasowych.',
     'home.zone.fallbackNone':
-      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} nie ma jednej strefy czasowej.',
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, {country}, nie ma jednej strefy czasowej.',
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',
     'settings.log.action.cashier_revoke': 'Odwołano kasjera: {name}',
@@ -3345,7 +3543,7 @@ export default language({
     'setup.timeZoneCountry':
       '{zone}, strefa kraju. Możesz ją później zmienić w Ustawieniach.',
     'setup.timeZoneAsk':
-      '{country} nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+      'Kraj firmy, {country}, nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
     'setup.timeZoneNone': 'UTC, dopóki nie wybierzesz strefy w Ustawieniach',
     // A place's own name in this language; any other zone: its IANA name's last part.
     'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',

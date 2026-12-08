@@ -631,6 +631,7 @@ test('a bank-paid advance through create_draft_from_bank_line (lead r32)', async
 
 test('refusals, by receipt and field; nothing created', async (t) => {
   const before = await fyo.db.count('JournalEntry');
+  const invoicesBefore = await fyo.db.count('PurchaseInvoice');
   const e = await refusal('create_draft_expense_claim', {
     employee: EMP,
     date: '2026-07-15',
@@ -729,7 +730,46 @@ test('refusals, by receipt and field; nothing created', async (t) => {
     ['receipts[0].amount'],
     "a VAT invoice whose net + VAT isn't the amount"
   );
+  // #96 (lead r175 Q3): cash collected can't be netted with a VAT-invoice
+  // receipt yet; the refusal names the receipt.
+  const netted = await refusal('create_draft_expense_claim', {
+    employee: EMP,
+    date: '2026-07-15',
+    reference: 'CP-2026-97',
+    receipts: [
+      {
+        date: '2026-07-01',
+        description: 'taxi',
+        expenseAccount: '6422',
+        amount: '100000',
+      },
+      {
+        date: '2026-07-01',
+        description: 'hotel',
+        expenseAccount: '6422',
+        amount: '1100',
+        vatInvoice: {
+          sellerTaxId: '0109990009',
+          series: '1C26TXX',
+          number: '2',
+          lines: [{ rate: '10', net: '1000', vat: '100' }],
+        },
+      },
+    ],
+    collected: [{ description: 'float back', amount: '1000', account: '1111' }],
+  });
+  t.deepEqual(
+    [netted.code, fieldsOf(netted), netted.details?.receipts],
+    ['BUSINESS_RULE_VIOLATION', ['collected'], [1]],
+    '#96: collected with a VAT-invoice receipt: refused on collected'
+  );
+  t.match(
+    netted.message,
+    /can't be netted with a VAT-invoice receipt yet \(receipt 1\)/,
+    'it names the receipt'
+  );
   t.equal(await fyo.db.count('JournalEntry'), before, 'nothing was created');
+  t.equal(await fyo.db.count('PurchaseInvoice'), invoicesBefore, 'no invoice');
 });
 
 test('the view against an independent ledger sum, and its CSV', async (t) => {
@@ -1483,6 +1523,54 @@ test('close', (t) => {
   fs.rmSync(sources, { recursive: true, force: true });
   t.notOk(fs.existsSync(sources), 'the sources folder is removed');
   t.end();
+});
+
+test('#96 a volunteer in Vietnamese books: 141 only when named', async (t) => {
+  const VOL = 'TNV01 Hoa (sample)';
+  await write('create_party', { name: VOL, role: 'Customer' });
+  const adv = await write('create_draft_employee_advance', {
+    employee: VOL,
+    date: '2026-09-01',
+    amount: '200000',
+    bankAccount: '1111',
+  });
+  await post(adv.drafts);
+  const claim = (reference: string, extra: Record<string, unknown> = {}) => ({
+    volunteer: VOL,
+    date: '2026-09-05',
+    reference,
+    receipts: [
+      {
+        date: '2026-09-04',
+        description: 'nuoc uong',
+        expenseAccount: '6422',
+        amount: '50000',
+        noReceipt: true,
+        noReceiptReason: 'mua o cho',
+      },
+    ],
+    ...extra,
+  });
+  const plain = await write('create_draft_expense_claim', claim('TNV-2026-01'));
+  t.deepEqual(
+    lines(plain.journalEntry).slice(1),
+    [[accountName('3388'), -50000, VOL]],
+    'a volunteer with an open 141: the claim credits 3388 only (141 not named)'
+  );
+  const named = await write(
+    'create_draft_expense_claim',
+    claim('TNV-2026-02', { advanceAccount: '141' })
+  );
+  t.deepEqual(
+    lines(named.journalEntry).slice(1),
+    [[accountName('141'), -50000, VOL]],
+    '141 named: the open advance first'
+  );
+  t.equal(
+    plain.journalEntry.userRemark,
+    `Volunteer expense claim TNV-2026-01 (${VOL}): nuoc uong (no receipt: mua o cho)`,
+    'the remark says volunteer and why there is no receipt'
+  );
 });
 
 closeTestFyo(fyo, __filename);

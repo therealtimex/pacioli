@@ -103,7 +103,10 @@ export interface BatchItem {
    * #22: where import_csv made it from, read from the import record (not
    * signed, not part of what is approved), or null.
    */
-  importSource?: import('./imports').ImportSource | null;
+  importSource?:
+    | import('./imports').ImportSource
+    | null /** #96: a claim document's receipt lines (not signed). */;
+  claimReceipts?: ClaimReceipts | null;
 }
 
 /**
@@ -160,6 +163,16 @@ export interface Batch {
    * the core); null or absent for an agent's request.
    */
   draftedBy?: string | null;
+  /**
+   * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
+   * draft, the batch it replaced; null for a first request.
+   */
+  askedAgain?: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: { id: string; status: string; signatureCheck: string | null };
+  } | null;
   /** #11: approved by the person who drafted it (signed, v3). */
   selfApproved?: boolean;
   decision: Decision | null;
@@ -298,7 +311,17 @@ export interface Approval {
    * its document posted under another, cancelled, or discarded
    * (`effectiveStatus: 'unused'`). It authorises nothing.
    */
-  unused?: Unused | null;
+  unused?: Unused | null /** #96: an expense claim's receipt lines (the detail only; not signed). */;
+  claimReceipts?: ClaimReceipts | null;
+}
+
+/** #96: a claim document's receipt lines, and how many have no receipt. */
+export interface ClaimReceipts {
+  claimant: 'employee' | 'volunteer';
+  party: string;
+  reference: string;
+  lines: number;
+  withoutReceipt: number;
 }
 
 export interface Unused {

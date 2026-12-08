@@ -462,8 +462,10 @@ test('#71 the waiting count: the API asks the inbox route for its count only', a
   ).waitingCount('approver-sample');
   t.deepEqual(
     [n, asked.map((u) => new URL(u).pathname + new URL(u).search)],
-    [5, ['/api/approvals?kind=all&limit=0']],
-    'GET /api/approvals?kind=all&limit=0, its waitingCount'
+    // Task 70: `waiting=1` takes the server's cheap count (two reads of
+    // names); without it the route reads every request.
+    [5, ['/api/approvals?kind=all&waiting=1&limit=0']],
+    'GET /api/approvals?kind=all&waiting=1&limit=0, its waitingCount'
   );
 });
 

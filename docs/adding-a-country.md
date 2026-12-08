@@ -81,7 +81,7 @@ Templates can also be made later with the tax template tools (#8). Records made 
 - **Switzerland:** `AccountingSettings.taxId`;
 - **India:** the GSTIN and the party's and address's fields;
 - **Vietnam:** invoice fields;
-- **United States:** the 1099 fields on `Party`, and the sales tax jurisdiction.
+- **United States:** the 1099 fields on `Party`, and the sales tax jurisdiction; for nonprofits, `Account.contribution` (contribution accounts) and the donor acknowledgment records (#91, below).
 
 **Checks on those fields** go in a regional model, `models/regionalModels/<code>/`, returned by `getRegionalModels` (`models/index.ts`) for that country code.
 
@@ -156,4 +156,4 @@ From [#34](https://github.com/therealtimex/pacioli/issues/34). These countries h
 **Covered:**
 - **Vietnam:** TT133 chart and VAT; the Bảng cân đối số phát sinh and VAT invoice lists; B01a-DNN and B02-DNN (#27).
 - **India:** GST reports and returns (#24); Schedule III, Division I (#33).
-- **United States:** sales tax by jurisdiction (#30); 1099 totals (#31). The general statements (#2, #3, #28, #29) cover the presentation.
+- **United States:** sales tax by jurisdiction (#30); 1099 totals (#31); nonprofit donor acknowledgments and quid pro quo disclosures (#91, preview: `set_account_contribution`, `set_contribution_value`, `get_donor_contributions`, `get_donor_acknowledgment_check`, `print_donor_letter` and the Donors page, IRS Publication 1771; a gift without an invoice is a journal entry line on a contribution account naming the donor; in-kind letters are a follow-up; see `agent-tools/README.md`). The general statements (#2, #3, #28, #29) cover the presentation.

@@ -219,3 +219,39 @@ export function requestAgainBody(
     name: a.name,
   };
 }
+
+/**
+ * #87 (Product/UX r168), S3 (lead r173): "Asked again by … at …, for …'s
+ * draft." and why the earlier one didn't stand: approved with an earlier
+ * key, or failing under today's. For a single approval (the UI's route and
+ * the agent's) and a till session's newer batch. `name` shows a stored
+ * name (a cashier's id as their name on the batch page).
+ */
+export function askedAgainWords(
+  g: {
+    by: string;
+    at: string | null;
+    draftedBy: string | null;
+    earlier: { id: string; status: string; signatureCheck: string | null };
+  },
+  t: Translate,
+  when: (iso: string) => string,
+  name: (who: string) => string = (w) => w
+): string {
+  const at = g.at ? when(g.at) : '';
+  const by = name(g.by);
+  const drafter = g.draftedBy ? name(g.draftedBy) : null;
+  const asked =
+    drafter && !samePrincipal(by, drafter)
+      ? t('own.askedAgainFor', { by, at, drafter })
+      : t('own.askedAgainBy', { by, at });
+  const check = g.earlier.signatureCheck;
+  const why =
+    g.earlier.status === 'approved' &&
+    (check === 'earlierKey' || check === 'noKey')
+      ? t('own.earlierKey', { id: g.earlier.id })
+      : g.earlier.status === 'approved' && check === 'invalid'
+      ? t('own.earlierInvalid', { id: g.earlier.id })
+      : '';
+  return why ? `${asked} ${why}` : asked;
+}

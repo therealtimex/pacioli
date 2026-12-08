@@ -95,6 +95,23 @@ export function when(iso: string | null | undefined) {
   return t('time.zoned', { time: bare, zone: zoneName() });
 }
 
+/**
+ * Task 70: `when` in two pieces, for a line that keeps each whole and may
+ * break between them: the date and time, then the zone's words ("(Ho Chi
+ * Minh)", vi "(giờ Hồ Chí Minh)"). A language whose words don't start with
+ * the time gets it all as one piece.
+ */
+export function whenParts(iso: string | null | undefined): {
+  time: string;
+  zone: string;
+} {
+  const time = whenBare(iso);
+  const whole = when(iso);
+  return time && whole !== time && whole.startsWith(`${time} `)
+    ? { time, zone: whole.slice(time.length + 1) }
+    : { time: whole, zone: '' };
+}
+
 /** #84: a column heading naming the zone its times are in: "When (Ho Chi Minh)". */
 export function zoned(heading: string) {
   return t('time.heading', { heading, zone: zoneName() });
@@ -117,6 +134,27 @@ export function dateRange(from: string | null, to: string | null) {
 /** Today in the company's time zone (#84; the browser's until it is known), YYYY-MM-DD. */
 export function today() {
   return zonedParts(new Date(), zone())!.date;
+}
+
+/**
+ * Task 70 v2 (Product/UX S4 on v1): how many calendar days before today an
+ * ISO timestamp was, both days in the company's time zone (#84); null on
+ * today, a later day, a calendar date or nothing.
+ */
+export function daysAgo(
+  iso: string | null | undefined,
+  now: Date = new Date()
+): number | null {
+  if (!iso || CALENDAR_DATE.test(iso)) return null;
+  const then = zonedParts(iso, zone());
+  const at = zonedParts(now, zone());
+  if (!then || !at) return null;
+  const days = Math.round(
+    (Date.parse(`${at.date}T00:00:00Z`) -
+      Date.parse(`${then.date}T00:00:00Z`)) /
+      86_400_000
+  );
+  return days >= 1 ? days : null;
 }
 
 /**

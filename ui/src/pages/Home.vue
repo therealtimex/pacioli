@@ -43,6 +43,7 @@ import Textarea from '../components/ui/Textarea.vue';
 import BankAccounts from '../components/BankAccounts.vue';
 import HomeCharts from '../components/HomeCharts.vue';
 import { countryZoneCase } from '../lib/zone';
+import { countryName } from '../lib/countryName';
 
 const router = useRouter();
 /**
@@ -51,10 +52,12 @@ const router = useRouter();
  */
 function zoneFallbackWords(c: CompanyView): string {
   const how = countryZoneCase(c.countryTimeZones);
+  // ui r136 (S4 2): the country named in the page's language.
+  const country = countryName(c.country, session.lang);
   return c.country && how === 'several'
-    ? t('home.zone.fallbackSeveral', { country: c.country })
+    ? t('home.zone.fallbackSeveral', { country })
     : c.country && how === 'none'
-    ? t('home.zone.fallbackNone', { country: c.country })
+    ? t('home.zone.fallbackNone', { country })
     : t('home.zone.fallback');
 }
 const company = useLoad(async () => {
@@ -70,7 +73,11 @@ const waiting = useLoad(async () => {
     api.listBatches(token(), 'pending'),
     api.listApprovals(token(), 'pending'),
   ]);
-  return { batches: b.batches.length, singles: a.approvals.length };
+  // #86 S4 (lead r173): how many of them changed since the request.
+  const changed = [...b.batches, ...a.approvals].filter(
+    (r) => r.effectiveStatus === 'stale'
+  ).length;
+  return { batches: b.batches.length, singles: a.approvals.length, changed };
 });
 const bank = useLoad(() => api.view<BankView>(token(), 'bank'));
 // #68 (lead r90, Product/UX S3 3): the heading first, above the alerts; the
@@ -89,7 +96,10 @@ const bankShown = computed(() =>
 const bankHidden = computed(
   () => (bank.data.value?.accounts.length ?? 0) - bankShown.value.length
 );
-/** "2 batches and 1 single approval", leaving out a part that is zero. */
+/**
+ * "2 batches and 1 single approval", leaving out a part that is zero; #86
+ * S4: ", 1 of them changed since the request" when one is stale.
+ */
 const waitingText = computed(() => {
   const w = waiting.data.value;
   if (!w) return '';
@@ -97,7 +107,10 @@ const waitingText = computed(() => {
     w.batches ? tn('count.batch', w.batches) : '',
     w.singles ? tn('count.single', w.singles) : '',
   ].filter(Boolean);
-  return t('home.waitingCount', { what: parts.join(t('list.and')) });
+  const what = parts.join(t('list.and'));
+  return w.changed
+    ? t('home.waitingCountChanged', { what, changed: w.changed })
+    : t('home.waitingCount', { what });
 });
 // #35: the books closed up to …, and the way to month end.
 const lock = useLoad(async () => (await api.periodLock(token())).periodLock);

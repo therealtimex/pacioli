@@ -74,25 +74,13 @@ export default language({
     'list.filter': 'Status',
     'list.empty': 'Nothing here.',
     'list.emptyPending': 'Nothing is waiting for your approval.',
-    'list.col.id': 'Id',
-    'list.col.kind': 'Kind',
-    'list.col.documents': 'Documents',
-    'list.col.dates': 'Dates',
-    'list.col.requestedBy': 'Requested by',
-    'list.col.requestedAt': 'Requested at',
-    'list.col.reason': 'Agent’s reason',
     'list.col.status': 'Status',
     'list.refresh': 'Refresh',
-    'list.count': '{count} shown',
 
-    'filter.all': 'All',
-    'filter.pending': 'Pending',
     'filter.approved': 'Approved',
     'filter.rejected': 'Rejected',
     'filter.superseded': 'Superseded',
 
-    'kind.batch': 'Batch',
-    'kind.single': 'Single',
     'action.submit': 'Post',
     'action.cancel': 'CANCEL',
 
@@ -227,6 +215,65 @@ export default language({
     'rnb.toStockTie': 'Stock and the ledger',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Overdue',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Donors',
+    'donors.title': 'Donors',
+    'donors.intro':
+      'Contributions by donor for a calendar year, the value of goods or services given in return, and the acknowledgment letters US donors need (IRS Publication 1771). Nothing here posts or changes a document.',
+    'donors.preview': 'Preview: review with a US tax preparer',
+    'donors.year': 'Year',
+    'donors.check.title': 'Letters to send',
+    'donors.check.help':
+      'A letter is needed for a contribution of 250 or more, and a disclosure for a contribution over 75 when the donor got something in return.',
+    'donors.check.ok': 'Nothing to send for {year}.',
+    'donors.check.needsAck': 'needs a letter',
+    'donors.check.needsDisclosure':
+      'needs a disclosure of the {value} given in return',
+    'donors.none':
+      'No contributions in {year}. Ask your agent to mark the income accounts that hold donations as contribution accounts.',
+    'donors.status.due': 'Letter due',
+    'donors.status.sent': 'Letter made {date}',
+    'donors.letter': 'Letter (PDF)',
+    'donors.letterHelp':
+      'Making the letter records it for this year, and the check clears. The letter is in English.',
+    'donors.letterReason': 'Donor letter for {year}, from the Donors page',
+    'donors.letterDone': 'Letter for {party} saved and recorded ({name}).',
+    'donors.col.document': 'Document',
+    'donors.col.date': 'Date',
+    'donors.col.amount': 'Received',
+    'donors.col.value': 'Given in return',
+    'donors.col.deductible': 'Deductible',
+    'donors.col.letter': 'Letter',
+    'donors.acknowledged.yes': 'Made',
+    'donors.acknowledged.no': 'Not made',
+    'donors.value.edit': 'Value in return',
+    'donors.value.label': 'Value',
+    'donors.value.description': 'What was given',
+    'donors.value.placeholder': 'e.g. 2 festival tickets',
+    'donors.value.save': 'Save',
+    'donors.value.cancel': 'Cancel',
+    'donors.value.invalid':
+      'Enter an amount of 0 or more, with at most 2 decimals.',
+    'donors.value.reason': 'Value in return, set on the Donors page',
+    'donors.value.done': 'Value in return saved for {document}.',
+    'donors.adjustments': 'Adjustments',
+    'donors.adjustmentsHelp':
+      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+    'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
+    'donors.pledgedHelp':
+      'Invoiced but not paid by the year’s end. A letter counts only what was received.',
+    'donors.pledged': 'Pledged, not yet received',
+    'donors.value.needsDescription':
+      'Say what was given: the letter describes it with its value.',
+    'donors.lessReturn': 'less {document} ({amount})',
+    'donors.returnedInFull': 'returned in full:',
+    'donors.inKind.title': 'In-kind contributions',
+    'donors.inKind.help':
+      'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',
+    'donors.inKind.notChecked':
+      'In-kind contributions are not in this check yet.',
+    'donors.unattributed':
+      '{count} entries on contribution accounts name no donor ({total}). Add the donor to the line to include them.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What this approval posts',
@@ -238,6 +285,9 @@ export default language({
     'signedPosting.col.credit': 'Credit',
     'signedPosting.col.total': 'Total',
     'signedPosting.same': 'The draft still posts exactly this.',
+    // #87 S4 (lead r173): over "It doesn't post as it stands": the content.
+    'signedPosting.sameContent':
+      'The draft is unchanged since the request: these are still its lines.',
     'signedPosting.partyNote':
       'The signed rows name the document’s party on each account.',
     'signedPosting.differsTitle': 'The draft now posts differently.',
@@ -591,6 +641,13 @@ export default language({
       "It doesn't post as it stands: ask the agent to request approval again, then approve the new request.",
     'decision.approveAgainTill':
       "It doesn't post as it stands: ask for approval again on its till session page, then approve the new batch. Its till session:",
+    // Product/UX r173 S4 3: a newer request exists: approve that one.
+    'decision.approveAgainNewer':
+      "It doesn't post as it stands: request approval again, then approve {id} instead.",
+    'decision.approveAgainAgentNewer':
+      "It doesn't post as it stands: ask the agent to request approval again, then approve {id} instead.",
+    'decision.approveAgainTillNewer':
+      "It doesn't post as it stands: ask for approval again on its till session page, then approve {id} instead. Its till session:",
     'decision.posted': 'Posted at {at} by {by}',
 
     'block.integrity': 'the batch fails its integrity check',
@@ -718,11 +775,24 @@ export default language({
       'Cash at the start {opening} + net change {change} = cash at the end {closing}, as the cash accounts say.',
     'cf.tieOutBroken':
       "Cash at the start {opening} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
+    'cf.tieOutBrought':
+      'Cash at the start {opening} + opening balances brought in {brought} + net change {change} = cash at the end {closing}, as the cash accounts say.',
+    'cf.tieOutBroughtBroken':
+      "Cash at the start {opening} + opening balances brought in {brought} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.openingIncludesOne': "{amount} (includes {entries}'s opening balances)",
+    'cf.openingIncludesMany':
+      '{amount} (includes the opening balances of {entries})',
+    'cf.tieOutColumns': 'How each column adds up',
+    'cf.tieOutColumnsBroken': "How each column adds up: one doesn't tie out",
     'side.dr': 'Dr',
     'side.cr': 'Cr',
     'home.fiscalYear': 'fiscal year',
     'home.waiting': 'Waiting for approval',
     'home.waitingCount': '{what} waiting',
+    // #86 S4 (lead r173): how many of them changed since the request.
+    'home.waitingCountChanged':
+      '{what} waiting, {changed} of them changed since the request',
     'home.bankHidden.one':
       '{count} bank account with no balance, no statement and no lines is not listed here.',
     'home.bankHidden.other':
@@ -1269,6 +1339,7 @@ export default language({
     'cf.exchangeEffect': 'Effect of exchange rate changes on cash',
     'cf.netChange': 'Net change in cash',
     'cf.openingCash': 'Cash at the beginning',
+    'cf.openingBalances': 'Opening balances brought in',
     'cf.closingCash': 'Cash at the end',
     'cf.line.depreciation': 'Depreciation and amortisation',
     'cf.line.provisions': 'Provisions',
@@ -1324,6 +1395,8 @@ export default language({
     'ce.col.retainedEarnings': 'Retained earnings',
     'ce.col.unclosedProfit': 'Profit not yet closed',
     'ce.row.opening': 'Opening balance',
+    'ce.openingBroughtIn':
+      'The opening balance includes the opening balances brought in on {date} ({entries}), where the books start.',
     'ce.row.profit': 'Profit for the period',
     'ce.row.contributions': 'Owner contributions',
     'ce.row.distributions': 'Draws and dividends',
@@ -1775,6 +1848,12 @@ export default language({
     'importSource.on': 'on {date}',
     'importSource.unsigned':
       'Not part of what is approved: read from the import record.',
+    'claimReceipts.without.one':
+      '{count} of {lines} lines has no receipt (the remark says why).',
+    'claimReceipts.without.other':
+      '{count} of {lines} lines have no receipt (the remark says why).',
+    'claimReceipts.onlyLine':
+      'Its only line has no receipt (the remark says why).',
     'csvImports.title': 'CSV imports',
     'csvImports.intro':
       'The agent imports CSV files with a saved mapping (import_csv). This page shows the mappings and what was imported; it imports nothing.',
@@ -2657,8 +2736,11 @@ export default language({
     'companies.act.title.reveal': 'Show {name}’s approver key',
     'companies.act.what.rename':
       'The company’s name only; its id, books and keys stay.',
+    // tools r124 (lead r122 S4): the workspace is free only when it holds one.
     'companies.act.what.archive':
-      '{name} closes: its keys stop working, it no longer opens, and its workspace is free. Its books stay on disk. Approved work not yet posted stops this.',
+      '{name} closes: its keys stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
+    'companies.act.what.archiveLinked':
+      '{name} closes: its keys stop working, it no longer opens, and workspace {slug} is free for another company. Its books stay on disk. Approved work not yet posted stops this.',
     'companies.act.what.unarchive':
       '{name} is backed up first, then opened again with its own keys, linked to no workspace.',
     'companies.act.what.reveal':
@@ -2915,6 +2997,8 @@ export default language({
     'own.draftedByCashier':
       'Drafted at the till by {name}, with their cashier sign-in',
     'own.draftedAtTill': 'drafted at the till by a cashier',
+    // Product/UX r173 S4 2: an owner's till batch.
+    'own.draftedAtTillBy': 'Drafted at the till by {name}',
     'till.signInMark': 'cashier sign-in',
     'till.cashierOnly':
       '{name} opened this session with their cashier sign-in: only they sell or take returns in it. You can close it, or discard a sale in it.',
@@ -3109,6 +3193,8 @@ export default language({
       '({count} refused calls since {since})',
     'companies.workspace.refusedBefore.owner': 'Before you linked it:',
     'companies.workspace.refusedBefore.first_call': 'Before it was linked:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Earlier:',
     'companies.workspace.contest':
       'Not linked: this company and {others} are both set to workspace {slug}, from the same moment (often a copied company folder), so Pacioli links neither and refuses that workspace’s calls. Link the company that keeps its books there; the other needs a workspace of its own.',
     'agentAccess.other.refused':
@@ -3143,6 +3229,13 @@ export default language({
       'Linked {at}, by you, as the only company left set to it',
     'companies.workspace.sinceSettled.first_call':
       'Linked {at}, as the only company left set to it when the other company’s agent called from another workspace',
+    // tools r124 (lead r122 S3): a tie of two ended by an archive.
+    'companies.act.what.archiveTied':
+      '{other} is then linked to workspace {slug}, as the only company left set to it.',
+    'companies.workspace.sinceSettled.archive':
+      'Linked {at}, as the only company left set to it when you archived {other}',
+    'companies.workspace.sinceSettled.archiveUnnamed':
+      'Linked {at}, as the only company left set to it when you archived the other company',
     'companies.act.what.linkTied':
       '{name} and {others} are both set to workspace {slug}. Link {name} to {slug}, and {others} needs a workspace of its own. Link it to another workspace, and {others} is linked to {slug}, as the only company left set to it.',
     'companies.done.linkSettled':
@@ -3156,6 +3249,66 @@ export default language({
       'You now keep several companies, so every agent needs its own company’s key, your main company’s agent too. Without it, its calls are refused.',
     'companies.agents.showMain': 'Show your main company’s agent key',
     'companies.agents.done': 'Done',
+    // Task 70 (#70 S2-1): the approvals inbox.
+    'inbox.tab.waiting': 'Waiting for you',
+    'inbox.tab.waitingCount': 'Waiting for you ({count})',
+    'inbox.tab.decided': 'Decided',
+    'inbox.filter.label': 'Show',
+    'inbox.filter.all': 'All decided',
+    'inbox.reviewOldest': 'Review the oldest',
+    'inbox.loadError':
+      'Couldn’t load the approvals. Nothing was decided or posted.',
+    'inbox.retry': 'Try again',
+    'inbox.empty.waiting': 'You’re all caught up.',
+    'inbox.empty.waitingAction': 'Nothing of this action is waiting for you.',
+    'inbox.empty.decided': 'Nothing has been decided yet.',
+    'inbox.empty.decidedFilter': 'Nothing decided matches this filter.',
+    'inbox.toDecided': 'See what was decided',
+    'inbox.partiesMore': '{first} and {count} more',
+    'inbox.askedAt': 'Asked {when}',
+    // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
+    'inbox.approvedBy': 'Approved by {name}',
+    'inbox.rejectedBy': 'Rejected by {name}',
+    'inbox.approvedByDelegate': 'Approved by the Delegate',
+    'inbox.rejectedByDelegate': 'Rejected by the Delegate',
+    'inbox.replacedBy': 'asked again as {id}',
+    'inbox.new': 'New',
+    'inbox.changedSingle':
+      'This document changed since the request. Approving will be refused; ask the agent to request again.',
+    'inbox.atTill': 'at the till',
+    'inbox.daysAgo.one': '{count} day ago',
+    'inbox.daysAgo.other': '{count} days ago',
+    'inbox.posted': 'Posted {posted} of {documents}',
+    'inbox.agentNote': 'Agent:',
+    'inbox.tillSession': 'Till closing',
+    'inbox.shown': 'Showing {shown} of {total}',
+    'inbox.showMore': 'Show more',
+    'inbox.n.SalesInvoice.one': '{count} sales invoice',
+    'inbox.n.SalesInvoice.other': '{count} sales invoices',
+    'inbox.n.SalesInvoice.return.one': '{count} credit note',
+    'inbox.n.SalesInvoice.return.other': '{count} credit notes',
+    'inbox.n.PurchaseInvoice.one': '{count} purchase invoice',
+    'inbox.n.PurchaseInvoice.other': '{count} purchase invoices',
+    'inbox.n.PurchaseInvoice.return.one': '{count} debit note',
+    'inbox.n.PurchaseInvoice.return.other': '{count} debit notes',
+    'inbox.n.Payment.one': '{count} payment',
+    'inbox.n.Payment.other': '{count} payments',
+    'inbox.n.Payment.Receive.one': '{count} payment received',
+    'inbox.n.Payment.Receive.other': '{count} payments received',
+    'inbox.n.Payment.Pay.one': '{count} payment made',
+    'inbox.n.Payment.Pay.other': '{count} payments made',
+    'inbox.n.JournalEntry.one': '{count} journal entry',
+    'inbox.n.JournalEntry.other': '{count} journal entries',
+    'inbox.n.Shipment.one': '{count} shipment',
+    'inbox.n.Shipment.other': '{count} shipments',
+    'inbox.n.Shipment.return.one': '{count} sales return',
+    'inbox.n.Shipment.return.other': '{count} sales returns',
+    'inbox.n.PurchaseReceipt.one': '{count} purchase receipt',
+    'inbox.n.PurchaseReceipt.other': '{count} purchase receipts',
+    'inbox.n.PurchaseReceipt.return.one': '{count} purchase return',
+    'inbox.n.PurchaseReceipt.return.other': '{count} purchase returns',
+    'inbox.n.StockMovement.one': '{count} stock movement',
+    'inbox.n.StockMovement.other': '{count} stock movements',
     // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
     'time.zoned': '{time} ({zone})',
     'time.heading': '{heading} ({zone})',
@@ -3191,6 +3344,19 @@ export default language({
     'settings.zone.confirmUtcWhat':
       '{country} has no single time zone, so times are in UTC until you pick one.',
     'settings.zone.useComputer': 'Use {zone}, this computer’s time zone',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      '{country} has several time zones, so times are in UTC until you pick one.',
+    'setup.timeZoneAskSeveral':
+      '{country} has several time zones. Pick the company’s (optional): without one, times are shown in UTC until you pick it in Settings.',
+    'zone.unknown':
+      'Pacioli doesn’t know “{name}” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+    'zone.offset':
+      '“{name}” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+    'zone.est':
+      '“{name}” is Panama’s time all year, with no daylight saving, not US Eastern time. For US Eastern time type New York (America/New_York).',
+    'zone.mst':
+      '“{name}” is Phoenix’s time all year, with no daylight saving, not US Mountain time. For US Mountain time type Denver (America/Denver).',
     'home.zone.fallbackSeveral':
       'Times on these pages are in UTC until you pick this company’s time zone: {country} has several time zones.',
     'home.zone.fallbackNone':

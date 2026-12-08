@@ -69,6 +69,7 @@ import {
 } from '../lib/companies';
 import { fiscalYearEnd, fiscalYearStartFrom } from '../lib/setup';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
+import { checkZoneField } from '../lib/zone';
 import { today, when, whenBare, zoned } from '../lib/format';
 import { session, signOut, t, tn } from '../lib/session';
 import { api, handleError, token } from '../lib/useApi';
@@ -149,6 +150,16 @@ const contestNames = (ids: readonly string[]) =>
   ids
     .map((id) => view.value?.companies.find((x) => x.id === id)?.name ?? id)
     .join(', ');
+/**
+ * tools r124 (lead r122 S3): an archived company's name for a row's words
+ * (the archived list, or the open list once it's back), null when unknown.
+ */
+const archivedName = (id: string | undefined): string | null =>
+  !id
+    ? null
+    : view.value?.archived?.find((x) => x.id === id)?.name ??
+      view.value?.companies.find((x) => x.id === id)?.name ??
+      null;
 
 // ------------------------------------------------------------ new company
 /** #64: the server's countries (the owner's list); none from an older one. */
@@ -220,6 +231,22 @@ async function create() {
   tried.value = true;
   sendError.value = '';
   if (Object.keys(newCompanyIssues(form, countries.value)).length) return;
+  // ui r136 (Product/UX S3 1): a zone name the list doesn't have is said at
+  // the field, in the page's language, before anything is sent.
+  if (chosen.value && chosen.value.timeZone === null) {
+    const z = checkZoneField(
+      form.timeZone,
+      chosen.value.timeZones,
+      session.lang,
+      t
+    );
+    if ('issue' in z) {
+      zoneIssue.value = z.issue;
+      void focusAfter('#companies-zone');
+      return;
+    }
+    if (z.zone) form.timeZone = z.zone;
+  }
   sending.value = true;
   try {
     made.value = await api.newCompany(
@@ -473,8 +500,15 @@ async function sendAct() {
   actSending.value = true;
   try {
     if (a.kind === 'archive') {
-      await api.archiveCompany(token(), a.id, body);
+      const r = await api.archiveCompany(token(), a.id, body);
       notice.value = t('companies.done.archived', { name: a.name });
+      // tools r124 (lead r122 S3): its tie of two ended, so the other
+      // company is linked to that workspace now.
+      if (r.settled)
+        notice.value += ` ${t('companies.done.linkSettled', {
+          name: contestNames([r.settled.id]),
+          slug: r.settled.workspace.workspaceSlug,
+        })}`;
     } else if (a.kind === 'unarchive') {
       const r = await api.unarchiveCompany(token(), a.id, body);
       keysNowRequired.value = r.agentKeysNowRequired === true;
@@ -747,7 +781,18 @@ function switchCompany() {
                   <span
                     v-for="p in [
                       aroundDate(
-                        t(sinceKey(c.workspace), { at: DATE_MARK }),
+                        t(
+                          sinceKey(
+                            c.workspace,
+                            archivedName(c.workspace.settledByArchiveOf)
+                          ),
+                          {
+                            at: DATE_MARK,
+                            other:
+                              archivedName(c.workspace.settledByArchiveOf) ??
+                              '',
+                          }
+                        ),
                         c.workspace.boundAt
                       ),
                     ]"
@@ -770,80 +815,9 @@ function switchCompany() {
                   data-test="companies-workspace-none"
                   >{{ t('companies.workspace.none') }}</span
                 >
-                <!-- lead r106: a further company's workspace refusal reaches
-                     only its own approver, who can't act: the owner sees it
-                     here while its alert is up. -->
-                <p
-                  v-if="
-                    c.workspaceRefusal &&
-                    shownRefusalLines(c.workspaceRefusal, !!c.workspaceContest)
-                      .length
-                  "
-                  class="mt-1 text-sm text-status-warn-fg"
-                  role="note"
-                  :data-reason="c.workspaceRefusal.reason"
-                  data-test="companies-workspace-refused"
-                >
-                  <!-- #83 P4 (S3-4): an owner's act closes the alert; a
-                       refusal from before the current link says so. -->
-                  <template
-                    v-if="
-                      c.workspace &&
-                      refusedBeforeLink(
-                        { lastAt: latestRefusalAt(c.workspaceRefusal) },
-                        c.workspace
-                      )
-                    "
-                    ><span data-test="companies-workspace-refused-before">{{
-                      t(
-                        c.workspace.boundBy === 'owner'
-                          ? 'companies.workspace.refusedBefore.owner'
-                          : 'companies.workspace.refusedBefore.first_call'
-                      )
-                    }}</span
-                    >{{ ' ' }}</template
-                  >
-                  <!-- lead r113: each reason with its own count, the told
-                       one first (not the first reason with all of them). -->
-                  <!-- lead r113 (S3): during a tie, its refusals are the tie
-                       line's. tools r116 (Product/UX S4-1): each reason on a
-                       line of its own. -->
-                  <template
-                    v-for="(x, i) in shownRefusalLines(
-                      c.workspaceRefusal,
-                      !!c.workspaceContest
-                    )"
-                    :key="refusalLineKey(x)"
-                    ><template v-if="i">{{ ' ' }}</template
-                    ><span
-                      class="block"
-                      :data-reason="x.reason"
-                      data-test="companies-workspace-refused-reason"
-                      ><template
-                        v-for="(p, j) in [
-                          aroundDate(
-                            t(refusalLineKey(x), {
-                              at: DATE_MARK,
-                            }),
-                            x.lastAt
-                          ),
-                          refusedCountWords(x),
-                        ]"
-                        :key="j"
-                        ><template v-if="j">{{ ' ' }}</template
-                        >{{ p.before
-                        }}<time
-                          v-if="p.at"
-                          :datetime="p.iso"
-                          class="whitespace-nowrap"
-                          data-test="companies-date"
-                          >{{ p.at }}</time
-                        >{{ p.after }}</template
-                      ></span
-                    ></template
-                  >
-                </p>
-                <!-- #83 P4 (verifier r79 note 1): two folders set to one
+                <!-- tools r125 (follow-up S4 1): the tie line first, the
+                     other refusals after it, under "Earlier:".
+                     #83 P4 (verifier r79 note 1): two folders set to one
                      workspace from the same moment: neither is linked. -->
                 <p
                   v-if="c.workspaceContest"
@@ -891,6 +865,86 @@ function switchCompany() {
                           >{{ p.at }}</time
                         >{{ p.after }}</span
                       ></template
+                    ></template
+                  >
+                </p>
+                <!-- lead r106: a further company's workspace refusal reaches
+                     only its own approver, who can't act: the owner sees it
+                     here while its alert is up. -->
+                <p
+                  v-if="
+                    c.workspaceRefusal &&
+                    shownRefusalLines(c.workspaceRefusal, !!c.workspaceContest)
+                      .length
+                  "
+                  class="mt-1 text-sm text-status-warn-fg"
+                  role="note"
+                  :data-reason="c.workspaceRefusal.reason"
+                  data-test="companies-workspace-refused"
+                >
+                  <template v-if="c.workspaceContest"
+                    ><span data-test="companies-workspace-refused-earlier">{{
+                      t('companies.workspace.refusedEarlier')
+                    }}</span
+                    >{{ ' ' }}</template
+                  >
+                  <!-- #83 P4 (S3-4): an owner's act closes the alert; a
+                       refusal from before the current link says so. -->
+                  <template
+                    v-if="
+                      c.workspace &&
+                      refusedBeforeLink(
+                        { lastAt: latestRefusalAt(c.workspaceRefusal) },
+                        c.workspace
+                      )
+                    "
+                    ><span data-test="companies-workspace-refused-before">{{
+                      t(
+                        c.workspace.boundBy === 'owner' &&
+                          !c.workspace.settledByArchiveOf
+                          ? 'companies.workspace.refusedBefore.owner'
+                          : 'companies.workspace.refusedBefore.first_call'
+                      )
+                    }}</span
+                    >{{ ' ' }}</template
+                  >
+                  <!-- lead r113: each reason with its own count, the told
+                       one first (not the first reason with all of them). -->
+                  <!-- lead r113 (S3): during a tie, its refusals are the tie
+                       line's. tools r116 (Product/UX S4-1): each reason on a
+                       line of its own. -->
+                  <template
+                    v-for="(x, i) in shownRefusalLines(
+                      c.workspaceRefusal,
+                      !!c.workspaceContest
+                    )"
+                    :key="refusalLineKey(x)"
+                    ><template v-if="i">{{ ' ' }}</template
+                    ><span
+                      class="block"
+                      :data-reason="x.reason"
+                      data-test="companies-workspace-refused-reason"
+                      ><template
+                        v-for="(p, j) in [
+                          aroundDate(
+                            t(refusalLineKey(x), {
+                              at: DATE_MARK,
+                            }),
+                            x.lastAt
+                          ),
+                          refusedCountWords(x),
+                        ]"
+                        :key="j"
+                        ><template v-if="j">{{ ' ' }}</template
+                        >{{ p.before
+                        }}<time
+                          v-if="p.at"
+                          :datetime="p.iso"
+                          class="whitespace-nowrap"
+                          data-test="companies-date"
+                          >{{ p.at }}</time
+                        >{{ p.after }}</template
+                      ></span
                     ></template
                   >
                 </p>
@@ -1435,6 +1489,8 @@ function switchCompany() {
               t(
                 act.kind === 'replaceKey' && !act.slug
                   ? 'companies.act.what.replaceKeyUnlinked'
+                  : act.kind === 'archive' && act.slug
+                  ? 'companies.act.what.archiveLinked'
                   : `companies.act.what.${act.kind}`,
                 { name: act.name, slug: act.slug }
               )
@@ -1451,6 +1507,24 @@ function switchCompany() {
                 name: act.name,
                 slug: act.contest.workspaceSlug,
                 others: contestNames(act.contest.with),
+              })
+            }}
+          </p>
+          <!-- tools r124 (lead r122 S3): Archive on a company in a tie of
+               two says the other is then linked; a tie of three, nothing. -->
+          <p
+            v-if="
+              act &&
+              act.kind === 'archive' &&
+              act.contest &&
+              act.contest.with.length === 1
+            "
+            data-test="companies-act-tie"
+          >
+            {{
+              t('companies.act.what.archiveTied', {
+                other: contestNames(act.contest.with),
+                slug: act.contest.workspaceSlug,
               })
             }}
           </p>

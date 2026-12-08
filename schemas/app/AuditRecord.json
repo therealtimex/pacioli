@@ -173,6 +173,9 @@
           "label": "Recurring Template Changed"
         },
         { "value": "Party1099Changed", "label": "Party 1099 Changed" },
+        { "value": "AccountContributionChanged", "label": "Account Contribution Changed" },
+        { "value": "ContributionValueChanged", "label": "Contribution Value Changed" },
+        { "value": "DonorLetterRecorded", "label": "Donor Letter Recorded" },
         { "value": "ShippingBillAdded", "label": "Shipping Bill Added" },
         { "value": "ShippingBillChanged", "label": "Shipping Bill Changed" },
         { "value": "ShippingBillDeleted", "label": "Shipping Bill Deleted" },

@@ -173,14 +173,19 @@ submit_batch { batchId } ──► for each unposted item, in order: doc.submit(
 | Query | |
 |---|---|
 | `waiting=1` | pending, and for a batch not superseded |
+| `waiting=0` | everything that doesn't wait: approved, rejected and superseded (task 70, the Decided tab) |
 | `decided=1` | approved or rejected (not with `waiting`) |
+| `status` | the word the row's badge shows: `approved` (still to post), `posted`, `partly-posted`, `unused`, `stale`, `unverifiable`, `asked-again` (a newer request for the same document took over), `lapsed`, `superseded`, `rejected` or `invalid`. It is the effective status when that differs from the stored one, else the stored one (task 70 v2) |
+| `action` | `submit`, `cancel` or `confirm`, filtered before paging (task 70) |
 | `order` | `asc` or `desc` (default) |
 | `limit`, `offset` | the page (default 50, at most 500; `limit=0` gives the counts only) |
 | `selfApproved` | as on the other lists |
 
 **The shapes are declared in `agent-tools/viewTypes.ts`** (#77): `ApprovalView`, `BatchView`, `Overview`, `InboxAnswer` and the other answers. It is a types-only module with no runtime import, so the UI can import it. The describers and routes are typed by it, so a change of shape fails the typecheck.
 
-The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total` counts before paging. `waitingCount` counts what waits, whatever the filter. Only the page's rows are described.
+The answer is `{ count, total, waitingCount, offset, limit, requests }`. `total` counts before paging. `waitingCount` counts what waits, whatever the filter (`selfApproved` too). Only the page's rows are described, and with `status` every row the other filters keep, because the badge's word needs it.
+
+**The navigation's count** (task 70): `?kind=all&waiting=1&limit=0` reads only the names of the pending approvals and batches (two reads); no request is loaded or described. The UI client's `api.waitingCount()` asks it.
 
 **The review, per document (#70 B, S2-2 and S2-5):**
 - **A batch's items** (`?items=1`) give each document's `isReturn`, `date`, `party`, `total` and `currency`, from its signed snapshot. The lines stay behind `?snapshots=1`.
@@ -470,13 +475,18 @@ The approver id defaults to `PACIOLI_APPROVER_ID`, then the OS user name, and `-
 The server serves a web page at `/`: the same approver surface, for a person. It is also the Local App's home page (`local-app/README.md`). Build it with `yarn ui:build` (the Local App build does this itself).
 
 - **Sign in.** The page asks for the approver token (the contents of `<data dir>/approver.token`, by default `~/.pacioli/approver.token`) and the approver's name. It checks the token with a harmless read (`GET /api/approvals?status=pending&limit=1`). A wrong token is refused with the server's message, and the agent token is refused as the agent's. Sign out clears it.
-- **List.** Pending batches and single approvals first, then decided ones, with id, kind, document count, date range, who asked, when, the agent's reason and the status. Filter by status. Unbalanced totals or documents and integrity problems are flagged in the list already.
+- **List (the inbox, task 70).** Two tabs, from `GET /api/approvals?kind=all`:
+  - **Waiting for you** opens first, oldest first, with its count. **Decided** is newest first, with one filter: each word a decided row's badge can show (Approved, Posted, Not used, Asked again, Needs a new request, Superseded, Rejected …) or Self-approved. Old addresses (`?status=pending`, `?status=self-approved` …) open the right tab. The action filter (post, cancel, confirm an order) is in both.
+  - **Each row:** what ("5 sales invoices"; a single: "Sales invoice SINV-1007"), the total and currency, who ("Blue Door Café and 4 more"), the dates, when it was asked, then the agent's note, clamped to two lines and marked "Agent:". All of it comes from the request's `overview`, read from the signed snapshots. A batch with mixed types or currencies has no one total: each type shows its own.
+  - **Decided rows** name who decided (a Delegate is said to be one) and, for a batch, how many of its documents posted.
+  - **Review the oldest** is the primary action. 100 rows at a time, then Show more.
+  - Unbalanced totals or documents, integrity problems, changed drafts and lapsed approvals are flagged in the list already.
 - **Batch detail** (`GET /api/approvals/APB-n?snapshots=1`). The stored summary: documents by type, date range, and debit and credit per account with totals. Totals that do not balance are shown as an error with the difference. Also the batch hash and its integrity, documents that changed since the request, documents that do not balance, and documents summarised in part. Then the documents in posting order, each opening its stored snapshot: ledger lines with account, party, debit and credit, plus the currency, foreign amount and rate on foreign-currency lines. Invoice items and taxes and payment references are shown too.
 - **Single approval detail** (`GET /api/approvals/APR-n`). The same for one document, including whether the document changed since the request and a CANCEL banner for cancel approvals.
 - **Decide.** Approve or Reject, with a required reason. Afterwards the UI shows the recorded decision: who, when, the reason, and whether the signature is valid. A decided request shows its decision and cannot be decided again from the UI.
   - **Deciding as.** "Human" is the default; it sends `approverKind: "human"` with the name given at sign-in as `approverId`. "Delegate" sends `approverKind: "delegate"` with a delegate id (for example `pacioli-lead`) as `approverId`. It also needs "on whose authority", which is stored at the start of the reason: `On the authority of <authority>: <reason>`, always in English.
   - **The confirm step** repeats the id, the document count and the totals, and who decides ("As Delegate: pacioli-lead").
-  - **Labels.** The list and the detail label every decision with its kind and id: "Human: …" or "Delegate: …".
+  - **Labels.** The detail labels every decision with its kind and id: "Human: …" or "Delegate: …". The list names the decider ("by Lan", "by the Delegate pacioli-lead").
   - **Who may decide.** A Delegate decides with the same approver token, so the token holder chooses the kind, as with `yarn approvals --kind delegate`. The kind records who decided; it grants nothing. The agent token is refused whatever kind it claims. Pacioli takes the kind as sent and never reads it from the id: an id such as `delegate:pacioli-lead` sent with `approverKind: "human"` is stored as a Human's decision. So a Delegate always sends `delegate` (the UI's "Delegate", `--kind delegate`); the record can't tell otherwise.
 - **Approve is withheld** when the batch fails its integrity check or is invalid, when a document changed since the request, or when a document does not balance. Reject stays available. The server enforces its own rules regardless. This only makes the UI stricter.
 - **Money.** Amounts are exact decimal strings, never floats. They are grouped by thousands, shown with the currency's decimals (VND 0, USD 2), and right-aligned. Non-zero digits beyond those decimals are shown, never rounded away. Account and party names are shown as stored. Labels go through one translation table (`ui/src/lib/i18n.ts`), in English and Vietnamese.
@@ -504,3 +514,13 @@ Signed in, the UI also shows the books, read-only, from the `/api/view/…` rout
 | Agent activity: newest first, paged, each action linking to what it touched | `#/activity` | `agent-actions` |
 
 Balances, totals and differences are shown as the API returns them. The only arithmetic in the browser is a consistency check of a ledger against itself: the opening, plus every line, must give each running balance and the closing, in the company currency and on a foreign account in its own. If it doesn't, the page shows a warning. The approvals list moved from `#/` to `#/approvals`.
+
+## Donor values and letters (#91)
+
+Two approver-token POSTs for the Donors page. Neither posts nor changes an approval; both leave an `AuditRecord`.
+
+- `POST /api/approvals/contribution-value` `{ schemaName, name, row?, value, description?, approverId, approverKind, reason }`: a contribution line's value in return, as `set_contribution_value`. Answers `{ contributionValue }`.
+- `POST /api/approvals/donor-letter` `{ party, year, approverId, approverKind, reason }`: the donor's letter for the year, as `print_donor_letter`, recorded as produced. Answers `{ letter }` (`pdfBase64`, `fileName`, `sha256`, `acknowledgment`, `covered`).
+
+The agent token is refused (403), as on every approver route.
+

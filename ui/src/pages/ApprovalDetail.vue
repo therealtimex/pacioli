@@ -23,6 +23,7 @@ import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import {
   approvalAgainVia,
+  askedAgainWords,
   canRequestOwnAgain,
   refusalText,
   requestAgainBody,
@@ -37,6 +38,7 @@ import DecidePanel from '../components/DecidePanel.vue';
 import DecisionRecord from '../components/DecisionRecord.vue';
 import DocumentContent from '../components/DocumentContent.vue';
 import SourceFiles from '../components/SourceFiles.vue';
+import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import { SOURCE_DOCUMENTS, signedSources } from '../lib/sources';
 import type { EnteredUnit } from '../lib/catalog';
 import { fetchEntered } from '../lib/useEntered';
@@ -180,23 +182,8 @@ const newerRequest = computed(
 /** #87 (Product/UX r168): who asked again, for whose draft, after which. */
 const askedAgainText = computed(() => {
   const g = approval.value?.askedAgain;
-  if (!g) return '';
-  const at = g.at ? when(g.at) : '';
-  const asked =
-    g.draftedBy && !samePerson(g.by, g.draftedBy)
-      ? t('own.askedAgainFor', { by: g.by, at, drafter: g.draftedBy })
-      : t('own.askedAgainBy', { by: g.by, at });
-  const check = g.earlier.signatureCheck;
-  const why =
-    g.earlier.status === 'approved' && (check === 'earlierKey' || check === 'noKey')
-      ? t('own.earlierKey', { id: g.earlier.id })
-      : g.earlier.status === 'approved' && check === 'invalid'
-      ? t('own.earlierInvalid', { id: g.earlier.id })
-      : '';
-  return why ? `${asked} ${why}` : asked;
+  return g ? askedAgainWords(g, t, when) : '';
 });
-const samePerson = (a: string, b: string) =>
-  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 async function requestOwnAgain() {
   const a = approval.value;
@@ -500,6 +487,8 @@ usePageTitle(() =>
         on-approval
         boxed
       />
+      <!-- #96: a claim's lines without a receipt; not part of what is signed. -->
+      <ClaimReceiptsNote :claim="approval.claimReceipts" />
 
       <DecisionRecord
         v-if="approval.decision"
@@ -508,6 +497,7 @@ usePageTitle(() =>
         :drafted-by="approval.draftedBy"
         :effective-status="approval.effectiveStatus"
         :again-via="approvalAgainVia(approval)"
+        :newer="newerRequest"
       />
 
       <DecidePanel

@@ -100,6 +100,16 @@ const again = computed(
     !batch.loading.value &&
     canRequestAgain(s.data.value, batch.data.value ?? null)
 );
+/**
+ * #87 S4 (lead r173): an approved session whose batch can't post (asked
+ * for again below) says "Needs a new request", not "Approved".
+ */
+const statusWords = computed(() => {
+  const st = s.data.value?.status ?? '';
+  return st === 'approved' && again.value
+    ? t('status.unverifiable')
+    : t(tillStatusKey(st) ?? st);
+});
 const send = useTillSend();
 const requester = send.sender<Record<string, unknown>, CloseResult>(
   'request',
@@ -188,7 +198,7 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
             cashier: s.data.value.cashier,
           })
         }}<CashierMark :login="s.data.value.cashierLogin" /> ·
-        {{ t(tillStatusKey(s.data.value.status) ?? s.data.value.status) }}
+        {{ statusWords }}
         <span
           v-if="s.data.value.batch && cashier"
           class="id ml-1"

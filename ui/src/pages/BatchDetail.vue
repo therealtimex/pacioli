@@ -23,9 +23,18 @@ import { documentTypeName } from '../lib/docTypes';
 import { amt, dateRange, when } from '../lib/format';
 import { driftWords, itemStateText } from '../lib/drift';
 import { api, handleError, token } from '../lib/useApi';
-import { draftedByText, requesterText } from '../lib/cashierNames';
+import {
+  cashierName,
+  draftedByText,
+  requesterText,
+} from '../lib/cashierNames';
 import { ApiError, isTokenRefusal } from '../lib/api';
-import { batchAgainVia, batchStopText, refusalText } from '../lib/ownDraft';
+import {
+  askedAgainWords,
+  batchAgainVia,
+  batchStopText,
+  refusalText,
+} from '../lib/ownDraft';
 import { checkBuild } from '../lib/build';
 import { fetchCreatingReason, type AgentActionsView } from '../lib/views';
 import Alert from '../components/ui/Alert.vue';
@@ -43,6 +52,7 @@ import { signedSources } from '../lib/sources';
 import DocumentLine from '../components/DocumentLine.vue';
 import SettlesList from '../components/SettlesList.vue';
 import ImportSourceNote from '../components/ImportSourceNote.vue';
+import ClaimReceiptsNote from '../components/ClaimReceiptsNote.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import LapsedNote from '../components/LapsedNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
@@ -121,6 +131,16 @@ function setAll(show: boolean) {
 
 // The agent's step (submit_batch); a batch asked for in the UI (#11) is
 // posted from here instead (ownPost).
+/**
+ * #87 S3 (lead r173): a till session's newer batch says who asked, for
+ * whose draft, and why the batch it replaced didn't stand.
+ */
+const askedAgainText = computed(() => {
+  const g = batch.value?.askedAgain;
+  return g
+    ? askedAgainWords(g, t, when, (w) => cashierName(w) ?? w)
+    : '';
+});
 const posting = computed(() =>
   batch.value && !batch.value.draftedBy ? postingNotice(batch.value) : null
 );
@@ -336,7 +356,13 @@ const typeName = (
           }}
         </p>
         <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
-          {{ draftedByText(batch.draftedBy) }}
+          {{
+            draftedByText(
+              batch.draftedBy,
+              Boolean(tillSectionOf(batch.summary)) ||
+                batch.requestedBy.startsWith('till:')
+            )
+          }}
         </p>
         <p class="break-words">
           <span class="text-text-muted"
@@ -348,6 +374,9 @@ const typeName = (
         </p>
       </header>
 
+      <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
+        askedAgainText
+      }}</Alert>
       <LapsedNote
         :lapsed="batch.lapsed"
         :refusals="batch.submitRefusals ?? []"
@@ -597,6 +626,7 @@ const typeName = (
         :effective-status="batch.effectiveStatus"
         :again-via="batchAgainVia(batch)"
         :till-session="tillSectionOf(batch.summary)?.session ?? null"
+        :newer="batch.supersededBy ?? null"
       />
 
       <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
@@ -714,6 +744,11 @@ const typeName = (
             <ImportSourceNote
               v-if="item.importSource"
               :source="item.importSource"
+              class="mt-1 ml-0 sm:ml-11"
+            />
+            <!-- #96: a claim's lines without a receipt (not signed). -->
+            <ClaimReceiptsNote
+              :claim="item.claimReceipts"
               class="mt-1 ml-0 sm:ml-11"
             />
             <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">

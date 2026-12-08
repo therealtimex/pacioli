@@ -34,7 +34,8 @@
  * cash flow's `unclassified` has a row); a cash flow and an equity
  * classification setting the company made (each the default it replaces,
  * so no figure moves; `basis.settings`); 2026 closed with #35's closing
- * entries (a 2027 comparison's `comparative.closingEntries`). All names
+ * entries (a 2027 comparison's `comparative.closingEntries`); an opening
+ * entry on 2026-01-01 (the cash flow's `basis.openingEntryDetails`). All names
  * and figures are made up (shared rule 9).
  */
 import { Fyo } from 'fyo';
@@ -106,9 +107,13 @@ async function rent(date: string, amount: number, dims: Any = {}) {
   await je.submit();
 }
 
-async function entry(date: string, lines: [string, number, number][]) {
+async function entry(
+  date: string,
+  lines: [string, number, number][],
+  entryType = 'Journal Entry'
+) {
   const je = fyo.doc.getNewDoc(ModelNameEnum.JournalEntry, {
-    entryType: 'Journal Entry',
+    entryType,
     date: at(date),
   });
   for (const [account, debit, credit] of lines) {
@@ -182,6 +187,16 @@ test('setup: a US company, a group of two branches, a project, 2026 closed, 2027
       for: 'Both',
     })
     .sync();
+  // Lead r111 (#85): an opening entry where the books start, so the cash
+  // flow's basis.openingEntryDetails has an element to walk.
+  await entry(
+    '2026-01-01',
+    [
+      ['Cash', 500, 0],
+      ['Capital Stock', 0, 500],
+    ],
+    'Opening Entry'
+  );
   await sale('2026-03-10', [
     { rate: 100, costCenter: 'East', project: 'Alpha' },
     { rate: 200, costCenter: 'West' },
