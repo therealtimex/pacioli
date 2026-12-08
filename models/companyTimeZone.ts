@@ -238,15 +238,23 @@ export function countryTimeZone(
 }
 
 /**
- * The zone to store when a company is set up: the one given (checked by
- * the caller), else the country's when it has one; null (nothing stored)
- * when the country has none, so the owner is asked rather than told UTC.
+ * The zone to store when a company is set up: only the one given (checked
+ * by the caller); null otherwise, nothing stored. #84 (lead core2 r106,
+ * verifier ui-verify r26 note 2): a zone from the country isn't stored, so
+ * it reads `country`, as a file made before #84 does, and "Use the
+ * country's" means something. Companies set up between P1 and r106 keep
+ * their stored row (no migration).
  */
-export function setupTimeZone(
-  country: string,
-  given?: string | null
-): string | null {
-  if (given) return given;
+export function setupTimeZone(given?: string | null): string | null {
+  return given ? given : null;
+}
+
+/**
+ * The zone a new company of this country (its name, e.g. `Vietnam`) reads
+ * from its country, or null when it has several or none (the owner picks).
+ * Shown at setup; never stored by setup.
+ */
+export function countryZoneFor(country: string): string | null {
   const derived = countryTimeZone(getCountryCodeFromCountry(country));
   return derived.timeZoneSource === 'country' ? derived.timeZone : null;
 }
@@ -270,15 +278,89 @@ export async function storedTimeZone(fyo: Fyo): Promise<string | null> {
   );
 }
 
-/** The company's zone: the stored one, else its country's (nothing written). */
-export async function companyTimeZone(fyo: Fyo): Promise<CompanyTimeZone> {
-  const stored = await storedTimeZone(fyo);
-  if (stored) return { timeZone: stored, timeZoneSource: 'set' };
-  const code =
+/** The company's country code, from the file (`vn`), or '' when unknown. */
+async function companyCountryCode(fyo: Fyo): Promise<string> {
+  return (
     (await storedSingle(fyo, ModelNameEnum.SystemSettings, 'countryCode')) ??
     getCountryCodeFromCountry(
       (await storedSingle(fyo, ModelNameEnum.AccountingSettings, 'country')) ??
         ''
-    );
-  return countryTimeZone(code);
+    )
+  );
+}
+
+/** The company's zone: the stored one, else its country's (nothing written). */
+export async function companyTimeZone(fyo: Fyo): Promise<CompanyTimeZone> {
+  const stored = await storedTimeZone(fyo);
+  if (stored) return { timeZone: stored, timeZoneSource: 'set' };
+  return countryTimeZone(await companyCountryCode(fyo));
+}
+
+/** #84 (lead core2 r105 item 2): the company's country's own zones. */
+export async function companyCountryTimeZones(fyo: Fyo): Promise<string[]> {
+  return countryTimeZones(await companyCountryCode(fyo));
+}
+
+/**
+ * #84 (lead core2 r105 item 2): a country's own zones, so a page can list
+ * them first: Pacioli's zone for the country first (when it has one), then
+ * countryInfo's, each as `timeZoneName` keeps it (IANA's spelling), once.
+ * Empty for a country countryInfo lists no zone for.
+ */
+export function countryTimeZones(
+  countryCode: string | null | undefined
+): string[] {
+  const code = (countryCode ?? '').trim().toLowerCase();
+  if (!code) return [];
+  const out: string[] = [];
+  const add = (z: unknown) => {
+    const name = timeZoneName(z);
+    if (name && !out.includes(name)) out.push(name);
+  };
+  add(COUNTRY_TIME_ZONES[code]);
+  for (const info of Object.values(getCountryInfo()))
+    if (info?.code === code) for (const z of info.timezones ?? []) add(z);
+  return out;
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * The wall clock an instant shows in a zone, `YYYY-MM-DDTHH:mm:ss` (no
+ * zone: say which beside it). Seconds are kept; `hourCycle: 'h23'`, so
+ * midnight is 00, never 24.
+ */
+export function wallClockIn(at: Date, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(at);
+  const get = (type: string) =>
+    Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return `${String(get('year')).padStart(4, '0')}-${pad2(get('month'))}-${pad2(
+    get('day')
+  )}T${pad2(get('hour'))}:${pad2(get('minute'))}:${pad2(get('second'))}`;
+}
+
+/** The calendar date an instant falls on in a zone, `YYYY-MM-DD`. */
+export function dateIn(at: Date, timeZone: string): string {
+  return wallClockIn(at, timeZone).slice(0, 10);
+}
+
+/**
+ * #84 (lead core2 r105 item 4): the company's today, in its zone, not the
+ * machine's: a till sale at 23:30 in Ho Chi Minh is dated that day though
+ * the machine's clock is in Los Angeles (or UTC) and already says another.
+ */
+export async function companyToday(
+  fyo: Fyo,
+  now: Date = new Date()
+): Promise<string> {
+  return dateIn(now, (await companyTimeZone(fyo)).timeZone);
 }

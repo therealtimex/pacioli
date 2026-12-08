@@ -31,7 +31,7 @@ import {
 } from 'models/inventory/Point of Sale/tillSessionCore';
 import { getAddedLPWithGrandTotal } from 'models/helpers';
 import { ModelNameEnum } from 'models/types';
-import { toCalendarDate } from 'utils/dates';
+import { companyToday } from 'models/companyTimeZone';
 import {
   describeBatch,
   getBatch,
@@ -414,7 +414,12 @@ function saleLines(v: unknown): SaleLine[] {
   return lines;
 }
 
-const today = () => toCalendarDate(new Date()) ?? '';
+/**
+ * #84 (lead core2 r105 item 4): the company's today, in its zone, not the
+ * machine's: a sale or return at 23:30 company time is dated that day
+ * wherever the machine's clock is. Read in the caller's transaction.
+ */
+const today = (fyo: Fyo) => companyToday(fyo);
 
 /**
  * lead r160 (#80 follow-up): the sale's customer, refused by reason before
@@ -498,7 +503,9 @@ async function draftSaleInvoice(
   body: Record<string, unknown>,
   actor: TillActor | undefined
 ): Promise<Doc> {
-  const date = body.soldAt ? String(body.soldAt).slice(0, 10) : today();
+  const date = body.soldAt
+    ? String(body.soldAt).slice(0, 10)
+    : await today(fyo);
   const customer = String(body.customer ?? '');
   await refuseCustomer(fyo, session, customer, actor);
   const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
@@ -989,7 +996,7 @@ export async function recordReturn(
           }
         }
         const ret = (await (orig as Invoice).getReturnDoc()) as Doc;
-        await ret.set('date', dateFromISO(today()));
+        await ret.set('date', dateFromISO(await today(fyo)));
         // The core's return rows are the invoice lines its posted returns
         // left anything on, in line order (getReturnableByLine without
         // drafts > 0).
@@ -1036,7 +1043,7 @@ export async function recordReturn(
             shipped[0].name
           );
           back = (await (shp as StockTransfer).getReturnDoc()) as Doc;
-          await back.set('date', dateFromISO(today()));
+          await back.set('date', dateFromISO(await today(fyo)));
           const br = back.items as Doc[];
           // #66: the goods back per shipment line, as the note: each row has
           // what posted returns left on its line (getReturnDoc), less this

@@ -15,6 +15,7 @@
  * - selling by weight: 1.25 kg of bananas, posted, the stock 1.25 less.
  */
 import test from 'tape';
+import { companyToday } from 'models/companyTimeZone';
 import { aYearFromToday, getTestFyo, testToday } from 'tests/helpers';
 import { toCalendarDate } from 'utils/dates';
 import { decideBatch } from '../batches';
@@ -523,8 +524,12 @@ test("cash tendered: stored on the cash payment; a split tender's change comes f
 test('selling by weight: 1.25 kg, posted, the stock 1.25 less', async (t) => {
   const qty = async () =>
     (
-      // #57: as of today, the till sale's date.
-      await read('get_stock_balance', { asOf: testToday(), item: 'Chuối' })
+      // #57: as of the till sale's date; #84 (core2 r105): the company's
+      // today, not the machine's (Ho Chi Minh's is ahead of UTC's at night).
+      await read('get_stock_balance', {
+        asOf: await companyToday(fyo),
+        item: 'Chuối',
+      })
     ).rows.reduce((x: number, r: Any) => x + Number(r.quantity), 0);
   const before = await qty();
   const sale = await till([n.session, 'sales'], {

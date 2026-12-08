@@ -19,6 +19,7 @@ import fontkit from '@pdf-lib/fontkit';
 import fs from 'fs';
 import path from 'path';
 import { PDFDocument, PDFFont, rgb } from 'pdf-lib';
+import { wallClockIn } from 'models/companyTimeZone';
 import { AgentToolError } from '../errors';
 import { PRINT_LANGUAGES, PrintLanguage, printLanguage } from './language';
 import { AmountStyle, formatAmount, formatQuantity } from './numberFormat';
@@ -54,8 +55,17 @@ export interface ReceiptModel {
   number: string;
   session: string;
   till: string;
-  /** Local date and time of the sale, ISO 8601. */
+  /**
+   * When the sale was made: an instant, ISO 8601 in UTC (`…Z`), or its
+   * date only (`YYYY-MM-DD`) when no time is stored. #84 (lead core2 r105
+   * item 3): before, the machine's wall clock with no zone.
+   */
   at: string;
+  /**
+   * #84: the company's IANA zone; the receipt prints `at` in it, named
+   * (`2026-12-07 23:30 Asia/Ho_Chi_Minh`). Absent: `at` printed as given.
+   */
+  timeZone?: string;
   customer: string;
   currency: string;
   lines: ReceiptLine[];
@@ -170,7 +180,19 @@ const negate = (v: string) =>
   v.trim().startsWith('-') ? v.trim().slice(1) : `-${v.trim()}`;
 
 /** "2026-07-15T14:32:05" → "2026-07-15 14:32" (as recorded, no zone shift). */
-export function receiptTime(at: string): string {
+export function receiptTime(at: string, timeZone?: string): string {
+  // #84 (lead core2 r105 item 3): an instant (it carries `Z` or an offset)
+  // in the company's zone, the zone named, so nobody reads it as theirs.
+  if (
+    timeZone &&
+    /T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/i.test(at)
+  ) {
+    const d = new Date(at);
+    if (!Number.isNaN(d.getTime())) {
+      const wall = wallClockIn(d, timeZone);
+      return `${wall.slice(0, 10)} ${wall.slice(11, 16)} ${timeZone}`;
+    }
+  }
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/.exec(at);
   return m ? [m[1], m[2]].filter(Boolean).join(' ') : at;
 }
@@ -327,7 +349,7 @@ function lay(m: ReceiptModel, l: ReceiptLayout) {
     center: true,
   });
   l.para(fill(t.number, { number: m.number }), { center: true, bold: true });
-  l.para(receiptTime(m.at), { center: true });
+  l.para(receiptTime(m.at, m.timeZone), { center: true });
   l.para(
     fill(m.till ? t.session : t.sessionOnly, {
       session: m.session,

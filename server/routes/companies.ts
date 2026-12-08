@@ -4,6 +4,10 @@
  *
  * - `GET /api/session` (an approver token): the company that token is for,
  *   so the approval UI signs in by token and names the company.
+ *   #84 (lead core2 r105 item 1): with its time zone (`timeZone`,
+ *   `timeZoneSource`, as `get_company_context` has them), for a cashier
+ *   too, who can't read `/api/view/company`. r106 item 2: each row of
+ *   `GET /api/companies` carries its own company's zone too.
  * - `GET /api/companies` (an approver token): with `main`'s, the
  *   installation owner's, every company (id and name, and folders that
  *   didn't open); with any other company's, only that company.
@@ -43,7 +47,11 @@ import {
   createCompanyFolder,
 } from '../companyFolders';
 import { offeredCountries } from '../companySetup';
-import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
+import {
+  companyTimeZone,
+  timeZoneName,
+  timeZoneRefusal,
+} from 'models/companyTimeZone';
 import { NewCompanyOptions } from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
@@ -136,12 +144,30 @@ async function describe(id: string, fyo: Fyo | null) {
 
 const company = () => currentCompany() ?? mainCompany();
 
+/**
+ * #84 (lead core2 r105/r106): a company's zone as `get_company_context`
+ * gives it (the one source), from that company's own file; nulls when its
+ * file isn't open.
+ */
+async function zoneOf(fyo: Fyo | null) {
+  return fyo
+    ? await companyTimeZone(fyo)
+    : { timeZone: null, timeZoneSource: null };
+}
+
+/** A company as the session and the companies list describe it. */
+async function describeWithZone(id: string, fyo: Fyo | null) {
+  return { ...(await describe(id, fyo)), ...(await zoneOf(fyo)) };
+}
+
 async function session(ctx: RouteContext) {
   try {
     // #65: a cashier signs in too; the role decides what the page offers.
     const who = authorizeTill(ctx.req.headers);
     const c = company();
-    const described = await describe(c.id, c.fyo());
+    // #84 (lead core2 r105): the zone the pages show times in, from the one
+    // source `get_company_context` reads.
+    const described = await describeWithZone(c.id, c.fyo());
     return who.kind === 'cashier'
       ? { company: described, role: 'cashier', cashier: who.cashier }
       : { company: described, role: 'approver' };
@@ -157,7 +183,7 @@ async function list(ctx: RouteContext) {
     if (c.id !== MAIN_COMPANY)
       return {
         owner: false,
-        companies: [await describe(c.id, c.fyo())],
+        companies: [await describeWithZone(c.id, c.fyo())],
         broken: [],
       };
     return {
@@ -165,7 +191,8 @@ async function list(ctx: RouteContext) {
       // #83: which workspace keeps each company (the owner's list only).
       companies: await Promise.all(
         companies().map(async (x) => ({
-          ...(await describe(x.id, x.fyo())),
+          // #84 (lead core2 r106 item 2): each company's own zone.
+          ...(await describeWithZone(x.id, x.fyo())),
           workspace: bindingOf(x.id),
           // #83 P3: the owner sees a further company's workspace refusal.
           workspaceRefusal: workspaceRefusal(x.id),

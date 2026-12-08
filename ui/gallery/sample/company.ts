@@ -55,6 +55,14 @@ export const COMPANY: CompanyView = {
   ],
   timeZone: 'America/Chicago',
   timeZoneSource: 'set',
+  // #84 (core2 r105): the country's own zones (the server sends the US's 29;
+  // a few here).
+  countryTimeZones: [
+    'America/Chicago',
+    'America/Denver',
+    'America/Los_Angeles',
+    'America/New_York',
+  ],
 };
 
 /** Made-up parties of the sample company. */

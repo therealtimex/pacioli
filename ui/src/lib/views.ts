@@ -44,6 +44,8 @@ export interface CompanyView {
   timeZone?: string;
   /** Stored (`set`), the country's, or UTC for want of one (`fallback`). */
   timeZoneSource?: 'set' | 'country' | 'fallback';
+  /** #84 (core2 r105): the country's own zones, its setup zone first. */
+  countryTimeZones?: string[];
 }
 
 export interface PlainTrialBalance {
