@@ -323,14 +323,74 @@ test('two budgets of overlapping years naming a project: refused until `budgets`
     ['Events 2025', 'Events 2025 revised'],
     'naming the two budgets'
   );
+  t.ok(
+    /in Events 2025 and Events 2025 revised, both for 2025/.test(e.message),
+    `in words: ${e.message}`
+  );
+  t.deepEqual(
+    e.details?.overlaps,
+    [
+      {
+        projects: [F25],
+        budgets: [
+          { name: 'Events 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+          {
+            name: 'Events 2025 revised',
+            fromDate: '2025-01-01',
+            toDate: '2025-12-31',
+          },
+        ],
+      },
+    ],
+    'v2 (S2-1): every overlap, for the page to offer a choice of one in each'
+  );
+  const both = await refused(() =>
+    read('get_project_comparison', {
+      projects: [F24, F25],
+      budgets: ['Events 2025', 'Events 2025 revised'],
+    })
+  );
+  t.deepEqual(
+    [both.code, both.details?.field],
+    ['CONFLICT', 'budgets'],
+    'v2 (S2-1): choosing both overlapping budgets is refused as the default is (no double count)'
+  );
+  // v2 (S2-1): `budgets` chooses only between budgets that overlap; the
+
+  // rest (Events 2024: Festival 2024's budget and 2025's deposit) count.
+
   const c = await read('get_project_comparison', {
     projects: [F24, F25],
-    budgets: ['Events 2024', 'events 2025 REVISED'],
+    budgets: ['events 2025 REVISED'],
   });
   t.deepEqual(
     c.budgets,
     ['Events 2024', 'Events 2025 revised'],
-    'the budgets counted'
+    'the budgets counted: the chosen one and every budget that overlaps none'
+  );
+  t.equal(
+    c.expense.accounts.find((r: Any) => r.account === a.food).projects[0]
+      .budget,
+    '8000.00',
+    'Festival 2024 keeps its budget (Events 2024)'
+  );
+  t.deepEqual(
+    c.overlaps,
+    [
+      {
+        projects: [F25],
+        budgets: [
+          { name: 'Events 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+          {
+            name: 'Events 2025 revised',
+            fromDate: '2025-01-01',
+            toDate: '2025-12-31',
+          },
+        ],
+        counted: 'Events 2025 revised',
+      },
+    ],
+    'the answer says which of the overlap was counted'
   );
   const food = c.expense.accounts.find((r: Any) => r.account === a.food);
   t.equal(
@@ -341,7 +401,7 @@ test('two budgets of overlapping years naming a project: refused until `budgets`
   t.equal(food.projects[1].percentOfBudget, '96.0');
   const csv = await read('get_project_comparison', {
     projects: [F24, F25],
-    budgets: ['Events 2024', 'Events 2025 revised'],
+    budgets: ['Events 2025 revised'],
     format: 'csv',
   });
   const lines = csv.csv.trim().split('\n');
@@ -358,23 +418,24 @@ test('two budgets of overlapping years naming a project: refused until `budgets`
   t.ok(
     lines.some(
       (l: string) =>
-        l.startsWith(`expense,,,total,${F25},`) &&
-        l.endsWith(',Events 2024 (2024); Events 2025 revised (2025)')
+        l.startsWith(`expense,Total expense,,total,${F25},`) &&
+        l.endsWith(',Events 2024 (2024) + Events 2025 revised (2025)')
     ),
-    'v2 (lead): the total row names the budgets summed for the project, with their year'
+    'v2 (lead, S4): the total row is named and names the budgets summed for the project, with their year'
   );
   t.ok(
     lines.some(
       (l: string) =>
-        l.startsWith(`net,,,net,${F25},`) &&
-        l.endsWith(',Events 2024 (2024); Events 2025 revised (2025)')
+        l.startsWith(`net,Net,,net,${F25},`) &&
+        l.endsWith(',Events 2024 (2024) + Events 2025 revised (2025)')
     ),
     'the net row, too'
   );
   t.ok(
     lines.some(
       (l: string) =>
-        l.startsWith(`net,,,net,${F24},`) && l.endsWith(',Events 2024 (2024)')
+        l.startsWith(`net,Net,,net,${F24},`) &&
+        l.endsWith(',Events 2024 (2024)')
     ),
     "Festival 2024's own budgets"
   );
@@ -403,7 +464,7 @@ test('two budgets of overlapping years naming a project: refused until `budgets`
   );
   const v = await view('project-comparison', {
     projects: JSON.stringify([F24, F25]),
-    budgets: 'Events 2024,Events 2025 revised',
+    budgets: 'Events 2025 revised',
   });
   t.equal(v.status, 200, 'the view takes a JSON array too');
   t.deepEqual(v.payload.net, c.net, 'and gives the same figures');
@@ -416,13 +477,13 @@ test('two budgets of overlapping years naming a project: refused until `budgets`
 
 test('v2 (R2): set_budget finds a project and a cost centre whatever the letter case, and stores their names', async (t) => {
   const out = await write('set_budget', {
-    name: 'Case 2025',
-    fromDate: '2025-01-01',
-    toDate: '2025-12-31',
+    name: 'Case 2026',
+    fromDate: '2026-01-01',
+    toDate: '2026-12-31',
     lines: [
       {
         account: a.food,
-        period: '2025-02',
+        period: '2026-02',
         amount: '10',
         project: '  festival 2025 ',
         costCenter: 'MAIN STAGE',
@@ -436,13 +497,13 @@ test('v2 (R2): set_budget finds a project and a cost centre whatever the letter 
   );
   const c = await read('get_project_comparison', {
     projects: [F25],
-    budgets: ['Events 2024', 'Events 2025', 'Case 2025'],
+    budgets: ['Events 2025'],
   });
   t.equal(
     c.expense.accounts.find((r: Any) => r.account === a.food).projects[0]
       .budget,
     '8510.00',
-    'and the comparison counts the line (2,000 + 6,500 + 10)'
+    'and the comparison counts the line (2,000 + 6,500 + 10: Events 2024 and Case 2026 overlap nothing, so they count)'
   );
 });
 
