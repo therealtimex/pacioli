@@ -7,10 +7,12 @@
  *   `main`, `companies/<id>/workspace.json` for the others. It holds the
  *   workspace's slug, when and how it was bound: never a key, nor any part
  *   or digest of one. With `main` in memory (no data folder), in memory.
- * - Read from every folder (archived and unopened ones too, so their
- *   workspaces stay theirs) when the boot opens the folders, then kept
- *   here (verifier r75 note 2: a copied folder is logged at the boot, not
- *   at the first call).
+ * - Read from every folder but an archived one (unopened ones too, so
+ *   their workspaces stay theirs) when the boot opens the folders, then
+ *   kept here (verifier r75 note 2: a copied folder is logged at the boot,
+ *   not at the first call). tools r122 (lead r121 S3): an archived company
+ *   holds no workspace; archiving takes its file away (releaseWorkspace),
+ *   and unarchiving doesn't bring a link back: the owner links it.
  * - The agent says where it calls from with `X-Pacioli-Workspace`. The key
  *   is the boundary (one per company, its secret scoped to one workspace);
  *   the header catches a key in the wrong workspace, as X-Pacioli-Company
@@ -25,6 +27,11 @@ import path from 'path';
 import { MAIN_COMPANY } from '../agent-tools/companyContext';
 
 export const WORKSPACE_FILE = 'workspace.json';
+/**
+ * companyFolders' ARCHIVED_FILE, the archived folder's marker. Not imported:
+ * companyFolders imports this file (a test checks the two are the same).
+ */
+export const ARCHIVED_MARK = 'archived.json';
 /** A workspace slug as Pacioli keeps it: lowercased, at most 100. */
 export const WORKSPACE_SLUG = /^[a-z0-9][a-z0-9._-]{0,99}$/;
 
@@ -125,7 +132,10 @@ function loaded(): Map<string, WorkspaceBinding> {
       for (const id of fs.readdirSync(root).sort())
         if (
           id !== MAIN_COMPANY &&
-          fs.statSync(path.join(root, id)).isDirectory()
+          fs.statSync(path.join(root, id)).isDirectory() &&
+          // tools r122 (lead r121 S3): an archived company holds none, even
+          // if its file outlived the archive (a failed delete).
+          !fs.existsSync(path.join(root, id, ARCHIVED_MARK))
         )
           ids.push(id);
     } catch {
@@ -209,7 +219,8 @@ function strayOf(slug: string): Set<string> {
 function forget(
   companyId: string,
   slug: string,
-  settle: BoundBy | false = false
+  settle: BoundBy | false = false,
+  why = 'was linked to another workspace'
 ): void {
   strays.get(slug)?.delete(companyId);
   const c = contests.get(slug);
@@ -250,7 +261,7 @@ function forget(
   }
   strays.get(slug)?.delete(last);
   console.log(
-    `[pacioli] company ${companyId} was linked to another workspace, so company ${last}, set to workspace ${slug} from the same time, is linked to it ${how}`
+    `[pacioli] company ${companyId} ${why}, so company ${last}, set to workspace ${slug} from the same time, is linked to it ${how}`
   );
 }
 
@@ -370,4 +381,57 @@ export function unbindWorkspace(companyId: string): WorkspaceBinding | null {
       );
     }
   return was;
+}
+
+/**
+ * tools r122 (lead r121 S3): the company was archived, so it holds no
+ * workspace. Its file goes (throws on a failed delete; the archive stands
+ * and the boot skips an archived folder anyway).
+ * - Linked: the workspace is free, and other folders' stray files naming it
+ *   go too, as at an unlink (a restart would link one of them).
+ * - In a tie: it leaves it. A tie of two ends: the one left is linked to the
+ *   workspace now, by the owner's act, as the only company left set to it,
+ *   as when the owner links the other elsewhere (forget()). Its alert isn't
+ *   closed: a tied refusal from before reads in the past (settledAt), as
+ *   after the other company's first call.
+ * Returns what it held and the company linked as the one left, if any.
+ */
+export function releaseWorkspace(companyId: string): {
+  released: WorkspaceBinding | null;
+  settled: string | null;
+} {
+  const was = bindingOf(companyId);
+  const tie = contestOf(companyId);
+  const file = fileOf(companyId);
+  if (file) fs.rmSync(file, { force: true });
+  loaded().delete(companyId);
+  for (const [slug, set] of [...strays])
+    if (set.has(companyId)) forget(companyId, slug, 'owner', 'was archived');
+  if (was)
+    try {
+      clearStrays(was.workspaceSlug, companyId);
+    } catch (e) {
+      console.error(
+        `[pacioli] a stray ${WORKSPACE_FILE} naming workspace ${
+          was.workspaceSlug
+        } can't be removed (${
+          (e as Error).message
+        }): a restart may link its company to that workspace`
+      );
+    }
+  const left = tie?.with.length === 1 ? tie.with[0] : null;
+  const leftLink = left ? bindingOf(left) : null;
+  const settled =
+    left &&
+    leftLink?.settled === true &&
+    leftLink.workspaceSlug === tie?.workspaceSlug
+      ? left
+      : null;
+  if (was || tie)
+    console.log(
+      `[pacioli] company ${companyId} was archived: it holds no workspace now${
+        was ? ` (it was linked to ${was.workspaceSlug})` : ''
+      }`
+    );
+  return { released: was, settled };
 }

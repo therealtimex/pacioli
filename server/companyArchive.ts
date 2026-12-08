@@ -49,6 +49,7 @@ import {
 import {
   bindingOf,
   bindWorkspace,
+  releaseWorkspace,
   companyBoundTo,
   unbindWorkspace,
   WORKSPACE_FILE,
@@ -273,7 +274,31 @@ export async function archiveCompany(
     );
   }
   setArchived({ id, name, archivedAt });
-  await auditOwner('company_archive', who, { id, name, archivedAt });
+  // tools r122 (lead r121 S3): an archived company holds no workspace. If
+  // it was in a tie of two, the one left is linked to it now (its alert
+  // stays, in the past tense). A failed delete is logged; the archive
+  // stands, and the boot skips an archived folder's file anyway.
+  let released: ReturnType<typeof releaseWorkspace> = {
+    released: null,
+    settled: null,
+  };
+  try {
+    released = releaseWorkspace(id);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error(
+      `[pacioli] company ${id} was archived, but its workspace.json can't be removed (${
+        (e as Error).message
+      }): it holds no workspace while archived; unarchiving removes it`
+    );
+  }
+  await auditOwner('company_archive', who, {
+    id,
+    name,
+    archivedAt,
+    workspaceReleased: released.released?.workspaceSlug ?? null,
+    workspaceSettled: released.settled,
+  });
   return { id, name, archivedAt };
 }
 
@@ -321,6 +346,20 @@ export async function unarchiveCompany(
         )}; nothing was opened. Move the copy aside, then unarchive ${id} again`
     );
   const dir = folderOf(id);
+  // tools r122 (lead r121 S3): unarchived, it holds no workspace (the owner
+  // links it). A workspace.json that outlived the archive (a failed delete)
+  // goes first, or a restart would link it; if it can't, nothing is opened.
+  try {
+    fs.rmSync(path.join(dir, WORKSPACE_FILE), { force: true });
+  } catch (e) {
+    throw new CompanyError(
+      500,
+      'workspace_not_saved',
+      `Company ${id} was not opened: its old ${WORKSPACE_FILE} can't be removed (${
+        (e as Error).message
+      })`
+    );
+  }
   // As the launcher does before a build opens a file (local-app/backup.js).
   // eslint-disable-next-line @typescript-eslint/no-var-requires
   const { backupBeforeOpen } = require('../local-app/backup') as {

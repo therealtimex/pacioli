@@ -2637,9 +2637,9 @@ export default language({
     'companies.act.what.rename':
       'Tylko nazwa firmy; jej identyfikator, księgi i klucze zostają.',
     'companies.act.what.archive':
-      '{name} zostanie zamknięta: jej klucze przestaną działać i nie będzie się otwierać. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
+      '{name} zostanie zamknięta: jej klucze przestaną działać, nie będzie się otwierać, a jej obszar roboczy zostanie zwolniony. Księgi zostają na dysku. Zatwierdzone, a niezaksięgowane dokumenty to blokują.',
     'companies.act.what.unarchive':
-      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami.',
+      'Najpierw kopia zapasowa {name}, potem ponowne otwarcie z jej własnymi kluczami, bez połączonego obszaru roboczego.',
     'companies.act.what.reveal':
       'Klucz zatwierdzającego pojawi się tylko na tej stronie, a pokazanie zostanie zapisane. Kto go ma, zatwierdza za {name}: nigdy nie dawaj go agentowi.',
     'companies.act.send.rename': 'Zmień nazwę',
