@@ -3,8 +3,7 @@
  */
 import path from 'path';
 import { companies, whileCompaniesOpen } from './companies';
-import { runInCompany } from '../agent-tools/companyContext';
-import { noteApproverKey } from '../agent-tools/approverKeyLog';
+import { noteApproverKeys } from './approverKeys';
 import { resetAgentRefusals } from './agentRefusals';
 import { closeCompanyFolders, openCompanyFolders } from './companyFolders';
 import http from 'http';
@@ -128,36 +127,6 @@ export async function startServer(
       resetCompanySetup();
     },
   };
-}
-
-/**
- * #87 3c (lead r170): each open company compares its approver key's id
- * with the one it last ran with and records a replacement (ids only). A
- * failure is said without the key and doesn't stop the start: the next
- * start compares again.
- */
-async function noteApproverKeys(): Promise<void> {
-  for (const company of companies()) {
-    const fyo = company.fyo();
-    if (!fyo) continue;
-    try {
-      const id = await runInCompany(company, () =>
-        noteApproverKey(fyo, company.approverToken())
-      );
-      if (id)
-        console.log(
-          `[pacioli] ${company.id}: the approver key was replaced since the last start; recorded as ${id}`
-        );
-    } catch (e) {
-      console.error(
-        `[pacioli] ${
-          company.id
-        }: the approver key's id could not be compared or stored (${
-          e instanceof Error ? e.name : 'error'
-        }); it is compared again at the next start`
-      );
-    }
-  }
 }
 
 function closeHttp(server: http.Server): Promise<void> {

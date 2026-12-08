@@ -170,14 +170,19 @@ test('a new company: the key id stored, nothing recorded; a decision under it', 
   t.equal(made.status, 200, 'a further company made');
   furtherFirst = made.json.approverToken;
   furtherAgent = made.json.agentToken;
+  t.equal(
+    storedId(furtherDb),
+    keyIdFor(furtherFirst),
+    "milestone v0.4.4 note 2: the further company's id stored when it is made, not at the next start"
+  );
 });
 
-test('the same keys again: the further company stores its id; nothing recorded anywhere', async (t) => {
+test('the same keys again: both keep their ids; nothing recorded anywhere', async (t) => {
   await restart(KEY_A);
   t.deepEqual(
     [storedId(dbPath), storedId(furtherDb)],
     [keyIdFor(KEY_A), keyIdFor(furtherFirst)],
-    "main keeps KEY_A's id; the further company's own, stored at this start"
+    "main keeps KEY_A's id; the further company its own"
   );
   t.deepEqual(
     [(await keyActions(KEY_A)).length, (await keyActions(furtherFirst)).length],
@@ -291,6 +296,111 @@ test('verifier r125 note 1: from the newest of several decisions when nothing wa
     [all.length, all[0]],
     [3, { from: keyIdFor(KEY_D), to: keyIdFor(KEY_E) }],
     "W5: a third record, from the stored KEY_D id, not the newest decision's (KEY_B)"
+  );
+  t.equal(storedId(dbPath), keyIdFor(KEY_E), "KEY_E's id stored");
+});
+
+test("milestone v0.4.4 note 2: with no stored id, a decision copied from another open company's file is passed over (the newest trusted one counts)", async (t) => {
+  // main: a decision under KEY_E, today's key.
+  const jv = await tool('create_draft_journal_entry', {
+    date: '2026-06-17',
+    userRemark: 'key log sample, third',
+    lines: [
+      { account: '6422', debit: '300' },
+      { account: '4111', credit: '300' },
+    ],
+  });
+  const req = await tool('request_approval', {
+    schemaName: 'JournalEntry',
+    name: jv.name,
+  });
+  const d = await call(
+    'POST',
+    `/api/approvals/${req.approval.id}/decide`,
+    KEY_E,
+    {
+      decision: 'approve',
+      approverId: 'owner-1',
+      approverKind: 'human',
+      reason: 'Checked, third.',
+    }
+  );
+  t.equal(d.status, 200, 'decided with KEY_E');
+  // The further company: a decision under its own key (KEY_C).
+  const further = async (name: string, input: Record<string, unknown>) => {
+    const r = await call('POST', `/api/agent-tools/${name}`, furtherAgent, {
+      idempotencyKey: `kl2-note2-${++seq}`,
+      agentId: 'keylog-agent',
+      reason: 'milestone note 2 test',
+      ...input,
+    });
+    if (!r.json.success) throw new Error(`${name}: ${r.text.slice(0, 300)}`);
+    return r.json.result as Any;
+  };
+  const fjv = await further('create_draft_journal_entry', {
+    date: '2026-06-17',
+    userRemark: 'further sample',
+    lines: [
+      { account: '6422', debit: '50' },
+      { account: '4111', credit: '50' },
+    ],
+  });
+  const freq = await further('request_approval', {
+    schemaName: 'JournalEntry',
+    name: fjv.name,
+  });
+  const fd = await call(
+    'POST',
+    `/api/approvals/${freq.approval.id}/decide`,
+    KEY_C,
+    {
+      decision: 'approve',
+      approverId: 'owner-2',
+      approverKind: 'human',
+      reason: 'Checked there.',
+    }
+  );
+  t.equal(fd.status, 200, 'decided in the further company with its key');
+  await running!.close();
+  running = undefined;
+  // Its row copied into main's file, decided after main's newest; main's
+  // stored id removed (a file from before the key log).
+  const src = new BetterSQLite3(furtherDb, { readonly: true });
+  const row = src
+    .prepare('SELECT * FROM AgentApproval WHERE name = ?')
+    .get(freq.approval.id) as Record<string, unknown>;
+  src.close();
+  t.equal(
+    row.keyId,
+    keyIdFor(KEY_C),
+    "the copied row names the further company's key"
+  );
+  const db = new BetterSQLite3(dbPath);
+  const copy = {
+    ...row,
+    name: 'APR-9001',
+    requestKey: `copied-${String(row.requestKey)}`,
+    decidedAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+  const cols = Object.keys(copy);
+  db.prepare(
+    `INSERT INTO AgentApproval (${cols
+      .map((c) => `"${c}"`)
+      .join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
+  ).run(...cols.map((c) => copy[c as keyof typeof copy] as never));
+  db.prepare("DELETE FROM SingleValue WHERE parent = 'ApproverKey'").run();
+  db.close();
+  t.equal(storedId(dbPath), null, 'main: no stored id');
+  await restart(KEY_E);
+  const all = (await keyActions(KEY_E)).map((a) => a.detail);
+  t.deepEqual(
+    all.length,
+    3,
+    "nothing recorded: the copied row (the further company's id) is passed over; main's newest own decision is KEY_E's"
+  );
+  t.notOk(
+    all.some((x) => x.from === keyIdFor(KEY_C)),
+    "no record names the further company's id as main's last"
   );
   t.equal(storedId(dbPath), keyIdFor(KEY_E), "KEY_E's id stored");
 });

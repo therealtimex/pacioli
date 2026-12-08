@@ -28,6 +28,7 @@ import {
   resetCompanies,
   setRefusedTokens,
 } from './companies';
+import { noteCompanyApproverKey } from './approverKeys';
 import { NewCompanyOptions, openCompanyFyo } from './core';
 import { loadWorkspaceBindings, setWorkspaceDataDir } from './workspaceBinding';
 
@@ -487,7 +488,11 @@ export async function createCompanyFolder(
     const fyo = await runInCompany(pending(id, approverToken, agentToken), () =>
       openCompanyFyo(path.join(dir, COMPANY_FILE), newCompany)
     );
-    registerCompany(contextOf(id, fyo, approverToken, agentToken));
+    const company = contextOf(id, fyo, approverToken, agentToken);
+    registerCompany(company);
+    // Milestone v0.4.4 note 2 (agent r173): its key's id stored now, not at
+    // the next start, so a decision copied in meanwhile can't stand for it.
+    await noteCompanyApproverKey(company);
     return { id, fyo, approverToken, agentToken };
   } catch (e) {
     broken.set(id, 'open_failed');
