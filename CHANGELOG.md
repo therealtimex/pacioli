@@ -5,6 +5,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **A replaced approver key is recorded in the company's log** ([#87](https://github.com/therealtimex/pacioli/issues/87)). When Pacioli starts with a different approver key from the one it last ran with, each company's approver actions get one entry, "Approver key replaced", from Pacioli, naming the two key ids (never the key). Settings shows it in English, Vietnamese and Polish. Approvals decided with the earlier key still need a new request before they post, as before.
 - **A company has a time zone, on the server** ([#84](https://github.com/therealtimex/pacioli/issues/84), part 1).
   - It is set up from the company's country: Vietnam, India, Switzerland, Poland and Japan have their zone, and so does any country with exactly one. A country with several, such as the United States or Canada, gets no guess: it reads as UTC, marked `fallback`, until the owner picks one. Setup (the setup page, a further company, the `PACIOLI_*` start) also takes a `timeZone` (an IANA name such as `Asia/Ho_Chi_Minh`).
   - The owner changes it in the approval settings (`timeZone`, recorded); `null` goes back to the country's.

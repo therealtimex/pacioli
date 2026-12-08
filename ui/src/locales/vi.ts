@@ -535,6 +535,7 @@ export default language({
     'decide.confirmAs': 'Với tư cách {label}',
     'approverKind.human': 'Người',
     'approverKind.delegate': 'Delegate',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Hãy nêu lý do.',
     'decide.needName':
@@ -1063,6 +1064,9 @@ export default language({
     'settings.confirm.send': 'Đồng ý, thay đổi',
     'settings.log.title': 'Thao tác của người duyệt',
     'settings.log.empty': 'Chưa có thay đổi.',
+    'settings.log.keyReplaced': 'Đã thay mã người duyệt: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli đã khởi động với một mã người duyệt khác. Các phê duyệt quyết định bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và phê duyệt.',
     'settings.log.id': 'Mã',
     'settings.log.at': 'Thời điểm',
     'settings.log.who': 'Người thực hiện',

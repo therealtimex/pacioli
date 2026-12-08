@@ -1120,6 +1120,74 @@ test('#87 (Product/UX r168): askedBy: who asked again, shown on both approvals, 
   }
 });
 
+test('#87 (verifier r123 note 1): askedAgainAs is null once an approval posted, even with a later request', async (t) => {
+  // A later row for the same draft and action (made-up FIX- id): a posted
+  // document can't be asked for again, so it's written by hand.
+  const laterRow = async (je: string, of: string, n: string) => {
+    const row = (await fyo.db.get('AgentApproval', of)) as Record<
+      string,
+      unknown
+    >;
+    await fyo.doc
+      .getNewDoc(
+        'AgentApproval',
+        {
+          name: n,
+          referenceType: 'JournalEntry',
+          referenceName: je,
+          action: 'submit',
+          status: 'pending',
+          contentHash: row.contentHash as string,
+          snapshot: row.snapshot as string,
+          requestedBy: 'Minh Tran',
+          requestReason: 'a later row (r170 pin)',
+          requestKey: n.toLowerCase(),
+        },
+        false
+      )
+      .sync();
+  };
+  const askedAgainAs = async (id: string) =>
+    (await approver('GET', { id })).payload.approval.askedAgainAs as
+      | string
+      | null;
+  const ask = async (je: string) => {
+    const req = await run('request_approval', {
+      idempotencyKey: k('r170-ask'),
+      ...who,
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    await decide(req.approval.id, 'Lan Nguyen');
+    return req.approval.id as string;
+  };
+  // Control: approved, not posted: the later row is its asked-again-as.
+  const open = await draftJE('31.00', 'r170 approved, not posted');
+  const openId = await ask(open);
+  await laterRow(open, openId, 'FIX-R170-0001');
+  t.equal(
+    await askedAgainAs(openId),
+    'FIX-R170-0001',
+    'approved, not posted: the later request is named'
+  );
+  // Posted: nothing, though a later row exists.
+  const done = await draftJE('32.00', 'r170 approved and posted');
+  const doneId = await ask(done);
+  await run('submit_document', {
+    idempotencyKey: k('r170-sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: done,
+  });
+  t.ok(await submitted(done), 'posted');
+  await laterRow(done, doneId, 'FIX-R170-0002');
+  t.equal(
+    await askedAgainAs(doneId),
+    null,
+    'posted: askedAgainAs null (it was used to post)'
+  );
+});
+
 test('the two paths stay apart', async (t) => {
   // A UI draft approved in the UI: the agent cannot post it.
   const ui = await draftJE('21.00', 'UI draft');

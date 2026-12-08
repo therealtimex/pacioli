@@ -273,6 +273,17 @@ function thresholdChange(a: ApproverAction): string {
     a.detail.from
   )} → ${thresholdWords(a.detail.to)}`;
 }
+/**
+ * #87 3c (lead r170): the approver key replaced at a start, by its ids
+ * (never the key): "Approver key replaced: 1a2b… → 3c4d…".
+ */
+function keyChange(a: ApproverAction): string {
+  const id = (v: unknown) => (typeof v === 'string' && v ? v : '—');
+  return t('settings.log.keyReplaced', {
+    from: id(a.detail.from),
+    to: id(a.detail.to),
+  });
+}
 /** #84: a change of the time zone, each side with where it came from. */
 function zoneChange(a: ApproverAction): string {
   return t('settings.zone.change', {
@@ -527,10 +538,12 @@ function zoneChange(a: ApproverAction): string {
             </td>
             <td role="cell" :data-label="t('settings.log.who')">
               {{
-                t('decision.label', {
-                  kind: t(`approverKind.${a.approverKind}`),
-                  id: a.approverId,
-                })
+                a.approverKind === 'system'
+                  ? t('approverKind.system')
+                  : t('decision.label', {
+                      kind: t(`approverKind.${a.approverKind}`),
+                      id: a.approverId,
+                    })
               }}
             </td>
             <td role="cell" :data-label="t('settings.log.change')">
@@ -541,6 +554,8 @@ function zoneChange(a: ApproverAction): string {
                   ? thresholdChange(a)
                   : a.action === 'set_company_time_zone'
                   ? zoneChange(a)
+                  : a.action === 'approver_key_replaced'
+                  ? keyChange(a)
                   : a.action
               }}
             </td>
@@ -549,7 +564,11 @@ function zoneChange(a: ApproverAction): string {
               role="cell"
               :data-label="t('settings.log.reason')"
             >
-              {{ a.reason }}
+              {{
+                a.action === 'approver_key_replaced'
+                  ? t('settings.log.keyReplacedReason')
+                  : a.reason
+              }}
             </td>
           </tr>
         </tbody>
