@@ -3066,6 +3066,8 @@ export default language({
       '({count} lệnh gọi bị từ chối kể từ {since})',
     'companies.workspace.refusedBefore.owner': 'Trước khi bạn liên kết:',
     'companies.workspace.refusedBefore.first_call': 'Trước khi được liên kết:',
+    // tools r125 (follow-up S4 1): a tie's other refusals, after its line.
+    'companies.workspace.refusedEarlier': 'Trước đó:',
     'companies.workspace.contest':
       'Chưa liên kết: công ty này và {others} cùng được đặt cho không gian làm việc {slug} từ cùng một thời điểm (thường do thư mục công ty bị sao chép), nên Pacioli không liên kết công ty nào và từ chối các lệnh gọi từ không gian làm việc đó. Hãy liên kết công ty giữ sổ sách ở đó; công ty còn lại cần một không gian làm việc riêng.',
     'agentAccess.other.refused':

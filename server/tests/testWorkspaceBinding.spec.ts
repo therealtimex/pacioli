@@ -1811,6 +1811,52 @@ test('tools r122 (lead r121 S3): archiving one of two companies set to one works
     ],
     'the same after a restart, G’s settled time and the archive that settled it too'
   );
+  // tools r125 (verifier-2 r87 note 1): readBinding keeps settledByArchiveOf
+  // only with settled: true and a company id's shape (a hand-edited or older
+  // file); G's file as it was afterwards.
+  const kept = fs.readFileSync(bindingFile('synth-g'), 'utf8');
+  const readBack = async (file: Record<string, unknown>) => {
+    await running.close();
+    fs.writeFileSync(bindingFile('synth-g'), JSON.stringify(file));
+    running = await startServer({ port: 0, dbPath, newCompany: {} });
+    const w = await wsOf('synth-g');
+    return [
+      w?.workspaceSlug,
+      w?.settled ?? null,
+      'settledByArchiveOf' in (w ?? {}),
+    ];
+  };
+  const base = {
+    workspaceSlug: 'synth-ws-b2',
+    boundAt: settled?.boundAt,
+    boundBy: 'owner',
+  };
+  t.deepEqual(
+    [
+      await readBack({ ...base, settledByArchiveOf: 'synth-b' }),
+      await readBack({
+        ...base,
+        settled: true,
+        settledByArchiveOf: 'Not An Id!',
+      }),
+      await readBack({ ...base, settled: true, settledByArchiveOf: 42 }),
+      await readBack({
+        ...base,
+        settled: true,
+        settledByArchiveOf: 'synth-zz',
+      }),
+    ],
+    [
+      ['synth-ws-b2', null, false],
+      ['synth-ws-b2', true, false],
+      ['synth-ws-b2', true, false],
+      ['synth-ws-b2', true, true],
+    ],
+    'a file’s settledByArchiveOf is read only with settled: true and a company id’s shape (no settled, "Not An Id!", a number: left out; synth-zz: kept)'
+  );
+  await running.close();
+  fs.writeFileSync(bindingFile('synth-g'), kept);
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
 });
 
 test('tools r122 (lead r121 S3): a workspace.json left in an archived folder holds nothing at the boot, and unarchiving removes it, so a restart doesn’t link it', async (t) => {

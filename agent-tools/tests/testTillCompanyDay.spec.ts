@@ -273,9 +273,7 @@ test("a sale at 23:30 in Los Angeles, the machine in Ho Chi Minh: dated the comp
       `the receipt's at is an instant (${receipt.at}), minutes after 23:30 in Los Angeles; its timeZone ${COMPANY_ZONE}`
     );
     const shown = receiptTime(receipt.at, receipt.timeZone);
-    const expected = new RegExp(
-      `^${day} 23:[34]\\d ${COMPANY_ZONE.replace('/', '\\/')}$`
-    );
+    const expected = new RegExp(`^${day} 23:[34]\\d \\(Los Angeles\\)$`);
     t.ok(
       expected.test(shown),
       `printed in the company's zone, named: "${shown}" (not the machine's ${machineDay})`
@@ -397,16 +395,25 @@ test('receiptTime: an instant in the zone given; a time with no zone, or no zone
       receiptTime('2026-07-15T14:32:05', 'Asia/Tokyo'),
       receiptTime('2026-07-15T14:32:05Z'),
       receiptTime('2026-07-15', 'Asia/Tokyo'),
+      // tools r125 (Product/UX S4 on #84): the pages' names, by language.
+      receiptTime('2026-12-07T16:30:00Z', 'Asia/Ho_Chi_Minh', 'vi'),
+      receiptTime('2026-12-07T16:30:00Z', 'Europe/Warsaw', 'pl'),
+      receiptTime('2026-12-07T16:30:00Z', 'America/Argentina/Buenos_Aires'),
+      receiptTime('2026-12-07T16:30:00Z', 'Etc/GMT+7'),
     ],
     [
-      '2026-12-07 23:30 America/Los_Angeles',
-      '2026-12-07 23:30 Asia/Ho_Chi_Minh',
-      '2026-12-07 16:30 UTC',
+      '2026-12-07 23:30 (Los Angeles)',
+      '2026-12-07 23:30 (Ho Chi Minh)',
+      '2026-12-07 16:30 (UTC)',
       '2026-07-15 14:32',
       '2026-07-15 14:32',
       '2026-07-15',
+      '2026-12-07 23:30 (Việt Nam)',
+      '2026-12-07 17:30 (Warszawa)',
+      '2026-12-07 13:30 (Buenos Aires)',
+      '2026-12-07 09:30 (Etc/GMT+7)',
     ],
-    'Z and offsets converted and named; a wall clock with no zone and a date only kept'
+    'Z and offsets converted and named as the pages name the zone ("(Los Angeles)", "(Việt Nam)" in vi), never the IANA id but for an Etc/ zone; a wall clock with no zone and a date only kept'
   );
   t.end();
 });
