@@ -17940,6 +17940,15 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
   const pc = await import('../src/lib/projectComparison');
   const { amt } = await import('../src/lib/format');
   const { formatAmount } = await import('../src/lib/money');
+  const overlaps = [
+    {
+      projects: ['P'],
+      budgets: [
+        { name: 'O 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+      ],
+    },
+  ];
   for (const lang of ['en', 'vi', 'pl'] as const)
     t.deepEqual(
       Object.keys(TABLES.en)
@@ -17947,7 +17956,9 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
           (k) =>
             k.startsWith('projects.') ||
             k === 'nav.projectComparison' ||
-            k === 'budgets.toProjects'
+            k === 'budgets.toProjects' ||
+            k === 'budgets.onlyYear' ||
+            k === 'budgets.compareProject'
         )
         .filter((k) => !(k in TABLES[lang])),
       [],
@@ -17975,13 +17986,22 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       pc.budgetsConflictOf({ field: 'projects[0]' }),
       pc.budgetYear({ fromDate: '2024-01-01', toDate: '2024-12-31' }),
       pc.budgetYear({ fromDate: '2024-07-01', toDate: '2025-06-30' }),
-      pc.defaultTicked(['E 2024', 'O 2025', 'R 2025'], [], {
-        project: 'P',
-        budgets: ['O 2025', 'R 2025'],
-      }),
-      pc.defaultTicked(['E 2024', 'O 2025', 'R 2025'], ['E 2024', 'R 2025'], {
-        project: 'P',
-        budgets: ['O 2025', 'R 2025'],
+      pc.picksOf(overlaps, []),
+      pc.picksOf(overlaps, ['E 2024', 'R 2025']),
+      pc.picksOf(overlaps, ['O 2025', 'R 2025']),
+      pc.budgetsFromPicks(['R 2025', null]),
+      pc.signedAmount('2000.00', (v) => v),
+      pc.signedAmount('-500.00', (v) => v),
+      pc.signedAmount('-0.00', (v) => v),
+      pc.changeCell({ amount: '1440.00', percent: '20.0' }, amt),
+      pc.changeCell({ amount: '-500.00', percent: null }, amt),
+      pc.andList(['Events 2025', 'Events 2025 (revised)']),
+      pc.budgetsText({
+        project: 'F',
+        budgets: [
+          { name: 'E 2024', fromDate: '2024-01-01', toDate: '2024-12-31' },
+          { name: 'R 2025', fromDate: '2025-01-01', toDate: '2025-12-31' },
+        ],
       }),
     ],
     [
@@ -17991,20 +18011,41 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       ['A', 'C', 'B'],
       ['A', 'B', 'C'],
       '+20.0%',
-      `${formatAmount('-4.5', 1, 'en')}%`,
+      `−${formatAmount('4.5', 1, 'en')}%`,
       '0.0%',
       null,
       '101.6%',
       `${formatAmount('101.6', 1, 'pl')}%`,
       { projects: '["A, Ltd","B"]', budgets: undefined, format: undefined },
-      { project: 'P', budgets: ['X', 'Y'] },
+      {
+        project: 'P',
+        budgets: ['X', 'Y'],
+        overlaps: [
+          {
+            projects: ['P'],
+            budgets: [
+              { name: 'X', fromDate: '', toDate: '' },
+              { name: 'Y', fromDate: '', toDate: '' },
+            ],
+          },
+        ],
+      },
       null,
       '2024',
       '2024–2025',
-      ['E 2024'],
-      ['E 2024'],
+      [null],
+      ['R 2025'],
+      [null],
+      ['R 2025'],
+      '+2000.00',
+      '−500.00',
+      '0.00',
+      `+${amt('1440.00')} · +20.0%`,
+      `−${amt('500.00')}`,
+      'Events 2025 and Events 2025 (revised)',
+      'E 2024 (2024) + R 2025 (2025)',
     ],
-    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark), the view’s query (a JSON array), the 409'
+    'the lib: the address’s projects in order, moving, the percentages (the language’s decimal mark, a true minus), the view’s query (a JSON array), the 409; v2: one pick per overlap (S2-1), signed amounts (S3 2), one change cell (S2-2), the budgets joined with +'
   );
 
   // On the suite's server: two synthetic events, a budget naming each,
@@ -18133,19 +18174,78 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       cells('projects-actual-cell'),
       cells('projects-percent-cell'),
       cells('projects-change-cell'),
-      cells('projects-change-percent-cell'),
       page.byTest('projects-row').some((n) => n.props['data-total'] === 'net'),
+      page
+        .byTest('projects-table')
+        .flatMap((tb) => allNodes(tb))
+        .filter((n) => n.tag === 'th')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim()),
     ],
     [
       ['T93 Fest A', 'T93 Fest B'],
       [amt('100.00'), amt('80.00')],
       [amt('70.00'), amt('90.00')],
       ['70.0%', '112.5%'],
-      [amt('20.00')],
-      ['+28.6%'],
+      [`+${amt('20.00')} · +28.6%`],
       true,
+      [
+        translate('en', 'budgets.account'),
+        'T93 Fest A',
+        'T93 Fest B',
+        translate('en', 'budgets.figure.budget'),
+        translate('en', 'budgets.figure.actual'),
+        translate('en', 'projects.percent'),
+        translate('en', 'budgets.figure.budget'),
+        translate('en', 'budgets.figure.actual'),
+        translate('en', 'projects.percent'),
+        `${translate('en', 'projects.changeFrom')} T93 Fest A`,
+      ],
     ],
-    'the page: the projects in order, the view’s budget, actual, % and change; the net row'
+    'the page: the projects in order, the view’s budget, actual and %; v2 (S2-2): one Change column per later project, amount and %, headed “Change from” the one before; the net row'
+  );
+  // v2 (S2-3): on a phone, each account a card, its lines grouped by project.
+  const card = page
+    .byTest('projects-card')
+    .find((n) => n.props['data-account'] === 'T93 Food');
+  const inCard = (id: string) =>
+    card
+      ? allNodes(card)
+          .filter((n) => n.props['data-test'] === id)
+          .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+      : [];
+  t.deepEqual(
+    [
+      card
+        ? allNodes(card)
+            .filter((n) => n.props['data-test'] === 'projects-card-project')
+            .map((n) => n.props['data-project'])
+        : [],
+      inCard('projects-card-figures'),
+      inCard('projects-card-change'),
+    ],
+    [
+      ['T93 Fest A', 'T93 Fest B'],
+      [
+        translate('en', 'projects.figuresLine', {
+          budget: amt('100.00'),
+          actual: amt('70.00'),
+          percent: '70.0%',
+        }),
+        translate('en', 'projects.figuresLine', {
+          budget: amt('80.00'),
+          actual: amt('90.00'),
+          percent: '112.5%',
+        }),
+      ],
+      [
+        translate('en', 'projects.changeLine', {
+          previous: 'T93 Fest A',
+          amount: `+${amt('20.00')}`,
+          percent: '+28.6%',
+        }),
+      ],
+    ],
+    'v2 (S2-3): the phone card names each project once, then budget · actual · %, then the change from the one before on its own line'
   );
   const year = pc.budgetYear({ fromDate, toDate });
   t.deepEqual(
@@ -18219,9 +18319,24 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
       total('budget-total-budget'),
       Boolean(bPage.one('dim-filter')),
       Boolean(bPage.one('budgets-to-projects')),
+      textOf(bPage.one('budget-project-year')!).replace(/\s+/g, ' ').trim(),
+      decodeURIComponent(
+        String(bPage.one('budget-project-compare')?.props.href ?? '')
+      ).replace(/\+/g, ' '),
     ],
-    [true, amt('80.00'), true, true],
-    'the budgets page asks the variance for the project in its address (80 budgeted on B), offers the filter and links Projects compared'
+    [
+      true,
+      amt('80.00'),
+      true,
+      true,
+      `${translate('en', 'budgets.onlyYear', {
+        project: 'T93 Fest B',
+      })} ${translate('en', 'budgets.compareProject', {
+        project: 'T93 Fest B',
+      })}.`,
+      '/budgets/projects?projects=T93 Fest B',
+    ],
+    'the budgets page asks the variance for the project in its address (80 budgeted on B), offers the filter and links Projects compared; v2 (S3 5): narrowed to a project, it says it shows one year and links the comparison with that project chosen'
   );
   bPage.unmount();
   t.end();
