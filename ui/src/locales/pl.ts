@@ -3421,6 +3421,10 @@ export default language({
       'Pacioli nie zna strefy czasowej „{name}”. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
     'zone.offset':
       '„{name}” to przesunięcie, nie miejsce. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+    'zone.est':
+      '„{name}” to czas Panamy przez cały rok, bez czasu letniego, a nie czas wschodni USA. Dla czasu wschodniego USA wpisz Nowy Jork (America/New_York).',
+    'zone.mst':
+      '„{name}” to czas Phoenix przez cały rok, bez czasu letniego, a nie czas górski USA. Dla czasu górskiego USA wpisz Denver (America/Denver).',
     'home.zone.fallbackSeveral':
       'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, {country}, ma kilka stref czasowych.',
     'home.zone.fallbackNone':

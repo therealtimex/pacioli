@@ -35047,6 +35047,10 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
     `Pacioli doesn’t know “${name}” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.`;
   const offsetEn = (name: string) =>
     `“${name}” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.`;
+  const estEn = (name: string) =>
+    `“${name}” is Panama’s time all year, with no daylight saving, not US Eastern time. For US Eastern time type New York (America/New_York).`;
+  const mstEn = (name: string) =>
+    `“${name}” is Phoenix’s time all year, with no daylight saving, not US Mountain time. For US Mountain time type Denver (America/Denver).`;
   const wasTZ = process.env.TZ;
   const was = {
     company: ses.session.company,
@@ -35119,12 +35123,77 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
       ],
       'the cities the words suggest are read as zones, in en, vi and pl'
     );
+    // Verifier r28 R1: EST and MST are refused at the field, naming the
+    // zone meant, never confirmed as Panama or Phoenix (the server's rule,
+    // models/companyTimeZone.ts); HST is Hawaii's own time, so Honolulu.
+    t.deepEqual(
+      [
+        read('EST'),
+        read('est'),
+        read(' Est '),
+        read('MST'),
+        read('mst'),
+        read('HST'),
+        read('EST5EDT'),
+        read('pst8pdt'),
+        read('US/Eastern'),
+        read('America/Panama'),
+      ],
+      [
+        'est',
+        'est',
+        'est',
+        'mst',
+        'mst',
+        'Pacific/Honolulu',
+        'America/New_York',
+        LA,
+        'America/New_York',
+        'America/Panama',
+      ],
+      'verifier r28 R1: "EST"/"MST" in any case are refused at the field, not read as Panama/Phoenix; HST is Honolulu; the rule names (EST5EDT, pst8pdt) are their place on every runtime; US/Eastern is New York; Panama typed by its name is Panama'
+    );
+    const fieldWords = (['en', 'vi', 'pl'] as const).map((l) =>
+      ['EST', 'mst'].map((x) => {
+        const r = zl.checkZoneField(x, US_ZONES, l, (k, v) =>
+          translate(l, k, v)
+        );
+        return 'issue' in r
+          ? [
+              r.issue.includes(
+                `(${x === 'EST' ? 'America/New_York' : 'America/Denver'})`
+              ),
+              /Panam|Phoenix/.test(r.issue),
+              r.issue.includes(x),
+            ]
+          : r.zone;
+      })
+    );
+    t.deepEqual(
+      fieldWords,
+      [0, 0, 0].map(() => [
+        [true, true, true],
+        [true, true, true],
+      ]),
+      'verifier r28 R1: setup and New company say it at the field in en, vi and pl, naming the zone to type (New York, Denver), the place the name is (Panama, Phoenix) and the name typed; nothing to send'
+    );
+    t.deepEqual(
+      [
+        zl.checkZoneField('EST', US_ZONES, 'en', (k, v) =>
+          translate('en', k, v)
+        ),
+      ],
+      [{ issue: estEn('EST') }],
+      'verifier r28 R1: the words for EST in English'
+    );
     t.deepEqual(
       (['vi', 'pl'] as const).map(
         (l) =>
           [
             'zone.unknown',
             'zone.offset',
+            'zone.est',
+            'zone.mst',
             'settings.zone.confirmUtcWhatSeveral',
             'setup.timeZoneAskSeveral',
           ].filter((k) => !(k in TABLES[l])).length
@@ -35287,6 +35356,8 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
       'Springfield',
       'pacific',
       'GMT+7',
+      'EST',
+      'mst',
     ]) {
       fire(sp.one('zone-name'), name);
       mark = focusedAfter.length;
@@ -35339,6 +35410,17 @@ test('ui r136 (#84, Product/UX on r135): a name checked before the confirmation,
             invalid: true,
             describedBy: 'zone-help zone-issue',
           },
+          ...[
+            ['EST', estEn('EST')],
+            ['mst', mstEn('mst')],
+          ].map(([name, words]) => ({
+            name,
+            open: false,
+            words: [words],
+            focus: ['#zone-name'],
+            invalid: true,
+            describedBy: 'zone-help zone-issue',
+          })),
         ]),
       'S3 1: a name the list doesn’t have is said at the field (its description, focus in it) and no confirmation opens'
     );

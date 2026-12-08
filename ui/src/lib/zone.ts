@@ -262,19 +262,48 @@ export function matchZone(
       if (now) return now;
     }
   }
+  const rule = RULE_NAMES[v.toLowerCase()];
+  if (rule) return listed(rule, choices);
   const read = browserReads(v);
   return read ? listed(read, choices) : null;
 }
 
 /**
+ * Verifier r28: the old US rule names read as their place on every
+ * runtime (Chromium links them, Node 24's ICU keeps them as names of their
+ * own); the server's table (models/companyTimeZone.ts `RULE_NAMES`).
+ */
+const RULE_NAMES: Readonly<Record<string, string>> = {
+  est5edt: 'America/New_York',
+  cst6cdt: 'America/Chicago',
+  mst7mdt: 'America/Denver',
+  pst8pdt: 'America/Los_Angeles',
+};
+
+/**
  * ui r136 (Product/UX S3 1): a zone field's value checked before any
  * confirmation: the list's name for it, or why the page can't take it
- * (`unknown`: nothing matches; `offset`: "GMT+7" names no place). Null
+ * (`unknown`: nothing matches; `offset`: "GMT+7" names no place; `est`,
+ * `mst`: verifier r28 R1, below). Null
  * when the field is empty. The server still checks what is sent.
  */
+export type ZoneRefusal = 'unknown' | 'offset' | 'est' | 'mst';
 export type ZoneRead =
   | { zone: string }
-  | { refused: 'unknown' | 'offset'; name: string };
+  | { refused: ZoneRefusal; name: string };
+
+/**
+ * Verifier r28 R1: the US abbreviations IANA links to a place without
+ * daylight saving (`EST` → Panama, `MST` → Phoenix). An owner typing them
+ * means US Eastern or Mountain time, so the page refuses them at the field
+ * and names the zone meant, as the server's rule does
+ * (models/companyTimeZone.ts), instead of confirming Panama or Phoenix.
+ * `HST` is Hawaii's own time all year, so it reads as Honolulu.
+ */
+const US_ABBREVIATIONS: Readonly<Record<string, ZoneRefusal>> = {
+  est: 'est',
+  mst: 'mst',
+};
 export function readZone(
   typed: string,
   choices: readonly string[],
@@ -282,14 +311,16 @@ export function readZone(
 ): ZoneRead | null {
   const v = typed.trim();
   if (!v) return null;
+  const abbreviation = US_ABBREVIATIONS[v.toLowerCase()];
+  if (abbreviation) return { refused: abbreviation, name: v };
   const zone = matchZone(v, choices, lang);
   if (zone) return { zone };
   return { refused: OFFSET.test(v) ? 'offset' : 'unknown', name: v };
 }
 
-/** The words for a refused read (`zone.unknown`, `zone.offset`), in `lang`. */
-export function zoneReadKey(r: { refused: 'unknown' | 'offset' }): string {
-  return r.refused === 'offset' ? 'zone.offset' : 'zone.unknown';
+/** The words' key for a refused read (`zone.unknown`, `zone.offset`, `zone.est`, `zone.mst`). */
+export function zoneReadKey(r: { refused: ZoneRefusal }): string {
+  return `zone.${r.refused}`;
 }
 
 /**

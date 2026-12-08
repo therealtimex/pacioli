@@ -3264,6 +3264,10 @@ export default language({
       'Pacioli doesn’t know “{name}” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
     'zone.offset':
       '“{name}” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+    'zone.est':
+      '“{name}” is Panama’s time all year, with no daylight saving, not US Eastern time. For US Eastern time type New York (America/New_York).',
+    'zone.mst':
+      '“{name}” is Phoenix’s time all year, with no daylight saving, not US Mountain time. For US Mountain time type Denver (America/Denver).',
     'home.zone.fallbackSeveral':
       'Times on these pages are in UTC until you pick this company’s time zone: {country} has several time zones.',
     'home.zone.fallbackNone':
