@@ -1,0 +1,688 @@
+/**
+ * #76 (task 76): the owner pages from Product/UX's owner-UI review of
+ * v0.4.0, rendered with the API mocked, on synthetic data only.
+ * - S2-4 Sign-in: "Paste your sign-in key", one line on where it is, the
+ *   path and the command behind "Where is it?", the last name used on this
+ *   device remembered (lib/signinName, never anything from the key), and a
+ *   cashier's sign-in labelled on its own.
+ * - S3-7 Cost centres: each centre's income and cost for the year to date,
+ *   from the P&L by cost centre, linking to it.
+ * - S3-8 Companies: "Its id" behind Advanced; one rule for showing a key
+ *   again, and Replace/Unlink no longer say "shown once".
+ * - S3-9 Month end: while not ready, "Review the N open items" is the
+ *   primary action and closing secondary; the confirmation lists what
+ *   stays open.
+ * - S3-10 Settings: "Require a second approver" is a switch; the reason is
+ *   asked in the confirmation (the audit keeps one).
+ * - S4-2 Home: an empty year shows an empty state with the next step, not
+ *   0–1 axes.
+ * - S4-3 Status colours: Draft outline, Waiting amber, Posted green,
+ *   Rejected or cancelled red, Not used neutral.
+ * - Every new word in en, vi and pl.
+ */
+import fs from 'fs';
+import path from 'path';
+import test from 'tape';
+import { ApiError } from '../src/lib/api';
+import * as focusHeading from '../src/lib/focusHeading';
+import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
+import { allNodes, mountPage, textOf, type TestNode } from './sfc';
+
+const src = path.resolve(__dirname, '../src');
+const pages = path.join(src, 'pages');
+const LANGS = ['en', 'vi', 'pl'] as Lang[];
+const words = (lang: Lang) => LANGUAGES.find((l) => l.code === lang)!.messages;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+let sharedSession: typeof import('../src/lib/session') | null = null;
+let savedSession: Record<string, unknown> | null = null;
+let addedNavigator = false;
+let addedWindow = false;
+const stored = new Map<string, string>();
+
+function ensureGlobals() {
+  if (typeof navigator === 'undefined') {
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { language: 'en' },
+    });
+    addedNavigator = true;
+  }
+  const g = globalThis as unknown as { window?: Any };
+  if (!g.window) {
+    g.window = {};
+    addedWindow = true;
+  }
+  const memory = {
+    getItem: (k: string) => (stored.has(k) ? stored.get(k)! : null),
+    setItem: (k: string, v: string) => void stored.set(k, String(v)),
+    removeItem: (k: string) => void stored.delete(k),
+  };
+  if (!g.window.localStorage) g.window.localStorage = memory;
+  if (!g.window.sessionStorage) g.window.sessionStorage = memory;
+}
+
+function session(lang: Lang) {
+  ensureGlobals();
+  if (!sharedSession) {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    sharedSession =
+      require('../src/lib/session') as typeof import('../src/lib/session');
+    savedSession = { ...sharedSession.session };
+  }
+  Object.assign(sharedSession.session, {
+    role: 'approver',
+    name: 'Sample owner',
+    lang,
+    token: 'synthetic-token',
+    companyView: null,
+    company: {
+      id: 'main',
+      name: 'Sample Trading Co',
+      currency: 'USD',
+      timeZone: 'UTC',
+      timeZoneSource: 'set',
+    },
+    owner: true,
+  });
+  return sharedSession.session;
+}
+
+function apiMocks(api: Record<string, unknown>) {
+  return {
+    'lib/focusHeading': { ...focusHeading },
+    'lib/build': { checkBuild: async () => undefined },
+    'lib/useApi': {
+      api,
+      token: () => 'synthetic-token',
+      handleError: (e: unknown) =>
+        e instanceof ApiError ? `${e.code}: ${e.message}` : String(e),
+    },
+  };
+}
+
+const within = (outer: TestNode | null, testId: string) =>
+  !!outer && allNodes(outer).some((n) => n.props['data-test'] === testId);
+
+/* ------------------------------------------------------------------ */
+/* S2-4 Sign-in                                                         */
+/* ------------------------------------------------------------------ */
+
+const help = {
+  mode: 'source',
+  tokenFile: '/synthetic/data/approver.token',
+  fromEnv: false,
+  setup: null,
+  platform: 'darwin',
+};
+
+for (const lang of LANGS) {
+  test(`#76 S2-4: sign-in in ${lang}: paste your key, where it is behind a disclosure, the cashier on its own line`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    stored.clear();
+    const page = await mountPage(path.join(pages, 'SignIn.vue'), {
+      route: '/signin',
+      mocks: apiMocks({ signInHelp: async () => help }),
+    });
+    const label = allNodes(page.root).find(
+      (n) => n.props.for === 'signin-token'
+    );
+    t.equal(
+      label ? textOf(label).trim() : '',
+      m['signin.token'],
+      'the field: the sign-in key'
+    );
+    t.ok(page.text('signin-where-line').length > 0, 'one line on where it is');
+    const where = page.one('signin-where');
+    t.equal(where?.tag, 'details', '"Where is it?" is a disclosure');
+    t.ok(
+      textOf(where!).includes(m['signin.where.title']),
+      'its summary: Where is it?'
+    );
+    t.ok(within(where, 'token-file'), 'the path is inside it');
+    t.ok(within(where, 'token-command'), 'the command is inside it');
+    t.notOk(page.before('token-file', 'signin-where'), 'not outside before it');
+    t.equal(
+      page.text('signin-cashier-label'),
+      m['signin.cashierLabel'],
+      'a cashier is told apart'
+    );
+    page.unmount();
+    t.end();
+  });
+}
+
+test('#76 S2-4: the words', (t) => {
+  const en = words('en');
+  t.equal(en['signin.token'], 'Paste your sign-in key');
+  t.equal(en['signin.where.title'], 'Where is it?');
+  for (const l of LANGUAGES)
+    t.notOk(
+      /token/i.test(l.messages['signin.token']),
+      `${l.code}: no "token" in the field`
+    );
+  t.end();
+});
+
+test('#76 S2-4: the last name used on this device, in one function (lib/signinName)', async (t) => {
+  ensureGlobals();
+  stored.clear();
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const names = require('../src/lib/signinName') as Any;
+  t.equal(names.rememberedName(), '', 'none yet');
+  names.rememberName('  Sample owner ');
+  t.equal(names.rememberedName(), 'Sample owner', 'kept, trimmed');
+  t.deepEqual(
+    [...stored.keys()].filter((k) => k.includes('signinName')),
+    ['pacioli.ui.signinName'],
+    'one localStorage key'
+  );
+  t.notOk(
+    [...stored.values()].some((v) => v.includes('synthetic-token')),
+    'nothing from the key'
+  );
+  names.rememberName('');
+  t.equal(names.rememberedName(), 'Sample owner', 'an empty name keeps the last');
+  t.end();
+});
+
+test('#76 S2-4: a remembered name isn’t asked again; "Not you?" opens the field; a sign-in keeps the name', async (t) => {
+  const m = words('en');
+  session('en');
+  stored.clear();
+  stored.set('pacioli.ui.signinName', 'Sample owner');
+  const page = await mountPage(path.join(pages, 'SignIn.vue'), {
+    route: '/signin',
+    mocks: apiMocks({
+      signInHelp: async () => help,
+      session: async () => ({ role: 'approver' }),
+      check: async () => ({}),
+    }),
+  });
+  t.ok(
+    page.text('signin-as').includes('Sample owner'),
+    'signing in as the remembered name'
+  );
+  t.notOk(page.one('name'), 'no name field');
+  await page.click('signin-not-you');
+  t.ok(page.one('name'), '"Not you?" opens the field');
+  t.ok(m['signin.notYou'], 'its word');
+  page.unmount();
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* S3-7 Cost centres                                                    */
+/* ------------------------------------------------------------------ */
+
+const dims = {
+  dimensions: {
+    costCenters: [
+      {
+        name: 'All centres',
+        isGroup: true,
+        children: [
+          { name: 'Shop', parent: 'All centres' },
+          { name: 'Workshop', parent: 'All centres' },
+        ],
+      },
+    ],
+    projects: [],
+  },
+};
+const byCentre = {
+  by: 'costCenter',
+  fromDate: '2026-01-01',
+  toDate: '2026-11-30',
+  columns: [{ key: 'Shop', label: 'Shop' }, { key: null, label: '' }],
+  income: {
+    accounts: [],
+    total: { amounts: ['1500.00', '20.00'], total: '1520.00' },
+  },
+  expense: {
+    accounts: [],
+    total: { amounts: ['400.00', '5.00'], total: '405.00' },
+  },
+  netProfit: { amounts: ['1100.00', '15.00'], total: '1115.00' },
+};
+
+for (const lang of LANGS) {
+  test(`#76 S3-7: cost centres in ${lang}: income and cost this year, to the P&L by centre`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const asked: Any[] = [];
+    const page = await mountPage(path.join(pages, 'Dimensions.vue'), {
+      route: '/dimensions',
+      mocks: apiMocks({
+        view: async (_tk: string, route: string, q: Any) => {
+          asked.push({ route, q });
+          return route === 'dimensions' ? dims : { profitAndLoss: byCentre };
+        },
+      }),
+    });
+    const pl = asked.find((a) => a.route === 'profit-and-loss');
+    t.equal(pl?.q?.groupBy, 'costCenter', 'one P&L by cost centre');
+    t.notOk(pl?.q?.from, 'the server’s year to date');
+    const shop = page.where('data-name', 'Shop')[0];
+    const cells = (n: TestNode | undefined, id: string) =>
+      n
+        ? allNodes(n)
+            .filter((x) => x.props['data-test'] === id)
+            .map((x) => textOf(x).trim())
+            .join('')
+        : '';
+    t.ok(cells(shop, 'dims-cc-income').includes('1,500') ||
+      cells(shop, 'dims-cc-income').includes('1.500') ||
+      cells(shop, 'dims-cc-income').includes('1 500'), 'Shop’s income');
+    t.ok(/400/.test(cells(shop, 'dims-cc-cost')), 'Shop’s cost');
+    const work = page.where('data-name', 'Workshop')[0];
+    t.equal(cells(work, 'dims-cc-income'), '—', 'nothing booked: a dash');
+    const group = page.where('data-name', 'All centres')[0];
+    t.equal(cells(group, 'dims-cc-income'), '', 'a group: no figures');
+    t.ok(
+      page.text('dims-cc-range').length > 0 &&
+        page.text('dims-cc-range').includes('2026-01-01'),
+      'the range said'
+    );
+    const link = page.one('dims-pl-link');
+    t.deepEqual(
+      link?.props.to,
+      { name: 'pl', query: { groupBy: 'costCenter' } },
+      'links to the P&L by cost centre'
+    );
+    t.ok(m['dims.col.income'] && m['dims.col.cost'], 'column words');
+    page.unmount();
+    t.end();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* S3-8 Companies                                                       */
+/* ------------------------------------------------------------------ */
+
+for (const lang of LANGS) {
+  test(`#76 S3-8: Companies in ${lang}: the id behind Advanced, the key rule said once`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const page = await mountPage(path.join(pages, 'Companies.vue'), {
+      route: '/companies',
+      mocks: apiMocks({
+        companies: async () => ({
+          owner: true,
+          companies: [
+            {
+              id: 'main',
+              name: 'Sample Trading Co',
+              country: 'United States',
+              currency: 'USD',
+              current: true,
+            },
+          ],
+          broken: [],
+          archived: [],
+          countries: [],
+        }),
+      }),
+    });
+    const adv = page.one('companies-advanced');
+    t.equal(adv?.tag, 'details', 'Advanced is a disclosure');
+    t.ok(within(adv, 'companies-new-id'), '"Its id" is inside it');
+    t.ok(textOf(adv!).includes(m['companies.new.advanced']), 'its word');
+    t.equal(
+      page.byTest('companies-key-rule').length,
+      1,
+      'the rule for showing a key again, once'
+    );
+    t.equal(page.text('companies-key-rule'), m['companies.keyRule']);
+    page.unmount();
+    t.end();
+  });
+}
+
+test('#76 S3-8: Replace and Unlink no longer say the new agent key is shown once', (t) => {
+  const en = words('en');
+  for (const k of [
+    'companies.act.what.replaceKey',
+    'companies.act.what.replaceKeyUnlinked',
+    'companies.act.what.unlink',
+  ]) {
+    t.notOk(/shown once/.test(en[k]), `${k}: not "shown once"`);
+    t.ok(/show it again/.test(en[k]), `${k}: can be shown again`);
+  }
+  t.ok(/never/i.test(en['companies.keyRule']), 'the rule names what never is');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* S3-9 Month end                                                       */
+/* ------------------------------------------------------------------ */
+
+const notReady = {
+  fromDate: '2026-11-01',
+  toDate: '2026-11-30',
+  currency: 'USD',
+  ready: false,
+  drafts: {
+    count: 2,
+    documents: [
+      { schemaName: 'SalesInvoice', name: 'SINV-1001', date: '2026-11-03', party: 'Sample Customer' },
+      { schemaName: 'SalesInvoice', name: 'SINV-1002', date: '2026-11-04', party: 'Sample Customer' },
+    ],
+  },
+  openApprovals: { count: 1, approvals: [
+    { id: 'APR-0001', action: 'submit', status: 'pending', schemaName: 'JournalEntry', name: 'JV-1001', date: '2026-11-05' },
+  ], batches: [] },
+  unreconciledBankLines: { count: 0, lines: [] },
+  trialBalance: { balanced: true, totals: {} },
+  lock: { lockDate: '2026-10-31', lastChange: null, periodLocked: false },
+  yearEnd: null,
+};
+
+function monthEndMocks(check: Any) {
+  return apiMocks({
+    periodLock: async () => ({
+      periodLock: { lockDate: '2026-10-31', lastChange: null, history: [] },
+    }),
+    view: async () => ({ periodClose: check }),
+  });
+}
+
+for (const lang of LANGS) {
+  test(`#76 S3-9: month end in ${lang}: not ready, review first, close second and what stays open`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+      route: '/month-end?from=2026-11-01&to=2026-11-30',
+      mocks: monthEndMocks(notReady),
+    });
+    const review = page.one('close-review-open');
+    t.ok(review, 'Review the open items');
+    t.equal(review?.props['data-variant'], 'primary', 'primary');
+    t.ok(textOf(review!).includes('3'), 'with the count (2 drafts + 1 approval)');
+    const close = page.one('close-send-ask');
+    t.equal(close?.props['data-variant'], 'outline', 'closing is secondary');
+    t.ok(page.before('close-review-open', 'close-send-ask'), 'review comes first');
+    (page.byTest('close-reason')[0]?.props['onUpdate:modelValue'] as Any)?.(
+      'November done, synthetic'
+    );
+    await page.click('close-send-ask');
+    const open = page.byTest('close-confirm-open-item').map((n) => textOf(n).trim());
+    t.equal(open.length, 2, 'the confirmation lists each open item');
+    t.ok(
+      open[0].length > 0 && open.join(' ').includes('2'),
+      'drafts and approvals named'
+    );
+    t.ok(m['close.reviewOpen.other'] || m['close.reviewOpen'], 'its word');
+    page.unmount();
+    t.end();
+  });
+}
+
+test('#76 S3-9: ready: closing is the primary action, no review button', async (t) => {
+  session('en');
+  const page = await mountPage(path.join(pages, 'MonthEnd.vue'), {
+    route: '/month-end?from=2026-11-01&to=2026-11-30',
+    mocks: monthEndMocks({
+      ...notReady,
+      ready: true,
+      drafts: { count: 0, documents: [] },
+      openApprovals: { count: 0, approvals: [], batches: [] },
+    }),
+  });
+  t.notOk(page.one('close-review-open'), 'no review');
+  t.equal(page.one('close-send-ask')?.props['data-variant'], 'primary');
+  page.unmount();
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* S3-10 Settings                                                       */
+/* ------------------------------------------------------------------ */
+
+for (const lang of LANGS) {
+  test(`#76 S3-10: settings in ${lang}: a switch; the reason in the confirmation`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const sent: Any[] = [];
+    const page = await mountPage(path.join(pages, 'Settings.vue'), {
+      route: '/settings',
+      mocks: apiMocks({
+        approvalSettings: async () => ({
+          settings: {
+            requireSecondApprover: false,
+            purchaseOrderApprovalAbove: null,
+            timeZone: 'UTC',
+            timeZoneSource: 'set',
+          },
+        }),
+        approverActions: async () => ({ actions: [] }),
+        setApprovalSettings: async (_tk: string, body: Any) => {
+          sent.push(body);
+          return { changed: true, settings: { requireSecondApprover: true } };
+        },
+      }),
+    });
+    const sw = page.one('second-switch');
+    t.equal(sw?.props.role, 'switch', 'a switch');
+    t.equal(String(sw?.props['aria-checked']), 'false', 'off');
+    t.notOk(page.one('settings-reason'), 'no reason box beside it');
+    t.notOk(page.one('second-toggle'), 'no Turn on button');
+    await page.click('second-switch');
+    const reason = page.one('settings-confirm-reason');
+    t.ok(reason, 'the confirmation asks for the reason');
+    await page.click('settings-send');
+    t.equal(sent.length, 0, 'no reason: nothing sent');
+    t.ok(page.one('settings-confirm-reason-missing'), 'said at the field');
+    (reason!.props['onUpdate:modelValue'] as Any)?.('Two people from now on, synthetic');
+    await page.click('settings-send');
+    t.equal(sent[0]?.requireSecondApprover, true, 'turned on');
+    t.equal(sent[0]?.reason, 'Two people from now on, synthetic', 'with it');
+    t.ok(m['settings.second.switch'], 'the switch’s word');
+    page.unmount();
+    t.end();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* S4-2 Home                                                            */
+/* ------------------------------------------------------------------ */
+
+const zeroPl = {
+  fromDate: '2026-01-01',
+  toDate: '2026-02-28',
+  periodicity: 'monthly',
+  currency: 'USD',
+  periods: [
+    { label: '2026-01', fromDate: '2026-01-01', toDate: '2026-01-31' },
+    { label: '2026-02', fromDate: '2026-02-01', toDate: '2026-02-28' },
+  ],
+  comparative: null,
+  income: { accounts: [], total: { amounts: ['0.00', '0.00'], total: '0.00' } },
+  expense: { accounts: [], total: { amounts: ['0.00', '0.00'], total: '0.00' } },
+  netProfit: { amounts: ['0.00', '0.00'], total: '0.00' },
+};
+const bank = (balance: string) => ({
+  ledger: {
+    account: 'Sample Bank',
+    openingBalance: balance,
+    lines: [],
+  },
+});
+
+for (const lang of LANGS) {
+  test(`#76 S4-2: Home in ${lang}: an empty year shows the next step, no axes`, async (t) => {
+    const m = words(lang);
+    session(lang);
+    const page = await mountPage(
+      path.join(src, 'components', 'HomeCharts.vue'),
+      {
+        route: '/',
+        props: {
+          fiscalYearStart: '2000-01-01',
+          fiscalYearEnd: '2999-12-31',
+          currency: 'USD',
+          bankAccounts: ['Sample Bank'],
+        },
+        mocks: apiMocks({
+          view: async (_tk: string, route: string) =>
+            route === 'ledger' ? bank('0.00') : { profitAndLoss: zeroPl },
+        }),
+      }
+    );
+    t.equal(page.byTest('chart-svg').length, 0, 'no chart drawn');
+    const empty = page.one('charts-empty');
+    t.ok(empty, 'one empty state');
+    t.ok(textOf(empty!).includes(m['chart.empty']), 'what’s missing');
+    t.ok(within(empty, 'charts-empty-next'), 'the next step');
+    page.unmount();
+    t.end();
+  });
+}
+
+test('#76 S4-2: a year with figures still draws its charts; the hidden bank line reads plainly', async (t) => {
+  session('en');
+  const page = await mountPage(path.join(src, 'components', 'HomeCharts.vue'), {
+    route: '/',
+    props: {
+      fiscalYearStart: '2000-01-01',
+      fiscalYearEnd: '2999-12-31',
+      currency: 'USD',
+      bankAccounts: ['Sample Bank'],
+    },
+    mocks: apiMocks({
+      view: async (_tk: string, route: string) =>
+        route === 'ledger'
+          ? bank('0.00')
+          : {
+              profitAndLoss: {
+                ...zeroPl,
+                income: {
+                  accounts: [],
+                  total: { amounts: ['10.00', '0.00'], total: '10.00' },
+                },
+              },
+            },
+    }),
+  });
+  t.ok(page.byTest('chart-svg').length >= 1, 'charts drawn');
+  t.notOk(page.one('charts-empty'), 'no empty state');
+  page.unmount();
+  const en = words('en');
+  t.notOk(
+    /no balance, no statement and no lines/.test(en['home.bankHidden.one']),
+    'not the odd sentence'
+  );
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* S4-3 Status colours                                                  */
+/* ------------------------------------------------------------------ */
+
+test('#76 S4-3: one rule for a document’s colour, used by every document badge', (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { documentTone } = require('../src/lib/statusTone') as Any;
+  t.deepEqual(
+    ['draft', 'Draft', 'posted', 'Posted', 'cancelled', 'Cancelled', 'closed', 'confirmed'].map(
+      documentTone
+    ),
+    ['outline', 'outline', 'success', 'success', 'danger', 'danger', 'default', 'info'],
+    'Draft outline, posted green, cancelled red, closed neutral'
+  );
+  for (const f of [
+    'pages/DocumentPage.vue',
+    'pages/Orders.vue',
+    'pages/OrderDetail.vue',
+    'components/StockLinksCard.vue',
+  ]) {
+    const text = fs.readFileSync(path.join(src, f), 'utf8');
+    t.ok(text.includes('documentTone'), `${f} uses it`);
+    t.notOk(/draft'\s*\n?\s*\?\s*'warning'|draft: 'warning'/.test(text), `${f}: no amber draft`);
+  }
+  t.end();
+});
+
+test('#76 S4-3: approvals keep theirs: waiting amber, posted green, rejected red, not used neutral', async (t) => {
+  session('en');
+  const tone = async (status: string) => {
+    const page = await mountPage(
+      path.join(src, 'components', 'StatusBadge.vue'),
+      { props: { status } }
+    );
+    const v = allNodes(page.root).find((n) => n.props['data-status'])?.props[
+      'data-variant'
+    ];
+    page.unmount();
+    return v;
+  };
+  t.deepEqual(
+    [await tone('pending'), await tone('posted'), await tone('rejected'), await tone('unused')],
+    ['warning', 'success', 'danger', 'default']
+  );
+  t.end();
+});
+
+test('#76 S4-3: the gallery’s Badge shows the status set', (t) => {
+  const text = fs.readFileSync(
+    path.resolve(__dirname, '../gallery/entries/ui/Badge.ts'),
+    'utf8'
+  );
+  t.ok(/variant: 'outline' }, \(\) => 'Draft'/.test(text), 'Draft outline');
+  t.ok(/variant: 'warning' }, \(\) => 'Waiting'/.test(text), 'Waiting amber');
+  t.ok(/variant: 'success' }, \(\) => 'Posted'/.test(text), 'Posted green');
+  t.ok(/variant: 'danger' }, \(\) => 'Cancelled'/.test(text), 'Cancelled red');
+  t.ok(/'Not used'/.test(text), 'Not used neutral');
+  t.end();
+});
+
+/* ------------------------------------------------------------------ */
+/* Words                                                                */
+/* ------------------------------------------------------------------ */
+
+const NEW_KEYS = [
+  'signin.where.title',
+  'signin.where.line',
+  'signin.cashierLabel',
+  'signin.as',
+  'signin.notYou',
+  'dims.col.income',
+  'dims.col.cost',
+  'dims.ytd',
+  'dims.toPl',
+  'companies.new.advanced',
+  'companies.keyRule',
+  'close.reviewOpen.one',
+  'close.reviewOpen.other',
+  'close.confirm.openList',
+  'settings.second.switch',
+  'chart.empty',
+  'chart.emptyNext',
+  'chart.emptyLink',
+];
+
+test('#76: every new word in en, vi and pl, with en’s placeholders', (t) => {
+  const en = words('en');
+  for (const l of LANGUAGES) {
+    const missing = NEW_KEYS.filter((k) => !l.messages[k]);
+    t.deepEqual(missing, [], `${l.code}: all there`);
+    for (const k of NEW_KEYS) {
+      const ph = (s: string | undefined) =>
+        (s ?? '').match(/\{\w+\}/g)?.sort().join() ?? '';
+      if (l.messages[k])
+        t.equal(ph(l.messages[k]), ph(en[k]), `${l.code} ${k}: placeholders`);
+    }
+  }
+  t.end();
+});
+
+test('#76: restore the shared session', (t) => {
+  if (sharedSession && savedSession)
+    Object.assign(sharedSession.session, savedSession);
+  if (addedNavigator)
+    delete (globalThis as unknown as { navigator?: unknown }).navigator;
+  if (addedWindow) delete (globalThis as unknown as { window?: unknown }).window;
+  t.end();
+});
