@@ -498,10 +498,10 @@ test('task 70: old addresses open the right tab; Decided is newest first with it
       ],
       [
         'Approved by Lan Sample',
-        'Rejected by the Delegate spend-policy',
-        'Approved by the Delegate spend-policy',
+        'Rejected by the Delegate',
+        'Approved by the Delegate',
       ],
-      'task 70 v2 (Product/UX S2): the decision by name, not the badge’s word (a Delegate said so)'
+      'task 70 v2 (Product/UX S2): the decision by name, not the badge’s word; v3: a Delegate is "the Delegate", never its raw id'
     );
     t.deepEqual(
       [
@@ -549,13 +549,9 @@ test('task 70: old addresses open the right tab; Decided is newest first with it
 
 test('task 70 v2 (Product/UX S2, S3 1): who decided in each language; the Decided filter offers the badges’ words', async (t) => {
   for (const [lang, approved, rejected] of [
-    ['en', 'Approved by Lan Sample', 'Rejected by the Delegate spend-policy'],
-    ['vi', 'Duyệt bởi Lan Sample', 'Từ chối bởi Delegate spend-policy'],
-    [
-      'pl',
-      'Zatwierdzone przez: Lan Sample',
-      'Odrzucone przez pełnomocnika: spend-policy',
-    ],
+    ['en', 'Approved by Lan Sample', 'Rejected by the Delegate'],
+    ['vi', 'Duyệt bởi Lan Sample', 'Từ chối bởi Delegate'],
+    ['pl', 'Zatwierdzone przez: Lan Sample', 'Odrzucone przez pełnomocnika'],
   ] as [Lang, string, string][]) {
     const { api } = fakeApi();
     const m = await mountInbox('/approvals?status=decided', api, lang);
@@ -799,8 +795,9 @@ test('task 70: the count words: every type, every language, every plural form', 
         [
           ['inbox.approvedBy', / \{name\}$/],
           ['inbox.rejectedBy', / \{name\}$/],
-          ['inbox.approvedByDelegate', / \{name\}$/],
-          ['inbox.rejectedByDelegate', / \{name\}$/],
+          // v3: a Delegate's words name no one (its id isn't a name).
+          ['inbox.approvedByDelegate', /^[^{}]+$/],
+          ['inbox.rejectedByDelegate', /^[^{}]+$/],
           ['inbox.askedAt', / \{when\}$/],
           // #84: the time first, its zone's words after (the row keeps each whole).
           ['time.zoned', /^\{time\} \S/],
@@ -996,9 +993,9 @@ test('task 70 v2 (S3 4, S4s): a till closing with no sales, waiting badges, a ch
         inRow(m, 'APB-0201', 'row-drafted-in-ui'),
       ],
       [
-        '· Lan Pham (drafted in the UI)',
+        '· Lan Pham, drafted in the UI',
         'office chairs',
-        '· Lan Pham (at the till)',
+        '· Lan Pham, at the till',
       ],
       'S4: an owner’s draft names the drafter once; an owner’s till closing is "at the till"'
     );
@@ -1109,6 +1106,184 @@ test('task 70 v2 (verifier v1 notes 2 and 4): Show more adds no row twice; the e
     );
   } finally {
     e.unmount();
+  }
+});
+
+test('task 70 v3 (Product/UX on v2: S3 1, S3 2, S4s): Back after Show more, the New panel on a tap outside, the words', async (t) => {
+  const g = globalThis as Any;
+  const savedWindow = g.window;
+  const savedDocument = g.document;
+  const scrolled: number[][] = [];
+  g.window = {
+    history: { state: {} },
+    scrollY: 1234,
+    scrollTo: (x: number, y: number) => scrolled.push([x, y]),
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+    localStorage: savedWindow?.localStorage,
+  };
+  const many = Array.from({ length: 130 }, (_, i) =>
+    single({
+      id: `APR-${String(900 - i).padStart(4, '0')}`,
+      name: `SINV-${3000 + i}`,
+      status: 'rejected',
+      effectiveStatus: 'rejected',
+      requestedAt: '2026-05-01T02:00:00.000Z',
+      snapshot: { name: `SINV-${3000 + i}`, date: '2026-05-01' },
+      overview: overview({ kind: 'invoice' }),
+    })
+  );
+  try {
+    const first = fakeApi({ decided: many });
+    const m = await mountInbox('/approvals?status=decided', first.api);
+    try {
+      await until(() => rowIds(m).length === 100);
+      await m.click('show-more');
+      await until(() => rowIds(m).length === 130);
+      // The request opens: the route is the request's before the list goes.
+      await m.push('/a/APR-0850');
+    } finally {
+      m.unmount();
+    }
+    g.window.history.state = { forward: '/a/APR-0850' };
+    const back = fakeApi({ decided: many });
+    const b = await mountInbox('/approvals?status=decided', back.api);
+    try {
+      await until(() => rowIds(b).length === 130);
+      t.deepEqual(
+        [
+          back.asked.find((q) => q.limit !== 1),
+          rowIds(b).length,
+          scrolled.at(-1),
+        ],
+        [
+          { waiting: false, order: 'desc', limit: 130, offset: 0 },
+          130,
+          [0, 1234],
+        ],
+        'S3 1: Back to the list after Show more asks for the rows shown (130) and goes back to the place'
+      );
+    } finally {
+      b.unmount();
+    }
+    g.window.history.state = {};
+    const fresh = fakeApi({ decided: many });
+    const f = await mountInbox('/approvals?status=decided', fresh.api);
+    try {
+      await until(() => rowIds(f).length === 100);
+      t.equal(
+        fresh.asked.find((q) => q.limit !== 1)?.limit,
+        100,
+        'a visit that isn’t Back starts at the first 100'
+      );
+    } finally {
+      f.unmount();
+    }
+
+    // S3 2: a pointerdown outside the open New panel closes it.
+    let handler: Any = null;
+    g.document = {
+      addEventListener: (type: string, h: (e: Any) => void) => {
+        if (type === 'pointerdown') handler = h;
+      },
+      removeEventListener: (type: string) => {
+        if (type === 'pointerdown') handler = null;
+      },
+      querySelector: () => ({ contains: (n: Any) => n?.inside === true }),
+    };
+    const { api } = fakeApi();
+    const n = await mountInbox('/approvals', api);
+    try {
+      await until(() => rowIds(n).length > 0);
+      const expanded = () =>
+        String(n.one('new-toggle')?.props['aria-expanded']);
+      await n.click('new-toggle');
+      await settle(2);
+      const opened = expanded();
+      handler?.({ target: { inside: true } });
+      await settle(2);
+      const afterInside = expanded();
+      handler?.({ target: { inside: false } });
+      await settle(2);
+      t.deepEqual(
+        [opened, afterInside, expanded(), handler],
+        ['true', 'true', 'false', null],
+        'S3 2: a tap inside keeps the New panel open; a tap outside closes it and stops listening'
+      );
+    } finally {
+      n.unmount();
+    }
+  } finally {
+    g.window = savedWindow;
+    g.document = savedDocument;
+  }
+
+  // S4s: the age after the time; an Asked again row names the new request;
+  // a changed single's words; pl's menu word.
+  const asked = single({
+    id: 'APR-0301',
+    name: 'SINV-1301',
+    status: 'approved',
+    effectiveStatus: 'stale',
+    askedAgainAs: 'APR-0314',
+    requestedAt: '2026-05-01T02:00:00.000Z',
+    snapshot: { name: 'SINV-1301', date: '2026-05-01' },
+    decision: {
+      decision: 'approve',
+      approverId: 'Lan Sample',
+      approverKind: 'human',
+      reason: 'ok',
+      decidedAt: '2026-05-01T03:00:00.000Z',
+      signatureValid: true,
+    },
+    overview: overview({ kind: 'invoice' }),
+  });
+  const changed = single({
+    id: 'APR-0302',
+    name: 'SINV-1302',
+    effectiveStatus: 'stale',
+    requestedAt: '2026-05-02T02:00:00.000Z',
+    snapshot: { name: 'SINV-1302', date: '2026-05-02' },
+    overview: overview({ kind: 'invoice' }),
+  });
+  for (const lang of ['en', 'pl'] as Lang[]) {
+    const w = fakeApi({ waiting: [changed], decided: [asked] });
+    const d = await mountInbox('/approvals?status=decided', w.api, lang);
+    try {
+      await until(() => rowIds(d).length > 0);
+      const line = inRow(d, 'APR-0301', 'row-asked');
+      t.ok(
+        /^\S+ .*\d{2}:\d{2} \(.+\) · \d+ \S+/.test(line) &&
+          line.endsWith(inRow(d, 'APR-0301', 'row-age')),
+        `${lang}: the age after the time (${line})`
+      );
+      if (lang === 'en')
+        t.equal(
+          inRow(d, 'APR-0301', 'row-replaced'),
+          'asked again as APR-0314',
+          'an Asked again row names the new request'
+        );
+      if (lang === 'pl')
+        t.equal(
+          flat(d.one('new-toggle')),
+          'Utwórz',
+          'pl: the menu is "Utwórz"'
+        );
+    } finally {
+      d.unmount();
+    }
+  }
+  const w = fakeApi({ waiting: [changed], decided: [] });
+  const c = await mountInbox('/approvals', w.api);
+  try {
+    await until(() => rowIds(c).length > 0);
+    t.equal(
+      inRow(c, 'APR-0302', 'row-not-current'),
+      '⚠ This document changed since the request. Approving will be refused; ask the agent to request again.',
+      'a changed single: "This document changed since the request."'
+    );
+  } finally {
+    c.unmount();
   }
 });
 
