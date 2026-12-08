@@ -12,7 +12,8 @@
  *             plugin install: the host's per-app folder, nothing else
  *             (company file pacioli.books.db, approver token approver.token)
  *   runtime   developer install: the RealTimeX host's Node 24.22.2 / module
- *             ABI 137, or the Node PACIOLI_NODE names (Node 22.16 is tested too).
+ *             ABI 137 (the only Node Pacioli supports), or the Node
+ *             PACIOLI_NODE names.
  *             plugin install: the host's Node, which must match the ABI the
  *             artifact was built for.
  *
@@ -76,7 +77,7 @@ if (pluginMode) {
 
 /*
  * PACIOLI_NODE (developer install): the Node binary to run on, when it is
- * not the one npm runs (Pacioli RTA pins Node 22.16 this way).
+ * not the one npm runs (Pacioli RTA pins Node 24.22.2 this way).
  * A source Local App is started as `npm run start` with whatever npm the
  * host finds, which may belong to another Node; re-run this launcher under
  * PACIOLI_NODE then, forwarding signals and the exit code.

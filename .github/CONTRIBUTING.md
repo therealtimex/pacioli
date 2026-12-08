@@ -22,9 +22,9 @@ Never post an approver token, an agent token or a file from your data directory 
 
 Follow [`docs/getting-started.md`](../docs/getting-started.md). It goes from a clone to a running server, the approval UI and an agent posting an approved batch, in about ten minutes.
 
-- **Node 24.22.2** for the server. It is the Node the RealTimeX host runs Local Apps on. Node 22.16 is still tested. `better-sqlite3` is a native module built for one Node version: after switching Node, run `yarn rebuild:node`.
+- **Node 24.22.2** for the server. It is the Node the RealTimeX host runs Local Apps on, and the only one Pacioli supports. `better-sqlite3` is a native module built for one Node version: after switching Node, run `yarn rebuild:node`.
 - **yarn** classic (1.x): `yarn install --frozen-lockfile`.
-- **The tests:** `yarn test`. CI runs them on macOS on Node 24.22.2 and 22.16, each under `TZ=UTC` and `TZ=Asia/Ho_Chi_Minh`; on Node 24.22.2 also under `TZ=America/Los_Angeles`, and on Linux under `TZ=UTC` and `TZ=America/Los_Angeles`. It builds the approval UI (`yarn ui:build`). Each spec file runs as if alone in the one tape process (`tests/harness/isolate.ts`: env, umask, working folder, the repo's class methods and temp folders are put back around every file); a file that leaves something changed is named in a `# isolate:` comment.
+- **The tests:** `yarn test`. CI runs them on Node 24.22.2: on macOS under `TZ=UTC`, `TZ=Asia/Ho_Chi_Minh` and `TZ=America/Los_Angeles`, and on Linux under `TZ=UTC` and `TZ=America/Los_Angeles`. It builds the approval UI (`yarn ui:build`). Each spec file runs as if alone in the one tape process (`tests/harness/isolate.ts`: env, umask, working folder, the repo's class methods and temp folders are put back around every file); a file that leaves something changed is named in a `# isolate:` comment.
 
 [`META.md`](../META.md) explains how the code is laid out.
 

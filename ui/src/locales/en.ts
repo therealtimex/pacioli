@@ -1189,16 +1189,21 @@ export default language({
     'quotes.intro':
       'Sales quotes, newest first, with the invoices and orders made from each. A quote never posts.',
     'quotes.filter.all': 'All',
-    'quotes.filter.open': 'Not invoiced',
+    // #75 task 75 v2: open, nothing made from it (no invoice, no order).
+    'quotes.filter.open': 'Open',
+    'quotes.filter.notInvoiced': 'Not invoiced',
     'quotes.filter.invoiced': 'Invoiced',
     'quotes.empty': 'No quotes here.',
     'quotes.col.quote': 'Quote',
     'quotes.col.customer': 'Customer',
     'quotes.col.total': 'Total',
     'quotes.col.invoices': 'Invoices and orders',
-    'quotes.notInvoiced': 'Not invoiced',
+    // #75 task 75 v2: no invoice and no order made from it.
+    'quotes.nothingYet': 'None yet',
     // #75: a quote that became an order, then the order's name, linked.
     'quotes.ordered': 'Ordered:',
+    // #75 task 75 v2 (lead): the order it became is still a draft.
+    'quotes.orderDrafted': 'Order drafted:',
     'quotes.orderedMore.one': 'and {count} more',
     'quotes.orderedMore.other': 'and {count} more',
     'quotes.truncated': 'Showing the newest: {count}.',
@@ -1210,6 +1215,8 @@ export default language({
     'quotes.terms': 'Terms',
     'quotes.invoicesTitle': 'Invoices made from this quote',
     'quotes.noInvoices': 'None yet.',
+    'quotes.ordersTitle': 'Orders made from this quote',
+    'quotes.noOrders': 'None yet.',
     'prices.title': 'Prices & units',
     'prices.intro':
       "Price lists give a line its rate when an agent drafts it; units let a line be entered in boxes, packs or other units and stored in the item's stock unit. Read-only here.",
