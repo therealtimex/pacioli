@@ -27,6 +27,10 @@
  *   account, not the sign, decides; a party that is both needs role Both.
  * - an unknown party (`PARTY_NOT_FOUND`).
  *
+ * #91 (lead, BLOCKED-1 A): a line on an Income leaf that is a contribution
+ * account (Account.contribution, own or inherited) may name a party of any
+ * role: the donor of a gift recorded without an invoice.
+ *
  * Lines without a party, and existing entries, are unchanged.
  */
 import type { Fyo } from 'fyo';
@@ -35,6 +39,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { AccountTypeEnum } from 'models/baseModels/Account/types';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { contributionKindOf } from 'models/regionalModels/us/donorAcknowledgment';
 import { referencedJournalAmounts } from './journalReference';
 
 export class JournalPartyError extends ValidationError {
@@ -81,7 +86,17 @@ export async function validateJournalParties(entry: Doc) {
           'rootType'
         )) as string
       );
-    if (!allowed && !untypedBalanceSheet) {
+    // #91 (lead, BLOCKED-1 A): a line on an Income leaf that is a
+    // contribution account (Cash or In-kind, own or inherited) may name the
+    // donor, of any role. Validation only: the ledger row takes the party
+    // as for any line, and counts in no outstanding, statement or ageing
+    // (those read Receivable and Payable accounts only).
+    const contributionLine =
+      !allowed &&
+      !untypedBalanceSheet &&
+      (await contributionKindOf(fyo, account)) !== null &&
+      !(await fyo.getValue(ModelNameEnum.Account, account, 'isGroup'));
+    if (!allowed && !untypedBalanceSheet && !contributionLine) {
       throw new JournalPartyError(
         'JOURNAL_PARTY_NOT_ALLOWED',
         `${label}: a party is allowed only on a Receivable or Payable ` +
@@ -102,7 +117,8 @@ export async function validateJournalParties(entry: Doc) {
       );
     }
 
-    // #44: an untyped asset or liability line takes any party role.
+    // #44: an untyped asset or liability line takes any party role; so
+    // does a contribution line (#91).
     if (!allowed) {
       continue;
     }
