@@ -190,22 +190,54 @@ export function zoneChoices(own?: readonly string[] | null): string[] {
   return out;
 }
 
-/** Lowercase, with spaces for IANA's underscores ("los angeles"). */
+/**
+ * Lowercase, with spaces for IANA's underscores ("los angeles"), and
+ * without accents (ui r136: vi "Hồ Chí Minh" reads as "ho chi minh").
+ */
 function plain(s: string): string {
   return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .trim()
     .replace(/[_\s]+/g, ' ')
     .toLowerCase();
 }
 
 /**
- * ui r135 (S3 5, S4 4): what was typed, as the list's name for it, or null.
+ * ui r136 (Product/UX S3 1): the name this browser reads `typed` as, in
+ * IANA's spelling (`US/Pacific` → `America/Los_Angeles`, `GMT` → `UTC`),
+ * or null when it doesn't know it. An offset (`+07:00`, `Etc/GMT+7`) is
+ * never a place, so it is null too.
+ */
+function browserReads(typed: string): string | null {
+  if (!/^[A-Za-z]/.test(typed)) return null;
+  const r = resolved(typed);
+  if (!r || !/^[A-Za-z]/.test(r) || OFFSET.test(r)) return null;
+  return ianaName(r);
+}
+
+/** An offset, not a place: "GMT+7", "UTC-05:00", "+07:00", "Etc/GMT+7". */
+const OFFSET =
+  /^(?:etc\/)?(?:gmt|utc|ut)?\s*[+\-\u2212]\s*\d{1,2}(?::?\d{2})?$/i;
+
+/** The list's own spelling of `zone`, or null when the list hasn't it. */
+function listed(zone: string, choices: readonly string[]): string | null {
+  const want = plain(zone);
+  return choices.find((z) => plain(z) === want) ?? null;
+}
+
+/**
+ * ui r135 (S3 5, S4 4), ui r136 (S3 1, S4 5): what was typed, as the
+ * list's name for it, or null.
  * - The whole name in any case ("asia/tokyo" → "Asia/Tokyo"), or an ICU
  *   spelling ("Asia/Saigon" → "Asia/Ho_Chi_Minh").
  * - A place alone, as the name's last part or the language's own name for
  *   it ("los angeles" → "America/Los_Angeles"; vi "Việt Nam" →
  *   "Asia/Ho_Chi_Minh"), when one name in the list has it (the first, in
- *   the list's order, the country's own first).
+ *   the list's order, the country's own first); or as an older name's
+ *   last part ("Saigon", "Calcutta", "Kiev").
+ * - Else what this browser reads it as, when the list has that: an alias
+ *   ("US/Pacific" → "America/Los_Angeles", "GMT" → "UTC").
  */
 export function matchZone(
   typed: string,
@@ -214,18 +246,50 @@ export function matchZone(
 ): string | null {
   const v = typed.trim();
   if (!v) return null;
-  const whole = plain(ianaName(v));
-  const byName = choices.find((z) => plain(z) === whole);
+  const byName = listed(ianaName(v), choices);
   if (byName) return byName;
-  if (v.includes('/')) return null;
-  const place = plain(v);
-  return (
-    choices.find(
+  if (!v.includes('/')) {
+    const place = plain(v);
+    const byPlace = choices.find(
       (z) =>
         plain(z.split('/').pop() ?? z) === place ||
         plain(zoneLabel(z, lang)) === place
-    ) ?? null
-  );
+    );
+    if (byPlace) return byPlace;
+    for (const [older, current] of Object.entries(IANA_NAMES)) {
+      if (plain(older.split('/').pop() ?? older) !== place) continue;
+      const now = listed(current, choices);
+      if (now) return now;
+    }
+  }
+  const read = browserReads(v);
+  return read ? listed(read, choices) : null;
+}
+
+/**
+ * ui r136 (Product/UX S3 1): a zone field's value checked before any
+ * confirmation: the list's name for it, or why the page can't take it
+ * (`unknown`: nothing matches; `offset`: "GMT+7" names no place). Null
+ * when the field is empty. The server still checks what is sent.
+ */
+export type ZoneRead =
+  | { zone: string }
+  | { refused: 'unknown' | 'offset'; name: string };
+export function readZone(
+  typed: string,
+  choices: readonly string[],
+  lang: string
+): ZoneRead | null {
+  const v = typed.trim();
+  if (!v) return null;
+  const zone = matchZone(v, choices, lang);
+  if (zone) return { zone };
+  return { refused: OFFSET.test(v) ? 'offset' : 'unknown', name: v };
+}
+
+/** The words for a refused read (`zone.unknown`, `zone.offset`), in `lang`. */
+export function zoneReadKey(r: { refused: 'unknown' | 'offset' }): string {
+  return r.refused === 'offset' ? 'zone.offset' : 'zone.unknown';
 }
 
 /**
@@ -250,4 +314,21 @@ export function countryZoneCase(
 export function zoneRefusal(message: string): string {
   const m = /^(?:[A-Z_]+:\s*)?timeZone:\s*(.+)$/s.exec(message.trim());
   return m ? m[1] : message;
+}
+
+/**
+ * ui r136 (Product/UX S3 1): a zone field on setup or New company, checked
+ * before sending: the list's name to send (null: none typed), or the
+ * field's words (in `t`'s language) when the page can't take it.
+ */
+export function checkZoneField(
+  typed: string,
+  own: readonly string[] | null | undefined,
+  lang: string,
+  t: (key: string, params?: Record<string, string>) => string
+): { zone: string | null } | { issue: string } {
+  const r = readZone(typed, zoneChoices(own), lang);
+  if (!r) return { zone: null };
+  if ('zone' in r) return { zone: r.zone };
+  return { issue: t(zoneReadKey(r), { name: r.name }) };
 }

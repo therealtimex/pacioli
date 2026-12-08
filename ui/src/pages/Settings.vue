@@ -34,6 +34,16 @@
  * - `?focus=zone` (Home's "Pick the time zone") scrolls to this card and
  *   puts focus on its field.
  * - The log words every action, not only the three settings.
+ *
+ * ui r136 (Product/UX on r135):
+ * - A name is checked against the list before the confirmation (S3 1): a
+ *   place, an older name or an alias the browser reads ("US/Pacific") is
+ *   confirmed as the list's name; one nothing matches, or an offset
+ *   ("GMT+7"), is said at the field in the page's language and nothing
+ *   opens. The server's refusal stays for what the page can't foresee.
+ * - "has several time zones" when the country lists more than one, the
+ *   country named in the page's language (S4 1, S4 2); no "Go back to
+ *   UTC" while the zone is UTC (S4 3); a missing reason takes focus (S4 4).
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
@@ -44,12 +54,14 @@ import { amt, whenBare, zoned } from '../lib/format';
 import {
   computerZone,
   countryZoneCase,
-  matchZone,
+  readZone,
   sameZone,
   zoneChoices,
+  zoneReadKey,
   zoneRefusal,
   zoneWords,
 } from '../lib/zone';
+import { countryName } from '../lib/countryName';
 import { toUnits } from '../lib/money';
 import { api, handleError, token } from '../lib/useApi';
 import { focusAfter } from '../lib/focusHeading';
@@ -78,20 +90,29 @@ const tz = ref<{
 } | null>(null);
 const tzName = ref('');
 const tzReason = ref('');
+/** ui r136: the field's words when the page can't take the name (none, or not one it knows). */
 const tzIssue = ref('');
 const tzReasonMissing = ref(false);
 /** ui r135 (S3 3): the server's refusal of the last name sent, kept at the field. */
 const tzRefused = ref('');
 /** The field's list: the country's zones first (r105), then every zone. */
 const tzChoices = computed(() => zoneChoices(session.companyView?.countryTimeZones));
-/** The company's country, and whether it gives a zone (null: not known). */
-const country = computed(() => session.companyView?.country ?? '');
+/** The company's country, in the page's language (r136 S4 2), and whether it gives a zone (null: not known). */
+const country = computed(() =>
+  countryName(session.companyView?.country ?? '', session.lang)
+);
 const countryCase = computed(() =>
   countryZoneCase(session.companyView?.countryTimeZones)
 );
 /** "Use the country's" goes back to UTC: the country gives no zone. */
 const backToUtc = computed(
   () => countryCase.value === 'several' || countryCase.value === 'none'
+);
+/** ui r136 (S4 3): "Go back to UTC" changes nothing while the zone is UTC: not offered. */
+const offerCountry = computed(
+  () =>
+    tz.value?.timeZoneSource === 'set' &&
+    !(backToUtc.value && sameZone(tz.value.timeZone, 'UTC'))
 );
 /** ui r135 (S3 5.1): this computer's zone, offered when it isn't the company's. */
 const computer = computerZone();
@@ -216,25 +237,38 @@ function askThreshold(clear: boolean) {
   confirming.value = true;
 }
 /** #84: set the zone (a name, checked by the server) or go back to the country's. */
-function askZone(country: boolean) {
+async function askZone(country: boolean) {
   sendError.value = '';
   notice.value = '';
-  // ui r135 (S3 5.2, S4 4): a place or another spelling, as the list has it.
-  const typed = tzName.value.trim();
-  const listed = country ? null : matchZone(typed, tzChoices.value, session.lang);
-  if (listed) tzName.value = listed;
-  const v = listed ?? typed;
-  tzIssue.value = !country && !v ? 'settings.zone.badName' : '';
+  // ui r135 (S3 5.2, S4 4): a place or another spelling, as the list has it;
+  // ui r136 (S3 1): a name the list doesn't have is said here, not sent.
+  const r = country ? null : readZone(tzName.value, tzChoices.value, session.lang);
+  if (r && 'zone' in r) tzName.value = r.zone;
+  tzIssue.value = country
+    ? ''
+    : !r
+    ? t('settings.zone.badName')
+    : 'refused' in r
+    ? t(zoneReadKey(r), { name: r.name })
+    : '';
+  if (tzIssue.value) tzRefused.value = '';
   tzReasonMissing.value = !tzReason.value.trim();
-  if (tzIssue.value || tzReasonMissing.value) return;
-  pending.value = { kind: 'zone', value: country ? null : v };
+  if (tzIssue.value || tzReasonMissing.value) {
+    // ui r136 (S4 4): focus where the page asks for something.
+    await focusAfter(tzIssue.value ? '#zone-name' : '#zone-reason');
+    return;
+  }
+  pending.value = {
+    kind: 'zone',
+    value: r && 'zone' in r ? r.zone : null,
+  };
   confirming.value = true;
 }
 /** ui r135 (S3 5.1): this computer's zone into the field, then the confirmation. */
 function useComputer() {
   tzName.value = computer;
   tzRefused.value = '';
-  askZone(false);
+  void askZone(false);
 }
 /**
  * #84: the zone the server now gives, into the session's company and its
@@ -571,16 +605,22 @@ function zoneChange(a: ApproverAction): string {
           spellcheck="false"
           class="w-full max-w-sm"
           :aria-invalid="!!tzIssue || !!tzRefused"
-          :aria-describedby="tzRefused ? 'zone-help zone-refused' : 'zone-help'"
+          :aria-describedby="
+            tzIssue
+              ? 'zone-help zone-issue'
+              : tzRefused
+              ? 'zone-help zone-refused'
+              : 'zone-help'
+          "
           data-test="zone-name"
-          @update:model-value="tzRefused = ''"
+          @update:model-value="(tzRefused = ''), (tzIssue = '')"
         />
         <datalist id="zone-choices">
           <option v-for="z in tzChoices" :key="z" :value="z" />
         </datalist>
         <HelpText id="zone-help">{{ t('settings.zone.help') }}</HelpText>
-        <FieldError v-if="tzIssue" field="timeZone">{{
-          t(tzIssue)
+        <FieldError v-if="tzIssue" id="zone-issue" field="timeZone">{{
+          tzIssue
         }}</FieldError>
         <!-- ui r135 (S3 3): the server's refusal stays here after Go back. -->
         <FieldError
@@ -628,7 +668,7 @@ function zoneChange(a: ApproverAction): string {
           {{ t('settings.zone.set') }}
         </Button>
         <Button
-          v-if="tz.timeZoneSource === 'set'"
+          v-if="offerCountry"
           variant="outline"
           data-test="zone-country"
           :data-utc="backToUtc || undefined"
@@ -753,7 +793,12 @@ function zoneChange(a: ApproverAction): string {
             pending.kind === 'threshold'
               ? t('settings.threshold.confirmWhat')
               : pending.kind === 'zone' && pending.value === null && backToUtc
-              ? t('settings.zone.confirmUtcWhat', { country })
+              ? t(
+                  countryCase === 'several'
+                    ? 'settings.zone.confirmUtcWhatSeveral'
+                    : 'settings.zone.confirmUtcWhat',
+                  { country }
+                )
               : pending.kind === 'zone'
               ? t('settings.zone.confirmWhat')
               : t(next ? 'settings.confirm.onWhat' : 'settings.confirm.offWhat')

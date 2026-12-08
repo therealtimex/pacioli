@@ -3051,6 +3051,15 @@ export default language({
     'settings.zone.confirmUtcWhat':
       '{country} has no single time zone, so times are in UTC until you pick one.',
     'settings.zone.useComputer': 'Use {zone}, this computer’s time zone',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      '{country} has several time zones, so times are in UTC until you pick one.',
+    'setup.timeZoneAskSeveral':
+      '{country} has several time zones. Pick the company’s (optional): without one, times are shown in UTC until you pick it in Settings.',
+    'zone.unknown':
+      'Pacioli doesn’t know “{name}” as a time zone. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
+    'zone.offset':
+      '“{name}” is an offset, not a place. Type the city the zone is named after (Ho Chi Minh, New York) or pick one from the list.',
     'home.zone.fallbackSeveral':
       'Times on these pages are in UTC until you pick this company’s time zone: {country} has several time zones.',
     'home.zone.fallbackNone':

@@ -3165,18 +3165,27 @@ export default language({
     'settings.zone.fallbackWords': 'UTC (nie wybrano)',
     // ui r135 (Product/UX S3s, S4s on #84 P2).
     'settings.zone.source.fallbackSeveral':
-      'UTC, dopóki nie wybierzesz strefy: {country} ma kilka stref czasowych.',
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy, {country}, ma kilka stref czasowych.',
     'settings.zone.source.fallbackNone':
-      'UTC, dopóki nie wybierzesz strefy: {country} nie ma jednej strefy czasowej.',
+      'UTC, dopóki nie wybierzesz strefy: kraj firmy, {country}, nie ma jednej strefy czasowej.',
     'settings.zone.backToUtc': 'Wróć do UTC',
     'settings.zone.confirmUtc': 'Znowu pokazywać godziny tej firmy w UTC?',
     'settings.zone.confirmUtcWhat':
-      '{country} nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
+      'Kraj firmy, {country}, nie ma jednej strefy czasowej, więc godziny są w UTC, dopóki jej nie wybierzesz.',
     'settings.zone.useComputer': 'Użyj strefy {zone}, strefy tego komputera',
+    // ui r136 (Product/UX S3 1, S4 1): a name checked before the confirmation; a country with several zones.
+    'settings.zone.confirmUtcWhatSeveral':
+      'Kraj firmy, {country}, ma kilka stref czasowych, więc godziny są w UTC, dopóki nie wybierzesz jednej.',
+    'setup.timeZoneAskSeveral':
+      'Kraj firmy, {country}, ma kilka stref czasowych. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+    'zone.unknown':
+      'Pacioli nie zna strefy czasowej „{name}”. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
+    'zone.offset':
+      '„{name}” to przesunięcie, nie miejsce. Wpisz miasto, od którego strefa ma nazwę (Warszawa, Nowy Jork), albo wybierz ją z listy.',
     'home.zone.fallbackSeveral':
-      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} ma kilka stref czasowych.',
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, {country}, ma kilka stref czasowych.',
     'home.zone.fallbackNone':
-      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: {country} nie ma jednej strefy czasowej.',
+      'Godziny na tych stronach są w UTC, dopóki nie wybierzesz strefy czasowej firmy: kraj firmy, {country}, nie ma jednej strefy czasowej.',
     // ui r135 (S4 7): the log's other actions, in words.
     'settings.log.action.cashier_create': 'Dodano kasjera: {name}',
     'settings.log.action.cashier_revoke': 'Odwołano kasjera: {name}',
@@ -3200,7 +3209,7 @@ export default language({
     'setup.timeZoneCountry':
       '{zone}, strefa kraju. Możesz ją później zmienić w Ustawieniach.',
     'setup.timeZoneAsk':
-      '{country} nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
+      'Kraj firmy, {country}, nie ma jednej strefy czasowej. Wybierz strefę firmy (opcjonalnie): bez niej godziny są pokazywane w UTC, dopóki nie wybierzesz jej w Ustawieniach.',
     'setup.timeZoneNone': 'UTC, dopóki nie wybierzesz strefy w Ustawieniach',
     // A place's own name in this language; any other zone: its IANA name's last part.
     'zone.city.Asia/Ho_Chi_Minh': 'Ho Chi Minh',
