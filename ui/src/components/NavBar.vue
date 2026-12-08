@@ -6,8 +6,11 @@
  * section with pages links to its first page; while one of its pages is
  * open, its pages show under it (`subnav`). A cashier sees the till only.
  */
-import { t } from '../lib/session';
+import { computed } from 'vue';
+import { session, t } from '../lib/session';
 import { useNav } from '../lib/nav';
+import { waiting, waitingShown } from '../lib/waiting';
+import Badge from './ui/Badge.vue';
 
 /** S4 9: the sidebar's and the panel's lists each have their own ids. */
 const props = withDefaults(defineProps<{ idPrefix?: string }>(), {
@@ -16,6 +19,13 @@ const props = withDefaults(defineProps<{ idPrefix?: string }>(), {
 const { openGroup, shown, within, active, top, sectionGroups } = useNav();
 const groupId = (key: string) =>
   `${props.idPrefix}-${key.replace(/[^A-Za-z0-9-]/g, '-')}`;
+/**
+ * #71 (task 71): beside Approvals, how many requests wait (lib/waiting):
+ * the number shown, its words read out. Never for a cashier.
+ */
+const count = computed(() =>
+  session.role === 'cashier' ? null : waitingShown(waiting.count)
+);
 </script>
 
 <template>
@@ -28,7 +38,19 @@ const groupId = (key: string) =>
           :class="{ 'nav-link-active': active(g) }"
           :aria-current="active(g) ? 'page' : undefined"
           :data-nav="g.key"
-          >{{ t(g.key) }}</router-link
+          ><span class="nav-label">{{ t(g.key) }}</span
+          ><template v-if="g.key === 'nav.approvals' && count !== null"
+            ><Badge
+              variant="info"
+              size="compact"
+              class="nav-count"
+              aria-hidden="true"
+              data-test="nav-waiting"
+              >{{ count }}</Badge
+            ><span class="sr-only" data-test="nav-waiting-words"
+              >{{ ' ' }}{{ t('nav.waiting', { count }) }}</span
+            ></template
+          ></router-link
         >
       </li>
     </ul>
@@ -109,6 +131,20 @@ const groupId = (key: string) =>
   font-size: 0.875rem;
   color: var(--color-text-muted);
   text-decoration: none;
+}
+/* Approvals and its count on one line, the count at the end. */
+.nav-link[data-nav='nav.approvals'] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.nav-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nav-count {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 .nav-link:hover {
   background: var(--color-chrome-hover);
