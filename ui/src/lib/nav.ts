@@ -111,11 +111,19 @@ const TILL: Link[] = [
 export const GROUPS: Group[] = [
   { to: '/', key: 'nav.home', exact: true },
   { to: '/approvals', key: 'nav.approvals' },
-  { to: '/quotes', key: 'nav.sales', children: SALES },
+  // #71 v2 (S4 2): a sales or purchase document's own page opens its
+  // section (its pages under it, none current).
+  {
+    to: '/quotes',
+    key: 'nav.sales',
+    children: SALES,
+    also: ['/doc/SalesInvoice', '/doc/SalesQuote', '/doc/SalesOrder'],
+  },
   {
     to: '/orders?side=purchase',
     key: 'nav.purchases',
     children: PURCHASES,
+    also: ['/doc/PurchaseInvoice', '/doc/PurchaseOrder'],
   },
   { to: '/tb', key: 'nav.reports', children: REPORTS },
   { to: '/bank', key: 'nav.bank' },
@@ -197,9 +205,15 @@ export function useNav() {
   const groups = computed(() =>
     session.role === 'cashier' ? GROUPS.filter((g) => g.to === '/till') : GROUPS
   );
-  /** The group the current page belongs to, if any. */
+  /**
+   * The group the current page belongs to, if any: one of its pages, else
+   * (#71 v2) a page of its own kind (a sales invoice's page: Sales).
+   */
   const openGroup = computed(
-    () => groups.value.find((g) => g.children?.some(within)) ?? null
+    () =>
+      groups.value.find((g) => g.children?.some(within)) ??
+      groups.value.find((g) => g.children && (g.also ?? []).some(under)) ??
+      null
   );
   /** A group's links for this company (the GST register: India only). */
   const shown = (links: Link[]) =>
