@@ -3113,10 +3113,12 @@ export default language({
     // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
     'inbox.approvedBy': 'Approved by {name}',
     'inbox.rejectedBy': 'Rejected by {name}',
-    'inbox.approvedByDelegate': 'Approved by the Delegate {name}',
-    'inbox.rejectedByDelegate': 'Rejected by the Delegate {name}',
+    'inbox.approvedByDelegate': 'Approved by the Delegate',
+    'inbox.rejectedByDelegate': 'Rejected by the Delegate',
     'inbox.replacedBy': 'asked again as {id}',
     'inbox.new': 'New',
+    'inbox.changedSingle':
+      'This document changed since the request. Approving will be refused; ask the agent to request again.',
     'inbox.atTill': 'at the till',
     'inbox.daysAgo.one': '{count} day ago',
     'inbox.daysAgo.other': '{count} days ago',

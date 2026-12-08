@@ -3056,10 +3056,12 @@ export default language({
     // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
     'inbox.approvedBy': 'Duyệt bởi {name}',
     'inbox.rejectedBy': 'Từ chối bởi {name}',
-    'inbox.approvedByDelegate': 'Duyệt bởi Delegate {name}',
-    'inbox.rejectedByDelegate': 'Từ chối bởi Delegate {name}',
+    'inbox.approvedByDelegate': 'Duyệt bởi Delegate',
+    'inbox.rejectedByDelegate': 'Từ chối bởi Delegate',
     'inbox.replacedBy': 'đã yêu cầu lại thành {id}',
     'inbox.new': 'Tạo mới',
+    'inbox.changedSingle':
+      'Chứng từ này đã thay đổi sau yêu cầu. Phê duyệt sẽ bị từ chối; hãy yêu cầu agent gửi lại.',
     'inbox.atTill': 'tại quầy',
     'inbox.daysAgo.other': '{count} ngày trước',
     'inbox.posted': 'Đã ghi sổ {posted}/{documents}',

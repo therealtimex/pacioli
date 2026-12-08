@@ -101,6 +101,28 @@ let latest = 0;
 
 // S4 (Back after Show more): lib/inbox.ts inboxKept, kept across visits.
 const kept = inboxKept;
+/**
+ * Task 70 v3 (Product/UX S3 1 on v2): the list's own address, kept while
+ * the list is shown. At unmount the route is already the request's, so it
+ * can't be read then.
+ */
+const listRoutePath = route.path;
+let listAddress = route.fullPath;
+watch(
+  () => route.fullPath,
+  (p) => {
+    if (route.path === listRoutePath) listAddress = p;
+  }
+);
+/** What Back needs: the address, the rows shown, and the place. */
+function keep() {
+  if (route.path !== listRoutePath) return;
+  kept.path = listAddress;
+  kept.count = rows.value.length;
+}
+function onScroll() {
+  if (typeof window !== 'undefined') kept.y = window.scrollY ?? 0;
+}
 async function load(append = false, size = INBOX_PAGE) {
   // One Show more at a time: a second would ask for the same rows again.
   if (append && more.value) return;
@@ -141,6 +163,7 @@ async function load(append = false, size = INBOX_PAGE) {
     if (firstNew) void focusAfter(`#${rowLinkId(firstNew.id)}`);
     total.value = page.total;
     waitingCount.value = page.waitingCount;
+    keep();
     if (first) oldest.value = first.requests[0]?.id ?? null;
   } catch (err) {
     // S4: the words only, not the code before them ("UNAVAILABLE: …").
@@ -183,23 +206,35 @@ onMounted(async () => {
       (window.history?.state as { forward?: unknown } | null | undefined)
         ?.forward
     );
-  if (back && kept.path === route.fullPath && kept.count > INBOX_PAGE) {
-    await load(false, Math.min(500, kept.count));
+  const restore =
+    back && kept.path === listAddress && kept.count > INBOX_PAGE
+      ? { count: kept.count, y: kept.y }
+      : null;
+  if (restore) {
+    await load(false, Math.min(500, restore.count));
     await nextTick();
-    window.scrollTo?.(0, kept.y);
-  } else await load();
+    if (typeof window !== 'undefined') window.scrollTo?.(0, restore.y);
+  } else {
+    kept.y = 0;
+    await load();
+  }
+  if (typeof window !== 'undefined')
+    window.addEventListener?.('scroll', onScroll, { passive: true });
 });
 onBeforeUnmount(() => {
-  kept.path = route.fullPath;
-  kept.count = rows.value.length;
-  kept.y = typeof window !== 'undefined' ? window.scrollY ?? 0 : 0;
+  if (typeof window !== 'undefined') {
+    onScroll();
+    window.removeEventListener?.('scroll', onScroll);
+  }
+  if (typeof document !== 'undefined')
+    document.removeEventListener?.('pointerdown', newOutside);
 });
 /** S3 3: See what was decided goes to the Decided tab, focused. */
 function toDecided() {
   go({ tab: 'decided' });
   void focusAfter('#inbox-decided');
 }
-/** S3 2: below 640 px, the New … actions in one disclosure. */
+/** S3 2: below 1200 px (v3), the New … actions in one disclosure. */
 const newOpen = ref(false);
 function onNewKey(e: KeyboardEvent) {
   if (e.key !== 'Escape' || !newOpen.value) return;
@@ -212,10 +247,30 @@ function onNewFocusOut(e: FocusEvent) {
   const box = e.currentTarget as Element | null;
   if (newOpen.value && to && box && !box.contains(to)) newOpen.value = false;
 }
+/**
+ * Task 70 v3 (Product/UX S3 2 on v2): a pointerdown outside closes it, as
+ * Companies' Actions does (a tapped button takes no focus in iPhone
+ * Safari, so focusout alone never fires). Focus stays where the tap put it.
+ */
+function newOutside(e: Event) {
+  if (!newOpen.value || typeof document === 'undefined') return;
+  const box = document.querySelector('[data-test="new-box"]');
+  const target = e.target as Node | null;
+  if (box && target && !box.contains(target)) newOpen.value = false;
+}
+watch(newOpen, (open) => {
+  if (typeof document === 'undefined') return;
+  if (open) document.addEventListener?.('pointerdown', newOutside);
+  else document.removeEventListener?.('pointerdown', newOutside);
+});
 // A new tab or filter starts empty (loading), never under the last one's rows.
 watch(
   () => [tab.value, filter.value, actionFilter.value],
   () => {
+    // v3 (S3 1): opening a request changes the route while the list is
+    // still mounted; that isn't a new tab or filter, and reloading here
+    // would lose the rows Back needs.
+    if (route.path !== listRoutePath) return;
     rows.value = [];
     total.value = 0;
     void load();
@@ -244,7 +299,10 @@ const decidedBy = (r: InboxListRow) =>
         words: t(decidedByKey(r.decision))
           .replace(/\{name\}\s*$/, '')
           .trimEnd(),
-        name: r.decision.approverId,
+        // v3 (Product/UX S4 on v2): a Delegate is "the Delegate", never its
+        // raw id (the list has no policy name).
+        name:
+          r.decision.approverKind === 'delegate' ? '' : r.decision.approverId,
       }
     : null;
 /** S4: an age on a request asked before today ("2 days ago"). */
@@ -312,7 +370,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           {{ t('inbox.reviewOldest') }}
         </Button>
         <div
-          class="inbox-new sm:contents"
+          class="inbox-new"
           data-test="new-box"
           @keydown="onNewKey"
           @focusout="onNewFocusOut"
@@ -320,7 +378,7 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           <Button
             id="inbox-new-toggle"
             variant="outline"
-            class="sm:hidden"
+            class="inbox-new-toggle"
             :aria-expanded="newOpen ? 'true' : 'false'"
             aria-controls="inbox-new-panel"
             data-test="new-toggle"
@@ -329,8 +387,8 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
           >
           <div
             id="inbox-new-panel"
-            class="inbox-new-panel sm:contents"
-            :class="newOpen ? 'inbox-new-open' : 'hidden'"
+            class="inbox-new-panel"
+            :class="newOpen ? 'inbox-new-open' : 'inbox-new-closed'"
             data-test="new-panel"
           >
             <Button
@@ -548,12 +606,6 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
               </span>
               <span data-test="row-asked"
                 >{{ askedWords }}
-                <template v-if="ageOf(r)"
-                  ><span class="whitespace-nowrap" data-test="row-age">{{
-                    ageOf(r)
-                  }}</span>
-                  ·
-                </template>
                 <span class="whitespace-nowrap" data-test="row-asked-at">{{
                   whenParts(r.requestedAt).time
                 }}</span
@@ -562,11 +614,17 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                   }}<span class="whitespace-nowrap" data-test="row-zone">{{
                     whenParts(r.requestedAt).zone
                   }}</span></template
+                ><!-- v3 (Product/UX S4 on v2): the age after the time, in
+                     every language. --><template v-if="ageOf(r)">
+                  ·
+                  <span class="whitespace-nowrap" data-test="row-age">{{
+                    ageOf(r)
+                  }}</span></template
                 ></span
               >
               · <span class="id whitespace-nowrap">{{ r.id }}</span>
               <span v-if="r.draftedBy" data-test="row-drafted-in-ui">
-                · {{ requesterText(r.draftedBy) }} ({{ draftedWords(r) }})</span
+                · {{ requesterText(r.draftedBy) }}, {{ draftedWords(r) }}</span
               >
             </p>
             <div class="flex flex-wrap items-center gap-2 mt-2">
@@ -580,10 +638,18 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
                 v-if="decidedBy(r)"
                 class="text-sm text-text-muted"
                 data-test="row-decided-by"
-                >{{ decidedBy(r)!.words }}
-                <span class="whitespace-nowrap" data-test="row-decider">{{
-                  decidedBy(r)!.name
-                }}</span></span
+                >{{ decidedBy(r)!.words
+
+                }}<template v-if="decidedBy(r)!.name"
+                  >{{ ' '
+                  }}<span
+                    class="whitespace-nowrap"
+                    data-test="row-decider"
+                    >{{
+                    decidedBy(r)!.name
+                    }}</span
+                  ></template
+                ></span
               >
               <Badge
                 v-if="r.selfApproved"
@@ -617,7 +683,12 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
               class="text-sm font-semibold text-status-danger-fg mt-1"
               data-test="row-not-current"
             >
-              ⚠ {{ t('batch.notCurrent', { count: r.notCurrent || 1 }) }}
+              ⚠
+              {{
+                changedSingle(r)
+                  ? t('inbox.changedSingle')
+                  : t('batch.notCurrent', { count: r.notCurrent })
+              }}
             </p>
             <p
               v-if="r.lapsed"
@@ -663,15 +734,30 @@ const filterWord = (f: DecidedFilter) => t(filterKey(f));
 </template>
 
 <style>
-/* S3 2: below 640 px, Review the oldest on a row of its own; the New
-   disclosure's panel under its button. */
+/* S3 2: below 640 px, Review the oldest on a row of its own. v3
+   (Product/UX S4 on v2): the New disclosure until the five actions fit on
+   one row (1200 px); its panel under its button. */
 @media (max-width: 639px) {
   .inbox-actions .inbox-oldest {
     flex-basis: 100%;
   }
-  .inbox-new {
-    position: relative;
+}
+.inbox-new {
+  position: relative;
+}
+.inbox-actions .inbox-new-closed {
+  display: none;
+}
+@media (min-width: 1200px) {
+  .inbox-actions .inbox-new,
+  .inbox-actions .inbox-new-panel {
+    display: contents;
   }
+  .inbox-actions .inbox-new-toggle {
+    display: none;
+  }
+}
+@media (max-width: 1199px) {
   .inbox-new-open {
     position: absolute;
     z-index: 10;

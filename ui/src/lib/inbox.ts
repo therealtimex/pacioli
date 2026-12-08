@@ -182,7 +182,12 @@ export const showsPosted = (r: InboxListRow) =>
 
 /** S3 5: a superseded request's replacement, when the row names it. */
 export const replacedBy = (r: InboxListRow): string | null =>
-  r.shown === 'superseded' ? r.supersededBy ?? r.askedAgainAs ?? null : null;
+  r.shown === 'superseded'
+    ? r.supersededBy ?? r.askedAgainAs ?? null
+    : // v3 (Product/UX S4 on v2): an Asked again row names the new request too.
+    r.shown === 'askedAgain'
+    ? r.askedAgainAs ?? null
+    : null;
 
 /**
  * The count words' keys: `inbox.n.<type>` with its plural forms, one per

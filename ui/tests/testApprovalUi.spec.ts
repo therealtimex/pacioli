@@ -19508,24 +19508,27 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
       }
     }
     // Task 70: one row layout at every width (no table): at 390, 1312 and
-    // 1440, the Delegate's id after "by the Delegate" is one piece; the
-    // each date, the time asked, its zone (#84) and the request's id are
-    // kept whole.
+    // 1440 each date, the time asked, its zone (#84) and the request's id
+    // are kept whole. Task 70 v3 (Product/UX S4 on v2): a Delegate's row
+    // says "… by the Delegate" and never shows its raw id.
     const chip: Record<number, unknown> = {};
     for (const w of [390, 1312, 1440]) {
       await page.setViewportSize({ width: w, height: 900 });
       await page.goto(`${server!.url}/#/approvals?status=decided`);
-      await page.waitForSelector('[data-test=list] [data-test=row-decider]');
+      await page.waitForSelector('[data-test=list] [data-test=row-decided-by]');
       chip[w] = await page.evaluate((id) => {
+        if (
+          document.querySelector('[data-test=list]')!.textContent!.includes(id)
+        )
+          return 'the Delegate id shows';
         const c = [
           ...document.querySelectorAll(
-            '[data-test=list] [data-test=row-decider]'
+            '[data-test=list] [data-test=row-decided-by]'
           ),
-        ].find((x) => x.textContent!.trim() === id);
+        ].find((x) => / by the Delegate$/.test(x.textContent!.trim()));
         if (!c) return 'missing';
         const broken: string[] = [];
         const cells = [
-          c,
           ...document.querySelectorAll(
             '[data-test=list] [data-test=row-day], [data-test=list] [data-test=row-asked-at], [data-test=list] [data-test=row-zone], [data-test=list] .id'
           ),

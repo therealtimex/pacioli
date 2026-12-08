@@ -3238,10 +3238,12 @@ export default language({
     // Task 70 v2 (Product/UX S2 on v1): the decision, then who made it.
     'inbox.approvedBy': 'Zatwierdzone przez: {name}',
     'inbox.rejectedBy': 'Odrzucone przez: {name}',
-    'inbox.approvedByDelegate': 'Zatwierdzone przez pełnomocnika: {name}',
-    'inbox.rejectedByDelegate': 'Odrzucone przez pełnomocnika: {name}',
+    'inbox.approvedByDelegate': 'Zatwierdzone przez pełnomocnika',
+    'inbox.rejectedByDelegate': 'Odrzucone przez pełnomocnika',
     'inbox.replacedBy': 'ponowiony jako {id}',
-    'inbox.new': 'Nowy',
+    'inbox.new': 'Utwórz',
+    'inbox.changedSingle':
+      'Ten dokument zmienił się od wniosku. Zatwierdzenie zostanie odrzucone; poproś agenta o nowy wniosek.',
     'inbox.atTill': 'przy kasie',
     'inbox.daysAgo.one': '{count} dzień temu',
     'inbox.daysAgo.few': '{count} dni temu',
