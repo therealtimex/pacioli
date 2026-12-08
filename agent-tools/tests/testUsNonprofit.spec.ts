@@ -320,11 +320,9 @@ test('v2: changes in net assets: without before with, no owner rows while zero',
   const ce = await read('get_changes_in_equity', range);
   t.deepEqual(
     (ce.columns as Any[]).map((c) => c.label),
-    [
-      'Without donor restrictions',
-      'With donor restrictions',
-      'Change in net assets not yet closed',
-    ],
+    // #90: the result goes straight into its class's column, so a pack
+    // company has no "not yet closed" column.
+    ['Without donor restrictions', 'With donor restrictions'],
     'Without donor restrictions first (US practice)'
   );
   t.deepEqual(
@@ -595,8 +593,21 @@ async function everyLine(company: Fyo, chart?: string) {
   });
   await setupInstance(':memory:', options, company);
   const accts = (await company.db.getAllRaw('Account', {
-    fields: ['name', 'rootType', 'isGroup', 'accountType'],
+    fields: ['name', 'rootType', 'isGroup', 'accountType', 'accountNumber'],
   })) as Any[];
+  // #90: a line on net assets with donor restrictions (32xx) names the
+  // restriction it belongs to; a made-up one here.
+  const withClass = (a: Any) =>
+    chart === 'us-nonprofit' && String(a.accountNumber ?? '').startsWith('32');
+  if (accts.some((a) => withClass(a) && !Number(a.isGroup))) {
+    await company.doc
+      .getNewDoc('DonorRestriction', {
+        name: 'LINES',
+        purpose: 'A line on every account',
+        kind: 'Purpose',
+      })
+      .sync();
+  }
   const leaf = (type: string) =>
     accts.find((a) => a.accountType === type && !Number(a.isGroup)).name;
   const je = company.doc.getNewDoc('JournalEntry', {
@@ -613,6 +624,7 @@ async function everyLine(company: Fyo, chart?: string) {
       account: a.name,
       debit: company.pesa(debit),
       credit: company.pesa(1 - debit),
+      ...(withClass(a) ? { donorRestriction: 'LINES' } : {}),
     } as Any);
   }
   await je.append('accounts', {
