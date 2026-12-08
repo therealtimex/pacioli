@@ -555,8 +555,16 @@ test('eventbrite: orders, both fees, tax on fees, payout, reserve', async (t) =>
   );
   t.equal(r.totals.net, '2.73');
 
-  // v3 (agent-dev N2): the tax on fees went to Fee Tax, after the fees; the
-  // fee account remembered is still the fee account.
+  // v3 (agent-dev N2): the tax on fees went to Fee Tax. Made the newest fee
+  // line (lines of one import share their created time), the fee account
+  // remembered is still the fee account.
+  const tax = (await linesOf('Eventbrite')).find(
+    (l: Any) => l.counterAccount === 'Fee Tax'
+  );
+  await fyo.db.update('BankStatementLine', {
+    name: tax.name,
+    created: new Date('2099-01-01T00:00:00Z'),
+  });
   const again = await tool('import_bank_statement', {
     account: 'Eventbrite',
     layout: 'eventbrite',
