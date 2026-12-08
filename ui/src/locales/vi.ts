@@ -706,6 +706,13 @@ export default language({
       'Tiền đầu kỳ {opening} + thay đổi thuần {change} = tiền cuối kỳ {closing}, đúng như các tài khoản tiền.',
     'cf.tieOutBroken':
       'Tiền đầu kỳ {opening} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
+    'cf.tieOutBrought':
+      'Tiền đầu kỳ {opening} + số dư đầu kỳ mang sang {brought} + thay đổi thuần {change} = tiền cuối kỳ {closing}, đúng như các tài khoản tiền.',
+    'cf.tieOutBroughtBroken':
+      'Tiền đầu kỳ {opening} + số dư đầu kỳ mang sang {brought} + thay đổi thuần {change} không bằng tiền cuối kỳ {closing} theo các tài khoản tiền. Hãy kiểm tra cách phân loại bên dưới.',
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.tieOutColumns': 'Từng cột khớp số thế nào',
+    'cf.tieOutColumnsBroken': 'Từng cột khớp số thế nào: có cột không khớp',
     'side.dr': 'Nợ',
     'side.cr': 'Có',
     'home.fiscalYear': 'năm tài chính',
@@ -1239,6 +1246,7 @@ export default language({
     'cf.exchangeEffect': 'Ảnh hưởng của thay đổi tỷ giá đến tiền',
     'cf.netChange': 'Lưu chuyển tiền thuần trong kỳ',
     'cf.openingCash': 'Tiền đầu kỳ',
+    'cf.openingBalances': 'Số dư đầu kỳ mang sang',
     'cf.closingCash': 'Tiền cuối kỳ',
     'cf.line.depreciation': 'Khấu hao TSCĐ',
     'cf.line.provisions': 'Các khoản dự phòng',
@@ -1295,6 +1303,8 @@ export default language({
     'ce.col.retainedEarnings': 'Lợi nhuận chưa phân phối',
     'ce.col.unclosedProfit': 'Lợi nhuận chưa kết chuyển',
     'ce.row.opening': 'Số dư đầu kỳ',
+    'ce.openingBroughtIn':
+      'Số dư đầu kỳ gồm số dư mang sang ngày {date} ({entries}), ngày sổ sách bắt đầu.',
     'ce.row.profit': 'Lợi nhuận trong kỳ',
     'ce.row.contributions': 'Vốn góp thêm',
     'ce.row.distributions': 'Rút vốn và chia lợi nhuận',

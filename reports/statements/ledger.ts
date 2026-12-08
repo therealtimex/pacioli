@@ -55,7 +55,8 @@ export interface Span {
  * holds the balances the books start from that day: the cash flow and the
  * statement of changes in equity count its rows in the period's opening,
  * not as its movements (rows dated before the first day already are). So
- * does one where the books start, wherever it falls (lead r111: opensSpan).
+ * does one where the books start, wherever it falls (lead r111: opensSpan);
+ * from lead r112 only those: one after earlier rows is a movement.
  */
 export const OPENING_ENTRY_TYPE = 'Opening Entry';
 
@@ -92,10 +93,10 @@ export function bookStartOpenings(
 /**
  * #85: whether row `r` is an opening balance in `span`, not a movement of
  * it: a row in the span of an opening entry that starts the books
- * (`starts`, bookStartOpenings), wherever it falls in the span (lead r111),
- * or of any opening entry dated the span's first day (as from v0.4.4). An
- * opening entry dated later than the first day, after earlier rows, is read
- * like any other entry.
+ * (`starts`, bookStartOpenings), wherever it falls in the span. Lead r112
+ * (option B): an opening entry dated after earlier rows is always a
+ * movement, its date in the span (first day or not) aside, so how an entry
+ * reads never depends on the periodicity or the range.
  */
 export const opensSpan = (
   r: Pick<StatementRow, 'date' | 'referenceType' | 'referenceName'>,
@@ -107,4 +108,4 @@ export const opensSpan = (
   r.date <= span.toDate &&
   r.referenceType === 'JournalEntry' &&
   opening.has(r.referenceName) &&
-  (r.date === span.fromDate || starts.has(r.referenceName));
+  starts.has(r.referenceName);

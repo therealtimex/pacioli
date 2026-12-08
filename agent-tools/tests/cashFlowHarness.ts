@@ -92,9 +92,10 @@ export function harness(fyo: Fyo, prefix: string) {
    * #85: an opening entry (entryType Opening Entry) dated a period's first
    * day is no movement of it: its rows are left out of the period here, and
    * openingCash is checked as the cash rows before the first day plus those.
-   * Lead r111: so is one where the books start (dated the earliest live
-   * row's date), wherever it falls in a period. Its cash (and a first-day
-   * one's after the range's first period) is checked as openingBalances;
+   * Lead r111/r112: only one where the books start (dated the earliest
+   * live row's date), wherever it falls in a period; one after earlier rows
+   * is a movement. Its cash, after the range's first day, is checked as
+   * openingBalances;
    * each period and the total must read openingCash + openingBalances +
    * netChange = closingCash.
    */
@@ -140,11 +141,10 @@ export function harness(fyo: Fyo, prefix: string) {
         )
         .map((r) => r.referenceName as string)
     );
+    // Lead r112 (option B): only an opening entry where the books start
+    // opens a period; one after earlier rows is a movement.
     const opensIn = (entry: string, day: string, from: string, to: string) =>
-      opening.has(entry) &&
-      day >= from &&
-      day <= to &&
-      (day === from || starts.has(entry));
+      opening.has(entry) && day >= from && day <= to && starts.has(entry);
     const opens = (r: Any, from: string, to = from) =>
       r.referenceType === 'JournalEntry' &&
       opensIn(r.referenceName, ledgerDateToISO(r.date)!, from, to);
@@ -413,6 +413,19 @@ export function harness(fyo: Fyo, prefix: string) {
       `${tag}: ${n} checks over ${cf.periods.length} period(s): every non-cash movement on its lines in full, the revaluation part on unrealisedExchange, the realised part on realisedExchange, cash's own realised part on realisedExchangeOnCash and the exchange effect, the opening cash (an opening entry on the range's first day in it) and the opening balances brought in, each period and the total tying out, lines = accounts, operating adds up`
     );
     t.ok(cf.reconciles, `${tag}: reconciles`);
+    // Lead r112: the tie-out per column, as the page shows it.
+    const all = (ps: unknown[]) => ({
+      amounts: ps.map(() => true),
+      total: true,
+    });
+    t.deepEqual(
+      cf.tiesOut,
+      {
+        ...all(cf.periods),
+        ...(cf.comparative ? { comparative: all(cf.comparative.periods) } : {}),
+      },
+      `${tag}: tiesOut per column and the Total(s)`
+    );
   }
 
   return { read, write, post, je, revalue, m, s, tieOut };

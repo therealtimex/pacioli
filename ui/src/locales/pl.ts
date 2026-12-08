@@ -759,6 +759,14 @@ export default language({
       'Środki na początek {opening} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
     'cf.tieOutBroken':
       'Środki na początek {opening} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
+    'cf.tieOutBrought':
+      'Środki na początek {opening} + wprowadzone salda otwarcia {brought} + zmiana netto {change} = środki na koniec {closing}, zgodnie z kontami środków pieniężnych.',
+    'cf.tieOutBroughtBroken':
+      'Środki na początek {opening} + wprowadzone salda otwarcia {brought} + zmiana netto {change} nie dają środków na koniec {closing} według kont środków pieniężnych. Sprawdź klasyfikację poniżej.',
+    'cf.tieOutEntry': '{entry}, {date}',
+    'cf.tieOutColumns': 'Jak sumuje się każda kolumna',
+    'cf.tieOutColumnsBroken':
+      'Jak sumuje się każda kolumna: jedna się nie zgadza',
     'side.dr': 'Wn',
     'side.cr': 'Ma',
     'home.fiscalYear': 'rok obrotowy',
@@ -1331,6 +1339,7 @@ export default language({
     'cf.exchangeEffect': 'Wpływ zmian kursów walut na środki pieniężne',
     'cf.netChange': 'Zmiana netto środków pieniężnych',
     'cf.openingCash': 'Środki pieniężne na początek',
+    'cf.openingBalances': 'Wprowadzone salda otwarcia',
     'cf.closingCash': 'Środki pieniężne na koniec',
     'cf.line.depreciation': 'Amortyzacja',
     'cf.line.provisions': 'Rezerwy',
@@ -1387,6 +1396,8 @@ export default language({
     'ce.col.retainedEarnings': 'Zyski zatrzymane',
     'ce.col.unclosedProfit': 'Zysk jeszcze niezamknięty',
     'ce.row.opening': 'Stan na początek',
+    'ce.openingBroughtIn':
+      'Stan na początek obejmuje salda otwarcia wprowadzone {date} ({entries}), gdy zaczynają się księgi.',
     'ce.row.profit': 'Zysk okresu',
     'ce.row.contributions': 'Wkłady właścicieli',
     'ce.row.distributions': 'Wypłaty i dywidendy',

@@ -208,10 +208,24 @@ export interface CashFlowBody {
   exchangeEffect: StatementFigures;
   netChange: StatementFigures;
   openingCash: StatementFigures;
-  /** Lead r111 (#85): the cash opening entries brought in after a range's first day. */
+  /** Lead r111 (#85): the cash an opening entry where the books start brought in after a range's first day. */
   openingBalances: StatementFigures;
   closingCash: StatementFigures;
   reconciles: boolean;
+  /**
+   * Lead r112 (#85): whether each column ties out (opening cash + opening
+   * balances brought in + net change = closing cash, the net change being
+   * the cash accounts' own movement), and each range's Total; `reconciles`
+   * is all of them.
+   */
+  tiesOut: CashFlowTiesOut;
+}
+
+/** Lead r112 (#85): the tie-out per column, as StatementFigures' shape. */
+export interface CashFlowTiesOut {
+  amounts: boolean[];
+  total: boolean;
+  comparative?: { amounts: boolean[]; total: boolean };
 }
 
 /** Lead r111 (#85): an opening entry counted in a period, with its cash. */
@@ -302,6 +316,14 @@ export interface ChangesInEquityPeriod {
   closingEntries: ClosingEntry[];
   /** #85: opening entries counted in the opening row. */
   openingEntries: string[];
+  /** Lead r112 (#85): those entries with their dates (one after fromDate starts the books mid-range). */
+  openingEntryDetails: ChangesInEquityOpeningEntry[];
+}
+
+/** Lead r112 (#85): an opening entry counted in the opening row, and its date. */
+export interface ChangesInEquityOpeningEntry {
+  entry: string;
+  date: string;
 }
 
 /** The changes in equity `comparative` (with compare). */
@@ -331,6 +353,8 @@ export interface ChangesInEquityAnswer extends ChangesInEquityHead {
   closingEntries: ClosingEntry[];
   /** #85: opening entries counted in the opening row. */
   openingEntries: string[];
+  /** Lead r112 (#85): those entries with their dates. */
+  openingEntryDetails: ChangesInEquityOpeningEntry[];
   comparative: ChangesInEquityComparative | null;
   basis: ChangesInEquityBasis;
 }
@@ -423,7 +447,7 @@ export const getCashFlowStatementTool: ReadTool = {
   name: 'get_cash_flow_statement',
   kind: 'read',
   description:
-    "Cash flow statement (indirect method) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default), with `compare` for comparative columns as get_profit_and_loss. `operating` starts from `netProfit` (= get_profit_and_loss for the same dates, closing entries and the opening entries counted (see openingCash below) left out), then `adjustments` for non-cash items (depreciation, provisions, unrealised exchange differences, and realised ones on investing and financing items) and `workingCapital` changes (receivables, inventories, payables, taxes, …); `investing` and `financing` list their `lines`. Each line has its amount per period and `total`, and its `accounts` with theirs: an account's cash effect is its credit − debit movement. `unclassified` holds the movement of any balance-sheet account with no classification (normally empty; see basis.unclassified). `netCashFromActivities` = operating + investing + financing + unclassified; `exchangeEffect` is the exchange differences on foreign-currency cash, taken out of operating: unrealised (revaluation entries; adjustment line `unrealisedExchangeOnCash`) and realised (a foreign-currency bank account paid out or sold at a rate other than its own book rate; adjustment line `realisedExchangeOnCash`); a revaluation's difference on any other balance-sheet account (a foreign loan, receivable or payable) is no cash flow either: it is on the adjustment line `unrealisedExchange`, per account, so that account's own line shows only the cash that moved (a loan received at 5,500 and revalued to 6,000: borrowings 5,500, the 500 loss added back); a realised difference on an investing or financing item (a foreign loan repaid, or a deposit collected, at a rate other than its book value; journal entries whose exchange line Pacioli generated, so an imported one stays in operating) is on that item's line, which shows the cash paid or received at the day's rate, and taken out of operating by the adjustment line `realisedExchange`, per account (a EUR 1,000 loan booked at 25,000 and repaid at 26,000: borrowings −26,000,000, the 1,000,000 loss added back), while realised differences on operating items (receivables, payables, accruals) stay in operating; `netChange` = both; `openingCash` + `openingBalances` + `netChange` = `closingCash`, which equals the balance sheet's cash and bank accounts at each period end; an opening entry (entryType Opening Entry) holds the balances the books start from when it is dated a period's first day, or wherever it falls when no posted row is dated before it (where the books start): its other lines are no movement of the period (on no line, not in `netProfit`), and its cash is the period's `openingCash` when it is dated the range's first day, else `openingBalances` (opening balances brought in) of the period it falls in; an opening entry dated later in a period, after earlier rows, is read like any other entry; `basis.openingEntries` names those counted and `basis.openingEntryDetails` gives each one's date, period (with `comparative`), cash and where that cash is (`countedIn`); the total column holds too: the first `openingCash` + every period's `openingBalances` and `netChange` = the last `closingCash`; `reconciles` says whether that holds for every period and for the total (and the comparison's). `basis` shows how every balance-sheet account is classified (section, line, and the source: company setting, chart rule, account type or equity classification), the cash accounts, the accounts with no classification, and the closing and revaluation entries recognised in the periods (comparative ones included). Change a classification with set_statement_classification. Amounts are exact decimal strings in the company currency. format \"csv\" gives the rows in the columns section, line, label, account, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.",
+    "Cash flow statement (indirect method) for fromDate..toDate (both inclusive) from the live ledger, in periods of a periodicity counted from fromDate (monthly by default), with `compare` for comparative columns as get_profit_and_loss. `operating` starts from `netProfit` (= get_profit_and_loss for the same dates, closing entries and the opening entries counted (see openingCash below) left out), then `adjustments` for non-cash items (depreciation, provisions, unrealised exchange differences, and realised ones on investing and financing items) and `workingCapital` changes (receivables, inventories, payables, taxes, …); `investing` and `financing` list their `lines`. Each line has its amount per period and `total`, and its `accounts` with theirs: an account's cash effect is its credit − debit movement. `unclassified` holds the movement of any balance-sheet account with no classification (normally empty; see basis.unclassified). `netCashFromActivities` = operating + investing + financing + unclassified; `exchangeEffect` is the exchange differences on foreign-currency cash, taken out of operating: unrealised (revaluation entries; adjustment line `unrealisedExchangeOnCash`) and realised (a foreign-currency bank account paid out or sold at a rate other than its own book rate; adjustment line `realisedExchangeOnCash`); a revaluation's difference on any other balance-sheet account (a foreign loan, receivable or payable) is no cash flow either: it is on the adjustment line `unrealisedExchange`, per account, so that account's own line shows only the cash that moved (a loan received at 5,500 and revalued to 6,000: borrowings 5,500, the 500 loss added back); a realised difference on an investing or financing item (a foreign loan repaid, or a deposit collected, at a rate other than its book value; journal entries whose exchange line Pacioli generated, so an imported one stays in operating) is on that item's line, which shows the cash paid or received at the day's rate, and taken out of operating by the adjustment line `realisedExchange`, per account (a EUR 1,000 loan booked at 25,000 and repaid at 26,000: borrowings −26,000,000, the 1,000,000 loss added back), while realised differences on operating items (receivables, payables, accruals) stay in operating; `netChange` = both; `openingCash` + `openingBalances` + `netChange` = `closingCash`, which equals the balance sheet's cash and bank accounts at each period end; an opening entry (entryType Opening Entry) with no posted row dated before it holds the balances the books start from, wherever it falls: its other lines are no movement of the period (on no line, not in `netProfit`), and its cash is the period's `openingCash` when it is dated the range's first day, else `openingBalances` (opening balances brought in) of the period it falls in; an opening entry dated after earlier rows is read like any other entry, whatever its date; `basis.openingEntries` names those counted and `basis.openingEntryDetails` gives each one's date, period (with `comparative`), cash and where that cash is (`countedIn`); the total column holds too: the first `openingCash` + every period's `openingBalances` and `netChange` = the last `closingCash`; `reconciles` says whether that holds for every period and for the total (and the comparison's), and `tiesOut` says it per column: `amounts` one per period, `total`, and with compare `comparative`. `basis` shows how every balance-sheet account is classified (section, line, and the source: company setting, chart rule, account type or equity classification), the cash accounts, the accounts with no classification, and the closing and revaluation entries recognised in the periods (comparative ones included). Change a classification with set_statement_classification. Amounts are exact decimal strings in the company currency. format \"csv\" gives the rows in the columns section, line, label, account, one column per period (headed by its label), total, and with compare one column per comparative period and comparativeTotal.",
   input: cfInput,
   async run(ctx, args: InferShape<typeof cfInput.shape>) {
     const { fyo } = ctx;
@@ -697,10 +721,23 @@ function cashFlowResult(
       .add(sum(data.openingBalances.slice(from, to)))
       .add(sum(netChange.slice(from, to)))
       .eq(data.closingCash[to - 1]);
+  const columnTies = data.periods.map((_, i) => tiesOut(i));
+  const tiesOutOf: CashFlowTiesOut = {
+    amounts: columnTies.slice(compCount),
+    total: totalTiesOut(compCount, data.periods.length),
+    ...(compCount
+      ? {
+          comparative: {
+            amounts: columnTies.slice(0, compCount),
+            total: totalTiesOut(0, compCount),
+          },
+        }
+      : {}),
+  };
   const reconciles =
-    data.periods.every((_, i) => tiesOut(i)) &&
-    totalTiesOut(compCount, data.periods.length) &&
-    totalTiesOut(0, compCount);
+    columnTies.every(Boolean) &&
+    tiesOutOf.total &&
+    (tiesOutOf.comparative?.total ?? true);
 
   return {
     operating: {
@@ -736,6 +773,7 @@ function cashFlowResult(
     openingBalances: flow(data.openingBalances),
     closingCash: point(data.closingCash, 'last'),
     reconciles,
+    tiesOut: tiesOutOf,
   };
 }
 
@@ -782,6 +820,7 @@ function equityPeriodOut(p: EquityPeriodData, labels: Map<string, string>) {
     })),
     closingEntries: p.closingEntries,
     openingEntries: p.openingEntries,
+    openingEntryDetails: p.openingEntryDetails,
   };
 }
 
@@ -789,7 +828,7 @@ export const getChangesInEquityTool: ReadTool = {
   name: 'get_changes_in_equity',
   kind: 'read',
   description:
-    "Statement of changes in equity for fromDate..toDate (both inclusive) from the live ledger. `columns`: one per equity component the chart has (capital, sharePremium = additional paid-in capital, otherEquity, retainedEarnings), then unclosedProfit (the profit not yet closed into an equity account, which the balance sheet carries into equity); every row has an amount per column and a `total`. `rows`: opening (balances at the day before fromDate, credit − debit, plus an opening entry (entryType Opening Entry) dated fromDate, or one dated in the period where the books start (no posted row dated before it), whose lines are the opening and not the period's movements; `openingEntries` names those counted), profit (income − expense for the period, closing entries and those opening entries left out: otherwise get_profit_and_loss for the same dates), contributions, distributions (draws and dividends) and other (the period's rows on each component's accounts, by the movement the account is classified with), profitClosed (closing entries in the period: the profit moved from unclosedProfit into retained earnings), and closing (balances at toDate). opening + the movements = closing; each closing (and opening) column equals the balance sheet's figure for its accounts at that date, unclosedProfit its profit brought forward + profit for the period, and the total its equity where the chart keeps equity under the Equity root. `accounts` gives each equity account's rows. Before a closing entry the year's profit is in unclosedProfit, after it in retainedEarnings: either way the closing balances are the balance sheet's. `closingEntries` lists the closing entries recognised in the period (entryType Closing Entry, or a journal entry dated on a month's or the fiscal year's last day, only on income, expense and retained earnings (or a sole proprietor's capital) accounts, that leaves each income, expense and draws or dividends account it posts to at zero for its fiscal year; a correction to retained earnings or capital is not one). `compare` adds `comparative`, the same for a comparison period. `basis` shows how every equity account is classified and why. Draws and dividends are recognised by account only: classify a draws account with set_statement_classification (component, movement \"distributions\"). Amounts are exact decimal strings in the company currency. format \"csv\" gives the rows in the columns period (current or comparative), row, label, one column per component (headed by its key), total.",
+    "Statement of changes in equity for fromDate..toDate (both inclusive) from the live ledger. `columns`: one per equity component the chart has (capital, sharePremium = additional paid-in capital, otherEquity, retainedEarnings), then unclosedProfit (the profit not yet closed into an equity account, which the balance sheet carries into equity); every row has an amount per column and a `total`. `rows`: opening (balances at the day before fromDate, credit − debit, plus an opening entry (entryType Opening Entry) dated in the period where the books start (no posted row dated before it), whose lines are the opening and not the period's movements; `openingEntries` names those counted, `openingEntryDetails` gives each one's date: one after fromDate starts the books mid-range), profit (income − expense for the period, closing entries and those opening entries left out: otherwise get_profit_and_loss for the same dates), contributions, distributions (draws and dividends) and other (the period's rows on each component's accounts, by the movement the account is classified with), profitClosed (closing entries in the period: the profit moved from unclosedProfit into retained earnings), and closing (balances at toDate). opening + the movements = closing; each closing (and opening) column equals the balance sheet's figure for its accounts at that date, unclosedProfit its profit brought forward + profit for the period, and the total its equity where the chart keeps equity under the Equity root. `accounts` gives each equity account's rows. Before a closing entry the year's profit is in unclosedProfit, after it in retainedEarnings: either way the closing balances are the balance sheet's. `closingEntries` lists the closing entries recognised in the period (entryType Closing Entry, or a journal entry dated on a month's or the fiscal year's last day, only on income, expense and retained earnings (or a sole proprietor's capital) accounts, that leaves each income, expense and draws or dividends account it posts to at zero for its fiscal year; a correction to retained earnings or capital is not one). `compare` adds `comparative`, the same for a comparison period. `basis` shows how every equity account is classified and why. Draws and dividends are recognised by account only: classify a draws account with set_statement_classification (component, movement \"distributions\"). Amounts are exact decimal strings in the company currency. format \"csv\" gives the rows in the columns period (current or comparative), row, label, one column per component (headed by its key), total.",
   input: ceInput,
   async run(ctx, args: InferShape<typeof ceInput.shape>) {
     const { fyo } = ctx;
@@ -830,6 +869,7 @@ export const getChangesInEquityTool: ReadTool = {
         accounts: current.accounts,
         closingEntries: current.closingEntries,
         openingEntries: current.openingEntries,
+        openingEntryDetails: current.openingEntryDetails,
         comparative,
         basis,
       };

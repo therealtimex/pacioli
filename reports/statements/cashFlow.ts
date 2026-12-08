@@ -57,22 +57,20 @@
  *   effect of exchange rate changes on cash, like a revaluation of cash:
  *   taken out of operating by `realisedExchangeOnCash` and added to the
  *   exchange effect. Same per-line rule and guard as above.
- * - Opening balances (#85): an opening entry (entryType "Opening Entry")
- *   dated a period's first day holds the balances the books start from;
- *   it is no cash flow. Its rows on cash are in the period's opening cash,
- *   and its other rows (opening capital, receivables, payables, and any
- *   income or expense carried in an opening made mid-year) are no
- *   movement of the period, so they are on no line and not in the profit.
- *   Rows dated before the first day are in the opening anyway.
- *   Lead r111 (#85 S2): an opening entry where the books start (no live row
- *   dated before it: bookStartOpenings) is no movement wherever it falls.
- *   On a range's first day (`rangeStarts`) its cash is in the opening cash,
- *   as above; anywhere else (later in the first period, or in a later
- *   period, its first day included) its cash is `openingBalances`, the
- *   opening balances brought in, in that period. So each period and the
+ * - Opening balances (#85; lead r111, r112): an opening entry (entryType
+ *   "Opening Entry") where the books start (no live row dated before it:
+ *   bookStartOpenings) holds the balances the books start from; it is no
+ *   cash flow, wherever it falls. Its other rows (opening capital,
+ *   receivables, payables, and any income or expense carried in an opening
+ *   made mid-year) are no movement of the period, so they are on no line
+ *   and not in the profit. Its rows on cash: on a range's first day
+ *   (`rangeStarts`) in the opening cash; anywhere else (later in the first
+ *   period, or in a later period, its first day included) `openingBalances`,
+ *   the opening balances brought in, in that period. So each period and the
  *   whole range read opening cash + opening balances brought in + net
- *   change = closing cash. Any other opening entry dated later in a period,
- *   after earlier rows, is read like any other entry.
+ *   change = closing cash. Rows dated before the first day are in the
+ *   opening anyway. An opening entry dated after earlier rows is read like
+ *   any other entry, whatever its date (r112, option B).
  * - A fixed asset's disposal (IAS 7 §16, TT133 B03 codes 05 and 22; r6):
  *   the disposal entry's movements are moved, not changed. Its cost off
  *   the asset account and the accumulated depreciation it takes off leave
@@ -318,8 +316,8 @@ export async function cashFlowData(
     const cd = r.credit.sub(r.debit);
     const cash = isCash(r.account);
     periods.forEach((p, i) => {
-      // #85 (see the header): an opening entry on the first day, or where
-      // the books start, opens the period.
+      // #85 (see the header): an opening entry where the books start opens
+      // the period it falls in.
       const opens = opensSpan(r, p, opening, starts);
       const asStart = opens && r.date === p.fromDate && firstOfRange.has(i);
       if (opens) {

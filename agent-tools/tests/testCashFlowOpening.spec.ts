@@ -18,6 +18,9 @@
  *   cash is the opening cash and nothing is brought in.
  *   testCashFlowBooksStart has the by-quarter case and an opening after
  *   earlier rows (a movement).
+ * - Lead r112 (option B): an Opening Entry after earlier rows is a movement
+ *   whatever its date, its first day included: the 2027-01-01 EUR opening
+ *   is cash in and borrowings, monthly and over one column.
  *
  * Before the fix, the cash flow from that day read "Cash at the start 0" and
  * showed the opening capital as owner contributions.
@@ -356,7 +359,7 @@ const pick = (r: Any) =>
     );
   });
 
-  test('US: an opening entry’s foreign lines realise nothing on its first day, even when their stored rates differ', async (t) => {
+  test('US (lead r112, option B): a second Opening Entry on 2027-01-01, after earlier rows, is a movement even on the first day: the EUR bank is cash in, the EUR loan borrowings', async (t) => {
     // A second opening on 2027-01-01: a EUR bank and a EUR loan at 1.10.
     const parentOf = async (a: string) =>
       (await fyo.getValue('Account', a, 'parentAccount')) as string;
@@ -398,53 +401,42 @@ const pick = (r: Any) =>
       })
     ).name as string;
     await post([{ schemaName: 'JournalEntry', name: ob2 }]);
-    // As verifier-2's P8 (r99): stored rates that no longer explain the
-    // amounts posted, here both at 1.20, so the bank's −100 and the loan's
-    // +100 cancel (no generated line) and the guard keeps them. Only the
-    // first-day rule keeps them off the statement.
-    const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
-      fields: ['name', 'exchangeRate'],
-      filters: { parent: ob2 },
-    })) as Any[];
-    for (const l of lines)
-      await fyo.db.update('JournalEntryAccount', {
-        name: l.name,
-        exchangeRate: 1.2,
+    for (const periodicity of ['monthly', 'none']) {
+      const cf = await read('get_cash_flow_statement', {
+        fromDate: '2027-01-01',
+        toDate: '2027-01-31',
+        periodicity,
       });
-    const cf = await read('get_cash_flow_statement', {
+      t.deepEqual(
+        {
+          openingCash: cf.openingCash.amounts,
+          openingBalances: cf.openingBalances.amounts,
+          borrowings: amountsOf(line(cf, 'financing', 'borrowings')),
+          netChange: cf.netChange.amounts,
+          closingCash: cf.closingCash.amounts,
+          openingEntries: cf.basis.openingEntries,
+        },
+        {
+          openingCash: ['11200.00'],
+          openingBalances: ['0.00'],
+          borrowings: ['1100.00'],
+          netChange: ['1100.00'],
+          closingCash: ['12300.00'],
+          openingEntries: [],
+        },
+        `${periodicity}: January 2027 opens with 2026’s 11,200; the EUR opening is a movement: borrowings 1,100, change 1,100 (v0.4.4 counted it in the opening cash, 12,300)`
+      );
+      await tieOut(t, cf, `US 2027-01 ${periodicity}, the EUR opening`);
+    }
+    const cie = await read('get_changes_in_equity', {
       fromDate: '2027-01-01',
       toDate: '2027-01-31',
-      periodicity: 'monthly',
     });
     t.deepEqual(
-      {
-        openingCash: cf.openingCash.amounts,
-        realisedExchangeOnCash: amountsOf(
-          line(cf, 'operating', 'realisedExchangeOnCash')
-        ),
-        realisedExchange: amountsOf(line(cf, 'operating', 'realisedExchange')),
-        borrowings: amountsOf(line(cf, 'financing', 'borrowings')),
-        exchangeEffect: cf.exchangeEffect.amounts,
-        netChange: cf.netChange.amounts,
-        openingEntries: cf.basis.openingEntries,
-      },
-      {
-        openingCash: ['12300.00'],
-        realisedExchangeOnCash: null,
-        realisedExchange: null,
-        borrowings: null,
-        exchangeEffect: ['0.00'],
-        netChange: ['0.00'],
-        openingEntries: [ob2],
-      },
-      'January 2027 opens with 2026’s 11,200 and the EUR bank’s 1,100; the opening moves nothing, its lines’ differences included'
+      cie.openingEntries,
+      [],
+      'the equity statement counts no opening entry in January 2027'
     );
-    await tieOut(t, cf, 'US 2027-01, the EUR opening');
-    for (const l of lines)
-      await fyo.db.update('JournalEntryAccount', {
-        name: l.name,
-        exchangeRate: l.exchangeRate,
-      });
   });
 
   test('cleanup: US', async () => {

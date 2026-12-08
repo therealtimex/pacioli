@@ -11,7 +11,8 @@
  * Lead's decisions (r111):
  * 1. An Opening Entry with no posted row dated before it is where the books
  *    start, wherever it falls: its rows are opening balances brought in,
- *    never movements. One dated later, after earlier rows, is a movement.
+ *    never movements. One dated after earlier rows is a movement, its
+ *    first day in a column included (r112, option B).
  * 2. Its cash is `openingBalances` ("Opening balances brought in") in the
  *    column it falls in and in the Total: start + brought in + net change =
  *    end, per column and for the Total.
@@ -268,16 +269,84 @@ for (const co of COMPANIES) {
         eqRow(cie, 'profit').unclosedProfit,
         eqRow(cie, 'closing').capital,
         cie.openingEntries,
+        cie.openingEntryDetails,
       ],
-      [a(12000), a(0), a(400), a(12000), [ob]],
-      `opening capital ${w(12000)}; contributions 0; profit ${w(400)}`
+      [
+        a(12000),
+        a(0),
+        a(400),
+        a(12000),
+        [ob],
+        [{ entry: ob, date: '2026-07-01' }],
+      ],
+      `opening capital ${w(12000)}; contributions 0; profit ${w(
+        400
+      )}; the opening entry with its date (lead r112: the page says it)`
+    );
+    const q3 = await read('get_changes_in_equity', {
+      fromDate: '2026-07-01',
+      toDate: '2026-09-30',
+      compare: 'previousYear',
+    });
+    t.deepEqual(
+      [q3.openingEntryDetails, q3.comparative.openingEntryDetails],
+      [[{ entry: ob, date: '2026-07-01' }], []],
+      'Q3 from the books’ first day: the entry on fromDate; the comparison none'
     );
   });
 
-  test(`${tag}: an Opening Entry dated after earlier rows (2026-11-16) is a movement, as before`, async (t) => {
+  test(`${tag} (verifier-2 r111 Z2/Z4): 2026-07-01 – 12-31 by quarter against the previous period: the main range opens on the books' start, the comparison before them`, async (t) => {
+    const cf = await read('get_cash_flow_statement', {
+      fromDate: '2026-07-01',
+      toDate: '2026-12-31',
+      periodicity: 'quarterly',
+      compare: 'previousPeriod',
+    });
+    t.deepEqual(
+      {
+        openingCash: [cf.openingCash.amounts, cf.openingCash.total],
+        openingBalances: [cf.openingBalances.amounts, cf.openingBalances.total],
+        closingCash: cf.closingCash.total,
+        comparative: [
+          cf.openingCash.comparative.amounts,
+          cf.openingBalances.comparative.amounts,
+          cf.closingCash.comparative.amounts,
+        ],
+        details: cf.basis.openingEntryDetails,
+        reconciles: cf.reconciles,
+      },
+      {
+        openingCash: [[a(12000), a(12400)], a(12000)],
+        openingBalances: [[a(0), a(0)], a(0)],
+        closingCash: a(12400),
+        comparative: [
+          [a(0), a(0)],
+          [a(0), a(0)],
+          [a(0), a(0)],
+        ],
+        details: [
+          {
+            entry: ob,
+            date: '2026-07-01',
+            period: 0,
+            comparative: false,
+            cash: a(12000),
+            countedIn: 'openingCash',
+          },
+        ],
+        reconciles: true,
+      },
+      `Q3 opens with ${w(
+        12000
+      )} (the main range's first day, after a comparison); the detail is main period 0; the comparison (H1) is all 0`
+    );
+    await tieOut(t, cf, `${tag} H2 2026 vs previous period`);
+  });
+
+  test(`${tag} (lead r112, option B): an Opening Entry on 2026-10-01, after earlier rows, is a movement by quarter, by month and over one column; the equity statement agrees across ranges`, async (t) => {
     const late = (
       await write('create_draft_journal_entry', {
-        date: '2026-11-16',
+        date: '2026-10-01',
         entryType: 'Opening Entry',
         referenceNumber: 'OB-LATE',
         userRemark: 'synthetic late opening',
@@ -288,49 +357,198 @@ for (const co of COMPANIES) {
       })
     ).name as string;
     await post([{ schemaName: 'JournalEntry', name: late }]);
+    for (const [what, input, contributions, brought, change] of [
+      [
+        '2026 by quarter',
+        {
+          fromDate: '2026-01-01',
+          toDate: '2026-12-31',
+          periodicity: 'quarterly',
+        },
+        [a(0), a(0), a(0), a(500)],
+        [a(0), a(0), a(12000), a(0)],
+        a(900),
+      ],
+      [
+        '2026 in one column',
+        { fromDate: '2026-01-01', toDate: '2026-12-31', periodicity: 'none' },
+        [a(500)],
+        [a(12000)],
+        a(900),
+      ],
+      [
+        'Q4 by month (from its first day)',
+        {
+          fromDate: '2026-10-01',
+          toDate: '2026-12-31',
+          periodicity: 'monthly',
+        },
+        [a(500), a(0), a(0)],
+        [a(0), a(0), a(0)],
+        a(500),
+      ],
+    ] as [string, Record<string, string>, string[], string[], string][]) {
+      const cf = await read('get_cash_flow_statement', input);
+      t.deepEqual(
+        [
+          line(cf, 'financing', 'ownerContributions')?.amounts ?? null,
+          cf.openingBalances.amounts,
+          cf.netChange.total,
+          cf.closingCash.total,
+          cf.basis.openingEntries.includes(late),
+          cf.reconciles,
+        ],
+        [contributions, brought, change, a(12900), false, true],
+        `${what}: the late opening's ${w(
+          500
+        )} is an owner contribution, never opening`
+      );
+      await tieOut(t, cf, `${tag} ${what} with a late opening`);
+    }
+    for (const [what, fromDate, toDate, opening] of [
+      ['2026', '2026-01-01', '2026-12-31', a(12000)],
+      ['Q4', '2026-10-01', '2026-12-31', a(12000)],
+      ['October', '2026-10-01', '2026-10-31', a(12000)],
+    ] as [string, string, string, string][]) {
+      const cie = await read('get_changes_in_equity', { fromDate, toDate });
+      t.deepEqual(
+        [
+          eqRow(cie, 'opening').capital,
+          eqRow(cie, 'contributions').capital,
+          eqRow(cie, 'closing').capital,
+          cie.openingEntries.includes(late),
+        ],
+        [opening, a(500), a(12500), false],
+        `equity ${what}: opening capital ${w(12000)}; the late ${w(
+          500
+        )} is a contribution`
+      );
+    }
+  });
+
+  test(`cleanup: ${tag}`, async () => {
+    delete process.env.PACIOLI_APPROVER_TOKEN;
+    await fyo.close();
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* verifier-2 r111 Z6: an opening's foreign lines mid-period            */
+/* ------------------------------------------------------------------ */
+
+{
+  const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  const h = harness(fyo, 'cfbs-fx');
+  const { read, write, post, tieOut } = h;
+  let ob = '';
+
+  test('US FX: books that start on 2026-07-15 (not a column’s first day) with a EUR bank and a EUR loan at 1.10, their stored rates then changed to 1.20', async () => {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+    await setupInstance(
+      ':memory:',
+      await resolveSetupWizardOptions(fyo, {
+        country: 'United States',
+        companyName: 'Late Start Imports Co',
+        fiscalYearStart: '2026-01-01',
+      }),
+      fyo
+    );
+    const parentOf = async (a: string) =>
+      (await fyo.getValue('Account', a, 'parentAccount')) as string;
+    for (const [name, parent, extra] of [
+      ['Exchange Gain', 'Indirect Income', {}],
+      ['Exchange Loss', 'Indirect Expenses', {}],
+      [
+        'EUR Bank',
+        await parentOf('Bank'),
+        { accountType: 'Bank', currency: 'EUR' },
+      ],
+      ['EUR Loan', await parentOf('Secured Loans'), { currency: 'EUR' }],
+    ] as const) {
+      const rootType = await fyo.getValue('Account', parent, 'rootType');
+      await fyo.doc
+        .getNewDoc('Account', {
+          name,
+          parentAccount: parent,
+          rootType,
+          isGroup: false,
+          ...extra,
+        })
+        .sync();
+    }
+    await write('update_accounting_settings', {
+      exchangeGainAccount: 'Exchange Gain',
+      exchangeLossAccount: 'Exchange Loss',
+    });
+    ob = (
+      await write('create_draft_journal_entry', {
+        date: '2026-07-15',
+        entryType: 'Opening Entry',
+        referenceNumber: 'OB-JUL-EUR',
+        userRemark: 'synthetic opening balances with EUR',
+        lines: [
+          { account: 'Cash', debit: '1000' },
+          { account: 'Capital Stock', credit: '1000' },
+          { account: 'EUR Bank', foreignDebit: '1000', exchangeRate: '1.10' },
+          { account: 'EUR Loan', foreignCredit: '1000', exchangeRate: '1.10' },
+        ],
+      })
+    ).name as string;
+    await post([{ schemaName: 'JournalEntry', name: ob }]);
+    // As verifier-2's r99 P8: stored rates that no longer explain the
+    // amounts posted (the bank's −100 and the loan's +100 cancel, so no
+    // generated line and the per-entry guard keeps them). Only the
+    // book-start rule keeps them off the statement mid-period.
+    const lines = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['name', 'currency'],
+      filters: { parent: ob },
+    })) as Any[];
+    for (const l of lines.filter((x) => x.currency))
+      await fyo.db.update('JournalEntryAccount', {
+        name: l.name,
+        exchangeRate: 1.2,
+      });
+  });
+
+  test('US FX 2026 by quarter: Q3 brings in 2,100 (cash 1,000, the EUR bank 1,100); nothing realised, no borrowings, no exchange effect', async (t) => {
     const cf = await read('get_cash_flow_statement', {
       fromDate: '2026-01-01',
       toDate: '2026-12-31',
       periodicity: 'quarterly',
     });
+    const amountsOf = (l: Any) => (l ? (l.amounts as string[]) : null);
     t.deepEqual(
-      [
-        cf.openingBalances.amounts,
-        line(cf, 'financing', 'ownerContributions')?.amounts ?? null,
-        cf.netChange.amounts,
-        [cf.openingCash.total, cf.openingBalances.total, cf.netChange.total],
-        cf.closingCash.total,
-        cf.basis.openingEntries,
-        cf.reconciles,
-      ],
-      [
-        [a(0), a(0), a(12000), a(0)],
-        [a(0), a(0), a(0), a(500)],
-        [a(0), a(0), a(400), a(500)],
-        [a(0), a(12000), a(900)],
-        a(12900),
-        [ob],
-        true,
-      ],
-      `the late opening's ${w(
-        500
-      )} is an owner contribution in Q4; the books' start still brought in`
+      {
+        openingBalances: cf.openingBalances.amounts,
+        realisedExchangeOnCash: amountsOf(
+          line(cf, 'operating', 'realisedExchangeOnCash')
+        ),
+        realisedExchange: amountsOf(line(cf, 'operating', 'realisedExchange')),
+        borrowings: amountsOf(line(cf, 'financing', 'borrowings')),
+        exchangeEffect: cf.exchangeEffect.amounts,
+        netChange: cf.netChange.amounts,
+        closingCash: cf.closingCash.total,
+        openingEntries: cf.basis.openingEntries,
+        reconciles: cf.reconciles,
+      },
+      {
+        openingBalances: ['0.00', '0.00', '2100.00', '0.00'],
+        realisedExchangeOnCash: null,
+        realisedExchange: null,
+        borrowings: null,
+        exchangeEffect: ['0.00', '0.00', '0.00', '0.00'],
+        netChange: ['0.00', '0.00', '0.00', '0.00'],
+        closingCash: '2100.00',
+        openingEntries: [ob],
+        reconciles: true,
+      },
+      'the opening’s lines’ differences are no movement on 2026-07-15 either (r111 Z6)'
     );
-    await tieOut(t, cf, `${tag} 2026 quarterly with a late opening`);
-    const cie = await read('get_changes_in_equity', {
-      fromDate: '2026-01-01',
-      toDate: '2026-12-31',
-    });
-    t.deepEqual(
-      [eqRow(cie, 'opening').capital, eqRow(cie, 'contributions').capital],
-      [a(12000), a(500)],
-      `equity: the start ${w(12000)} opens; the late ${w(
-        500
-      )} is a contribution`
-    );
+    await tieOut(t, cf, 'US FX 2026 quarterly');
   });
 
-  test(`cleanup: ${tag}`, async () => {
+  test('cleanup: US FX', async () => {
     delete process.env.PACIOLI_APPROVER_TOKEN;
     await fyo.close();
   });
