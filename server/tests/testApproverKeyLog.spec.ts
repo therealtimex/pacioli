@@ -405,6 +405,83 @@ test("milestone v0.4.4 note 2: with no stored id, a decision copied from another
   t.equal(storedId(dbPath), keyIdFor(KEY_E), "KEY_E's id stored");
 });
 
+test("verifier r127 R1: with no stored id, a batch decision copied from another open company's file is passed over too", async (t) => {
+  await restart(KEY_E);
+  const further = async (name: string, input: Record<string, unknown>) => {
+    const r = await call('POST', `/api/agent-tools/${name}`, furtherAgent, {
+      idempotencyKey: `kl2-r1-${++seq}`,
+      agentId: 'keylog-agent',
+      reason: 'verifier r127 R1 test',
+      ...input,
+    });
+    if (!r.json.success) throw new Error(`${name}: ${r.text.slice(0, 300)}`);
+    return r.json.result as Any;
+  };
+  const fjv = await further('create_draft_journal_entry', {
+    date: '2026-06-18',
+    userRemark: 'further batch sample',
+    lines: [
+      { account: '6422', debit: '60' },
+      { account: '4111', credit: '60' },
+    ],
+  });
+  const fb = await further('request_batch_approval', {
+    documents: [{ schemaName: 'JournalEntry', name: fjv.name }],
+  });
+  const batchId = fb.batch.id as string;
+  const fd = await call('POST', `/api/approvals/${batchId}/decide`, KEY_C, {
+    decision: 'approve',
+    approverId: 'owner-2',
+    approverKind: 'human',
+    reason: 'Checked there, as a batch.',
+  });
+  t.equal(
+    fd.status,
+    200,
+    'a batch decided in the further company with its key'
+  );
+  await running!.close();
+  running = undefined;
+  const src = new BetterSQLite3(furtherDb, { readonly: true });
+  const row = src
+    .prepare('SELECT * FROM AgentApprovalBatch WHERE name = ?')
+    .get(batchId) as Record<string, unknown>;
+  src.close();
+  t.equal(
+    row.keyId,
+    keyIdFor(KEY_C),
+    "the copied batch names the further company's key"
+  );
+  const db = new BetterSQLite3(dbPath);
+  const copy = {
+    ...row,
+    name: 'APB-9001',
+    requestKey: `copied-${String(row.requestKey)}`,
+    decidedAt: new Date(Date.now() + 120_000).toISOString(),
+  };
+  const cols = Object.keys(copy);
+  db.prepare(
+    `INSERT INTO AgentApprovalBatch (${cols
+      .map((c) => `"${c}"`)
+      .join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`
+  ).run(...cols.map((c) => copy[c as keyof typeof copy] as never));
+  db.prepare("DELETE FROM SingleValue WHERE parent = 'ApproverKey'").run();
+  db.close();
+  t.equal(storedId(dbPath), null, 'main: no stored id');
+  await restart(KEY_E);
+  const all = (await keyActions(KEY_E)).map((a) => a.detail);
+  t.equal(
+    all.length,
+    3,
+    "nothing recorded: the copied batch (the further company's id) is passed over; main's newest own decision is KEY_E's"
+  );
+  t.notOk(
+    all.some((x) => x.from === keyIdFor(KEY_C)),
+    "no record names the further company's id as main's last"
+  );
+  t.equal(storedId(dbPath), keyIdFor(KEY_E), "KEY_E's id stored");
+});
+
 test('no key material: not in the answers, the console, or any file but the token files', async (t) => {
   await running!.close();
   running = undefined;
