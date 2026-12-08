@@ -15,12 +15,14 @@ import { build } from './lib/build';
 import { focusHeading } from './lib/focusHeading';
 import { PAGE_CENTRED, PAGE_WIDTHS, ROUTE_TITLES } from './lib/nav';
 import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
+import { waiting, waitingShown } from './lib/waiting';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
 import type { CompanyView } from './lib/views';
 import AccountMenu from './components/AccountMenu.vue';
 import MenuDrawer from './components/MenuDrawer.vue';
 import ShellNav from './components/ShellNav.vue';
 import Button from './components/ui/Button.vue';
+import Badge from './components/ui/Badge.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -87,6 +89,30 @@ watch(
   },
   { immediate: true }
 );
+
+// #71 (task 71): how many requests wait, for Approvals and Menu: read at
+// sign-in and after each page change (a decision made, then moving on).
+// Signed out, for a cashier and after a failed read: not known (nothing
+// shown). A later answer to an earlier ask is dropped.
+let waitingAsk = 0;
+watch(
+  () => [session.token, session.role, route.path] as const,
+  async ([tk, role]) => {
+    const ask = ++waitingAsk;
+    if (!tk || role === 'cashier') {
+      waiting.count = null;
+      return;
+    }
+    try {
+      const n = await api.waitingCount(tk);
+      if (ask === waitingAsk) waiting.count = n;
+    } catch {
+      if (ask === waitingAsk) waiting.count = null;
+    }
+  },
+  { immediate: true }
+);
+const menuCount = computed(() => waitingShown(waiting.count));
 
 watch(
   () => session.lang,
@@ -220,7 +246,19 @@ onBeforeUnmount(() => {
             data-test="menu-button"
             @click="onMenu"
           >
-            {{ t('app.menu') }}
+            {{ t('app.menu')
+            }}<template v-if="menuCount !== null"
+              ><Badge
+                variant="info"
+                size="compact"
+                class="menu-count"
+                aria-hidden="true"
+                data-test="menu-waiting"
+                >{{ menuCount }}</Badge
+              ><span class="sr-only" data-test="menu-waiting-words"
+                >{{ ' ' }}{{ t('app.menuWaiting', { count: menuCount }) }}</span
+              ></template
+            >
           </button>
           <span class="font-bold text-lg shrink-0">{{ t('app.title') }}</span>
           <span
@@ -369,6 +407,9 @@ onBeforeUnmount(() => {
   background: var(--color-surface);
   color: var(--color-text);
   flex-shrink: 0;
+}
+.menu-count {
+  margin-left: 0.375rem;
 }
 .menu-button:hover {
   background: var(--color-chrome-hover);

@@ -19,7 +19,7 @@ const WAITING: string = '../src/lib/waiting';
 /** The page's side for the navigation (lib/nav), typed loosely likewise. */
 type SideRef = { value: 'sales' | 'purchase' | null };
 const pageSideOf = (nav: unknown): SideRef =>
-  ((nav as { pageSide?: SideRef }).pageSide ?? { value: null });
+  (nav as { pageSide?: SideRef }).pageSide ?? { value: null };
 const navBar = path.join(root, 'ui/src/components/NavBar.vue');
 const flat = (n: TestNode | null | undefined) =>
   n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
@@ -40,8 +40,7 @@ const open = (n: TestNode) =>
   allNodes(n)
     .filter(
       (x) =>
-        x.tag === 'a' &&
-        String(x.props.class ?? '').includes('nav-link-open')
+        x.tag === 'a' && String(x.props.class ?? '').includes('nav-link-open')
     )
     .map((x) => String(x.props['data-nav']));
 
@@ -247,7 +246,11 @@ test('#71 sections: a cashier sees the till only (no Sales, no Purchases, no cou
     ses.session.role = 'cashier';
     await settle();
     t.deepEqual(
-      [navKeys(list.root), hrefs(list.one('subnav')), list.byTest('nav-waiting').length],
+      [
+        navKeys(list.root),
+        hrefs(list.one('subnav')),
+        list.byTest('nav-waiting').length,
+      ],
       [['nav.till'], ['/till', '/till/close', '/till/sessions'], 0],
       'the till and its pages; cashiers and the count are the approver’s'
     );
@@ -336,7 +339,9 @@ test('#71 the waiting count: the shell reads it (the server’s count, limit 0),
   const calls: string[] = [];
   let answer: number | Error = 7;
   const api = {
-    session: async () => ({ company: { id: 'main', name: 'Sample Co', currency: 'USD' } }),
+    session: async () => ({
+      company: { id: 'main', name: 'Sample Co', currency: 'USD' },
+    }),
     companies: async () => ({ owner: true, companies: [] }),
     view: async () => ({ company: {} }),
     waitingCount: async (tk: string) => {
@@ -346,7 +351,11 @@ test('#71 the waiting count: the shell reads it (the server’s count, limit 0),
     },
   };
   const mocks = {
-    'lib/useApi': { api, token: () => ses.session.token ?? '', handleError: String },
+    'lib/useApi': {
+      api,
+      token: () => ses.session.token ?? '',
+      handleError: String,
+    },
     'lib/build': { checkBuild: async () => undefined, build: { newer: false } },
   };
   const seen: unknown[] = [];
@@ -370,11 +379,19 @@ test('#71 the waiting count: the shell reads it (the server’s count, limit 0),
       // A failed read: no number at all (not the last one).
       answer = new Error('offline');
       await app.push('/bs');
-      seen.push([calls.length, waiting.count, app.byTest('menu-waiting').length]);
+      seen.push([
+        calls.length,
+        waiting.count,
+        app.byTest('menu-waiting').length,
+      ]);
       // Nothing waiting: no badge.
       answer = 0;
       await app.push('/tb');
-      seen.push([calls.length, waiting.count, app.byTest('menu-waiting').length]);
+      seen.push([
+        calls.length,
+        waiting.count,
+        app.byTest('menu-waiting').length,
+      ]);
     } finally {
       app.unmount();
     }
@@ -388,13 +405,18 @@ test('#71 the waiting count: the shell reads it (the server’s count, limit 0),
     });
     try {
       await till.push('/till/close');
-      seen.push([calls.length, waiting.count, till.byTest('menu-waiting').length]);
+      seen.push([
+        calls.length,
+        waiting.count,
+        till.byTest('menu-waiting').length,
+      ]);
     } finally {
       till.unmount();
     }
   } finally {
     waiting.count = null;
-    if (tokenBefore) ses.signIn(tokenBefore, nameBefore, roleBefore ?? 'approver');
+    if (tokenBefore)
+      ses.signIn(tokenBefore, nameBefore, roleBefore ?? 'approver');
     else ses.signOut();
     if (hadWindow) g.window = windowBefore;
     else delete g.window;
@@ -424,14 +446,85 @@ test('#71 the waiting count: the API asks the inbox route for its count only', a
   const api = createApi('http://pacioli.test/', (async (url: string) => {
     asked.push(String(url));
     return new Response(
-      JSON.stringify({ count: 0, total: 0, waitingCount: 5, offset: 0, limit: 0, requests: [] }),
+      JSON.stringify({
+        count: 0,
+        total: 0,
+        waitingCount: 5,
+        offset: 0,
+        limit: 0,
+        requests: [],
+      }),
       { status: 200, headers: { 'content-type': 'application/json' } }
     );
   }) as unknown as typeof fetch);
-  const n = await (api as unknown as { waitingCount(tk: string): Promise<number> }).waitingCount('approver-sample');
+  const n = await (
+    api as unknown as { waitingCount(tk: string): Promise<number> }
+  ).waitingCount('approver-sample');
   t.deepEqual(
     [n, asked.map((u) => new URL(u).pathname + new URL(u).search)],
     [5, ['/api/approvals?kind=all&limit=0']],
     'GET /api/approvals?kind=all&limit=0, its waitingCount'
+  );
+});
+
+test('#71 statements: each scrolls in its own frame, focusable and named (a region with its label, or the tab panel its tab names)', async (t) => {
+  const fs = await import('fs');
+  const pages = [
+    'ProfitAndLoss.vue',
+    'BalanceSheet.vue',
+    'CashFlow.vue',
+    'ChangesInEquity.vue',
+    'TrialBalance.vue',
+    'Budgets.vue',
+  ];
+  const frames: Record<string, string[]> = {};
+  for (const f of pages) {
+    const src = fs.readFileSync(path.join(root, 'ui/src/pages', f), 'utf8');
+    // Each <Card …> that scrolls sideways: its attributes, as written.
+    frames[f] = [
+      ...src.matchAll(/<Card\b([^>]*?class="overflow-x-auto[^"]*"[^>]*)>/g),
+    ]
+      .map((m) => m[1])
+      .map((a) =>
+        [
+          /tabindex="0"/.test(a) ? 'focusable' : 'not focusable',
+          /role="region"/.test(a) &&
+          /:aria-label="\s*t\('statement\.frame'/.test(a)
+            ? 'named region'
+            : /role="tabpanel"/.test(a) && /:aria-labelledby=/.test(a)
+            ? 'named tab panel'
+            : 'unnamed',
+        ].join(', ')
+      );
+  }
+  t.deepEqual(
+    frames,
+    {
+      'ProfitAndLoss.vue': ['focusable, named region'],
+      'BalanceSheet.vue': ['focusable, named region'],
+      'CashFlow.vue': ['focusable, named region'],
+      'ChangesInEquity.vue': ['focusable, named region'],
+      'TrialBalance.vue': ['focusable, named tab panel'],
+      'Budgets.vue': ['focusable, named tab panel'],
+    },
+    'a keyboard reaches each statement’s frame and hears what it is'
+  );
+});
+
+test('#71 cards: the owner’s document lines and a document’s ledger are cards below 640 px (the 560 px panel), not only below 480 px', async (t) => {
+  const fs = await import('fs');
+  const classOf = (file: string, test: string) => {
+    const src = fs.readFileSync(path.join(root, 'ui/src', file), 'utf8');
+    const at = src.indexOf(`data-test="${test}"`);
+    const open = src.lastIndexOf('<table', at);
+    return /class="([^"]*)"/.exec(src.slice(open, at))?.[1] ?? '';
+  };
+  t.deepEqual(
+    [
+      classOf('components/DocumentContent.vue', 'lines'),
+      classOf('pages/DocumentPage.vue', 'doc-ledger'),
+    ],
+    ['tbl tbl-cards tbl-cards-wide', 'tbl tbl-cards tbl-cards-wide'],
+    'both take the 639 px cards'
   );
 });

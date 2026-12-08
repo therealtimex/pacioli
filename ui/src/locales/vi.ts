@@ -2782,6 +2782,11 @@ export default language({
     'app.role.owner': 'Chủ sở hữu',
     'app.role.approver': 'Người duyệt',
     'app.role.cashier': 'Thu ngân',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Bán hàng',
+    'nav.purchases': 'Mua hàng',
+    'nav.waiting': '{count} đang chờ',
+    'app.menuWaiting': '{count} đang chờ phê duyệt',
     // #68 P2 (S1-1, S3-8, S3-11): các lệnh gọi bị từ chối của agent và mã agent.
     'agentAccess.reason.cashier_sign_ins':
       'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',

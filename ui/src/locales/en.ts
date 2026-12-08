@@ -2833,6 +2833,11 @@ export default language({
     'app.role.owner': 'Owner',
     'app.role.approver': 'Approver',
     'app.role.cashier': 'Cashier',
+    // #71 (task 71): Sales and Purchases; the waiting count (Approvals, Menu).
+    'nav.sales': 'Sales',
+    'nav.purchases': 'Purchases',
+    'nav.waiting': '{count} waiting',
+    'app.menuWaiting': '{count} waiting for approval',
     // #68 P2 (S1-1, S3-8, S3-11): the agent's refused calls and its key.
     'agentAccess.reason.cashier_sign_ins':
       'Your agent was refused at {at}. This company has cashier sign-ins, so your agent now needs its key on this computer too.',

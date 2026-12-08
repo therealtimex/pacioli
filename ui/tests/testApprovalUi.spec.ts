@@ -3910,6 +3910,10 @@ test('ui s07 r3: ledger lines name what they settle, and become cards under 480 
     await settle(2);
   const docLedger = cardsOf(dp3.byTest('doc-ledger')[0]);
   dp3.unmount();
+  t.ok(
+    docLedger.classes.includes('tbl-cards-wide'),
+    'the document page’s ledger is cards up to 639 px (#71, task 71: the 560 px panel)'
+  );
   shown3['doc-ledger'] = cardOk(docLedger);
   t.deepEqual(
     shown3,
@@ -3981,8 +3985,8 @@ test('ui s07 r4: a ledger with foreign columns is cards up to 639 px (the 560 px
   const plain4 = await linesOf('document-JournalEntry-JV-1001.json');
   t.deepEqual(
     [foreign4.wide, plain4.wide],
-    [true, false],
-    'the lines table takes tbl-cards-wide exactly when the foreign columns show'
+    [true, true],
+    'the lines table is cards up to 639 px, with or without the foreign columns (#71, task 71: the 560 px panel)'
   );
   const css = src('styles.css');
   const phone = [...css.matchAll(/@media \(max-width: 479px\) \{[\s\S]*?\n\}/g)]
@@ -18000,6 +18004,9 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
           [
             'nav.home',
             'nav.approvals',
+            // Task 71: Sales and Purchases lead Trading (testNavSections).
+            'nav.sales',
+            'nav.purchases',
             'nav.till',
             'nav.bank',
             'nav.stock',
@@ -18027,7 +18034,7 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
       ],
       navLib.GROUPS.map((g) => g.key).sort(),
     ],
-    'the list: Home and Approvals, then Trading (Till, Bank, Stock), Books (Reports, Month end), Manage (Lists, Agent activity, Settings, Companies), every section once; on the P&L, Reports’ pages under it, the P&L current; a cashier’s, the till’s pages only'
+    'the list: Home and Approvals, then Trading (Sales, Purchases, Till, Bank, Stock), Books (Reports, Month end), Manage (Lists, Agent activity, Settings, Companies), every section once; on the P&L, Reports’ pages under it, the P&L current; a cashier’s, the till’s pages only'
   );
 
   // 2. The Menu's panel (MenuDrawer), open: a modal with Close, the list
