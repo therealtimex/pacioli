@@ -1317,6 +1317,75 @@ test("#87 (verifier r124 note 1): the plain list reads each document's requests 
     );
 });
 
+test('#87 (r172): in the plain list, an unused approval names the approval its document went through for the same action, not a newer one for another action', async (t) => {
+  const je = await draftJE('45.00', 'r172 unused, same action');
+  const req = await run('request_approval', {
+    idempotencyKey: k('r172-unused'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const used = req.approval.id as string;
+  await decide(used, 'Lan Nguyen');
+  await run('submit_document', {
+    idempotencyKey: k('r172-unused-sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  t.ok(await submitted(je), 'posted under the first approval');
+  const row = (await fyo.db.get('AgentApproval', used)) as Record<
+    string,
+    unknown
+  >;
+  // Made-up rows: an approved submit request left unused, and a newer,
+  // used cancel request (a cancel request's own approval, consumed).
+  const add = async (
+    n: string,
+    action: string,
+    minute: string,
+    used: boolean
+  ) =>
+    fyo.db.insert('AgentApproval', {
+      name: n,
+      referenceType: 'JournalEntry',
+      referenceName: je,
+      action,
+      status: 'approved',
+      contentHash: row.contentHash,
+      snapshot: row.snapshot,
+      requestedBy: 'Minh Tran',
+      requestReason: 'r172 unused pin',
+      requestKey: n.toLowerCase(),
+      approverId: 'Lan Nguyen',
+      approverKind: 'human',
+      decidedAt: `2026-12-08T09:${minute}:00.000Z`,
+      ...(used
+        ? {
+            consumedAt: `2026-12-08T09:${minute}:30.000Z`,
+            consumedBy: 'self-agent',
+          }
+        : {}),
+      createdBy: 'fixture',
+      modifiedBy: 'fixture',
+      created: `2026-12-08T09:${minute}:00.000Z`,
+      modified: `2026-12-08T09:${minute}:00.000Z`,
+      selfApproved: false,
+    } as never);
+  await add('FIX-R172-U001', 'submit', '01', false);
+  await add('FIX-R172-U002', 'cancel', '02', true);
+  const listed = (
+    await approver('GET', {}, undefined, APPROVER_TOKEN, { limit: '500' })
+  ).payload.approvals as Json[];
+  const own = (await approver('GET', { id: 'FIX-R172-U001' })).payload
+    .approval as Json;
+  t.deepEqual(
+    [listed.find((a) => a.id === 'FIX-R172-U001')?.unused?.by, own.unused?.by],
+    [used, used],
+    'listed and read on its own: "under approval" the used submit one, not the newer cancel one'
+  );
+});
+
 test('the two paths stay apart', async (t) => {
   // A UI draft approved in the UI: the agent cannot post it.
   const ui = await draftJE('21.00', 'UI draft');
