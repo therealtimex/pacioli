@@ -1,0 +1,18 @@
+{
+  "name": "ContributionBenefit",
+  "label": "Contribution Value in Return",
+  "naming": "manual",
+  "isSingle": false,
+  "description": "Pacioli (#91): the good-faith estimated value of goods or services a donor received in return for one contribution line (IRS Publication 1771, quid pro quo). Keyed by the document line; never posted: the contribution stays its full amount in revenue.",
+  "fields": [
+    { "fieldname": "name", "label": "Name", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "referenceType", "label": "Document Type", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "referenceName", "label": "Document", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "rowName", "label": "Line", "fieldtype": "Data", "required": true, "readOnly": true },
+    { "fieldname": "value", "label": "Value in Return", "fieldtype": "Currency", "required": true },
+    { "fieldname": "description", "label": "Description", "fieldtype": "Data" },
+    { "fieldname": "setBy", "label": "Set By", "fieldtype": "Data" },
+    { "fieldname": "reason", "label": "Reason", "fieldtype": "Text" }
+  ],
+  "keywordFields": ["referenceName"]
+}

@@ -52,6 +52,8 @@ const REPORTS: Link[] = [
   { to: '/budgets', key: 'nav.budgets', exact: true },
   // #93: projects (events) compared across years.
   { to: '/budgets/projects', key: 'nav.projectComparison' },
+  // #91: donors, acknowledgment letters and the quid pro quo check.
+  { to: '/donors', key: 'nav.donors' },
 ];
 // #71 (task 71, the sections round): quotes, orders and a new invoice,
 // by side (#47's orders are one page for both, by ?side=). Customers and
@@ -277,6 +279,7 @@ export const ROUTE_TITLES: Record<string, string> = {
   contacts: 'contacts.title',
   'party-statement': 'statement.title',
   overdue: 'overdue.title',
+  donors: 'donors.title',
   'month-end': 'close.title',
   'fixed-assets': 'assets.title',
   schedules: 'schedules.title',
@@ -351,6 +354,7 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   contacts: '72',
   'party-statement': '72',
   overdue: '72',
+  donors: '72',
   'stock-balance': '72',
   'stock-tie': '72',
   'stock-trace': '72',

@@ -45,6 +45,10 @@ import { codeOfAccountName, loadAccountIndex } from '../imports/accounts';
 import { moneyToString } from '../money';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
+import { contributionAccounts } from 'models/regionalModels/us/donorAcknowledgment';
+
+/** #91: an Income account's contribution setting (Account.contribution). */
+const CONTRIBUTION_CHOICES = ['Cash', 'In-kind', 'None'] as const;
 
 const ACCOUNT = ModelNameEnum.Account;
 const ALE = ModelNameEnum.AccountingLedgerEntry;
@@ -520,6 +524,10 @@ export interface ChartTreeRow extends ChartAccount {
   ledgerEntries: number;
   /** Debit − credit of the live rows on it and everything under it. */
   balance: string;
+  /** #91: its own contribution setting ("" = as its group). */
+  contribution?: string;
+  /** #91: Cash or In-kind when credits to it are donor contributions (own or inherited), else null. */
+  contributionKind?: string | null;
 }
 
 /** The chart as a tree, depth first, siblings by code then name. */
@@ -584,6 +592,14 @@ export async function chartTree(
     roots = [await findChartAccount(fyo, input.account, 'account')];
   }
   for (const r of roots) walk(r, 0);
+
+  // #91: each account's own contribution setting and the resolved kind.
+  const contributions = await contributionAccounts(fyo);
+  for (const r of out) {
+    const c = contributions.get(r.name);
+    r.contribution = c?.own ?? '';
+    r.contributionKind = c?.kind ?? null;
+  }
 
   const includeDisabled = input.includeDisabled ?? true;
   const filtered = out.filter(
@@ -688,6 +704,12 @@ const createInput = s.object({
       description:
         'Currency for a foreign-currency account (e.g. "USD"). Omitted: the parent\'s currency, or the company currency.',
     })
+  ),
+  contribution: s.optional(
+    s.enum(
+      CONTRIBUTION_CHOICES,
+      '#91, Income accounts only: Cash (credits are donor contributions), In-kind (non-cash contributions), None (not, whatever the group says). Omitted: as its group (see set_account_contribution).'
+    )
   ),
 });
 
@@ -806,6 +828,12 @@ export const createAccountTool: WriteTool = {
       );
     }
 
+    if (input.contribution && parent.rootType !== 'Income') {
+      throw fieldError(
+        'contribution',
+        `only an Income account can be a contribution account; "${parent.name}" is ${parent.rootType}`
+      );
+    }
     const auditRecord = await withDbTransaction(fyo, async () => {
       const doc = fyo.doc.getNewDoc(ACCOUNT, {
         name,
@@ -816,6 +844,7 @@ export const createAccountTool: WriteTool = {
         accountNumber,
         currency,
         disabled: false,
+        ...(input.contribution ? { contribution: input.contribution } : {}),
       });
       await doc.sync();
       const after = await getAccount(fyo, name);
@@ -1088,6 +1117,104 @@ export const setAccountDisabledTool: WriteTool = {
     };
   },
 };
+
+/* ------------------------------------------------------------------ */
+/* set_account_contribution (#91)                                      */
+/* ------------------------------------------------------------------ */
+
+const contributionInput = s.object({
+  ...writeFields,
+  account: accountRef('The Income account or group, by name or code.'),
+  contribution: s.nullable(
+    s.enum(CONTRIBUTION_CHOICES),
+    'Cash: credits to it (and to its sub-accounts that say nothing) are donor contributions. In-kind: non-cash contributions (listed, but described, not valued: in no letter or check yet). None: not contributions, whatever its group says. null: as its group.'
+  ),
+});
+
+export const setAccountContributionTool: WriteTool = {
+  name: 'set_account_contribution',
+  kind: 'write',
+  description:
+    "#91 (US nonprofits, preview): mark an Income account or group as a contribution account, for donor acknowledgments (get_donor_contributions, get_donor_acknowledgment_check, print_donor_letter). A group's setting applies to every sub-account that has none of its own; a sub-account's own setting (None included) wins. Master data: a recorded configuration change, no approval, posts nothing. Refused on a non-Income account (VALIDATION_ERROR on account). The same setting again: changed false, no record. Leaves an AuditRecord (AccountContributionChanged). Returns the account, before, after (own setting and resolved kind) and the auditRecord.",
+  input: contributionInput,
+  async run(
+    ctx,
+    input: InferShape<typeof contributionInput.shape> & Who,
+    call
+  ) {
+    const { fyo } = ctx;
+    if (
+      call.reference?.schemaName === ACCOUNT &&
+      (await fyo.db.exists(ACCOUNT, call.reference.name))
+    ) {
+      const done = await resumed(fyo, call.key, call.reference.name);
+      return {
+        result: {
+          ...done,
+          ...(await contributionOf(fyo, call.reference.name)),
+        },
+        reference: call.reference,
+      };
+    }
+    const account = await findChartAccount(fyo, input.account, 'account');
+    if (account.rootType !== 'Income') {
+      throw fieldError(
+        'account',
+        `only an Income account can be a contribution account; "${account.name}" is ${account.rootType}`
+      );
+    }
+    const reference = { schemaName: ACCOUNT, name: account.name };
+    const before = await contributionOf(fyo, account.name);
+    const next = input.contribution ?? '';
+    if (before.contribution === next) {
+      return {
+        result: {
+          account: account.name,
+          before,
+          after: before,
+          changed: false,
+          auditRecord: null,
+        },
+        reference,
+      };
+    }
+    const auditRecord = await withDbTransaction(fyo, async () => {
+      const doc = await fyo.doc.getDoc(ACCOUNT, account.name, {
+        skipDocumentCache: true,
+      });
+      await doc.setAndSync('contribution', next);
+      const after = await contributionOf(fyo, account.name);
+      const record = await recordConfigAudit(fyo, {
+        tool: 'set_account_contribution',
+        kind: 'AccountContributionChanged',
+        key: call.key,
+        agentId: input.agentId,
+        reason: input.reason,
+        targetType: ACCOUNT,
+        targetName: account.name,
+        before,
+        after,
+      });
+      await call.attach(ACCOUNT, account.name);
+      return record;
+    });
+    return {
+      result: {
+        account: account.name,
+        before,
+        after: await contributionOf(fyo, account.name),
+        changed: true,
+        auditRecord,
+      },
+      reference,
+    };
+  },
+};
+
+async function contributionOf(fyo: Fyo, name: string) {
+  const c = (await contributionAccounts(fyo)).get(name);
+  return { contribution: c?.own ?? '', contributionKind: c?.kind ?? null };
+}
 
 /* ------------------------------------------------------------------ */
 /* change_account_type                                                 */

@@ -375,6 +375,8 @@ export const VIEW_ROUTES = [
   'project-comparison',
   'expense-claims',
   'dimensions',
+  'donors',
+  'donor-check',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -1019,6 +1021,19 @@ const form1099Query = s.object({
     BOX_KEYS.map((k) => [`t.${k}`, s.optional(s.money({}))])
   ),
 });
+// #91: donor contributions and the acknowledgment check, per calendar year.
+const yearQuery = {
+  year: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a calendar year, e.g. 2026',
+  }),
+};
+const donorsQuery = s.object({
+  ...yearQuery,
+  party: s.optional(s.string({ max: 200 })),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+});
+const donorCheckQuery = s.object(yearQuery);
 // #30: US sales tax by jurisdiction.
 const salesTaxQuery = s.object({
   ...periodQuery,
@@ -2033,6 +2048,29 @@ const ROUTES: Record<
           thresholds: Object.keys(thresholds).length ? thresholds : undefined,
         })
       ),
+    };
+  },
+
+  async donors(fyo, query) {
+    const q = parse<InferShape<typeof donorsQuery.shape>>(donorsQuery, query);
+    return {
+      donors: await read(
+        fyo,
+        'get_donor_contributions',
+        defined({ year: Number(q.year), party: q.party, format: q.format })
+      ),
+    };
+  },
+
+  async 'donor-check'(fyo, query) {
+    const q = parse<InferShape<typeof donorCheckQuery.shape>>(
+      donorCheckQuery,
+      query
+    );
+    return {
+      donorCheck: await read(fyo, 'get_donor_acknowledgment_check', {
+        year: Number(q.year),
+      }),
     };
   },
 

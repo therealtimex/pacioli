@@ -28,6 +28,8 @@
 | `GET /api/view/gst-register?kind=sales\|purchase&from&to&format` | `{ gstRegister }`, as `get_gst_register` returns it (India, #24). |
 | `GET /api/view/gstr-1?from&to&format&table` | `{ gstr1 }`, as `get_gstr1` returns it (India, #24); GSTR-3B is `/api/view/statutory-form?form=IN-GSTR-3B&from&to`. |
 | `GET /api/view/1099-totals?year&format&t.<box>` | `{ form1099 }`, as `get_1099_totals` returns it (US, #31); `t.NEC-1a=2000.00` etc. give a box's threshold. |
+| `GET /api/view/donors?year&party&format` | `{ donors }`, as `get_donor_contributions` returns it (#91, preview): per donor, the year's contributions with value in return, deductible and whether a letter covers them; `format=csv` adds `csv`. |
+| `GET /api/view/donor-check?year` | `{ donorCheck }`, as `get_donor_acknowledgment_check` returns it (#91): missing acknowledgments and disclosures. |
 | `GET /api/view/sales-tax?from&to&format&table` | `{ salesTax }`, as `get_sales_tax_liability` returns it (US, #30). |
 | `GET /api/view/bank` | `{ count, accounts }`. See below. |
 | `GET /api/view/bank/lines?account&status&from&to&limit` | `{ count, total, truncated, lines }`. See below. |

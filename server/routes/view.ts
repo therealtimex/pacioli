@@ -51,6 +51,9 @@ export function register(router: Router) {
   router.get('/api/view/stock-ledger', respond('stock-ledger'));
   router.get('/api/view/stock-balance', respond('stock-balance'));
   router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
+  // #91: donors and the acknowledgment check.
+  router.get('/api/view/donors', respond('donors'));
+  router.get('/api/view/donor-check', respond('donor-check'));
   router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
     const out = await handlePartyStatementPdfRequest(
       {

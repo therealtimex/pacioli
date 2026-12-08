@@ -52,6 +52,13 @@ export function register(router: Router) {
   router.post('/api/approvals/period-lock', (ctx) =>
     respond(ctx, 'period-lock')
   );
+  // #91: the Donors page's writes (no posting, no approval).
+  router.post('/api/approvals/contribution-value', (ctx) =>
+    respond(ctx, 'contribution-value')
+  );
+  router.post('/api/approvals/donor-letter', (ctx) =>
+    respond(ctx, 'donor-letter')
+  );
   router.post('/api/approvals/:id/decide', (ctx) =>
     respond(ctx, ctx.params.id, 'decide')
   );

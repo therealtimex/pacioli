@@ -215,6 +215,66 @@ export default language({
     'rnb.toStockTie': 'Kho và sổ cái',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Quá hạn',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Nhà tài trợ',
+    'donors.title': 'Nhà tài trợ',
+    'donors.intro':
+      'Khoản đóng góp theo nhà tài trợ trong một năm dương lịch, giá trị hàng hóa hoặc dịch vụ trao lại, và thư xác nhận mà nhà tài trợ ở Mỹ cần (IRS Publication 1771). Trang này không ghi sổ và không sửa chứng từ nào.',
+    'donors.preview': 'Bản xem trước: cần chuyên viên thuế Mỹ xem lại',
+    'donors.year': 'Năm',
+    'donors.check.title': 'Thư cần gửi',
+    'donors.check.help':
+      'Khoản đóng góp từ 250 trở lên cần thư xác nhận; khoản trên 75 mà nhà tài trợ nhận lại gì đó cần thêm phần công bố.',
+    'donors.check.ok': 'Không có thư nào cần gửi cho năm {year}.',
+    'donors.check.needsAck': 'cần thư xác nhận',
+    'donors.check.needsDisclosure': 'cần công bố giá trị {value} đã trao lại',
+    'donors.none':
+      'Không có khoản đóng góp nào trong năm {year}. Hãy nhờ agent của bạn đánh dấu các tài khoản thu nhập nhận tài trợ là tài khoản đóng góp.',
+    'donors.status.due': 'Cần gửi thư',
+    'donors.status.sent': 'Đã tạo thư {date}',
+    'donors.letter': 'Thư (PDF)',
+    'donors.letterHelp':
+      'Tạo thư sẽ ghi nhận thư cho năm này, và phần kiểm tra được xóa. Thư viết bằng tiếng Anh.',
+    'donors.letterReason':
+      'Thư cho nhà tài trợ năm {year}, từ trang Nhà tài trợ',
+    'donors.letterDone': 'Đã lưu và ghi nhận thư cho {party} ({name}).',
+    'donors.col.document': 'Chứng từ',
+    'donors.col.date': 'Ngày',
+    'donors.col.amount': 'Đã nhận',
+    'donors.col.value': 'Trao lại',
+    'donors.col.deductible': 'Được khấu trừ',
+    'donors.col.letter': 'Thư',
+    'donors.acknowledged.yes': 'Đã tạo',
+    'donors.acknowledged.no': 'Chưa tạo',
+    'donors.value.edit': 'Giá trị trao lại',
+    'donors.value.label': 'Giá trị',
+    'donors.value.description': 'Đã trao gì',
+    'donors.value.placeholder': 'vd. 2 vé lễ hội',
+    'donors.value.save': 'Lưu',
+    'donors.value.cancel': 'Hủy',
+    'donors.value.invalid':
+      'Nhập số tiền từ 0 trở lên, tối đa 2 chữ số thập phân.',
+    'donors.value.reason': 'Giá trị trao lại, đặt trên trang Nhà tài trợ',
+    'donors.value.done': 'Đã lưu giá trị trao lại cho {document}.',
+    'donors.adjustments': 'Điều chỉnh',
+    'donors.adjustmentsHelp':
+      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập theo hóa đơn của một khoản tài trợ được trừ vào chính khoản đó, cả trong thư.',
+    'donors.notInLetter':
+      'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
+    'donors.pledgedHelp':
+      'Đã lập hóa đơn nhưng chưa thanh toán đến cuối năm. Thư chỉ tính số tiền đã nhận.',
+    'donors.pledged': 'Đã cam kết, chưa nhận',
+    'donors.value.needsDescription':
+      'Hãy ghi đã trao gì: thư mô tả nó cùng giá trị.',
+    'donors.lessReturn': 'trừ {document} ({amount})',
+    'donors.returnedInFull': 'đã trả lại toàn bộ:',
+    'donors.inKind.title': 'Đóng góp bằng hiện vật',
+    'donors.inKind.help':
+      'Hiện vật hoặc dịch vụ được mô tả trong thư, không định giá. Thư cho loại này chưa có.',
+    'donors.inKind.notChecked':
+      'Đóng góp bằng hiện vật chưa nằm trong phần kiểm tra này.',
+    'donors.unattributed':
+      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}). Thêm nhà tài trợ vào dòng để tính chúng.',
     'contacts.statement': 'Bảng kê công nợ',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Bút toán được duyệt',

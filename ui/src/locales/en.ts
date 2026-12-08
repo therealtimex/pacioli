@@ -215,6 +215,65 @@ export default language({
     'rnb.toStockTie': 'Stock and the ledger',
     // r30 (#45): a party's statement; what is overdue.
     'nav.overdue': 'Overdue',
+    // #91: donors and acknowledgment letters.
+    'nav.donors': 'Donors',
+    'donors.title': 'Donors',
+    'donors.intro':
+      'Contributions by donor for a calendar year, the value of goods or services given in return, and the acknowledgment letters US donors need (IRS Publication 1771). Nothing here posts or changes a document.',
+    'donors.preview': 'Preview: review with a US tax preparer',
+    'donors.year': 'Year',
+    'donors.check.title': 'Letters to send',
+    'donors.check.help':
+      'A letter is needed for a contribution of 250 or more, and a disclosure for a contribution over 75 when the donor got something in return.',
+    'donors.check.ok': 'Nothing to send for {year}.',
+    'donors.check.needsAck': 'needs a letter',
+    'donors.check.needsDisclosure':
+      'needs a disclosure of the {value} given in return',
+    'donors.none':
+      'No contributions in {year}. Ask your agent to mark the income accounts that hold donations as contribution accounts.',
+    'donors.status.due': 'Letter due',
+    'donors.status.sent': 'Letter made {date}',
+    'donors.letter': 'Letter (PDF)',
+    'donors.letterHelp':
+      'Making the letter records it for this year, and the check clears. The letter is in English.',
+    'donors.letterReason': 'Donor letter for {year}, from the Donors page',
+    'donors.letterDone': 'Letter for {party} saved and recorded ({name}).',
+    'donors.col.document': 'Document',
+    'donors.col.date': 'Date',
+    'donors.col.amount': 'Received',
+    'donors.col.value': 'Given in return',
+    'donors.col.deductible': 'Deductible',
+    'donors.col.letter': 'Letter',
+    'donors.acknowledged.yes': 'Made',
+    'donors.acknowledged.no': 'Not made',
+    'donors.value.edit': 'Value in return',
+    'donors.value.label': 'Value',
+    'donors.value.description': 'What was given',
+    'donors.value.placeholder': 'e.g. 2 festival tickets',
+    'donors.value.save': 'Save',
+    'donors.value.cancel': 'Cancel',
+    'donors.value.invalid':
+      'Enter an amount of 0 or more, with at most 2 decimals.',
+    'donors.value.reason': 'Value in return, set on the Donors page',
+    'donors.value.done': 'Value in return saved for {document}.',
+    'donors.adjustments': 'Adjustments',
+    'donors.adjustmentsHelp':
+      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+    'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
+    'donors.pledgedHelp':
+      'Invoiced but not paid by the year’s end. A letter counts only what was received.',
+    'donors.pledged': 'Pledged, not yet received',
+    'donors.value.needsDescription':
+      'Say what was given: the letter describes it with its value.',
+    'donors.lessReturn': 'less {document} ({amount})',
+    'donors.returnedInFull': 'returned in full:',
+    'donors.inKind.title': 'In-kind contributions',
+    'donors.inKind.help':
+      'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',
+    'donors.inKind.notChecked':
+      'In-kind contributions are not in this check yet.',
+    'donors.unattributed':
+      '{count} entries on contribution accounts name no donor ({total}). Add the donor to the line to include them.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What this approval posts',

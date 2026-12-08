@@ -27,6 +27,10 @@
  *   account, not the sign, decides; a party that is both needs role Both.
  * - an unknown party (`PARTY_NOT_FOUND`).
  *
+ * #91 (lead, BLOCKED-1 A): a line on an Income leaf that is a contribution
+ * account (Account.contribution, own or inherited) may name a party of any
+ * role: the donor of a gift recorded without an invoice.
+ *
  * Lines without a party, and existing entries, are unchanged.
  */
 import type { Fyo } from 'fyo';
@@ -35,6 +39,7 @@ import { ValidationError } from 'fyo/utils/errors';
 import { AccountTypeEnum } from 'models/baseModels/Account/types';
 import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
+import { contributionKindOf } from 'models/regionalModels/us/donorAcknowledgment';
 import { referencedJournalAmounts } from './journalReference';
 
 export class JournalPartyError extends ValidationError {
@@ -49,6 +54,53 @@ export class JournalPartyError extends ValidationError {
 /** #44: the roots whose untyped leaves may carry a party (any role). */
 const UNTYPED_PARTY_ROOTS: readonly string[] = ['Asset', 'Liability'];
 
+/**
+ * An entry stored as submitted: its stored lines by row name (account and
+ * party). Otherwise null.
+ */
+async function postedLines(
+  entry: Doc
+): Promise<Map<string, { account: string; party: string }> | null> {
+  if (
+    !entry.name ||
+    !(await entry.fyo.db.exists(entry.schemaName, entry.name))
+  ) {
+    return null;
+  }
+  const [row] = (await entry.fyo.db.getAllRaw(entry.schemaName, {
+    fields: ['submitted'],
+    filters: { name: entry.name },
+  })) as { submitted?: unknown }[];
+  if (!row?.submitted) {
+    return null;
+  }
+  const lines = (await entry.fyo.db.getAllRaw(
+    ModelNameEnum.JournalEntryAccount,
+    { fields: ['name', 'account', 'party'], filters: { parent: entry.name } }
+  )) as { name: string; account?: string; party?: string }[];
+  return new Map(
+    lines.map((l) => [
+      l.name,
+      { account: String(l.account ?? ''), party: String(l.party ?? '') },
+    ])
+  );
+}
+
+/**
+ * #91 v3 (core-dev P2): the accounts a journal line could name a party on
+ * before #91: Receivable, Payable, or an untyped asset or liability. A
+ * contribution line's party is a donor, not a payee or a debtor.
+ */
+export function isPartyLedgerAccount(
+  accountType: string | null | undefined,
+  rootType: string | null | undefined
+): boolean {
+  return (
+    !!ROLES[accountType ?? ''] ||
+    (!accountType && UNTYPED_PARTY_ROOTS.includes(rootType ?? ''))
+  );
+}
+
 const ROLES: Record<string, string[]> = {
   [AccountTypeEnum.Receivable]: ['Customer', 'Both'],
   [AccountTypeEnum.Payable]: ['Supplier', 'Both'],
@@ -56,9 +108,20 @@ const ROLES: Record<string, string[]> = {
 
 export async function validateJournalParties(entry: Doc) {
   const fyo = entry.fyo;
+  // #91 v3 (core-dev P1, lead option a): an entry stored as submitted had
+  // its lines checked when it was posted. Its cancel (or any re-sync) must
+  // not be refused because an account's setting changed since, such as a
+  // contribution account set back to None. Only lines as they were posted
+  // skip: Doc.sync() stores a posted entry's changed line, so a line whose
+  // account or party differs from its stored row is checked as before.
+  const posted = await postedLines(entry);
   for (const line of (entry.accounts ?? []) as Doc[]) {
     const party = line.party as string | undefined;
     if (!party) {
+      continue;
+    }
+    const was = posted?.get(String(line.name ?? ''));
+    if (was && was.account === line.account && was.party === party) {
       continue;
     }
 
@@ -81,7 +144,17 @@ export async function validateJournalParties(entry: Doc) {
           'rootType'
         )) as string
       );
-    if (!allowed && !untypedBalanceSheet) {
+    // #91 (lead, BLOCKED-1 A): a line on an Income leaf that is a
+    // contribution account (Cash or In-kind, own or inherited) may name the
+    // donor, of any role. Validation only: the ledger row takes the party
+    // as for any line, and counts in no outstanding, statement or ageing
+    // (those read Receivable and Payable accounts only).
+    const contributionLine =
+      !allowed &&
+      !untypedBalanceSheet &&
+      (await contributionKindOf(fyo, account)) !== null &&
+      !(await fyo.getValue(ModelNameEnum.Account, account, 'isGroup'));
+    if (!allowed && !untypedBalanceSheet && !contributionLine) {
       throw new JournalPartyError(
         'JOURNAL_PARTY_NOT_ALLOWED',
         `${label}: a party is allowed only on a Receivable or Payable ` +
@@ -102,7 +175,8 @@ export async function validateJournalParties(entry: Doc) {
       );
     }
 
-    // #44: an untyped asset or liability line takes any party role.
+    // #44: an untyped asset or liability line takes any party role; so
+    // does a contribution line (#91).
     if (!allowed) {
       continue;
     }
