@@ -114,6 +114,7 @@ import {
 import {
   getBudgetsTool,
   getBudgetVarianceTool,
+  getProjectComparisonTool,
   setBudgetTool,
 } from './tools/budgets';
 import {
@@ -445,6 +446,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     setBudgetTool,
     getBudgetsTool,
     getBudgetVarianceTool,
+    getProjectComparisonTool,
     ...EXPENSE_CLAIM_TOOLS,
     updatePartyAccountTool,
     updatePartyPaymentTerms,

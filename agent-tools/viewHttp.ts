@@ -372,6 +372,7 @@ export const VIEW_ROUTES = [
   'till-return-source',
   'budgets',
   'budget-variance',
+  'project-comparison',
   'expense-claims',
   'dimensions',
 ] as const;
@@ -1062,9 +1063,19 @@ const budgetsQuery = s.object({
 });
 // #43: the variance's own input, with `cumulative` as it comes in a query
 // string (tools-task r33).
+// #93: by cost centre / project as the statements' views (unassigned=…).
 const varianceQuery = s.object({
   ...varianceInput.shape,
+  costCenter: s.optional(s.string({ max: 140 })),
+  project: s.optional(s.string({ max: 140 })),
+  unassigned: s.optional(s.enum(['costCenter', 'project'] as const)),
   cumulative: s.optional(s.enum(['true', 'false'] as const)),
+});
+// #93: the projects (and budgets) comma-separated, in order.
+const projectComparisonQuery = s.object({
+  projects: s.string({ min: 1, max: 2000 }),
+  budgets: s.optional(s.string({ min: 1, max: 4000 })),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
 });
 
 const csvImportsQuery = s.object({
@@ -1324,15 +1335,50 @@ const ROUTES: Record<
 
   async 'budget-variance'(fyo, query) {
     // #43: get_budget_variance (format csv: the CSV inside the JSON).
-    const { cumulative, ...q } = parse<InferShape<typeof varianceQuery.shape>>(
-      varianceQuery,
-      query
-    );
+    const { cumulative, costCenter, project, unassigned, ...q } = parse<
+      InferShape<typeof varianceQuery.shape>
+    >(varianceQuery, query);
     const args: VarianceArgs = {
       ...q,
+      ...dimensionArgs({ costCenter, project, unassigned }),
       ...(cumulative ? { cumulative: cumulative === 'true' } : {}),
     };
     return read(fyo, 'get_budget_variance', args);
+  },
+
+  async 'project-comparison'(fyo, query) {
+    // #93: get_project_comparison (format csv: the CSV inside the JSON).
+    const q = parse<InferShape<typeof projectComparisonQuery.shape>>(
+      projectComparisonQuery,
+      query
+    );
+    // Comma-separated, or a JSON array of strings for names with a comma.
+    const list = (v: string, field: string): string[] => {
+      if (!v.trim().startsWith('['))
+        return v
+          .split(',')
+          .map((x) => x.trim())
+          .filter(Boolean);
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(v);
+      } catch {
+        parsed = null;
+      }
+      if (
+        !Array.isArray(parsed) ||
+        !parsed.every((x) => typeof x === 'string')
+      )
+        throw validationError([
+          { field, message: 'must be names separated by commas, or a JSON array of strings' },
+        ]);
+      return parsed as string[];
+    };
+    return read(fyo, 'get_project_comparison', {
+      projects: list(q.projects, 'projects'),
+      ...(q.budgets ? { budgets: list(q.budgets, 'budgets') } : {}),
+      ...(q.format ? { format: q.format } : {}),
+    });
   },
 
   async 'expense-claims'(fyo, query) {
