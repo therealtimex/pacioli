@@ -1143,7 +1143,7 @@ export default language({
     'settings.log.title': 'Działania zatwierdzających',
     'settings.log.empty': 'Na razie bez zmian.',
     'settings.log.keyReplaced':
-      'Klucz zatwierdzającego wymieniony: {from} → {to}',
+      'Wymieniono klucz zatwierdzającego: {from} → {to}',
     'settings.log.keyReplacedReason':
       'Pacioli uruchomiono z innym kluczem zatwierdzającego. Zatwierdzenia podjęte wcześniejszym kluczem niczego nie księgują, dopóki nie zostaną ponownie zgłoszone i zatwierdzone.',
     'settings.log.id': 'Id',

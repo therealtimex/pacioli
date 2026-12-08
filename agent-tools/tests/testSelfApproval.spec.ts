@@ -1193,6 +1193,199 @@ test('#87 (verifier r123 note 1): askedAgainAs is null once an approval posted, 
   );
 });
 
+test("#87 (verifier r124 note 1): the plain list reads each document's requests once, not once per row (200 rows, 4 documents)", async (t) => {
+  // 4 drafts, each asked for once and approved, then 49 later rows each
+  // (made-up FIX-R172- ids): 200 requests on 4 documents.
+  const docs: string[] = [];
+  for (let d = 1; d <= 4; d++) {
+    const je = await draftJE(`4${d}.00`, `r172 document ${d}`);
+    const req = await run('request_approval', {
+      idempotencyKey: k('r172-ask'),
+      ...who,
+      schemaName: 'JournalEntry',
+      name: je,
+    });
+    await decide(req.approval.id, 'Lan Nguyen');
+    const row = (await fyo.db.get('AgentApproval', req.approval.id)) as Record<
+      string,
+      unknown
+    >;
+    for (let i = 1; i <= 49; i++) {
+      const n = `FIX-R172-${d}${String(i).padStart(3, '0')}`;
+      await fyo.db.insert('AgentApproval', {
+        name: n,
+        referenceType: 'JournalEntry',
+        referenceName: je,
+        action: 'submit',
+        status: i % 2 ? 'rejected' : 'pending',
+        contentHash: row.contentHash,
+        snapshot: row.snapshot,
+        requestedBy: 'Minh Tran',
+        askedBy: 'Minh Tran',
+        requestReason: 'a later row (r172 pin)',
+        requestKey: n.toLowerCase(),
+        createdBy: 'fixture',
+        modifiedBy: 'fixture',
+        created: `2026-03-0${d + 2}T10:${String(i).padStart(2, '0')}:00.000Z`,
+        modified: `2026-03-0${d + 2}T10:${String(i).padStart(2, '0')}:00.000Z`,
+        selfApproved: false,
+      } as never);
+    }
+    docs.push(je);
+  }
+
+  // Count the reads of one document's requests (the plain list's main read
+  // has no reference filter).
+  const db = fyo.db as unknown as {
+    getAllRaw: (...a: unknown[]) => Promise<unknown>;
+  };
+  const real = db.getAllRaw;
+  const listed = async (query: Record<string, string>) => {
+    const reads: string[] = [];
+    db.getAllRaw = async (...a: unknown[]) => {
+      const opts = a[1] as { filters?: Record<string, unknown> } | undefined;
+      if (a[0] === 'AgentApproval' && opts?.filters?.referenceName)
+        reads.push(String(opts.filters.referenceName));
+      return real.apply(fyo.db, a);
+    };
+    try {
+      const out = await approver('GET', {}, undefined, APPROVER_TOKEN, query);
+      t.equal(out.status, 200, `${JSON.stringify(query)}: 200`);
+      return { approvals: out.payload.approvals as Json[], reads };
+    } finally {
+      db.getAllRaw = real;
+    }
+  };
+
+  const all = await listed({ limit: '500' });
+  const ours = all.approvals.filter((a) => docs.includes(a.name as string));
+  t.equal(ours.length, 200, 'the 200 requests are listed');
+  const shownDocs = new Set(
+    all.approvals.map((a) => `${a.schemaName} ${a.name}`)
+  );
+  t.equal(
+    all.reads.length,
+    shownDocs.size,
+    `one read per listed document (${shownDocs.size}), not per row (${all.approvals.length})`
+  );
+  t.deepEqual(
+    docs.map((d) => all.reads.filter((r) => r === d).length),
+    [1, 1, 1, 1],
+    'each of the 4 documents read once'
+  );
+
+  // The chain is the one a row's own read gives: each row but the newest
+  // names the newest, each later one its earlier (asked again); the status
+  // filter hides no sibling.
+  const own = async (id: string) => {
+    const r = (await approver('GET', { id })).payload.approval as Json;
+    return [r.askedAgainAs ?? null, r.askedAgain?.earlier?.id ?? null];
+  };
+  const sample = (list: Json[]) =>
+    docs.flatMap((d) =>
+      list
+        .filter((a) => a.name === d)
+        .filter((_, i, l) => i < 2 || i >= l.length - 2)
+    );
+  for (const a of sample(ours))
+    t.deepEqual(
+      [a.askedAgainAs ?? null, a.askedAgain?.earlier?.id ?? null],
+      await own(a.id as string),
+      `${a.id as string} (${a.status as string}): as its own read`
+    );
+  t.equal(
+    ours.filter((a) => a.askedAgainAs).length,
+    196,
+    'all but the newest of each document name a newer request'
+  );
+
+  const pending = await listed({ limit: '500', status: 'pending' });
+  const ourPending = pending.approvals.filter((a) =>
+    docs.includes(a.name as string)
+  );
+  t.equal(ourPending.length, 96, 'the 96 pending ones with ?status=pending');
+  t.deepEqual(
+    docs.map((d) => pending.reads.filter((r) => r === d).length),
+    [1, 1, 1, 1],
+    'each document read once there too'
+  );
+  for (const a of sample(ourPending))
+    t.deepEqual(
+      [a.askedAgainAs ?? null, a.askedAgain?.earlier?.id ?? null],
+      await own(a.id as string),
+      `${a.id as string} (pending): as its own read, rejected siblings included`
+    );
+});
+
+test('#87 (r172): in the plain list, an unused approval names the approval its document went through for the same action, not a newer one for another action', async (t) => {
+  const je = await draftJE('45.00', 'r172 unused, same action');
+  const req = await run('request_approval', {
+    idempotencyKey: k('r172-unused'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  const used = req.approval.id as string;
+  await decide(used, 'Lan Nguyen');
+  await run('submit_document', {
+    idempotencyKey: k('r172-unused-sub'),
+    ...who,
+    schemaName: 'JournalEntry',
+    name: je,
+  });
+  t.ok(await submitted(je), 'posted under the first approval');
+  const row = (await fyo.db.get('AgentApproval', used)) as Record<
+    string,
+    unknown
+  >;
+  // Made-up rows: an approved submit request left unused, and a newer,
+  // used cancel request (a cancel request's own approval, consumed).
+  const add = async (
+    n: string,
+    action: string,
+    minute: string,
+    used: boolean
+  ) =>
+    fyo.db.insert('AgentApproval', {
+      name: n,
+      referenceType: 'JournalEntry',
+      referenceName: je,
+      action,
+      status: 'approved',
+      contentHash: row.contentHash,
+      snapshot: row.snapshot,
+      requestedBy: 'Minh Tran',
+      requestReason: 'r172 unused pin',
+      requestKey: n.toLowerCase(),
+      approverId: 'Lan Nguyen',
+      approverKind: 'human',
+      decidedAt: `2026-12-08T09:${minute}:00.000Z`,
+      ...(used
+        ? {
+            consumedAt: `2026-12-08T09:${minute}:30.000Z`,
+            consumedBy: 'self-agent',
+          }
+        : {}),
+      createdBy: 'fixture',
+      modifiedBy: 'fixture',
+      created: `2026-12-08T09:${minute}:00.000Z`,
+      modified: `2026-12-08T09:${minute}:00.000Z`,
+      selfApproved: false,
+    } as never);
+  await add('FIX-R172-U001', 'submit', '01', false);
+  await add('FIX-R172-U002', 'cancel', '02', true);
+  const listed = (
+    await approver('GET', {}, undefined, APPROVER_TOKEN, { limit: '500' })
+  ).payload.approvals as Json[];
+  const own = (await approver('GET', { id: 'FIX-R172-U001' })).payload
+    .approval as Json;
+  t.deepEqual(
+    [listed.find((a) => a.id === 'FIX-R172-U001')?.unused?.by, own.unused?.by],
+    [used, used],
+    'listed and read on its own: "under approval" the used submit one, not the newer cancel one'
+  );
+});
+
 test('the two paths stay apart', async (t) => {
   // A UI draft approved in the UI: the agent cannot post it.
   const ui = await draftJE('21.00', 'UI draft');
