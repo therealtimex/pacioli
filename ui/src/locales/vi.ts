@@ -229,12 +229,12 @@ export default language({
     'donors.check.needsAck': 'cần thư xác nhận',
     'donors.check.needsDisclosure': 'cần công bố giá trị {value} đã trao lại',
     'donors.none':
-      'Không có khoản đóng góp nào trong năm {year}. Hãy đánh dấu các tài khoản thu nhập nhận tài trợ là tài khoản đóng góp trước.',
+      'Không có khoản đóng góp nào trong năm {year}. Hãy nhờ agent của bạn đánh dấu các tài khoản thu nhập nhận tài trợ là tài khoản đóng góp.',
     'donors.status.due': 'Cần gửi thư',
-    'donors.status.sent': 'Đã gửi thư {date}',
+    'donors.status.sent': 'Đã tạo thư {date}',
     'donors.letter': 'Thư (PDF)',
     'donors.letterHelp':
-      'Tạo thư sẽ ghi nhận là đã gửi cho năm này. Thư viết bằng tiếng Anh.',
+      'Tạo thư sẽ ghi nhận thư cho năm này, và phần kiểm tra được xóa. Thư viết bằng tiếng Anh.',
     'donors.letterReason':
       'Thư cho nhà tài trợ năm {year}, từ trang Nhà tài trợ',
     'donors.letterDone': 'Đã lưu và ghi nhận thư cho {party} ({name}).',
@@ -244,8 +244,8 @@ export default language({
     'donors.col.value': 'Trao lại',
     'donors.col.deductible': 'Được khấu trừ',
     'donors.col.letter': 'Thư',
-    'donors.acknowledged.yes': 'Đã gửi',
-    'donors.acknowledged.no': 'Chưa gửi',
+    'donors.acknowledged.yes': 'Đã tạo',
+    'donors.acknowledged.no': 'Chưa tạo',
     'donors.value.edit': 'Giá trị trao lại',
     'donors.value.label': 'Giá trị',
     'donors.value.description': 'Đã trao gì',
@@ -258,7 +258,13 @@ export default language({
     'donors.value.done': 'Đã lưu giá trị trao lại cho {document}.',
     'donors.adjustments': 'Điều chỉnh',
     'donors.adjustmentsHelp':
-      'Giấy báo có và hoàn tiền trên tài khoản đóng góp. Được tính vào tổng, nhưng không vào thư hay phần kiểm tra.',
+      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập theo hóa đơn của một khoản tài trợ được trừ vào chính khoản đó, cả trong thư.',
+    'donors.notInLetter':
+      'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
+    'donors.value.needsDescription':
+      'Hãy ghi đã trao gì: thư mô tả nó cùng giá trị.',
+    'donors.lessReturn': 'trừ {document} ({amount})',
+    'donors.returnedInFull': 'đã trả lại toàn bộ:',
     'donors.inKind.title': 'Đóng góp bằng hiện vật',
     'donors.inKind.help':
       'Hiện vật hoặc dịch vụ được mô tả trong thư, không định giá. Thư cho loại này chưa có.',

@@ -27,18 +27,32 @@ export interface DonorContribution {
   lines: DonorLine[];
   acknowledged: boolean;
   acknowledgment: string | null;
+  /** v2: credit notes against this gift, netted into amount. */
+  returns?: DonorReturn[];
+}
+
+export interface DonorReturn {
+  schemaName: string;
+  name: string;
+  date: string;
+  amount: string;
 }
 
 export interface Donor {
   party: string;
   contributions: DonorContribution[];
   inKind: (DonorContribution & { note: string })[];
+  /** v2: refunds not tied to one gift (inLetter false), and gifts
+   *  returned in full by credit notes against them. */
   adjustments: {
     schemaName: string;
     name: string;
     date: string;
     kind: string;
     amount: string;
+    inLetter: false;
+    returnedInFull: boolean;
+    returns?: DonorReturn[];
   }[];
   total: string;
   valueInReturn: string;

@@ -250,12 +250,12 @@ export default language({
     'donors.check.needsDisclosure':
       'wymaga ujawnienia {value} przekazanych w zamian',
     'donors.none':
-      'Brak darowizn w {year}. Najpierw oznacz konta przychodów z darowizn jako konta darowizn.',
+      'Brak darowizn w {year}. Poproś agenta, aby oznaczył konta przychodów z darowizn jako konta darowizn.',
     'donors.status.due': 'Do wysłania',
-    'donors.status.sent': 'Wysłano {date}',
+    'donors.status.sent': 'List utworzono {date}',
     'donors.letter': 'List (PDF)',
     'donors.letterHelp':
-      'Utworzenie listu zapisuje go jako wysłany za ten rok. List jest po angielsku.',
+      'Utworzenie listu zapisuje go za ten rok, a sprawdzenie przestaje go wskazywać. List jest po angielsku.',
     'donors.letterReason': 'List do darczyńcy za {year}, ze strony Darczyńcy',
     'donors.letterDone': 'List do {party} zapisany i odnotowany ({name}).',
     'donors.col.document': 'Dokument',
@@ -264,8 +264,8 @@ export default language({
     'donors.col.value': 'W zamian',
     'donors.col.deductible': 'Do odliczenia',
     'donors.col.letter': 'List',
-    'donors.acknowledged.yes': 'Wysłano',
-    'donors.acknowledged.no': 'Nie wysłano',
+    'donors.acknowledged.yes': 'Utworzono',
+    'donors.acknowledged.no': 'Nie utworzono',
     'donors.value.edit': 'Wartość w zamian',
     'donors.value.label': 'Wartość',
     'donors.value.description': 'Co przekazano',
@@ -278,7 +278,12 @@ export default language({
     'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
     'donors.adjustments': 'Korekty',
     'donors.adjustmentsHelp':
-      'Faktury korygujące i zwroty na kontach darowizn. Liczą się w sumach, ale nie w liście ani w sprawdzeniu.',
+      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca do faktury darowizny pomniejsza tę darowiznę, także w liście.',
+    'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
+    'donors.value.needsDescription':
+      'Podaj, co przekazano: list opisuje to razem z wartością.',
+    'donors.lessReturn': 'minus {document} ({amount})',
+    'donors.returnedInFull': 'zwrócono w całości:',
     'donors.inKind.title': 'Darowizny rzeczowe',
     'donors.inKind.help':
       'Rzeczy lub usługi są w liście opisane, nie wycenione. Listy dla nich nie są jeszcze gotowe.',

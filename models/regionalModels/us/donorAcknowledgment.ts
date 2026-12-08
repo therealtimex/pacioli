@@ -130,6 +130,11 @@ export interface Contribution {
   amount: bigint;
   valueInReturn: bigint;
   lines: ContributionLine[];
+  /**
+   * v2 (lead): credit notes made against this gift's invoice in the same
+   * year, netted into `amount` (and so into the letter).
+   */
+  returns: { schemaName: string; name: string; date: string; amount: bigint }[];
 }
 
 export interface CoveredItem {
@@ -233,6 +238,7 @@ export async function contributionsOfYear(
         amount: net,
         valueInReturn: 0n,
         lines: [],
+        returns: [],
       });
     }
   }
@@ -246,6 +252,31 @@ export async function contributionsOfYear(
       c.kind
     );
     c.valueInReturn = c.lines.reduce((s, l) => s + l.value, 0n);
+  }
+  // v2 (lead): a credit note made against a gift's invoice (returnAgainst),
+  // for the same donor and kind in the same year, is netted into that gift:
+  // the letter states what the donor actually gave. A refund the books
+  // can't tie to one gift (a journal entry) stays an adjustment.
+  for (const [key, c] of [...docs]) {
+    if (c.amount > 0n || c.schemaName !== ModelNameEnum.SalesInvoice) continue;
+    const [head] = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      fields: ['returnAgainst'],
+      filters: { name: c.name },
+    })) as Record<string, unknown>[];
+    const against = head?.returnAgainst ? String(head.returnAgainst) : '';
+    if (!against) continue;
+    const target = docs.get(
+      `${ModelNameEnum.SalesInvoice}\u0000${against}\u0000${c.party}\u0000${c.kind}`
+    );
+    if (!target || target === c) continue;
+    target.amount += c.amount;
+    target.returns.push({
+      schemaName: c.schemaName,
+      name: c.name,
+      date: c.date,
+      amount: c.amount,
+    });
+    docs.delete(key);
   }
   const all = [...docs.values()].sort((a, b) =>
     a.party !== b.party

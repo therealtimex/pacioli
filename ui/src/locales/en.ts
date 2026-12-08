@@ -230,12 +230,12 @@ export default language({
     'donors.check.needsDisclosure':
       'needs a disclosure of the {value} given in return',
     'donors.none':
-      'No contributions in {year}. Mark the income accounts that hold donations as contribution accounts first.',
+      'No contributions in {year}. Ask your agent to mark the income accounts that hold donations as contribution accounts.',
     'donors.status.due': 'Letter due',
-    'donors.status.sent': 'Letter sent {date}',
+    'donors.status.sent': 'Letter made {date}',
     'donors.letter': 'Letter (PDF)',
     'donors.letterHelp':
-      'Making the letter records it as sent for this year. The letter is in English.',
+      'Making the letter records it for this year, and the check clears. The letter is in English.',
     'donors.letterReason': 'Donor letter for {year}, from the Donors page',
     'donors.letterDone': 'Letter for {party} saved and recorded ({name}).',
     'donors.col.document': 'Document',
@@ -244,8 +244,8 @@ export default language({
     'donors.col.value': 'Given in return',
     'donors.col.deductible': 'Deductible',
     'donors.col.letter': 'Letter',
-    'donors.acknowledged.yes': 'Sent',
-    'donors.acknowledged.no': 'Not sent',
+    'donors.acknowledged.yes': 'Made',
+    'donors.acknowledged.no': 'Not made',
     'donors.value.edit': 'Value in return',
     'donors.value.label': 'Value',
     'donors.value.description': 'What was given',
@@ -258,7 +258,12 @@ export default language({
     'donors.value.done': 'Value in return saved for {document}.',
     'donors.adjustments': 'Adjustments',
     'donors.adjustmentsHelp':
-      'Credit notes and refunds on contribution accounts. They count in the totals, but not in a letter or the check.',
+      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+    'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
+    'donors.value.needsDescription':
+      'Say what was given: the letter describes it with its value.',
+    'donors.lessReturn': 'less {document} ({amount})',
+    'donors.returnedInFull': 'returned in full:',
     'donors.inKind.title': 'In-kind contributions',
     'donors.inKind.help':
       'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',

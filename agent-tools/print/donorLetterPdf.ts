@@ -95,7 +95,7 @@ const fill = (template: string, values: Record<string, string>) =>
 export const LETTER_WORDS = {
   subject: 'Re: Your contributions in {year}',
   intro:
-    'Thank you for your support of {org}. This letter acknowledges the contributions we received from you in {year}, listed below. Amounts are in {currency}.',
+    'Thank you for your support of {org}. This letter acknowledges the cash contributions we received from you in {year}, listed below. Amounts are in {currency}.',
   columns: {
     date: 'Date',
     document: 'Reference',

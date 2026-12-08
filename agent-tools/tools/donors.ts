@@ -86,8 +86,21 @@ function contributionJson(c: Contribution, acks: AcknowledgmentRow[]) {
     })),
     acknowledged: ack !== null,
     acknowledgment: ack?.name ?? null,
+    /** v2: credit notes against this gift, netted into amount. */
+    returns: c.returns.map(returnJson),
   };
 }
+
+function returnJson(r: Contribution['returns'][number]) {
+  return {
+    schemaName: r.schemaName,
+    name: r.name,
+    date: r.date,
+    amount: money(r.amount),
+  };
+}
+
+const max0 = (v: bigint) => (v > 0n ? v : 0n);
 
 export async function donorContributions(
   fyo: Fyo,
@@ -114,6 +127,9 @@ export async function donorContributions(
     const inKind = own.filter((c) => c.kind === 'In-kind');
     const adjustments = read.adjustments.filter((c) => c.party === party);
     const sum = (xs: bigint[]) => xs.reduce((a, b) => a + b, 0n);
+    const cashAdjusted = sum(
+      adjustments.filter((c) => c.kind === 'Cash').map((c) => c.amount)
+    );
     const mine = acks.filter((a) => a.party === party);
     const last = mine[mine.length - 1];
     return {
@@ -123,20 +139,28 @@ export async function donorContributions(
         ...contributionJson(c, mine),
         note: 'described, not valued: in-kind letters are a follow-up',
       })),
+      // v2: an adjustment is a refund the books can't tie to one gift (a
+      // journal entry), or a gift returned in full by credit notes against
+      // it. Neither is in a letter.
       adjustments: adjustments.map((c) => ({
         schemaName: c.schemaName,
         name: c.name,
         date: c.date,
         kind: c.kind,
         amount: money(c.amount),
+        returnedInFull: c.returns.length > 0,
+        returns: c.returns.map(returnJson),
+        inLetter: false,
       })),
-      total: money(
-        sum(cash.map((c) => c.amount)) +
-          sum(adjustments.filter((c) => c.kind === 'Cash').map((c) => c.amount))
-      ),
+      // v2 (Product/UX S2): the three totals net the adjustments alike, so
+      // received − given in return = deductible (never below 0).
+      total: money(sum(cash.map((c) => c.amount)) + cashAdjusted),
       valueInReturn: money(sum(cash.map((c) => c.valueInReturn))),
       deductible: money(
-        sum(cash.map((c) => deductibleOf(c.amount, c.valueInReturn)))
+        max0(
+          sum(cash.map((c) => deductibleOf(c.amount, c.valueInReturn))) +
+            cashAdjusted
+        )
       ),
       lastAcknowledgment: last ? { name: last.name, date: last.date } : null,
     };
@@ -155,7 +179,7 @@ export async function donorContributions(
       total: money(read.unattributed.total),
       note: 'journal lines on contribution accounts with no party: no donor to acknowledge',
     },
-    note: `Preview (#91): review with a US tax preparer. Totals net adjustments (credit notes, refunds); deductible is per contribution, never below 0. ${JE_GIFT}`,
+    note: `Preview (#91): review with a US tax preparer. A credit note made against a gift's invoice is netted into that gift, in the letter too; a refund the books can't tie to one gift (a journal entry) is an adjustment: netted into the donor's three totals, not in a letter. Deductible is never below 0. ${JE_GIFT}`,
   };
 }
 
@@ -386,6 +410,14 @@ export async function setContributionValue(
   }
   const value = toCents(input.value);
   const description = input.description?.trim() || null;
+  // v2 (Product/UX S3 1): Pub. 1771 asks for a description of what was
+  // given; the letter would otherwise say only "goods or services".
+  if (value > 0n && !description) {
+    throw fieldError(
+      'description',
+      'say what was given (e.g. "2 festival tickets"): the letter describes it with its value'
+    );
+  }
   const before = { value: money(line.value), description: line.description };
   const after = { value: money(value), description };
   const name = benefitName(input.schemaName, input.name, line.row);
@@ -686,7 +718,7 @@ const contributionsInput = s.object({
 export const getDonorContributionsTool: ReadTool = {
   name: 'get_donor_contributions',
   kind: 'read',
-  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A document netting to 0 or less (a credit note, a refund) is under adjustments: in the totals, in no letter or check. unattributed: contribution-account lines with no party. Read-only.`,
+  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A credit note made against a gift's invoice is netted into that gift (its returns), in the letter too. A refund the books can't tie to one gift (a journal entry) is under adjustments (inLetter false), as is a gift returned in full: netted into the donor's three totals, in no letter or check. unattributed: contribution-account lines with no party. Read-only.`,
   input: contributionsInput,
   async run(ctx, i: InferShape<typeof contributionsInput.shape>) {
     const out = await donorContributions(ctx.fyo, {
@@ -733,7 +765,7 @@ const valueInput = s.object({
       s.string({
         max: 200,
         description:
-          'What was given, e.g. "2 festival tickets". Printed on the letter.',
+          'What was given, e.g. "2 festival tickets". Printed on the letter; required when value is above 0.',
       })
     )
   ),

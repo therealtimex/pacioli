@@ -139,6 +139,11 @@ async function saveValue(c: DonorContribution, row: string) {
     editError.value = t('donors.value.invalid');
     return;
   }
+  // v2 (Product/UX S3 1): the letter describes what was given.
+  if (Number(e.value) > 0 && !e.description.trim()) {
+    editError.value = t('donors.value.needsDescription');
+    return;
+  }
   busy.value = `value:${e.key}`;
   try {
     await api.setContributionValue(token(), {
@@ -205,13 +210,9 @@ async function saveValue(c: DonorContribution, row: string) {
     <Alert v-if="sendError" tone="error" data-test="donors-error">{{
       sendError
     }}</Alert>
-    <Alert
-      v-if="notice"
-      tone="ok"
-      tabindex="-1"
-      data-test="donors-notice"
-      >{{ notice }}</Alert
-    >
+    <Alert v-if="notice" tone="ok" tabindex="-1" data-test="donors-notice">{{
+      notice
+    }}</Alert>
     <Skeleton
       v-if="data.loading.value && !data.data.value"
       :label="t('app.loading')"
@@ -366,6 +367,19 @@ async function saveValue(c: DonorContribution, row: string) {
                     :data-label="t('donors.col.amount')"
                   >
                     {{ amt(c.amount) }}
+                    <!-- v2: credit notes against this gift, taken off it. -->
+                    <span
+                      v-for="r in c.returns ?? []"
+                      :key="r.name"
+                      class="block text-xs text-text-muted"
+                      data-test="donor-return"
+                      >{{
+                        t('donors.lessReturn', {
+                          document: r.name,
+                          amount: amt(r.amount),
+                        })
+                      }}</span
+                    >
                   </td>
                   <td
                     role="cell"
@@ -486,6 +500,25 @@ async function saveValue(c: DonorContribution, row: string) {
               }}</router-link>
               · <span class="tnum">{{ day(a.date) }}</span> ·
               <span class="tnum">{{ amt(a.amount) }}</span>
+              <template v-if="a.returnedInFull">
+                ·
+                {{ t('donors.returnedInFull') }}
+                <router-link
+                  v-for="r in a.returns"
+                  :key="r.name"
+                  :to="docTo(r.schemaName, r.name)"
+                  class="link id"
+                  >{{ r.name }}</router-link
+                >
+              </template>
+              <!-- v2 (lead): a refund the books can't tie to one gift is
+                   not in the letter; say so beside it. -->
+              <span
+                v-else
+                class="block text-text-muted"
+                data-test="donor-adjustment-note"
+                >{{ t('donors.notInLetter') }}</span
+              >
             </li>
           </ul>
         </div>
