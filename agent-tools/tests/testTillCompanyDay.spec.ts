@@ -12,6 +12,11 @@
  *   machine's (`tillWrites` `today`, also used by till returns).
  * - Item 3: the receipt's `at` is an instant (`…Z`), with the company's zone
  *   beside it; the 80 mm print shows the time in that zone, named.
+ * - core2 r109 (verifier-2 r105 notes 1 and 2): at 23:30 still, the till's
+ *   stock list counts stock as of the company's day (a receipt dated the
+ *   company's tomorrow, the machine's today, isn't counted yet), and the
+ *   session closed short puts its closing entry on the company's day, the
+ *   sale's, not the machine's.
  *
  * All names and figures are made up (rule 9).
  */
@@ -22,9 +27,12 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { toCalendarDate } from 'utils/dates';
+import { decideBatch } from '../batches';
+import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { renderReceipt, receiptTime } from '../print/receipt';
 import { handleTillRequest } from '../till/tillHttp';
+import { handleViewRequest } from '../viewHttp';
 
 const APPROVER_TOKEN = 'test-approver-token-till-company-day-01';
 const COMPANY_ZONE = 'America/Los_Angeles';
@@ -35,6 +43,72 @@ const auth = { authorization: `Bearer ${APPROVER_TOKEN}` };
 
 let seq = 0;
 const key = () => `till-company-day-${++seq}-abcdefgh`;
+
+const write = async (tool: string, input: Record<string, unknown>) =>
+  (
+    await invokeAgentTool(fyo, tool, {
+      idempotencyKey: key(),
+      agentId: 'night-books',
+      reason: 'night shift stock',
+      ...input,
+    })
+  ).result as Any;
+
+/** Drafts approved by the Human (a synthetic approver) and posted. */
+async function postAll(documents: { schemaName: string; name: string }[]) {
+  const req = await write('request_batch_approval', { documents });
+  await decideBatch(
+    fyo,
+    req.batch.id,
+    {
+      decision: 'approve',
+      approverId: 'night-owner',
+      approverKind: 'human',
+      reason: 'ok',
+    },
+    APPROVER_TOKEN
+  );
+  const out = await write('submit_batch', { batchId: req.batch.id });
+  if (!out.complete) throw new Error(JSON.stringify(out.stoppedAt));
+}
+
+async function tillItems(search: string) {
+  return (await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'till-items',
+      params: {},
+      query: { search },
+      headers: auth,
+    } as Any,
+    { getFyo: () => fyo }
+  )) as { status: number; payload: Any };
+}
+
+/** `YYYY-MM-DD` plus `n` calendar days. */
+function addDays(day: string, n: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Runs `body` at 23:30 of the company's today, the machine in Ho Chi Minh. */
+async function atCompany2330<T>(
+  body: (day: string, machineDay: string) => Promise<T>
+): Promise<T> {
+  const day = dateIn(new Date(), COMPANY_ZONE);
+  const hadTz = Object.prototype.hasOwnProperty.call(process.env, 'TZ');
+  const tz = process.env.TZ;
+  const restoreClock = moveClockTo(at2330(day, COMPANY_ZONE));
+  process.env.TZ = MACHINE_ZONE;
+  try {
+    return await body(day, toCalendarDate(new Date()) as string);
+  } finally {
+    restoreClock();
+    if (hadTz) process.env.TZ = tz;
+    else delete process.env.TZ;
+  }
+}
 
 function till(fyo: Fyo, parts: string[], body: Record<string, unknown>) {
   return handleTillRequest(
@@ -110,6 +184,25 @@ test('setup: a US company in Los Angeles, a till open, tea to sell', async (t) =
       name: 'Walk-in Mo',
       role: 'Customer',
       defaultAccount: 'Debtors',
+    })
+    .sync();
+  // core2 r109: a tracked item, a location and a supplier, for the stock list.
+  await fyo.doc.getNewDoc('Location', { name: 'Night Counter' }).sync();
+  await fyo.doc
+    .getNewDoc('Item', {
+      name: 'Night Leaf',
+      rate: fyo.pesa(5),
+      for: 'Both',
+      itemType: 'Product',
+      trackItem: true,
+      incomeAccount: income,
+    })
+    .sync();
+  await fyo.doc
+    .getNewDoc('Party', {
+      name: 'Dawn Leaf Supply',
+      role: 'Supplier',
+      defaultAccount: 'Creditors',
     })
     .sync();
   t.equal(
@@ -199,6 +292,100 @@ test("a sale at 23:30 in Los Angeles, the machine in Ho Chi Minh: dated the comp
     hadTz ? tz : undefined,
     "the machine's zone put back"
   );
+});
+
+test("core2 r109 (verifier-2 r105 note 2): at 23:30 in Los Angeles, the till's stock list counts stock as of the company's day, not the machine's", async (t) => {
+  // Received before the clock moves (dates are calendar days): 4 on the
+  // company's today, 7 on its tomorrow, which is the machine's today at
+  // 23:30 in Los Angeles with the machine in Ho Chi Minh.
+  const day = dateIn(new Date(), COMPANY_ZONE);
+  const tomorrow = addDays(day, 1);
+  const docs = [];
+  for (const [date, quantity] of [
+    [day, 4],
+    [tomorrow, 7],
+  ] as [string, number][]) {
+    const pr = await write('create_draft_purchase_receipt', {
+      party: 'Dawn Leaf Supply',
+      date,
+      items: [
+        {
+          item: 'Night Leaf',
+          quantity,
+          location: 'Night Counter',
+          rate: '2.00',
+        },
+      ],
+    });
+    docs.push({ schemaName: 'PurchaseReceipt', name: pr.name as string });
+  }
+  await postAll(docs);
+  t.pass(`4 received on ${day}, 7 on ${tomorrow}`);
+
+  await atCompany2330(async (now, machineDay) => {
+    t.deepEqual(
+      [now, machineDay],
+      [day, tomorrow],
+      `the company's today ${now}; the machine's ${machineDay}`
+    );
+    const view = await tillItems('Night Leaf');
+    t.deepEqual(
+      [
+        view.status,
+        (view.payload.items as Any[]).map((x) => [
+          x.item,
+          x.stocked,
+          x.available,
+        ]),
+      ],
+      [200, [['Night Leaf', true, 4]]],
+      `till-items: 4 available as of ${day} (the machine's ${machineDay} would count the 7 received tomorrow: 11)`
+    );
+  });
+});
+
+test("core2 r109 (verifier-2 r105 note 1): the session closed short at 23:30 in Los Angeles: its closing entry is dated the company's day, as its sale is", async (t) => {
+  await atCompany2330(async (day, machineDay) => {
+    t.ok(machineDay > day, `the machine's day ${machineDay} is after ${day}`);
+    const open = (await fyo.db.getAllRaw('TillSession', {
+      fields: ['name'],
+      filters: { status: 'open' },
+    })) as Any[];
+    t.equal(open.length, 1, 'the session of the sale above is open');
+    const session = open[0].name as string;
+    // Opened with 5 × 10, a cash sale of 6.00: 56 expected, 50 counted.
+    const closed = await till(fyo, [session, 'close'], {
+      idempotencyKey: key(),
+      closingCount: [{ denomination: '10', count: 5 }],
+      closedBy: 'Mo',
+    });
+    t.equal(
+      closed.status,
+      200,
+      `closed (${JSON.stringify(closed.payload).slice(0, 160)})`
+    );
+    const entry = String(
+      await fyo.getValue('TillSession', session, 'closingEntry')
+    );
+    const [je] = (await fyo.db.getAllRaw('JournalEntry', {
+      fields: ['name', 'date', 'userRemark', 'submitted'],
+      filters: { name: entry },
+    })) as Any[];
+    const sales = (await fyo.db.getAllRaw('SalesInvoice', {
+      fields: ['name', 'date'],
+      filters: { tillSession: session },
+    })) as Any[];
+    t.deepEqual(
+      [
+        /short/.test(String(je?.userRemark)),
+        toCalendarDate(je?.date),
+        sales.map((x) => toCalendarDate(x.date)),
+        Number(je?.submitted),
+      ],
+      [true, day, [day], 0],
+      `${entry} ("${je?.userRemark}") is dated ${day}, its sale's day, not the machine's ${machineDay}; drafted, not posted`
+    );
+  });
 });
 
 test('receiptTime: an instant in the zone given; a time with no zone, or no zone given, as before', (t) => {

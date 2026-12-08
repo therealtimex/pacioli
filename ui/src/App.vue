@@ -76,23 +76,29 @@ watch(
 // Signed out, for a cashier and after a failed read: not known (nothing
 // shown). A later answer to an earlier ask is dropped.
 let waitingAsk = 0;
+async function readWaiting() {
+  const ask = ++waitingAsk;
+  const tk = session.token;
+  if (!tk || session.role === 'cashier') {
+    waiting.count = null;
+    return;
+  }
+  try {
+    const n = await api.waitingCount(tk);
+    if (ask === waitingAsk) waiting.count = n;
+  } catch {
+    if (ask === waitingAsk) waiting.count = null;
+  }
+}
 watch(
   () => [session.token, session.role, route.path] as const,
-  async ([tk, role]) => {
-    const ask = ++waitingAsk;
-    if (!tk || role === 'cashier') {
-      waiting.count = null;
-      return;
-    }
-    try {
-      const n = await api.waitingCount(tk);
-      if (ask === waitingAsk) waiting.count = n;
-    } catch {
-      if (ask === waitingAsk) waiting.count = null;
-    }
-  },
+  () => void readWaiting(),
   { immediate: true }
 );
+// #71 v2 (S4 1): and at once after a decision, a request, a post or a
+// till's closing made here (the API client says so), not on the next page.
+const stopWaitingWatch = api.onApprovalsChanged?.(() => void readWaiting());
+onBeforeUnmount(() => stopWaitingWatch?.());
 const menuCount = computed(() => waitingShown(waiting.count));
 
 watch(

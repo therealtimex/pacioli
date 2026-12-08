@@ -637,6 +637,12 @@ export interface HistoryEventView {
   effectiveStatus?: string;
   /** #87: on `requested`, asked again in the approval UI (`by` pressed). */
   again?: boolean;
+  /**
+   * #87 S4-1 (Product/UX on 0be1c0da): on `requested`, a newer request for
+   * the same document and action (absent when none, or once this one
+   * posted), so its badge reads "Asked again" as in the list.
+   */
+  askedAgainAs?: string;
 }
 
 /* ------------------------------------------------------------------ */

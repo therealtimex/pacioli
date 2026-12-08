@@ -28,19 +28,30 @@ const route = useRoute();
 const tokenInput = ref('');
 const name = ref(session.name);
 const error = ref('');
+/**
+ * tools r121 (lead r121, Product/UX S4 2 on fb5cf359): the field the
+ * refusal is about, marked aria-invalid and described by the alert, as
+ * Settings' time zone field. A missing, wrong or refused key is the key
+ * field's; a missing name the name's; anything else (unreachable, the
+ * approver surface off, another error) neither's.
+ */
+const errorField = ref<'token' | 'name' | null>(null);
 const checking = ref(false);
 /** #65: a cashier's sign-in: no name asked (the approver gave theirs). */
 const cashierToken = computed(() => isCashierToken(tokenInput.value));
 
 async function submit() {
   error.value = '';
+  errorField.value = null;
   const token = tokenInput.value.trim();
   if (!token) {
     error.value = t('signin.needToken');
+    errorField.value = 'token';
     return;
   }
   if (!cashierToken.value && !name.value.trim()) {
     error.value = t('signin.needName');
+    errorField.value = 'name';
     return;
   }
   checking.value = true;
@@ -60,6 +71,7 @@ async function submit() {
     }
     if (!name.value.trim()) {
       error.value = t('signin.needName');
+      errorField.value = 'name';
       return;
     }
     await api.check(token);
@@ -69,12 +81,17 @@ async function submit() {
   } catch (err) {
     const cashierWords =
       err instanceof ApiError ? cashierRefusalKey(err.code) : null;
-    if (cashierWords) error.value = t(cashierWords);
-    else if (err instanceof ApiError) {
-      if (err.status === 403) error.value = t('signin.agentToken');
-      else if (err.status === 401)
+    if (cashierWords) {
+      error.value = t(cashierWords);
+      errorField.value = 'token';
+    } else if (err instanceof ApiError) {
+      if (err.status === 403) {
+        error.value = t('signin.agentToken');
+        errorField.value = 'token';
+      } else if (err.status === 401) {
         error.value = t('signin.wrongToken', { message: err.message });
-      else if (err.code === 'APPROVER_SURFACE_DISABLED')
+        errorField.value = 'token';
+      } else if (err.code === 'APPROVER_SURFACE_DISABLED')
         error.value = t('signin.disabled', { message: err.message });
       else if (err.status === 0) error.value = t('app.unreachable');
       else
@@ -120,6 +137,10 @@ async function submit() {
           name="approver-token"
           autocomplete="off"
           spellcheck="false"
+          :aria-invalid="errorField === 'token' ? 'true' : undefined"
+          :aria-describedby="
+            errorField === 'token' ? 'signin-error' : undefined
+          "
           data-test="token"
         />
       </div>
@@ -134,15 +155,24 @@ async function submit() {
           type="text"
           name="approver-name"
           maxlength="200"
-          aria-describedby="signin-name-help"
+          :aria-invalid="errorField === 'name' ? 'true' : undefined"
+          :aria-describedby="
+            errorField === 'name'
+              ? 'signin-name-help signin-error'
+              : 'signin-name-help'
+          "
           data-test="name"
         />
         <HelpText id="signin-name-help">{{ t('signin.nameHelp') }}</HelpText>
       </div>
 
-      <Alert v-if="error" tone="error" data-test="signin-error">{{
-        error
-      }}</Alert>
+      <Alert
+        v-if="error"
+        id="signin-error"
+        tone="error"
+        data-test="signin-error"
+        >{{ error }}</Alert
+      >
 
       <Button type="submit" class="w-full" :loading="checking">
         {{ checking ? t('signin.checking') : t('signin.submit') }}

@@ -548,6 +548,7 @@ export default language({
     'decide.confirmAs': 'As {label}',
     'approverKind.human': 'Human',
     'approverKind.delegate': 'Delegate',
+    'approverKind.system': 'Pacioli',
     'decision.label': '{kind}: {id}',
     'decide.needReason': 'Give a reason.',
     'decide.needName':
@@ -1081,6 +1082,9 @@ export default language({
     'settings.confirm.send': 'Yes, change it',
     'settings.log.title': 'Approver actions',
     'settings.log.empty': 'No changes yet.',
+    'settings.log.keyReplaced': 'Approver key replaced: {from} → {to}',
+    'settings.log.keyReplacedReason':
+      'Pacioli started with a different approver key. Approvals decided with the earlier key post nothing until they are asked for again and approved.',
     'settings.log.id': 'Id',
     'settings.log.at': 'When',
     'settings.log.who': 'Who',
@@ -2603,9 +2607,9 @@ export default language({
     'companies.act.what.rename':
       'The company’s name only; its id, books and keys stay.',
     'companies.act.what.archive':
-      '{name} closes: its keys stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
+      '{name} closes: its keys stop working, it no longer opens, and its workspace is free. Its books stay on disk. Approved work not yet posted stops this.',
     'companies.act.what.unarchive':
-      '{name} is backed up first, then opened again with its own keys.',
+      '{name} is backed up first, then opened again with its own keys, linked to no workspace.',
     'companies.act.what.reveal':
       'Its approver key is shown on this page only, and the showing is recorded. Whoever has it approves for {name}: never give it to an agent.',
     'companies.act.send.rename': 'Rename',

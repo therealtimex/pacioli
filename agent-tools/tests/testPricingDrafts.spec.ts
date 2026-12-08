@@ -595,10 +595,31 @@ test('#86 S3-3 and S3-5 (Product/UX r168): a drifted single lists as stale, like
         )
       ).payload as Any
     ).requests.find((r: Any) => r.id === id);
+  // lead r171 (Product/UX on 0be1c0da): the plain list, which the
+  // Approvals page and Home read (api.listApprovals: ?limit=500).
+  const plain = async (query: Record<string, string> = { limit: '500' }) =>
+    (
+      (
+        await handleApprovalsRequest(
+          {
+            method: 'GET',
+            query,
+            body: undefined,
+            headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+          },
+          { getFyo: () => fyo }
+        )
+      ).payload as Any
+    ).approvals.find((r: Any) => r.id === id);
   t.equal(
     (await listed()).effectiveStatus,
     'pending',
     'asked: pending in the list'
+  );
+  t.equal(
+    (await plain()).effectiveStatus,
+    'pending',
+    "asked: pending in the page's list"
   );
   await write('update_coupon_code', { code: 'COUP50', enabled: false });
   try {
@@ -607,6 +628,17 @@ test('#86 S3-3 and S3-5 (Product/UX r168): a drifted single lists as stale, like
       [row.effectiveStatus, row.pricingDriftFacts],
       ['stale', [{ kind: 'coupon', code: 'COUP50', state: 'off' }]],
       'switched off: stale in the list, with the drift as facts'
+    );
+    const onPage = await plain();
+    t.deepEqual(
+      [onPage.effectiveStatus, onPage.pricingDriftFacts],
+      ['stale', [{ kind: 'coupon', code: 'COUP50', state: 'off' }]],
+      "switched off: stale in the page's list too (?limit=500), with the facts"
+    );
+    t.equal(
+      (await plain({ limit: '500', status: 'pending' }))?.effectiveStatus,
+      'stale',
+      "Home's pending list: stored pending, read as stale"
     );
     const page = await run('get_approval', { id });
     t.deepEqual(
@@ -625,6 +657,11 @@ test('#86 S3-3 and S3-5 (Product/UX r168): a drifted single lists as stale, like
     (await listed()).effectiveStatus,
     'pending',
     'switched back on: pending again'
+  );
+  t.equal(
+    (await plain()).effectiveStatus,
+    'pending',
+    "switched back on: pending again in the page's list"
   );
 });
 

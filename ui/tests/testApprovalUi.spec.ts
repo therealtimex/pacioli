@@ -19860,8 +19860,12 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
             .querySelector('[data-test=companies-actions]')!
             .getBoundingClientRect();
           const d = document.documentElement;
+          const cell = box.closest('td')!.getBoundingClientRect();
           return {
             lang: d.lang,
+            buttonAtCellLeft:
+              Math.abs(b.left - cell.left) <=
+              1 + parseFloat(getComputedStyle(box.closest('td')!).paddingLeft),
             items: box.querySelectorAll(
               '[data-test=companies-actions-panel] button'
             ).length,
@@ -19892,6 +19896,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     }
     const whole = {
       lang: 'vi',
+      buttonAtCellLeft: true,
       items: 6,
       inside: true,
       fromButtonLeft: true,
@@ -19905,7 +19910,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         390: whole,
         640: { fromButtonRight: true },
       },
-      'tools r121 (lead r121, Product/UX S2 on fb5cf359) in Chromium, vi: in cards (639, 560, 390) a further company’s six-item Actions panel opens from its button’s left edge and is whole in the window, no sideways scroll; at 640 (a table) its right edge is on the button’s'
+      'tools r121 (lead r121, Product/UX S2 on fb5cf359) in Chromium, vi: in cards (639, 560, 390) the Actions button is at the cell’s left (its label on a line of its own, tools r122) and a further company’s six-item Actions panel opens from its button’s left edge and is whole in the window, no sideways scroll; at 640 (a table) its right edge is on the button’s'
     );
 
     // r103 (S3 7): a cashier with a long name at 390: the account button
@@ -23025,6 +23030,20 @@ test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open 
       leave('synth-a', button('synth-a'));
       call(button('synth-a'), 'onClick');
     });
+    // verifier-2 r82 note 1 (their X1): a press on the open row's Actions
+    // dragged off, no click, moves no focus and sets the pointer flag; the
+    // Shift+Tab that follows clears it by its keydown, so its focusout out of
+    // the row closes the panel.
+    await open('synth-a');
+    await step('press on Actions, no click, then Shift+Tab out', () => {
+      call(button('synth-a'), 'onPointerdown');
+      call(box('synth-a'), 'onKeydown', {
+        key: 'Tab',
+        shiftKey: true,
+        stopPropagation: () => undefined,
+      });
+      leave('synth-a', button('main'));
+    });
     // Another row's focusout while synth-a is closed changes nothing.
     await open('synth-b');
     await step('a closed row’s focusout', () =>
@@ -23055,9 +23074,10 @@ test('tools r118 (lead r118, Product/UX S2 on 54959bc4): focus leaving the open 
         ['Actions → before the row (Shift+Tab)', [NONE, []]],
         ['to nothing', [A, []]],
         ['pointer on Actions, focus out to it, click', [NONE, []]],
+        ['press on Actions, no click, then Shift+Tab out', [NONE, []]],
         ['a closed row’s focusout', [B, []]],
       ],
-      'focus moving into the panel keeps it open; leaving it (Tab past the last item, Shift+Tab out of the first, or out of the row) closes it, focus not moved; no relatedTarget leaves it to the pointerdown; a pointer on Actions closes it by its click'
+      'focus moving into the panel keeps it open; leaving it (Tab past the last item, Shift+Tab out of the first, or out of the row) closes it, focus not moved; no relatedTarget leaves it to the pointerdown; a pointer on Actions closes it by its click; a press on Actions with no click doesn’t keep it open past the next key (verifier-2 r82 note 1)'
     );
     page.unmount();
   } finally {
@@ -23309,6 +23329,113 @@ test('tools r119 (lead r118 “then”, Product/UX on 54959bc4): Companies is ca
       'Login kasjera działa tylko przy kasie; to wymaga klucza zatwierdzającego.',
     ],
     'a cashier sign-in refused: “this needs the approver key” (vi “mã người duyệt”, pl “klucz zatwierdzającego”)'
+  );
+  t.end();
+});
+
+test('tools r122 (lead r121, Product/UX S4 1 and S4 2 on fb5cf359): a sign-in refusal marks the field it is about, aria-invalid and described by the alert (a missing or refused key the key field, a missing name the name field, an unreachable server neither); the actions column says what you can do in vi and pl', async (t) => {
+  const ses = await import('../src/lib/session');
+  ses.signOut();
+  const flat = (n: TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 100 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const attempt = async (
+    key: string,
+    name: string,
+    session?: () => Promise<never>
+  ) => {
+    const sp = await mountApp(
+      'SignIn.vue',
+      '/signin',
+      {},
+      {
+        'lib/useApi': {
+          api: session ? { ...api, session } : api,
+          token: () => null,
+          handleError: String,
+        },
+      }
+    );
+    await until(() => sp.where('id', 'signin-token').length > 0);
+    const fill = async (id: string, v: string) => {
+      const f0 = sp.where('id', id)[0];
+      for (const h of [f0?.props.onInput, f0?.props.onChange])
+        for (const f of Array.isArray(h) ? h : [h])
+          if (typeof f === 'function')
+            (f as (x: unknown) => unknown)({ target: { value: v } });
+      await settle(2);
+    };
+    await fill('signin-name', name);
+    await fill('signin-token', key);
+    const form = allNodes(sp.root).find((n) => n.tag === 'form');
+    await (form?.props.onSubmit as (e: unknown) => unknown)({
+      preventDefault() {},
+    });
+    for (let i = 0; i < 20; i++) await settle(2);
+    const field = (id: string) => {
+      const f = sp.where('id', id)[0];
+      return [
+        f?.props['aria-invalid'] ?? null,
+        f?.props['aria-describedby'] ?? null,
+      ];
+    };
+    const alert = sp.byTest('signin-error')[0];
+    const read = {
+      alert: [alert?.props.id ?? null, flat(alert)],
+      token: field('signin-token'),
+      name: field('signin-name'),
+    };
+    sp.unmount();
+    return read;
+  };
+  const NAME_OK = [null, 'signin-name-help'];
+  const read = {
+    noKey: await attempt('', 'Synth Owner'),
+    noName: await attempt('synthetic-approver-key-r122', ''),
+    refused: await attempt('synthetic-wrong-approver-key-r122', 'Synth Owner'),
+    unreachable: await attempt(
+      'synthetic-approver-key-r122',
+      'Synth Owner',
+      async () => {
+        throw new ApiError(0, 'unreachable', 'synthetic: no server (r122)');
+      }
+    ),
+  };
+  t.deepEqual(
+    read,
+    {
+      noKey: {
+        alert: ['signin-error', ses.t('signin.needToken')],
+        token: ['true', 'signin-error'],
+        name: NAME_OK,
+      },
+      noName: {
+        alert: ['signin-error', ses.t('signin.needName')],
+        token: [null, null],
+        name: ['true', 'signin-name-help signin-error'],
+      },
+      refused: {
+        alert: ['signin-error', ses.t('signin.wrongToken')],
+        token: ['true', 'signin-error'],
+        name: NAME_OK,
+      },
+      unreachable: {
+        alert: ['signin-error', ses.t('app.unreachable')],
+        token: [null, null],
+        name: NAME_OK,
+      },
+    },
+    'S4 2: the refused field is aria-invalid and described by the alert (id signin-error); the other field is as before; an unreachable server marks neither'
+  );
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) => (TABLES[l] as Record<string, string>)['companies.col.actions']
+    ),
+    ['What you can do', 'Việc có thể làm', 'Co możesz zrobić'],
+    'S4 1: a card’s actions label says what you can do in en, vi and pl, not the button’s word again'
   );
   t.end();
 });
@@ -31936,6 +32063,11 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     let second = '';
     try {
       const offered = page.byTest('own-request-again-send').length;
+      const badge = () => [
+        page.where('data-status', 'askedAgain').length,
+        page.where('data-status', 'unverifiable').length,
+      ];
+      const badgeBefore = badge();
       await (
         page.byTest('own-request-again-send')[0]?.props
           .onClick as () => Promise<void>
@@ -31946,6 +32078,16 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
         .map((n) => textOf(n))
         .join(' ');
       second = line.match(/APR-\d+/)?.[0] ?? '';
+      // Product/UX S4-1 on 0be1c0da (lead r171): the header badge moves
+      // with the press, no reload.
+      t.deepEqual(
+        [badgeBefore, badge()],
+        [
+          [0, 1],
+          [1, 0],
+        ],
+        'the header badge: "Needs a new request" before the press, "Asked again" right after'
+      );
       t.deepEqual(
         [
           offered,
@@ -32014,6 +32156,42 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     } finally {
       old.unmount();
     }
+    // S4-1: the document's History gives the earlier request the newer one.
+    const doc = await mountApp(
+      'DocumentPage.vue',
+      `/doc/JournalEntry/${je}`,
+      { schemaName: 'JournalEntry', name: je },
+      useApi
+    );
+    try {
+      for (let i = 0; i < 200 && !doc.byTest('doc-history-row').length; i++)
+        await new Promise((r) => setTimeout(r, 30));
+      const statusOf = (ref: string) =>
+        doc
+          .byTest('doc-history-row')
+          .filter(
+            (r) =>
+              r.props['data-event'] === 'requested' &&
+              allNodes(r).some(
+                (n) =>
+                  n.props['data-test'] === 'doc-history-ref' &&
+                  n.props.href === `/a/${ref}`
+              )
+          )
+          .map(
+            (r) =>
+              allNodes(r).find(
+                (n) => n.props['data-test'] === 'doc-history-status'
+              )?.props['data-status'] ?? null
+          );
+      t.deepEqual(
+        [statusOf(first), statusOf(second)],
+        [['askedAgain'], ['pending']],
+        'History: the earlier request reads "Asked again", the new one "Pending"'
+      );
+    } finally {
+      doc.unmount();
+    }
   } finally {
     process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
     session.name = beforeName;
@@ -32037,6 +32215,43 @@ test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a 
     ],
     ['history.requested', 'history.requestedAgain', 'history.approved'],
     'a request asked again in the UI says so in the History'
+  );
+  t.end();
+});
+
+test('#87 S4-1 (lead r171): "Asked again" takes over only a state waiting on a request; posted, unused, lapsed and rejected keep their word', async (t) => {
+  const badge = path.join(root, 'ui/src/components/StatusBadge.vue');
+  const shownOf = async (effectiveStatus: string) =>
+    /data-status="([^"]+)"/.exec(
+      await renderSfc(badge, {
+        status: effectiveStatus === 'posted' ? 'approved' : effectiveStatus,
+        effectiveStatus,
+        askedAgainAs: 'APR-0099',
+      })
+    )?.[1];
+  const states = [
+    'pending',
+    'approved',
+    'stale',
+    'unverifiable',
+    'posted',
+    'unused',
+    'lapsed',
+    'rejected',
+  ];
+  t.deepEqual(
+    await Promise.all(states.map(shownOf)),
+    [
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'askedAgain',
+      'posted',
+      'unused',
+      'lapsed',
+      'rejected',
+    ],
+    'with a newer request: the waiting ones read "Asked again"; posted, "Not used", lapsed and rejected say themselves'
   );
   t.end();
 });
@@ -32175,6 +32390,17 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
     ),
     [true, true, true],
     'one name for asking again'
+  );
+  // Product/UX S4-2 on 0be1c0da: the line after asking again says the same
+  // on the approval page and the till session page (vi "Đã xin duyệt lại:").
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'own.requestedAgain') ===
+        translate(l, 'till.session.asked')
+    ),
+    [true, true, true],
+    'one line for "asked again" on both pages'
   );
   // S4-1: vi says "mã người duyệt" for the approver key.
   t.notOk(
@@ -33022,6 +33248,108 @@ test('ui r133 (#84 P2): times in the company’s zone with the browser 15 hours 
     ses.session.companyView = wasView;
     ses.session.lang = wasLang;
   }
+  t.end();
+});
+
+test('#87 3c (lead r170): Settings\u2019 log says a replaced approver key by its ids, from Pacioli, in en, vi and pl', async (t) => {
+  const ses = await import('../src/lib/session');
+  type N170 = import('./sfc').TestNode;
+  const flat = (n: N170 | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  const until = async (ok: () => boolean) => {
+    for (let i = 0; i < 200 && !ok(); i++)
+      await new Promise((r) => setTimeout(r, 30));
+  };
+  const wasLang = ses.session.lang;
+  ses.session.company = (await api.session(APPROVER_TOKEN)).company as never;
+  // A made-up row, as the server records it at a start (ids only).
+  const keyRow = {
+    id: 'APA-9001',
+    action: 'approver_key_replaced',
+    approverId: 'pacioli',
+    approverKind: 'system' as const,
+    reason: 'Pacioli started with a different approver key (server words).',
+    detail: { from: '1a2b3c4d5e6f7a8b', to: '9c8d7e6f5a4b3c2d' },
+    at: '2026-12-08T01:00:00.000Z',
+  };
+  const mocks = {
+    'lib/useApi': {
+      api: {
+        ...api,
+        approverActions: async (tk: string, limit?: number) => {
+          const real = await api.approverActions(tk, limit);
+          return { ...real, actions: [keyRow, ...real.actions] };
+        },
+      },
+      token: () => APPROVER_TOKEN,
+      handleError: String,
+    },
+  };
+  const seen: Record<string, string[]> = {};
+  ses.signIn(APPROVER_TOKEN, 'Key Log Owner (sample)');
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const sp = await mountApp('Settings.vue', '/settings', {}, mocks);
+      await until(() => sp.byTest('actions-table').length > 0);
+      const row = allNodes(sp.byTest('actions-table')[0]).find(
+        (n) => n.tag === 'tr' && n.props['data-id'] === 'APA-9001'
+      );
+      const cell = (key: string) =>
+        flat(
+          allNodes(row!).find(
+            (n) =>
+              n.tag === 'td' && n.props['data-label'] === translate(lang, key)
+          )
+        );
+      seen[lang] = [
+        cell('settings.log.who'),
+        cell('settings.log.change'),
+        cell('settings.log.reason'),
+      ];
+      sp.unmount();
+    }
+  } finally {
+    ses.session.lang = wasLang;
+  }
+  t.deepEqual(
+    seen,
+    Object.fromEntries(
+      (['en', 'vi', 'pl'] as const).map((l) => [
+        l,
+        [
+          translate(l, 'approverKind.system'),
+          translate(l, 'settings.log.keyReplaced', {
+            from: '1a2b3c4d5e6f7a8b',
+            to: '9c8d7e6f5a4b3c2d',
+          }),
+          translate(l, 'settings.log.keyReplacedReason'),
+        ],
+      ])
+    ),
+    'who: Pacioli; the change: the two ids; the reason in the page\u2019s words, not the server\u2019s English'
+  );
+  t.deepEqual(
+    [
+      seen.en[1],
+      seen.pl[1],
+      seen.vi[2],
+      ...(['en', 'vi', 'pl'] as const).map((l) =>
+        /\{|\}|approver_key_replaced|pacioli/.test(seen[l].join(' '))
+      ),
+    ],
+    [
+      'Approver key replaced: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 2: the form of "Odrzucono".
+      'Wymieniono klucz zatwierdzającego: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 1.
+      'Pacioli đã khởi động với một mã người duyệt khác. Các yêu cầu đã được duyệt bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và được phê duyệt.',
+      false,
+      false,
+      false,
+    ],
+    'en reads "Approver key replaced: from → to", pl and vi in Product/UX\u2019s words; no placeholder, action code or approver id shows in any language'
+  );
   t.end();
 });
 

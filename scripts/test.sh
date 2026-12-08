@@ -43,10 +43,11 @@
 # testApprovalLoyaltyFresh turned on (d169ae61); 279 with #84's
 # testTillCompanyDay (core2 r105).
 # 280 with #71's testNavSections (task 71); 281 with #75's
-# testOrderQuoteStatus (task 75).
+# testOrderQuoteStatus (task 75); 282 with #87's testApproverKeyLog
+# (agent r170).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=281
+MIN_SPEC_FILES=282
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

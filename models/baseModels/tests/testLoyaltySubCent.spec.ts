@@ -8,6 +8,10 @@
  * wherever it is computed, so all read 95.00 and 5.00.
  *
  * A whole-đồng VND program is unchanged (the second company).
+ *
+ * lead core2-task r110 (verifier-2 r103 M1/M2): the validator judges the
+ * rounded value (a 0.01 invoice redeeming 1 point at 0.012 posts), and the
+ * rounding takes the currency's minor unit (3 points at 1.5 VND = 5 đồng).
  * Synthetic companies; rule 9.
  */
 import type { Invoice } from 'models/baseModels/Invoice/Invoice';
@@ -72,13 +76,48 @@ async function masters(books: Books, factor: number, rate: number) {
   await party.setAndSync('loyaltyProgram', 'Fine Points');
 }
 
-async function sale(books: Books, rate: number, redeem = 0, day = '10') {
+/**
+ * r110: a further program at `factor`, and a member of it (on its own, so
+ * points of one program aren't spent on the other).
+ */
+async function program(books: Books, name: string, factor: number) {
+  const lp = fyo.doc.getNewDoc(ModelNameEnum.LoyaltyProgram, {
+    name,
+    isEnabled: true,
+    fromDate: parseCalendarDate('2026-01-01'),
+    toDate: parseCalendarDate('2026-12-31'),
+    expiryDuration: 365,
+    conversionFactor: factor,
+    expenseAccount: books.expense,
+  });
+  await lp.append('collectionRules', {
+    tierName: 'Member',
+    collectionFactor: 1,
+    minimumTotalSpent: 0,
+  });
+  await lp.sync();
+  const member = `${name} Member`;
+  await fyo.doc
+    .getNewDoc(ModelNameEnum.Party, { name: member, role: 'Customer' })
+    .sync();
+  const party = await fyo.doc.getDoc(ModelNameEnum.Party, member);
+  await party.setAndSync('loyaltyProgram', name);
+  return member;
+}
+
+async function sale(
+  books: Books,
+  rate: number,
+  redeem = 0,
+  day = '10',
+  member = 'Fine Member'
+) {
   const inv = fyo.doc.getNewDoc(ModelNameEnum.SalesInvoice, {
     account: books.debtors,
-    party: 'Fine Member',
+    party: member,
     date: parseCalendarDate(`2026-06-${day}`),
   }) as Invoice;
-  await inv.set('party', 'Fine Member');
+  await inv.set('party', member);
   await inv.append('items', { item: 'Sub-cent Lamp', quantity: 1, rate });
   if (redeem) {
     await inv.set('redeemLoyaltyPoints', true);
@@ -182,6 +221,18 @@ test('USD: a redemption up to the invoice is judged on the rounded value', async
   );
 });
 
+test('USD (r110, verifier-2 r103 M1): a 0.01 invoice redeeming 1 point at 0.012 posts: the validator judges the rounded 0.01, not 0.012', async (t) => {
+  const member = await program(US, 'Finer Points', 0.012);
+  await sale(US, 100, 0, '01', member);
+  const inv = await sale(US, 0.01, 1, '13', member);
+  const got = await figures(inv, US);
+  t.deepEqual(
+    [inv.submitted, got.grandTotal, got.loyalty, got.balanced],
+    [true, '0.0000', '0.0100', true],
+    'posted: grand total 0.00, loyalty 0.01 (0.012 unrounded would exceed the 0.01 invoice and be refused)'
+  );
+});
+
 test('cleanup: the US company', async () => {
   await fyo.close();
 });
@@ -218,6 +269,29 @@ test('VND: whole-đồng values are unchanged', async (t) => {
       balanced: true,
     },
     'grand total 450,000, loyalty 50,000'
+  );
+});
+
+test("VND (r110, verifier-2 r103 M2): 3 points at 1.5 VND are 5 đồng, rounded to VND's whole unit", async (t) => {
+  const member = await program(VN, 'Half Points', 1.5);
+  t.equal(
+    (await getAddedLPWithGrandTotal(fyo, 'Half Points', 3)).round(4),
+    '5.0000',
+    '4.5 → 5 (VND has no minor unit; two decimals would keep 4.50)'
+  );
+  await sale(VN, 500000, 0, '01', member);
+  const inv = await sale(VN, 100000, 3, '14', member);
+  t.deepEqual(
+    await figures(inv, VN),
+    {
+      grandTotal: '99995.0000',
+      baseGrandTotal: '99995.0000',
+      outstandingAmount: '99995.0000',
+      debtors: '99995.0000',
+      loyalty: '5.0000',
+      balanced: true,
+    },
+    'grand total 99,995, loyalty 5 đồng'
   );
 });
 
