@@ -14,8 +14,6 @@ import {
 } from '../lib/settlements';
 import { unusedWords } from '../lib/view';
 import { t } from '../lib/session';
-// Product/UX r173 S4 2: no raw `till:` (a cashier's name for theirs).
-import { requesterText } from '../lib/cashierNames';
 import { when } from '../lib/format';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
@@ -30,7 +28,15 @@ const props = defineProps<{
   label: string;
   /** Its status now (a cancelled one's unused note says so). */
   documentStatus: string;
+  /**
+   * Who did it, as shown (Product/UX r173 S4 2): the page passes
+   * `requesterText` (a cashier's name). Without it only the raw `till:` is
+   * dropped, so this component reads no server (the gallery's check).
+   */
+  nameOf?: (who: string) => string;
 }>();
+const byText = (who: string) =>
+  props.nameOf ? props.nameOf(who) : who.replace(/^till:/, '');
 
 const eventWords = (r: HistoryRow) => {
   const k = historyEventKey(r.event, r.again === true);
@@ -107,14 +113,14 @@ const unusedNote = (r: HistoryRow) => {
         <span
           v-else-if="r.by && r.event !== 'drafted'"
           class="text-sm text-text-muted wrap-anywhere"
-          >{{ t('history.by', { by: requesterText(r.by) }) }}</span
+          >{{ t('history.by', { by: byText(r.by) }) }}</span
         >
         <span
           v-if="r.event === 'drafted'"
           class="text-sm text-text-muted wrap-anywhere"
           >{{
             r.by
-              ? t('history.by', { by: requesterText(r.by) })
+              ? t('history.by', { by: byText(r.by) })
               : t('history.byUnknown')
           }}</span
         >

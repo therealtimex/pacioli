@@ -33153,6 +33153,44 @@ test('lead r174 (Product/UX r173 S4s): an owner\'s till batch without the raw "t
           by: 'Minh Tran (sample)',
         })}" twice, no "till:"`
       );
+      // The page passes its names in (a cashier's name); the component
+      // itself reads no server, so the gallery's check holds.
+      const viaPage = plain(
+        await renderSfc(historyFile, {
+          rows: [
+            {
+              at: '2026-04-20T09:00:00Z',
+              event: 'drafted',
+              by: 'till:Minh Tran (sample)',
+              ref: null,
+            },
+          ],
+          schemaName: 'SalesInvoice',
+          name: 'SINV-1011',
+          label: 'Sales invoice SINV-1011',
+          documentStatus: 'Draft',
+          nameOf: (who: string) => `[${who}]`,
+        })
+      );
+      t.ok(
+        viaPage.includes(
+          translate(lang, 'history.by', { by: '[till:Minh Tran (sample)]' })
+        ),
+        `${lang}: History names each by the page's nameOf when given`
+      );
+    }
+    const page = fs.readFileSync(
+      path.join(root, 'ui/src/pages/DocumentPage.vue'),
+      'utf8'
+    );
+    const comp = fs.readFileSync(historyFile, 'utf8');
+    t.ok(
+      /<DocumentHistory[^>]*:name-of="requesterText"/.test(page) &&
+        !/from '\.\.\/lib\/(useApi|cashierNames)'/.test(comp),
+      'the document page passes requesterText (a cashier named); DocumentHistory imports neither useApi nor cashierNames'
+    );
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
       // S4 3: a newer request exists.
       const via = async (
         againVia: string,
