@@ -236,9 +236,9 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
   if (chart && !country.charts.includes(chart)) {
     throw new CompanySetupFieldError(
       'chartOfAccounts',
-      `"${given}" is not offered for ${country.name} (${country.charts.join(
-        ', '
-      )})`
+      `"${given ?? chart}" is not offered for ${
+        country.name
+      } (${country.charts.join(', ')})`
     );
   }
   const fiscalYearStart = text('fiscalYearStart', 10);
