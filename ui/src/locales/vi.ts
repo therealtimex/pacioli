@@ -1148,15 +1148,20 @@ export default language({
     'quotes.intro':
       'Báo giá bán hàng, mới nhất trước, kèm các hóa đơn và đơn hàng lập từ mỗi báo giá. Báo giá không bao giờ ghi sổ.',
     'quotes.filter.all': 'Tất cả',
-    'quotes.filter.open': 'Chưa lập hóa đơn',
+    // #75 task 75 v2: open, nothing made from it (no invoice, no order).
+    'quotes.filter.open': 'Đang mở',
+    'quotes.filter.notInvoiced': 'Chưa lập hóa đơn',
     'quotes.filter.invoiced': 'Đã lập hóa đơn',
     'quotes.empty': 'Không có báo giá nào.',
     'quotes.col.quote': 'Báo giá',
     'quotes.col.customer': 'Khách hàng',
     'quotes.col.total': 'Tổng cộng',
     'quotes.col.invoices': 'Hóa đơn và đơn hàng',
-    'quotes.notInvoiced': 'Chưa lập hóa đơn',
+    // #75 task 75 v2: no invoice and no order made from it.
+    'quotes.nothingYet': 'Chưa có',
     'quotes.ordered': 'Đã đặt hàng:',
+    // #75 task 75 v2 (lead): the order it became is still a draft.
+    'quotes.orderDrafted': 'Đã lập nháp đơn hàng:',
     'quotes.orderedMore.other': 'và {count} đơn khác',
     'quotes.truncated': 'Đang hiển thị các báo giá mới nhất: {count}.',
     'quotes.back': '← Tất cả báo giá',
@@ -1167,6 +1172,8 @@ export default language({
     'quotes.terms': 'Điều khoản',
     'quotes.invoicesTitle': 'Hóa đơn lập từ báo giá này',
     'quotes.noInvoices': 'Chưa có.',
+    'quotes.ordersTitle': 'Đơn hàng lập từ báo giá này',
+    'quotes.noOrders': 'Chưa có.',
     'prices.title': 'Bảng giá & đơn vị',
     'prices.intro':
       'Bảng giá cung cấp đơn giá cho dòng khi agent lập nháp; đơn vị cho phép nhập dòng theo thùng, lốc hoặc đơn vị khác và lưu theo đơn vị tồn kho của mặt hàng. Ở đây chỉ để xem.',

@@ -74,6 +74,7 @@ import {
   enteredUnits,
   isSignedShape,
   quoteFilterParam,
+  quoteOrderedParam,
   rateInUnit,
   signedEnteredUnits,
 } from '../src/lib/catalog';
@@ -8276,9 +8277,17 @@ test('ui r14: month end, quotes and the entered unit, without a server', async (
     'the lock history newest first, a page at a time'
   );
   t.deepEqual(
-    (['all', 'open', 'invoiced'] as const).map(quoteFilterParam),
-    [undefined, 'false', 'true'],
-    'the quotes tabs ask the view for invoiced=false / true'
+    (['all', 'open', 'notInvoiced', 'invoiced'] as const).map((f) => [
+      quoteFilterParam(f),
+      quoteOrderedParam(f),
+    ]),
+    [
+      [undefined, undefined],
+      ['false', 'false'],
+      ['false', undefined],
+      ['true', undefined],
+    ],
+    'the quotes tabs ask the view for invoiced=false / true; open (#75 task 75 v2) also for ordered=false'
   );
 
   // The entered unit on an approval: only while the snapshot describes the
@@ -9295,20 +9304,23 @@ test('ui r14: quotes, price lists, units, the entered unit and month end, on a r
     [[invoice], []],
     'quotes: each with the invoices made from it'
   );
-  const only = async (f: 'open' | 'invoiced') =>
+  const only = async (f: 'open' | 'notInvoiced' | 'invoiced') =>
     (
       await api.view<{ quotes: QuotesView }>(APPROVER_TOKEN, 'quotes', {
         invoiced: quoteFilterParam(f),
+        ordered: quoteOrderedParam(f),
       })
     ).quotes.quotes.map((q) => q.name);
   t.deepEqual(
     [
+      (await only('notInvoiced')).includes(q2.name),
+      (await only('notInvoiced')).includes(q1.name),
+      (await only('invoiced')).includes(q1.name),
       (await only('open')).includes(q2.name),
       (await only('open')).includes(q1.name),
-      (await only('invoiced')).includes(q1.name),
     ],
-    [true, false, true],
-    'the Not invoiced and Invoiced tabs'
+    [true, false, true, true, false],
+    'the Not invoiced and Invoiced tabs; Open (#75 task 75 v2): nothing made from it'
   );
   const quote = (
     await api.view<{ quote: QuoteView }>(
