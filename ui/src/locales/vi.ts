@@ -1066,7 +1066,7 @@ export default language({
     'settings.log.empty': 'Chưa có thay đổi.',
     'settings.log.keyReplaced': 'Đã thay mã người duyệt: {from} → {to}',
     'settings.log.keyReplacedReason':
-      'Pacioli đã khởi động với một mã người duyệt khác. Các phê duyệt quyết định bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và phê duyệt.',
+      'Pacioli đã khởi động với một mã người duyệt khác. Các yêu cầu đã được duyệt bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và được phê duyệt.',
     'settings.log.id': 'Mã',
     'settings.log.at': 'Thời điểm',
     'settings.log.who': 'Người thực hiện',

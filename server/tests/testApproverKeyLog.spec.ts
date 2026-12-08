@@ -9,6 +9,7 @@
  *   (`pacioli`), detail { from, to } = the two ids, nothing else.
  * - A file with no stored id (from before this) takes the newest decision's
  *   key id as the last one: a key replaced since that decision is recorded.
+ *   A stored id wins over the newest decision (verifier r125 note 1).
  * - No key material anywhere: not in the record, the actions answer, the
  *   console, or any file of the data folder but the token files themselves
  *   (whole tokens and 12-character pieces of them are searched for).
@@ -32,6 +33,8 @@ const KEY_A = 'keylog-main-approver-first-QRSTUVWXYZqrstuvwxyz';
 const KEY_B = 'keylog-main-approver-second-QRSTUVWXYZqrstuvwx';
 const AGENT = 'keylog-main-agent-token-QRSTUVWXYZqrstuvwxyz01';
 const KEY_C = 'keylog-further-approver-new-QRSTUVWXYZqrstuvwx';
+const KEY_D = 'keylog-main-approver-third-QRSTUVWXYZqrstuvwxy';
+const KEY_E = 'keylog-main-approver-fourth-QRSTUVWXYZqrstuvwx';
 const FURTHER = 'kl-b';
 const furtherDir = path.join(dir, 'companies', FURTHER);
 const furtherDb = path.join(furtherDir, 'pacioli.books.db');
@@ -241,10 +244,70 @@ test('started again with the same keys: still one each', async (t) => {
   );
 });
 
+test('verifier r125 note 1: from the newest of several decisions when nothing was stored (W1); from the stored id, not the newest decision, when replaced twice with no decision between (W5)', async (t) => {
+  // main: a second decision, now under KEY_B (the first was under KEY_A).
+  const jv = await tool('create_draft_journal_entry', {
+    date: '2026-06-16',
+    userRemark: 'key log sample, second',
+    lines: [
+      { account: '6422', debit: '200' },
+      { account: '4111', credit: '200' },
+    ],
+  });
+  const req = await tool('request_approval', {
+    schemaName: 'JournalEntry',
+    name: jv.name,
+  });
+  const d = await call(
+    'POST',
+    `/api/approvals/${req.approval.id}/decide`,
+    KEY_B,
+    {
+      decision: 'approve',
+      approverId: 'owner-1',
+      approverKind: 'human',
+      reason: 'Checked again.',
+    }
+  );
+  t.equal(d.status, 200, 'decided with KEY_B');
+  await running!.close();
+  running = undefined;
+  const db = new BetterSQLite3(dbPath);
+  db.prepare("DELETE FROM SingleValue WHERE parent = 'ApproverKey'").run();
+  db.close();
+  t.equal(storedId(dbPath), null, 'main: no stored id again');
+  await restart(KEY_D);
+  const detail = async (token: string) =>
+    (await keyActions(token)).map((a) => a.detail);
+  t.deepEqual(
+    (await detail(KEY_D))[0],
+    { from: keyIdFor(KEY_B), to: keyIdFor(KEY_D) },
+    "W1: from KEY_B's id, the newest decision's, not KEY_A's (the oldest)"
+  );
+  // No decision under KEY_D; the newest decision is still KEY_B's.
+  await restart(KEY_E);
+  const all = await detail(KEY_E);
+  t.deepEqual(
+    [all.length, all[0]],
+    [3, { from: keyIdFor(KEY_D), to: keyIdFor(KEY_E) }],
+    "W5: a third record, from the stored KEY_D id, not the newest decision's (KEY_B)"
+  );
+  t.equal(storedId(dbPath), keyIdFor(KEY_E), "KEY_E's id stored");
+});
+
 test('no key material: not in the answers, the console, or any file but the token files', async (t) => {
   await running!.close();
   running = undefined;
-  const keys = [KEY_A, KEY_B, KEY_C, furtherFirst, AGENT, furtherAgent];
+  const keys = [
+    KEY_A,
+    KEY_B,
+    KEY_C,
+    KEY_D,
+    KEY_E,
+    furtherFirst,
+    AGENT,
+    furtherAgent,
+  ];
   const pieces = keys.flatMap((k) => {
     const out = [k];
     for (let i = 0; i + 12 <= k.length; i += 6) out.push(k.slice(i, i + 12));

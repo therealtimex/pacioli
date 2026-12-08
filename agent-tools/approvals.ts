@@ -839,7 +839,8 @@ function documentStatusOf(doc: Doc): string {
 async function unusedOf(
   fyo: Fyo,
   a: ApprovalRecord,
-  documentStatus: string | null
+  documentStatus: string | null,
+  siblings?: ApprovalRecord[]
 ): Promise<{ because: 'posted' | 'cancelled' | 'discarded'; by: string | null; message: string } | null> {
   if (a.status !== 'approved' || a.consumedAt) return null;
   const label = `${a.schemaName} ${a.name}`;
@@ -849,8 +850,21 @@ async function unusedOf(
   const done = a.action === 'cancel' ? documentStatus === 'Cancelled' : documentStatus !== 'Draft';
   if (!done) return null;
   // The approval it went through instead, when it was a single one.
-  const used = (await listApprovalRecords(fyo, { schemaName: a.schemaName, name: a.name, action: a.action })).find(
-    (o) => o.id !== a.id && o.consumedAt
+  // Verifier r124 note 1: from the list's siblings when it has them.
+  const used = (
+    siblings ??
+    (await listApprovalRecords(fyo, {
+      schemaName: a.schemaName,
+      name: a.name,
+      action: a.action,
+    }))
+  ).find(
+    (o) =>
+      o.id !== a.id &&
+      o.consumedAt &&
+      o.schemaName === a.schemaName &&
+      o.name === a.name &&
+      o.action === a.action
   );
   const by = used?.id ?? null;
   const how = by ? `under approval ${by}` : 'under another approval';
@@ -984,7 +998,8 @@ export async function describeApproval(
     checkPricing?: boolean;
     /**
      * #87 S3-4: the requests for the same document and action, when the
-     * caller has them (the list); else read here.
+     * caller has them (the list); else read here. Rows of another
+     * document or action are passed over.
      */
     siblings?: ApprovalRecord[];
   } = {}
@@ -1049,7 +1064,7 @@ export async function describeApproval(
   const snapshotOk = snapshotValid(a);
   // Lead's discard rule: what happened after the decision (approvalEvents).
   const events = await eventsView(fyo, a.id);
-  const unused = await unusedOf(fyo, a, documentStatus);
+  const unused = await unusedOf(fyo, a, documentStatus, options.siblings);
   let effectiveStatus: string = a.status;
   if (!snapshotOk || signatureCheck === 'invalid') {
     effectiveStatus = 'invalid';

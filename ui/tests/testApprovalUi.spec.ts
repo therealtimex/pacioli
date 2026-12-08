@@ -33193,17 +33193,23 @@ test('#87 3c (lead r170): Settings\u2019 log says a replaced approver key by its
   t.deepEqual(
     [
       seen.en[1],
+      seen.pl[1],
+      seen.vi[2],
       ...(['en', 'vi', 'pl'] as const).map((l) =>
         /\{|\}|approver_key_replaced|pacioli/.test(seen[l].join(' '))
       ),
     ],
     [
       'Approver key replaced: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 2: the form of "Odrzucono".
+      'Wymieniono klucz zatwierdzającego: 1a2b3c4d5e6f7a8b → 9c8d7e6f5a4b3c2d',
+      // lead r172, Product/UX S4 1.
+      'Pacioli đã khởi động với một mã người duyệt khác. Các yêu cầu đã được duyệt bằng mã trước đây sẽ không ghi sổ cho đến khi được xin duyệt lại và được phê duyệt.',
       false,
       false,
       false,
     ],
-    'en reads "Approver key replaced: from → to"; no placeholder, action code or approver id shows in any language'
+    'en reads "Approver key replaced: from → to", pl and vi in Product/UX\u2019s words; no placeholder, action code or approver id shows in any language'
   );
   t.end();
 });
