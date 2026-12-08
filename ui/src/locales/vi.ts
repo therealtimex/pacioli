@@ -3431,8 +3431,7 @@ export default language({
     'restrictions.releaseLabel': 'Giải phóng từ “{restriction}”',
     'restrictions.release.title': 'Giải phóng từ “{restriction}”',
     'restrictions.release.amount': 'Số tiền',
-    'restrictions.release.amountHint':
-      'Để trống để giải phóng toàn bộ phần còn lại ({left}).',
+    'restrictions.release.amountHint': 'Còn lại: {left}.',
     'restrictions.release.date': 'Ngày',
     'restrictions.release.reason': 'Đã chi cho việc gì',
     'restrictions.release.save': 'Lưu bản nháp giải phóng',
@@ -3442,11 +3441,10 @@ export default language({
       'Thao tác này tạo một bản nháp. Bản nháp chờ duyệt và chỉ được ghi sổ khi đã duyệt.',
     'restrictions.release.saved':
       'Đã lưu bản nháp giải phóng {name} ({amount}). Bản nháp đang chờ duyệt: chưa có gì được ghi sổ cho đến khi được duyệt.',
-    'restrictions.release.all': 'toàn bộ phần còn lại',
     'restrictions.release.openDraft': 'Mở bản nháp',
+    'restrictions.release.needAmount': 'Nhập số tiền cần giải phóng.',
     'restrictions.release.needDate': 'Nhập ngày.',
-    'restrictions.release.badAmount':
-      'Nhập số tiền lớn hơn 0, hoặc để trống để giải phóng toàn bộ phần còn lại.',
+    'restrictions.release.badAmount': 'Nhập số tiền lớn hơn 0.',
     'restrictions.release.needReason': 'Ghi rõ đã chi cho việc gì.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'Khoản giải phóng {amount} từ "{restriction}" lớn hơn phần còn lại vào ngày {date} ({left}).',

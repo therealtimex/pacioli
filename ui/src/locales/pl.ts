@@ -3667,8 +3667,7 @@ export default language({
     'restrictions.releaseLabel': 'Zwolnienie z „{restriction}”',
     'restrictions.release.title': 'Zwolnienie z „{restriction}”',
     'restrictions.release.amount': 'Kwota',
-    'restrictions.release.amountHint':
-      'Zostaw puste, aby zwolnić wszystko, co zostało ({left}).',
+    'restrictions.release.amountHint': 'Zostało: {left}.',
     'restrictions.release.date': 'Data',
     'restrictions.release.reason': 'Na co wydano',
     'restrictions.release.save': 'Zapisz szkic zwolnienia',
@@ -3678,11 +3677,10 @@ export default language({
       'To tworzy szkic. Czeka on na zatwierdzenie i księguje się dopiero po zatwierdzeniu.',
     'restrictions.release.saved':
       'Zapisano szkic zwolnienia {name} ({amount}). Czeka na zatwierdzenie: nic nie zostanie zaksięgowane przed zatwierdzeniem.',
-    'restrictions.release.all': 'wszystko, co zostało',
     'restrictions.release.openDraft': 'Otwórz szkic',
+    'restrictions.release.needAmount': 'Podaj kwotę do zwolnienia.',
     'restrictions.release.needDate': 'Podaj datę.',
-    'restrictions.release.badAmount':
-      'Podaj kwotę większą od 0 albo zostaw puste, aby zwolnić wszystko, co zostało.',
+    'restrictions.release.badAmount': 'Podaj kwotę większą od 0.',
     'restrictions.release.needReason': 'Napisz, na co wydano.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'Zwolnienie {amount} z „{restriction}” to więcej, niż zostało na {date} ({left}).',

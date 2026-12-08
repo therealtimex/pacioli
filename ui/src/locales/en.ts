@@ -3505,8 +3505,7 @@ export default language({
     'restrictions.releaseLabel': 'Release from “{restriction}”',
     'restrictions.release.title': 'Release from “{restriction}”',
     'restrictions.release.amount': 'Amount',
-    'restrictions.release.amountHint':
-      'Leave it blank to release all that is left ({left}).',
+    'restrictions.release.amountHint': 'Left: {left}.',
     'restrictions.release.date': 'Date',
     'restrictions.release.reason': 'What it was spent on',
     'restrictions.release.save': 'Save release draft',
@@ -3516,11 +3515,10 @@ export default language({
       'This makes a draft. It waits for approval and posts only once approved.',
     'restrictions.release.saved':
       'Release draft {name} saved ({amount}). It waits for approval: nothing posts until it is approved.',
-    'restrictions.release.all': 'all that is left',
     'restrictions.release.openDraft': 'Open the draft',
+    'restrictions.release.needAmount': 'Enter the amount to release.',
     'restrictions.release.needDate': 'Enter the date.',
-    'restrictions.release.badAmount':
-      'Enter an amount above 0, or leave it blank to release all that is left.',
+    'restrictions.release.badAmount': 'Enter an amount above 0.',
     'restrictions.release.needReason': 'Say what it was spent on.',
     'restrictions.refusal.RESTRICTION_EXCEEDED':
       'A release of {amount} from "{restriction}" is more than is left on {date} ({left}).',

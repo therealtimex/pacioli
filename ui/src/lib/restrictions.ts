@@ -90,7 +90,7 @@ export const restrictionOptions = (v: RestrictionsView | null | undefined) =>
 
 export interface ReleaseForm {
   restriction: string;
-  /** '' releases all that's left (the core's default). */
+  /** Required (contract correction, 12-08): no default, no prefill. */
   amount: string;
   date: string;
   reason: string;
@@ -103,7 +103,11 @@ export interface ReleaseIssue {
   message?: string;
 }
 
-/** What the page checks before sending: a date, a reason, an amount that is a positive figure within what's left. */
+/**
+ * What the page checks before sending: a date, a reason, and an amount,
+ * which is required (contract correction, 2026-12-08: nothing that moves
+ * money has a default), a positive figure within what's left.
+ */
 export function releaseIssues(
   form: ReleaseForm,
   left: string,
@@ -113,7 +117,8 @@ export function releaseIssues(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date))
     out.push({ field: 'date', key: 'restrictions.release.needDate' });
   const a = form.amount.trim();
-  if (a) {
+  if (!a) out.push({ field: 'amount', key: 'restrictions.release.needAmount' });
+  else {
     const issue = amountIssue(a, decimals);
     const units = toUnits(a) ?? 0n;
     if (issue)
@@ -142,19 +147,17 @@ export function releaseIssues(
 }
 
 /**
- * The body for POST /api/ui/drafts/restriction-release. A blank amount
- * sends what the page shows as left (`left`): the form says so, and the
- * core refuses it, at `amount`, if less is left on the release's date.
+ * The body for POST /api/ui/drafts/restriction-release: the amount as
+ * typed (required; releaseIssues refuses a blank one before this).
  */
 export function releaseBody(
   form: ReleaseForm,
   draftedBy: string,
-  idempotencyKey: string,
-  left: string
+  idempotencyKey: string
 ): Record<string, unknown> {
   return {
     restriction: form.restriction,
-    amount: form.amount.trim() || left,
+    amount: form.amount.trim(),
     date: form.date,
     reason: form.reason.trim(),
     draftedBy,

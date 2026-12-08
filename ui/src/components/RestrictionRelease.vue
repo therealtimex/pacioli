@@ -100,8 +100,7 @@ async function save() {
       releaseBody(
         form.value,
         session.name,
-        saveKey(Date.now(), Math.random, 'rr'),
-        r.left
+        saveKey(Date.now(), Math.random, 'rr')
       )
     );
     const d = out.draft as {
@@ -122,7 +121,7 @@ async function save() {
     if (d.reason || d.field) {
       const words = restrictionRefusal(details, {
         restriction: form.value.restriction,
-        amount: form.value.amount.trim() || r.left,
+        amount: form.value.amount.trim(),
         date: form.value.date,
         availableFrom: r.availableFrom ?? undefined,
       });
@@ -173,7 +172,6 @@ async function save() {
           v-model="form.amount"
           inputmode="decimal"
           class="tnum text-right"
-          :placeholder="amt(restriction.left, currency)"
           :aria-invalid="Boolean(issueAt('amount'))"
           data-test="release-amount"
         />

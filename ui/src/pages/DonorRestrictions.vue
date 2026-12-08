@@ -146,9 +146,7 @@ watch([asOf, status], () => {
           {{
             t('restrictions.release.saved', {
               name: saved.name,
-              amount: saved.amount
-                ? amt(saved.amount, currency)
-                : t('restrictions.release.all'),
+              amount: amt(saved.amount, currency),
             })
           }}
           <router-link

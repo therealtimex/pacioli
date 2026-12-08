@@ -410,27 +410,29 @@ test('#90: the helpers', (t) => {
   );
   const form = {
     restriction: GRANT,
-    amount: '',
+    amount: '400.00',
     date: '2026-12-08',
     reason: 'Deposit for the stage',
   };
   t.deepEqual(
-    releaseBody(form, 'Sample treasurer', 'rr-1', '3800.00'),
+    releaseBody(form, 'Sample treasurer', 'rr-1'),
     {
       restriction: GRANT,
-      amount: '3800.00',
+      amount: '400.00',
       date: '2026-12-08',
       reason: 'Deposit for the stage',
       draftedBy: 'Sample treasurer',
       idempotencyKey: 'rr-1',
     },
-    'blank amount: all that the page shows as left'
-  );
-  t.equal(
-    releaseBody({ ...form, amount: '400.00' }, 'x', 'k', '3800.00').amount,
-    '400.00'
+    'the amount as typed'
   );
   t.deepEqual(releaseIssues(form, '3800.00'), [], 'a valid release');
+  // Contract correction (2026-12-08): the amount is required, no default.
+  t.deepEqual(
+    releaseIssues({ ...form, amount: '  ' }, '3800.00'),
+    [{ field: 'amount', key: 'restrictions.release.needAmount' }],
+    'a blank amount is refused at the field, not filled with what is left'
+  );
   t.deepEqual(
     releaseIssues({ ...form, amount: '3800.01' }, '3800.00').map((i) => i.key),
     ['restrictions.refusal.RESTRICTION_EXCEEDED']
@@ -695,6 +697,33 @@ test('#90: a release is a draft that waits for approval', async (t) => {
   );
   await page.clickWhere('data-release', GRANT);
   t.ok(page.one('release-form'), 'the release form opens');
+  // Contract correction (2026-12-08): no prefilled amount, and the form
+  // refuses to send without one, at the field.
+  const amountInput = inField(page, 'amount', 'release-amount');
+  t.equal(
+    amountInput?.props.value ?? amountInput?.props.modelValue ?? '',
+    '',
+    'the amount starts empty'
+  );
+  t.notOk(amountInput?.props.placeholder, 'with no figure suggested in it');
+  await setValue(
+    inField(page, 'reason', 'release-reason'),
+    'Deposit for the stage'
+  );
+  await (
+    page.one('release-form')!.props.onSubmit as (e: unknown) => Promise<void>
+  )({ preventDefault() {} });
+  await settle();
+  t.notOk(
+    calls.some((c) => c.what === 'draft:restriction-release'),
+    'nothing sent without an amount'
+  );
+  t.ok(
+    textOf(page.where('data-field', 'amount')[0]).includes(
+      m['restrictions.release.needAmount']
+    ),
+    'the amount is asked for at its field'
+  );
   t.ok(
     page.text('release-form').includes(m['restrictions.release.waitsNote']),
     'it says it waits for approval'
