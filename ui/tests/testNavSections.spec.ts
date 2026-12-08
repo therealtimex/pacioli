@@ -824,6 +824,9 @@ test('#71 v2 (verifier v1 note 1): a purchase order’s own page, once read, ope
         route: '/orders/PO-0001',
         props: { name: 'PO-0001' },
         mocks: {
+          // task 71 v2 verifier note 1: share lib/download's mock, so the
+          // cached PrintButton doesn't bind the real one for later specs.
+          'lib/download': { downloadBytes() {}, downloadText() {} },
           'lib/useApi': {
             api: { view: async () => ({ order }) },
             token: () => 'approver-sample',
