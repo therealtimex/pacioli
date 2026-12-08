@@ -450,6 +450,21 @@ function mountApp(
 }
 
 /**
+ * Task 70: the inbox shows 100 rows, then Show more by 100. Wait for the
+ * row with this id, asking for more until it's there or there is no more.
+ */
+async function showRow(
+  m: Awaited<ReturnType<typeof mountApp>>,
+  id: string
+): Promise<boolean> {
+  for (let i = 0; i < 200 && !m.where('data-id', id).length; i++) {
+    if (m.byTest('show-more').length) await m.click('show-more');
+    await settle(2);
+  }
+  return m.where('data-id', id).length > 0;
+}
+
+/**
  * #58: a card table as rendered: its classes and role; its rows (`rowTest`,
  * else every body row); the cells after a row's first that carry no label;
  * and the cells left out (cell-none) anywhere in it that hold something.
@@ -8935,36 +8950,29 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     own.unmount();
     ses11.signOut();
   }
-  // The list shows the latest filter's answer only: "All" answering late
-  // never lands under "Self-approved"; a new tab starts empty.
+  // The list shows the latest filter's answer only: "All decided" answering
+  // late never lands under "Self-approved"; a new tab starts empty. Task 70:
+  // one inbox list (listInbox); "All" is Decided with no filter now. The
+  // oldest waiting request (Review the oldest, limit 1) answers at once.
   const heldAll: (() => void)[] = [];
-  const listOf = async (
-    kind: 'approvals' | 'batches',
-    tk: string,
-    status?: string,
-    self?: boolean
-  ) =>
-    kind === 'approvals'
-      ? api.listApprovals(tk, status, self)
-      : api.listBatches(tk, status, self);
   const heldSelf: (() => void)[] = [];
-  const lateAll = <T>(self: boolean | undefined, run: () => Promise<T>) =>
-    new Promise<T>((resolve, reject) =>
-      (self ? heldSelf : heldAll).push(() => run().then(resolve, reject))
-    );
+  type InboxQ = Parameters<typeof api.listInbox>[1];
+  const lateInbox = (tk: string, q: InboxQ) =>
+    q.limit === 1
+      ? api.listInbox(tk, q)
+      : new Promise<Awaited<ReturnType<typeof api.listInbox>>>(
+          (resolve, reject) =>
+            (q.selfApproved ? heldSelf : heldAll).push(() =>
+              api.listInbox(tk, q).then(resolve, reject)
+            )
+        );
   const tabs = await mountApp(
     'ApprovalList.vue',
-    '/approvals',
+    '/approvals?status=decided',
     {},
     {
       'lib/useApi': {
-        api: {
-          ...api,
-          listApprovals: (tk: string, st?: string, self?: boolean) =>
-            lateAll(self, () => listOf('approvals', tk, st, self)),
-          listBatches: (tk: string, st?: string, self?: boolean) =>
-            lateAll(self, () => listOf('batches', tk, st, self)),
-        },
+        api: { ...api, listInbox: lateInbox },
         token: () => APPROVER_TOKEN,
         handleError: String,
       },
@@ -8972,10 +8980,8 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
   );
   try {
     const rowIds = () =>
-      allNodes(tabs.root)
-        .filter((n) => n.tag === 'tr' && n.props['data-id'])
-        .map((n) => String(n.props['data-id']));
-    // "All" answers first: its rows shown.
+      tabs.byTest('row').map((n) => String(n.props['data-id']));
+    // "All decided" answers first: its rows shown.
     for (const go of heldAll.splice(0)) go();
     for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
     const allShown = rowIds().length;
@@ -8984,8 +8990,8 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
     const emptyAtSwitch = rowIds().length;
     for (const go of heldSelf.splice(0)) go();
     for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
-    // Then All again (held) and back to Self-approved: All answers last.
-    await tabs.push('/approvals');
+    // Then All decided again (held) and back to Self-approved: it answers last.
+    await tabs.push('/approvals?status=decided');
     await tabs.push('/approvals?status=self-approved');
     for (const go of heldSelf.splice(0)) go();
     for (let i = 0; i < 40 && !rowIds().length; i++) await settle(2);
@@ -9005,7 +9011,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
         afterLate,
       ],
       [true, true, selfIds],
-      `the list drops an earlier filter’s late answer: "All" answering after "Self-approved" leaves its ${selfIds.length} rows`
+      `the list drops an earlier filter’s late answer: "All decided" answering after "Self-approved" leaves its ${selfIds.length} rows`
     );
     t.deepEqual(
       [allShown > 0, emptyAtSwitch],
@@ -10594,10 +10600,31 @@ test('ui r23 (r35): the tab title between titled pages; the list names a return;
     {},
     {
       'lib/useApi': {
+        // Task 70: the inbox's one list, the row with its overview.
         api: {
           ...api,
-          listBatches: async () => ({ batches: [] }),
-          listApprovals: async () => ({ approvals: [credit] }),
+          listInbox: async () => ({
+            count: 1,
+            total: 1,
+            waitingCount: 1,
+            offset: 0,
+            limit: 100,
+            requests: [
+              {
+                ...credit,
+                kind: 'single',
+                overview: {
+                  kind: 'invoice',
+                  documents: 1,
+                  postedCount: 0,
+                  byType: [],
+                  total: null,
+                  parties: { first: null, more: 0 },
+                  dateRange: { from: '2026-05-02', to: '2026-05-02' },
+                },
+              },
+            ],
+          }),
         },
         token: () => APPROVER_TOKEN,
         handleError: String,
@@ -11659,7 +11686,11 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
   } finally {
     lapsing.unmount();
   }
-  const list27 = await mountApp('ApprovalList.vue', '/approvals');
+  // Task 70: both are decided (approved, then lapsed): the Decided tab.
+  const list27 = await mountApp(
+    'ApprovalList.vue',
+    '/approvals?status=decided'
+  );
   for (let i = 0; i < 40 && !list27.where('data-id', batchId).length; i++)
     await settle(2);
   const rowOf = (id: string) => list27.where('data-id', id)[0];
@@ -11667,7 +11698,8 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
     rowOf(id)
       ? allNodes(rowOf(id)!).some((n) => n.props['data-test'] === 'row-lapsed')
       : null;
-  const cards27 = list27.byTest('card-lapsed').length;
+  // Task 70: one layout at every width (no table and cards any more).
+  const cards27 = list27.byTest('row-lapsed').length;
   const rowsMarked = [marked(batchId), marked(String(approval))];
   list27.unmount();
   t.deepEqual(
@@ -11681,7 +11713,7 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
       true,
       true,
     ],
-    'the approval and batch pages say it (the batch whole); a batch that lapses while its page is open says so after Check again; the list marks both, in the table and in the cards'
+    'the approval and batch pages say it (the batch whole); a batch that lapses while its page is open says so after Check again; the list (Decided) marks both rows'
   );
   // A lapsed self-approval offers no "Post now": the same approval, made
   // one's own, with its lapse and without (a fake answer of the server's).
@@ -15727,6 +15759,7 @@ test('ui r36: what a single approval signed it posts, on its detail; a draft tha
     id: String(got.id),
   });
   const list36 = await mountApp('ApprovalList.vue', '/approvals');
+  await showRow(list36, String(got.id));
   t.ok(
     detail36.byTest('signed-posting').length === 1 &&
       detail36.byTest('signed-posting-line').length ===
@@ -15967,6 +16000,9 @@ test('ui r39: an unused approval said apart (Not used), and an invoice’s due d
     'ApprovalList.vue',
     '/approvals?status=approved'
   );
+  // Task 70: each filter is the server's, paged: every page looked at.
+  await showRow(unusedTab, String(got.id));
+  await showRow(approvedTab2, String(got.id));
   const unusedPage = await mountApp('ApprovalDetail.vue', `/a/${got.id}`, {
     id: String(got.id),
   });
@@ -19810,7 +19846,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     // and starts at the content's left edge; a full page fills the content;
     // the balance sheet's table (four columns or fewer) is within 48 rem.
     const capOf: Record<string, number> = {
-      // lead r103 (Product/UX U1 review S2 2): 72 until #70's list.
+      // lead r103 (Product/UX U1 review S2 2): 72 (the shell's default
+      // width; task 70's list of rows keeps it).
       '/approvals': 72,
       // S2 1: a statement of four figure columns or fewer: a 48 rem page.
       '/bs': 48,
@@ -19945,7 +19982,7 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     const narrowWalk: Record<string, unknown> = {};
     for (const w of [1024, 1152, 1279]) {
       await page.setViewportSize({ width: w, height: 900 });
-      for (const route of ['/approvals?filter=all', '/gl']) {
+      for (const route of ['/approvals?status=decided', '/gl']) {
         await page.goto(`${server!.url}/#${route}`);
         await page.waitForSelector(
           route === '/gl' ? '[data-test=gl-table]' : 'main h1'
@@ -19973,48 +20010,35 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         });
       }
     }
-    // At 1312 (the table's tightest, 1056 px of content: verifier-2 r80
-    // moved the switch to 66 rem) and 1440.
+    // Task 70: one row layout at every width (no table): at 390, 1312 and
+    // 1440 each date, the time asked, its zone (#84) and the request's id
+    // are kept whole. Task 70 v3 (Product/UX S4 on v2): a Delegate's row
+    // says "… by the Delegate" and never shows its raw id.
     const chip: Record<number, unknown> = {};
-    for (const w of [1312, 1440]) {
+    for (const w of [390, 1312, 1440]) {
       await page.setViewportSize({ width: w, height: 900 });
-      await page.goto(`${server!.url}/#/approvals?filter=all`);
-      await page.waitForSelector('[data-test=list] [data-test=decider-label]');
+      await page.goto(`${server!.url}/#/approvals?status=decided`);
+      await page.waitForSelector('[data-test=list] [data-test=row-decided-by]');
       chip[w] = await page.evaluate((id) => {
+        if (
+          document.querySelector('[data-test=list]')!.textContent!.includes(id)
+        )
+          return 'the Delegate id shows';
         const c = [
           ...document.querySelectorAll(
-            '[data-test=list] [data-test=decider-label]'
+            '[data-test=list] [data-test=row-decided-by]'
           ),
-        ].find((x) => x.textContent!.includes(id));
+        ].find((x) => / by the Delegate$/.test(x.textContent!.trim()));
         if (!c) return 'missing';
         const broken: string[] = [];
-        // The chip, and each row's dates and time (which now wrap between
-        // their dates, never inside one).
         const cells = [
-          c,
           ...document.querySelectorAll(
-            '[data-test=list] tbody td:nth-child(5), [data-test=list] tbody td:nth-child(7)'
-          ),
-          // lead r106 (the U1 recheck 3): Kind's documents and the
-          // requester too ("JV-1004", "scenario-driver" stay whole).
-          ...document.querySelectorAll(
-            '[data-test=list] tbody td:nth-child(3) > span.block, [data-test=list] tbody td:nth-child(6)'
+            '[data-test=list] [data-test=row-day], [data-test=list] [data-test=row-asked-at], [data-test=list] [data-test=row-zone], [data-test=list] .id'
           ),
         ];
         for (const cell of cells) {
-          // Each piece of a date or time is kept whole on purpose: it only
-          // shows when the table is tight, so check it even when it isn't.
-          if (cell !== c) {
-            const pieces = cell.querySelectorAll(
-              ':scope > span.whitespace-nowrap'
-            );
-            // Every cell with text is made of pieces (each word kept).
-            if (cell.textContent!.trim() && !pieces.length)
-              broken.push(`not in pieces: ${cell.textContent!.trim()}`);
-            for (const piece of pieces)
-              if (getComputedStyle(piece).whiteSpace !== 'nowrap')
-                broken.push(`not kept whole: ${piece.textContent!}`);
-          }
+          if (getComputedStyle(cell).whiteSpace !== 'nowrap')
+            broken.push(`not kept whole: ${cell.textContent!.trim()}`);
           const walk = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
           for (let n = walk.nextNode(); n; n = walk.nextNode()) {
             for (const m of n.textContent!.matchAll(/\S+/g)) {
@@ -20045,9 +20069,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
             },
           ])
         ),
-        { 1312: [], 1440: [] },
+        { 390: [], 1312: [], 1440: [] },
       ],
-      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (all) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 1312 and 1440 a Delegate chip with an id without spaces breaks between its words only, and no date in the Dates and Requested at cells breaks inside'
+      'r103 in Chromium, the sidebar open at 1024, 1152 and 1279: Approvals (decided, task 70) and the general ledger never scroll sideways, page or box; the ledger is cards at 1024 and a table at 1152 and 1279; at 390, 1312 and 1440 a Delegate id without spaces is never broken, and no date, time asked or request id breaks inside'
     );
 
     // #72 R1 (lead r124; the bookkeeper's v0.4.1 note: the P&L by month at
@@ -20213,11 +20237,11 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     );
 
     // verifier-2 r80 (lead r106: pin the switch edges in both themes): with
-    // the scenario's requester "verifier-invariants", a Human chip
-    // "verifier-probe" and r103's long Delegate id in the list, the
-    // approvals list is cards to 1055 px of content (1311 with the sidebar)
-    // and a table that fits its box from 1056 (1312), light and dark; the
-    // requester on one line.
+    // the scenario's requester "verifier-invariants", a Human decider
+    // "verifier-probe" and r103's long Delegate id in the list. Task 70: the
+    // inbox has one row layout (no table-to-cards switch at 66 rem); at the
+    // old edge, 1311 and 1312 with the sidebar, light and dark, nothing
+    // scrolls sideways and the decider's name is on one line.
     const vje = await draftJE('2026-11-28', '17.00', 'r80 edge (synthetic)');
     const vreq = await agentTool('request_approval', {
       agentId: 'verifier-invariants',
@@ -20235,7 +20259,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     for (const th of ['light', 'dark']) {
       for (const w of [1311, 1312]) {
         await page.setViewportSize({ width: w, height: 900 });
-        await page.goto(`${server!.url}/#/approvals?filter=all`);
+        // Task 70: one row layout at every width; the decision is Decided's.
+        await page.goto(`${server!.url}/#/approvals?status=decided`);
         await page.waitForFunction(() =>
           document
             .querySelector('main')
@@ -20246,11 +20271,9 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         await page.waitForTimeout(100);
         edge[`${th} ${w}`] = await page.evaluate(() => {
           const d = document.documentElement;
-          const wide = document.querySelector('main .list-wide') as HTMLElement;
-          const shown = wide.getClientRects().length > 0;
           const who = [
-            ...wide.querySelectorAll('tbody td:nth-child(6) span'),
-          ].find((x) => x.textContent === 'verifier-invariants');
+            ...document.querySelectorAll('main [data-test=row-decider]'),
+          ].find((x) => x.textContent!.trim() === 'verifier-probe');
           return {
             sidebar:
               (document.querySelector('[data-test=sidebar]')?.getClientRects()
@@ -20260,10 +20283,8 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
                 .querySelector('[data-test=content]')!
                 .getBoundingClientRect().width
             ),
-            table: shown,
             page: d.scrollWidth - d.clientWidth,
-            box: shown ? wide.scrollWidth - wide.clientWidth : null,
-            oneLine: shown ? who?.getClientRects().length === 1 : null,
+            oneLine: who ? who.getClientRects().length === 1 : null,
           };
         });
       }
@@ -20272,22 +20293,17 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     t.deepEqual(
       edge,
       Object.fromEntries(
-        Object.keys(edge).map((k) => {
-          const table = k.endsWith(' 1312');
-          return [
-            k,
-            {
-              sidebar: true,
-              content: table ? 1056 : 1055,
-              table,
-              page: 0,
-              box: table ? 0 : null,
-              oneLine: table ? true : null,
-            },
-          ];
-        })
+        Object.keys(edge).map((k) => [
+          k,
+          {
+            sidebar: true,
+            content: k.endsWith(' 1312') ? 1056 : 1055,
+            page: 0,
+            oneLine: true,
+          },
+        ])
       ),
-      'verifier-2 r80 in Chromium, light and dark, the sidebar open: with "verifier-invariants" as a requester, a Human chip and a long Delegate id, the approvals list is cards at 1311 (1055 px of content) and a table that fits its box at 1312 (1056 px, 66 rem), the requester on one line'
+      'verifier-2 r80 in Chromium, light and dark, the sidebar open at 1311 and 1312 (task 70: the inbox is rows at every width, no switch): a Human decider "verifier-probe" and a long Delegate id in the list, nothing scrolls sideways, the decider’s name on one line'
     );
 
     // tools r121 (lead r121, Product/UX S2 on fb5cf359): in cards (below
@@ -25300,39 +25316,46 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
     `the approval card: “${cardOut.title}”, the order as signed (each line as entered), its total against the threshold; it posts nothing, no posting preview`
   );
 
-  // 5. The list by action: confirm shows it; post doesn't.
-  const listAt = async (action: string) => {
-    const m = await mountApp('ApprovalList.vue', `/approvals?action=${action}`);
+  // 5. The list by action: confirm shows it; post doesn't. Task 70: the
+  // order waits (Waiting for you); Post is read in both tabs.
+  const listAt = async (action: string, status?: string) => {
+    const m = await mountApp(
+      'ApprovalList.vue',
+      `/approvals?action=${action}${status ? `&status=${status}` : ''}`
+    );
     await until(
       () => m.byTest('list').length > 0 || m.byTest('empty').length > 0
     );
-    const ids = m.byTest('list')[0]
-      ? allNodes(m.byTest('list')[0])
-          .filter((n) => n.tag === 'tr' && n.props['data-id'])
-          .map((n) => String(n.props['data-id']))
-      : [];
+    const ids = m.byTest('row').map((n) => String(n.props['data-id']));
     const confirmBadges = m.byTest('row-confirm').length;
     m.unmount();
     return { ids, confirmBadges };
   };
   const confirmRows = await listAt('confirm');
-  const postRows = await listAt('submit');
+  const postWaiting = await listAt('submit');
+  const postDecided = await listAt('submit', 'decided');
+  const postRows = {
+    ids: [...postWaiting.ids, ...postDecided.ids],
+    confirmBadges: postWaiting.confirmBadges + postDecided.confirmBadges,
+  };
   t.deepEqual(
     [
       confirmRows.ids.includes(approvalId),
       confirmRows.ids.length === confirmRows.confirmBadges,
       postRows.ids.includes(approvalId),
       postRows.ids.length > 0,
+      postRows.confirmBadges,
     ],
-    [true, true, false, true],
-    'the list by action: “Confirm an order” lists confirm approvals only (each marked); “Post” lists none of them'
+    [true, true, false, true, 0],
+    'the list by action: “Confirm an order” lists confirm approvals only (each marked); “Post”, waiting or decided, lists none of them'
   );
   // verifier-2's r66 note 1: the filter is kept in the address. Chosen in
   // the select, it writes ?action= beside the status; "every action"
-  // removes it.
+  // removes it. Task 70: on Decided's filter (Waiting has no status word:
+  // `?status=pending` is Waiting, and its address drops it).
   const chooser = await mountApp(
     'ApprovalList.vue',
-    '/approvals?status=pending'
+    '/approvals?status=rejected'
   );
   await until(() => chooser.byTest('action-filter').length > 0);
   const choose = async (value: string) => {
@@ -25344,7 +25367,7 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
   chooser.unmount();
   t.deepEqual(
     chosen,
-    [{ status: 'pending', action: 'confirm' }, { status: 'pending' }],
+    [{ status: 'rejected', action: 'confirm' }, { status: 'rejected' }],
     'the action chosen is kept in the address beside the status; “every action” takes it out'
   );
 
@@ -29112,7 +29135,7 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
     });
     await until(() => flat(bp.byTest('drafted-by')[0]) === named);
     const al = await mount('ApprovalList.vue', '/approvals');
-    await until(() => al.where('data-id', batchId).length > 0);
+    await showRow(al, batchId);
     await until(() =>
       flat(al.where('data-id', batchId)[0]).includes(A.cashier.fullName)
     );
@@ -29140,19 +29163,14 @@ test('ui r84 (#65 P3 items 4–5): a cashier’s own sessions at the till, their
         ),
         flat(al.where('data-id', batchId)[0]).split('cashier:').length - 1,
         // verifier-2 r73: the phone's card layout says the same (lead r87:
-        // with the new reason, no `cashier:` there either).
+        // with the new reason, no `cashier:` there either). Task 70: one
+        // row at every width, the reason as its note.
         ((c) => [
           c.includes(A.cashier.fullName),
           c.includes(translate('en', 'own.draftedAtTill')),
           c.split('cashier:').length - 1,
           c.includes(b.requestReason),
-        ])(
-          flat(
-            (al.byTest('list-cards')[0]?.children ?? []).find((li) =>
-              flat(li).includes(batchId)
-            )
-          )
-        ),
+        ])(flat(al.where('data-id', batchId)[0])),
         sp.byTest('cashier-mark').map((m) => m.props['data-login']),
         sp.byTest('till-session-batch')[0]?.tag,
         cashierName('cashier:CSH-00000000'),

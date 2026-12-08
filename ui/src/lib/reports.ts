@@ -65,8 +65,19 @@ export interface CashFlow {
   exchangeEffect: PeriodAmounts;
   netChange: PeriodAmounts;
   openingCash: PeriodAmounts;
+  /**
+   * #85 (core2 r111/r112): the cash an Opening Entry where the books start
+   * brought in after a range's first day, per column and in the Total.
+   */
+  openingBalances?: PeriodAmounts;
   closingCash: PeriodAmounts;
   reconciles: boolean;
+  /** #85 (core2 r112): whether each column, and each Total, ties out. */
+  tiesOut?: {
+    amounts: boolean[];
+    total: boolean;
+    comparative?: { amounts: boolean[]; total: boolean };
+  };
   basis: {
     chart: string;
     cashAccounts: string[];
@@ -75,8 +86,21 @@ export interface CashFlow {
     settings: unknown[];
     closingEntries: unknown[];
     revaluationEntries: unknown[];
+    /** #85: each opening entry counted, its column and where its cash is. */
+    openingEntryDetails?: CashFlowOpeningEntry[];
   };
   csv?: string;
+}
+
+/** #85 (core2 r111): an opening entry the cash flow counts. */
+export interface CashFlowOpeningEntry {
+  entry: string;
+  date: string;
+  /** Its index in `periods` (or in comparative.periods). */
+  period: number;
+  comparative: boolean;
+  cash: string;
+  countedIn: 'openingCash' | 'openingBalances';
 }
 
 /** The core's line keys the UI has words for (models/statements/classification.ts). */
@@ -128,20 +152,35 @@ export function cfColumns(cf: CashFlow): StatementColumn[] {
   return plColumns(cf as unknown as ProfitAndLoss);
 }
 
-function values(a: PeriodAmounts, cf: CashFlow): string[] {
+/** One value per column (cfColumns' order), `none` where there is none. */
+function perColumn<T>(
+  a: {
+    amounts: T[];
+    total: T;
+    comparative?: { amounts: T[]; total: T } | null;
+  },
+  cf: CashFlow,
+  none: T
+): T[] {
   if (isOneColumn(cf)) {
     const one = [a.total];
-    if (cf.comparative) one.push(a.comparative?.total ?? '');
+    if (cf.comparative) one.push(a.comparative?.total ?? none);
     return one;
   }
   const out = [...a.amounts, a.total];
   if (cf.comparative) {
-    const c = a.comparative ?? { amounts: [], total: '' };
-    cf.comparative.periods.forEach((_, i) => out.push(c.amounts[i] ?? ''));
-    out.push(c.total ?? '');
+    const c = a.comparative ?? { amounts: [], total: none };
+    cf.comparative.periods.forEach((_, i) => out.push(c.amounts[i] ?? none));
+    out.push(c.total ?? none);
   }
   return out;
 }
+
+function values(a: PeriodAmounts, cf: CashFlow): string[] {
+  return perColumn(a, cf, '');
+}
+
+const isZero = (v: string) => v === '' || Number(v) === 0;
 
 /** A line's label: the UI's words for a known key, else the view's own. */
 export function cfLineLabel(line: string, label: string) {
@@ -237,8 +276,78 @@ export function cfRows(cf: CashFlow): ReportRow[] {
   const cash =
     cf.basis?.cashAccounts?.length === 1 ? cf.basis.cashAccounts[0] : undefined;
   sum('cf.openingCash', cf.openingCash, 'total', cash);
+  // #85 (core2 r112): the opening balances brought in, when any column or
+  // Total has some: start + brought in + net change = end.
+  if (cf.openingBalances && !values(cf.openingBalances, cf).every(isZero))
+    sum('cf.openingBalances', cf.openingBalances);
   sum('cf.closingCash', cf.closingCash, 'net', cash);
   return rows;
+}
+
+/** #85 (core2 r112): one column's tie-out, as the view gives it. */
+export interface CashFlowTieOut {
+  /** The cfColumns key. */
+  key: string;
+  opening: string;
+  /** '' when the column brings nothing in. */
+  broughtIn: string;
+  /** The entries whose cash is that brought-in figure, with their dates. */
+  entries: { entry: string; date: string }[];
+  /**
+   * #85 S4 (core2 r113): the opening entries dated the column's first day,
+   * whose cash is in its start (`countedIn: 'openingCash'`): the range
+   * starts where the books start. Only the first column of a side and its
+   * Total have any.
+   */
+  openedBy: string[];
+  change: string;
+  closing: string;
+  ties: boolean;
+}
+
+/**
+ * Each column's tie-out (cfColumns' order): cash at the start + opening
+ * balances brought in + net change = cash at the end, and whether the view
+ * says it ties (`tiesOut`; a view without it: `reconciles` for all).
+ */
+export function cfTieOuts(cf: CashFlow): CashFlowTieOut[] {
+  const columns = cfColumns(cf);
+  const opening = values(cf.openingCash, cf);
+  const brought = cf.openingBalances
+    ? values(cf.openingBalances, cf)
+    : columns.map(() => '');
+  const change = values(cf.netChange, cf);
+  const closing = values(cf.closingCash, cf);
+  const ties = cf.tiesOut
+    ? perColumn(cf.tiesOut, cf, false)
+    : columns.map(() => cf.reconciles);
+  const all = cf.basis?.openingEntryDetails ?? [];
+  return columns.map((c, j) => {
+    const comparative = c.comparative;
+    const period = /^[pc](\d+)$/.exec(c.key);
+    // A column takes its own period's entries, a Total its whole side's.
+    const mine = all.filter(
+      (d) =>
+        d.comparative === comparative &&
+        (!period || d.period === Number(period[1]))
+    );
+    const entries = mine
+      .filter((d) => d.countedIn === 'openingBalances')
+      .map((d) => ({ entry: d.entry, date: d.date }));
+    const openedBy = mine
+      .filter((d) => d.countedIn === 'openingCash')
+      .map((d) => d.entry);
+    return {
+      key: c.key,
+      opening: opening[j],
+      broughtIn: isZero(brought[j]) ? '' : brought[j],
+      entries,
+      openedBy: [...new Set(openedBy)],
+      change: change[j],
+      closing: closing[j],
+      ties: ties[j],
+    };
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -264,6 +373,8 @@ export interface ChangesInEquity {
     movement: string;
   })[];
   closingEntries: unknown[];
+  /** #85 (core2 r112): the opening entries in the opening row, dated. */
+  openingEntryDetails?: { entry: string; date: string }[];
   comparative: {
     compare: string;
     fromDate: string;
@@ -271,6 +382,7 @@ export interface ChangesInEquity {
     rows: EquityRow[];
     accounts: unknown[];
     closingEntries: unknown[];
+    openingEntryDetails?: { entry: string; date: string }[];
   } | null;
   basis: {
     chart: string;
@@ -699,4 +811,19 @@ export function tieLines(
       difference: deps.amt(p.difference),
     })
   );
+}
+
+/**
+ * #85 (core2 r112): the opening entries the opening row takes from inside
+ * the range (the books start after fromDate): their day and names, or null.
+ * Entries where the books start share one day (the first live row's).
+ */
+export function ceBroughtIn(
+  fromDate: string,
+  details: { entry: string; date: string }[] | undefined
+): { date: string; entries: string } | null {
+  const later = (details ?? []).filter((d) => d.date > fromDate);
+  return later.length
+    ? { date: later[0].date, entries: later.map((d) => d.entry).join(', ') }
+    : null;
 }
