@@ -2600,9 +2600,9 @@ export default language({
     'companies.act.what.rename':
       'The company’s name only; its id, books and keys stay.',
     'companies.act.what.archive':
-      '{name} closes: its keys stop working and it no longer opens. Its books stay on disk. Approved work not yet posted stops this.',
+      '{name} closes: its keys stop working, it no longer opens, and its workspace is free. Its books stay on disk. Approved work not yet posted stops this.',
     'companies.act.what.unarchive':
-      '{name} is backed up first, then opened again with its own keys.',
+      '{name} is backed up first, then opened again with its own keys, linked to no workspace.',
     'companies.act.what.reveal':
       'Its approver key is shown on this page only, and the showing is recorded. Whoever has it approves for {name}: never give it to an agent.',
     'companies.act.send.rename': 'Rename',

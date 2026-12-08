@@ -13,8 +13,8 @@
  * - The owner binds ahead, unbinds (the key replaced) and replaces a key:
  *   main's approver token only, with who and why, recorded; an agent key or
  *   a company's approver gets 403, and nothing changes.
- * - A restart reads the bindings back; an archived company keeps its
- *   workspace; no key is ever in a log, a record, a binding or an answer
+ * - A restart reads the bindings back; an archived company holds no
+ *   workspace (tools r122, lead r121 S3); no key is ever in a log, a record, a binding or an answer
  *   other than the one that shows it.
  *
  * Synthetic companies and workspace slugs only (shared rule 9); the data
@@ -48,6 +48,7 @@ const keys = {
   b: { approver: '', agent: '' },
   c: { approver: '', agent: '' },
   d: { approver: '', agent: '' },
+  g: { approver: '', agent: '' },
   main: MAIN_AGENT,
 };
 /** Every key this spec ever held, old ones too. */
@@ -116,7 +117,8 @@ const agent = (key: string | null, ws?: string) =>
 /** [status, code, the company named] of an agent call. */
 async function seen(key: string | null, ws?: string) {
   const r = await agent(key, ws);
-  const name = /Synth (Main|A|B|C|D|E|F) \(sample\)/.exec(r.text)?.[0] ?? null;
+  const name =
+    /Synth (Main|A|B|C|D|E|F|G) \(sample\)/.exec(r.text)?.[0] ?? null;
   return [r.status, code(r) ?? null, name];
 }
 const act = (extra: Record<string, unknown> = {}) => ({
@@ -1535,21 +1537,79 @@ test("verifier-2 r79, lead r113 S4-3: a tie settled by the other company's first
   );
 });
 
-test('an archived company keeps its workspace; unarchived, the binding holds', async (t) => {
+test('tools r122 (lead r121 S3): an archived company holds no workspace: its workspace is free for another company (a stray copy of its file goes); unarchived, it comes back linked to none and doesn’t take it back; the same after a restart', async (t) => {
+  const g = await make('synth-g', 'Synth G (sample)');
+  keys.g = g;
+  // G's folder gets a later copy of B's file: B keeps WS_B, G is a stray.
+  const bs = binding('synth-b') as { boundAt: string; workspaceSlug: string };
+  await running.close();
+  fs.writeFileSync(
+    bindingFile('synth-g'),
+    JSON.stringify({
+      ...bs,
+      boundAt: new Date(Date.parse(bs.boundAt) + 60_000).toISOString(),
+    }),
+    { mode: 0o600 }
+  );
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [bs.workspaceSlug, await seen(g.agent, WS_B)],
+    [WS_B, [403, 'workspace_has_company', null]],
+    'before: B keeps WS_B, so G’s call from it is refused (G’s folder has a stray copy of B’s file)'
+  );
+  logged.length = 0;
   const archived = await call(
     'POST',
     '/api/companies/synth-b/archive',
     MAIN_TOKEN,
     act()
   );
-  t.equal(archived.status, 200, 'B archived');
   t.deepEqual(
-    [await seen(keys.b.agent, WS_B), await seen(keys.a.agent, WS_B)],
     [
-      [401, 'company_token_required', null],
-      [403, 'workspace_mismatch', null],
+      archived.status,
+      fs.existsSync(bindingFile('synth-b')),
+      logged.some((l) =>
+        l.includes(
+          `company synth-b was archived: it holds no workspace now (it was linked to ${WS_B})`
+        )
+      ),
+      await seen(keys.b.agent, WS_B),
     ],
-    "B's key: refused (archived); B's workspace still isn't A's"
+    [200, false, true, [401, 'company_token_required', null]],
+    'B archived: its workspace.json goes (logged), and its key is refused'
+  );
+  t.deepEqual(
+    [
+      fs.existsSync(bindingFile('synth-g')),
+      logged.some((l) =>
+        l.includes(
+          `company synth-g's workspace.json named workspace ${WS_B}, which it wasn't linked to: removed as that workspace's link changed`
+        )
+      ),
+    ],
+    [false, true],
+    'G’s stray copy of B’s file goes too (logged), as at an unlink, so a restart doesn’t link G behind the owner’s back'
+  );
+  t.deepEqual(
+    [
+      await seen(g.agent, WS_B),
+      binding('synth-g')?.workspaceSlug,
+      binding('synth-g')?.boundBy,
+    ],
+    [[200, null, 'Synth G (sample)'], WS_B, 'first_call'],
+    'WS_B is free: G’s first call from it links G there'
+  );
+  const archiveRow = (await actions()).find(
+    ([a]) => a === 'company_archive'
+  )?.[1] as Record<string, unknown> | undefined;
+  t.deepEqual(
+    [
+      archiveRow?.id,
+      archiveRow?.workspaceReleased,
+      archiveRow?.workspaceSettled,
+    ],
+    ['synth-b', WS_B, null],
+    'main’s log: the archive says which workspace it freed'
   );
   const replace = await call(
     'POST',
@@ -1580,15 +1640,215 @@ test('an archived company keeps its workspace; unarchived, the binding holds', a
     MAIN_TOKEN,
     act()
   );
-  t.equal(back.status, 200, 'unarchived');
   t.deepEqual(
-    [await seen(keys.b.agent, WS_B), await seen(keys.b.agent, WS_C)],
+    [back.status, binding('synth-b'), await seen(keys.b.agent, WS_B)],
+    [200, null, [403, 'workspace_has_company', null]],
+    'unarchived, B is linked to none and doesn’t take WS_B back  from G'
+  );
+  t.deepEqual(
     [
+      await seen(keys.b.agent, 'synth-ws-b2'),
+      binding('synth-b')?.workspaceSlug,
+    ],
+    [[200, null, 'Synth B (sample)'], 'synth-ws-b2'],
+    'B’s first call from a free workspace links it there, as for any unlinked company'
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [
+      await seen(g.agent, WS_B),
+      await seen(keys.b.agent, 'synth-ws-b2'),
+      await seen(keys.b.agent, WS_B),
+    ],
+    [
+      [200, null, 'Synth G (sample)'],
       [200, null, 'Synth B (sample)'],
       [403, 'workspace_mismatch', null],
     ],
-    'the same binding works again'
+    'the same after a restart'
   );
+});
+
+test('tools r122 (lead r121 S3): archiving one of two companies set to one workspace links the other to it now, by the owner’s act, as the only company left; its alert stays, in the past tense; unarchived, the archived one doesn’t take it back; the same after a restart', async (t) => {
+  // A tie of two: G's folder gets a byte copy of B's file (synth-ws-b2).
+  await running.close();
+  fs.copyFileSync(bindingFile('synth-b'), bindingFile('synth-g'));
+  logged.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  const contestOf = async (id: string) =>
+    (
+      (await call('GET', '/api/companies', MAIN_TOKEN)).json.companies as {
+        id: string;
+        workspaceContest: unknown;
+      }[]
+    ).find((c) => c.id === id)?.workspaceContest ?? null;
+  t.deepEqual(
+    [
+      await contestOf('synth-g'),
+      await seen(keys.g.agent, 'synth-ws-b2'),
+      (await record(keys.g.approver)).open,
+    ],
+    [
+      { workspaceSlug: 'synth-ws-b2', with: ['synth-b'] },
+      [403, 'workspace_has_company', null],
+      true,
+    ],
+    'tied: G’s call from synth-ws-b2 is refused and its alert is up'
+  );
+  logged.length = 0;
+  const archiveFrom = Date.now();
+  const archived = await call(
+    'POST',
+    '/api/companies/synth-b/archive',
+    MAIN_TOKEN,
+    act()
+  );
+  const settled = binding('synth-g') as {
+    workspaceSlug: string;
+    boundBy: string;
+    boundAt: string;
+    settled?: boolean;
+  } | null;
+  t.deepEqual(
+    [
+      archived.status,
+      fs.existsSync(bindingFile('synth-b')),
+      [
+        settled?.workspaceSlug,
+        settled?.boundBy,
+        settled?.settled,
+        Date.parse(String(settled?.boundAt)) >= archiveFrom,
+      ],
+      logged.some((l) =>
+        l.includes(
+          'company synth-b was archived, so company synth-g, set to workspace synth-ws-b2 from the same time, is linked to it now, as the only company left (written to its workspace.json)'
+        )
+      ),
+      await contestOf('synth-g'),
+      await seen(keys.g.agent, 'synth-ws-b2'),
+    ],
+    [
+      200,
+      false,
+      ['synth-ws-b2', 'owner', true, true],
+      true,
+      null,
+      [200, null, 'Synth G (sample)'],
+    ],
+    'B archived: G is linked to synth-ws-b2 now, by the owner’s act, as the only company left (logged); no tie; G’s agent answers from it'
+  );
+  const f1 = JSON.parse((await record(keys.g.approver)).text) as {
+    company: { open: boolean; settledAt: string | null };
+  };
+  const archiveRow = (await actions()).find(
+    ([a]) => a === 'company_archive'
+  )?.[1] as Record<string, unknown> | undefined;
+  t.deepEqual(
+    [
+      f1.company.open,
+      f1.company.settledAt,
+      archiveRow?.workspaceReleased,
+      archiveRow?.workspaceSettled,
+    ],
+    [true, settled?.boundAt, null, 'synth-g'],
+    'G’s alert stays (as after the other company’s first call), with settledAt so the tied refusal reads in the past; main’s log names G as settled'
+  );
+  const back = await call(
+    'POST',
+    '/api/companies/synth-b/unarchive',
+    MAIN_TOKEN,
+    act()
+  );
+  t.deepEqual(
+    [
+      back.status,
+      binding('synth-b'),
+      await seen(keys.b.agent, 'synth-ws-b2'),
+      await contestOf('synth-g'),
+    ],
+    [200, null, [403, 'workspace_has_company', null], null],
+    'unarchived, B is linked to none and doesn’t take synth-ws-b2 back: G keeps it, no tie'
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [
+      binding('synth-g')?.boundAt,
+      await seen(keys.g.agent, 'synth-ws-b2'),
+      await seen(keys.b.agent, 'synth-ws-b2'),
+      await contestOf('synth-g'),
+    ],
+    [
+      settled?.boundAt,
+      [200, null, 'Synth G (sample)'],
+      [403, 'workspace_has_company', null],
+      null,
+    ],
+    'the same after a restart, G’s settled time too'
+  );
+});
+
+test('tools r122 (lead r121 S3): a workspace.json left in an archived folder holds nothing at the boot, and unarchiving removes it, so a restart doesn’t link it', async (t) => {
+  const archived = await call(
+    'POST',
+    '/api/companies/synth-b/archive',
+    MAIN_TOKEN,
+    act()
+  );
+  t.equal(archived.status, 200, 'B archived');
+  // As if the archive's delete had failed: a file naming G's workspace, from
+  // before G's link.
+  await running.close();
+  fs.writeFileSync(
+    bindingFile('synth-b'),
+    JSON.stringify({
+      workspaceSlug: 'synth-ws-b2',
+      boundAt: '2026-01-01T00:00:00.000Z',
+      boundBy: 'owner',
+    }),
+    { mode: 0o600 }
+  );
+  logged.length = 0;
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [
+      await seen(keys.g.agent, 'synth-ws-b2'),
+      logged.some((l) => l.includes('synth-b')),
+    ],
+    [[200, null, 'Synth G (sample)'], false],
+    'the boot skips the archived folder: G keeps synth-ws-b2, and nothing is logged about B'
+  );
+  const back = await call(
+    'POST',
+    '/api/companies/synth-b/unarchive',
+    MAIN_TOKEN,
+    act()
+  );
+  t.deepEqual(
+    [back.status, fs.existsSync(bindingFile('synth-b'))],
+    [200, false],
+    'unarchiving removes the leftover file'
+  );
+  await running.close();
+  running = await startServer({ port: 0, dbPath, newCompany: {} });
+  t.deepEqual(
+    [
+      binding('synth-b'),
+      await seen(keys.g.agent, 'synth-ws-b2'),
+      await seen(keys.b.agent, 'synth-ws-b2'),
+    ],
+    [
+      null,
+      [200, null, 'Synth G (sample)'],
+      [403, 'workspace_has_company', null],
+    ],
+    'after a restart B is linked to none and G keeps its workspace'
+  );
+  // companyFolders' marker and the one the boot looks for are the same.
+  const { ARCHIVED_FILE } = await import('../companyFolders');
+  const { ARCHIVED_MARK } = await import('../workspaceBinding');
+  t.equal(ARCHIVED_MARK, ARCHIVED_FILE, 'the archived marker’s name is one');
 });
 
 test("#83 P4: a folder's stray copy of a workspace's file goes when that workspace's link changes, so a restart doesn't link it there", async (t) => {

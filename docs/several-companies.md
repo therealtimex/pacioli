@@ -309,7 +309,7 @@ Pages and these docs say **link**. The file's fields, the route paths, the codes
 - An agent key, or a further company's approver token, gets 403 on all three, from its own workspace too.
 - **Each of the three closes that company's workspace alert** (#83 P4), as a new approver key closes its own (#68): `dismissedBy` is `agent_key_replaced`, `workspace_linked` or `workspace_unlinked` (an Unlink that kept the company linked but replaced its key: `agent_key_replaced`). Only an open alert with a workspace refusal, and none for the approver key sent to the agent, which stays until dismissed. The server log says so; a later refusal opens a new one.
 - If the key was replaced or the workspace linked but the record can't be written, the answer is 500 `owner_act_not_recorded`, saying what was done (Show agent key gives a replaced key).
-- An archived company can't be linked, unlinked or have its key replaced (409 `company_archived`). It keeps its link: its workspace stays its own, and works again once it's unarchived.
+- An archived company can't be linked, unlinked or have its key replaced (409 `company_archived`). It holds no workspace: archiving removes its `workspace.json`, so its workspace is free for another company. If it was one of two companies set to the same workspace (a tie), the other is linked to that workspace at once, as the only company left set to it. Unarchived, it comes back linked to no workspace: link it on Companies, or let its agent's first call link it.
 - **`GET /api/companies`** (the owner's) gives each company's `workspace`: `{ workspaceSlug, boundAt, boundBy }` (with `settled: true` when a tie's end linked it), or `null`.
 
 ## Not yet

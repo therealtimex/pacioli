@@ -2528,7 +2528,7 @@ export default language({
       'Đã mở đủ số công ty được mở cùng lúc. Hãy hỏi người quản lý bản cài đặt này.',
     'companies.refused.noDataDir':
       'Công ty gốc của bản cài đặt này chưa nằm trên tệp, nên chưa tạo thêm công ty được.',
-    'companies.col.actions': 'Thao tác',
+    'companies.col.actions': 'Việc có thể làm',
     'companies.col.archivedAt': 'Lưu trữ lúc',
     'companies.rename': 'Đổi tên',
     'companies.archive': 'Lưu trữ',
@@ -2551,9 +2551,9 @@ export default language({
     'companies.act.what.rename':
       'Chỉ đổi tên công ty; mã định danh, sổ sách và các mã truy cập giữ nguyên.',
     'companies.act.what.archive':
-      '{name} sẽ đóng: các mã truy cập ngừng hoạt động và công ty không còn mở. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
+      '{name} sẽ đóng: các mã truy cập ngừng hoạt động, công ty không còn mở và không còn giữ không gian làm việc của nó. Sổ sách vẫn trên đĩa. Nếu còn chứng từ đã duyệt chưa ghi sổ thì không lưu trữ được.',
     'companies.act.what.unarchive':
-      '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó.',
+      '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó, chưa liên kết với không gian làm việc nào.',
     'companies.act.what.reveal':
       'Mã người duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
     'companies.act.send.rename': 'Đổi tên',
