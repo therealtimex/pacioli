@@ -52,6 +52,12 @@ import { addDays, moneyToString } from '../money';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { csvLine } from './vnReports';
+import {
+  packCode,
+  packHead,
+  packText,
+  reportingPack,
+} from 'models/statements/packWords';
 import { accountLabels, labelOf } from 'models/baseModels/Account/accountLabel';
 
 export const format = s.optional(
@@ -260,6 +266,10 @@ export interface StatementComparative {
 }
 
 interface ProfitAndLossHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   periodicity: StatementPeriodicity;
@@ -306,6 +316,10 @@ export interface ProfitAndLossByDimensionSection {
 }
 
 interface ProfitAndLossByDimensionHead {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
   groupBy: 'costCenter' | 'project';
@@ -377,6 +391,10 @@ export interface BalanceSheetComparative extends BalanceSheetTotals {
 }
 
 interface BalanceSheetHead extends BalanceSheetTotals {
+  /** #89: a pack company only: the statement's name for it (e.g. "Statement of Activities"). */
+  title?: string;
+  /** #89: a pack company only: "us-nonprofit". */
+  reportingPack?: 'us-nonprofit';
   date: string;
   periodStart: string;
   currency: string;
@@ -766,7 +784,7 @@ const plInput = s.object({
   groupBy: s.optional(
     s.enum(
       ['costCenter', 'project'] as const,
-      '#42: one column per cost centre (or project) found on the range\'s income and expense rows, then Unassigned (rows without one), then the total, over the whole range; the columns add up to the total, account by account. A cost centre column is a leaf (a group\'s figure: filter by the group). Not with periodicity, compare, costCenter or project.'
+      "#42: one column per cost centre (or project) found on the range's income and expense rows, then Unassigned (rows without one), then the total, over the whole range; the columns add up to the total, account by account. A cost centre column is a leaf (a group's figure: filter by the group). Not with periodicity, compare, costCenter or project."
     )
   ),
   format,
@@ -803,7 +821,10 @@ export const getProfitAndLossTool: ReadTool = {
       for (const a of sec.accounts) a.label = labelOf(labels, a.account);
     }
 
+    // #89: a pack company's statement name and words (packWords.ts).
+    const pack = await reportingPack(fyo);
     const head = {
+      ...packHead(pack, 'profitAndLoss'),
       fromDate: args.fromDate,
       toDate: args.toDate,
       periodicity,
@@ -848,8 +869,18 @@ export const getProfitAndLossTool: ReadTool = {
         a.isGroup ? 1 : 0,
         ...values(a),
       ]);
-    const totalRow = (section: string, label: string, v: Row) =>
-      csvLine([section, label, label, '', '', '', ...values(v)]);
+    const totalRow = (section: string, generic: string, v: Row) => {
+      const label = packText(pack, generic);
+      return csvLine([
+        packCode(pack, section),
+        label,
+        label,
+        '',
+        '',
+        '',
+        ...values(v),
+      ]);
+    };
     const lines = [
       csvLine([
         ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 6),
@@ -1077,7 +1108,10 @@ export const getBalanceSheetTool: ReadTool = {
       ...equityOf(bs.columns[cur]),
       ...(prev === null ? {} : { comparative: equityOf(bs.columns[prev]) }),
     };
+    // #89: a pack company's statement name and words (packWords.ts).
+    const pack = await reportingPack(fyo);
     const head = {
+      ...packHead(pack, 'balanceSheet'),
       date: args.date,
       periodStart,
       currency: companyCurrency(fyo),
@@ -1125,11 +1159,12 @@ export const getBalanceSheetTool: ReadTool = {
       ]);
     const totalRow = (
       section: string,
-      label: string,
+      generic: string,
       pick: (c: BalanceSheetColumn) => Money
-    ) =>
-      csvLine([
-        section,
+    ) => {
+      const label = packText(pack, generic);
+      return csvLine([
+        packCode(pack, section),
         label,
         label,
         '',
@@ -1140,6 +1175,7 @@ export const getBalanceSheetTool: ReadTool = {
           prev === null ? undefined : money(pick(bs.columns[prev]))
         ),
       ]);
+    };
     const lines = [
       csvLine([
         ...BALANCE_SHEET_CSV_COLUMNS,
@@ -1149,7 +1185,7 @@ export const getBalanceSheetTool: ReadTool = {
       totalRow('asset', 'Total Asset', (c) => c.totalAsset),
       ...liability.accounts.map((a) => row('liability', a)),
       totalRow('liability', 'Total Liability', (c) => c.totalLiability),
-      ...equity.accounts.map((a) => row('equity', a)),
+      ...equity.accounts.map((a) => row(packCode(pack, 'equity'), a)),
       totalRow(
         'equity',
         'Profit Brought Forward',
@@ -1222,7 +1258,7 @@ const glInput = s.object({
   groupBy: s.optional(
     s.enum(
       ['costCenter', 'project'] as const,
-      '#42: adds `byDimension`, the period\'s matching rows summed per cost centre (or project), then Unassigned (rows without one): debit, credit and debit − credit each. The lines are as without it.'
+      "#42: adds `byDimension`, the period's matching rows summed per cost centre (or project), then Unassigned (rows without one): debit, credit and debit − credit each. The lines are as without it."
     )
   ),
   limit: s.optional(
@@ -1481,7 +1517,12 @@ async function groupedProfitAndLoss(
   fyo: Fyo,
   args: InferShape<typeof plInput.shape>
 ) {
-  for (const field of ['periodicity', 'compare', 'costCenter', 'project'] as const)
+  for (const field of [
+    'periodicity',
+    'compare',
+    'costCenter',
+    'project',
+  ] as const)
     if (args[field] !== undefined)
       throw fieldError(
         'groupBy',
@@ -1500,7 +1541,9 @@ async function groupedProfitAndLoss(
   for (const sec of [pl.income, pl.expense])
     for (const a of sec.accounts)
       (a as { label?: string }).label = labelOf(labels, a.account);
+  const pack = await reportingPack(fyo);
   const head = {
+    ...packHead(pack, 'profitAndLoss'),
     fromDate: args.fromDate,
     toDate: args.toDate,
     groupBy: by,
@@ -1526,7 +1569,13 @@ async function groupedProfitAndLoss(
   type Row = { amounts: string[]; total: string };
   const row = (
     section: string,
-    a: Row & { account: string; label?: string; parentAccount?: unknown; level?: unknown; isGroup?: unknown }
+    a: Row & {
+      account: string;
+      label?: string;
+      parentAccount?: unknown;
+      level?: unknown;
+      isGroup?: unknown;
+    }
   ) =>
     csvLine([
       section,
@@ -1538,8 +1587,19 @@ async function groupedProfitAndLoss(
       ...a.amounts,
       a.total,
     ]);
-  const totalRow = (section: string, label: string, v: Row) =>
-    csvLine([section, label, label, '', '', '', ...v.amounts, v.total]);
+  const totalRow = (section: string, generic: string, v: Row) => {
+    const label = packText(pack, generic);
+    return csvLine([
+      packCode(pack, section),
+      label,
+      label,
+      '',
+      '',
+      '',
+      ...v.amounts,
+      v.total,
+    ]);
+  };
   const lines = [
     csvLine([
       ...PROFIT_AND_LOSS_CSV_COLUMNS.slice(0, 6),
@@ -1580,9 +1640,7 @@ function byDimensionOf(
     sums.set(key, s);
   }
   return [...sums.entries()]
-    .sort(([a], [b]) =>
-      a === null ? 1 : b === null ? -1 : a.localeCompare(b)
-    )
+    .sort(([a], [b]) => (a === null ? 1 : b === null ? -1 : a.localeCompare(b)))
     .map(([key, v]) => ({
       key,
       label: key ?? 'Unassigned',

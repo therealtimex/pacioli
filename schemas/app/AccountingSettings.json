@@ -243,6 +243,14 @@
       "section": "Fiscal Year"
     },
     {
+      "fieldname": "reportingPack",
+      "label": "Reporting Pack",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "Set once at setup from the chart (#89): \"us-nonprofit\" for the US nonprofit pack, else empty. It changes the chart and the statements' words, never the figures."
+    },
+    {
       "fieldname": "setupComplete",
       "label": "Setup Complete",
       "fieldtype": "Check",

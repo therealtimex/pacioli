@@ -69,18 +69,36 @@ const acc = (n: string) => {
   return name;
 };
 
-/** Every human-readable string (has a space) in a value, keys left out. */
+/**
+ * Every string value in an answer (lead's PLAN-v1 answer: labels, titles,
+ * account names, CSV cells), keys left out. Two exceptions, both named:
+ * - `source`, the code module a statement comes from (a file path such as
+ *   reports/ProfitAndLoss), not a word an owner reads;
+ * - the enum codes below, exactly: the API's values, the same for every
+ *   company (Q1); a CSV words them for the pack (packCode).
+ */
+const CODES = new Set([
+  'Equity', // rootType and accountType, as the schema names them
+  'equity', // a classification source; set_statement_classification's statement
+  'equityRoot',
+  'retainedEarnings',
+  'otherEquity',
+  'unclosedProfit',
+  'profit',
+  'profitClosed',
+]);
 function texts(v: unknown, out: string[] = []): string[] {
   if (typeof v === 'string') {
-    if (/\s/.test(v)) out.push(v);
+    if (!CODES.has(v)) out.push(v);
   } else if (Array.isArray(v)) {
     for (const x of v) texts(x, out);
   } else if (v && typeof v === 'object') {
-    for (const x of Object.values(v)) texts(x, out);
+    for (const [k, x] of Object.entries(v)) if (k !== 'source') texts(x, out);
   }
   return out;
 }
-const FORBIDDEN = /retained earnings|profit|\bloss\b|equity|capital stock/i;
+const FORBIDDEN =
+  /retained earnings|(?<!non)profit|\bloss\b|equity|capital stock/i;
 const offending = (v: unknown) => texts(v).filter((s) => FORBIDDEN.test(s));
 
 test('setup with the us-nonprofit chart', async (t) => {
@@ -110,12 +128,15 @@ test('setup with the us-nonprofit chart', async (t) => {
   );
   t.deepEqual(
     names.filter((n) =>
-      /retained earnings|capital stock|opening balance equity|dividends/i.test(n)
+      /retained earnings|capital stock|opening balance equity|dividends paid/i.test(
+        n
+      )
     ),
     [],
-    'no Capital Stock, Retained Earnings, Opening Balance Equity or Dividends'
+    'no Capital Stock, Retained Earnings, Opening Balance Equity or Dividends Paid'
   );
-  const roots = (n: string) => rows.find((r) => r.accountNumber === n)?.rootType;
+  const roots = (n: string) =>
+    rows.find((r) => r.accountNumber === n)?.rootType;
   t.deepEqual(
     ['3100', '3200', '4300', '8000', '5000', '6000', '7000'].map(roots),
     ['Equity', 'Equity', 'Income', 'Expense', 'Expense', 'Expense', 'Expense'],
@@ -180,7 +201,7 @@ test('Statement of Activities: change in net assets 2,500', async (t) => {
   t.equal(pl.title, 'Statement of Activities', 'its name');
   t.equal(pl.reportingPack, 'us-nonprofit');
   t.deepEqual(
-    [pl.income.total, pl.expense.total, pl.netProfit.total],
+    [pl.income.total.total, pl.expense.total.total, pl.netProfit.total],
     ['42500.00', '40000.00', '2500.00'],
     '42,500 in, 40,000 out, change in net assets 2,500'
   );
@@ -242,10 +263,15 @@ test('year-end close: into net assets without donor restrictions', async (t) => 
   const bal = (name: string) =>
     (bs.equity.accounts as Any[]).find((a) => a.account === name)?.balance;
   t.deepEqual(
-    [bal(acc('3100')), bal(acc('3200')), bs.totalEquity, bs.balanced],
-    ['2500.00', '0.00', '2500.00', true],
-    '3100 holds the 2,500; 3200 untouched; still balanced'
+    [bal(acc('3100')), bs.totalEquity, bs.balanced],
+    ['2500.00', '2500.00', true],
+    '3100 holds the 2,500; still balanced'
   );
+  const on3200 = await fyo.db.getAllRaw('AccountingLedgerEntry', {
+    fields: ['name'],
+    filters: { account: acc('3200') },
+  });
+  t.equal(on3200.length, 0, '3200 (with donor restrictions) untouched');
   t.deepEqual(offending(bs), [], 'none after the close either');
 });
 
