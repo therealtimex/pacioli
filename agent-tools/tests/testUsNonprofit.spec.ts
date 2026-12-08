@@ -152,6 +152,42 @@ test('setup with the us-nonprofit chart', async (t) => {
   t.equal(ctx.reportingPack, 'us-nonprofit', 'get_company_context says so');
 });
 
+test('chart lines for #90 and #94 exist after setup', async (t) => {
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'accountNumber', 'rootType', 'isGroup', 'parentAccount'],
+  })) as Any[];
+  const line = (n: string) => {
+    const r = rows.find((x) => String(x.accountNumber) === n);
+    if (!r) return null;
+    const parent = rows.find((x) => x.name === r.parentAccount);
+    return [
+      r.name,
+      r.rootType,
+      Number(r.isGroup),
+      parent?.accountNumber ? String(parent.accountNumber) : r.parentAccount,
+    ];
+  };
+  t.deepEqual(
+    ['4800', '4140', '4330', '4340', '8300', '8400'].map(line),
+    [
+      // #90: releases read +X / -X / 0 on the Statement of Activities
+      [
+        '4800 - Net assets released from restrictions',
+        'Income',
+        0,
+        'Revenue and support',
+      ],
+      // #94 (Form 990 Part VIII 1e, 8a, 9a, 9b)
+      ['4140 - Government grants', 'Income', 0, '4100'],
+      ['4330 - Event merchandise and other sales', 'Income', 0, '4300'],
+      ['4340 - Raffles and other gaming', 'Income', 0, '4300'],
+      ['8300 - Event prizes and other direct costs', 'Expense', 0, '8000'],
+      ['8400 - Gaming prizes and direct costs', 'Expense', 0, '8000'],
+    ],
+    'name, root type, leaf and parent of each new or renamed line'
+  );
+});
+
 test('the festival month, approved and posted', async (t) => {
   const je = async (date: string, ref: string, lines: Any[]) =>
     (
