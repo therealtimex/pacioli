@@ -739,6 +739,47 @@ for (const lang of ['vi', 'pl'] as const) {
   });
 }
 
+test('task 70 (#84): the time asked in two pieces, the time then the zone’s words, together as when() says it', (t) => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const fmt =
+    require('../src/lib/format') as typeof import('../src/lib/format');
+  const AT = '2026-12-07T07:05:00.000Z';
+  const got: unknown[] = [];
+  for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
+    useSession(lang);
+    sharedSession!.session.companyView = {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      timeZoneSource: 'set',
+    } as Any;
+    const p = fmt.whenParts(AT);
+    got.push([
+      lang,
+      p.time === fmt.whenBare(AT),
+      `${p.time} ${p.zone}` === fmt.when(AT),
+      p.zone.length > 0 && !p.zone.includes(p.time),
+    ]);
+  }
+  useSession('en');
+  t.deepEqual(
+    got,
+    [
+      ['en', true, true, true],
+      ['vi', true, true, true],
+      ['pl', true, true, true],
+    ],
+    'en, vi, pl: whenBare’s time, then the zone’s words; joined by a space they are when()'
+  );
+  t.deepEqual(
+    [fmt.whenParts(null), fmt.whenParts('not a time')],
+    [
+      { time: '', zone: '' },
+      { time: 'not a time', zone: '' },
+    ],
+    'no time: nothing; not a time: as when() gives it, one piece'
+  );
+  t.end();
+});
+
 test('task 70: put the session back', (t) => {
   if (sharedSession && savedSession)
     Object.assign(sharedSession.session, savedSession);

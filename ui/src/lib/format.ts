@@ -86,6 +86,23 @@ export function when(iso: string | null | undefined) {
   return t('time.zoned', { time: bare, zone: zoneName() });
 }
 
+/**
+ * Task 70: `when` in two pieces, for a line that keeps each whole and may
+ * break between them: the date and time, then the zone's words ("(Ho Chi
+ * Minh)", vi "(giờ Hồ Chí Minh)"). A language whose words don't start with
+ * the time gets it all as one piece.
+ */
+export function whenParts(iso: string | null | undefined): {
+  time: string;
+  zone: string;
+} {
+  const time = whenBare(iso);
+  const whole = when(iso);
+  return time && whole !== time && whole.startsWith(`${time} `)
+    ? { time, zone: whole.slice(time.length + 1) }
+    : { time: whole, zone: '' };
+}
+
 /** #84: a column heading naming the zone its times are in: "When (Ho Chi Minh)". */
 export function zoned(heading: string) {
   return t('time.heading', { heading, zone: zoneName() });
