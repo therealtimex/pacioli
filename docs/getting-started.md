@@ -229,7 +229,7 @@ The build:
 
 **The app folder must have a real `node_modules` directory, not a symlink** to another checkout's. Otherwise the rebuild for 24.22.2 would change the other checkout's modules, and a server or test run there would stop loading `better-sqlite3`. `build.mjs` refuses to finish without a directory of its own.
 
-To check this from a checkout whose `node_modules` is a symlink, run `local-app/check-build.mjs`. It builds into a temporary folder from a worktree whose `node_modules` links to a clone of yours, and fails if any file in the linked `better-sqlite3` build folder changed (bytes, inode, size or modified time), so a rebuild in the wrong place shows even though both are built for Node 24.22.2. It takes a minute or two and ends with `[check-build] PASS: linked module unchanged …`:
+To check this from a checkout whose `node_modules` is a symlink, run `local-app/check-build.mjs`. It builds into a temporary folder from a worktree whose `node_modules` links to a clone of yours, and fails if any file in the linked `better-sqlite3` build folder changed (bytes, inode, size, or modified or changed time), so a rebuild in the wrong place shows even though both are built for Node 24.22.2. It takes a minute or two and ends with `[check-build] PASS: linked module unchanged …`:
 
 ```sh
 node local-app/check-build.mjs --node "$(nvm which 24.22.2)"

@@ -17,8 +17,8 @@
  * 2. local-app/build.mjs from that worktree, for --node, into a temporary
  *    --out.
  * 3. Passes if every file and folder in the clone's better-sqlite3/build is
- *    as it was (the same names, inode, size, modified time and, for files,
- *    sha256: a rebuild there rewrites or replaces them) and still loads on
+ *    as it was (the same names, inode, size, modified and changed times
+ *    and, for files, sha256) and still loads on
  *    this Node, and the built app has a node_modules directory of its own
  *    whose better-sqlite3 resolves inside the app and loads on --node.
  * 4. #36: the built app has no @napi-rs/canvas and no pdfjs-dist, and has the
@@ -139,10 +139,12 @@ const nodeFile = (dir) =>
 const sha256 = (file) =>
   createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 /**
- * Every entry under a folder, the folder included: its inode, size and
- * modified time, and a file's sha256. A rebuild there (node-gyp cleans and
- * rewrites build/, prebuild-install writes the .node file) changes them even
- * when it writes the same bytes, as a rebuild for the same Node may.
+ * Every entry under a folder, the folder included: its inode, size,
+ * modified and changed times, and a file's sha256. A rebuild for the same
+ * Node can leave the bytes, inode, size and mtime as they were:
+ * prebuild-install rewrites the .node file in place and sets its mtime back
+ * to the archive's (checked on npm 11.19.1, core r91). Only ctime, which no
+ * write can set back, shows it; node-gyp would also replace build/.
  */
 const snapshot = (dir) => {
   const entries = {};
@@ -153,6 +155,7 @@ const snapshot = (dir) => {
       st.ino,
       st.size,
       st.mtimeMs,
+      st.ctimeMs,
       st.isFile() ? sha256(p) : null,
     ].join(' ');
     if (st.isDirectory())

@@ -60,7 +60,7 @@ node local-app/build.mjs                # or: yarn local-app:build
 
 The build:
 1. Writes `git archive <ref>` to `<out>/<sha>/`.
-2. Clones this checkout's `node_modules` into it (copy-on-write). If `node_modules` is a symlink, it clones the directory the link points to, and it refuses to go on unless the app ends up with a `node_modules` directory of its own. So the rebuild never touches another checkout's modules. `node local-app/check-build.mjs` checks this from a symlinked checkout: the linked `better-sqlite3` build folder must be byte for byte and file for file what it was (same inode, size and modified time).
+2. Clones this checkout's `node_modules` into it (copy-on-write). If `node_modules` is a symlink, it clones the directory the link points to, and it refuses to go on unless the app ends up with a `node_modules` directory of its own. So the rebuild never touches another checkout's modules. `node local-app/check-build.mjs` checks this from a symlinked checkout: the linked `better-sqlite3` build folder must be byte for byte and file for file what it was (same inode, size, and modified and changed times: a reinstall for the same Node can leave everything but the changed time as it was).
 3. Runs `npm rebuild better-sqlite3` with that Node (through npm's own CLI script, so it also works on Windows).
 4. Checks that the module loads.
 5. Builds the approval UI (`node ui/build.mjs`) into `<out>/<sha>/ui/dist`, which the server serves at `/`.
