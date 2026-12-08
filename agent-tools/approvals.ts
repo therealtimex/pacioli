@@ -887,8 +887,11 @@ async function unusedOf(
 /**
  * #87 S3-4 and askedBy (Product/UX r168): an approval's place among the
  * requests for the same document and action. `askedAgain`: this one was
- * asked for in the UI after an earlier request (who asked, for whose
- * draft, and the earlier one's id, status and signature check).
+ * asked for after an earlier request (who asked, for whose draft, and the
+ * earlier one's id, status and signature check). In the UI, by who pressed
+ * (askedBy), for the UI drafter; #87 S3 (lead r173), the agent's route
+ * too: by the agent that asked (requestedBy), for the agent that first
+ * asked for this document's approval (the draft's agent).
  * `askedAgainAs`: a newer request exists (its id), so this page links to it
  * instead of offering to ask again; never on a posted one.
  */
@@ -939,13 +942,18 @@ async function requestChain(
         .filter((r) => before(r, a) > 0)
         .sort(before)
         .pop() ?? null;
+  // #87 S3 (lead r173): an agent's request has no askedBy or draftedBy.
+  const by = a.askedBy ?? (a.draftedBy ? null : a.requestedBy);
+  const agentsDrafter = () =>
+    [a, ...rows].filter((r) => !r.draftedBy).sort(before)[0]?.requestedBy ??
+    null;
   return {
     askedAgain:
-      a.askedBy && earlier
+      by && earlier
         ? {
-            by: a.askedBy,
+            by,
             at: a.requestedAt,
-            draftedBy: a.draftedBy,
+            draftedBy: a.draftedBy ?? agentsDrafter(),
             earlier: {
               id: earlier.id,
               status: earlier.status,
