@@ -505,15 +505,17 @@ test('design: the theme choice is a preference only', (t) => {
   t.equal(attrs.get('data-theme'), 'dark', 'blocked storage: still shown');
 
   // The only localStorage use in the UI is this key, the language and
-  // (#71, ui r94) whether the sidebar is hidden (lib/sidebar.ts).
+  // (#71, ui r94) whether the sidebar is hidden (lib/sidebar.ts), and
+  // (#76, task 76) the last sign-in name used on this device
+  // (lib/signinName.ts; never the key, testOwnerPages76).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
       uses.push(path.relative(src, f));
   t.deepEqual(
     uses.sort(),
-    ['lib/session.ts', 'lib/sidebar.ts', 'lib/theme.ts'],
-    'localStorage only in session.ts (language), theme.ts and sidebar.ts (Hide)'
+    ['lib/session.ts', 'lib/sidebar.ts', 'lib/signinName.ts', 'lib/theme.ts'],
+    'localStorage only in session.ts (language), theme.ts, sidebar.ts (Hide) and signinName.ts (#76: the last sign-in name)'
   );
   t.end();
 });

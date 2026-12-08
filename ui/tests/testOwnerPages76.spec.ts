@@ -103,6 +103,13 @@ function apiMocks(api: Record<string, unknown>) {
   };
 }
 
+/** Type into a field as the browser would (its input event). */
+function fill(n: TestNode | null | undefined, value: string) {
+  const h = n?.props.onInput;
+  for (const f of Array.isArray(h) ? h : [h])
+    if (typeof f === 'function') f({ target: { value } });
+}
+
 const within = (outer: TestNode | null, testId: string) =>
   !!outer && allNodes(outer).some((n) => n.props['data-test'] === testId);
 
@@ -210,6 +217,24 @@ test('#76 S2-4: a remembered name isn’t asked again; "Not you?" opens the fiel
   await page.click('signin-not-you');
   t.ok(page.one('name'), '"Not you?" opens the field');
   t.ok(m['signin.notYou'], 'its word');
+  fill(page.one('name'), 'Second owner');
+  fill(page.one('token'), 'synthetic-approver-key-76');
+  const form = allNodes(page.root).find((n) => n.tag === 'form');
+  await (form?.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
+  t.equal(
+    stored.get('pacioli.ui.signinName'),
+    'Second owner',
+    'the accepted sign-in keeps its name for next time'
+  );
+  t.notOk(
+    [...stored.entries()].some(
+      ([k, v]) => k === 'pacioli.ui.signinName' && v.includes('synthetic')
+    ),
+    'not the key'
+  );
   page.unmount();
   t.end();
 });
@@ -274,23 +299,22 @@ for (const lang of LANGS) {
             .map((x) => textOf(x).trim())
             .join('')
         : '';
-    t.ok(cells(shop, 'dims-cc-income').includes('1,500') ||
-      cells(shop, 'dims-cc-income').includes('1.500') ||
-      cells(shop, 'dims-cc-income').includes('1 500'), 'Shop’s income');
-    t.ok(/400/.test(cells(shop, 'dims-cc-cost')), 'Shop’s cost');
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { amt, day } = require('../src/lib/format') as Any;
+    t.equal(cells(shop, 'dims-cc-income'), amt('1500.00'), 'Shop’s income');
+    t.equal(cells(shop, 'dims-cc-cost'), amt('400.00'), 'Shop’s cost');
     const work = page.where('data-name', 'Workshop')[0];
     t.equal(cells(work, 'dims-cc-income'), '—', 'nothing booked: a dash');
     const group = page.where('data-name', 'All centres')[0];
     t.equal(cells(group, 'dims-cc-income'), '', 'a group: no figures');
     t.ok(
-      page.text('dims-cc-range').length > 0 &&
-        page.text('dims-cc-range').includes('2026-01-01'),
-      'the range said'
+      page.text('dims-cc-range').includes(day('2026-01-01', lang)) &&
+        page.text('dims-cc-range').includes(day('2026-11-30', lang)),
+      'the range said, in the language’s dates'
     );
-    const link = page.one('dims-pl-link');
-    t.deepEqual(
-      link?.props.to,
-      { name: 'pl', query: { groupBy: 'costCenter' } },
+    t.equal(
+      page.one('dims-pl-link')?.props.href,
+      '/pl?groupBy=costCenter',
       'links to the P&L by cost centre'
     );
     t.ok(m['dims.col.income'] && m['dims.col.cost'], 'column words');
@@ -405,9 +429,7 @@ for (const lang of LANGS) {
     const close = page.one('close-send-ask');
     t.equal(close?.props['data-variant'], 'outline', 'closing is secondary');
     t.ok(page.before('close-review-open', 'close-send-ask'), 'review comes first');
-    (page.byTest('close-reason')[0]?.props['onUpdate:modelValue'] as Any)?.(
-      'November done, synthetic'
-    );
+    fill(page.one('close-reason'), 'November done, synthetic');
     await page.click('close-send-ask');
     const open = page.byTest('close-confirm-open-item').map((n) => textOf(n).trim());
     t.equal(open.length, 2, 'the confirmation lists each open item');
@@ -476,7 +498,7 @@ for (const lang of LANGS) {
     await page.click('settings-send');
     t.equal(sent.length, 0, 'no reason: nothing sent');
     t.ok(page.one('settings-confirm-reason-missing'), 'said at the field');
-    (reason!.props['onUpdate:modelValue'] as Any)?.('Two people from now on, synthetic');
+    fill(reason, 'Two people from now on, synthetic');
     await page.click('settings-send');
     t.equal(sent[0]?.requireSecondApprover, true, 'turned on');
     t.equal(sent[0]?.reason, 'Two people from now on, synthetic', 'with it');
@@ -654,7 +676,8 @@ const NEW_KEYS = [
   'dims.toPl',
   'companies.new.advanced',
   'companies.keyRule',
-  'close.reviewOpen.one',
+  // A plural family: .other in every language (testI18n checks each
+  // language's own forms).
   'close.reviewOpen.other',
   'close.confirm.openList',
   'settings.second.switch',
