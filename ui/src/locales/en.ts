@@ -714,6 +714,9 @@ export default language({
     'cf.tieOutBroughtBroken':
       "Cash at the start {opening} + opening balances brought in {brought} + net change {change} isn't the cash at the end, {closing}, that the cash accounts say. Check the classification below.",
     'cf.tieOutEntry': '{entry}, {date}',
+    'cf.openingIncludesOne': "{amount} (includes {entries}'s opening balances)",
+    'cf.openingIncludesMany':
+      '{amount} (includes the opening balances of {entries})',
     'cf.tieOutColumns': 'How each column adds up',
     'cf.tieOutColumnsBroken': "How each column adds up: one doesn't tie out",
     'side.dr': 'Dr',
