@@ -38,6 +38,7 @@ import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
 import { handleApprovalsRequest } from '../approverHttp';
 import { renderDonorLetter } from '../print/donorLetterPdf';
+import { settlementsOf } from 'models/regionalModels/us/donorAcknowledgment';
 
 /** PACIOLI_RECEIPT_OUT=<dir>: keep the letters for a look (as the statement PDFs). */
 function keep(name: string, base64: string) {
@@ -1042,6 +1043,150 @@ test("v3 P2: a payee's gift by journal entry doesn't lower their 1099 total (cor
       D.phiGift
     ),
     'and it is their contribution'
+  );
+});
+
+test('v3 must 1: a gift paid across a year end takes its value in return once, by share (lead)', async (t) => {
+  await write('create_party', { name: 'Donor Chi', role: 'Customer' });
+  D.chi = await invoice(
+    'Donor Chi',
+    '2026-12-01',
+    'Festival Sponsorship',
+    '1000.00',
+    null
+  );
+  await write('set_contribution_value', {
+    schemaName: 'SalesInvoice',
+    name: D.chi,
+    value: '120.00',
+    description: '2 festival tickets',
+  });
+  await pay(D.chi, '2026-12-15', '500.00');
+  await pay(D.chi, '2027-01-10', '500.00');
+  const year = async (y: number) => {
+    const r = await read('get_donor_contributions', {
+      year: y,
+      party: 'Donor Chi',
+    });
+    const c = contribution(r, 'Donor Chi', D.chi);
+    const d = donor(r, 'Donor Chi');
+    return [
+      c?.amount,
+      c?.valueInReturn,
+      c?.deductible,
+      d.total,
+      d.valueInReturn,
+      d.deductible,
+      c?.valueInReturnTotal,
+    ];
+  };
+  t.deepEqual(
+    await year(2026),
+    ['500.00', '60.00', '440.00', '500.00', '60.00', '440.00', '120.00'],
+    '2026: 500 / 60 / 440'
+  );
+  t.deepEqual(
+    await year(2027),
+    ['500.00', '60.00', '440.00', '500.00', '60.00', '440.00', '120.00'],
+    '2027: 500 / 60 / 440 (the two years: 1,000 / 120 / 880)'
+  );
+
+  await write('create_party', { name: 'Donor Psi', role: 'Customer' });
+  D.psi = await invoice(
+    'Donor Psi',
+    '2026-01-05',
+    'Festival Sponsorship',
+    '1000.00',
+    null
+  );
+  await write('set_contribution_value', {
+    schemaName: 'SalesInvoice',
+    name: D.psi,
+    value: '100.00',
+    description: 'a dinner',
+  });
+  await pay(D.psi, '2026-02-01', '333.33');
+  await pay(D.psi, '2027-02-01', '333.33');
+  await pay(D.psi, '2028-02-01', '333.34');
+  const values: string[] = [];
+  for (const y of [2026, 2027, 2028]) {
+    const r = await read('get_donor_contributions', {
+      year: y,
+      party: 'Donor Psi',
+    });
+    values.push(contribution(r, 'Donor Psi', D.psi)?.valueInReturn);
+  }
+  t.deepEqual(
+    values,
+    ['33.33', '33.34', '33.33'],
+    'thirds of 100 by received to date: 33.33, then 66.67 − 33.33, the last the remainder'
+  );
+  t.equal(
+    values.reduce((a, v) => a + Math.round(Number(v) * 100), 0),
+    10000,
+    'they add up to 100.00 exactly'
+  );
+  const part = await read('get_donor_contributions', {
+    year: 2026,
+    party: 'Donor Psi',
+  });
+  t.deepEqual(
+    [
+      contribution(part, 'Donor Psi', D.psi)?.amount,
+      contribution(part, 'Donor Psi', D.psi)?.pledged,
+    ],
+    ['333.33', '666.67'],
+    'part-paid: the same share rule, the rest pledged'
+  );
+});
+
+test('v3: a refund (Pay) on a credit note is money out (verifier M11)', async (t) => {
+  // create_draft_payment takes no return: drafted as the till drafts a
+  // refund (Pay, for the credit note), as testInvoiceSettlements does.
+  const receivable = (
+    (await fyo.db.getAllRaw('Account', {
+      fields: ['name'],
+      filters: { accountType: 'Receivable', isGroup: false },
+      orderBy: 'name',
+    })) as Any[]
+  )[0].name as string;
+  const doc = fyo.doc.getNewDoc('Payment', {
+    party: 'Donor Kappa',
+    date: '2026-05-12',
+    paymentType: 'Pay',
+    paymentMethod: 'Cash',
+    account: 'Cash',
+    paymentAccount: receivable,
+    amount: fyo.pesa('100'),
+  });
+  await doc.append('for', {
+    referenceType: 'SalesInvoice',
+    referenceName: D.kappaCn,
+    amount: fyo.pesa('100'),
+  });
+  await doc.sync();
+  const refund = {
+    payment: { name: doc.name as string, paymentType: doc.paymentType },
+  };
+  t.equal(refund.payment.paymentType, 'Pay', 'a refund pays out');
+  await post([{ schemaName: 'Payment', name: refund.payment.name }]);
+  const s = await settlementsOf(fyo, [D.kappa, D.kappaCn]);
+  t.deepEqual(
+    s.map((x) => [x.date, String(x.amount)]),
+    [
+      ['2026-05-01', '40000'],
+      ['2026-05-12', '-10000'],
+    ],
+    'the receipt in, the refund out'
+  );
+  const r = await read('get_donor_contributions', {
+    year: 2026,
+    party: 'Donor Kappa',
+  });
+  t.deepEqual(
+    [donor(r, 'Donor Kappa').total, donor(r, 'Donor Kappa').deductible],
+    ['300.00', '260.00'],
+    'Kappa still 300 / 260'
   );
 });
 
