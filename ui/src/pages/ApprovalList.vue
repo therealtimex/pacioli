@@ -11,7 +11,7 @@ import {
 import { t } from '../lib/session';
 import { isCashierWho, requesterText } from '../lib/cashierNames';
 import { documentTypeName } from '../lib/docTypes';
-import { dateRange, when } from '../lib/format';
+import { dateRange, when, whenBare, zoned } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
 import Alert from '../components/ui/Alert.vue';
 import Badge from '../components/ui/Badge.vue';
@@ -235,7 +235,7 @@ const typeName = (
               <th class="num">{{ t('list.col.documents') }}</th>
               <th>{{ t('list.col.dates') }}</th>
               <th>{{ t('list.col.requestedBy') }}</th>
-              <th>{{ t('list.col.requestedAt') }}</th>
+              <th>{{ zoned(t('list.col.requestedAt')) }}</th>
               <th>{{ t('list.col.reason') }}</th>
             </tr>
           </thead>
@@ -365,7 +365,9 @@ const typeName = (
                 >
               </td>
               <td>
-                <template v-for="(w, i) in pieces(when(r.requestedAt))" :key="i"
+                <template
+                  v-for="(w, i) in pieces(whenBare(r.requestedAt))"
+                  :key="i"
                   ><template v-if="i">{{ ' ' }}</template
                   ><span class="whitespace-nowrap">{{ w }}</span></template
                 >

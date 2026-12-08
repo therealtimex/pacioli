@@ -215,7 +215,12 @@ export function ledgerLink(
     // back link returns there, to the same period; a cash-flow figure too.
     query.via = origin.via;
     query.back = backOf(origin.back);
-    if (origin.via === 'cf' && origin.figure) query.figure = origin.figure;
+    if (origin.via === 'cf' && origin.figure) {
+      query.figure = origin.figure;
+      // Lead r132: the period the figure is for, so the ledger says it only
+      // while it shows that period.
+      query.figurePeriod = `${query.from ?? ''}..${query.to ?? ''}`;
+    }
   }
   return { path: '/ledger', query };
 }
@@ -227,7 +232,10 @@ export interface LedgerOrigin {
   via: LedgerVia;
   /** The statement's own address query (its period, columns, filters). */
   back: Record<string, unknown>;
-  /** A cash-flow figure as the statement shows it (its sign). */
+  /**
+   * A cash-flow figure as the statement shows it (its sign), for the
+   * link's own period (`figurePeriod`).
+   */
   figure?: string;
 }
 
@@ -242,7 +250,8 @@ function backOf(q: Record<string, unknown>): string {
 /**
  * The ledger's way back (lead r130): to the statement it was opened from,
  * with that statement's query, or to the trial balance for the period. An
- * unknown `via` is the trial balance; `figure` only from a cash flow, and
+ * unknown `via` is the trial balance; `figure` only from a cash flow, only
+ * while the ledger shows the period it is for (lead r132), and
  * only a decimal.
  */
 export function ledgerBack(
@@ -272,7 +281,10 @@ export function ledgerBack(
     via,
     to: { path: LEDGER_ORIGINS[via], query: back },
     figure:
-      via === 'cf' && typeof f === 'string' && /^-?\d+(\.\d+)?$/.test(f)
+      via === 'cf' &&
+      typeof f === 'string' &&
+      /^-?\d+(\.\d+)?$/.test(f) &&
+      query.figurePeriod === `${period.from}..${period.to}`
         ? f
         : null,
   };

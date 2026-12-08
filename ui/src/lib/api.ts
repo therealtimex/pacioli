@@ -765,6 +765,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         requireSecondApprover?: boolean;
         /** #53: the sign-off threshold; null clears it. */
         purchaseOrderApprovalAbove?: string | null;
+        /** #84: the company's IANA time zone; null: the country's again. */
+        timeZone?: string | null;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -849,6 +851,9 @@ export interface ApprovalSettings {
    * null: none (never needed).
    */
   purchaseOrderApprovalAbove?: string | null;
+  /** #84: the company's IANA time zone, and where it came from. */
+  timeZone?: string;
+  timeZoneSource?: 'set' | 'country' | 'fallback';
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */

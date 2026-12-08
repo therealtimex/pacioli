@@ -1058,6 +1058,101 @@ test('verifier-2 r67: a record read back keeps only what Pacioli writes', async 
   );
 });
 
+test('tools r115 (verifier-2 r80 notes 1, 2): read back, `tied` is kept only on a workspace_has_company and only when true; a new call joins the bucket of its own kind', async (t) => {
+  const id = 'synth-tied-edit';
+  const folder = path.join(dir, 'companies', id);
+  fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+  const at = '2026-12-03T10:00:00.000Z';
+  const later = '2026-12-03T10:05:00.000Z';
+  const bucket = (reason: string, lastTied: unknown, lastAt = at) => ({
+    reason,
+    firstAt: at,
+    lastAt,
+    count: 1,
+    lastTied,
+  });
+  const entry = (reason: string, tied: unknown) => ({
+    at,
+    reason,
+    tool: null,
+    keySent: true,
+    count: 1,
+    tied,
+  });
+  // A hand-edited file: `tied` on a mismatch (it would hide that line in a
+  // tie), a truthy non-true `tied`, and a real one.
+  fs.writeFileSync(
+    path.join(folder, 'agent-refusals.json'),
+    JSON.stringify({
+      keyInUseAt: null,
+      dismissedAt: null,
+      buckets: [
+        bucket('workspace_mismatch', true, later),
+        bucket('workspace_has_company', 'yes'),
+        bucket('workspace_has_company', true),
+      ],
+      recent: [
+        entry('workspace_mismatch', true),
+        entry('workspace_has_company', 1),
+        entry('workspace_has_company', true),
+      ],
+    })
+  );
+  const kinds = () =>
+    agentRefusalsView(id)
+      .byReason.map((b) => [b.reason, b.lastTied, b.count])
+      .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
+  const view = agentRefusalsView(id);
+  t.deepEqual(
+    [
+      kinds(),
+      view.recent.map((e) => [e.reason, e.tied]),
+      [view.last?.reason, view.last?.tied],
+    ],
+    [
+      [
+        ['workspace_has_company', false, 1],
+        ['workspace_has_company', true, 1],
+        ['workspace_mismatch', false, 1],
+      ],
+      [
+        ['workspace_mismatch', false],
+        ['workspace_has_company', false],
+        ['workspace_has_company', true],
+      ],
+      ['workspace_mismatch', false],
+    ],
+    'W3, W4 kin: a mismatch never reads as tied, nor a has_company whose `tied` is anything but true'
+  );
+  // Note 2: a new call goes to the bucket of its own kind (tied or not).
+  recordAgentRefusal(id, {
+    reason: 'workspace_has_company',
+    tool: null,
+    keySent: true,
+    tied: true,
+  });
+  recordAgentRefusal(id, {
+    reason: 'workspace_has_company',
+    tool: null,
+    keySent: true,
+    tied: true,
+  });
+  recordAgentRefusal(id, {
+    reason: 'workspace_has_company',
+    tool: null,
+    keySent: true,
+  });
+  t.deepEqual(
+    kinds(),
+    [
+      ['workspace_has_company', false, 2],
+      ['workspace_has_company', true, 3],
+      ['workspace_mismatch', false, 1],
+    ],
+    'two tied calls join the tied bucket, an untied one the untied bucket: neither count takes the other’s'
+  );
+});
+
 test('verifier-2 r68 (V2-13): a tied refusal resolved later stays resolved across a restart', async (t) => {
   // The write condition (lead r88): a keyed call is written when it
   // resolves an alert, including one whose last refusal tied with it.

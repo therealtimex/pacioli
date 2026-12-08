@@ -34,9 +34,9 @@ export default language({
 
     'signin.title': 'Đăng nhập',
     'signin.intro':
-      'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người phê duyệt. Agent không bao giờ có mã này.',
+      'Agent lập chứng từ nháp; không gì được ghi sổ cho đến khi bạn phê duyệt. Để phê duyệt hoặc từ chối, hãy đăng nhập bằng mã người duyệt. Agent không bao giờ có mã này.',
     'signin.where.file':
-      'Mã người phê duyệt nằm trong tệp này, trên máy chạy Pacioli:',
+      'Mã người duyệt nằm trong tệp này, trên máy chạy Pacioli:',
     'signin.where.copy':
       'Để chép mã vào bộ nhớ tạm mà không hiển thị, hãy chạy lệnh này trong cửa sổ dòng lệnh trên máy đó, rồi dán vào đây:',
     'signin.where.copyButton': 'Chép lệnh',
@@ -44,29 +44,30 @@ export default language({
       'Đã chép lệnh. Hãy chạy lệnh trong cửa sổ dòng lệnh, rồi dán mã vào đây.',
     'signin.where.copyFailed': 'Không chép được. Hãy chọn lệnh và tự chép.',
     'signin.where.env':
-      'Máy chủ này lấy mã người phê duyệt từ biến PACIOLI_APPROVER_TOKEN khi khởi động, không phải từ tệp. Hãy hỏi người đã khởi động máy chủ.',
+      'Máy chủ này lấy mã người duyệt từ biến PACIOLI_APPROVER_TOKEN khi khởi động, không phải từ tệp. Hãy hỏi người đã khởi động máy chủ.',
     'signin.where.plugin':
-      'Pacioli này được cài như một plugin của RealTimeX. Mã người phê duyệt chỉ hiện một lần, lúc thiết lập. Nếu bạn không có mã, hãy đặt lại mã trên trang thiết lập.',
+      'Pacioli này được cài như một plugin của RealTimeX. Mã người duyệt chỉ hiện một lần, lúc thiết lập. Nếu bạn không có mã, hãy đặt lại mã trên trang thiết lập.',
     'signin.where.setupLink': 'Mở trang thiết lập',
     'signin.where.unknown':
       'Mã nằm trong tệp approver.token trong thư mục dữ liệu của Pacioli, trên máy chạy Pacioli.',
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Mã người phê duyệt hoặc thu ngân',
+    'signin.token': 'Mã người duyệt hoặc mã đăng nhập của thu ngân',
     'signin.name': 'Tên của bạn',
     'signin.nameHelp': 'Được ghi kèm mỗi quyết định của bạn.',
     'signin.submit': 'Đăng nhập',
     'signin.checking': 'Đang kiểm tra…',
     'signin.session':
       'Mã chỉ được giữ trong thẻ trình duyệt này cho đến khi bạn đăng xuất hoặc đóng thẻ.',
-    'signin.needToken': 'Hãy dán mã người phê duyệt.',
+    'signin.needToken':
+      'Hãy dán mã người duyệt hoặc mã đăng nhập của thu ngân.',
     'signin.needName': 'Hãy nhập tên của bạn.',
-    'signin.wrongToken': 'Mã bị từ chối: {message}',
+    'signin.wrongToken': 'Mã bị từ chối.',
     'signin.agentToken':
-      'Đây là mã của agent, không thể phê duyệt. Hãy dùng mã người phê duyệt.',
+      'Đây là mã của agent, không thể duyệt gì. Hãy dùng mã người duyệt.',
     'signin.disabled': 'Máy chủ không nhận quyết định: {message}',
-    'signin.expired': 'Mã bị từ chối; hãy đăng nhập lại. ({message})',
+    'signin.expired': 'Mã bị từ chối; hãy đăng nhập lại.',
 
     'list.title': 'Yêu cầu phê duyệt',
     'list.filter': 'Trạng thái',
@@ -1789,7 +1790,7 @@ export default language({
     'till.title': 'Quầy bán hàng',
     'till.ownerRun': 'Bất kỳ ai đứng ở màn hình này đều có thể phê duyệt.',
     'till.ownerRunHelp':
-      'Quầy này đăng nhập bằng mã phê duyệt, nên ngoài bán hàng còn có thể phê duyệt và ghi sổ. Chỉ dùng ở cửa hàng do chủ trực tiếp đứng quầy, và đăng xuất trước khi rời quầy.',
+      'Quầy này đăng nhập bằng mã người duyệt, nên ngoài bán hàng còn có thể phê duyệt và ghi sổ. Chỉ dùng ở cửa hàng do chủ trực tiếp đứng quầy, và đăng xuất trước khi rời quầy.',
     'till.toClose': 'Đóng ca',
     'till.toSessions': 'Các ca bán hàng',
     'till.toTill': 'Về quầy bán hàng',
@@ -1871,8 +1872,8 @@ export default language({
     'till.issue.discount': 'Chiết khấu là phần trăm từ 0 đến 100.',
     'till.issue.stock': 'Chỉ còn {available} {unit}.',
     'till.customer': 'Khách hàng',
-    'till.customerRequired':
-      'Chọn khách hàng: quầy này chưa có khách hàng mặc định.',
+    'till.customerRequiredDefault':
+      'Hãy chọn khách hàng. Khách hàng mặc định của quầy này là “{name}”.',
     'till.wait.closing':
       'Ca {session} đã đóng và đang chờ chủ duyệt. Khi chủ duyệt và ghi sổ, bạn có thể mở ca của mình.',
     'till.wait.approved':
@@ -2464,13 +2465,13 @@ export default language({
     'nav.companies': 'Công ty',
     'companies.title': 'Công ty',
     'companies.intro':
-      'Mỗi công ty có sổ sách riêng và hai mã riêng: mã duyệt cho bạn, mã agent cho agent của công ty đó.',
+      'Mỗi công ty có sổ sách riêng và hai mã riêng: mã người duyệt cho bạn, mã agent cho agent của công ty đó.',
     'companies.current': 'Bạn đang đăng nhập vào',
     'companies.switchHow':
-      'Để làm việc ở công ty khác, hãy đăng xuất rồi đăng nhập bằng mã duyệt của công ty đó. Pacioli không giữ mã nào của công ty khác.',
+      'Để làm việc ở công ty khác, hãy đăng xuất rồi đăng nhập bằng mã người duyệt của công ty đó. Pacioli không giữ mã nào của công ty khác.',
     'companies.switch': 'Đăng xuất để chuyển công ty',
     'companies.notOwner':
-      'Chỉ chủ cài đặt (mã duyệt của công ty đầu tiên) mới xem được mọi công ty và tạo công ty mới.',
+      'Chỉ chủ cài đặt (mã người duyệt của công ty đầu tiên) mới xem được mọi công ty và tạo công ty mới.',
     'companies.list': 'Mọi công ty',
     'companies.col.name': 'Công ty',
     'companies.col.id': 'Mã định danh',
@@ -2486,7 +2487,7 @@ export default language({
     'companies.broken.duplicate_tokens':
       'thư mục này giữ cùng mã với một thư mục khác nên không được mở: hãy chuyển các thư mục trùng ra chỗ khác, chỉ giữ lại một',
     'companies.made': 'Đã tạo {name}.',
-    'companies.token.approverToken': 'Mã duyệt của công ty',
+    'companies.token.approverToken': 'Mã người duyệt của công ty',
     'companies.token.approverTokenHelp':
       'Của bạn: dùng để đăng nhập vào công ty này và duyệt. Không bao giờ đưa cho agent.',
     'companies.token.agentToken': 'Mã agent của công ty',
@@ -2512,7 +2513,7 @@ export default language({
       'Không bắt buộc: mặc định là tiền tệ của quốc gia.',
     'companies.new.send': 'Tạo công ty',
     'companies.refused.ownerOnly':
-      'Chỉ chủ cài đặt (mã duyệt của công ty đầu tiên) mới tạo được công ty.',
+      'Chỉ chủ cài đặt (mã người duyệt của công ty đầu tiên) mới tạo được công ty.',
     'companies.refused.id':
       'Không dùng được mã định danh đó: chữ thường, chữ số và gạch nối, tối đa 40 ký tự, không phải “main”.',
     'companies.refused.exists': 'Đã có công ty với mã định danh đó.',
@@ -2526,11 +2527,11 @@ export default language({
     'companies.rename': 'Đổi tên',
     'companies.archive': 'Lưu trữ',
     'companies.unarchive': 'Mở lại',
-    'companies.reveal': 'Xem mã duyệt',
+    'companies.reveal': 'Xem mã người duyệt',
     'companies.archivedTitle': 'Công ty đã lưu trữ',
     'companies.archivedIntro':
       'Vẫn giữ trên đĩa, không mở. Khi mở lại, công ty được sao lưu trước rồi mới mở.',
-    'companies.revealed': 'Mã duyệt của {name}',
+    'companies.revealed': 'Mã người duyệt của {name}',
     'companies.revealedNotAgain':
       'Chỉ hiện trên trang này. Bạn có thể hiện lại từ danh sách; mỗi lần đều được ghi lại.',
     'companies.revealedSaved': 'Tôi đã lưu mã',
@@ -2540,7 +2541,7 @@ export default language({
     'companies.act.title.rename': 'Đổi tên {name}',
     'companies.act.title.archive': 'Lưu trữ {name}',
     'companies.act.title.unarchive': 'Mở lại {name}',
-    'companies.act.title.reveal': 'Xem mã duyệt của {name}',
+    'companies.act.title.reveal': 'Xem mã người duyệt của {name}',
     'companies.act.what.rename':
       'Chỉ đổi tên công ty; mã định danh, sổ sách và các mã truy cập giữ nguyên.',
     'companies.act.what.archive':
@@ -2548,7 +2549,7 @@ export default language({
     'companies.act.what.unarchive':
       '{name} được sao lưu trước, rồi mở lại với các mã truy cập của chính nó.',
     'companies.act.what.reveal':
-      'Mã duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
+      'Mã người duyệt chỉ hiện trên trang này, và lần hiện được ghi lại. Ai có mã này thì duyệt được cho {name}: không bao giờ đưa cho agent.',
     'companies.act.send.rename': 'Đổi tên',
     'companies.act.send.archive': 'Lưu trữ',
     'companies.act.send.unarchive': 'Mở lại',
@@ -2569,7 +2570,7 @@ export default language({
     'companies.pending.approvals': 'Phê duyệt:',
     'companies.pending.batches': 'Lô:',
     'companies.pending.where':
-      'Đây là của công ty đó: đăng nhập bằng mã duyệt của công ty đó để ghi sổ hoặc từ chối, rồi lưu trữ.',
+      'Đây là của công ty đó: đăng nhập bằng mã người duyệt của công ty đó để ghi sổ hoặc từ chối, rồi lưu trữ.',
     'companies.refused.ownerFields': 'Thao tác cần tên của bạn và lý do.',
     'companies.refused.notFound': 'Không có công ty này.',
     'companies.refused.archived': 'Công ty này đã được lưu trữ.',
@@ -2581,7 +2582,7 @@ export default language({
     'companies.refused.mainNotArchivable':
       'Không thể lưu trữ công ty gốc của bản cài đặt này.',
     'companies.refused.mainTokenNotShown':
-      'Mã duyệt của công ty gốc không hiện ở đây.',
+      'Mã người duyệt của công ty gốc không hiện ở đây.',
     'companies.refused.confirmRequired': 'Cần bạn xác nhận trước khi hiện mã.',
     'companies.refused.backupFailed': 'Sao lưu thất bại nên chưa mở gì.',
     'companies.refused.notReady':
@@ -2821,7 +2822,7 @@ export default language({
     'agentAccess.reason.cashier_sign_ins':
       'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
     'agentAccess.reason.approver_key':
-      'Agent của bạn đã gửi mã duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent, đưa cho agent mã agent của nó, và thay mã duyệt của bạn.',
+      'Agent của bạn đã gửi mã người duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent, đưa cho agent mã agent của nó, và thay mã người duyệt của bạn.',
     'agentAccess.reason.remote_bad_key':
       'Một agent trên máy khác bị từ chối lúc {at}: mã của nó bị thiếu hoặc sai.',
     'agentAccess.reason.no_key':
@@ -2834,7 +2835,7 @@ export default language({
       'Agent của {name} bị từ chối lúc {at}: thư mục của công ty đó không mở được (xem trang Công ty).',
     'agentAccess.short.cashier_sign_ins':
       'Không có mã agent: công ty này có thu ngân đăng nhập',
-    'agentAccess.short.approver_key': 'Agent đã gửi mã duyệt',
+    'agentAccess.short.approver_key': 'Agent đã gửi mã người duyệt',
     'agentAccess.short.remote_bad_key': 'Từ máy khác: mã bị thiếu hoặc sai',
     'agentAccess.short.no_key': 'Không gửi mã công ty',
     'agentAccess.short.unknown_key': 'Mã không thuộc công ty nào',
@@ -2863,16 +2864,16 @@ export default language({
       'Nếu bạn muốn chủ sở hữu liên kết công ty với một không gian làm việc mới, hãy nhờ họ trên trang Công ty.',
     'agentAccess.dismiss': 'Bỏ qua',
     'agentAccess.reason.approver_key_connected':
-      'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
+      'Agent của bạn giờ đã gửi mã agent của nó. Hãy thay mã người duyệt của bạn: ai giữ mã cũ vẫn có thể duyệt. Sau đó hãy bỏ qua cảnh báo này.',
     'agentAccess.dismissReplace':
-      'Chỉ bỏ qua cảnh báo này sau khi bạn đã thay mã duyệt.',
+      'Chỉ bỏ qua cảnh báo này sau khi bạn đã thay mã người duyệt.',
     'agentAccess.dismissWorkspace':
       'Chỉ bỏ qua cảnh báo này khi mã agent của công ty này chỉ còn ở không gian làm việc của chính nó.',
     'agentAccess.dismissTitle': 'Bỏ qua cảnh báo này?',
     'agentAccess.dismissWhat':
       'Cảnh báo rời khỏi Trang chủ cho đến khi agent bị từ chối lần nữa. Các lệnh gọi bị từ chối vẫn được liệt kê trong Hoạt động của agent.',
     'agentAccess.details': 'Chi tiết',
-    'agentAccess.howReplace': 'Cách thay mã duyệt',
+    'agentAccess.howReplace': 'Cách thay mã người duyệt',
     'agentAccess.refusedTitle': 'Bị từ chối trước khi vào sổ sách',
     'agentAccess.refusedIntro':
       'Các lệnh gọi Pacioli đã từ chối vì mã của agent bị thiếu hoặc sai, hoặc được gửi từ sai không gian làm việc. Không có gì được lập nháp.',
@@ -2880,13 +2881,13 @@ export default language({
     'agentAccess.col.times': 'Số lần',
     'agentKey.title': 'Kết nối agent của bạn',
     'agentKey.intro':
-      'Agent của bạn lập nháp sổ sách của {name} bằng mã riêng của nó, mã agent. Với mã này agent không duyệt được gì. Không bao giờ đưa cho nó mã duyệt của bạn.',
+      'Agent của bạn lập nháp sổ sách của {name} bằng mã riêng của nó, mã agent. Với mã này agent không duyệt được gì. Không bao giờ đưa cho nó mã người duyệt của bạn.',
     'agentKey.inUse': 'Lần cuối agent của bạn gửi mã của nó lúc {at}.',
     'agentKey.notSeen': 'Pacioli chưa thấy agent của bạn gửi mã của nó.',
     'agentKey.connected':
       'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}.',
     'agentKey.connectedReplace':
-      'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}. Giờ hãy thay mã duyệt của bạn.',
+      'Đã kết nối: agent của bạn đã gửi mã của nó lúc {at}. Giờ hãy thay mã người duyệt của bạn.',
     'agentKey.key': 'Mã agent',
     'agentKey.keyWhat':
       'Hiện mã để sao chép cho agent của bạn. Mỗi lần hiện đều được ghi lại, kèm tên và lý do của bạn.',
@@ -2901,9 +2902,9 @@ export default language({
       'Trong RealTimeX: lưu mã trong mục bí mật (secrets) của RealTimeX, rồi đưa cho agent tên của mục đó.',
     'agentKey.where.fileQ': 'Mã nằm ở đâu trên máy này?',
     'agentKey.where.file':
-      'Trong tệp agent.token, ở thư mục dữ liệu của Pacioli, cạnh tệp mã duyệt.',
+      'Trong tệp agent.token, ở thư mục dữ liệu của Pacioli, cạnh tệp approver.token.',
     'agentKey.never':
-      'Không bao giờ dán mã vào cuộc trò chuyện, và không bao giờ đưa cho agent mã duyệt của bạn.',
+      'Không bao giờ dán mã vào cuộc trò chuyện, và không bao giờ đưa cho agent mã người duyệt của bạn.',
     'agentKey.confirm.title': 'Hiện mã agent?',
     'agentKey.confirm.what':
       'Mã chỉ hiện trên trang này. Ai có mã thì lập nháp được cho {name}, nhưng không duyệt được. Lần hiện được ghi lại kèm tên và lý do của bạn, không bao giờ kèm mã.',
@@ -2994,6 +2995,16 @@ export default language({
     'agentAccess.reason.workspace_tied':
       'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây cùng được đặt cho, nên Pacioli đã từ chối cho đến khi chủ sở hữu liên kết một trong hai công ty.',
     'agentAccess.askOwnerTied': 'Hãy nhờ chủ sở hữu trên trang Công ty.',
+    // tools r116 (Product/UX on 99fbc137: the new S3, S4-2, S4-3).
+    'agentAccess.reason.workspace_tied_settled':
+      'Mã agent của công ty này được gửi lúc {at} từ một không gian làm việc RealTimeX mà hai công ty ở đây từng cùng được đặt cho, nên Pacioli đã từ chối. Từ {linkedAt}, công ty này được liên kết với không gian làm việc đó, vì là công ty duy nhất còn được đặt cho không gian này. Nếu agent của công ty đã hoạt động, hãy bỏ qua thông báo này.',
+    'agentAccess.other.contestTwo':
+      '{names} cùng được đặt cho một không gian làm việc, {slug}, nên cả hai đều chưa được liên kết.',
+    // tools r116 (lead r116 (2)): a row's actions in one disclosure.
+    'companies.actions': 'Thao tác',
+    'companies.actionsFor': 'Thao tác cho {name}',
+    'companies.workspace.contestRefusedOnce':
+      '(1 lệnh gọi từ đó bị từ chối, lúc {since})',
     'agentAccess.short.workspace_tied':
       'Từ không gian làm việc mà hai công ty cùng được đặt cho',
     'companies.workspace.refused.workspace_tied':
@@ -3017,5 +3028,54 @@ export default language({
       'Giờ bạn có nhiều công ty, nên mỗi agent cần mã của chính công ty mình, kể cả agent của công ty chính. Không có mã, các lệnh gọi của nó bị từ chối.',
     'companies.agents.showMain': 'Xem mã agent của công ty chính',
     'companies.agents.done': 'Xong',
+    // #84 P2: times in the company's zone (zone.ts, format.ts when/zoned).
+    'time.zoned': '{time} (giờ {zone})',
+    'time.heading': '{heading} (giờ {zone})',
+    'settings.zone.title': 'Múi giờ',
+    'settings.zone.what':
+      'Thời điểm trên các trang của công ty này (phê duyệt, lịch sử, quầy thu ngân, cảnh báo) hiển thị theo múi giờ này, bất kể trình duyệt đặt múi giờ nào. Ngày hạch toán và ngày đến hạn là ngày theo lịch: không thay đổi. Tác tử không thể thay đổi.',
+    'settings.zone.state': 'Hiện tại: {zone}',
+    'settings.zone.source.set': 'Đã chọn cho công ty này.',
+    'settings.zone.source.country': 'Múi giờ của quốc gia.',
+    'settings.zone.source.fallback':
+      'Dùng UTC cho đến khi bạn chọn: quốc gia của công ty có nhiều múi giờ, hoặc không có.',
+    'settings.zone.field': 'Múi giờ (tên IANA)',
+    'settings.zone.help':
+      'Tên một địa danh như Asia/Ho_Chi_Minh hoặc America/New_York; danh sách sẽ gợi ý.',
+    'settings.zone.set': 'Dùng múi giờ này',
+    'settings.zone.useCountry': 'Dùng múi giờ của quốc gia',
+    'settings.zone.badName': 'Nhập một múi giờ, ví dụ Asia/Ho_Chi_Minh.',
+    'settings.zone.confirmSet': 'Hiển thị thời điểm của công ty theo {zone}?',
+    'settings.zone.confirmCountry': 'Quay lại múi giờ của quốc gia?',
+    'settings.zone.confirmWhat':
+      'Từ nay mọi thời điểm trên các trang của công ty này hiển thị theo múi giờ đó, cho mọi người đăng nhập vào công ty. Thời điểm đã lưu và ngày theo lịch không thay đổi.',
+    'settings.zone.changed':
+      'Thời điểm nay hiển thị theo {zone} (ghi nhận {id}).',
+    'settings.zone.change': 'Múi giờ: {from} → {to}',
+    'settings.zone.fromCountry': '{zone}, của quốc gia',
+    'settings.zone.fallbackWords': 'UTC (chưa chọn)',
+    'home.zone.fallback':
+      'Thời điểm trên các trang này đang theo UTC cho đến khi bạn chọn múi giờ của công ty (quốc gia của công ty có nhiều múi giờ, hoặc không có).',
+    'home.zone.pick': 'Chọn múi giờ',
+    'setup.timeZone': 'Múi giờ',
+    'setup.timeZoneCountry':
+      '{zone}, theo quốc gia. Bạn có thể đổi sau trong Cài đặt.',
+    'setup.timeZoneAsk':
+      '{country} không có một múi giờ duy nhất. Chọn múi giờ của công ty (không bắt buộc): nếu không chọn, thời điểm hiển thị theo UTC cho đến khi bạn chọn trong Cài đặt.',
+    'setup.timeZoneNone': 'UTC cho đến khi bạn chọn trong Cài đặt',
+    // A place's own name in this language; any other zone: its IANA name's last part.
+    'zone.city.Asia/Ho_Chi_Minh': 'TP Hồ Chí Minh',
+    'zone.city.Asia/Saigon': 'TP Hồ Chí Minh',
+    'zone.city.Asia/Kolkata': 'Kolkata',
+    'zone.city.Asia/Calcutta': 'Kolkata',
+    'zone.city.Asia/Tokyo': 'Tokyo',
+    'zone.city.Asia/Shanghai': 'Thượng Hải',
+    'zone.city.Asia/Singapore': 'Singapore',
+    'zone.city.Europe/Zurich': 'Zurich',
+    'zone.city.Europe/Warsaw': 'Warsaw',
+    'zone.city.Europe/London': 'Luân Đôn',
+    'zone.city.Europe/Paris': 'Paris',
+    'zone.city.America/New_York': 'New York',
+    'zone.city.America/Los_Angeles': 'Los Angeles',
   },
 });
