@@ -24143,6 +24143,20 @@ test('tools r124 (lead r122, Product/UX S3 and S4 on f0b5a91b): Archive says “
     ],
     'the row’s third wording in en, vi and pl as Product/UX gave it; the linked dialog names the workspace, the other one doesn’t'
   );
+  // tools r127 (Product/UX on r124 and r126): in vi the workspace is "left
+  // empty" (để trống) for another company, not "given back" (trả lại).
+  t.deepEqual(
+    [
+      (TABLES.vi as Record<string, string>)[
+        'companies.act.what.archiveLinked'
+      ].includes('không gian làm việc {slug} được để trống cho công ty khác.'),
+      Object.values(TABLES.vi as Record<string, string>).some((v) =>
+        v.includes('được trả lại cho công ty khác')
+      ),
+    ],
+    [true, false],
+    'vi: “…không gian làm việc {slug} được để trống cho công ty khác”, and “được trả lại cho công ty khác” nowhere'
+  );
   t.end();
 });
 
