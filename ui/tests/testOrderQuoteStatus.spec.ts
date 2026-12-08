@@ -21,6 +21,7 @@ import test from 'tape';
 import { ApiError } from '../src/lib/api';
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
+import { LANGUAGES } from '../src/locales';
 import { allNodes, mountPage, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -80,6 +81,12 @@ const order = (name: string, status = 'confirmed', state = 'open') => ({
   status,
   state,
 });
+const invoice = (name: string, status = 'Submitted') => ({
+  name,
+  date: '2026-05-03',
+  grandTotal: '600.00',
+  status,
+});
 const quote = (
   name: string,
   extra: Record<string, unknown> = {}
@@ -121,6 +128,13 @@ const quotes = [
     orders: [order('SO-1007', 'draft')],
     orderedAs: 'SO-1007',
     orderedAsStatus: 'draft',
+  }),
+  // v3 (verdict-v2 note 1): its only invoice cancelled: under Open, and
+  // the row says so: none yet, no cancelled invoice listed.
+  quote('SQUOT-1006', { invoices: [invoice('SINV-1001', 'Cancelled')] }),
+  // A cancelled and a live invoice: only the live one listed.
+  quote('SQUOT-1007', {
+    invoices: [invoice('SINV-1002', 'Cancelled'), invoice('SINV-1003')],
   }),
 ];
 /** The quote view for one of the quotes above. */
@@ -183,12 +197,7 @@ const words = {
     none: 'Jeszcze nic',
     tabs: ['Wszystkie', 'Otwarte', 'Bez faktury', 'Zafakturowane'],
     ordersTitle: 'Zamówienia utworzone z tej oferty',
-    orderStates: [
-      'Anulowane',
-      'Nie wydano',
-      'Wersja robocza',
-      'Do zafakturowania',
-    ],
+    orderStates: ['Anulowane', 'Nie wydano', 'Szkic', 'Do zafakturowania'],
     open: 'Nie wydano',
     openPurchase: 'Nie przyjęto',
     toBill: 'Do zafakturowania',
@@ -220,11 +229,18 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         'SQUOT-1003',
         'SQUOT-1004',
         'SQUOT-1005',
+        'SQUOT-1006',
+        'SQUOT-1007',
       ].map((n) =>
         squash(textOf(cell(n) ?? ({ kind: 'text', text: '' } as TestNode)))
       ),
-      [w.one, w.more, w.none, w.none, w.drafted],
-      'ordered: the order named; several: and N more; nothing made, or only cancelled: none yet; only a draft order: order drafted'
+      [w.one, w.more, w.none, w.none, w.drafted, w.none, 'SINV-1003'],
+      'ordered: the order named; several: and N more; nothing made, or only cancelled orders or invoices: none yet; only a draft order: order drafted; a cancelled invoice is not listed'
+    );
+    t.deepEqual(
+      links(cell('SQUOT-1007')),
+      [['SINV-1003', '/doc/SalesInvoice/SINV-1003']],
+      'the live invoice, linked'
     );
     t.deepEqual(
       [
@@ -355,13 +371,18 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
   });
 
   test(`#75 ${lang}: an order with goods and nothing shipped reads "not delivered"; services only, "to bill"`, async (t) => {
-    const row = (name: string, schemaName: string, state: string) => ({
+    const row = (
+      name: string,
+      schemaName: string,
+      state: string,
+      status = 'confirmed'
+    ) => ({
       schemaName,
       name,
       party: 'Sample Party',
       date: '2026-05-01',
       expectedDate: null,
-      status: 'confirmed',
+      status,
       state,
       currency: 'USD',
       grandTotal: '600.00',
@@ -393,12 +414,14 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       await stateOf('sales', [
         row('SO-2001', 'SalesOrder', 'open'),
         row('SO-2002', 'SalesOrder', 'to bill'),
+        row('SO-2003', 'SalesOrder', 'open', 'draft'),
       ]),
       [
         ['SO-2001', w.open],
         ['SO-2002', w.toBill],
+        ['SO-2003', w.orderStates[2]],
       ],
-      'sales: goods, nothing shipped: not delivered; services only: to bill'
+      "sales: goods, nothing shipped: not delivered; services only: to bill; a draft: the app's word for a draft"
     );
     t.deepEqual(
       await stateOf('purchase', [row('PO-2001', 'PurchaseOrder', 'open')]),
@@ -424,6 +447,56 @@ test('#75 v2 (S3 1): a badge wraps between words, never inside one', (t) => {
     ['break-word'],
     'the badge: overflow-wrap break-word'
   );
+  t.end();
+});
+
+test('#75 v3 (S3): the orders list is cards up to 767 px, so Polish states never scroll it sideways', async (t) => {
+  // tbl-cards-wide (cards up to 639) left 641-~710 px scrolling sideways in
+  // Polish: the State column can't shrink below "zafakturowania".
+  const page = await mountPage(path.join(pages, 'Orders.vue'), {
+    route: '/orders',
+    mocks: mocks('pl', () => ({
+      orders: {
+        filter: 'open',
+        count: 1,
+        orders: [
+          {
+            schemaName: 'SalesOrder',
+            name: 'SO-3001',
+            party: 'Sample Party',
+            date: '2026-05-01',
+            expectedDate: null,
+            status: 'confirmed',
+            state: 'to bill',
+            currency: 'USD',
+            grandTotal: '600.00',
+            lines: [],
+          },
+        ],
+      },
+    })),
+  });
+  const cls = String(page.one('orders-table')?.props.class ?? '').split(/\s+/);
+  t.deepEqual(
+    ['tbl', 'tbl-cards', 'tbl-cards-md', 'tbl-cards-wide'].map((c) =>
+      cls.includes(c)
+    ),
+    [true, true, true, false],
+    'tbl-cards-md, not tbl-cards-wide'
+  );
+  page.unmount();
+  t.end();
+});
+
+test("#75 v3 (S4 1): an order's draft and a draft made from an order use the app's word for a draft", (t) => {
+  for (const l of LANGUAGES) {
+    const m = l.messages;
+    t.deepEqual(
+      [m['orders.status.draft'], m['orders.made.draft']],
+      [m['docStatus.Draft'], m['docStatus.Draft']],
+      `${l.code}: ${m['docStatus.Draft']}`
+    );
+  }
   t.end();
 });
 
