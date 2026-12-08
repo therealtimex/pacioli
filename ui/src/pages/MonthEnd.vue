@@ -24,7 +24,8 @@ import {
   type PeriodLock,
 } from '../lib/periodClose';
 import { refusalText } from '../lib/ownDraft';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
+import { focusAfter } from '../lib/focusHeading';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day, today, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -80,6 +81,16 @@ const items = computed(() =>
 const openCount = computed(() =>
   items.value.filter((i) => !i.ok).reduce((n, i) => n + i.count, 0)
 );
+/** The checks still open, as the confirmation lists them (#76 S3-9). */
+const openItems = computed(() => items.value.filter((i) => !i.ok));
+/**
+ * #76 S3-9: while the period isn't ready, the first thing to do is review
+ * what is open; closing anyway stays possible, second.
+ */
+const reviewFirst = computed(
+  () => !!check.data.value && !check.data.value.ready && openCount.value > 0
+);
+const reviewOpen = () => void focusAfter('#check-items');
 
 onMounted(async () => {
   await loadLock();
@@ -254,7 +265,7 @@ const typeName = (
                 })
           }}
         </Alert>
-        <ul class="space-y-1" data-test="check-items">
+        <ul id="check-items" class="space-y-1" data-test="check-items">
           <li
             v-for="i in items"
             :key="i.key"
@@ -481,7 +492,15 @@ const typeName = (
       </div>
       <div class="flex flex-wrap gap-2 items-center">
         <Button
+          v-if="!alreadyClosed && reviewFirst"
+          data-test="close-review-open"
+          @click="reviewOpen"
+        >
+          {{ tn('close.reviewOpen', openCount) }}
+        </Button>
+        <Button
           v-if="!alreadyClosed"
+          :variant="reviewFirst ? 'outline' : 'primary'"
           data-test="close-send-ask"
           @click="ask('close')"
         >
@@ -638,7 +657,18 @@ const typeName = (
           tone="warn"
           data-test="close-confirm-open"
         >
-          {{ t('close.confirm.stillOpen', { count: openCount }) }}
+          <p>{{ t('close.confirm.stillOpen', { count: openCount }) }}</p>
+          <p class="mt-2">{{ t('close.confirm.openList') }}</p>
+          <ul class="list-disc ps-5">
+            <li
+              v-for="i in openItems"
+              :key="i.key"
+              :data-check="i.key"
+              data-test="close-confirm-open-item"
+            >
+              {{ t(`close.item.${i.key}`, { count: i.count }) }}
+            </li>
+          </ul>
         </Alert>
         <p class="font-semibold">
           {{

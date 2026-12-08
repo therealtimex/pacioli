@@ -69,6 +69,7 @@ import Alert from '../components/ui/Alert.vue';
 import Button from '../components/ui/Button.vue';
 import Card from '../components/ui/Card.vue';
 import Dialog from '../components/ui/Dialog.vue';
+import Switch from '../components/ui/Switch.vue';
 import FieldError from '../components/ui/FieldError.vue';
 import HelpText from '../components/ui/HelpText.vue';
 import Input from '../components/ui/Input.vue';
@@ -211,15 +212,14 @@ async function showOlder() {
 
 const next = computed(() => !current.value);
 
-async function ask() {
+/**
+ * #76 S3-10: the switch opens the confirmation, which asks for the reason
+ * (the audit keeps one: ApproverAction.reason); nothing changes before Send.
+ */
+function ask() {
   sendError.value = '';
   notice.value = '';
-  reasonMissing.value = !reason.value.trim();
-  if (reasonMissing.value) {
-    await nextTick();
-    reasonBox.value?.focus();
-    return;
-  }
+  reasonMissing.value = false;
   pending.value = { kind: 'second' };
   confirming.value = true;
 }
@@ -318,6 +318,12 @@ const activeReason = computed(() =>
 );
 
 async function send() {
+  if (pending.value.kind === 'second' && !reason.value.trim()) {
+    reasonMissing.value = true;
+    await nextTick();
+    reasonBox.value?.focus();
+    return;
+  }
   sending.value = true;
   sendError.value = '';
   try {
@@ -477,33 +483,15 @@ function zoneChange(a: ApproverAction): string {
           }}
         </p>
       </div>
-      <div class="space-y-2">
-        <Label for="settings-reason">{{ t('settings.reason') }}</Label>
-        <Textarea
-          id="settings-reason"
-          ref="reasonBox"
-          v-model="reason"
-          rows="2"
-          maxlength="2000"
-          :aria-invalid="reasonMissing"
-          aria-describedby="settings-reason-help"
-          data-test="settings-reason"
-          @input="reasonMissing = false"
+      <div class="flex items-center gap-3">
+        <Switch
+          id="second-switch"
+          :checked="!!current"
+          data-test="second-switch"
+          @toggle="ask"
         />
-        <FieldError v-if="reasonMissing" field="reason">{{
-          t('decide.needReason')
-        }}</FieldError>
-        <HelpText id="settings-reason-help">{{
-          t('settings.reasonHelp', { name: session.name })
-        }}</HelpText>
+        <Label for="second-switch">{{ t('settings.second.switch') }}</Label>
       </div>
-      <Button
-        :variant="current ? 'outline' : 'primary'"
-        data-test="second-toggle"
-        @click="ask"
-      >
-        {{ t(current ? 'settings.second.turnOff' : 'settings.second.turnOn') }}
-      </Button>
     </Card>
 
     <!-- #53: the purchase order sign-off threshold. -->
@@ -835,7 +823,31 @@ function zoneChange(a: ApproverAction): string {
             })
           }}
         </p>
-        <p class="whitespace-pre-wrap break-words">
+        <!-- #76 S3-10: the second approver's reason is asked here. -->
+        <div v-if="pending.kind === 'second'" class="space-y-2">
+          <Label for="settings-reason">{{ t('settings.reason') }}</Label>
+          <Textarea
+            id="settings-reason"
+            ref="reasonBox"
+            v-model="reason"
+            rows="2"
+            maxlength="2000"
+            :aria-invalid="reasonMissing"
+            aria-describedby="settings-reason-help"
+            data-test="settings-confirm-reason"
+            @input="reasonMissing = false"
+          />
+          <FieldError
+            v-if="reasonMissing"
+            field="reason"
+            data-test="settings-confirm-reason-missing"
+            >{{ t('decide.needReason') }}</FieldError
+          >
+          <HelpText id="settings-reason-help">{{
+            t('settings.reasonHelp', { name: session.name })
+          }}</HelpText>
+        </div>
+        <p v-else class="whitespace-pre-wrap break-words">
           {{ t('decide.confirmReason', { reason: activeReason }) }}
         </p>
         <Alert

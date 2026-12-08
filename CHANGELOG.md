@@ -4,6 +4,16 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Changed
+- **The owner pages are plainer** ([#76](https://github.com/therealtimex/pacioli/issues/76), task 76, from Product/UX's review of v0.4.0).
+  - **Sign in** asks you to "Paste your sign-in key", says in one line where the owner's key is kept, and puts the file and the copy command behind **Where is it?**. It remembers the last name used on this device (never anything from the key) and shows "Signing in as …" with **Not you?**. Cashiers have their own line.
+  - **Cost centres** shows each centre's income and cost for the year to date, with a link to the profit and loss by cost centre.
+  - **Companies** puts a new company's id behind **Advanced**, and says once when a key can be shown again: any company's agent key, and a further company's approver key, each time recorded; never your own approver key or a cashier's sign-in. Replace agent key and Unlink no longer say the new key is shown only once.
+  - **Month end**, while the period isn't ready, offers **Review the N open items** first; closing anyway is second, and its confirmation lists what stays open.
+  - **Settings**: "Require a second approver" is a switch; the reason is asked in its confirmation.
+  - **Home**: a year with nothing booked yet shows what to do next instead of empty charts.
+  - **Status colours** are the same everywhere: Draft a plain outline, Waiting amber, Posted green, Rejected or Cancelled red, Not used grey.
+
 ## v0.4.6 (preview), 2026-12-08
 
 For US nonprofits: donor acknowledgment letters with quid pro quo disclosures, as a preview (#91); PayPal, Venmo and Eventbrite exports import as bank statements with gross, fee and payouts as transfers (#92); and expense claims for volunteers, with lines without a receipt counted on the card and the batch (#96). Approvals opens on what waits for you (#70). A time zone is checked at the field and the receipt names it (#84), archiving says what happens to the workspace (#83), books that start partway through a statement add up (#85), and an agent's request asked again after an earlier approver key says so (#86, #87).

@@ -20563,6 +20563,76 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
         })
         .catch(() => undefined);
     }
+    // #76 (task 76): the owner pages it changed (sign-in, Cost centres,
+    // Companies, Month end, Settings, Home) at 390, 768 and 1280 px, light
+    // and dark, with no sideways scroll; the pages' content is checked in
+    // ui/tests/testOwnerPages76.
+    const p76 = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+    });
+    const sideways76: string[] = [];
+    const seen76: string[] = [];
+    const sweep76 = async (name: string) => {
+      for (const width of [390, 768, 1280]) {
+        await p76.setViewportSize({ width, height: 800 });
+        for (const th of ['light', 'dark']) {
+          await p76.evaluate(
+            (x) => document.documentElement.setAttribute('data-theme', x),
+            th
+          );
+          await p76.evaluate(() => document.fonts.ready);
+          await p76.waitForTimeout(50);
+          const wide = await p76.evaluate(() => {
+            const d = document.documentElement;
+            return d.scrollWidth > d.clientWidth;
+          });
+          if (wide) sideways76.push(`${name} ${width} ${th}`);
+        }
+      }
+      seen76.push(name);
+    };
+    try {
+      await p76.goto(`${server!.url}/`);
+      await p76.waitForSelector('[data-test=signin-where]');
+      await p76.click('[data-test=signin-where] summary');
+      await sweep76('sign-in');
+      await p76.setViewportSize({ width: 1280, height: 800 });
+      await p76.fill('[data-test=token]', APPROVER_TOKEN);
+      if (await p76.locator('[data-test=name]').count())
+        await p76.fill('[data-test=name]', 'Smoke Owner');
+      await p76.click('button[type=submit]');
+      await p76.waitForSelector('[data-test=nav]', { state: 'attached' });
+      for (const [name, hash, ready] of [
+        ['cost centres', 'dimensions', 'dims-cost-centers'],
+        ['companies', 'companies', 'companies'],
+        ['month end', 'month-end', 'check-items'],
+        ['settings', 'settings', 'second-switch'],
+        ['home', '', 'home-charts'],
+      ]) {
+        await p76.goto(`${server!.url}/#/${hash}`);
+        await p76.waitForSelector(`[data-test=${ready}]`, {
+          state: 'attached',
+        });
+        await sweep76(name);
+      }
+    } finally {
+      await p76.close();
+    }
+    t.deepEqual(
+      [seen76, sideways76],
+      [
+        [
+          'sign-in',
+          'cost centres',
+          'companies',
+          'month end',
+          'settings',
+          'home',
+        ],
+        [],
+      ],
+      '#76 in Chromium: sign-in ("Where is it?" open), Cost centres, Companies, Month end, Settings and Home at 390, 768 and 1280, light and dark: no sideways scroll'
+    );
   } finally {
     await browser.close();
     if (wasDir === undefined) delete process.env.PACIOLI_UI_DIR;
@@ -24596,7 +24666,8 @@ test('tools r116 (Product/UX, lead r116 (1)): a person reads "approver key", nev
     [
       [],
       [],
-      'Approver key or cashier sign-in',
+      // #76 S2-4 (task 76): the field asks for the key in the person's words.
+      'Paste your sign-in key',
       'Approver key',
       'That key was refused.',
       'Your key was refused; sign in again.',

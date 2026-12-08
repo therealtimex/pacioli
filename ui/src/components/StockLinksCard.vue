@@ -13,6 +13,7 @@ import { documentStatusKey } from '../lib/views';
 import { documentTypeName } from '../lib/docTypes';
 import { num } from '../lib/format';
 import { t } from '../lib/session';
+import { documentTone } from '../lib/statusTone';
 import Badge from './ui/Badge.vue';
 import Card from './ui/Card.vue';
 import LineDimensions from './LineDimensions.vue';
@@ -25,8 +26,8 @@ const statusWords = (s: string) => {
   const k = documentStatusKey(s);
   return k ? t(k) : s;
 };
-const variant = (s: string | null) =>
-  s === 'Posted' ? 'success' : s === 'Cancelled' ? 'default' : 'warning';
+/** #76 S4-3: the documents' status colours (lib/statusTone). */
+const variant = (s: string | null) => documentTone(s);
 const to = (d: LinkedDocument) => ({
   name: 'document',
   params: { schemaName: d.schemaName, name: d.name },

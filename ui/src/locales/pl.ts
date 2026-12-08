@@ -63,9 +63,16 @@ export default language({
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Klucz zatwierdzającego lub login kasjera',
+    'signin.token': 'Wklej swój klucz logowania',
     'signin.name': 'Twoje imię i nazwisko',
     'signin.nameHelp': 'Zapisywane przy każdej Twojej decyzji.',
+    'signin.where.line':
+      'Klucz zatwierdzającego właściciela jest przechowywany na komputerze, na którym działa Pacioli.',
+    'signin.where.title': 'Gdzie go znaleźć?',
+    'signin.cashierLabel':
+      'Kasjer? Wklej login otrzymany od właściciela; imię nie jest potrzebne.',
+    'signin.as': 'Logowanie jako {name}',
+    'signin.notYou': 'To nie Ty?',
     'signin.submit': 'Zaloguj',
     'signin.checking': 'Sprawdzanie…',
     'signin.session':
@@ -750,6 +757,10 @@ export default language({
     'bs.totalLiabilityAndEquity': 'Pasywa razem',
     'bs.profitBroughtForward': 'Zysk z lat ubiegłych',
     'bs.profitForPeriod': 'Zysk okresu',
+    'chart.empty': 'W tym roku nic jeszcze nie zaksięgowano.',
+    'chart.emptyNext':
+      'Poproś agenta o zapisanie faktur sprzedaży i zakupu; pojawią się tutaj, gdy je zatwierdzisz.',
+    'chart.emptyLink': 'Otwórz Zatwierdzenia',
     'chart.title': 'Ten rok obrotowy',
     'chart.range':
       'Od {from} do {to}, w {currency}. Z rachunku zysków i strat oraz ksiąg kont bankowych.',
@@ -833,13 +844,13 @@ export default language({
     'home.waitingCountChanged':
       'Czeka: {what}, w tym zmienione od wniosku: {changed}',
     'home.bankHidden.one':
-      '{count} konto bankowe bez salda, wyciągu i operacji nie jest tu wymienione.',
+      '{count} konto bankowe, na którym jeszcze nic nie ma, nie jest pokazane.',
     'home.bankHidden.few':
-      '{count} konta bankowe bez salda, wyciągów i operacji nie są tu wymienione.',
+      '{count} konta bankowe, na których jeszcze nic nie ma, nie są pokazane.',
     'home.bankHidden.many':
-      '{count} kont bankowych bez salda, wyciągów i operacji nie jest tu wymienionych.',
+      '{count} kont bankowych, na których jeszcze nic nie ma, nie jest pokazanych.',
     'home.bankHidden.other':
-      '{count} konta bankowego bez salda, wyciągów i operacji nie jest tu wymienione.',
+      '{count} konta bankowego, na którym jeszcze nic nie ma, nie jest pokazane.',
     'list.and': ' i ',
     'count.batch.one': '{count} pakiet',
     'count.batch.few': '{count} pakiety',
@@ -1192,8 +1203,7 @@ export default language({
     'settings.second.what':
       'Gdy to jest włączone, nikt nie zatwierdza szkicu, który sam przygotował w interfejsie zatwierdzeń: musi to zrobić ktoś inny. Nie dotyczy to szkiców przygotowanych przez agenta; te zawsze wymagają zatwierdzającego.',
     'settings.second.state': 'Teraz: {state}',
-    'settings.second.turnOn': 'Włącz',
-    'settings.second.turnOff': 'Wyłącz',
+    'settings.second.switch': 'Wymagaj zatwierdzenia przez drugą osobę',
     'settings.reason': 'Uzasadnienie (wymagane, zapisywane ze zmianą)',
     'settings.reasonHelp':
       'Zapisywane jako działanie zatwierdzającego: {name} (Człowiek).',
@@ -1289,6 +1299,11 @@ export default language({
       'Niczego z datą do {date} włącznie, w tym okresie ani we wcześniejszych, nie można zaksięgować ani anulować, dopóki zatwierdzający nie otworzy okresu ponownie.',
     'close.confirm.stillOpen':
       'W tym okresie wciąż otwarte: {count}. Po zamknięciu tych szkiców i zatwierdzeń nie da się zaksięgować, dopóki okres nie zostanie otwarty ponownie.',
+    'close.confirm.openList': 'Co pozostaje otwarte:',
+    'close.reviewOpen.one': 'Przejrzyj {count} otwartą pozycję',
+    'close.reviewOpen.few': 'Przejrzyj {count} otwarte pozycje',
+    'close.reviewOpen.many': 'Przejrzyj {count} otwartych pozycji',
+    'close.reviewOpen.other': 'Przejrzyj {count} otwartej pozycji',
     'close.confirm.closeSend': 'Tak, zamknij księgi',
     'close.confirm.moveTitle': 'Otworzyć ponownie: zamknięte tylko do {date}?',
     'close.confirm.moveWhat':
@@ -2812,6 +2827,9 @@ export default language({
     'companies.new.title': 'Nowa firma',
     'companies.new.intro':
       'Osobna firma w tej instalacji, z własnymi księgami i kluczami.',
+    'companies.new.advanced': 'Zaawansowane',
+    'companies.keyRule':
+      'Ponowne pokazanie klucza: klucz agenta dowolnej firmy oraz klucz zatwierdzającego kolejnej firmy można pokazać tu ponownie, a każde pokazanie jest zapisywane. Twój własny klucz zatwierdzającego i login kasjera nie są nigdy pokazywane ponownie.',
     'companies.new.id': 'Jej identyfikator',
     'companies.new.idHelp':
       'Małe litery, cyfry i myślniki, najwyżej 40; nazywa folder firmy.',
@@ -3013,6 +3031,10 @@ export default language({
     'dims.col.project': 'Projekt',
     'dims.col.party': 'Kontrahent',
     'dims.col.status': 'Status',
+    'dims.col.income': 'Przychody',
+    'dims.col.cost': 'Koszty',
+    'dims.ytd': 'Od początku roku, {from} – {to}',
+    'dims.toPl': 'Rachunek zysków i strat według centrów kosztów',
     'dims.open': 'otwarty',
     'dims.closed': 'zamknięty',
     'cashiers.refused.tokenInvalid':
@@ -3279,9 +3301,9 @@ export default language({
     'companies.link': 'Połącz z obszarem roboczym',
     'companies.act.title.replaceKey': 'Wymień klucz agenta firmy {name}',
     'companies.act.what.replaceKey':
-      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Połączenie z obszarem roboczym zostaje. Zapisane w Twoim dzienniku.',
+      '{name} dostaje nowy klucz agenta, pokazany teraz; możesz go tu pokazać ponownie, a każde pokazanie jest zapisywane. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Połączenie z obszarem roboczym zostaje. Zapisane w Twoim dzienniku.',
     'companies.act.what.replaceKeyUnlinked':
-      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
+      '{name} dostaje nowy klucz agenta, pokazany teraz; możesz go tu pokazać ponownie, a każde pokazanie jest zapisywane. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
     'companies.act.then.replaceKey':
       'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]) w miejsce starego.',
     'companies.act.then.replaceKeyUnlinked':
@@ -3289,7 +3311,7 @@ export default language({
     'companies.act.send.replaceKey': 'Wymień go',
     'companies.act.title.unlink': 'Odłącz {name} od {slug}',
     'companies.act.what.unlink':
-      '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, pokazany raz na tej stronie, więc stary obszar przestaje działać. Zapisane w Twoim dzienniku.',
+      '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, więc stary obszar przestaje działać. Nowy klucz jest pokazany teraz; możesz go tu pokazać ponownie, a każde pokazanie jest zapisywane. Zapisane w Twoim dzienniku.',
     'companies.act.then.unlink':
       'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Ustawienia → Sekrety [Settings → Secrets]), i usuń sekret starego obszaru.',
     'companies.act.send.unlink': 'Odłącz',
