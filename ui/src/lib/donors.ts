@@ -35,6 +35,11 @@ export interface DonorContribution {
   pledged?: string;
   /** v3: the whole value in return, across the years it is paid in. */
   valueInReturnTotal?: string;
+  /**
+   * 91b (Product/UX v2 S4 3): the latest letter that listed this gift at
+   * another amount or value, when none covers it as it is now.
+   */
+  madeFor?: { acknowledgment: string; amount: string } | null;
 }
 
 export interface DonorReturn {
@@ -82,7 +87,15 @@ export interface DonorsView {
   status: 'preview';
   contributionAccounts: { account: string; kind: string }[];
   donors: Donor[];
-  unattributed: { count: number; total: string; note: string };
+  unattributed: {
+    count: number;
+    total: string;
+    note: string;
+    /** 91b (Product/UX S3 6): the entries, to open and correct. */
+    entries?: { schemaName: string; name: string; date: string; amount: string }[];
+  };
+  /** 91b (Product/UX S3 8): what the letter needs and the company lacks. */
+  letterMissing?: ('address' | 'ein')[];
   note: string;
 }
 

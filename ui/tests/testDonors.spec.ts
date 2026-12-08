@@ -19,7 +19,7 @@ import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { donorYear, needsLetter, validValue } from '../src/lib/donors';
 import type { DonorCheck, DonorsView } from '../src/lib/donors';
-import { allNodes, mountPage, textOf } from './sfc';
+import { allNodes, mountedNodes, mountPage, settle, textOf } from './sfc';
 
 const pages = path.resolve(__dirname, '../src/pages');
 
@@ -29,6 +29,8 @@ let addedNavigator = false;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
 const posts: { what: string; body: Any }[] = [];
+const views: string[] = [];
+const focused: { sel: string; found: boolean }[] = [];
 
 const donors = (): DonorsView => ({
   year: 2026,
@@ -124,7 +126,8 @@ const donors = (): DonorsView => ({
       lastAcknowledgment: null,
     },
   ],
-  unattributed: { count: 0, total: '0.00', note: '' },
+  unattributed: { count: 0, total: '0.00', note: '', entries: [] },
+  letterMissing: [],
   note: '',
 });
 const item = (what: string) => ({
@@ -146,7 +149,12 @@ const check = (ok: boolean): DonorCheck => ({
   ok,
 });
 
-function mocks(lang: Lang, ok = false) {
+function mocks(
+  lang: Lang,
+  ok = false,
+  country = 'United States',
+  view: () => DonorsView = donors
+) {
   if (!sharedSession) {
     if (typeof navigator === 'undefined') {
       Object.defineProperty(globalThis, 'navigator', {
@@ -164,10 +172,24 @@ function mocks(lang: Lang, ok = false) {
     role: 'approver',
     name: 'Sample owner',
     lang,
-    companyView: null,
+    // 91b (Product/UX S3 4): Donors is a US company's page.
+    companyView: { companyName: 'Example Community Fund', country, currency: 'USD' },
   });
   return {
-    'lib/focusHeading': { ...focusHeading },
+    'lib/focusHeading': {
+      ...focusHeading,
+      // 91b: where the page moved focus, looked up a turn later as the
+      // real focusAfter does (#id on the rendered page).
+      focusAfter: (sel: string) =>
+        new Promise<boolean>((resolve) =>
+          setTimeout(() => {
+            const id = /^#(.+)$/.exec(sel)?.[1];
+            const found = mountedNodes().some((n) => n.props.id === id);
+            focused.push({ sel, found });
+            resolve(found);
+          }, 0)
+        ),
+    },
     'lib/build': { checkBuild: async () => undefined },
     'lib/download': {
       downloadBytes: () => undefined,
@@ -175,8 +197,12 @@ function mocks(lang: Lang, ok = false) {
     },
     'lib/useApi': {
       api: {
-        view: async (_tk: string, route: string) =>
-          route === 'donors' ? { donors: donors() } : { donorCheck: check(ok) },
+        view: async (_tk: string, route: string) => {
+          views.push(route);
+          return route === 'donors'
+            ? { donors: view() }
+            : { donorCheck: check(ok) };
+        },
         donorLetter: async (_tk: string, body: Any) => {
           posts.push({ what: 'letter', body });
           return {
@@ -266,10 +292,11 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     const items = allNodes(listed).filter(
       (n) => n.props['data-document'] === 'SINV-1001'
     );
+    // 91b (Product/UX v1 S4 1): one line, a letter with a disclosure.
     t.deepEqual(
       items.map((n) => n.props['data-what']),
-      ['ack', 'disclosure'],
-      'a letter and a disclosure'
+      ['ack-disclosure'],
+      'a letter and a disclosure, in one line'
     );
     const sponsor = page.where('data-party', 'Festival Sponsor')[0];
     const beta = page.where('data-party', 'Donor Beta')[0];
@@ -309,6 +336,268 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
     page.unmount();
   });
 }
+
+/** The page in en, with a view of its own. */
+const mountDonors = (view: () => DonorsView = donors, country?: string) =>
+  mountPage(path.join(pages, 'Donors.vue'), {
+    route: '/donors?year=2026',
+    mocks: mocks('en', false, country, view),
+  });
+const en = () => LANGUAGES.find((l) => l.code === 'en')!.messages;
+const node = (page: Any, id: string) =>
+  allNodes(page.root).find((n) => n.props.id === id) ?? null;
+const input = async (page: Any, id: string, value: string) => {
+  (node(page, id)!.props.onInput as (e: unknown) => void)({
+    target: { value },
+  });
+  await settle();
+};
+const submit = async (page: Any) => {
+  const f = page.one('donor-value-form');
+  await (f.props.onSubmit as (e: unknown) => unknown)({
+    preventDefault() {},
+  });
+  await settle();
+};
+const lastFocus = () => focused[focused.length - 1];
+
+test('91b item 1 (Product/UX S3 2, v2 S4 2): focus in the value form', async (t) => {
+  const page = await mountDonors();
+  focused.length = 0;
+  await page.clickWhere('id', 've-r2');
+  t.ok(page.one('donor-value-form'), 'the form is open');
+  t.deepEqual(lastFocus(), { sel: '#v-r2', found: true }, 'on open: Value');
+
+  await input(page, 'v-r2', '12.345');
+  await submit(page);
+  t.deepEqual(lastFocus(), { sel: '#v-r2', found: true }, 'a refused value: Value');
+  const err = allNodes(page.root).find(
+    (n) => n.props['data-test'] === 'field-error'
+  );
+  t.ok(err?.props.id, 'the error has an id');
+  t.equal(
+    node(page, 'v-r2')?.props['aria-describedby'],
+    err?.props.id,
+    'and Value is described by it'
+  );
+
+  await input(page, 'v-r2', '25.00');
+  await input(page, 'd-r2', '');
+  await submit(page);
+  t.deepEqual(
+    lastFocus(),
+    { sel: '#d-r2', found: true },
+    'no description: "What was given"'
+  );
+  t.equal(
+    node(page, 'd-r2')?.props['aria-describedby'],
+    allNodes(page.root).find((n) => n.props['data-test'] === 'field-error')
+      ?.props.id,
+    'which the error describes'
+  );
+
+  // Cancel: back to the row's button.
+  await page.clickWhere('data-test', 'donor-value-cancel');
+  t.notOk(page.one('donor-value-form'), 'Cancel closes');
+  t.deepEqual(lastFocus(), { sel: '#ve-r2', found: true }, 'Cancel: the button');
+
+  // Escape closes, focus back on the button.
+  await page.clickWhere('id', 've-r2');
+  const f = page.one('donor-value-form');
+  await (f.props.onKeydown as (e: unknown) => unknown)({
+    key: 'Escape',
+    preventDefault() {},
+    stopPropagation() {},
+  });
+  await settle();
+  t.notOk(page.one('donor-value-form'), 'Escape closes');
+  t.deepEqual(lastFocus(), { sel: '#ve-r2', found: true }, 'Escape: the button');
+
+  // Save: back to the button.
+  await page.clickWhere('id', 've-r2');
+  await input(page, 'v-r2', '120.00');
+  await input(page, 'd-r2', '2 festival tickets');
+  await submit(page);
+  t.equal(posts[posts.length - 1]?.what, 'value', 'saved');
+  t.deepEqual(lastFocus(), { sel: '#ve-r2', found: true }, 'Save: the button');
+
+  // v1 S4 6: each button names its document.
+  t.equal(
+    node(page, 've-r2')?.props['aria-label'],
+    en()['donors.value.editFor'].replace('{document}', 'SINV-1001'),
+    'Value in return, SINV-1001'
+  );
+  page.unmount();
+});
+
+test('91b item 2 (Product/UX S3 4): Donors is for a US company only', async (t) => {
+  const { session: ses } = await import('../src/lib/session');
+  const was = ses.companyView;
+  const navFor = async (country: string) => {
+    ses.companyView = { companyName: 'x', currency: 'USD', country } as never;
+    const n = await mountPage(
+      path.join(__dirname, '../src/components/NavBar.vue'),
+      { route: '/tb' }
+    );
+    const has = allNodes(n.root).some(
+      (x) => x.tag === 'a' && x.props.href === '/donors'
+    );
+    n.unmount();
+    return has;
+  };
+  t.deepEqual(
+    [await navFor('United States'), await navFor('Vietnam'), await navFor('Poland')],
+    [true, false, false],
+    'in the nav for a US company only'
+  );
+  ses.companyView = was;
+  views.length = 0;
+  const page = await mountDonors(donors, 'Vietnam');
+  t.equal(
+    page.text('donors-not-us'),
+    en()['donors.notUs'],
+    'opened directly elsewhere, the page says so'
+  );
+  t.deepEqual(views, [], 'and reads nothing');
+  t.notOk(page.one('donors-check'), 'no check');
+  page.unmount();
+});
+
+test('91b item 3 (Product/UX S3 6): entries with no donor, as links, and what to do', async (t) => {
+  const one = () => ({
+    ...donors(),
+    unattributed: {
+      count: 1,
+      total: '45.00',
+      note: '',
+      entries: [
+        { schemaName: 'JournalEntry', name: 'JV-1020', date: '2026-09-01', amount: '45.00' },
+      ],
+    },
+  });
+  const page = await mountDonors(one);
+  const text = page.text('donors-unattributed');
+  t.ok(text.includes('1 entry '), `"1 entry", not "1 entries" (${text})`);
+  t.ok(
+    text.includes(en()['donors.unattributedHow']),
+    'reverse it and enter it again with the donor'
+  );
+  t.ok(
+    allNodes(page.one('donors-unattributed')).some(
+      (n) => n.tag === 'a' && String(n.props.href).includes('JV-1020')
+    ),
+    'the entry is a link'
+  );
+  page.unmount();
+  for (const l of LANGUAGES) {
+    const m = l.messages;
+    t.ok(
+      m['donors.unattributed.one'] && m['donors.unattributed.other'],
+      `${l.code}: one and many`
+    );
+  }
+});
+
+test('91b item 4 (Product/UX S3 8): the page says what the letter misses', async (t) => {
+  const missing = (): DonorsView => ({
+    ...donors(),
+    letterMissing: ['address', 'ein'],
+  });
+  const page = await mountDonors(missing);
+  const text = page.text('donors-letter-missing');
+  t.ok(
+    text.includes(en()['donors.missing.address']) &&
+      text.includes(en()['donors.missing.ein']),
+    `the address and the EIN (${text})`
+  );
+  t.ok(
+    page.before('donors-letter-missing', 'donor'),
+    'above the donors'
+  );
+  page.unmount();
+  const fine = await mountDonors();
+  t.notOk(fine.one('donors-letter-missing'), 'nothing said when nothing is missing');
+  fine.unmount();
+});
+
+test('91b item 5: the S4s on the page', async (t) => {
+  const m = en();
+  const page = await mountDonors(() => {
+    const v = donors();
+    const s = v.donors[1];
+    // v2 S4 3: made for 300, changed since.
+    s.contributions[0].madeFor = { acknowledgment: 'DACK-2026-0001', amount: '300.00' };
+    // v1 S4 5: a value above the gift.
+    s.contributions[0].lines[0].value = '1200.00';
+    // v1 S4 7: an in-kind-only donor.
+    v.donors.push({
+      party: 'Donor Zeta',
+      contributions: [],
+      inKind: [
+        {
+          ...s.contributions[0],
+          kind: 'In-kind',
+          name: 'JV-1030',
+          note: '',
+        },
+      ],
+      adjustments: [],
+      total: '0.00',
+      valueInReturn: '0.00',
+      deductible: '0.00',
+      lastAcknowledgment: null,
+    });
+    return v;
+  });
+  // v1 S4 1: one line for a letter with a disclosure.
+  const items = allNodes(page.one('donors-check-list')).filter(
+    (n) => n.props['data-document'] === 'SINV-1001'
+  );
+  t.equal(items.length, 1, 'SINV-1001 is listed once');
+  t.ok(
+    textOf(items[0]).includes(
+      m['donors.check.needsAckAndDisclosure'].replace('{value}', '120.00')
+    ),
+    'needs a letter with a disclosure of the 120.00'
+  );
+  // v1 S4 2: said once, under the check.
+  t.equal(page.byTest('donors-letter-help').length, 1, 'the letter help once');
+  t.ok(page.before('donors-check', 'donors-letter-help') && page.before('donors-letter-help', 'donor'), 'under the check');
+  // v1 S4 3.
+  t.equal(
+    m['donors.inKind.help'],
+    'Letters for gifts of goods come later. They describe the gift without a value.'
+  );
+  // v2 S4 3.
+  const sponsor = page.where('data-party', 'Festival Sponsor')[0];
+  t.ok(
+    textOf(sponsor).includes(m['donors.acknowledged.changed'].replace('{amount}', '300.00')),
+    'Made for 300.00, changed since'
+  );
+  // v1 S4 5.
+  t.ok(textOf(sponsor).includes(m['donors.value.overGift']), 'More than the gift');
+  // v1 S4 7.
+  const zeta = page.where('data-party', 'Donor Zeta')[0];
+  const zn = allNodes(zeta);
+  t.notOk(
+    zn.some((n) => ['donor-totals', 'donor-letter'].includes(String(n.props['data-test'])) || n.tag === 'table'),
+    'an in-kind-only donor: no cash totals, no table, no letter button'
+  );
+  page.unmount();
+});
+
+test('91b item 5 (v2 S4 1): a part-paid pledge names its invoice', async (t) => {
+  const page = await mountDonors(() => {
+    const v = donors();
+    v.donors[1].pledges = [
+      { schemaName: 'SalesInvoice', name: 'SINV-1003', date: '2026-06-01', kind: 'Cash', invoiced: '100.00', pledged: '40.00' },
+    ];
+    v.donors[1].pledged = '40.00';
+    return v;
+  });
+  t.ok(page.text('donor-pledged').includes('SINV-1003'), 'SINV-1003 is named');
+  page.unmount();
+});
 
 test('#91: nothing to send', async (t) => {
   const m = LANGUAGES.find((l) => l.code === 'en')!.messages;
