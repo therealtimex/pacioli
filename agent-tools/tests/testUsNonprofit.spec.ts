@@ -23,6 +23,7 @@ import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
+import { check, coverage, shapeOfExport } from './typeShape';
 
 const APPROVER_TOKEN = 'test-approver-token-us-nonprofit-0123456789';
 
@@ -275,4 +276,151 @@ test('year-end close: into net assets without donor restrictions', async (t) => 
   t.deepEqual(offending(bs), [], 'none after the close either');
 });
 
+test("a pack company's answers match their types, title and reportingPack seen", async (t) => {
+  const range = { fromDate: '2026-01-01', toDate: '2026-12-31' };
+  const cases: [string, string, Record<string, unknown>][] = [
+    ['get_profit_and_loss', 'ProfitAndLossAnswer', range],
+    [
+      'get_profit_and_loss',
+      'ProfitAndLossCsvAnswer',
+      { ...range, format: 'csv' },
+    ],
+    [
+      'get_profit_and_loss',
+      'ProfitAndLossByDimensionAnswer',
+      { ...range, groupBy: 'costCenter' },
+    ],
+    [
+      'get_profit_and_loss',
+      'ProfitAndLossByDimensionCsvAnswer',
+      { ...range, groupBy: 'costCenter', format: 'csv' },
+    ],
+    ['get_balance_sheet', 'BalanceSheetAnswer', { date: range.toDate }],
+    [
+      'get_balance_sheet',
+      'BalanceSheetCsvAnswer',
+      { date: range.toDate, format: 'csv' },
+    ],
+    ['get_cash_flow_statement', 'CashFlowAnswer', range],
+    [
+      'get_cash_flow_statement',
+      'CashFlowCsvAnswer',
+      { ...range, format: 'csv' },
+    ],
+    ['get_changes_in_equity', 'ChangesInEquityAnswer', range],
+    [
+      'get_changes_in_equity',
+      'ChangesInEquityCsvAnswer',
+      { ...range, format: 'csv' },
+    ],
+  ];
+  const cov = coverage();
+  for (const [name, type, input] of cases) {
+    const errs: string[] = [];
+    const answer = JSON.parse(JSON.stringify(await read(name, input))) as Any;
+    check(
+      answer,
+      shapeOfExport('agent-tools/viewTypes.ts', type),
+      type,
+      errs,
+      cov
+    );
+    t.deepEqual(errs, [], `${name} ${JSON.stringify(input)}: a ${type}`);
+    t.deepEqual(offending(answer), [], `${name}: no profit words`);
+  }
+  const want = cases.flatMap(([, type]) => [
+    `${type}.title`,
+    `${type}.reportingPack`,
+  ]);
+  t.deepEqual(
+    want.filter((k) => !cov.seen.has(k)),
+    [],
+    'title and reportingPack on every answer type'
+  );
+});
+
 closeTestFyo(fyo, __filename);
+
+/* ------------------------------------------------------------------ */
+/* A company without the pack: unchanged                               */
+/* ------------------------------------------------------------------ */
+
+const std: Fyo = getTestFyo();
+
+test('a US company on the Standard chart: no pack, the words as before', async (t) => {
+  const options = await resolveSetupWizardOptions(std, {
+    country: 'United States',
+    companyName: 'Standard Chart Shop',
+    fiscalYearStart: '2026-01-01',
+  });
+  t.equal(
+    options.chartOfAccounts,
+    'Standard Chart of Accounts',
+    'the Standard chart stays the United States default'
+  );
+  await setupInstance(':memory:', options, std);
+  const run = async (tool: string, input: Record<string, unknown>) =>
+    (await invokeAgentTool(std, tool, input)).result as Any;
+  t.equal(
+    await std.getValue('AccountingSettings', 'reportingPack'),
+    null,
+    'no pack stored'
+  );
+  t.equal((await run('get_company_context', {})).reportingPack, null);
+  const range = { fromDate: '2026-01-01', toDate: '2026-12-31' };
+  const pl = await run('get_profit_and_loss', { ...range, format: 'csv' });
+  const bs = await run('get_balance_sheet', {
+    date: range.toDate,
+    format: 'csv',
+  });
+  t.deepEqual(
+    [
+      'title' in pl,
+      'reportingPack' in pl,
+      'title' in bs,
+      'reportingPack' in bs,
+    ],
+    [false, false, false, false],
+    'no title or reportingPack keys'
+  );
+  t.ok(
+    (pl.csv as string).includes('netProfit,Net Profit,Net Profit'),
+    'P&L CSV: Net Profit'
+  );
+  for (const row of [
+    'equity,Profit Brought Forward,Profit Brought Forward',
+    'equity,Profit for the Period,Profit for the Period',
+    'equity,Total Equity,Total Equity',
+    'total,Total Liability and Equity,Total Liability and Equity',
+  ]) {
+    t.ok((bs.csv as string).includes(row), `balance sheet CSV: ${row}`);
+  }
+  const ce = await run('get_changes_in_equity', range);
+  t.deepEqual(
+    (ce.columns as Any[]).map((c) => c.label),
+    ['Capital', 'Other equity', 'Retained earnings', 'Profit not yet closed'],
+    'changes in equity columns as before'
+  );
+});
+
+test('setup refuses the pack for another country', async (t) => {
+  const other: Fyo = getTestFyo();
+  try {
+    await resolveSetupWizardOptions(other, {
+      country: 'India',
+      companyName: 'Elsewhere Co',
+      chartOfAccounts: 'us-nonprofit',
+    });
+    t.fail('accepted');
+  } catch (e) {
+    t.ok(
+      /chartOfAccounts: "us-nonprofit" is a chart for US companies, not for India/.test(
+        (e as Error).message
+      ),
+      (e as Error).message
+    );
+  }
+  await other.close();
+});
+
+closeTestFyo(std, __filename);

@@ -544,6 +544,10 @@ function unreached(types: Iterable<string>, cov: Coverage) {
 // None today: the company gives every section rows in both years, a
 // setting per statement, and a comparison over the closed 2026.
 const UNREACHED_TOOLS: string[] = [];
+// #89: `title` and `reportingPack` are given only for a company on a
+// reporting pack; this company has none. testUsNonprofit walks a pack
+// company's answers against the same types and sees both.
+const PACK_ONLY_KEY = /^[A-Za-z]+Answer\.(title|reportingPack)$/;
 const UNREACHED_VIEWS: string[] = [];
 
 test('the types are concrete: no `any` in any shape the walk reads', (t) => {
@@ -581,7 +585,9 @@ test('every tool answer matches its type, key by key, both ways; every object pa
     } of ${reach.all}; ${cov.optional.size} optional keys)`
   );
   t.deepEqual(
-    [...cov.optional].filter((k) => !cov.seen.has(k)).sort(),
+    [...cov.optional]
+      .filter((k) => !cov.seen.has(k) && !PACK_ONLY_KEY.test(k))
+      .sort(),
     [],
     `every optional key present at least once (${cov.seen.size} of them)`
   );

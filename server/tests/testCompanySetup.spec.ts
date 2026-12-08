@@ -130,6 +130,11 @@ test('page mode, no company file: the server waits for the setup page', async (t
     ['USD', 'Standard Chart of Accounts'],
     'the US: USD, the standard chart'
   );
+  t.deepEqual(
+    us.charts,
+    ['United States - Nonprofit (net assets)', 'Standard Chart of Accounts'],
+    "#89: the US offers the nonprofit chart next to the standard one (the standard one stays the default)"
+  );
 
   const books = await call(
     'GET',

@@ -46,6 +46,8 @@ const PACK_MISMATCHES: Record<string, number> = {
   sg: 0,
   fr: 0,
   vn: 0,
+  // #89: the US nonprofit chart (its own file, by pack id).
+  'us-nonprofit': 0,
 };
 let seq = 0;
 const who = { agentId: 'roots-agent', reason: 'account type roots' };
@@ -271,7 +273,7 @@ function packMismatches(tree: Record<string, Any>): string[] {
 test('the chart packs offered at setup, read from their files', (t) => {
   const counts: Record<string, number> = {};
   for (const coa of getCOAList()) {
-    const code = coa.countryCode || 'standardCOA';
+    const code = coa.pack ?? (coa.countryCode || 'standardCOA');
     const pack = JSON.parse(
       fs.readFileSync(
         path.join(
