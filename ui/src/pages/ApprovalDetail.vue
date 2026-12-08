@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { focusAfter } from '../lib/focusHeading';
 /**
  * One single-document approval: the stored snapshot, hash, state and
  * decision, and (r36) what it signed it posts, checked against the draft.
@@ -21,6 +22,7 @@ import { usePageTitle } from '../lib/usePageTitle';
 import { when } from '../lib/format';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import {
+  approvalAgainVia,
   canRequestOwnAgain,
   refusalText,
   requestAgainBody,
@@ -167,6 +169,34 @@ const ownAgain = computed(() =>
 const askingAgain = ref(false);
 const askAgainError = ref('');
 const askedAgain = ref<Approval | null>(null);
+/**
+ * #87 S3-4 (Product/UX r168): the newer request for this document, asked
+ * for here just now or before (the server's askedAgainAs): linked in the
+ * place of the button.
+ */
+const newerRequest = computed(
+  () => askedAgain.value?.id ?? approval.value?.askedAgainAs ?? null
+);
+/** #87 (Product/UX r168): who asked again, for whose draft, after which. */
+const askedAgainText = computed(() => {
+  const g = approval.value?.askedAgain;
+  if (!g) return '';
+  const at = g.at ? when(g.at) : '';
+  const asked =
+    g.draftedBy && !samePerson(g.by, g.draftedBy)
+      ? t('own.askedAgainFor', { by: g.by, at, drafter: g.draftedBy })
+      : t('own.askedAgainBy', { by: g.by, at });
+  const check = g.earlier.signatureCheck;
+  const why =
+    g.earlier.status === 'approved' && (check === 'earlierKey' || check === 'noKey')
+      ? t('own.earlierKey', { id: g.earlier.id })
+      : g.earlier.status === 'approved' && check === 'invalid'
+      ? t('own.earlierInvalid', { id: g.earlier.id })
+      : '';
+  return why ? `${asked} ${why}` : asked;
+});
+const samePerson = (a: string, b: string) =>
+  a.trim().toLowerCase() === b.trim().toLowerCase();
 
 async function requestOwnAgain() {
   const a = approval.value;
@@ -181,6 +211,8 @@ async function requestOwnAgain() {
         requestAgainBody({ ...a, draftedBy: a.draftedBy }, session.name)
       )
     ).approval;
+    // S3-4: focus goes to the line that says so, not the page body.
+    void focusAfter('[data-test="own-requested-again"]');
   } catch (err) {
     askAgainError.value =
       err instanceof ApiError && !isTokenRefusal(err)
@@ -246,6 +278,7 @@ usePageTitle(() =>
           <StatusBadge
             :status="approval.status"
             :effective-status="approval.effectiveStatus"
+            :asked-again-as="approval.askedAgainAs"
           />
           <Badge v-if="approval.action === 'cancel'" variant="danger">
             {{ t('action.cancel') }}
@@ -331,8 +364,11 @@ usePageTitle(() =>
           </Button>
         </div>
       </Alert>
+      <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
+        askedAgainText
+      }}</Alert>
       <Alert
-        v-if="ownAgain && !askedAgain"
+        v-if="ownAgain && !newerRequest"
         tone="warn"
         data-test="own-request-again"
       >
@@ -348,13 +384,18 @@ usePageTitle(() =>
           </Button>
         </div>
       </Alert>
-      <Alert v-if="askedAgain" tone="ok" data-test="own-requested-again">
+      <Alert
+        v-if="newerRequest"
+        :tone="askedAgain ? 'ok' : 'info'"
+        tabindex="-1"
+        data-test="own-requested-again"
+      >
         {{ t('own.requestedAgain') }}
         <RouterLink
-          :to="{ name: 'detail', params: { id: askedAgain.id } }"
+          :to="{ name: 'detail', params: { id: newerRequest } }"
           class="underline"
           data-test="own-requested-again-link"
-          >{{ askedAgain.id }}</RouterLink
+          >{{ newerRequest }}</RouterLink
         >
       </Alert>
       <Alert
@@ -466,13 +507,7 @@ usePageTitle(() =>
         :posted="approval.posted"
         :drafted-by="approval.draftedBy"
         :effective-status="approval.effectiveStatus"
-        :again-via="
-          canRequestOwnAgain(approval)
-            ? 'ui'
-            : approval.draftedBy
-            ? null
-            : 'agent'
-        "
+        :again-via="approvalAgainVia(approval)"
       />
 
       <DecidePanel

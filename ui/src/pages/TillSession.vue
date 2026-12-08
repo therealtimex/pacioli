@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { focusAfter } from '../lib/focusHeading';
 /**
  * #21, `#/till/sessions/:name` (GET api/view/till-sessions/:name): one
  * till session. Its sales; once its
@@ -123,6 +124,8 @@ async function requestAgain() {
     );
     asked.value = out.batch?.id ?? '';
     await s.load();
+    // #87 S3-4 (Product/UX r168): focus goes to the line that says so.
+    void focusAfter('[data-test="till-session-asked"]');
   } catch (err) {
     askError.value =
       tillRefusalText(err) ??
@@ -262,7 +265,12 @@ const tieLabel = (r: NonNullable<TillSession['tie']>['rows'][number]) =>
           >{{ batch.data.value.supersededBy }}</router-link
         >
       </Alert>
-      <Alert v-if="asked" tone="ok" data-test="till-session-asked">
+      <Alert
+        v-if="asked"
+        tone="ok"
+        tabindex="-1"
+        data-test="till-session-asked"
+      >
         {{ t('till.session.asked') }}{{ ' '
         }}<router-link
           class="link id"

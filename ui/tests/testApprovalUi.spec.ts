@@ -12435,6 +12435,26 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       [true, false, false, false, false],
       "a UI draft's unverifiable approval: asked again from its page; an agent's (the agent asks), a current one, a cancel, a posted one: not"
     );
+    // #87 S2 (verifier r122 note 1): which sentence each page's
+    // DecisionRecord gets: who can ask again.
+    const { approvalAgainVia, batchAgainVia } = await import(
+      '../src/lib/ownDraft'
+    );
+    t.deepEqual(
+      [
+        approvalAgainVia(own),
+        approvalAgainVia({ ...own, draftedBy: null }),
+        approvalAgainVia({ ...own, action: 'cancel' }),
+        batchAgainVia({
+          summary: { till: { session: 'TILL-0007' } },
+          draftedBy: 'cashier:lan',
+        }),
+        batchAgainVia({ summary: {}, draftedBy: null }),
+        batchAgainVia({ summary: null, draftedBy: 'Lan Nguyen' }),
+      ],
+      ['ui', 'agent', null, 'till', 'agent', null],
+      "a UI draft this page can ask for: 'ui'; an agent's: 'agent'; a UI draft it can't: null (the general sentence); a till batch: 'till' (before its cashier drafter); an agent's batch: 'agent'; a UI batch: null"
+    );
     // #87 (verifier-2 r118): asked again by someone else, the request
     // names the draft's maker, not the person signed in.
     const { requestAgainBody } = await import('../src/lib/ownDraft');
@@ -12447,6 +12467,7 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       requestAgainBody(a, 'Minh Tran'),
       {
         draftedBy: 'Lan Nguyen',
+        askedBy: 'Minh Tran',
         reason:
           'Drafted in the approval UI by Lan Nguyen: JV-1001; asked again by Minh Tran',
         schemaName: 'JournalEntry',
@@ -14404,6 +14425,14 @@ test('ui r33 (#21): the till pages’ calls on the real routes, end to end on th
       ],
       `the session page: ask again, one click: the close route again with the recorded count and cash-out; no answer blocks it ("Not recorded"); Try again sends it under the same key; the new batch named (${askedId})`
     );
+    // #87 S3-4 (Product/UX r168): focus goes to the line naming it, found
+    // on the page when the real focusAfter would look.
+    await settle();
+    t.deepEqual(
+      focusChecks.filter((c) => c.sel === '[data-test="till-session-asked"]'),
+      [{ sel: '[data-test="till-session-asked"]', found: true }],
+      'after the press: focus to "asked again" with its batch, on the page'
+    );
   } finally {
     sp33.unmount();
   }
@@ -15335,6 +15364,171 @@ test('#86 (lead r165): a draft whose pricing or loyalty redemption changed since
         `${lang}: the Approve blocker in words`
       );
     }
+  } finally {
+    session.lang = before;
+  }
+  t.end();
+});
+
+test('#86 S3-5 and S4-3 (Product/UX r168): the drift worded per language from its facts; what was switched off can be switched back on', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const d = await import('../src/lib/drift');
+  const off = [
+    { kind: 'loyaltyProgram', program: 'Club', state: 'off' },
+  ] as const;
+  const usedUp = [
+    {
+      kind: 'loyaltyProgram',
+      program: 'Club',
+      state: 'usedUp',
+      used: 3,
+      limit: 3,
+    },
+    { kind: 'coupon', code: 'COUP50', state: 'usedUp' },
+  ] as const;
+  const english = ['loyalty program Club is disabled'];
+  const base = {
+    id: 'APR-1',
+    schemaName: 'SalesInvoice',
+    name: 'SINV-1',
+    status: 'pending',
+    effectiveStatus: 'stale',
+    action: 'submit',
+    posting: [
+      { account: 'Debtors', party: 'Loyal', debit: '150.00', credit: '0.00' },
+      { account: 'Sales', party: null, debit: '0.00', credit: '150.00' },
+    ],
+    postsDifferently: null,
+    postingChecked: true,
+    posted: null,
+    documentStatus: 'Draft',
+    current: true,
+    snapshotValid: true,
+    pricingDrift: english,
+  };
+  const file = path.join(root, 'ui/src/components/SignedPosting.vue');
+  const plain = (h: string) =>
+    h
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#39;/g, "'")
+      .replace(/&quot;/g, '"')
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ');
+  const before = session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      session.lang = lang;
+      const tl = (k: string, p?: Record<string, string | number>) =>
+        translate(lang, k, p);
+      const offText = plain(
+        await renderSfc(file, {
+          approval: { ...base, pricingDriftFacts: off },
+        })
+      );
+      t.ok(
+        offText.includes(
+          tl('signedPosting.pricingSwitchOn', {
+            why: tl('drift.loyaltyProgram.off', { program: 'Club' }),
+            names: 'Club',
+          })
+        ),
+        `${lang}: switched off, in its words, and "switch Club back on"`
+      );
+      t.notOk(
+        lang !== 'en' && offText.includes('is disabled'),
+        `${lang}: none of the server's English`
+      );
+      const upText = plain(
+        await renderSfc(file, {
+          approval: {
+            ...base,
+            pricingDrift: [
+              'loyalty program Club is used up (3 of 3 uses)',
+              'coupon COUP50 is used up',
+            ],
+            pricingDriftFacts: usedUp,
+          },
+        })
+      );
+      t.ok(
+        upText.includes(
+          tl('signedPosting.pricing', {
+            why: [
+              tl('drift.loyaltyProgram.usedUpOf', {
+                program: 'Club',
+                used: '3',
+                limit: '3',
+              }),
+              tl('drift.coupon.usedUp', { code: 'COUP50' }),
+            ].join('; '),
+          })
+        ),
+        `${lang}: used up: the count, no "switch back on"`
+      );
+      // Every fact kind and state has its words in every language.
+      const facts = [
+        ...(
+          ['gone', 'off', 'couponOnly', 'changed', 'notApplicable'] as const
+        ).map(
+          (state) =>
+            ({ kind: 'rule', rule: 'Pct', item: 'Pen', state } as const)
+        ),
+        ...(['gone', 'off', 'usedUp', 'notApplicable'] as const).map(
+          (state) => ({ kind: 'coupon', code: 'COUP50', state } as const)
+        ),
+        {
+          kind: 'loyaltyPoints',
+          balance: 20,
+          points: 50,
+          date: '2026-03-10',
+        } as const,
+        ...(['gone', 'off', 'usedUp'] as const).map(
+          (state) =>
+            ({ kind: 'loyaltyProgram', program: 'Club', state } as const)
+        ),
+      ];
+      const words = facts.map((f) => d.driftClause(f, tl));
+      t.deepEqual(
+        words.filter((w) => w.startsWith('drift.') || /\{\w+\}/.test(w)),
+        [],
+        `${lang}: all ${facts.length} facts in words, nothing left unfilled`
+      );
+      t.deepEqual(
+        [
+          'missing',
+          'cancelled',
+          'submitted',
+          'changed',
+          'posts differently',
+          'pricing changed',
+          'odd',
+        ]
+          .map((s) => d.itemStateText(s, tl))
+          .filter((w) => w.startsWith('batch.itemState.')),
+        [],
+        `${lang}: a batch item's state in words`
+      );
+    }
+    t.equal(
+      d.driftWords(undefined, english, (k) => k),
+      'loyalty program Club is disabled',
+      'no facts (an older server): its English, as before'
+    );
+    t.deepEqual(
+      d.switchedOff([
+        ...off,
+        { kind: 'coupon', code: 'COUP50', state: 'off' },
+        { kind: 'rule', rule: 'Pct', item: 'Pen', state: 'off' },
+        { kind: 'coupon', code: 'X', state: 'usedUp' },
+      ]),
+      ['Club', 'COUP50', 'Pct'],
+      'switched off: the program, the coupon and the rule; not one used up'
+    );
+    t.equal(
+      d.itemStateText('odd', (k) => k),
+      'odd',
+      'a state the page does not know: as given'
+    );
   } finally {
     session.lang = before;
   }
@@ -31056,7 +31250,7 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
         'cancelled',
         'confirmed',
         'odd',
-      ].map(historyEventKey),
+      ].map((e) => historyEventKey(e)),
     ],
     [
       [
@@ -31304,6 +31498,161 @@ test('ui r124 (#69 D1): payments and credits by case: foreign, a credit note, ro
   t.end();
 });
 
+test('#87 S3-4 and askedBy (Product/UX r168): asked again from the page under a replaced key: who asked, for whose draft; the old page links the new request, no button; focus to that line', async (t) => {
+  const { session } = await import('../src/lib/session');
+  const je = await draftJE(
+    '2026-04-21',
+    '41.00',
+    'r168 asked again (synthetic)'
+  );
+  const first = (
+    await api.requestApproval(APPROVER_TOKEN, {
+      draftedBy: 'Lan Pham (sample)',
+      reason: `UI draft ${je} (synthetic)`,
+      schemaName: 'JournalEntry',
+      name: je,
+    })
+  ).approval.id;
+  await api.decide(APPROVER_TOKEN, first, {
+    decision: 'approve',
+    approverId: 'Hoa (sample)',
+    reason: 'checked (synthetic)',
+  });
+  const REPLACED = 'test-approver-token-ui-r168-replaced-24680';
+  const sent: Record<string, unknown>[] = [];
+  const asking = {
+    ...api,
+    requestApproval: (
+      tk: string,
+      body: Parameters<typeof api.requestApproval>[1]
+    ) => {
+      sent.push(body);
+      return api.requestApproval(tk, body);
+    },
+  };
+  const useApi = {
+    'lib/useApi': { api: asking, token: () => REPLACED, handleError: String },
+  };
+  const beforeName = session.name;
+  const beforeLang = session.lang;
+  process.env.PACIOLI_APPROVER_TOKEN = REPLACED;
+  session.name = 'Minh Tran (sample)';
+  session.lang = 'en';
+  try {
+    const page = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${first}`,
+      { id: first },
+      useApi
+    );
+    let second = '';
+    try {
+      const offered = page.byTest('own-request-again-send').length;
+      await (
+        page.byTest('own-request-again-send')[0]?.props
+          .onClick as () => Promise<void>
+      )?.();
+      await settle();
+      const line = page
+        .byTest('own-requested-again')
+        .map((n) => textOf(n))
+        .join(' ');
+      second = line.match(/APR-\d+/)?.[0] ?? '';
+      t.deepEqual(
+        [
+          offered,
+          sent.map((b) => [b.draftedBy, b.askedBy]),
+          Boolean(second) && second !== first,
+          page.byTest('own-request-again-send').length,
+          focusChecks
+            .filter((c) => c.sel === '[data-test="own-requested-again"]')
+            .slice(-1),
+        ],
+        [
+          1,
+          [['Lan Pham (sample)', 'Minh Tran (sample)']],
+          true,
+          0,
+          [{ sel: '[data-test="own-requested-again"]', found: true }],
+        ],
+        `pressed once: Lan's draft, asked by Minh; the new request named (${second}), the button gone; focus to that line, on the page`
+      );
+    } finally {
+      page.unmount();
+    }
+    const next = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${second}`,
+      { id: second },
+      useApi
+    );
+    try {
+      const by = next
+        .byTest('asked-again-by')
+        .map((n) => textOf(n))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      t.ok(
+        by.startsWith('Asked again by Minh Tran (sample) at ') &&
+          by.endsWith(
+            `, for Lan Pham (sample)’s draft. ${first} was approved with an earlier approver key.`
+          ),
+        `the new one says who asked, for whose draft, and why: "${by}"`
+      );
+    } finally {
+      next.unmount();
+    }
+    const old = await mountApp(
+      'ApprovalDetail.vue',
+      `/a/${first}`,
+      { id: first },
+      useApi
+    );
+    try {
+      t.deepEqual(
+        [
+          old.byTest('own-request-again-send').length,
+          old.byTest('own-requested-again-link').map((n) => textOf(n).trim()),
+          [
+            old.where('data-status', 'askedAgain').length,
+            old.where('data-status', 'unverifiable').length,
+          ],
+          old.byTest('asked-again-by').length,
+        ],
+        [0, [second], [1, 0], 0],
+        'opened later, the old one: "Asked for approval again" with the new one linked, no button; its badge "Asked again" (neutral)'
+      );
+    } finally {
+      old.unmount();
+    }
+  } finally {
+    process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+    session.name = beforeName;
+    session.lang = beforeLang;
+  }
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'history.requestedAgain') !== 'history.requestedAgain' &&
+        translate(l, 'status.askedAgain') !== 'status.askedAgain'
+    ),
+    [true, true, true],
+    'History "Approval asked again" and the badge, in each language'
+  );
+  const { historyEventKey } = await import('../src/lib/settlements');
+  t.deepEqual(
+    [
+      historyEventKey('requested'),
+      historyEventKey('requested', true),
+      historyEventKey('approved', true),
+    ],
+    ['history.requested', 'history.requestedAgain', 'history.approved'],
+    'a request asked again in the UI says so in the History'
+  );
+  t.end();
+});
+
 test('#87 (lead r164): a decision with an earlier approver key is said as one, not as tampered', async (t) => {
   const { session } = await import('../src/lib/session');
   const record = path.join(root, 'ui/src/components/DecisionRecord.vue');
@@ -31421,7 +31770,53 @@ test('#87 (lead r164): a decision with an earlier approver key is said as one, n
     );
   }
   session.lang = 'en';
-  t.equal(translate('en', 'status.unverifiable'), 'Approve again');
+  // Product/UX r168 S3-1: not an order the owner can't carry out there.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map((l) =>
+      translate(l, 'status.unverifiable')
+    ),
+    ['Needs a new request', 'Cần xin duyệt lại', 'Wymaga nowej prośby'],
+    'the badge: needs a new request'
+  );
+  // S4-2: one action, one name, on the approval page and the till session page.
+  t.deepEqual(
+    (['en', 'vi', 'pl'] as const).map(
+      (l) =>
+        translate(l, 'own.requestAgain') ===
+        translate(l, 'till.session.requestAgain')
+    ),
+    [true, true, true],
+    'one name for asking again'
+  );
+  // S4-1: vi says "mã người duyệt" for the approver key.
+  t.notOk(
+    /khóa (phê|người) duyệt/.test(
+      [
+        'decision.signatureEarlierKey',
+        'decision.signatureNoKey',
+        'own.requestAgainText',
+        'till.session.againHelp',
+      ]
+        .map((k) => translate('vi', k))
+        .join(' ')
+    ),
+    'vi: no "khóa phê duyệt" / "khóa người duyệt"'
+  );
+  // Product/UX on f7d393ed (lead r169): vi says "agent", never "tác tử".
+  t.deepEqual(
+    Object.entries(TABLES.vi as Record<string, string>)
+      .filter(([, v]) => v.includes('tác tử'))
+      .map(([k]) => k),
+    [],
+    'vi: "agent" everywhere, no "tác tử"'
+  );
+  t.equal(
+    ['decision.approveAgainAgent', 'setup.refused.agent'].every((k) =>
+      translate('vi', k).includes('agent')
+    ),
+    true,
+    'vi: the two former "tác tử" lines say "agent"'
+  );
   t.equal(
     postingNotice({
       decision: { decision: 'approve' },

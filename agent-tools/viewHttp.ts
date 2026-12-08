@@ -2362,12 +2362,13 @@ async function documentView(
   document.importSource = await importSourceOf(fyo, schemaName, name);
 
   const approvals: DocumentApprovalRow[] = [];
-  for (const record of await listApprovalRecords(fyo, {
+  const records = await listApprovalRecords(fyo, {
     schemaName,
     name,
     limit: 100,
-  })) {
-    const a = await describeApproval(fyo, record);
+  });
+  for (const record of records) {
+    const a = await describeApproval(fyo, record, { siblings: records });
     approvals.push({
       id: a.id,
       action: a.action,
@@ -2380,6 +2381,11 @@ async function documentView(
       requestedBy: a.requestedBy,
       requestedAt: a.requestedAt,
       requestReason: a.requestReason,
+      // #87 (Product/UX r168): who asked again in the UI, and for which.
+      askedAgain: a.askedAgain
+        ? { by: a.askedAgain.by, earlier: a.askedAgain.earlier.id }
+        : null,
+      askedAgainAs: a.askedAgainAs,
       decision: a.decision,
       posted: a.posted,
       // #53: a confirm approval's order, as signed.
@@ -2471,9 +2477,11 @@ async function documentHistory(
     out.push({
       at: a.requestedAt,
       event: 'requested',
-      by: a.requestedBy,
+      // #87 (Product/UX r168): asked again in the UI: who pressed.
+      by: a.askedAgain?.by ?? a.requestedBy,
       ref: a.id,
       effectiveStatus: a.effectiveStatus,
+      ...(a.askedAgain ? { again: true } : {}),
     });
     if (a.decision)
       out.push({
