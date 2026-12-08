@@ -1605,5 +1605,12 @@ function switchCompany() {
     left: 0;
     right: auto;
   }
+  /* tools r122 (lead r121 S4 1): the cell's label ("What you can do",
+     "Việc có thể làm") on a line of its own, so the button is at the card's
+     left in every language and a long label doesn't push the panel off the
+     window at 390 px. */
+  .companies-acts[data-label]::before {
+    display: block;
+  }
 }
 </style>

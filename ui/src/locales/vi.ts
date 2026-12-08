@@ -2464,7 +2464,7 @@ export default language({
       'Đã mở đủ số công ty được mở cùng lúc. Hãy hỏi người quản lý bản cài đặt này.',
     'companies.refused.noDataDir':
       'Công ty gốc của bản cài đặt này chưa nằm trên tệp, nên chưa tạo thêm công ty được.',
-    'companies.col.actions': 'Thao tác',
+    'companies.col.actions': 'Việc có thể làm',
     'companies.col.archivedAt': 'Lưu trữ lúc',
     'companies.rename': 'Đổi tên',
     'companies.archive': 'Lưu trữ',

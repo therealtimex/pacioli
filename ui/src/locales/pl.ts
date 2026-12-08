@@ -2614,7 +2614,7 @@ export default language({
       'Otwarto już tyle firm, ile może być otwartych jednocześnie. Zapytaj osobę prowadzącą tę instalację.',
     'companies.refused.noDataDir':
       'Własna firma tej instalacji nie jest jeszcze w pliku, więc nie można założyć kolejnej.',
-    'companies.col.actions': 'Działania',
+    'companies.col.actions': 'Co możesz zrobić',
     'companies.col.archivedAt': 'Zarchiwizowano',
     'companies.rename': 'Zmień nazwę',
     'companies.archive': 'Archiwizuj',
