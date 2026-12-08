@@ -17,7 +17,10 @@ import { invokeAgentTool } from '../invoke';
 
 const fyo = getTestFyo();
 const read = (name: string) =>
-  fs.readFileSync(path.join(__dirname, 'fixtures', 'payment-apps', name), 'utf8');
+  fs.readFileSync(
+    path.join(__dirname, 'fixtures', 'payment-apps', name),
+    'utf8'
+  );
 const PAYPAL = read('paypal-synthetic.csv');
 const PAYPAL_FX = read('paypal-fx-synthetic.csv');
 const PAYPAL_FOREIGN = read('paypal-foreign-synthetic.csv');
@@ -29,7 +32,10 @@ const k = (label: string) => `apps-${label}-${++seq}`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-async function tool(name: string, input: Record<string, unknown>): Promise<Any> {
+async function tool(
+  name: string,
+  input: Record<string, unknown>
+): Promise<Any> {
   return (
     await invokeAgentTool(fyo, name, {
       ...(name.startsWith('import') ? { idempotencyKey: k(name), ...who } : {}),
@@ -37,7 +43,10 @@ async function tool(name: string, input: Record<string, unknown>): Promise<Any> 
     })
   ).result;
 }
-async function refusal(name: string, input: Record<string, unknown>): Promise<AgentToolError> {
+async function refusal(
+  name: string,
+  input: Record<string, unknown>
+): Promise<AgentToolError> {
   try {
     await tool(name, input);
   } catch (e) {
@@ -66,10 +75,20 @@ const pick = (lines: Any[]) =>
     )
     .map((l) => [l.kind, l.amount, l.reference, l.counterAccount ?? null]);
 
-async function account(name: string, parentAccount: string, accountType: string) {
+async function account(
+  name: string,
+  parentAccount: string,
+  accountType: string
+) {
   const rootType = await fyo.getValue('Account', parentAccount, 'rootType');
   await fyo.doc
-    .getNewDoc('Account', { name, parentAccount, rootType, isGroup: false, accountType })
+    .getNewDoc('Account', {
+      name,
+      parentAccount,
+      rootType,
+      isGroup: false,
+      accountType,
+    })
     .sync();
 }
 
@@ -155,13 +174,32 @@ test('paypal: the issue example, a refund, pending/denied/memo rows, a payout', 
     transferAccount: 'Checking',
   });
   t.deepEqual(
-    [r.created, r.rows.imported, r.rows.skipped.pending, r.rows.skipped.denied, r.rows.skipped.memo, r.rows.skipped.held],
+    [
+      r.created,
+      r.rows.imported,
+      r.rows.skipped.pending,
+      r.rows.skipped.denied,
+      r.rows.skipped.memo,
+      r.rows.skipped.held,
+    ],
     [5, 3, [3], [5], [6], []],
     'three rows imported as five lines; pending, denied and memo rows counted by row'
   );
-  t.deepEqual(r.totals, { gross: '40.00', fees: '-1.80', transfers: '-500.00', net: '-461.80' });
-  t.deepEqual([r.openingBalance, r.closingBalance], ['500.00', '38.20'], "balances from PayPal's Balance column");
-  t.deepEqual([r.feeAccount, r.feeAccountSource, r.transferAccount], ['Payment App Fees', 'given', 'Checking']);
+  t.deepEqual(r.totals, {
+    gross: '40.00',
+    fees: '-1.80',
+    transfers: '-500.00',
+    net: '-461.80',
+  });
+  t.deepEqual(
+    [r.openingBalance, r.closingBalance],
+    ['500.00', '38.20'],
+    "balances from PayPal's Balance column"
+  );
+  t.deepEqual(
+    [r.feeAccount, r.feeAccountSource, r.transferAccount],
+    ['Payment App Fees', 'given', 'Checking']
+  );
   t.equal(r.postedToLedger, false);
   const lines = await linesOf('PayPal');
   t.deepEqual(
@@ -177,7 +215,11 @@ test('paypal: the issue example, a refund, pending/denied/memo rows, a payout', 
   );
   const byRef = (ref: string, kind: string) =>
     lines.find((l) => l.reference === ref && l.kind === kind);
-  t.equal(byRef('1AA00000000000001', 'Gross').counterparty, 'Example Customer A', 'the name in the export');
+  t.equal(
+    byRef('1AA00000000000001', 'Gross').counterparty,
+    'Example Customer A',
+    'the name in the export'
+  );
 
   // The example's fee line drafts to the fee account without `account`.
   const fee = await tool('create_draft_from_bank_line', {
@@ -214,7 +256,12 @@ test('paypal: another currency', async (t) => {
     feeAccount: 'Payment App Fees',
   });
   t.deepEqual(
-    [foreign.code, foreign.details?.field, foreign.details?.bankCode, foreign.details?.rows],
+    [
+      foreign.code,
+      foreign.details?.field,
+      foreign.details?.bankCode,
+      foreign.details?.rows,
+    ],
     ['VALIDATION_ERROR', 'content', 'BANK_CURRENCY_MISMATCH', [3, 4]],
     'GBP rows without conversion rows: refused with their row numbers'
   );
@@ -227,10 +274,22 @@ test('paypal: another currency', async (t) => {
   });
   t.deepEqual(
     fx.converted,
-    [{ row: 2, transactionId: '2BB00000000000001', from: 'EUR 48.00', to: 'USD 51.84', rate: '1.080000' }],
+    [
+      {
+        row: 2,
+        transactionId: '2BB00000000000001',
+        from: 'EUR 48.00',
+        to: 'USD 51.84',
+        rate: '1.080000',
+      },
+    ],
     "converted at the export's own figures, and said so"
   );
-  t.equal(fx.feeAccountSource, 'remembered', 'the paypal fee account is remembered across accounts');
+  t.equal(
+    fx.feeAccountSource,
+    'remembered',
+    'the paypal fee account is remembered across accounts'
+  );
   t.deepEqual(
     pick(await linesOf('PayPal Two')).map((l) => l.slice(0, 2)),
     [
@@ -250,7 +309,12 @@ test('venmo: business statement', async (t) => {
     transferAccount: 'Checking',
   });
   t.deepEqual(
-    [r.rows.imported, r.rows.skipped.pending, r.rows.skipped.notBalance, r.feeAccountSource],
+    [
+      r.rows.imported,
+      r.rows.skipped.pending,
+      r.rows.skipped.notBalance,
+      r.feeAccountSource,
+    ],
     [3, [8], [7], 'given'],
     'a pending row and a card-funded payment are not imported'
   );
@@ -294,22 +358,35 @@ test('eventbrite: orders, both fees, tax on fees, payout, reserve', async (t) =>
     ],
     'gross, Eventbrite service fee, processing fee, tax on fees: each its own line'
   );
-  t.deepEqual(lines[lines.length - 1], ['Transfer', '-50.00', '5000000001', 'Checking'], 'the payout');
+  t.deepEqual(
+    lines[lines.length - 1],
+    ['Transfer', '-50.00', '5000000001', 'Checking'],
+    'the payout'
+  );
   t.equal(r.totals.net, '2.73');
 });
 
 test('zelle: the counterparty feeds suggest_matches', async (t) => {
-  await fyo.doc.getNewDoc('Party', { name: 'Example Customer D', role: 'Customer' }).sync();
+  await fyo.doc
+    .getNewDoc('Party', { name: 'Example Customer D', role: 'Customer' })
+    .sync();
   await tool('import_bank_statement', {
     account: 'Checking',
-    content: 'date,amount,description\n2026-01-12,75.00,Zelle payment from Example Customer D Conf# ab12cd34\n',
+    content:
+      'date,amount,description\n2026-01-12,75.00,Zelle payment from Example Customer D Conf# ab12cd34\n',
     mapping: { date: 'date', amount: 'amount', description: 'description' },
   });
-  const [line] = (await linesOf('Checking')).filter((l: Any) => l.amount === '75.00');
+  const [line] = (await linesOf('Checking')).filter(
+    (l: Any) => l.amount === '75.00'
+  );
   const s = await tool('suggest_matches', { line: line.name });
   t.deepEqual(
     [s.counterparty, s.partyMatch, s.suggestedDraft],
-    ['Example Customer D', 'Example Customer D', { type: 'Payment', party: 'Example Customer D' }]
+    [
+      'Example Customer D',
+      'Example Customer D',
+      { type: 'Payment', party: 'Example Customer D' },
+    ]
   );
 });
 

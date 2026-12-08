@@ -35,9 +35,11 @@ import { ValidationError } from 'fyo/utils/errors';
 import {
   BankError,
   BankLine,
+  MatchCandidate,
   createDraftFromBankLine,
   getBankLine,
   getBankReconciliation,
+  importBankLines,
   importBankStatementCsv,
   listUnreconciledBankLines,
   reconcileBankLine,
@@ -45,7 +47,12 @@ import {
   unreconcileBankLine,
   MATCH_WINDOW_DAYS,
 } from 'models/bank/bankStatement';
-import { BankCsvMapping, parseBankCsv, parseCsv } from 'models/bank/csv';
+import {
+  BankCsvMapping,
+  ParsedBankLine,
+  parseBankCsv,
+  parseCsv,
+} from 'models/bank/csv';
 import { Money } from 'pesa';
 import { getCurrencyMinorUnit } from 'utils/currency';
 import { AccountRefReason, resolveAccountRef } from '../imports/accounts';
@@ -54,6 +61,15 @@ import {
   NormalizedStatement,
   normalizeStatement,
 } from '../imports/bankLayouts';
+import {
+  APP_DATE_FORMATS,
+  AppStatement,
+  PAYMENT_APP_LAYOUTS,
+  PaymentAppLayout,
+  nameKey,
+  parsePaymentApp,
+  zelleCounterparty,
+} from '../imports/paymentApps';
 import {
   AgentToolError,
   BANK_CODES,
@@ -138,6 +154,16 @@ export function serializeLine(fyo: Fyo, line: BankLine) {
     status: line.status,
     payment: line.payment,
     journalEntry: line.journalEntry,
+    // #92: payment-app lines (PayPal, Venmo, Eventbrite) only.
+    ...(line.kind
+      ? {
+          kind: line.kind,
+          externalId: line.externalId,
+          counterAccount: line.counterAccount,
+          counterparty: line.counterparty,
+          layout: line.layout,
+        }
+      : {}),
   };
 }
 
@@ -183,8 +209,35 @@ const importInput = s.object({
   mapping: s.optional(mappingSpec),
   layout: s.optional(
     s.enum(
-      BANK_LAYOUTS,
-      '"vcb": a Vietcombank account statement (sao kê) as exported, converted with `yarn xlsx:csv` if it is .xlsx or .xls (the DigiBiz export, Excel 97–2003: read as is, the same lines as when saved as .xlsx). The header, balances and currency are found in the file; give no mapping.'
+      [...BANK_LAYOUTS, ...PAYMENT_APP_LAYOUTS] as const,
+      '"vcb": a Vietcombank account statement (sao kê) as exported, converted with `yarn xlsx:csv` if it is .xlsx or .xls (the DigiBiz export, Excel 97–2003: read as is, the same lines as when saved as .xlsx). The header, balances and currency are found in the file; give no mapping. "paypal" (PayPal Activity Download CSV), "venmo" (Venmo statement CSV, business or personal) and "eventbrite" (Eventbrite payout export): `account` is the app\'s own Bank-type account (e.g. "PayPal"); each row becomes lines that sum to its net: a Gross line (to income or the party), a Fee line per fee (drafts to feeAccount), a Transfer line per payout or bank transfer (drafts to transferAccount and matches the bank statement\'s own line). Pending, held, denied and memo rows are not imported (counted in rows.skipped); a row already imported (its transaction id on this account) is skipped (rows.duplicateRows).'
+    )
+  ),
+  feeAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'paypal/venmo/eventbrite: the expense account fee lines draft to (name or code). Default: the one used at the last import with the same layout. Required when the file has fees and there is no default.',
+    })
+  ),
+  feeTaxAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        "eventbrite: the account for Eventbrite's tax on its fees (its own Fee line). Default: feeAccount.",
+    })
+  ),
+  transferAccount: s.optional(
+    s.string({
+      max: 200,
+      description:
+        'paypal/venmo/eventbrite: the Bank account payouts go to (name or code). Transfer lines then draft a journal entry to it without `account`. Optional.',
+    })
+  ),
+  dateFormat: s.optional(
+    s.enum(
+      APP_DATE_FORMATS,
+      'paypal/venmo/eventbrite: how slashed dates in the export read. Default MM/DD/YYYY (US exports); ISO dates are always read.'
     )
   ),
   currency: s.optional(
@@ -268,11 +321,36 @@ export const importBankStatement: WriteTool = {
       fyo,
       args.account
     );
+    const appOnly = (
+      ['feeAccount', 'feeTaxAccount', 'transferAccount', 'dateFormat'] as const
+    ).filter((f) => args[f] !== undefined);
+    const isApp = (PAYMENT_APP_LAYOUTS as readonly string[]).includes(
+      args.layout ?? ''
+    );
+    if (appOnly.length && !isApp) {
+      throw validationError(
+        appOnly.map((field) => ({
+          field,
+          message: 'applies only to layout paypal, venmo or eventbrite',
+        }))
+      );
+    }
+    if (isApp) {
+      if (args.mapping)
+        throw fieldError('mapping', 'give a mapping or a layout, not both');
+      return await importPaymentApp(
+        fyo,
+        args,
+        args.layout as PaymentAppLayout,
+        account,
+        accountCurrency
+      );
+    }
     if (args.layout) {
       if (args.mapping)
         throw fieldError('mapping', 'give a mapping or a layout, not both');
       const normalized = normalizeStatement(
-        args.layout,
+        args.layout as typeof BANK_LAYOUTS[number],
         parseCsv(args.content),
         (currency) =>
           getCurrencyMinorUnit(currency ?? accountCurrency)?.decimals ?? 2
@@ -367,6 +445,262 @@ export const importBankStatement: WriteTool = {
 };
 
 /* ------------------------------------------------------------------ */
+/* Payment apps (#92): paypal, venmo, eventbrite                        */
+/* ------------------------------------------------------------------ */
+
+/** A leaf account given by name or code, or a refusal on `field`. */
+async function leafAccount(fyo: Fyo, field: string, value: string) {
+  const res = await resolveAccountRef(fyo, value);
+  if (!res.ok) {
+    throw fieldError(field, res.message, 'VALIDATION_ERROR', {
+      bankCode: accountRefCode(res.reason),
+    });
+  }
+  return res.name;
+}
+
+const FEE_TAX_PREFIX = 'Eventbrite tax on fees';
+
+/**
+ * The fee account used at the last import with this layout (any app
+ * account): the default the tool remembers. Read from the fee lines
+ * themselves, so there is no separate store.
+ */
+async function rememberedFeeAccount(
+  fyo: Fyo,
+  layout: PaymentAppLayout
+): Promise<string | null> {
+  const rows = (await fyo.db.getAllRaw(BANK_LINE, {
+    fields: ['counterAccount', 'description'],
+    filters: { layout, kind: 'Fee', counterAccount: ['!=', ''] },
+    orderBy: 'created',
+    order: 'desc',
+    limit: 50,
+  })) as { counterAccount?: string; description?: string }[];
+  const row = rows.find(
+    (r) => !(r.description ?? '').startsWith(FEE_TAX_PREFIX)
+  );
+  return row?.counterAccount ?? null;
+}
+
+/** Transaction ids already imported on the account. */
+async function importedIds(fyo: Fyo, account: string, ids: string[]) {
+  const seen = new Set<string>();
+  for (let i = 0; i < ids.length; i += 500) {
+    const rows = (await fyo.db.getAllRaw(BANK_LINE, {
+      fields: ['externalId'],
+      filters: { account, externalId: ['in', ids.slice(i, i + 500)] },
+    })) as { externalId: string }[];
+    rows.forEach((r) => seen.add(r.externalId));
+  }
+  return seen;
+}
+
+async function importPaymentApp(
+  fyo: Fyo,
+  args: ImportArgs,
+  layout: PaymentAppLayout,
+  account: string,
+  accountCurrency: string
+) {
+  if (args.currency && args.currency.toUpperCase() !== accountCurrency) {
+    throw fieldError(
+      'currency',
+      `account ${account} is in ${accountCurrency}, not ${args.currency}`,
+      'VALIDATION_ERROR',
+      { bankCode: 'BANK_CURRENCY_MISMATCH', currency: args.currency }
+    );
+  }
+  const decimals = getCurrencyMinorUnit(accountCurrency)?.decimals ?? 2;
+  const parsed = parsePaymentApp(layout, parseCsv(args.content), {
+    currency: accountCurrency,
+    decimals,
+    dateFormat: args.dateFormat,
+  });
+  if ('error' in parsed) {
+    throw fieldError('content', parsed.error, 'VALIDATION_ERROR', {
+      ...(parsed.bankCode ? { bankCode: parsed.bankCode } : {}),
+      ...(parsed.rows ? { rows: parsed.rows } : {}),
+      ...(parsed.currencies ? { currencies: parsed.currencies } : {}),
+    });
+  }
+
+  // Re-import: a row whose transaction id is on this account already.
+  const seen = await importedIds(fyo, account, [...parsed.rowsById.keys()]);
+  const duplicateRows = [...seen]
+    .flatMap((id) => parsed.rowsById.get(id) ?? [])
+    .sort((a, b) => a - b);
+  const fresh = parsed.lines.filter((l) => !seen.has(l.externalId));
+
+  // Fee and transfer accounts.
+  const freshFees = fresh.some((l) => l.kind === 'Fee');
+  let feeAccount: string | null = null;
+  let feeAccountSource: 'given' | 'remembered' | null = null;
+  if (args.feeAccount) {
+    feeAccount = await leafAccount(fyo, 'feeAccount', args.feeAccount);
+    feeAccountSource = 'given';
+  } else if (parsed.hasFees) {
+    feeAccount = await rememberedFeeAccount(fyo, layout);
+    feeAccountSource = feeAccount ? 'remembered' : null;
+  }
+  if (freshFees && !feeAccount) {
+    throw fieldError(
+      'feeAccount',
+      `the ${layout} file has fees and there is no fee account: give feeAccount (the expense account fees go to, e.g. "Bank Fees"); later ${layout} imports remember it. Nothing was imported.`
+    );
+  }
+  const feeTaxAccount = args.feeTaxAccount
+    ? await leafAccount(fyo, 'feeTaxAccount', args.feeTaxAccount)
+    : feeAccount;
+  let transferAccount: string | null = null;
+  if (args.transferAccount) {
+    const bank = await bankAccountOf(fyo, args.transferAccount).catch(
+      (error: unknown) => {
+        if (error instanceof AgentToolError) {
+          throw fieldError(
+            'transferAccount',
+            error.message.replace(/^account: /, ''),
+            'VALIDATION_ERROR',
+            { bankCode: error.details?.bankCode }
+          );
+        }
+        throw error;
+      }
+    );
+    if (bank.name === account) {
+      throw fieldError(
+        'transferAccount',
+        `the bank account payouts go to cannot be ${account} itself`
+      );
+    }
+    transferAccount = bank.name;
+  }
+
+  const lines: ParsedBankLine[] = fresh.map((l) => ({
+    row: l.row,
+    date: l.date,
+    amount: l.amount,
+    description: l.description,
+    reference: l.externalId.replace(/^payout:/, ''),
+    extra: {
+      kind: l.kind,
+      externalId: l.externalId,
+      counterAccount:
+        l.kind === 'Fee'
+          ? l.feeRole === 'feeTax'
+            ? feeTaxAccount
+            : feeAccount
+          : l.kind === 'Transfer'
+          ? transferAccount
+          : null,
+      counterparty: l.counterparty || null,
+      layout,
+    },
+  }));
+
+  const rows = {
+    inFile: parsed.rowsImported + Object.values(parsed.skipped).flat().length,
+    imported: new Set(fresh.map((l) => l.row)).size,
+    duplicateRows,
+    skipped: parsed.skipped,
+  };
+  const info = {
+    layout,
+    headerRow: parsed.headerRow,
+    columns: parsed.columns,
+    rows,
+    totals: parsed.totals,
+    feeAccount,
+    feeAccountSource,
+    feeTaxAccount: parsed.hasFeeTax ? feeTaxAccount : null,
+    transferAccount,
+    converted: parsed.converted,
+    openingBalance: parsed.openingBalance,
+    closingBalance: parsed.closingBalance,
+    balanceNote: parsed.balanceNote,
+    ...(layout === 'eventbrite' ? { reserveHeld: parsed.reserveHeld } : {}),
+  };
+
+  if (args.dryRun) {
+    return {
+      result: {
+        dryRun: true,
+        account,
+        currency: accountCurrency,
+        ...info,
+        linesInFile: parsed.lines.length,
+        lines: lines.map((l) => ({
+          row: l.row,
+          date: l.date,
+          kind: l.extra!.kind,
+          amount: l.amount,
+          description: l.description,
+          reference: l.reference,
+          counterAccount: l.extra!.counterAccount,
+          counterparty: l.extra!.counterparty,
+          duplicate: false,
+        })),
+      },
+      reference: null,
+    };
+  }
+
+  if (!lines.length) {
+    return {
+      result: {
+        statement: null,
+        account,
+        currency: accountCurrency,
+        linesInFile: parsed.lines.length,
+        created: 0,
+        duplicates: parsed.lines.length,
+        createdLines: [],
+        duplicateLines: [],
+        ...info,
+        postedToLedger: false,
+      },
+      reference: null,
+    };
+  }
+
+  const result = await bankCall(() =>
+    importBankLines(fyo, {
+      account,
+      lines,
+      source: args.source,
+      currency: accountCurrency,
+      openingBalance: args.openingBalance ?? parsed.openingBalance ?? undefined,
+      closingBalance: args.closingBalance ?? parsed.closingBalance ?? undefined,
+    })
+  );
+  const kinds = new Map<string, string>();
+  for (const name of result.created) {
+    const line = await getBankLine(fyo, name);
+    kinds.set(name, line.kind ?? '');
+  }
+  return {
+    result: {
+      statement: result.statement,
+      account,
+      currency: accountCurrency,
+      linesInFile: parsed.lines.length,
+      created: result.created.length,
+      duplicates: result.duplicates.length + (parsed.lines.length - lines.length),
+      createdLines: result.created.map((name) => ({
+        name,
+        kind: kinds.get(name),
+      })),
+      duplicateLines: result.duplicates,
+      ...info,
+      postedToLedger: false,
+    },
+    reference: result.statement
+      ? { schemaName: BANK_STATEMENT, name: result.statement }
+      : null,
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* Reads                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -458,16 +792,40 @@ const suggestInput = s.object({
 export const suggestMatchesTool: ReadTool = {
   name: 'suggest_matches',
   kind: 'read',
-  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line. Best first: reference matches, then nearest date. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
+  description: `Posted Payments and JournalEntries a bank line can be reconciled to: same bank account, same signed amount (on a foreign-currency account, the same signed foreign amount: the line's foreignAmount against what the document posted to the account in its currency, foreignDebit - foreignCredit; only journal entries post to a foreign account), dated within windowDays (default ${MATCH_WINDOW_DAYS}) of the line, not cleared by another line on this account. Best first: reference matches, then the line's party (partyMatches), then nearest date. counterparty is the other party's name: from a payment-app export (PayPal Name, Venmo From/To), or read from a Zelle line's description ("Zelle payment from …", "ZELLE TO … ON 01/15", "Zelle Transfer Conf# …; …"); partyMatch is the Party with that name (case and punctuation ignored), else null; with no candidate and a partyMatch, suggestedDraft is a Payment for that party. A document dated earlier (e.g. a cheque cleared weeks later) can still be reconciled: look wider with windowDays. Empty: post the missing payment (create_draft_payment against the invoice, or create_draft_from_bank_line), then reconcile.`,
   input: suggestInput,
   async run(ctx, input: InferShape<typeof suggestInput.shape>) {
     const line = await bankCall(() => getBankLine(ctx.fyo, input.line));
     const windowDays = input.windowDays ?? MATCH_WINDOW_DAYS;
     const candidates = await bankCall(() => suggestMatches(ctx.fyo, line.name, windowDays));
+    // #92: the other party, from the export or a Zelle description.
+    const counterparty = line.counterparty || zelleCounterparty(line.description);
+    let partyMatch: string | null = null;
+    if (counterparty) {
+      const key = nameKey(counterparty);
+      const parties = (await ctx.fyo.db.getAllRaw('Party', {
+        fields: ['name'],
+      })) as { name: string }[];
+      partyMatch = parties.find((p) => nameKey(p.name) === key)?.name ?? null;
+    }
+    const ranked = candidates
+      .map((c, i) => ({ c, i, party: !!partyMatch && c.party === partyMatch }))
+      .sort(
+        (a, b) =>
+          Number(b.c.referenceMatches) - Number(a.c.referenceMatches) ||
+          Number(b.party) - Number(a.party) ||
+          a.i - b.i
+      );
     return {
       line: serializeLine(ctx.fyo, line),
       windowDays,
-      candidates: candidates.map((c) => ({
+      counterparty: counterparty ?? null,
+      partyMatch,
+      suggestedDraft:
+        !candidates.length && partyMatch && line.kind !== 'Fee' && line.kind !== 'Transfer'
+          ? { type: PAYMENT, party: partyMatch }
+          : null,
+      candidates: ranked.map(({ c, party }) => ({
         schemaName: c.schemaName,
         name: c.name,
         date: c.date,
@@ -477,6 +835,7 @@ export const suggestMatchesTool: ReadTool = {
         reference: c.reference,
         dayDistance: c.dayDistance,
         referenceMatches: c.referenceMatches,
+        partyMatches: party,
         withinReconcileWindow: c.dayDistance <= MATCH_WINDOW_DAYS,
       })),
     };
@@ -655,7 +1014,8 @@ type DraftArgs = InferShape<typeof draftInput.shape>;
  */
 async function checkDraftArgs(
   fyo: Fyo,
-  args: DraftArgs
+  args: DraftArgs,
+  lineAccount: string | null = null
 ): Promise<string | undefined> {
   const issues: FieldIssue[] = [];
   const onlyFor = (field: keyof DraftArgs, type: string) => {
@@ -687,9 +1047,12 @@ async function checkDraftArgs(
     });
   }
 
-  const ledgerAccount = args.type === PAYMENT ? args.partyAccount : args.account;
+  // #92: a payment-app fee or transfer line names its own account (the fee
+  // account, the bank payouts go to); an `account` given still wins.
+  const ledgerAccount =
+    args.type === PAYMENT ? args.partyAccount : args.account ?? lineAccount ?? undefined;
   const ledgerField = args.type === PAYMENT ? 'partyAccount' : 'account';
-  if (args.type === JOURNAL_ENTRY && !args.account) {
+  if (args.type === JOURNAL_ENTRY && !ledgerAccount) {
     issues.push({ field: 'account', message: 'required for type JournalEntry' });
   }
   let resolved: string | undefined;
@@ -743,8 +1106,20 @@ export const createDraftFromBankLineTool: WriteTool = {
       };
     }
 
-    const ledgerAccount = await checkDraftArgs(fyo, args);
+    const stored = await loadRaw(fyo, BANK_LINE, args.line);
+    const ledgerAccount = await checkDraftArgs(
+      fyo,
+      args,
+      (stored?.counterAccount as string) || null
+    );
     const existing = await bankCall(() => getBankLine(fyo, args.line));
+    if (
+      args.type === JOURNAL_ENTRY &&
+      existing.status === 'Unreconciled' &&
+      ledgerAccount
+    ) {
+      await assertTransferNotDrafted(fyo, existing, ledgerAccount);
+    }
     if (existing.status === 'Drafted') {
       const schemaName = existing.payment ? PAYMENT : JOURNAL_ENTRY;
       const name = (existing.payment ?? existing.journalEntry) as string;
@@ -793,6 +1168,95 @@ export const createDraftFromBankLineTool: WriteTool = {
     };
   },
 };
+
+/**
+ * #92: a transfer between two Bank or Cash accounts (PayPal → bank) is one
+ * journal entry, reconciled once on each account. Before drafting it from
+ * one side, refuse when the other side already has it:
+ * - a posted journal entry on both accounts for this line's amount, not
+ *   cleared on this account (suggest_matches finds it): reconcile to it;
+ * - a draft journal entry made from a line of the other account (that line
+ *   is Drafted) that moves this line's amount between the two accounts:
+ *   post it, then reconcile this line to it.
+ * Nothing is created in either case (CONFLICT, bankCode
+ * BANK_TRANSFER_ALREADY_DRAFTED).
+ */
+async function assertTransferNotDrafted(
+  fyo: Fyo,
+  line: BankLine,
+  counterAccount: string
+) {
+  const type = (await fyo.db.get('Account', counterAccount, ['accountType'])) as {
+    accountType?: string;
+  };
+  if (!['Bank', 'Cash'].includes(type.accountType ?? '')) return;
+
+  // This line's movement as a JE row on its account: debit − credit.
+  const movesHere = async (je: string) => {
+    const rows = (await fyo.db.getAllRaw('JournalEntryAccount', {
+      fields: ['account', 'debit', 'credit', 'foreignDebit', 'foreignCredit'],
+      filters: { parent: je },
+    })) as Record<string, unknown>[];
+    if (!rows.some((r) => r.account === counterAccount)) return false;
+    const here = rows.filter((r) => r.account === line.account);
+    if (!here.length) return false;
+    const sum = here.reduce(
+      (acc, r) =>
+        line.currency
+          ? acc
+              .add(String(r.foreignDebit ?? 0))
+              .sub(String(r.foreignCredit ?? 0))
+          : acc.add((r.debit ?? 0) as string).sub((r.credit ?? 0) as string),
+      fyo.pesa(0)
+    );
+    return sum.eq(line.currency ? line.foreignAmount ?? fyo.pesa(0) : line.amount);
+  };
+
+  const posted: MatchCandidate[] = await suggestMatches(fyo, line.name);
+  for (const c of posted) {
+    if (c.schemaName === 'JournalEntry' && (await movesHere(c.name))) {
+      throw conflict(
+        `line: the transfer is already posted as JournalEntry ${c.name} (between ${line.account} and ${counterAccount}); reconcile this line to it with reconcile_bank_line instead. Nothing was created.`,
+        {
+          field: 'line',
+          bankCode: 'BANK_TRANSFER_ALREADY_DRAFTED',
+          schemaName: JOURNAL_ENTRY,
+          name: c.name,
+          posted: true,
+        }
+      );
+    }
+  }
+
+  const others = (await fyo.db.getAllRaw(BANK_LINE, {
+    fields: ['name', 'date', 'journalEntry'],
+    filters: { account: counterAccount, status: 'Drafted' },
+  })) as { name: string; date: string; journalEntry?: string }[];
+  for (const other of others) {
+    if (!other.journalEntry) continue;
+    const je = await loadRaw(fyo, JOURNAL_ENTRY, other.journalEntry);
+    if (!je || je.cancelled) continue;
+    const days = Math.abs(
+      (Date.parse(String(other.date).slice(0, 10)) - Date.parse(line.date)) /
+        86_400_000
+    );
+    if (days > MATCH_WINDOW_DAYS) continue;
+    if (!(await movesHere(other.journalEntry))) continue;
+    throw conflict(
+      `line: this transfer is already drafted as JournalEntry ${other.journalEntry} from bank line ${other.name} on ${counterAccount}; ${
+        je.submitted ? 'it is posted' : 'post it (request_approval, submit_document)'
+      }, then reconcile this line to it with reconcile_bank_line. Nothing was created.`,
+      {
+        field: 'line',
+        bankCode: 'BANK_TRANSFER_ALREADY_DRAFTED',
+        schemaName: JOURNAL_ENTRY,
+        name: other.journalEntry,
+        line: other.name,
+        posted: !!je.submitted,
+      }
+    );
+  }
+}
 
 /** The bankCode for an account name or code that resolves to no leaf. */
 function accountRefCode(reason: AccountRefReason): string {
