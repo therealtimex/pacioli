@@ -12,7 +12,12 @@ import setupInstance from 'setup/setupInstance';
 import test from 'tape';
 import { getTestFyo } from 'tests/helpers';
 import { AgentToolError } from '../errors';
-import { parseAppDate, zelleCounterparty } from '../imports/paymentApps';
+import { parseCsv } from 'models/bank/csv';
+import {
+  parseAppDate,
+  parsePaypal,
+  zelleCounterparty,
+} from '../imports/paymentApps';
 import { invokeAgentTool } from '../invoke';
 
 const fyo = getTestFyo();
@@ -107,6 +112,91 @@ test('setup: United States company, app and bank accounts', async (t) => {
   await account('Payment App Fees', 'Indirect Expenses', '');
   await account('Fee Tax', 'Indirect Expenses', '');
   t.equal(fyo.singles.SystemSettings?.currency, 'USD');
+});
+
+// v2 (agent-dev reading P1): the statement's opening and closing come from
+// the oldest and newest rows, whichever way the export lists them, also when
+// every row is on one day. Opening 100.00; +10.00 at 09:00, +20.00 at 15:00.
+const HEAD =
+  '"Date","Time","TimeZone","Name","Type","Status","Currency","Gross","Fee","Net","Transaction ID","Balance"';
+const row = (
+  date: string,
+  time: string,
+  id: string,
+  net: string,
+  balance: string
+) =>
+  `"${date}","${time}","PST","Example Customer","Express Checkout Payment","Completed","USD","${net}","0.00","${net}","${id}","${balance}"`;
+function balancesOf(lines: string[]) {
+  const r = parsePaypal(parseCsv([HEAD, ...lines].join('\n')), {
+    currency: 'USD',
+    decimals: 2,
+  });
+  if ('error' in r) throw new Error(r.error);
+  return [r.openingBalance, r.closingBalance, r.balanceNote];
+}
+test('paypal balances: oldest first or newest first, one day or several', (t) => {
+  const a = row(
+    '01/05/2026',
+    '09:00:00',
+    '5EE00000000000001',
+    '10.00',
+    '110.00'
+  );
+  const b = row(
+    '01/05/2026',
+    '15:00:00',
+    '5EE00000000000002',
+    '20.00',
+    '130.00'
+  );
+  const c = row(
+    '01/06/2026',
+    '08:00:00',
+    '5EE00000000000003',
+    '-5.00',
+    '125.00'
+  );
+  t.deepEqual(
+    balancesOf([a, b]),
+    ['100.00', '130.00', null],
+    'one day, oldest first'
+  );
+  t.deepEqual(
+    balancesOf([b, a]),
+    ['100.00', '130.00', null],
+    'one day, newest first'
+  );
+  t.deepEqual(
+    balancesOf([a, b, c]),
+    ['100.00', '125.00', null],
+    'several days, oldest first'
+  );
+  t.deepEqual(
+    balancesOf([c, b, a]),
+    ['100.00', '125.00', null],
+    'several days, newest first'
+  );
+  const noTime = (line: string) => line.replace(/"\d\d:\d\d:\d\d"/, '""');
+  t.deepEqual(
+    balancesOf([noTime(b), noTime(a)]),
+    ['100.00', '130.00', null],
+    'one day, newest first, no times: the running balance tells the order'
+  );
+  const odd = row(
+    '01/05/2026',
+    '09:00:00',
+    '5EE00000000000004',
+    '20.00',
+    '999.00'
+  );
+  const [open, close, note] = balancesOf([noTime(odd), noTime(a)]);
+  t.deepEqual(
+    [open, close, typeof note],
+    [null, null, 'string'],
+    'neither the balances nor the times tell the order: no balances, and a note says why'
+  );
+  t.end();
 });
 
 test('dates and Zelle names', (t) => {
