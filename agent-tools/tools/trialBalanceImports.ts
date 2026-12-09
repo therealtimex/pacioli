@@ -850,14 +850,20 @@ async function foreignLines(
 }
 
 /** A live opening entry for `date` other than the one with `sourceKey`. */
-async function otherOpening(
+/**
+ * Another live opening entry on the date than the one this source key
+ * made. Agent r186: exported, with the import source, for
+ * create_draft_opening_from_tt200.
+ */
+export async function otherOpening(
   fyo: Fyo,
   date: string,
-  sourceKey: string
+  sourceKey: string,
+  source: string = OPENING_SOURCE
 ): Promise<string | null> {
   const records = (await fyo.db.getAllRaw(AGENT_IMPORT_RECORD, {
     fields: ['sourceKey', 'referenceName'],
-    filters: { source: OPENING_SOURCE },
+    filters: { source },
   })) as { sourceKey: string; referenceName: string }[];
   const ours = new Set<string>();
   for (const r of records) {
