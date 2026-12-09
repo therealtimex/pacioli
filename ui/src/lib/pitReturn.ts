@@ -180,7 +180,7 @@ const headingKey = (v: string) =>
 /** A few more headings a payroll sheet uses for the same column. */
 const MORE_HEADINGS: Record<Column, string[]> = {
   month: ['period', 'payroll month', 'tháng lương', 'kỳ lương'],
-  code: ['employee code', 'employee', 'mã', 'mã nhân viên', 'kod pracownika'],
+  code: ['employee code', 'mã', 'mã nhân viên', 'kod pracownika'],
   grossPay: ['gross', 'gross salary', 'tổng lương', 'lương', 'brutto'],
   dependants: ['dependents', 'số người phụ thuộc', 'npt'],
   insuranceSalary: ['insurance base', 'lương bảo hiểm', 'lương đóng bhxh'],

@@ -329,7 +329,7 @@ test('ui r144 1a: F01: the source link in the line’s cell, under its name; no 
       (n) => n.props['data-test'] === 'trace-toggle'
     )!;
     t.equal(
-      toggle.props.variant,
+      toggle.props['data-variant'],
       'link',
       'as a link, so the amounts get the width'
     );

@@ -149,6 +149,13 @@ export const session = reactive({
    */
   zoneLoading: false,
   /**
+   * ui r144 (Product/UX r143, verifier-2 r99): the company is being loaded
+   * after a sign-in, its view (fiscal year) not yet read. Pages wait for
+   * it as for the zone, so a page's default period is the company's fiscal
+   * year from the start: never the calendar year read first, then again.
+   */
+  companyLoading: false,
+  /**
    * The decide panel's last "Deciding as" choice, with the Delegate's id and
    * authority, kept for this tab's session (sessionStorage, as the token is),
    * so a reload keeps all three together. Sign-out resets it to Human, so the
@@ -183,6 +190,7 @@ export function signIn(
     session.company = null;
     session.companyView = null;
     session.zoneLoading = false;
+    session.companyLoading = false;
     session.owner = false;
     Object.assign(session.decider, HUMAN);
   }
@@ -214,6 +222,7 @@ export function signOut(notice = '') {
   session.company = null;
   session.companyView = null;
   session.zoneLoading = false;
+  session.companyLoading = false;
   session.owner = false;
   session.blocked = '';
   Object.assign(session.decider, HUMAN);

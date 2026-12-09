@@ -1289,7 +1289,7 @@ export default language({
     'citQuarters.refused.notVietnam': 'This is for a company in Vietnam keeping its books in VND.',
     'citQuarters.heading': 'Provisional corporate income tax, {year}',
     'citQuarters.what': 'What each quarter set aside on 3334 and what was paid for it, in {currency}. There is no quarterly return: the tax is paid by quarter and finalised for the year.',
-    'citQuarters.deadline': 'The quarterly payment deadline is unconfirmed: no primary text has been read for it, so no date is given and nothing is said to be paid on time. An accountant confirms it.',
+    'citQuarters.deadline': 'Pacioli doesn’t give the quarterly payment deadline: it hasn’t been confirmed in the law yet, so nothing here says whether a payment was on time. Your accountant knows it.',
     'citQuarters.col.quarter': 'Quarter',
     'citQuarters.col.setAside': 'Set aside',
     'citQuarters.col.paid': 'Paid',

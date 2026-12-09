@@ -1167,7 +1167,7 @@ export default language({
     'pitReturn.region': 'Vùng lương tối thiểu',
     'pitReturn.regionChoose': 'Chọn vùng',
     'pitReturn.regionN': 'Vùng {region}',
-    'pitReturn.regionHelp': 'Vùng của công ty: là mức trần bảo hiểm thất nghiệp, nên ảnh hưởng thu nhập chịu thuế.',
+    'pitReturn.regionHelp': 'Vùng của công ty quyết định mức trần bảo hiểm thất nghiệp, nên ảnh hưởng thu nhập chịu thuế.',
     'pitReturn.runs': 'Bảng lương của quý',
     'pitReturn.runsHelp': 'Dán từ bảng tính hoặc CSV, có dòng tiêu đề. Tiêu đề có thể là tên dưới đây, bằng tiếng Việt, tiếng Anh hoặc tiếng Ba Lan, hoặc như trong tệp mẫu; bốn cột đầu là bắt buộc. Số tiền tính bằng đồng: “25.000.000”, “25,000,000” và phần “,00” ở cuối đều được đọc như nhau.',
     'pitReturn.runColumnsTitle': 'Các cột',
@@ -1263,7 +1263,7 @@ export default language({
     'citQuarters.refused.notVietnam': 'Dành cho công ty tại Việt Nam ghi sổ bằng VND.',
     'citQuarters.heading': 'Thuế thu nhập doanh nghiệp tạm nộp, {year}',
     'citQuarters.what': 'Số mỗi quý trích lập trên 3334 và số đã nộp, bằng {currency}. Không có tờ khai quý: thuế tạm nộp theo quý và quyết toán theo năm.',
-    'citQuarters.deadline': 'Hạn nộp hằng quý chưa được xác nhận: chưa đọc văn bản gốc, nên không đưa ra ngày và không nói khoản nào nộp đúng hạn. Kế toán xác nhận.',
+    'citQuarters.deadline': 'Pacioli không đưa ra hạn nộp tạm nộp hằng quý: luật chưa xác nhận hạn này, nên ở đây không nói khoản nào nộp đúng hạn. Kế toán của bạn biết hạn này.',
     'citQuarters.col.quarter': 'Quý',
     'citQuarters.col.setAside': 'Trích lập',
     'citQuarters.col.paid': 'Đã nộp',
@@ -1662,7 +1662,7 @@ export default language({
     'settings.second.switch': 'Cần thêm một người thứ hai duyệt',
     'settings.reason': 'Lý do (bắt buộc, lưu cùng thay đổi)',
     'settings.reasonHelp':
-      'Ghi lại là thao tác của người duyệt {name} (Human).',
+      'Ghi lại là thao tác của người duyệt {name} (Người).',
     'settings.changed':
       'Yêu cầu người duyệt thứ hai hiện là {state} (ghi lại là {id}).',
     'settings.unchanged': 'Không có gì thay đổi: cài đặt đã như vậy.',
