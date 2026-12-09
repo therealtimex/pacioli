@@ -96,6 +96,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'statutory-forms',
   'vat',
   'vat-return',
+  'pit-return',
+  'cit-quarters',
   'gst-register',
   'budgets',
   'project-comparison',
@@ -301,6 +303,8 @@ const VIEW_WORDS: Record<string, string> = {
   'fixed-assets': 'nav.assets',
   'vat-invoices': 'nav.vat',
   'vat-return': 'nav.vatReturn',
+  'pit-return': 'nav.pitReturn',
+  'cit-quarters': 'nav.citQuarters',
   'schedule-c-summary': 'nav.scheduleC',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
@@ -371,6 +375,10 @@ export function readText(
     const doc = docOf(tr, r.path, 'sources');
     return doc ? tr('credentials.read.sources', { doc }) : r.route;
   }
+  // ui r143: the CIT quarters by their year (the PIT return's read keeps
+  // its kind only: the runs are never logged).
+  if (k.view === 'cit-quarters' && p.year)
+    return `${tr('nav.citQuarters')}, ${p.year}`;
   const key = VIEW_WORDS[k.view];
   return key ? `${tr(key)}${range}` : r.route;
 }

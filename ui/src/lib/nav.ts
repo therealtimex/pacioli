@@ -61,6 +61,9 @@ const REPORTS: Link[] = [
   { to: '/vat', key: 'nav.vat' },
   // issue 109 (ui r141): the VAT return 01/GTGT, for a Vietnamese company only.
   { to: '/vat-return', key: 'nav.vatReturn', vietnam: true },
+  // issue 109 part 2 (ui r143): the PIT return and CIT by quarter, Vietnam only.
+  { to: '/pit-return', key: 'nav.pitReturn', vietnam: true },
+  { to: '/cit-quarters', key: 'nav.citQuarters', vietnam: true },
   // issue 99 (task 99): Schedule C, for a US sole proprietor only.
   { to: '/schedule-c', key: 'nav.scheduleC', soleProprietor: true },
   // r40 (#24): India's GST register, for an India company only.
@@ -320,6 +323,8 @@ export const ROUTE_TITLES: Record<string, string> = {
   bank: 'bank.title',
   vat: 'vat.title',
   'vat-return': 'vatReturn.title',
+  'pit-return': 'pitReturn.title',
+  'cit-quarters': 'citQuarters.title',
   'schedule-c': 'scheduleC.title',
   activity: 'activity.title',
   'agent-key': 'agentKey.title',
@@ -390,6 +395,8 @@ export const PAGE_WIDTHS: Record<string, PageWidth> = {
   'stock-ledger': 'full',
   vat: 'full',
   'vat-return': 'full',
+  'pit-return': 'full',
+  'cit-quarters': 'full',
   'schedule-c': '72',
   'gst-register': 'full',
   'statutory-forms': 'full',

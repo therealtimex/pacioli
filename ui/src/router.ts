@@ -29,6 +29,8 @@ import BalanceSheet from './pages/BalanceSheet.vue';
 import GeneralLedger from './pages/GeneralLedger.vue';
 import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
+import PitReturn from './pages/PitReturn.vue';
+import CitQuarters from './pages/CitQuarters.vue';
 import ScheduleC from './pages/ScheduleC.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import FixedAssets from './pages/FixedAssets.vue';
@@ -116,6 +118,10 @@ export const router = createRouter({
     { path: '/vat', name: 'vat', component: Vat },
     // issue 109 (ui r141): Vietnam's VAT return 01/GTGT, a preview.
     { path: '/vat-return', name: 'vat-return', component: VatReturn },
+    // issue 109 part 2 (ui r143): the PIT return 05/KK-TNCN and provisional
+    // CIT by quarter, previews.
+    { path: '/pit-return', name: 'pit-return', component: PitReturn },
+    { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
     { path: '/schedule-c', name: 'schedule-c', component: ScheduleC },
     { path: '/activity', name: 'activity', component: Activity },
     // #68: connect your agent: its key, shown on purpose, and where it goes.

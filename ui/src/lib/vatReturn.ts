@@ -192,7 +192,8 @@ export const bracketIds = (ids: string[]) =>
 /** True when the return marks a line as from a secondary source. */
 export const isSecondary = (i: VatReturnIndicator) => i.basis === 'secondary';
 
-function csvCell(v: string): string {
+/** A CSV cell, quoted when it must be (shared by the tax returns). */
+export function csvCell(v: string): string {
   return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
 }
 
