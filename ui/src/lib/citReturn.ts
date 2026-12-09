@@ -176,6 +176,10 @@ export function citReturnFieldProblem(
   } | null;
   const field = typeof e?.details?.field === 'string' ? e.details.field : '';
   if (field === 'rate') return { field: 'rate', key: 'citReturn.problem.rate' };
+  // Product/UX r144 S3-1: an earlier year's tax above Q1's set-aside, in
+  // the CIT quarters' words.
+  if (field === 'priorYearInQ1')
+    return { field: 'priorYearInQ1', key: 'citQuarters.problem.priorAboveQ1' };
   const m = /^nonDeductibleAccounts\[(\d+)\]$/.exec(field);
   if (!m) return null;
   const code = (sent.nonDeductibleAccounts ?? '').split(',')[Number(m[1])];

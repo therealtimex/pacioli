@@ -79,7 +79,13 @@ const problems = ref<Partial<Record<keyof CitReturnInputs, string>>>({});
 /** A non-deductible account the view refused, by its code. */
 const refusedCode = ref('');
 
-/** The chart's expense accounts with a number, for [B4]. */
+/**
+ * The chart's expense accounts with a number, for [B4]: not 821, the CIT
+ * expense, nor those under it. [A1] is profit before tax (B02-DNN line
+ * 50), so 821 was never deducted, and adding it back would add tax that
+ * isn't owed (Product/UX r144 S2).
+ */
+const isCitExpense = (code: string) => code.startsWith('821');
 interface ExpenseAccount {
   name: string;
   accountNumber: string | null;
@@ -92,7 +98,9 @@ const chart = useLoad<ExpenseAccount[]>(async () => {
     'accounts',
     { rootType: 'Expense', includeDisabled: 'false' }
   );
-  return out.chart.accounts.filter((a) => a.accountNumber);
+  return out.chart.accounts.filter(
+    (a) => a.accountNumber && !isCitExpense(a.accountNumber)
+  );
 });
 void chart.load();
 const top = computed(() =>
@@ -115,6 +123,11 @@ function toggleAccount(code: string, on: boolean) {
   problems.value = { ...problems.value, nonDeductibleAccounts: undefined };
 }
 
+/**
+ * The last return shown: a field the view refuses keeps it on the page,
+ * under the field's words (Product/UX r144 S3-1).
+ */
+let lastRet: CitReturn | null = null;
 const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
   const sent = asked.value;
   if (!sent) return { refused: '' };
@@ -124,17 +137,20 @@ const view = useLoad<{ ret: CitReturn } | { refused: string }>(async () => {
       'cit-return',
       sent
     );
+    lastRet = out.citReturn;
     return { ret: out.citReturn };
   } catch (err) {
     const refused = citReturnRefusalKey(err);
-    if (refused)
+    if (refused) {
+      lastRet = null;
       return { refused: t(refused, { year: sent.year ?? '' }) };
+    }
     // A field the view refused: the rate, or an account named.
     const at = citReturnFieldProblem(err, sent);
     if (at) {
       problems.value = { [at.field]: at.key };
       refusedCode.value = at.code ?? '';
-      return { refused: '' };
+      return lastRet ? { ret: lastRet } : { refused: '' };
     }
     throw err;
   }
@@ -182,7 +198,10 @@ watch(
     problems.value = {};
     refusedCode.value = '';
     if (asked.value) void view.load();
-    else view.data.value = null;
+    else {
+      lastRet = null;
+      view.data.value = null;
+    }
   },
   { immediate: true }
 );

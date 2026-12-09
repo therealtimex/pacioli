@@ -396,6 +396,12 @@ const lists = computed(() =>
 
     <p class="text-sm" data-test="cit-quarters-finalisation">
       {{ t('citQuarters.finalisation') }}
+      <router-link
+        :to="{ path: '/cit-return', query: { year: String(cit.year) } }"
+        class="link"
+        data-test="cit-quarters-return-link"
+        >{{ t('nav.reports') }} → {{ t('nav.citReturn') }}</router-link
+      >
     </p>
 
     <section
