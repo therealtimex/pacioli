@@ -65,6 +65,7 @@ import {
   originOf,
   samePrincipal,
   selfApprovalOf,
+  agentDraftsFor,
 } from './selfApproval';
 import {
   PendingForeignRow,
@@ -139,6 +140,8 @@ export interface BatchRecord {
   requestedAt: string | null;
   /** #11: the person who requested it from the approval UI; null for an agent. */
   draftedBy: string | null;
+  /** #95 P2: an agent's batch, whom the owner said the agent drafts for; signed. */
+  draftedFor: string | null;
   /**
    * #87 S3 (lead r173): who asked from the approval UI (a till session's
    * closer; unsigned); null for an agent's batch and older rows.
@@ -292,10 +295,19 @@ function signaturePayload(b: BatchRecord) {
  */
 function signedPayload(b: BatchRecord): string {
   const base = signaturePayload(b);
-  if (!b.approverCredential) return base;
+  // #95 P2: an agent's batch drafted for someone signs whom, and its
+  // self-approval (batch-1's flag isn't signed otherwise).
+  const forWhom =
+    b.draftedFor && !b.draftedBy
+      ? { draftedFor: b.draftedFor, selfApproved: b.selfApproved === true }
+      : {};
+  if (!b.approverCredential && !Object.keys(forWhom).length) return base;
   return canonical({
     ...(JSON.parse(base) as Record<string, unknown>),
-    approverCredential: b.approverCredential,
+    ...(b.approverCredential
+      ? { approverCredential: b.approverCredential }
+      : {}),
+    ...forWhom,
   });
 }
 
@@ -343,6 +355,7 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
     draftedBy: (row.draftedBy as string) || null,
+    draftedFor: (row.draftedFor as string) || null,
     askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
@@ -352,7 +365,10 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     signature: (row.signature as string) || null,
     keyId: (row.keyId as string) || null,
     // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
-    selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
+    // #95 P2: or an agent's batch drafted for someone (signed with it).
+    selfApproved:
+      checked(row.selfApproved) &&
+      Boolean(row.draftedBy || row.draftedFor),
     till: parseTill(row.till),
     supersededBy: (row.supersededBy as string) || null,
   };
@@ -892,8 +908,12 @@ export async function requestBatchApproval(
   const draftedBy = claimed
     ? await batchDrafter(fyo, documents, claimed)
     : null;
+  // #95 P2: an agent's batch records whom the owner says it drafts for; a
+  // pending one stands for this request only if drafted for the same one.
+  const draftedFor = draftedBy ? null : await agentDraftsFor(fyo);
   const sameOrigin = (b: BatchRecord) =>
-    draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
+    (draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy) &&
+    (b.status !== 'pending' || (b.draftedFor ?? null) === draftedFor);
 
   // What each draft would post now (formulas re-applied, as for one approval).
   const planned: PlannedItem[] = [];
@@ -1170,6 +1190,7 @@ export async function requestBatchApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(draftedFor ? { draftedFor } : {}),
         ...(draftedBy && args.askedBy?.trim()
           ? { askedBy: args.askedBy.trim() }
           : {}),
@@ -1449,6 +1470,7 @@ export async function describeBatch(
     requestKey: batch.requestKey,
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
+    draftedFor: batch.draftedFor,
     askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
@@ -2091,7 +2113,7 @@ export async function decideBatch(
   }
 
   // #11: the drafter approving their own UI batch.
-  const selfApproved = await selfApprovalOf(fyo, batch, input);
+  const selfApproved = await selfApprovalOf(fyo, batch, input, credential);
 
   const decidedAt = new Date().toISOString();
   const signed: BatchRecord = {

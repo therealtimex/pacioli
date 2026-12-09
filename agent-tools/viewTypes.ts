@@ -269,6 +269,11 @@ export interface ApprovalView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /**
+   * #95 P2: an agent's request, whom the owner said the agent drafts for
+   * (`owner` or a named approver's APC-…); null when unknown or a UI draft.
+   */
+  draftedFor: string | null;
   /** #87 (Product/UX r168): who pressed in the approval UI (unsigned). */
   askedBy: string | null;
   /** #87: asked for again in the UI after an earlier request. */
@@ -460,6 +465,8 @@ export interface BatchView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /** #95 P2: an agent's batch, whom the owner said the agent drafts for. */
+  draftedFor: string | null;
   /**
    * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
    * draft, and the batch it replaced (status, signature check); null else.

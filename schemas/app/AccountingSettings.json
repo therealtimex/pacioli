@@ -229,6 +229,13 @@
       "description": "#95: the name the owner's approver key decides as a Human. Empty: as given at each decision. Set on the approver surface only."
     },
     {
+      "fieldname": "agentDraftsFor",
+      "label": "Agent Drafts For",
+      "fieldtype": "Data",
+      "section": "Features",
+      "description": "#95: whom the company's agent drafts for: owner, or a named approver's sign-in (APC-…). That person's own approval of an agent's request is a self-approval. Empty: unknown. Set on the approver surface only."
+    },
+    {
       "fieldname": "fiscalYearStart",
       "label": "Fiscal Year Start Date",
       "fieldtype": "Date",

@@ -93,6 +93,12 @@
       "readOnly": true
     },
     {
+      "fieldname": "draftedFor",
+      "label": "Drafted For (agent, as the owner set it)",
+      "fieldtype": "Data",
+      "readOnly": true
+    },
+    {
       "fieldname": "askedBy",
       "label": "Asked By (approval UI)",
       "fieldtype": "Data",

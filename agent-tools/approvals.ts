@@ -50,6 +50,7 @@ import {
   recordApproverAction,
   samePrincipal,
   selfApprovalOf,
+  agentDraftsFor,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
 import { credentialRevokedAt } from './personCredential';
@@ -450,6 +451,12 @@ export interface ApprovalRecord {
   /** #11: the person who drafted it in the approval UI; null for an agent's request. */
   draftedBy: string | null;
   /**
+   * #95 P2: an agent's request, whom the owner said the agent drafts for
+   * (`owner` or APC-…), as set when it was asked; signed with the decision.
+   * Null on UI requests, rows before #95, and with the setting empty.
+   */
+  draftedFor: string | null;
+  /**
    * #87 (Product/UX r168): who pressed in the approval UI (unsigned, like
    * requestReason); null for an agent's request or a row written before.
    */
@@ -513,6 +520,7 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
     draftedBy: (row.draftedBy as string) || null,
+    draftedFor: (row.draftedFor as string) || null,
     askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
@@ -522,7 +530,10 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     signature: (row.signature as string) || null,
     keyId: (row.keyId as string) || null,
     // Only a UI request can be self-approved: a v2 row's flag is not signed.
-    selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
+    // #95 P2: or an agent's request drafted for someone (signed with it).
+    selfApproved:
+      checked(row.selfApproved) &&
+      Boolean(row.draftedBy || row.draftedFor),
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
@@ -600,6 +611,7 @@ function signaturePayload(a: {
   selfApproved?: boolean;
   posting?: PostingLine[] | null;
   approverCredential?: string | null;
+  draftedFor?: string | null;
 }) {
   const postingHash = postingHashOf(a.posting ?? null);
   // #95: the credential that decided, when one was recorded; a row decided
@@ -608,6 +620,11 @@ function signaturePayload(a: {
     ...(postingHash ? { postingHash } : {}),
     ...(a.approverCredential
       ? { approverCredential: a.approverCredential }
+      : {}),
+    // #95 P2: an agent's request drafted for someone signs whom, and its
+    // self-approval (a v2/v4 row's flag isn't signed otherwise).
+    ...(a.draftedFor && !a.draftedBy
+      ? { draftedFor: a.draftedFor, selfApproved: a.selfApproved === true }
       : {}),
   };
   if (a.draftedBy) {
@@ -1132,6 +1149,7 @@ export async function describeApproval(
     requestKey: a.requestKey,
     requestedAt: a.requestedAt,
     draftedBy: a.draftedBy,
+    draftedFor: a.draftedFor,
     askedBy: a.askedBy,
     ...(await requestChain(fyo, a, token, options.siblings)),
     selfApproved: a.selfApproved,
@@ -1445,6 +1463,8 @@ export async function requestApproval(
   const draftedBy = claimed
     ? (await firstDrafter(fyo, args.schemaName, args.name)) ?? claimed
     : null;
+  // #95 P2: an agent's request records whom the owner says it drafts for.
+  const draftedFor = draftedBy ? null : await agentDraftsFor(fyo);
   const doc = await loadProjected(fyo, args.schemaName, args.name);
   // #21 (lead r11 C1): a till session's document is approved and posted
   // with its session's batch only (Human only, the till header signed).
@@ -1535,7 +1555,8 @@ export async function requestApproval(
   }
   const open = sameContent.find(
     (a) =>
-      a.status === 'pending' ||
+      // #95 P2: a pending request stands only if drafted for the same one.
+      (a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
       (a.status === 'approved' &&
         !(token && passedOverOnRequest(approvalSignatureCheck(token, a))))
   );
@@ -1587,6 +1608,7 @@ export async function requestApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(draftedFor ? { draftedFor } : {}),
         ...(draftedBy && args.askedBy?.trim()
           ? { askedBy: args.askedBy.trim() }
           : {}),
@@ -1808,7 +1830,7 @@ export async function decideApproval(
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
-  const selfApproved = await selfApprovalOf(fyo, approval, input);
+  const selfApproved = await selfApprovalOf(fyo, approval, input, credential);
 
   const decidedAt = new Date().toISOString();
   const signed = {

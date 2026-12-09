@@ -31,6 +31,9 @@
  *                                         purchaseOrderApprovalAbove?
  *                                         (#53; null clears it), timeZone?
  *                                         (#84; null: the country's),
+ *                                         ownerApproverName? (#95),
+ *                                         agentDraftsFor? (#95 P2; owner
+ *                                         only, as every settings change),
  *                                         approverId, approverKind, reason }
  *                                         (recorded)
  *   GET  /api/approvals/actions         the approver actions (audit log)
@@ -112,6 +115,8 @@ import {
   samePrincipal,
   ownerApproverName,
   setOwnerApproverName,
+  agentDraftsFor,
+  setAgentDraftsFor,
 } from './selfApproval';
 import { serialized } from './invoke';
 import type {
@@ -257,6 +262,17 @@ const settingsSpec = s.object({
         max: 200,
         description:
           "The name the owner's approver key decides as (a Human); null: as given at each decision.",
+      })
+    )
+  ),
+  // #95 P2 (plan-95 §5): whom the company's agent drafts for: "owner" or a
+  // live named approver's APC id; null: unknown (as before #95).
+  agentDraftsFor: s.optional(
+    s.nullable(
+      s.string({
+        max: 40,
+        description:
+          'Whom the agent drafts for: "owner" or a named approver\'s sign-in (APC-…); their own approval of an agent\'s request is a self-approval. null: unknown.',
       })
     )
   ),
@@ -1132,6 +1148,7 @@ async function handleDrafting(
           purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
           ...(await companyTimeZone(fyo)),
           ownerApproverName: await ownerApproverName(fyo),
+          agentDraftsFor: await agentDraftsFor(fyo),
         })),
       },
     };
@@ -1150,11 +1167,12 @@ async function handleDrafting(
     input.requireSecondApprover === undefined &&
     input.purchaseOrderApprovalAbove === undefined &&
     input.timeZone === undefined &&
-    input.ownerApproverName === undefined
+    input.ownerApproverName === undefined &&
+    input.agentDraftsFor === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone or ownerApproverName',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName or agentDraftsFor',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1204,18 +1222,27 @@ async function handleDrafting(
             value: input.ownerApproverName,
             ...who,
           });
+    const draftsFor =
+      input.agentDraftsFor === undefined
+        ? null
+        : await setAgentDraftsFor(fyo, {
+            value: input.agentDraftsFor,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
         purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
         ...(await companyTimeZone(fyo)),
         ownerApproverName: await ownerApproverName(fyo),
+        agentDraftsFor: await agentDraftsFor(fyo),
       },
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
           zone?.changed ||
-          ownerName?.changed
+          ownerName?.changed ||
+          draftsFor?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -1223,12 +1250,14 @@ async function handleDrafting(
         threshold?.actionId ??
         zone?.actionId ??
         ownerName?.actionId ??
+        draftsFor?.actionId ??
         null,
       actionIds: [
         second?.actionId,
         threshold?.actionId,
         zone?.actionId,
         ownerName?.actionId,
+        draftsFor?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
