@@ -301,6 +301,7 @@ const VIEW_WORDS: Record<string, string> = {
   'fixed-assets': 'nav.assets',
   'vat-invoices': 'nav.vat',
   'vat-return': 'nav.vatReturn',
+  'schedule-c-summary': 'nav.scheduleC',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
   'stock-ledger': 'nav.stockLedger',
