@@ -240,7 +240,7 @@ test('calculate_vn_payroll: hand calculations, July 2026, region I', async (t) =
   }
   t.equal(
     Object.keys(by('NV001')).sort().join(','),
-    'amounts,assessableIncome,bases,code,dependants,employeeInsurance,expenseAccount,familyDeduction,taxableIncome,warnings',
+    'amounts,assessableIncome,bases,code,dependants,employeeInsurance,expenseAccount,familyDeduction,resident,taxableIncome,warnings',
     'a row holds the code and amounts only, no personal data'
   );
 });
