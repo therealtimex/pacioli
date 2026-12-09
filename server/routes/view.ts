@@ -34,29 +34,94 @@ function respond(route: ViewRoute) {
   };
 }
 
-export function register(router: Router) {
-  router.get('/api/view/company', respond('company'));
-  router.get('/api/view/trial-balance', respond('trial-balance'));
-  router.get('/api/view/ledger', respond('ledger'));
-  router.get('/api/view/profit-and-loss', respond('profit-and-loss'));
-  router.get('/api/view/balance-sheet', respond('balance-sheet'));
-  router.get('/api/view/general-ledger', respond('general-ledger'));
-  router.get('/api/view/period-close', respond('period-close'));
-  router.get('/api/view/statutory-forms', respond('statutory-forms'));
-  router.get('/api/view/statutory-form', respond('statutory-form'));
-  router.get('/api/view/cash-flow', respond('cash-flow'));
-  router.get('/api/view/changes-in-equity', respond('changes-in-equity'));
-  router.get('/api/view/fixed-assets', respond('fixed-assets'));
-  router.get('/api/view/allocations', respond('allocations'));
-  router.get('/api/view/document/:schemaName/:name', respond('document'));
-  router.get('/api/view/stock-ledger', respond('stock-ledger'));
-  router.get('/api/view/stock-balance', respond('stock-balance'));
-  router.get('/api/view/stock-value-tie', respond('stock-value-tie'));
+/**
+ * r129: every view in VIEW_ROUTES and its path. A Record over ViewRoute, so a
+ * view added to VIEW_ROUTES without a path here is a type error, not a 404
+ * (form-990-summary, sales-tax and 1099-totals were; the sweep in
+ * server/tests/testViewRoutesServed.spec.ts pins it at runtime too).
+ */
+export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
+  company: '/api/view/company',
+  'trial-balance': '/api/view/trial-balance',
+  ledger: '/api/view/ledger',
+  'profit-and-loss': '/api/view/profit-and-loss',
+  'balance-sheet': '/api/view/balance-sheet',
+  'general-ledger': '/api/view/general-ledger',
+  'period-close': '/api/view/period-close',
+  'statutory-forms': '/api/view/statutory-forms',
+  'statutory-form': '/api/view/statutory-form',
+  'cash-flow': '/api/view/cash-flow',
+  'changes-in-equity': '/api/view/changes-in-equity',
+  'fixed-assets': '/api/view/fixed-assets',
+  allocations: '/api/view/allocations',
+  document: '/api/view/document/:schemaName/:name',
+  'stock-ledger': '/api/view/stock-ledger',
+  'stock-balance': '/api/view/stock-balance',
+  'stock-value-tie': '/api/view/stock-value-tie',
   // #91: donors and the acknowledgment check.
-  router.get('/api/view/donors', respond('donors'));
-  router.get('/api/view/donor-check', respond('donor-check'));
+  donors: '/api/view/donors',
+  'donor-check': '/api/view/donor-check',
   // #90: donor restrictions and what's left of each.
-  router.get('/api/view/donor-restrictions', respond('donor-restrictions'));
+  'donor-restrictions': '/api/view/donor-restrictions',
+  'party-statement': '/api/view/party-statement',
+  overdue: '/api/view/overdue',
+  batch: '/api/view/batch',
+  serial: '/api/view/serial',
+  'item-batches': '/api/view/item-batches',
+  'item-serials': '/api/view/item-serials',
+  'group-account-references': '/api/view/group-account-references',
+  'received-not-billed': '/api/view/received-not-billed',
+  tills: '/api/view/tills',
+  'till-sessions': '/api/view/till-sessions',
+  'till-session': '/api/view/till-sessions/:name',
+  'till-items': '/api/view/till-items',
+  'till-return-source': '/api/view/till-return-source',
+  'vat-invoices': '/api/view/vat-invoices',
+  'gst-register': '/api/view/gst-register',
+  'gstr-1': '/api/view/gstr-1',
+  // r129 (milestone v0.4.7 S2-3): listed and implemented, but 404 until now.
+  'sales-tax': '/api/view/sales-tax',
+  '1099-totals': '/api/view/1099-totals',
+  'form-990-summary': '/api/view/form-990-summary',
+  bank: '/api/view/bank',
+  'bank-lines': '/api/view/bank/lines',
+  'agent-actions': '/api/view/agent-actions',
+  accounts: '/api/view/accounts',
+  'number-series': '/api/view/number-series',
+  'number-series-history': '/api/view/number-series-history',
+  contacts: '/api/view/contacts',
+  'tax-templates': '/api/view/tax-templates',
+  'payroll-mappings': '/api/view/payroll-mappings',
+  'csv-imports': '/api/view/csv-imports',
+  budgets: '/api/view/budgets',
+  'budget-variance': '/api/view/budget-variance',
+  'project-comparison': '/api/view/project-comparison',
+  'expense-claims': '/api/view/expense-claims',
+  // #42 P4: the cost centres and projects (ui-dev's pickers and settings).
+  dimensions: '/api/view/dimensions',
+  print: '/api/view/print/:schemaName/:name',
+  'till-receipt': '/api/view/till-receipt/:invoice',
+  sources: '/api/view/sources/:schemaName/:name',
+  quotes: '/api/view/quotes',
+  quote: '/api/view/quotes/:name',
+  orders: '/api/view/orders',
+  order: '/api/view/order/:name',
+  'price-lists': '/api/view/price-lists',
+  'price-list': '/api/view/price-lists/:name',
+  units: '/api/view/units',
+  leads: '/api/view/leads',
+  lead: '/api/view/leads/:name',
+  recurring: '/api/view/recurring',
+  'pricing-rules': '/api/view/pricing-rules',
+  'coupon-codes': '/api/view/coupon-codes',
+  'loyalty-programs': '/api/view/loyalty-programs',
+  'customer-loyalty': '/api/view/customer-loyalty/:party',
+};
+
+export function register(router: Router) {
+  for (const [route, path] of Object.entries(VIEW_PATHS)) {
+    router.get(path, respond(route as ViewRoute));
+  }
   router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
     const out = await handlePartyStatementPdfRequest(
       {
@@ -69,44 +134,6 @@ export function register(router: Router) {
     ctx.res.writeHead(out.status, out.headers);
     ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
   });
-  router.get('/api/view/party-statement', respond('party-statement'));
-  router.get('/api/view/overdue', respond('overdue'));
-  router.get('/api/view/batch', respond('batch'));
-  router.get('/api/view/serial', respond('serial'));
-  router.get('/api/view/item-batches', respond('item-batches'));
-  router.get('/api/view/item-serials', respond('item-serials'));
-  router.get(
-    '/api/view/group-account-references',
-    respond('group-account-references')
-  );
-  router.get('/api/view/received-not-billed', respond('received-not-billed'));
-  router.get('/api/view/tills', respond('tills'));
-  router.get('/api/view/till-sessions', respond('till-sessions'));
-  router.get('/api/view/till-sessions/:name', respond('till-session'));
-  router.get('/api/view/till-items', respond('till-items'));
-  router.get('/api/view/till-return-source', respond('till-return-source'));
-  router.get('/api/view/vat-invoices', respond('vat-invoices'));
-  router.get('/api/view/gst-register', respond('gst-register'));
-  router.get('/api/view/gstr-1', respond('gstr-1'));
-  router.get('/api/view/bank', respond('bank'));
-  router.get('/api/view/bank/lines', respond('bank-lines'));
-  router.get('/api/view/agent-actions', respond('agent-actions'));
-  router.get('/api/view/accounts', respond('accounts'));
-  router.get('/api/view/number-series', respond('number-series'));
-  router.get('/api/view/number-series-history', respond('number-series-history'));
-  router.get('/api/view/contacts', respond('contacts'));
-  router.get('/api/view/tax-templates', respond('tax-templates'));
-  router.get('/api/view/payroll-mappings', respond('payroll-mappings'));
-  router.get('/api/view/csv-imports', respond('csv-imports'));
-  router.get('/api/view/budgets', respond('budgets'));
-  router.get('/api/view/budget-variance', respond('budget-variance'));
-  router.get('/api/view/project-comparison', respond('project-comparison'));
-  router.get('/api/view/expense-claims', respond('expense-claims'));
-  // #42 P4: the cost centres and projects (ui-dev's pickers and settings).
-  router.get('/api/view/dimensions', respond('dimensions'));
-  router.get('/api/view/print/:schemaName/:name', respond('print'));
-  router.get('/api/view/till-receipt/:invoice', respond('till-receipt'));
-  router.get('/api/view/sources/:schemaName/:name', respond('sources'));
   // #36: raw bytes, not the JSON envelope.
   router.get('/api/view/source-file/:sha256', async (ctx: RouteContext) => {
     const out = await handleSourceFileRequest(
@@ -116,18 +143,4 @@ export function register(router: Router) {
     ctx.res.writeHead(out.status, out.headers);
     ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
   });
-  router.get('/api/view/quotes', respond('quotes'));
-  router.get('/api/view/quotes/:name', respond('quote'));
-  router.get('/api/view/orders', respond('orders'));
-  router.get('/api/view/order/:name', respond('order'));
-  router.get('/api/view/price-lists', respond('price-lists'));
-  router.get('/api/view/price-lists/:name', respond('price-list'));
-  router.get('/api/view/units', respond('units'));
-  router.get('/api/view/leads', respond('leads'));
-  router.get('/api/view/leads/:name', respond('lead'));
-  router.get('/api/view/recurring', respond('recurring'));
-  router.get('/api/view/pricing-rules', respond('pricing-rules'));
-  router.get('/api/view/coupon-codes', respond('coupon-codes'));
-  router.get('/api/view/loyalty-programs', respond('loyalty-programs'));
-  router.get('/api/view/customer-loyalty/:party', respond('customer-loyalty'));
 }
