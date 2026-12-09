@@ -170,10 +170,17 @@ async function show() {
   void router.replace({ query: q.query });
 }
 
-/** One read per question: on open with one in the address, then by value. */
+/**
+ * One read per question: on open with one in the address, then by value.
+ * A new question (Show, or a link to another) puts its own values in the
+ * form and clears the last one's refusal at the fields.
+ */
 watch(
   () => JSON.stringify(asked.value),
   () => {
+    form.value = fromAddress();
+    problems.value = {};
+    refusedCode.value = '';
     if (asked.value) void view.load();
     else view.data.value = null;
   },
