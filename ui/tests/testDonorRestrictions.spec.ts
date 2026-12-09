@@ -33,6 +33,7 @@ import {
   restrictionRefusal,
 } from '../src/lib/restrictions';
 import type { RestrictionsView } from '../src/lib/restrictions';
+import { bsRows } from '../src/lib/statements';
 import { allNodes, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -785,8 +786,15 @@ test('#90: a release is a draft that waits for approval', async (t) => {
 test('#90: a refused release says why at its field', async (t) => {
   const m = words('en');
   const cases: [Any, string, string][] = [
+    // v3: the details as the live route sends them (core2 b13b98e8).
     [
-      { reason: 'RESTRICTION_EXCEEDED', field: 'amount', left: '100.00' },
+      {
+        coreCode: 'RESTRICTION_EXCEEDED',
+        reason: 'RESTRICTION_EXCEEDED',
+        field: 'amount',
+        restriction: PLEDGE,
+        left: '100.00',
+      },
       'amount',
       fill(m['restrictions.refusal.RESTRICTION_EXCEEDED'], {
         amount: '400.00',
@@ -795,12 +803,19 @@ test('#90: a refused release says why at its field', async (t) => {
         left: '100.00',
       }),
     ],
+    // Live: `field: "amount"` and no `availableFrom`; it is about the date,
+    // and the day comes from the page's own list.
     [
-      { reason: 'RESTRICTION_NOT_YET_AVAILABLE', availableFrom: '2027-01-01' },
+      {
+        coreCode: 'RESTRICTION_NOT_YET_AVAILABLE',
+        reason: 'RESTRICTION_NOT_YET_AVAILABLE',
+        field: 'amount',
+        restriction: PLEDGE,
+      },
       'date',
       fill(m['restrictions.refusal.RESTRICTION_NOT_YET_AVAILABLE'], {
         restriction: PLEDGE,
-        availableFrom: '2027-01-01',
+        availableFrom: '2026-12-01',
       }),
     ],
     [
@@ -938,6 +953,122 @@ test('#90: a journal line names its restriction; a refusal shows at the picker',
     'no pack: list not needed'
   );
   plain.unmount();
+  t.end();
+});
+
+test('#90 v3 (S3 M1): a journal line past what is left says so at its figure', async (t) => {
+  const m = words('en');
+  calls.length = 0;
+  const page = await mountPage(path.join(pages, 'NewJournalEntry.vue'), {
+    route: '/new/journal-entry',
+    mocks: mocks('en'),
+  });
+  await setValue(inField(page, 'date', 'je-date'), '2026-12-08');
+  const lines = page.byTest('je-line');
+  const of = (i: number, test: string) =>
+    allNodes(lines[i]).find((n) => n.props['data-test'] === test);
+  await setValue(of(0, 'je-account'), 'Foundation grants');
+  await setValue(of(1, 'je-account'), 'Checking');
+  await setValue(of(0, 'je-debit'), '750.00');
+  await setValue(of(1, 'je-credit'), '750.00');
+  await setValue(page.byTest('line-pick-restriction')[0], GRANT);
+  // As the live route answered a refund past the balance (core2 b13b98e8).
+  refuseWith = new ApiError(
+    422,
+    'BUSINESS_RULE_VIOLATION',
+    'line 1 (4120 - Grants from foundations and businesses): taking 750.00 from "x" is more than is left on 2026-12-08 (100.00).',
+    {
+      coreError: 'RestrictionError',
+      coreCode: 'RESTRICTION_EXCEEDED',
+      reason: 'RESTRICTION_EXCEEDED',
+      field: 'lines[0].debit',
+      restriction: GRANT,
+      left: '100.00',
+    }
+  );
+  const jeForm = allNodes(page.root).find((n) => n.tag === 'form')!;
+  await (jeForm.props.onSubmit as (e: unknown) => Promise<void>)({
+    preventDefault() {},
+  });
+  await settle();
+  t.ok(
+    calls.some((c) => c.what === 'draft:journal-entry'),
+    'sent once, refused'
+  );
+  const at = page.where('data-field', 'lines[0].debit')[0];
+  const want = fill(m['restrictions.refusal.lineExceeded'], {
+    amount: '750.00',
+    restriction: GRANT,
+    date: '2026-12-08',
+    left: '100.00',
+  });
+  t.ok(
+    at && textOf(at).includes(want),
+    `at the line's debit, in words: ${textOf(at ?? page.root)
+      .replace(/\s+/g, ' ')
+      .slice(0, 200)}`
+  );
+  t.notOk(
+    textOf(page.root).includes('line 1 (4120'),
+    "not the server's English"
+  );
+  page.unmount();
+  refuseWith = null;
+  t.end();
+});
+
+test('#90 v3 (S3 M3): Donor restrictions is in the nav for the nonprofit pack only', async (t) => {
+  const { session: ses } = await import('../src/lib/session');
+  const was = ses.companyView;
+  const navFor = async (reportingPack?: string) => {
+    ses.companyView = {
+      companyName: 'x',
+      currency: 'USD',
+      country: 'United States',
+      ...(reportingPack ? { reportingPack } : {}),
+    } as never;
+    const n = await mountPage(
+      path.join(__dirname, '../src/components/NavBar.vue'),
+      { route: '/tb' }
+    );
+    const has = allNodes(n.root).some(
+      (x) => x.tag === 'a' && x.props.href === '/restrictions'
+    );
+    n.unmount();
+    return has;
+  };
+  t.deepEqual(
+    [await navFor('us-nonprofit'), await navFor(), await navFor('standard')],
+    [true, false, false],
+    'shown for a company on the US nonprofit pack, not for another US one'
+  );
+  ses.companyView = was;
+  t.end();
+});
+
+test('#90 v3 (S3 M6): the comparison column has net assets by class', (t) => {
+  const b = bs(true, true) as Any;
+  // As the live route answered with compare=previousPeriodEnd.
+  b.equity.comparative.netAssets = {
+    withoutDonorRestrictions: '300.00',
+    withDonorRestrictions: '1200.00',
+  };
+  const rows = bsRows(b).filter((r) => r.kind === 'netAssets');
+  t.deepEqual(
+    rows.map((r) => [r.label, r.balance, r.comparative]),
+    [
+      ['bs.netAssets.withoutDonorRestrictions', '0.00', '300.00'],
+      ['bs.netAssets.withDonorRestrictions', '4550.00', '1200.00'],
+    ],
+    'this year and the comparison, each class'
+  );
+  t.deepEqual(
+    bsRows(bs(true, false) as Any)
+      .filter((r) => r.kind === 'netAssets')
+      .map((r) => r.comparative),
+    ['', ''],
+    'no comparison asked: none shown'
+  );
   t.end();
 });
 
