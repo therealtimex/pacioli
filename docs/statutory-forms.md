@@ -499,6 +499,12 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 
 Every other indicator is in `notFilled`, with the reason; none of the appendices is filled. `provisional` carries `get_cit_quarters`' 80% check against E. A year before 2026 is refused (`CIT_RETURN_FORM_NOT_VERIFIED`), and so is a fiscal year that doesn't start on 1 January (`CIT_RETURN_CALENDAR_YEAR_ONLY`).
 
+**Decree 141/2026's exemption, a note only (r185).** Decree 141/2026/NĐ-CP Art. 2 adds clause 15 to Art. 4 of Decree 320/2025. From the 2026 tax period (its Art. 4.3), an enterprise whose total revenue for the preceding year was at most 1 billion đồng is exempt from CIT.
+- **The text:** read in the Vietnamese as reproduced on a private site (expertis.vn), not the gazette, so `basis: "reproduction"`.
+- **Total revenue (point a):** goods and services net of deductions, plus financial revenue, plus other income. From the books, that's the prior year's B02-DNN lines 10 + 21 + 31.
+- **What the tools give:** `get_cit_quarters` and `get_cit_return` give it as `exemption`, with the issue `CIT_MAY_BE_EXEMPT` when the total is at or below 1 billion. When the prior year has nothing booked, the issue is `CIT_EXEMPTION_CHECK` instead: a company new in the year goes by its expected revenue (point c).
+- **The tax isn't changed.** A subsidiary or linked company whose linked enterprise doesn't qualify is excluded (point d), and only the owner knows that. A prior year shorter than 12 months is annualised (point b), which the books don't tell. The company and its accountant decide.
+
 The dossier, from Appendix I 6.2(b) (pp. 205–207):
 - 03/TNDN itself;
 - 03-2 losses carried forward;
