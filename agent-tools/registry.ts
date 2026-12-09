@@ -147,6 +147,7 @@ import {
   getVatInvoiceListTool,
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
+import { createDraftOpeningFromTt200Tool } from './tools/tt200Opening';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getPitFinalisationTool } from './tools/pitFinalisation';
 import { getFctReturnTool } from './tools/fctReturn';
@@ -520,6 +521,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     importJournalTool,
     importChartFromTrialBalanceTool,
     importOpeningBalancesTool,
+    createDraftOpeningFromTt200Tool,
     importSalesInvoicesTool,
     importPurchaseInvoicesTool,
   ].map((t) => [t.name, t])

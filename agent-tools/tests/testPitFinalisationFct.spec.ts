@@ -771,4 +771,338 @@ test('get_fct_return: refusals in words', async (t) => {
   t.equal(twice?.code, 'VALIDATION_ERROR', 'a contractor named twice');
 });
 
+// ------------------------------------------- agent r186: FCT in 01/GTGT
+// and the CIT quarters (109q reading S3-2/S3-3; lead's answers A(a), B(i)).
+
+const lineOf = (r: Any, id: string) =>
+  r.indicators.find((i: Any) => i.id === id);
+const codes = (r: Any) => (r.issues as Any[]).map((i) => i.code);
+const withheldEntries = async () =>
+  (
+    await run('get_fct_return', { period: '2026-08', contractors: CONTRACTORS })
+  ).contractors
+    .flatMap((c: Any) => c.withholdings)
+    .map((w: Any) => w.name)
+    .sort();
+
+test('agent r186: get_vat_return 2026-08 without fctContractors: the withholdings stay differences, and the words say to name them', async (t) => {
+  const r = await run('get_vat_return', { period: '2026-08' });
+  t.equal(r.fctInput, null, 'no fctInput');
+  t.notOk('ofWhichFct' in lineOf(r, '24'), '[24] has no FCT part');
+  const names = await withheldEntries();
+  const diff = (r.ledger.differences as Any[]).map((d) => d.name).sort();
+  t.deepEqual(
+    names.filter((n: string) => diff.includes(n)),
+    names,
+    'Alpha’s and Beta’s withholdings are differences'
+  );
+  const ld = (r.issues as Any[]).find((i) => i.code === 'LEDGER_DIFFERS');
+  t.ok(
+    ld &&
+      /fctContractors/.test(ld.message) &&
+      names.every((n: string) => ld.message.includes(n)),
+    'LEDGER_DIFFERS names them and says to name the contractor'
+  );
+});
+
+test('agent r186: get_vat_return 2026-08 with fctContractors: [23]/[24]/[25] take the FCT VAT (secondary), [28] leaves it out', async (t) => {
+  const bare = await run('get_vat_return', { period: '2026-08' });
+  const r = await run('get_vat_return', {
+    period: '2026-08',
+    fctContractors: CONTRACTORS,
+  });
+  // Alpha: (7) 100,000,000, (9) 5,000,000; Beta: (7) 50,000,000 grossed
+  // up, (9) 2,500,000; Gamma undecided.
+  t.deepEqual(
+    [
+      lineOf(r, '23').ofWhichFct,
+      lineOf(r, '24').ofWhichFct,
+      lineOf(r, '25').ofWhichFct,
+      lineOf(r, '24').basis,
+    ],
+    ['150000000.00', '7500000.00', '7500000.00', 'secondary'],
+    'the FCT parts, secondary'
+  );
+  const n = (r0: Any, id: string) => Number(lineOf(r0, id).value);
+  t.deepEqual(
+    [
+      n(r, '23') - n(bare, '23'),
+      n(r, '24') - n(bare, '24'),
+      n(r, '25') - n(bare, '25'),
+    ],
+    [150000000, 7500000, 7500000],
+    '[23], [24] and [25] grow by them'
+  );
+  t.equal(lineOf(r, '28').value, lineOf(bare, '28').value, '[28] unchanged');
+  t.equal(
+    Number(bare.ledger.outputVat.ledger) - Number(r.ledger.outputVat.ledger),
+    7500000,
+    'the 33311 tie leaves the 7,500,000 withheld out'
+  );
+  const names = await withheldEntries();
+  t.deepEqual(
+    (r.ledger.fct.entries as Any[]).map((e) => e.name).sort(),
+    names,
+    'ledger.fct lists the withholdings'
+  );
+  t.notOk(
+    (r.ledger.differences as Any[]).some((d) => names.includes(d.name)),
+    'and they are no longer differences'
+  );
+  t.deepEqual(
+    (r.fctInput.rows as Any[]).map((x) => [x.month, x.party, x.base, x.vat]),
+    [
+      ['2026-08', ALPHA, '100000000.00', '5000000.00'],
+      ['2026-08', BETA, '50000000.00', '2500000.00'],
+    ],
+    'fctInput rows by contractor'
+  );
+  t.ok(
+    /Not read in Circular 89\/2026/.test(r.fctInput.read) &&
+      /voucher/.test(r.fctInput.caveat),
+    'unread notes said plainly; the voucher caveat'
+  );
+  t.ok(codes(r).includes('FCT_UNDECIDED'), 'Gamma is undecided');
+  const no1331 = (r.issues as Any[]).find(
+    (i) => i.code === 'FCT_VAT_NOT_ON_1331'
+  );
+  t.deepEqual(
+    [no1331?.inReturn, no1331?.on1331],
+    ['7500000.00', '0.00'],
+    'no deduction booked on 1331 yet: named'
+  );
+
+  // The deduction booked: 64227 reclassed to 1331 on each contractor's entry.
+  const reclass = (party: string, amount: string) =>
+    journal('2026-08-27', [
+      { account: '1331', debit: amount },
+      { account: '331', credit: amount, party },
+      { account: '331', debit: amount, party },
+      { account: '64227', credit: amount },
+    ]);
+  t.equal(
+    await post([
+      await reclass(ALPHA, '5000000'),
+      await reclass(BETA, '2500000'),
+    ]),
+    2,
+    'posted'
+  );
+  const booked = await run('get_vat_return', {
+    period: '2026-08',
+    fctContractors: CONTRACTORS,
+  });
+  t.notOk(codes(booked).includes('FCT_VAT_NOT_ON_1331'), 'booked: no issue');
+  t.equal(booked.ledger.fct.inputVat, '7500000.00', 'their 1331 counted');
+  t.equal(
+    booked.ledger.inputVat.difference,
+    bare.ledger.inputVat.difference,
+    '1331 against [24]: as without FCT'
+  );
+
+  const e = await refusal('get_vat_return', {
+    period: '2026-08',
+    fctContractors: [{ ...CONTRACTORS[0], party: 'Nobody (synthetic)' }],
+  });
+  t.equal(e?.details?.field, 'fctContractors[0].party', 'an unknown party');
+});
+
+test('agent r186: get_cit_quarters 2026: CIT withheld for a party is not set aside; fctPayments leaves its payment out', async (t) => {
+  const before = await run('get_cit_quarters', { year: 2026 });
+  t.equal(
+    before.ledger.fctWithheld,
+    '13750001.00',
+    'Alpha 5,000,000 + Beta 1,250,000 + the shared entries (109q v2) 7,500,000 and 1'
+  );
+  t.deepEqual(
+    (before.ledger.fct.withheld as Any[]).map((w) => w.parties).sort(),
+    [[ALPHA], [ALPHA, BETA], [ALPHA, BETA], [BETA]],
+    'each with its party, the shared entries with both'
+  );
+  const unstated = (before.issues as Any[]).find(
+    (i) => i.code === 'CIT_FCT_PAYMENTS_UNSTATED'
+  );
+  t.ok(
+    unstated && /fctPayments/.test(unstated.message),
+    'asks for fctPayments'
+  );
+  // The stray Dr 64225 / Cr 3334: not the company's CIT (not 821).
+  const stray = (before.ledger.differences as Any[]).find((d) =>
+    (d.against as string[]).some((a) => /64225/.test(a))
+  );
+  t.ok(
+    stray && /other than 821/.test(stray.why),
+    'an expense other than 821 is a difference'
+  );
+  t.notOk(
+    (before.ledger.entries as Any[]).some((x) => x.name === stray?.name),
+    'not set aside'
+  );
+
+  const pay = await journal('2026-09-10', [
+    { account: '3334', debit: '6250000' },
+    { account: '1121-02', credit: '6250000' },
+  ]);
+  t.equal(await post([pay]), 1, 'the FCT CIT paid to the state');
+  const mixed = await run('get_cit_quarters', { year: 2026 });
+  t.equal(
+    Number(mixed.yearTotals.provisionalPaid) -
+      Number(before.yearTotals.provisionalPaid),
+    6250000,
+    'unstated: it counts as the company’s own'
+  );
+  const named = await run('get_cit_quarters', {
+    year: 2026,
+    fctPayments: [pay.name],
+  });
+  t.equal(
+    named.yearTotals.provisionalPaid,
+    before.yearTotals.provisionalPaid,
+    'named: left out of the provisional payments'
+  );
+  t.deepEqual(
+    [
+      (named.ledger.fct.payments as Any[]).map((x) => x.name),
+      named.ledger.fctPaidInYear,
+    ],
+    [[pay.name], '6250000.00'],
+    'listed, and in the tie'
+  );
+  t.notOk(
+    codes(named).includes('CIT_FCT_PAYMENTS_UNSTATED'),
+    'stated: no issue'
+  );
+  const none = await run('get_cit_quarters', { year: 2026, fctPayments: [] });
+  t.notOk(
+    codes(none).includes('CIT_FCT_PAYMENTS_UNSTATED'),
+    'an empty list states none'
+  );
+
+  const ret = await run('get_cit_return', {
+    year: 2026,
+    fctPayments: [pay.name],
+  });
+  const g2 = (r: Any) => r.indicators.find((i: Any) => i.id === 'G2').value;
+  const retMixed = await run('get_cit_return', { year: 2026 });
+  t.equal(
+    Number(g2(retMixed)) - Number(g2(ret)),
+    6250000,
+    '03/TNDN: G2 leaves the named payment out'
+  );
+  t.ok(
+    (retMixed.provisional.issues as Any[]).some(
+      (i) => i.code === 'CIT_FCT_PAYMENTS_UNSTATED'
+    ),
+    'and carries the issue when unstated'
+  );
+
+  const bad = await refusal('get_cit_quarters', {
+    year: 2026,
+    fctPayments: [stray?.name ?? 'JV-none'],
+  });
+  t.equal(
+    bad?.details?.field,
+    'fctPayments[0]',
+    'not a payment from 3334: refused'
+  );
+});
+
+// verify2 r119 M1: a party's payable in the document isn't enough.
+const NCC = 'NCC Mẫu C (synthetic)';
+test('verify2 r119 M1: the company’s own CIT beside a supplier’s payable is a difference, not a contractor’s; a combined FCT voucher can be named; fctPayments refuses a 3334 debit against 821', async (t) => {
+  await run('create_party', {
+    idempotencyKey: k('party'),
+    ...who,
+    name: NCC,
+    role: 'Supplier',
+    defaultAccount: accountName('331'),
+  });
+  const before = await run('get_cit_quarters', { year: 2026 });
+  // The company's own Q1 CIT set aside, in one entry that pays a supplier.
+  const own = await journal('2026-03-31', [
+    { account: '821', debit: '10000000' },
+    { account: '3334', credit: '10000000' },
+    { account: '331', debit: '30000000', party: NCC },
+    { account: '1121-02', credit: '30000000' },
+  ]);
+  // The company's own CIT paid, on one voucher with a supplier payment.
+  const ownPaid = await journal('2026-04-20', [
+    { account: '3334', debit: '10000000' },
+    { account: '331', debit: '20000000', party: NCC },
+    { account: '1121-02', credit: '30000000' },
+  ]);
+  // A contractor's withheld CIT paid with what it is still owed.
+  const combined = await journal('2026-09-15', [
+    { account: '3334', debit: '1000000' },
+    { account: '331', debit: '4000000', party: GAMMA },
+    { account: '1121-02', credit: '5000000' },
+  ]);
+  // The company's own CIT reduced (Dr 3334 / Cr 821): never an FCT payment.
+  const reduced = await journal('2026-10-05', [
+    { account: '3334', debit: '2000000' },
+    { account: '821', credit: '2000000' },
+  ]);
+  t.equal(await post([own, ownPaid, combined, reduced]), 4, 'posted');
+
+  const r = await run('get_cit_quarters', { year: 2026, fctPayments: [] });
+  const withheld = (r.ledger.fct.withheld as Any[]).map((w) => w.name);
+  t.deepEqual(
+    [withheld.includes(own.name), withheld.includes(ownPaid.name)],
+    [false, false],
+    'neither is read as withheld for a party'
+  );
+  t.equal(
+    r.ledger.fctWithheld,
+    before.ledger.fctWithheld,
+    'the FCT withheld is unchanged'
+  );
+  const diff = (name: string) =>
+    (r.ledger.differences as Any[]).find((d) => d.name === name);
+  for (const [doc, what] of [
+    [own, 'the set-aside beside a supplier payment'],
+    [ownPaid, 'the payment beside a supplier payment'],
+    [combined, 'an unnamed combined voucher'],
+  ] as const)
+    t.ok(
+      diff(doc.name) && /party's payable/.test(diff(doc.name).why),
+      `${what}: a difference, and the words say why`
+    );
+  t.equal(r.ledger.ties, false, 'the tie says to look');
+  t.ok(codes(r).includes('LEDGER_DIFFERS'), 'LEDGER_DIFFERS');
+
+  const named = await run('get_cit_quarters', {
+    year: 2026,
+    fctPayments: [combined.name],
+  });
+  t.deepEqual(
+    [
+      (named.ledger.fct.payments as Any[]).map((x) => x.name),
+      named.ledger.fctPaidInYear,
+      Boolean(
+        (named.ledger.differences as Any[]).find(
+          (d) => d.name === combined.name
+        )
+      ),
+    ],
+    [[combined.name], '1000000.00', false],
+    'the combined voucher named: an FCT payment of its 3334 debit'
+  );
+  t.ok(
+    (named.ledger.fct.withheld as Any[]).every((w) => w.side === 'credit'),
+    'nothing withheld is a debit (never negative)'
+  );
+
+  for (const name of [reduced.name, own.name]) {
+    const e = await refusal('get_cit_quarters', {
+      year: 2026,
+      fctPayments: [name],
+    });
+    t.equal(
+      e?.details?.field,
+      'fctPayments[0]',
+      `${name}: not a payment of a contractor's CIT, refused`
+    );
+  }
+});
+
 closeTestFyo(fyo, __filename);
