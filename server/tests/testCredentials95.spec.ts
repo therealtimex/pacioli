@@ -36,7 +36,10 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { handleApprovalsRequest } from 'agent-tools/approverHttp';
 import { serialized } from 'agent-tools/invoke';
+import { runInCompany } from 'agent-tools/companyContext';
+import { companyFyo, mainCompany } from 'server/companies';
 import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 
@@ -1091,9 +1094,52 @@ test("8c. agent-dev S3-2: a named approver's source-file and statement-PDF reads
   }
 });
 
-test('8d. agent-dev S3-1: a decide queued behind the revoke is refused, and nothing posts', async (t) => {
+test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, and nothing posts', async (t) => {
+  // Over HTTP the router queues each company's requests whole, so a decide
+  // sent after the revoke meets the door only once the revoke is done.
+  // In-process callers (and any route marked concurrent) skip that queue;
+  // they meet the queued check inside decideApproval / decideBatch / post.
   const je = await agentDraft();
   const approval = await agentRequest(je);
+  const b1 = await agentDraft();
+  const batchId = (
+    await tool('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: b1 }],
+    })
+  ).batch.id as string;
+  const ownerJe = await agentDraft();
+  const ownerApproval = await agentRequest(ownerJe);
+  t.equal(
+    (await decideAs(ownerKey, ownerApproval, { approverId: OWNER, approverKind: 'human' }))
+      .status,
+    200,
+    `the owner approves ${ownerApproval}, for the named approver to post`
+  );
+  const inProcess = (
+    id: string,
+    action: 'decide' | 'post',
+    body: Record<string, unknown>
+  ) =>
+    runInCompany(mainCompany(), () =>
+      handleApprovalsRequest(
+        {
+          method: 'POST',
+          id,
+          action,
+          body,
+          headers: { authorization: `Bearer ${approverD.token}` },
+        },
+        { getFyo: () => companyFyo() }
+      )
+    ).then(
+      (out) => ({
+        status: out.status,
+        code: (out.payload as Any)?.code as string | undefined,
+        error: String((out.payload as Any)?.error ?? ''),
+      }),
+      (err: Any) => ({ status: 0, code: err?.code as string | undefined, error: String(err) })
+    );
+
   // Hold the company's queue, as a long submit_batch would.
   let release!: () => void;
   const hold = serialized(
@@ -1107,18 +1153,33 @@ test('8d. agent-dev S3-1: a decide queued behind the revoke is refused, and noth
     ownerAct({ reason: 'S3-1 race' })
   );
   await pause();
-  // The sign-in is still live in memory: the decide passes the door and
-  // queues behind the revoke.
-  const decideAnswer = decideAs(approverD.token, approval);
+  // The sign-in is still live in memory: each passes the door and queues
+  // behind the revoke.
+  const queued = [
+    inProcess(approval, 'decide', { decision: 'approve', reason: 'Checked.' }),
+    inProcess(batchId, 'decide', { decision: 'approve', reason: 'Checked.' }),
+    inProcess(ownerApproval, 'post', { postedBy: 'Example Approver D' }),
+  ];
+  const overHttp = decideAs(approverD.token, approval);
   await pause();
   release();
   await hold;
-  const [revoked, decided] = await Promise.all([revokeAnswer, decideAnswer]);
+  const [revoked, ...answers] = await Promise.all([revokeAnswer, ...queued]);
+  const http = await overHttp;
   t.equal(revoked.status, 200, 'the revoke runs first');
   t.deepEqual(
-    [decided.status, codeOf(decided)],
+    answers.map((a) => [a.status, a.code, /while the request waited/.test(a.error)]),
+    [
+      [401, 'APPROVER_TOKEN_INVALID', true],
+      [401, 'APPROVER_TOKEN_INVALID', true],
+      [401, 'APPROVER_TOKEN_INVALID', true],
+    ],
+    'queued behind the revoke: the decide, the batch decide and the post are refused in the queue'
+  );
+  t.deepEqual(
+    [http.status, codeOf(http)],
     [401, 'APPROVER_TOKEN_INVALID'],
-    `the queued decide is refused (${decided.text.slice(0, 200)})`
+    'over HTTP: refused too'
   );
   const view = await call('GET', `/api/approvals/${approval}`, ownerKey);
   const record = view.json.approval ?? view.json;
@@ -1131,6 +1192,18 @@ test('8d. agent-dev S3-1: a decide queued behind the revoke is refused, and noth
     name: je,
   });
   t.equal(posted.json.success, false, 'and nothing posts');
+  const db = sqlite();
+  const rows = db
+    .prepare(
+      'SELECT name, submitted FROM JournalEntry WHERE name IN (?, ?, ?) ORDER BY name'
+    )
+    .all(je, b1, ownerJe) as { submitted: number }[];
+  db.close();
+  t.deepEqual(
+    rows.map((r) => r.submitted),
+    [0, 0, 0],
+    "none of the three drafts is posted (the owner's approval stays unposted)"
+  );
 });
 
 test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-in revoked since posts nothing, lapse recorded or not', async (t) => {
@@ -1171,6 +1244,17 @@ test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-i
       /APPROVER_REVOKED/.test(posted.json.error ?? ''),
     `the approval posts nothing, in words (${String(posted.json.error).slice(0, 200)})`
   );
+  const alone = await call('POST', '/api/agent-tools/submit_document', AGENT, {
+    idempotencyKey: `cred95-${++seq}`,
+    agentId: 'cred95-agent',
+    reason: '#95 test',
+    schemaName: 'JournalEntry',
+    name: b1,
+  });
+  t.ok(
+    alone.json.success === false && /APPROVER_REVOKED/.test(alone.json.error ?? ''),
+    `the batch's draft, posted on its own, posts nothing (the gate: ${String(alone.json.error).slice(0, 160)})`
+  );
   const batchPost = await call('POST', '/api/agent-tools/submit_batch', AGENT, {
     idempotencyKey: `cred95-${++seq}`,
     agentId: 'cred95-agent',
@@ -1178,9 +1262,10 @@ test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-i
     batchId,
   });
   const words = JSON.stringify(batchPost.json);
-  t.ok(
-    /APPROVER_REVOKED/.test(words) && !/"posted":\s*\[\s*\{/.test(words),
-    `the batch posts nothing (${words.slice(0, 300)})`
+  t.deepEqual(
+    [batchPost.json.success, batchPost.json.details?.lapsed, batchPost.json.details?.lapseCode],
+    [false, true, 'APPROVER_REVOKED'],
+    `submit_batch: the batch posts nothing, a revoke lapse up front (${words.slice(0, 300)})`
   );
   const submitted = sqlite();
   const rows = submitted
