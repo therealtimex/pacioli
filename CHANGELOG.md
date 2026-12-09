@@ -4,6 +4,12 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Changed
+- **A batch's summary lists donor restrictions** ([#90](https://github.com/therealtimex/pacioli/issues/90), agent r180): `byDimension` gives each row's `donorRestriction` beside its cost centre and project, so a batch with gifts or releases shows the amounts by restriction. Rows with no restriction read `donorRestriction: null`.
+
+### Fixed
+- **`get_expense_claims` lists the claims paid this month by default** ([#96](https://github.com/therealtimex/pacioli/issues/96), agent r180). With `status: open` (the default) it lists what is still open and the claims paid on or after `paidFrom`, which defaults to the first day of `asOf`'s month, or of the company's today's month. Each paid claim gives the day it was paid (`paidOn`). `paidClaimsHidden` and the note count only the older paid claims ("(n claims paid before … hidden: status all, or an earlier paidFrom)").
+
 ## v0.4.7 (preview), 2026-12-09
 
 For US nonprofits: a nonprofit pack with net assets, the Statement of Activities and the Statement of Financial Position (#89); donor restrictions, released when spent or due and reported by class, with gifts for long-lived assets shown as financing (#90); and a Form 990 summary that says which return fits, with Part VIII and Part IX, as a preview for a preparer, not a filing (#94). The owner can give other people their own sign-in, as a named approver who decides under their own name or as a viewer who only reads, revoke it, and see what each one read (#95). Reviewing a request reads in order, with the decision beside it and Next after it (#70, part 2), and the owner pages are plainer (#76).

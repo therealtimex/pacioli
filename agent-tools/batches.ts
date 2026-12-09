@@ -105,10 +105,7 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
-import {
-  assertCredentialLive,
-  credentialRevokedAt,
-} from './personCredential';
+import { assertCredentialLive, credentialRevokedAt } from './personCredential';
 import {
   PostingLine,
   parsePosting,
@@ -370,8 +367,7 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
     // #95 P2: or an agent's batch drafted for someone (signed with it).
     selfApproved:
-      checked(row.selfApproved) &&
-      Boolean(row.draftedBy || row.draftedFor),
+      checked(row.selfApproved) && Boolean(row.draftedBy || row.draftedFor),
     till: parseTill(row.till),
     supersededBy: (row.supersededBy as string) || null,
   };
@@ -522,14 +518,15 @@ export interface BatchSummary {
   /** Documents whose ledger effect the summary shows only in part (see note). */
   partial: { schemaName: string; name: string; note: string }[];
   /**
-   * #42 P4: the rows with a cost centre or project, per account and
-   * dimension (from the stored postings), only when there are any.
-   * `accounts` stays per account.
+   * #42 P4: the rows with a cost centre, project or (#90, r180) donor
+   * restriction, per account and dimension (from the stored postings),
+   * only when there are any. `accounts` stays per account.
    */
   byDimension?: {
     account: string;
     costCenter: string | null;
     project: string | null;
+    donorRestriction: string | null;
     debit: string;
     credit: string;
   }[];
@@ -649,6 +646,7 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
       account: string;
       costCenter: string | null;
       project: string | null;
+      donorRestriction: string | null;
       debit: Units;
       credit: Units;
     }
@@ -679,14 +677,15 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
       : ledgerEffectOf(item.snapshot);
     if (!effect.itemised) unitemised = true;
     for (const l of item.posting ?? []) {
-      if (!l.costCenter && !l.project) continue;
+      if (!l.costCenter && !l.project && !l.donorRestriction) continue;
       const key = `${l.account}\u0000${l.costCenter ?? ''}\u0000${
         l.project ?? ''
-      }`;
+      }\u0000${l.donorRestriction ?? ''}`;
       const d = perDimension.get(key) ?? {
         account: l.account,
         costCenter: l.costCenter ?? null,
         project: l.project ?? null,
+        donorRestriction: l.donorRestriction ?? null,
         debit: ZERO,
         credit: ZERO,
       };
@@ -758,12 +757,16 @@ export function summarizeBatch(items: BatchItem[]): BatchSummary {
               (a, b) =>
                 a.account.localeCompare(b.account) ||
                 (a.costCenter ?? '').localeCompare(b.costCenter ?? '') ||
-                (a.project ?? '').localeCompare(b.project ?? '')
+                (a.project ?? '').localeCompare(b.project ?? '') ||
+                (a.donorRestriction ?? '').localeCompare(
+                  b.donorRestriction ?? ''
+                )
             )
             .map((d) => ({
               account: d.account,
               costCenter: d.costCenter,
               project: d.project,
+              donorRestriction: d.donorRestriction,
               debit: formatUnits(d.debit),
               credit: formatUnits(d.credit),
             })),

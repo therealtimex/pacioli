@@ -427,6 +427,7 @@ export interface BatchSummaryView {
     account: string;
     costCenter: string | null;
     project: string | null;
+    donorRestriction: string | null;
     debit: string;
     credit: string;
   }[];
