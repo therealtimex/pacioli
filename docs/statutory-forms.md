@@ -389,6 +389,20 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 - **Not built yet:** the UI page (ui-dev); 990-EZ's own line layout; schedules (A, G), e-filing and state returns.
 - **Status: preview, needs local review** (a US preparer, through the Human).
 
+## United States: Schedule C summary (#99), preview
+
+`get_schedule_c_summary {year, received1099?, format?}`, `GET /api/view/schedule-c-summary?year&format&nec&k`, `set_account_schedule_c_line {account, line}` and the page Reports → Schedule C (`regional/forms/usScheduleC.ts`, `agent-tools/tools/usScheduleC.ts`). A US sole proprietor's or single-member LLC's year on Schedule C (Form 1040), Profit or Loss From Business. Pacioli files nothing; every answer and the CSV start with "Preview: review with a US preparer. Not a filing."
+
+- **Only a `sole-proprietor` company** (#98's organization type; it has the Standard chart, and a change from `c-corp` keeps the chart). Any other company: `BUSINESS_RULE_VIOLATION`, `SCHEDULE_C_NOT_A_SOLE_PROPRIETOR`.
+- **Only a year in the dated table** (`SCHEDULE_C_YEARS`): 2026, from the [2026 form](https://www.irs.gov/pub/irs-pdf/f1040sc.pdf) and the [2026 instructions](https://www.irs.gov/instructions/i1040sc), checked 2026-12-09. The lines are as that year's form prints them (16a/16b/16c, with 16b vehicle loan interest new for 2026; 27a energy efficient buildings, 27b other expenses). Other expenses are on **27b**: issue #99's text, written before the 2026 form, says 27a. Another year is refused on `year`, naming the years the table has.
+- **Each income and expense account goes on one line:** the company's own (`Account.scheduleCLine`, set by `set_account_schedule_c_line`; a group's line for its sub-accounts), else its default: by type (cost of goods sold and stock types on 4, depreciation on 13), the Standard chart's accounts by name (Office Rent on 20b, Salary on 26, Entertainment Expenses outside), else words in a company's own account's name (meals on 24b, software and subscriptions on 18, …). An account nothing places is listed in `unmapped`, by name and amount, never guessed. `outside`: never on Schedule C (entertainment; the owner's own health insurance, which is Schedule 1 line 17).
+- **Meals** (24b) at the year's percent (50%): the total, the deductible half and the other half are in `meals`; the 80% hours-of-service exception is listed, not applied.
+- **Part III** from the stock accounts: 35 at the year's start, 41 at its end, 42 the line-4 accounts, 36 to 39 together as the difference.
+- **Line 31 ties to the year's P&L** (closing entries left out): `tie.differences` names each gap (the meals not deductible, each account outside, each unmapped account); `ties` and `difference`. `ties` only means the arithmetic holds: while any account is unmapped, `complete` is false and `tie.unplaced` gives the count and the amount line 31 leaves out, and line 31's note and the tie's say it isn't final (Product/UX, task 99 v2).
+- **Listed, never decided:** line 30 (home office; amount null, line 31 is before it), the vehicle method (with the year's standard mileage rates), depreciation (the books' figure is the book figure; Form 4562 elections are the preparer's), self-employment tax (Schedule SE), the meals exception. The owner's draws (equity) are listed as never on Schedule C.
+- **The 1099-NEC and 1099-K forms the owner received** come with the call (`received1099`; the view's `nec` and `k` totals), listed against line 1, never booked.
+- **Status: preview, needs local review** (a US preparer, through the Human).
+
 ## Vietnam: VAT return 01/GTGT (#109 part 1), preview
 
 `get_vat_return {period, carriedForwardIn?, adjustmentDown?, adjustmentUp?, takenOver?, investmentOffset?, refundRequested?}` (`agent-tools/tools/vatReturn.ts`). This is the VAT return for the deduction method (*phương pháp khấu trừ*), read-only, for a month (`"2026-10"`) or a quarter (`"2026-Q4"`).
@@ -422,6 +436,8 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 | [23] / [24] | Giá trị và thuế GTGT của hàng hóa, dịch vụ mua vào | Every purchase invoice in the period's purchase VAT list (`get_vat_invoice_list kind purchase`, by posting date), every category. The VAT is what the invoices posted to 1331. |
 | [23a] / [24a] | Trong đó: hàng hóa nhập khẩu | Not filled (`notFilled`): the books don't mark imports. VAT paid at customs (33312 → 1331) is on no purchase invoice, so it shows as a ledger difference. |
 | [25] | Thuế GTGT … được khấu trừ kỳ này | = [24]. The books carry input VAT on 1331 only when it is deducted. VAT kept in the cost (an invoice with no VAT template) is in [23] but not [24]; `purchasesWithoutVat` lists those purchases by category. |
+
+**VAT withheld for a foreign contractor** (agent r186, **secondary**; see "FCT VAT in [23]/[24]/[25]" below) is added to [23], [24] and [25] when the caller names the contractors in `fctContractors`.
 | [26] | … không chịu thuế GTGT | KCT sales. |
 | [29] | … thuế suất 0% | 0% sales. |
 | [30] / [31] | … thuế suất 5% | 5% sales and their VAT. |
@@ -448,6 +464,21 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
   - **The return itself still comes from the VAT lists.**
 - **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.
+
+### FCT VAT in [23]/[24]/[25] (agent r186), secondary
+
+**Circular 89/2026's notes to 01/GTGT (pp. 241–243) were not read for this.** What is built rests on secondary practitioner guidance, not the signed text, written on Circular 80/2021 and on Circular 89/2026. It says [23]/[24] include the tax-payment vouchers (chứng từ nộp thuế). Task 109q read that the VAT withheld for a foreign contractor is deductible input, with the payment voucher (Circular 69/2025 Art. 6). An accountant should confirm the lines and the period against the circular's notes.
+
+- **The input:** `fctContractors`, optional, with the same shape as `get_fct_return`'s `contractors`.
+- **The figures:** for each month of the period, `get_fct_return`'s (7) for each decided contractor with VAT goes into [23], and its (9) into [24] and [25].
+  - It goes **in the month the VAT is withheld**. The deduction needs the voucher for paying that VAT to the state, so a withholding not yet paid may belong in a later return. `fctInput.caveat` says so.
+  - Each line shows its FCT part as `ofWhichFct`, with `basis: "secondary"`. `fctInput` gives the rows by month and contractor, the undecided contractors, `read` and `caveat`.
+- **The tie:** a named contractor's entry (a document with the contractor on a payable line) is left out of the 33311 tie, because that VAT is declared on 01/NTNN, not in [28]. Its 1331 stays in the 1331 tie, against [24].
+  - These entries are listed in `ledger.fct`.
+  - `FCT_VAT_NOT_ON_1331` is raised when their 1331 isn't the FCT VAT in [24], meaning the deduction isn't booked as declared.
+  - `FCT_UNDECIDED` names a contractor that isn't decided yet.
+- **Without `fctContractors`:** a withholding stays a ledger difference. When such an entry credits 33311 and has a party on a payable line, `LEDGER_DIFFERS` names it and says to name the contractor.
+- **Booking the deduction:** on an entry with the contractor's payable. For example, reclass the VAT out of the cost: Dr 1331 / Cr 331 (the contractor), Dr 331 (the contractor) / Cr expense.
 - **[22] from the ledger assumes** the earlier returns' VAT was settled before the period starts. The line says so in its `caveat` and names the two cases where it isn't the last return's [43]; state `carriedForwardIn` for them:
   - **A refund asked for ([42]) and not yet received:** 1331 still holds it, so the ledger's figure is too high by it.
   - **An earlier payable still unpaid while a later period ended in credit:** 33311 still holds it, so the figure is too low by it.
@@ -519,12 +550,16 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 ### The CIT quarters
 
 `get_cit_quarters` reads 3334 for the year, and payments up to the end of the next year for the year's open amounts:
-- **Set aside:** 3334 credited against an expense (821), in the entry's quarter. 3334 debited against an expense is a reduction.
+- **Set aside:** 3334 credited against 821, in the entry's quarter. 3334 debited against 821 is a reduction. From agent r186, only 821 counts: an entry against another expense is a difference, because it may be a foreign contractor's CIT that the company bears.
 - **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then `priorYearInQ1` when it is given, then Q1, Q2 and so on. Each quarter shows what was paid, what of it after 31 December, and what is still unpaid. A payment after 31 December settles only this year's open amounts; the rest is marked `notThisYear`.
 - **The deadline** (r183): unconfirmed, so there is no date and no "paid on time" (`deadline.confirmed` false).
 - **The year:** the provisional payments against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. When only payments after 31 December reach 80%, `CIT_SHARE_NEEDS_DEADLINE` says they count only if made by the unconfirmed deadline. No fixed share applies per quarter.
 - **An earlier year's tax in Q1** (r183): a finalisation shortfall is usually booked Dr 821 / Cr 3334 in Q1. It isn't this year's provisional tax, but its payment would count toward the 80%. State it as `priorYearInQ1` to leave it out. Otherwise the 80% line carries a `caveat`, and `CIT_Q1_MAY_INCLUDE_PRIOR_YEAR` names Q1's set-asides.
-- **The tie:** opening + set aside − paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
+- **CIT withheld for a foreign contractor** (agent r186, the 109q reading's S3-3): 3334 credited in a document with a party's payable line and no 821 line is the contractor's tax, declared on 01/NTNN. It is listed in `ledger.fct.withheld` and never set aside. A party's payable alone isn't enough (verify2 r119 M1): the company's own CIT, or its payment, in one entry with a supplier's is a difference, not the contractor's.
+  - **Its payment to the state** is Dr 3334 / Cr bank, like the company's own CIT, so the ledger can't tell them apart. `fctPayments` names those payments by document: each a debit to 3334 against bank or cash alone, or against bank or cash and the contractor's payable (one voucher settling the contractor and the state). They are then left out of the quarters, the 80% and 03/TNDN's G2, and listed in `ledger.fct.payments`. An empty list says none of the payments is one.
+  - **Unstated:** while the year withholds and `fctPayments` isn't given, `CIT_FCT_PAYMENTS_UNSTATED` says the payments may include the contractor's tax. 03/TNDN carries the issue in `provisional`.
+  - **The views** take `fctPayments` comma-separated, and `none` means none. An empty value is dropped, as it is for every view.
+- **The tie:** opening + set aside + FCT withheld − paid − FCT paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
 
 ### 03/TNDN, the finalisation (r184)
 

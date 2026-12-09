@@ -124,6 +124,8 @@ test('setup: a US nonprofit company, the owner key, a named approver and a viewe
 
 test('1. form-990-summary, sales-tax and 1099-totals: who reads them', async (t) => {
   for (const [p, key, what] of THREE) {
+    // task 99 v2 (lead's decision): a viewer reads the Form 990 summary.
+    const viewerReads = key === 'form990';
     const owner = await call('GET', p, OWNER_KEY);
     const csv = await call('GET', `${p}&format=csv`, OWNER_KEY);
     const named = await call('GET', p, approver.token);
@@ -137,7 +139,9 @@ test('1. form-990-summary, sales-tax and 1099-totals: who reads them', async (t)
         [named.status, named.json[key] !== undefined],
         [agent.status, codeOf(agent) !== 'not_found'],
         [none.status, codeOf(none) !== 'not_found'],
-        [seen.status, codeOf(seen)],
+        viewerReads
+          ? [seen.status, seen.json[key] !== undefined]
+          : [seen.status, codeOf(seen)],
       ],
       [
         [200, true],
@@ -145,9 +149,18 @@ test('1. form-990-summary, sales-tax and 1099-totals: who reads them', async (t)
         [200, true],
         [403, true],
         [401, true],
-        [403, 'VIEWER_NOT_ALLOWED'],
+        viewerReads ? [200, true] : [403, 'VIEWER_NOT_ALLOWED'],
       ],
-      `${what}: owner 200 (JSON and CSV), named approver 200, agent key 403, no key 401, viewer 403 VIEWER_NOT_ALLOWED`
+      `${what}: owner 200 (JSON and CSV), named approver 200, agent key 403, no key 401, viewer ${
+        viewerReads ? '200' : '403 VIEWER_NOT_ALLOWED'
+      }`
+    );
+    // task 99 v2 (verifier note 3): the agent key's 403 on a view says it
+    // reads the same figures with the agent tools, not "decide approvals".
+    const words = String(agent.json?.error ?? '');
+    t.ok(
+      /agent tools/.test(words) && !/decide approvals/.test(words),
+      `${what}: the agent key's refusal names the agent tools (${words})`
     );
   }
 });
