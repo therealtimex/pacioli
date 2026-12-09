@@ -1,0 +1,10 @@
+Account Statement - (@example-business) ,,,,,,,,,,,,,,,,,,,,,,
+Account Activity,,,,,,,,,,,,,,,,,,,,,,
+,ID,Datetime,Type,Status,Note,From,To,Amount (total),Amount (tip),Amount (tax),Amount (fee),Amount (net),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
+,,,,,,,,,,,,,,,,,$100.00,,,,,
+,4000000000000000001,2026-02-03T15:04:05,Payment,Complete,Workshop seat,Example Customer C,Example Business,+ $60.00,$0.00,$0.00,- $2.39,+ $57.61,0,,,Venmo balance,,,,Venmo,,
+,4000000000000000002,2026-02-04T10:00:00,Refund,Complete,Refund workshop,Example Business,Example Customer C,- $10.00,,,,- $10.00,,,Venmo balance,,,,,Venmo,,
+,4000000000000000003,2026-02-05T11:00:00,Payment,Complete,Supplies,Example Business,Example Supplier D,- $30.00,,,,- $30.00,,,Visa Debit *0000,,,,,Venmo,,
+,4000000000000000004,2026-02-06T12:00:00,Payment,Pending,Workshop seat,Example Customer E,Example Business,+ $15.00,,,- $0.66,+ $14.34,,,,Venmo balance,,,,Venmo,,
+,4000000000000000005,2026-02-07T09:00:00,Instant Transfer,Issued,,Example Business,,- $100.00,,,- $1.75,- $100.00,,,Venmo balance,Example Bank *0000,,,,Venmo,,
+,,,,,,,,,,,,,,,,,,$47.61,$4.14,,$4.14,

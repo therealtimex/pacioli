@@ -55,6 +55,7 @@ import { dataFontDirs } from './print';
 import { csvLine } from './vnReports';
 
 const money = centsToString;
+const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
 const CONTRIBUTION_SCHEMAS = ['SalesInvoice', 'JournalEntry'] as const;
 
 const JE_GIFT =
@@ -63,6 +64,22 @@ const JE_GIFT =
 /* ------------------------------------------------------------------ */
 /* Reading                                                             */
 /* ------------------------------------------------------------------ */
+
+/**
+ * 91b (Product/UX v2 S4 3): the latest letter that listed `c` when none
+ * covers it as it is now: "Made for 300.00, changed since".
+ */
+function madeFor(c: Contribution, acks: AcknowledgmentRow[]) {
+  for (let i = acks.length - 1; i >= 0; i--) {
+    const a = acks[i];
+    if (a.party !== c.party) continue;
+    const hit = a.covered.find(
+      (x) => x.schemaName === c.schemaName && x.name === c.name
+    );
+    if (hit) return { acknowledgment: a.name, amount: hit.amount };
+  }
+  return null;
+}
 
 function contributionJson(c: Contribution, acks: AcknowledgmentRow[]) {
   const ack = coveringAcknowledgment(c, acks, true);
@@ -86,6 +103,7 @@ function contributionJson(c: Contribution, acks: AcknowledgmentRow[]) {
     })),
     acknowledged: ack !== null,
     acknowledgment: ack?.name ?? null,
+    madeFor: ack ? null : madeFor(c, acks),
     /** v2: credit notes against this gift, netted into amount. */
     returns: c.returns.map(returnJson),
     ...invoiceJson(c),
@@ -118,6 +136,42 @@ function invoiceJson(c: Contribution) {
 }
 
 const max0 = (v: bigint) => (v > 0n ? v : 0n);
+
+/**
+ * 91b v2 (Product/UX S3 1): an invoice gift of an earlier year whose credit
+ * notes in this year make it an adjustment here: the gift, its year and the
+ * credit notes, which the row names (that year's letter isn't changed).
+ */
+function laterYearJson(c: Contribution, year: number) {
+  const giftYear = Number((c.invoiceDate ?? '').slice(0, 4));
+  if (c.amount >= 0n || !giftYear || giftYear >= year) return {};
+  const creditNotes = c.returns.filter((r) => r.date.startsWith(`${year}-`));
+  if (!creditNotes.length) return {};
+  return {
+    laterYear: {
+      gift: c.name,
+      giftYear,
+      creditNotes: creditNotes.map(returnJson),
+    },
+  };
+}
+
+/** The organization's EIN as the letter prints it (US: AccountingSettings.taxId). */
+const companyEin = (fyo: Fyo) =>
+  str(fyo.singles.AccountingSettings?.gstin) ??
+  str(fyo.singles.AccountingSettings?.taxId);
+
+/**
+ * 91b (Product/UX S3 8): what the letter needs and the company lacks: its
+ * address (set_company_contact) and its EIN (update_accounting_settings ein).
+ */
+async function letterMissing(fyo: Fyo): Promise<('address' | 'ein')[]> {
+  const company = await companyContact(fyo);
+  const out: ('address' | 'ein')[] = [];
+  if (!company.address?.lines?.length) out.push('address');
+  if (!companyEin(fyo)) out.push('ein');
+  return out;
+}
 
 export async function donorContributions(
   fyo: Fyo,
@@ -169,10 +223,22 @@ export async function donorContributions(
         date: c.date,
         kind: c.kind,
         amount: money(c.amount),
-        returnedInFull: c.returns.length > 0,
+        // 91b: returned in full in its year; a credit note in a later
+        // year (a negative amount) is an adjustment not in the letter.
+        returnedInFull: c.returns.length > 0 && c.amount === 0n,
         returns: c.returns.map(returnJson),
         inLetter: false,
+        ...laterYearJson(c, input.year),
       })),
+      // 91b v3 (Product/UX, v0.4.6 check): the letter's three totals, its
+      // contributions only (a credit note on a gift is already in it).
+      letter: {
+        total: money(sum(cash.map((c) => c.amount))),
+        valueInReturn: money(sum(cash.map((c) => c.valueInReturn))),
+        deductible: money(
+          sum(cash.map((c) => deductibleOf(c.amount, c.valueInReturn)))
+        ),
+      },
       // v2 (Product/UX S2): the three totals net the adjustments alike, so
       // received − given in return = deductible (never below 0).
       total: money(sum(cash.map((c) => c.amount)) + cashAdjusted),
@@ -184,22 +250,36 @@ export async function donorContributions(
         )
       ),
       // v2 addendum: invoiced but not yet paid: no letter line.
-      pledges: pledges.map((c) => ({
-        schemaName: c.schemaName,
-        name: c.name,
-        date: c.invoiceDate ?? c.date,
-        kind: c.kind,
-        invoiced: money(c.invoiced ?? 0n),
-        pledged: money(c.pledged ?? 0n),
-      })),
+      // 91b (Product/UX v2 S4 1): a part-paid invoice's pledge is named
+      // too, beside the unpaid ones.
+      pledges: [...cash.filter((c) => (c.pledged ?? 0n) > 0n), ...pledges].map(
+        (c) => ({
+          schemaName: c.schemaName,
+          name: c.name,
+          date: c.invoiceDate ?? c.date,
+          kind: c.kind,
+          invoiced: money(c.invoiced ?? 0n),
+          pledged: money(c.pledged ?? 0n),
+        })
+      ),
       pledged: money(pledged),
-      lastAcknowledgment: last ? { name: last.name, date: last.date } : null,
+      // 91b v2 (Product/UX S4 4): what that letter said was received.
+      lastAcknowledgment: last
+        ? {
+            name: last.name,
+            date: last.date,
+            total: money(
+              last.covered.reduce((a, x) => a + toCents(x.amount), 0n)
+            ),
+          }
+        : null,
     };
   });
   return {
     year: input.year,
     currency: companyCurrency(fyo),
     status: 'preview' as const,
+    letterMissing: await letterMissing(fyo),
     contributionAccounts: [...accounts]
       .filter(([, a]) => a.kind && !a.isGroup)
       .map(([account, a]) => ({ account, kind: a.kind }))
@@ -208,7 +288,13 @@ export async function donorContributions(
     unattributed: {
       count: read.unattributed.count,
       total: money(read.unattributed.total),
-      note: 'journal lines on contribution accounts with no party: no donor to acknowledge',
+      entries: read.unattributed.entries.map((e) => ({
+        schemaName: e.schemaName,
+        name: e.name,
+        date: e.date,
+        amount: money(e.amount),
+      })),
+      note: 'journal lines on contribution accounts with no party: no donor to acknowledge. A posted entry is corrected by reversing it and entering it again with the donor on the line.',
     },
     note: `Preview (#91): review with a US tax preparer. A gift by sales invoice counts only for what was paid in the year (payments allocated to it, pro rata when the invoice has other lines); the rest is pledged (pledges, pledged), with no letter line. Its value in return is taken in the same share as the amount received in the year (valueInReturnTotal is the whole), the last payment taking the remainder. A credit note made against a gift's invoice is netted into that gift, in the letter too; a refund the books can't tie to one gift (a journal entry) is an adjustment: netted into the donor's three totals, not in a letter. Deductible is never below 0. ${JE_GIFT}`,
   };
@@ -553,7 +639,26 @@ export interface PrintedDonorLetter {
   covered: CoveredItem[];
 }
 
-const str = (v: unknown) => (typeof v === 'string' && v !== '' ? v : null);
+const MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+/** 2026-12-08 → "December 8, 2026" (fixed words: the same letter, the same bytes). */
+export function usDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`;
+}
 
 async function letterFor(
   fyo: Fyo,
@@ -564,7 +669,15 @@ async function letterFor(
 ) {
   const currency = companyCurrency(fyo);
   const style = amountStyle('en-US', currency);
-  const fmt = (v: string) => formatAmount(v, style);
+  // 91b (Product/UX S4 4): a US letter writes "$1,000.00" and "December 8,
+  // 2026". Another currency keeps its code in the intro.
+  const usd = currency === 'USD';
+  const fmt = (v: string) => {
+    const f = formatAmount(v, style);
+    if (!usd) return f;
+    return f.startsWith('-') ? `-$${f.slice(1)}` : `$${f}`;
+  };
+  const when = (iso: string) => (usd ? usDate(iso) : iso);
   const company = await companyContact(fyo);
   const donor = await partyContact(fyo, party);
   const sum = (k: 'amount' | 'valueInReturn' | 'deductible') =>
@@ -573,16 +686,16 @@ async function letterFor(
     organization: {
       name: company.companyName ?? '',
       address: company.address?.lines ?? [],
-      ein:
-        str(fyo.singles.AccountingSettings?.gstin) ??
-        str(fyo.singles.AccountingSettings?.taxId),
+      ein: companyEin(fyo),
     },
     donor: { name: party, address: donor.address?.lines ?? [] },
-    date,
+    date: when(date),
+    isoDate: date,
     year,
     currency,
+    currencyShown: usd,
     contributions: covered.map((c) => ({
-      date: c.date,
+      date: when(c.date),
       document: c.name,
       received: fmt(c.amount),
       value: fmt(c.valueInReturn),
@@ -753,7 +866,7 @@ const contributionsInput = s.object({
 export const getDonorContributionsTool: ReadTool = {
   name: 'get_donor_contributions',
   kind: 'read',
-  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A credit note made against a gift's invoice is netted into that gift (its returns), in the letter too. A refund the books can't tie to one gift (a journal entry) is under adjustments (inLetter false), as is a gift returned in full: netted into the donor's three totals, in no letter or check. unattributed: contribution-account lines with no party. Read-only.`,
+  description: `#91 (US nonprofits, preview: review with a US tax preparer): per donor (party), the contributions of a calendar year. A contribution is a posted document's net credit to contribution accounts (set_account_contribution) for its party: a sales invoice line, or a journal entry line naming the donor. ${JE_GIFT} Each has date, amount, valueInReturn (set_contribution_value; never changes the posting), description, deductible (amount − value, never below 0), quidProQuo, its lines, and acknowledged (a recorded letter covers it as it is now). In-kind contributions are listed under inKind (described, not valued: a follow-up). A credit note made against a gift's invoice is netted into that gift (its returns), in the letter too. A refund the books can't tie to one gift (a journal entry) is under adjustments (inLetter false), as is a gift returned in full: netted into the donor's three totals, in no letter or check. A credit note dated in a later year than the gift's payment is an adjustment of that later year (a negative amount, inLetter false), with laterYear: the gift, giftYear and the creditNotes of that year (the earlier year's letter isn't changed). letter: the letter's total, valueInReturn and deductible (its contributions; total, valueInReturn and deductible net the adjustments too). lastAcknowledgment: the latest letter's name, date and total received. madeFor: when no letter covers a contribution as it is now, the latest letter that listed it, and its amount then. pledges: unpaid and part-paid invoices, each named. unattributed: contribution-account lines with no party, with their entries (reverse one and enter it again with the donor). letterMissing: what the letter needs and the company lacks, "address" (set_company_contact) and "ein" (update_accounting_settings ein). Read-only.`,
   input: contributionsInput,
   async run(ctx, i: InferShape<typeof contributionsInput.shape>) {
     const out = await donorContributions(ctx.fyo, {
@@ -843,7 +956,7 @@ export const printDonorLetterTool: WriteTool = {
   name: 'print_donor_letter',
   kind: 'write',
   description:
-    '#91 (US nonprofits, preview): a donor\'s acknowledgment letter for a calendar year as a US Letter PDF (IRS Publication 1771), and the record that it was produced. The letter: the organisation\'s name, address and EIN (company details), the date, the donor, each cash contribution of the year with date, amount received, value of goods or services and deductible part, then "No goods or services were provided in exchange for this contribution" or, per quid pro quo contribution, the disclosure with the good-faith estimate and the deductible part. Marked "Preview: review with a US tax preparer". Producing it records a DonorAcknowledgment of what it covered (so the check clears) and an AuditRecord (DonorLetterRecorded); it posts nothing and needs no approval. Returns pdfBase64, fileName, bytes, pages, sha256, the letter model, acknowledgment and covered. A donor with no cash contribution that year: VALIDATION_ERROR (details.code NO_CONTRIBUTIONS).',
+    '#91 (US nonprofits, preview): a donor\'s acknowledgment letter for a calendar year as a US Letter PDF (IRS Publication 1771), and the record that it was produced. The letter: the organization\'s name, address and EIN (company details), the date, the donor, each cash contribution of the year with date, amount received, value of goods or services and deductible part, then "No goods or services were provided in exchange for this contribution" or, per quid pro quo contribution, the disclosure with the good-faith estimate and the deductible part. Marked "Preview: review with a US tax preparer". Producing it records a DonorAcknowledgment of what it covered (so the check clears) and an AuditRecord (DonorLetterRecorded); it posts nothing and needs no approval. Returns pdfBase64, fileName, bytes, pages, sha256, the letter model, acknowledgment and covered. A donor with no cash contribution that year: VALIDATION_ERROR (details.code NO_CONTRIBUTIONS).',
   input: letterInput,
   async run(
     ctx,

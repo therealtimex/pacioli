@@ -36,6 +36,19 @@ export interface COAPack {
   defaults?: Partial<
     Record<'writeOffAccount' | 'roundOffAccount' | 'discountAccount', string>
   >;
+  /**
+   * #89 v2 (Product/UX S4 3): the number setup's bank account takes, under
+   * the chart's bank group, so it sits in the chart's plan ("1021 - Bank").
+   */
+  bankAccountNumber?: string;
+  /**
+   * #89 v2 (Product/UX S4 3): the till's over/short accounts by number
+   * (POSSettings), for a chart that has its own: setup then makes no
+   * "Cash Over/Short" outside the chart's groups.
+   */
+  tillDefaults?: Partial<
+    Record<'cashSurplusAccount' | 'cashShortageAccount', string>
+  >;
   accountNameFormat?: 'number-first' | 'name-first';
   createBankAccount?: boolean;
 }

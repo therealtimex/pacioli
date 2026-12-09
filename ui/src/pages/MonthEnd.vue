@@ -24,7 +24,8 @@ import {
   type PeriodLock,
 } from '../lib/periodClose';
 import { refusalText } from '../lib/ownDraft';
-import { session, t } from '../lib/session';
+import { session, t, tn } from '../lib/session';
+import { focusAfter } from '../lib/focusHeading';
 import { documentTypeName } from '../lib/docTypes';
 import { amt, day, today, when } from '../lib/format';
 import { api, handleError, token } from '../lib/useApi';
@@ -80,6 +81,32 @@ const items = computed(() =>
 const openCount = computed(() =>
   items.value.filter((i) => !i.ok).reduce((n, i) => n + i.count, 0)
 );
+/** The checks still open, as the confirmation lists them (#76 S3-9). */
+const openItems = computed(() => items.value.filter((i) => !i.ok));
+/**
+ * #76 S3-9: while the period isn't ready, the first thing to do is review
+ * what is open; closing anyway stays possible, second.
+ */
+const reviewFirst = computed(
+  () => !!check.data.value && !check.data.value.ready && openCount.value > 0
+);
+/**
+ * #76 v2 (Product/UX S3): each open check's list, by its heading; Review
+ * goes to the first one, and each summary line links to its own.
+ */
+const LIST_OF: Record<string, string> = {
+  drafts: 'check-drafts-title',
+  approvals: 'check-approvals-title',
+  bank: 'check-bank-title',
+  trialBalance: 'check-tb',
+};
+const toList = (key: string) => void focusAfter(`#${LIST_OF[key]}`);
+const reviewOpen = () => {
+  const first = openItems.value.find((i) => LIST_OF[i.key]);
+  if (first) toList(first.key);
+};
+/** Close anyway: to the reason and the close button (the lock card). */
+const closeAnyway = () => void focusAfter('#close-reason');
 
 onMounted(async () => {
   await loadLock();
@@ -254,7 +281,24 @@ const typeName = (
                 })
           }}
         </Alert>
-        <ul class="space-y-1" data-test="check-items">
+        <!-- #76 v2 (Product/UX S3): the decision, where it is made. -->
+        <div
+          v-if="reviewFirst && !alreadyClosed"
+          class="flex flex-wrap gap-2"
+          data-test="check-decide"
+        >
+          <Button data-test="close-review-open" @click="reviewOpen">
+            {{ tn('close.reviewOpen', openCount) }}
+          </Button>
+          <Button
+            variant="outline"
+            data-test="close-anyway"
+            @click="closeAnyway"
+          >
+            {{ t('close.closeAnyway') }}
+          </Button>
+        </div>
+        <ul id="check-items" class="space-y-1" data-test="check-items">
           <li
             v-for="i in items"
             :key="i.key"
@@ -263,9 +307,17 @@ const typeName = (
             :data-ok="i.ok"
           >
             <span aria-hidden="true">{{ i.ok ? '✓' : '•' }}</span>
-            <span :class="i.ok ? '' : 'font-semibold'">{{
-              t(`close.item.${i.key}${i.ok ? '.ok' : ''}`, { count: i.count })
-            }}</span>
+            <span v-if="i.ok">{{ t(`close.item.${i.key}.ok`) }}</span>
+            <button
+              v-else
+              type="button"
+              class="link font-semibold text-start"
+              :data-to="LIST_OF[i.key]"
+              data-test="check-item-link"
+              @click="toList(i.key)"
+            >
+              {{ t(`close.item.${i.key}`, { count: i.count }) }}
+            </button>
           </li>
         </ul>
 
@@ -275,7 +327,7 @@ const typeName = (
           class="p-4 space-y-2"
           data-test="check-drafts"
         >
-          <h3 class="font-semibold">
+          <h3 id="check-drafts-title" class="font-semibold">
             {{ t('close.drafts', { count: check.data.value.drafts.count }) }}
           </h3>
           <table class="tbl tbl-cards" role="table">
@@ -323,7 +375,7 @@ const typeName = (
           class="p-4 space-y-2"
           data-test="check-approvals"
         >
-          <h3 class="font-semibold">
+          <h3 id="check-approvals-title" class="font-semibold">
             {{
               t('close.approvals', {
                 count: check.data.value.openApprovals.count,
@@ -365,7 +417,7 @@ const typeName = (
           class="p-4 space-y-2"
           data-test="check-bank"
         >
-          <h3 class="font-semibold">
+          <h3 id="check-bank-title" class="font-semibold">
             {{
               t('close.bank', {
                 count: check.data.value.unreconciledBankLines.count,
@@ -420,7 +472,7 @@ const typeName = (
           }}</router-link>
         </Card>
 
-        <p class="text-sm" data-test="check-tb">
+        <p id="check-tb" class="text-sm" data-test="check-tb">
           {{
             check.data.value.trialBalance?.balanced
               ? t('close.tbBalanced')
@@ -482,6 +534,7 @@ const typeName = (
       <div class="flex flex-wrap gap-2 items-center">
         <Button
           v-if="!alreadyClosed"
+          :variant="reviewFirst ? 'outline' : 'primary'"
           data-test="close-send-ask"
           @click="ask('close')"
         >
@@ -638,7 +691,18 @@ const typeName = (
           tone="warn"
           data-test="close-confirm-open"
         >
-          {{ t('close.confirm.stillOpen', { count: openCount }) }}
+          <p>{{ t('close.confirm.stillOpen', { count: openCount }) }}</p>
+          <p class="mt-2">{{ t('close.confirm.openList') }}</p>
+          <ul class="list-disc ps-5">
+            <li
+              v-for="i in openItems"
+              :key="i.key"
+              :data-check="i.key"
+              data-test="close-confirm-open-item"
+            >
+              {{ t(`close.item.${i.key}`, { count: i.count }) }}
+            </li>
+          </ul>
         </Alert>
         <p class="font-semibold">
           {{

@@ -269,6 +269,210 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
   });
 }
 
+const V2_EN: [string, Record<string, string>, string, string][] = [
+  // [key, params, the pack's words, a company without the pack's]
+  [
+    'chart.incomeExpense',
+    {},
+    'Revenue and support and expenses by month',
+    'Income and expenses by month',
+  ],
+  ['chart.income', {}, 'Revenue and support', 'Income'],
+  ['pl.totalIncome', {}, 'Total revenue and support', 'Total income'],
+  ['pl.totalExpense', {}, 'Total expenses', 'Total expense'],
+  [
+    'ce.basis.chart',
+    { chart: 'US-Nonprofit', count: '0' },
+    'Chart: United States - Nonprofit (net assets). Closing entries in the period: 0.',
+    'Chart: US-Nonprofit. Closing entries in the period: 0.',
+  ],
+  [
+    'cf.basis.chart',
+    { chart: 'US-Nonprofit', cash: '2' },
+    'Chart: United States - Nonprofit (net assets). Cash accounts: 2.',
+    'Chart: US-Nonprofit. Cash accounts: 2.',
+  ],
+];
+
+test('v2 (Product/UX S4 1, 2, 4): totals, Home chart and the chart name', async (t) => {
+  const ses = await import('../src/lib/session');
+  const before = { view: ses.session.companyView, lang: ses.session.lang };
+  try {
+    ses.session.lang = 'en';
+    ses.session.companyView = (await view(fyo, 'company', {})).company;
+    t.deepEqual(
+      V2_EN.map(([k, p]) => ses.t(k, p)),
+      V2_EN.map((x) => x[2]),
+      'a pack company'
+    );
+    ses.session.companyView = (await view(std, 'company', {})).company;
+    t.deepEqual(
+      V2_EN.map(([k, p]) => ses.t(k, p)),
+      V2_EN.map((x) => x[3]),
+      'a company without the pack: as before'
+    );
+    for (const lang of ['vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      ses.session.companyView = (await view(fyo, 'company', {})).company;
+      const basis = [
+        ses.t('ce.basis.chart', { chart: 'US-Nonprofit', count: '0' }),
+        ses.t('cf.basis.chart', { chart: 'US-Nonprofit', cash: '2' }),
+      ];
+      t.deepEqual(
+        basis.filter((x) => x.includes('US-Nonprofit')),
+        [],
+        `${lang}: the chart named as at setup`
+      );
+      t.deepEqual(
+        V2_EN.slice(0, 4).filter(([k]) => !(`np.${k}` in TABLES[lang])),
+        [],
+        `${lang}: the totals and Home chart words`
+      );
+    }
+  } finally {
+    ses.session.companyView = before.view;
+    ses.session.lang = before.lang;
+  }
+});
+
+for (const lang of ['en', 'vi', 'pl'] as const) {
+  test(`v2 (S3 3), ${lang}: changes in net assets, without before with, no owner rows`, async (t) => {
+    const ses = await import('../src/lib/session');
+    const before = { view: ses.session.companyView, lang: ses.session.lang };
+    try {
+      ses.session.lang = lang;
+      ses.session.companyView = (await view(fyo, 'company', {})).company;
+      const text = await pageText(fyo, ...PAGES[2]);
+      const without = TABLES[lang]['np.ce.col.retainedEarnings'];
+      const withR = TABLES[lang]['np.ce.col.otherEquity'];
+      t.ok(
+        text.indexOf(without) >= 0 &&
+          text.indexOf(without) < text.indexOf(withR),
+        `"${without}" before "${withR}"`
+      );
+      t.deepEqual(
+        [
+          TABLES[lang]['np.ce.row.contributions'],
+          TABLES[lang]['np.ce.row.distributions'],
+          TABLES[lang]['ce.row.contributions'],
+          TABLES[lang]['ce.row.distributions'],
+          'US-Nonprofit',
+        ].filter((w) => text.includes(w)),
+        [],
+        'no owner rows, no chart code'
+      );
+      const cf = await pageText(fyo, ...PAGES[3]);
+      t.notOk(cf.includes('US-Nonprofit'), 'cash flow: no chart code');
+      if (lang === 'en') {
+        const pl = await pageText(fyo, ...PAGES[0]);
+        t.ok(
+          pl.includes('Total revenue and support') &&
+            pl.includes('Total expenses'),
+          'the statement of activities: its totals'
+        );
+      }
+    } finally {
+      ses.session.companyView = before.view;
+      ses.session.lang = before.lang;
+    }
+  });
+}
+
+test('v2 (S3 2): setup and New company say what the nonprofit chart is', async (t) => {
+  const { NONPROFIT_CHART } = (await import('../src/lib/setup')) as Any;
+  t.equal(NONPROFIT_CHART, 'United States - Nonprofit (net assets)');
+  const ses = await import('../src/lib/session');
+  const us = {
+    name: 'United States',
+    code: 'us',
+    currency: 'USD',
+    fiscalYearStart: '01-01',
+    dateFormat: 'MM/dd/yyyy',
+    charts: ['Standard Chart of Accounts', NONPROFIT_CHART],
+    defaultChart: 'Standard Chart of Accounts',
+    timeZone: null,
+    timeZones: ['America/New_York'],
+  };
+  const india = {
+    ...us,
+    name: 'India',
+    code: 'in',
+    currency: 'INR',
+    charts: ['India - Chart of Accounts'],
+    defaultChart: 'India - Chart of Accounts',
+    timeZone: 'Asia/Kolkata',
+    timeZones: ['Asia/Kolkata'],
+  };
+  const g = globalThis as Record<string, unknown>;
+  const was = { setInterval: g.setInterval, clearInterval: g.clearInterval };
+  Object.assign(g, {
+    setInterval: () => 1,
+    clearInterval: () => undefined,
+  });
+  const setupText = async (country: Any, lang: 'en' | 'vi' | 'pl') => {
+    const m = await mountPage(
+      path.join(root, 'ui/src/pages/SetupCompany.vue'),
+      {
+        route: '/setup',
+        mocks: {
+          'lib/useApi': {
+            api: {
+              setupStatus: async () => ({
+                setupNeeded: true,
+                mode: 'page',
+                claim: { required: false, done: false },
+                countries: [country],
+              }),
+              createCompany: async () => ({ created: true, company: {} }),
+            },
+          },
+          'lib/setupGate': { setupFinished: () => undefined },
+        },
+      }
+    );
+    try {
+      for (let i = 0; i < 20; i++) await settle(2);
+      return textOf(m.root).replace(/\s+/g, ' ');
+    } finally {
+      m.unmount();
+    }
+  };
+  const before = ses.session.lang;
+  try {
+    for (const lang of ['en', 'vi', 'pl'] as const) {
+      ses.session.lang = lang;
+      const help = TABLES[lang]['setup.chartNonprofitHelp'];
+      t.ok(help, `${lang}: the help line`);
+      t.ok(
+        (await setupText(us, lang)).includes(help),
+        `${lang}: shown for the United States`
+      );
+      t.notOk(
+        (await setupText(india, lang)).includes(help),
+        `${lang}: not for India`
+      );
+    }
+  } finally {
+    ses.session.lang = before;
+    Object.assign(g, was);
+  }
+  t.equal(
+    TABLES.en['setup.chartNonprofitHelp'],
+    'Nonprofit (net assets): for an association or charity. Net assets instead of equity, and the Statement of activities and Statement of financial position. The chart can’t be changed later.',
+    "en: Product/UX's words"
+  );
+  const fs = await import('fs');
+  const companies = fs.readFileSync(
+    path.join(root, 'ui/src/pages/Companies.vue'),
+    'utf8'
+  );
+  t.ok(
+    companies.includes("t('setup.chartNonprofitHelp')") &&
+      companies.includes('offersNonprofitChart('),
+    'New company on Companies: the same line, on the same condition'
+  );
+});
+
 test('en: a company without the pack reads its pages as before', async (t) => {
   const ses = await import('../src/lib/session');
   const before = { view: ses.session.companyView, lang: ses.session.lang };

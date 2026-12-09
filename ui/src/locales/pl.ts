@@ -63,9 +63,16 @@ export default language({
     'signin.os.macos': 'macOS',
     'signin.os.linux': 'Linux',
     'signin.os.windows': 'Windows (PowerShell)',
-    'signin.token': 'Klucz zatwierdzającego lub login kasjera',
+    'signin.token': 'Wklej swój klucz logowania',
     'signin.name': 'Twoje imię i nazwisko',
     'signin.nameHelp': 'Zapisywane przy każdej Twojej decyzji.',
+    'signin.where.line':
+      'Klucz zatwierdzającego właściciela jest przechowywany na komputerze, na którym działa Pacioli.',
+    'signin.where.title': 'Gdzie go znaleźć?',
+    'signin.cashierLabel':
+      'Kasjer? Wklej klucz logowania otrzymany od właściciela; imię nie jest potrzebne.',
+    'signin.as': 'Logowanie jako {name}',
+    'signin.notYou': 'To nie Ty?',
     'signin.submit': 'Zaloguj',
     'signin.checking': 'Sprawdzanie…',
     'signin.session':
@@ -276,9 +283,11 @@ export default language({
       'Podaj kwotę 0 lub większą, najwyżej 2 miejsca po przecinku.',
     'donors.value.reason': 'Wartość w zamian, ustawiona na stronie Darczyńcy',
     'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
+    'donors.inLetter': 'W liście',
+    'donors.netReceived': 'Otrzymano netto w {year}: {amount}',
     'donors.adjustments': 'Korekty',
     'donors.adjustmentsHelp':
-      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca do faktury darowizny pomniejsza tę darowiznę, także w liście.',
+      'Zwroty i darowizny zwrócone w całości są odejmowane od kwoty otrzymanej netto. Faktura korygująca z roku darowizny pomniejsza tę darowiznę, także w liście; korekta z późniejszego roku nie, i jest wymieniona tutaj.',
     'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
     'donors.pledgedHelp':
       'Zafakturowano, ale nie zapłacono do końca roku. List obejmuje tylko otrzymane kwoty.',
@@ -289,11 +298,37 @@ export default language({
     'donors.returnedInFull': 'zwrócono w całości:',
     'donors.inKind.title': 'Darowizny rzeczowe',
     'donors.inKind.help':
-      'Rzeczy lub usługi są w liście opisane, nie wycenione. Listy dla nich nie są jeszcze gotowe.',
+      'Listy dla darowizn rzeczowych pojawią się później. Opisują dar bez podawania wartości.',
     'donors.inKind.notChecked':
       'Darowizny rzeczowe nie są jeszcze w tym sprawdzeniu.',
-    'donors.unattributed':
-      'Wpisy na kontach darowizn bez darczyńcy: {count} ({total}). Dodaj darczyńcę do wiersza, aby je uwzględnić.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Darczyńcy i ich listy są dla firmy w Stanach Zjednoczonych.',
+    'donors.check.needsAckAndDisclosure':
+      'wymaga potwierdzenia z ujawnieniem {value} przekazanych w zamian',
+    'donors.acknowledged.changed': 'Utworzono na {amount}, potem zmieniono',
+    'donors.value.editFor': 'Wartość w zamian, {document}',
+    'donors.value.overGift': 'Więcej niż darowizna',
+    'donors.missing.address':
+      'W listach brakuje adresu firmy. Poproś agenta o jego ustawienie.',
+    'donors.missing.ein':
+      'W listach brakuje numeru EIN firmy. Poproś agenta o jego ustawienie.',
+    'donors.missing.both':
+      'W listach brakuje adresu i numeru EIN firmy. Poproś agenta o ich ustawienie.',
+    'donors.laterCreditNote':
+      ', faktura korygująca do {gift} (darowizna z {year}). List za {year} się nie zmienia: sprawdź z doradcą podatkowym.',
+    'donors.status.madeNothingNow':
+      'List utworzono {date} na {amount}; obecnie nic nie otrzymano',
+    'donors.unattributed.one':
+      '{count} wpis na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributed.few':
+      '{count} wpisy na kontach darowizn nie wskazują darczyńcy ({total}):',
+    'donors.unattributed.many':
+      '{count} wpisów na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributed.other':
+      '{count} wpisu na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributedHow':
+      'Poproś agenta, aby wystornował wpis i wprowadził go ponownie z darczyńcą w wierszu.',
     'contacts.statement': 'Wyciąg rozrachunków',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Co księguje to zatwierdzenie',
@@ -750,6 +785,10 @@ export default language({
     'bs.totalLiabilityAndEquity': 'Pasywa razem',
     'bs.profitBroughtForward': 'Zysk z lat ubiegłych',
     'bs.profitForPeriod': 'Zysk okresu',
+    'chart.empty': 'W tym roku nic jeszcze nie zaksięgowano.',
+    'chart.emptyNext':
+      'Poproś agenta o zapisanie faktur sprzedaży i zakupu; pojawią się tutaj, gdy je zatwierdzisz.',
+    'chart.emptyLink': 'Otwórz Zatwierdzenia',
     'chart.title': 'Ten rok obrotowy',
     'chart.range':
       'Od {from} do {to}, w {currency}. Z rachunku zysków i strat oraz ksiąg kont bankowych.',
@@ -833,13 +872,13 @@ export default language({
     'home.waitingCountChanged':
       'Czeka: {what}, w tym zmienione od wniosku: {changed}',
     'home.bankHidden.one':
-      '{count} konto bankowe bez salda, wyciągu i operacji nie jest tu wymienione.',
+      '{count} konto bankowe, na którym jeszcze nic nie ma, nie jest pokazane.',
     'home.bankHidden.few':
-      '{count} konta bankowe bez salda, wyciągów i operacji nie są tu wymienione.',
+      '{count} konta bankowe, na których jeszcze nic nie ma, nie są pokazane.',
     'home.bankHidden.many':
-      '{count} kont bankowych bez salda, wyciągów i operacji nie jest tu wymienionych.',
+      '{count} kont bankowych, na których jeszcze nic nie ma, nie jest pokazanych.',
     'home.bankHidden.other':
-      '{count} konta bankowego bez salda, wyciągów i operacji nie jest tu wymienione.',
+      '{count} konta bankowego, na którym jeszcze nic nie ma, nie jest pokazane.',
     'list.and': ' i ',
     'count.batch.one': '{count} pakiet',
     'count.batch.few': '{count} pakiety',
@@ -1192,8 +1231,7 @@ export default language({
     'settings.second.what':
       'Gdy to jest włączone, nikt nie zatwierdza szkicu, który sam przygotował w interfejsie zatwierdzeń: musi to zrobić ktoś inny. Nie dotyczy to szkiców przygotowanych przez agenta; te zawsze wymagają zatwierdzającego.',
     'settings.second.state': 'Teraz: {state}',
-    'settings.second.turnOn': 'Włącz',
-    'settings.second.turnOff': 'Wyłącz',
+    'settings.second.switch': 'Wymagaj zatwierdzenia przez drugą osobę',
     'settings.reason': 'Uzasadnienie (wymagane, zapisywane ze zmianą)',
     'settings.reasonHelp':
       'Zapisywane jako działanie zatwierdzającego: {name} (Człowiek).',
@@ -1289,6 +1327,12 @@ export default language({
       'Niczego z datą do {date} włącznie, w tym okresie ani we wcześniejszych, nie można zaksięgować ani anulować, dopóki zatwierdzający nie otworzy okresu ponownie.',
     'close.confirm.stillOpen':
       'W tym okresie wciąż otwarte: {count}. Po zamknięciu tych szkiców i zatwierdzeń nie da się zaksięgować, dopóki okres nie zostanie otwarty ponownie.',
+    'close.confirm.openList': 'Co pozostaje otwarte:',
+    'close.reviewOpen.one': 'Przejrzyj {count} otwartą pozycję',
+    'close.reviewOpen.few': 'Przejrzyj {count} otwarte pozycje',
+    'close.reviewOpen.many': 'Przejrzyj {count} otwartych pozycji',
+    'close.reviewOpen.other': 'Przejrzyj {count} otwartej pozycji',
+    'close.closeAnyway': 'Zamknij mimo to…',
     'close.confirm.closeSend': 'Tak, zamknij księgi',
     'close.confirm.moveTitle': 'Otworzyć ponownie: zamknięte tylko do {date}?',
     'close.confirm.moveWhat':
@@ -1643,6 +1687,9 @@ export default language({
     'setup.country': 'Kraj',
     'setup.currency': 'Waluta',
     'setup.chart': 'Plan kont',
+    // #89 v2 (Product/UX S3 2): under the chart field, for the United States.
+    'setup.chartNonprofitHelp':
+      'Nonprofit (net assets): dla stowarzyszenia lub organizacji charytatywnej. Aktywa netto zamiast kapitału własnego oraz Sprawozdanie z działalności i Sprawozdanie z sytuacji finansowej. Planu kont nie można później zmienić.',
     'setup.fiscalYear': 'Rok obrotowy',
     'setup.who': 'Kto zakłada',
     'setup.token': 'Klucz zatwierdzającego',
@@ -2812,6 +2859,9 @@ export default language({
     'companies.new.title': 'Nowa firma',
     'companies.new.intro':
       'Osobna firma w tej instalacji, z własnymi księgami i kluczami.',
+    'companies.new.advanced': 'Zaawansowane',
+    'companies.keyRule':
+      'Klucz agenta każdej otwartej firmy oraz klucz zatwierdzającego kolejnej firmy można tu pokazać ponownie; każde pokazanie jest zapisywane. Twój własny klucz zatwierdzającego i klucz logowania kasjera nie są nigdy pokazywane ponownie.',
     'companies.new.id': 'Jej identyfikator',
     'companies.new.idHelp':
       'Małe litery, cyfry i myślniki, najwyżej 40; nazywa folder firmy.',
@@ -3013,6 +3063,12 @@ export default language({
     'dims.col.project': 'Projekt',
     'dims.col.party': 'Kontrahent',
     'dims.col.status': 'Status',
+    'dims.col.income': 'Przychody',
+    'dims.col.cost': 'Koszty',
+    'dims.ytd': 'Od początku roku, {from} – {to}',
+    'dims.toPl': 'Rachunek zysków i strat według centrów kosztów',
+    'dims.unassigned':
+      'Bez przypisanego centrum: przychody {income} · koszty {cost}',
     'dims.open': 'otwarty',
     'dims.closed': 'zamknięty',
     'cashiers.refused.tokenInvalid':
@@ -3279,9 +3335,9 @@ export default language({
     'companies.link': 'Połącz z obszarem roboczym',
     'companies.act.title.replaceKey': 'Wymień klucz agenta firmy {name}',
     'companies.act.what.replaceKey':
-      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Połączenie z obszarem roboczym zostaje. Zapisane w Twoim dzienniku.',
+      '{name} dostaje nowy klucz agenta, pokazany teraz; możesz go tu pokazać ponownie, a każde pokazanie jest zapisywane. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Połączenie z obszarem roboczym zostaje. Zapisane w Twoim dzienniku.',
     'companies.act.what.replaceKeyUnlinked':
-      '{name} dostaje nowy klucz agenta, pokazany raz na tej stronie. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
+      '{name} dostaje nowy klucz agenta, pokazany teraz; możesz go tu pokazać ponownie, a każde pokazanie jest zapisywane. Stary klucz jest odrzucany od następnego wywołania, gdziekolwiek jest. Firma nie jest jeszcze połączona z żadnym obszarem roboczym. Zapisane w Twoim dzienniku.',
     'companies.act.then.replaceKey':
       'Potem wstaw nowy klucz do sekretu obszaru roboczego {slug} w RealTimeX (Ustawienia → Sekrety [Settings → Secrets]) w miejsce starego.',
     'companies.act.then.replaceKeyUnlinked':
@@ -3289,7 +3345,7 @@ export default language({
     'companies.act.send.replaceKey': 'Wymień go',
     'companies.act.title.unlink': 'Odłącz {name} od {slug}',
     'companies.act.what.unlink':
-      '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, pokazany raz na tej stronie, więc stary obszar przestaje działać. Zapisane w Twoim dzienniku.',
+      '{name} nie jest już połączona z obszarem roboczym {slug} i dostaje nowy klucz agenta, więc stary obszar przestaje działać. Nowy klucz jest pokazany teraz; możesz go tu pokazać ponownie, a każde pokazanie jest zapisywane. Zapisane w Twoim dzienniku.',
     'companies.act.then.unlink':
       'Potem wstaw nowy klucz do sekretu obszaru roboczego, który od teraz prowadzi księgi firmy {name} (RealTimeX, Ustawienia → Sekrety [Settings → Secrets]), i usuń sekret starego obszaru.',
     'companies.act.send.unlink': 'Odłącz',
@@ -3599,8 +3655,10 @@ export default language({
     'np.cf.line.disposalGainLoss':
       'Nadwyżka lub niedobór ze zbycia środków trwałych',
     'np.cf.line.otherEquity': 'Pozostałe zmiany aktywów netto',
-    'np.cf.line.ownerContributions': 'Wpłaty do aktywów netto',
-    'np.cf.line.distributions': 'Wypłacone podziały',
+    'np.cf.line.ownerContributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.cf.line.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
     'np.cf.basis.accounts': 'Konta sytuacji finansowej i ich pozycje: {count}',
     'np.cf.source.equity': 'Konto aktywów netto',
     'np.cf.source.equityRoot': 'W aktywach netto',
@@ -3611,8 +3669,10 @@ export default language({
     'np.ce.col.retainedEarnings': 'Bez ograniczeń darczyńców',
     'np.ce.col.unclosedProfit': 'Zmiana aktywów netto jeszcze niezamknięta',
     'np.ce.row.profit': 'Zmiana aktywów netto',
-    'np.ce.row.contributions': 'Wpłaty do aktywów netto',
-    'np.ce.row.distributions': 'Podziały',
+    'np.ce.row.contributions':
+      'Zapisy bezpośrednio w aktywach netto: zwiększenia',
+    'np.ce.row.distributions':
+      'Zapisy bezpośrednio w aktywach netto: zmniejszenia',
     'np.ce.row.profitClosed': 'Przeniesione do aktywów netto bez ograniczeń',
     'np.ce.basis.title': 'Jak sklasyfikowano konta aktywów netto',
     'np.ce.basis.accounts': 'Konta aktywów netto: {count}',
@@ -3624,6 +3684,15 @@ export default language({
     'np.budgets.balanceSheetNote':
       'Dla kont sytuacji finansowej (aktywa, zobowiązania, aktywa netto) wykonanie to obroty netto w okresie, nie saldo.',
     'np.budgets.root.Equity': 'Aktywa netto',
+    // #89 v2 (Product/UX S4 1, 2, 4).
+    'np.chart.incomeExpense': 'Przychody, wsparcie i koszty według miesięcy',
+    'np.chart.income': 'Przychody i wsparcie',
+    'np.pl.totalIncome': 'Przychody i wsparcie razem',
+    'np.pl.totalExpense': 'Koszty razem',
+    'np.ce.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Zapisy zamykające w okresie: {count}.',
+    'np.cf.basis.chart':
+      'Plan kont: United States - Nonprofit (net assets). Rachunki pieniężne: {cash}.',
     // #90 (task 90ui): donor restrictions on the owner's pages.
     'statement.columns.netAssetClass': 'Według ograniczeń darczyńców',
     'pl.class.withoutDonorRestrictions': 'Bez ograniczeń darczyńców',

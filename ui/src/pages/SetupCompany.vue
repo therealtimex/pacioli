@@ -24,6 +24,7 @@ import {
   fiscalYearEnd,
   fiscalYearStartFrom,
   formFor,
+  offersNonprofitChart,
   SETUP_REFUSALS,
   setupBody,
   setupField,
@@ -416,12 +417,22 @@ const zoneShown = computed(() => {
               id="setup-chart"
               v-model="form.chartOfAccounts"
               class="w-full max-w-full"
+              :aria-describedby="
+                offersNonprofitChart(country?.charts)
+                  ? 'setup-chart-help'
+                  : undefined
+              "
               data-test="setup-chart"
             >
               <option v-for="c in country?.charts ?? []" :key="c" :value="c">
                 {{ c }}
               </option>
             </Select>
+            <HelpText
+              v-if="offersNonprofitChart(country?.charts)"
+              id="setup-chart-help"
+              >{{ t('setup.chartNonprofitHelp') }}</HelpText
+            >
             <FieldError
               v-if="issue('chartOfAccounts')"
               field="chartOfAccounts"

@@ -8,6 +8,7 @@
 import { computed, onUnmounted, ref, watchEffect } from 'vue';
 import { useRoute } from 'vue-router';
 import { session } from './session';
+import { isUs } from './donors';
 import { isIndia } from './gst';
 import { keepsRestrictions } from './restrictions';
 
@@ -29,6 +30,8 @@ export interface Link {
   also?: string[];
   /** r40 (#24): shown only for an India company (the GST register). */
   india?: boolean;
+  /** #91 (task 91b): shown only for a US company (Donors). */
+  us?: boolean;
   /** #90: shown only for a company on the US nonprofit pack. */
   pack?: boolean;
   /** #65: the approver's only (a cashier never sees it). */
@@ -56,7 +59,7 @@ const REPORTS: Link[] = [
   // #93: projects (events) compared across years.
   { to: '/budgets/projects', key: 'nav.projectComparison' },
   // #91: donors, acknowledgment letters and the quid pro quo check.
-  { to: '/donors', key: 'nav.donors' },
+  { to: '/donors', key: 'nav.donors', us: true },
   // #90: donor restrictions, for a company on the US nonprofit pack only.
   { to: '/restrictions', key: 'nav.restrictions', pack: true },
 ];
@@ -227,6 +230,7 @@ export function useNav() {
     links.filter(
       (l) =>
         (!l.india || isIndia(session.companyView?.country)) &&
+        (!l.us || isUs(session.companyView?.country)) &&
         (!l.pack || keepsRestrictions(session.companyView)) &&
         (!l.approverOnly || session.role !== 'cashier')
     );
