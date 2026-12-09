@@ -655,6 +655,21 @@ function updateParentAccountWithChildValues(
 }
 
 /**
+ * Lead core2-task r119: the root types in the order a reader expects a
+ * trial balance and the chart order (cash flow, changes in equity) in:
+ * assets, liabilities, equity (net assets), income, expenses, whatever
+ * order a chart file lists its roots in. Upstream's trial balance put
+ * equity last, after expenses.
+ */
+export const READER_ROOT_ORDER: AccountRootType[] = [
+  'Asset',
+  'Liability',
+  'Equity',
+  'Income',
+  'Expense',
+];
+
+/**
  * #89 v2: accounts in the statements' order. A statement lists each
  * group's children in the order they come here. Accounts with a number
  * come in number order (digit runs compared as numbers: "4800" after

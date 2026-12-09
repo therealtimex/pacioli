@@ -6,7 +6,7 @@
  * dates are calendar days, both ends inclusive).
  */
 import type { Fyo } from 'fyo';
-import { accountOrder } from 'reports/AccountReport';
+import { accountOrder, READER_ROOT_ORDER } from 'reports/AccountReport';
 import { GeneralLedger } from 'reports/GeneralLedger/GeneralLedger';
 import type { Money } from 'pesa';
 
@@ -31,17 +31,20 @@ export interface StatementRow {
  * under its parent, as on the balance sheet. The trial balance, the cash
  * flow's accounts and changes in equity's sort by it, so every statement
  * reads in one order (a Standard company's unnumbered chart included, no
- * longer by name).
+ * longer by name). The roots go by READER_ROOT_ORDER (lead r119): assets,
+ * liabilities, equity, income, expenses, whatever order the chart file
+ * lists them in (the US Standard chart's put expenses second).
  */
 export async function chartOrderIndex(fyo: Fyo): Promise<Map<string, number>> {
   const rows = (await fyo.db.getAllRaw('Account', {
-    fields: ['name', 'accountNumber', 'parentAccount'],
+    fields: ['name', 'accountNumber', 'parentAccount', 'rootType'],
     orderBy: 'rowid',
     order: 'asc',
   })) as {
     name: string;
     accountNumber: string | null;
     parentAccount: string | null;
+    rootType: string | null;
   }[];
   const names = new Set(rows.map((a) => a.name));
   const children = new Map<string | null, typeof rows>();
@@ -51,6 +54,11 @@ export async function chartOrderIndex(fyo: Fyo): Promise<Map<string, number>> {
     if (!children.has(parent)) children.set(parent, []);
     children.get(parent)!.push(a);
   }
+  const rank = (a: { rootType: string | null }) => {
+    const i = READER_ROOT_ORDER.indexOf(a.rootType as never);
+    return i < 0 ? READER_ROOT_ORDER.length : i;
+  };
+  children.get(null)?.sort((a, b) => rank(a) - rank(b));
   const index = new Map<string, number>();
   const walk = (parent: string | null) => {
     for (const a of children.get(parent) ?? []) {
