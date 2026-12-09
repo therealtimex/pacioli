@@ -8,6 +8,7 @@
  * Every party, organisation and amount is made up (shared rule 9).
  */
 import fs from 'fs';
+import { companyToday } from 'models/companyTimeZone';
 import os from 'os';
 import path from 'path';
 import { resolveSetupWizardOptions } from 'server/core';
@@ -689,10 +690,65 @@ test('#96 the bank-line payment settles it; paid reads posted payments only', as
     [
       open.employees.length,
       open.paidClaimsHidden,
-      open.note.endsWith('. (1 paid claim hidden: status all)'),
+      open.paidFrom,
+      open.note.endsWith(
+        `. (1 claim paid before ${open.paidFrom} hidden: status all, or an earlier paidFrom)`
+      ),
     ],
-    [0, 1, true],
-    'status open: the paid claim hidden, and said so'
+    [0, 1, `${(await companyToday(fyo)).slice(0, 7)}-01`, true],
+    "status open: paid on 2026-05-15, before this month's first day: hidden, and said so"
+  );
+  // r180 (lead, bookkeeper v0.4.6): the default lists what is open and
+  // the claims paid in the period: from asOf's month's first day, or
+  // paidFrom.
+  const inMay = await read('get_expense_claims', {
+    volunteer: VOL,
+    payableAccount: PAYABLE,
+    asOf: '2026-05-31',
+  });
+  const mayClaim = inMay.employees[0]?.claims.find(
+    (c: Any) => c.reference === 'VC-2026-01'
+  );
+  t.deepEqual(
+    [
+      inMay.paidFrom,
+      inMay.employees.map((e: Any) => e.employee),
+      mayClaim?.state,
+      mayClaim?.paidOn,
+      inMay.paidClaimsHidden,
+    ],
+    ['2026-05-01', [VOL], 'paid', '2026-05-15', 0],
+    'asOf 2026-05-31: paid on 2026-05-15, in May: listed, with paidOn'
+  );
+  const from = async (paidFrom: string) => {
+    const out = await read('get_expense_claims', {
+      volunteer: VOL,
+      payableAccount: PAYABLE,
+      paidFrom,
+    });
+    return [out.employees.length, out.paidClaimsHidden];
+  };
+  t.deepEqual(
+    [await from('2026-05-15'), await from('2026-05-16')],
+    [
+      [1, 0],
+      [0, 1],
+    ],
+    'paidFrom: the day it was paid lists it; the day after hides it'
+  );
+  const all = await read('get_expense_claims', {
+    volunteer: VOL,
+    payableAccount: PAYABLE,
+    status: 'all',
+  });
+  t.deepEqual(
+    [
+      all.paidFrom,
+      all.employees[0]?.claims.find((c: Any) => c.reference === 'VC-2026-01')
+        ?.paidOn,
+    ],
+    [null, '2026-05-15'],
+    'status all: no paidFrom; paidOn still given'
   );
 
   // Verifier r130 note 1: a cancelled payment no longer pays it.

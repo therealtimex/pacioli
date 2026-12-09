@@ -97,6 +97,12 @@ export interface DecisionView {
    * every decision before #95 included) or a named approver's `APC-…`.
    */
   approverCredential: string;
+  /**
+   * #95 r94: the name on that named approver's sign-in (kept after a
+   * revoke); null for `owner`. Always sent from r94; optional for a page
+   * reading an older server (contract-r94-r139-95).
+   */
+  approverCredentialName?: string | null;
   /** #95: when that named approver's sign-in was revoked, if it was. */
   credentialRevokedAt: string | null;
 }
@@ -275,6 +281,8 @@ export interface ApprovalView {
    * (`owner` or a named approver's APC-…); null when unknown or a UI draft.
    */
   draftedFor: string | null;
+  /** #95 r94: the name on that sign-in; null for `owner` or none. */
+  draftedForName?: string | null;
   /** #87 (Product/UX r168): who pressed in the approval UI (unsigned). */
   askedBy: string | null;
   /** #87: asked for again in the UI after an earlier request. */
@@ -427,6 +435,7 @@ export interface BatchSummaryView {
     account: string;
     costCenter: string | null;
     project: string | null;
+    donorRestriction: string | null;
     debit: string;
     credit: string;
   }[];
@@ -485,6 +494,8 @@ export interface BatchView {
   draftedBy: string | null;
   /** #95 P2: an agent's batch, whom the owner said the agent drafts for. */
   draftedFor: string | null;
+  /** #95 r94: the name on that sign-in; null for `owner` or none. */
+  draftedForName?: string | null;
   /**
    * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
    * draft, and the batch it replaced (status, signature check); null else.

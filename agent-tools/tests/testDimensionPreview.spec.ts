@@ -293,8 +293,8 @@ test('the batch summary: byDimension beside accounts', async (t) => {
   t.deepEqual(
     summary.byDimension,
     [
-      { account: acc('6422'), costCenter: 'CC Bắc', project: null, debit: '300000.00', credit: '0.00' },
-      { account: acc('6422'), costCenter: 'CC Nam', project: null, debit: '200000.00', credit: '0.00' },
+      { account: acc('6422'), costCenter: 'CC Bắc', project: null, donorRestriction: null, debit: '300000.00', credit: '0.00' },
+      { account: acc('6422'), costCenter: 'CC Nam', project: null, donorRestriction: null, debit: '200000.00', credit: '0.00' },
     ],
     'byDimension: the rows with a cost centre or project'
   );
