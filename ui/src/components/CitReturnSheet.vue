@@ -278,7 +278,11 @@ function issueWords(i: CitReturnIssue) {
       <h2 class="text-lg font-semibold">
         {{ t('citReturn.provisionalTitle') }}
       </h2>
-      <p class="text-sm">
+      <!-- Short of the share with its shortfall below: said there, once. -->
+      <p
+        v-if="ret.provisional.meetsShare || !ret.provisional.issues.length"
+        class="text-sm"
+      >
         {{
           t(
             ret.provisional.meetsShare
