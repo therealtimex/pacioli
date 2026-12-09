@@ -229,6 +229,40 @@ test('answers that don’t fit are refused on their field', async (t) => {
   );
 });
 
+// verify2 r119 S3-1: last year's profit (TT200 4212) opens on 4211.
+test('4212 opens on 4211 (Appendix II: profit to the end of last year); accountMap overrides', async (t) => {
+  const withProfit = [
+    ...BALANCES,
+    { account: '1112', debit: '15000000' },
+    { account: '4212', credit: '15000000' },
+  ];
+  const dry = await open(tt99, {
+    ...INPUT,
+    balances: withProfit,
+    dryRun: true,
+  });
+  const line = (r: Any, code: string) =>
+    (r.lines as Any[]).find((l) => l.account === code);
+  t.deepEqual(
+    [line(dry, '4211')?.credit, line(dry, '4212')],
+    ['99000000.00', undefined],
+    '4211: 80,000,000 + 15,000,000 + the 412 currency 4,000,000; nothing on 4212'
+  );
+  t.ok(
+    (dry.moves as Any[]).some(
+      (m) => m.from === '4212' && m.to === '4211' && /Appendix II/.test(m.rule)
+    ),
+    'a move with its rule'
+  );
+  const kept = await open(tt99, {
+    ...INPUT,
+    balances: withProfit,
+    accountMap: [...MAP, { from: '4212', to: '4212' }],
+    dryRun: true,
+  });
+  t.equal(line(kept, '4212')?.credit, '15000000.00', 'mapped: kept on 4212');
+});
+
 test('the draft: Art. 29 and 30(3) moves, the rest by code, totals equal; dry run first', async (t) => {
   const dry = await open(tt99, { ...INPUT, dryRun: true });
   t.deepEqual(

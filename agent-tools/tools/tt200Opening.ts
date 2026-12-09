@@ -16,6 +16,9 @@
  *   338 → 332; 441 and 466 → 4118 (Vốn khác).
  * - Art. 30(3): 412 holding the difference from a change of bookkeeping
  *   currency → 4211.
+ * - Appendix II's names (verify2 r119 S3-1): 4211 is the profit to the end
+ *   of last year and 4212 this year's, so TT200's 4212 at the year end
+ *   (the year just ended) opens on 4211.
  * Where the text turns on a fact (which part of 138 is BCC capital, of 2413
  * upgrade work, of 338 dividends, of 412 the currency change), the tool asks
  * (`answers`), never guesses.
@@ -165,7 +168,7 @@ export const createDraftOpeningFromTt200Tool: WriteTool = {
   name: 'create_draft_opening_from_tt200',
   kind: 'write',
   description:
-    'Vietnam (#110): one DRAFT opening journal entry (entry type "Opening Entry") at `date` on this company’s Circular 99/2025 chart (organization type tt99), from its Circular 200/2014 trial balance on the day before (`balances`: TT200 code, debit or credit, optional party). Art. 29: each balance carries forward on the account with the same code, or the account `accountMap` names (the detail of 111, 112, 113, 121, 153, 154, 156, 211, 212 and 213 is the company’s own; a code this chart lacks as a posting account must be mapped, never guessed). Reclassified: 441 and 466 → 4118; and, as `answers` says, the part of 138 that is BCC capital → 2281 (`bccCapital`), of 2413 that is upgrade work → 2414 (`upgradeWork`), of 338 that is dividends payable → 332 (`dividendsPayable`), of 412 that is a change of bookkeeping currency → 4211 (Art. 30(3), `currencyChange412`). While one of those accounts has a balance and its answer is missing, it asks ("0" or [] for none). Refused, with every list at once (BUSINESS_RULE_VIOLATION, details.reason TT200_OPENING_NOT_READY): balances on 161, 417, 461, 611 or 631, which have no Circular 99 account (`removed`; the text doesn’t say where they go); answers needed (`questions`); codes with no posting account here (`unmapped`); income or expense balances (`notClosed`: close 2025 first). Also refused: debits ≠ credits; a date before 2026-01-01; a company not on tt99. `moves` lists every reclassification with its rule. Idempotent: the same balances, answers and map at the same date return the same draft; another opening entry for the date is CONFLICT. Posts nothing: request_batch_approval (or request_approval), then submit.',
+    'Vietnam (#110): one DRAFT opening journal entry (entry type "Opening Entry") at `date` on this company’s Circular 99/2025 chart (organization type tt99), from its Circular 200/2014 trial balance on the day before (`balances`: TT200 code, debit or credit, optional party). Art. 29: each balance carries forward on the account with the same code, or the account `accountMap` names (the detail of 111, 112, 113, 121, 153, 154, 156, 211, 212 and 213 is the company’s own; a code this chart lacks as a posting account must be mapped, never guessed). Reclassified: 441 and 466 → 4118; 4212 (the year just ended’s profit) → 4211, which Circular 99’s chart names the profit to the end of last year (accountMap overrides); and, as `answers` says, the part of 138 that is BCC capital → 2281 (`bccCapital`), of 2413 that is upgrade work → 2414 (`upgradeWork`), of 338 that is dividends payable → 332 (`dividendsPayable`), of 412 that is a change of bookkeeping currency → 4211 (Art. 30(3), `currencyChange412`). While one of those accounts has a balance and its answer is missing, it asks ("0" or [] for none). A part is taken from one balance row: a 138 or 338 kept by party (3388 by shareholder) is given as one row without parties for these answers. Refused, with every list at once (BUSINESS_RULE_VIOLATION, details.reason TT200_OPENING_NOT_READY): balances on 161, 417, 461, 611 or 631, which have no Circular 99 account (`removed`; the text doesn’t say where they go); answers needed (`questions`); codes with no posting account here (`unmapped`); income or expense balances (`notClosed`: close 2025 first). Also refused: debits ≠ credits; a date before 2026-01-01; a company not on tt99. `moves` lists every reclassification with its rule. Idempotent: the same balances, answers and map at the same date return the same draft; another opening entry for the date is CONFLICT. Posts nothing: request_batch_approval (or request_approval), then submit.',
   input,
   async run(ctx, args: Args, call) {
     const { fyo } = ctx;
@@ -401,6 +404,21 @@ export const createDraftOpeningFromTt200Tool: WriteTool = {
           party: r.party,
           amount: left.get(r)!,
           rule: `Art. 29: ${r.code.slice(0, 3)} → 4118`,
+        });
+        left.set(r, ZERO);
+      }
+    // verify2 r119 S3-1: TT200's 4212 on 31 December is the year just
+    // ended's profit. Circular 99's chart (Appendix II) names 4211 the
+    // profit "lũy kế đến cuối năm trước" and 4212 "năm nay", so on the
+    // opening day it is 4211's. accountMap overrides.
+    for (const r of rows)
+      if (under(r.code, '4212') && !map.has(r.code) && left.get(r)) {
+        moves.push({
+          from: r.code,
+          to: '4211',
+          party: r.party,
+          amount: left.get(r)!,
+          rule: 'Appendix II: 4212 (last year’s profit) → 4211, profit to the end of last year',
         });
         left.set(r, ZERO);
       }
