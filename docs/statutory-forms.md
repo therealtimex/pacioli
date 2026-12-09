@@ -354,11 +354,13 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 ### The ledger tie and issues
 
 - **`ledger`** compares the period's movement on 33311 with [28], and on 1331 with [24].
-  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`).
+  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`). Also, from r182, 1331 credited against bank or cash debits alone that sum exactly (a refund received, `"refund"`).
   - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
   - **The return itself still comes from the VAT lists.**
 - **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.
-- **[22] from the ledger assumes** the earlier returns' payable was offset or paid before the period starts. If it wasn't, state `carriedForwardIn`.
+- **[22] from the ledger assumes** the earlier returns' VAT was settled before the period starts. The line says so in its `caveat` and names the two cases where it isn't the last return's [43]; state `carriedForwardIn` for them:
+  - **A refund asked for ([42]) and not yet received:** 1331 still holds it, so the ledger's figure is too high by it.
+  - **An earlier payable still unpaid while a later period ended in credit:** 33311 still holds it, so the figure is too low by it.
 
 ### HTKK XML (not this round)
 

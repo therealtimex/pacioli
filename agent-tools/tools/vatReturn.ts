@@ -49,6 +49,10 @@ import { ReadTool } from '../types';
 export const VAT_RETURN_PREVIEW_NOTE =
   'Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.';
 
+/** When [22] from the ledger isn't the last return's [43] (r182). */
+export const LEDGER_22_CAVEAT =
+  "From the ledger: 1331 less 33311 on the day before the period. It equals the last return's [43] only when that return's VAT was settled before this period starts. Two cases where it does not, so state carriedForwardIn: a refund asked for on an earlier return ([42]) and not yet received (1331 still holds it, so this figure is too high by it); an earlier payable still unpaid while a later period ended in credit (33311 still holds it, so this figure is too low by it).";
+
 /** The first period the Circular 89/2026 form applies to. */
 export const VAT_RETURN_FORM_FROM = '2026-07-01';
 
@@ -228,8 +232,11 @@ async function ledgerTie(
       else inNet += u(r.debit) - u(r.credit);
     }
     // Settles VAT: 33311 debited, 1331 only credited (the offset), the rest
-    // of the entry on bank or cash (the payment).
-    let settles = outNet < ZERO && inNet <= ZERO;
+    // of the entry on bank or cash (the payment); or (r182, verifier r136
+    // S3-1) 1331 credited against bank or cash debits alone (a refund
+    // received).
+    const refund = outNet === ZERO && inNet < ZERO;
+    let settles = (outNet < ZERO && inNet <= ZERO) || refund;
     if (settles) {
       const all = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
         fields: ['account', 'debit', 'credit'],
@@ -240,12 +247,17 @@ async function ledgerTie(
         },
       })) as unknown as LedgerRow[];
       let paid = ZERO;
+      let received = ZERO;
       for (const r of all) {
         if (r.account === out || r.account === inp) continue;
-        if (!moneyAccounts.has(r.account) || u(r.debit) > ZERO) settles = false;
+        if (!moneyAccounts.has(r.account)) settles = false;
+        if (refund ? u(r.credit) > ZERO : u(r.debit) > ZERO) settles = false;
         paid += u(r.credit);
+        received += u(r.debit);
       }
-      if (settles && -outNet !== -inNet + paid) settles = false;
+      if (refund) {
+        if (settles && received !== -inNet) settles = false;
+      } else if (settles && -outNet !== -inNet + paid) settles = false;
     }
     const row = {
       schemaName,
@@ -256,7 +268,7 @@ async function ledgerTie(
     if (settles) {
       settlements.push({
         ...row,
-        kind: inNet < ZERO ? 'offset' : 'payment',
+        kind: refund ? 'refund' : inNet < ZERO ? 'offset' : 'payment',
       });
       outputLedger -= outNet;
       inputLedger -= inNet;
@@ -424,6 +436,9 @@ export const getVatReturnTool: ReadTool = {
       line('22', 'Thuế GTGT còn được khấu trừ kỳ trước chuyển sang', v22, {
         source: st[22] === null ? 'ledger' : 'stated',
         ...(st[22] !== null ? { fromLedger: money(fromLedger22) } : {}),
+        // r182 (verifier r136 S3-2): when the ledger's figure isn't the last
+        // return's [43].
+        ...(st[22] === null ? { caveat: LEDGER_22_CAVEAT } : {}),
       }),
       line('23', 'Giá trị hàng hóa, dịch vụ mua vào', v23),
       line('24', 'Thuế GTGT của hàng hóa, dịch vụ mua vào', v24),
