@@ -1349,6 +1349,23 @@ test('ui r143 2i: the sheets’ row headings keep their case (a quarter, a code,
       ),
     'a quarter’s two dates each on one line'
   );
+  // The gallery's pass found the PIT sheet's frame scrolling at 560 px
+  // without saying so: each frame is a labelled region, reached by keyboard,
+  // as the statements' are.
+  for (const f of ['PitReturnSheet.vue', 'CitQuartersSheet.vue']) {
+    const s = fs.readFileSync(path.join(src, 'components', f), 'utf8');
+    const frames = s.match(/<Card[^>]*overflow-x-auto[^>]*>/g) ?? [];
+    const bare = frames.filter(
+      (c) =>
+        !/role="region"/.test(c) ||
+        !/tabindex="0"/.test(c) ||
+        !/:aria-label="t\('statement\.frame'/.test(c)
+    );
+    t.ok(
+      frames.length > 0 && bare.length === 0,
+      `${f}: each of ${frames.length} scroll frames is a labelled region`
+    );
+  }
   t.end();
 });
 
