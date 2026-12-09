@@ -22,7 +22,8 @@ const KINDS = ['gross', 'deduction', 'employer', 'net', 'basis'];
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const LABEL = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
-const AMOUNT = /^-?\d+(\.\d+)?$/;
+// Cents at most, as the checks read them (core-verify r61 S4-2).
+const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
 const SHA = /^[0-9a-f]{64}$/;
 
 export interface PayrollRunInput {
@@ -72,18 +73,22 @@ export async function recordPayrollRun(
     : [];
 
   const prefix = `PRUN-${run.period}-${run.runLabel}-`;
-  // core-verify r61 S4: "_" in a label is a LIKE wildcard, so the LIKE
-  // only narrows; the count is of this label's own records.
-  const taken = (
+  // core-verify r61 S4-1: "_" in a label is a LIKE wildcard and SQLite's
+  // LIKE ignores case, so the LIKE only narrows. The next number is one
+  // past this label's highest (not a count, which a deletion would make
+  // collide).
+  const highest = (
     (await fyo.db.getAllRaw(ModelNameEnum.PayrollRun, {
       fields: ['name'],
       filters: { name: ['like', `${prefix}%`] },
     })) as { name: string }[]
-  ).filter(
-    (r) =>
-      r.name.startsWith(prefix) && /^\d+$/.test(r.name.slice(prefix.length))
-  ).length;
-  const name = `${prefix}${taken + 1}`;
+  )
+    .filter(
+      (r) =>
+        r.name.startsWith(prefix) && /^\d+$/.test(r.name.slice(prefix.length))
+    )
+    .reduce((m, r) => Math.max(m, Number(r.name.slice(prefix.length))), 0);
+  const name = `${prefix}${highest + 1}`;
   await fyo.doc
     .getNewDoc(ModelNameEnum.PayrollRun, {
       name,
