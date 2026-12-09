@@ -80,6 +80,42 @@ async function api(
   return { status: res.status, body };
 }
 
+/** r183: a view that reads with a JSON body (pit-return). */
+async function apiPost(
+  route: string,
+  body: unknown,
+  token: string | null = APPROVER_TOKEN
+): Promise<{ status: number; body: Any }> {
+  const res = await fetch(`${server.url}${route}`, {
+    method: 'POST',
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      'content-type': 'application/json',
+    },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let out: Any = text;
+  try {
+    out = JSON.parse(text);
+  } catch {
+    // not JSON
+  }
+  return { status: res.status, body: out };
+}
+
+/** r183: n employees a month, three months of Q3 (synthetic codes). */
+const pitRuns = (n: number) =>
+  ['2026-07', '2026-08', '2026-09'].map((period) => ({
+    period,
+    region: 'I',
+    employees: Array.from({ length: n }, (_, i) => ({
+      code: `NV${String(i + 1).padStart(3, '0')}`,
+      grossPay: String(20000000 + i * 100000),
+      dependants: i % 3,
+    })),
+  }));
+
 async function postAll(documents: { schemaName: string; name: string }[]) {
   const req = await write('request_batch_approval', { documents });
   await decideBatch(
@@ -140,15 +176,7 @@ const ROUTES = [
   '/api/view/vat-invoices?kind=sales&from=2026-01-01&to=2026-12-31',
   // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
   '/api/view/vat-return?period=2026-Q3',
-  `/api/view/pit-return?period=2026-Q3&runs=${encodeURIComponent(
-    JSON.stringify([
-      {
-        period: '2026-07',
-        region: 'I',
-        employees: [{ code: 'NV001', grossPay: '20000000', dependants: 0 }],
-      },
-    ])
-  )}`,
+  // pit-return reads with POST (r183): pinned in its own test.
   '/api/view/cit-quarters?year=2026&annualEstimate=0',
   '/api/view/bank',
   '/api/view/bank/lines',
@@ -885,11 +913,10 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
       ],
     },
   ];
-  const pit = await api(
-    `/api/view/pit-return?period=2026-Q3&runs=${encodeURIComponent(
-      JSON.stringify(runs)
-    )}`
-  );
+  const pit = await apiPost('/api/view/pit-return', {
+    period: '2026-Q3',
+    runs,
+  });
   t.equal(pit.status, 200);
   t.deepEqual(
     pit.body.pitReturn,
@@ -923,24 +950,101 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
     'vat-return before 2026-07: the envelope and its reason'
   );
   t.ok(early.body.details.preview, 'with the preview sentence');
-  const month = await api(
-    `/api/view/pit-return?period=2026-08&runs=${encodeURIComponent(
-      JSON.stringify(runs)
-    )}`
-  );
+  const month = await apiPost('/api/view/pit-return', {
+    period: '2026-08',
+    runs,
+  });
   t.equal(
     month.body.details.reason,
     'PIT_RETURN_QUARTERLY_ONLY',
     'pit-return for a month'
   );
-  const badJson = await api('/api/view/pit-return?period=2026-Q3&runs=%7Bnope');
-  t.deepEqual(
-    [badJson.status, badJson.body.details.field],
-    [400, 'runs'],
-    'runs that are not JSON'
-  );
   const badYear = await api('/api/view/cit-quarters?year=26&annualEstimate=0');
   t.equal(badYear.body.details.field, 'year', 'a year that is not YYYY');
+});
+
+test('r183: pit-return reads with POST, at the same door, and GET says so', async (t) => {
+  // S3-4: 40 employees over three months was 414 as a GET query.
+  const big = pitRuns(40);
+  t.ok(
+    encodeURIComponent(JSON.stringify(big)).length > 8192,
+    'as a query it would pass the 8192-character URL limit'
+  );
+  const owner = await apiPost('/api/view/pit-return', {
+    period: '2026-Q3',
+    runs: big,
+  });
+  t.equal(owner.status, 200, '40 employees: 200');
+  t.deepEqual(
+    owner.body.pitReturn,
+    await run('get_pit_return', { period: '2026-Q3', runs: big }),
+    'the tool’s answer'
+  );
+  t.equal(
+    owner.body.pitReturn.indicators.find((i: Any) => i.id === '15').value,
+    40,
+    '[15] 40 people'
+  );
+  const hundred = await apiPost('/api/view/pit-return', {
+    period: '2026-Q3',
+    runs: pitRuns(100),
+  });
+  t.equal(hundred.status, 200, '100 employees: 200');
+
+  // The door: as the GET views.
+  const body = { period: '2026-Q3', runs: pitRuns(1) };
+  const agent = await apiPost('/api/view/pit-return', body, AGENT_TOKEN);
+  const none = await apiPost('/api/view/pit-return', body, null);
+  const wrong = await apiPost(
+    '/api/view/pit-return',
+    body,
+    'not-the-approver-token-0123456789'
+  );
+  t.deepEqual(
+    [agent.status, agent.body.code, none.status, wrong.status],
+    [403, 'FORBIDDEN', 401, 401],
+    'agent key 403, no key 401, a wrong key 401'
+  );
+
+  // GET: refused, saying to use POST (after the door: no key is 401).
+  const get = await api('/api/view/pit-return?period=2026-Q3');
+  t.deepEqual(
+    [get.status, get.body.code, get.body.details.reason],
+    [405, 'METHOD_NOT_ALLOWED', 'USE_POST'],
+    'GET: 405 USE_POST'
+  );
+  t.ok(/POST/.test(get.body.error), 'the words say POST');
+  t.equal(
+    (await api('/api/view/pit-return', null)).status,
+    401,
+    'GET, no key: 401'
+  );
+  t.equal(
+    (await api('/api/view/pit-return', AGENT_TOKEN)).status,
+    403,
+    'GET, agent key: 403'
+  );
+
+  // A body that isn't an object; runs missing.
+  const notObject = await apiPost('/api/view/pit-return', '[1,2]');
+  t.deepEqual(
+    [notObject.status, notObject.body.details.field],
+    [400, 'body'],
+    'a JSON array: field body'
+  );
+  const noRuns = await apiPost('/api/view/pit-return', { period: '2026-Q3' });
+  t.deepEqual(
+    [noRuns.status, noRuns.body.details.field],
+    [400, 'runs'],
+    'runs missing: field runs'
+  );
+
+  // Other views stay GET only.
+  t.equal(
+    (await apiPost('/api/view/vat-return?period=2026-Q3', {})).status,
+    405,
+    'POST to vat-return: 405'
+  );
 });
 
 test('the bank view and its lines', async (t) => {
@@ -1413,6 +1517,14 @@ test('no route writes anything', async (t) => {
     await api(route, null);
     await api(route, APPROVER_TOKEN, 'POST');
   }
+  // r183: pit-return reads with POST and writes nothing either.
+  for (const token of [APPROVER_TOKEN, AGENT_TOKEN, null])
+    await apiPost(
+      '/api/view/pit-return',
+      { period: '2026-Q3', runs: pitRuns(3) },
+      token
+    );
+  await api('/api/view/pit-return?period=2026-Q3');
   t.equal(await dbHash(), before, 'every table is as it was');
 });
 

@@ -379,6 +379,8 @@ const VIEWER_ALLOWED = new Set([
     // #90 (lead core2-task r117 item 4): and its donor restrictions.
     'donor-restrictions',
   ].map((v) => `GET /api/view/${v}`),
+  // r183: pit-return reads with a JSON body (its GET answers USE_POST).
+  'POST /api/view/pit-return',
 ]);
 
 /** Routes that answer without a company (pages, health, setup's own token). */
@@ -1155,6 +1157,52 @@ test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; backgrou
   );
   const bad = await call('GET', `${base}?background=maybe`, ownerKey);
   t.equal(codeOf(bad), 'VALIDATION_ERROR', 'background: show or hide only');
+});
+
+test('6e. r183: pit-return by POST: a viewer and a named approver read it; the record keeps its kind, never the body', async (t) => {
+  const runs = [
+    {
+      period: '2026-07',
+      region: 'I',
+      employees: [{ code: 'NV777', grossPay: '43219876', dependants: 1 }],
+    },
+  ];
+  const body = { period: '2026-Q3', runs };
+  const reads = async (id: string) =>
+    (
+      await call(
+        'GET',
+        `/api/approvals/credentials/${id}/reads?limit=1`,
+        ownerKey
+      )
+    ).json.reads[0];
+  for (const [who, cred] of [
+    ['viewer', viewerA],
+    ['named approver', treasurer],
+  ] as const) {
+    const r = await call('POST', '/api/view/pit-return', cred.token, body);
+    t.equal(r.status, 200, `${who}: 200`);
+    t.equal(r.json.pitReturn.form, '05/KK-TNCN', `${who}: the return`);
+    const row = await reads(cred.id);
+    t.deepEqual(
+      row.kind,
+      { view: 'pit-return', params: {}, background: false },
+      `${who}: the record says pit-return, with no params`
+    );
+    const raw = JSON.stringify(row);
+    t.ok(
+      !raw.includes('NV777') && !raw.includes('43219876'),
+      `${who}: no code or pay in the record (${row.path})`
+    );
+  }
+  const get = await call('GET', '/api/view/pit-return', viewerA.token);
+  t.deepEqual(
+    [get.status, codeOf(get), get.json.details?.reason],
+    [405, 'METHOD_NOT_ALLOWED', 'USE_POST'],
+    'a viewer’s GET: 405 USE_POST'
+  );
+  const agent = await call('POST', '/api/view/pit-return', AGENT, body);
+  t.equal(agent.status, 403, 'the agent key: 403');
 });
 
 test('7. revocation: 401 next; the unposted approval lapses; past decisions still verify', async (t) => {

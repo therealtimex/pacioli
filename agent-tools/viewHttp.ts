@@ -44,8 +44,9 @@
  *   GET /api/view/vat-return?period&carriedForwardIn&adjustmentDown
  *       &adjustmentUp&takenOver&investmentOffset&refundRequested
  *                                                get_vat_return (#109)
- *   GET /api/view/pit-return?period&runs&pitAccount
- *                                                get_pit_return (#109; runs as JSON)
+ *   POST /api/view/pit-return {period, runs, pitAccount?}
+ *                                                get_pit_return (#109; a read
+ *                                                with a JSON body: GET refused)
  *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
  *                                                get_cit_quarters (#109)
  *   GET /api/view/bank                           each bank account: balances, latest
@@ -410,7 +411,18 @@ export interface ViewRequest {
   headers: IncomingMessage['headers'];
   /** #95: the request's path, for the read record. */
   path?: string;
+  /** r183: the JSON body of a view that reads with POST (BODY_VIEWS). */
+  body?: unknown;
 }
+
+/**
+ * r183 (lead r183 item 1, verifier r137 S3-4): views that read with a JSON
+ * body, because their input (a quarter's payroll runs) is too long for a
+ * URL and is personal pay. POST only (GET is refused, saying so); the
+ * same door as the GET views; nothing is written; the read record keeps
+ * the view's kind only, never the body.
+ */
+export const BODY_VIEWS: readonly ViewRoute[] = ['pit-return'];
 
 type Payload = Record<string, unknown>;
 
@@ -781,7 +793,15 @@ export async function handleViewRequest(
     } else {
       who = authorizeReader(request.headers, request.route).who;
     }
-    if (request.method !== 'GET') {
+    const bodyView = BODY_VIEWS.includes(request.route);
+    if (bodyView && request.method !== 'POST') {
+      throw new AgentToolError(
+        'METHOD_NOT_ALLOWED',
+        `${request.route} reads with POST: send {period, runs, pitAccount?} as a JSON body. GET is refused so that pay amounts never travel in a URL or in the read log. It reads only: nothing is written.`,
+        { reason: 'USE_POST', route: request.route }
+      );
+    }
+    if (!bodyView && request.method !== 'GET') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
         'The view API is read-only: use GET'
@@ -799,13 +819,15 @@ export async function handleViewRequest(
       await recordReadBy(fyo, who, {
         route: request.route,
         path: request.path ?? `/api/view/${request.route}`,
-        query,
+        // r183: a body view's record is its kind only, never the body.
+        query: bodyView ? null : query,
       });
     const payload = await ROUTES[request.route](
       fyo,
       query,
       request.params ?? {},
-      cred
+      cred,
+      bodyView ? request.body : undefined
     );
     return { status: 200, payload: { success: true, ...payload } };
   } catch (err) {
@@ -1042,14 +1064,6 @@ const vatReturnQuery = s.object({
   investmentOffset: amountParam('[40b]'),
   refundRequested: amountParam('[42]'),
 });
-const pitReturnQuery = s.object({
-  period: s.string({ max: 7, description: 'YYYY-Qn.' }),
-  runs: s.string({
-    max: 500_000,
-    description: 'The payroll runs, as JSON (get_pit_return `runs`).',
-  }),
-  pitAccount: s.optional(s.string({ max: 40 })),
-});
 const citQuartersQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
   annualEstimate: s.string({ max: 40 }),
@@ -1245,7 +1259,9 @@ const ROUTES: Record<
     query: Record<string, string | undefined>,
     params: Record<string, string | undefined>,
     /** #65 P2: who asks (a till view may be a cashier's). */
-    cred: TillCredential
+    cred: TillCredential,
+    /** r183: a BODY_VIEWS view's JSON body. */
+    body?: unknown
   ) => Promise<Payload>
 > = {
   async accounts(fyo, query) {
@@ -2094,24 +2110,21 @@ const ROUTES: Record<
     return { vatReturn: await read(fyo, 'get_vat_return', defined(q)) };
   },
 
-  async 'pit-return'(fyo, query) {
-    const q = parse<InferShape<typeof pitReturnQuery.shape>>(
-      pitReturnQuery,
-      query
-    );
-    let runs: unknown;
-    try {
-      runs = JSON.parse(q.runs);
-    } catch {
+  // r183: the input is the JSON body (POST); get_pit_return checks it.
+  async 'pit-return'(fyo, _query, _params, _cred, body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body))
       throw validationError([
-        { field: 'runs', message: 'must be the payroll runs as JSON' },
+        {
+          field: 'body',
+          message: 'must be a JSON object {period, runs, pitAccount?}',
+        },
       ]);
-    }
+    const b = body as Record<string, unknown>;
     return {
       pitReturn: await read(
         fyo,
         'get_pit_return',
-        defined({ period: q.period, runs, pitAccount: q.pitAccount })
+        defined({ period: b.period, runs: b.runs, pitAccount: b.pitAccount })
       ),
     };
   },
