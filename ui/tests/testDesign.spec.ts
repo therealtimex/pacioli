@@ -666,7 +666,7 @@ const G2_STATES: Record<string, string[]> = {
     'cashier',
     'viewer',
     'named-approver',
-    'pl-new',
+    'pl',
     'new-build',
     'zone-loading',
     'widths',
@@ -858,6 +858,22 @@ test('design #77: every component has a gallery entry with its states; a new one
     [],
     "the states Product/UX asked for: each role's shell, pl at the bar and the badges, USD and VND, the true minus in a total row, a company zone, the count by note in VND"
   );
+  t.end();
+});
+
+test('design #77 G2: the gallery’s routes are the app’s, by path and name (ui/gallery/routes.ts and ui/src/router.ts)', (t) => {
+  const pairs = (text: string) =>
+    [...text.matchAll(/path:\s*'([^']+)',\s*name:\s*'([^']+)'/g)].map(
+      (m) => `${m[1]} ${m[2]}`
+    );
+  const app = pairs(fs.readFileSync(path.join(src, 'router.ts'), 'utf8'));
+  const ours = [
+    ...fs
+      .readFileSync(path.join(gallery, 'routes.ts'), 'utf8')
+      .matchAll(/\['([^']+)', '([^']+)'\]/g),
+  ].map((m) => `${m[1]} ${m[2]}`);
+  t.ok(app.length > 50, `${app.length} app routes read`);
+  t.deepEqual(ours, app, 'the same routes, in the same order');
   t.end();
 });
 

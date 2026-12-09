@@ -472,6 +472,8 @@ test('gallery #77 (lead r114, Product/UX S2-1): `yarn gallery:preview` serves th
 interface ManifestEntry {
   id: string;
   source: string;
+  /** In the repository (#77 G2: a pattern's file is under ui/src). */
+  path: string;
   states: { id: string; kind: string; focus: string | null; alone: boolean }[];
   missing: string[];
 }
@@ -750,11 +752,8 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     t.deepEqual(
       [
         manifest
-          .filter(
-            (e) =>
-              !fs.existsSync(path.join(root, 'ui/src/components', e.source))
-          )
-          .map((e) => e.source),
+          .filter((e) => !fs.existsSync(path.join(root, e.path)))
+          .map((e) => e.path),
         /^## Gallery$/m.test(
           fs.readFileSync(path.join(root, 'docs/design.md'), 'utf8')
         ),
