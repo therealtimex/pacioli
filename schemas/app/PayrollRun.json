@@ -1,0 +1,89 @@
+{
+  "name": "PayrollRun",
+  "label": "Payroll Run",
+  "naming": "manual",
+  "isSingle": false,
+  "create": false,
+  "description": "Pacioli (#103): one imported payroll run's totals by column, its pay date and how many employees it paid, written by the payroll import beside the run's journal entries. Totals and a count only: no employee codes, rows or personal data. Not a posting: the run's journal entry posts on its own approval, and readers skip a run whose entry isn't posted.",
+  "fields": [
+    {
+      "fieldname": "name",
+      "label": "Id",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "mapping",
+      "label": "Payroll Mapping",
+      "fieldtype": "Link",
+      "target": "PayrollMapping",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "period",
+      "label": "Period",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "runLabel",
+      "label": "Run Label",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "payDate",
+      "label": "Pay Date",
+      "fieldtype": "Date",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "employees",
+      "label": "Employees Paid",
+      "fieldtype": "Int",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "columns",
+      "label": "Totals by Column",
+      "fieldtype": "Text",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "checks",
+      "label": "Checks",
+      "fieldtype": "Text",
+      "readOnly": true
+    },
+    {
+      "fieldname": "journalEntry",
+      "label": "Journal Entry",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "required": true,
+      "readOnly": true
+    },
+    {
+      "fieldname": "netPayment",
+      "label": "Net Pay Entry",
+      "fieldtype": "Link",
+      "target": "JournalEntry",
+      "readOnly": true
+    },
+    {
+      "fieldname": "sheetSha256",
+      "label": "Sheet SHA-256",
+      "fieldtype": "Data",
+      "required": true,
+      "readOnly": true
+    }
+  ],
+  "keywordFields": ["period", "mapping"]
+}
