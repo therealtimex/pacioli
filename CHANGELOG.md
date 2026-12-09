@@ -4,6 +4,9 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 
 ## Unreleased
 
+### Added
+- **Named approvers and viewers, follow-ups** ([#95](https://github.com/therealtimex/pacioli/issues/95), core r94). A request names the person it was drafted for, and who decided, by name as well as by sign-in id. Each row of a sign-in's read log says what was read (the view and its dates or id), and the owner can hide the app's own background reads (the menu's counts, sign-in checks) while the record stays complete. Before revoking an approver, the owner can see which of their approvals would lapse. A refusal under *Require a second approver* now reads: "This company requires a second approver: you can't approve what you drafted, or what the agent drafted for you. Nothing was approved or posted." If the owner changes whom the agent drafts for while a batch is waiting, and the agent asks again, the newer batch stands and the older one is superseded, so the inbox lists one, as it already did for single approvals.
+
 ### Changed
 - **A batch's summary lists donor restrictions** ([#90](https://github.com/therealtimex/pacioli/issues/90), agent r180): `byDimension` gives each row's `donorRestriction` beside its cost centre and project, so a batch with gifts or releases shows the amounts by restriction. Rows with no restriction read `donorRestriction: null`.
 

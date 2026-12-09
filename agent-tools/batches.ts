@@ -105,7 +105,12 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
-import { assertCredentialLive, credentialRevokedAt } from './personCredential';
+import {
+  assertCredentialLive,
+  credentialRevokedAt,
+  credentialNameOf,
+  credentialRecordOf,
+} from './personCredential';
 import {
   PostingLine,
   parsePosting,
@@ -1220,6 +1225,28 @@ export async function requestBatchApproval(
   // interrupted request completes this batch instead of starting another.
   await args.onCreate?.(id);
   await writeMissingItems(fyo, id, planned);
+  // #95 r94 (agent-dev's reading S4-1, lead): the agent asked again for
+  // the same drafts after the owner changed whom it drafts for. The newer
+  // batch stands, as a single approval's newer request does; the older
+  // pending one is superseded, so deciding it is refused (SUPERSEDED,
+  // "decide <newer> instead") and the inbox lists one.
+  if (!draftedBy && !till) {
+    for (const b of await listBatches(fyo, { status: 'pending' }))
+      if (
+        b.id !== id &&
+        b.batchHash === batchHash &&
+        !b.draftedBy &&
+        !b.till &&
+        !b.supersededBy &&
+        (b.draftedFor ?? null) !== draftedFor
+      ) {
+        await fyo.db.update(AGENT_APPROVAL_BATCH, {
+          name: b.id,
+          supersededBy: id,
+        });
+        fyo.doc.removeFromCache(AGENT_APPROVAL_BATCH, b.id);
+      }
+  }
 
   return {
     batch: (await getBatch(fyo, id))!,
@@ -1452,6 +1479,8 @@ export async function describeBatch(
       }
     : null;
 
+  // #95 r94: who decided, by the name on their sign-in, and its revoke.
+  const decider = await credentialRecordOf(fyo, batch.approverCredential);
   return {
     id: batch.id,
     kind: 'batch',
@@ -1486,6 +1515,8 @@ export async function describeBatch(
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
     draftedFor: batch.draftedFor,
+    // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
+    draftedForName: await credentialNameOf(fyo, batch.draftedFor),
     askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
@@ -1501,10 +1532,8 @@ export async function describeBatch(
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
           approverCredential: batch.approverCredential ?? 'owner',
-          credentialRevokedAt: await credentialRevokedAt(
-            fyo,
-            batch.approverCredential
-          ),
+          approverCredentialName: decider?.fullName ?? null,
+          credentialRevokedAt: decider?.revokedAt ?? null,
         }
       : null,
     lapsed: events.lapsed,

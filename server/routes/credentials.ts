@@ -204,6 +204,12 @@ export function register(router: Router) {
       };
       const limit = num('limit', 100, 1000);
       const offset = num('offset', 0, 1_000_000);
+      // #95 r94 (contract-r94-r139-95 B): `hide` leaves the app's own
+      // reads out (count polls, session, whoami); `show`, the default, is
+      // the whole record.
+      const background = ctx.query.get('background') ?? 'show';
+      if (background !== 'show' && background !== 'hide')
+        throw fieldRefused('background', 'show or hide');
       return {
         body: await serialized(async () => {
           const credential = await getCredential(fyo, ctx.params.id);
@@ -218,6 +224,7 @@ export function register(router: Router) {
             ...(await listCredentialReads(fyo, credential.id, {
               limit,
               offset,
+              background,
             })),
           };
         }),
