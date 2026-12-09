@@ -1373,6 +1373,319 @@ test('ui r143 2i: the sheets’ row headings keep their case (a quarter, a code,
   t.end();
 });
 
+// Product/UX on 6cf42079 (S2): every dot and comma was dropped, so an
+// amount with decimals ("25,000,000.00", Excel's Number format) was read
+// 100 times too large. A separator is read only between groups of three; a
+// final ".00"/",00" of zeros is dropped; anything else is not an amount.
+const AMOUNTS_READ: [string, string][] = [
+  ['25,000,000.00', '25000000'],
+  ['25.000.000,00', '25000000'],
+  ['25 000 000', '25000000'],
+  ['25,000,000', '25000000'],
+  ['25.000.000', '25000000'],
+  ['25000000.0', '25000000'],
+  ['25000000', '25000000'],
+];
+const AMOUNTS_REFUSED = [
+  '25.000.000,50',
+  '1.5',
+  '25,000,000.5',
+  '1.000.00',
+  '12,34,567',
+  '1,0000',
+  '25.000,000',
+];
+
+test('ui r143 4a: an amount is whole đồng: groups of three, a final .00 or ,00 dropped, anything else refused (PIT and CIT)', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  const c = await import('../src/lib/citQuarters');
+  const sheet = (gross: string) =>
+    ['month\tcode\tgrossPay\tdependants', `2026-07\tNV001\t${gross}\t0`].join(
+      '\n'
+    );
+  for (const [typed, read] of AMOUNTS_READ) {
+    const r = p.parseRuns(sheet(typed), '2026-Q3', 'I');
+    t.equal(
+      r.runs[0]?.employees[0]?.grossPay,
+      read,
+      `PIT: “${typed}” is ${read}`
+    );
+    const q = c.citQuery({
+      year: '2026',
+      annualEstimate: typed,
+      annualFinalised: '',
+      priorYearInQ1: '',
+    });
+    t.equal(
+      'query' in q ? q.query.annualEstimate : null,
+      read,
+      `CIT: “${typed}” is ${read}`
+    );
+  }
+  for (const typed of AMOUNTS_REFUSED) {
+    const r = p.parseRuns(sheet(typed), '2026-Q3', 'I');
+    t.deepEqual(
+      r.problems.map((x) => [x.line, x.key]),
+      [[2, 'pitReturn.problem.amount']],
+      `PIT: “${typed}” is not an amount, nothing sent`
+    );
+    const q = c.citQuery({
+      year: '2026',
+      annualEstimate: '1',
+      annualFinalised: typed,
+      priorYearInQ1: '',
+    });
+    t.equal(
+      'problems' in q ? q.problems.annualFinalised : null,
+      'citQuarters.problem.amount',
+      `CIT: “${typed}” is not an amount`
+    );
+  }
+  const both = p.parseRuns(
+    [
+      'month\tcode\tgrossPay\tdependants\tinsuranceSalary\ttaxExemptPay',
+      '2026-07\tNV001\t25.000.000,00\t0\t5.000.000,00\t1,000,000.00',
+    ].join('\n'),
+    '2026-Q3',
+    'I'
+  );
+  t.deepEqual(
+    both.runs[0]?.employees[0],
+    {
+      code: 'NV001',
+      grossPay: '25000000',
+      dependants: 0,
+      insuranceSalary: '5000000',
+      taxExemptPay: '1000000',
+    },
+    'the same rule for the insurance salary and the tax-exempt pay'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi'] as Lang[]) {
+  test(`ui r143 4b: the PIT and CIT pages in ${lang}: an amount with decimals is sent as whole đồng; one with a fraction is named, nothing sent`, async (t) => {
+    const m = words(lang);
+    asOwner(lang);
+    const fmt = (en: string, vi: string) => (lang === 'vi' ? vi : en);
+    const calls: Any[] = [];
+    const sample = await import('../gallery/sample/pitReturn');
+    const pit = await mountPage(path.join(pages, 'PitReturn.vue'), {
+      route: '/pit-return?period=2026-Q3&region=I',
+      mocks: pitMocks(calls, async () => ({ pitReturn: sample.PIT_RETURN_Q3 })),
+    });
+    try {
+      await settle(6);
+      fill(
+        pit.one('pit-return-runs'),
+        [
+          'month\tcode\tgrossPay\tdependants',
+          `2026-07\tNV001\t${fmt('25,000,000.00', '25.000.000,00')}\t1`,
+        ].join('\n')
+      );
+      await pit.click('pit-return-show');
+      await settle(6);
+      t.equal(
+        calls[0]?.[2]?.runs?.[0]?.employees?.[0]?.grossPay,
+        '25000000',
+        'PIT: 25,000,000.00 is sent as 25000000, not 2500000000'
+      );
+      fill(
+        pit.one('pit-return-runs'),
+        [
+          'month\tcode\tgrossPay\tdependants',
+          `2026-07\tNV001\t${fmt('25,000,000.50', '25.000.000,50')}\t1`,
+        ].join('\n')
+      );
+      await pit.click('pit-return-show');
+      await settle(6);
+      t.equal(calls.length, 1, 'PIT: a fraction of a đồng: nothing sent');
+      t.ok(
+        flat(pit.one('pit-return-problems')).includes(
+          m['pitReturn.problem.line'].split('{line}')[0]
+        ) && flat(pit.one('pit-return-problems')).includes(' 2'),
+        'PIT: named by its line'
+      );
+    } finally {
+      pit.unmount();
+    }
+    const cit: Any[] = [];
+    const page = await mountPage(path.join(pages, 'CitQuarters.vue'), {
+      route: '/cit-quarters',
+      mocks: apiMocks({
+        view: async (_tk: string, name: string, q: Any) => {
+          cit.push([name, q]);
+          return { citQuarters: sample.CIT_2026_SHORT };
+        },
+      }),
+    });
+    try {
+      await settle(6);
+      fill(
+        page.one('cit-quarters-annualEstimate'),
+        fmt('120,000,000.00', '120.000.000,00')
+      );
+      await page.click('cit-quarters-show');
+      await settle(8);
+      t.equal(
+        cit[0]?.[1]?.annualEstimate,
+        '120000000',
+        'CIT: 120,000,000.00 is read as 120000000'
+      );
+      fill(page.one('cit-quarters-annualEstimate'), fmt('1.5', '1,5'));
+      await page.click('cit-quarters-show');
+      await settle(6);
+      t.equal(cit.length, 1, 'CIT: 1.5 is not read');
+      t.equal(
+        page.one('cit-quarters-annualEstimate')?.props['aria-invalid'],
+        true,
+        'CIT: said at its field'
+      );
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r143 4c: the PIT runs’ headings in the reader’s words (en, vi, pl, or as the template names them), the template’s months as numbers, the month line says how to write one', async (t) => {
+  const p = await import('../src/lib/pitReturn');
+  const sheets: [string, string][] = [
+    [
+      'en',
+      'Month\tCode\tGross pay\tDependants\tInsurance salary\tTax-exempt pay\tResident',
+    ],
+    [
+      'vi',
+      'Tháng\tMã NV\tLương gộp\tNgười phụ thuộc\tLương đóng bảo hiểm\tPhần miễn thuế\tCư trú',
+    ],
+    [
+      'pl',
+      'Miesiąc\tKod\tWynagrodzenie brutto\tOsoby na utrzymaniu\tPodstawa składek\tCzęść zwolniona\tRezydent',
+    ],
+  ];
+  for (const [lang, head] of sheets) {
+    const r = p.parseRuns(
+      [
+        head,
+        '2026-07\tNV001\t25.000.000\t1\t20.000.000\t1.000.000\tkhông',
+      ].join('\n'),
+      '2026-Q3',
+      'I'
+    );
+    t.deepEqual(
+      [r.problems, r.runs[0]?.employees[0]],
+      [
+        [],
+        {
+          code: 'NV001',
+          grossPay: '25000000',
+          dependants: 1,
+          insuranceSalary: '20000000',
+          taxExemptPay: '1000000',
+          resident: false,
+        },
+      ],
+      `${lang} headings read`
+    );
+  }
+  const lines = p.runsTemplate('2026-Q4').trim().split(/\r\n/);
+  t.deepEqual(
+    lines.slice(1).map((l) => l.split(',')[0]),
+    ['10', '11', '12'],
+    'the template’s months as numbers, which Excel leaves alone'
+  );
+  t.equal(
+    lines[0],
+    p.RUN_COLUMNS.join(','),
+    'its headings as the program names them'
+  );
+  const bad = p.parseRuns(
+    ['month\tcode\tgrossPay\tdependants', 'Oct-26\tNV001\t1\t0'].join('\n'),
+    '2026-Q4',
+    'I'
+  );
+  t.deepEqual(
+    bad.problems[0]?.params,
+    { month: 'Oct-26', quarter: '2026-Q4', example: '2026-10', number: '10' },
+    'a month not read: the line gives the forms to write'
+  );
+  for (const lang of LANGS) {
+    const m = words(lang);
+    const said = m['pitReturn.problem.month'];
+    t.ok(
+      said.includes('{example}') && said.includes('{number}'),
+      `${lang}: the month line says how to write it`
+    );
+  }
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`ui r143 4d: the PIT page in ${lang}: each column in the reader’s words; where the runs go, said without “sent”; a missing heading by its own words`, async (t) => {
+    const m = words(lang);
+    asOwner(lang);
+    const calls: Any[] = [];
+    const page = await mountPage(path.join(pages, 'PitReturn.vue'), {
+      route: '/pit-return?period=2026-Q3&region=I',
+      mocks: pitMocks(calls, async () => ({})),
+    });
+    try {
+      await settle(6);
+      const cols = page.byTest('pit-return-column');
+      t.equal(cols.length, 7, 'the seven columns listed');
+      for (const [i, c] of [
+        'month',
+        'code',
+        'grossPay',
+        'dependants',
+        'insuranceSalary',
+        'taxExemptPay',
+        'resident',
+      ].entries()) {
+        const s = flat(cols[i]);
+        t.ok(
+          s.includes(m[`pitReturn.runCol.${c}`]) &&
+            s.includes(c) &&
+            s.includes(m[`pitReturn.runColWhat.${c}`]),
+          `${c}: its heading, the template’s name, what it is`
+        );
+      }
+      t.ok(
+        m['pitReturn.runColWhat.grossPay'].length > 20,
+        'gross pay: says it includes the exempt part'
+      );
+      const from = m['pitReturn.runsFrom'];
+      t.notOk(
+        /\bsent\b|gửi|wysył/.test(from),
+        'where the runs go: nothing reads as sent to the tax office'
+      );
+      t.notOk(
+        /\bsent\b|gửi|wysył/.test(m['pitReturn.runsHelp']),
+        'nor under the box'
+      );
+      t.notOk(
+        /\{columns\}/.test(m['pitReturn.runsHelp']),
+        'the help names no program list'
+      );
+      fill(page.one('pit-return-runs'), 'Tháng\tCode\n2026-07\tNV001');
+      await page.click('pit-return-show');
+      await settle(4);
+      const said = flat(page.one('pit-return-problems'));
+      t.ok(
+        said.includes(m['pitReturn.runCol.grossPay']) &&
+          said.includes(m['pitReturn.runCol.dependants']),
+        `a missing heading by its words (${said.slice(0, 120)})`
+      );
+      t.deepEqual(calls, [], 'nothing sent');
+      t.notOk(/\{\w+\}/.test(flat(page.root)), 'every word filled');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
 test('ui r143: teardown', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
