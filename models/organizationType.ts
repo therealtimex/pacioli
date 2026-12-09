@@ -5,7 +5,8 @@
  *
  * - Vietnam: the accounting regime (chế độ kế toán). tt133 (Circular
  *   133/2016, Pacioli's pack today), tt99 (Circular 99/2025, #110), micro
- *   (Circular 58/2026, #116), household (Circular 152/2025, #112),
+ *   (Circular 58/2026, #116), household (Circular 152/2025, #112: TT133's
+ *   chart underneath, hidden),
  *   cooperative (Circular 71/2024, #113).
  * - The United States: the entity type. sole-proprietor (#99), partnership
  *   (#100), s-corp (#101), c-corp (today's Standard chart; #102 adds the
@@ -39,6 +40,12 @@ export interface OrganizationTypeDef {
   chart: 'standard' | 'vn' | typeof VN_TT99 | typeof US_NONPROFIT | null;
   /** The issue that brings its pack, when it has none yet. */
   issue: number | null;
+  /**
+   * #112: the chart is kept underneath and not the owner's to work in (a
+   * household business keeps books by Circular 152's own forms, on TT133's
+   * chart). The flag only says so; the setup page and the pages read it.
+   */
+  hiddenChart?: boolean;
 }
 
 /** In the order the setup page lists them; the first with a pack is the default. */
@@ -68,8 +75,11 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 'household',
     label: 'Household business (Circular 152/2025)',
     countryCode: 'vn',
-    chart: null,
-    issue: 112,
+    // #112: TT133's chart underneath, hidden. tt133 comes first, so a TT133
+    // chart with no stored type still reads as tt133 (typeOfChart).
+    chart: 'vn',
+    issue: null,
+    hiddenChart: true,
   },
   {
     value: 'cooperative',
@@ -165,6 +175,7 @@ export function offeredOrganizationTypes(countryCode: string) {
     available: x.chart !== null,
     chartOfAccounts: chartOfType(x),
     issue: x.issue,
+    hiddenChart: Boolean(x.hiddenChart),
   }));
 }
 

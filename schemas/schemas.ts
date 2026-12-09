@@ -98,6 +98,7 @@ import AgentApprovalBatch from './app/AgentApprovalBatch.json';
 import AgentApprovalBatchItem from './app/AgentApprovalBatchItem.json';
 import AgentImportRecord from './app/AgentImportRecord.json';
 import ApproverAction from './app/ApproverAction.json';
+import HouseholdTaxStatus from './app/HouseholdTaxStatus.json';
 import ApproverKey from './app/ApproverKey.json';
 import ApproverCredential from './app/ApproverCredential.json';
 import CredentialRead from './app/CredentialRead.json';
@@ -251,6 +252,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AgentApprovalBatchItem as Schema,
   AgentImportRecord as Schema,
   ApproverAction as Schema,
+  // #112: a household business's tax status, dated; each change a row.
+  HouseholdTaxStatus as Schema,
   ApproverKey as Schema,
   ApproverCredential as Schema,
   CredentialRead as Schema,
