@@ -1229,7 +1229,7 @@ export default language({
     'vatReturn.source.statedOver': 'Jak podano (księga daje {amount})',
     'vatReturn.secondary': 'Źródło wtórne',
     'vatReturn.secondaryTitle': 'Pozycje ze źródła wtórnego',
-    'vatReturn.secondaryWhy': '{lines} obejmują sprzedaż według stawki 8% (netto {net}, VAT {vat}) z obniżonym podatkiem: wzór nie ma pozycji 8%. To ujęcie opiera się na źródle wtórnym (pomoc MISA), nie na podpisanym tekście: sprawdź je.',
+    'vatReturn.secondaryWhy': '{lines} obejmują sprzedaż według stawki 8% (netto {net}, VAT {vat}) z obniżonym podatkiem: wzór nie ma pozycji 8%. To ujęcie opiera się na źródle wtórnym (poradnik praktyczny), nie na podpisanym tekście: sprawdź je.',
     'vatReturn.notFilledTitle': 'Czego księgi nie mówią (niewypełnione)',
     'vatReturn.notFilled.23a': 'Import: księgi nie oznaczają zakupu z importu, a VAT zapłacony przy imporcie (33312) nie jest na żadnej fakturze zakupu, więc widać go jako różnicę w księdze na 1331.',
     'vatReturn.notFilled.32b': 'Sprzedaż nieliczona do podstawy VAT (uwaga 3): księgi jej nie wyodrębniają, więc 0 w [27].',

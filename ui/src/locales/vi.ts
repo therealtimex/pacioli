@@ -1148,7 +1148,7 @@ export default language({
     'vatReturn.source.statedOver': 'Theo số đã nhập (sổ cái: {amount})',
     'vatReturn.secondary': 'Nguồn thứ cấp',
     'vatReturn.secondaryTitle': 'Chỉ tiêu theo nguồn thứ cấp',
-    'vatReturn.secondaryWhy': '{lines} gồm doanh thu thuế suất 8% (giá trị {net}, thuế {vat}) với số thuế đã giảm: mẫu không có dòng 8%. Cách ghi này theo nguồn thứ cấp (hướng dẫn của MISA), chưa đối chiếu với văn bản gốc: cần kiểm tra.',
+    'vatReturn.secondaryWhy': '{lines} gồm doanh thu thuế suất 8% (giá trị {net}, thuế {vat}) với số thuế đã giảm: mẫu không có dòng 8%. Cách ghi này theo nguồn thứ cấp (hướng dẫn nghiệp vụ), chưa đối chiếu với văn bản gốc: cần kiểm tra.',
     'vatReturn.notFilledTitle': 'Sổ sách không cho biết (chưa điền)',
     'vatReturn.notFilled.23a': 'Hàng hóa nhập khẩu: sổ sách không đánh dấu hóa đơn mua nhập khẩu, và thuế GTGT nộp ở khâu nhập khẩu (33312) không nằm trên hóa đơn mua nào, nên hiện là chênh lệch sổ cái trên 1331.',
     'vatReturn.notFilled.32b': 'Doanh thu không tính vào giá tính thuế GTGT (ghi chú 3): sổ sách không tách riêng, nên ghi 0 trong [27].',

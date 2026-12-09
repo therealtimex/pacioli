@@ -1173,7 +1173,7 @@ export default language({
     'vatReturn.source.statedOver': 'As stated (the ledger gives {amount})',
     'vatReturn.secondary': 'Secondary source',
     'vatReturn.secondaryTitle': 'Lines from a secondary source',
-    'vatReturn.secondaryWhy': '{lines} include the 8% sales (net {net}, VAT {vat}) with their reduced tax: the form has no 8% line. Putting them there follows a secondary source (MISA’s help), not the signed text: check it.',
+    'vatReturn.secondaryWhy': '{lines} include the 8% sales (net {net}, VAT {vat}) with their reduced tax: the form has no 8% line. Putting them there follows secondary practitioner guidance, not the signed text: check it.',
     'vatReturn.notFilledTitle': 'What the books don’t tell (not filled)',
     'vatReturn.notFilled.23a': 'Imports: the books don’t mark an imported purchase, and VAT paid at customs (33312) is on no purchase invoice, so it shows as a ledger difference on 1331.',
     'vatReturn.notFilled.32b': 'Sales not counted in the VAT taxable price (note 3): the books don’t tell them apart, so 0 in [27].',
