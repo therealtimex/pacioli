@@ -61,6 +61,15 @@ const fromCents = (c: bigint) => {
   const a = neg ? -c : c;
   return `${neg ? '-' : ''}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
 };
+/**
+ * Product/UX v2 S2: scroll to the accounts on no line and focus them,
+ * on the page (a "#" link leaves it: the app routes by the "#").
+ */
+function showUnplaced() {
+  const el = document.getElementById('schedule-c-unmapped');
+  el?.scrollIntoView({ block: 'start' });
+  el?.focus();
+}
 /** S4-5: which way line 31 differs from the P&L's net profit. */
 const direction = computed(() => {
   const d = cents(props.sc.tie.line31) - cents(props.sc.tie.profitAndLoss);
@@ -148,9 +157,13 @@ const overBy = computed(() =>
                     v-if="l.line === '31' && unplaced"
                     class="block text-sm font-semibold text-status-warn-fg"
                     data-test="not-final"
-                    ><a href="#schedule-c-unmapped" class="underline">{{
-                      t('scheduleC.notFinal', { n: unplaced.accounts })
-                    }}</a></span
+                    ><button
+                      type="button"
+                      class="underline text-left"
+                      @click="showUnplaced"
+                    >
+                      {{ t('scheduleC.notFinal', { n: unplaced.accounts }) }}
+                    </button></span
                   >
                   <ul
                     v-if="l.accounts.length"
@@ -228,12 +241,14 @@ const overBy = computed(() =>
         data-ties="unplaced"
         data-test="schedule-c-ties"
       >
-        <a href="#schedule-c-unmapped" class="underline">{{
-          t('scheduleC.unplaced', {
-            n: unplaced.accounts,
-            amount: money(unplaced.amount),
-          })
-        }}</a>
+        <button type="button" class="underline text-left" @click="showUnplaced">
+          {{
+            t('scheduleC.unplaced', {
+              n: unplaced.accounts,
+              amount: money(unplaced.amount),
+            })
+          }}
+        </button>
       </p>
       <p
         v-else
@@ -252,6 +267,7 @@ const overBy = computed(() =>
     <section
       v-if="sc.unmapped.length"
       id="schedule-c-unmapped"
+      tabindex="-1"
       class="space-y-1"
       data-test="schedule-c-unmapped"
     >

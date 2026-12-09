@@ -333,7 +333,7 @@ test('task 99 v2 (Product/UX S2): an account on no line: line 31 and the tie say
     [
       flat(note),
       allNodes(note!).some(
-        (n) => n.tag === 'a' && n.props.href === '#schedule-c-unmapped'
+        (n) => n.tag === 'button' && typeof n.props.onClick === 'function'
       ),
       shop.one('schedule-c-unmapped')?.props.id,
     ],
