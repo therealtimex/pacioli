@@ -784,6 +784,13 @@ test('6. two people: the bookkeeper\'s UI draft; P2, the agent drafts for her', 
 });
 
 test('7. revocation: 401 next; the unposted approval lapses; past decisions still verify', async (t) => {
+  // verifier r54 note 2: one the treasurer approved that has posted
+  // doesn't lapse at the revoke.
+  const postedJe = await agentDraft();
+  const postedApproval = await agentRequest(postedJe);
+  const postedD = await decideAs(treasurer.token, postedApproval);
+  t.equal(postedD.status, 200, `the treasurer approves ${postedApproval}`);
+  await tool('submit_document', { schemaName: 'JournalEntry', name: postedJe });
   // A batch the treasurer approves, not posted: it lapses too.
   const b1 = await agentDraft();
   const b2 = await agentDraft();
@@ -804,6 +811,18 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   );
   t.equal(r.status, 200, 'revoked');
   const lapsedIds = (r.json.lapsed as Any[]).map((l) => l.id);
+  const postedView = await call(
+    'GET',
+    `/api/approvals/${postedApproval}`,
+    ownerKey
+  );
+  const postedRecord = postedView.json.approval ?? postedView.json;
+  t.ok(
+    !lapsedIds.includes(postedApproval) &&
+      postedRecord.effectiveStatus !== 'lapsed' &&
+      !(postedRecord.events?.lapsed ?? postedRecord.lapsed),
+    `verifier r54 note 2: ${postedApproval}, already posted, doesn't lapse (${postedRecord.effectiveStatus})`
+  );
   t.ok(lapsedIds.includes(treasurerApproval), `the answer lists what lapsed (${lapsedIds.join(', ')})`);
   t.ok(r.json.credential.revokedAt, 'the row keeps the revocation');
   t.deepEqual(
@@ -925,6 +944,45 @@ test('8. #87: the owner key replaced; a named approver\'s decision reads earlier
   );
   const revoked = await call('GET', '/api/approvals/whoami', treasurer.token);
   t.equal(revoked.status, 401, 'a revoked one stays revoked after a restart');
+});
+
+test('8b. verifier r54 note 1: the agent tools on loopback need the agent key while a person signs in', async (t) => {
+  const noKey = () => call('POST', '/api/agent-tools/get_setup_status', null, {});
+  const live = await noKey();
+  t.deepEqual(
+    [live.status, live.json.details?.reason],
+    [401, 'person_sign_ins'],
+    'a live named approver or viewer: no key on loopback is 401, person_sign_ins'
+  );
+  for (const p of [bookkeeper, viewerA]) {
+    const r = await call(
+      'POST',
+      `/api/approvals/credentials/${p.id}/revoke`,
+      ownerKey,
+      ownerAct({ reason: 'note 1' })
+    );
+    t.equal(r.status, 200, `${p.id} revoked`);
+  }
+  const none = await noKey();
+  t.equal(none.status, 200, 'none live: the agent tools answer on loopback without a key, as before');
+  const made = await call(
+    'POST',
+    '/api/approvals/credentials',
+    ownerKey,
+    ownerAct({ kind: 'viewer', fullName: 'Board Member C' })
+  );
+  madeTokens.push(made.json.token);
+  t.deepEqual(
+    [made.status, made.json.agentTokenNowRequired, typeof made.json.agentTokenNote],
+    [201, true, 'string'],
+    'the first viewer again: agentTokenNowRequired, with its note'
+  );
+  const again = await noKey();
+  t.deepEqual(
+    [again.status, again.json.details?.reason],
+    [401, 'person_sign_ins'],
+    'and the agent tools need the key on loopback again'
+  );
 });
 
 test('9. no token in any file of the data folder or the console', async (t) => {
