@@ -28,7 +28,7 @@
 | `GET /api/view/gst-register?kind=sales\|purchase&from&to&format` | `{ gstRegister }`, as `get_gst_register` returns it (India, #24). |
 | `GET /api/view/gstr-1?from&to&format&table` | `{ gstr1 }`, as `get_gstr1` returns it (India, #24); GSTR-3B is `/api/view/statutory-form?form=IN-GSTR-3B&from&to`. |
 | `GET /api/view/1099-totals?year&format&t.<box>` | `{ form1099 }`, as `get_1099_totals` returns it (US, #31); `t.NEC-1a=2000.00` etc. give a box's threshold. |
-| `GET /api/view/form-990-summary?fiscalYear&firstTaxYear&format&stated.<year>&duesOnLine1b` | `{ form990 }`, as `get_form_990_summary` returns it (US nonprofits, #94); `stated.2025=41000.00` gives a year's gross receipts as stated on the page; `duesOnLine1b=4220` (numbers separated by commas) puts those accounts' dues on Part VIII line 1b. |
+| `GET /api/view/form-990-summary?fiscalYear&firstTaxYear&firstTaxYearShort&format&stated.<year>&duesOnLine1b` | `{ form990 }`, as `get_form_990_summary` returns it (US nonprofits, #94); `stated.2025=41000.00` gives a year's gross receipts as stated on the page; `duesOnLine1b=4220` (numbers separated by commas) puts those accounts' dues on Part VIII line 1b; `firstTaxYearShort` is `true` or `false`. |
 | `GET /api/view/donors?year&party&format` | `{ donors }`, as `get_donor_contributions` returns it (#91, preview): per donor, the year's contributions with value in return, deductible and whether a letter covers them; `format=csv` adds `csv`. |
 | `GET /api/view/donor-check?year` | `{ donorCheck }`, as `get_donor_acknowledgment_check` returns it (#91): missing acknowledgments and disclosures. |
 | `GET /api/view/sales-tax?from&to&format&table` | `{ salesTax }`, as `get_sales_tax_liability` returns it (US, #30). |

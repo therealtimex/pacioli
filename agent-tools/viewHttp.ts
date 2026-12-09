@@ -1032,6 +1032,7 @@ const form990Query = s.object({
   firstTaxYear: s.optional(
     s.string({ pattern: /^\d{4}$/, patternHint: 'a year, e.g. 2024' })
   ),
+  firstTaxYearShort: s.optional(s.enum(['true', 'false'] as const)),
   format: s.optional(s.enum(['json', 'csv'] as const)),
   /** Account numbers whose dues go on Part VIII line 1b, separated by commas. */
   duesOnLine1b: s.optional(
@@ -2069,6 +2070,10 @@ const ROUTES: Record<
         defined({
           fiscalYear: q.fiscalYear,
           firstTaxYear: q.firstTaxYear,
+          firstTaxYearShort:
+            q.firstTaxYearShort === undefined
+              ? undefined
+              : q.firstTaxYearShort === 'true',
           format: q.format,
           statedGrossReceipts: stated.length ? stated : undefined,
           duesOnLine1b: q.duesOnLine1b?.split(','),

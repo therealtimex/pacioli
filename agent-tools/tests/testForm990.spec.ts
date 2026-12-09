@@ -71,6 +71,198 @@ const decide = (
     normally: n,
   }).returnType;
 
+test('a partial year: a floor already over the limit is not 990-N; 990 at 500,000 assets, else 990-EZ while the year stays under 200,000', (t) => {
+  const floor = (a: string): YearReceipts => ({
+    fiscalYear: 2026,
+    amount: toCents(a),
+    source: 'books-floor',
+  });
+  // Three-year rule (first tax year 2020), 2024 and 2025 stated.
+  const three = (f: string) =>
+    normallyTest(
+      2026,
+      2020,
+      known([2024, '60000.00', 'stated'], [2025, '60000.00', 'stated']),
+      { floor: floor(f) }
+    );
+  // Two-year rule (first tax year 2025).
+  const two = (f: string) =>
+    normallyTest(2026, 2025, known([2025, '110000.00', 'stated']), {
+      floor: floor(f),
+    });
+  // First year: its own figure is never a floor (it's wholly in the books),
+  // but a floor over 75,000 would prove over.
+  const first = normallyTest(2026, 2026, new Map(), {
+    floor: floor('75000.01'),
+  });
+  const over = three('30000.01');
+  const full = (n: ReturnType<typeof normallyTest>, g: string, a: string) => {
+    const d = decideReturn({
+      fiscalYear: 2026,
+      grossReceipts: toCents(g),
+      grossReceiptsComplete: false,
+      totalAssets: toCents(a),
+      normally: n,
+    });
+    return [d.returnType, d.mayInstead, d.reasons];
+  };
+  t.deepEqual(
+    [
+      [over.decided, over.withinLimit, over.onFloor, over.missing],
+      over.years.map((y) => y.source),
+      [three('30000.00').decided, three('30000.00').missing],
+      [two('0.00').decided, two('0.00').onFloor],
+      [two('10000.01').decided, two('10000.01').withinLimit],
+      [first.withinLimit, first.onFloor],
+    ],
+    [
+      [true, false, true, []],
+      ['stated', 'stated', 'books-floor'],
+      [false, ['2026']],
+      [false, false],
+      [true, false],
+      [false, true],
+    ],
+    'the floor decides only when the sum is already over (150,000.01 > 150,000; 120,000.01 > 120,000); at the limit it stays undecided'
+  );
+  t.deepEqual(
+    [
+      full(over, '30000.01', '10000.00'),
+      full(over, '30000.01', '500000.00'),
+      full(three('30000.00'), '30000.00', '10000.00')[0],
+      full(over, '200000.00', '10000.00')[0],
+    ],
+    [
+      [
+        '990-EZ',
+        ['990'],
+        [
+          'gross receipts normally at least 50,000: averaged over 2024, 2025, 2026 (limit 50,000), over it (2026 isn’t wholly in the books: its 30,000.01 so far is a floor, and already over), so not 990-N',
+          'gross receipts at least 30,000.01 in 2026 and total assets 10,000 under 500,000, so 990-EZ while the whole year’s gross receipts stay under 200,000; 990 if they reach it',
+        ],
+      ],
+      [
+        '990',
+        [],
+        [
+          'gross receipts normally at least 50,000: averaged over 2024, 2025, 2026 (limit 50,000), over it (2026 isn’t wholly in the books: its 30,000.01 so far is a floor, and already over), so not 990-N',
+          'total assets 500,000 at the end of 2026 are 500,000 or more, so 990',
+        ],
+      ],
+      'undetermined',
+      '990',
+    ],
+    'over on the floor: 990-EZ (with what would make it 990) or 990 by assets; at the limit, undetermined; receipts of 200,000 so far: 990'
+  );
+  t.end();
+});
+
+test('the third tax year: the three-year and two-year rules both run unless firstTaxYearShort is false; they agree, or it is the preparer’s question', (t) => {
+  const third = (
+    a: string,
+    b: string,
+    c: string | null,
+    short?: boolean | null
+  ) =>
+    normallyTest(
+      2026,
+      2024,
+      c === null
+        ? known([2024, a, 'stated'], [2025, b, 'stated'])
+        : known([2024, a, 'stated'], [2025, b, 'stated'], [2026, c, 'books']),
+      { firstTaxYearShort: short }
+    );
+  const r = (n: ReturnType<typeof normallyTest>) => {
+    const d = decideReturn({
+      fiscalYear: 2026,
+      grossReceipts: toCents('38500.00'),
+      grossReceiptsComplete: true,
+      totalAssets: toCents('10000.00'),
+      normally: n,
+    });
+    return [d.returnType, d.reasons];
+  };
+  // Three-year 153,500 over 150,000; two-year 115,000 within 120,000.
+  const differ = third('60000.00', '55000.00', '38500.00');
+  const agreeOver = third('70000.00', '60000.00', '38500.00');
+  const agreeWithin = third('40000.00', '40000.00', '38500.00');
+  t.deepEqual(
+    [
+      [differ.decided, differ.rule, differ.missing, differ.ageQuestion?.agree],
+      [
+        differ.ageQuestion?.threeYearWithinLimit,
+        differ.ageQuestion?.twoYear.withinLimit,
+        differ.ageQuestion?.twoYear.needs,
+        fromCents(differ.ageQuestion?.twoYear.average as bigint),
+      ],
+      r(differ),
+      [
+        agreeOver.decided,
+        agreeOver.withinLimit,
+        agreeOver.rule,
+        agreeOver.ageQuestion?.agree,
+      ],
+      r(agreeOver)[0],
+      [agreeWithin.withinLimit, r(agreeWithin)[0]],
+      // Said full: the three-year rule alone, no question.
+      [
+        third('60000.00', '55000.00', '38500.00', false).withinLimit,
+        third('60000.00', '55000.00', '38500.00', false).ageQuestion,
+      ],
+      // Said short: still the preparer's question when they differ.
+      [
+        third('60000.00', '55000.00', '38500.00', true).decided,
+        /^Its third tax year: .* It was formed after the first day of 2024, so it is under three years old at the end of 2026, and Appendix B doesn’t say on which date the age counts: a question for the preparer, not chosen here\.$/.test(
+          third('60000.00', '55000.00', '38500.00', true).ageQuestion
+            ?.note as string
+        ),
+      ],
+      // 2026 missing: the two-year rule is decided, the three-year isn't.
+      [
+        third('60000.00', '55000.00', null).decided,
+        third('60000.00', '55000.00', null).missing,
+        third('60000.00', '55000.00', null).ageQuestion?.agree,
+      ],
+      // The fourth tax year and the second: no question.
+      normallyTest(
+        2026,
+        2023,
+        known(
+          [2024, '60000.00', 'stated'],
+          [2025, '55000.00', 'stated'],
+          [2026, '38500.00', 'books']
+        )
+      ).ageQuestion,
+      normallyTest(
+        2026,
+        2025,
+        known([2025, '60000.00', 'stated'], [2026, '38500.00', 'books'])
+      ).ageQuestion,
+    ],
+    [
+      [false, 'three-year', [], false],
+      [false, true, [2024, 2025], '57500.00'],
+      [
+        'undetermined',
+        [
+          '990-N or 990-EZ: gross receipts 38,500 in 2026 and total assets 10,000 are under the 990-EZ limits; the normally test’s rule is the preparer’s question',
+          'Its third tax year: the three-year rule (2024, 2025, 2026, limit 50,000) is over; the two-year rule (its first two tax years 2024 and 2025, limit 60,000) is within. Appendix B of the Instructions for Form 990 goes by age: “between 1 and 3 years old”, the first two tax years; “three years old or more”, the three years ending with this one. If it was formed after the first day of 2024, it is under three years old at the end of 2026, and Appendix B doesn’t say on which date the age counts: a question for the preparer, not chosen here. If it existed on the first day of 2024, give firstTaxYearShort: false (the three-year rule).',
+        ],
+      ],
+      [true, false, 'three-year', true],
+      '990-EZ',
+      [true, '990-N'],
+      [false, null],
+      [false, true],
+      [false, ['2026'], null],
+      null,
+      null,
+    ],
+    'the rules differ: undetermined, both results and why, never chosen; they agree: decided, saying so; false: the three-year rule; only the third tax year asks'
+  );
+  t.end();
+});
+
 test('cents: exact both ways', (t) => {
   t.deepEqual(
     ['38500', '38500.5', '0.01', '-12.30', '199999.99'].map((x) =>
@@ -423,6 +615,47 @@ test('books from June: without firstTaxYear, 2026 is not wholly in them, so its 
     'June’s books are not the whole of 2026: the year is missing too, and not taken as 38,500'
   );
   t.ok(/38,500 in 2026 \(at least\)/.test(r.reasons[0]), r.reasons[0]);
+  // An older organization: 2024 and 2025 stated, 2026's 38,500 a floor.
+  const older = (y2024: string, y2025: string) =>
+    summary({
+      fiscalYear: '2026',
+      firstTaxYear: '2020',
+      statedGrossReceipts: [
+        { fiscalYear: '2024', amount: y2024, source: '2024 Form 990-EZ' },
+        { fiscalYear: '2025', amount: y2025, source: '2025 Form 990-EZ' },
+      ],
+    });
+  const floorOver = await older('60000.00', '51500.01');
+  const floorAt = await older('60000.00', '51500.00');
+  t.deepEqual(
+    [
+      [
+        floorOver.returnType,
+        floorOver.mayInstead,
+        floorOver.normally.onFloor,
+        floorOver.normally.average,
+        floorOver.normally.years.map((y: Any) => y.source),
+        floorOver.grossReceipts.complete,
+      ],
+      /while the whole year’s gross receipts stay under 200,000; 990 if they reach it$/.test(
+        floorOver.reasons[1]
+      ),
+      [floorAt.returnType, floorAt.normally.missing, floorAt.normally.onFloor],
+    ],
+    [
+      [
+        '990-EZ',
+        ['990'],
+        true,
+        '50000.00',
+        ['stated', 'stated', 'books-floor'],
+        false,
+      ],
+      true,
+      ['undetermined', ['2026'], false],
+    ],
+    'books from June: 60,000 + 51,500.01 + at least 38,500 is over 150,000, so not 990-N: 990-EZ (assets 8,500); at exactly 150,000 the floor proves nothing'
+  );
   // From here the books start on the year's first day: a member's loan.
   await post('2026-01-01', [
     ['1010', 1000, 0],
@@ -473,6 +706,79 @@ test('the festival, its first tax year: gross receipts 38,500, 990-N', async (t)
   t.ok(
     /38,500.*first tax year.*75,000.*990-N/.test(r.reasons[0]),
     `the reason says it: ${r.reasons[0]}`
+  );
+});
+
+test('its third tax year: the rules differ, so the preparer decides; firstTaxYearShort false gives the three-year rule (tool and view)', async (t) => {
+  // 60,000 + 55,000 + the books' 38,500 = 153,500, over 150,000;
+  // 60,000 + 55,000 = 115,000, within 120,000.
+  const statedYears = [
+    { fiscalYear: '2024', amount: '60000.00', source: '2024 Form 990-N' },
+    { fiscalYear: '2025', amount: '55000.00', source: '2025 Form 990-N' },
+  ];
+  const asked = await summary({
+    fiscalYear: '2026',
+    firstTaxYear: '2024',
+    statedGrossReceipts: statedYears,
+  });
+  const full = await summary({
+    fiscalYear: '2026',
+    firstTaxYear: '2024',
+    firstTaxYearShort: false,
+    statedGrossReceipts: statedYears,
+  });
+  const view = await handleViewRequest(
+    {
+      method: 'GET',
+      route: 'form-990-summary',
+      query: {
+        fiscalYear: '2026',
+        firstTaxYear: '2024',
+        firstTaxYearShort: 'true',
+        'stated.2024': '60000.00',
+        'stated.2025': '55000.00',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    } as Any,
+    { getFyo: () => fyo } as Any
+  );
+  const v = (view.payload as Any).form990;
+  t.deepEqual(
+    [
+      [asked.returnType, asked.normally.decided, asked.normally.ageQuestion],
+      /preparer’s question$/.test(asked.reasons[0]),
+      [full.returnType, full.normally.rule, full.normally.ageQuestion],
+      [
+        v.returnType,
+        v.normally.ageQuestion.firstTaxYearShort,
+        /^Its third tax year: .*It was formed after the first day of 2024/.test(
+          v.reasons[1]
+        ),
+      ],
+    ],
+    [
+      [
+        'undetermined',
+        false,
+        {
+          firstTaxYearShort: null,
+          threeYearWithinLimit: false,
+          twoYear: {
+            needs: ['2024', '2025'],
+            average: '57500.00',
+            limit: '60000.00',
+            withinLimit: true,
+            missing: [],
+          },
+          agree: false,
+          note: asked.reasons[1],
+        },
+      ],
+      true,
+      ['990-EZ', 'three-year', null],
+      ['undetermined', true, true],
+    ],
+    'not said: undetermined with both rules; false: the three-year rule, 990-EZ; the view passes firstTaxYearShort'
   );
 });
 

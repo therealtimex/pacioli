@@ -108,7 +108,19 @@ function averageCents(sum: bigint, n: number): bigint {
   return sum >= 0n ? (sum * 2n + d) / (2n * d) : -((-sum * 2n + d) / (2n * d));
 }
 
-export type YearSource = 'books' | 'stated';
+const usd = (c: bigint) => {
+  const [whole, frac] = fromCents(c < 0n ? -c : c).split('.');
+  return `${c < 0n ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${
+    frac === '00' ? '' : `.${frac}`
+  }`;
+};
+
+/**
+ * 'books-floor': this fiscal year, not wholly in the books and not stated:
+ * what the books have so far, a floor (the year's whole figure is at least
+ * this).
+ */
+export type YearSource = 'books' | 'stated' | 'books-floor';
 export interface YearReceipts {
   /** The fiscal year, by the calendar year it begins in. */
   fiscalYear: number;
@@ -120,13 +132,40 @@ export interface YearReceipts {
 
 export type NormallyRule = 'first-year' | 'two-year' | 'three-year';
 
+/**
+ * The third tax year of an organization whose first tax year may have been
+ * short. Appendix B of the Instructions for Form 990 goes by age: "between
+ * 1 and 3 years old", the first two tax years averaged (60,000); "three
+ * years old or more", the three years ending with this one (50,000). An
+ * organization formed after the first day of its first tax year is under
+ * three at the end of its third, and Appendix B doesn't say on which date
+ * the age counts. So both rules are run; when they agree the answer stands,
+ * when they don't it is the preparer's question, never chosen here.
+ */
+export interface AgeQuestion {
+  /** As given: true formed after the first tax year's first day; null not said. */
+  firstTaxYearShort: boolean | null;
+  twoYear: {
+    needs: number[];
+    years: YearReceipts[];
+    average: bigint | null;
+    limit: bigint;
+    withinLimit: boolean | null;
+    missing: string[];
+  };
+  threeYearWithinLimit: boolean | null;
+  /** true: both rules give the same answer; false: they differ; null: one can't be decided. */
+  agree: boolean | null;
+  note: string;
+}
+
 export interface NormallyResult {
   decided: boolean;
   /** Which rule applies; null when the organization's age isn't known. */
   rule: NormallyRule | null;
   /** The years the rule needs, oldest first. */
   needs: number[];
-  /** The figures it has for them (from the books or stated). */
+  /** The figures it has for them (from the books, stated, or a floor). */
   years: YearReceipts[];
   /** What it lacks: 'firstTaxYear' and/or the years with no figure. */
   missing: string[];
@@ -135,6 +174,13 @@ export interface NormallyResult {
   limit: bigint;
   /** decided: whether gross receipts are normally within the limit. */
   withinLimit: boolean | null;
+  /**
+   * Decided on this year's floor: the years with it already sum over the
+   * limit, so the whole year can only be further over (never within).
+   */
+  onFloor: boolean;
+  /** The third tax year when the first may have been short; else null. */
+  ageQuestion: AgeQuestion | null;
   /**
    * Not decided: what the years it has would give, clearly not the test
    * (lead r126 answer 7).
@@ -147,84 +193,238 @@ export interface NormallyResult {
   } | null;
 }
 
-/**
- * The "normally $50,000 or less" test for `fiscalYear`.
- * - firstTaxYear = fiscalYear: the first year, limit 75,000 on its own.
- * - firstTaxYear = fiscalYear − 1: the first two years averaged, 60,000.
- * - older: the three years ending with this one averaged, 50,000.
- * - no firstTaxYear: undecided; the three-year rule's years are shown as
- *   known-years-only.
- * `known` gives each year's figure that is in the books or stated.
- */
-export function normallyTest(
-  fiscalYear: number,
-  firstTaxYear: number | null,
-  known: ReadonlyMap<number, YearReceipts>
-): NormallyResult {
-  const limits = row('990-N').limits;
-  let rule: NormallyRule | null = null;
-  let needs: number[];
-  let limit: bigint;
-  if (firstTaxYear === null) {
-    needs = [fiscalYear - 2, fiscalYear - 1, fiscalYear];
-    limit = toCents(limits.normally);
-  } else if (fiscalYear === firstTaxYear) {
-    rule = 'first-year';
-    needs = [fiscalYear];
-    limit = toCents(limits.firstYear);
-  } else if (fiscalYear === firstTaxYear + 1) {
-    rule = 'two-year';
-    needs = [firstTaxYear, fiscalYear];
-    limit = toCents(limits.firstTwoYearsAverage);
-  } else {
-    rule = 'three-year';
-    needs = [fiscalYear - 2, fiscalYear - 1, fiscalYear];
-    limit = toCents(limits.normally);
-  }
-  const years = needs
-    .map((y) => known.get(y))
-    .filter((x): x is YearReceipts => !!x);
-  const missing = [
-    ...(firstTaxYear === null ? ['firstTaxYear'] : []),
-    ...needs.filter((y) => !known.has(y)).map(String),
-  ];
-  const sumOf = (ys: YearReceipts[]) => ys.reduce((s, y) => s + y.amount, 0n);
+interface RuleCheck {
+  rule: NormallyRule | null;
+  needs: number[];
+  limit: bigint;
+  years: YearReceipts[];
+  missing: string[];
+  sum: bigint | null;
+  average: bigint | null;
+  withinLimit: boolean | null;
+  onFloor: boolean;
+}
+
+const sumOf = (ys: YearReceipts[]) => ys.reduce((s, y) => s + y.amount, 0n);
+
+/** One rule on the figures known, with this year's floor when it has one. */
+function checkRule(
+  rule: NormallyRule | null,
+  needs: number[],
+  limit: bigint,
+  known: ReadonlyMap<number, YearReceipts>,
+  floor: YearReceipts | null
+): RuleCheck {
+  const missing = needs.filter((y) => !known.has(y)).map(String);
+  const cap = (n: number) => limit * BigInt(n);
   if (!missing.length) {
+    const years = needs.map((y) => known.get(y) as YearReceipts);
     const sum = sumOf(years);
     return {
-      decided: true,
       rule,
       needs,
+      limit,
       years,
       missing,
       sum,
       average: averageCents(sum, years.length),
-      limit,
       // The sum against n × limit: no rounding decides it.
-      withinLimit: sum <= limit * BigInt(years.length),
-      fromKnownYearsOnly: null,
+      withinLimit: sum <= cap(years.length),
+      onFloor: false,
     };
   }
-  const fromKnownYearsOnly = years.length
-    ? {
-        years,
-        average: averageCents(sumOf(years), years.length),
+  // Only this year lacks its whole figure: if its floor already takes the
+  // sum over the limit, the whole year can only be further over.
+  if (
+    floor &&
+    missing.length === 1 &&
+    missing[0] === String(floor.fiscalYear) &&
+    floor.amount >= 0n
+  ) {
+    const years = needs.map((y) => known.get(y) ?? floor);
+    const sum = sumOf(years);
+    if (sum > cap(years.length))
+      return {
+        rule,
+        needs,
         limit,
-        wouldBeWithinLimit: sumOf(years) <= limit * BigInt(years.length),
-      }
-    : null;
+        years,
+        missing: [],
+        sum,
+        average: averageCents(sum, years.length),
+        withinLimit: false,
+        onFloor: true,
+      };
+  }
   return {
-    decided: false,
     rule,
     needs,
-    years,
+    limit,
+    years: needs.map((y) => known.get(y)).filter((x): x is YearReceipts => !!x),
     missing,
     sum: null,
     average: null,
-    limit,
     withinLimit: null,
-    fromKnownYearsOnly,
+    onFloor: false,
   };
+}
+
+const withinWords = (w: boolean | null) =>
+  w === null ? 'can’t be decided yet' : w ? 'within' : 'over';
+
+/**
+ * The "normally $50,000 or less" test for `fiscalYear`.
+ * - firstTaxYear = fiscalYear: the first year, limit 75,000 on its own.
+ * - firstTaxYear = fiscalYear − 1: the first two years averaged, 60,000.
+ * - older: the three years ending with this one averaged, 50,000. In the
+ *   third tax year, unless `firstTaxYearShort` is false, the two-year rule
+ *   is run as well (`AgeQuestion`).
+ * - no firstTaxYear: undecided; the three-year rule's years are shown as
+ *   known-years-only.
+ * `known` gives each year's figure that is in the books or stated. `floor`:
+ * this year's figure so far when it isn't wholly in the books nor stated.
+ */
+export function normallyTest(
+  fiscalYear: number,
+  firstTaxYear: number | null,
+  known: ReadonlyMap<number, YearReceipts>,
+  opts: { floor?: YearReceipts | null; firstTaxYearShort?: boolean | null } = {}
+): NormallyResult {
+  const limits = row('990-N').limits;
+  const floor = opts.floor ?? null;
+  const short = opts.firstTaxYearShort ?? null;
+  const fromKnown = (c: RuleCheck) =>
+    c.years.length
+      ? {
+          years: c.years,
+          average: averageCents(sumOf(c.years), c.years.length),
+          limit: c.limit,
+          wouldBeWithinLimit:
+            sumOf(c.years) <= c.limit * BigInt(c.years.length),
+        }
+      : null;
+  const result = (
+    c: RuleCheck,
+    extra: Partial<NormallyResult> = {}
+  ): NormallyResult => ({
+    decided: c.withinLimit !== null,
+    rule: c.rule,
+    needs: c.needs,
+    years: c.years,
+    missing: c.missing,
+    sum: c.sum,
+    average: c.average,
+    limit: c.limit,
+    withinLimit: c.withinLimit,
+    onFloor: c.onFloor,
+    ageQuestion: null,
+    fromKnownYearsOnly: c.withinLimit === null ? fromKnown(c) : null,
+    ...extra,
+  });
+  const threeYears = [fiscalYear - 2, fiscalYear - 1, fiscalYear];
+  if (firstTaxYear === null) {
+    const c = checkRule(
+      null,
+      threeYears,
+      toCents(limits.normally),
+      known,
+      null
+    );
+    return result(
+      { ...c, missing: ['firstTaxYear', ...c.missing] },
+      {
+        decided: false,
+        sum: null,
+        average: null,
+        withinLimit: null,
+        onFloor: false,
+        fromKnownYearsOnly: fromKnown(c),
+      }
+    );
+  }
+  if (fiscalYear === firstTaxYear)
+    return result(
+      checkRule(
+        'first-year',
+        [fiscalYear],
+        toCents(limits.firstYear),
+        known,
+        floor
+      )
+    );
+  const twoYear = () =>
+    checkRule(
+      'two-year',
+      [firstTaxYear, firstTaxYear + 1],
+      toCents(limits.firstTwoYearsAverage),
+      known,
+      floor
+    );
+  if (fiscalYear === firstTaxYear + 1) return result(twoYear());
+  const c3 = checkRule(
+    'three-year',
+    threeYears,
+    toCents(limits.normally),
+    known,
+    floor
+  );
+  if (fiscalYear !== firstTaxYear + 2 || short === false) return result(c3);
+
+  // The third tax year, the first maybe short: both rules.
+  const c2 = twoYear();
+  const agree =
+    c3.withinLimit === null || c2.withinLimit === null
+      ? null
+      : c3.withinLimit === c2.withinLimit;
+  const formed =
+    short === true
+      ? `it was formed after the first day of ${firstTaxYear}, so it is under three years old at the end of ${fiscalYear}`
+      : `if it was formed after the first day of ${firstTaxYear}, it is under three years old at the end of ${fiscalYear}`;
+  const both = `the three-year rule (${threeYears.join(', ')}, limit ${usd(
+    c3.limit
+  )}) is ${withinWords(
+    c3.withinLimit
+  )}; the two-year rule (its first two tax years ${firstTaxYear} and ${
+    firstTaxYear + 1
+  }, limit ${usd(c2.limit)}) is ${withinWords(c2.withinLimit)}`;
+  const note =
+    agree === true
+      ? `Its third tax year: ${both}. They agree, so the organization’s age at the year’s end doesn’t change the answer.`
+      : `Its third tax year: ${both}. Appendix B of the Instructions for Form 990 goes by age: “between 1 and 3 years old”, the first two tax years; “three years old or more”, the three years ending with this one. ${formed[0].toUpperCase()}${formed.slice(
+          1
+        )}, and Appendix B doesn’t say on which date the age counts: a question for the preparer, not chosen here.${
+          short === null
+            ? ` If it existed on the first day of ${firstTaxYear}, give firstTaxYearShort: false (the three-year rule).`
+            : ''
+        }`;
+  const ageQuestion: AgeQuestion = {
+    firstTaxYearShort: short,
+    twoYear: {
+      needs: c2.needs,
+      years: c2.years,
+      average: c2.average,
+      limit: c2.limit,
+      withinLimit: c2.withinLimit,
+      missing: c2.missing,
+    },
+    threeYearWithinLimit: c3.withinLimit,
+    agree,
+    note,
+  };
+  if (agree === true) return result(c3, { ageQuestion });
+  const missing = [...new Set([...c2.missing, ...c3.missing])].sort();
+  return result(
+    { ...c3, missing },
+    {
+      decided: false,
+      sum: null,
+      average: null,
+      withinLimit: null,
+      onFloor: false,
+      ageQuestion,
+      fromKnownYearsOnly: missing.length ? fromKnown(c3) : null,
+    }
+  );
 }
 
 export interface ReturnDecision {
@@ -236,13 +436,6 @@ export interface ReturnDecision {
   reasons: string[];
 }
 
-const usd = (c: bigint) => {
-  const [whole, frac] = fromCents(c < 0n ? -c : c).split('.');
-  return `${c < 0n ? '-' : ''}${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}${
-    frac === '00' ? '' : `.${frac}`
-  }`;
-};
-
 /**
  * The return (Instructions for Form 990, General Instruction A): 990 when
  * this year's gross receipts reach 200,000. Else 990-N when gross receipts
@@ -251,8 +444,10 @@ const usd = (c: bigint) => {
  * is excepted from it). Else 990 when total assets reach 500,000, 990-EZ
  * when not; undetermined when the normally test can't be decided.
  * `grossReceiptsComplete`: false when this year isn't wholly in the books
- * and nobody stated it, so its figure is only a floor (it can still prove
- * 990, never less).
+ * and nobody stated it, so its figure is only a floor: it can prove 990,
+ * and it proves "not 990-N" when the test is over on it (`onFloor`); then
+ * 990 at 500,000 assets, else 990-EZ while the whole year stays under
+ * 200,000.
  */
 export function decideReturn(input: {
   fiscalYear: number;
@@ -270,7 +465,8 @@ export function decideReturn(input: {
     totalAssets: a,
     normally: n,
   } = input;
-  const atLeast = input.grossReceiptsComplete ? '' : ' (at least)';
+  const complete = input.grossReceiptsComplete;
+  const atLeast = complete ? '' : ' (at least)';
   if (g >= gLimit) {
     return {
       returnType: '990',
@@ -285,12 +481,19 @@ export function decideReturn(input: {
   const assetsWords = `total assets ${usd(
     a
   )} at the end of ${y} are 500,000 or more`;
-  if (!input.grossReceiptsComplete || !n.decided) {
-    const lacks = n.missing.map((m) =>
+  const ageNote = n.ageQuestion ? [n.ageQuestion.note] : [];
+  // A floor proves only "over"; decided within on it can't happen, but a
+  // floor never yields 990-N.
+  if (!n.decided || (!complete && !n.onFloor)) {
+    const lacks = (n.decided ? [String(y)] : n.missing).map((m) =>
       m === 'firstTaxYear'
         ? 'firstTaxYear (the organization’s first tax year)'
         : `gross receipts for ${m} (statedGrossReceipts)`
     );
+    const why =
+      n.ageQuestion?.agree === false
+        ? 'the normally test’s rule is the preparer’s question'
+        : `the normally test needs ${lacks.join(' and ')}`;
     return {
       returnType: 'undetermined',
       threshold: null,
@@ -299,20 +502,17 @@ export function decideReturn(input: {
         bigAssets
           ? `990-N or 990: gross receipts ${usd(
               g
-            )} in ${y}${atLeast} are under 200,000 and ${assetsWords}, so not 990-EZ; the normally test needs ${lacks.join(
-              ' and '
-            )}`
+            )} in ${y}${atLeast} are under 200,000 and ${assetsWords}, so not 990-EZ; ${why}`
           : `990-N or 990-EZ: gross receipts ${usd(
               g
             )} in ${y}${atLeast} and total assets ${usd(
               a
-            )} are under the 990-EZ limits; the normally test needs ${lacks.join(
-              ' and '
-            )}`,
+            )} are under the 990-EZ limits; ${why}`,
+        ...ageNote,
       ],
     };
   }
-  const avg = usd(n.average as bigint);
+  const avg = `${n.onFloor ? 'at least ' : ''}${usd(n.average as bigint)}`;
   const limit = usd(n.limit);
   const ruleWords =
     n.rule === 'first-year'
@@ -322,6 +522,11 @@ export function decideReturn(input: {
           ' and '
         )} (limit ${limit})`
       : `averaged over ${n.needs.join(', ')} (limit ${limit})`;
+  const floorWords = n.onFloor
+    ? ` (${y} isn’t wholly in the books: its ${usd(
+        g
+      )} so far is a floor, and already over)`
+    : '';
   if (n.withinLimit) {
     return {
       returnType: '990-N',
@@ -332,18 +537,17 @@ export function decideReturn(input: {
         ...(bigAssets
           ? [`${assetsWords}, so it may file 990 instead, not 990-EZ`]
           : []),
+        ...ageNote,
       ],
     };
   }
+  const notN = `gross receipts normally ${avg}: ${ruleWords}, over it${floorWords}, so not 990-N`;
   if (bigAssets) {
     return {
       returnType: '990',
       threshold: row('990'),
       mayInstead: [],
-      reasons: [
-        `gross receipts normally ${avg}: ${ruleWords}, over it, so not 990-N`,
-        `${assetsWords}, so 990`,
-      ],
+      reasons: [notN, `${assetsWords}, so 990`, ...ageNote],
     };
   }
   return {
@@ -351,10 +555,15 @@ export function decideReturn(input: {
     threshold: row('990-EZ'),
     mayInstead: ['990'],
     reasons: [
-      `gross receipts normally ${avg}: ${ruleWords}, over it, so not 990-N`,
-      `gross receipts ${usd(g)} under 200,000 and total assets ${usd(
-        a
-      )} under 500,000, so 990-EZ`,
+      notN,
+      complete
+        ? `gross receipts ${usd(g)} under 200,000 and total assets ${usd(
+            a
+          )} under 500,000, so 990-EZ`
+        : `gross receipts at least ${usd(g)} in ${y} and total assets ${usd(
+            a
+          )} under 500,000, so 990-EZ while the whole year’s gross receipts stay under 200,000; 990 if they reach it`,
+      ...ageNote,
     ],
   };
 }
