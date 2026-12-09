@@ -341,7 +341,7 @@ export const getCitQuartersTool: ReadTool = {
         : {}),
       paid: money(paid[i + 2]),
       paidAfterYearEnd: money(paidAfter[i + 2]),
-      unpaid: money((owed[i + 2] - paid[i + 2]) as Units),
+      unpaid: money(owed[i + 2] - paid[i + 2]),
     }));
 
     // The year against the estimate and the 80% share.
@@ -369,7 +369,7 @@ export const getCitQuartersTool: ReadTool = {
     // agent r186 (verify r140 S4-1): Decree 141/2026 Art. 2 point c and
     // Art. 4.2: an exempt company owes no provisional CIT, so the shortfall
     // names the exemption note when there is one.
-    const exemptionCode = exemptionCheck?.issue?.code as string | undefined;
+    const exemptionCode = exemptionCheck?.issue?.code;
     if (required !== null && short > ZERO)
       issues.push({
         code: 'CIT_PROVISIONAL_SHORT',
@@ -482,7 +482,7 @@ export const getCitQuartersTool: ReadTool = {
           : {
               amount: money(priorYear),
               paid: money(paid[1]),
-              unpaid: money((priorYear - paid[1]) as Units),
+              unpaid: money(priorYear - paid[1]),
               note: 'Stated as an earlier year’s tax booked in Q1: settled after the opening balance and before Q1, and left out of the 80%.',
             },
       yearTotals: {
