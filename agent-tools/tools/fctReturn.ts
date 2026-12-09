@@ -271,6 +271,9 @@ const pct = (v: Units, percent: number) =>
 /** v / (1 − percent), to whole đồng, half away from zero. */
 const grossUp = (v: Units, percent: number) =>
   roundHalfAwayFromZero((v * 1_000_000n) / ppm(100 - percent));
+const WHOLE_DONG = parseUnits('1')!;
+/** Down to whole đồng (a share of a shared entry; v2). */
+const wholeDown = (v: Units) => v - (v % WHOLE_DONG);
 
 interface Ale {
   account: string;
@@ -286,7 +289,7 @@ export const getFctReturnTool: ReadTool = {
   name: 'get_fct_return',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
+    'Vietnam (#109, preview): the foreign contractor tax return, 01/NTNN Part I (Circular 89/2026/TT-BTC form): the VAT and CIT the company withholds and pays for foreign contractors under the direct method, for a month "YYYY-MM" from 2026-07 (the form’s [01b]; one payment row is [01a]). Read-only, from the posted documents in the month that debit each named contractor’s payable: payments (crediting bank or cash; (5) paid, (6) date) and withholdings (crediting 3331 or 3334). `contractors` (input) names each foreign party with what the books can’t decide: `vatGroup` (Circular 69/2025 Appendix I), `citLine` (Decree 320/2025 Art. 12.3), `priceIncludesTax`, `treatyCitReliefPercent`; one missing any is in `undecided` with no figures (issue FCT_UNDECIDED). Per contractor the form’s columns (5), (7) VAT base, (8) VAT %, (9) VAT, (10) CIT base, (11) CIT %, (12) treaty relief, (13) CIT, (14) total, with each rate’s `source` and how it was `read` (reproductions of the texts, named). Both taxes have one base, the revenue before them; a price that excludes them is grossed up once, net / (1 − VAT% − CIT%) (`grossUp`). `totals` (9), (12), (13), (14). Every named contractor is listed, one with nothing in the month at zero (`movement` false). An entry settling several contractors shares its money and tax credits by their payable lines (whole đồng, the remainder to the last; `shared` on the row, issue FCT_SHARED_ENTRY). `possibleContractors`: unnamed suppliers in a foreign currency paid in the month (never guessed into the return). `ledger`: per contractor the credits on 3331 (with sub-accounts) and 3334 in documents on its payable, against (9) and (13) (LEDGER_DIFFERS); 3334 credits in the month in journal entries naming no contractor and not against 821 in `unattributed` (FCT_TAX_UNATTRIBUTED). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files or submits. Vietnamese VND companies only; a quarter or year: BUSINESS_RULE_VIOLATION, details.reason FCT_RETURN_MONTHLY_ONLY; a month before 2026-07: FCT_RETURN_FORM_NOT_VERIFIED.',
   input,
   async run(ctx, args: Args) {
     const { fyo } = ctx;
@@ -383,7 +386,16 @@ export const getFctReturnTool: ReadTool = {
     const citExpense = byCode('821', true);
     const kinds = await accountKinds(fyo);
 
-    // The month's ledger, by document.
+    // The month's ledger, by document: only the accounts read here (v2,
+    // agent-dev's S3-1): the payables, bank and cash, the two tax accounts
+    // and 821.
+    const wanted = [
+      ...payables,
+      ...kinds.money,
+      ...vatAccounts,
+      ...citAccounts,
+      ...citExpense,
+    ];
     const rows = (
       (await fyo.db.getAllRaw('AccountingLedgerEntry', {
         fields: [
@@ -395,7 +407,7 @@ export const getFctReturnTool: ReadTool = {
           'referenceName',
           'date',
         ],
-        filters: { reverted: false },
+        filters: { account: ['in', wanted], reverted: false } as never,
       })) as unknown as Ale[]
     ).filter((r) => {
       const d = ledgerDateToISO(r.date) ?? '';
@@ -434,6 +446,7 @@ export const getFctReturnTool: ReadTool = {
       return s0;
     };
     const unattributed: Record<string, unknown>[] = [];
+    const sharedEntries: Record<string, unknown>[] = [];
     const sorted = [...docs.entries()].sort(
       ([ka, a], [kb, b]) => a.date.localeCompare(b.date) || ka.localeCompare(kb)
     );
@@ -458,31 +471,69 @@ export const getFctReturnTool: ReadTool = {
           .filter((r) => r.party && payables.has(r.account))
           .map((r) => r.party as string)
       );
-      for (const party of parties) {
-        const settled = sum(
-          (r) => r.party === party && payables.has(r.account),
-          'debit'
-        );
-        if (settled <= ZERO) continue;
+      // v2 (the verifier's S3-1): an entry that settles several parties'
+      // payables gives each its share of the money and the tax credits,
+      // by its payable lines; whole đồng, the remainder to the last party.
+      const settledBy = [...parties]
+        .map((party) => ({
+          party,
+          settled: sum(
+            (r) => r.party === party && payables.has(r.account),
+            'debit'
+          ),
+        }))
+        .filter((x) => x.settled > ZERO);
+      const totalSettled = settledBy.reduce((a, x) => a + x.settled, ZERO);
+      const shared = settledBy.length > 1;
+      const given = { money: ZERO, vat: ZERO, cit: ZERO };
+      const shareOf = (
+        x: Units,
+        settled: Units,
+        last: boolean,
+        k: keyof typeof given
+      ) => {
+        const part = last
+          ? x - given[k]
+          : wholeDown((x * settled) / totalSettled);
+        given[k] += part;
+        return part;
+      };
+      for (const [i, { party, settled }] of settledBy.entries()) {
+        const last = i === settledBy.length - 1;
+        const paid = shareOf(money_, settled, last, 'money');
+        const vatShare = shareOf(vat, settled, last, 'vat');
+        const citShare = shareOf(citC, settled, last, 'cit');
         const row = {
           schemaName: ref.referenceType,
           name: ref.referenceName,
           date: doc.date,
           settled: money(settled),
+          ...(shared ? { shared: true } : {}),
         };
         const s0 = at(party);
         if (money_ > ZERO) {
-          s0.paid += money_;
+          s0.paid += paid;
           s0.settled += settled;
-          s0.payments.push({ ...row, paid: money(money_) });
+          s0.payments.push({ ...row, paid: money(paid) });
         }
         if (vat > ZERO || citC > ZERO) {
           if (money_ <= ZERO) s0.settled += settled;
-          s0.vatLedger += vat;
-          s0.citLedger += citC;
-          s0.withholdings.push({ ...row, vat: money(vat), cit: money(citC) });
+          s0.vatLedger += vatShare;
+          s0.citLedger += citShare;
+          s0.withholdings.push({
+            ...row,
+            vat: money(vatShare),
+            cit: money(citShare),
+          });
         }
       }
+      if (shared && (money_ > ZERO || vat > ZERO || citC > ZERO))
+        sharedEntries.push({
+          schemaName: ref.referenceType,
+          name: ref.referenceName,
+          date: doc.date,
+          parties: settledBy.map((x) => x.party),
+        });
       if (
         !parties.size &&
         citC > ZERO &&
@@ -506,12 +557,22 @@ export const getFctReturnTool: ReadTool = {
     let t12 = ZERO;
     let t13 = ZERO;
     for (const c of named.values()) {
-      const s0 = seen.get(c.party);
-      if (!s0) continue;
+      // v2 (S4-1): a named contractor with nothing in the month is listed
+      // at zero, not dropped.
+      const movement = seen.has(c.party);
+      const s0 = seen.get(c.party) ?? {
+        payments: [],
+        withholdings: [],
+        settled: ZERO,
+        paid: ZERO,
+        vatLedger: ZERO,
+        citLedger: ZERO,
+      };
       const missing = DECIDED.filter((k) => c[k] === undefined);
       if (missing.length) {
         undecided.push({
           party: c.party,
+          movement,
           missing,
           paid: money(s0.paid),
           payments: s0.payments,
@@ -546,6 +607,7 @@ export const getFctReturnTool: ReadTool = {
       }
       contractors.push({
         party: c.party,
+        movement,
         vatGroup: c.vatGroup,
         citLine: c.citLine,
         priceIncludesTax: c.priceIncludesTax,
@@ -608,6 +670,21 @@ export const getFctReturnTool: ReadTool = {
         code: 'LEDGER_DIFFERS',
         message: `The ledger differs from the return: ${differs.join('; ')}.`,
       });
+    if (sharedEntries.length)
+      out.push({
+        code: 'FCT_SHARED_ENTRY',
+        entries: sharedEntries.map((d) => d.name),
+        message: `Settling several contractors in one entry, so its money and tax credits are shared by each one's payable line (whole đồng, the remainder to the last): ${sharedEntries
+          .map(
+            (d) =>
+              `${String(d.name)} (${String(d.date)}: ${(
+                d.parties as string[]
+              ).join(', ')})`
+          )
+          .join(
+            '; '
+          )}. One contractor per entry keeps each one's figures exact.`,
+      });
     if (unattributed.length)
       out.push({
         code: 'FCT_TAX_UNATTRIBUTED',
@@ -653,6 +730,7 @@ export const getFctReturnTool: ReadTool = {
         citAccount: citCode,
         ties: !differs.length && !unattributed.length,
         unattributed,
+        sharedEntries,
       },
       issues: out,
       note: `From the named contractors and the ledger. ${TAX_RETURN_PREVIEW_NOTE}`,
