@@ -852,6 +852,11 @@ for (const lang of LANGS) {
         flat(row('A1')).includes(m['citReturn.from.A1']),
         '[A1]: from B02-DNN line 50'
       );
+      t.equal(
+        flat(row('A1')).split('Tổng lợi nhuận kế toán trước thuế').length - 1,
+        1,
+        'the Vietnamese label once (not again as the reader’s words in Vietnamese)'
+      );
       const c7a = flat(
         allNodes(row('C7a')).find((n) => n.props['data-test'] === 'value')!
       );
@@ -1155,6 +1160,50 @@ test('ui r144 2f: Reports → Vietnam: the CIT return, for a Vietnamese company;
       (k) => /^(citReturn\.|nav\.citReturn)/.test(k) && !(k in w)
     );
     t.deepEqual(missing, [], `${lang}: every 03/TNDN word`);
+  }
+  t.end();
+});
+
+test('ui r144 2g: the 03/TNDN page: a link to another question clears the last one’s refusal and puts its accounts in the form', async (t) => {
+  asOwner('en');
+  const calls: Any[] = [];
+  const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026&nonDeductibleAccounts=9999',
+    mocks: returnMocks(calls, (q) =>
+      q.nonDeductibleAccounts === '9999'
+        ? new ApiError(
+            404,
+            'NOT_FOUND',
+            'nonDeductibleAccounts[0]: no account 9999',
+            { field: 'nonDeductibleAccounts[0]' }
+          )
+        : null
+    ),
+  });
+  try {
+    await settle(8);
+    t.ok(page.one('cit-return-accounts-problem'), '9999: refused at the field');
+    await page.push(
+      '/cit-return?year=2026&nonDeductibleAccounts=811-01&rate=17'
+    );
+    await settle(8);
+    t.notOk(
+      page.one('cit-return-accounts-problem'),
+      'the new question: the old refusal gone'
+    );
+    t.ok(page.one('cit-return-sheet'), 'its return shown');
+    const ticked = page
+      .byTest('cit-return-account')
+      .filter((b) => allNodes(b).find((n) => n.tag === 'input')?.props.checked)
+      .map((b) => b.props['data-code']);
+    t.deepEqual(ticked, ['811-01'], 'its accounts ticked');
+    t.equal(
+      page.one('cit-return-rate')?.props.value,
+      '17',
+      'its rate in the field'
+    );
+  } finally {
+    page.unmount();
   }
   t.end();
 });
