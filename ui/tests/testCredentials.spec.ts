@@ -1460,30 +1460,49 @@ test('#95 P2: Sign-ins says whom the agent drafts for, and warns when unsaid', a
       page.unmount();
     }
   }
-  // A revoked approver still said: named, and marked.
-  as('owner');
-  const gone = await mountPage(path.join(pages, 'Credentials.vue'), {
-    route: '/settings/sign-ins',
-    mocks: mocks(credentialsApi({ draftsFor: 'CRED-0005' })),
-  });
-  for (
-    let i = 0;
-    i < 40 && !gone.byTest('credentials-drafts-for-is').length;
-    i++
-  )
-    await settle(2);
-  t.ok(
-    /^Your agent drafts for Sample Viewer \(CRED-0005\)\. That sign-in was revoked 2026-12-02 .+: choose again\.$/.test(
-      gone.text('credentials-drafts-for-is')
-    ),
-    `a revoked one still said: ${gone.text('credentials-drafts-for-is')}`
-  );
-  t.equal(
-    gone.byTest('credentials-drafts-for-warn').length,
-    0,
-    'no second approver: no warning'
-  );
-  gone.unmount();
+  // A revoked approver still said: named, and marked. Lead's LA fix: the
+  // time is the company's zone (#84), set here, so the pin holds on any
+  // machine; a zone west of UTC puts 01:00Z on the day before.
+  for (const [zone, said] of [
+    ['America/Los_Angeles', '2026-12-01 17:00 (Los Angeles)'],
+    ['Asia/Ho_Chi_Minh', '2026-12-02 08:00 (Ho Chi Minh)'],
+    ['Pacific/Kiritimati', '2026-12-02 15:00 (Kiritimati)'],
+    ['UTC', '2026-12-02 01:00 (UTC)'],
+  ] as const) {
+    as('owner');
+    ses().session.company = {
+      id: 'sample',
+      name: 'Sample Co (sample)',
+      currency: 'USD',
+      timeZone: zone,
+      timeZoneSource: 'set',
+    };
+    const gone = await mountPage(path.join(pages, 'Credentials.vue'), {
+      route: '/settings/sign-ins',
+      mocks: mocks(credentialsApi({ draftsFor: 'CRED-0005' })),
+    });
+    try {
+      for (
+        let i = 0;
+        i < 40 && !gone.byTest('credentials-drafts-for-is').length;
+        i++
+      )
+        await settle(2);
+      t.equal(
+        gone.text('credentials-drafts-for-is'),
+        `Your agent drafts for Sample Viewer (CRED-0005). That sign-in was revoked ${said}: choose again.`,
+        `a revoked one still said, in the company's zone (${zone})`
+      );
+      t.equal(
+        gone.byTest('credentials-drafts-for-warn').length,
+        0,
+        `no second approver: no warning (${zone})`
+      );
+    } finally {
+      gone.unmount();
+      ses().session.company = null;
+    }
+  }
   // An older server: no card.
   const older = await mountPage(path.join(pages, 'Credentials.vue'), {
     route: '/settings/sign-ins',
