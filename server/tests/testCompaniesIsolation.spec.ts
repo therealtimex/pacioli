@@ -339,6 +339,8 @@ const UNREACHED_TOOLS = [
   'where_is_serial (serialNumber)',
   'get_order (order)',
   'get_statutory_form (form)',
+  // #108: the form's PDF, as get_statutory_form.
+  'print_statutory_form (form)',
   'suggest_matches (line)',
   'get_bank_reconciliation (statement)',
   'calculate_vn_payroll (employees)',
