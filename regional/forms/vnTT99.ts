@@ -124,7 +124,7 @@ export const VN_B01_DN: FormDefinition = {
   basis:
     'Thông tư 99/2025/TT-BTC, Điều 17 và Phụ lục IV, Mẫu số B01-DN (doanh nghiệp đáp ứng giả định hoạt động liên tục)',
   status: 'preview',
-  statusNote: `${TT99_NOTE} B01-DN: Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines that need a term are empty; deposits of up to 3 months are not told from other 128 deposits (all on 123, 112 empty); 2292 is on 264.`,
+  statusNote: `${TT99_NOTE} B01-DN: Pacioli keeps no term on a balance, so every amount is on its short-term line and the long-term lines that need a term are empty; deposits of up to 3 months are not told from other 128 deposits (all on 123, 112 empty); 2281 is on 263 (125, its BCC part due within 12 months, is empty); 2292 is on 264.`,
   kind: 'position',
   columns: ['current', 'opening'],
   columnLabels: {
@@ -184,9 +184,15 @@ export const VN_B01_DN: FormDefinition = {
       '4. Provision for short-term held-to-maturity investments (*)',
       PROVISION_2292
     ),
-    acc('125', '5. Đầu tư ngắn hạn khác', '5. Other short-term investments', [
-      net(['2281']),
-    ]),
+    // verifier-2 r123b M1: 2281 is an equity stake in another entity (263,
+    // by nature, no term needed) or a BCC contract; 125 is only the BCC
+    // part due within 12 months, which Pacioli can't tell apart.
+    none(
+      '125',
+      '5. Đầu tư ngắn hạn khác',
+      '5. Other short-term investments',
+      "125 is the part of 2281 that is a BCC contract (without joint control) due within 12 months. Pacioli keeps no term and can't tell a BCC contract from an equity stake, so all of 2281 is on 263, its own name's line: move that part here by hand."
+    ),
     none(
       '126',
       '6. Dự phòng tổn thất các khoản đầu tư ngắn hạn khác (*)',
@@ -489,10 +495,11 @@ export const VN_B01_DN: FormDefinition = {
       '2. Investments in joint ventures and associates',
       [net(['222'])]
     ),
-    longTerm(
+    acc(
       '263',
       '3. Đầu tư góp vốn vào đơn vị khác',
-      '3. Equity investments in other entities'
+      '3. Equity investments in other entities',
+      [net(['2281'])]
     ),
     acc(
       '264',
