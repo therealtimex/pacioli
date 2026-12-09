@@ -1656,6 +1656,10 @@ export default language({
     'cf.line.realisedExchangeOnCash':
       'Zrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
+    'cf.line.restrictedLongLivedContributions':
+      'Darowizny z ograniczeniem na aktywa trwałe',
+    'cf.line.restrictedLongLivedReceipts':
+      'Wpływy z darowizn z ograniczeniem na aktywa trwałe',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
     'cf.line.inventories': 'Zapasy',

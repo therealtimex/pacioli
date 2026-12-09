@@ -8,6 +8,7 @@
  */
 import { Money } from 'pesa';
 import { TrialBalance } from 'reports/TrialBalance/TrialBalance';
+import { byChartOrder, chartOrderIndex } from 'reports/statements/ledger';
 import { fieldError } from '../errors';
 import { companyCurrency } from '../helpers';
 import { addDays, moneyToString } from '../money';
@@ -203,9 +204,13 @@ export const getTrialBalance: ReadTool = {
     }
 
     const rootOrder = report.rootTypes as string[];
+    // #89 S4-2 (lead core2-task r117): within a root type, the chart's
+    // order (as the balance sheet and P&L list accounts), not by name: a
+    // Standard company's unnumbered chart reads as its statements do.
+    const order = byChartOrder(await chartOrderIndex(fyo));
     rows.sort((a, b) => {
       const r = rootOrder.indexOf(a.rootType) - rootOrder.indexOf(b.rootType);
-      const byAccount = a.account.localeCompare(b.account);
+      const byAccount = order(a.account, b.account);
       return r !== 0
         ? r
         : byAccount !== 0

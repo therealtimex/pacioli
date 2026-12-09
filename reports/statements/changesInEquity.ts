@@ -47,6 +47,8 @@ import { ModelNameEnum } from 'models/types';
 import type { Money } from 'pesa';
 import {
   bookStartOpenings,
+  byChartOrder,
+  chartOrderIndex,
   liveRowsUpTo,
   openingEntriesOf,
   opensSpan,
@@ -120,6 +122,8 @@ export async function changesInEquityData(
   const opening = await openingEntriesOf(fyo);
   const starts = bookStartOpenings(rows, opening);
   const zero = fyo.pesa(0);
+  // #89 S4-2 (r117): accounts in the chart's order, as the statements.
+  const order = byChartOrder(await chartOrderIndex(fyo));
 
   const equityAccounts = [...classification.accounts.values()].filter(
     (a) => a.equity
@@ -220,7 +224,7 @@ export async function changesInEquityData(
             Money
           >),
       }))
-      .sort((a, b) => a.account.localeCompare(b.account));
+      .sort((a, b) => order(a.account, b.account));
 
     return {
       span,

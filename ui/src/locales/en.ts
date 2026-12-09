@@ -1575,6 +1575,10 @@ export default language({
       'Realised exchange differences on loans and investments',
     'cf.line.realisedExchangeOnCash': 'Realised exchange differences on cash',
     'cf.line.disposalGainLoss': 'Gain or loss on disposal of fixed assets',
+    'cf.line.restrictedLongLivedContributions':
+      'Contributions restricted to long-lived assets',
+    'cf.line.restrictedLongLivedReceipts':
+      'Collections of contributions restricted to long-lived assets',
     'cf.line.receivables': 'Trade receivables',
     'cf.line.otherReceivables': 'Other receivables, advances and deposits',
     'cf.line.inventories': 'Inventories',
