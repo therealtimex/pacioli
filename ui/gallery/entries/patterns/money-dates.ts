@@ -1,20 +1,22 @@
 import { h } from 'vue';
 import { amt, day, when, zoneName } from '../../../src/lib/format';
+import { session } from '../../../src/lib/session';
+import { zoneLabel } from '../../../src/lib/zone';
 import { as, SIGNED_IN } from '../../as';
 import type { SampleSession } from '../../as';
 import { defineEntry } from '../../types';
 
 const AT = '2026-11-30T23:30:00Z';
 
-/** Label · value rows, the value as the app formats it. */
-const rows = (items: [string, string][]) =>
+/** Label · value rows; a money value says its currency (data-currency). */
+const rows = (items: [string, string, string?][]) =>
   h(
     'dl',
     { class: 'grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 tnum' },
-    items.map(([k, v]) =>
+    items.map(([k, v, currency]) =>
       h('div', { class: 'flex flex-wrap gap-x-2' }, [
         h('dt', { class: 'text-text-muted' }, `${k}:`),
-        h('dd', { class: 'num' }, v),
+        h('dd', { class: 'num', 'data-currency': currency }, v),
       ])
     )
   );
@@ -22,12 +24,12 @@ const rows = (items: [string, string][]) =>
 const money = (who: SampleSession = SIGNED_IN.owner) =>
   as(who, () =>
     rows([
-      ['USD', amt('1234.5', 'USD')],
-      ['USD, negative', amt('-1234.5', 'USD')],
-      ['USD, zero', amt('0', 'USD')],
-      ['VND', amt('1285000', 'VND')],
-      ['VND, large', amt('-123456789000', 'VND')],
-      ['PLN', amt('98765.43', 'PLN')],
+      ['USD', amt('1234.5', 'USD'), 'USD'],
+      ['USD, negative', amt('-1234.5', 'USD'), 'USD'],
+      ['USD, zero', amt('0', 'USD'), 'USD'],
+      ['VND', amt('1285000', 'VND'), 'VND'],
+      ['VND, large', amt('-123456789000', 'VND'), 'VND'],
+      ['PLN', amt('98765.43', 'PLN'), 'PLN'],
       ['A date', day('2026-11-30')],
       ['A time', when(AT)],
     ])
@@ -39,7 +41,7 @@ export default defineEntry({
   group: 'Patterns',
   source: 'lib/format.ts',
   about:
-    'Every amount through amt (the currency’s own decimals, the true minus “−”, never a hyphen), every date through day, every time through when: in the company’s time zone, named.',
+    'Every amount through amt (the currency’s own decimals and its sign), every date through day, every time through when: in the company’s time zone, named.',
   states: [
     {
       id: 'usd',
@@ -64,7 +66,7 @@ export default defineEntry({
     {
       id: 'minus-total',
       kind: 'other',
-      label: 'The true minus inside a total row',
+      label: 'Negative amounts in a total row',
       render: () =>
         as(SIGNED_IN.owner, () =>
           h('table', { class: 'tbl' }, [
@@ -97,7 +99,10 @@ export default defineEntry({
             ['The company’s zone', zoneName()],
             [
               'This device’s zone',
-              Intl.DateTimeFormat().resolvedOptions().timeZone,
+              zoneLabel(
+                Intl.DateTimeFormat().resolvedOptions().timeZone,
+                session.lang
+              ),
             ],
             ['2026-11-30 23:30 UTC, as shown', when(AT)],
           ])

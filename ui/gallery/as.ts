@@ -7,6 +7,7 @@
  * other than its entry's default is `alone` (drawn on its own).
  */
 import { defineComponent, h } from 'vue';
+import { useRouter } from 'vue-router';
 import type { VNodeChild } from 'vue';
 import { session } from '../src/lib/session';
 import type { Role } from '../src/lib/session';
@@ -25,6 +26,8 @@ export interface SampleSession {
   lang?: Lang;
   zoneLoading?: boolean;
   signedOut?: boolean;
+  /** The page this sign-in is on (a viewer has no Home: Approvals). */
+  route?: string;
   /** The company's name, if not the sample's (a long one). */
   companyName?: string;
   /** The company's time zone, if not the sample's. */
@@ -57,7 +60,8 @@ export const SIGNED_IN: Record<
     role: 'viewer',
     credential: 'APC-0001',
     owner: false,
-    waiting: null,
+    waiting: 5,
+    route: '/approvals',
   },
   namedApprover: {
     name: 'Lee Chen (sample approver)',
@@ -99,6 +103,11 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
         if (typeof document !== 'undefined')
           document.documentElement.lang = session.lang;
         waiting.count = who.waiting;
+        // v0.4.7: a viewer lands on Approvals (no Home); the menu marks it.
+        const router = useRouter();
+        if (who.route) void router.replace(who.route);
+        else if (router.currentRoute.value.path !== '/')
+          void router.replace('/');
         return render;
       },
     })

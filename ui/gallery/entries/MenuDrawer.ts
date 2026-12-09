@@ -16,6 +16,7 @@ export default defineEntry({
       kind: 'default',
       label: 'Open: focus on the current page',
       alone: true,
+      focus: '[aria-current="page"]',
       render: () => as(SIGNED_IN.owner, () => h(MenuDrawer, { open: true })),
     },
     {

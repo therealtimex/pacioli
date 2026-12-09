@@ -110,7 +110,7 @@ const statement = (months = 1) =>
                               ? `2026-${String(m + 1).padStart(2, '0')}`
                               : 'Amount',
                         },
-                        amt(months > 1 ? String(Number(v) / 12) : v, 'USD')
+                        amt(months > 1 ? (Number(v) / 12).toFixed(2) : v, 'USD')
                       )
                     ),
                   ]
@@ -135,12 +135,12 @@ export default defineEntry({
       id: 'cards',
       kind: 'default',
       label: 'A ledger: a table, cards under 480 px (see 390)',
-      render: ledger,
+      render: () => ledger(),
     },
     {
       id: 'group-total',
       kind: 'other',
-      label: 'A statement: group rows and the total, the true minus in it',
+      label: 'A statement: group rows and the total, a negative total',
       render: () => statement(1),
     },
     {

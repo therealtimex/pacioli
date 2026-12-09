@@ -8,9 +8,9 @@ import { defineEntry } from '../types';
 import { LONG_SENTENCE, LONG_WORD } from '../demo';
 
 /** A page in the shell's slot: its heading and one card. */
-const page = (width = '72') =>
+const page = (width = '72', title = 'nav.home') =>
   h('main', { class: 'mx-auto max-w-5xl p-3 sm:p-6 space-y-4' }, [
-    h('h1', { class: 'text-xl font-semibold' }, t('nav.home')),
+    h('h1', { class: 'text-xl font-semibold' }, t(title)),
     h(Card, null, () =>
       h('p', { class: 'p-4 text-sm' }, `Page width: ${width}`)
     ),
@@ -37,7 +37,11 @@ const shell = (who: SampleSession, o: Shell = {}) =>
         pageCentred: Boolean(o.pageCentred),
         newer: Boolean(o.newer),
       },
-      () => page(o.pageWidth)
+      () =>
+        page(
+          o.pageWidth,
+          who.route === '/approvals' ? 'nav.approvals' : 'nav.home'
+        )
     )
   );
 
@@ -104,7 +108,8 @@ export default defineEntry({
     {
       id: 'viewer',
       kind: 'other',
-      label: 'A viewer (#95): the read-only menu and the banner on every page',
+      label:
+        'A viewer (#95): on Approvals with its count (no Home), the read-only menu, the banner on every page',
       alone: true,
       render: () => shell(SIGNED_IN.viewer),
     },
