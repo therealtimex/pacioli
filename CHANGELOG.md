@@ -5,6 +5,14 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 ## Unreleased
 
 ### Added
+- **Vietnam: opening a Circular 99 company from its Circular 200 trial balance** ([#110](https://github.com/therealtimex/pacioli/issues/110), agent r186). `create_draft_opening_from_tt200` drafts one opening entry from 2026-01-01 on a Circular 99 company's chart, from its TT200 closing balances.
+  - **Carried forward:** each balance moves to the account with the same code (Circular 99/2025 Art. 29). Where the chart has no posting account with that code, the company maps it with `accountMap`. Pacioli never guesses.
+  - **Reclassified:** 441 and 466 move to 4118. Four moves turn on a fact, so the tool asks for it: capital put into a business cooperation contract (138 → 2281), unfinished upgrade work (2413 → 2414), dividends payable (338 → 332), and a change of bookkeeping currency (412 → 4211, Art. 30(3)).
+  - **Refused, with every list at once:** balances on 161, 417, 461, 611 or 631, which have no Circular 99 account; the questions still unanswered; codes with no account; income or expense balances.
+  - **The draft:** it goes through approval like any other.
+- **Vietnam: foreign contractor tax on the VAT return and the CIT quarters** ([#109](https://github.com/therealtimex/pacioli/issues/109), agent r186).
+  - **The VAT return:** with the foreign contractors named (`fctContractors`), the VAT withheld for them goes into [23], [24] and [25] in the month it's withheld. It's marked secondary, because Circular 89/2026's notes on it haven't been read, and the deduction needs the tax payment voucher. That VAT is left out of [28]'s ledger tie, since it's declared on 01/NTNN.
+  - **The CIT quarters:** CIT withheld for a contractor is never counted as the company's own. Its payments to the state look like the company's own, so the agent names them (`fctPayments`), and they're then left out of the 80% and 03/TNDN's G2. Until they're named, the answer says the payments may include them. Only 821 counts as the company's CIT set aside.
 - **United States: importing a payroll run with the US preset** ([#103](https://github.com/therealtimex/pacioli/issues/103), agent r185). `set_payroll_mapping` takes `preset: "us-payroll"` for a US company, with the states and localities it pays in.
   - **Columns and accounts:** it gives a US provider's columns, and makes the payroll accounts the company lacks, naming them in the result and the audit record.
   - **The nonprofit chart:** no FUTA, and the employer taxes go to the program, administrative or fundraising account the company chooses.
@@ -43,6 +51,8 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
   - **A shortfall and the exemption:** when the company may be exempt under Decree 141/2026, the 80% shortfall says that an exempt company owes no provisional tax.
   - **The read log:** a viewer's or a named approver's read of the PIT return keeps its quarter, never the runs.
   - **Employee codes:** a run of 9 or more digits is refused even with "-" or "_" between the digits, so a citizen ID written 012-345-678-901 is refused.
+  - **The 80% in whole đồng:** the CIT quarters' 80% share is rounded up to whole đồng, so 76,965.6 shows as 76,966.
+  - **821 isn't non-deductible:** 03/TNDN refuses 821, the CIT expense, in `nonDeductibleAccounts`. [A1] is the profit before tax, so 821 never reduced it, and adding it back would add tax that isn't owed.
 - **A batch's summary lists donor restrictions** ([#90](https://github.com/therealtimex/pacioli/issues/90), agent r180): `byDimension` gives each row's `donorRestriction` beside its cost centre and project, so a batch with gifts or releases shows the amounts by restriction. Rows with no restriction read `donorRestriction: null`.
 - **The true minus on screen** ([#93](https://github.com/therealtimex/pacioli/issues/93), ui r140). Every negative amount and number the pages show starts with a true minus (−), as Projects compared already did; a chart's axis and a stock quantity too. A CSV or anything sent to the server keeps a plain "-", and an amount typed or pasted with either is read the same.
 - **"Try again" everywhere, and the words without codes** (ui r140). A button that tries again says "Try again", never "Retry". A refusal Pacioli has words for (a cashier's, a viewer's, the owner key's) shows those words alone, without the code after them. In Vietnamese and Polish the named approver's badge calls their sign-in a key (khóa riêng, własny klucz); in Polish the till's "the rest" button reads "Pozostała kwota", so it no longer shares a word with the change.
