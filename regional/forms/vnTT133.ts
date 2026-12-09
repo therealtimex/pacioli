@@ -29,6 +29,18 @@
  */
 import type { AccountTerm, FormDefinition, FormLine } from './types';
 
+/**
+ * Circular 133's forms: a Vietnamese chart with 911 and 4212 (the TT133
+ * pack), but not a company on Circular 99 (#110, tt99): its chart has the
+ * same two accounts, and accounts these forms don't read (521, 641, 621–627).
+ * Its own forms (B01-DN, B02-DN, B03-DN) come in a later round of #110.
+ */
+const TT133_APPLIES: FormDefinition['appliesTo'] = {
+  country: 'Vietnam',
+  accountCodes: ['911', '4212'],
+  exceptOrganizationTypes: ['tt99'],
+};
+
 const PREVIEW_NOTE =
   'Bản xem trước, cần kế toán rà soát. Preview, needs local review: the mapping follows Circular 133/2016/TT-BTC and has not yet been reviewed by a Vietnamese accountant.';
 
@@ -94,7 +106,7 @@ export const VN_B01A_DNN: FormDefinition = {
   coverage: {
     rootTypes: ['Asset', 'Liability', 'Equity', 'Income', 'Expense'],
   },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   lines: [
     acc(
       '110',
@@ -365,7 +377,7 @@ export const VN_B02_DNN: FormDefinition = {
   closingAccounts: ['911'],
   csvHeaders: { label: 'CHỈ TIÊU', code: 'Mã số', note: 'Thuyết minh' },
   coverage: { rootTypes: ['Income', 'Expense'] },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   lines: [
     acc(
       '01',
@@ -588,7 +600,7 @@ export const VN_B03_DNN: FormDefinition = {
   closingAccounts: ['911'],
   csvHeaders: { label: 'Chỉ tiêu', code: 'Mã số', note: 'Thuyết minh' },
   coverage: { rootTypes: [] },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   lines: [
     acc(
       '01',
@@ -934,7 +946,7 @@ export const VN_F01_DNN: import('./types').AccountTableDefinition = {
   },
   totalLabel: L('Tổng cộng', 'Total'),
   csvHeaders: { code: 'Số hiệu tài khoản', name: 'Tên tài khoản' },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   checks: [
     {
       id: 'opening-debit-equals-credit',
@@ -1016,7 +1028,7 @@ export const VN_B01B_DNN: FormDefinition = {
   coverage: {
     rootTypes: ['Asset', 'Liability', 'Equity', 'Income', 'Expense'],
   },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   lines: [
     sum(
       '100',
@@ -1446,7 +1458,7 @@ export const VN_B09_DNN: FormDefinition = {
   },
   csvHeaders: { label: 'Nội dung', code: 'Mục', note: 'Ghi chú' },
   coverage: { rootTypes: [] },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   lines: [
     heading(
       'I',
@@ -1607,7 +1619,7 @@ export const VN_B09_DNN_V03: FormDefinition = {
   },
   csvHeaders: { label: 'Nội dung', code: 'Mã', note: 'Ghi chú' },
   coverage: { rootTypes: [] },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   lines: [
     acc('3a', 'a) Phải thu của khách hàng', 'a) Receivables from customers', [
       side(['131'], 'debit', true),
@@ -1672,7 +1684,7 @@ export const VN_B09_DNN_V05: FormDefinition = {
   },
   csvHeaders: { label: 'Khoản mục', code: 'Mã', note: 'Ghi chú' },
   coverage: { rootTypes: [] },
-  appliesTo: { country: 'Vietnam', accountCodes: ['911', '4212'] },
+  appliesTo: TT133_APPLIES,
   lines: [
     heading(
       'A',

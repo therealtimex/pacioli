@@ -57,6 +57,14 @@ export function getCOAList(): COAEntry[] {
     { countryCode: 'sg', name: 'Singapore - Chart of Accounts' },
     { countryCode: 'fr', name: 'France - Plan Comptable General' },
     { countryCode: 'vn', name: 'Vietnam - Hệ thống tài khoản TT133' },
+    // #110: Circular 99/2025's chart, for the tt99 organization type;
+    // TT133 stays Vietnam's default.
+    {
+      countryCode: 'vn',
+      name: 'Vietnam - Hệ thống tài khoản TT99',
+      pack: 'vn-tt99',
+      optional: true,
+    },
     {
       countryCode: 'us',
       name: 'United States - Nonprofit (net assets)',
