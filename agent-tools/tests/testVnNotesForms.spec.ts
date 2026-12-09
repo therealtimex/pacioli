@@ -238,14 +238,22 @@ test('listed for a TT133 company: B01b-DNN and B09-DNN, previews', async (t) => 
       'VN-B09-DNN-V11',
       'VN-B09-DNN-V13',
       'VN-B09-DNN-VI',
+      // #110 part 2 (core2 r123): Circular 99's, not for this company.
+      'VN-B01-DN',
+      'VN-B02-DN',
+      'VN-B03-DN',
       'VN-F01-DNN',
     ],
     "Vietnam's forms, in order"
   );
   const of = (id: string) => list.forms.find((f: Any) => f.id === id);
+  const tt99 = ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'];
   t.ok(
-    ids.every((id) => of(id).status === 'preview' && of(id).applies),
-    'every one a preview, applying here'
+    ids.every(
+      (id) =>
+        of(id).status === 'preview' && of(id).applies !== tt99.includes(id)
+    ),
+    "every one a preview; Circular 133's apply here, Circular 99's don't"
   );
   t.deepEqual(
     of('VN-B09-DNN-V05').columns.map((c: Any) => c.key),
