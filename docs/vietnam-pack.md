@@ -100,6 +100,12 @@ E-invoicing is off until the company sets a provider and `einvoiceFrom` (tools r
   - One being sent, or whose fate isn't known yet, waits (`EINVOICE_PENDING`).
   - One the provider refused issued nothing, so it can be cancelled.
   - The refusal holds even after e-invoicing is switched off.
+- **A credit note (round 6a, core part).** A sales credit note against an invoice whose e-invoice Pacioli issued signs an `adjusting` block. It has the company's template and series, the seller and buyer as above, and `original`: the e-invoice it adjusts, with the original's series, number and tax authority's code from its e-invoice record, and the template and date from the original invoice.
+  - `adjustingEInvoiceOf` says whether a credit note gets the block, or why not: not a credit note, e-invoicing off, dated before `einvoiceFrom`, a till sale, a series or number of its own, an original Pacioli never issued, an original whose e-invoice is pending, or one the provider refused.
+  - **It isn't posted while the original's e-invoice isn't issued**, whatever posts it (`EINVOICE_PENDING`: the original is posted and not sent yet, queued, being sent, its fate unknown, or waiting for the tax authority's code; `EINVOICE_ORIGINAL_NOT_ISSUED`: refused). An adjusting e-invoice names the original's number.
+  - A credit note against an invoice Pacioli never issued (posted before e-invoicing, or issued elsewhere) posts as before, with no block.
+  - A credit note's own cancel follows the rule above, from its own e-invoice record.
+  - Sending the adjusting e-invoice is round 6a's tools part.
 
 ### Default accounts
 
