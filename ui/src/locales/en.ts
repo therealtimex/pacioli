@@ -263,9 +263,11 @@ export default language({
       'Enter an amount of 0 or more, with at most 2 decimals.',
     'donors.value.reason': 'Value in return, set on the Donors page',
     'donors.value.done': 'Value in return saved for {document}.',
+    'donors.inLetter': 'In the letter',
+    'donors.netReceived': 'Net received in {year}: {amount}',
     'donors.adjustments': 'Adjustments',
     'donors.adjustmentsHelp':
-      'Refunds and gifts returned in full, netted into the totals. A credit note made against a gift’s invoice is taken off that gift, in the letter too.',
+      'Refunds and gifts returned in full are taken off Net received. A credit note in the gift’s own year is taken off that gift, in the letter too; one in a later year isn’t, and is listed here.',
     'donors.notInLetter': 'Not in the letter: check with your tax preparer.',
     'donors.pledgedHelp':
       'Invoiced but not paid by the year’s end. A letter counts only what was received.',
@@ -276,11 +278,33 @@ export default language({
     'donors.returnedInFull': 'returned in full:',
     'donors.inKind.title': 'In-kind contributions',
     'donors.inKind.help':
-      'Gifts of goods or services are described in a letter, not valued. Letters for them are not ready yet.',
+      'Letters for gifts of goods come later. They describe the gift without a value.',
     'donors.inKind.notChecked':
       'In-kind contributions are not in this check yet.',
-    'donors.unattributed':
-      '{count} entries on contribution accounts name no donor ({total}). Add the donor to the line to include them.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Donors and their letters are for a company in the United States.',
+    'donors.check.needsAckAndDisclosure':
+      'needs a letter with a disclosure of the {value} given in return',
+    'donors.acknowledged.changed': 'Made for {amount}, changed since',
+    'donors.value.editFor': 'Value in return, {document}',
+    'donors.value.overGift': 'More than the gift',
+    'donors.missing.address':
+      "The letters are missing the company's address. Ask your agent to set it.",
+    'donors.missing.ein':
+      "The letters are missing the company's EIN. Ask your agent to set it.",
+    'donors.missing.both':
+      "The letters are missing the company's address and EIN. Ask your agent to set them.",
+    'donors.laterCreditNote':
+      ', a credit note on {gift} (a {year} gift). The {year} letter isn’t changed: check with your tax preparer.',
+    'donors.status.madeNothingNow':
+      'Letter made {date} for {amount}; nothing received now',
+    'donors.unattributed.one':
+      '{count} entry on contribution accounts names no donor ({total}):',
+    'donors.unattributed.other':
+      '{count} entries on contribution accounts name no donor ({total}):',
+    'donors.unattributedHow':
+      'Ask your agent to reverse it and enter it again with the donor on the line.',
     'contacts.statement': 'Statement',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'What this approval posts',

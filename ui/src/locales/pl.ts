@@ -283,9 +283,11 @@ export default language({
       'Podaj kwotę 0 lub większą, najwyżej 2 miejsca po przecinku.',
     'donors.value.reason': 'Wartość w zamian, ustawiona na stronie Darczyńcy',
     'donors.value.done': 'Zapisano wartość w zamian dla {document}.',
+    'donors.inLetter': 'W liście',
+    'donors.netReceived': 'Otrzymano netto w {year}: {amount}',
     'donors.adjustments': 'Korekty',
     'donors.adjustmentsHelp':
-      'Zwroty i darowizny zwrócone w całości, odjęte w sumach. Faktura korygująca do faktury darowizny pomniejsza tę darowiznę, także w liście.',
+      'Zwroty i darowizny zwrócone w całości są odejmowane od kwoty otrzymanej netto. Faktura korygująca z roku darowizny pomniejsza tę darowiznę, także w liście; korekta z późniejszego roku nie, i jest wymieniona tutaj.',
     'donors.notInLetter': 'Nie ma tego w liście: sprawdź z doradcą podatkowym.',
     'donors.pledgedHelp':
       'Zafakturowano, ale nie zapłacono do końca roku. List obejmuje tylko otrzymane kwoty.',
@@ -296,11 +298,37 @@ export default language({
     'donors.returnedInFull': 'zwrócono w całości:',
     'donors.inKind.title': 'Darowizny rzeczowe',
     'donors.inKind.help':
-      'Rzeczy lub usługi są w liście opisane, nie wycenione. Listy dla nich nie są jeszcze gotowe.',
+      'Listy dla darowizn rzeczowych pojawią się później. Opisują dar bez podawania wartości.',
     'donors.inKind.notChecked':
       'Darowizny rzeczowe nie są jeszcze w tym sprawdzeniu.',
-    'donors.unattributed':
-      'Wpisy na kontach darowizn bez darczyńcy: {count} ({total}). Dodaj darczyńcę do wiersza, aby je uwzględnić.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Darczyńcy i ich listy są dla firmy w Stanach Zjednoczonych.',
+    'donors.check.needsAckAndDisclosure':
+      'wymaga potwierdzenia z ujawnieniem {value} przekazanych w zamian',
+    'donors.acknowledged.changed': 'Utworzono na {amount}, potem zmieniono',
+    'donors.value.editFor': 'Wartość w zamian, {document}',
+    'donors.value.overGift': 'Więcej niż darowizna',
+    'donors.missing.address':
+      'W listach brakuje adresu firmy. Poproś agenta o jego ustawienie.',
+    'donors.missing.ein':
+      'W listach brakuje numeru EIN firmy. Poproś agenta o jego ustawienie.',
+    'donors.missing.both':
+      'W listach brakuje adresu i numeru EIN firmy. Poproś agenta o ich ustawienie.',
+    'donors.laterCreditNote':
+      ', faktura korygująca do {gift} (darowizna z {year}). List za {year} się nie zmienia: sprawdź z doradcą podatkowym.',
+    'donors.status.madeNothingNow':
+      'List utworzono {date} na {amount}; obecnie nic nie otrzymano',
+    'donors.unattributed.one':
+      '{count} wpis na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributed.few':
+      '{count} wpisy na kontach darowizn nie wskazują darczyńcy ({total}):',
+    'donors.unattributed.many':
+      '{count} wpisów na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributed.other':
+      '{count} wpisu na kontach darowizn nie wskazuje darczyńcy ({total}):',
+    'donors.unattributedHow':
+      'Poproś agenta, aby wystornował wpis i wprowadził go ponownie z darczyńcą w wierszu.',
     'contacts.statement': 'Wyciąg rozrachunków',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Co księguje to zatwierdzenie',

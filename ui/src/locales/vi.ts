@@ -241,7 +241,7 @@ export default language({
     'donors.status.sent': 'Đã tạo thư {date}',
     'donors.letter': 'Thư (PDF)',
     'donors.letterHelp':
-      'Tạo thư sẽ ghi nhận thư cho năm này, và phần kiểm tra được xóa. Thư viết bằng tiếng Anh.',
+      'Tạo thư sẽ ghi nhận thư cho năm này, và khoản này không còn trong danh sách cần gửi. Thư viết bằng tiếng Anh.',
     'donors.letterReason':
       'Thư cho nhà tài trợ năm {year}, từ trang Nhà tài trợ',
     'donors.letterDone': 'Đã lưu và ghi nhận thư cho {party} ({name}).',
@@ -263,9 +263,11 @@ export default language({
       'Nhập số tiền từ 0 trở lên, tối đa 2 chữ số thập phân.',
     'donors.value.reason': 'Giá trị trao lại, đặt trên trang Nhà tài trợ',
     'donors.value.done': 'Đã lưu giá trị trao lại cho {document}.',
+    'donors.inLetter': 'Trong thư',
+    'donors.netReceived': 'Thực nhận ròng năm {year}: {amount}',
     'donors.adjustments': 'Điều chỉnh',
     'donors.adjustmentsHelp':
-      'Khoản hoàn tiền và khoản bị trả lại toàn bộ, đã trừ vào tổng. Giấy báo có lập theo hóa đơn của một khoản tài trợ được trừ vào chính khoản đó, cả trong thư.',
+      'Khoản hoàn tiền và khoản bị trả lại toàn bộ được trừ khỏi Thực nhận ròng. Giấy báo có lập trong cùng năm với khoản tài trợ được trừ vào chính khoản đó, cả trong thư; giấy báo có lập vào năm sau thì không, và được liệt kê ở đây.',
     'donors.notInLetter':
       'Không có trong thư: hãy hỏi chuyên viên thuế của bạn.',
     'donors.pledgedHelp':
@@ -277,11 +279,31 @@ export default language({
     'donors.returnedInFull': 'đã trả lại toàn bộ:',
     'donors.inKind.title': 'Đóng góp bằng hiện vật',
     'donors.inKind.help':
-      'Hiện vật hoặc dịch vụ được mô tả trong thư, không định giá. Thư cho loại này chưa có.',
+      'Thư cho quà tặng bằng hiện vật sẽ có sau. Thư mô tả món quà, không ghi giá trị.',
     'donors.inKind.notChecked':
       'Đóng góp bằng hiện vật chưa nằm trong phần kiểm tra này.',
-    'donors.unattributed':
-      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}). Thêm nhà tài trợ vào dòng để tính chúng.',
+    // Task 91b: Product/UX's follow-up round.
+    'donors.notUs':
+      'Trang Nhà tài trợ và thư xác nhận dành cho công ty tại Hoa Kỳ.',
+    'donors.check.needsAckAndDisclosure':
+      'cần thư xác nhận có công bố giá trị {value} đã trao lại',
+    'donors.acknowledged.changed': 'Đã tạo với {amount}, đã thay đổi sau đó',
+    'donors.value.editFor': 'Giá trị trao lại, {document}',
+    'donors.value.overGift': 'Lớn hơn khoản tài trợ',
+    'donors.missing.address':
+      'Thư đang thiếu địa chỉ công ty. Hãy nhờ agent bổ sung địa chỉ.',
+    'donors.missing.ein':
+      'Thư đang thiếu EIN của công ty. Hãy nhờ agent bổ sung EIN.',
+    'donors.missing.both':
+      'Thư đang thiếu địa chỉ và EIN của công ty. Hãy nhờ agent bổ sung cả hai.',
+    'donors.laterCreditNote':
+      ', giấy báo có cho {gift} (khoản tài trợ năm {year}). Thư năm {year} không thay đổi: hãy hỏi chuyên viên thuế của bạn.',
+    'donors.status.madeNothingNow':
+      'Đã tạo thư {date} cho {amount}; hiện chưa nhận được gì',
+    'donors.unattributed.other':
+      '{count} bút toán trên tài khoản đóng góp không ghi nhà tài trợ ({total}):',
+    'donors.unattributedHow':
+      'Hãy nhờ agent đảo bút toán và nhập lại với nhà tài trợ trên dòng.',
     'contacts.statement': 'Bảng kê công nợ',
     // r36: what a single approval signed it posts.
     'signedPosting.title': 'Bút toán được duyệt',

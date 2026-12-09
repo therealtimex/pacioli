@@ -39,6 +39,7 @@ import {
   RenderOptions,
 } from './pdfEngine';
 import { RECEIPT_LANGUAGES, ReceiptLanguage, receiptLanguage } from './receipt';
+import { taxIdLabel } from './language';
 
 export const STATEMENT_LANGUAGES = RECEIPT_LANGUAGES;
 export type StatementLanguage = ReceiptLanguage;
@@ -46,6 +47,8 @@ type Bucket = typeof BUCKETS[number];
 
 export interface StatementPrintModel {
   language: StatementLanguage;
+  /** 91b v3: the tax id's label, by the company's country. */
+  taxIdLabel?: string;
   company: { name: string; address: string[]; taxId: string | null };
   party: { name: string; address: string[]; taxId: string | null };
   side: Side;
@@ -283,6 +286,7 @@ export async function statementPrintModel(
     );
   return {
     language: receiptLanguage(country, input.language),
+    taxIdLabel: taxIdLabel(country, receiptLanguage(country, input.language)),
     company: {
       name: company.companyName ?? '',
       address: company.address?.lines ?? [],
@@ -502,7 +506,9 @@ function lay(m: StatementPrintModel, l: StatementLayout) {
       }
     if (p.taxId)
       for (const part of l.wrap(
-        fill(t.taxId, { taxId: p.taxId }),
+        m.taxIdLabel
+          ? `${m.taxIdLabel}: ${p.taxId}`
+          : fill(t.taxId, { taxId: p.taxId }),
         8.5,
         width
       )) {
