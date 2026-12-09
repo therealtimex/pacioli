@@ -152,8 +152,6 @@ export interface ApprovalsRequest {
   query?: Record<string, string | undefined>;
   body: unknown;
   headers: IncomingMessage['headers'];
-  /** #95: set by handleApprovalsRequest for a named approver's request. */
-  credential?: ReaderWho;
 }
 
 const decideSpec = s.object({
@@ -970,7 +968,7 @@ function withOwnName(
     if (body.askedBy !== undefined) body.askedBy = who.fullName;
   }
   if (request.action === 'post') body.postedBy = who.fullName;
-  return { ...request, body, credential: who };
+  return { ...request, body };
 }
 
 /** #95: the credential a decision records: `owner`, or the APC id. */
@@ -1061,8 +1059,10 @@ export async function handleApprovalsRequest(
         request.body
       );
       const id = request.id!;
-      // #95 S3-1: a named approver's sign-in still live in the queue.
-      const live = request.credential ? credentialOf(request.credential) : null;
+      // #95 S3-1: a named approver's sign-in still live in the queue. r94
+      // (agent-dev's reread S4-1): the sign-in itself, as the batch post
+      // takes it, not one carried on the request by withOwnName.
+      const live = credentialOf(who);
       const out = await serialized(async () => {
         await assertCredentialLive(fyo, live);
         return postUiApproval(fyo, id, input.postedBy);
