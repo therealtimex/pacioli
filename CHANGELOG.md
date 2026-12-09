@@ -13,6 +13,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **A batch's summary lists donor restrictions** ([#90](https://github.com/therealtimex/pacioli/issues/90), agent r180): `byDimension` gives each row's `donorRestriction` beside its cost centre and project, so a batch with gifts or releases shows the amounts by restriction. Rows with no restriction read `donorRestriction: null`.
 
 ### Fixed
+- **A donor's gift for long-lived assets, refunded from a foreign-currency bank, shows at the cash paid** ([#90](https://github.com/therealtimex/pacioli/issues/90), [#78](https://github.com/therealtimex/pacioli/issues/78), core2 r118). On the cash flow statement, such a refund is under financing at the rate on the day it's paid, not at the bank's book value, so no part of it is left in operating; the bank's own exchange difference is on the effect of exchange rates on cash.
 - **`get_expense_claims` lists the claims paid this month by default** ([#96](https://github.com/therealtimex/pacioli/issues/96), agent r180). With `status: open` (the default) it lists what is still open and the claims paid on or after `paidFrom`, which defaults to the first day of `asOf`'s month, or of the company's today's month. Each paid claim gives the day it was paid (`paidOn`). `paidClaimsHidden` and the note count only the older paid claims ("(n claims paid before … hidden: status all, or an earlier paidFrom)").
 
 ## v0.4.7 (preview), 2026-12-09

@@ -89,7 +89,10 @@
  *   the two; a refund (a debit on them) against the cash the entry paid
  *   out (its cash credits). Gross, not the entry's net cash (verifier-2
  *   r117): a gift and a salary paid in one entry move the whole gift and
- *   leave the salary in operating. That much is moved, not changed: onto the
+ *   leave the salary in operating. Cash at the day's rate (lead r118,
+ *   #78): a refund of EUR 1,000 paid from a EUR bank at 1.15, booked at
+ *   1.10, is the 1,150 paid, not the bank's book 1,100, whose 50 is on
+ *   the exchange effect (r98). That much is moved, not changed: onto the
  *   `restrictedLongLivedReceipts` line in financing, per income account,
  *   and off operating by the `restrictedLongLivedContributions`
  *   adjustment. A refund moves back the same way. A pledge (a receivable,
@@ -186,6 +189,8 @@ interface RealisedPart {
   account: string;
   /** Gain positive (credit − debit sense). */
   amount: Money;
+  /** A credit line (cash paid out, a loan taken), not a debit. */
+  credit: boolean;
 }
 
 /**
@@ -271,7 +276,7 @@ async function realisedOn(
       sum = sum.add(amount);
       const account = String(l.account);
       if (!amount.isZero() && keep(account))
-        parts.push({ entry, account, amount });
+        parts.push({ entry, account, amount, credit });
     }
     if (sum.eq(fromGenerated)) out.push(...parts);
   }
@@ -417,11 +422,12 @@ export async function cashFlowData(
   // Lead r98 (see the header): cash's own realised difference, out of
   // operating and onto the exchange effect.
   const realisedOnCash = zero();
-  for (const part of await realisedOn(
+  const realisedParts = await realisedOn(
     fyo,
     new Set(entryDate.keys()),
     (account) => onItem(account) || isCash(account)
-  )) {
+  );
+  for (const part of realisedParts) {
     const date = entryDate.get(part.entry)!;
     const cash = isCash(part.account);
     periods.forEach((p, i) => {
@@ -516,6 +522,15 @@ export async function cashFlowData(
             r.credit.sub(r.debit)
           )
         );
+    }
+    // Lead r118 (#78): cash at the day's rate, as the cash flow reads it: a
+    // EUR bank paying a refund out posts its book value, and its own
+    // realised difference goes to the exchange effect (r98).
+    for (const part of realisedParts) {
+      const e = entries.get(part.entry);
+      if (!e || !isCash(part.account)) continue;
+      if (part.credit) e.cashOut = e.cashOut.add(part.amount);
+      else e.cashIn = e.cashIn.sub(part.amount);
     }
     const sameSign = (a: Money, b: Money) =>
       !a.isZero() && !b.isZero() && a.isPositive() === b.isPositive();

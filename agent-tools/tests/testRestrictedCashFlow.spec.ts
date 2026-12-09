@@ -51,6 +51,9 @@ type Line = {
   credit?: string;
   donorRestriction?: string;
   party?: string;
+  foreignDebit?: string;
+  foreignCredit?: string;
+  exchangeRate?: string;
 };
 async function post(date: string, lines: Line[]) {
   const je = await write('create_draft_journal_entry', { date, lines });
@@ -436,6 +439,154 @@ test('verifier-2 r117: a gift in an entry that also pays cash out moves in full;
     'USD',
     "list_donor_restrictions answers the company's currency, USD"
   );
+  t.end();
+});
+
+test('lead r118 (#78 with r117): a EUR loan repaid at a loss and at a gain in the entries that take roof gifts; a roof refund paid from a EUR bank', async (t) => {
+  // Accounts for the year (made up): a EUR loan (27: borrowings), a EUR
+  // bank, an exchange gain on income (so the generated gain is an income
+  // row, with no restriction) and the chart's 6960 for a loss.
+  const make = async (
+    name: string,
+    parentAccount: string,
+    extra: Record<string, unknown>
+  ) => {
+    const rootType = await fyo.getValue('Account', parentAccount, 'rootType');
+    await fyo.doc
+      .getNewDoc('Account', {
+        name,
+        parentAccount,
+        rootType,
+        isGroup: false,
+        ...extra,
+      })
+      .sync();
+  };
+  const LOAN = 'EUR Loan (sample)';
+  const EUR_BANK = 'EUR Bank (sample)';
+  const GAIN = 'Exchange gain (sample)';
+  await make(LOAN, 'Liabilities', { accountNumber: '2710', currency: 'EUR' });
+  await make(EUR_BANK, acc('1020'), { accountType: 'Bank', currency: 'EUR' });
+  await make(GAIN, acc('4900'), { accountNumber: '4940' });
+  await write('update_accounting_settings', {
+    exchangeGainAccount: GAIN,
+    exchangeLossAccount: acc('6960'),
+  });
+
+  await post('2028-01-10', [
+    { account: bank, debit: '5500.00' },
+    { account: LOAN, foreignCredit: '5000', exchangeRate: '1.10' },
+  ]);
+  await post('2028-01-20', [
+    { account: EUR_BANK, foreignDebit: '2000', exchangeRate: '1.10' },
+    { account: bank, credit: '2200.00' },
+  ]);
+  // One entry: a 3,000 roof gift, and EUR 2,000 of the loan (book 2,200)
+  // repaid at 1.15: 2,300 paid, a 100 loss.
+  await post('2028-03-01', [
+    { account: bank, debit: '3000.00' },
+    { account: acc('4110'), credit: '3000.00', donorRestriction: ROOF },
+    { account: LOAN, foreignDebit: '2000', exchangeRate: '1.15' },
+    { account: bank, credit: '2300.00' },
+  ]);
+  // One entry: a 1,000 roof gift, and EUR 1,000 (book 1,100) repaid at
+  // 1.05: 1,050 paid, a 50 gain (an income row, not the roof's).
+  await post('2028-05-01', [
+    { account: bank, debit: '1000.00' },
+    { account: acc('4110'), credit: '1000.00', donorRestriction: ROOF },
+    { account: LOAN, foreignDebit: '1000', exchangeRate: '1.05' },
+    { account: bank, credit: '1050.00' },
+  ]);
+  // A roof refund of EUR 1,000 paid from the EUR bank at 1.15: 1,150
+  // paid; the bank posts its book 1,100 and its own 50 gain (r98).
+  await post('2028-07-01', [
+    { account: acc('4110'), debit: '1150.00', donorRestriction: ROOF },
+    { account: EUR_BANK, foreignCredit: '1000', exchangeRate: '1.15' },
+  ]);
+
+  const year = { fromDate: '2028-01-01', toDate: '2028-12-31' };
+  const cf = await cashFlow(year);
+  const adj = (key: string) => figures(lineOf(cf.operating.adjustments, key));
+  t.deepEqual(
+    {
+      netProfit: cf.operating.netProfit.total,
+      realised: adj('realisedExchange'),
+      onCash: adj('realisedExchangeOnCash'),
+      longLivedAdj: adj('restrictedLongLivedContributions'),
+      operating: cf.operating.total.total,
+      borrowings: figures(lineOf(cf.financing.lines, 'borrowings')),
+      longLived: figures(
+        lineOf(cf.financing.lines, 'restrictedLongLivedReceipts')
+      ),
+      financing: cf.financing.total.total,
+      exchangeEffect: cf.exchangeEffect.total,
+      netChange: cf.netChange.total,
+    },
+    {
+      netProfit: '2850.00',
+      realised: { total: '50.00', accounts: [[LOAN, '50.00']] },
+      onCash: { total: '-50.00', accounts: [] },
+      longLivedAdj: {
+        total: '-2850.00',
+        accounts: [[acc('4110'), '-2850.00']],
+      },
+      operating: '0.00',
+      borrowings: { total: '2150.00', accounts: [[LOAN, '2150.00']] },
+      longLived: { total: '2850.00', accounts: [[acc('4110'), '2850.00']] },
+      financing: '5000.00',
+      exchangeEffect: '50.00',
+      netChange: '5050.00',
+    },
+    '2028: the loan at the 2,300 and 1,050 paid, its 100 loss and 50 gain out of operating; the roof gifts 4,000 in full, the refund at the 1,150 paid (not the EUR bank’s book 1,100); operating 0'
+  );
+  const m = await cashFlow({ ...year, periodicity: 'monthly' });
+  t.deepEqual(
+    {
+      borrowings: lineOf(m.financing.lines, 'borrowings')?.amounts.slice(0, 7),
+      longLived: lineOf(
+        m.financing.lines,
+        'restrictedLongLivedReceipts'
+      )?.amounts.slice(0, 7),
+      operating: m.operating.total.amounts.slice(0, 7),
+    },
+    {
+      borrowings: [
+        '5500.00',
+        '0.00',
+        '-2300.00',
+        '0.00',
+        '-1050.00',
+        '0.00',
+        '0.00',
+      ],
+      longLived: [
+        '0.00',
+        '0.00',
+        '3000.00',
+        '0.00',
+        '1000.00',
+        '0.00',
+        '-1150.00',
+      ],
+      operating: ['0.00', '0.00', '0.00', '0.00', '0.00', '0.00', '0.00'],
+    },
+    'by month: March and May each both moves, July the refund at the cash paid'
+  );
+  for (const periodicity of ['yearly', 'quarterly', 'monthly']) {
+    const p = await cashFlow({ ...year, periodicity });
+    const sum = (a: string[]) =>
+      (a.reduce((x, v) => x + Math.round(Number(v) * 100), 0) / 100).toFixed(2);
+    t.deepEqual(
+      [
+        sum(lineOf(p.financing.lines, 'borrowings').amounts),
+        sum(lineOf(p.financing.lines, 'restrictedLongLivedReceipts').amounts),
+        sum(p.operating.total.amounts),
+        sum(p.netChange.amounts),
+      ],
+      ['2150.00', '2850.00', '0.00', '5050.00'],
+      `${periodicity}: the periods add up to the year`
+    );
+  }
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });
