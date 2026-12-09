@@ -1214,9 +1214,9 @@ export default language({
     'decision.credential.owner':
       'Quyết định bằng khóa người duyệt của chủ sở hữu.',
     'decision.credential.person':
-      'Quyết định bằng mã người duyệt riêng của họ, {id}.',
+      'Quyết định bằng khóa người duyệt riêng của họ, {id}.',
     'decision.credential.named':
-      'Đã duyệt bằng mã người duyệt riêng của {name}, {id}.',
+      'Quyết định bằng khóa người duyệt riêng của {name}, {id}.',
     'decision.credential.revoked': '(mã đăng nhập đã thu hồi ngày {date})',
     'lapsed.revokedTitle':
       'Phê duyệt này không thể ghi sổ: mã đăng nhập đã duyệt nó đã bị thu hồi.',
