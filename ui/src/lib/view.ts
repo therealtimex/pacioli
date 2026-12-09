@@ -13,6 +13,12 @@ import {
   stockPostedTotal,
 } from './stock';
 import type { StockLine } from './stock';
+import type {
+  DocumentFacts,
+  Overview,
+  PaymentSettleView as PaymentSettle,
+  ReplacementView as Replacement,
+} from '../../../agent-tools/viewTypes';
 
 /* ------------------------------------------------------------------ */
 /* API shapes (as returned by agent-tools/approverHttp.ts)            */
@@ -106,7 +112,28 @@ export interface BatchItem {
   importSource?: import('./imports').ImportSource | null;
   /** #96: a claim document's receipt lines (not signed). */
   claimReceipts?: ClaimReceipts | null;
+  /**
+   * #70 B (agent r128): date, party, total and currency from the signed
+   * snapshot (the server's documentFacts); absent from an older server.
+   */
+  date?: string | null;
+  party?: string | null;
+  total?: string | null;
+  currency?: string | null;
+  isReturn?: boolean;
+  /** #70 B: a payment's invoices, with what each owes now (read live). */
+  settles?: PaymentSettle[];
 }
+
+/**
+ * #70 B (agent r128): what a document is, a payment's invoices, a cancel's
+ * replacement: the server's own shapes (agent-tools/viewTypes.ts).
+ */
+export type {
+  DocumentFacts,
+  PaymentSettleView as PaymentSettle,
+  ReplacementView as Replacement,
+} from '../../../agent-tools/viewTypes';
 
 /**
  * Lead's discard rule (agent-tools/approvalEvents.ts, master c7f83aff): an
@@ -313,6 +340,14 @@ export interface Approval {
   unused?: Unused | null;
   /** #96: an expense claim's receipt lines (the detail only; not signed). */
   claimReceipts?: ClaimReceipts | null;
+  /** #70 (agent r128): kind, total, parties, dates, from what is signed. */
+  overview?: Overview;
+  /** #70 B: a cancel's document as signed. */
+  cancels?: DocumentFacts & { schemaName: string; name: string };
+  /** #70 B: a cancel's replacement as the agent names it; null: none. */
+  replacement?: Replacement | null;
+  /** #70 B: a payment's invoices (the detail only). */
+  settles?: PaymentSettle[];
 }
 
 /** #96: a claim document's receipt lines, and how many have no receipt. */

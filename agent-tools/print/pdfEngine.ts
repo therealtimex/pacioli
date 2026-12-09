@@ -329,6 +329,7 @@ function modelTexts(m: PrintModel): { text: string; field: string }[] {
     if (!p) return;
     add(p.name, `${field}.name`);
     add(p.taxId, `${field}.taxId`);
+    add(p.taxIdLabel, `${field}.taxIdLabel`);
     add(p.email, `${field}.email`);
     add(p.phone, `${field}.phone`);
     p.address?.lines.forEach((l, i) => add(l, `${field}.address.lines[${i}]`));
@@ -603,7 +604,8 @@ function partyBlock(
     }
   }
   for (const [label, value] of [
-    [t.taxId, p.taxId],
+    // r178: the party's label is its own country's; the company's is t's.
+    [p.taxIdLabel ?? t.taxId, p.taxId],
     [t.email, p.email],
     [t.phone, p.phone],
   ] as const) {

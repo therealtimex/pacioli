@@ -8,7 +8,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
   batchApproveBlockers,
   contentOf,
-  decisionLabel,
   documentSummary,
   postingNotice,
   itemWarning,
@@ -58,13 +57,31 @@ import LapsedNote from '../components/LapsedNote.vue';
 import PostsToDisabled from '../components/PostsToDisabled.vue';
 import TillSectionCard from '../components/till/TillSectionCard.vue';
 import { tillSectionOf } from '../lib/till';
+import ReviewLayout from '../components/ReviewLayout.vue';
+import VerificationDetails from '../components/VerificationDetails.vue';
+import AfterDecision from '../components/AfterDecision.vue';
+import { fetchNextRequest, type NextRequest } from '../lib/nextRequest';
+import { quickApproveFor } from '../lib/review';
+import PaymentSettlesCard from '../components/PaymentSettlesCard.vue';
 
 const props = defineProps<{ id: string }>();
 
 const batch = ref<Batch | null>(null);
 const error = ref('');
 const loading = ref(false);
-const notice = ref('');
+/** Task 70b: the decision just sent was already recorded (a replay). */
+const replayed = ref(false);
+/** Task 70b (S2-3): the way on once decided: Next, or all caught up. */
+const next = ref<NextRequest>(null);
+let nextAsked = false;
+watch(
+  () => Boolean(batch.value?.decision),
+  (decided) => {
+    if (!decided || nextAsked) return;
+    nextAsked = true;
+    void fetchNextRequest(props.id).then((n) => (next.value = n));
+  }
+);
 const open = ref<Set<number>>(new Set());
 const checking = ref(false);
 
@@ -86,6 +103,15 @@ async function load() {
 const issue = computed(() => (batch.value ? summaryBalanceIssue(batch.value.summary) : null));
 const warnings = computed(() => (batch.value ? unbalancedDocuments(batch.value) : new Map()));
 const blockers = computed(() => (batch.value ? batchApproveBlockers(batch.value) : []));
+/** Task 70b v2 (Product/UX S4 1): the one-tap reasons for this batch. */
+const quickReasons = computed(() =>
+  quickApproveFor({
+    approveOffered: blockers.value.length === 0,
+    moneyMoved: (batch.value?.items ?? []).some(
+      (i) => i.schemaName === 'Payment'
+    ),
+  })
+);
 /**
  * #96 (Product/UX r175 S3 2): how many of the batch's claims have lines
  * without a receipt, said in the summary above the decision (the lines
@@ -139,6 +165,49 @@ function toggle(position: number) {
 function setAll(show: boolean) {
   open.value = new Set(show ? (batch.value?.items ?? []).map((i) => i.position) : []);
 }
+/** Task 70b: every document's lines shown (Show every line / Hide). */
+const allOpen = computed(
+  () =>
+    (batch.value?.items?.length ?? 0) > 0 &&
+    (batch.value?.items ?? []).every((i) => open.value.has(i.position))
+);
+/**
+ * Task 70b (S4-5): a till session's batch was recorded at the till; no
+ * agent asked for it.
+ */
+const atTill = computed(
+  () =>
+    Boolean(batch.value && tillSectionOf(batch.value.summary)) ||
+    Boolean(batch.value?.requestedBy.startsWith('till:'))
+);
+/**
+ * Task 70b (S3-2): Verification opens by itself when something doesn't
+ * match: the batch's integrity, or a signature that fails or can't be
+ * checked with today's key.
+ */
+const mismatch = computed(() => {
+  const b = batch.value;
+  if (!b) return false;
+  const d = b.decision;
+  return (
+    !b.integrity.ok ||
+    (d !== null &&
+      (d.signatureValid === false ||
+        d.signatureCheck === 'earlierKey' ||
+        d.signatureCheck === 'noKey'))
+  );
+});
+/**
+ * A row's line: the snapshot's facts (documentSummary), its total and
+ * currency the server's (#70 B documentFacts) when given.
+ */
+function rowLine(item: { position: number; total?: string | null; currency?: string | null }) {
+  const line = lines.value.get(item.position);
+  if (!line) return null;
+  return item.total !== undefined && item.total !== null
+    ? { ...line, total: item.total, currency: item.currency ?? line.currency }
+    : line;
+}
 
 // The agent's step (submit_batch); a batch asked for in the UI (#11) is
 // posted from here instead (ownPost).
@@ -162,6 +231,7 @@ const ownPost = computed(() => {
 const postingOwn = ref(false);
 const postError = ref('');
 
+const notice = ref('');
 async function postOwn() {
   const b = batch.value;
   if (!b) return;
@@ -247,25 +317,16 @@ async function loadReasons() {
   );
 }
 
-/** After deciding, keyboard focus goes to what was recorded. */
-async function focusNotice() {
+/** After deciding, keyboard focus goes to the status line that says so. */
+async function focusStatus() {
   await nextTick();
-  document.querySelector<HTMLElement>('[data-test=notice]')?.focus();
+  document.querySelector<HTMLElement>('[data-test=decision-status]')?.focus();
 }
 
-async function decided(replayed: boolean) {
+async function decided(wasReplayed: boolean) {
   await load();
-  const d = batch.value?.decision;
-  notice.value = replayed
-    ? t('decide.replayed')
-    : d
-    ? t('decide.recorded', {
-        decision: t(`decision.${d.decision}`),
-        who: d.approverId,
-        kind: t(decisionLabel(d).key),
-      })
-    : '';
-  void focusNotice();
+  replayed.value = wasReplayed;
+  void focusStatus();
   watchPosting();
 }
 
@@ -357,32 +418,6 @@ const typeName = (
             :effective-status="batch.effectiveStatus"
           />
         </div>
-        <p class="font-medium">{{ t('batch.action') }}</p>
-        <p class="text-text-muted">
-          {{
-            t('batch.requested', {
-              who: requesterText(batch.requestedBy),
-              at: when(batch.requestedAt),
-            })
-          }}
-        </p>
-        <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
-          {{
-            draftedByText(
-              batch.draftedBy,
-              Boolean(tillSectionOf(batch.summary)) ||
-                batch.requestedBy.startsWith('till:')
-            )
-          }}
-        </p>
-        <p class="break-words">
-          <span class="text-text-muted"
-            >{{
-              t(batch.draftedBy ? 'own.reasonLabel' : 'batch.reason')
-            }}:</span
-          >
-          {{ batch.requestReason }}
-        </p>
       </header>
 
       <Alert v-if="askedAgainText" tone="info" data-test="asked-again-by">{{
@@ -420,26 +455,6 @@ const typeName = (
         data-test="own-post-error"
         >{{ postError }}</Alert
       >
-      <Alert v-if="posting" tone="info" data-test="posting">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span>{{
-            t(posting.key, {
-              posted: posting.posted,
-              documents: posting.documents,
-              tool: 'submit_batch',
-            })
-          }}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            :disabled="checking"
-            data-test="posting-check"
-            @click="checkPosting"
-          >
-            {{ t('posting.check') }}
-          </Button>
-        </div>
-      </Alert>
 
       <!-- Warnings first: they must be impossible to miss. -->
       <Alert v-if="issue" tone="error" data-test="unbalanced">
@@ -515,280 +530,349 @@ const typeName = (
         </ul>
       </Alert>
 
-      <!-- #21: a till session's batch: its till section, as stored. -->
-      <TillSectionCard
-        v-if="tillSectionOf(batch.summary)"
-        :section="tillSectionOf(batch.summary)!"
-        source="stored"
-        opening
-      />
-
-      <Card class="p-4 sm:p-6 space-y-3">
-        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
-          <div class="flex gap-2">
-            <dt class="text-text-muted">{{ t('batch.documents') }}:</dt>
-            <dd>
-              {{ tn('count.document', batch.documents) }} ({{ kinds }}) ·
-              {{
-                t('batch.posted', {
-                  posted: batch.posted,
-                  documents: batch.documents,
-                })
-              }}
-              <span
-                v-if="claimsWithout"
-                class="block text-status-warn-fg"
-                data-test="batch-claims-without-receipt"
-                >{{ tn('claimReceipts.batch', claimsWithout) }}</span
-              >
-            </dd>
-          </div>
-          <div class="flex gap-2">
-            <dt class="text-text-muted">{{ t('batch.dates') }}:</dt>
-            <dd>
-              {{
-                dateRange(
-                  batch.summary.dateRange.from,
-                  batch.summary.dateRange.to
-                )
-              }}
-            </dd>
-          </div>
-          <div class="flex gap-2 sm:col-span-2 min-w-0">
-            <dt class="text-text-muted shrink-0">{{ t('batch.hash') }}:</dt>
-            <dd class="mono text-sm min-w-0" data-test="batch-hash">
-              {{ batch.batchHash }}
-            </dd>
-          </div>
-          <div class="flex gap-2 sm:col-span-2">
-            <dt class="text-text-muted shrink-0">
-              {{ t('batch.integrity') }}:
-            </dt>
-            <dd
-              :class="
-                batch.integrity.ok
-                  ? 'text-status-success-fg'
-                  : 'text-status-danger-fg font-bold'
-              "
-            >
-              {{
-                batch.integrity.ok
-                  ? '✓ ' + t('batch.integrityOk')
-                  : t('batch.integrityBad', {
-                      problem: batch.integrity.problem ?? '',
-                    })
-              }}
-            </dd>
-          </div>
-        </dl>
-
-        <h2 class="font-semibold text-lg">{{ t('batch.summary') }}</h2>
-        <div class="overflow-x-auto">
-          <table class="tbl" data-test="summary">
-            <thead>
-              <tr>
-                <th>{{ t('batch.col.account') }}</th>
-                <th class="num">{{ t('batch.col.debit') }}</th>
-                <th class="num">{{ t('batch.col.credit') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="a in batch.summary.accounts" :key="a.account">
-                <td>{{ a.account }}</td>
-                <td class="num">{{ amt(a.debit, null, true) }}</td>
-                <td class="num">{{ amt(a.credit, null, true) }}</td>
-              </tr>
-            </tbody>
-            <tfoot>
-              <tr
-                :class="
-                  issue
-                    ? 'bg-status-danger-surface text-status-danger-fg font-bold'
-                    : 'font-semibold'
-                "
-                data-test="summary-total"
-              >
-                <td>
-                  {{ t('batch.total') }}
-                  <span v-if="issue" class="ml-1"
-                    >⚠ {{ t('flag.unbalanced') }}</span
-                  >
-                </td>
-                <td class="num">{{ amt(batch.summary.totals.debit) }}</td>
-                <td class="num">{{ amt(batch.summary.totals.credit) }}</td>
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-        <div
-          v-if="batch.summary.partial.length"
-          class="text-sm text-text-muted"
-        >
-          <p class="font-semibold">{{ t('batch.partial') }}:</p>
-          <ul class="list-disc pl-5">
-            <li
-              v-for="p in batch.summary.partial"
-              :key="`${p.schemaName} ${p.name}`"
-            >
-              {{ typeName(p.schemaName) }} {{ p.name }}: {{ p.note }}
-            </li>
-          </ul>
-        </div>
-      </Card>
-
-      <DecisionRecord
-        v-if="batch.decision"
-        :decision="batch.decision"
-        :drafted-by="batch.draftedBy"
-        :effective-status="batch.effectiveStatus"
-        :again-via="batchAgainVia(batch)"
-        :till-session="tillSectionOf(batch.summary)?.session ?? null"
-        :newer="batch.supersededBy ?? null"
-      />
-
-      <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
-      <Alert
-        v-if="batch.supersededBy || batch.effectiveStatus === 'superseded'"
-        tone="info"
-        data-test="superseded"
-      >
-        {{ t('batch.superseded') }}
-        <template v-if="batch.supersededBy"
-          >{{ ' '
-          }}<router-link
-            class="link id"
-            :to="{ name: 'detail', params: { id: batch.supersededBy } }"
-            >{{ batch.supersededBy }}</router-link
-          ></template
-        >
-      </Alert>
-      <DecidePanel
-        v-else-if="batch.status === 'pending' || !batch.decision"
-        :id="batch.id"
-        :status="batch.status"
-        :blockers="blockers"
-        :drafted-by="batch.draftedBy"
-        :confirm="{
-          kind: 'batch',
-          documents: batch.documents,
-          debit: batch.summary.totals.debit,
-          credit: batch.summary.totals.credit,
-        }"
-        @decided="decided"
-      />
-      <Alert v-else tone="info" data-test="already">{{
-        t('decide.already')
-      }}</Alert>
-
-      <Card class="p-4 sm:p-6 space-y-2">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="font-semibold text-lg">{{ t('batch.docList') }}</h2>
-          <div class="flex gap-2">
-            <Button variant="outline" size="sm" @click="setAll(true)">
-              {{ t('batch.expandAll') }}
-            </Button>
-            <Button variant="outline" size="sm" @click="setAll(false)">
-              {{ t('batch.collapseAll') }}
-            </Button>
-          </div>
-        </div>
-        <ol class="divide-y divide-border-subtle" data-test="items">
-          <li
-            v-for="item in batch.items ?? []"
-            :key="item.position"
-            class="py-2"
-            :data-name="item.name"
-          >
-            <button
-              class="
-                w-full
-                text-left
-                flex flex-wrap
-                items-center
-                gap-x-3 gap-y-1
-              "
-              :aria-expanded="open.has(item.position)"
-              @click="toggle(item.position)"
-            >
-              <span class="num w-8 text-text-muted">{{ item.position }}</span>
-              <span class="font-medium"
-                >{{ typeName(item.schemaName, contentOf(item.snapshot)) }}
-                <span class="id">{{ item.name }}</span></span
-              >
-              <DocumentLine
-                v-if="lines.get(item.position)"
-                :line="lines.get(item.position)!"
-                :reason="reasons.get(item.name) ?? null"
-                :full="open.has(item.position)"
-              />
-              <Badge
-                v-if="itemWarning(warnings, item)"
-                variant="danger"
-                data-test="item-unbalanced"
-                >⚠ {{ t('doc.unbalancedShort') }}</Badge
-              >
-              <span class="ml-3 text-sm link">{{
-                open.has(item.position) ? t('batch.close') : t('batch.open')
-              }}</span>
-              <span
-                class="
-                  w-full
-                  flex flex-wrap
-                  gap-x-3
-                  pl-11
-                  text-xs text-text-muted
-                "
-              >
-                <span class="mono" data-test="item-hash"
-                  >{{ item.contentHash.slice(0, 16) }}…</span
+      <!-- Task 70b (#70): summary, documents, what posts, Verification;
+           the decision beside them (ReviewLayout). -->
+      <ReviewLayout>
+        <Card class="p-4 sm:p-6 space-y-2" data-test="review-summary">
+          <p class="font-medium" data-test="batch-action">
+            {{ t(atTill ? 'batch.actionTill' : 'batch.action') }}
+          </p>
+          <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1">
+            <div class="flex gap-2">
+              <dt class="text-text-muted">{{ t('batch.documents') }}:</dt>
+              <dd>
+                {{ tn('count.document', batch.documents) }} ({{ kinds }}) ·
+                {{
+                  t('batch.posted', {
+                    posted: batch.posted,
+                    documents: batch.documents,
+                  })
+                }}
+                <span
+                  v-if="claimsWithout"
+                  class="block text-status-warn-fg"
+                  data-test="batch-claims-without-receipt"
+                  >{{ tn('claimReceipts.batch', claimsWithout) }}</span
                 >
-                <span v-if="item.posted" class="text-status-success-fg"
+              </dd>
+            </div>
+            <div class="flex gap-2">
+              <dt class="text-text-muted">{{ t('batch.dates') }}:</dt>
+              <dd>
+                {{
+                  dateRange(
+                    batch.summary.dateRange.from,
+                    batch.summary.dateRange.to
+                  )
+                }}
+              </dd>
+            </div>
+          </dl>
+          <p class="text-text-muted">
+            {{
+              t('batch.requested', {
+                who: requesterText(batch.requestedBy),
+                at: when(batch.requestedAt),
+              })
+            }}
+          </p>
+          <p v-if="batch.draftedBy" class="font-medium" data-test="drafted-by">
+            {{ draftedByText(batch.draftedBy, atTill) }}
+          </p>
+          <p class="break-words">
+            <span class="text-text-muted"
+              >{{
+                t(batch.draftedBy ? 'own.reasonLabel' : 'batch.reason')
+              }}:</span
+            >
+            {{ batch.requestReason }}
+          </p>
+        </Card>
+
+        <!-- #21: a till session's batch: its till section, as stored. -->
+        <TillSectionCard
+          v-if="tillSectionOf(batch.summary)"
+          :section="tillSectionOf(batch.summary)!"
+          source="stored"
+          opening
+        />
+
+        <Card class="p-4 sm:p-6 space-y-2" data-test="review-documents">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="font-semibold text-lg">{{ t('review.documents') }}</h2>
+            <Button
+              variant="outline"
+              size="sm"
+              :aria-expanded="allOpen"
+              data-test="show-every-line"
+              @click="setAll(!allOpen)"
+            >
+              {{ t(allOpen ? 'review.hideEveryLine' : 'review.showEveryLine') }}
+            </Button>
+          </div>
+          <ol class="divide-y divide-border-subtle" data-test="items">
+            <li
+              v-for="item in batch.items ?? []"
+              :key="item.position"
+              class="py-2"
+              :data-name="item.name"
+              data-test="review-doc"
+            >
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span class="num w-8 text-text-muted">{{ item.position }}</span>
+                <span class="font-medium"
+                  >{{ typeName(item.schemaName, contentOf(item.snapshot)) }}
+                  <router-link
+                    class="link id whitespace-nowrap"
+                    :to="{
+                      name: 'document',
+                      params: { schemaName: item.schemaName, name: item.name },
+                    }"
+                    data-test="doc-number"
+                    >{{ item.name }}</router-link
+                  ></span
+                >
+                <DocumentLine
+                  v-if="rowLine(item)"
+                  :line="rowLine(item)!"
+                  :reason="reasons.get(item.name) ?? null"
+                  :full="open.has(item.position)"
+                />
+                <Badge
+                  v-if="itemWarning(warnings, item)"
+                  variant="danger"
+                  data-test="item-unbalanced"
+                  >⚠ {{ t('doc.unbalancedShort') }}</Badge
+                >
+                <span
+                  v-if="item.posted"
+                  class="text-xs text-status-success-fg"
+                  data-test="item-posted"
                   >{{ t('batch.col.posted') }} {{ when(item.posted.at) }}</span
                 >
-              </span>
-            </button>
-            <!-- Outside the toggle: each invoice is a link of its own. -->
-            <SettlesList
-              v-if="settlesOf(batch.summary, item).length"
-              :settles="settlesOf(batch.summary, item)"
-              :entry-party="journalParty(item.snapshot)"
-              :party-shown="
-                lines.get(item.position)?.what === journalParty(item.snapshot)
-              "
-              class="mt-1 pl-0 sm:pl-11"
-            />
-            <!-- #22: outside the toggle and the content: not what is signed. -->
-            <ImportSourceNote
-              v-if="item.importSource"
-              :source="item.importSource"
-              class="mt-1 ml-0 sm:ml-11"
-            />
-            <!-- #96: a claim's lines without a receipt (not signed). -->
-            <ClaimReceiptsNote
-              :claim="item.claimReceipts"
-              class="mt-1 ml-0 sm:ml-11"
-            />
-            <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">
-              <DocumentContent
-                v-if="item.snapshot"
-                :snapshot="item.snapshot"
-                :warning="itemWarning(warnings, item)"
-                :entered="entered.get(item.position) ?? null"
-                entered-on-approval
+                <Button
+                  variant="link"
+                  size="sm"
+                  :aria-expanded="open.has(item.position)"
+                  data-test="doc-toggle"
+                  @click="toggle(item.position)"
+                  >{{
+                    open.has(item.position)
+                      ? t('review.hideLines')
+                      : t('review.showLines')
+                  }}</Button
+                >
+              </div>
+              <!-- #70 B: a payment's invoices, owed now and after. -->
+              <PaymentSettlesCard
+                v-if="item.settles?.length"
+                :settles="item.settles"
+                class="mt-2 ml-0 sm:ml-11"
               />
-              <SourceFiles
-                v-if="item.snapshot"
-                class="mt-3"
-                :schema-name="item.schemaName"
-                :name="item.name"
-                :signed="signedSources(item.snapshot)"
-                on-approval
+              <!-- Each invoice is a link of its own. -->
+              <SettlesList
+                v-if="settlesOf(batch.summary, item).length"
+                :settles="settlesOf(batch.summary, item)"
+                :entry-party="journalParty(item.snapshot)"
+                :party-shown="
+                  lines.get(item.position)?.what === journalParty(item.snapshot)
+                "
+                class="mt-1 pl-0 sm:pl-11"
               />
-              <p v-else class="text-text-muted">{{ t('batch.noSnapshot') }}</p>
+              <!-- #22: outside the content: not what is signed. -->
+              <ImportSourceNote
+                v-if="item.importSource"
+                :source="item.importSource"
+                class="mt-1 ml-0 sm:ml-11"
+              />
+              <!-- #96: a claim's lines without a receipt (not signed). -->
+              <ClaimReceiptsNote
+                :claim="item.claimReceipts"
+                class="mt-1 ml-0 sm:ml-11"
+              />
+              <div v-if="open.has(item.position)" class="mt-2 pl-0 sm:pl-11">
+                <DocumentContent
+                  v-if="item.snapshot"
+                  :snapshot="item.snapshot"
+                  :warning="itemWarning(warnings, item)"
+                  :entered="entered.get(item.position) ?? null"
+                  entered-on-approval
+                />
+                <SourceFiles
+                  v-if="item.snapshot"
+                  class="mt-3"
+                  :schema-name="item.schemaName"
+                  :name="item.name"
+                  :signed="signedSources(item.snapshot)"
+                  on-approval
+                />
+                <p v-else class="text-text-muted">
+                  {{ t('batch.noSnapshot') }}
+                </p>
+              </div>
+            </li>
+          </ol>
+        </Card>
+
+        <Card class="p-4 sm:p-6 space-y-3" data-test="review-posts">
+          <h2 class="font-semibold text-lg">{{ t('review.posts') }}</h2>
+          <div class="overflow-x-auto">
+            <table class="tbl" data-test="summary">
+              <thead>
+                <tr>
+                  <th>{{ t('batch.col.account') }}</th>
+                  <th class="num">{{ t('batch.col.debit') }}</th>
+                  <th class="num">{{ t('batch.col.credit') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="a in batch.summary.accounts" :key="a.account">
+                  <td>{{ a.account }}</td>
+                  <td class="num">{{ amt(a.debit, null, true) }}</td>
+                  <td class="num">{{ amt(a.credit, null, true) }}</td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr
+                  :class="
+                    issue
+                      ? 'bg-status-danger-surface text-status-danger-fg font-bold'
+                      : 'font-semibold'
+                  "
+                  data-test="summary-total"
+                >
+                  <td>
+                    {{ t('batch.total') }}
+                    <span v-if="issue" class="ml-1"
+                      >⚠ {{ t('flag.unbalanced') }}</span
+                    >
+                  </td>
+                  <td class="num">{{ amt(batch.summary.totals.debit) }}</td>
+                  <td class="num">{{ amt(batch.summary.totals.credit) }}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div
+            v-if="batch.summary.partial.length"
+            class="text-sm text-text-muted"
+          >
+            <p class="font-semibold">{{ t('batch.partial') }}:</p>
+            <ul class="list-disc pl-5">
+              <li
+                v-for="p in batch.summary.partial"
+                :key="`${p.schemaName} ${p.name}`"
+              >
+                {{ typeName(p.schemaName) }} {{ p.name }}: {{ p.note }}
+              </li>
+            </ul>
+          </div>
+        </Card>
+
+        <!-- S3-2: hashes, integrity and the signature, out of the flow. -->
+        <VerificationDetails :mismatch="mismatch">
+          <dl class="space-y-1">
+            <div class="flex gap-2 min-w-0">
+              <dt class="text-text-muted shrink-0">{{ t('batch.hash') }}:</dt>
+              <dd class="mono text-sm min-w-0 break-all" data-test="batch-hash">
+                {{ batch.batchHash }}
+              </dd>
             </div>
-          </li>
-        </ol>
-      </Card>
+            <div class="flex gap-2">
+              <dt class="text-text-muted shrink-0">
+                {{ t('batch.integrity') }}:
+              </dt>
+              <dd
+                :class="
+                  batch.integrity.ok
+                    ? 'text-status-success-fg'
+                    : 'text-status-danger-fg font-bold'
+                "
+              >
+                {{
+                  batch.integrity.ok
+                    ? '✓ ' + t('batch.integrityOk')
+                    : t('batch.integrityBad', {
+                        problem: batch.integrity.problem ?? '',
+                      })
+                }}
+              </dd>
+            </div>
+          </dl>
+          <ol class="text-xs space-y-1" data-test="item-hashes">
+            <li
+              v-for="item in batch.items ?? []"
+              :key="item.position"
+              class="flex gap-2 min-w-0"
+            >
+              <span class="shrink-0">{{ item.position }}. {{ item.name }}</span>
+              <span
+                class="mono min-w-0 break-all text-text-muted"
+                data-test="item-hash"
+                >{{ item.contentHash }}</span
+              >
+            </li>
+          </ol>
+          <DecisionRecord
+            v-if="batch.decision"
+            :decision="batch.decision"
+            :drafted-by="batch.draftedBy"
+            :effective-status="batch.effectiveStatus"
+            :again-via="batchAgainVia(batch)"
+            :till-session="tillSectionOf(batch.summary)?.session ?? null"
+            :newer="batch.supersededBy ?? null"
+          />
+        </VerificationDetails>
+
+        <template #aside>
+          <!-- r29: a superseded batch offers nothing: its replacement is decided. -->
+          <Alert
+            v-if="batch.supersededBy || batch.effectiveStatus === 'superseded'"
+            tone="info"
+            data-test="superseded"
+          >
+            {{ t('batch.superseded') }}
+            <template v-if="batch.supersededBy"
+              >{{ ' '
+              }}<router-link
+                class="link id"
+                :to="{ name: 'detail', params: { id: batch.supersededBy } }"
+                >{{ batch.supersededBy }}</router-link
+              ></template
+            >
+          </Alert>
+          <AfterDecision
+            v-if="batch.decision"
+            :id="batch.id"
+            :decision="batch.decision"
+            :action="batch.action"
+            batch
+            :posted="batch.posted"
+            :documents="batch.documents"
+            :effective-status="batch.effectiveStatus"
+            :drafted-by="batch.draftedBy"
+            :replayed="replayed"
+            :next="next"
+          />
+          <DecidePanel
+            v-else-if="
+              !batch.supersededBy && batch.effectiveStatus !== 'superseded'
+            "
+            :id="batch.id"
+            :status="batch.status"
+            :blockers="blockers"
+            :quick-reasons="quickReasons"
+            :drafted-by="batch.draftedBy"
+            :confirm="{
+              kind: 'batch',
+              documents: batch.documents,
+              debit: batch.summary.totals.debit,
+              credit: batch.summary.totals.credit,
+            }"
+            @decided="decided"
+          />
+        </template>
+      </ReviewLayout>
     </template>
   </main>
 </template>
