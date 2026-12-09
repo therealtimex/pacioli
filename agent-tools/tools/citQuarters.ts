@@ -50,6 +50,7 @@ import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
 import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
+import { citExemptionCheck } from './citExemption';
 import {
   accountKinds,
   docRow,
@@ -140,7 +141,7 @@ export const getCitQuartersTool: ReadTool = {
   name: 'get_cit_quarters',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against an expense, 821, in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside − paid in the year = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS). `annualFinalisation`: what 03/TNDN would need from the books (not produced). `preview` in every answer. Vietnamese VND companies only.',
+    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against an expense, 821, in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside − paid in the year = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS). `annualFinalisation`: what 03/TNDN would need from the books (not produced). `exemption`: Decree 141/2026 Art. 2 (basis "reproduction"): the prior year’s total revenue (B02-DNN lines 10 + 21 + 31) against 1 billion đồng, issue CIT_MAY_BE_EXEMPT at or below it (CIT_EXEMPTION_CHECK when the prior year has nothing booked); never applied to the figures, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer. Vietnamese VND companies only.',
   input: cit,
   async run(ctx, args: CitArgs) {
     const { fyo } = ctx;
@@ -276,6 +277,9 @@ export const getCitQuartersTool: ReadTool = {
     const percentOf = (v: Units) =>
       base === ZERO ? null : Number((v * 10000n) / base) / 100;
     const issues: Record<string, unknown>[] = [];
+    // Lead r185 item 3: Decree 141/2026 Art. 2, a note only (citExemption.ts).
+    const exemptionCheck = await citExemptionCheck(ctx, y);
+    if (exemptionCheck?.issue) issues.push(exemptionCheck.issue);
     if (short > ZERO)
       issues.push({
         code: 'CIT_PROVISIONAL_SHORT',
@@ -343,10 +347,14 @@ export const getCitQuartersTool: ReadTool = {
       payments.filter((x) => !x.after).map((x) => x.amount)
     );
 
+    const exemption = exemptionCheck
+      ? (({ issue, ...rest }) => (void issue, rest))(exemptionCheck)
+      : null;
     return {
       preview: TAX_RETURN_PREVIEW_NOTE,
       year: y,
       source: CIT_QUARTERS_SOURCE,
+      exemption,
       currency: 'VND',
       deadline: CIT_DEADLINE,
       quarters,
