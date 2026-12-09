@@ -27,10 +27,11 @@ import {
   HOUSEHOLD_THRESHOLDS,
   HOUSEHOLD_THRESHOLD_CHECKED,
 } from 'regional/vnHousehold';
-import { revenueVouchers } from './books/revenue';
+import { accountCodes, revenueVouchers } from './books/revenue';
 import { AgentToolError, fieldError } from './errors';
 import { moneyToString } from './money';
 import { recordApproverAction } from './selfApproval';
+import { ledgerRows } from './tools/statements';
 
 export const HOUSEHOLD_TAX_STATUS = 'HouseholdTaxStatus';
 
@@ -301,5 +302,48 @@ export async function householdThreshold(fyo: Fyo, asOf: string) {
     },
     preview: true,
     note: 'Revenue is the revenue accounts\' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing, and no tax is worked out (Decree 68/2026 not read).',
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* The owner's page: money in and out                                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Money in and out (tiền vào, tiền ra) of fromDate..toDate: the cash and
+ * bank accounts' (111, 112) movements, netted per document, so money moved
+ * between them (the till's cash banked) is neither: a document that brings
+ * money in is in, one that takes it out is out.
+ */
+export async function householdCashInOut(
+  fyo: Fyo,
+  fromDate: string,
+  toDate: string
+) {
+  const code = await accountCodes(fyo);
+  const net = new Map<string, Money>();
+  for (const e of await ledgerRows(fyo, {}, undefined, toDate)) {
+    const d = e.date!.toISOString().slice(0, 10);
+    if (d < fromDate) continue;
+    const c = code(e.account);
+    if (!c || !(c.startsWith('111') || c.startsWith('112'))) continue;
+    const k = `${d}\u0000${e.referenceType}\u0000${e.referenceName}`;
+    net.set(
+      k,
+      (net.get(k) ?? fyo.pesa(0)).add(e.debit ?? 0).sub(e.credit ?? 0)
+    );
+  }
+  let moneyIn = fyo.pesa(0);
+  let moneyOut = fyo.pesa(0);
+  for (const v of net.values())
+    if (v.isNegative()) moneyOut = moneyOut.sub(v);
+    else moneyIn = moneyIn.add(v);
+  return {
+    fromDate,
+    toDate,
+    in: moneyToString(moneyIn),
+    out: moneyToString(moneyOut),
+    net: moneyToString(moneyIn.sub(moneyOut)),
+    note: "Cash and bank (111, 112), per document; money moved between them is left out.",
   };
 }

@@ -40,6 +40,7 @@ import { handleApprovalsRequest } from '../approverHttp';
 import { postUiBatch } from '../approverPost';
 import { decideBatch, requestTillSessionBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
+import { handleViewRequest } from '../viewHttp';
 import { approvalsPostingGate } from '../postingGate';
 
 const APPROVER_TOKEN = 'test-approver-token-household-0123456789';
@@ -604,6 +605,50 @@ test('the tax status: dated, the owner sets it, audited, a change mid-year from 
       })
     ),
     'no agent tool sets it'
+  );
+});
+
+test('the owner\'s page in one read: threshold, tax status, money in and out, S1a-HKD', async (t) => {
+  const view = (fyo: Fyo, query: Record<string, string>) =>
+    handleViewRequest(
+      {
+        method: 'GET',
+        route: 'household',
+        params: {},
+        query,
+        headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+      },
+      { getFyo: () => fyo }
+    ) as Promise<{ status: number; payload: Any }>;
+  const q4 = await view(cafe.fyo, { from: '2026-10-01', to: '2026-12-31' });
+  t.equal(q4.status, 200, 'served');
+  const h = q4.payload.household;
+  t.deepEqual(
+    [h.threshold.status, h.threshold.revenueToDate, h.taxStatus.status],
+    ['crossed', M(1200), 'revenuePercent'],
+    'as at 31 December: crossed, 1.2 billion; % of revenue since 15 November'
+  );
+  t.deepEqual(
+    [h.cash.in, h.cash.out],
+    [M(300), '0.00'],
+    'money in: three days of till cash (300 million); banking it is neither in nor out'
+  );
+  t.equal(
+    h.book.sections[0].rows.at(-1).cells.amount,
+    M(300),
+    "S1a-HKD's total for the quarter"
+  );
+  const old = await view(cafe.fyo, { from: '2025-01-01', to: '2025-12-31' });
+  t.deepEqual(
+    [old.status, old.payload.household.threshold, /2025/.test(old.payload.household.thresholdRefusal)],
+    [200, null, true],
+    'a year the threshold table lacks: said, not refused'
+  );
+  const sme = await company('Công ty Thử 3', 'tt133');
+  const no = await view(sme.fyo, { from: '2026-01-01', to: '2026-03-31' });
+  t.ok(
+    no.status >= 400 && /household/.test(no.payload.error),
+    `not a household: refused (${no.status})`
   );
 });
 

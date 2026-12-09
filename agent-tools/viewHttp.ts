@@ -41,6 +41,9 @@
  *                                                get_accounting_book
  *   GET /api/view/accounting-book.pdf?book&from&to&account&party
  *                                                print_accounting_book
+ *   GET /api/view/household?from&to             #112: a household business's
+ *                                                page (threshold, tax status,
+ *                                                money in and out, S1a-HKD)
  *   GET /api/view/cash-flow?from&to&periodicity&compare&format
  *                                                get_cash_flow_statement
  *   GET /api/view/changes-in-equity?from&to&compare&format
@@ -142,6 +145,7 @@ import {
   toAgentToolError,
   validationError,
 } from './errors';
+import { householdCashInOut, requireHousehold } from './household';
 import {
   JOURNAL_ENTRY,
   PAYMENT,
@@ -353,6 +357,8 @@ export const VIEW_ROUTES = [
   // #108 part 3: the accounting books (sổ kế toán).
   'accounting-books',
   'accounting-book',
+  // #112 part 1: a household business's page.
+  'household',
   'cash-flow',
   'changes-in-equity',
   'fixed-assets',
@@ -1097,6 +1103,8 @@ const bookQuery = s.object({
   party: s.optional(s.string({ max: 200 })),
   format: s.optional(s.enum(['json', 'csv'] as const)),
 });
+// #112 part 1.
+const householdQuery = s.object({ from: s.date(), to: s.date() });
 // #114 round 3.
 const einvoicesQuery = s.object({
   invoice: s.optional(s.string({ max: 140 })),
@@ -1904,6 +1912,41 @@ const ROUTES: Record<
           format: q.format,
         })
       ),
+    };
+  },
+
+  // #112 part 1: the household's page, in one read. The threshold is as at
+  // `to`; a year its table lacks is said in thresholdRefusal, not refused.
+  async household(fyo, query) {
+    const q = parse<InferShape<typeof householdQuery.shape>>(
+      householdQuery,
+      query
+    );
+    period(q.from, q.to);
+    await requireHousehold(fyo);
+    let threshold: unknown = null;
+    let thresholdRefusal: string | null = null;
+    try {
+      threshold = await read(fyo, 'get_household_threshold', { asOf: q.to });
+    } catch (e) {
+      if (!(e instanceof AgentToolError) || e.code !== 'VALIDATION_ERROR')
+        throw e;
+      thresholdRefusal = e.message;
+    }
+    return {
+      household: {
+        from: q.from,
+        to: q.to,
+        threshold,
+        thresholdRefusal,
+        taxStatus: await read(fyo, 'get_household_tax_status', { asOf: q.to }),
+        cash: await householdCashInOut(fyo, q.from, q.to),
+        book: await read(fyo, 'get_accounting_book', {
+          book: 'VN-S1a-HKD',
+          fromDate: q.from,
+          toDate: q.to,
+        }),
+      },
     };
   },
 

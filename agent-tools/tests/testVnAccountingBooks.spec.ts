@@ -212,7 +212,21 @@ test('setup: 2025 and 2026 on a TT133 company', async (t) => {
 });
 
 test('listed: seven TT133 books, previews, secondary, applying here', async (t) => {
-  const list = await read('list_accounting_books', {});
+  const all = await read('list_accounting_books', {});
+  // #112: Circular 152's household books are listed too, not applying here.
+  t.deepEqual(
+    all.books
+      .filter((b: Any) => /-HKD$/.test(b.id))
+      .map((b: Any) => [b.id, b.applies]),
+    [
+      ['VN-S1a-HKD', false],
+      ['VN-S2a-HKD', false],
+    ],
+    "the household books are listed, and don't apply to a TT133 company"
+  );
+  const list = {
+    books: all.books.filter((b: Any) => !/-HKD$/.test(b.id)),
+  };
   t.deepEqual(
     list.books.map((b: Any) => b.id),
     [

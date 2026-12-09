@@ -57,6 +57,8 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   // #108 part 3: the accounting books.
   'accounting-books': '/api/view/accounting-books',
   'accounting-book': '/api/view/accounting-book',
+  // #112 part 1: a household business's page.
+  household: '/api/view/household',
   'cash-flow': '/api/view/cash-flow',
   'changes-in-equity': '/api/view/changes-in-equity',
   'fixed-assets': '/api/view/fixed-assets',
