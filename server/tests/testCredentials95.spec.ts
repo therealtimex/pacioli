@@ -381,6 +381,10 @@ const VIEWER_ALLOWED = new Set([
     'donor-restrictions',
     // #114 round 3 (lead answer to tools r132): e-invoice states.
     'einvoices',
+    // task 99 v2 (lead's decision, 2026-12-09): the Form 990 and
+    // Schedule C previews read like the other tax pages.
+    'form-990-summary',
+    'schedule-c-summary',
   ].map((v) => `GET /api/view/${v}`),
   // r183: pit-return reads with a JSON body (its GET answers USE_POST).
   'POST /api/view/pit-return',

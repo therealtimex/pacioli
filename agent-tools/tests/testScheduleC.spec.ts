@@ -20,6 +20,7 @@ import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { ModelNameEnum } from 'models/types';
 import {
+  defaultScheduleCLine,
   SCHEDULE_C_LINE_VALUES,
   SCHEDULE_C_PREVIEW_NOTE,
   SCHEDULE_C_YEARS,
@@ -458,7 +459,46 @@ test('outside Schedule C, unmapped, stock and the received 1099s', async (t) => 
   );
 });
 
+test('v2 (verifier note 2): every Standard-chart income and expense account a US company gets has a default', async (t) => {
+  const rows = (await fyo.db.getAllRaw('Account', {
+    fields: ['name', 'rootType', 'accountType', 'isGroup'],
+  })) as Any[];
+  const leaves = rows.filter(
+    (r) =>
+      !r.isGroup &&
+      (r.rootType === 'Income' || r.rootType === 'Expense') &&
+      !['Software Subscriptions', 'Client Meals'].includes(r.name)
+  );
+  t.deepEqual(
+    leaves.filter((r) => !defaultScheduleCLine(r)).map((r) => r.name),
+    [],
+    'none is left unmapped'
+  );
+  const of = (name: string) => {
+    const d = defaultScheduleCLine(rows.find((r) => r.name === name));
+    return [d?.line, d?.by, d?.why ?? null];
+  };
+  t.deepEqual(
+    [of('Discounts'), of('Cash Over/Short'), of('Gain/Loss on Asset Disposal')],
+    [
+      ['2', 'standard', null],
+      ['27b', 'standard', null],
+      [
+        'outside',
+        'standard',
+        'the sale or disposal of a business asset: Form 4797 (Sales of Business Property), not Schedule C',
+      ],
+    ],
+    'Discounts on 2, Cash Over/Short on 27b, an asset disposal outside (Form 4797)'
+  );
+});
+
 test('the schema field takes exactly the table’s account lines and outside', (t) => {
+  t.equal(
+    (usAccount.fields[0] as { hidden?: boolean }).hidden,
+    true,
+    'core-dev S4-2: hidden on the account form (set by set_account_schedule_c_line only)'
+  );
   t.deepEqual(
     usAccount.fields[0].options.map((o) => o.value),
     ['', ...SCHEDULE_C_LINE_VALUES],

@@ -445,7 +445,7 @@ test('task 99 4: Print is the browser’s, of the summary only', async (t) => {
   );
 });
 
-test('task 99 5: Reports → Schedule C for a US sole proprietor only; not a viewer’s', async (t) => {
+test('task 99 5: Reports → Schedule C for a US sole proprietor only; a viewer reads it too', async (t) => {
   const navFor = async (country: string, type: string | null) => {
     asOwner('en', country, type);
     const n = await mountPage(path.join(src, 'components/NavBar.vue'), {
@@ -485,8 +485,8 @@ test('task 99 5: Reports → Schedule C for a US sole proprietor only; not a vie
         kind: { view: 'schedule-c-summary', params: {} },
       } as Any),
     ],
-    [false, 'scheduleC.title', en()['nav.scheduleC']],
-    'a viewer doesn’t open it (as Form 990’s view); the tab’s title; a named approver’s read in words'
+    [true, 'scheduleC.title', en()['nav.scheduleC']],
+    'a viewer opens it (lead’s decision, v2); the tab’s title; a named approver’s read in words'
   );
 });
 
