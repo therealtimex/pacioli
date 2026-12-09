@@ -22,6 +22,7 @@ import {
   statusColor,
 } from 'models/helpers';
 import { Transactional } from 'models/Transactional/Transactional';
+import { releasePayrollRunsOf } from 'models/payroll/payrollRun';
 import { Money } from 'pesa';
 import { LedgerPosting } from '../../Transactional/LedgerPosting';
 import {
@@ -47,6 +48,16 @@ export class JournalEntry extends Transactional {
   accounts?: Doc[];
   /** Pacioli (Spike 04 r2 item 10): set on a revaluation draft. */
   revaluationBasis?: string;
+
+  /**
+   * #103 (agent-dev's r185 ask): a run's accrual or net-pay draft can be
+   * deleted; its PayrollRun is released first (models/payroll/payrollRun.ts).
+   * Transactional.beforeDelete refuses a posted entry before this runs.
+   */
+  async beforeDelete(): Promise<void> {
+    await super.beforeDelete();
+    if (this.name) await releasePayrollRunsOf(this.fyo, this.name);
+  }
 
   async getPosting() {
     const posting: LedgerPosting = new LedgerPosting(this, this.fyo);
