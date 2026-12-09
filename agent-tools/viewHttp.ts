@@ -1100,7 +1100,9 @@ const vatReturnQuery = s.object({
 });
 const citQuartersQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
-  annualEstimate: s.string({ max: 40 }),
+  annualEstimate: amountParam(
+    'Optional (agent r186): without it or annualFinalised the 80% isn’t measured.'
+  ),
   annualFinalised: amountParam('03/TNDN, once known.'),
   priorYearInQ1: amountParam('An earlier year’s tax booked in Q1 (r183).'),
   citAccount: s.optional(s.string({ max: 40 })),

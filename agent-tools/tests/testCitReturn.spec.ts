@@ -370,6 +370,26 @@ test('Decree 141/2026 Art. 2: the exemption is a note, never applied', async (t)
       /not changed/.test(may.message),
     'CIT_MAY_BE_EXEMPT, naming the linked-company exclusion'
   );
+  // agent r186 (verify r140 S4-1): a shortfall names the exemption.
+  const s27 = await run('get_cit_quarters', {
+    year: 2027,
+    annualEstimate: '100000000',
+  });
+  const short27 = (s27.issues as Any[]).find(
+    (i) => i.code === 'CIT_PROVISIONAL_SHORT'
+  );
+  t.ok(short27, '2027 against 100,000,000: short');
+  t.equal(short27?.exemptionIssue, 'CIT_MAY_BE_EXEMPT', 'naming the exemption');
+  t.ok(
+    /no provisional payment is due/.test(short27?.message) &&
+      /Art\. 4\.2/.test(short27?.message),
+    'in words: no provisional payment is due if exempt'
+  );
+  t.deepEqual(
+    [short27?.required, short27?.paid, short27?.shortfall],
+    ['80000000.00', '5000000.00', '75000000.00'],
+    'the figures are unchanged: 80% of 100,000,000 less 5,000,000 paid'
+  );
   const r27 = await run('get_cit_return', { year: 2027 });
   t.ok(codes(r27).includes('CIT_MAY_BE_EXEMPT'), '03/TNDN carries it too');
 
@@ -399,6 +419,19 @@ test('Decree 141/2026 Art. 2: the exemption is a note, never applied', async (t)
       /^CIT_(MAY_BE_EXEMPT|EXEMPTION_CHECK)$/.test(i.code)
     ),
     'and no exemption issue'
+  );
+  const s29 = await run('get_cit_quarters', {
+    year: 2029,
+    annualEstimate: '100000000',
+  });
+  const short29 = (s29.issues as Any[]).find(
+    (i) => i.code === 'CIT_PROVISIONAL_SHORT'
+  );
+  t.ok(
+    short29 &&
+      !('exemptionIssue' in short29) &&
+      !/Decree 141/.test(short29.message),
+    '2029 short: no exemption named'
   );
 });
 

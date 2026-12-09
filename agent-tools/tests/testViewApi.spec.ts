@@ -950,6 +950,14 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
     }),
     'cit-quarters with priorYearInQ1 = the tool'
   );
+  // agent r186: annualEstimate is optional.
+  const citBare = await api('/api/view/cit-quarters?year=2026');
+  t.equal(citBare.status, 200, 'no annualEstimate: 200');
+  t.deepEqual(
+    citBare.body.citQuarters,
+    await run('get_cit_quarters', { year: 2026 }),
+    'cit-quarters without an estimate = the tool'
+  );
   t.equal(
     citPrior.body.citQuarters.deadline.confirmed,
     false,

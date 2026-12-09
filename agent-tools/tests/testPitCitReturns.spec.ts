@@ -671,4 +671,53 @@ test('get_cit_quarters: refusals', async (t) => {
   t.equal(neg?.details?.field, 'annualEstimate', 'a negative estimate');
 });
 
+// agent r186 (ui r143, Product/UX S4): annualEstimate is optional.
+test('get_cit_quarters: without annualEstimate the 80% isn’t measured', async (t) => {
+  const r = await run('get_cit_quarters', { year: 2026 });
+  const withEstimate = await run('get_cit_quarters', {
+    year: 2026,
+    annualEstimate: '50000000',
+  });
+  t.deepEqual(
+    r.quarters,
+    withEstimate.quarters,
+    'the quarters are read the same'
+  );
+  t.deepEqual(r.ledger, withEstimate.ledger, 'and the ledger');
+  t.deepEqual(
+    [
+      r.yearTotals.annualEstimate,
+      r.yearTotals.requiredShare,
+      r.yearTotals.meetsShare,
+      r.yearTotals.provisionalPaidPercent,
+      r.yearTotals.setAsidePercentOfEstimate,
+    ],
+    [null, null, null, null, null],
+    'no estimate, no share, no percentages'
+  );
+  t.ok(/isn’t measured/.test(r.yearTotals.shareNotMeasured), 'it says so');
+  t.notOk(
+    (r.issues as Any[]).some((i) =>
+      ['CIT_PROVISIONAL_SHORT', 'CIT_SHARE_NEEDS_DEADLINE'].includes(i.code)
+    ),
+    'and raises no share issue'
+  );
+  t.ok(
+    (withEstimate.issues as Any[]).some(
+      (i) => i.code === 'CIT_PROVISIONAL_SHORT'
+    ),
+    'while the same year against 50,000,000 is short'
+  );
+  t.notOk('shareNotMeasured' in withEstimate.yearTotals, 'measured: no note');
+  const fin = await run('get_cit_quarters', {
+    year: 2026,
+    annualFinalised: '50000000',
+  });
+  t.deepEqual(
+    [fin.yearTotals.annualEstimate, fin.yearTotals.requiredShare.of],
+    [null, 'annualFinalised'],
+    'annualFinalised alone: measured against it'
+  );
+});
+
 closeTestFyo(fyo, __filename);
