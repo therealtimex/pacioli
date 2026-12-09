@@ -26,6 +26,14 @@
  *   unknown record waits. Only the first send and the authority-code check
  *   of an issued invoice run on their own. Never for an invoice cancelled in
  *   the books (S3-3): the retry refuses it, and a send re-reads it first.
+ * - **Credit notes (round 6a, contract-114-6a §4, §5):** a posted credit
+ *   note whose approval signed an adjusting block (adjusting.ts) gets its
+ *   own record, `EINV-<creditNote>-adjusting`, `kind: 'adjusting'`,
+ *   `adjusts` its original. Originals are sent first; an adjusting record
+ *   waits, queued, while its original's e-invoice isn't issued. The owner's
+ *   retry of an original is refused while a posted credit note points at it
+ *   (a credit note posted before 6a): it would issue the full amount next to
+ *   the decrease.
  * - **Credentials** come from `deps.credentials` (the environment) at each
  *   send and are never stored, logged or put in a message. A provider's own
  *   words (an error, or a refusal's message) are stored masked: first line,
@@ -35,7 +43,13 @@ import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
 import { storedCalendarDate } from 'utils/dates';
 import { createHash } from 'crypto';
-import { einvoiceSettings, EInvoiceSettings, originalRequest } from './request';
+import { signedAdjustingOf, signedKindOf } from './adjusting';
+import {
+  adjustingRequest,
+  einvoiceSettings,
+  EInvoiceSettings,
+  originalRequest,
+} from './request';
 import type {
   EInvoiceProvider,
   IssueOutcome,
@@ -59,6 +73,8 @@ export interface IssueRecord {
   name: string;
   invoice: string;
   kind: string;
+  /** An adjusting record: the original sales invoice it adjusts. */
+  adjusts: string | null;
   provider: string;
   clientRef: string;
   status: IssueStatus;
@@ -91,12 +107,16 @@ export interface WorkerDeps {
   timeoutMs: number;
 }
 
-export const issueName = (invoice: string) => `EINV-${invoice}-original`;
+export const issueName = (
+  invoice: string,
+  kind: 'original' | 'adjusting' = 'original'
+) => `EINV-${invoice}-${kind}`;
 
 const FIELDS = [
   'name',
   'invoice',
   'kind',
+  'adjusts',
   'provider',
   'clientRef',
   'status',
@@ -125,6 +145,7 @@ function recordOf(r: Record<string, unknown>): IssueRecord {
     name: String(r.name),
     invoice: String(r.invoice),
     kind: String(r.kind),
+    adjusts: s('adjusts'),
     provider: String(r.provider),
     clientRef: String(r.clientRef),
     status: String(r.status) as IssueStatus,
@@ -183,17 +204,35 @@ async function update(
   return { ...rec, ...values, events } as IssueRecord;
 }
 
-/** Why a sales invoice is not one to issue (round 3: the status tool too). */
+/**
+ * Why a sales invoice is not one to issue (round 3: the status tool too).
+ * Round 6a (contract-114-6a §1, §6): a credit note's reasons replace
+ * `credit-note`: its original has no e-invoice from Pacioli
+ * (`original-not-issued-here`), or one that is pending or refused (a credit
+ * note posted before 6a: C refuses those now), or the credit note's own
+ * approval signed no adjusting block (`not-signed`: posted before 6a).
+ */
 export type NotIssuedReason =
   | 'einvoicing-off'
   | 'draft'
   | 'cancelled'
   | 'no-date'
   | 'before-einvoice-from'
-  | 'credit-note'
   | 'till-sale'
   | 'has-series'
-  | 'not-signed';
+  | 'not-signed'
+  | 'original-not-issued-here'
+  | 'original-pending'
+  | 'original-refused';
+
+/**
+ * A credit note's original, as whyNotIssued reads it: its newest `original`
+ * record (or none), and whether its approval signed an original block.
+ */
+export interface OriginalState {
+  record: IssueRecord | null;
+  signed: boolean;
+}
 
 /** The SalesInvoice fields whyNotIssued reads in every company. */
 const SWEEP_FIELDS = [
@@ -224,15 +263,18 @@ export function sweepFields(settings: EInvoiceSettings | null): string[] {
 
 /**
  * Why this sales invoice is not one to issue, or null when it is: posted, not
- * cancelled, dated from einvoiceFrom, an original (not a credit note), not a
- * till sale (plan §0 c), with no series or number already (issued
- * elsewhere: imported from XML), and approved with an e-invoice block
- * (`einvoiceSnapshot`: `not-signed` when its approval signed none, e.g.
- * posted before e-invoicing covered it). `r` holds `sweepFields(settings)`.
+ * cancelled, dated from einvoiceFrom, not a till sale (plan §0 c), with no
+ * series or number already (issued elsewhere: imported from XML), and
+ * approved with an e-invoice block (`einvoiceSnapshot`: `not-signed` when its
+ * approval signed none, e.g. posted before e-invoicing covered it): an
+ * original block for an invoice, an adjusting one for a credit note (round
+ * 6a). A credit note without one says why from its original
+ * (`originalOf`: originalStates). `r` holds `sweepFields(settings)`.
  */
 export function whyNotIssued(
   r: Record<string, unknown>,
-  settings: EInvoiceSettings | null
+  settings: EInvoiceSettings | null,
+  originalOf: (invoice: string) => OriginalState | undefined = () => undefined
 ): NotIssuedReason | null {
   if (!settings) return 'einvoicing-off';
   if (!r.submitted) return 'draft';
@@ -240,27 +282,92 @@ export function whyNotIssued(
   const date = storedCalendarDate(r.date as string);
   if (!date) return 'no-date';
   if (date < settings.from) return 'before-einvoice-from';
-  if (r.returnAgainst) return 'credit-note';
   if (r.tillSession) return 'till-sale';
   if (r.invoiceSeries || r.invoiceNumber) return 'has-series';
-  if (typeof r.einvoiceSnapshot !== 'string' || !r.einvoiceSnapshot.trim())
+  if (r.returnAgainst) {
+    if (signedAdjustingOf(r.einvoiceSnapshot)) return null;
+    const o = originalOf(String(r.returnAgainst));
+    const st = o?.record?.status;
+    if (!st) return o?.signed ? 'original-pending' : 'original-not-issued-here';
+    if (st === 'refused') return 'original-refused';
+    if (st !== 'issued') return 'original-pending';
     return 'not-signed';
+  }
+  if (signedKindOf(r.einvoiceSnapshot) !== 'original') return 'not-signed';
   return null;
 }
 
 /**
+ * Each credit note's original among `rows` (sweepFields rows): its newest
+ * `original` record and whether it signed an original block. Empty while
+ * e-invoicing is off (`settings` null): `einvoiceSnapshot` is a Vietnamese
+ * column (tools r133), and whyNotIssued answers einvoicing-off first.
+ */
+export async function originalStates(
+  fyo: Fyo,
+  rows: Record<string, unknown>[],
+  settings: EInvoiceSettings | null
+): Promise<Map<string, OriginalState>> {
+  const wanted = [
+    ...new Set(
+      rows
+        .map((r) => r.returnAgainst)
+        .filter((x): x is string => typeof x === 'string' && x !== '')
+    ),
+  ];
+  const out = new Map<string, OriginalState>();
+  if (!settings || !wanted.length) return out;
+  const records = await listIssues(fyo, {
+    invoice: ['in', wanted],
+    kind: 'original',
+  });
+  const snaps = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name', 'einvoiceSnapshot'],
+    filters: { name: ['in', wanted] },
+  })) as { name: string; einvoiceSnapshot?: unknown }[];
+  for (const name of wanted) {
+    // listIssues is oldest first: the newest is the last.
+    const mine = records.filter((x) => x.invoice === name);
+    out.set(name, {
+      record: mine[mine.length - 1] ?? null,
+      signed:
+        signedKindOf(snaps.find((x) => x.name === name)?.einvoiceSnapshot) ===
+        'original',
+    });
+  }
+  return out;
+}
+
+/** Date, then name: the order invoices are queued and sent in. */
+export function byDateThenName(
+  a: Record<string, unknown>,
+  b: Record<string, unknown>
+): number {
+  const da = storedCalendarDate(a.date as string) ?? '';
+  const db = storedCalendarDate(b.date as string) ?? '';
+  if (da !== db) return da < db ? -1 : 1;
+  return String(a.name).localeCompare(String(b.name));
+}
+
+/**
  * The posted sales invoices to issue that have no record yet: queued, each
- * with its request stored (and its SHA-256), in date then name order.
+ * with its request stored (and its SHA-256). Originals first, then credit
+ * notes' adjusting records (round 6a), each by date then name.
  */
 export async function sweep(fyo: Fyo): Promise<string[]> {
   const settings = await einvoiceSettings(fyo);
   if (!settings) return [];
-  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+  const all = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
     fields: sweepFields(settings),
     filters: { submitted: true, cancelled: false },
     orderBy: 'date',
     order: 'asc',
   })) as Record<string, unknown>[];
+  const rows = [
+    ...all.filter((r) => !r.returnAgainst).sort(byDateThenName),
+    ...all.filter((r) => r.returnAgainst).sort(byDateThenName),
+  ];
+  const originals = await originalStates(fyo, rows, settings);
   const have = new Set(
     (
       (await fyo.db.getAllRaw(ISSUE, { fields: ['invoice'] })) as {
@@ -271,14 +378,19 @@ export async function sweep(fyo: Fyo): Promise<string[]> {
   const queued: string[] = [];
   for (const r of rows) {
     const name = String(r.name);
-    if (have.has(name) || whyNotIssued(r, settings)) continue;
-    const req = await originalRequest(fyo, name, settings);
+    if (have.has(name) || whyNotIssued(r, settings, (o) => originals.get(o)))
+      continue;
+    const adjusting = Boolean(r.returnAgainst);
+    const req = adjusting
+      ? await adjustingRequest(fyo, name, settings)
+      : await originalRequest(fyo, name, settings);
     const request = JSON.stringify(req);
     await fyo.doc
       .getNewDoc(ISSUE, {
-        name: issueName(name),
+        name: issueName(name, adjusting ? 'adjusting' : 'original'),
         invoice: name,
-        kind: 'original',
+        kind: adjusting ? 'adjusting' : 'original',
+        ...(adjusting ? { adjusts: String(r.returnAgainst) } : {}),
         provider: settings.provider,
         clientRef: req.clientRef,
         request,
@@ -439,8 +551,8 @@ async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
   const polled = new Set<string>();
   for (;;) {
     const next = await deps.enqueue(async () => {
-      const queued = await listIssues(fyo, { status: 'queued' });
-      if (queued[0]) return queued[0];
+      const queued = await nextQueued(fyo);
+      if (queued) return queued;
       const waiting = (await listIssues(fyo, { status: 'awaiting-code' })).find(
         (r) => !polled.has(r.name)
       );
@@ -452,6 +564,45 @@ async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
       await checkCode(fyo, next, deps);
     } else await send(fyo, next, deps);
   }
+}
+
+/**
+ * The next queued record to send: an original first (oldest record first),
+ * then an adjusting one whose original's e-invoice is issued. An adjusting
+ * record whose original isn't issued waits, queued (contract-114-6a §5).
+ */
+async function nextQueued(fyo: Fyo): Promise<IssueRecord | null> {
+  const queued = await listIssues(fyo, { status: 'queued' });
+  const original = queued.find((r) => r.kind !== 'adjusting');
+  if (original) return original;
+  for (const r of queued) {
+    if (r.adjusts && (await originalIssued(fyo, r.adjusts))) return r;
+  }
+  return null;
+}
+
+/** Whether sales invoice `invoice`'s newest original e-invoice is issued. */
+export async function originalIssued(
+  fyo: Fyo,
+  invoice: string
+): Promise<boolean> {
+  const mine = await listIssues(fyo, { invoice, kind: 'original' });
+  return mine[mine.length - 1]?.status === 'issued';
+}
+
+/**
+ * contract-114-6a §5: the posted credit notes (submitted, not cancelled) that
+ * point at sales invoice `invoice`, by name.
+ */
+export async function postedCreditNotesOf(
+  fyo: Fyo,
+  invoice: string
+): Promise<string[]> {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: ['name'],
+    filters: { returnAgainst: invoice, submitted: true, cancelled: false },
+  })) as { name: string }[];
+  return rows.map((r) => r.name).sort();
 }
 
 async function refusedHere(
@@ -647,7 +798,7 @@ export async function retryIssue(
   if (!rec)
     throw new RetryRefused(
       'NOT_FOUND',
-      `${invoice} has no e-invoice record: it isn't posted, or isn't one Pacioli issues (e-invoicing off, before einvoiceFrom, a credit note, a till sale, or issued elsewhere).`
+      `${invoice} has no e-invoice record: it isn't posted, or isn't one Pacioli issues (e-invoicing off, before einvoiceFrom, a till sale, issued elsewhere, or a credit note without an adjusting e-invoice).`
     );
   if (rec.status !== 'refused' && rec.status !== 'unknown')
     throw new RetryRefused(
@@ -662,6 +813,21 @@ export async function retryIssue(
       'CONFLICT',
       `${invoice} is cancelled in the books: there is nothing to issue, so its ${rec.status} e-invoice isn't retried. Nothing was queued.`
     );
+  // contract-114-6a §5: an original with a posted credit note against it (one
+  // posted before 6a, while this e-invoice was refused or unknown): a retry
+  // would issue the full amount next to the decrease.
+  if (rec.kind === 'original') {
+    const notes = await postedCreditNotesOf(fyo, invoice);
+    if (notes.length)
+      throw new RetryRefused(
+        'CONFLICT',
+        `${invoice} has a posted credit note (${notes.join(
+          ', '
+        )}) made while its e-invoice was ${
+          rec.status
+        }; retrying would issue the full amount next to it. Cancel the credit note first, then retry. Nothing was queued.`
+      );
+  }
   return update(
     fyo,
     rec,

@@ -12,7 +12,9 @@
  * `not-found` allows sending again, with the same `clientRef` (the
  * provider's transaction id, Viettel's transactionUuid).
  *
- * Round 1: originals only (no adjusting or replacing, no cancel, no till).
+ * Round 1: originals. Round 6a (contract-114-6a §5): adjusting e-invoices for
+ * credit notes (`kind: 'adjusting'`, `original`, `adjustment: 'decrease'`,
+ * the amounts negative). No replacing, no cancel, no till yet.
  */
 import { createHash } from 'crypto';
 
@@ -39,6 +41,22 @@ export interface IssueLine {
   vatRate: number | null;
 }
 
+/**
+ * The e-invoice an adjusting one adjusts, as its credit note's approval
+ * signed it (contract-114-6a §2: the block's `original`).
+ */
+export interface IssueOriginalRef {
+  /** Pacioli's name of the original sales invoice. */
+  invoice: string;
+  template: string | null;
+  series: string;
+  number: string;
+  /** The original invoice's date (calendar day). */
+  date: string;
+  /** The tax authority's code; null only if awaiting-code ever allows it. */
+  authorityCode: string | null;
+}
+
 export interface IssueRequest {
   /** Pacioli's id for this send, the provider's transaction id. */
   clientRef: string;
@@ -56,6 +74,13 @@ export interface IssueRequest {
   /** The tax rows as posted (rate, amount). */
   vat: { rate: number; amount: string }[];
   totals: { beforeVat: string; vat: string; total: string };
+  /** `adjusting` only: the e-invoice it adjusts, as signed. */
+  original?: IssueOriginalRef;
+  /**
+   * `adjusting` only: a credit note decreases (Circular 91/2026 Art. 10: a
+   * decrease is a negative number; `lines[].amount`, `vat` and `totals` are).
+   */
+  adjustment?: 'decrease';
 }
 
 export type IssueOutcome =
