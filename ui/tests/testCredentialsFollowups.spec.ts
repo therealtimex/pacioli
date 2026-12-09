@@ -524,11 +524,35 @@ test('#95 r139 S4 2: a blocked route says one line', async (t) => {
   t.equal(f('approver', false, 'settings'), null, 'the owner: nothing');
   const en = words('en');
   t.equal(en['route.blocked.owner'], 'That page is for the owner.');
-  // The router sets it when it sends a sign-in elsewhere.
+  // The line, page to page (lib/credentials nextBlocked, the router's).
+  t.equal(typeof lib.nextBlocked, 'function', 'nextBlocked');
+  const next = lib.nextBlocked ?? (() => undefined);
+  t.equal(
+    next('approver', true, 'settings', false, ''),
+    'route.blocked.owner',
+    'sent away: said'
+  );
+  t.equal(
+    next('approver', true, 'home', true, 'route.blocked.owner'),
+    'route.blocked.owner',
+    'kept on the page it was sent to'
+  );
+  t.equal(
+    next('approver', true, 'list', false, 'route.blocked.owner'),
+    '',
+    'gone on the next page'
+  );
+  t.equal(
+    next('approver', false, 'settings', false, ''),
+    '',
+    'the owner: never'
+  );
   const router = fs.readFileSync(path.join(src, 'router.ts'), 'utf8');
   t.ok(
-    /session\.blocked\s*=\s*blockedNoticeFor\(/.test(router),
-    'the router says why it redirected'
+    /session\.blocked = nextBlocked\(\s*session\.role,\s*named,\s*toName,\s*Boolean\(to\.redirectedFrom\),\s*session\.blocked\s*\);/.test(
+      router
+    ),
+    'the router sets it on every navigation'
   );
   // The shell shows it.
   as('viewer', 'en', 'Sample Viewer');
