@@ -105,7 +105,8 @@ For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026
 | 3                      | the ledger's federal income tax withheld                                                                            |
 | 7                      | fractions of cents: the ledger's Social Security and Medicare less line 5e                                          |
 | 5f, 8, 9, 11           | 0: not in the books                                                                                                 |
-| 13                     | the deposits that cleared this quarter's taxes, whenever made                                                       |
+| 13                     | the deposits that cleared this quarter's taxes, whenever made, plus what a deposit paid beyond them                 |
+| 14, 15a                | the balance due, or the overpayment                                                                                 |
 | 16                     | under $2,500; the months (monthly); or the days, for Schedule B (semiweekly)                                        |
 
 **Ties:**
