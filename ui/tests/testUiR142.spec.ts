@@ -396,6 +396,18 @@ for (const lang of LANGS) {
   });
 }
 
+test('ui r142 1g: live check: the type field spans the form’s row, so its long names fit', (t) => {
+  for (const file of ['SetupCompany.vue', 'Companies.vue']) {
+    const src = fs.readFileSync(path.join(pages, file), 'utf8');
+    const open = src.slice(
+      src.lastIndexOf('<div', src.indexOf('data-field="organizationType"')),
+      src.indexOf('data-field="organizationType"')
+    );
+    t.ok(/sm:col-span-2/.test(open), `${file}: the whole row at sm and up`);
+  }
+  t.end();
+});
+
 test('ui r142 1c: New company has the type field too', async (t) => {
   asOwner('en', 'United States');
   const page = await mountPage(path.join(pages, 'Companies.vue'), {
