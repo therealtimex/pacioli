@@ -71,7 +71,10 @@ import {
   fiscalYearEnd,
   fiscalYearStartFrom,
   offersNonprofitChart,
+  typesOf,
+  withOrganizationType,
 } from '../lib/setup';
+import { typeOptionText } from '../lib/organizationType';
 import SetupTimeZone from '../components/SetupTimeZone.vue';
 import { checkZoneField } from '../lib/zone';
 import { today, when, whenBare, zoned } from '../lib/format';
@@ -177,6 +180,12 @@ function chooseCountry(name: string) {
   const c = countries.value.find((x) => x.name === name);
   if (c) Object.assign(form, withCountry(form, c, today()));
   else form.country = name;
+}
+/** issue 107/98 (core r95): the chosen country's types; a type brings its chart. */
+const types = computed(() => typesOf(chosen.value));
+function chooseType(v: string) {
+  if (chosen.value)
+    Object.assign(form, withOrganizationType(form, chosen.value, v));
 }
 // Either day of the fiscal year fills the other (one year apart).
 function setStart(v: string) {
@@ -1403,8 +1412,46 @@ function switchCompany() {
               t(issues.currency)
             }}</FieldError>
           </div>
+          <!-- issue 107/98 (core r95): as on the setup page. -->
           <div
-            v-if="chosen?.charts.length"
+            v-if="types.length"
+            class="space-y-1"
+            data-field="organizationType"
+          >
+            <Label for="companies-org-type">{{ t('setup.orgType') }}</Label>
+            <Select
+              id="companies-org-type"
+              :model-value="form.organizationType ?? ''"
+              class="w-full max-w-full"
+              :aria-invalid="!!issues.organizationType"
+              aria-describedby="companies-chart-of-type"
+              data-test="companies-new-org-type"
+              @update:model-value="(v) => chooseType(String(v))"
+            >
+              <option
+                v-for="o in types"
+                :key="o.value"
+                :value="o.value"
+                :disabled="!o.available"
+              >
+                {{ typeOptionText(o, t) }}
+              </option>
+            </Select>
+            <HelpText
+              id="companies-chart-of-type"
+              data-test="companies-chart-of-type"
+              >{{
+                t('setup.chartOfType', { chart: form.chartOfAccounts })
+              }}</HelpText
+            >
+            <FieldError
+              v-if="issues.organizationType"
+              field="organizationType"
+              >{{ t(issues.organizationType) }}</FieldError
+            >
+          </div>
+          <div
+            v-else-if="chosen?.charts.length"
             class="space-y-1"
             data-field="chartOfAccounts"
           >

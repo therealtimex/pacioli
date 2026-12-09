@@ -20,7 +20,7 @@
  * there is no picker across tokens, and no token is kept for another
  * company. No Vue, no DOM.
  */
-import { fiscalYearFor, SETUP_REFUSALS, setupBody, setupIssues } from './setup';
+import { formFor, SETUP_REFUSALS, setupBody, setupIssues } from './setup';
 import type { SetupCountry, SetupForm } from './setup';
 
 export interface SessionCompany {
@@ -227,15 +227,11 @@ export function withCountry(
   country: SetupCountry,
   today: string
 ): NewCompanyForm {
-  const fy = fiscalYearFor(country.fiscalYearStart, today);
+  // The setup page's defaults (and issue 107/98's type with its chart), the
+  // name and id kept.
   return {
-    ...f,
-    country: country.name,
-    currency: country.currency ?? '',
-    fiscalYearStart: fy.start,
-    fiscalYearEnd: fy.end,
-    chartOfAccounts: country.defaultChart ?? country.charts[0] ?? '',
-    timeZone: '',
+    ...formFor(country, today, f.companyName),
+    id: f.id,
   };
 }
 

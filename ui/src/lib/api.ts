@@ -18,7 +18,12 @@ import type { SignInHelp } from './signin';
 import type { PeriodLock } from './periodClose';
 import type { DonorLetterOut } from './donors';
 import { dispositionName, sourceState } from './sources';
-import type { ClaimedToken, CreatedCompany, SetupStatus } from './setup';
+import type {
+  ClaimedToken,
+  CreatedCompany,
+  OrganizationTypeOption,
+  SetupStatus,
+} from './setup';
 import type {
   ClosePreview,
   CloseResult,
@@ -913,6 +918,8 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
          * approver's `APC-…`; null: unknown (as before #95).
          */
         agentDraftsFor?: string | null;
+        /** issue 107/98: the organization's type; the owner's approval. */
+        organizationType?: string;
         approverId: string;
         approverKind: ApproverKind;
         reason: string;
@@ -1049,6 +1056,12 @@ export interface ApprovalSettings {
    * approver's `APC-…`); null: not said. Absent from an older server.
    */
   agentDraftsFor?: string | null;
+  /**
+   * issue 107/98 (core r95): the organization's type (null: none, e.g. Vietnam
+   * on the Standard chart), and the country's list ([] for most).
+   */
+  organizationType?: string | null;
+  organizationTypes?: OrganizationTypeOption[];
 }
 
 /** One approver action (#11): a recorded change of an approval setting. */

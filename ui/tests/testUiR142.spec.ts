@@ -43,7 +43,8 @@ function ses() {
         configurable: true,
         value: { language: 'en', clipboard: { writeText: async () => {} } },
       });
-    if (!('window' in g))
+    // Another spec may leave `window` declared but undefined.
+    if (!g.window)
       g.window = {
         addEventListener() {},
         removeEventListener() {},
@@ -284,7 +285,7 @@ test('ui r142 1a: the setup form takes the type, and the type decides the chart'
   );
   const india = s.formFor(INDIA as Any, '2026-12-09');
   t.deepEqual(
-    [india.organizationType, 'organizationType' in s.setupBody(india)],
+    [india.organizationType ?? '', 'organizationType' in s.setupBody(india)],
     ['', false],
     'a country with no types: none, and none sent'
   );
@@ -297,7 +298,7 @@ test('ui r142 1a: the setup form takes the type, and the type decides the chart'
     '2026-12-09'
   );
   t.deepEqual(
-    [older.organizationType, older.chartOfAccounts],
+    [older.organizationType ?? '', older.chartOfAccounts],
     ['', STANDARD],
     'an older server (no list): as before'
   );
@@ -754,51 +755,42 @@ test('ui r142 3b: the guard is in useLoad, and no two routes share a page that l
 /* ------------------------------------------------------------------ */
 
 test('ui r142 4: a CSV download starts with a UTF-8 BOM, once; other files and the CSV text as they are', async (t) => {
-  const g = globalThis as Any;
-  const blobs: Blob[] = [];
-  const savedUrl = g.URL.createObjectURL;
-  const savedRevoke = g.URL.revokeObjectURL;
-  const hadDocument = 'document' in g;
-  const savedDocument = g.document;
-  g.URL.createObjectURL = (b: Blob) => {
-    blobs.push(b);
-    return 'blob:synthetic';
-  };
-  g.URL.revokeObjectURL = () => {};
-  g.document = {
-    createElement: () => ({ click() {}, remove() {} }),
-    body: { append() {} },
-  };
-  try {
-    const { downloadText } = await import('../src/lib/download');
-    const bytes = async (b: Blob) => [...new Uint8Array(await b.arrayBuffer())];
-    downloadText('indicator,label\r\n21,"Không phát sinh"\r\n', 'a.csv');
-    downloadText('\uFEFFalready,marked\r\n', 'b.csv');
-    downloadText('plain text', 'c.txt', 'text/plain');
-    const [a, b, c] = await Promise.all(blobs.map(bytes));
-    t.deepEqual(
-      a.slice(0, 4),
-      [0xef, 0xbb, 0xbf, 0x69],
-      'a CSV: EF BB BF, then its text'
-    );
-    t.deepEqual(
-      b.slice(0, 4),
-      [0xef, 0xbb, 0xbf, 0x61],
-      'one already marked: once'
-    );
-    t.deepEqual(c.slice(0, 1), [0x70], 'not a CSV: as it is');
-    const v = await import('../src/lib/vatReturn');
-    const sample = await import('../gallery/sample/vatReturn');
-    t.notOk(
-      v.vatReturnCsv(sample.VAT_RETURN_OCTOBER).startsWith('\uFEFF'),
-      'the CSV the page builds has none: only the file gets it'
-    );
-  } finally {
-    g.URL.createObjectURL = savedUrl;
-    g.URL.revokeObjectURL = savedRevoke;
-    if (hadDocument) g.document = savedDocument;
-    else delete g.document;
-  }
+  // Read fresh from the source: another spec may have replaced the module.
+  const file = path.join(src, 'lib/download.ts');
+  const source = fs.readFileSync(file, 'utf8');
+  const ts = await import('typescript');
+  const out = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const mod: Any = { exports: {} };
+  new Function('module', 'exports', out)(mod, mod.exports);
+  const { fileText } = mod.exports as typeof import('../src/lib/download');
+  const bytes = (s: string) => [...Buffer.from(s, 'utf8')];
+  t.deepEqual(
+    bytes(fileText('indicator,label\r\n21,"Không phát sinh"\r\n')).slice(0, 4),
+    [0xef, 0xbb, 0xbf, 0x69],
+    'a CSV: EF BB BF, then its text'
+  );
+  t.deepEqual(
+    bytes(fileText('\uFEFFalready,marked')).slice(0, 4),
+    [0xef, 0xbb, 0xbf, 0x61],
+    'one already marked: once'
+  );
+  t.deepEqual(
+    bytes(fileText('plain text', 'text/plain')).slice(0, 1),
+    [0x70],
+    'not a CSV: as it is'
+  );
+  t.ok(
+    /new Blob\(\[fileText\(text, type\)\]/.test(source),
+    'downloadText saves fileText’s text'
+  );
+  const v = await import('../src/lib/vatReturn');
+  const sample = await import('../gallery/sample/vatReturn');
+  t.notOk(
+    v.vatReturnCsv(sample.VAT_RETURN_OCTOBER).startsWith('\uFEFF'),
+    'the CSV the page builds has none: only the file gets it'
+  );
   const blobsElsewhere = (dir: string): string[] =>
     fs
       .readdirSync(dir, { withFileTypes: true })
