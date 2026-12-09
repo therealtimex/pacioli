@@ -348,6 +348,9 @@ const UNREACHED_TOOLS = [
   'print_statutory_form (form)',
   // #109 part 2: the PIT return takes the quarter's payroll runs.
   'get_pit_return (runs)',
+  // #109 part 4: the year's runs; the named contractors.
+  'get_pit_finalisation (runs)',
+  'get_fct_return (contractors)',
   'suggest_matches (line)',
   'get_bank_reconciliation (statement)',
   'calculate_vn_payroll (employees)',
