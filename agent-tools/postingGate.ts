@@ -60,6 +60,7 @@ import {
 import type { SignatureCheck } from './approvals';
 import { findBatchItemFor } from './batches';
 import { AgentToolError } from './errors';
+import { einvoiceMovedWords } from './einvoiceApproval';
 import { postingOf, postsDifferentlyError as stale } from './postingPreview';
 
 export const APPROVALS_GATE_ID = 'agent-approvals';
@@ -418,6 +419,7 @@ function batchRefusal(
         approved: string;
         now: string;
       } | null;
+      einvoiceMoved?: string[];
     }[];
   },
   currentHash: string,
@@ -492,6 +494,9 @@ function batchRefusal(
   const unedited = batch.unedited?.[0];
   if (batch.stale.length && unedited) {
     const d = unedited.difference;
+    // r184 (verify r138 S3-1): master data the e-invoice prints moved
+    // (a buyer's email, a unit name): that's the cause, not the order.
+    const moved = unedited.einvoiceMoved ?? [];
     return new AgentToolError(
       'APPROVAL_STALE',
       `${label} wasn't edited, but it posts differently than approved in batch ${
@@ -502,13 +507,20 @@ function batchRefusal(
               d.approved
             } approved, ${d.now} now`
           : ''
-      }. Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again. Nothing was posted.`,
+      }. ${
+        moved.length
+          ? `What its e-invoice prints moved since: ${einvoiceMovedWords(
+              moved
+            )}. Request it again for what it prints now.`
+          : "Likely cause: an earlier document of the batch isn't posted yet, or another posting of the same item came first (another batch, a back-dated receipt). Post the batch in order, or request it again."
+      } Nothing was posted.`,
       {
         ...details,
         field: 'name',
         batchIds: batch.stale,
         unedited: true,
         ...(d ? { difference: d } : {}),
+        ...(moved.length ? { einvoiceMoved: moved } : {}),
         currentContentHash: currentHash,
       }
     );

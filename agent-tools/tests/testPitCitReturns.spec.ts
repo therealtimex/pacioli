@@ -464,6 +464,17 @@ test('get_cit_quarters: paid short of 80%, then in full', async (t) => {
   t.equal(r.ledger.ties, true, 'ties to 3334');
   t.equal(r.ledger.closing, '10000000.00', 'Q3 still owed');
   t.equal(r.annualFinalisation.produced, false, '03/TNDN not produced');
+  t.equal(
+    r.annualFinalisation.tool,
+    'get_cit_return',
+    'r184: 03/TNDN is get_cit_return'
+  );
+  t.ok(
+    /03-9 the provisional tax on real estate collected by progress/.test(
+      r.annualFinalisation.dossier
+    ),
+    'r184: 03-9 is the real-estate progress list, not the quarters'
+  );
 
   // Q3 paid by its deadline; the year measured against 36,000,000.
   const payQ3 = await journal('2026-10-25', [
