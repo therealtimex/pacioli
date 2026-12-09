@@ -17,8 +17,8 @@
  *   rate tables) is repealed.
  *
  * The rates, read in reproductions of the texts (the Công báo copy of
- * Circular 69/2025 on vnuf.edu.vn; Decree 320/2025 on luatnguyen.vn;
- * Circular 20/2026 on expertis.vn), not the gazette itself:
+ * Circular 69/2025, Decree 320/2025 and Circular 20/2026, each on a
+ * private host), not the gazette itself:
  * - VAT % on revenue: Circular 69/2025/TT-BTC Art. 9.6(a) → VAT Law Art.
  *   12.2(b) and Appendix I: groups 1% / 5% / 3% / 2%;
  * - CIT % on revenue: Decree 320/2025/NĐ-CP Art. 12.3 (a)–(k), applied by
@@ -72,9 +72,9 @@ interface Rate {
 }
 
 const VAT_READ =
-  'read in the Công báo copy of Circular 69/2025/TT-BTC (Số 923+924, 18 July 2025), a reproduction on a private host (vnuf.edu.vn), not the gazette; in force 1 July 2025 (Art. 10.1)';
+  'read in the Công báo copy of Circular 69/2025/TT-BTC (Số 923+924, 18 July 2025), a reproduction on a private host, not the gazette; in force 1 July 2025 (Art. 10.1)';
 const CIT_READ =
-  'read in a reproduction of Decree 320/2025/NĐ-CP (15 December 2025) on a private host (luatnguyen.vn), not the gazette; it applies from the 2025 CIT period (Art. 24.1); Circular 20/2026/TT-BTC Art. 7.5(a) (expertis.vn reproduction) applies it to foreign contractors';
+  'read in a reproduction of Decree 320/2025/NĐ-CP (15 December 2025) on a private host, not the gazette; it applies from the 2025 CIT period (Art. 24.1); Circular 20/2026/TT-BTC Art. 7.5(a) (a reproduction on a private host) applies it to foreign contractors';
 
 /**
  * Circular 69/2025 Appendix I: the groups of VAT Law Art. 12.2(b), and the
