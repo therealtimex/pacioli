@@ -1,0 +1,300 @@
+/**
+ * Pacioli (#114 round 3, lead tools-task r132; plan-114 §6): reading
+ * Vietnamese e-invoices. Both tools are read-only: they never send, queue or
+ * change anything, and never show the provider's account.
+ *
+ * - `get_einvoice_status`: one sales invoice, or a list, with where each
+ *   stands: issued (series, number, lookup code, the tax authority's code),
+ *   awaiting the code, queued, sending, refused (the provider's reason),
+ *   unknown, not queued yet (the next sweep takes it), or not issued and why
+ *   (whyNotIssued: the sweep's own rule).
+ * - `preview_einvoice`: the request as it would be sent for one sales
+ *   invoice, a draft or a posted one. When the invoice has a record, the
+ *   request stored with it (what was or will be sent) and its SHA-256.
+ */
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
+import { createHash } from 'crypto';
+import type { IssueRequest } from '../einvoice/provider';
+import {
+  IssueRecord,
+  listIssues,
+  NotIssuedReason,
+  SWEEP_FIELDS,
+  whyNotIssued,
+} from '../einvoice/issues';
+import { providerById } from '../einvoice/registry';
+import {
+  einvoiceSettings,
+  EInvoiceSettings,
+  originalRequest,
+} from '../einvoice/request';
+import { AgentToolError } from '../errors';
+import { moneyToString, toMoney } from '../money';
+import { InferShape, s } from '../spec';
+import { ReadTool } from '../types';
+
+export const EINVOICE_STATES = [
+  'issued',
+  'awaiting-code',
+  'queued',
+  'sending',
+  'refused',
+  'unknown',
+  'not-queued-yet',
+  'not-issued',
+] as const;
+export type EInvoiceState = typeof EINVOICE_STATES[number];
+
+const REASON_TEXT: Record<NotIssuedReason, string> = {
+  'einvoicing-off':
+    'E-invoicing is off for this company (no einvoiceFrom or provider set).',
+  draft: 'A draft: only a posted (approved) invoice is issued.',
+  cancelled: 'Cancelled.',
+  'no-date': 'The invoice has no date.',
+  'before-einvoice-from': 'Dated before the day e-invoicing starts.',
+  'credit-note': 'A credit note: not issued in this version.',
+  'till-sale': 'A till sale: not issued in this version.',
+  'has-series':
+    'It has an e-invoice series or number already (issued elsewhere, e.g. imported).',
+};
+
+const INVOICE_FIELDS = [...SWEEP_FIELDS, 'party', 'grandTotal', 'currency'];
+
+/** The company's e-invoice settings as shown: never the account. */
+function settingsView(settings: EInvoiceSettings | null) {
+  return settings
+    ? {
+        on: true,
+        provider: settings.provider,
+        providerInstalled: !!providerById(settings.provider),
+        environment: settings.environment,
+        template: settings.template,
+        series: settings.series,
+        from: settings.from,
+      }
+    : { on: false };
+}
+
+function issueView(r: IssueRecord) {
+  return {
+    name: r.name,
+    kind: r.kind,
+    provider: r.provider,
+    clientRef: r.clientRef,
+    status: r.status,
+    attempts: r.attempts,
+    series: r.series,
+    number: r.number,
+    issuedAt: r.issuedAt,
+    lookupCode: r.lookupCode,
+    authorityCode: r.authorityCode,
+    providerRef: r.providerRef,
+    errorCode: r.errorCode,
+    errorMessage: r.errorMessage,
+    events: r.events,
+  };
+}
+
+function entryOf(
+  fyo: Fyo,
+  row: Record<string, unknown>,
+  issue: IssueRecord | null,
+  settings: EInvoiceSettings | null
+) {
+  const why = issue ? null : whyNotIssued(row, settings);
+  const state: EInvoiceState = issue
+    ? issue.status
+    : why
+    ? 'not-issued'
+    : 'not-queued-yet';
+  return {
+    invoice: String(row.name),
+    date: storedCalendarDate(row.date as string) ?? null,
+    party: (row.party as string) ?? null,
+    grandTotal: moneyToString(toMoney(fyo, (row.grandTotal as string) ?? '0')),
+    currency: (row.currency as string) ?? null,
+    state,
+    reason: why,
+    reasonText: why ? REASON_TEXT[why] : null,
+    issue: issue ? issueView(issue) : null,
+  };
+}
+
+async function invoiceRow(fyo: Fyo, invoice: string) {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: INVOICE_FIELDS,
+    filters: { name: invoice },
+  })) as Record<string, unknown>[];
+  if (!rows.length)
+    throw new AgentToolError(
+      'NOT_FOUND',
+      `Sales invoice ${invoice} was not found.`,
+      { field: 'invoice' }
+    );
+  return rows[0];
+}
+
+const statusInput = s.object({
+  invoice: s.optional(
+    s.string({
+      max: 140,
+      description:
+        'One sales invoice (its name). Without it, a list: every invoice with an e-invoice record, and every posted one waiting for the next sweep.',
+    })
+  ),
+  state: s.optional(
+    s.enum(EINVOICE_STATES, 'The list: only invoices in this state.')
+  ),
+  from: s.optional(s.date('The list: invoices dated on or after this day.')),
+  to: s.optional(s.date('The list: invoices dated on or before this day.')),
+  limit: s.optional(
+    s.int({
+      min: 1,
+      max: 1000,
+      description: 'The list: at most this many. Default 200.',
+    })
+  ),
+});
+type StatusArgs = InferShape<typeof statusInput.shape>;
+
+export const getEInvoiceStatusTool: ReadTool = {
+  name: 'get_einvoice_status',
+  kind: 'read',
+  description:
+    "Vietnam (#114): where a sales invoice's e-invoice stands, read-only. `einvoicing`: on or off, and the provider, environment, template, series and start day (`from`); never the provider's account. With `invoice`: that invoice's `state`: issued (with `issue.series`, `number`, `lookupCode`, `authorityCode`), awaiting-code (issued, the tax authority's code not back yet), queued, sending, refused (approved, not issued: `issue.errorCode`/`errorMessage`; only the owner retries it), unknown (we can't tell whether the provider issued it; the next try looks it up first; only the owner retries it), not-queued-yet (the next sweep, within a minute, takes it), or not-issued with `reason` (einvoicing-off, draft, cancelled, before-einvoice-from, credit-note, till-sale, has-series) and `reasonText`. Without `invoice`, `invoices`: every invoice with an e-invoice record and every posted one waiting for the sweep, by date then name, filtered by `state`, `from`, `to`, at most `limit` (200), and `counts` by state over the filtered list. Nothing is sent or changed. NOT_FOUND for an invoice that doesn't exist.",
+  input: statusInput,
+  async run(ctx, args: StatusArgs) {
+    const { fyo } = ctx;
+    const settings = await einvoiceSettings(fyo);
+    const records = await listIssues(fyo);
+    const byInvoice = new Map(records.map((r) => [r.invoice, r]));
+    if (args.invoice) {
+      const row = await invoiceRow(fyo, args.invoice);
+      return {
+        einvoicing: settingsView(settings),
+        ...entryOf(fyo, row, byInvoice.get(args.invoice) ?? null, settings),
+      };
+    }
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+      fields: INVOICE_FIELDS,
+      orderBy: 'date',
+      order: 'asc',
+    })) as Record<string, unknown>[];
+    const all = rows
+      .map((row) =>
+        entryOf(fyo, row, byInvoice.get(String(row.name)) ?? null, settings)
+      )
+      // Listed: a record, or posted and waiting for the sweep.
+      .filter((e) => e.issue || e.state === 'not-queued-yet')
+      .filter((e) => !args.state || e.state === args.state)
+      .filter((e) => !args.from || (e.date ?? '') >= args.from)
+      .filter((e) => !args.to || (e.date ?? '') <= args.to)
+      .sort((a, b) =>
+        (a.date ?? '') === (b.date ?? '')
+          ? a.invoice.localeCompare(b.invoice)
+          : (a.date ?? '') < (b.date ?? '')
+          ? -1
+          : 1
+      );
+    const counts = Object.fromEntries(
+      EINVOICE_STATES.map((st) => [
+        st,
+        all.filter((e) => e.state === st).length,
+      ])
+    );
+    const limit = args.limit ?? 200;
+    return {
+      einvoicing: settingsView(settings),
+      counts,
+      total: all.length,
+      truncated: all.length > limit,
+      invoices: all.slice(0, limit),
+    };
+  },
+};
+
+/** The stored template and series, read even while e-invoicing is off. */
+async function storedSettings(fyo: Fyo): Promise<EInvoiceSettings> {
+  const rows = (await fyo.db.getSingleValues(
+    ...['einvoiceTemplate', 'einvoiceSeries'].map((fieldname) => ({
+      fieldname,
+      parent: 'AccountingSettings',
+    }))
+  )) as { fieldname: string; value: unknown }[];
+  const v = (f: string) => {
+    const x = rows.find((r) => r.fieldname === f)?.value;
+    return typeof x === 'string' && x.trim() ? x.trim() : null;
+  };
+  return {
+    provider: '',
+    environment: 'sandbox',
+    template: v('einvoiceTemplate'),
+    series: v('einvoiceSeries'),
+    from: '',
+  };
+}
+
+const previewInput = s.object({
+  invoice: s.string({
+    max: 140,
+    description: 'The sales invoice (its name), a draft or a posted one.',
+  }),
+});
+type PreviewArgs = InferShape<typeof previewInput.shape>;
+
+export const PREVIEW_EINVOICE_NOTE =
+  'Preview: nothing was sent or queued. Only a posted (approved) invoice is issued, by the server, after posting.';
+
+export const previewEInvoiceTool: ReadTool = {
+  name: 'preview_einvoice',
+  kind: 'read',
+  description:
+    'Vietnam (#114): the e-invoice request as it would be sent for one sales invoice, a draft or a posted one, read-only: `request` (clientRef, template, series, issue date, currency, seller and buyer with tax codes and addresses, lines with VAT rates, VAT rows, totals), built from the invoice as it prints. When the invoice has an e-invoice record, `source` is "stored": the request kept with it (what was or will be sent) and `requestSha256`; otherwise "built", now. `wouldIssue` and `reason`/`reasonText` as in get_einvoice_status (a draft: reason draft; it would be issued once posted, if nothing else stops it). `einvoicing` as in get_einvoice_status. `preview`: nothing is sent or queued. Vietnamese companies only (BUSINESS_RULE_VIOLATION, details.reason EINVOICE_NOT_VIETNAM); NOT_FOUND for an invoice that doesn\'t exist.',
+  input: previewInput,
+  async run(ctx, args: PreviewArgs) {
+    const { fyo } = ctx;
+    const country = fyo.singles.AccountingSettings?.country as
+      | string
+      | undefined;
+    if (country !== 'Vietnam')
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `E-invoices are for a Vietnamese company; this company is in ${
+          country ?? 'an unknown country'
+        }.`,
+        { field: 'invoice', reason: 'EINVOICE_NOT_VIETNAM' }
+      );
+    const row = await invoiceRow(fyo, args.invoice);
+    const settings = await einvoiceSettings(fyo);
+    const why = whyNotIssued(row, settings);
+    const stored = (
+      (await fyo.db.getAllRaw(ModelNameEnum.EInvoiceIssue, {
+        fields: ['request', 'requestSha256'],
+        filters: { invoice: args.invoice },
+      })) as { request: string; requestSha256: string }[]
+    )[0];
+    const request: IssueRequest = stored
+      ? (JSON.parse(stored.request) as IssueRequest)
+      : await originalRequest(
+          fyo,
+          args.invoice,
+          settings ?? (await storedSettings(fyo))
+        );
+    const sha =
+      stored?.requestSha256 ??
+      createHash('sha256').update(JSON.stringify(request)).digest('hex');
+    return {
+      einvoicing: settingsView(settings),
+      invoice: args.invoice,
+      source: stored ? 'stored' : 'built',
+      wouldIssue: !stored && why === null,
+      reason: stored ? null : why,
+      reasonText: stored ? null : why ? REASON_TEXT[why] : null,
+      requestSha256: sha,
+      request,
+      preview: PREVIEW_EINVOICE_NOTE,
+    };
+  },
+};
