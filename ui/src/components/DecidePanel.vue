@@ -4,6 +4,13 @@
  * the id, the totals and who decides. "Deciding as": the signed-in Human
  * (default), or a Delegate with its own id, whose reason starts by saying on
  * whose authority. Same token either way; the server checks everything again.
+ *
+ * Task 70b (#70 S3-3, S3-4, S2-5): "Deciding as <name>" (deciderName, the one
+ * place the name comes from), the Delegate behind "Deciding for someone
+ * else?"; one-tap reasons, recorded word for word (the reason is still
+ * required, here and by the server); Reject wants a reason of one's own. A
+ * cancel request: a destructive Approve the cancellation and a safe Keep the
+ * invoice (a rejection), with its own one-tap reason.
  */
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { session, t, tn } from '../lib/session';
@@ -18,6 +25,9 @@ import {
 import { api, handleError, token } from '../lib/useApi';
 import { ApiError, isTokenRefusal } from '../lib/api';
 import { ownDraftNote, refusalText } from '../lib/ownDraft';
+import { deciderName } from '../lib/decider';
+import { QUICK_APPROVE, QUICK_KEEP, isQuickApproveReason } from '../lib/review';
+import { focusAfter } from '../lib/focusHeading';
 import Alert from './ui/Alert.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -43,6 +53,13 @@ const props = defineProps<{
       };
   /** #11: who drafted it in the approval UI; null for an agent's request. */
   draftedBy?: string | null;
+  /** Task 70b: a cancel request (Approve the cancellation, Keep the invoice). */
+  cancel?: boolean;
+  /**
+   * v2 (Product/UX S4 1): Approve's one-tap reasons for this request
+   * (quickApproveFor); left out: all of them while Approve is offered.
+   */
+  quickReasons?: string[];
 }>();
 
 const emit = defineEmits<{ (e: 'decided', replayed: boolean): void }>();
@@ -52,6 +69,33 @@ const reason = ref('');
 // deciding a run of batches (or reloading) keeps the choice whole.
 const decider = session.decider;
 const choice = ref<'approve' | 'reject' | null>(null);
+/**
+ * Task 70b (S3-3): the Delegate choice, shown once asked for ("Deciding for
+ * someone else?"), or when this tab already decides as a Delegate.
+ */
+const showOther = ref(decider.kind === 'delegate');
+/**
+ * v2 (Product/UX S3 3): each link removes itself, so focus moves on: to the
+ * Human choice on opening, back to the link on Decide as myself.
+ */
+function decideForOther() {
+  showOther.value = true;
+  void focusAfter('[data-test="as-human"]');
+}
+function decideAsMyself() {
+  decider.kind = 'human';
+  showOther.value = false;
+  void focusAfter('[data-test="deciding-for-other"]');
+}
+function tap(key: string) {
+  reason.value = t(key);
+  edited('reason');
+}
+/**
+ * S3-4: a one-tap reason given to the other button: the error's key
+ * (Reject or Keep with an Approve phrase; Approve with Keep's), else ''.
+ */
+const ownReasonNeeded = ref('');
 const sending = ref(false);
 const error = ref('');
 /** Required fields left empty at the last Approve or Reject. */
@@ -60,6 +104,10 @@ type Focusable = { focus(): void } | null;
 const fieldRefs: Partial<Record<Field, Focusable>> = {};
 
 const canApprove = computed(() => props.blockers.length === 0);
+/** The one-tap reasons offered: Approve's (none when it isn't offered). */
+const quickApprove = computed(() =>
+  canApprove.value ? props.quickReasons ?? QUICK_APPROVE : []
+);
 /**
  * The draft changed after the request (stale; a batch's item not current):
  * approving would be refused, so Approve is not offered at all. Reject
@@ -90,19 +138,19 @@ const ownNote = computed(() =>
     draftedBy: props.draftedBy,
     approverKind: decider.kind,
     approverId:
-      decider.kind === 'delegate' ? decider.delegateId : session.name,
+      decider.kind === 'delegate' ? decider.delegateId : deciderName(),
     requireSecondApprover: secondRequired.value,
   })
 );
 /** The sign-in name reads like an agent's id: say what a Human decision records. */
 const nameWarning = computed(
-  () => decider.kind === 'human' && looksLikeAgentId(session.name)
+  () => decider.kind === 'human' && looksLikeAgentId(deciderName())
 );
 
 const input = computed(() =>
   decisionInput({
     kind: decider.kind,
-    humanName: session.name,
+    humanName: deciderName(),
     delegateId: decider.delegateId,
     authority: decider.authority,
     reason: reason.value,
@@ -118,15 +166,31 @@ const FIELD_ERROR: Record<Field, string> = {
 
 async function ask(decision: 'approve' | 'reject') {
   error.value = '';
-  missing.value = new Set(
+  const fields = new Set(
     missingFields({
       kind: decider.kind,
-      humanName: session.name,
+      humanName: deciderName(),
       delegateId: decider.delegateId,
       authority: decider.authority,
       reason: reason.value,
     })
   );
+  // S3-4: a rejection is said in the decider's own words (a cancel's Keep
+  // the invoice may take its own one-tap reason); an approval isn't given
+  // Keep the invoice's.
+  ownReasonNeeded.value = fields.has('reason')
+    ? ''
+    : decision === 'reject'
+    ? isQuickApproveReason(t, reason.value)
+      ? props.cancel
+        ? 'decide.needKeepReason'
+        : 'decide.needRejectReason'
+      : ''
+    : reason.value.trim() === t(QUICK_KEEP)
+    ? 'decide.keepReasonOnApprove'
+    : '';
+  if (ownReasonNeeded.value) fields.add('reason');
+  missing.value = fields;
   if (missing.value.size || !input.value) {
     // Never silent: say what is missing, and go to the first such field.
     if (!missing.value.size) error.value = t('decide.incomplete');
@@ -141,11 +205,34 @@ async function ask(decision: 'approve' | 'reject') {
 }
 
 function edited(f: Field) {
+  if (f === 'reason') ownReasonNeeded.value = '';
   if (!missing.value.has(f)) return;
   const next = new Set(missing.value);
   next.delete(f);
   missing.value = next;
 }
+
+/** The confirmation's words: a cancel's own (Approve the cancellation…). */
+const choiceWords = computed(() =>
+  props.cancel
+    ? choice.value === 'reject'
+      ? 'decide.keepInvoice'
+      : 'decide.approveCancel'
+    : `decide.${choice.value ?? 'approve'}`
+);
+const confirmWords = computed(() =>
+  props.cancel
+    ? choice.value === 'reject'
+      ? 'decide.confirmKeep'
+      : 'decide.confirmApproveCancel'
+    : choice.value === 'reject'
+    ? 'decide.confirmReject'
+    : 'decide.confirmApprove'
+);
+/** The destructive one: Reject, or approving a cancellation. */
+const confirmDanger = computed(() =>
+  props.cancel ? choice.value === 'approve' : choice.value === 'reject'
+);
 
 async function send() {
   const decided = input.value;
@@ -185,7 +272,24 @@ async function send() {
     </Alert>
 
     <template v-else>
+      <p
+        v-if="!showOther && decider.kind === 'human'"
+        class="flex flex-wrap items-baseline gap-x-3 gap-y-1"
+      >
+        <span class="font-medium" data-test="deciding-as">{{
+          t('decide.decidingAs', { name: deciderName() })
+        }}</span>
+        <Button
+          variant="link"
+          size="sm"
+          :disabled="Boolean(choice) || sending"
+          data-test="deciding-for-other"
+          @click="decideForOther"
+          >{{ t('decide.forSomeoneElse') }}</Button
+        >
+      </p>
       <fieldset
+        v-else
         class="space-y-3"
         data-test="decider"
         :disabled="Boolean(choice) || sending"
@@ -204,7 +308,7 @@ async function send() {
             />
             {{ t('decide.asHuman') }}
             <span class="text-sm text-text-muted" data-test="signed-in-name">{{
-              t('decide.signedInName', { name: session.name })
+              t('decide.signedInName', { name: deciderName() })
             }}</span>
           </label>
           <label class="radio">
@@ -217,13 +321,20 @@ async function send() {
             />
             {{ t('decide.asDelegate') }}
           </label>
+          <Button
+            variant="link"
+            size="sm"
+            data-test="decide-as-myself"
+            @click="decideAsMyself"
+            >{{ t('decide.forMyself') }}</Button
+          >
         </div>
         <p
           v-if="nameWarning"
           class="text-sm font-semibold text-status-warn-fg break-words"
           data-test="name-looks-like-id"
         >
-          ⚠ {{ t('decide.nameLooksLikeId', { name: session.name }) }}
+          ⚠ {{ t('decide.nameLooksLikeId', { name: deciderName() }) }}
         </p>
         <div
           v-if="decider.kind === 'delegate'"
@@ -293,6 +404,36 @@ async function send() {
 
       <div class="space-y-2">
         <Label for="decide-reason">{{ t('decide.reason') }}</Label>
+        <!-- S3-4: one tap fills the reason with the words shown, which are
+             recorded as they are; the box stays free to write in. -->
+        <div
+          class="flex flex-wrap gap-2"
+          role="group"
+          :aria-label="t('decide.quickLabel')"
+          data-test="quick-reasons"
+        >
+          <Button
+            v-for="k in quickApprove"
+            :key="k"
+            variant="outline"
+            size="sm"
+            class="quick-chip"
+            :disabled="Boolean(choice) || sending"
+            data-test="quick-reason"
+            @click="tap(k)"
+            >{{ t(k) }}</Button
+          >
+          <Button
+            v-if="cancel"
+            variant="outline"
+            size="sm"
+            class="quick-chip"
+            :disabled="Boolean(choice) || sending"
+            data-test="quick-reason-keep"
+            @click="tap(QUICK_KEEP)"
+            >{{ t(QUICK_KEEP) }}</Button
+          >
+        </div>
         <Textarea
           id="decide-reason"
           :ref="(el) => (fieldRefs.reason = el as Focusable)"
@@ -306,7 +447,7 @@ async function send() {
           @input="edited('reason')"
         />
         <FieldError v-if="missing.has('reason')" field="reason">{{
-          t(FIELD_ERROR.reason)
+          t(ownReasonNeeded || FIELD_ERROR.reason)
         }}</FieldError>
       </div>
 
@@ -315,19 +456,20 @@ async function send() {
       <div class="flex flex-wrap gap-2">
         <Button
           v-if="!staleHidesApprove"
+          :variant="cancel ? 'destructive' : 'primary'"
           data-test="approve"
           :disabled="!canApprove || sending"
           @click="ask('approve')"
         >
-          {{ t('decide.approve') }}
+          {{ t(cancel ? 'decide.approveCancel' : 'decide.approve') }}
         </Button>
         <Button
-          variant="destructive"
+          :variant="cancel ? 'outline' : 'destructive'"
           data-test="reject"
           :disabled="sending"
           @click="ask('reject')"
         >
-          {{ t('decide.reject') }}
+          {{ t(cancel ? 'decide.keepInvoice' : 'decide.reject') }}
         </Button>
       </div>
 
@@ -347,7 +489,7 @@ async function send() {
         <template #title>
           {{
             t('decide.confirmTitle', {
-              decision: t(`decide.${choice ?? 'approve'}`),
+              decision: t(choiceWords),
               id,
             })
           }}
@@ -377,12 +519,16 @@ async function send() {
         </template>
         <div class="space-y-2">
           <p class="font-semibold" data-test="confirm-as">
+            <!-- v2 (Product/UX S4 4): "As Mai Tran"; a Delegate by kind. -->
             {{
               t('decide.confirmAs', {
-                label: t('decision.label', {
-                  kind: t(`approverKind.${input?.approverKind ?? 'human'}`),
-                  id: input?.approverId ?? '',
-                }),
+                label:
+                  input?.approverKind === 'delegate'
+                    ? t('decision.label', {
+                        kind: t('approverKind.delegate'),
+                        id: input.approverId,
+                      })
+                    : input?.approverId ?? '',
               })
             }}
           </p>
@@ -414,20 +560,12 @@ async function send() {
             {{ t('decide.cancel') }}
           </Button>
           <Button
-            :variant="choice === 'reject' ? 'destructive' : 'primary'"
+            :variant="confirmDanger ? 'destructive' : 'primary'"
             data-test="confirm-send"
             :loading="sending"
             @click="send"
           >
-            {{
-              sending
-                ? t('decide.sending')
-                : t(
-                    choice === 'reject'
-                      ? 'decide.confirmReject'
-                      : 'decide.confirmApprove'
-                  )
-            }}
+            {{ sending ? t('decide.sending') : t(confirmWords) }}
           </Button>
         </template>
       </Dialog>
@@ -441,6 +579,15 @@ async function send() {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
+}
+.quick-chip.ui-btn[data-size='sm'] {
+  /* v2 (Product/UX S4 2): a long phrase wraps and the chip grows. */
+  height: auto;
+  min-height: 2.25rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  white-space: normal;
+  text-align: left;
 }
 .radio input {
   width: 1rem;

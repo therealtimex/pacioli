@@ -3525,6 +3525,8 @@ test('ui r4: a reload keeps "Deciding as" whole; Approve never fails silently', 
       },
     }
   );
+  // Task 70b (S3-3): the radios are behind "Deciding for someone else?".
+  await panel4.click('deciding-for-other');
   const radios4 = ['as-human', 'as-delegate'].map((id) =>
     panel4.byTest(id).map((n) => [n.tag, n.props.type, n.props.autocomplete])
   );
@@ -11282,8 +11284,11 @@ test('ui r26 (#36): source files on a real server: shown with the token only, st
     const items = (page.byTest('items')[0]?.children ?? []).filter(
       (c) => c.tag === 'li'
     );
+    // Task 70b: each row's Show lines (doc-toggle), in its row.
     for (const li of items)
-      await press(li.children.find((c) => c.tag === 'button'));
+      await press(
+        allNodes(li).find((c) => c.props['data-test'] === 'doc-toggle')
+      );
   };
   const attrsWith = (root: N26, text: string) =>
     allNodes(root).filter((n) =>
@@ -11654,7 +11659,7 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
   ap27.unmount();
   bp27.unmount();
   // A batch that lapses while its page is open: loaded approved and not
-  // lapsed, then Check again reads it fresh, lapsed: the page says so.
+  // lapsed, then the posting poll reads it fresh, lapsed: the page says so.
   let afterCheck = -1;
   const lapsing = await mountApp(
     'BatchDetail.vue',
@@ -11683,7 +11688,10 @@ test('ui r27: a lapsed approval and batch on a real server (lead’s discard rul
   );
   try {
     const before = lapsing.byTest('lapsed').length;
-    await lapsing.click('posting-check');
+    // Task 70b (S2-3): no Check again: the page's own posting poll (every
+    // 5 s) reads it fresh.
+    for (let i = 0; i < 80 && !lapsing.byTest('lapsed').length; i++)
+      await new Promise((r) => setTimeout(r, 100));
     afterCheck = before === 0 ? lapsing.byTest('lapsed').length : -2;
   } finally {
     lapsing.unmount();
@@ -14875,7 +14883,10 @@ test('ui r34 (#22): the import source on the approver pages, and the CSV imports
     (bp34.byTest('items')[0]?.children ?? []).filter((c) => c.tag === 'li');
   // Every item opened: its content (what is signed) on the page too.
   for (const li of items34()) {
-    const toggle = li.children.find((c) => c.tag === 'button');
+    // Task 70b: each row's Show lines (doc-toggle), in its row.
+    const toggle = allNodes(li).find(
+      (c) => c.props['data-test'] === 'doc-toggle'
+    );
     await (toggle?.props.onClick as (e: unknown) => unknown)?.({});
     await settle();
   }
@@ -16745,16 +16756,16 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   );
   // #58: the batch's page, mounted against the server (was: its template
   // read as text): the warning names the entry and the account, above
-  // the posting notice; Check again (Post's way here) is still offered.
+  // the status line (task 70b: one line, no posting box, no Check again).
   const batchPage = await mountApp('BatchDetail.vue', `/a/${batch.id}`, {
     id: batch.id,
   });
   t.ok(
     batchPage.text('posts-to-disabled').includes(je.name as string) &&
       batchPage.text('posts-to-disabled').includes('R45 Postage') &&
-      batchPage.before('posts-to-disabled', 'posting') &&
-      batchPage.byTest('posting-check').length === 1,
-    'the batch page: the warning above the posting notice, naming the entry and the account; Check again still there'
+      batchPage.before('posts-to-disabled', 'decision-status') &&
+      batchPage.byTest('posting-check').length === 0,
+    'the batch page: the warning above the status line, naming the entry and the account; no Check again (70b)'
   );
   const card = path.join(root, 'ui/src/components/PostsToDisabled.vue');
   const before = session.lang;
@@ -16806,12 +16817,13 @@ test('ui r45: a document that posts to an account disabled after the approval, n
   await setDisabled(false);
   const again = (await api.getBatchItems(APPROVER_TOKEN, batch.id)).batch;
   t.equal(again.postsToDisabled, undefined, 'enabled again: the warning goes');
-  // The page's own poll (Check again) takes the fresh batch: no warning.
-  await batchPage.click('posting-check');
+  // The page's own poll (every 5 s) takes the fresh batch: no warning.
+  for (let i = 0; i < 80 && batchPage.byTest('posts-to-disabled').length; i++)
+    await new Promise((r) => setTimeout(r, 100));
   t.equal(
     batchPage.byTest('posts-to-disabled').length,
     0,
-    'the page: Check again refreshes it, and the warning goes'
+    'the page: its posting poll refreshes it, and the warning goes'
   );
   batchPage.unmount();
   const posted = await agentTool('submit_batch', {
@@ -18630,7 +18642,7 @@ test('ui r52: a single approval names an account disabled since, before Post (as
       approvedPage
         .text('posts-to-disabled')
         .includes(translate('en', 'disabled.whatSingle')) &&
-      approvedPage.before('posts-to-disabled', 'posting') &&
+      approvedPage.before('posts-to-disabled', 'decision-status') &&
       pendingPage
         .text('posts-to-disabled')
         .startsWith(translate('en', 'disabled.titlePending')) &&
@@ -18639,7 +18651,7 @@ test('ui r52: a single approval names an account disabled since, before Post (as
         .includes(translate('en', 'block.postsToDisabled')) &&
       approveButton !== null &&
       Boolean(approveButton.props.disabled),
-    'the pages: the approved one warns with the single words above the posting notice; the pending one says it can’t be approved, names why, Approve disabled'
+    'the pages: the approved one warns with the single words above the status line (70b); the pending one says it can’t be approved, names why, Approve disabled'
   );
   approvedPage.unmount();
   pendingPage.unmount();
@@ -19519,36 +19531,81 @@ test('ui #58: the approve flow in a browser (Playwright smoke): sign in, open a 
     await page.goto(`${server!.url}/#/a/${id}`);
     await page.waitForSelector('[data-test=decide]');
     const before = await page.getAttribute('main [data-status]', 'data-status');
+    // Task 70b: the review page at 390, 768 and 1280, light and dark: no
+    // sideways scroll; the decision beside the review from 1024 px, after
+    // it below.
+    const reviewFits: string[] = [];
+    for (const width of [390, 768, 1280])
+      for (const th of ['light', 'dark']) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.evaluate(
+          (x) => document.documentElement.setAttribute('data-theme', x),
+          th
+        );
+        const r = await page.evaluate(() => {
+          const el = document.documentElement;
+          const main = document.querySelector('[data-test=review-main]');
+          const aside = document.querySelector('[data-test=review-aside]');
+          const a = main?.getBoundingClientRect();
+          const b = aside?.getBoundingClientRect();
+          return {
+            sideways: el.scrollWidth > el.clientWidth,
+            beside: Boolean(a && b && b.left >= a.right - 1),
+          };
+        });
+        if (r.sideways) reviewFits.push(`${width} ${th}: sideways scroll`);
+        if (r.beside !== width >= 1024)
+          reviewFits.push(`${width} ${th}: decision beside = ${r.beside}`);
+      }
+    await page.evaluate(() =>
+      document.documentElement.removeAttribute('data-theme')
+    );
+    await page.setViewportSize({ width: 1280, height: 720 });
+    t.deepEqual(
+      reviewFits,
+      [],
+      '70b in Chromium: the review page fits 390/768/1280 in light and dark; the decision beside it from 1024 px'
+    );
     await page.fill('[data-test=reason]', 'checked (synthetic smoke)');
     await page.click('[data-test=approve]');
     await page.waitForSelector('[data-test=confirm-send]');
     await page.click('[data-test=confirm-send]');
-    await page.waitForSelector('[data-test=posting]');
+    // Task 70b (S2-3): one status line, no posting box and no Check again.
+    await page.waitForSelector('[data-test=decision-status]');
     const approved = await page.getAttribute(
       'main [data-status]',
       'data-status'
     );
-    // The agent posts it; the page is told so (Check again).
+    const lineApproved = (
+      await page.textContent('[data-test=decision-status]')
+    )?.trim();
+    // The agent posts it; the page's own poll (5 s) says so.
     await agentTool('submit_document', {
       idempotencyKey: key('smoke-submit'),
       schemaName: 'JournalEntry',
       name: je,
     });
-    await page.click('[data-test=posting-check]');
     await page.waitForSelector('main [data-status=posted]', { timeout: 15000 });
     const server_ = (await api.getApproval(APPROVER_TOKEN, id)).approval;
     t.deepEqual(
       [
         before,
         approved,
+        /^Approved by you at .+ · Your agent posts it next$/.test(
+          lineApproved ?? ''
+        ),
         await page.getAttribute('main [data-status]', 'data-status'),
+        (await page.textContent('[data-test=decision-status]'))
+          ?.trim()
+          .endsWith('· Posted'),
         await page.locator('[data-test=posting]').count(),
+        await page.locator('[data-test=posting-check]').count(),
         server_.effectiveStatus,
         Boolean(server_.posted),
         errors,
       ],
-      ['pending', 'approved', 'posted', 0, 'posted', true, []],
-      `${id} (${je}) in Chromium: pending; approved by the Human with a reason, "the agent posts it next"; posted after the agent posts and Check again; no page errors`
+      ['pending', 'approved', true, 'posted', true, 0, 0, 'posted', true, []],
+      `${id} (${je}) in Chromium: pending; approved by the Human with a reason, "Your agent posts it next"; the line says Posted by itself after the agent posts; no Check again; no page errors`
     );
 
     // ui r91/r94 U1 (#71, S4-1): the sidebar at 1280 and 1024; one bar row
@@ -26268,7 +26325,12 @@ test('ui r73 (#53): a purchase order’s sign-off: the threshold setting, the ap
       /^(confirm\.|settings\.threshold\.|orders\.signOff\.|list\.action)/.test(
         k
       ) ||
-      ['action.confirm', 'doc.confirm', 'posting.nextConfirm'].includes(k) ||
+      [
+        'action.confirm',
+        'doc.confirm',
+        'after.agentConfirmNext',
+        'after.confirmedOne',
+      ].includes(k) ||
       ord.SIGN_OFF_REFUSALS.some((c) => k === `orders.refusal.${c}`)
   );
   t.deepEqual(

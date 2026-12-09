@@ -42,6 +42,8 @@ const variant = computed(() => {
     case 'partly-posted':
       return 'success';
     case 'rejected':
+    // Task 70b v2 (S4 7): a cancel request done.
+    case 'cancelled':
     case 'invalid':
     case 'stale':
     case 'lapsed':

@@ -38,13 +38,13 @@ const agentTitle = computed(() =>
 </script>
 
 <template>
-  <span class="whitespace-nowrap text-text-muted tnum" data-test="item-date">{{
+  <span class="whitespace-nowrap text-text-muted tnum" data-test="doc-date">{{
     day(line.date)
   }}</span>
   {{ ' ' }}
   <span class="min-w-0 break-words" data-test="item-what">
     <!-- Facts first, always; the agent's words only beside them. -->
-    <span data-test="item-facts">{{ parts.facts ?? '' }}</span>
+    <span data-test="doc-party">{{ parts.facts ?? '' }}</span>
     <template v-if="line.tag"
       >{{ ' '
       }}<span class="text-xs text-text-muted"
@@ -65,7 +65,7 @@ const agentTitle = computed(() =>
   <!-- Totals line up on the right, before "Show content". -->
   <span
     class="ml-auto num whitespace-nowrap font-medium"
-    data-test="item-total"
+    data-test="doc-amount"
     >{{ total }}</span
   >
 </template>
