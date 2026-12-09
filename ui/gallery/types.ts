@@ -45,7 +45,7 @@ export interface GalleryEntry {
   title: string;
   /**
    * Base components (ui/), or the app's own (#72 R1: Statements; #69 D1:
-   * Document; #84: Setup; #77 G2: Shell, Patterns, Till).
+   * Document; #84: Setup; #77 G2: Shell, Patterns, Till; issue 114: Sales).
    */
   group:
     | 'Base components'
@@ -54,7 +54,8 @@ export interface GalleryEntry {
     | 'Setup'
     | 'Shell'
     | 'Patterns'
-    | 'Till';
+    | 'Till'
+    | 'Sales';
   /**
    * The component, relative to ui/src/components (ui/Button.vue). A
    * pattern (#77 G2) is the app's shared classes or helpers: its file,

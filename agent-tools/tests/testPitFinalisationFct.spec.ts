@@ -326,6 +326,37 @@ test('get_pit_finalisation: a quarter filed differently, and a year that differs
   t.deepEqual(diff.months, ['2026-12'], 'December named');
 });
 
+test('v2 agent-dev S4-1: a person resident in one run and not in another, in words', async (t) => {
+  const flip = [
+    runOf('2026-03', [NV001]),
+    runOf('2026-06', [{ ...NV001, resident: false, insuranceSalary: '0' }]),
+  ];
+  for (const [tool, input] of [
+    ['get_pit_finalisation', { year: 2026, runs: flip }],
+    [
+      'get_pit_return',
+      {
+        period: '2026-Q3',
+        runs: [
+          runOf('2026-07', [NV001]),
+          runOf('2026-08', [
+            { ...NV001, resident: false, insuranceSalary: '0' },
+          ]),
+        ],
+      },
+    ],
+  ] as const) {
+    const e = await refusal(tool, input);
+    t.equal(e?.code, 'VALIDATION_ERROR', `${tool}: refused`);
+    t.ok(
+      /NV001 is a resident in another run of 2026(-Q3)?; a person is one or the other for the return/.test(
+        JSON.stringify(e?.details)
+      ),
+      `${tool}: the words`
+    );
+  }
+});
+
 test('get_pit_finalisation: refusals in words', async (t) => {
   const early = await refusal('get_pit_finalisation', {
     year: 2025,
@@ -582,6 +613,132 @@ test('get_fct_return: a difference and an unattributed entry on 3334 are named',
     [DELTA],
     'only a foreign-currency supplier is suggested, not Gamma'
   );
+});
+
+// v2 (lead, after v1): the verifier's S3-1, agent-dev's S3-1 and S4-1.
+test('v2 S3-1: one entry paying two contractors is split by their payable lines, not given whole to each', async (t) => {
+  const shared = await journal('2026-09-15', [
+    { account: '331', debit: '100000000', party: ALPHA },
+    { account: '331', debit: '50000000', party: BETA },
+    { account: '1121-02', credit: '135000000' },
+    { account: '33311', credit: '7500000' },
+    { account: '3334', credit: '7500000' },
+  ]);
+  t.equal(await post([shared]), 1, 'posted');
+  const both = [
+    CONTRACTORS[0],
+    {
+      ...CONTRACTORS[1],
+      citLine: 'services',
+      priceIncludesTax: true,
+      treatyCitReliefPercent: 0,
+    },
+  ];
+  const r = await run('get_fct_return', {
+    period: '2026-09',
+    contractors: both,
+  });
+  const by = Object.fromEntries(r.contractors.map((c: Any) => [c.party, c]));
+  t.deepEqual(
+    [
+      by[ALPHA].columns['5'],
+      by[ALPHA].columns['7'],
+      by[ALPHA].columns['9'],
+      by[ALPHA].columns['13'],
+    ],
+    ['90000000.00', '100000000.00', '5000000.00', '5000000.00'],
+    'Alpha: two thirds of the money and the taxes'
+  );
+  t.deepEqual(
+    [
+      by[BETA].columns['5'],
+      by[BETA].columns['7'],
+      by[BETA].columns['9'],
+      by[BETA].columns['13'],
+    ],
+    ['45000000.00', '50000000.00', '2500000.00', '2500000.00'],
+    'Beta: one third'
+  );
+  t.deepEqual(
+    [
+      by[ALPHA].ledger.vat,
+      by[ALPHA].ledger.cit,
+      by[BETA].ledger.vat,
+      by[BETA].ledger.cit,
+    ],
+    ['5000000.00', '5000000.00', '2500000.00', '2500000.00'],
+    'each contractor’s share of the tax credits'
+  );
+  t.equal(r.ledger.ties, true, 'no false LEDGER_DIFFERS');
+  t.notOk(r.issues.some((i: Any) => i.code === 'LEDGER_DIFFERS'));
+  const sharedIssue = r.issues.find((i: Any) => i.code === 'FCT_SHARED_ENTRY');
+  t.ok(sharedIssue, 'the shared entry is named');
+  t.deepEqual(sharedIssue?.entries, [shared.name]);
+  t.equal(by[ALPHA].payments[0].shared, true, 'the row says it is a share');
+
+  // A remainder that doesn't divide goes to the last party, so the shares add up.
+  const odd = await journal('2026-10-05', [
+    { account: '331', debit: '1', party: ALPHA },
+    { account: '331', debit: '2', party: BETA },
+    { account: '1121-02', credit: '1' },
+    { account: '33311', credit: '1' },
+    { account: '3334', credit: '1' },
+  ]);
+  t.equal(await post([odd]), 1, 'posted');
+  const r2 = await run('get_fct_return', {
+    period: '2026-10',
+    contractors: both,
+  });
+  const paid = r2.contractors.map((c: Any) => Number(c.columns['5']));
+  t.equal(
+    paid.reduce((a: number, b: number) => a + b, 0),
+    1,
+    'the shares of 1 đồng add to 1'
+  );
+});
+
+test('v2 agent-dev S3-1: the ledger is read by account, never whole', async (t) => {
+  const db = fyo.db as Any;
+  const original = db.getAllRaw;
+  const unfiltered: string[] = [];
+  db.getAllRaw = function (schema: string, options: Any = {}) {
+    if (schema === 'AccountingLedgerEntry' && !options?.filters?.account)
+      unfiltered.push(JSON.stringify(options?.filters ?? {}));
+    return original.call(this, schema, options);
+  };
+  try {
+    await run('get_fct_return', {
+      period: '2026-08',
+      contractors: CONTRACTORS,
+    });
+  } finally {
+    db.getAllRaw = original;
+  }
+  t.deepEqual(unfiltered, [], 'every ledger read names its accounts');
+});
+
+test('v2 S4-1: a named contractor with nothing in the month is listed at zero', async (t) => {
+  const r = await run('get_fct_return', {
+    period: '2026-07',
+    contractors: [CONTRACTORS[0], CONTRACTORS[2]],
+  });
+  t.deepEqual(
+    r.contractors.map((c: Any) => [
+      c.party,
+      c.movement,
+      c.columns['5'],
+      c.columns['14'],
+      c.ledger.ties,
+    ]),
+    [[ALPHA, false, '0.00', '0.00', true]],
+    'Alpha: listed, nothing paid or withheld'
+  );
+  t.deepEqual(
+    r.undecided.map((u: Any) => [u.party, u.movement, u.paid]),
+    [[GAMMA, false, '0.00']],
+    'Gamma: undecided, and nothing in the month'
+  );
+  t.deepEqual(r.totals['14'], '0.00');
 });
 
 test('get_fct_return: refusals in words', async (t) => {

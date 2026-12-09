@@ -16,7 +16,7 @@
  *   and 8%: see below), [32a] (KKKNT); purchases (every category) onto
  *   [23]/[24], and [25] = [24], because the books carry input VAT on 1331
  *   only when it is deducted;
- * - 8%: the form has no line for it. A secondary source (MISA's help) says
+ * - 8%: the form has no line for it. Secondary practitioner guidance says
  *   8% sales go on [32]/[33] with the reduced tax, with the reduction
  *   decree's appendix; that is done here and marked `basis: "secondary"`,
  *   with the 10% and 8% parts apart;
@@ -76,7 +76,7 @@ export const VAT_RETURN_SOURCE = {
   inForceFrom: VAT_RETURN_FORM_FROM,
   read: 'the signed text, pp. 241–243 (form and notes), Art. 99–100 (in force 01/07/2026; periods before keep the old forms), Art. 19.1 (monthly or quarterly)',
   eightPercent:
-    'secondary: MISA help (helpact.misa.vn/?p=30845): 8% sales on [32]/[33] with the reduced tax, and the reduction decree’s appendix; not confirmed from a primary text',
+    'secondary: practitioner guidance, not the signed text: 8% sales on [32]/[33] with the reduced tax, and the reduction decree’s appendix; not confirmed from a primary text',
 };
 
 const money = (u: Units) => formatUnits(u, 2);
