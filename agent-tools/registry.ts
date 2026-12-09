@@ -83,7 +83,11 @@ import {
   createDraftAllocationsTool,
   getAllocationSchedulesTool,
 } from './tools/allocations';
-import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
+import {
+  getStatutoryFormTool,
+  listStatutoryFormsTool,
+  printStatutoryFormTool,
+} from './tools/forms';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
@@ -440,6 +444,7 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getTrialBalanceTT133Tool,
     listStatutoryFormsTool,
     getStatutoryFormTool,
+    printStatutoryFormTool,
     getVatInvoiceListTool,
     getVatReturnTool,
     getPitReturnTool,

@@ -2,15 +2,16 @@
  * Pacioli (#32): the statutory forms the regional packs define, by id.
  * Add a country's forms here (see docs/statutory-forms.md).
  */
-import type { FormDefinition } from './types';
+import type { AccountTableDefinition, FormDefinition } from './types';
 import { IN_GSTR_3B } from './inGstr3b';
 import { IN_SCHEDULE_III_BS, IN_SCHEDULE_III_PL } from './inScheduleIII';
 import { US_990_PVIII } from './us990';
-import { VN_B01A_DNN, VN_B02_DNN } from './vnTT133';
+import { VN_B01A_DNN, VN_B02_DNN, VN_B03_DNN, VN_F01_DNN } from './vnTT133';
 
 export const STATUTORY_FORMS: readonly FormDefinition[] = [
   VN_B01A_DNN,
   VN_B02_DNN,
+  VN_B03_DNN,
   IN_SCHEDULE_III_BS,
   IN_SCHEDULE_III_PL,
   IN_GSTR_3B,
@@ -20,3 +21,30 @@ export const STATUTORY_FORMS: readonly FormDefinition[] = [
 export function findForm(id: string): FormDefinition | undefined {
   return STATUTORY_FORMS.find((f) => f.id === id);
 }
+
+/**
+ * #108: the forms that are tables of accounts (F01-DNN), not lines; listed
+ * and read with the others (list_statutory_forms, get_statutory_form).
+ */
+export const ACCOUNT_TABLE_FORMS: readonly AccountTableDefinition[] = [
+  VN_F01_DNN,
+];
+
+export function findAccountTable(
+  id: string
+): AccountTableDefinition | undefined {
+  return ACCOUNT_TABLE_FORMS.find((f) => f.id === id);
+}
+
+/**
+ * Every form id, in the order list_statutory_forms gives them: by country
+ * (as STATUTORY_FORMS first names it), its lines forms then its account
+ * tables (F01-DNN after B03-DNN).
+ */
+export const ALL_FORM_IDS: readonly string[] = [
+  ...new Set(STATUTORY_FORMS.map((f) => f.country)),
+].flatMap((country) =>
+  [...STATUTORY_FORMS, ...ACCOUNT_TABLE_FORMS]
+    .filter((f) => f.country === country)
+    .map((f) => f.id)
+);

@@ -9138,12 +9138,15 @@ test('ui r15: the report and list views through the UI client, on a real server'
     [
       ['VN-B01a-DNN', 'preview', false],
       ['VN-B02-DNN', 'preview', false],
+      // #108: B03-DNN and F01-DNN.
+      ['VN-B03-DNN', 'preview', false],
+      ['VN-F01-DNN', 'preview', false],
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
       ['IN-GSTR-3B', 'preview', false],
       ['US-990-PVIII', 'preview', false],
     ],
-    'the forms list: Vietnam’s two, India’s three and the US nonprofit Part VIII (#33, #24, #94), previews, not for this US company'
+    'the forms list: Vietnam’s four, India’s three and the US nonprofit Part VIII (#33, #24, #94, #108), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.

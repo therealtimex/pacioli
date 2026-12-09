@@ -344,6 +344,8 @@ const UNREACHED_TOOLS = [
   'where_is_serial (serialNumber)',
   'get_order (order)',
   'get_statutory_form (form)',
+  // #108: the form's PDF, as get_statutory_form.
+  'print_statutory_form (form)',
   // #109 part 2: the PIT return takes the quarter's payroll runs.
   'get_pit_return (runs)',
   'suggest_matches (line)',
