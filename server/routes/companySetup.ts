@@ -31,6 +31,7 @@ import { runInCompany } from 'agent-tools/companyContext';
 import { mainCompany } from '../companies';
 import { NewCompanyOptions, SetupInputError } from '../core';
 import { HttpError, RouteContext, Router, sendJson } from '../http';
+import { storedOrganizationType } from 'models/organizationType';
 import { claimFile, setupState } from './setup';
 
 function status() {
@@ -58,7 +59,10 @@ function status() {
         fiscalYearEnd:
           'optional, YYYY-MM-DD; with a start it must be start + 1 year − 1 day',
         chartOfAccounts:
-          "optional, one of the country's charts[]; its defaultChart by default",
+          "optional, one of the country's charts[]; its defaultChart by default (with organizationType: that type's chart, or left out)",
+        // #107/#98 (core r95).
+        organizationType:
+          "optional, one of the country's organizationTypes[] that is available (a type without a pack yet is refused, naming its issue); it decides the chart; the defaultChart's type by default",
         // #84 (lead r90 answer 5).
         timeZone:
           "optional, an IANA time zone (e.g. Asia/Ho_Chi_Minh); the country's countries[].timeZone by default (none when null: the owner picks later)",
@@ -162,6 +166,8 @@ async function create(ctx: RouteContext) {
         // The chart it was created with (always explicit: see
         // effectiveCompanyOptions), not a guess.
         chartOfAccounts: created.chartOfAccounts ?? null,
+        // #107/#98 (core r95): as stored (null: the country has none).
+        organizationType: await storedOrganizationType(fyo),
         dateFormat: (fyo.singles.SystemSettings?.dateFormat as string) ?? null,
       },
     };

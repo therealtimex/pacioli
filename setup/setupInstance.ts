@@ -32,6 +32,10 @@ import { getDefaultLocations, getDefaultUOMs } from 'utils/defaults';
 import { getCountryCodeFromCountry, getCountryInfo } from 'utils/misc';
 import { CountryInfo } from 'utils/types';
 import { COAPack, CreateCOA, getAccountName } from './createCOA';
+import {
+  ORGANIZATION_TYPE_FIELD,
+  setupOrganizationType,
+} from 'models/organizationType';
 import { SetupWizardOptions } from './types';
 
 export default async function setupInstance(
@@ -50,6 +54,7 @@ export default async function setupInstance(
 
   await createCurrencyRecords(fyo);
   await createAccountRecords(bankName, country, chartOfAccounts, fyo);
+  await storeOrganizationType(setupWizardOptions, fyo);
   await createRegionalRecords(country, fyo);
   await createDefaultEntries(fyo);
   await createDefaultNumberSeries(fyo);
@@ -61,6 +66,34 @@ export default async function setupInstance(
   }
 
   fyo.store.skipTelemetryLogging = false;
+}
+
+/**
+ * #107/#98 (core r95): the organization's type, stored on the company. A
+ * type given is checked again here (setup's callers check it first, with
+ * the field): one of the country's, with a pack, and the chart its own.
+ * None given: the chart's type, or nothing for a chart without one.
+ */
+async function storeOrganizationType(
+  { country, chartOfAccounts, organizationType }: SetupWizardOptions,
+  fyo: Fyo
+) {
+  const code = getCountryCodeFromCountry(country);
+  const { organizationType: type, chartOfAccounts: chart } =
+    setupOrganizationType({ name: country, code }, organizationType, chartOfAccounts);
+  if (chart !== chartOfAccounts) {
+    throw new Error(
+      `chartOfAccounts: "${chartOfAccounts}" is not the chart of organization type "${String(
+        organizationType
+      )}" (${chart})`
+    );
+  }
+  if (type) {
+    await fyo.singles.AccountingSettings!.setAndSync(
+      ORGANIZATION_TYPE_FIELD,
+      type
+    );
+  }
 }
 
 async function createDefaultEntries(fyo: Fyo) {
@@ -181,7 +214,7 @@ async function createCurrencyRecords(fyo: Fyo) {
   return Promise.all(promises);
 }
 
-async function createAccountRecords(
+export async function createAccountRecords(
   bankName: string,
   country: string,
   chartOfAccounts: string,
@@ -452,7 +485,7 @@ async function createDefaultNumberSeries(fyo: Fyo) {
   }
 }
 
-async function updateInventorySettings(fyo: Fyo) {
+export async function updateInventorySettings(fyo: Fyo) {
   const inventorySettings = (await fyo.doc.getDoc(
     ModelNameEnum.InventorySettings
   )) as InventorySettings;

@@ -1,6 +1,6 @@
 # Vietnam pack (TT133)
 
-Pacioli's regional pack for Vietnamese small and medium enterprises. It covers the chart of accounts of Circular 133/2016/TT-BTC (TT133), VAT templates and default accounts. A company created with country `Vietnam` gets it. In the setup wizard, the chart _Vietnam - Hệ thống tài khoản TT133_ is picked automatically.
+Pacioli's regional pack for Vietnamese small and medium enterprises. It covers the chart of accounts of Circular 133/2016/TT-BTC (TT133), VAT templates and default accounts. A company created with country `Vietnam` gets it. In the setup wizard, the chart _Vietnam - Hệ thống tài khoản TT133_ is picked automatically. Its organization type (#107) is `tt133`. The other Vietnamese regimes (`tt99`, `micro`, `household`, `cooperative`) are refused at setup until their packs land (#110, #116, #112, #113); see `agent-tools/APPROVALS.md`.
 
 ## What is in it
 

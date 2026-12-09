@@ -1127,15 +1127,18 @@ test("companies (#64): the owner's list gives countries; archive refuses non-own
         'currency',
         'dateFormat',
         'defaultChart',
+        // #107/#98 (core r95).
+        'defaultOrganizationType',
         'fiscalYearStart',
         'name',
+        'organizationTypes',
         'timeZone',
         'timeZones',
       ],
       ['vn', 'VND', true],
       [],
     ],
-    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone and the country's zones #84); none archived"
+    "the owner's list: countries as the setup page offers them (name, code, currency, fiscal year start, date format, charts, default chart, time zone and the country's zones #84, organization types #107/#98); none archived"
   );
   const asAcme = await call('GET', '/api/companies', acme.approverToken);
   t.notOk(

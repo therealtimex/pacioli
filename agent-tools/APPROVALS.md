@@ -338,7 +338,7 @@ Everything else is as for any approval: the content hash, stale refusals, `APPRO
 - **`POST /api/approvals/request` `{ draftedBy, reason, documents: [{ schemaName, name }] }`:** a batch of UI drafts, giving an APB with `draftedBy`. #87 (lead r167): the same rule per draft. Drafts whose drafters differ are refused (`VALIDATION_ERROR` on `documents`, naming who drafted which): a batch has one drafter.
 - **`POST /api/approvals/:id/post` `{ postedBy }`** (and `limit` for a batch): post an approved UI request through the posting gate. `posted.by` is the person, and posting again is a replay.
 - **`GET /api/approvals?selfApproved=1`** (or `0`), also with `kind=batch`: self-approvals only, or none.
-- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover?, purchaseOrderApprovalAbove?, timeZone?, approverId, approverKind, reason }`:** read or change the settings (at least one). Each change is recorded as an approver action. `purchaseOrderApprovalAbove` is #53's threshold; `null` clears it. `timeZone` (#84) is the company's IANA time zone, kept as the IANA name given, in IANA's spelling (`asia/bangkok` → `Asia/Bangkok`), never resolved to an alias (`Asia/Ho_Chi_Minh` stays). `VALIDATION_ERROR`, saying why: an offset (`+07:00`, and `Etc/GMT+7`, whose IANA sign is inverted: use a place name such as `Asia/Ho_Chi_Minh`), an alias that stands for another name (`US/Pacific`: the answer names `America/Los_Angeles`), or an unknown name. `UTC` and `Etc/UTC` are taken. `null` goes back to the country's. The answer's `settings` carry `timeZone` and `timeZoneSource` (`set`, `country`, or `fallback`: UTC, because the country has several zones and none was chosen, or the country has none). No agent tool changes it.
+- **`GET /api/approvals/settings`** and **`POST /api/approvals/settings` `{ requireSecondApprover?, purchaseOrderApprovalAbove?, timeZone?, ownerApproverName?, agentDraftsFor?, organizationType?, approverId, approverKind, reason }`:** read or change the settings (at least one). Each change is recorded as an approver action. `purchaseOrderApprovalAbove` is #53's threshold; `null` clears it. `timeZone` (#84) is the company's IANA time zone, kept as the IANA name given, in IANA's spelling (`asia/bangkok` → `Asia/Bangkok`), never resolved to an alias (`Asia/Ho_Chi_Minh` stays). `VALIDATION_ERROR`, saying why: an offset (`+07:00`, and `Etc/GMT+7`, whose IANA sign is inverted: use a place name such as `Asia/Ho_Chi_Minh`), an alias that stands for another name (`US/Pacific`: the answer names `America/Los_Angeles`), or an unknown name. `UTC` and `Etc/UTC` are taken. `null` goes back to the country's. The answer's `settings` carry `timeZone` and `timeZoneSource` (`set`, `country`, or `fallback`: UTC, because the country has several zones and none was chosen, or the country has none). No agent tool changes it.
 - **`GET /api/approvals/actions`:** the approver actions, newest first.
 
 The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as the agent tools, then `POST /api/approvals/request`. No agent tool accepts `draftedBy`, `createdBy` or `selfApproved`: the inputs refuse unknown fields.
@@ -349,6 +349,32 @@ The UI's draft routes (`/api/ui/…`, ui-dev) call the same draft functions as t
 - **Approve and post** is request → decide (as the Human) → post. Its confirmation shows the request's stored snapshot and content hash, never the form. **Ask for approval** stops after the request; once someone else approves it, its approval page offers **Post it**.
 - The list's **Self-approved** tab, its badge, and the decision record's "Drafted and approved by <name> (Human, self-approved)" all read the record's signed `selfApproved`.
 - **Settings** turns Require a second approver on or off with a reason, as the signed-in Human, and lists the approver actions.
+
+## The organization's type (#107, #98)
+
+Core r95, part 1: the field and its rules; each type's pack is its own issue.
+
+- **What it is:** `organizationType`, stored on the company (`AccountingSettings.organizationType`). It decides the chart.
+  - **Vietnam** (the accounting regime): `tt133`, `tt99`, `micro`, `household`, `cooperative`.
+  - **The United States** (the entity type): `sole-proprietor`, `partnership`, `s-corp`, `c-corp`, `nonprofit`.
+  - **Other countries:** none (`null`).
+- **Which have a pack today:** `tt133` (the TT133 chart, as before), `c-corp` (the Standard chart) and `nonprofit` (the US nonprofit chart, #89). The others are refused, at setup and as a change, naming the issue that brings their pack: `tt99` #110, `micro` #116, `household` #112, `cooperative` #113, `sole-proprietor` #99, `partnership` #100, `s-corp` #101. So no company is set up halfway.
+- **Read it:** `get_company_context` and `get_setup_status` (`organizationType`), and `GET /api/approvals/settings` (`organizationType`, plus `organizationTypes`, the country's list with `available`, `chartOfAccounts` and `issue`).
+- **Companies made before r95** read as their chart says, stored once when they are opened:
+  - Vietnam on the TT133 chart (911 and 4212): `tt133`;
+  - the US nonprofit chart: `nonprofit`;
+  - any other US company (the Standard chart): `c-corp`;
+  - Vietnam on the Standard chart, and every other country: `null`.
+
+  That one setting is the only thing the open writes.
+- **Changing it is the owner's approver action:** `POST /api/approvals/settings` `{ organizationType, approverId, approverKind, reason }`, recorded as `set_organization_type` with `from`, `to` and, when the chart was replaced, `chart: { from, to }`, `accountsRemoved` and `accountsAdded`. No agent tool changes it.
+  - **The same type again:** `changed: false`, nothing recorded.
+  - **Refused (`VALIDATION_ERROR`, `details.reason`):** `UNKNOWN_TYPE` for a type of another country, or for a country with none; `PACK_NOT_YET` for a type without a pack (`details.issue`).
+  - **When the type's chart isn't the company's (`BUSINESS_RULE_VIOLATION`):**
+    - **`POSTED_ENTRIES`**, once anything is posted: "…the chart would change (Standard Chart of Accounts → United States - Nonprofit (net assets)), and this company has posted entries, which stay on the accounts they were posted to. Nothing was changed."
+    - **`ACCOUNTS_IN_USE`**, while anything names an account, a draft, an item, a party or a payment method among them. The words and `details.inUse` say what: "…its accounts are in use (1 Item, 1 Journal Entry). Pacioli replaces a chart only while nothing uses it. Nothing was changed."
+  - **With nothing recorded yet,** the chart is replaced by the type's, as setup makes it, in the same transaction as the setting and its record (`setup/replaceChart.ts`): every account, the default accounts in the settings, and the reporting pack.
+- **Setup** takes `organizationType` too (the setup page, a further company, `PACIOLI_ORGANIZATION_TYPE`). See `server/README.md`.
 
 ## Purchase order sign-off (#53)
 

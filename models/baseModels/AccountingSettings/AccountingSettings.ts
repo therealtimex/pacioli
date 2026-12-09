@@ -37,6 +37,8 @@ export class AccountingSettings extends Doc {
   lockDate?: Date | string | null;
   /** #89: the reporting pack set at setup ("us-nonprofit"), else empty. */
   reportingPack?: string | null;
+  /** #107/#98: the organization's type (models/organizationType.ts), else empty. */
+  organizationType?: string | null;
 
   static filters: FiltersMap = {
     writeOffAccount: () => ({

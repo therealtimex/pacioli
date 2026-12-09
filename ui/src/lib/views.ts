@@ -22,6 +22,12 @@ export interface CompanyView {
   lockDate?: string | null;
   /** #89: "us-nonprofit" for a company on the US nonprofit pack, else null. */
   reportingPack?: 'us-nonprofit' | null;
+  /**
+   * #107/#98 (core r95): the organization's type (Vietnam tt133, tt99,
+   * micro, household, cooperative; the US sole-proprietor, partnership,
+   * s-corp, c-corp, nonprofit), else null.
+   */
+  organizationType?: string | null;
   settings?: {
     enablePartialPayment: boolean;
     enableInventory: boolean;
