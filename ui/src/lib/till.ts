@@ -30,8 +30,9 @@
  * and the change, both from the server's own numbers.
  */
 import { ApiError, isTokenRefusal } from './api';
-import { toUnits, unitsToString } from './money';
-import { t } from './session';
+import { currencyDecimals, toUnits, unitsToString } from './money';
+import { session, t } from './session';
+import { pack } from '../locales';
 import type {
   TillLastCloseView,
   TillWaitingSessionView,
@@ -495,15 +496,181 @@ export function validCount(v: string): boolean {
   return /^\d{1,6}$/.test(v.trim());
 }
 
-/** The counts as sent: denominations in the till's order, counts as numbers. */
+/**
+ * #97: a count is by note (the default) or a total. The count's record
+ * keeps how under `by` ('total'; anything else is by note) and the typed
+ * total under `total`; denominations are numbers, so neither key can be
+ * one.
+ */
+export const COUNT_BY = 'by';
+export const COUNT_TOTAL = 'total';
+export const countByTotal = (counts: Record<string, string>) =>
+  counts[COUNT_BY] === 'total';
+
+/** A plain amount of more than 0, with no more decimals than allowed. */
+function plainTotalOk(v: string, decimals: number): boolean {
+  const m = /^(\d{1,15})(?:\.(\d+))?$/.exec(v);
+  if (!m) return false;
+  if ((m[2]?.length ?? 0) > decimals) return false;
+  return units(v) > 0n;
+}
+
+/**
+ * #97: a counted total as typed, as a plain amount ('1180000', '245.50'),
+ * or null when it isn't one. v2 (Product/UX S3 3): the page's own grouping
+ * is accepted.
+ * - A currency without decimals (VND): digits, or digits grouped by
+ *   threes with ".", ",", "'" or a space ("1.180.000", "1,180,000",
+ *   "1 180 000"): no mark can be a decimal there.
+ * - Otherwise: the page language's own marks (en "1,180.50", vi
+ *   "1.180,50", pl "1 180,50"), or plain digits with that decimal mark.
+ *   Anything else (vi "245.50") is refused rather than guessed.
+ */
+export function plainCountTotal(
+  v: string,
+  currency?: string | null,
+  lang: string = session.lang
+): string | null {
+  const raw = v.trim().replace(/[\u00a0\u202f]/g, ' ');
+  const decimals = currencyDecimals(currency ?? null);
+  const ok = (x: string) => (plainTotalOk(x, decimals) ? x : null);
+  if (/^\d+$/.test(raw)) return ok(raw);
+  if (decimals === 0)
+    return /^\d{1,3}([.,' ]\d{3})+$/.test(raw)
+      ? ok(raw.replace(/\D/g, ''))
+      : null;
+  const marks = pack(lang).numbers;
+  // A typed space stands for the page's narrow or no-break one (pl).
+  const group = marks.group.replace(/[\u00a0\u202f]/g, ' ');
+  const parts = raw.split(marks.decimal);
+  if (parts.length > 2) return null;
+  const [int, frac] = parts;
+  const esc = group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const grouped = new RegExp(`^\\d{1,3}(${esc}\\d{3})+$`).test(int);
+  if (!/^\d+$/.test(int) && !grouped) return null;
+  if (frac !== undefined && !/^\d+$/.test(frac)) return null;
+  return ok(int.split(group).join('') + (frac !== undefined ? `.${frac}` : ''));
+}
+
+/** #97: whether a typed total is an amount (plainCountTotal). */
+export function validCountTotal(v: string, currency?: string | null): boolean {
+  return plainCountTotal(v, currency) !== null;
+}
+
+/**
+ * The counts as sent: denominations in the till's order, counts as numbers.
+ * #97: a count by total is one row, the total counted once (no schema of
+ * its own; lead, PLAN v1): every sum (Σ denomination × count), the
+ * over/short, batch-3's signature and the posting read it as they read
+ * notes. Nothing typed, or not an amount: nothing counted. A till without
+ * notes (a currency with no built-in ones) counts by total.
+ */
 export function countBody(
   denominations: string[],
-  counts: Record<string, string>
+  counts: Record<string, string>,
+  currency?: string | null
 ): DenominationCount[] {
+  if (countByTotal(counts) || !denominations.length) {
+    const v = plainCountTotal(counts[COUNT_TOTAL] ?? '', currency);
+    return v ? [{ denomination: v, count: 1 }] : [];
+  }
   return denominations.map((d) => ({
     denomination: d,
     count: validCount(counts[d] ?? '') ? Number(counts[d].trim()) : 0,
   }));
+}
+
+/**
+ * #97 v2 (verifier's must): whether a count can be sent. By note, always
+ * (an empty count is 0, as before). By total, only with a valid total: a
+ * total that isn't an amount would be sent as nothing counted, and a close
+ * would then record the whole drawer as short.
+ */
+export function countReady(
+  denominations: string[],
+  counts: Record<string, string>,
+  currency?: string | null
+): boolean {
+  if (!countByTotal(counts) && denominations.length) return true;
+  return plainCountTotal(counts[COUNT_TOTAL] ?? '', currency) !== null;
+}
+
+/** #97: whether anything is counted yet (how to count isn't counting). */
+export function countTyped(counts: Record<string, string>): boolean {
+  if (countByTotal(counts)) return (counts[COUNT_TOTAL] ?? '').trim() !== '';
+  return Object.entries(counts).some(
+    ([k, v]) =>
+      k !== COUNT_BY && k !== COUNT_TOTAL && String(v ?? '').trim() !== ''
+  );
+}
+
+/**
+ * #97 (lead): how a count's rows read. A row whose denomination isn't one
+ * of the till's is a count by total ("Counted as a total: 3,456,000"),
+ * never "3,456,000 × 1". Without the till's notes (they couldn't be read),
+ * a count of one row counted once is a total.
+ */
+export type CountLine =
+  | { kind: 'note'; denomination: string; count: number }
+  | { kind: 'total'; amount: string };
+export function countLines(
+  rows: DenominationCount[],
+  denominations: string[] | null | undefined
+): CountLine[] {
+  const notes = denominations?.length
+    ? new Set(denominations.map((d) => units(d)))
+    : null;
+  return rows.map((r) =>
+    (
+      notes
+        ? !notes.has(units(r.denomination))
+        : rows.length === 1 && Number(r.count) === 1
+    )
+      ? { kind: 'total', amount: r.denomination }
+      : { kind: 'note', denomination: r.denomination, count: r.count }
+  );
+}
+
+/**
+ * #97 item 3: quick cash amounts for a total, from the till's own notes:
+ * the exact amount, then, in order, up to four of:
+ * - the total rounded up to the largest note below it (345,000 → 400,000
+ *   in 200,000 notes), when that is less than the next note and the total
+ *   isn't itself a note;
+ * - the smallest note above the total, and the note after it;
+ * - v2 (Product/UX S4 2): the next round steps, the total rounded up to
+ *   each note of at least a 25th of it, the two smallest (1,245,000 →
+ *   1,250,000 and 1,300,000; USD 24.00 → 25.00 and 30.00).
+ * Exact (bigint units), so VND and USD cents alike. Nothing to pay: none.
+ */
+export function quickCash(total: string, denominations: string[]): string[] {
+  const g = units(total);
+  if (g <= 0n) return [];
+  const notes = [...new Set(denominations.map((d) => units(d)))]
+    .filter((d) => d > 0n)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const above = notes.filter((d) => d > g);
+  const below = notes.filter((d) => d < g);
+  const up = (d: bigint) => ((g + d - 1n) / d) * d;
+  const out = new Set<bigint>();
+  const largest = below[below.length - 1];
+  if (largest && !notes.includes(g)) {
+    const u = up(largest);
+    if (u > g && (above.length === 0 || u < above[0])) out.add(u);
+  }
+  for (const d of above.slice(0, 2)) out.add(d);
+  const steps = [
+    ...new Set(
+      notes
+        .filter((d) => d * 25n >= g)
+        .map(up)
+        .filter((u) => u > g)
+    ),
+  ].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const u of steps.slice(0, 2)) out.add(u);
+  const extra = [...out].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  // As typed into the field: no trailing zeros (500000, 13.45, 20).
+  return [g, ...extra.slice(0, 4)].map((u) => unitsToString(u, 0));
 }
 
 /** The total of a count, exactly: Σ denomination × count. */

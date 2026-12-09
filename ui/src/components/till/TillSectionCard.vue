@@ -8,8 +8,9 @@
  * page (lib/till.ts sectionProblems): a section that doesn't add up is
  * shown with a warning, never corrected.
  */
-import { computed } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import {
+  countLines,
   countTotal,
   minus,
   openingLineOf,
@@ -17,8 +18,10 @@ import {
   sectionProblems,
   sign,
   tillLabel,
+  type Till,
   type TillSection,
 } from '../../lib/till';
+import { api, token } from '../../lib/useApi';
 import { t, tn } from '../../lib/session';
 import { amt, when } from '../../lib/format';
 import Alert from '../ui/Alert.vue';
@@ -33,9 +36,41 @@ const props = defineProps<{
    * batch page; the session's page has its own line above).
    */
   opening?: boolean;
+  /**
+   * #97 (lead): the till's notes, to tell a count by total from a count by
+   * note. Not given: read from the tills view; unreadable: a count of one
+   * row counted once reads as a total (lib/till.ts countLines).
+   */
+  denominations?: string[] | null;
 }>();
 
 const s = computed(() => props.section);
+const loadedNotes = ref<string[] | null>(null);
+onMounted(async () => {
+  if (props.denominations) return;
+  try {
+    const tills = (await api.view<{ tills: Till[] }>(token(), 'tills')).tills;
+    loadedNotes.value =
+      tills.find((x) => x.name === s.value.till)?.denominations ?? null;
+  } catch {
+    // Not readable here: countLines' rule without the notes.
+  }
+});
+const notes = computed(() => props.denominations ?? loadedNotes.value);
+/**
+ * #97 v2 (Product/UX S4 3): the counts' disclosure says what it holds: "The
+ * count" when both were counted as a total, and a total's amount isn't
+ * repeated under it.
+ */
+const lines = computed(() => ({
+  opening: countLines(s.value.openingCount, notes.value),
+  closing: countLines(s.value.closingCount, notes.value),
+}));
+const onlyTotal = (l: ReturnType<typeof countLines>) =>
+  l.length === 1 && l[0].kind === 'total';
+const allTotals = computed(
+  () => onlyTotal(lines.value.opening) && onlyTotal(lines.value.closing)
+);
 const cur = computed(() => s.value.currency);
 const problems = computed(() => sectionProblems(s.value));
 const openingLine = computed(() =>
@@ -294,13 +329,21 @@ const cashTaken = computed(() =>
 
     <details class="text-sm">
       <summary class="link cursor-pointer">
-        {{ t('till.section.counts') }}
+        {{ t(allTotals ? 'till.section.countsTotal' : 'till.section.counts') }}
       </summary>
       <div class="grid gap-4 sm:grid-cols-2 mt-2">
         <table
           v-for="c in [
-            { key: 'till.section.opening', count: s.openingCount },
-            { key: 'till.section.closing', count: s.closingCount },
+            {
+              key: 'till.section.opening',
+              count: s.openingCount,
+              lines: lines.opening,
+            },
+            {
+              key: 'till.section.closing',
+              count: s.closingCount,
+              lines: lines.closing,
+            },
           ]"
           :key="c.key"
           class="tbl"
@@ -311,13 +354,22 @@ const cashTaken = computed(() =>
             }}
           </caption>
           <tbody>
-            <tr v-for="d in c.count" :key="d.denomination">
-              <td class="tnum">
+            <tr
+              v-for="(d, i) in c.lines"
+              :key="i"
+              :data-test="
+                d.kind === 'total' ? 'till-section-count-total' : undefined
+              "
+            >
+              <td v-if="d.kind === 'total'" class="tnum">
+                {{ t('till.count.asTotal', { amount: amt(d.amount, cur) }) }}
+              </td>
+              <td v-else class="tnum">
                 {{ amt(d.denomination, cur) }} × {{ d.count }}
               </td>
             </tr>
           </tbody>
-          <tfoot>
+          <tfoot v-if="!onlyTotal(c.lines)">
             <tr>
               <td class="tnum font-medium">
                 {{ amt(countTotal(c.count), cur) }}

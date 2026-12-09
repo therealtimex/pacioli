@@ -300,6 +300,8 @@ The batch is decided and posted through the approval routes (`POST /api/approval
 
 **The opening in the batch (#73).** The batch's till section (`summary.till` of `GET /api/approvals/APB-…`, on the approver token like the rest of the batch) also gives the session's opening as measured: `expectedFrom` (the session the opening was measured against), `expectedAtOpen` (the cash that session left) and `openingDifference` (the opening count − `expectedAtOpen`), as `till-sessions/:name` gives them, and all null for a till's first session. They are read from the session, not from the signed header: the opening is recorded once, when the session opens, and the batch's hash doesn't cover it.
 
+**A count by total (#97).** A count (`openingCount`, `closingCount`, in the till session view, the batch's till section and the routes above) may be the cash's total instead of its notes: one row, the total counted once (`{ denomination: "3456000", count: 1 }`). When reading a count, a row whose `denomination` isn't one of the till's `denominations` is a count by total (the `tills` view lists them): say "Counted as a total: 3,456,000", never "1 × 3,456,000". Its sums, the over/short, the batch's signature and the posting are those of any count (Σ denomination × count). To count by total through the routes, send that one row.
+
 **Refusals** use the approval routes' envelope, `{ success: false, error, code, details }`, with the core's code in `details.coreCode`. The till codes the page names:
 
 | Code | Status | When |
