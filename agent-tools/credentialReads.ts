@@ -76,8 +76,8 @@ export async function recordCredentialRead(
 /**
  * #95 r94 (Product/UX S3 1, contract-r94-r139-95 B): the app's own reads,
  * which the owner's read log hides when asked (`background=hide`): the
- * navigation's count polls (`limit=0`) and the sign-in checks (session,
- * whoami). Only the server's own markers count, never a header a client
+ * navigation's count polls (`limit=0`) and the sign-in reads (session,
+ * whoami, the company view). Only the server's own markers count, never a header a client
  * sends: a viewer can't hide a read from the owner's default view. The
  * record keeps them all.
  */
@@ -85,7 +85,10 @@ export function isBackgroundRead(
   route: string,
   query: Record<string, string | undefined> | null | undefined
 ): boolean {
-  if (route === 'session' || route === 'whoami') return true;
+  // ui-dev's contract answer: the shell reads the company view at every
+  // sign-in and reload (App.vue loadCompany), as it does session.
+  if (route === 'session' || route === 'whoami' || route === 'company')
+    return true;
   return route === 'approvals' && query?.limit === '0';
 }
 
