@@ -1,0 +1,654 @@
+/**
+ * Pacioli #114 round 1 (lead tools-task r131, plan-114 §2): issuing
+ * e-invoices on approval, against the fake provider. No network.
+ *
+ * - Off unless the company sets `einvoiceFrom` (and a provider): nothing is
+ *   queued. On: only posted originals dated from `einvoiceFrom`. Never a
+ *   draft, a credit note, a purchase invoice, an invoice with a series
+ *   already (imported) or one dated before.
+ * - The request is the invoice as posted and printed, stored with its
+ *   SHA-256; its clientRef is fixed by the file and the invoice.
+ * - §2's table: ok; ok-code-later; refused; timeout-before; timeout-after
+ *   (issued, the reply lost: found on the retry, never sent twice);
+ *   duplicate; down; concurrent; interrupted (a server stopped mid-send).
+ * - Retried only by `retryIssue` (the owner's route), which looks up first.
+ * - No credential in any record, event or message.
+ *
+ * Synthetic names only (rule 9).
+ */
+import test from 'tape';
+import { closeTestFyo, getTestFyo } from 'tests/helpers';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { ModelNameEnum } from 'models/types';
+import { handleApprovalsRequest } from '../approverHttp';
+import { invokeAgentTool } from '../invoke';
+import { approvalsPostingGate } from '../postingGate';
+import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
+import {
+  issueOf,
+  listIssues,
+  retryIssue,
+  RetryRefused,
+  runWorker,
+  safeError,
+  sweep,
+  WorkerDeps,
+} from '../einvoice/issues';
+import { clientRefOf, IssueRequest } from '../einvoice/provider';
+import { einvoiceSettings } from '../einvoice/request';
+import { credentialEnvNames, credentialsFor } from '../einvoice/registry';
+import { accountName, setupVnTestFyo } from './vnFixture';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+const APPROVER_TOKEN = 'test-approver-token-einvoice-0123456789';
+const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
+
+const CREDS = {
+  username: '0109999999-ex',
+  password: 'fake-provider-pass-QRSTUVWXYZ-0123',
+};
+const fake = new FakeEInvoiceProvider(CREDS);
+let creds: typeof CREDS | null = CREDS;
+let provider: FakeEInvoiceProvider | null = fake;
+const deps: WorkerDeps = {
+  enqueue: (fn) => fn(),
+  provider: (id) => (id === 'fake' ? provider : null),
+  credentials: () => creds,
+  timeoutMs: 150,
+};
+
+const who = { agentId: 'einvoice-agent', reason: 'synthetic sale' };
+let seq = 0;
+const k = (l: string) => `einv-${l}-${++seq}`;
+const run = async (
+  tool: string,
+  input: Record<string, unknown>
+): Promise<Any> => (await invokeAgentTool(fyo, tool, input)).result;
+
+async function post(schemaName: string, name: string) {
+  const req = await run('request_approval', {
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName,
+    name,
+  });
+  const out = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: req.approval.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+  return run('submit_document', {
+    idempotencyKey: k('s'),
+    ...who,
+    schemaName,
+    name,
+  });
+}
+
+const PARTY = 'Công ty Cổ phần Khách Mẫu';
+const ITEM = 'Dịch vụ tư vấn mẫu';
+
+async function invoice(
+  date: string,
+  opts: { post?: boolean; rate?: string } = {}
+): Promise<string> {
+  const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
+    party: PARTY,
+    date,
+    items: [
+      {
+        item: ITEM,
+        quantity: 2,
+        rate: opts.rate ?? '1500000',
+        tax: 'VAT-10-OUT',
+      },
+    ],
+  });
+  if (opts.post !== false) await post('SalesInvoice', d.name);
+  return d.name;
+}
+
+async function setSettings(values: Record<string, unknown>) {
+  const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
+    skipDocumentCache: true,
+  });
+  await s.setAndSync(values as never);
+}
+
+const sweepAndRun = async () => {
+  const queued = await sweep(fyo);
+  await runWorker(fyo, deps);
+  return queued;
+};
+
+const sendsOf = (ref: string) => fake.sends.filter((r) => r === ref).length;
+const issuedOf = (ref: string) =>
+  fake.issued.filter((i) => i.clientRef === ref).length;
+
+test('setup: a customer with a tax code and an address, a service', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
+  delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
+  await run('create_party', {
+    idempotencyKey: k('p'),
+    ...who,
+    name: PARTY,
+    role: 'Customer',
+  });
+  const party = await fyo.doc.getDoc('Party', PARTY);
+  await party.setAndSync({
+    defaultAccount: (await getAccountByCode(fyo, '131'))!.name,
+    taxId: '0312345678',
+  });
+  await run('set_party_contact', {
+    idempotencyKey: k('c'),
+    ...who,
+    party: PARTY,
+    address: {
+      addressLine1: 'Số 9 Đường Mẫu',
+      city: 'Phường Mẫu',
+      state: 'Hồ Chí Minh',
+      postalCode: '700000',
+      country: 'Vietnam',
+    },
+  });
+  await run('create_item', {
+    idempotencyKey: k('i'),
+    ...who,
+    name: ITEM,
+    for: 'Sales',
+    itemType: 'Service',
+    incomeAccount: accountName('5113-05'),
+    expenseAccount: accountName('64227'),
+    tax: null,
+    rate: '1500000',
+  });
+  t.pass('ready');
+});
+
+test('off until einvoiceFrom is set: a posted invoice is not queued', async (t) => {
+  const name = await invoice('2026-03-01');
+  t.deepEqual(
+    [await einvoiceSettings(fyo), await sweep(fyo), await listIssues(fyo)],
+    [null, [], []],
+    'no settings, nothing queued'
+  );
+  // A provider alone isn't enough: einvoiceFrom turns it on.
+  await setSettings({ einvoiceProvider: 'fake', einvoiceSeries: '1C26TAA' });
+  t.deepEqual(
+    [await einvoiceSettings(fyo), await sweep(fyo)],
+    [null, []],
+    'a provider without einvoiceFrom: still off'
+  );
+  t.ok(name, name);
+});
+
+test('on from einvoiceFrom: only posted originals dated from it', async (t) => {
+  await setSettings({
+    taxId: '0109999999',
+    einvoiceTemplate: '1',
+    einvoiceFrom: '2026-04-01',
+  });
+  const before = await invoice('2026-03-31');
+  const draft = await invoice('2026-04-02', { post: false });
+  const imported = await invoice('2026-04-03');
+  // Issued elsewhere (an e-invoice imported from XML): it has its series.
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: imported,
+    invoiceSeries: '1C26TXX',
+    invoiceNumber: '0000042',
+  });
+  const posted = await invoice('2026-04-04');
+  // A credit note against it.
+  const cn = await run('create_draft_credit_note', {
+    idempotencyKey: k('cn'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: posted,
+    date: '2026-04-05',
+  });
+  await post('SalesInvoice', cn.name);
+  const s = await einvoiceSettings(fyo);
+  t.deepEqual(
+    s,
+    {
+      provider: 'fake',
+      environment: 'sandbox',
+      template: '1',
+      series: '1C26TAA',
+      from: '2026-04-01',
+    },
+    'the settings, read as stored'
+  );
+  const queued = await sweep(fyo);
+  t.deepEqual(queued, [posted], 'only the posted original from 2026-04-01');
+  t.deepEqual(await sweep(fyo), [], 'swept again: nothing new');
+  const left = [before, draft, imported, cn.name];
+  t.deepEqual(
+    (await listIssues(fyo))
+      .map((r) => r.invoice)
+      .filter((n) => left.includes(n)),
+    [],
+    `left: before einvoiceFrom (${before}), a draft (${draft}), an imported one (${imported}), a posted credit note (${cn.name})`
+  );
+});
+
+test('the request: the invoice as posted and printed, its SHA-256 stored', async (t) => {
+  const rec = (await listIssues(fyo))[0];
+  const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
+  const req = JSON.parse(row.request) as IssueRequest;
+  const { createHash } = await import('crypto');
+  t.deepEqual(
+    [
+      rec.status,
+      rec.kind,
+      rec.provider,
+      req.clientRef,
+      row.requestSha256,
+      req.template,
+      req.series,
+      req.issueDate,
+      req.currency,
+      [req.seller.name, req.seller.taxId],
+      [
+        req.buyer.name,
+        req.buyer.taxId,
+        /Số 9 Đường Mẫu/.test(req.buyer.address ?? ''),
+      ],
+      req.lines.map((l) => [
+        l.name,
+        l.quantity,
+        l.unitPrice,
+        l.amount,
+        l.vatRate,
+      ]),
+      req.vat,
+      req.totals,
+    ],
+    [
+      'queued',
+      'original',
+      'fake',
+      clientRefOf(
+        String(fyo.singles.SystemSettings?.instanceId),
+        rec.invoice,
+        'original'
+      ),
+      createHash('sha256').update(row.request).digest('hex'),
+      '1',
+      '1C26TAA',
+      '2026-04-04',
+      'VND',
+      ['Công ty TNHH Mẫu Thử', '0109999999'],
+      [PARTY, '0312345678', true],
+      [[ITEM, 2, '1500000.00', '3000000.00', 10]],
+      [{ rate: 10, amount: '300000.00' }],
+      { beforeVat: '3000000.00', vat: '300000.00', total: '3300000.00' },
+    ],
+    'seller, buyer, lines, VAT and totals as posted; clientRef from the file and the invoice'
+  );
+  t.ok(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(
+      req.clientRef
+    ),
+    `clientRef is a UUID (${req.clientRef})`
+  );
+});
+
+test('ok: issued, with series, number, lookup code and the authority code', async (t) => {
+  await runWorker(fyo, deps);
+  const rec = (await listIssues(fyo))[0];
+  t.deepEqual(
+    [
+      rec.status,
+      rec.attempts,
+      !!rec.series && !!rec.number && !!rec.lookupCode && !!rec.authorityCode,
+      rec.series,
+      sendsOf(rec.clientRef),
+      issuedOf(rec.clientRef),
+      rec.events.map((e) => e.event),
+    ],
+    ['issued', 1, true, '1C26TAA', 1, 1, ['queued', 'sending', 'issued']],
+    'issued once, its values on the record'
+  );
+  t.deepEqual(fake.presented.at(-1), CREDS, 'the account reached the provider');
+  await runWorker(fyo, deps);
+  t.equal(sendsOf(rec.clientRef), 1, 'run again: nothing sent again');
+});
+
+test('ok-code-later: awaiting the code, then issued; sent once', async (t) => {
+  fake.script('ok-code-later');
+  const name = await invoice('2026-04-10');
+  await sweepAndRun();
+  const a = (await issueOf(fyo, name))!;
+  // The worker's own run already checked once; one more check gives it.
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [
+      a.status === 'awaiting-code' || a.status === 'issued',
+      b.status,
+      !!b.authorityCode,
+      sendsOf(b.clientRef),
+      issuedOf(b.clientRef),
+    ],
+    [true, 'issued', true, 1, 1],
+    'the code arrives on a check, never by sending again'
+  );
+});
+
+test('refused: approved, not issued, with the reason; retried only by the owner', async (t) => {
+  fake.script('refused:BUYER_TAX_ID');
+  const name = await invoice('2026-04-11');
+  await sweepAndRun();
+  const a = (await issueOf(fyo, name))!;
+  await runWorker(fyo, deps);
+  const posted = (await fyo.db.get(ModelNameEnum.SalesInvoice, name)) as Any;
+  t.deepEqual(
+    [
+      a.status,
+      a.errorCode,
+      /BUYER_TAX_ID/.test(a.errorMessage ?? ''),
+      sendsOf(a.clientRef),
+      issuedOf(a.clientRef),
+      !!posted.submitted && !posted.cancelled,
+    ],
+    ['refused', 'BUYER_TAX_ID', true, 1, 0, true],
+    'refused: the invoice stays posted (approved), nothing issued, no send of its own'
+  );
+  await retryIssue(fyo, name, {
+    approverId: 'Example Owner',
+    approverKind: 'human',
+    reason: 'the provider fixed the series',
+  });
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [b.status, b.attempts, sendsOf(b.clientRef), issuedOf(b.clientRef)],
+    ['issued', 2, 2, 1],
+    'the retry looks up (not found), sends with the same clientRef: issued once'
+  );
+  t.deepEqual(
+    b.events.map((e) => e.event),
+    ['queued', 'sending', 'refused', 'retry', 'looking-up', 'issued'],
+    'its events'
+  );
+  t.equal(
+    b.events.find((e) => e.event === 'retry')?.detail?.by,
+    'Example Owner',
+    'who retried, recorded'
+  );
+});
+
+test('timeout-before: unknown; the retry finds nothing and sends once', async (t) => {
+  fake.script('timeout-before');
+  const name = await invoice('2026-04-12');
+  await sweepAndRun();
+  const a = (await issueOf(fyo, name))!;
+  await runWorker(fyo, deps);
+  t.deepEqual(
+    [a.status, /timeout/.test(a.errorMessage ?? ''), sendsOf(a.clientRef)],
+    ['unknown', true, 1],
+    'unknown, and not sent again on its own'
+  );
+  await retryIssue(fyo, name, {
+    approverId: 'Example Owner',
+    approverKind: 'human',
+    reason: 'retry',
+  });
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [b.status, sendsOf(b.clientRef), issuedOf(b.clientRef)],
+    ['issued', 2, 1],
+    'looked up (not found), sent with the same clientRef: one invoice'
+  );
+});
+
+test('timeout-after (#114 Done when): issued but the reply lost: found on the retry, never sent twice', async (t) => {
+  fake.script('timeout-after');
+  const name = await invoice('2026-04-13');
+  await sweepAndRun();
+  const a = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [a.status, a.number, sendsOf(a.clientRef), issuedOf(a.clientRef)],
+    ['unknown', null, 1, 1],
+    'the provider issued it; Pacioli heard nothing: unknown'
+  );
+  await retryIssue(fyo, name, {
+    approverId: 'Example Owner',
+    approverKind: 'human',
+    reason: 'did it go through?',
+  });
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  const inv = fake.issued.find((i) => i.clientRef === b.clientRef)!;
+  t.deepEqual(
+    [
+      b.status,
+      b.number,
+      b.attempts,
+      sendsOf(b.clientRef),
+      issuedOf(b.clientRef),
+      b.events.at(-1)?.detail?.sent,
+    ],
+    ['issued', inv.number, 1, 1, 1, false],
+    'the lookup found it: its number recorded, no second send, one invoice'
+  );
+});
+
+test('duplicate: the provider already has the clientRef: looked up, never a second invoice', async (t) => {
+  const name = await invoice('2026-04-14');
+  await sweep(fyo);
+  const rec = (await issueOf(fyo, name))!;
+  const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
+  // Issued already under this clientRef (e.g. by a copy of this file).
+  await fake.issue(JSON.parse(row.request), {
+    credentials: CREDS,
+    environment: 'sandbox',
+  });
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [b.status, sendsOf(b.clientRef), issuedOf(b.clientRef)],
+    ['issued', 2, 1],
+    'the provider answered duplicate; the lookup gave its number: one invoice'
+  );
+});
+
+test('down: unknown, never refused; a lookup that fails too keeps it unknown', async (t) => {
+  fake.script('down');
+  const name = await invoice('2026-04-15');
+  await sweepAndRun();
+  const a = (await issueOf(fyo, name))!;
+  await retryIssue(fyo, name, {
+    approverId: 'Example Owner',
+    approverKind: 'human',
+    reason: 'retry',
+  });
+  fake.scriptLookup('down');
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  const bSends = sendsOf(b.clientRef);
+  await retryIssue(fyo, name, {
+    approverId: 'Example Owner',
+    approverKind: 'human',
+    reason: 'retry again',
+  });
+  await runWorker(fyo, deps);
+  const c = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [
+      [a.status, /ECONNREFUSED/.test(a.errorMessage ?? '')],
+      [b.status, bSends],
+      [c.status, sendsOf(c.clientRef), issuedOf(c.clientRef)],
+    ],
+    [
+      ['unknown', true],
+      ['unknown', 1],
+      ['issued', 2, 1],
+    ],
+    'down: unknown (we can’t know it wasn’t issued); the lookup down: still unknown, nothing sent; then found nothing and sent once'
+  );
+});
+
+test('concurrent: two runs at once send once', async (t) => {
+  const name = await invoice('2026-04-16');
+  await sweep(fyo);
+  const rec = (await issueOf(fyo, name))!;
+  await Promise.all([runWorker(fyo, deps), runWorker(fyo, deps)]);
+  t.deepEqual(
+    [(await issueOf(fyo, name))!.status, sendsOf(rec.clientRef)],
+    ['issued', 1],
+    'one worker per company file: one send'
+  );
+});
+
+test('interrupted: a record left sending by a stopped server is unknown, then found on the retry', async (t) => {
+  fake.script('timeout-after');
+  const name = await invoice('2026-04-17');
+  await sweep(fyo);
+  const rec = (await issueOf(fyo, name))!;
+  // The provider issued it while the server stopped mid-call.
+  const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
+  void fake.issue(JSON.parse(row.request), {
+    credentials: CREDS,
+    environment: 'sandbox',
+  });
+  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
+    name: rec.name,
+    status: 'sending',
+  });
+  await runWorker(fyo, deps);
+  const a = (await issueOf(fyo, name))!;
+  await retryIssue(fyo, name, {
+    approverId: 'Example Owner',
+    approverKind: 'human',
+    reason: 'after the restart',
+  });
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [a.status, a.events.at(-1)?.event, b.status, issuedOf(rec.clientRef)],
+    ['unknown', 'interrupted', 'issued', 1],
+    'unknown on the next start; the retry finds it: one invoice'
+  );
+});
+
+test('no provider installed, no credentials, wrong credentials: refused here, nothing sent', async (t) => {
+  provider = null;
+  const n1 = await invoice('2026-04-18');
+  await sweepAndRun();
+  provider = fake;
+  creds = null;
+  const n2 = await invoice('2026-04-19');
+  await sweepAndRun();
+  creds = { username: CREDS.username, password: 'wrong-password-0000' };
+  const n3 = await invoice('2026-04-20');
+  await sweepAndRun();
+  creds = CREDS;
+  const [a, b, c] = [
+    (await issueOf(fyo, n1))!,
+    (await issueOf(fyo, n2))!,
+    (await issueOf(fyo, n3))!,
+  ];
+  t.deepEqual(
+    [
+      [a.status, a.errorCode, a.attempts],
+      [b.status, b.errorCode, b.attempts],
+      [c.status, c.errorCode, issuedOf(c.clientRef)],
+    ],
+    [
+      ['refused', 'PACIOLI_NO_PROVIDER', 0],
+      ['refused', 'PACIOLI_NO_CREDENTIALS', 0],
+      ['refused', 'AUTH', 0],
+    ],
+    'each says why; none issued'
+  );
+  t.notOk(
+    JSON.stringify([a, b, c]).includes('wrong-password-0000'),
+    'the wrong password is in no record'
+  );
+});
+
+test('the retry: only a refused or unknown record; an unknown invoice is NOT_FOUND', async (t) => {
+  const issued = (await listIssues(fyo, { status: 'issued' }))[0];
+  const refuse = async (invoice: string) => {
+    try {
+      await retryIssue(fyo, invoice, {
+        approverId: 'Example Owner',
+        approverKind: 'human',
+        reason: 'x',
+      });
+      return null;
+    } catch (e) {
+      return e instanceof RetryRefused ? e.code : String(e);
+    }
+  };
+  t.deepEqual(
+    [await refuse(issued.invoice), await refuse('SINV-NOPE')],
+    ['CONFLICT', 'NOT_FOUND'],
+    'issued: CONFLICT; none: NOT_FOUND'
+  );
+});
+
+test('credentials: in no record or event; errors masked; env names per company', async (t) => {
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.EInvoiceIssue, {
+    fields: ['*'],
+  })) as Any[];
+  const all = JSON.stringify(rows);
+  t.deepEqual(
+    [all.includes(CREDS.password), all.includes(CREDS.username)],
+    [false, false],
+    'neither the password nor the username in any issue record'
+  );
+  t.equal(
+    safeError(
+      new Error(`login ${CREDS.username}:${CREDS.password} failed\nstack…`),
+      CREDS
+    ),
+    'login ***:*** failed',
+    'a provider error is masked to its first line'
+  );
+  t.deepEqual(
+    [
+      credentialEnvNames('main'),
+      credentialEnvNames('acme-2'),
+      credentialsFor('main', {
+        PACIOLI_EINVOICE_MAIN_USER: 'u',
+        PACIOLI_EINVOICE_MAIN_PASSWORD: 'p',
+      }),
+      credentialsFor('main', { PACIOLI_EINVOICE_MAIN_USER: 'u' }),
+    ],
+    [
+      {
+        user: 'PACIOLI_EINVOICE_MAIN_USER',
+        password: 'PACIOLI_EINVOICE_MAIN_PASSWORD',
+      },
+      {
+        user: 'PACIOLI_EINVOICE_ACME_2_USER',
+        password: 'PACIOLI_EINVOICE_ACME_2_PASSWORD',
+      },
+      { username: 'u', password: 'p' },
+      null,
+    ],
+    'PACIOLI_EINVOICE_<COMPANY>_USER/_PASSWORD; both needed'
+  );
+});
+
+closeTestFyo(fyo, __filename);

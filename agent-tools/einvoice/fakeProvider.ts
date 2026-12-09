@@ -1,0 +1,196 @@
+/**
+ * Pacioli (#114, plan-114 §2): a fake e-invoice provider for tests and the
+ * farm. No network. Each test scripts what the next calls do:
+ *
+ * | script          | issue()                                              |
+ * |-----------------|------------------------------------------------------|
+ * | ok              | issues: series, number, lookup and authority code    |
+ * | ok-code-later   | issues; the authority's code comes on authorityCode()|
+ * | refused:<CODE>  | refuses; nothing issued                              |
+ * | timeout-before  | never answers; nothing issued                        |
+ * | timeout-after   | issues, then never answers (the lost reply)          |
+ * | down            | connection refused at once; nothing issued           |
+ *
+ * A clientRef it already has answers `duplicate` whatever the script, and
+ * `lookup` finds it (scripts for lookup: ok, down). It checks the
+ * credentials it was made with (refused AUTH otherwise), so a test sees
+ * them arrive, and counts what it received (`sends`) and what it issued
+ * (`issued`).
+ */
+import type {
+  EInvoiceProvider,
+  IssueOutcome,
+  IssueRequest,
+  LookupOutcome,
+  ProviderContext,
+  ProviderCredentials,
+} from './provider';
+
+export type FakeScript =
+  | 'ok'
+  | 'ok-code-later'
+  | `refused:${string}`
+  | 'timeout-before'
+  | 'timeout-after'
+  | 'down';
+export type FakeLookupScript = 'ok' | 'down';
+
+interface FakeInvoice {
+  clientRef: string;
+  request: IssueRequest;
+  series: string;
+  number: string;
+  issuedAt: string;
+  lookupCode: string;
+  authorityCode: string | null;
+  providerRef: string;
+}
+
+export class FakeProviderDown extends Error {
+  code = 'ECONNREFUSED';
+  constructor() {
+    super('connect ECONNREFUSED (fake provider down)');
+  }
+}
+
+/** A promise that never settles (no timer: it doesn't keep the process alive). */
+function hang(): Promise<never> {
+  return new Promise<never>(() => undefined);
+}
+
+export class FakeEInvoiceProvider implements EInvoiceProvider {
+  id = 'fake';
+  /** Every issue() call received, in order (clientRefs). */
+  readonly sends: string[] = [];
+  /** Every credential presented, to check what arrived. */
+  readonly presented: ProviderCredentials[] = [];
+  readonly invoices = new Map<string, FakeInvoice>();
+  private issueScripts: FakeScript[] = [];
+  private lookupScripts: FakeLookupScript[] = [];
+  private next = 0;
+
+  constructor(readonly expected: ProviderCredentials) {}
+
+  /** The next issue() calls do these, in order; then `ok`. */
+  script(...s: FakeScript[]): this {
+    this.issueScripts.push(...s);
+    return this;
+  }
+
+  /** The next lookup() calls do these, in order; then `ok`. */
+  scriptLookup(...s: FakeLookupScript[]): this {
+    this.lookupScripts.push(...s);
+    return this;
+  }
+
+  get issued(): FakeInvoice[] {
+    return [...this.invoices.values()];
+  }
+
+  private authorized(ctx: ProviderContext): boolean {
+    this.presented.push({ ...ctx.credentials });
+    return (
+      ctx.credentials.username === this.expected.username &&
+      ctx.credentials.password === this.expected.password
+    );
+  }
+
+  private create(req: IssueRequest, withCode: boolean): FakeInvoice {
+    this.next += 1;
+    const n = String(this.next).padStart(7, '0');
+    const inv: FakeInvoice = {
+      clientRef: req.clientRef,
+      request: req,
+      series: req.series ?? '1C26TFK',
+      number: n,
+      issuedAt: new Date().toISOString(),
+      lookupCode: `FAKE${n}`,
+      authorityCode: withCode ? `M1-26-FAKE-${n}` : null,
+      providerRef: `fake-${n}`,
+    };
+    this.invoices.set(req.clientRef, inv);
+    return inv;
+  }
+
+  private outcomeOf(inv: FakeInvoice): IssueOutcome {
+    return inv.authorityCode
+      ? {
+          status: 'issued',
+          series: inv.series,
+          number: inv.number,
+          issuedAt: inv.issuedAt,
+          lookupCode: inv.lookupCode,
+          authorityCode: inv.authorityCode,
+          providerRef: inv.providerRef,
+        }
+      : {
+          status: 'awaiting-code',
+          series: inv.series,
+          number: inv.number,
+          issuedAt: inv.issuedAt,
+          lookupCode: inv.lookupCode,
+          providerRef: inv.providerRef,
+        };
+  }
+
+  async issue(req: IssueRequest, ctx: ProviderContext): Promise<IssueOutcome> {
+    this.sends.push(req.clientRef);
+    const script = this.issueScripts.shift() ?? 'ok';
+    if (script === 'down') throw new FakeProviderDown();
+    if (!this.authorized(ctx))
+      return {
+        status: 'refused',
+        code: 'AUTH',
+        message: 'The provider refused the account.',
+      };
+    if (this.invoices.has(req.clientRef)) return { status: 'duplicate' };
+    if (script === 'timeout-before') return hang();
+    if (script.startsWith('refused:'))
+      return {
+        status: 'refused',
+        code: script.slice('refused:'.length),
+        message: `The fake provider refused it (${script.slice(
+          'refused:'.length
+        )}).`,
+      };
+    const inv = this.create(req, script !== 'ok-code-later');
+    if (script === 'timeout-after') return hang();
+    return this.outcomeOf(inv);
+  }
+
+  async lookup(
+    clientRef: string,
+    ctx: ProviderContext
+  ): Promise<LookupOutcome> {
+    await Promise.resolve(); // a network call's async boundary
+    const script = this.lookupScripts.shift() ?? 'ok';
+    if (script === 'down') throw new FakeProviderDown();
+    if (!this.authorized(ctx))
+      return {
+        status: 'refused',
+        code: 'AUTH',
+        message: 'The provider refused the account.',
+      };
+    const inv = this.invoices.get(clientRef);
+    return inv ? this.outcomeOf(inv) : { status: 'not-found' };
+  }
+
+  async authorityCode(
+    providerRef: string,
+    ctx: ProviderContext
+  ): Promise<IssueOutcome> {
+    await Promise.resolve(); // a network call's async boundary
+    if (!this.authorized(ctx))
+      return {
+        status: 'refused',
+        code: 'AUTH',
+        message: 'The provider refused the account.',
+      };
+    const inv = [...this.invoices.values()].find(
+      (i) => i.providerRef === providerRef
+    );
+    if (!inv) return { status: 'unknown', why: 'no such invoice' };
+    if (!inv.authorityCode) inv.authorityCode = `M1-26-FAKE-${inv.number}`;
+    return this.outcomeOf(inv);
+  }
+}

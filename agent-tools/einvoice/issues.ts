@@ -1,0 +1,550 @@
+/**
+ * Pacioli (#114, plan-114 §1, §4): the e-invoice issue records, the sweep
+ * that finds posted sales invoices to issue, and the worker that sends them.
+ *
+ * - **Issuing follows posting.** The sweep looks only at posted (submitted,
+ *   not cancelled) sales invoices: an invoice posts only on its approval
+ *   (the posting gate), so nothing unapproved is ever sent. The gate is
+ *   unchanged, and no posting path calls this.
+ * - **Which invoices:** a Vietnamese company with `einvoiceFrom` and a
+ *   provider set (`einvoiceSettings`); an original (not a credit note), dated
+ *   on or after `einvoiceFrom`; not a till sale (the till waits on plan §0 c);
+ *   and never one with a series or number already (imported from XML: it was
+ *   issued elsewhere).
+ * - **One send at a time per company file** (a worker per Fyo): Viettel says
+ *   two concurrent sends with one id make two invoices.
+ * - **Never two invoices:** an `unknown` outcome (a timeout, a dropped
+ *   connection) or a `duplicate` is looked up by its clientRef before
+ *   anything else, and every send after the first looks up first. Only
+ *   `not-found` sends again, with the same clientRef.
+ * - **Retried only on the owner's action** (`retryIssue`): a refused or
+ *   unknown record waits. Only the first send and the authority-code check
+ *   of an issued invoice run on their own.
+ * - **Credentials** come from `deps.credentials` (the environment) at each
+ *   send and are never stored, logged or put in a message.
+ */
+import type { Fyo } from 'fyo';
+import { ModelNameEnum } from 'models/types';
+import { storedCalendarDate } from 'utils/dates';
+import { createHash } from 'crypto';
+import { einvoiceSettings, originalRequest } from './request';
+import type {
+  EInvoiceProvider,
+  IssueOutcome,
+  IssueRequest,
+  LookupOutcome,
+  ProviderContext,
+  ProviderCredentials,
+} from './provider';
+
+const ISSUE = ModelNameEnum.EInvoiceIssue;
+
+export type IssueStatus =
+  | 'queued'
+  | 'sending'
+  | 'issued'
+  | 'awaiting-code'
+  | 'refused'
+  | 'unknown';
+
+export interface IssueRecord {
+  name: string;
+  invoice: string;
+  kind: string;
+  provider: string;
+  clientRef: string;
+  status: IssueStatus;
+  attempts: number;
+  series: string | null;
+  number: string | null;
+  issuedAt: string | null;
+  lookupCode: string | null;
+  authorityCode: string | null;
+  providerRef: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  events: IssueEvent[];
+}
+
+export interface IssueEvent {
+  at: string;
+  event: string;
+  detail?: Record<string, unknown>;
+}
+
+export interface WorkerDeps {
+  /** Runs a database step in the company's request queue. */
+  enqueue<T>(fn: () => Promise<T>): Promise<T>;
+  /** The provider by id, or null when none is installed. */
+  provider(id: string): EInvoiceProvider | null;
+  /** The provider account for this company, or null when not set. */
+  credentials(providerId: string): ProviderCredentials | null;
+  /** How long a provider call may take before it is `unknown`. */
+  timeoutMs: number;
+}
+
+export const issueName = (invoice: string) => `EINV-${invoice}-original`;
+
+const FIELDS = [
+  'name',
+  'invoice',
+  'kind',
+  'provider',
+  'clientRef',
+  'status',
+  'attempts',
+  'series',
+  'number',
+  'issuedAt',
+  'lookupCode',
+  'authorityCode',
+  'providerRef',
+  'errorCode',
+  'errorMessage',
+  'events',
+];
+
+function recordOf(r: Record<string, unknown>): IssueRecord {
+  const s = (k: string) =>
+    typeof r[k] === 'string' && r[k] ? (r[k] as string) : null;
+  let events: IssueEvent[] = [];
+  try {
+    events = JSON.parse(String(r.events ?? '[]')) as IssueEvent[];
+  } catch {
+    events = [];
+  }
+  return {
+    name: String(r.name),
+    invoice: String(r.invoice),
+    kind: String(r.kind),
+    provider: String(r.provider),
+    clientRef: String(r.clientRef),
+    status: String(r.status) as IssueStatus,
+    attempts: Number(r.attempts ?? 0),
+    series: s('series'),
+    number: s('number'),
+    issuedAt: s('issuedAt'),
+    lookupCode: s('lookupCode'),
+    authorityCode: s('authorityCode'),
+    providerRef: s('providerRef'),
+    errorCode: s('errorCode'),
+    errorMessage: s('errorMessage'),
+    events,
+  };
+}
+
+/** The issue records, oldest first (optionally of one invoice). */
+export async function listIssues(
+  fyo: Fyo,
+  filters: Record<string, unknown> = {}
+): Promise<IssueRecord[]> {
+  const rows = (await fyo.db.getAllRaw(ISSUE, {
+    fields: FIELDS,
+    filters: filters as never,
+    orderBy: 'created',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  return rows.map(recordOf);
+}
+
+export async function issueOf(
+  fyo: Fyo,
+  invoice: string
+): Promise<IssueRecord | null> {
+  return (await listIssues(fyo, { invoice }))[0] ?? null;
+}
+
+async function update(
+  fyo: Fyo,
+  rec: IssueRecord,
+  values: Partial<Omit<IssueRecord, 'events' | 'name'>>,
+  event: string,
+  detail?: Record<string, unknown>
+): Promise<IssueRecord> {
+  const doc = await fyo.doc.getDoc(ISSUE, rec.name, {
+    skipDocumentCache: true,
+  });
+  const events = [
+    ...rec.events,
+    { at: new Date().toISOString(), event, ...(detail ? { detail } : {}) },
+  ];
+  await doc.setAndSync({
+    ...values,
+    events: JSON.stringify(events),
+  } as never);
+  return { ...rec, ...values, events } as IssueRecord;
+}
+
+/**
+ * The posted sales invoices to issue that have no record yet: queued, each
+ * with its request stored (and its SHA-256), in date then name order.
+ */
+export async function sweep(fyo: Fyo): Promise<string[]> {
+  const settings = await einvoiceSettings(fyo);
+  if (!settings) return [];
+  const rows = (await fyo.db.getAllRaw(ModelNameEnum.SalesInvoice, {
+    fields: [
+      'name',
+      'date',
+      'returnAgainst',
+      'invoiceSeries',
+      'invoiceNumber',
+      'tillSession',
+    ],
+    filters: { submitted: true, cancelled: false },
+    orderBy: 'date',
+    order: 'asc',
+  })) as Record<string, unknown>[];
+  const have = new Set(
+    (
+      (await fyo.db.getAllRaw(ISSUE, { fields: ['invoice'] })) as {
+        invoice: string;
+      }[]
+    ).map((r) => r.invoice)
+  );
+  const queued: string[] = [];
+  for (const r of rows) {
+    const name = String(r.name);
+    const date = storedCalendarDate(r.date as string);
+    if (
+      have.has(name) ||
+      !date ||
+      date < settings.from ||
+      r.returnAgainst ||
+      r.tillSession ||
+      r.invoiceSeries ||
+      r.invoiceNumber
+    )
+      continue;
+    const req = await originalRequest(fyo, name, settings);
+    const request = JSON.stringify(req);
+    await fyo.doc
+      .getNewDoc(ISSUE, {
+        name: issueName(name),
+        invoice: name,
+        kind: 'original',
+        provider: settings.provider,
+        clientRef: req.clientRef,
+        request,
+        requestSha256: createHash('sha256').update(request).digest('hex'),
+        status: 'queued',
+        attempts: 0,
+        events: JSON.stringify([
+          { at: new Date().toISOString(), event: 'queued' },
+        ]),
+      })
+      .sync();
+    queued.push(name);
+  }
+  return queued;
+}
+
+/**
+ * A provider's error, as a message that names no credential: its code and
+ * first line only, with the account's values masked.
+ */
+export function safeError(
+  e: unknown,
+  creds: ProviderCredentials | null
+): string {
+  const err = e as { code?: unknown; message?: unknown };
+  let msg = String(err?.message ?? e)
+    .split('\n')[0]
+    .slice(0, 300);
+  for (const secret of [creds?.password, creds?.username])
+    if (secret) msg = msg.split(secret).join('***');
+  const code = typeof err?.code === 'string' ? `${err.code}: ` : '';
+  return `${code}${msg}`;
+}
+
+class Timeout extends Error {}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const t = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Timeout(`no answer in ${ms} ms`)), ms);
+    timer.unref?.();
+  });
+  return Promise.race([p, t]).finally(() => timer && clearTimeout(timer));
+}
+
+/** Calls the provider; a throw or a timeout is `unknown`. */
+async function call<T extends IssueOutcome | LookupOutcome>(
+  fn: () => Promise<T>,
+  deps: WorkerDeps,
+  creds: ProviderCredentials
+): Promise<T | { status: 'unknown'; why: string }> {
+  try {
+    return await withTimeout(fn(), deps.timeoutMs);
+  } catch (e) {
+    return {
+      status: 'unknown',
+      why: e instanceof Timeout ? `timeout: ${e.message}` : safeError(e, creds),
+    };
+  }
+}
+
+/** The record's values for an outcome. */
+function valuesOf(
+  o: IssueOutcome | { status: 'not-found' }
+): Partial<IssueRecord> {
+  switch (o.status) {
+    case 'issued':
+      return {
+        status: 'issued',
+        series: o.series,
+        number: o.number,
+        issuedAt: o.issuedAt,
+        lookupCode: o.lookupCode,
+        authorityCode: o.authorityCode,
+        providerRef: o.providerRef,
+        errorCode: null,
+        errorMessage: null,
+      };
+    case 'awaiting-code':
+      return {
+        status: 'awaiting-code',
+        series: o.series,
+        number: o.number,
+        issuedAt: o.issuedAt,
+        lookupCode: o.lookupCode,
+        providerRef: o.providerRef,
+        errorCode: null,
+        errorMessage: null,
+      };
+    case 'refused':
+      return {
+        status: 'refused',
+        errorCode: o.code,
+        errorMessage: o.message,
+      };
+    default:
+      return {
+        status: 'unknown',
+        errorCode: 'UNKNOWN',
+        errorMessage:
+          o.status === 'unknown'
+            ? o.why
+            : 'the provider answered neither issued nor refused',
+      };
+  }
+}
+
+const workers = new WeakMap<Fyo, Promise<void>>();
+
+/**
+ * Sends what is queued and checks issued invoices awaiting the authority's
+ * code, one at a time. A second call while one runs joins it, so a company
+ * never has two sends in flight.
+ */
+export function runWorker(fyo: Fyo, deps: WorkerDeps): Promise<void> {
+  const running = workers.get(fyo);
+  if (running) return running;
+  const run = work(fyo, deps).finally(() => workers.delete(fyo));
+  workers.set(fyo, run);
+  return run;
+}
+
+async function work(fyo: Fyo, deps: WorkerDeps): Promise<void> {
+  // A record left `sending` when no worker runs (runWorker allows one per
+  // company file): a server stopped mid-call. Whether it was issued isn't
+  // known, so it is unknown, looked up with the provider on a retry.
+  await deps.enqueue(async () => {
+    for (const r of await listIssues(fyo, { status: 'sending' }))
+      await update(
+        fyo,
+        r,
+        {
+          status: 'unknown',
+          errorCode: 'UNKNOWN',
+          errorMessage:
+            'the server stopped while sending: whether it was issued is checked with the provider on a retry',
+        },
+        'interrupted'
+      );
+  });
+  const polled = new Set<string>();
+  for (;;) {
+    const next = await deps.enqueue(async () => {
+      const queued = await listIssues(fyo, { status: 'queued' });
+      if (queued[0]) return queued[0];
+      const waiting = (await listIssues(fyo, { status: 'awaiting-code' })).find(
+        (r) => !polled.has(r.name)
+      );
+      return waiting ?? null;
+    });
+    if (!next) return;
+    if (next.status === 'awaiting-code') {
+      polled.add(next.name);
+      await checkCode(fyo, next, deps);
+    } else await send(fyo, next, deps);
+  }
+}
+
+async function refusedHere(
+  fyo: Fyo,
+  rec: IssueRecord,
+  deps: WorkerDeps,
+  code: string,
+  message: string
+) {
+  await deps.enqueue(() =>
+    update(
+      fyo,
+      rec,
+      { status: 'refused', errorCode: code, errorMessage: message },
+      'not-sent',
+      { code }
+    )
+  );
+}
+
+async function contextFor(
+  fyo: Fyo,
+  rec: IssueRecord,
+  deps: WorkerDeps
+): Promise<{ provider: EInvoiceProvider; ctx: ProviderContext } | null> {
+  const provider = deps.provider(rec.provider);
+  if (!provider) {
+    await refusedHere(
+      fyo,
+      rec,
+      deps,
+      'PACIOLI_NO_PROVIDER',
+      `Pacioli has no adapter for the provider "${rec.provider}": nothing was sent.`
+    );
+    return null;
+  }
+  const credentials = deps.credentials(rec.provider);
+  if (!credentials) {
+    await refusedHere(
+      fyo,
+      rec,
+      deps,
+      'PACIOLI_NO_CREDENTIALS',
+      "The provider's account isn't set for this company (RealTimeX secrets, passed to Pacioli at launch): nothing was sent."
+    );
+    return null;
+  }
+  const settings = await deps.enqueue(() => einvoiceSettings(fyo));
+  return {
+    provider,
+    ctx: { credentials, environment: settings?.environment ?? 'sandbox' },
+  };
+}
+
+async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
+  const c = await contextFor(fyo, queued, deps);
+  if (!c) return;
+  const { provider, ctx } = c;
+  // Every send after the first looks up first; so does a duplicate.
+  const lookupFirst = queued.attempts > 0;
+  const { rec, request } = await deps.enqueue(async () => {
+    const raw = (await fyo.db.get(ISSUE, queued.name)) as { request: string };
+    const rec = await update(
+      fyo,
+      queued,
+      { status: 'sending' },
+      lookupFirst ? 'looking-up' : 'sending'
+    );
+    return { rec, request: JSON.parse(raw.request) as IssueRequest };
+  });
+
+  let outcome: IssueOutcome | { status: 'not-found' } = { status: 'not-found' };
+  if (lookupFirst)
+    outcome = await call(
+      () => provider.lookup(rec.clientRef, ctx),
+      deps,
+      ctx.credentials
+    );
+  let sent = false;
+  if (outcome.status === 'not-found') {
+    sent = true;
+    outcome = await call(
+      () => provider.issue(request, ctx),
+      deps,
+      ctx.credentials
+    );
+    if (outcome.status === 'duplicate') {
+      outcome = await call(
+        () => provider.lookup(rec.clientRef, ctx),
+        deps,
+        ctx.credentials
+      );
+      if (outcome.status === 'not-found')
+        outcome = {
+          status: 'unknown',
+          why: 'the provider said it has this invoice but its lookup found none',
+        };
+    }
+  }
+  const final = outcome;
+  await deps.enqueue(() =>
+    update(
+      fyo,
+      rec,
+      {
+        ...valuesOf(final),
+        attempts: rec.attempts + (sent ? 1 : 0),
+      },
+      final.status === 'unknown' ? 'unknown' : final.status,
+      { sent, ...(lookupFirst ? { lookedUp: true } : {}) }
+    )
+  );
+}
+
+async function checkCode(fyo: Fyo, rec: IssueRecord, deps: WorkerDeps) {
+  const provider = deps.provider(rec.provider);
+  const credentials = deps.credentials(rec.provider);
+  if (!provider?.authorityCode || !credentials || !rec.providerRef) return;
+  const settings = await deps.enqueue(() => einvoiceSettings(fyo));
+  const ctx: ProviderContext = {
+    credentials,
+    environment: settings?.environment ?? 'sandbox',
+  };
+  const ref = rec.providerRef;
+  const o = await call(
+    () => provider.authorityCode!(ref, ctx),
+    deps,
+    credentials
+  );
+  // Only a code moves it on; anything else waits for the next check.
+  if (o.status === 'issued' && o.authorityCode)
+    await deps.enqueue(() => update(fyo, rec, valuesOf(o), 'authority-code'));
+}
+
+export class RetryRefused extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/**
+ * The owner's retry (#114): a refused or unknown record is queued again.
+ * Its next send looks the invoice up with the provider first, so an
+ * invoice issued but not heard back about is found, never issued twice.
+ */
+export async function retryIssue(
+  fyo: Fyo,
+  invoice: string,
+  who: { approverId: string; approverKind: string; reason: string }
+): Promise<IssueRecord> {
+  const rec = await issueOf(fyo, invoice);
+  if (!rec)
+    throw new RetryRefused(
+      'NOT_FOUND',
+      `${invoice} has no e-invoice record: it isn't posted, or isn't one Pacioli issues (e-invoicing off, before einvoiceFrom, a credit note, a till sale, or issued elsewhere).`
+    );
+  if (rec.status !== 'refused' && rec.status !== 'unknown')
+    throw new RetryRefused(
+      'CONFLICT',
+      `${invoice}'s e-invoice is ${rec.status}: only a refused or unknown one is retried.`
+    );
+  return update(
+    fyo,
+    rec,
+    { status: 'queued', errorCode: null, errorMessage: null },
+    'retry',
+    { by: who.approverId, kind: who.approverKind, reason: who.reason }
+  );
+}

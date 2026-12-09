@@ -271,6 +271,15 @@ export class Router {
     }
   }
 
+  /**
+   * #114: runs `task` in the company's request queue, as a request would be,
+   * for work that starts outside a request (the e-invoice worker's database
+   * steps).
+   */
+  enqueue<T>(company: string, task: () => Promise<T>): Promise<T> {
+    return this.#enqueue(company, task);
+  }
+
   #enqueue<T>(company: string, task: () => Promise<T>): Promise<T> {
     const queue = this.#queues.get(company) ?? Promise.resolve();
     const next = queue.then(task, task);

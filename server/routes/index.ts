@@ -9,6 +9,7 @@ import * as agentAccess from './agentAccess';
 import * as agentTools from './agentTools';
 import * as approvals from './approvals';
 import * as cashiers from './cashiers';
+import * as einvoice from './einvoice';
 import * as companies from './companies';
 import * as companySetup from './companySetup';
 import * as credentials from './credentials';
@@ -32,6 +33,8 @@ export function registerRoutes(router: Router) {
   companies.register(router);
   till.register(router);
   cashiers.register(router);
+  // #114: the owner's retry of an e-invoice.
+  einvoice.register(router);
   view.register(router);
   setup.register(router);
   companySetup.register(router);

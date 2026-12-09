@@ -14,6 +14,7 @@ import { setWorkspaceDataDir } from './workspaceBinding';
 import { closeCore, CoreInfo, getCoreInfo, initCore } from './core';
 import { HOST, ServerConfig } from './config';
 import { Router } from './http';
+import { startEInvoices, stopEInvoices } from './einvoice';
 import { registerRoutes } from './routes';
 import {
   CASHIER_TOKEN_PREFIX,
@@ -75,6 +76,9 @@ export async function startServer(
       resolve();
     });
   });
+  // #114: each open company with e-invoicing on is swept on a timer (it
+  // skips a company that isn't open yet).
+  startEInvoices(router);
 
   // #25: with PACIOLI_COMPANY_SETUP=page and no company file, wait for the
   // setup page instead of creating one from the variables.
@@ -105,6 +109,7 @@ export async function startServer(
         await noteApproverKeys();
       });
     } catch (error) {
+      await stopEInvoices();
       await closeHttp(server);
       resetAgentRefusals();
       await closeCompanyFolders();
@@ -131,6 +136,7 @@ export async function startServer(
       }
 
       closed = true;
+      await stopEInvoices();
       await closeHttp(server);
       // #68: what's pending is written, before the data folder is forgotten.
       resetAgentRefusals();
