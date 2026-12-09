@@ -1181,7 +1181,7 @@ export default language({
     'own.refused.selfApproval':
       'Delegate không thể duyệt chứng từ do cùng chủ thể lập. Một Human, hoặc người duyệt khác, phải quyết định. Chưa có gì được quyết định.',
     'own.refused.secondApprover':
-      'Công ty này yêu cầu người duyệt thứ hai: người khác người lập phải duyệt. Chưa có gì được duyệt hoặc ghi sổ.',
+      'Công ty này yêu cầu người duyệt thứ hai: bạn không thể duyệt những gì chính bạn lập, hoặc những gì agent lập cho bạn. Chưa có gì được duyệt hoặc ghi sổ.',
     'own.refused.agentsRequest':
       'Agent đã gửi yêu cầu duyệt này nên agent ghi sổ. Giao diện duyệt chỉ ghi sổ chứng từ do người lập tại đây. Chưa có gì được ghi sổ.',
     'own.refused.pending': 'Chưa được duyệt. Chưa có gì được ghi sổ.',
@@ -1309,6 +1309,59 @@ export default language({
       'Agent soạn cho {id} (theo cài đặt của chủ sở hữu).',
     'approval.draftedFor.unknown':
       'Agent soạn; Pacioli không biết soạn cho ai.',
+    // #95 r139: Product/UX's look at r138.
+    'approval.draftedFor.named':
+      'Agent soạn cho {name} ({id}), theo cài đặt của chủ sở hữu.',
+    'credentials.read.approvals':
+      'Danh sách phê duyệt',
+    'credentials.read.approval':
+      'Yêu cầu duyệt {id}',
+    'credentials.read.batch':
+      'Lô {id}',
+    'credentials.read.ledger':
+      'Sổ cái tài khoản {account}',
+    'credentials.read.sources':
+      'Tệp gốc của {doc}',
+    'credentials.read.sourceFile':
+      'Một tệp gốc',
+    'credentials.read.statement':
+      'Bảng đối chiếu công nợ (PDF)',
+    'credentials.read.accounts':
+      'Hệ thống tài khoản',
+    'credentials.read.session':
+      'Đăng nhập',
+    'credentials.read.whoami':
+      'Kiểm tra ai đang đăng nhập',
+    'credentials.read.company':
+      'Thông tin công ty',
+    'credentials.read.counts':
+      'Số yêu cầu đang chờ',
+    'credentials.read.times':
+      '×{count}',
+    'credentials.reads.hidden.other':
+      'Đã ẩn {count} lần xem do chính ứng dụng thực hiện (đăng nhập, thông tin công ty, số yêu cầu chờ trên menu).',
+    'credentials.reads.showAll':
+      'Hiện tất cả',
+    'credentials.reads.hideBackground':
+      'Ẩn các lần xem của chính ứng dụng',
+    'credentials.revokeLapses.other':
+      'Nếu thu hồi, {count} yêu cầu {name} đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: {ids}.',
+    'credentials.revokeLapsesNone':
+      'Không có yêu cầu nào {name} đã duyệt đang chờ ghi sổ: không có gì hết hiệu lực.',
+    'credentials.revokeLapsesLookup':
+      'Trang này tra trong danh sách phê duyệt. Khi bạn thu hồi, máy chủ quyết định yêu cầu nào hết hiệu lực và báo lại.',
+    'sources.viewer':
+      'Người xem không được xem tệp gốc.',
+    'route.blocked.owner':
+      'Trang đó chỉ dành cho chủ sở hữu.',
+    'route.blocked.viewer':
+      'Trang đó không dành cho người xem: người xem chỉ đọc sổ sách.',
+    'inbox.tab.waitingAll':
+      'Đang chờ',
+    'inbox.tab.waitingAllCount':
+      'Đang chờ ({count})',
+    'till.ownerRunHelpNamed':
+      'Quầy này đăng nhập với tên {name}, một người duyệt: ngoài bán hàng còn có thể phê duyệt và ghi sổ. Ai đứng ở màn hình này cũng thao tác dưới tên {name}: hãy đăng xuất trước khi rời quầy.',
     'credentials.draftsFor.title': 'Agent của bạn soạn cho ai',
     'credentials.draftsFor.intro':
       'Mã của agent là của công ty, không phải của một người. Hãy cho biết agent soạn việc cho ai: khi người đó duyệt một yêu cầu của agent là họ tự duyệt việc của mình, điều này bị từ chối khi bắt buộc có người duyệt thứ hai. Đây là lời bạn khai; Pacioli không kiểm tra được.',

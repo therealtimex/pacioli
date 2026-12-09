@@ -4,8 +4,17 @@
  * with the approver token, so anyone at this screen can approve, and the
  * page says so plainly, on every till page.
  * #65: a cashier's own sign-in can't approve, so they never see it.
+ * #95 r139 (Product/UX S3 3): a named approver's till is signed in as that
+ * person, not with the owner's key; the line says whose.
  */
-import { session, t } from '../../lib/session';
+import { computed } from 'vue';
+import { isNamedApprover, session, t } from '../../lib/session';
+
+const help = computed(() =>
+  isNamedApprover()
+    ? t('till.ownerRunHelpNamed', { name: session.name })
+    : t('till.ownerRunHelp')
+);
 import Alert from '../ui/Alert.vue';
 </script>
 
@@ -16,6 +25,6 @@ import Alert from '../ui/Alert.vue';
     data-test="till-owner-run"
   >
     <strong>{{ t('till.ownerRun') }}</strong>
-    {{ t('till.ownerRunHelp') }}
+    {{ help }}
   </Alert>
 </template>

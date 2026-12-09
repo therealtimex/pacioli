@@ -26,7 +26,7 @@ import { translateCount } from '../src/lib/i18n';
 import type { Lang } from '../src/lib/i18n';
 import { LANGUAGES } from '../src/locales';
 import { WAITING_JOURNAL } from '../gallery/sample/inbox';
-import { allNodes, mountPage, settle, textOf } from './sfc';
+import { allNodes, forgetCompiled, mountPage, settle, textOf } from './sfc';
 import type { TestNode } from './sfc';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -129,7 +129,8 @@ async function clickIn(
   test: string
 ): Promise<void> {
   const row = allNodes(page.root).find(
-    (n) => n.props['data-test'] === 'credentials-row' && n.props['data-id'] === id
+    (n) =>
+      n.props['data-test'] === 'credentials-row' && n.props['data-id'] === id
   );
   const b = row
     ? allNodes(row).find(
@@ -190,14 +191,62 @@ function sitting(withKind: boolean) {
   ) => (withKind ? { view, params, background } : undefined);
   const year = { from: '2026-01-01', to: '2026-12-31' };
   return [
-    read(1, 'approvals/:id', '/api/approvals/APB-0002', { snapshots: '1' }, k('approvals/:id', { id: 'APB-0002', snapshots: '1' })),
-    read(2, 'ledger', '/api/view/ledger', { account: 'Cash', ...year }, k('ledger', { account: 'Cash', ...year })),
-    read(3, 'document', '/api/view/document/SalesInvoice/SINV-1001', null, k('document', {})),
-    read(4, 'approvals', '/api/approvals', { kind: 'all', waiting: '1', order: 'asc', limit: '50', offset: '0' }, k('approvals', { kind: 'all', waiting: '1' })),
-    read(5, 'approvals/:id', '/api/approvals/APR-0001', null, k('approvals/:id', { id: 'APR-0001' })),
-    read(6, 'trial-balance', '/api/view/trial-balance', { ...year, format: 'plain' }, k('trial-balance', year)),
-    read(7, 'trial-balance', '/api/view/trial-balance', { ...year, format: 'plain' }, k('trial-balance', year)),
-    read(8, 'approvals', '/api/approvals', { kind: 'all', waiting: '1', limit: '0' }, k('approvals', { kind: 'all', waiting: '1', limit: '0' }, true)),
+    read(
+      1,
+      'approvals/:id',
+      '/api/approvals/APB-0002',
+      { snapshots: '1' },
+      k('approvals/:id', { id: 'APB-0002', snapshots: '1' })
+    ),
+    read(
+      2,
+      'ledger',
+      '/api/view/ledger',
+      { account: 'Cash', ...year },
+      k('ledger', { account: 'Cash', ...year })
+    ),
+    read(
+      3,
+      'document',
+      '/api/view/document/SalesInvoice/SINV-1001',
+      null,
+      k('document', {})
+    ),
+    read(
+      4,
+      'approvals',
+      '/api/approvals',
+      { kind: 'all', waiting: '1', order: 'asc', limit: '50', offset: '0' },
+      k('approvals', { kind: 'all', waiting: '1' })
+    ),
+    read(
+      5,
+      'approvals/:id',
+      '/api/approvals/APR-0001',
+      null,
+      k('approvals/:id', { id: 'APR-0001' })
+    ),
+    read(
+      6,
+      'trial-balance',
+      '/api/view/trial-balance',
+      { ...year, format: 'plain' },
+      k('trial-balance', year)
+    ),
+    read(
+      7,
+      'trial-balance',
+      '/api/view/trial-balance',
+      { ...year, format: 'plain' },
+      k('trial-balance', year)
+    ),
+    read(
+      8,
+      'approvals',
+      '/api/approvals',
+      { kind: 'all', waiting: '1', limit: '0' },
+      k('approvals', { kind: 'all', waiting: '1', limit: '0' }, true)
+    ),
     read(9, 'company', '/api/view/company', null, k('company', {}, true)),
     read(10, 'session', '/api/session', null, k('session', {}, true)),
   ];
@@ -250,16 +299,16 @@ for (const server of ['r94', 'before r94'] as const)
           () => page.where('data-test', 'credentials-read').length > 0
         );
         const shown = () =>
-          page
-            .where('data-test', 'credentials-read-what')
-            .map((n) => flat(n));
+          page.where('data-test', 'credentials-read-what').map((n) => flat(n));
         const range = '2026-01-01 – 2026-12-31';
         const doc = `${m['docType.SalesInvoice']} SINV-1001`;
         t.deepEqual(
           shown(),
           [
             fill(m['credentials.read.batch'], { id: 'APB-0002' }),
-            `${fill(m['credentials.read.ledger'], { account: 'Cash' })}, ${range}`,
+            `${fill(m['credentials.read.ledger'], {
+              account: 'Cash',
+            })}, ${range}`,
             doc,
             m['credentials.read.approvals'],
             fill(m['credentials.read.approval'], { id: 'APR-0001' }),
@@ -272,10 +321,16 @@ for (const server of ['r94', 'before r94'] as const)
           fill(m['credentials.read.times'] ?? '<no words>', { count: 2 }),
           `${lang}: the folded row says how many`
         );
-        t.equal(asked[0]?.background, 'hide', `${lang}: asked with background=hide`);
+        t.equal(
+          asked[0]?.background,
+          'hide',
+          `${lang}: asked with background=hide`
+        );
         t.equal(
           flat(page.where('data-test', 'credentials-reads-hidden')[0]),
-          `${translateCount(lang, 'credentials.reads.hidden', 3, {})} ${m['credentials.reads.showAll']}`,
+          `${translateCount(lang, 'credentials.reads.hidden', 3, {})} ${
+            m['credentials.reads.showAll']
+          }`,
           `${lang}: says three of the app's own reads are hidden, with Show all`
         );
         await page.clickWhere('data-test', 'credentials-reads-show-all');
@@ -385,7 +440,7 @@ test('#95 r139 S3 3: the till’s line names a named approver', async (t) => {
   }
   t.equal(
     words('en')['till.ownerRunHelpNamed'],
-    'This till is signed in as {name}, an approver: it can approve and post as well as sell. Use it only where you are, and sign out before leaving it.'
+    'This till is signed in as {name}, an approver: it can approve and post as well as sell. Anyone at this screen acts as {name}: sign out before leaving it.'
   );
   t.end();
 });
@@ -494,7 +549,10 @@ test('#95 r139 S4 2: a blocked route says one line', async (t) => {
   t.end();
 });
 
-const agentRequest = (draftedFor: string | null, draftedForName?: string | null) => ({
+const agentRequest = (
+  draftedFor: string | null,
+  draftedForName?: string | null
+) => ({
   ...WAITING_JOURNAL,
   draftedBy: null,
   draftedFor,
@@ -634,7 +692,11 @@ function revokeApi(o: { open?: string[]; rows?: Record<string, Any[]> }) {
   };
   return { api, asked };
 }
-async function revokeDialog(api: Record<string, unknown>, id: string, lang: Lang = 'en') {
+async function revokeDialog(
+  api: Record<string, unknown>,
+  id: string,
+  lang: Lang = 'en'
+) {
   as('owner', lang, 'Sample Owner');
   const page = await mountPage(path.join(pages, 'Credentials.vue'), {
     route: '/settings/sign-ins',
@@ -785,7 +847,8 @@ test('#95 r139: BatchDetail’s "drafted for" line, rendered', async (t) => {
     requestReason: 'June (sample)',
     requestedAt: '2026-06-03T02:00:00.000Z',
     draftedBy: null,
-    draftedFor: 'owner',
+    draftedFor: 'owner' as string,
+    draftedForName: null as string | null,
     selfApproved: false,
     decision: null,
     lapsed: null,
@@ -793,6 +856,42 @@ test('#95 r139: BatchDetail’s "drafted for" line, rendered', async (t) => {
     notCurrent: [],
     items: [],
   };
+  const forPerson = {
+    ...batch,
+    draftedFor: 'APC-0003',
+    draftedForName: 'Sam Rivera (sample)',
+  };
+  const open = (b: typeof batch) =>
+    mountPage(path.join(pages, 'BatchDetail.vue'), {
+      route: '/a/APB-0201',
+      props: { id: 'APB-0201' },
+      mocks: mocks({
+        getBatch: async () => ({ batch: b }),
+        getBatchItems: async () => ({ batch: b }),
+        approvalSettings: async () => ({
+          settings: { requireSecondApprover: false },
+        }),
+        listInbox: async () => ({ requests: [], waitingCount: 0 }),
+        view: async () => ({ rows: [], actions: [] }),
+      }),
+    });
+  const named = await open(forPerson);
+  try {
+    await until(() => named.byTest('drafted-for').length > 0);
+    t.deepEqual(
+      [named.one('drafted-for')?.props['data-for'], named.text('drafted-for')],
+      [
+        'APC-0003',
+        fill(en['approval.draftedFor.named'], {
+          name: 'Sam Rivera (sample)',
+          id: 'APC-0003',
+        }),
+      ],
+      'for a named approver: by name and id'
+    );
+  } finally {
+    named.unmount();
+  }
   const page = await mountPage(path.join(pages, 'BatchDetail.vue'), {
     route: '/a/APB-0201',
     props: { id: 'APB-0201' },
@@ -828,5 +927,9 @@ test('#95 r139: teardown', (t) => {
   }
   if (addedNavigator) delete (globalThis as Any).navigator;
   if (addedWindow) delete (globalThis as Any).window;
+  // ui r139 (verifier-2's r93 note): the pages compiled here bound the
+  // real modules this file doesn't mock (lib/download…); a later spec
+  // compiles its own, so the suite passes in any order.
+  t.ok(forgetCompiled() > 0, 'the pages compiled here are forgotten');
   t.end();
 });

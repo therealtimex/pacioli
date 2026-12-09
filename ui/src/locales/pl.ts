@@ -1265,7 +1265,7 @@ export default language({
     'own.refused.selfApproval':
       'Pełnomocnik nie może zatwierdzić szkicu przygotowanego przez tego samego mocodawcę. Musi zdecydować Człowiek lub inny zatwierdzający. Nic nie zostało postanowione.',
     'own.refused.secondApprover':
-      'Ta firma wymaga drugiego zatwierdzającego: zatwierdzić musi ktoś inny niż osoba, która przygotowała szkic. Nic nie zostało zatwierdzone ani zaksięgowane.',
+      'Ta firma wymaga drugiego zatwierdzającego: nie możesz zatwierdzić tego, co sam(a) przygotowałeś(-aś), ani tego, co agent przygotował dla Ciebie. Nic nie zostało zatwierdzone ani zaksięgowane.',
     'own.refused.agentsRequest':
       'O to zatwierdzenie poprosił agent, więc to agent je księguje. Interfejs zatwierdzeń księguje tylko szkice przygotowane tutaj przez osobę. Nic nie zostało zaksięgowane.',
     'own.refused.pending':
@@ -1400,6 +1400,71 @@ export default language({
       'Przygotowane przez agenta dla {id} (tak ustawił właściciel).',
     'approval.draftedFor.unknown':
       'Przygotowane przez agenta; Pacioli nie wie, dla kogo.',
+    // #95 r139: Product/UX's look at r138.
+    'approval.draftedFor.named':
+      'Przygotowane przez agenta dla {name} ({id}), tak ustawił właściciel.',
+    'credentials.read.approvals':
+      'Lista zatwierdzeń',
+    'credentials.read.approval':
+      'Zatwierdzenie {id}',
+    'credentials.read.batch':
+      'Pakiet {id}',
+    'credentials.read.ledger':
+      'Księga konta {account}',
+    'credentials.read.sources':
+      'Pliki źródłowe: {doc}',
+    'credentials.read.sourceFile':
+      'Plik źródłowy',
+    'credentials.read.statement':
+      'Zestawienie kontrahenta (PDF)',
+    'credentials.read.accounts':
+      'Plan kont',
+    'credentials.read.session':
+      'Logowanie',
+    'credentials.read.whoami':
+      'Sprawdzenie, kto jest zalogowany',
+    'credentials.read.company':
+      'Dane firmy',
+    'credentials.read.counts':
+      'Liczba oczekujących wniosków',
+    'credentials.read.times':
+      '×{count}',
+    'credentials.reads.hidden.one':
+      'Ukryto {count} odczyt samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.hidden.few':
+      'Ukryto {count} odczyty samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.hidden.many':
+      'Ukryto {count} odczytów samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.hidden.other':
+      'Ukryto {count} odczytu samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.showAll':
+      'Pokaż wszystkie',
+    'credentials.reads.hideBackground':
+      'Ukryj odczyty samej aplikacji',
+    'credentials.revokeLapses.one':
+      'Jeśli cofniesz login, {count} wniosek zatwierdzony przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapses.few':
+      'Jeśli cofniesz login, {count} wnioski zatwierdzone przez {name} wygasną przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapses.many':
+      'Jeśli cofniesz login, {count} wniosków zatwierdzonych przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapses.other':
+      'Jeśli cofniesz login, {count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapsesNone':
+      'Nic, co zatwierdził(a) {name}, nie czeka na zaksięgowanie: nic nie wygaśnie.',
+    'credentials.revokeLapsesLookup':
+      'Sprawdzone na tej stronie w liście zatwierdzeń. Przy cofnięciu to serwer decyduje, co wygasa, i to podaje.',
+    'sources.viewer':
+      'Pliki źródłowe nie są pokazywane osobie przeglądającej.',
+    'route.blocked.owner':
+      'Ta strona jest dla właściciela.',
+    'route.blocked.viewer':
+      'Ta strona nie jest dla osoby przeglądającej: ona tylko czyta księgi.',
+    'inbox.tab.waitingAll':
+      'Oczekujące',
+    'inbox.tab.waitingAllCount':
+      'Oczekujące ({count})',
+    'till.ownerRunHelpNamed':
+      'Ta kasa jest zalogowana jako {name}, osoba zatwierdzająca: oprócz sprzedaży może też zatwierdzać i księgować. Każdy przy tym ekranie działa jako {name}: wyloguj się przed odejściem.',
     'credentials.draftsFor.title': 'Dla kogo pracuje twój agent',
     'credentials.draftsFor.intro':
       'Klucz agenta należy do firmy, nie do osoby. Powiedz, czyją pracę agent przygotowuje: gdy ta osoba zatwierdza prośbę agenta, zatwierdza własną pracę, co jest odrzucane, gdy wymagany jest drugi zatwierdzający. To twoje oświadczenie; Pacioli nie może go sprawdzić.',

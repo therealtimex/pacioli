@@ -7,7 +7,7 @@ import { createRouter, createWebHashHistory } from 'vue-router';
 import { isNamedApprover, session } from './lib/session';
 import { setupNeeded } from './lib/setupGate';
 import { cashierMayOpen } from './lib/cashiers';
-import { redirectFor, VIEWER_HOME } from './lib/credentials';
+import { blockedNoticeFor, redirectFor, VIEWER_HOME } from './lib/credentials';
 import Cashiers from './pages/Cashiers.vue';
 import Credentials from './pages/Credentials.vue';
 import Activity from './pages/Activity.vue';
@@ -260,15 +260,19 @@ router.beforeEach(async (to) => {
   }
   // #95: a viewer reads the pages whose views a viewer may read, and
   // nothing else; a named approver never the owner's own pages.
-  const instead = redirectFor(
-    session.role,
-    isNamedApprover(),
-    String(to.name ?? '')
-  );
-  if (instead) return { name: instead };
+  const named = isNamedApprover();
+  const instead = redirectFor(session.role, named, String(to.name ?? ''));
+  if (instead) {
+    // r139 (Product/UX S4 2): and says why, in one line, where it lands.
+    session.blocked =
+      blockedNoticeFor(session.role, named, String(to.name ?? '')) ?? '';
+    return { name: instead };
+  }
   // #65: a cashier reaches the till's own pages only (lib/cashiers).
   if (session.role === 'cashier' && !cashierMayOpen(to.path)) {
     return { name: 'till' };
   }
+  // The line lasts for the page it was said on.
+  if (!to.redirectedFrom) session.blocked = '';
   return true;
 });
