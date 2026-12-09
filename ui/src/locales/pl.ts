@@ -1265,7 +1265,7 @@ export default language({
     'own.refused.selfApproval':
       'Pełnomocnik nie może zatwierdzić szkicu przygotowanego przez tego samego mocodawcę. Musi zdecydować Człowiek lub inny zatwierdzający. Nic nie zostało postanowione.',
     'own.refused.secondApprover':
-      'Ta firma wymaga drugiego zatwierdzającego: zatwierdzić musi ktoś inny niż osoba, która przygotowała szkic. Nic nie zostało zatwierdzone ani zaksięgowane.',
+      'Ta firma wymaga drugiego zatwierdzającego: nie możesz zatwierdzić tego, co sam(a) przygotowałeś(-aś), ani tego, co agent przygotował dla Ciebie. Nic nie zostało zatwierdzone ani zaksięgowane.',
     'own.refused.agentsRequest':
       'O to zatwierdzenie poprosił agent, więc to agent je księguje. Interfejs zatwierdzeń księguje tylko szkice przygotowane tutaj przez osobę. Nic nie zostało zaksięgowane.',
     'own.refused.pending':
@@ -1292,15 +1292,17 @@ export default language({
     'credentials.refused.readNotRecorded':
       'Nie udało się zapisać tego odczytu, więc nie ma odpowiedzi: każdy odczyt przeglądającego lub zatwierdzającego z nazwiskiem jest zapisywany. Spróbuj ponownie; jeśli to się powtarza, powiedz właścicielowi.',
     'credentials.refused.nameMismatch':
-      'Klucz zatwierdzającego właściciela zatwierdza jako {name} (tak ustawił właściciel), nie jako {given}. Zatwierdź jako {name} albo jako Delegate; inna osoba zatwierdza własnym loginem zatwierdzającego. Nic nie zostało zatwierdzone.',
+      'Klucz zatwierdzającego właściciela zatwierdza jako {name} (tak ustawił właściciel), nie jako {given}. Zatwierdź jako {name} albo jako Delegate; inna osoba zatwierdza własnym kluczem zatwierdzającego. Nic nie zostało zatwierdzone.',
     'credentials.refused.viewerTokenInvalid':
       'Ten login przeglądającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
     'credentials.refused.approverTokenInvalid':
       'Ten login zatwierdzającego został cofnięty albo jest nieznany: poproś właściciela o nowy.',
     'decision.credential.owner':
-      'Zatwierdzono kluczem zatwierdzającego właściciela.',
+      'Decyzję podjęto kluczem zatwierdzającego właściciela.',
     'decision.credential.person':
-      'Zatwierdzono własnym loginem zatwierdzającego, {id}.',
+      'Decyzję podjęto własnym kluczem zatwierdzającego, {id}.',
+    'decision.credential.named':
+      'Decyzję podjęto własnym kluczem zatwierdzającego: {name}, {id}.',
     'decision.credential.revoked': '(login cofnięty {date})',
     'lapsed.revokedTitle':
       'To zatwierdzenie nie może już zaksięgować: login, którym je zatwierdzono, został cofnięty.',
@@ -1308,7 +1310,7 @@ export default language({
       'Ten pakiet nie może już zaksięgować: login, którym go zatwierdzono, został cofnięty.',
     'lapsed.revokedRecord': 'Zapisano:',
     'lapsed.revoked':
-      '{document} zatwierdzono loginem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
+      '{document} zatwierdzono kluczem zatwierdzającego z nazwiskiem, który cofnięto przed zaksięgowaniem ({at}). Nic nie zaksięguje. Poproś o zatwierdzenie ponownie: nową prośbę rozstrzygnie inny zatwierdzający.',
     'settings.signIns.title': 'Loginy dla innych osób',
     'settings.signIns.intro':
       'Zatwierdzający z nazwiskiem zatwierdzają, księgują i tworzą szkice pod własnym nazwiskiem; przeglądający czytają księgi. Twórz i cofaj loginy i sprawdzaj, co każdy czytał.',
@@ -1400,6 +1402,71 @@ export default language({
       'Przygotowane przez agenta dla {id} (tak ustawił właściciel).',
     'approval.draftedFor.unknown':
       'Przygotowane przez agenta; Pacioli nie wie, dla kogo.',
+    // #95 r139: Product/UX's look at r138.
+    'approval.draftedFor.named':
+      'Przygotowane przez agenta dla {name} ({id}), tak ustawił właściciel.',
+    'credentials.read.approvals':
+      'Lista zatwierdzeń',
+    'credentials.read.approval':
+      'Zatwierdzenie {id}',
+    'credentials.read.batch':
+      'Pakiet {id}',
+    'credentials.read.ledger':
+      'Księga konta {account}',
+    'credentials.read.sources':
+      'Pliki źródłowe: {doc}',
+    'credentials.read.sourceFile':
+      'Plik źródłowy',
+    'credentials.read.statement':
+      'Zestawienie kontrahenta (PDF)',
+    'credentials.read.accounts':
+      'Plan kont',
+    'credentials.read.session':
+      'Logowanie',
+    'credentials.read.whoami':
+      'Sprawdzenie, kto jest zalogowany',
+    'credentials.read.company':
+      'Dane firmy',
+    'credentials.read.counts':
+      'Liczba oczekujących wniosków',
+    'credentials.read.times':
+      '×{count}',
+    'credentials.reads.hidden.one':
+      'Ukryto {count} odczyt samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.hidden.few':
+      'Ukryto {count} odczyty samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.hidden.many':
+      'Ukryto {count} odczytów samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.hidden.other':
+      'Ukryto {count} odczytu samej aplikacji (logowanie, dane firmy, licznik w menu).',
+    'credentials.reads.showAll':
+      'Pokaż wszystkie',
+    'credentials.reads.hideBackground':
+      'Ukryj odczyty samej aplikacji',
+    'credentials.revokeLapses.one':
+      'Jeśli cofniesz login, {count} wniosek zatwierdzony przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapses.few':
+      'Jeśli cofniesz login, {count} wnioski zatwierdzone przez {name} wygasną przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapses.many':
+      'Jeśli cofniesz login, {count} wniosków zatwierdzonych przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapses.other':
+      'Jeśli cofniesz login, {count} wniosku zatwierdzonego przez {name} wygaśnie przed zaksięgowaniem: {ids}.',
+    'credentials.revokeLapsesNone':
+      'Nic, co zatwierdził(a) {name}, nie czeka na zaksięgowanie: nic nie wygaśnie.',
+    'credentials.revokeLapsesLookup':
+      'Sprawdzone na tej stronie w liście zatwierdzeń. Przy cofnięciu to serwer decyduje, co wygasa, i to podaje.',
+    'sources.viewer':
+      'Pliki źródłowe nie są pokazywane osobie przeglądającej.',
+    'route.blocked.owner':
+      'Ta strona jest dla właściciela.',
+    'route.blocked.viewer':
+      'Ta strona nie jest dla osoby przeglądającej: ona tylko czyta księgi.',
+    'inbox.tab.waitingAll':
+      'Oczekujące',
+    'inbox.tab.waitingAllCount':
+      'Oczekujące ({count})',
+    'till.ownerRunHelpNamed':
+      'Ta kasa oprócz sprzedaży może też zatwierdzać i księgować. Każdy przy tym ekranie działa jako {name}: wyloguj się przed odejściem.',
     'credentials.draftsFor.title': 'Dla kogo pracuje twój agent',
     'credentials.draftsFor.intro':
       'Klucz agenta należy do firmy, nie do osoby. Powiedz, czyją pracę agent przygotowuje: gdy ta osoba zatwierdza prośbę agenta, zatwierdza własną pracę, co jest odrzucane, gdy wymagany jest drugi zatwierdzający. To twoje oświadczenie; Pacioli nie może go sprawdzić.',
@@ -1656,6 +1723,10 @@ export default language({
     'cf.line.realisedExchangeOnCash':
       'Zrealizowane różnice kursowe od środków pieniężnych',
     'cf.line.disposalGainLoss': 'Zysk (strata) ze zbycia środków trwałych',
+    'cf.line.restrictedLongLivedContributions':
+      'Darowizny z ograniczeniem na aktywa trwałe',
+    'cf.line.restrictedLongLivedReceipts':
+      'Wpływy z darowizn z ograniczeniem na aktywa trwałe',
     'cf.line.receivables': 'Należności z tytułu dostaw',
     'cf.line.otherReceivables': 'Pozostałe należności, zaliczki i kaucje',
     'cf.line.inventories': 'Zapasy',
@@ -2259,6 +2330,7 @@ export default language({
     'nav.tillSessions': 'Zmiany kasowe',
     'till.title': 'Kasa',
     'till.ownerRun': 'Każdy przy tym ekranie może zatwierdzać.',
+    'till.ownerRunNamed': 'Zalogowano jako {name}.',
     'till.ownerRunHelp':
       'Ta kasa jest zalogowana kluczem zatwierdzającego, więc oprócz sprzedaży może też zatwierdzać i księgować. Używaj jej tylko w sklepie prowadzonym przez właściciela i wyloguj się przed odejściem.',
     'till.toClose': 'Zamknij kasę',
@@ -2303,6 +2375,29 @@ export default language({
     'till.count.count': 'Ile sztuk',
     'till.count.value': 'Wartość',
     'till.count.total': 'Policzono',
+    'till.updating': 'Aktualizowanie sumy…',
+    'till.pay.cashReceived': '{method} – otrzymano',
+    'till.pay.quick': 'Szybkie kwoty gotówki',
+    'till.pay.quickLabel': 'Otrzymano gotówką: {amount}',
+    'till.pay.exact': 'Dokładnie {amount}',
+    'till.pay.another': 'Zapłać inaczej:',
+    'till.count.how': 'Sposób liczenia',
+    'till.count.byNote': 'Według nominałów',
+    'till.count.byTotal': 'Suma',
+    'till.count.totalLabel': 'Policzona gotówka łącznie',
+    'till.count.totalBad':
+      'Wpisz sumę jako kwotę, bez większej liczby miejsc po przecinku niż ma waluta.',
+    'till.count.asTotal': 'Policzono jako sumę: {amount}',
+    'till.ownerRunAddCashier': 'Dodaj kasjera',
+    'till.ownerRunDismiss': 'Rozumiem',
+    'till.clear': 'Wyczyść sprzedaż',
+    'till.total.needCustomer': 'Wybierz klienta, aby zobaczyć sumę.',
+    'till.total.fixLines':
+      'Popraw zaznaczone wyżej pozycje, aby zobaczyć sumę.',
+    'till.total.retry':
+      'Nie udało się obliczyć sumy. Naciśnij Suma (F4), aby spróbować ponownie.',
+    'till.count.totalDigits': 'Wpisz same cyfry, np. 1180000.',
+    'till.section.countsTotal': 'Liczenie',
     'till.count.whole': 'Liczba sztuk musi być liczbą całkowitą.',
     'till.scan.label': 'Zeskanuj lub wyszukaj towar',
     'till.scan.results': 'Znalezione towary',

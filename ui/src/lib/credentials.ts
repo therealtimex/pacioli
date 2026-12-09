@@ -13,6 +13,8 @@
  * No Vue, no DOM.
  */
 
+import { documentTypeName } from './docTypes';
+
 /** One sign-in, as `GET /api/approvals/credentials` lists it (never a token). */
 export interface Credential {
   id: string;
@@ -23,6 +25,11 @@ export interface Credential {
   revokedAt: string | null;
   revokedBy: string | null;
   revokeReason: string | null;
+  /**
+   * r94 (ui-dev's answer E): an approver's approved requests not yet
+   * posted, which a revoke would lapse; left out by an older server.
+   */
+  openApprovals?: string[];
 }
 
 /**
@@ -53,6 +60,8 @@ export interface CredentialRead {
   route: string;
   path: string;
   query: Record<string, unknown> | null;
+  /** r94 (core-dev's contract B); left out by an older server. */
+  kind?: ReadKind;
 }
 
 export const READS_PAGE = 100;
@@ -180,16 +189,220 @@ export function nameIssue(value: string): string | null {
  * i18n key and its params; null when there's nothing to say (a UI draft,
  * whose drafter is named, or an older server that doesn't say).
  */
-export function draftedForText(r: {
-  draftedBy?: string | null;
-  draftedFor?: string | null;
-}): { key: string; params: Record<string, string> } | null {
+export function draftedForText(
+  r: {
+    draftedBy?: string | null;
+    draftedFor?: string | null;
+    /** r94 (core-dev's contract A): the named approver's name. */
+    draftedForName?: string | null;
+  },
+  /** #95 r139 (S4 3): a name found on the owner's pages, for an older server. */
+  lookedUp?: string | null
+): { key: string; params: Record<string, string> } | null {
   if (r.draftedBy || r.draftedFor === undefined) return null;
   if (r.draftedFor === null)
     return { key: 'approval.draftedFor.unknown', params: {} };
   if (r.draftedFor === 'owner')
     return { key: 'approval.draftedFor.owner', params: {} };
-  return { key: 'approval.draftedFor.person', params: { id: r.draftedFor } };
+  const name = r.draftedForName || lookedUp;
+  return name
+    ? { key: 'approval.draftedFor.named', params: { name, id: r.draftedFor } }
+    : { key: 'approval.draftedFor.person', params: { id: r.draftedFor } };
+}
+
+/**
+ * #95 r139 (Product/UX S4 2): why a sign-in was sent elsewhere, as an i18n
+ * key (one line on the page it lands on); null when it wasn't, or when it
+ * only went to its own start page (a viewer's "/").
+ */
+export function blockedNoticeFor(
+  role: 'approver' | 'cashier' | 'viewer',
+  named: boolean,
+  to: string
+): string | null {
+  if (!redirectFor(role, named, to) || to === 'home') return null;
+  if (OWNER_PAGES.has(to)) return 'route.blocked.owner';
+  return role === 'viewer' ? 'route.blocked.viewer' : null;
+}
+
+/**
+ * The blocked line on each navigation: said when this one is sent
+ * elsewhere, kept on the page it was sent to (the redirect), gone on the
+ * next.
+ */
+export function nextBlocked(
+  role: 'approver' | 'cashier' | 'viewer',
+  named: boolean,
+  to: string,
+  redirected: boolean,
+  current: string
+): string {
+  if (redirectFor(role, named, to))
+    return blockedNoticeFor(role, named, to) ?? '';
+  return redirected ? current : '';
+}
+
+// --------------------------------------------------------------- read log
+
+/** r94 (core-dev's contract B): what a read was, by the server. */
+export interface ReadKind {
+  view: string;
+  params: Record<string, string>;
+  background: boolean;
+}
+
+/** Not part of what was read: paging and layout (the contract's list). */
+const NOT_PARAMS = new Set([
+  'limit',
+  'offset',
+  'cursor',
+  'sort',
+  'order',
+  'format',
+]);
+
+/**
+ * A read's kind: the server's (r94), or, from an older server, the same
+ * worked out from the route and query. Background: the app's own reads,
+ * the sign-in (session, whoami), the company's details the shell loads, and
+ * the menu's count (limit=0).
+ */
+export function readKindOf(r: CredentialRead): ReadKind {
+  if (r.kind) return r.kind;
+  const q = Object.fromEntries(
+    Object.entries(r.query ?? {}).map(([k, v]) => [k, String(v)])
+  );
+  const params = Object.fromEntries(
+    Object.entries(q).filter(([k]) => !NOT_PARAMS.has(k))
+  );
+  const id = /^\/api\/approvals\/([^/?]+)$/.exec(r.path)?.[1];
+  if (r.route === 'approvals/:id' && id) params.id = decodeURIComponent(id);
+  const background =
+    r.route === 'session' ||
+    r.route === 'whoami' ||
+    r.route === 'company' ||
+    (r.route === 'approvals' && q.limit === '0');
+  return { view: r.route, params, background };
+}
+
+/** The view names whose words are the menu's own. */
+const VIEW_WORDS: Record<string, string> = {
+  'trial-balance': 'nav.trialBalance',
+  'general-ledger': 'nav.generalLedger',
+  'profit-and-loss': 'nav.profitAndLoss',
+  'balance-sheet': 'nav.balanceSheet',
+  'cash-flow': 'nav.cashFlow',
+  'changes-in-equity': 'nav.changesInEquity',
+  'statutory-forms': 'nav.statutoryForms',
+  dimensions: 'nav.dimensions',
+  budgets: 'nav.budgets',
+  'project-comparison': 'nav.projectComparison',
+  'fixed-assets': 'nav.assets',
+  'vat-invoices': 'nav.vat',
+  'gst-register': 'nav.gst',
+  bank: 'nav.bank',
+  'stock-ledger': 'nav.stockLedger',
+  'stock-balance': 'nav.stockBalance',
+  'stock-value-tie': 'nav.stockTie',
+  overdue: 'nav.overdue',
+  'received-not-billed': 'nav.rnb',
+  donors: 'nav.donors',
+  accounts: 'credentials.read.accounts',
+  session: 'credentials.read.session',
+  whoami: 'credentials.read.whoami',
+  company: 'credentials.read.company',
+  'source-file': 'credentials.read.sourceFile',
+  'party-statement.pdf': 'credentials.read.statement',
+};
+
+/** "Schema/Name" after a view's own path, for document and sources. */
+function docOf(
+  tr: (key: string) => string,
+  path: string,
+  view: string
+): string | null {
+  const m = new RegExp(`/api/view/${view}/([^/]+)/([^/?]+)`).exec(path);
+  if (!m) return null;
+  const [schemaName, name] = [m[1], m[2]].map(decodeURIComponent);
+  return `${documentTypeName(tr, schemaName)} ${name}`;
+}
+
+/**
+ * #95 r139 (Product/UX S3 1): a read in words, per view: "Trial balance,
+ * 2026-01-01 – 2026-12-31", "Approval APR-0001", "Approvals list". A view
+ * with no words of its own is its route, as recorded.
+ */
+export function readText(
+  tr: (key: string, params?: Record<string, string | number>) => string,
+  r: CredentialRead
+): string {
+  const k = readKindOf(r);
+  const p = k.params;
+  const range = p.from && p.to ? `, ${p.from} – ${p.to}` : '';
+  if (k.view === 'approvals')
+    return k.background || p.limit === '0'
+      ? tr('credentials.read.counts')
+      : tr('credentials.read.approvals');
+  if (k.view === 'approvals/:id' && p.id)
+    return tr(
+      p.id.startsWith('APB-')
+        ? 'credentials.read.batch'
+        : 'credentials.read.approval',
+      { id: p.id }
+    );
+  if (k.view === 'ledger' && p.account)
+    return `${tr('credentials.read.ledger', { account: p.account })}${range}`;
+  if (k.view === 'document') return docOf(tr, r.path, 'document') ?? r.route;
+  if (k.view === 'sources') {
+    const doc = docOf(tr, r.path, 'sources');
+    return doc ? tr('credentials.read.sources', { doc }) : r.route;
+  }
+  const key = VIEW_WORDS[k.view];
+  return key ? `${tr(key)}${range}` : r.route;
+}
+
+/** Reads in a row that are the same view with the same params: one line. */
+export function foldReads(
+  reads: readonly CredentialRead[]
+): { read: CredentialRead; times: number }[] {
+  const out: { read: CredentialRead; times: number; same: string }[] = [];
+  for (const r of reads) {
+    const k = readKindOf(r);
+    const same = JSON.stringify([k.view, Object.entries(k.params).sort()]);
+    const last = out[out.length - 1];
+    if (last && last.same === same) last.times++;
+    else out.push({ read: r, times: 1, same });
+  }
+  return out.map(({ read, times }) => ({ read, times }));
+}
+
+// ------------------------------------------------------------ revoke
+
+/**
+ * The decided requests a revoke would lapse, looked up in the inbox (for a
+ * server before r94, which doesn't list them): approved by that sign-in
+ * and able to post still (lib/inbox's shown words).
+ */
+export const LAPSE_STATUSES = [
+  'approved',
+  'partly-posted',
+  'stale',
+  'unverifiable',
+] as const;
+export function lapsesOf(
+  credential: string,
+  rows: readonly {
+    id: string;
+    decision?: { approverCredential?: string | null } | null;
+  }[]
+): string[] {
+  return [
+    ...new Set(
+      rows
+        .filter((r) => r.decision?.approverCredential === credential)
+        .map((r) => r.id)
+    ),
+  ].sort();
 }
 
 /**

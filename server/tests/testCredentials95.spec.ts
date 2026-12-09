@@ -368,6 +368,8 @@ const VIEWER_ALLOWED = new Set([
     // lead note 3 (after r54): a nonprofit's board reads Donors.
     'donors',
     'donor-check',
+    // #90 (lead core2-task r117 item 4): and its donor restrictions.
+    'donor-restrictions',
   ].map((v) => `GET /api/view/${v}`),
 ]);
 
@@ -533,29 +535,48 @@ test('3. reads recorded before they are answered; a failing record refuses the r
   const donorsBefore = (await reads(viewerB.id)).total as number;
   const donors = await call('GET', '/api/view/donors?year=2026', viewerB.token);
   const check = await call('GET', '/api/view/donor-check', viewerB.token);
+  // #90 (lead core2-task r117 item 4): the donor restrictions too.
+  const restrictions = await call(
+    'GET',
+    '/api/view/donor-restrictions',
+    viewerB.token
+  );
   t.ok(
-    ![donors, check].some(
+    ![donors, check, restrictions].some(
       (a) => a.status === 403 || a.status === 401 || codeOf(a) === 'VIEWER_NOT_ALLOWED'
     ),
-    `a viewer reads donors (${donors.status} ${String(codeOf(donors) ?? '')}) and donor-check (${check.status} ${String(codeOf(check) ?? '')})`
+    `a viewer reads donors (${donors.status} ${String(codeOf(donors) ?? '')}), donor-check (${check.status} ${String(codeOf(check) ?? '')}) and donor-restrictions (${restrictions.status} ${String(codeOf(restrictions) ?? '')})`
+  );
+  t.deepEqual(
+    [restrictions.status, codeOf(restrictions), restrictions.text.includes('PACK_REQUIRED')],
+    [400, 'VALIDATION_ERROR', true],
+    "donor-restrictions reaches the tool: this company isn't on the US nonprofit chart (PACK_REQUIRED)"
   );
   t.equal(
     (await reads(viewerB.id)).total - donorsBefore,
-    2,
-    'both reads recorded'
+    3,
+    'the three reads recorded'
   );
   const letter = await call('POST', '/api/approvals/donor-letter', viewerB.token, {});
   const value = await call('POST', '/api/approvals/contribution-value', viewerB.token, {});
+  const release = await call(
+    'POST',
+    '/api/ui/drafts/restriction-release',
+    viewerB.token,
+    {}
+  );
   t.deepEqual(
     [
       [letter.status, codeOf(letter)],
       [value.status, codeOf(value)],
+      [release.status, codeOf(release)],
     ],
     [
       [403, 'VIEWER_NOT_ALLOWED'],
       [403, 'VIEWER_NOT_ALLOWED'],
+      [403, 'VIEWER_NOT_ALLOWED'],
     ],
-    "#91's approver POSTs stay refused to a viewer"
+    "#91's approver POSTs and #90's release draft stay refused to a viewer"
   );
 
   const approverBefore = (await reads(treasurer.id)).total as number;
@@ -822,6 +843,230 @@ test('6. two people: the bookkeeper\'s UI draft; P2, the agent drafts for her', 
   );
 });
 
+// The surface envelope: { error: <words>, code, details }.
+const msgOf = (r: Answer): string | undefined =>
+  typeof r.json?.error === 'string'
+    ? r.json.error
+    : r.json?.error?.message ?? r.json?.message;
+const detailsOf = (r: Answer): Any =>
+  (r.json?.error && typeof r.json.error === 'object'
+    ? r.json.error.details
+    : undefined) ?? r.json?.details;
+
+const SECOND_WORDS =
+  "This company requires a second approver: you can't approve what you drafted, or what the agent drafted for you. Nothing was approved or posted.";
+
+test('6b. r94 (Product/UX S4 3, lead item 4): names beside the APC ids; item 5: the second-approver words', async (t) => {
+  await settings({ agentDraftsFor: bookkeeper.id });
+  const forHer = await agentRequest(await agentDraft());
+  const view = (await call('GET', `/api/approvals/${forHer}`, ownerKey)).json
+    .approval;
+  t.deepEqual(
+    [view.draftedFor, view.draftedForName],
+    [bookkeeper.id, 'Example Bookkeeper'],
+    'draftedForName: the person the agent drafted for, by name'
+  );
+  const listed = (
+    await call('GET', '/api/approvals?limit=500', ownerKey)
+  ).json.approvals.find((a: Any) => a.id === forHer);
+  t.equal(listed?.draftedForName, 'Example Bookkeeper', 'in the list too');
+
+  await settings({ requireSecondApprover: true });
+  const own = await decideAs(bookkeeper.token, forHer);
+  t.deepEqual(
+    [own.status, codeOf(own), msgOf(own), detailsOf(own)?.draftedForName],
+    [403, 'SECOND_APPROVER_REQUIRED', SECOND_WORDS, 'Example Bookkeeper'],
+    "the agent's draft for her: Product/UX's words, the name in the details"
+  );
+  const ui = await call('POST', '/api/ui/drafts/journal-entry', bookkeeper.token, {
+    idempotencyKey: 'cred95-ui-r94',
+    date: '2026-06-16',
+    userRemark: '#95 r94 UI draft',
+    lines: [
+      { account: '6422', debit: '320' },
+      { account: '4111', credit: '320' },
+    ],
+  });
+  const asked = await call('POST', '/api/approvals/request', bookkeeper.token, {
+    reason: 'please approve',
+    schemaName: 'JournalEntry',
+    name: ui.json.draft.name,
+  });
+  const selfUi = await decideAs(bookkeeper.token, asked.json.approval.id);
+  t.deepEqual(
+    [codeOf(selfUi), msgOf(selfUi)],
+    ['SECOND_APPROVER_REQUIRED', SECOND_WORDS],
+    'her own UI draft: the same words'
+  );
+  await settings({ requireSecondApprover: false });
+
+  const d = await decideAs(treasurer.token, forHer);
+  t.equal(d.status, 200, 'the treasurer approves it');
+  const decided = (await call('GET', `/api/approvals/${forHer}`, ownerKey)).json
+    .approval.decision;
+  t.deepEqual(
+    [decided.approverCredential, decided.approverCredentialName],
+    [treasurer.id, 'Example Treasurer'],
+    'approverCredentialName: who decided, by the name on the sign-in'
+  );
+  const byOwner = await agentRequest(await agentDraft());
+  await decideAs(ownerKey, byOwner, ownerAct());
+  const ownerDec = (await call('GET', `/api/approvals/${byOwner}`, ownerKey))
+    .json.approval.decision;
+  t.deepEqual(
+    [ownerDec.approverCredential, ownerDec.approverCredentialName],
+    ['owner', null],
+    "the owner key's decision: no credential name"
+  );
+
+  // Batches the same.
+  const b = await tool('request_batch_approval', {
+    documents: [{ schemaName: 'JournalEntry', name: await agentDraft() }],
+  });
+  const batchId = b.batch.id as string;
+  await decideAs(treasurer.token, batchId);
+  const bv = (await call('GET', `/api/approvals/${batchId}`, ownerKey)).json
+    .batch;
+  t.deepEqual(
+    [bv.draftedForName, bv.decision.approverCredentialName],
+    ['Example Bookkeeper', 'Example Treasurer'],
+    'a batch: both names'
+  );
+  await settings({ agentDraftsFor: 'owner' });
+  const forOwner = await agentRequest(await agentDraft());
+  const ov = (await call('GET', `/api/approvals/${forOwner}`, ownerKey)).json
+    .approval;
+  t.deepEqual(
+    [ov.draftedFor, ov.draftedForName],
+    ['owner', null],
+    "drafted for the owner: no name (the page says 'the owner')"
+  );
+  await settings({ agentDraftsFor: null });
+});
+
+test('6c. r94 S4-1: agentDraftsFor changed while a request is pending: the newer stands, the older is superseded', async (t) => {
+  await settings({ agentDraftsFor: bookkeeper.id });
+  const je = await agentDraft();
+  const first = await agentRequest(je);
+  const b1 = await agentDraft();
+  const firstBatch = (
+    await tool('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: b1 }],
+    })
+  ).batch.id as string;
+
+  await settings({ agentDraftsFor: treasurer.id });
+  const second = await agentRequest(je);
+  const secondBatch = (
+    await tool('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: b1 }],
+    })
+  ).batch.id as string;
+  t.ok(second !== first && secondBatch !== firstBatch, 'asked again: new requests');
+
+  const a1 = (await call('GET', `/api/approvals/${first}`, ownerKey)).json
+    .approval;
+  t.equal(a1.status, 'superseded', 'the older single approval is superseded');
+  const old = await decideAs(bookkeeper.token, first);
+  t.equal(old.status >= 400, true, `deciding it is refused (${codeOf(old)})`);
+
+  const bOld = (await call('GET', `/api/approvals/${firstBatch}`, ownerKey))
+    .json.batch;
+  t.deepEqual(
+    [bOld.effectiveStatus, bOld.supersededBy],
+    ['superseded', secondBatch],
+    'the older batch is superseded by the newer'
+  );
+  const oldB = await decideAs(bookkeeper.token, firstBatch);
+  t.deepEqual(
+    [oldB.status, codeOf(oldB), detailsOf(oldB)?.reason],
+    [409, 'CONFLICT', 'SUPERSEDED'],
+    'deciding the older batch: refused, SUPERSEDED'
+  );
+  t.ok(
+    new RegExp(`decide ${secondBatch} instead`).test(msgOf(oldB) ?? ''),
+    'in words naming the newer'
+  );
+  const waiting = (
+    await call('GET', '/api/approvals?kind=all&waiting=1&limit=500', ownerKey)
+  ).json.requests
+    .map((x: Any) => x.id)
+    .filter((id: string) => [first, second, firstBatch, secondBatch].includes(id))
+    .sort();
+  t.deepEqual(
+    waiting,
+    [second, secondBatch].sort(),
+    'the inbox waits on the newer approval and batch only, not two of each'
+  );
+  const newer = await decideAs(treasurer.token, secondBatch, {
+    decision: 'reject',
+    reason: 'tidy',
+  });
+  t.equal(newer.status, 200, 'the newer is decided as usual');
+  await settings({ agentDraftsFor: null });
+});
+
+test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; background reads hidden on ask; paged in SQL', async (t) => {
+  const v = viewerA;
+  const base = `/api/approvals/credentials/${v.id}/reads`;
+  const before = (await call('GET', `${base}?limit=0`, ownerKey)).json.total;
+  const anApproval = (
+    await call('GET', '/api/approvals?limit=1', ownerKey)
+  ).json.approvals[0].id as string;
+  for (const p of [
+    '/api/view/trial-balance?from=2026-01-01&to=2026-12-31',
+    '/api/approvals?kind=all&waiting=1&limit=0',
+    `/api/approvals/${anApproval}`,
+    '/api/session',
+    '/api/approvals/whoami',
+    '/api/approvals?limit=20&offset=0',
+    '/api/view/company',
+  ])
+    t.equal((await call('GET', p, v.token)).status, 200, `read ${p}`);
+
+  const all = (await call('GET', `${base}?limit=7`, ownerKey)).json;
+  t.equal(all.total - before, 7, 'all seven recorded; total counts them');
+  t.equal(all.hidden, 0, 'hidden: 0 when shown');
+  t.deepEqual(
+    all.reads.map((r: Any) => r.kind),
+    [
+      { view: 'company', params: {}, background: true },
+      { view: 'approvals', params: {}, background: false },
+      { view: 'whoami', params: {}, background: true },
+      { view: 'session', params: {}, background: true },
+      { view: 'approvals/:id', params: { id: anApproval }, background: false },
+      { view: 'approvals', params: { kind: 'all', waiting: '1' }, background: true },
+      {
+        view: 'trial-balance',
+        params: { from: '2026-01-01', to: '2026-12-31' },
+        background: false,
+      },
+    ],
+    'each row: the view, its key parameters (paging left out), background or not'
+  );
+  const shown = (await call('GET', `${base}?limit=1000&background=hide`, ownerKey))
+    .json;
+  t.ok(
+    !shown.reads.some((r: Any) => r.kind.background),
+    'background=hide: no background rows'
+  );
+  const full = (await call('GET', `${base}?limit=1000`, ownerKey)).json;
+  t.equal(
+    shown.total + shown.hidden,
+    full.total,
+    'total + hidden = every read: the record stays complete'
+  );
+  t.ok(shown.hidden >= 3, `hidden counts them (${shown.hidden})`);
+  const page = (await call('GET', `${base}?limit=2&offset=1`, ownerKey)).json;
+  t.deepEqual(
+    page.reads.map((r: Any) => r.id),
+    full.reads.slice(1, 3).map((r: Any) => r.id),
+    'limit and offset page the same newest-first order'
+  );
+  const bad = await call('GET', `${base}?background=maybe`, ownerKey);
+  t.equal(codeOf(bad), 'VALIDATION_ERROR', 'background: show or hide only');
+});
+
 test('7. revocation: 401 next; the unposted approval lapses; past decisions still verify', async (t) => {
   // verifier r54 note 2: one the treasurer approved that has posted
   // doesn't lapse at the revoke.
@@ -842,6 +1087,18 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   const batchId = batchReq.batch.id as string;
   const batchD = await decideAs(treasurer.token, batchId);
   t.equal(batchD.status, 200, `the treasurer approves batch ${batchId}`);
+  // r94 (ui-dev's contract E): the list says before the revoke what it
+  // would lapse, the same ids in the same order; a viewer's is empty.
+  const listedBefore = (
+    await call('GET', '/api/approvals/credentials', ownerKey)
+  ).json.credentials as Any[];
+  const wouldLapse = listedBefore.find((c) => c.id === treasurer.id)
+    ?.openApprovals as string[] | undefined;
+  t.deepEqual(
+    listedBefore.find((c) => c.id === viewerA.id)?.openApprovals,
+    [],
+    "openApprovals: a viewer's is empty"
+  );
   const r = await call(
     'POST',
     `/api/approvals/credentials/${treasurer.id}/revoke`,
@@ -850,6 +1107,20 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   );
   t.equal(r.status, 200, 'revoked');
   const lapsedIds = (r.json.lapsed as Any[]).map((l) => l.id);
+  t.deepEqual(
+    wouldLapse,
+    lapsedIds,
+    `openApprovals before the revoke = what it lapsed (${lapsedIds.join(', ')})`
+  );
+  t.ok(lapsedIds.includes(batchId), 'a batch among them');
+  t.deepEqual(
+    (
+      (await call('GET', '/api/approvals/credentials', ownerKey)).json
+        .credentials as Any[]
+    ).find((c) => c.id === treasurer.id)?.openApprovals,
+    [],
+    'revoked: empty'
+  );
   const postedView = await call(
     'GET',
     `/api/approvals/${postedApproval}`,

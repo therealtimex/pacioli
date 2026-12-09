@@ -76,6 +76,21 @@ export function loadSfc(
   return comp;
 }
 
+/**
+ * Forget every compiled component (ui r139, verifier-2's r93 note). A page
+ * compiled without a module mocked binds the real one (its `require` is
+ * Node's), and keeps it while cached: a later spec that mocks that module
+ * for the same page then reaches the real one. A spec that mounts pages
+ * with only some modules mocked calls this in its teardown, so the next
+ * spec compiles its pages afresh, with its own mocks. Returns how many
+ * were forgotten.
+ */
+export function forgetCompiled(): number {
+  const n = cache.size;
+  cache.clear();
+  return n;
+}
+
 /** The component's HTML for these props (and listeners, as onX props). */
 export async function renderSfc(
   file: string,

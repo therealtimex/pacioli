@@ -5,7 +5,7 @@
  * Loaded with ?snapshots=1: everything shown comes from what was hashed.
  */
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { draftedForText } from '../lib/credentials';
+import { useDraftedFor } from '../lib/draftedFor';
 import {
   batchApproveBlockers,
   contentOf,
@@ -69,8 +69,9 @@ const props = defineProps<{ id: string }>();
 
 const batch = ref<Batch | null>(null);
 /** #95 P2: an agent's request, whom it was drafted for (as the owner said). */
-const draftedFor = computed(() =>
-  batch.value ? draftedForText(batch.value) : null
+const draftedFor = useDraftedFor(
+  () => batch.value,
+  () => api.credentials(token())
 );
 const error = ref('');
 const loading = ref(false);

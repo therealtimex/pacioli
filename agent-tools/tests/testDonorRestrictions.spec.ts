@@ -166,6 +166,7 @@ test('create_donor_restriction: the stage program (purpose) and a winter season 
         kind: 'Purpose',
         availableFrom: null,
         donor: null,
+        longLivedAssets: false,
         disabled: false,
       },
       'Time',

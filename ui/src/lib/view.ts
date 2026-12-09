@@ -51,6 +51,8 @@ export interface Decision {
    * Absent from an older server.
    */
   approverCredential?: string;
+  /** r94 (contract A): the name on that sign-in; null for `owner`. */
+  approverCredentialName?: string | null;
   /** #95: when that named approver's sign-in was revoked, if it was. */
   credentialRevokedAt?: string | null;
 }
@@ -209,6 +211,8 @@ export interface Batch {
    * when not said, or a UI draft. Absent from an older server.
    */
   draftedFor?: string | null;
+  /** r94 (core-dev's contract A): the named approver's name, or null. */
+  draftedForName?: string | null;
   /**
    * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
    * draft, the batch it replaced; null for a first request.
@@ -294,6 +298,8 @@ export interface Approval {
    * when not said, or a UI draft. Absent from an older server.
    */
   draftedFor?: string | null;
+  /** r94 (core-dev's contract A): the named approver's name, or null. */
+  draftedForName?: string | null;
   /** #87 (Product/UX r168): who pressed in the approval UI. */
   askedBy?: string | null;
   /** #87: asked for again in the UI after an earlier request. */

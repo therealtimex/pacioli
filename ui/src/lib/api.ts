@@ -517,18 +517,30 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
         `api/approvals/credentials/${encodeURIComponent(id)}/revoke`,
         body
       ),
-    /** #95: what a sign-in read, newest first, a page at a time. */
-    credentialReads: (token: string, id: string, offset = 0, limit = 100) =>
+    /**
+     * #95: what a sign-in read, newest first, a page at a time. r139: with
+     * the app's own reads hidden or shown (r94's server; an older one
+     * ignores it and sends them all, with no `hidden`).
+     */
+    credentialReads: (
+      token: string,
+      id: string,
+      offset = 0,
+      limit = 100,
+      background: 'hide' | 'show' = 'show'
+    ) =>
       call<{
         credential: import('./credentials').Credential;
         total: number;
+        /** r94: the app's own reads left out (0 with `show`). */
+        hidden?: number;
         reads: import('./credentials').CredentialRead[];
       }>(
         token,
         'GET',
         `api/approvals/credentials/${encodeURIComponent(
           id
-        )}/reads?limit=${limit}&offset=${offset}`
+        )}/reads?limit=${limit}&offset=${offset}&background=${background}`
       ),
     /** #46: the owner's every company (and broken folders); else its own. */
     companies: (token: string) =>

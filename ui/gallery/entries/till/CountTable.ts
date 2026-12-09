@@ -33,11 +33,11 @@ const CLOSING = { '100': '2', '20': '2', '10': '1', '1': '4', '0.25': '1' };
 
 export default defineEntry({
   id: 'till-count-table',
-  title: 'Count by note',
+  title: 'Count by note or by total',
   group: 'Till',
   source: 'till/CountTable.vue',
   about:
-    'Counting the drawer note by note, at opening and at closing (#73): a count per note, each line’s value, and the total. Enter moves to the next note.',
+    'Counting the drawer at opening and at closing: note by note (#73), a count per note, each line’s value and the total, with Enter moving to the next note; or by total (#97), one amount, for a till that doesn’t count its notes. A till with no notes set counts by total only.',
   states: [
     {
       id: 'default',
@@ -87,6 +87,25 @@ export default defineEntry({
           },
           { currency: 'VND', notes: VND_NOTES }
         ),
+    },
+    {
+      id: 'by-total',
+      kind: 'other',
+      label: 'Counted by total: 254.25',
+      render: () => count('g-ct-7', { by: 'total', total: '254.25' }),
+    },
+    {
+      id: 'by-total-error',
+      kind: 'other',
+      label: 'By total, more decimals than the currency has',
+      render: () => count('g-ct-8', { by: 'total', total: '254.255' }),
+    },
+    {
+      id: 'no-notes',
+      kind: 'other',
+      label: 'A till with no notes set (VND): by total only',
+      render: () =>
+        count('g-ct-9', { total: '12500000' }, { currency: 'VND', notes: [] }),
     },
   ],
   notApplicable: {

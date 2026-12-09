@@ -56,6 +56,8 @@ import { eventsView, lapseOf } from './approvalEvents';
 import {
   assertCredentialLive,
   credentialRevokedAt,
+  credentialNameOf,
+  credentialRecordOf,
 } from './personCredential';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
@@ -1135,6 +1137,8 @@ export async function describeApproval(
     effectiveStatus = 'unverifiable';
   }
 
+  // #95 r94: who decided, by the name on their sign-in, and its revoke.
+  const decider = await credentialRecordOf(fyo, a.approverCredential);
   return {
     id: a.id,
     schemaName: a.schemaName,
@@ -1153,6 +1157,8 @@ export async function describeApproval(
     requestedAt: a.requestedAt,
     draftedBy: a.draftedBy,
     draftedFor: a.draftedFor,
+    // #95 r94 (contract-r94-r139-95 A): the person's name beside the id.
+    draftedForName: await credentialNameOf(fyo, a.draftedFor),
     askedBy: a.askedBy,
     ...(await requestChain(fyo, a, token, options.siblings)),
     selfApproved: a.selfApproved,
@@ -1168,10 +1174,8 @@ export async function describeApproval(
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
           approverCredential: a.approverCredential ?? 'owner',
-          credentialRevokedAt: await credentialRevokedAt(
-            fyo,
-            a.approverCredential
-          ),
+          approverCredentialName: decider?.fullName ?? null,
+          credentialRevokedAt: decider?.revokedAt ?? null,
         }
       : null,
     posted: a.consumedAt

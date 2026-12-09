@@ -26,6 +26,8 @@ import { RunningServer, startServer } from 'server/app';
 import test from 'tape';
 import { AGENT_TOOLS } from '../../agent-tools/registry';
 import { companies } from '../companies';
+import { Router } from '../http';
+import { register as registerViews } from '../routes/view';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pacioli-isolation-'));
 const dbPath = path.join(dir, 'pacioli.books.db');
@@ -270,7 +272,9 @@ test('isolation: two Vietnamese companies with the same document names and their
       items: [{ item: c.item, quantity: 1, rate: c.rate, tax: null }],
     });
     await ok(c, 'discard_draft', {
-      schemaName: 'SalesInvoice', name: discarded.name, reason: c.mark,
+      schemaName: 'SalesInvoice',
+      name: discarded.name,
+      reason: c.mark,
     });
   }
   t.deepEqual(
@@ -422,7 +426,10 @@ test('isolation: every read tool, with each company agent token', async (t) => {
       answered.length >= 50,
       `${key}: ${answered.length} read tools answered (at least 50)`
     );
-    t.ok(answered.some((r) => r.tool === 'get_number_series_history'), `${key}: number-series history is swept successfully`);
+    t.ok(
+      answered.some((r) => r.tool === 'get_number_series_history'),
+      `${key}: number-series history is swept successfully`
+    );
     const own = new Set(
       results[key].filter((r) => r.ok && r.own).map((r) => r.tool)
     );
@@ -457,15 +464,16 @@ const KEY_VIEWS = [
   '/api/view/agent-actions',
 ];
 
-/** Every GET route under /api/view, as server/routes/view.ts registers it. */
+/**
+ * Every GET route under /api/view, as server/routes/view.ts registers it on a
+ * router (r129: it registers from VIEW_PATHS now, so not read from its text).
+ */
 function viewRoutes(): string[] {
-  const src = fs.readFileSync(
-    path.join(__dirname, '..', 'routes', 'view.ts'),
-    'utf8'
-  );
-  return [...src.matchAll(/router\.get\(\s*'(\/api\/view\/[^']+)'/g)].map(
-    (m) => m[1]
-  );
+  const router = new Router();
+  registerViews(router);
+  return router.routes
+    .filter((r) => r.method === 'GET' && r.pattern.startsWith('/api/view/'))
+    .map((r) => r.pattern);
 }
 
 /** A view's query value from the company's own data (null: none). */

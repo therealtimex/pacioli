@@ -30,6 +30,8 @@ export interface SampleSession {
   route?: string;
   /** The company's name, if not the sample's (a long one). */
   companyName?: string;
+  /** The company's id, if not 'sample' (per-company device flags). */
+  companyId?: string;
   /** The company's time zone, if not the sample's. */
   timeZone?: string;
 }
@@ -90,7 +92,7 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
           company: who.signedOut
             ? null
             : {
-                id: 'sample',
+                id: who.companyId ?? 'sample',
                 name: who.companyName ?? COMPANY.companyName,
                 currency: COMPANY.currency,
                 timeZone: who.timeZone ?? COMPANY.timeZone,

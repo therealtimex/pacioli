@@ -163,6 +163,12 @@ defineExpose({ focusMenu });
               t('viewer.banner', { name: session.name })
             }}</Alert>
           </div>
+          <!-- r139 (Product/UX S4 2): why the page asked for isn't shown. -->
+          <div v-if="session.blocked" class="px-3 sm:px-6 pt-3 sm:pt-4">
+            <Alert tone="info" data-test="route-blocked">{{
+              t(session.blocked)
+            }}</Alert>
+          </div>
           <slot />
         </template>
       </div>

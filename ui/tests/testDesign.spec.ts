@@ -548,15 +548,23 @@ test('design: the theme choice is a preference only', (t) => {
   // The only localStorage use in the UI is this key, the language and
   // (#71, ui r94) whether the sidebar is hidden (lib/sidebar.ts), and
   // (#76, task 76) the last sign-in name used on this device
-  // (lib/signinName.ts; never the key, testOwnerPages76).
+  // (lib/signinName.ts; never the key, testOwnerPages76), and (#97, task
+  // 97) whether the till's owner line was seen (lib/ownerRunSeen.ts: a flag
+  // per company, testTillSelling97).
   const uses: string[] = [];
   for (const f of files(src))
     if (/localStorage/.test(fs.readFileSync(f, 'utf8')))
       uses.push(path.relative(src, f));
   t.deepEqual(
     uses.sort(),
-    ['lib/session.ts', 'lib/sidebar.ts', 'lib/signinName.ts', 'lib/theme.ts'],
-    'localStorage only in session.ts (language), theme.ts, sidebar.ts (Hide) and signinName.ts (#76: the last sign-in name)'
+    [
+      'lib/ownerRunSeen.ts',
+      'lib/session.ts',
+      'lib/sidebar.ts',
+      'lib/signinName.ts',
+      'lib/theme.ts',
+    ],
+    'localStorage only in session.ts (language), theme.ts, sidebar.ts (Hide), signinName.ts (#76: the last sign-in name) and ownerRunSeen.ts (#97: the owner line seen)'
   );
   t.end();
 });
@@ -617,6 +625,11 @@ const PENDING: Record<string, string> = {
   // CsvButton's do.
   'till/ReceiptPrint.vue': 'T1 (#73 till; errors through useApi)',
   'till/ReturnForm.vue': 'T1 (#73 till; errors through useApi)',
+  // #77 v2, at the rebase: #97 has the card read the tills view through
+  // lib/useApi when it isn't given the notes; due once its callers pass
+  // them and the read goes.
+  'till/TillSectionCard.vue':
+    'T1 (#97 till; reads the tills view through useApi)',
 };
 
 /**
@@ -634,8 +647,8 @@ const G2_COMPONENTS = [
   'ThemeSwitch.vue',
   'StatusBadge.vue',
   'till/PayFields.vue',
+  'till/PayBar.vue',
   'till/CountTable.vue',
-  'till/TillSectionCard.vue',
   'till/SalesList.vue',
   'till/TillReceipt.vue',
   'till/CashierMark.vue',
@@ -672,8 +685,11 @@ const G2_STATES: Record<string, string[]> = {
     'widths',
   ],
   'StatusBadge.ts': ['every-status', 'pl-long'],
-  'till/CountTable.ts': ['vnd-large'],
-  'till/PayFields.ts': ['focus', 'disabled', 'change', 'short'],
+  'till/CountTable.ts': ['vnd-large', 'by-total', 'no-notes'],
+  'till/PayFields.ts': ['focus', 'disabled', 'change', 'short', 'loading'],
+  // #97 at the rebase (task 77 v2): the selling half as master has it.
+  'till/PayBar.ts': ['due', 'why', 'done', 'error'],
+  'till/OwnerRunLine.ts': ['focus', 'named-approver'],
   'patterns/money-dates.ts': ['usd', 'vnd', 'minus-total', 'company-zone'],
   'patterns/data-table.ts': ['cards', 'group-total', 'statement-scroll'],
   'patterns/states.ts': ['loading', 'error', 'empty'],

@@ -1181,7 +1181,7 @@ export default language({
     'own.refused.selfApproval':
       'Delegate không thể duyệt chứng từ do cùng chủ thể lập. Một Human, hoặc người duyệt khác, phải quyết định. Chưa có gì được quyết định.',
     'own.refused.secondApprover':
-      'Công ty này yêu cầu người duyệt thứ hai: người khác người lập phải duyệt. Chưa có gì được duyệt hoặc ghi sổ.',
+      'Công ty này yêu cầu người duyệt thứ hai: bạn không thể duyệt những gì chính bạn lập, hoặc những gì agent lập cho bạn. Chưa có gì được duyệt hoặc ghi sổ.',
     'own.refused.agentsRequest':
       'Agent đã gửi yêu cầu duyệt này nên agent ghi sổ. Giao diện duyệt chỉ ghi sổ chứng từ do người lập tại đây. Chưa có gì được ghi sổ.',
     'own.refused.pending': 'Chưa được duyệt. Chưa có gì được ghi sổ.',
@@ -1206,15 +1206,17 @@ export default language({
     'credentials.refused.readNotRecorded':
       'Không ghi lại được lần xem này nên chưa có kết quả: mọi lần xem của người xem hoặc người duyệt có tên đều được ghi lại. Hãy thử lại; nếu vẫn lỗi, hãy báo chủ sở hữu.',
     'credentials.refused.nameMismatch':
-      'Khóa người duyệt của chủ sở hữu duyệt dưới tên {name} (do chủ sở hữu đặt), không phải {given}. Hãy duyệt dưới tên {name}, hoặc với tư cách Delegate; người khác duyệt bằng mã người duyệt của riêng họ. Chưa có gì được duyệt.',
+      'Khóa người duyệt của chủ sở hữu duyệt dưới tên {name} (do chủ sở hữu đặt), không phải {given}. Hãy duyệt dưới tên {name}, hoặc với tư cách Delegate; người khác duyệt bằng khóa người duyệt của riêng họ. Chưa có gì được duyệt.',
     'credentials.refused.viewerTokenInvalid':
       'Mã đăng nhập người xem này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
     'credentials.refused.approverTokenInvalid':
       'Mã đăng nhập người duyệt này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
     'decision.credential.owner':
-      'Đã duyệt bằng khóa người duyệt của chủ sở hữu.',
+      'Quyết định bằng khóa người duyệt của chủ sở hữu.',
     'decision.credential.person':
-      'Đã duyệt bằng mã người duyệt riêng của họ, {id}.',
+      'Quyết định bằng khóa người duyệt riêng của họ, {id}.',
+    'decision.credential.named':
+      'Quyết định bằng khóa người duyệt riêng của {name}, {id}.',
     'decision.credential.revoked': '(mã đăng nhập đã thu hồi ngày {date})',
     'lapsed.revokedTitle':
       'Phê duyệt này không thể ghi sổ: mã đăng nhập đã duyệt nó đã bị thu hồi.',
@@ -1222,7 +1224,7 @@ export default language({
       'Lô này không thể ghi sổ: mã đăng nhập đã duyệt lô đã bị thu hồi.',
     'lapsed.revokedRecord': 'Đã ghi:',
     'lapsed.revoked':
-      '{document} được duyệt bằng mã của một người duyệt có tên, mã này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
+      '{document} được duyệt bằng khóa của một người duyệt có tên, khóa này đã bị thu hồi trước khi ghi sổ ({at}). Chứng từ không được ghi sổ. Hãy yêu cầu duyệt lại: một người duyệt khác sẽ quyết định yêu cầu mới.',
     'settings.signIns.title': 'Mã đăng nhập cho người khác',
     'settings.signIns.intro':
       'Người duyệt có tên duyệt, ghi sổ và lập nháp dưới tên của mình; người xem xem sổ sách. Tạo hoặc thu hồi mã, và xem mỗi mã đã xem những gì.',
@@ -1309,6 +1311,59 @@ export default language({
       'Agent soạn cho {id} (theo cài đặt của chủ sở hữu).',
     'approval.draftedFor.unknown':
       'Agent soạn; Pacioli không biết soạn cho ai.',
+    // #95 r139: Product/UX's look at r138.
+    'approval.draftedFor.named':
+      'Agent soạn cho {name} ({id}), theo cài đặt của chủ sở hữu.',
+    'credentials.read.approvals':
+      'Danh sách phê duyệt',
+    'credentials.read.approval':
+      'Yêu cầu duyệt {id}',
+    'credentials.read.batch':
+      'Lô {id}',
+    'credentials.read.ledger':
+      'Sổ cái tài khoản {account}',
+    'credentials.read.sources':
+      'Tệp gốc của {doc}',
+    'credentials.read.sourceFile':
+      'Một tệp gốc',
+    'credentials.read.statement':
+      'Bảng đối chiếu công nợ (PDF)',
+    'credentials.read.accounts':
+      'Hệ thống tài khoản',
+    'credentials.read.session':
+      'Đăng nhập',
+    'credentials.read.whoami':
+      'Kiểm tra ai đang đăng nhập',
+    'credentials.read.company':
+      'Thông tin công ty',
+    'credentials.read.counts':
+      'Số yêu cầu đang chờ',
+    'credentials.read.times':
+      '×{count}',
+    'credentials.reads.hidden.other':
+      'Đã ẩn {count} lần xem do chính ứng dụng thực hiện (đăng nhập, thông tin công ty, số yêu cầu chờ trên menu).',
+    'credentials.reads.showAll':
+      'Hiện tất cả',
+    'credentials.reads.hideBackground':
+      'Ẩn các lần xem của chính ứng dụng',
+    'credentials.revokeLapses.other':
+      'Nếu thu hồi, {count} yêu cầu {name} đã duyệt mà chưa ghi sổ sẽ hết hiệu lực: {ids}.',
+    'credentials.revokeLapsesNone':
+      'Không có yêu cầu nào {name} đã duyệt đang chờ ghi sổ: không có gì hết hiệu lực.',
+    'credentials.revokeLapsesLookup':
+      'Trang này tra trong danh sách phê duyệt. Khi bạn thu hồi, máy chủ quyết định yêu cầu nào hết hiệu lực và báo lại.',
+    'sources.viewer':
+      'Người xem không được xem tệp gốc.',
+    'route.blocked.owner':
+      'Trang đó chỉ dành cho chủ sở hữu.',
+    'route.blocked.viewer':
+      'Trang đó không dành cho người xem: người xem chỉ đọc sổ sách.',
+    'inbox.tab.waitingAll':
+      'Đang chờ',
+    'inbox.tab.waitingAllCount':
+      'Đang chờ ({count})',
+    'till.ownerRunHelpNamed':
+      'Quầy này ngoài bán hàng còn có thể phê duyệt và ghi sổ. Ai đứng ở màn hình này cũng thao tác dưới tên {name}: hãy đăng xuất trước khi rời quầy.',
     'credentials.draftsFor.title': 'Agent của bạn soạn cho ai',
     'credentials.draftsFor.intro':
       'Mã của agent là của công ty, không phải của một người. Hãy cho biết agent soạn việc cho ai: khi người đó duyệt một yêu cầu của agent là họ tự duyệt việc của mình, điều này bị từ chối khi bắt buộc có người duyệt thứ hai. Đây là lời bạn khai; Pacioli không kiểm tra được.',
@@ -1547,6 +1602,10 @@ export default language({
       'Chênh lệch tỷ giá đã thực hiện của các khoản vay, cho vay và đầu tư',
     'cf.line.realisedExchangeOnCash': 'Chênh lệch tỷ giá đã thực hiện của tiền',
     'cf.line.disposalGainLoss': 'Lãi, lỗ thanh lý, nhượng bán TSCĐ',
+    'cf.line.restrictedLongLivedContributions':
+      'Khoản tài trợ hạn chế cho tài sản dài hạn',
+    'cf.line.restrictedLongLivedReceipts':
+      'Tiền thu từ khoản tài trợ hạn chế cho tài sản dài hạn',
     'cf.line.receivables': 'Phải thu khách hàng',
     'cf.line.otherReceivables': 'Phải thu khác, tạm ứng và ký quỹ',
     'cf.line.inventories': 'Hàng tồn kho',
@@ -2104,6 +2163,7 @@ export default language({
     'nav.tillSessions': 'Các ca bán hàng',
     'till.title': 'Quầy bán hàng',
     'till.ownerRun': 'Bất kỳ ai đứng ở màn hình này đều có thể phê duyệt.',
+    'till.ownerRunNamed': 'Đăng nhập với tên {name}.',
     'till.ownerRunHelp':
       'Quầy này đăng nhập bằng mã người duyệt, nên ngoài bán hàng còn có thể phê duyệt và ghi sổ. Chỉ dùng ở cửa hàng do chủ trực tiếp đứng quầy, và đăng xuất trước khi rời quầy.',
     'till.toClose': 'Đóng ca',
@@ -2145,6 +2205,29 @@ export default language({
     'till.count.count': 'Số tờ/xu',
     'till.count.value': 'Thành tiền',
     'till.count.total': 'Đếm được',
+    'till.updating': 'Đang cập nhật tổng tiền…',
+    'till.pay.cashReceived': '{method} khách đưa',
+    'till.pay.quick': 'Số tiền mặt nhanh',
+    'till.pay.quickLabel': 'Khách đưa: {amount}',
+    'till.pay.exact': 'Vừa đủ {amount}',
+    'till.pay.another': 'Trả cách khác:',
+    'till.count.how': 'Cách đếm',
+    'till.count.byNote': 'Theo tờ',
+    'till.count.byTotal': 'Theo tổng',
+    'till.count.totalLabel': 'Tổng tiền mặt đếm được',
+    'till.count.totalBad':
+      'Hãy nhập tổng là một số tiền, không có nhiều chữ số thập phân hơn loại tiền này.',
+    'till.count.asTotal': 'Đếm theo tổng: {amount}',
+    'till.ownerRunAddCashier': 'Thêm thu ngân',
+    'till.ownerRunDismiss': 'Đã hiểu',
+    'till.clear': 'Xóa lượt bán',
+    'till.total.needCustomer': 'Hãy chọn khách hàng để xem tổng tiền.',
+    'till.total.fixLines':
+      'Hãy sửa các dòng được đánh dấu ở trên để xem tổng tiền.',
+    'till.total.retry':
+      'Chưa tính được tổng tiền. Nhấn Tính tiền (F4) để thử lại.',
+    'till.count.totalDigits': 'Chỉ nhập chữ số, ví dụ 1180000.',
+    'till.section.countsTotal': 'Số đếm',
     'till.count.whole': 'Số tờ/xu phải là số nguyên.',
     'till.scan.label': 'Quét mã hoặc tìm hàng',
     'till.scan.results': 'Hàng tìm được',

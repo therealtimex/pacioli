@@ -179,6 +179,38 @@ export async function credentialRevokedAt(
 }
 
 /**
+ * #95 r94 (Product/UX S4 3, contract-r94-r139-95 A): a named approver's
+ * sign-in by its id: the name on it (kept after a revoke) and when it was
+ * revoked. Null for `owner`, none, or no such sign-in. One read gives both
+ * (agent-dev's reread S4: no second read for the name).
+ */
+export async function credentialRecordOf(
+  fyo: Fyo,
+  credential: string | null
+): Promise<{ fullName: string | null; revokedAt: string | null } | null> {
+  if (!credential || credential === 'owner') return null;
+  const [row] = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
+    fields: ['fullName', 'revokedAt'],
+    filters: { name: credential },
+  })) as { fullName?: unknown; revokedAt?: unknown }[];
+  if (!row) return null;
+  return {
+    fullName: row.fullName ? String(row.fullName) : null,
+    revokedAt: row.revokedAt
+      ? new Date(row.revokedAt as string).toISOString()
+      : null,
+  };
+}
+
+/** #95 r94: the name on a named approver's sign-in, or null (see above). */
+export async function credentialNameOf(
+  fyo: Fyo,
+  credential: string | null
+): Promise<string | null> {
+  return (await credentialRecordOf(fyo, credential))?.fullName ?? null;
+}
+
+/**
  * #95 (agent-dev's reading S3-1, lead): checked again inside the company's
  * queue, where a decide or a post runs: a sign-in revoked while the request
  * waited behind the revoke is refused (APPROVER_TOKEN_INVALID), so nothing
