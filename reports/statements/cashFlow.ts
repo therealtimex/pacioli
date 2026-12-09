@@ -85,8 +85,11 @@
  *   is financing, not operating. Per journal entry (not an opening or a
  *   revaluation): its income rows naming such a restriction (the release
  *   account 4800 left out, whose rows net to zero and bring no cash)
- *   against the cash the entry took in, of the same sign, the smaller of
- *   the two. That much is moved, not changed: onto the
+ *   against the cash the entry took in (its cash debits), the smaller of
+ *   the two; a refund (a debit on them) against the cash the entry paid
+ *   out (its cash credits). Gross, not the entry's net cash (verifier-2
+ *   r117): a gift and a salary paid in one entry move the whole gift and
+ *   leave the salary in operating. That much is moved, not changed: onto the
  *   `restrictedLongLivedReceipts` line in financing, per income account,
  *   and off operating by the `restrictedLongLivedContributions`
  *   adjustment. A refund moves back the same way. A pledge (a receivable,
@@ -478,7 +481,12 @@ export async function cashFlowData(
     const release = await releaseAccount(fyo);
     const entries = new Map<
       string,
-      { date: string; cash: Money; restricted: Map<string, Money> }
+      {
+        date: string;
+        cashIn: Money;
+        cashOut: Money;
+        restricted: Map<string, Money>;
+      }
     >();
     for (const r of rows) {
       if (!isJE(r) || revaluation.has(r.referenceName)) continue;
@@ -486,10 +494,17 @@ export async function cashFlowData(
       if (!e)
         entries.set(
           r.referenceName,
-          (e = { date: r.date, cash: fyo.pesa(0), restricted: new Map() })
+          (e = {
+            date: r.date,
+            cashIn: fyo.pesa(0),
+            cashOut: fyo.pesa(0),
+            restricted: new Map(),
+          })
         );
-      if (isCash(r.account)) e.cash = e.cash.add(r.debit.sub(r.credit));
-      else if (
+      if (isCash(r.account)) {
+        e.cashIn = e.cashIn.add(r.debit);
+        e.cashOut = e.cashOut.add(r.credit);
+      } else if (
         r.donorRestriction &&
         longLived.has(r.donorRestriction) &&
         classOf(r.account)?.rootType === 'Income' &&
@@ -509,9 +524,11 @@ export async function cashFlowData(
         (a, v) => a.add(v),
         fyo.pesa(0)
       );
-      if (!sameSign(restricted, e.cash)) continue;
-      // The cash received for it: no more than either.
-      let left = restricted.abs().lte(e.cash.abs()) ? restricted : e.cash;
+      // The cash received for it (paid back, for a refund): no more than
+      // either.
+      const cash = restricted.isPositive() ? e.cashIn : e.cashOut.neg();
+      if (!sameSign(restricted, cash)) continue;
+      let left = restricted.abs().lte(cash.abs()) ? restricted : cash;
       const parts: [string, Money][] = [];
       for (const account of [...e.restricted.keys()].sort()) {
         const v = e.restricted.get(account)!;

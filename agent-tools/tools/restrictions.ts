@@ -38,7 +38,12 @@ import { reportingPack, US_NONPROFIT } from 'models/statements/packWords';
 import { ModelNameEnum } from 'models/types';
 import { configAuditName, recordConfigAudit } from '../auditLog';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
-import { loadDoc, loadRaw, serializeJournalEntry } from '../helpers';
+import {
+  companyCurrency,
+  loadDoc,
+  loadRaw,
+  serializeJournalEntry,
+} from '../helpers';
 import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { parseUnits } from '../decimal';
@@ -384,9 +389,8 @@ export async function listDonorRestrictions(
   await assertPack(fyo);
   const asOf = input.asOf ?? (await companyToday(fyo));
   const status = input.status ?? 'open';
-  const currency = String(
-    (await fyo.getValue(ModelNameEnum.AccountingSettings, 'currency')) ?? ''
-  );
+  // verifier-2 r117 note 1: the company's currency is SystemSettings'.
+  const currency = companyCurrency(fyo);
   const records = await allRestrictions(fyo);
   const rows = await restrictionRows(fyo);
   const pending = await pendingReleases(fyo);
