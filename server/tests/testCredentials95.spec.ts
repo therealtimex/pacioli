@@ -1115,6 +1115,18 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
     200,
     `the owner approves ${ownerApproval}, for the named approver to post`
   );
+  const ownerB = await agentDraft();
+  const ownerBatch = (
+    await tool('request_batch_approval', {
+      documents: [{ schemaName: 'JournalEntry', name: ownerB }],
+    })
+  ).batch.id as string;
+  t.equal(
+    (await decideAs(ownerKey, ownerBatch, { approverId: OWNER, approverKind: 'human' }))
+      .status,
+    200,
+    `the owner approves batch ${ownerBatch}, for the named approver to post`
+  );
   const inProcess = (
     id: string,
     action: 'decide' | 'post',
@@ -1159,6 +1171,7 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
     inProcess(approval, 'decide', { decision: 'approve', reason: 'Checked.' }),
     inProcess(batchId, 'decide', { decision: 'approve', reason: 'Checked.' }),
     inProcess(ownerApproval, 'post', { postedBy: 'Example Approver D' }),
+    inProcess(ownerBatch, 'post', { postedBy: 'Example Approver D' }),
   ];
   const overHttp = decideAs(approverD.token, approval);
   await pause();
@@ -1173,8 +1186,9 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
       [401, 'APPROVER_TOKEN_INVALID', true],
       [401, 'APPROVER_TOKEN_INVALID', true],
       [401, 'APPROVER_TOKEN_INVALID', true],
+      [401, 'APPROVER_TOKEN_INVALID', true],
     ],
-    'queued behind the revoke: the decide, the batch decide and the post are refused in the queue'
+    'queued behind the revoke: the decide, the batch decide, the post and the batch post are refused in the queue'
   );
   t.deepEqual(
     [http.status, codeOf(http)],
@@ -1195,14 +1209,14 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
   const db = sqlite();
   const rows = db
     .prepare(
-      'SELECT name, submitted FROM JournalEntry WHERE name IN (?, ?, ?) ORDER BY name'
+      'SELECT name, submitted FROM JournalEntry WHERE name IN (?, ?, ?, ?) ORDER BY name'
     )
-    .all(je, b1, ownerJe) as { submitted: number }[];
+    .all(je, b1, ownerJe, ownerB) as { submitted: number }[];
   db.close();
   t.deepEqual(
     rows.map((r) => r.submitted),
-    [0, 0, 0],
-    "none of the three drafts is posted (the owner's approval stays unposted)"
+    [0, 0, 0, 0],
+    "none of the four drafts is posted (the owner's approvals stay unposted)"
   );
 });
 
