@@ -712,6 +712,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'allocations',
   'document',
   'vat-invoices',
+  // #109 (lead r182 addendum): the tax pages read like the VAT lists.
+  'vat-return',
+  'pit-return',
+  'cit-quarters',
   'gst-register',
   'gstr-1',
   'bank',

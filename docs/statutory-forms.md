@@ -354,11 +354,13 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 ### The ledger tie and issues
 
 - **`ledger`** compares the period's movement on 33311 with [28], and on 1331 with [24].
-  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`).
+  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`). Also, from r182, 1331 credited against bank or cash debits alone that sum exactly (a refund received, `"refund"`).
   - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
   - **The return itself still comes from the VAT lists.**
 - **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.
-- **[22] from the ledger assumes** the earlier returns' payable was offset or paid before the period starts. If it wasn't, state `carriedForwardIn`.
+- **[22] from the ledger assumes** the earlier returns' VAT was settled before the period starts. The line says so in its `caveat` and names the two cases where it isn't the last return's [43]; state `carriedForwardIn` for them:
+  - **A refund asked for ([42]) and not yet received:** 1331 still holds it, so the ledger's figure is too high by it.
+  - **An earlier payable still unpaid while a later period ended in credit:** 33311 still holds it, so the figure is too low by it.
 
 ### HTKK XML (not this round)
 
@@ -377,3 +379,81 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - a setting for monthly or quarterly;
   - marking a purchase as imported or as not deductible.
 - **Status: preview, needs local review** (a Vietnamese accountant, through the Human).
+
+## Vietnam: PIT withheld 05/KK-TNCN and the CIT quarters (#109 part 2), preview
+
+> Bản xem trước, cần kế toán rà soát. Every answer carries the sentence
+> "Preview: a Vietnamese accountant must review this before it is used.
+> Pacioli never files or submits a tax return."
+
+### Sources
+
+Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, sha256 `497962ba…216d`, a scan; pages rendered and read):
+
+- **05/KK-TNCN, Appendix II, pp. 307–309:** the form, [01]–[45], and its notes. Its period is "[01] Kỳ tính thuế: Quý … năm …", **a quarter only**.
+- **Art. 22.1(a), p. 49:** payers of wages declare the tax withheld by quarter and finalise it yearly ("khai theo quý và quyết toán năm"). Appendix I point 7.1(a.1), p. 207, lists 05/KK-TNCN (with 05-1/PBT-KK-TNCN for allocation to provinces) under the quarterly dossier. So `get_pit_return` refuses a month (`PIT_RETURN_QUARTERLY_ONLY`), even though the brief said "monthly or quarterly". It also refuses a quarter before 2026-Q3 (`PIT_RETURN_FORM_NOT_VERIFIED`; Art. 100.1).
+- **Art. 21.1(a), p. 42:** CIT is paid provisionally by quarter and finalised yearly.
+- **Art. 21.3, p. 45:**
+  - (a) provisional payment follows **Art. 24 of Decree 252/2026/NĐ-CP**;
+  - (b) each quarter's amount comes from that quarter's results;
+  - (c) what was paid is set against the year's finalised tax.
+
+  The circular states no share. No quarterly CIT return is filed in the general case.
+- **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
+- **Secondary**, Decree 252/2026 not read (KPMG, EY and Crowe summaries, July 2026):
+  - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
+  - Art. 24.3(b): late-payment interest on the shortfall;
+  - the deadline, the last day of the first month of the next quarter.
+
+### 05/KK-TNCN: the indicator map
+
+The ledger posts payroll per account, never per employee, and an imported sheet is kept only as its hash. So the people come from the quarter's **runs**, passed as `calculate_vn_payroll` takes them and recalculated by #40's rules. The same code in two runs is the same person.
+
+| Indicator | Label | Pacioli |
+|---|---|---|
+| [15] / [16] | Tổng số người lao động / Trong đó: cá nhân cư trú có hợp đồng lao động | Codes paid in the quarter / of them residents (#40 calculates contracts of three months or more only). |
+| [17] = [18] + [19] | Tổng số cá nhân đã khấu trừ thuế | Codes with tax withheld, resident / non-resident. |
+| [20] = [21] + [22] | Tổng thu nhập chịu thuế trả cho cá nhân | Gross − `taxExemptPay`, resident / non-resident. |
+| [23], [45] | Insurance bought from insurers not set up in Vietnam | Not filled (0). |
+| [24]–[28] | Thu nhập được miễn | Not filled: the runs don't tell exempt income by kind; `taxExemptPay` is outside [20]. |
+| [29] = [30] + [31] | … thuộc diện phải khấu trừ thuế | Taxable income of the people withheld from. **Secondary**: the form doesn't define the phrase. |
+| [32] = [33] + [34] | Thu nhập tính thuế | Assessable income (a non-resident's is the taxable income). |
+| [35] | Số thuế TNCN phải khấu trừ trong kỳ | The runs' tax. |
+| [36]–[41] | Số thuế được miễn | Not filled (0): the runs carry no exempt tax (note: Decree 253/2026 Art. 41–42). |
+| [42] = [43] + [44] | Tổng số thuế TNCN đã khấu trừ | = [35], resident / non-resident. |
+
+**Non-residents** (#40, r182): `resident: false` is taxed at 20% of the taxable income, with no family deduction (Luật Thuế TNCN Art. 25; the rule row is pending review under the 2025 law).
+
+**The tie:** each month's tax from the runs is compared with the credits to 3335 in that month's entries that post to 3341 (the payroll entry). Payments (Dr 3335 against bank or cash alone) are left out and listed. Any other entry on 3335, and any month that differs, is named (`LEDGER_DIFFERS`).
+
+### The CIT quarters
+
+`get_cit_quarters` reads 3334 from 1 January to the fourth quarter's deadline:
+- **Set aside:** 3334 credited against an expense (821), in the entry's quarter. 3334 debited against an expense is a reduction.
+- **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then Q1, Q2 and so on. Each quarter shows what was paid by its deadline, paid late, and still unpaid.
+- **The year:** the payments made by the fourth quarter's deadline, against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. No fixed share applies per quarter.
+- **The tie:** opening + set aside − paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
+
+### 03/TNDN, the finalisation (not this round)
+
+The dossier, from Appendix I 6.2(b) (pp. 205–207):
+- 03/TNDN itself;
+- 03-2 losses carried forward;
+- 03-3A, 3C, 3D incentives;
+- 03-4 tax paid abroad;
+- 03-5 real-estate transfers;
+- 03-6 the science and technology fund;
+- 03-8, 8A, 8B, 8C allocation to provinces;
+- 03-9 the provisional payments made;
+- the year's financial statements.
+
+What it needs from the books:
+- the accounting profit before tax (B02);
+- the adjustments to taxable income (non-deductible expenses and exempt income, which the books don't mark yet);
+- each earlier year's loss and what is left of it (03-2);
+- the provisional payments with their vouchers (03-9, from `get_cit_quarters`);
+- where they apply: tax paid abroad, real-estate income apart, and the split by province.
+
+### Views
+
+`GET /api/view/vat-return`, `/pit-return` and `/cit-quarters` answer `{ vatReturn }`, `{ pitReturn }` and `{ citQuarters }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).

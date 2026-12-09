@@ -35,7 +35,7 @@ import { InferShape, s, writeFields } from '../spec';
 import { ReadTool, WriteTool } from '../types';
 import { createDraftJournalEntry, DraftLine } from './imports';
 
-const employeeSpec = s.object({
+export const employeeSpec = s.object({
   code: s.string({
     min: 1,
     max: 40,
@@ -64,9 +64,14 @@ const employeeSpec = s.object({
     max: 20,
     description: 'Registered dependants (người phụ thuộc).',
   }),
+  resident: s.optional(
+    s.boolean(
+      'Tax resident (cá nhân cư trú); default true. false: a non-resident, taxed at the flat non-resident rate on the taxable income with no family deduction (the dependants are ignored).'
+    )
+  ),
 });
 
-const runFields = {
+export const runFields = {
   period: s.string({
     min: 7,
     max: 7,
@@ -95,7 +100,7 @@ const calcInput = s.object({
 type CalcArgs = InferShape<typeof calcInput.shape>;
 
 /** Vietnamese books only: the rules are in VND. */
-async function requireVietnam(fyo: Fyo) {
+export async function requireVietnam(fyo: Fyo) {
   const country = (await fyo.getValue('AccountingSettings', 'country')) as
     | string
     | undefined;

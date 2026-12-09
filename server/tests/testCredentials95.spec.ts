@@ -212,7 +212,11 @@ test('1. the owner makes approver and viewer sign-ins; tokens answered once', as
     );
     t.equal(r.status, 201, `${kind} ${fullName}: 201`);
     madeTokens.push(r.json.token);
-    return { id: r.json.credential.id as string, token: r.json.token as string, r };
+    return {
+      id: r.json.credential.id as string,
+      token: r.json.token as string,
+      r,
+    };
   };
   const tr = await make('approver', 'Example Treasurer');
   Object.assign(treasurer, { id: tr.id, token: tr.token });
@@ -356,6 +360,10 @@ const VIEWER_ALLOWED = new Set([
     'allocations',
     'document/:schemaName/:name',
     'vat-invoices',
+    // #109 (lead r182 addendum).
+    'vat-return',
+    'pit-return',
+    'cit-quarters',
     'gst-register',
     'gstr-1',
     'bank',
@@ -440,7 +448,11 @@ test('2. deny by default: a viewer gets 403 on every route but its allow-list', 
   );
   t.ok(
     denied.some((r) => r.pattern === '/api/agent-tools/:tool') &&
-      denied.some((r) => r.pattern === '/api/view/print' || r.pattern.startsWith('/api/view/print')) &&
+      denied.some(
+        (r) =>
+          r.pattern === '/api/view/print' ||
+          r.pattern.startsWith('/api/view/print')
+      ) &&
       denied.some((r) => r.pattern === '/api/view/contacts') &&
       denied.some((r) => r.pattern === '/api/approvals/settings'),
     'among them: the agent tools, print, contacts and the settings'
@@ -456,7 +468,7 @@ const OWNER_ONLY_PREFIXES = [
   '/api/till/cashiers',
 ];
 
-test('2b. a named approver: OWNER_ONLY on the owner\'s routes', async (t) => {
+test("2b. a named approver: OWNER_ONLY on the owner's routes", async (t) => {
   const owners = running!.router.routes.filter(
     (r) =>
       OWNER_ONLY_PREFIXES.some((p) => r.pattern.startsWith(p)) ||
@@ -473,7 +485,10 @@ test('2b. a named approver: OWNER_ONLY on the owner\'s routes', async (t) => {
       treasurer.token,
       r.method === 'GET' ? undefined : {}
     );
-    if (a.status !== 403 || !['OWNER_ONLY', 'owner_only'].includes(String(codeOf(a))))
+    if (
+      a.status !== 403 ||
+      !['OWNER_ONLY', 'owner_only'].includes(String(codeOf(a)))
+    )
       wrong.push(`${r.method} ${r.pattern}: ${a.status} ${String(codeOf(a))}`);
   }
   t.ok(owners.length >= 18, `${owners.length} owner routes swept`);
@@ -484,13 +499,22 @@ test('2b. a named approver: OWNER_ONLY on the owner\'s routes', async (t) => {
     treasurer.token,
     {}
   );
-  t.equal(agentTools.status, 403, "the agent tools refuse a named approver's sign-in");
+  t.equal(
+    agentTools.status,
+    403,
+    "the agent tools refuse a named approver's sign-in"
+  );
 });
 
 test('3. reads recorded before they are answered; a failing record refuses the read', async (t) => {
   const reads = async (id: string) =>
-    (await call('GET', `/api/approvals/credentials/${id}/reads?limit=1000`, ownerKey))
-      .json;
+    (
+      await call(
+        'GET',
+        `/api/approvals/credentials/${id}/reads?limit=1000`,
+        ownerKey
+      )
+    ).json;
   const before = (await reads(viewerB.id)).total as number;
   const gets = [
     '/api/view/company',
@@ -543,12 +567,25 @@ test('3. reads recorded before they are answered; a failing record refuses the r
   );
   t.ok(
     ![donors, check, restrictions].some(
-      (a) => a.status === 403 || a.status === 401 || codeOf(a) === 'VIEWER_NOT_ALLOWED'
+      (a) =>
+        a.status === 403 ||
+        a.status === 401 ||
+        codeOf(a) === 'VIEWER_NOT_ALLOWED'
     ),
-    `a viewer reads donors (${donors.status} ${String(codeOf(donors) ?? '')}), donor-check (${check.status} ${String(codeOf(check) ?? '')}) and donor-restrictions (${restrictions.status} ${String(codeOf(restrictions) ?? '')})`
+    `a viewer reads donors (${donors.status} ${String(
+      codeOf(donors) ?? ''
+    )}), donor-check (${check.status} ${String(
+      codeOf(check) ?? ''
+    )}) and donor-restrictions (${restrictions.status} ${String(
+      codeOf(restrictions) ?? ''
+    )})`
   );
   t.deepEqual(
-    [restrictions.status, codeOf(restrictions), restrictions.text.includes('PACK_REQUIRED')],
+    [
+      restrictions.status,
+      codeOf(restrictions),
+      restrictions.text.includes('PACK_REQUIRED'),
+    ],
     [400, 'VALIDATION_ERROR', true],
     "donor-restrictions reaches the tool: this company isn't on the US nonprofit chart (PACK_REQUIRED)"
   );
@@ -557,8 +594,18 @@ test('3. reads recorded before they are answered; a failing record refuses the r
     3,
     'the three reads recorded'
   );
-  const letter = await call('POST', '/api/approvals/donor-letter', viewerB.token, {});
-  const value = await call('POST', '/api/approvals/contribution-value', viewerB.token, {});
+  const letter = await call(
+    'POST',
+    '/api/approvals/donor-letter',
+    viewerB.token,
+    {}
+  );
+  const value = await call(
+    'POST',
+    '/api/approvals/contribution-value',
+    viewerB.token,
+    {}
+  );
   const release = await call(
     'POST',
     '/api/ui/drafts/restriction-release',
@@ -587,7 +634,9 @@ test('3. reads recorded before they are answered; a failing record refuses the r
     "a named approver's read is recorded too"
   );
   const ownerRows = sqlite()
-    .prepare("SELECT COUNT(*) AS n FROM CredentialRead WHERE credential = 'owner'")
+    .prepare(
+      "SELECT COUNT(*) AS n FROM CredentialRead WHERE credential = 'owner'"
+    )
     .get() as { n: number };
   t.equal(ownerRows.n, 0, "the owner key's reads are not recorded (as today)");
 
@@ -638,7 +687,11 @@ test('4. a named approver decides as the person on their sign-in; the credential
   const asDelegate = await decideAs(treasurer.token, id, {
     approverKind: 'delegate',
   });
-  t.equal(codeOf(asDelegate), 'VALIDATION_ERROR', 'a named approver decides as a Human only');
+  t.equal(
+    codeOf(asDelegate),
+    'VALIDATION_ERROR',
+    'a named approver decides as a Human only'
+  );
   const d = await decideAs(treasurer.token, id);
   t.equal(d.status, 200, 'approved with no name given');
   const view = await call('GET', `/api/approvals/${id}`, ownerKey);
@@ -667,7 +720,11 @@ test('4. a named approver decides as the person on their sign-in; the credential
   db.close();
   const edited = await call('GET', `/api/approvals/${otherId}`, ownerKey);
   const editedDec = edited.json.approval?.decision ?? edited.json.decision;
-  t.equal(editedDec.signatureCheck, 'invalid', 'approverCredential edited: the signature fails');
+  t.equal(
+    editedDec.signatureCheck,
+    'invalid',
+    'approverCredential edited: the signature fails'
+  );
   const posted = await call('POST', '/api/agent-tools/submit_document', AGENT, {
     idempotencyKey: `cred95-${++seq}`,
     agentId: 'cred95-agent',
@@ -684,7 +741,7 @@ test('4. a named approver decides as the person on their sign-in; the credential
   );
 });
 
-test('5. the owner\'s name: the owner key refuses other Human names; a Delegate is unchanged', async (t) => {
+test("5. the owner's name: the owner key refuses other Human names; a Delegate is unchanged", async (t) => {
   const set = await settings({ ownerApproverName: OWNER });
   t.equal(set.status, 200, 'ownerApproverName set');
   t.equal(set.json.settings.ownerApproverName, OWNER, 'answered');
@@ -713,7 +770,11 @@ test('5. the owner\'s name: the owner key refuses other Human names; a Delegate 
     approverId: 'delegate:example',
     approverKind: 'delegate',
   });
-  t.equal(asDelegate.status, 200, 'a Delegate decides with the owner key as before');
+  t.equal(
+    asDelegate.status,
+    200,
+    'a Delegate decides with the owner key as before'
+  );
   const view = await call('GET', `/api/approvals/${id}`, ownerKey);
   const dec = view.json.approval?.decision ?? view.json.decision;
   t.deepEqual(
@@ -723,13 +784,16 @@ test('5. the owner\'s name: the owner key refuses other Human names; a Delegate 
   );
 });
 
-test('6. two people: the bookkeeper\'s UI draft; P2, the agent drafts for her', async (t) => {
+test("6. two people: the bookkeeper's UI draft; P2, the agent drafts for her", async (t) => {
   // Empty agentDraftsFor (as before #95): her approval of an agent's
   // request is not a self-approval.
   const plain = await agentRequest(await agentDraft());
   const plainD = await decideAs(bookkeeper.token, plain);
   t.deepEqual(
-    [plainD.status, plainD.json.approval?.selfApproved ?? plainD.json.selfApproved],
+    [
+      plainD.status,
+      plainD.json.approval?.selfApproved ?? plainD.json.selfApproved,
+    ],
     [200, false],
     'agentDraftsFor empty: approved, not self-approved (as today)'
   );
@@ -738,19 +802,24 @@ test('6. two people: the bookkeeper\'s UI draft; P2, the agent drafts for her', 
   t.equal(on.status, 200, 'requireSecondApprover on');
 
   // Her UI draft, asked for by her.
-  const ui = await call('POST', '/api/ui/drafts/journal-entry', bookkeeper.token, {
-    idempotencyKey: 'cred95-ui-1',
-    date: '2026-06-16',
-    userRemark: '#95 UI draft',
-    lines: [
-      { account: '6422', debit: '310' },
-      { account: '4111', credit: '310' },
-    ],
-  });
+  const ui = await call(
+    'POST',
+    '/api/ui/drafts/journal-entry',
+    bookkeeper.token,
+    {
+      idempotencyKey: 'cred95-ui-1',
+      date: '2026-06-16',
+      userRemark: '#95 UI draft',
+      lines: [
+        { account: '6422', debit: '310' },
+        { account: '4111', credit: '310' },
+      ],
+    }
+  );
   t.deepEqual(
     [ui.status, ui.json.draftedBy],
     [200, 'Example Bookkeeper'],
-    "a UI draft by her sign-in: draftedBy is her name"
+    'a UI draft by her sign-in: draftedBy is her name'
   );
   const asked = await call('POST', '/api/approvals/request', bookkeeper.token, {
     reason: 'please approve',
@@ -770,7 +839,11 @@ test('6. two people: the bookkeeper\'s UI draft; P2, the agent drafts for her', 
 
   // P2: the owner says the agent drafts for her.
   const bad = await settings({ agentDraftsFor: viewerA.id });
-  t.equal(codeOf(bad), 'VALIDATION_ERROR', "a viewer's sign-in can't be the one the agent drafts for");
+  t.equal(
+    codeOf(bad),
+    'VALIDATION_ERROR',
+    "a viewer's sign-in can't be the one the agent drafts for"
+  );
   const set = await settings({ agentDraftsFor: bookkeeper.id });
   t.deepEqual(
     [set.status, set.json.settings.agentDraftsFor],
@@ -799,7 +872,10 @@ test('6. two people: the bookkeeper\'s UI draft; P2, the agent drafts for her', 
   const forHer2 = await agentRequest(await agentDraft());
   const byTreasurer = await decideAs(treasurer.token, forHer2);
   t.deepEqual(
-    [byTreasurer.status, byTreasurer.json.approval?.selfApproved ?? byTreasurer.json.selfApproved],
+    [
+      byTreasurer.status,
+      byTreasurer.json.approval?.selfApproved ?? byTreasurer.json.selfApproved,
+    ],
     [200, false],
     'the treasurer approves it: not a self-approval'
   );
@@ -878,15 +954,20 @@ test('6b. r94 (Product/UX S4 3, lead item 4): names beside the APC ids; item 5: 
     [403, 'SECOND_APPROVER_REQUIRED', SECOND_WORDS, 'Example Bookkeeper'],
     "the agent's draft for her: Product/UX's words, the name in the details"
   );
-  const ui = await call('POST', '/api/ui/drafts/journal-entry', bookkeeper.token, {
-    idempotencyKey: 'cred95-ui-r94',
-    date: '2026-06-16',
-    userRemark: '#95 r94 UI draft',
-    lines: [
-      { account: '6422', debit: '320' },
-      { account: '4111', credit: '320' },
-    ],
-  });
+  const ui = await call(
+    'POST',
+    '/api/ui/drafts/journal-entry',
+    bookkeeper.token,
+    {
+      idempotencyKey: 'cred95-ui-r94',
+      date: '2026-06-16',
+      userRemark: '#95 r94 UI draft',
+      lines: [
+        { account: '6422', debit: '320' },
+        { account: '4111', credit: '320' },
+      ],
+    }
+  );
   const asked = await call('POST', '/api/approvals/request', bookkeeper.token, {
     reason: 'please approve',
     schemaName: 'JournalEntry',
@@ -962,7 +1043,10 @@ test('6c. r94 S4-1: agentDraftsFor changed while a request is pending: the newer
       documents: [{ schemaName: 'JournalEntry', name: b1 }],
     })
   ).batch.id as string;
-  t.ok(second !== first && secondBatch !== firstBatch, 'asked again: new requests');
+  t.ok(
+    second !== first && secondBatch !== firstBatch,
+    'asked again: new requests'
+  );
 
   const a1 = (await call('GET', `/api/approvals/${first}`, ownerKey)).json
     .approval;
@@ -991,7 +1075,9 @@ test('6c. r94 S4-1: agentDraftsFor changed while a request is pending: the newer
     await call('GET', '/api/approvals?kind=all&waiting=1&limit=500', ownerKey)
   ).json.requests
     .map((x: Any) => x.id)
-    .filter((id: string) => [first, second, firstBatch, secondBatch].includes(id))
+    .filter((id: string) =>
+      [first, second, firstBatch, secondBatch].includes(id)
+    )
     .sort();
   t.deepEqual(
     waiting,
@@ -1010,9 +1096,8 @@ test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; backgrou
   const v = viewerA;
   const base = `/api/approvals/credentials/${v.id}/reads`;
   const before = (await call('GET', `${base}?limit=0`, ownerKey)).json.total;
-  const anApproval = (
-    await call('GET', '/api/approvals?limit=1', ownerKey)
-  ).json.approvals[0].id as string;
+  const anApproval = (await call('GET', '/api/approvals?limit=1', ownerKey))
+    .json.approvals[0].id as string;
   for (const p of [
     '/api/view/trial-balance?from=2026-01-01&to=2026-12-31',
     '/api/approvals?kind=all&waiting=1&limit=0',
@@ -1035,7 +1120,11 @@ test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; backgrou
       { view: 'whoami', params: {}, background: true },
       { view: 'session', params: {}, background: true },
       { view: 'approvals/:id', params: { id: anApproval }, background: false },
-      { view: 'approvals', params: { kind: 'all', waiting: '1' }, background: true },
+      {
+        view: 'approvals',
+        params: { kind: 'all', waiting: '1' },
+        background: true,
+      },
       {
         view: 'trial-balance',
         params: { from: '2026-01-01', to: '2026-12-31' },
@@ -1044,8 +1133,9 @@ test('6d. r94 (Product/UX S3 1, S4-2): read-log rows say what was read; backgrou
     ],
     'each row: the view, its key parameters (paging left out), background or not'
   );
-  const shown = (await call('GET', `${base}?limit=1000&background=hide`, ownerKey))
-    .json;
+  const shown = (
+    await call('GET', `${base}?limit=1000&background=hide`, ownerKey)
+  ).json;
   t.ok(
     !shown.reads.some((r: Any) => r.kind.background),
     'background=hide: no background rows'
@@ -1133,7 +1223,10 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
       !(postedRecord.events?.lapsed ?? postedRecord.lapsed),
     `verifier r54 note 2: ${postedApproval}, already posted, doesn't lapse (${postedRecord.effectiveStatus})`
   );
-  t.ok(lapsedIds.includes(treasurerApproval), `the answer lists what lapsed (${lapsedIds.join(', ')})`);
+  t.ok(
+    lapsedIds.includes(treasurerApproval),
+    `the answer lists what lapsed (${lapsedIds.join(', ')})`
+  );
   t.ok(r.json.credential.revokedAt, 'the row keeps the revocation');
   t.deepEqual(
     (r.json.lapsed as Any[]).find((l) => l.id === batchId),
@@ -1159,7 +1252,11 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
     'the next request: 401'
   );
 
-  const view = await call('GET', `/api/approvals/${treasurerApproval}`, ownerKey);
+  const view = await call(
+    'GET',
+    `/api/approvals/${treasurerApproval}`,
+    ownerKey
+  );
   const a = view.json.approval ?? view.json;
   t.deepEqual(
     [
@@ -1172,7 +1269,11 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
     'the past decision: still named, still valid, with the revocation'
   );
   const lapse = (a.events?.lapsed ?? a.lapsed) as Any;
-  t.equal(lapse?.code, 'APPROVER_REVOKED', 'an approval event lapsed, APPROVER_REVOKED');
+  t.equal(
+    lapse?.code,
+    'APPROVER_REVOKED',
+    'an approval event lapsed, APPROVER_REVOKED'
+  );
 
   const posted = await call('POST', '/api/agent-tools/submit_document', AGENT, {
     idempotencyKey: `cred95-${++seq}`,
@@ -1181,9 +1282,15 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
     schemaName: 'JournalEntry',
     name: treasurerJe,
   });
-  t.equal(posted.json.success, false, "the revoked approver's approval posts nothing");
+  t.equal(
+    posted.json.success,
+    false,
+    "the revoked approver's approval posts nothing"
+  );
   t.ok(
-    /revoked before it posted \(APPROVER_REVOKED\)/.test(posted.json.error ?? ''),
+    /revoked before it posted \(APPROVER_REVOKED\)/.test(
+      posted.json.error ?? ''
+    ),
     'in words: its approver was revoked'
   );
 
@@ -1201,7 +1308,11 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   t.ok(ok, 'and it posts');
 
   const readsBefore = (
-    await call('GET', `/api/approvals/credentials/${viewerB.id}/reads`, ownerKey)
+    await call(
+      'GET',
+      `/api/approvals/credentials/${viewerB.id}/reads`,
+      ownerKey
+    )
   ).json.total;
   const rv = await call(
     'POST',
@@ -1209,20 +1320,36 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
     ownerKey,
     ownerAct({ reason: 'term ended' })
   );
-  t.deepEqual([rv.status, rv.json.lapsed], [200, []], 'a viewer revoked: nothing lapses');
+  t.deepEqual(
+    [rv.status, rv.json.lapsed],
+    [200, []],
+    'a viewer revoked: nothing lapses'
+  );
   const gone = await call('GET', '/api/view/company', viewerB.token);
-  t.deepEqual([gone.status, codeOf(gone)], [401, 'viewer_token_invalid'], 'its next read: 401');
+  t.deepEqual(
+    [gone.status, codeOf(gone)],
+    [401, 'viewer_token_invalid'],
+    'its next read: 401'
+  );
   const readsAfter = (
-    await call('GET', `/api/approvals/credentials/${viewerB.id}/reads`, ownerKey)
+    await call(
+      'GET',
+      `/api/approvals/credentials/${viewerB.id}/reads`,
+      ownerKey
+    )
   ).json.total;
-  t.equal(readsAfter, readsBefore, "its reads are kept");
+  t.equal(readsAfter, readsBefore, 'its reads are kept');
   const twice = await call(
     'POST',
     `/api/approvals/credentials/${viewerB.id}/revoke`,
     ownerKey,
     ownerAct({ reason: 'again' })
   );
-  t.equal(codeOf(twice), 'CONFLICT', 'a revocation is never undone or repeated');
+  t.equal(
+    codeOf(twice),
+    'CONFLICT',
+    'a revocation is never undone or repeated'
+  );
 
   const actions = await call('GET', '/api/approvals/actions', ownerKey);
   const kinds = (actions.json.actions as Any[]).map((x) => x.action);
@@ -1235,7 +1362,7 @@ test('7. revocation: 401 next; the unposted approval lapses; past decisions stil
   );
 });
 
-test('8. #87: the owner key replaced; a named approver\'s decision reads earlierKey; sign-ins still work', async (t) => {
+test("8. #87: the owner key replaced; a named approver's decision reads earlierKey; sign-ins still work", async (t) => {
   const bkDecision = await agentRequest(await agentDraft());
   await decideAs(bookkeeper.token, bkDecision);
   await restart(KEY_B);
@@ -1257,7 +1384,8 @@ test('8. #87: the owner key replaced; a named approver\'s decision reads earlier
 });
 
 test('8b. verifier r54 note 1: the agent tools on loopback need the agent key while a person signs in', async (t) => {
-  const noKey = () => call('POST', '/api/agent-tools/get_setup_status', null, {});
+  const noKey = () =>
+    call('POST', '/api/agent-tools/get_setup_status', null, {});
   const live = await noKey();
   t.deepEqual(
     [live.status, live.json.details?.reason],
@@ -1274,7 +1402,11 @@ test('8b. verifier r54 note 1: the agent tools on loopback need the agent key wh
     t.equal(r.status, 200, `${p.id} revoked`);
   }
   const none = await noKey();
-  t.equal(none.status, 200, 'none live: the agent tools answer on loopback without a key, as before');
+  t.equal(
+    none.status,
+    200,
+    'none live: the agent tools answer on loopback without a key, as before'
+  );
   const made = await call(
     'POST',
     '/api/approvals/credentials',
@@ -1283,7 +1415,11 @@ test('8b. verifier r54 note 1: the agent tools on loopback need the agent key wh
   );
   madeTokens.push(made.json.token);
   t.deepEqual(
-    [made.status, made.json.agentTokenNowRequired, typeof made.json.agentTokenNote],
+    [
+      made.status,
+      made.json.agentTokenNowRequired,
+      typeof made.json.agentTokenNote,
+    ],
     [201, true, 'string'],
     'the first viewer again: agentTokenNowRequired, with its note'
   );
@@ -1303,7 +1439,10 @@ test("8c. agent-dev S3-2: a named approver's source-file and statement-PDF reads
     ownerAct({ kind: 'approver', fullName: 'Example Approver D' })
   );
   madeTokens.push(made.json.token);
-  Object.assign(approverD, { id: made.json.credential.id, token: made.json.token });
+  Object.assign(approverD, {
+    id: made.json.credential.id,
+    token: made.json.token,
+  });
   const readsOf = async () =>
     (
       await call(
@@ -1329,7 +1468,9 @@ test("8c. agent-dev S3-2: a named approver's source-file and statement-PDF reads
   t.equal(
     after.total - before,
     2,
-    `the source file and the statement PDF: each GET recorded (${answers.map((a) => a.status).join(', ')})`
+    `the source file and the statement PDF: each GET recorded (${answers
+      .map((a) => a.status)
+      .join(', ')})`
   );
   t.deepEqual(
     (after.reads as Any[])
@@ -1381,8 +1522,12 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
   const ownerJe = await agentDraft();
   const ownerApproval = await agentRequest(ownerJe);
   t.equal(
-    (await decideAs(ownerKey, ownerApproval, { approverId: OWNER, approverKind: 'human' }))
-      .status,
+    (
+      await decideAs(ownerKey, ownerApproval, {
+        approverId: OWNER,
+        approverKind: 'human',
+      })
+    ).status,
     200,
     `the owner approves ${ownerApproval}, for the named approver to post`
   );
@@ -1393,8 +1538,12 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
     })
   ).batch.id as string;
   t.equal(
-    (await decideAs(ownerKey, ownerBatch, { approverId: OWNER, approverKind: 'human' }))
-      .status,
+    (
+      await decideAs(ownerKey, ownerBatch, {
+        approverId: OWNER,
+        approverKind: 'human',
+      })
+    ).status,
     200,
     `the owner approves batch ${ownerBatch}, for the named approver to post`
   );
@@ -1420,7 +1569,11 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
         code: (out.payload as Any)?.code as string | undefined,
         error: String((out.payload as Any)?.error ?? ''),
       }),
-      (err: Any) => ({ status: 0, code: err?.code as string | undefined, error: String(err) })
+      (err: Any) => ({
+        status: 0,
+        code: err?.code as string | undefined,
+        error: String(err),
+      })
     );
 
   // Hold the company's queue, as a long submit_batch would.
@@ -1452,7 +1605,11 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
   const http = await overHttp;
   t.equal(revoked.status, 200, 'the revoke runs first');
   t.deepEqual(
-    answers.map((a) => [a.status, a.code, /while the request waited/.test(a.error)]),
+    answers.map((a) => [
+      a.status,
+      a.code,
+      /while the request waited/.test(a.error),
+    ]),
     [
       [401, 'APPROVER_TOKEN_INVALID', true],
       [401, 'APPROVER_TOKEN_INVALID', true],
@@ -1468,7 +1625,11 @@ test('8d. agent-dev S3-1: a decide or post queued behind the revoke is refused, 
   );
   const view = await call('GET', `/api/approvals/${approval}`, ownerKey);
   const record = view.json.approval ?? view.json;
-  t.notEqual(record.status, 'approved', `${approval} isn't approved (${record.status})`);
+  t.notEqual(
+    record.status,
+    'approved',
+    `${approval} isn't approved (${record.status})`
+  );
   const posted = await call('POST', '/api/agent-tools/submit_document', AGENT, {
     idempotencyKey: `cred95-${++seq}`,
     agentId: 'cred95-agent',
@@ -1499,16 +1660,27 @@ test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-i
     ownerAct({ kind: 'approver', fullName: 'Example Approver E' })
   );
   madeTokens.push(made.json.token);
-  const e = { id: made.json.credential.id as string, token: made.json.token as string };
+  const e = {
+    id: made.json.credential.id as string,
+    token: made.json.token as string,
+  };
   const je = await agentDraft();
   const approval = await agentRequest(je);
-  t.equal((await decideAs(e.token, approval)).status, 200, `E approves ${approval}`);
+  t.equal(
+    (await decideAs(e.token, approval)).status,
+    200,
+    `E approves ${approval}`
+  );
   const b1 = await agentDraft();
   const batchReq = await tool('request_batch_approval', {
     documents: [{ schemaName: 'JournalEntry', name: b1 }],
   });
   const batchId = batchReq.batch.id as string;
-  t.equal((await decideAs(e.token, batchId)).status, 200, `E approves batch ${batchId}`);
+  t.equal(
+    (await decideAs(e.token, batchId)).status,
+    200,
+    `E approves batch ${batchId}`
+  );
   // Revoked in the file with no lapse recorded: any path the queue check
   // didn't cover.
   const db = sqlite();
@@ -1527,7 +1699,10 @@ test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-i
   t.ok(
     posted.json.success === false &&
       /APPROVER_REVOKED/.test(posted.json.error ?? ''),
-    `the approval posts nothing, in words (${String(posted.json.error).slice(0, 200)})`
+    `the approval posts nothing, in words (${String(posted.json.error).slice(
+      0,
+      200
+    )})`
   );
   const alone = await call('POST', '/api/agent-tools/submit_document', AGENT, {
     idempotencyKey: `cred95-${++seq}`,
@@ -1537,8 +1712,11 @@ test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-i
     name: b1,
   });
   t.ok(
-    alone.json.success === false && /APPROVER_REVOKED/.test(alone.json.error ?? ''),
-    `the batch's draft, posted on its own, posts nothing (the gate: ${String(alone.json.error).slice(0, 160)})`
+    alone.json.success === false &&
+      /APPROVER_REVOKED/.test(alone.json.error ?? ''),
+    `the batch's draft, posted on its own, posts nothing (the gate: ${String(
+      alone.json.error
+    ).slice(0, 160)})`
   );
   const batchPost = await call('POST', '/api/agent-tools/submit_batch', AGENT, {
     idempotencyKey: `cred95-${++seq}`,
@@ -1548,9 +1726,16 @@ test('8e. agent-dev S3-1, post time: an approval or batch decided under a sign-i
   });
   const words = JSON.stringify(batchPost.json);
   t.deepEqual(
-    [batchPost.json.success, batchPost.json.details?.lapsed, batchPost.json.details?.lapseCode],
+    [
+      batchPost.json.success,
+      batchPost.json.details?.lapsed,
+      batchPost.json.details?.lapseCode,
+    ],
     [false, true, 'APPROVER_REVOKED'],
-    `submit_batch: the batch posts nothing, a revoke lapse up front (${words.slice(0, 300)})`
+    `submit_batch: the batch posts nothing, a revoke lapse up front (${words.slice(
+      0,
+      300
+    )})`
   );
   const submitted = sqlite();
   const rows = submitted
@@ -1584,7 +1769,11 @@ test('9. no token in any file of the data folder or the console', async (t) => {
         hits.push(`${path.basename(f)}: ${tok.slice(0, 20)}…`);
   }
   t.ok(files.length > 0, `${files.length} files searched`);
-  t.deepEqual(hits, [], 'no made token (or its last 24 characters) in any file');
+  t.deepEqual(
+    hits,
+    [],
+    'no made token (or its last 24 characters) in any file'
+  );
   const db = new BetterSQLite3(dbPath, { readonly: true });
   const digests = (
     db.prepare('SELECT tokenDigest FROM ApproverCredential').all() as {
