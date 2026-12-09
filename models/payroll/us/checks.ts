@@ -18,6 +18,7 @@
  * Column names are the `us-payroll` preset's (contract r97); a column the
  * run doesn't have isn't checked.
  */
+import { cents, fraction, pct, plus, times, toAmount } from './money';
 import { PayrollYearError, usPayrollYear, UsPayrollYear } from './rates';
 
 export interface RunColumnTotal {
@@ -37,53 +38,6 @@ export interface RunCheck {
   difference: string | null;
   tolerance: string | null;
   note?: string;
-}
-
-/** Cents as a BigInt from a decimal string ("1234.5" → 123450n). */
-function cents(v: string): bigint {
-  const m = /^(-?)(\d+)(?:\.(\d{1,2}))?$/.exec(v.trim());
-  if (!m) throw new Error(`not an amount: ${v}`);
-  const c = BigInt(m[2]) * 100n + BigInt((m[3] ?? '').padEnd(2, '0') || '0');
-  return m[1] ? -c : c;
-}
-
-function toAmount(c: bigint): string {
-  const neg = c < 0n;
-  const a = neg ? -c : c;
-  return `${neg ? '-' : ''}${a / 100n}.${String(a % 100n).padStart(2, '0')}`;
-}
-
-type Rate = [num: bigint, den: bigint];
-
-/** A decimal rate ("0.062") as a fraction. */
-function fraction(rate: string): Rate {
-  const [i, f = ''] = rate.split('.');
-  const den = 10n ** BigInt(f.length);
-  return [BigInt(i) * den + BigInt(f || '0'), den];
-}
-
-const plus = (a: Rate, b: Rate, sign = 1n): Rate => [
-  a[0] * b[1] + sign * b[0] * a[1],
-  a[1] * b[1],
-];
-
-/** round(amount × rate) to the cent, half away from zero. */
-function times(amount: bigint, rate: string | Rate): bigint {
-  const [num, den] = typeof rate === 'string' ? fraction(rate) : rate;
-  const x = amount * num * 2n;
-  const q = x / den;
-  return (q + (q >= 0n ? 1n : -1n)) / 2n;
-}
-
-/** A rate as a percentage for the words: 0.006 → "0.6%". */
-function pct(rate: string | Rate): string {
-  const [num, den] = typeof rate === 'string' ? fraction(rate) : rate;
-  const tenThousandths = (num * 1000000n) / den; // percent × 10^4
-  const whole = tenThousandths / 10000n;
-  const frac = String(tenThousandths % 10000n)
-    .padStart(4, '0')
-    .replace(/0+$/, '');
-  return `${whole}${frac ? `.${frac}` : ''}%`;
 }
 
 /**

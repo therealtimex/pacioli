@@ -352,3 +352,87 @@ async function ensureNonprofit(
   };
   return { ...out, accounts };
 }
+
+/** The payroll accounts a company has, by role; read only (nothing made). */
+export interface FoundPayrollAccounts {
+  chart: 'standard' | 'us-nonprofit';
+  fitWithheld: string | null;
+  ssEmployee: string | null;
+  ssEmployer: string | null;
+  medicareEmployee: string | null;
+  medicareEmployer: string | null;
+  futa: string | null;
+  suta: Record<string, string>;
+  stateWithheld: Record<string, string>;
+  localWithheld: Record<string, string>;
+}
+
+/**
+ * The US payroll accounts `ensureUsPayrollAccounts` made, by role, found
+ * by their names (Standard) or numbers (nonprofit). Reads only. An account
+ * that exists with another meaning (a clash) isn't taken: a leaf must be a
+ * liability and not a group. Refused (NOT_US) outside the US.
+ */
+export async function usPayrollAccountsOf(
+  fyo: Fyo
+): Promise<FoundPayrollAccounts> {
+  if (fyo.singles.SystemSettings?.countryCode !== 'us')
+    throw new PayrollAccountsError(
+      'NOT_US',
+      "US payroll is for a company in the United States; this company isn't."
+    );
+  const rows = await accountRows(fyo);
+  const leafOk = (r: Row | undefined) =>
+    r && !r.isGroup && r.rootType === 'Liability' ? r.name : null;
+  const childrenOf = (group: string | undefined, label: string) => {
+    const res: Record<string, string> = {};
+    if (!group) return res;
+    for (const r of rows) {
+      if (r.parentAccount !== group || r.isGroup || r.rootType !== 'Liability')
+        continue;
+      const k = r.name.split(`${label} - `)[1];
+      if (k && (STATE.test(k) || LOCALITY.test(k))) res[k] = r.name;
+    }
+    return res;
+  };
+  if ((await reportingPack(fyo)) === US_NONPROFIT) {
+    const num = (n: string) => rows.find((r) => r.accountNumber === n);
+    const group = (n: string) => {
+      const g = num(n);
+      return g?.isGroup ? g.name : undefined;
+    };
+    return {
+      chart: 'us-nonprofit',
+      fitWithheld: leafOk(num('2210')),
+      ssEmployee: leafOk(num('2220')),
+      ssEmployer: leafOk(num('2230')),
+      medicareEmployee: leafOk(num('2240')),
+      medicareEmployer: leafOk(num('2250')),
+      futa: null,
+      suta: childrenOf(group('2260'), 'State unemployment payable'),
+      stateWithheld: childrenOf(group('2270'), 'State income tax withheld'),
+      localWithheld: childrenOf(group('2280'), 'Local income tax withheld'),
+    };
+  }
+  const byName = new Map(rows.map((r) => [r.name, r]));
+  const leaf = (n: string) => leafOk(byName.get(n));
+  const group = (n: string) => (byName.get(n)?.isGroup ? n : undefined);
+  return {
+    chart: 'standard',
+    fitWithheld: leaf('Federal Income Tax Withheld'),
+    ssEmployee: leaf('Social Security Payable - Employee'),
+    ssEmployer: leaf('Social Security Payable - Employer'),
+    medicareEmployee: leaf('Medicare Payable - Employee'),
+    medicareEmployer: leaf('Medicare Payable - Employer'),
+    futa: leaf('FUTA Payable'),
+    suta: childrenOf(group('SUTA Payable'), 'SUTA Payable'),
+    stateWithheld: childrenOf(
+      group('State Income Tax Withheld'),
+      'State Income Tax Withheld'
+    ),
+    localWithheld: childrenOf(
+      group('Local Income Tax Withheld'),
+      'Local Income Tax Withheld'
+    ),
+  };
+}
