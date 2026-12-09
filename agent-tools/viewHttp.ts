@@ -2776,7 +2776,7 @@ export async function handleSourceFileRequest(
     body: Buffer.from(JSON.stringify(payload)),
   });
   try {
-    authorizeApproverWho(request.headers, 'source-file');
+    const { who } = authorizeApproverWho(request.headers, 'source-file');
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -2791,6 +2791,12 @@ export async function handleSourceFileRequest(
       );
     }
     const sha = (request.params.sha256 ?? '').toLowerCase();
+    // #95 S3-2 (agent-dev's reading, lead): a named approver's read is
+    // recorded before any byte is sent; a refused record is 503.
+    await recordReadBy(fyo, who, {
+      route: 'source-file',
+      path: `/api/view/source-file/${sha}`,
+    });
     const records = await linksWithHash(fyo, sha);
     // Lead tools-task r8: also the version a live approval signed, after the
     // draft's file was replaced, so the approver can compare the two.
@@ -2879,7 +2885,10 @@ export async function handlePartyStatementPdfRequest(
   options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
 ): Promise<SourceFileResponse> {
   try {
-    authorizeApproverWho(request.headers, 'party-statement.pdf');
+    const { who } = authorizeApproverWho(
+      request.headers,
+      'party-statement.pdf'
+    );
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -2898,6 +2907,13 @@ export async function handlePartyStatementPdfRequest(
       request.query
     );
     period(q.from, q.to);
+    // #95 S3-2: recorded before the PDF is made or sent; a refused record
+    // is 503.
+    await recordReadBy(fyo, who, {
+      route: 'party-statement.pdf',
+      path: '/api/view/party-statement.pdf',
+      query: request.query,
+    });
     const out = await serialized(() =>
       statementPdf(fyo, {
         party: q.party,

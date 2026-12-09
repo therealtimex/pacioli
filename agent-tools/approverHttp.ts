@@ -65,7 +65,11 @@ import {
   isCashierShaped,
   liveCashierOf,
 } from './cashierCredential';
-import { livePersonOf, personShapeOf } from './personCredential';
+import {
+  assertCredentialLive,
+  livePersonOf,
+  personShapeOf,
+} from './personCredential';
 import { recordCredentialRead } from './credentialReads';
 import { currentCompany } from './companyContext';
 import { withDbTransaction } from 'models/dbTransaction';
@@ -1057,9 +1061,12 @@ export async function handleApprovalsRequest(
         request.body
       );
       const id = request.id!;
-      const out = await serialized(() =>
-        postUiApproval(fyo, id, input.postedBy)
-      );
+      // #95 S3-1: a named approver's sign-in still live in the queue.
+      const live = request.credential ? credentialOf(request.credential) : null;
+      const out = await serialized(async () => {
+        await assertCredentialLive(fyo, live);
+        return postUiApproval(fyo, id, input.postedBy);
+      });
       return { status: 200, payload: { success: true, ...out } };
     }
 
@@ -1396,9 +1403,11 @@ async function handleBatch(
       postSpec,
       request.body
     );
-    const out = await serialized(() =>
-      postUiBatch(fyo, id, input.postedBy, input.limit)
-    );
+    // #95 S3-1: a named approver's sign-in still live in the queue.
+    const out = await serialized(async () => {
+      await assertCredentialLive(fyo, credential);
+      return postUiBatch(fyo, id, input.postedBy, input.limit);
+    });
     return { status: 200, payload: { success: true, ...out } };
   }
   if (request.action === 'decide') {

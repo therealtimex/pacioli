@@ -32,6 +32,7 @@ import {
 } from '../batches';
 import { approverToken, assertApproverCompany } from '../approvals';
 import { lapseOf } from '../approvalEvents';
+import { credentialRevokedAt } from '../personCredential';
 import { recordSubmitRefusal } from '../lapse';
 import { AgentToolError, fieldError, toAgentToolError } from '../errors';
 import { loadDoc } from '../helpers';
@@ -229,8 +230,13 @@ export async function postApprovedBatch(
       { field: 'batchId', batchId: batch.id, status: batch.status }
     );
   }
-  // Lead's discard rule: a lapsed batch posts nothing.
-  const lapse = await lapseOf(fyo, batch.id);
+  // Lead's discard rule: a lapsed batch posts nothing. #95 S3-1: nor one
+  // decided with a named approver's sign-in revoked since (as a revoke
+  // lapse, recorded or not).
+  const revokedAt = await credentialRevokedAt(fyo, batch.approverCredential);
+  const lapse =
+    (await lapseOf(fyo, batch.id)) ??
+    (revokedAt ? { code: 'APPROVER_REVOKED', schemaName: '', name: '' } : null);
   if (lapse) {
     throw new AgentToolError(
       'APPROVAL_REQUIRED',

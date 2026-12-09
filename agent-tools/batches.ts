@@ -105,7 +105,10 @@ import {
   assertExportPostable,
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
-import { credentialRevokedAt } from './personCredential';
+import {
+  assertCredentialLive,
+  credentialRevokedAt,
+} from './personCredential';
 import {
   PostingLine,
   parsePosting,
@@ -2008,6 +2011,8 @@ export async function decideBatch(
   credential = 'owner'
 ): Promise<{ batch: BatchRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
+  // #95 S3-1: the sign-in still live now, at the head of the queue.
+  await assertCredentialLive(fyo, credential);
   const batch = await getBatch(fyo, id);
   if (!batch)
     throw new AgentToolError(
@@ -2290,6 +2295,13 @@ export async function findBatchItemFor(
     if (lapse) {
       lapsed.push(batch.id);
       if (lapse.code === 'APPROVER_REVOKED') approverRevoked.push(batch.id);
+      continue;
+    }
+    // #95 S3-1 (lead): decided with a sign-in revoked since: as a revoke
+    // lapse, whether or not one was recorded.
+    if (await credentialRevokedAt(fyo, batch.approverCredential)) {
+      lapsed.push(batch.id);
+      approverRevoked.push(batch.id);
       continue;
     }
     if (!contentMatches(item, args.currentContent)) {

@@ -53,7 +53,10 @@ import {
   agentDraftsFor,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
-import { credentialRevokedAt } from './personCredential';
+import {
+  assertCredentialLive,
+  credentialRevokedAt,
+} from './personCredential';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   currentCompany,
@@ -1748,6 +1751,8 @@ export async function decideApproval(
   credential = 'owner'
 ): Promise<{ record: ApprovalRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
+  // #95 S3-1: the sign-in still live now, at the head of the queue.
+  await assertCredentialLive(fyo, credential);
   const approval = await getApproval(fyo, id);
   if (!approval) {
     throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, { field: 'id' });
@@ -2014,6 +2019,12 @@ export async function findCurrentApproval(
     if (lapse) {
       lapsed.add(a.id);
       if (lapse.code === 'APPROVER_REVOKED') revokedLapses.add(a.id);
+    } else if (await credentialRevokedAt(fyo, a.approverCredential)) {
+      // #95 S3-1 (lead): decided with a sign-in revoked since, with no
+      // lapse recorded (a decide queued behind the revoke, or any other
+      // path): it posts nothing, as a revoke lapse.
+      lapsed.add(a.id);
+      revokedLapses.add(a.id);
     }
     else if (orderCreated && a.requestedAt && Date.parse(a.requestedAt) < orderCreated) lapsed.add(a.id);
   }

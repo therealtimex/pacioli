@@ -20,6 +20,7 @@
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { AgentToolError } from './errors';
 
 export const APPROVER_TOKEN_PREFIX = 'pacioli-approver-';
 export const VIEWER_TOKEN_PREFIX = 'pacioli-viewer-';
@@ -175,4 +176,23 @@ export async function credentialRevokedAt(
     filters: { name: credential },
   })) as { revokedAt?: unknown }[];
   return row?.revokedAt ? new Date(row.revokedAt as string).toISOString() : null;
+}
+
+/**
+ * #95 (agent-dev's reading S3-1, lead): checked again inside the company's
+ * queue, where a decide or a post runs: a sign-in revoked while the request
+ * waited behind the revoke is refused (APPROVER_TOKEN_INVALID), so nothing
+ * is decided or posted under it. The owner key always passes.
+ */
+export async function assertCredentialLive(
+  fyo: Fyo,
+  credential: string | null | undefined
+): Promise<void> {
+  const revokedAt = await credentialRevokedAt(fyo, credential ?? null);
+  if (revokedAt)
+    throw new AgentToolError(
+      'APPROVER_TOKEN_INVALID',
+      `This approver sign-in was revoked (${revokedAt}) while the request waited: nothing was decided or posted. Ask the owner for a new one.`,
+      { credential, revokedAt }
+    );
 }
