@@ -55,7 +55,7 @@ The check is in the core, not in the tools. `models/posting/gate.ts` (core-dev, 
   - **An approval stored before** (no dimension key on any row) is compared with the current rows summed back without them, so it still holds. Its content hash (shape 5) covers each line's dimensions, so a swap after approval is still `APPROVAL_STALE`.
   - **The stale message** names the dimension ("6422 (cost centre A) Dr 1,000 approved, Dr 500 now").
   - **The posting check alone never decides a dimension change; the content hash does** (core-dev-2's note, r76). Each line's `costCenter` and `project` are in the signed content (shape 5), so setting, changing or clearing one after approval is `APPROVAL_STALE` by the content, whatever the posting rows say. That covers an old-shape approval, whose posting is compared summed back and so can't see a swap. The split posting is what the Human is shown and also signs; it doesn't replace the content hash.
-  - **A batch summary** keeps `accounts` per account and adds `byDimension` (`account`, `costCenter`, `project`, debit, credit) when any row has a dimension.
+  - **A batch summary** keeps `accounts` per account and adds `byDimension` (`account`, `costCenter`, `project`, `donorRestriction` (#90), debit, credit) when any row has a dimension or a donor restriction.
   - **The document reads and the CLI's `show`** give each line's dimensions, and posted ledger rows theirs.
 - **Refusals.** The gate refuses with `APPROVAL_REQUIRED` (none), `APPROVAL_PENDING`, `APPROVAL_REJECTED`, `APPROVAL_STALE` or `APPROVAL_INVALID` (bad signature). The message names the approval and the reason. No ledger row is written.
 - **Decisions are final.**
