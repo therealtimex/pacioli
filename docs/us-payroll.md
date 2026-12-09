@@ -107,7 +107,7 @@ For a quarter, by pay date, under the Instructions for Form 941 (Rev. March 2026
 | 5f, 8, 9, 11           | 0: not in the books                                                                                                 |
 | 13                     | the deposits that cleared this quarter's taxes, whenever made, plus what a deposit paid beyond them                 |
 | 14, 15a                | the balance due, or the overpayment                                                                                 |
-| 16                     | under $2,500; the months (monthly); or the days, for Schedule B (semiweekly)                                        |
+| 16                     | under $2,500; the months (monthly for the entire quarter); or the days, for Schedule B (semiweekly for any part of it, so from the day after a $100,000 day) |
 
 **Ties:**
 
