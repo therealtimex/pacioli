@@ -435,6 +435,34 @@ test('Decree 141/2026 Art. 2: the exemption is a note, never applied', async (t)
   );
 });
 
+// agent r186 (Product/UX on ui r144): 821 is never non-deductible in B4.
+test('get_cit_return: 821, or a code taking it in, is refused in nonDeductibleAccounts', async (t) => {
+  for (const [i, codes] of [
+    [0, ['821']],
+    [1, ['811', '8211']],
+    [0, ['82']],
+  ] as const) {
+    const e = await refusal('get_cit_return', {
+      year: 2026,
+      nonDeductibleAccounts: [...codes],
+    });
+    t.deepEqual(
+      [e?.code, e?.details?.field],
+      ['VALIDATION_ERROR', `nonDeductibleAccounts[${i}]`],
+      `${codes.join(', ')}: refused on the 821 code`
+    );
+    t.ok(
+      /profit before tax/.test(e?.message ?? '') &&
+        /isn't owed/.test(e?.message ?? ''),
+      'in words: [A1] is before tax; it would add tax not owed'
+    );
+  }
+  t.ok(
+    await run('get_cit_return', { year: 2026, nonDeductibleAccounts: ['811'] }),
+    '811 alone: answered'
+  );
+});
+
 test('get_cit_return: a fiscal year not starting 1 January is refused', async (t) => {
   const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
     skipDocumentCache: true,

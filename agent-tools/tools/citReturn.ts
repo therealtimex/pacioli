@@ -185,7 +185,7 @@ const citReturn = s.object({
     s.array(s.string({ max: 40 }), {
       max: 50,
       description:
-        'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. A code takes its sub-accounts; an account under two codes (811 and 8111) counts once. The chart marks none by itself.',
+        'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. A code takes its sub-accounts; an account under two codes (811 and 8111) counts once. The chart marks none by itself. 821 (the CIT expense) or a code taking it in is refused: [A1] is the profit before tax, so 821 never reduced it.',
     })
   ),
   priorYearInQ1: s.optional(
@@ -319,6 +319,17 @@ export const getCitReturnTool: ReadTool = {
         }[];
       };
       for (const [i, code] of named.entries()) {
+        // agent r186 (Product/UX on ui r143/r144): 821, the CIT expense,
+        // is below [A1] (profit before tax), so it never reduced it; named
+        // here it would add tax that isn't owed. A code covering 821 (82,
+        // 8) is refused too.
+        if (code && (code.startsWith('821') || '821'.startsWith(code)))
+          throw fieldError(
+            `nonDeductibleAccounts[${i}]`,
+            `${code} ${
+              code.startsWith('821') ? 'is' : 'takes in'
+            } 821, the corporate income tax expense: [A1] is the profit before tax, so 821 never reduced it, and adding it back in B4 would add tax that isn't owed. Name the expense accounts that are non-deductible, not 821.`
+          );
         const acc = await getAccountByCode(fyo, code);
         if (!acc)
           throw fieldError(
