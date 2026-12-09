@@ -1189,7 +1189,7 @@ export default language({
     'einv.reason.not-signed': 'Zatwierdzono ją, zanim objęło ją e-fakturowanie, więc zatwierdzenie nie obejmowało e-faktury. Wystaw ją w programie dostawcy.',
     'einv.reason.original-not-issued-here': 'To faktura korygująca do faktury, której Pacioli nie wystawił. Wystaw e-fakturę korygującą w programie dostawcy.',
     'einv.reason.original-pending': 'To faktura korygująca zaksięgowana, gdy faktura pierwotna była jeszcze wystawiana, zanim Pacioli zaczął wystawiać e-faktury korygujące. Wystaw ją w programie dostawcy.',
-    'einv.reason.original-refused': 'To faktura korygująca zaksięgowana, gdy dostawca odrzucił fakturę pierwotną, więc nie ma czego korygować. Anuluj fakturę korygującą, wystaw fakturę pierwotną, a potem utwórz ją ponownie.',
+    'einv.reason.original-refused': 'To faktura korygująca zaksięgowana, gdy dostawca odrzucił fakturę pierwotną, więc nie ma czego korygować. Anuluj fakturę korygującą, wystaw fakturę pierwotną, a potem utwórz fakturę korygującą ponownie.',
     'einv.code.PACIOLI_NO_PROVIDER': 'Nic nie wysłano: dostawca e-faktur firmy nie jest zainstalowany w Pacioli.',
     'einv.code.PACIOLI_NO_CREDENTIALS': 'Nic nie wysłano: konto dostawcy nie jest ustawione. Zapisz nazwę użytkownika i hasło dostawcy w sekretach RealTimeX dla tej firmy jako PACIOLI_EINVOICE_MAIN_USER i PACIOLI_EINVOICE_MAIN_PASSWORD (dla kolejnej firmy jej identyfikator wielkimi literami zamiast MAIN), a potem ponów.',
     'einv.code.PACIOLI_NOT_POSTED': 'Nic nie wysłano: faktura nie jest już zaksięgowana.',
