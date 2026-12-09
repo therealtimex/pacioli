@@ -41,6 +41,8 @@ export const UI_DRAFT_TOOLS = {
   'journal-entry': 'create_draft_journal_entry',
   'sales-invoice': 'create_draft_sales_invoice',
   'purchase-invoice': 'create_draft_purchase_invoice',
+  // #90: a release from a donor restriction (a journal entry on 4800).
+  'restriction-release': 'create_draft_restriction_release',
 } as const;
 export type UiDraftKind = keyof typeof UI_DRAFT_TOOLS;
 

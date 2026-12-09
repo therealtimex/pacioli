@@ -38,6 +38,10 @@ import {
   validateJournalReferences,
 } from './journalReference';
 import { assertLineDimensions } from 'models/baseModels/CostCenter/dimensions';
+import {
+  assertJournalRestrictions,
+  assertRestrictionCancelAllowed,
+} from 'models/baseModels/DonorRestriction/restrictions';
 
 export class JournalEntry extends Transactional {
   accounts?: Doc[];
@@ -71,6 +75,8 @@ export class JournalEntry extends Transactional {
       const dims = {
         costCenter: row.costCenter as string | null | undefined,
         project: row.project as string | null | undefined,
+        // #90: the line's donor restriction (an income or net-assets line).
+        donorRestriction: row.donorRestriction as string | null | undefined,
       };
       if (!debit.isZero()) {
         await posting.debit(account, debit, foreign, party, dims);
@@ -116,6 +122,8 @@ export class JournalEntry extends Transactional {
     await super.validate();
     // #42 P2: the lines' cost centres and projects.
     await assertLineDimensions(this);
+    // #90: the lines' donor restrictions, and none taken below zero.
+    await assertJournalRestrictions(this);
     // Spike 04 r3: the revaluation basis is fixed once written.
     await assertRevaluationBasisUnchanged(this);
     await validateForeignCurrency(this);
@@ -158,6 +166,8 @@ export class JournalEntry extends Transactional {
   async beforeCancel() {
     await super.beforeCancel();
     await assertNoPostedAllocations(this);
+    // #90: not when a restriction it gave to has since been used.
+    await assertRestrictionCancelAllowed(this);
   }
 
   async afterCancel() {

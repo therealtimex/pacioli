@@ -16,6 +16,12 @@
  * (no dimension key on any row) is compared with the rows summed back
  * without them; its content hash (shape 5) still covers each line's
  * dimensions.
+ *
+ * #90 (lead core2-task r116, agent-dev's reading P1): a row is kept apart
+ * per donor restriction too, only when set, as LedgerPosting splits it: a
+ * release previews as Dr 4800 naming the restriction and Cr 4800 naming
+ * none, and a restriction switched after the approval posts differently.
+ * A document naming none gives the same rows, and hash, as before.
  */
 import { createHash } from 'crypto';
 import type { Doc } from 'fyo/model/doc';
@@ -37,24 +43,32 @@ export interface PostingLine {
   /** #42 P4: only when set. */
   costCenter?: string;
   project?: string;
+  /** #90: only when set. */
+  donorRestriction?: string;
 }
 
-/** #42 P4: a row's key: account, party, and its dimensions when set. */
+/**
+ * #42 P4: a row's key: account, party, and its dimensions when set (#90:
+ * the donor restriction among them).
+ */
 function lineKey(l: {
   account: string;
   party: string | null;
   costCenter?: string | null;
   project?: string | null;
+  donorRestriction?: string | null;
 }): string {
   const base = `${l.account}\u0000${l.party ?? ''}`;
-  return l.costCenter || l.project
-    ? `${base}\u0001${l.costCenter ?? ''}\u0001${l.project ?? ''}`
-    : base;
+  if (!l.costCenter && !l.project && !l.donorRestriction) return base;
+  const dims = `${base}\u0001${l.costCenter ?? ''}\u0001${l.project ?? ''}`;
+  return l.donorRestriction ? `${dims}\u0001${l.donorRestriction}` : dims;
 }
 
 /** #42 P4: whether a stored posting has the dimension split (any key). */
 function hasDimensions(posting: PostingLine[]): boolean {
-  return posting.some((l) => 'costCenter' in l || 'project' in l);
+  return posting.some(
+    (l) => 'costCenter' in l || 'project' in l || 'donorRestriction' in l
+  );
 }
 
 /**
@@ -96,21 +110,27 @@ function sortLines(lines: PostingLine[]): PostingLine[] {
       cmp(a.account, b.account) ||
       cmp(a.party, b.party) ||
       cmp(a.costCenter, b.costCenter) ||
-      cmp(a.project, b.project)
+      cmp(a.project, b.project) ||
+      cmp(a.donorRestriction, b.donorRestriction)
   );
 }
 
-/** #42 P4: a row as words: "6420 (party X; cost centre A, project P)". */
+/**
+ * #42 P4: a row as words: "6420 (party X; cost centre A; project P)"; #90:
+ * "4800 (donor restriction R)".
+ */
 export function lineLabel(l: {
   account: string;
   party: string | null;
   costCenter?: string | null;
   project?: string | null;
+  donorRestriction?: string | null;
 }): string {
   const parts = [
     ...(l.party ? [l.party] : []),
     ...(l.costCenter ? [`cost centre ${l.costCenter}`] : []),
     ...(l.project ? [`project ${l.project}`] : []),
+    ...(l.donorRestriction ? [`donor restriction ${l.donorRestriction}`] : []),
   ];
   return parts.length ? `${l.account} (${parts.join('; ')})` : l.account;
 }
@@ -138,6 +158,7 @@ export async function postingOf(doc: Doc): Promise<PostingLine[]> {
           credit?: unknown;
           costCenter?: string | null;
           project?: string | null;
+          donorRestriction?: string | null;
         }[];
       } | null>;
     }
@@ -150,6 +171,7 @@ export async function postingOf(doc: Doc): Promise<PostingLine[]> {
       party: string | null;
       costCenter: string | null;
       project: string | null;
+      donorRestriction: string | null;
       debit: Units;
       credit: Units;
     }
@@ -167,12 +189,23 @@ export async function postingOf(doc: Doc): Promise<PostingLine[]> {
     // rows only), each only when set.
     const costCenter = e.costCenter ? String(e.costCenter) : null;
     const project = e.project ? String(e.project) : null;
-    const key = lineKey({ account, party, costCenter, project });
+    // #90: the row's donor restriction, only when set.
+    const donorRestriction = e.donorRestriction
+      ? String(e.donorRestriction)
+      : null;
+    const key = lineKey({
+      account,
+      party,
+      costCenter,
+      project,
+      donorRestriction,
+    });
     const r = rows.get(key) ?? {
       account,
       party,
       costCenter,
       project,
+      donorRestriction,
       debit: ZERO,
       credit: ZERO,
     };
@@ -190,6 +223,7 @@ export async function postingOf(doc: Doc): Promise<PostingLine[]> {
         credit: formatUnits(r.credit),
         ...(r.costCenter ? { costCenter: r.costCenter } : {}),
         ...(r.project ? { project: r.project } : {}),
+        ...(r.donorRestriction ? { donorRestriction: r.donorRestriction } : {}),
       }))
   );
 }
@@ -209,6 +243,7 @@ export function postingDifference(
   party: string | null;
   costCenter?: string;
   project?: string;
+  donorRestriction?: string;
   approved: string;
   now: string;
 } | null {
@@ -234,6 +269,7 @@ export function postingDifference(
       party: l.party,
       ...(l.costCenter ? { costCenter: l.costCenter } : {}),
       ...(l.project ? { project: l.project } : {}),
+      ...(l.donorRestriction ? { donorRestriction: l.donorRestriction } : {}),
       approved: side(x),
       now: side(y),
     };

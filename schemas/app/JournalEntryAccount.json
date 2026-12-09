@@ -31,6 +31,12 @@
       "target": "Project"
     },
     {
+      "fieldname": "donorRestriction",
+      "label": "Donor Restriction",
+      "fieldtype": "Link",
+      "target": "DonorRestriction"
+    },
+    {
       "fieldname": "allocationSchedule",
       "label": "Allocation Schedule",
       "fieldtype": "Link",

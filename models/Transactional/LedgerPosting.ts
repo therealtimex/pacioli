@@ -47,6 +47,13 @@ export interface ForeignAmount {
 export interface Dimensions {
   costCenter?: string | null;
   project?: string | null;
+  /**
+   * #90: a line's donor restriction. Unlike the cost centre and project it
+   * stays on an Equity row too (net assets with donor restrictions), as
+   * well as on an Income row (models/baseModels/DonorRestriction/
+   * restrictions.ts refuses it anywhere else); dropped elsewhere.
+   */
+  donorRestriction?: string | null;
 }
 
 export class LedgerPosting {
@@ -241,7 +248,7 @@ export class LedgerPosting {
     const key = dimensions
       ? `${base}\u0001${dimensions.costCenter ?? ''}\u0001${
           dimensions.project ?? ''
-        }`
+        }\u0001${dimensions.donorRestriction ?? ''}`
       : base;
     if (map[key]) {
       return map[key];
@@ -264,6 +271,9 @@ export class LedgerPosting {
           ? {
               costCenter: dimensions.costCenter,
               project: dimensions.project,
+              ...(dimensions.donorRestriction
+                ? { donorRestriction: dimensions.donorRestriction }
+                : {}),
             }
           : {}),
       },
@@ -286,9 +296,10 @@ export class LedgerPosting {
     account: string,
     dimensions?: Dimensions
   ): Promise<Required<Dimensions> | undefined> {
-    const costCenter = dimensions?.costCenter || null;
-    const project = dimensions?.project || null;
-    if (!costCenter && !project) {
+    let costCenter = dimensions?.costCenter || null;
+    let project = dimensions?.project || null;
+    let donorRestriction = dimensions?.donorRestriction || null;
+    if (!costCenter && !project && !donorRestriction) {
       return undefined;
     }
     if (!this._rootTypes.has(account)) {
@@ -305,9 +316,16 @@ export class LedgerPosting {
     }
     const rootType = this._rootTypes.get(account);
     if (rootType !== 'Income' && rootType !== 'Expense') {
+      costCenter = null;
+      project = null;
+    }
+    if (rootType !== 'Income' && rootType !== 'Equity') {
+      donorRestriction = null;
+    }
+    if (!costCenter && !project && !donorRestriction) {
       return undefined;
     }
-    return { costCenter, project };
+    return { costCenter, project, donorRestriction };
   }
 
   _validateIsEqual() {

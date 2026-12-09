@@ -26537,6 +26537,115 @@ test('ui r74 (#42 P4, step 1): the approval card shows each line’s cost centre
   t.end();
 });
 
+test('core-dev-2 r116 (#90 P1): the card shows a line’s donor restriction, as signed and as posted', async (t) => {
+  const en = (k: string, p?: Record<string, string | number>) =>
+    translate('en', k, p);
+  const flat = (n: import('./sfc').TestNode | undefined) =>
+    n ? textOf(n).replace(/\s+/g, ' ').trim() : '';
+  // 1. A release's snapshot (synthetic): Dr 4800 naming the restriction,
+  // Cr 4800 naming none. The line that names it says so; the other nothing.
+  const camp = 'Summer camp (sample)';
+  const named = en('dims.donorRestriction', { name: camp });
+  const doc = await mountPart('DocumentContent.vue', {
+    snapshot: {
+      schemaName: 'JournalEntry',
+      name: 'JV-0116',
+      entryType: 'Journal Entry',
+      date: '2026-03-10',
+      userRemark: `Release from restriction "${camp}"`,
+      accounts: [
+        {
+          account: '4800 - Net assets released',
+          debit: '30.00',
+          credit: '0.00',
+          donorRestriction: camp,
+        },
+        {
+          account: '4800 - Net assets released',
+          debit: '0.00',
+          credit: '30.00',
+        },
+      ],
+    },
+  });
+  const docRows = doc.byTest('line-donor-restriction').map((n) => flat(n));
+  doc.unmount();
+  // 2. The signed posting: the row the preview keeps apart for it; with a
+  // cost centre too, both, in order.
+  const posting = await mountPart('SignedPosting.vue', {
+    approval: {
+      action: 'submit',
+      posting: [
+        {
+          account: '4800 - Net assets released',
+          party: null,
+          debit: '0.00',
+          credit: '30.00',
+        },
+        {
+          account: '4800 - Net assets released',
+          party: null,
+          debit: '30.00',
+          credit: '0.00',
+          donorRestriction: camp,
+        },
+        {
+          account: '4110 - Contributions',
+          party: null,
+          debit: '0.00',
+          credit: '5.00',
+          costCenter: 'East',
+          donorRestriction: camp,
+        },
+      ],
+      postsDifferently: null,
+      postingChecked: false,
+      posted: false,
+      documentStatus: 'Draft',
+      current: true,
+    },
+  });
+  const postingRows = posting.byTest('line-dimensions').map((n) => flat(n));
+  posting.unmount();
+  t.deepEqual(
+    [docRows, postingRows],
+    [[named], [named, `${en('dims.costCenter', { name: 'East' })} · ${named}`]],
+    `the journal line and the posting rows naming it show “${named}”; the others nothing`
+  );
+  // 3. Pinned to the core: the signed content and the stored posting both
+  // carry it (models/posting/postingContent.ts, agent-tools/postingPreview.ts).
+  const pc = fs.readFileSync(
+    path.join(root, 'models/posting/postingContent.ts'),
+    'utf8'
+  );
+  const je =
+    /function journalEntryContent\(doc: Doc\): PostingContent \{([\s\S]*?)\n\}/.exec(
+      pc
+    )?.[1] ?? '';
+  const pp = fs.readFileSync(
+    path.join(root, 'agent-tools/postingPreview.ts'),
+    'utf8'
+  );
+  const line =
+    /export interface PostingLine \{([\s\S]*?)\n\}/.exec(pp)?.[1] ?? '';
+  t.deepEqual(
+    [
+      /row\.donorRestriction\s*\?/.test(je),
+      /donorRestriction\?: string;/.test(line),
+    ],
+    [true, true],
+    'the core signs a journal line’s donorRestriction, and the stored posting keeps it: what the card reads'
+  );
+  t.deepEqual(
+    (['vi', 'pl'] as const)
+      .filter((l) => !('dims.donorRestriction' in TABLES[l]))
+      .map((l) => `${l} dims.donorRestriction`),
+    [],
+    'in words in vi and pl'
+  );
+  t.end();
+});
+
 test('ui r79 (#42 P4 step 2): the cost centres and projects page, read-only, on the real dimensions view', async (t) => {
   const dl = await import('../src/lib/dimensions');
   const { listDimensions } = await import('../../agent-tools/tools/dimensions');

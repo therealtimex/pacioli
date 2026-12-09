@@ -162,6 +162,12 @@ import {
   updateProjectTool,
 } from './tools/dimensions';
 import {
+  createDonorRestrictionTool,
+  createDraftRestrictionReleaseTool,
+  listDonorRestrictionsTool,
+  updateDonorRestrictionTool,
+} from './tools/restrictions';
+import {
   getPrintDataTool,
   printDocumentTool,
   printPartyStatementTool,
@@ -305,6 +311,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     updateCostCenterTool,
     createProjectTool,
     updateProjectTool,
+    // #90: donor restrictions (US nonprofit pack).
+    listDonorRestrictionsTool,
+    createDonorRestrictionTool,
+    updateDonorRestrictionTool,
+    createDraftRestrictionReleaseTool,
     getPrintDataTool,
     printDocumentTool,
     printTillReceiptTool,

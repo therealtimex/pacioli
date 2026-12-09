@@ -23,6 +23,12 @@
  * own check, read-only (assertLineDimensions), refuses a draft whose centre
  * was disabled or project closed after it was saved, as #63's
  * assertDraftPostable does.
+ *
+ * #90 (lead core2-task r116, agent-dev's reading P2): a journal entry's
+ * donor restrictions too, the core's own check read-only
+ * (assertJournalRestrictions): a release that no longer fits what is left
+ * (another posted since it was drafted), a restriction retired or deleted
+ * since. The core refuses those at submit, so no approval is asked.
  */
 import type { Fyo } from 'fyo';
 import type { Doc } from 'fyo/model/doc';
@@ -30,6 +36,10 @@ import {
   DimensionError,
   assertLineDimensions,
 } from 'models/baseModels/CostCenter/dimensions';
+import {
+  RestrictionError,
+  assertJournalRestrictions,
+} from 'models/baseModels/DonorRestriction/restrictions';
 import { ModelNameEnum } from 'models/types';
 import { dimensionKey } from 'models/inventory/lineAllocation';
 import { AgentToolError, FieldIssue, dimensionPath, validationError } from './errors';
@@ -194,11 +204,26 @@ export async function dimensionRefusal(
   if (doc.submitted || doc.cancelled) return null;
   try {
     await assertLineDimensions(doc);
-    return null;
   } catch (err) {
     if (!(err instanceof DimensionError)) throw err;
     // A journal entry's line is named `lines[…]`, as its tool names it.
     return { code: err.code, message: err.message, line: dimensionPath(err) };
+  }
+  if (doc.schemaName !== ModelNameEnum.JournalEntry) return null;
+  try {
+    // #90: reads only (posted rows, the restriction records).
+    await assertJournalRestrictions(doc);
+    return null;
+  } catch (err) {
+    if (!(err instanceof RestrictionError)) throw err;
+    return {
+      code: err.code,
+      message: err.message,
+      line:
+        err.line !== undefined && err.field
+          ? `lines[${err.line}].${err.field}`
+          : null,
+    };
   }
 }
 

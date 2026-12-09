@@ -73,6 +73,8 @@ export interface LedgerEntry {
   /** #42: the row's cost centre and project (income and expense rows only). */
   costCenter?: string | null;
   project?: string | null;
+  /** #90: the row's donor restriction (income and 32xx rows only). */
+  donorRestriction?: string | null;
 }
 
 /**
@@ -83,6 +85,11 @@ export interface LedgerEntry {
 export interface DimensionFilter {
   costCenter?: string | null;
   project?: string | null;
+  /**
+   * #90: a net asset class: `withDonorRestrictions`, the rows naming a donor
+   * restriction; `withoutDonorRestrictions`, the rows naming none.
+   */
+  netAssetClass?: 'withoutDonorRestrictions' | 'withDonorRestrictions';
 }
 
 export type GroupedMap = Map<string, LedgerEntry[]>;

@@ -66,6 +66,8 @@ export interface PostingLine {
   /** #42 P4: only when set. */
   costCenter?: string;
   project?: string;
+  /** #90: only when set. */
+  donorRestriction?: string;
 }
 
 /** The decision on a request, once decided. */
@@ -282,6 +284,7 @@ export interface ApprovalView {
     party: string | null;
     costCenter?: string;
     project?: string;
+    donorRestriction?: string;
     approved: string;
     now: string;
   } | null;
@@ -1012,7 +1015,7 @@ interface ProfitAndLossByDimensionHead {
   reportingPack?: 'us-nonprofit';
   fromDate: string;
   toDate: string;
-  groupBy: 'costCenter' | 'project';
+  groupBy: 'costCenter' | 'project' | 'netAssetClass';
   closingEntries: 'included' | 'excluded';
   currency: string;
   source: string;
@@ -1051,11 +1054,18 @@ export interface BalanceSheetSection {
 }
 
 /** Equity's figures: its accounts, the profit not yet closed, the total. */
+/** #90: net assets by class (a US nonprofit pack company only); they add up to `total`. */
+export interface BalanceSheetNetAssets {
+  withoutDonorRestrictions: string;
+  withDonorRestrictions: string;
+}
+
 export interface BalanceSheetEquityFigures {
   accountsTotal: string;
   profitBroughtForward: string;
   profitForPeriod: string;
   total: string;
+  netAssets?: BalanceSheetNetAssets;
 }
 
 /** The balance sheet's `equity`; `comparative` only with a comparison. */
@@ -1595,4 +1605,50 @@ export interface CashFlowViewAnswer {
 
 export interface ChangesInEquityViewAnswer {
   changesInEquity: ChangesInEquityAnswer | ChangesInEquityCsvAnswer;
+}
+
+/* #90: donor restrictions (US nonprofit pack), GET /api/view/donor-restrictions. */
+
+/** One posted entry naming a restriction: its net effect on it. */
+export interface DonorRestrictionEntry {
+  entry: string;
+  date: string;
+  kind: 'contribution' | 'release' | 'opening' | 'other';
+  amount: string;
+}
+
+/** A restriction and what's left of it (left = contributed − released + other). */
+export interface DonorRestrictionView {
+  name: string;
+  purpose: string;
+  kind: 'Purpose' | 'Time';
+  availableFrom: string | null;
+  donor: string | null;
+  disabled: boolean;
+  contributed: string;
+  released: string;
+  other: string;
+  left: string;
+  /** A Time restriction whose day has come, with something left. */
+  due: boolean;
+  /** Open release drafts naming it. */
+  pendingReleases: { count: number; amount: string };
+  entries: DonorRestrictionEntry[];
+}
+
+export interface DonorRestrictionsAnswer {
+  asOf: string;
+  status: 'open' | 'released' | 'all';
+  currency: string;
+  restrictions: DonorRestrictionView[];
+  totals: {
+    contributed: string;
+    released: string;
+    other: string;
+    left: string;
+  };
+}
+
+export interface DonorRestrictionsViewAnswer {
+  donorRestrictions: DonorRestrictionsAnswer;
 }

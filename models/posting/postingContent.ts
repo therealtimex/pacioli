@@ -303,6 +303,12 @@ function journalEntryContent(doc: Doc): PostingContent {
       ...foreignLineContent(row),
       // Pacioli (#42): its cost centre and project, only when set.
       ...dimensionsOf(row),
+      // Pacioli (#90, lead core2-task r116): the donor restriction the
+      // line gives to or takes from, only when set (no other entry's hash
+      // changes), so a restriction changed after the approval is stale.
+      ...(row.donorRestriction
+        ? { donorRestriction: str(row.donorRestriction) }
+        : {}),
     })),
     // Pacioli (#36): the source files the document was recorded from,
     // sorted by sha256. Shape 4, always present ([] when none).

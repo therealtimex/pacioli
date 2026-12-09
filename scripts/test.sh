@@ -50,10 +50,11 @@
 # specs (lead's merge, 2026-12-08); 291 with #92's (task 92); 292 with
 # #76's testOwnerPages76 (task 76); 294 with #89's testUsNonprofit and
 # testNonprofitWords (task 89); 295 with #70's testApprovalReview (task
-# 70b).
+# 70b); 297 with #90's testDonorRestrictions and testRestrictionApprovals
+# (core2 r115/r116).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=295
+MIN_SPEC_FILES=297
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

@@ -589,8 +589,19 @@ export async function costCenterWithDescendants(
  */
 export async function dimensionTest(
   fyo: Fyo,
-  filter?: { costCenter?: string | null; project?: string | null }
-): Promise<(row: { costCenter?: unknown; project?: unknown }) => boolean> {
+  filter?: {
+    costCenter?: string | null;
+    project?: string | null;
+    // #90: a row naming a donor restriction is with donor restrictions.
+    netAssetClass?: 'withoutDonorRestrictions' | 'withDonorRestrictions';
+  }
+): Promise<
+  (row: {
+    costCenter?: unknown;
+    project?: unknown;
+    donorRestriction?: unknown;
+  }) => boolean
+> {
   if (!filter) {
     return () => true;
   }
@@ -606,6 +617,11 @@ export async function dimensionTest(
     if (filter.project === null && p) return false;
     if (typeof filter.project === 'string' && p !== filter.project)
       return false;
+    if (filter.netAssetClass) {
+      const restricted = !!row.donorRestriction;
+      if (restricted !== (filter.netAssetClass === 'withDonorRestrictions'))
+        return false;
+    }
     return true;
   };
 }

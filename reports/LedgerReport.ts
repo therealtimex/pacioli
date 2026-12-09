@@ -110,6 +110,7 @@ export abstract class LedgerReport extends Report {
       'reverts',
       'costCenter',
       'project',
+      'donorRestriction',
     ];
 
     const filters = await this._getQueryFilters();
@@ -136,7 +137,13 @@ export abstract class LedgerReport extends Report {
             closing.has(e.referenceName)
           )
       )
-      .filter((e) => keep({ costCenter: e.costCenter, project: e.project }))
+      .filter((e) =>
+        keep({
+          costCenter: e.costCenter,
+          project: e.project,
+          donorRestriction: e.donorRestriction,
+        })
+      )
       .map((entry) => {
         return {
           name: safeParseInt(entry.name),
@@ -154,6 +161,7 @@ export abstract class LedgerReport extends Report {
           reverts: entry.reverts,
           costCenter: (entry.costCenter as string | null) ?? null,
           project: (entry.project as string | null) ?? null,
+          donorRestriction: (entry.donorRestriction as string | null) ?? null,
         } as LedgerEntry;
       });
   }

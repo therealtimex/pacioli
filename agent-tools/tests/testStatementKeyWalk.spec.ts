@@ -556,14 +556,25 @@ function unreached(types: Iterable<string>, cov: Coverage) {
   const missed = [...all].filter((k) => !cov.objects.has(k)).sort();
   return { all: all.size, missed };
 }
-// None today: the company gives every section rows in both years, a
-// setting per statement, and a comparison over the closed 2026.
-const UNREACHED_TOOLS: string[] = [];
+// The company gives every section rows in both years, a setting per
+// statement, and a comparison over the closed 2026. #90: the balance
+// sheet's net assets by class are given only for a US nonprofit pack
+// company; testDonorRestrictions walks them (the tool, with and without a
+// comparison, and the view) against the same types.
+const UNREACHED_TOOLS: string[] = [
+  'BalanceSheetAnswer.equity.comparative.netAssets',
+  'BalanceSheetAnswer.equity.netAssets',
+];
 // #89: `title` and `reportingPack` are given only for a company on a
 // reporting pack; this company has none. testUsNonprofit walks a pack
-// company's answers against the same types and sees both.
-const PACK_ONLY_KEY = /^[A-Za-z]+Answer\.(title|reportingPack)$/;
-const UNREACHED_VIEWS: string[] = [];
+// company's answers against the same types and sees both. #90: so is
+// `equity.netAssets` (above).
+const PACK_ONLY_KEY =
+  /^([A-Za-z]+Answer\.(title|reportingPack)|BalanceSheetAnswer\.equity(\.comparative)?\.netAssets)$/;
+const UNREACHED_VIEWS: string[] = [
+  'BalanceSheetView.equity.comparative.netAssets',
+  'BalanceSheetView.equity.netAssets',
+];
 
 test('the types are concrete: no `any` in any shape the walk reads', (t) => {
   const types = new Set([

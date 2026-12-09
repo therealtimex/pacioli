@@ -414,23 +414,33 @@ export interface PostingLine {
    */
   costCenter?: string | null;
   project?: string | null;
+  /**
+   * #90 (core-dev-2 r116): the donor restriction the row gives to or takes
+   * from; the preview keeps a row apart per restriction. Shown when set.
+   */
+  donorRestriction?: string | null;
 }
 
 /**
  * #42 P2: a row's cost centre and project, each only when set (as
- * models/posting/postingContent.ts dimensionsOf signs them).
+ * models/posting/postingContent.ts dimensionsOf signs them). #90 (r116): a
+ * journal line's donor restriction too (journalEntryContent signs it, only
+ * when set).
  */
 export function dimensionsOf(r: Record<string, unknown> | null | undefined): {
   costCenter?: string;
   project?: string;
+  donorRestriction?: string;
 } {
   const s = (v: unknown) =>
     typeof v === 'string' && v.trim() ? v.trim() : null;
   const costCenter = s(r?.costCenter);
   const project = s(r?.project);
+  const donorRestriction = s(r?.donorRestriction);
   return {
     ...(costCenter ? { costCenter } : {}),
     ...(project ? { project } : {}),
+    ...(donorRestriction ? { donorRestriction } : {}),
   };
 }
 
@@ -934,6 +944,8 @@ export interface LedgerLine {
   /** #42: the line's cost centre and project, only when set (signed). */
   costCenter?: string | null;
   project?: string | null;
+  /** #90: a journal line's donor restriction, only when set (signed). */
+  donorRestriction?: string | null;
 }
 
 /**

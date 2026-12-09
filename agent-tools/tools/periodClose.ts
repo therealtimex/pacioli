@@ -310,7 +310,7 @@ export const createDraftClosingEntriesTool: WriteTool = {
   name: 'create_draft_closing_entries',
   kind: 'write',
   description:
-    'Draft the year-end closing entries for the fiscal year ending toDate (journal entries of type "Closing Entry", dated toDate), from the regional pack. TT133 (a chart with 911 and 4212): 511, 515 and 711 closed to 911; 632, 635, 642, 811 and 821 closed to 911; then the balance of 911, the year\'s profit, to 4212 (a loss the other way), three drafts. An income or expense account outside those with a movement in the year (611, 631) is refused (BUSINESS_RULE_VIOLATION, closingCode CLOSING_ACCOUNT_NOT_MAPPED): transfer it first. Other charts: every income and expense account closed to retained earnings, one draft. Each account\'s movement for the year (live rows, closing entries already posted for it included) is closed, so after posting, income and expense accounts are at zero for the year and retained earnings has moved by `profit`, which equals get_profit_and_loss for the year. `unclosedBefore` lists income and expense balances from before the year (an earlier year never closed here); they are not touched. Refused when the year has nothing left to close or closing drafts for it exist (CONFLICT). Posts nothing: request_batch_approval for the drafts, then submit_batch. get_profit_and_loss leaves posted closing entries out unless includeClosingEntries. Do this after everything for the year has posted and the revaluation; then an approver locks the year.',
+    "Draft the year-end closing entries for the fiscal year ending toDate (journal entries of type \"Closing Entry\", dated toDate), from the regional pack. TT133 (a chart with 911 and 4212): 511, 515 and 711 closed to 911; 632, 635, 642, 811 and 821 closed to 911; then the balance of 911, the year's profit, to 4212 (a loss the other way), three drafts. An income or expense account outside those with a movement in the year (611, 631) is refused (BUSINESS_RULE_VIOLATION, closingCode CLOSING_ACCOUNT_NOT_MAPPED): transfer it first. Other charts: every income and expense account closed to retained earnings, one draft. #90, the US nonprofit chart: rows naming no donor restriction close to 3100 (net assets without donor restrictions); each restriction's rows close to 3200 naming it, in the same draft, so what is left of each restriction doesn't move; `withDonorRestrictions` gives 3200 and the amount per restriction (part of `profit`). A retainedEarningsAccount in net assets with donor restrictions is refused (VALIDATION_ERROR, closingCode CLOSING_RETAINED_EARNINGS_INVALID). Each account's movement for the year (live rows, closing entries already posted for it included) is closed, so after posting, income and expense accounts are at zero for the year and retained earnings has moved by `profit`, which equals get_profit_and_loss for the year. `unclosedBefore` lists income and expense balances from before the year (an earlier year never closed here); they are not touched. Refused when the year has nothing left to close or closing drafts for it exist (CONFLICT). Posts nothing: request_batch_approval for the drafts, then submit_batch. get_profit_and_loss leaves posted closing entries out unless includeClosingEntries. Do this after everything for the year has posted and the revaluation; then an approver locks the year.",
   input: closingInput,
   async run(ctx, args: InferShape<typeof closingInput.shape>, call) {
     const { fyo } = ctx;
@@ -356,6 +356,20 @@ export const createDraftClosingEntriesTool: WriteTool = {
         summaryAccount: plan.summaryAccount,
         retainedEarningsAccount: plan.retainedEarningsAccount,
         profit: moneyToString(plan.profit),
+        // #90 (US nonprofit pack): the part closed per donor restriction.
+        ...(plan.withDonorRestrictions
+          ? {
+              withDonorRestrictions: {
+                account: plan.withDonorRestrictions.account,
+                restrictions: plan.withDonorRestrictions.restrictions.map(
+                  (r) => ({
+                    restriction: r.restriction,
+                    amount: moneyToString(r.amount),
+                  })
+                ),
+              },
+            }
+          : {}),
         entries,
         drafts: names.map((name) => ({ schemaName: JOURNAL_ENTRY, name })),
         alreadyPosted: plan.alreadyPosted,

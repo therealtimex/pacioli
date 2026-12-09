@@ -2974,6 +2974,7 @@ export default language({
       'This purchase order is in another currency and has no exchange rate: set its rate so its total can be compared with the sign-off threshold.',
     'dims.costCenter': 'Cost centre: {name}',
     'dims.project': 'Project: {name}',
+    'dims.donorRestriction': 'Donor restriction: {name}',
     'nav.dimensions': 'Cost centres & projects',
     'dims.title': 'Cost centres and projects',
     'dims.intro':

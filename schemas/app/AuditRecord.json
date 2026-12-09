@@ -176,6 +176,8 @@
         { "value": "AccountContributionChanged", "label": "Account Contribution Changed" },
         { "value": "ContributionValueChanged", "label": "Contribution Value Changed" },
         { "value": "DonorLetterRecorded", "label": "Donor Letter Recorded" },
+        { "value": "DonorRestrictionAdded", "label": "Donor Restriction Added" },
+        { "value": "DonorRestrictionChanged", "label": "Donor Restriction Changed" },
         { "value": "ShippingBillAdded", "label": "Shipping Bill Added" },
         { "value": "ShippingBillChanged", "label": "Shipping Bill Changed" },
         { "value": "ShippingBillDeleted", "label": "Shipping Bill Deleted" },

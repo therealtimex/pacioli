@@ -62,6 +62,8 @@ export interface DraftLine {
   /** #42 P4: the line's cost centre and project, when given. */
   costCenter?: string | null;
   project?: string | null;
+  /** #90: the line's donor restriction, when given (core: restrictions.ts). */
+  donorRestriction?: string | null;
 }
 
 export async function createDraftJournalEntry(
@@ -108,6 +110,7 @@ export async function createDraftJournalEntry(
           : {}),
         ...(l.costCenter ? { costCenter: l.costCenter } : {}),
         ...(l.project ? { project: l.project } : {}),
+        ...(l.donorRestriction ? { donorRestriction: l.donorRestriction } : {}),
       };
     }),
   });

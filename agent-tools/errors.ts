@@ -26,6 +26,7 @@ import { ClosingError } from 'models/closing/yearEnd';
 import { GroupAccountError } from 'models/Transactional/groupAccounts';
 import { ExportError } from 'models/regionalModels/in/exports';
 import { DimensionError } from 'models/baseModels/CostCenter/dimensions';
+import { RestrictionError } from 'models/baseModels/DonorRestriction/restrictions';
 
 /**
  * #42 P4: `${table}[${line}].${field}` of a line's DimensionError, else
@@ -389,6 +390,31 @@ export function toAgentToolError(err: unknown): AgentToolError {
       reason: err.code,
       ...(dimensionPath(err) ? { field: dimensionPath(err) } : {}),
     });
+  }
+
+  // #90: a journal line's donor restriction the core refused, on the line
+  // it names (`lines[1].donorRestriction`, `lines[0].debit`); taking more
+  // than is left is a business rule, an unknown one NOT_FOUND.
+  if (err instanceof RestrictionError) {
+    const said = message.replace(/^\S+ New [^,]*, (line \d+)/, '$1');
+    const field =
+      err.line !== undefined && err.field
+        ? `lines[${err.line}].${err.field}`
+        : undefined;
+    const details = {
+      ...core,
+      reason: err.code,
+      ...(field ? { field } : {}),
+      ...(err.restriction ? { restriction: err.restriction } : {}),
+      ...(err.left !== undefined ? { left: err.left } : {}),
+    };
+    const code =
+      err.code === 'RESTRICTION_EXCEEDED'
+        ? 'BUSINESS_RULE_VIOLATION'
+        : err.code === 'RESTRICTION_NOT_FOUND'
+        ? 'NOT_FOUND'
+        : 'VALIDATION_ERROR';
+    return new AgentToolError(code, said, details);
   }
 
   if (err instanceof NotFoundError) {

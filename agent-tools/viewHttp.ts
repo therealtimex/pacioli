@@ -220,6 +220,7 @@ import type { Same } from './tools/statements';
 import type * as Cf from './tools/cashFlowEquity';
 import type * as Cl from 'models/statements/classification';
 import type * as Ce from 'reports/statements/changesInEquity';
+import type * as Dr from './tools/restrictions';
 import type { ClosingEntry } from 'models/statements/closingEntries';
 
 /**
@@ -264,6 +265,7 @@ export type StatementTypesPinned = [
   >,
   Is<Same<V.BalanceSheetAccountRow, St.BalanceSheetAccountRow>>,
   Is<Same<V.BalanceSheetSection, St.BalanceSheetSection>>,
+  Is<Same<V.BalanceSheetNetAssets, St.BalanceSheetNetAssets>>,
   Is<Same<V.BalanceSheetEquityFigures, St.BalanceSheetEquityFigures>>,
   Is<Same<V.BalanceSheetEquity, St.BalanceSheetEquity>>,
   Is<Same<V.BalanceSheetTotals, St.BalanceSheetTotals>>,
@@ -294,6 +296,10 @@ export type StatementTypesPinned = [
   Is<Same<V.ChangesInEquityBasis, Cf.ChangesInEquityBasis>>,
   Is<Same<V.ChangesInEquityAnswer, Cf.ChangesInEquityAnswer>>,
   Is<Same<V.ChangesInEquityCsvAnswer, Cf.ChangesInEquityCsvAnswer>>,
+  // #90: donor restrictions.
+  Is<Same<V.DonorRestrictionEntry, Dr.DonorRestrictionEntry>>,
+  Is<Same<V.DonorRestrictionView, Dr.DonorRestrictionView>>,
+  Is<Same<V.DonorRestrictionsAnswer, Dr.DonorRestrictionsAnswer>>,
   Is<Same<V.CashFlowSection, Cl.CashFlowSection>>,
   Is<Same<V.EquityComponent, Cl.EquityComponent>>,
   Is<Same<V.EquityMovement, Cl.EquityMovement>>,
@@ -377,6 +383,7 @@ export const VIEW_ROUTES = [
   'dimensions',
   'donors',
   'donor-check',
+  'donor-restrictions',
 ] as const;
 export type ViewRoute = typeof VIEW_ROUTES[number];
 
@@ -479,7 +486,7 @@ function plDrillDown(
     costCenter?: string;
     project?: string;
     unassigned?: 'costCenter' | 'project';
-    groupBy?: 'costCenter' | 'project';
+    groupBy?: 'costCenter' | 'project' | 'netAssetClass';
     includeClosingEntries?: string;
   }
 ): Payload {
@@ -517,7 +524,9 @@ function plDrillDown(
     };
   }
   const by = q.groupBy;
-  if (by && Array.isArray(pl.columns)) {
+  // #90: a net asset class column has no ledger query (the general ledger
+  // has no class filter); its figures are the P&L's.
+  if (by && by !== 'netAssetClass' && Array.isArray(pl.columns)) {
     out.columns = (pl.columns as Payload[]).map((c) => ({
       ...c,
       ledger: ledger(
@@ -891,14 +900,16 @@ const dimensionQuery = {
   costCenter: s.optional(s.string({ max: 140 })),
   project: s.optional(s.string({ max: 140 })),
   unassigned: s.optional(s.enum(['costCenter', 'project'] as const)),
-  groupBy: s.optional(s.enum(['costCenter', 'project'] as const)),
+  groupBy: s.optional(
+    s.enum(['costCenter', 'project', 'netAssetClass'] as const)
+  ),
 };
 /** The tools' dimension arguments from a view's query (null: unassigned). */
 function dimensionArgs(q: {
   costCenter?: string;
   project?: string;
   unassigned?: 'costCenter' | 'project';
-  groupBy?: 'costCenter' | 'project';
+  groupBy?: 'costCenter' | 'project' | 'netAssetClass';
 }): Record<string, unknown> {
   if (q.unassigned && q[q.unassigned] !== undefined)
     throw validationError([
@@ -1034,6 +1045,11 @@ const donorsQuery = s.object({
   format: s.optional(s.enum(['json', 'csv'] as const)),
 });
 const donorCheckQuery = s.object(yearQuery);
+// #90: donor restrictions, as at a day (default today).
+const donorRestrictionsQuery = s.object({
+  asOf: s.optional(s.date('As at this day (inclusive). Default: today.')),
+  status: s.optional(s.enum(['open', 'released', 'all'] as const)),
+});
 // #30: US sales tax by jurisdiction.
 const salesTaxQuery = s.object({
   ...periodQuery,
@@ -2071,6 +2087,21 @@ const ROUTES: Record<
       donorCheck: await read(fyo, 'get_donor_acknowledgment_check', {
         year: Number(q.year),
       }),
+    };
+  },
+
+  async 'donor-restrictions'(fyo, query) {
+    const q = parse<InferShape<typeof donorRestrictionsQuery.shape>>(
+      donorRestrictionsQuery,
+      query
+    );
+    // The answer is V.DonorRestrictionsViewAnswer (the tool's, pinned above).
+    return {
+      donorRestrictions: await read(
+        fyo,
+        'list_donor_restrictions',
+        defined({ asOf: q.asOf, status: q.status })
+      ),
     };
   },
 
