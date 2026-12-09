@@ -269,8 +269,19 @@ function checkRule(
   };
 }
 
+/** r130 (Product/UX S4): a whole predicate, never "is can't be decided". */
 const withinWords = (w: boolean | null) =>
-  w === null ? 'can’t be decided yet' : w ? 'within' : 'over';
+  w === null
+    ? 'can’t be decided yet'
+    : w
+    ? 'is within the limit'
+    : 'is over the limit';
+
+/** "a", "a and b", "a, b and c". */
+const listWords = (xs: string[]) =>
+  xs.length < 2
+    ? xs.join('')
+    : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`;
 
 /**
  * The "normally $50,000 or less" test for `fiscalYear`.
@@ -382,11 +393,11 @@ export function normallyTest(
       : `if it was formed after the first day of ${firstTaxYear}, it is under three years old at the end of ${fiscalYear}`;
   const both = `the three-year rule (${threeYears.join(', ')}, limit ${usd(
     c3.limit
-  )}) is ${withinWords(
+  )}) ${withinWords(
     c3.withinLimit
   )}; the two-year rule (its first two tax years ${firstTaxYear} and ${
     firstTaxYear + 1
-  }, limit ${usd(c2.limit)}) is ${withinWords(c2.withinLimit)}`;
+  }, limit ${usd(c2.limit)}) ${withinWords(c2.withinLimit)}`;
   const note =
     agree === true
       ? `Its third tax year: ${both}. They agree, so the organization’s age at the year’s end doesn’t change the answer.`
@@ -493,7 +504,7 @@ export function decideReturn(input: {
     const why =
       n.ageQuestion?.agree === false
         ? 'the normally test’s rule is the preparer’s question'
-        : `the normally test needs ${lacks.join(' and ')}`;
+        : `the normally test needs ${listWords(lacks)}`;
     return {
       returnType: 'undetermined',
       threshold: null,
