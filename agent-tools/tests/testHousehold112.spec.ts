@@ -45,11 +45,13 @@ import { approvalsPostingGate } from '../postingGate';
 const APPROVER_TOKEN = 'test-approver-token-household-0123456789';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-const M = (n: number) => String(n * 1_000_000);
+/** Millions of đồng as the tools give money: an exact decimal string. */
+const M = (n: number) => `${n * 1_000_000}.00`;
 const day = (d: string) => new Date(`${d}T00:00:00`);
 const CUSTOMER = 'Khách Lẻ Thử';
 
 let seq = 0;
+const opened: Fyo[] = [];
 
 interface Co {
   fyo: Fyo;
@@ -64,6 +66,7 @@ async function company(
   organizationType: string | undefined = 'household'
 ): Promise<Co> {
   const fyo = getTestFyo({ postingGate: approvalsPostingGate });
+  opened.push(fyo);
   await setupInstance(
     ':memory:',
     {
@@ -602,4 +605,10 @@ test('the tax status: dated, the owner sets it, audited, a change mid-year from 
     ),
     'no agent tool sets it'
   );
+});
+
+test('cleanup', async (t) => {
+  delete process.env.PACIOLI_APPROVER_TOKEN;
+  for (const fyo of opened) await fyo.close();
+  t.end();
 });
