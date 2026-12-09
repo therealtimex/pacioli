@@ -1116,6 +1116,31 @@ test('#90 v3 (S3 M6): the comparison column has net assets by class', (t) => {
   t.end();
 });
 
+test('#90 v3 (live run): opened directly, the page reads the list once the company arrives', async (t) => {
+  calls.length = 0;
+  const m = mocks('en');
+  const { session: ses } = await import('../src/lib/session');
+  // A reload: the page mounts before the company view has come back.
+  ses.companyView = null as never;
+  const page = await mountPage(path.join(pages, 'DonorRestrictions.vue'), {
+    route: '/restrictions',
+    mocks: m,
+  });
+  t.notOk(
+    calls.some((c) => c.what === 'view:donor-restrictions'),
+    'nothing read before the company is known'
+  );
+  ses.companyView = PACK_VIEW as never;
+  await settle();
+  t.ok(
+    calls.some((c) => c.what === 'view:donor-restrictions'),
+    'read once it is a nonprofit pack company'
+  );
+  t.ok(page.where('data-restriction', GRANT).length, 'and listed');
+  page.unmount();
+  t.end();
+});
+
 test('#90: restore the shared session', (t) => {
   if (sharedSession && savedSession)
     Object.assign(sharedSession.session, savedSession);
