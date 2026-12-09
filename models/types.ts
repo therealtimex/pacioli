@@ -48,6 +48,7 @@ export enum ModelNameEnum {
   ContributionBenefit = 'ContributionBenefit',
   DonorAcknowledgment = 'DonorAcknowledgment',
   EInvoiceIssue = 'EInvoiceIssue',
+  PayrollRun = 'PayrollRun',
   FixedAsset = 'FixedAsset',
   AllocationSchedule = 'AllocationSchedule',
   AppliedCouponCodes = 'AppliedCouponCodes',
