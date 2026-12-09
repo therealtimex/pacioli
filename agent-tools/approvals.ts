@@ -1564,9 +1564,9 @@ export async function requestApproval(
     (a) =>
       !lapsedIds.has(a.id) &&
       // #95 P2: a pending request stands only if drafted for the same one.
-      (a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
-      (a.status === 'approved' &&
-        !(token && passedOverOnRequest(approvalSignatureCheck(token, a))))
+      ((a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
+        (a.status === 'approved' &&
+          !(token && passedOverOnRequest(approvalSignatureCheck(token, a)))))
   );
   if (open) {
     // #70: a pending cancel takes the replacement named now (the agent's
@@ -2000,9 +2000,15 @@ export async function findCurrentApproval(
   // #53: an order made after the approval was requested is another order
   // of the same name (the first was deleted): its approvals lapsed.
   const orderCreated = action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
+  // #95: which lapses were a named approver's revocation (the words differ).
+  const revokedLapses = new Set<string>();
   for (const a of matching) {
     if (a.status !== 'approved') continue;
-    if (await lapseOf(fyo, a.id)) lapsed.add(a.id);
+    const lapse = await lapseOf(fyo, a.id);
+    if (lapse) {
+      lapsed.add(a.id);
+      if (lapse.code === 'APPROVER_REVOKED') revokedLapses.add(a.id);
+    }
     else if (orderCreated && a.requestedAt && Date.parse(a.requestedAt) < orderCreated) lapsed.add(a.id);
   }
   const approvedAll = matching.filter(
@@ -2014,10 +2020,27 @@ export async function findCurrentApproval(
       'APPROVAL_REQUIRED',
       action === 'confirm'
         ? `${schemaName} ${name}: approval ${[...lapsed].join(', ')} lapsed (its order was cancelled or deleted, or it was for an earlier order of this name); it confirms nothing. Request a new approval. Nothing was confirmed.`
+        : revokedLapses.size === lapsed.size
+        ? `${schemaName} ${name}: approval ${[...lapsed].join(
+            ', '
+          )} lapsed: the named approver who approved it was revoked before it posted (APPROVER_REVOKED); it posts nothing. Request a new approval: another approver decides it. Nothing was posted.`
         : `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
-          )} lapsed when its draft was discarded after a refused submit; it posts nothing. Request a new approval. Nothing was posted.`,
-      { ...base, approvalIds: [...lapsed], lapsed: true }
+          )} lapsed when its draft was discarded after a refused submit${
+            revokedLapses.size
+              ? `, or its named approver was revoked before it posted (${[
+                  ...revokedLapses,
+                ].join(', ')})`
+              : ''
+          }; it posts nothing. Request a new approval. Nothing was posted.`,
+      {
+        ...base,
+        approvalIds: [...lapsed],
+        lapsed: true,
+        ...(revokedLapses.size
+          ? { approverRevoked: [...revokedLapses] }
+          : {}),
+      }
     );
   }
   // Lead r13 item 1: the first approval (newest first) that verifies and

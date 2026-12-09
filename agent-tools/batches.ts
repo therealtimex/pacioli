@@ -2224,6 +2224,8 @@ export async function findBatchItemFor(
   uncheckable: { batchId: string; check: SignatureCheck }[];
   stale: string[];
   lapsed: string[];
+  /** #95: those of `lapsed` whose named approver was revoked before posting. */
+  approverRevoked: string[];
   postsDifferently: {
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
@@ -2247,6 +2249,7 @@ export async function findBatchItemFor(
   const uncheckableBatches: { batchId: string; check: SignatureCheck }[] = [];
   const stale: string[] = [];
   const lapsed: string[] = [];
+  const approverRevoked: string[] = [];
   const postsDifferently: {
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
@@ -2264,6 +2267,7 @@ export async function findBatchItemFor(
       uncheckable: uncheckableBatches,
       stale,
       lapsed,
+      approverRevoked,
       postsDifferently,
       unedited,
     };
@@ -2280,8 +2284,10 @@ export async function findBatchItemFor(
     if (!batch || batch.status === 'rejected') continue;
     if (originOf(batch) !== origin) continue;
     // Lead's discard rule: a lapsed batch posts nothing.
-    if (await lapseOf(fyo, batch.id)) {
+    const lapse = await lapseOf(fyo, batch.id);
+    if (lapse) {
       lapsed.push(batch.id);
+      if (lapse.code === 'APPROVER_REVOKED') approverRevoked.push(batch.id);
       continue;
     }
     if (!contentMatches(item, args.currentContent)) {
@@ -2342,6 +2348,7 @@ export async function findBatchItemFor(
       uncheckable: uncheckableBatches,
       stale,
       lapsed,
+      approverRevoked,
       postsDifferently,
       unedited,
     };
@@ -2353,6 +2360,7 @@ export async function findBatchItemFor(
     uncheckable: uncheckableBatches,
     stale,
     lapsed,
+    approverRevoked,
     postsDifferently,
     unedited,
   };
