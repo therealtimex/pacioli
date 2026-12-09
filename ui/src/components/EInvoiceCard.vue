@@ -8,8 +8,8 @@ import { computed } from 'vue';
 import { t } from '../lib/session';
 import {
   einvoiceTone,
+  entryStateKey,
   reasonKey,
-  stateKey,
   type EInvoiceEntry,
 } from '../lib/einvoices';
 import Badge from './ui/Badge.vue';
@@ -18,7 +18,7 @@ import Card from './ui/Card.vue';
 const props = defineProps<{ entry: EInvoiceEntry }>();
 const e = computed(() => props.entry);
 const stateWords = computed(() => {
-  const k = stateKey(e.value.state);
+  const k = entryStateKey(e.value);
   return k ? t(k) : e.value.state;
 });
 const reasonWords = computed(() => {
@@ -26,6 +26,18 @@ const reasonWords = computed(() => {
   const k = reasonKey(e.value.reason);
   return k ? t(k) : e.value.reasonText ?? e.value.reason;
 });
+/** v2 (Product/UX S4 7): refused or not known says so in a line. */
+const line = computed(() =>
+  e.value.state === 'refused'
+    ? 'einv.card.refused'
+    : e.value.state === 'unknown'
+    ? 'einv.card.unknown'
+    : null
+);
+/** Not issued: "See why" (there's no e-invoice to open). */
+const linkKey = computed(() =>
+  e.value.state === 'not-issued' ? 'einv.card.why' : 'einv.card.open'
+);
 const number = computed(() =>
   e.value.issue
     ? [e.value.issue.series, e.value.issue.number].filter(Boolean).join(' ')
@@ -45,11 +57,12 @@ const number = computed(() =>
       }}</span>
     </div>
     <p v-if="reasonWords" data-test="doc-einvoice-reason">{{ reasonWords }}</p>
+    <p v-if="line" data-test="doc-einvoice-line">{{ t(line) }}</p>
     <router-link
       :to="{ name: 'einvoice', params: { invoice: e.invoice } }"
       class="link font-medium inline-block"
       data-test="doc-einvoice-link"
-      >{{ t('einv.card.open') }}</router-link
+      >{{ t(linkKey) }}</router-link
     >
   </Card>
 </template>

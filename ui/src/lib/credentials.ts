@@ -307,6 +307,7 @@ const VIEW_WORDS: Record<string, string> = {
   'vat-return': 'nav.vatReturn',
   'pit-return': 'nav.pitReturn',
   'cit-quarters': 'nav.citQuarters',
+  einvoices: 'nav.einvoices',
   'gst-register': 'nav.gst',
   bank: 'nav.bank',
   'stock-ledger': 'nav.stockLedger',
@@ -380,6 +381,9 @@ export function readText(
   // its kind only: the runs are never logged).
   if (k.view === 'cit-quarters' && p.year)
     return `${tr('nav.citQuarters')}, ${p.year}`;
+  // task 114p v2 (Product/UX S3 10): one invoice's e-invoice by its name.
+  if (k.view === 'einvoices' && p.invoice)
+    return tr('credentials.read.einvoice', { invoice: p.invoice });
   const key = VIEW_WORDS[k.view];
   return key ? `${tr(key)}${range}` : r.route;
 }

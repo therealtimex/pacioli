@@ -15,7 +15,7 @@ import { api, token } from '../lib/useApi';
 import { useLoad } from '../lib/useLoad';
 import {
   EINVOICE_LIMIT,
-  EINVOICE_STATES,
+  LIST_STATES,
   filtersOf,
   stateKey,
   type EInvoiceList as List,
@@ -37,15 +37,36 @@ const dateIssue = computed(() =>
     : null
 );
 
+/**
+ * v2 (Product/UX S3 9): the counts are always over every state, so an
+ * owner on Refused can hop to Not known. Read without a state they come
+ * with the list; with a state, from the last read for these dates, or one
+ * more read (`limit=1`: the view counts before it cuts).
+ */
+let countsFor: { key: string; counts: Record<string, number> } | null = null;
 const view = useLoad<List>(async () => {
   const f = filters.value;
-  const out = await api.view<{ einvoices: List }>(token(), 'einvoices', {
-    state: f.state,
-    from: f.from,
-    to: dateIssue.value ? null : f.to,
-    limit: String(EINVOICE_LIMIT),
-  });
-  return out.einvoices;
+  const dates = { from: f.from, to: dateIssue.value ? null : f.to };
+  const key = JSON.stringify(dates);
+  const read = (state: string | null, limit: number) =>
+    api
+      .view<{ einvoices: List }>(token(), 'einvoices', {
+        state,
+        ...dates,
+        limit: String(limit),
+      })
+      .then((o) => o.einvoices);
+  if (!f.state) {
+    const out = await read(null, EINVOICE_LIMIT);
+    if (out.counts) countsFor = { key, counts: out.counts };
+    return out;
+  }
+  const [out, all] = await Promise.all([
+    read(f.state, EINVOICE_LIMIT),
+    countsFor?.key === key ? Promise.resolve(null) : read(null, 1),
+  ]);
+  if (all?.counts) countsFor = { key, counts: all.counts };
+  return countsFor ? { ...out, counts: countsFor.counts } : out;
 });
 const list = computed(() => view.data.value);
 const on = computed(() => list.value?.einvoicing.on === true);
@@ -68,7 +89,11 @@ const kept = computed(() => {
 });
 
 onMounted(view.load);
-watch(filters, () => void view.load(), { deep: true });
+// ui-dev S4-1 (r143's rule): watch the values, not the computed's object.
+watch(
+  () => JSON.stringify(filters.value),
+  () => void view.load()
+);
 </script>
 
 <template>
@@ -88,9 +113,8 @@ watch(filters, () => void view.load(), { deep: true });
         {{
           t('einv.settings', {
             provider: settings.provider,
-            series: [settings.template, settings.series]
-              .filter(Boolean)
-              .join(' '),
+            template: settings.template ?? '—',
+            series: settings.series ?? '—',
             from: day(settings.from),
           })
         }}
@@ -115,7 +139,7 @@ watch(filters, () => void view.load(), { deep: true });
             @update:model-value="(v: string) => set('state', v)"
           >
             <option value="">{{ t('einv.all') }}</option>
-            <option v-for="s in EINVOICE_STATES" :key="s" :value="s">
+            <option v-for="s in LIST_STATES" :key="s" :value="s">
               {{ t(stateKey(s) ?? s) }}
             </option>
           </Select>
@@ -145,7 +169,12 @@ watch(filters, () => void view.load(), { deep: true });
         </div>
       </div>
 
-      <EInvoiceList :list="list" :state="filters.state" :query="kept" />
+      <EInvoiceList
+        :list="list"
+        :state="filters.state"
+        :query="kept"
+        :dated="!!(filters.from || filters.to)"
+      />
     </template>
   </main>
 </template>

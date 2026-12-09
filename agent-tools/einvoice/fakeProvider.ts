@@ -19,6 +19,13 @@
  * credentials it was made with (refused AUTH otherwise), so a test sees
  * them arrive, and counts what it received (`sends`) and what it issued
  * (`issued`).
+ *
+ * Adjusting e-invoices (round 6a, contract-114-6a §5): the same scripts. An
+ * adjusting request must name its `original` and be a decrease (its total
+ * negative); the original must be one this fake issued (its series and
+ * number), else it is refused (`ADJUSTING_NO_ORIGINAL`,
+ * `ADJUSTING_NOT_DECREASE`, `ORIGINAL_NOT_FOUND`), nothing issued. What it
+ * issued keeps the request, `original` included (`adjustingOf`).
  */
 import type {
   EInvoiceProvider,
@@ -154,6 +161,8 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
     if (this.dedupe && this.invoices.has(req.clientRef))
       return { status: 'duplicate' };
     if (script === 'timeout-before') return hang();
+    const wrong = this.adjustingWrong(req);
+    if (wrong) return wrong;
     if (script.startsWith('refused:')) {
       // refused:<CODE> or refused:<CODE>:<the provider's own message>
       const [code, ...words] = script.slice('refused:'.length).split(':');
@@ -185,6 +194,37 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
       };
     const inv = this.invoices.get(clientRef);
     return inv ? this.outcomeOf(inv) : { status: 'not-found' };
+  }
+
+  /** The adjusting e-invoices it issued, with the original each names. */
+  adjustingOf(): FakeInvoice[] {
+    return this.all.filter((i) => i.request.kind === 'adjusting');
+  }
+
+  /** An adjusting request it can't take: why, as a refusal; else null. */
+  private adjustingWrong(req: IssueRequest): IssueOutcome | null {
+    if (req.kind !== 'adjusting') return null;
+    const refuse = (code: string, message: string): IssueOutcome => ({
+      status: 'refused',
+      code,
+      message,
+    });
+    const o = req.original;
+    if (!o) return refuse('ADJUSTING_NO_ORIGINAL', 'No original e-invoice.');
+    if (req.adjustment !== 'decrease' || !req.totals.total.startsWith('-'))
+      return refuse('ADJUSTING_NOT_DECREASE', 'Not a decrease.');
+    const found = this.all.some(
+      (i) =>
+        i.request.kind === 'original' &&
+        i.series === o.series &&
+        i.number === o.number
+    );
+    if (!found)
+      return refuse(
+        'ORIGINAL_NOT_FOUND',
+        `No e-invoice ${o.series} ${o.number} to adjust.`
+      );
+    return null;
   }
 
   async authorityCode(
