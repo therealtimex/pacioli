@@ -236,6 +236,12 @@ test('listed: seven TT133 books, previews, secondary, applying here', async (t) 
     ),
     'every one a preview, its source secondary (said in the note), applying here'
   );
+  t.ok(
+    /never closed/.test(
+      list.books.find((b: Any) => b.id === 'VN-S03b-DNN').statusNote
+    ),
+    "S03b's note: a year never closed carries its income and expenses into the next year's opening (verifier-2 r122 S4 4)"
+  );
   t.deepEqual(
     ACCOUNTING_BOOKS.map((b) => [b.id, bookIssues(b)]),
     ACCOUNTING_BOOKS.map((b) => [b.id, []]),
@@ -326,7 +332,13 @@ test('S03b-DNN: 131 by month, split by contra account; ties', async (t) => {
   const g = await book('VN-S03b-DNN', { ...Q1, account: '131' });
   t.equal(g.sections.length, 1, 'one section: 131');
   const s = g.sections[0];
-  t.equal(s.heading, `Tài khoản: 131 – ${s.account.name}`, 'its heading');
+  // r123 (verifier-2 r122 S4 3): the chart's name carries its code
+  // ("131 - …"); the heading says the code once.
+  t.equal(
+    s.heading,
+    `Tài khoản: 131 – ${s.account.name.replace(/^131 - /, '')}`,
+    'its heading, the code once'
+  );
   t.deepEqual(
     rowsOf(s, [
       'description',
@@ -468,9 +480,10 @@ test('S05-DNN: the bank account, deposits and withdrawals', async (t) => {
   const n = await book('VN-S05-DNN', Q1);
   t.equal(n.sections.length, 1, 'one bank account: 1121-02');
   const s = n.sections[0];
-  t.ok(
-    s.heading.startsWith('Nơi mở tài khoản giao dịch: 1121-02'),
-    'its heading'
+  t.equal(
+    s.heading,
+    'Nơi mở tài khoản giao dịch: 1121-02 – Ngân hàng B (VND)',
+    'its heading, the code once'
   );
   t.deepEqual(
     rowsOf(s, ['contraAccount', 'inflow', 'outflow', 'balance']),
@@ -595,7 +608,13 @@ test('S09-DNN: the fixed assets, increased and decreased; ties', async (t) => {
     ],
     'each asset: the increase voucher, rate and charge a year, the disposal'
   );
-  t.ok(/TS-02/.test(rows[0].cells.decreaseReason), "L: the disposal's remark");
+  // r123 (verifier-2 r122 S4 4): L is the company's own remark; the
+  // words Pacioli writes on a disposal (in English) are not.
+  t.equal(
+    rows[0].cells.decreaseReason,
+    '',
+    "L: blank, the disposal's remark is Pacioli's own"
+  );
   t.equal(
     r.checks[0].ties,
     true,
@@ -697,6 +716,151 @@ test('S09-DNN: depreciation posted without naming the asset does not tie', async
     [false, 1],
     "the register's 2141 differs from the ledger's: said, not hidden"
   );
+  t.end();
+});
+
+/*
+ * r123 (verifier-2 r122 S3 1, S4 1, S4 2): pins for what was right on
+ * verifier-2's company but unpinned.
+ */
+test('S04b-DNN: two rows of one contra account are one line (K1)', async (t) => {
+  await je('2027-05-05', 'BH-TM', [
+    ['1111', 10],
+    ['5111', -6],
+    ['5111', -3],
+    ['33311', -1],
+  ]);
+  const r = await book('VN-S04b-DNN', {
+    fromDate: '2027-05-01',
+    toDate: '2027-05-31',
+  });
+  t.deepEqual(
+    r.sections[0].rows
+      .filter((x: Any) => x.kind === 'entry')
+      .map((x: Any) => [x.cells.contraAccount, x.cells.inflow]),
+    [
+      ['5111', M(9)],
+      ['33311', M(1)],
+    ],
+    "5111's two rows (6 + 3) are one line of 9; 33311's 1 its own"
+  );
+  t.equal(r.checks[0].ties, true, 'ties');
+  t.end();
+});
+
+test('S09-DNN: two assets of one cost, two entries: each its own, the latest before use, once (K4, K5, K18); no entry sorts by its month in use', async (t) => {
+  const asset = (code: string, name: string, date: string, cost: number) =>
+    write('create_fixed_asset', {
+      code,
+      name,
+      inServiceDate: date,
+      cost: m(cost),
+      usefulLifeMonths: 36,
+      assetAccount: '2113',
+      accumulatedDepreciationAccount: '2143',
+      depreciationExpenseAccount: '64224',
+    });
+  const vh1 = await je('2027-03-01', 'MUA-VH1', [
+    ['2113', 36],
+    ['1121-02', -36],
+  ]);
+  const vh2 = await je('2027-03-20', 'MUA-VH2', [
+    ['2113', 36],
+    ['1121-02', -36],
+  ]);
+  // After both are in use: never theirs.
+  await je('2027-04-10', 'MUA-VH3', [
+    ['2113', 36],
+    ['1111', -36],
+  ]);
+  // The names' order is the opposite of the dates in use: the match must
+  // not follow the names.
+  await asset('VH-A', 'Phần mềm mẫu A', '2027-03-22', 36);
+  await asset('VH-Z', 'Phần mềm mẫu Z', '2027-03-25', 36);
+  await asset('VH-K', 'Bản quyền mẫu K', '2027-04-15', 50);
+  // Disposed of, the remark in the company's own words (set on the draft
+  // as the app's form does).
+  const disposal = await write('create_draft_asset_disposal', {
+    asset: 'VH-K',
+    date: '2027-06-30',
+    proceeds: '0',
+    gainAccount: '711',
+    lossAccount: '811',
+  });
+  const tl = draftName(disposal);
+  const doc = await fyo.doc.getDoc('JournalEntry', tl);
+  await doc.setAndSync({ userRemark: 'Thanh lý do hết hạn sử dụng' });
+  await postDraft(tl);
+
+  const r = await book('VN-S09-DNN', {
+    fromDate: '2027-01-01',
+    toDate: '2027-12-31',
+  });
+  const s = r.sections.find((x: Any) => x.account.code === '2113');
+  t.deepEqual(
+    s.rows
+      .filter((x: Any) => x.kind === 'entry')
+      .map((x: Any) => [
+        x.cells.seq,
+        x.cells.assetCode,
+        x.cells.voucherNo,
+        x.cells.voucherDate,
+        x.cells.decreaseVoucherNo,
+        x.cells.decreaseReason,
+      ]),
+    [
+      ['1', 'VH-A', vh1, '2027-03-01', '', ''],
+      ['2', 'VH-Z', vh2, '2027-03-20', '', ''],
+      ['3', 'VH-K', '', '', tl, 'Thanh lý do hết hạn sử dụng'],
+    ],
+    "in use 22 March: 1 March's entry; 25 March: 20 March's; neither 10 April's; the one with no entry by its month in use; L the company's words"
+  );
+  t.ok(
+    s.heading.startsWith('Loại tài sản: 2113 – ') &&
+      !/2113 – 2113/.test(s.heading),
+    'the heading says the code once'
+  );
+  t.end();
+});
+
+test('S03b-DNN: a fiscal year from 1 February: its quarters and its opening (K7)', async (t) => {
+  const settings = fyo.singles.AccountingSettings!;
+  const was = [settings.fiscalYearStart, settings.fiscalYearEnd] as Date[];
+  await settings.setAndSync({
+    fiscalYearStart: new Date('2026-02-01'),
+    fiscalYearEnd: new Date('2027-01-31'),
+  });
+  try {
+    const mar = await book('VN-S03b-DNN', {
+      fromDate: '2026-03-01',
+      toDate: '2026-03-31',
+      account: '112',
+    });
+    t.deepEqual(
+      mar.sections[0].rows
+        .filter((r: Any) => r.kind === 'quarterToDate')
+        .map((r: Any) => [r.cells.debit, r.cells.credit]),
+      [[M(7), M(25)]],
+      "March's 112: the quarter from 1 February, without January's rows"
+    );
+    const feb = await book('VN-S03b-DNN', {
+      fromDate: '2026-02-01',
+      toDate: '2026-02-28',
+      account: '112',
+    });
+    t.deepEqual(
+      feb.sections[0].rows
+        .filter((r: Any) => r.kind === 'opening')
+        .map((r: Any) => [r.cells.description, r.cells.debit]),
+      [['- Số dư đầu năm', M(180)]],
+      '1 February opens the year: Số dư đầu năm'
+    );
+  } finally {
+    await settings.setAndSync({
+      fiscalYearStart: was[0],
+      fiscalYearEnd: was[1],
+    });
+  }
   t.end();
 });
 
