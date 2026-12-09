@@ -145,6 +145,11 @@ const summaryInput = s.object({
         'The organization’s first tax year (by the year it begins in), which decides the normally test’s rule. Without it the test is undetermined.',
     })
   ),
+  firstTaxYearShort: s.optional(
+    s.boolean(
+      'Matters only in the third tax year. true: the organization was formed after the first day of its first tax year (a short first year), so it is under three years old at the end of its third; false: it existed on that day (the three-year rule). Not given: both the three-year and the two-year rule are run; when they differ the answer is the preparer’s question, not chosen.'
+    )
+  ),
   statedGrossReceipts: s.optional(
     s.array(
       s.object({
@@ -212,7 +217,23 @@ export interface Form990Summary {
     average: string | null;
     limit: string;
     withinLimit: boolean | null;
+    /** Decided over on this year's floor (the year not wholly in the books). */
+    onFloor: boolean;
     missing: string[];
+    /** The third tax year when the first may have been short (both rules). */
+    ageQuestion: {
+      firstTaxYearShort: boolean | null;
+      threeYearWithinLimit: boolean | null;
+      twoYear: {
+        needs: string[];
+        average: string | null;
+        limit: string;
+        withinLimit: boolean | null;
+        missing: string[];
+      };
+      agree: boolean | null;
+      note: string;
+    } | null;
     fromKnownYearsOnly: {
       note: string;
       years: string[];
@@ -531,10 +552,17 @@ export async function form990Summary(
   }
   const range = await fiscalYearRange(fyo, year);
   const from = await booksFrom(fyo);
-  /** Wholly in the books: they start by its first day, or it's the first tax year. */
-  const inBooks = async (y: number) =>
-    y === first ||
-    (from !== null && from <= (await fiscalYearRange(fyo, y)).fromDate);
+  /**
+   * Wholly in the books: they start by its first day; or it's the first tax
+   * year and they start within it (the organization began then). Books
+   * that start after the first tax year don't have it: it is stated.
+   */
+  const inBooks = async (y: number) => {
+    const r = await fiscalYearRange(fyo, y);
+    return y === first
+      ? from === null || from <= r.toDate
+      : from !== null && from <= r.fromDate;
+  };
 
   const stated = new Map<number, YearReceipts>();
   for (const [i, x] of (args.statedGrossReceipts ?? []).entries()) {
@@ -584,7 +612,15 @@ export async function form990Summary(
   const thisYearPl = await incomeAndExpenses(fyo, range);
   const thisYearBooks = thisYearPl.income;
   const thisYear = known.get(year);
-  const normally: NormallyResult = normallyTest(year, first, known);
+  // This year not wholly in the books nor stated: the books' figure so far
+  // is a floor; it can prove the test over, never within.
+  const floor: YearReceipts | null = thisYear
+    ? null
+    : { fiscalYear: year, amount: thisYearBooks, source: 'books-floor' };
+  const normally: NormallyResult = normallyTest(year, first, known, {
+    floor,
+    firstTaxYearShort: args.firstTaxYearShort ?? null,
+  });
   const bs = await balanceSheetAt(fyo, [
     { date: range.toDate, periodStart: range.fromDate },
   ]);
@@ -612,7 +648,7 @@ export async function form990Summary(
     booksFrom: from,
     grossReceipts: {
       amount: fromCents(thisYear?.amount ?? thisYearBooks),
-      source: thisYear?.source ?? 'books',
+      source: thisYear?.source === 'stated' ? 'stated' : 'books',
       complete: !!thisYear,
       ...(thisYear?.source === 'stated'
         ? { fromBooks: fromCents(thisYearBooks) }
@@ -628,7 +664,26 @@ export async function form990Summary(
       average: normally.average === null ? null : fromCents(normally.average),
       limit: fromCents(normally.limit),
       withinLimit: normally.withinLimit,
+      onFloor: normally.onFloor,
       missing: normally.missing,
+      ageQuestion: normally.ageQuestion
+        ? {
+            firstTaxYearShort: normally.ageQuestion.firstTaxYearShort,
+            threeYearWithinLimit: normally.ageQuestion.threeYearWithinLimit,
+            twoYear: {
+              needs: normally.ageQuestion.twoYear.needs.map(String),
+              average:
+                normally.ageQuestion.twoYear.average === null
+                  ? null
+                  : fromCents(normally.ageQuestion.twoYear.average),
+              limit: fromCents(normally.ageQuestion.twoYear.limit),
+              withinLimit: normally.ageQuestion.twoYear.withinLimit,
+              missing: normally.ageQuestion.twoYear.missing,
+            },
+            agree: normally.ageQuestion.agree,
+            note: normally.ageQuestion.note,
+          }
+        : null,
       fromKnownYearsOnly: normally.fromKnownYearsOnly
         ? {
             note: `Not the test: what the years Pacioli has (${normally.fromKnownYearsOnly.years
@@ -745,7 +800,7 @@ export function form990Csv(r: Form990Summary): string {
 export const getForm990Summary: ReadTool = {
   name: 'get_form_990_summary',
   kind: 'read',
-  description: `United States nonprofits (#94, preview): which Form 990 return the organization files for a fiscal year, and why. Only for a company set up with the US nonprofit chart (reportingPack "us-nonprofit"; BUSINESS_RULE_VIOLATION, details.reason FORM_990_NOT_A_NONPROFIT, otherwise). \`grossReceipts\`: the year's income, every income account, closing entries left out (the books net no cost into income, so nothing is subtracted). \`normally\`: the "normally $50,000 or less" test, by the organization's age from \`firstTaxYear\`: its first year alone (75,000), its first two years averaged (60,000), or the three years ending with this one averaged (50,000); each year from the books when wholly in them, else from \`statedGrossReceipts\` (refused for a year in the books); a year nobody has is listed in \`missing\`, never taken as zero, and \`fromKnownYearsOnly\` says what the years it has would give, labelled as not the test. \`totalAssets\` at the year's end. \`returnType\`: "990" when gross receipts reach 200,000; else "990-N" when normally within the limit, whatever the assets (at total assets of 500,000 or more \`mayInstead\` is only "990"); else "990" at total assets of 500,000 or more, "990-EZ" under; "undetermined" when the test lacks a year or firstTaxYear; with \`reasons\`, \`mayInstead\` (a bigger return it may file), \`assumes\` (not a private foundation, a supporting organization, a church) and the dated \`threshold\` row used (\`thresholds\`: the whole table, with source and checkedOn). Amounts are decimal strings in dollars. \`partVIII\`: Part VIII (Statement of Revenue, column A) by line, from the form US-990-PVIII by account number (4320 on 1c, 4140 on 1e, 4130 also on the 1g memo, 4210/4220 on 2, 43xx but 4320/4340 on 8a with 81xx–83xx on 8b, 4340 on 9a with 84xx on 9b, 49xx on 3 and 11), each line with its accounts, \`none\` with why for a line the pack can't fill, \`unmapped\` income accounts, and \`check\` (line GR = 12 + 8b + 9b against grossReceipts). Membership dues (4220) are on line 2; \`duesOnLine1b\` names accounts whose dues are contributions, for line 1b. \`partIX\`: Part IX by line with columns total, program (5xxx), management (6xxx) and fundraising (7xxx), \`unmappedToLine\` (on 24e), \`notInPartIX\` (event, gaming and stock costs, exchange differences, with where they go) and \`check\` against the year's expenses; \`requiredFor: ["990"]\`. ${FORM_990_PREVIEW_NOTE} format "csv": the summary as key,value rows, the preview line first, then Part VIII and Part IX rows.`,
+  description: `United States nonprofits (#94, preview): which Form 990 return the organization files for a fiscal year, and why. Only for a company set up with the US nonprofit chart (reportingPack "us-nonprofit"; BUSINESS_RULE_VIOLATION, details.reason FORM_990_NOT_A_NONPROFIT, otherwise). \`grossReceipts\`: the year's income, every income account, closing entries left out (the books net no cost into income, so nothing is subtracted). \`normally\`: the "normally $50,000 or less" test, by the organization's age from \`firstTaxYear\`: its first year alone (75,000), its first two years averaged (60,000), or the three years ending with this one averaged (50,000); each year from the books when wholly in them, else from \`statedGrossReceipts\` (refused for a year in the books); a year nobody has is listed in \`missing\`, never taken as zero, and \`fromKnownYearsOnly\` says what the years it has would give, labelled as not the test. This year, when not wholly in the books nor stated, is a floor (source "books-floor"): if the years with it are already over the limit, the test is decided over (\`onFloor\`), so not 990-N. In the third tax year, unless \`firstTaxYearShort\` is false, the two-year rule is run too (\`ageQuestion\`): Appendix B goes by age and doesn't say on which date it counts, so when the rules differ the answer is "undetermined", the preparer's question, with both results. \`totalAssets\` at the year's end. \`returnType\`: "990" when gross receipts reach 200,000; else "990-N" when normally within the limit, whatever the assets (at total assets of 500,000 or more \`mayInstead\` is only "990"); else "990" at total assets of 500,000 or more, "990-EZ" under (on a floor: while the whole year stays under 200,000); "undetermined" when the test lacks a year or firstTaxYear, or its rule is the preparer's question; with \`reasons\`, \`mayInstead\` (a bigger return it may file), \`assumes\` (not a private foundation, a supporting organization, a church) and the dated \`threshold\` row used (\`thresholds\`: the whole table, with source and checkedOn). Amounts are decimal strings in dollars. \`partVIII\`: Part VIII (Statement of Revenue, column A) by line, from the form US-990-PVIII by account number (4320 on 1c, 4140 on 1e, 4130 also on the 1g memo, 4210/4220 on 2, 43xx but 4320/4340 on 8a with 81xx–83xx on 8b, 4340 on 9a with 84xx on 9b, 49xx on 3 and 11), each line with its accounts, \`none\` with why for a line the pack can't fill, \`unmapped\` income accounts, and \`check\` (line GR = 12 + 8b + 9b against grossReceipts). Membership dues (4220) are on line 2; \`duesOnLine1b\` names accounts whose dues are contributions, for line 1b. \`partIX\`: Part IX by line with columns total, program (5xxx), management (6xxx) and fundraising (7xxx), \`unmappedToLine\` (on 24e), \`notInPartIX\` (event, gaming and stock costs, exchange differences, with where they go) and \`check\` against the year's expenses; \`requiredFor: ["990"]\`. ${FORM_990_PREVIEW_NOTE} format "csv": the summary as key,value rows, the preview line first, then Part VIII and Part IX rows.`,
   input: summaryInput,
   async run(ctx, args: SummaryInput) {
     const r = await form990Summary(ctx, args);
