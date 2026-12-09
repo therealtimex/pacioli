@@ -730,8 +730,9 @@ test('refusals, by receipt and field; nothing created', async (t) => {
     ['receipts[0].amount'],
     "a VAT invoice whose net + VAT isn't the amount"
   );
-  // #96 (lead r175 Q3): cash collected can't be netted with a VAT-invoice
-  // receipt yet; the refusal names the receipt.
+  // #96 (lead r175 Q3; r179 Q3a: it stays refused): cash collected can't
+  // be netted with a VAT-invoice receipt; the refusal names the receipt and
+  // the two ways round it.
   const netted = await refusal('create_draft_expense_claim', {
     employee: EMP,
     date: '2026-07-15',
@@ -763,10 +764,10 @@ test('refusals, by receipt and field; nothing created', async (t) => {
     ['BUSINESS_RULE_VIOLATION', ['collected'], [1]],
     '#96: collected with a VAT-invoice receipt: refused on collected'
   );
-  t.match(
+  t.equal(
     netted.message,
-    /can't be netted with a VAT-invoice receipt yet \(receipt 1\)/,
-    'it names the receipt'
+    "collected: can't be netted on a claim with a VAT-invoice receipt (receipt 1): file it as two claims, the VAT invoices in one and the other receipts with `collected` in the other; or leave `collected` out and record the cash with its own entry (create_draft_journal_entry)",
+    'it names the receipt and what to do instead: two claims, or the cash in its own entry'
   );
   t.equal(await fyo.db.count('JournalEntry'), before, 'nothing was created');
   t.equal(await fyo.db.count('PurchaseInvoice'), invoicesBefore, 'no invoice');
