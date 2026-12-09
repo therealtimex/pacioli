@@ -26,6 +26,7 @@ function respond(route: ViewRoute) {
         params: ctx.params,
         query: Object.fromEntries(ctx.query.entries()),
         headers: ctx.req.headers,
+        path: ctx.path,
       },
       options
     );

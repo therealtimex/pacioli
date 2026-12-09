@@ -18,7 +18,7 @@
  * are recorded in the company's approver log (`agent_refusals_dismissed`,
  * `agent_token_shown`), never with the token.
  */
-import { authorizeApprover } from '../../agent-tools/approverHttp';
+import { authorizeOwner } from '../../agent-tools/approverHttp';
 import { agentToken } from '../../agent-tools/approvals';
 import { currentCompany, MAIN_COMPANY } from '../../agent-tools/companyContext';
 import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
@@ -37,7 +37,8 @@ import { approverAct } from './cashiers';
 
 function approverOnly(ctx: RouteContext): void {
   try {
-    authorizeApprover(ctx.req.headers);
+    // #95: the owner's (a named approver: OWNER_ONLY; a viewer: 403).
+    authorizeOwner(ctx.req.headers, 'agent-access');
   } catch (e) {
     if (e instanceof AgentToolError)
       throw new HttpError(httpStatusFor(e.code), e.code, e.message);

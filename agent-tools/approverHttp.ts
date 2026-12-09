@@ -110,6 +110,8 @@ import {
   setCompanyTimeZone,
   setRequireSecondApprover,
   samePrincipal,
+  ownerApproverName,
+  setOwnerApproverName,
 } from './selfApproval';
 import { serialized } from './invoke';
 import type {
@@ -243,6 +245,18 @@ const settingsSpec = s.object({
         max: 64,
         description:
           "The company's IANA time zone (e.g. Asia/Ho_Chi_Minh), for times shown to the owner; null: the country's again.",
+      })
+    )
+  ),
+  // #95 (plan-95 §1, lead r93 answer 5): the name the owner's approver
+  // key decides as a Human; once set, the key refuses other Human names
+  // (APPROVER_NAME_MISMATCH). null clears it.
+  ownerApproverName: s.optional(
+    s.nullable(
+      s.string({
+        max: 200,
+        description:
+          "The name the owner's approver key decides as (a Human); null: as given at each decision.",
       })
     )
   ),
@@ -584,6 +598,8 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'approvals',
   'approvals/:id',
   'whoami',
+  // The page's sign-in (GET /api/session): the company, the role.
+  'session',
 ]);
 
 export const VIEWER_NOT_ALLOWED_WORDS =
@@ -1115,6 +1131,7 @@ async function handleDrafting(
           requireSecondApprover: await requiresSecondApprover(fyo),
           purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
           ...(await companyTimeZone(fyo)),
+          ownerApproverName: await ownerApproverName(fyo),
         })),
       },
     };
@@ -1132,11 +1149,12 @@ async function handleDrafting(
   if (
     input.requireSecondApprover === undefined &&
     input.purchaseOrderApprovalAbove === undefined &&
-    input.timeZone === undefined
+    input.timeZone === undefined &&
+    input.ownerApproverName === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove or timeZone',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone or ownerApproverName',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1179,22 +1197,38 @@ async function handleDrafting(
       timeZone === undefined
         ? null
         : await setCompanyTimeZone(fyo, { value: timeZone, ...who });
+    const ownerName =
+      input.ownerApproverName === undefined
+        ? null
+        : await setOwnerApproverName(fyo, {
+            value: input.ownerApproverName,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
         purchaseOrderApprovalAbove: await purchaseOrderApprovalAbove(fyo),
         ...(await companyTimeZone(fyo)),
+        ownerApproverName: await ownerApproverName(fyo),
       },
       changed: Boolean(
-        second?.changed || threshold?.changed || zone?.changed
+        second?.changed ||
+          threshold?.changed ||
+          zone?.changed ||
+          ownerName?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
-        second?.actionId ?? threshold?.actionId ?? zone?.actionId ?? null,
+        second?.actionId ??
+        threshold?.actionId ??
+        zone?.actionId ??
+        ownerName?.actionId ??
+        null,
       actionIds: [
         second?.actionId,
         threshold?.actionId,
         zone?.actionId,
+        ownerName?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

@@ -98,8 +98,11 @@ import {
 } from './approvals';
 import {
   TillCredential,
-  authorizeApprover,
+  authorizeApproverWho,
+  authorizeReader,
   authorizeTill,
+  recordReadBy,
+  type ReaderWho,
 } from './approverHttp';
 import {
   assertSessionVisible,
@@ -384,6 +387,8 @@ export interface ViewRequest {
   params?: Record<string, string | undefined>;
   query?: Record<string, string | undefined>;
   headers: IncomingMessage['headers'];
+  /** #95: the request's path, for the read record. */
+  path?: string;
 }
 
 type Payload = Record<string, unknown>;
@@ -741,9 +746,18 @@ export async function handleViewRequest(
   options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
 ): Promise<{ status: number; payload: unknown }> {
   try {
-    const cred: TillCredential = TILL_VIEWS.includes(request.route)
-      ? authorizeTill(request.headers)
-      : (authorizeApprover(request.headers), { kind: 'approver' });
+    // #95 (plan-95 §2): a viewer reads only VIEWER_VIEWS (the till's
+    // views are never among them); a named approver reads every view the
+    // owner does. Both reads are recorded below, before the answer.
+    let cred: TillCredential = { kind: 'approver' };
+    let who: ReaderWho | null = null;
+    if (TILL_VIEWS.includes(request.route)) {
+      cred = authorizeTill(request.headers);
+      if (cred.kind === 'approver')
+        who = authorizeApproverWho(request.headers, request.route).who;
+    } else {
+      who = authorizeReader(request.headers, request.route).who;
+    }
     if (request.method !== 'GET') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -758,6 +772,12 @@ export async function handleViewRequest(
       );
     }
     const query = request.query ?? {};
+    if (who)
+      await recordReadBy(fyo, who, {
+        route: request.route,
+        path: request.path ?? `/api/view/${request.route}`,
+        query,
+      });
     const payload = await ROUTES[request.route](
       fyo,
       query,
@@ -2718,7 +2738,7 @@ export async function handleSourceFileRequest(
     body: Buffer.from(JSON.stringify(payload)),
   });
   try {
-    authorizeApprover(request.headers);
+    authorizeApproverWho(request.headers, 'source-file');
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
@@ -2821,7 +2841,7 @@ export async function handlePartyStatementPdfRequest(
   options: { getFyo: () => Fyo | null | Promise<Fyo | null> }
 ): Promise<SourceFileResponse> {
   try {
-    authorizeApprover(request.headers);
+    authorizeApproverWho(request.headers, 'party-statement.pdf');
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       throw new AgentToolError(
         'METHOD_NOT_ALLOWED',
