@@ -26,6 +26,7 @@ Used only when `PACIOLI_DB` does not exist yet (new company):
 | `PACIOLI_COUNTRY` | `United States` (any key of `fixtures/countryInfo.json`) |
 | `PACIOLI_CURRENCY` | from the country (SetupWizard formula) |
 | `PACIOLI_CHART_OF_ACCOUNTS` | from the country, else `Standard Chart of Accounts` |
+| `PACIOLI_ORGANIZATION_TYPE` | the default chart's type (#107/#98: Vietnam `tt133`; the US `c-corp`; other countries none). It decides the chart; a type without a pack yet is refused, naming its issue. See `agent-tools/APPROVALS.md` |
 | `PACIOLI_FISCAL_YEAR_START` / `_END` | from the country (`YYYY-MM-DD`); calendar year if the country has none |
 | `PACIOLI_FULLNAME` | `Pacioli` |
 | `PACIOLI_EMAIL` | `books@example.com` |
@@ -59,11 +60,15 @@ starts with no company:
 - `GET /api/setup/company` (no credentials) gives `setupNeeded`, the claim
   state, the fields `POST` takes, and the countries offered, each with its
   currency, fiscal year start (MM-DD), date format, time zone (#84: null
-  when the country has several), charts and default chart. Once a company
-  exists it answers `{ "setupNeeded": false }` only;
+  when the country has several), charts and default chart, and (#107/#98)
+  its `organizationTypes` (each with `available`, its `chartOfAccounts`, or
+  the `issue` that brings its pack) and `defaultOrganizationType`. Once a
+  company exists it answers `{ "setupNeeded": false }` only;
 - `POST /api/setup/company` `{ companyName, country, currency?,
-  fiscalYearStart?, fiscalYearEnd?, chartOfAccounts?, timeZone? }` creates
-  it, once, with the same defaults as the variables would (the `PACIOLI_*`
+  fiscalYearStart?, fiscalYearEnd?, chartOfAccounts?, timeZone?,
+  organizationType? }` creates it, once (a type decides the chart; one
+  without a pack yet is refused on `field: organizationType`, naming its
+  issue; a chart given with it must be its own), with the same defaults as the variables would (the `PACIOLI_*`
   values fill what the page leaves out). It needs `Authorization: Bearer
   <approver token>` (the agent token is refused), and in plugin mode
   (`PACIOLI_SETUP_CLAIM_FILE` set) the approver token shown on `/setup`

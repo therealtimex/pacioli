@@ -99,6 +99,10 @@ import {
   validationError,
 } from './errors';
 import {
+  organizationTypeSettings,
+  setOrganizationType,
+} from './organizationType';
+import {
   AGENT_APPROVAL_BATCH,
   BATCH_ID,
   BatchStatus,
@@ -373,6 +377,15 @@ const settingsSpec = s.object({
           'Whom the agent drafts for: "owner" or a named approver\'s sign-in (APC-…); their own approval of an agent\'s request is a self-approval. null: unknown.',
       })
     )
+  ),
+  // #107/#98 (core r95): the organization's type, the owner's only; it
+  // decides the chart (agent-tools/organizationType.ts).
+  organizationType: s.optional(
+    s.string({
+      max: 40,
+      description:
+        "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's.",
+    })
   ),
   approverId: s.string({ max: 200 }),
   approverKind: s.enum(['human', 'delegate'] as const),
@@ -1270,6 +1283,7 @@ async function handleDrafting(
           ...(await companyTimeZone(fyo)),
           ownerApproverName: await ownerApproverName(fyo),
           agentDraftsFor: await agentDraftsFor(fyo),
+          ...(await organizationTypeSettings(fyo)),
         })),
       },
     };
@@ -1289,11 +1303,12 @@ async function handleDrafting(
     input.purchaseOrderApprovalAbove === undefined &&
     input.timeZone === undefined &&
     input.ownerApproverName === undefined &&
-    input.agentDraftsFor === undefined
+    input.agentDraftsFor === undefined &&
+    input.organizationType === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName or agentDraftsFor',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor or organizationType',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1350,6 +1365,13 @@ async function handleDrafting(
             value: input.agentDraftsFor,
             ...who,
           });
+    const orgType =
+      input.organizationType === undefined
+        ? null
+        : await setOrganizationType(fyo, {
+            value: input.organizationType,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1357,13 +1379,15 @@ async function handleDrafting(
         ...(await companyTimeZone(fyo)),
         ownerApproverName: await ownerApproverName(fyo),
         agentDraftsFor: await agentDraftsFor(fyo),
+        ...(await organizationTypeSettings(fyo)),
       },
       changed: Boolean(
         second?.changed ||
           threshold?.changed ||
           zone?.changed ||
           ownerName?.changed ||
-          draftsFor?.changed
+          draftsFor?.changed ||
+          orgType?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -1372,6 +1396,7 @@ async function handleDrafting(
         zone?.actionId ??
         ownerName?.actionId ??
         draftsFor?.actionId ??
+        orgType?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -1379,6 +1404,7 @@ async function handleDrafting(
         zone?.actionId,
         ownerName?.actionId,
         draftsFor?.actionId,
+        orgType?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));

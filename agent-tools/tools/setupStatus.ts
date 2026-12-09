@@ -6,6 +6,7 @@
  * `setupStatus`); every other tool is unavailable until then.
  */
 import { companyCurrency } from '../helpers';
+import { storedOrganizationType } from 'models/organizationType';
 import { s } from '../spec';
 import { ReadTool } from '../types';
 
@@ -31,12 +32,12 @@ export const getSetupStatusTool: ReadTool = {
   name: SETUP_STATUS_TOOL,
   kind: 'read',
   description:
-    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, fiscal year start and end, date format). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. Read-only.',
+    'Whether the company exists. With one: setupNeeded false and the company (name, country, currency, fiscal year start and end, date format, organizationType: #107/#98, the type of organization, else null). With none yet (a server started for the setup page): setupNeeded true and whether the approver token has been shown (claimDone); the Human creates the company on the setup page, which agents cannot do, and every other tool answers SERVICE_UNAVAILABLE until then. Read-only.',
   input: s.object({}),
-  run(ctx) {
+  async run(ctx) {
     const { fyo } = ctx;
     const settings = fyo.singles.AccountingSettings;
-    return Promise.resolve({
+    return {
       setupNeeded: false,
       company: {
         name: (settings?.companyName as string) ?? null,
@@ -45,7 +46,9 @@ export const getSetupStatusTool: ReadTool = {
         fiscalYearStart: iso(settings?.fiscalYearStart),
         fiscalYearEnd: iso(settings?.fiscalYearEnd),
         dateFormat: (fyo.singles.SystemSettings?.dateFormat as string) ?? null,
+        // #107/#98 (core r95): the organization's type, else null.
+        organizationType: await storedOrganizationType(fyo),
       },
-    });
+    };
   },
 };

@@ -57,7 +57,12 @@ import {
   timeZoneName,
   timeZoneRefusal,
 } from 'models/companyTimeZone';
-import { NewCompanyOptions } from '../core';
+import {
+  NewCompanyOptions,
+  SetupInputError,
+  setupChartName,
+  typedChart,
+} from '../core';
 import { HttpError, RouteContext, Router } from '../http';
 import { agentRefusalsView, RefusalReason } from '../agentRefusals';
 import { bindingOf, contestOf } from '../workspaceBinding';
@@ -252,6 +257,7 @@ const FIELDS = [
   'fiscalYearEnd',
   'chartOfAccounts',
   'timeZone',
+  'organizationType',
 ] as const;
 
 async function create(ctx: RouteContext) {
@@ -288,6 +294,22 @@ async function create(ctx: RouteContext) {
           }`
         );
       newCompany.timeZone = zone;
+    }
+    // #107/#98 (core r95): the type (and the chart it decides) checked
+    // before the company's folder is made, so a refused one leaves none.
+    try {
+      const typed = typedChart(
+        newCompany.country,
+        newCompany.organizationType,
+        newCompany.chartOfAccounts
+          ? setupChartName(newCompany.country, newCompany.chartOfAccounts)
+          : undefined
+      );
+      if (typed) newCompany.chartOfAccounts = typed.chartOfAccounts;
+    } catch (e) {
+      if (e instanceof SetupInputError)
+        throw new HttpError(400, 'company_fields', e.message);
+      throw e;
     }
     const who = ownerAct(body, true);
     const before = companies().length;
