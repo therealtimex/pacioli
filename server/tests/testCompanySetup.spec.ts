@@ -122,8 +122,12 @@ test('page mode, no company file: the server waits for the setup page', async (t
   );
   t.deepEqual(
     vn.charts,
-    ['Vietnam - Hệ thống tài khoản TT133', 'Standard Chart of Accounts'],
-    "Vietnam's charts: its own and the standard one"
+    [
+      'Vietnam - Hệ thống tài khoản TT133',
+      'Vietnam - Hệ thống tài khoản TT99',
+      'Standard Chart of Accounts',
+    ],
+    "Vietnam's charts: TT133 (the default), TT99 (#110) and the standard one"
   );
   const us = status.json.countries.find((c: Any) => c.name === 'United States');
   t.deepEqual(
@@ -134,7 +138,7 @@ test('page mode, no company file: the server waits for the setup page', async (t
   t.deepEqual(
     us.charts,
     ['United States - Nonprofit (net assets)', 'Standard Chart of Accounts'],
-    "#89: the US offers the nonprofit chart next to the standard one (the standard one stays the default)"
+    '#89: the US offers the nonprofit chart next to the standard one (the standard one stays the default)'
   );
 
   const books = await call(

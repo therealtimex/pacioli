@@ -18,7 +18,8 @@ import type {
   AccountTableDefinition,
   FormDefinition,
 } from 'regional/forms/types';
-import { fieldError } from '../errors';
+import { storedOrganizationType } from 'models/organizationType';
+import { AgentToolError, fieldError } from '../errors';
 import {
   EvaluatedAccountTable,
   evaluateAccountTable,
@@ -40,6 +41,34 @@ export const STATUTORY_FORM_CSV_LAYOUT = [
   '<one row per line: label, code, note, the amounts>',
 ] as const;
 
+/**
+ * #110: refuses a form not for the company's organization type (Circular
+ * 133's forms on a Circular 99 company): its figures would leave out the
+ * accounts only that chart has. `what` names what was asked for.
+ */
+export async function assertFormForCompany(
+  fyo: Fyo,
+  def: Pick<FormDefinition, 'id' | 'appliesTo'>,
+  what = def.id
+): Promise<void> {
+  const except = def.appliesTo.exceptOrganizationTypes ?? [];
+  if (!except.length) return;
+  const type = await storedOrganizationType(fyo);
+  if (!type || !except.includes(type)) return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    type === 'tt99'
+      ? `${what}: ${def.id} is a Circular 133 form, and this company keeps its books on Circular 99/2025 (organization type tt99). Read on its chart, it would leave out 521, 641 and the other accounts only Circular 99 has. Circular 99's own forms (B01-DN, B02-DN, B03-DN) come in a later round of #110. Nothing was read.`
+      : `${what}: ${def.id} is not for organization type ${type}. Nothing was read.`,
+    {
+      field: 'form',
+      reason: 'FORM_NOT_FOR_ORGANIZATION_TYPE',
+      form: def.id,
+      organizationType: type,
+    }
+  );
+}
+
 async function applies(
   fyo: Fyo,
   def: Pick<FormDefinition, 'appliesTo'>
@@ -48,6 +77,11 @@ async function applies(
     | string
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
+  const except = def.appliesTo.exceptOrganizationTypes ?? [];
+  if (except.length) {
+    const type = await storedOrganizationType(fyo);
+    if (type && except.includes(type)) return false;
+  }
   for (const name of def.appliesTo.accountNames ?? []) {
     if (!(await fyo.db.exists('Account', name))) return false;
   }
@@ -65,7 +99,7 @@ export const listStatutoryFormsTool: ReadTool = {
   name: 'list_statutory_forms',
   kind: 'read',
   description:
-    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart). Read one with get_statutory_form.',
+    'The statutory forms the regional packs define (e.g. Vietnam\'s B01a-DNN, B02-DNN, B03-DNN and F01-DNN under Circular 133, India\'s Schedule III balance sheet and statement of profit and loss): id, name in the local language and English, the rule it follows, kind ("position": at a date, give asOf; "period": give fromDate and toDate), columns, status ("preview" until a local accountant has reviewed the mapping, with the note), the ties it checks (`checks`: id, label, the two lines), and whether it applies to this company (its country and chart; Circular 133\'s forms don\'t apply to a company on Circular 99, organization type tt99, #110). Read one with get_statutory_form.',
   input: s.object({}),
   async run(ctx) {
     const entries = new Map<string, Record<string, unknown>>();
@@ -237,6 +271,7 @@ export async function readStatutoryForm(
       'NOT_FOUND'
     );
   }
+  await assertFormForCompany(ctx.fyo, def);
   if (def.kind === 'position' && (args.fromDate || args.toDate)) {
     throw fieldError(
       'fromDate',
@@ -279,7 +314,7 @@ export const getStatutoryFormTool: ReadTool = {
   name: 'get_statutory_form',
   kind: 'read',
   description:
-    'Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year\'s end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool\'s figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement\'s lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout "accountTable") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn`; a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is "preview" until a local accountant has reviewed it. format "csv": the form in its own layout and language.',
+    'Evaluate a statutory form (list_statutory_forms) from the live ledger: for a position form give asOf, for a period form fromDate and toDate. Its columns follow the form (Vietnam B01a: Số cuối năm at asOf, Số đầu năm at the previous fiscal year\'s end; B02: Năm nay, Năm trước = the same dates a year earlier). Every line has its code, labels (local and English), note, the amount per column, its `source` as the form defines it (accounts by code with a measure and side, a formula over other lines, a statement tool\'s figure, or none with the reason), and `trace`: per column, the accounts (and parties) and amounts it was built from, so an accountant can check the mapping. Account figures come from get_trial_balance (live rows, company currency; by party for accounts split by sign; without closing entries for a period form that says so), statement figures from the statement tools, and cash flow figures (B03-DNN) from get_cash_flow_statement\'s lines and accounts; a line only a check reads has checkOnly: true and is not printed. An account table (VN-F01-DNN, form.layout "accountTable") has one line per account (code = the account number) from get_trial_balance_tt133, levels 1 and 2, then the total TC, in six columns (openingDebit, openingCredit, periodDebit, periodCredit, closingDebit, closingCredit); its checks compare two columns of TC (`columns`). `checks` holds the ties the form declares (e.g. B01a 200 = 500: total assets = total sources), each with `ties` (every column), `difference` (lines[0] − lines[1], current column) and `byColumn`; a page shows them as they are, and a check that does not tie points at `leftOut` or `coverage`. `coverage` lists the chart accounts no line takes (`unmapped`), takes twice on the same side (`overlapping`) or on one side only (`oneSided`); `leftOut` the unmapped ones with figures in a column. `form.status` is "preview" until a local accountant has reviewed it. A form not for the company\'s organization type (Circular 133\'s forms on a Circular 99 company, tt99) is refused: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE. format "csv": the form in its own layout and language.',
   input: formInput,
   async run(ctx, args: InferShape<typeof formInput.shape>) {
     const read = await readStatutoryForm(ctx, args);
