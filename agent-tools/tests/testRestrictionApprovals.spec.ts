@@ -327,6 +327,32 @@ test('P1: a release previews as two 4800 rows, one naming the restriction; the s
   t.end();
 });
 
+test('P1: two restrictions on one account and side in one entry: a posting row each', async (t) => {
+  const out = await write('create_draft_journal_entry', {
+    date: '2026-03-12',
+    lines: [
+      { account: bank, debit: '30.00' },
+      { account: acc('4110'), credit: '10.00', donorRestriction: CAMP },
+      { account: acc('4110'), credit: '20.00', donorRestriction: GALA },
+    ],
+  });
+  const req = await write('request_approval', {
+    schemaName: 'JournalEntry',
+    name: out.name,
+  });
+  t.deepEqual(
+    (req.approval.posting as Any[])
+      .filter((l) => l.account === acc('4110'))
+      .map((l) => [l.donorRestriction ?? null, l.credit]),
+    [
+      [CAMP, '10.00'],
+      [GALA, '20.00'],
+    ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    'two 4110 rows, CAMP 10 and GALA 20, not one of 30 (as the ledger splits them)'
+  );
+  t.end();
+});
+
 test('P1: a document naming no restriction: content and posting have no restriction key (hashes as before)', async (t) => {
   const g = await gift('2026-03-11', '15.00');
   const doc = await fyo.doc.getDoc('JournalEntry', g);
@@ -535,33 +561,37 @@ test('a pre-#90 approval (a file made at 1d7ef9b6): still current, and it posts 
   old.store.appVersion = '0.37.0';
   registerPostingGate(old, approvalsPostingGate);
   await initializeInstance(dbPath, false, '', old);
-  const ids = (
-    (await old.db.getAllRaw('AgentApproval', {
-      fields: ['name', 'status'],
-      filters: { referenceType: 'JournalEntry', referenceName: 'JV-1001' },
-    })) as Any[]
-  )
-    .filter((a) => a.status === 'approved')
-    .map((a) => a.name);
-  const shown = (await invokeAgentTool(old, 'get_approval', { id: ids[0] }))
-    .result as Any;
-  t.deepEqual(
-    [ids.length, shown.current, shown.effectiveStatus],
-    [1, true, 'approved'],
-    "JV-1001's approval: current (its content hash unchanged by #90)"
-  );
-  await invokeAgentTool(old, 'submit_document', {
-    idempotencyKey: 'dra-old-submit-1',
-    agentId: 'restriction-approvals-agent',
-    reason: 'old approval',
-    schemaName: 'JournalEntry',
-    name: 'JV-1001',
-  });
-  t.ok(
-    (await old.doc.getDoc('JournalEntry', 'JV-1001')).submitted,
-    'JV-1001 posted under it'
-  );
-  await old.close();
+  // Closed whatever happens: an open file keeps the run from exiting.
+  try {
+    const ids = (
+      (await old.db.getAllRaw('AgentApproval', {
+        fields: ['name', 'status'],
+        filters: { referenceType: 'JournalEntry', referenceName: 'JV-1001' },
+      })) as Any[]
+    )
+      .filter((a) => a.status === 'approved')
+      .map((a) => a.name);
+    const shown = (await invokeAgentTool(old, 'get_approval', { id: ids[0] }))
+      .result as Any;
+    t.deepEqual(
+      [ids.length, shown.current, shown.effectiveStatus],
+      [1, true, 'approved'],
+      "JV-1001's approval: current (its content hash unchanged by #90)"
+    );
+    await invokeAgentTool(old, 'submit_document', {
+      idempotencyKey: 'dra-old-submit-1',
+      agentId: 'restriction-approvals-agent',
+      reason: 'old approval',
+      schemaName: 'JournalEntry',
+      name: 'JV-1001',
+    });
+    t.ok(
+      (await old.doc.getDoc('JournalEntry', 'JV-1001')).submitted,
+      'JV-1001 posted under it'
+    );
+  } finally {
+    await old.close();
+  }
   t.end();
 });
 
