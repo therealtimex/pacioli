@@ -7637,8 +7637,9 @@ test('ui r16: printing, the signed entered unit and a form that does not tie, wi
     [
       {
         column: 'current',
-        left: { code: '200', amount: '85000000.00' },
-        right: { code: '500', amount: '565000000.00' },
+        // ui r142: each side names its column (F01-DNN's differ).
+        left: { code: '200', amount: '85000000.00', column: 'current' },
+        right: { code: '500', amount: '565000000.00', column: 'current' },
         difference: '-480000000.00',
       },
     ],

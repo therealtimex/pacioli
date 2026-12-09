@@ -31,7 +31,8 @@ import {
   isIndia,
 } from '../lib/gst';
 import { amt, day } from '../lib/format';
-import { api, token } from '../lib/useApi';
+import { api, handleError, token } from '../lib/useApi';
+import { downloadBytes } from '../lib/download';
 import { useLoad } from '../lib/useLoad';
 import { usePeriod } from '../lib/period';
 import Alert from '../components/ui/Alert.vue';
@@ -131,6 +132,32 @@ async function csv() {
       params('csv')
     )
   ).statutoryForm.csv;
+}
+
+/**
+ * ui r142 (core2 r120, issue 108): the form as a PDF, for an approver (the
+ * owner or a named approver; the server refuses a viewer, so a viewer
+ * isn't offered it).
+ */
+const canPdf = computed(() => session.role === 'approver');
+const pdfBusy = ref(false);
+const pdfError = ref('');
+async function savePdf() {
+  if (!chosen.value) return;
+  pdfBusy.value = true;
+  pdfError.value = '';
+  try {
+    const f = chosen.value;
+    const p = await api.formPdf(token(), {
+      form: f.id,
+      ...formParams(f.kind, period.value.from, period.value.to),
+    });
+    downloadBytes(p.bytes, p.fileName ?? `${chosen.value.id}.pdf`);
+  } catch (err) {
+    pdfError.value = handleError(err);
+  } finally {
+    pdfBusy.value = false;
+  }
 }
 
 function setForm(id: string) {
@@ -264,7 +291,19 @@ watch([chosen, period], (n, o) => {
           )
         "
       />
+      <Button
+        v-if="chosen && !isGstr1 && canPdf"
+        variant="outline"
+        size="sm"
+        :loading="pdfBusy"
+        data-test="form-pdf"
+        @click="savePdf"
+        >{{ t('forms.pdf') }}</Button
+      >
     </div>
+    <Alert v-if="pdfError" tone="error" data-test="form-pdf-error">{{
+      pdfError
+    }}</Alert>
 
     <Gstr1Tables v-if="isGstr1" :from="period.from" :to="period.to" />
     <Alert v-if="form.error.value" tone="error">{{ form.error.value }}</Alert>

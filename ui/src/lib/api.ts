@@ -193,6 +193,27 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   async function statementPdf(
     token: string,
     params: Record<string, string | null | undefined>
+  ) {
+    return viewPdf(token, 'party-statement.pdf', params);
+  }
+
+  /**
+   * ui r142 (core2 r120, issue 108): a statutory form as a PDF (`GET
+   * /api/view/statutory-form.pdf?form&asOf|from&to`), for an approver
+   * only (the owner or a named approver; a viewer is refused).
+   */
+  async function formPdf(
+    token: string,
+    params: Record<string, string | null | undefined>
+  ) {
+    return viewPdf(token, 'statutory-form.pdf', params);
+  }
+
+  /** A view's PDF: the bytes, the token in the Authorization header. */
+  async function viewPdf(
+    token: string,
+    route: string,
+    params: Record<string, string | null | undefined>
   ): Promise<{
     bytes: Uint8Array;
     mediaType: string;
@@ -203,15 +224,12 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
       if (v !== null && v !== undefined && v !== '') qs.set(k, v);
     let res: Response;
     try {
-      res = await fetchImpl(
-        `${base}api/view/party-statement.pdf?${qs.toString()}`,
-        {
-          method: 'GET',
-          headers: { authorization: `Bearer ${token}` },
-          cache: 'no-store',
-          credentials: 'omit',
-        }
-      );
+      res = await fetchImpl(`${base}api/view/${route}?${qs.toString()}`, {
+        method: 'GET',
+        headers: { authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        credentials: 'omit',
+      });
     } catch (err) {
       throw new ApiError(
         0,
@@ -392,6 +410,7 @@ export function createApi(base = '', fetchImpl: Fetch = (...a) => fetch(...a)) {
   return {
     sourceFile,
     statementPdf,
+    formPdf,
     createCompany,
     till,
     /**

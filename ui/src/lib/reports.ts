@@ -535,9 +535,17 @@ export interface StatutoryForm {
     id: string;
     label: unknown;
     lines: [string, string];
+    /** core2 r120 (issue 108): an account table's check: two columns of a line. */
+    columns?: [string, string];
     ties: boolean;
     difference: string;
-    byColumn: { column: string; ties: boolean; difference: string }[];
+    /** `against`: the column this one is checked against (F01-DNN). */
+    byColumn: {
+      column: string;
+      against?: string;
+      ties: boolean;
+      difference: string;
+    }[];
   }[];
   /**
    * r40 (#24): what the statements it reads say for the preparer, per
@@ -763,8 +771,9 @@ export function contactChange(
 
 export interface TieProblem {
   column: string;
-  left: { code: string; amount: string };
-  right: { code: string; amount: string };
+  /** ui r142: each side's column too (F01-DNN: debit against credit). */
+  left: { code: string; amount: string; column: string };
+  right: { code: string; amount: string; column: string };
   /** left − right, exactly. */
   difference: string;
 }
@@ -774,6 +783,10 @@ export interface TieProblem {
  * lines that must be equal, e.g. B01a 200 = 500): each column whose
  * `byColumn` entry does not tie. The page keeps no rule of its own; an
  * engine without checks gives none.
+ *
+ * ui r142 (core2 r120, issue 108): an account table's check (F01-DNN) is two
+ * columns of one line, the total's debit `against` its credit: each side
+ * reads its own column.
  */
 export function formTieProblems(f: StatutoryForm): TieProblem[] {
   const amount = (code: string, column: string) =>
@@ -784,8 +797,16 @@ export function formTieProblems(f: StatutoryForm): TieProblem[] {
       if (!col.ties)
         out.push({
           column: col.column,
-          left: { code: c.lines[0], amount: amount(c.lines[0], col.column) },
-          right: { code: c.lines[1], amount: amount(c.lines[1], col.column) },
+          left: {
+            code: c.lines[0],
+            amount: amount(c.lines[0], col.column),
+            column: col.column,
+          },
+          right: {
+            code: c.lines[1],
+            amount: amount(c.lines[1], col.against ?? col.column),
+            column: col.against ?? col.column,
+          },
           difference: col.difference,
         });
   return out;
@@ -804,14 +825,23 @@ export function tieLines(
   }
 ): string[] {
   return problems.map((p) =>
-    deps.t('forms.tie.line', {
-      column: deps.columnLabel(p.column),
-      left: p.left.code,
-      leftAmount: deps.amt(p.left.amount),
-      right: p.right.code,
-      rightAmount: deps.amt(p.right.amount),
-      difference: deps.amt(p.difference),
-    })
+    p.left.column !== p.right.column
+      ? deps.t('forms.tie.columns', {
+          line: p.left.code,
+          leftColumn: deps.columnLabel(p.left.column),
+          leftAmount: deps.amt(p.left.amount),
+          rightColumn: deps.columnLabel(p.right.column),
+          rightAmount: deps.amt(p.right.amount),
+          difference: deps.amt(p.difference),
+        })
+      : deps.t('forms.tie.line', {
+          column: deps.columnLabel(p.column),
+          left: p.left.code,
+          leftAmount: deps.amt(p.left.amount),
+          right: p.right.code,
+          rightAmount: deps.amt(p.right.amount),
+          difference: deps.amt(p.difference),
+        })
   );
 }
 
