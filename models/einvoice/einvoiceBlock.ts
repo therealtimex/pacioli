@@ -467,7 +467,11 @@ export async function assertCancellableEInvoice(invoice: Doc): Promise<void> {
         which ? ` (${which})` : ''
       }${
         status === 'awaiting-code' ? " and awaits the tax authority's code" : ''
-      }. An issued e-invoice is ${correct}, and Pacioli doesn't issue those yet (#114). Nothing was cancelled.`,
+      }. An issued e-invoice is ${correct}: ${
+        invoice.returnAgainst
+          ? "it is the credit note's adjusting e-invoice, and correcting that takes another adjusting e-invoice, which Pacioli doesn't issue yet (#114)"
+          : 'post a credit note against it, which Pacioli issues as an adjusting e-invoice (a replacing one comes later, #114)'
+      }. Nothing was cancelled.`,
       einvoice
     );
   }

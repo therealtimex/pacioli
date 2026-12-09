@@ -105,7 +105,8 @@ E-invoicing is off until the company sets a provider and `einvoiceFrom` (tools r
   - **It isn't posted while the original's e-invoice isn't issued**, whatever posts it (`EINVOICE_PENDING`: the original is posted and not sent yet, queued, being sent, its fate unknown, or waiting for the tax authority's code; `EINVOICE_ORIGINAL_NOT_ISSUED`: refused). An adjusting e-invoice names the original's number.
   - A credit note against an invoice Pacioli never issued (posted before e-invoicing, or issued elsewhere) posts as before, with no block.
   - A credit note's own cancel follows the rule above, from its own e-invoice record.
-  - Sending the adjusting e-invoice is round 6a's tools part.
+  - The sweep then issues the credit note as an adjusting e-invoice (tools r138, `agent-tools/einvoice/adjusting.ts`).
+  - The cancel refusal's words now point an issued invoice to a credit note.
 
 ### Default accounts
 

@@ -611,6 +611,11 @@ test("the credit note's own cancel: refused while its adjusting record is pendin
     ['EInvoiceCancelError', 'EINVOICE_ISSUED', rec.name],
     `issued: the core refuses it: ${e?.message}`
   );
+  t.ok(
+    String(e?.message).includes("the credit note's adjusting e-invoice") &&
+      !String(e?.message).includes('post a credit note against it'),
+    "the words: a credit note's own e-invoice is an adjusting one"
+  );
   await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
     name: rec.name,
     status: 'queued',
