@@ -33,6 +33,7 @@ import {
   getApproval,
   listApprovalRecords,
 } from '../approvals';
+import { decideBatch } from '../batches';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
@@ -405,6 +406,77 @@ test('the cancel at request time: issued or maybe issued is refused; refused by 
     (await getApproval(fyo, ok))!.contentHash,
     'it signs the cancel as usual'
   );
+});
+
+// r184 (verify r138 S3-1): the batch paths name the moved block too.
+test('a batch: decideBatch and submit_batch name the moved e-invoice block', async (t) => {
+  const n = await draft('2026-06-04');
+  const batchOf = async () =>
+    (
+      await run('request_batch_approval', {
+        documents: [{ schemaName: SI, name: n }],
+      })
+    ).batch.id as string;
+  const approveBatch = (id: string) =>
+    decideBatch(
+      fyo,
+      id,
+      {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      TOKEN
+    );
+  const b1 = await batchOf();
+  await setParty({ email: 'mua2@example.vn' });
+  const e = await refusal(approveBatch(b1));
+  t.deepEqual(
+    [e?.code, e?.details?.notCurrent?.[0]?.einvoiceMoved],
+    ['APPROVAL_STALE', ['einvoice.buyer.email']],
+    `decideBatch: ${e?.message}`
+  );
+  t.ok(
+    String(e?.message).includes(
+      `${SI} ${n}: changed (what its e-invoice prints moved: einvoice.buyer.email (the buyer’s email))`
+    ),
+    'its words name it'
+  );
+
+  // b1 rejected: the gate names a document's first stale batch, whichever
+  // is submitted (as before r184).
+  await decideBatch(
+    fyo,
+    b1,
+    {
+      decision: 'reject',
+      approverId: 'human-1',
+      approverKind: 'human',
+      reason: 'stale',
+    },
+    TOKEN
+  );
+  const b2 = await batchOf();
+  await approveBatch(b2);
+  await setSettings({ einvoiceSeries: '1C26TCC' });
+  const out = await run('submit_batch', { batchId: b2 });
+  const st = out.stoppedAt;
+  t.deepEqual(
+    [st?.code, st?.details?.einvoiceMoved],
+    ['APPROVAL_STALE', ['einvoice.series']],
+    `submit_batch: ${st?.error}`
+  );
+  t.ok(
+    String(st?.error).includes(
+      'What its e-invoice prints moved since: einvoice.series'
+    ) && !String(st?.error).includes('Likely cause'),
+    'the cause is the moved block, not the batch order'
+  );
+  t.equal(Number(await fyo.getValue(SI, n, 'submitted')), 0, 'not posted');
+  await setSettings({ einvoiceSeries: '1C26TAA' });
+  await run('submit_batch', { batchId: b2 });
+  t.equal(Number(await fyo.getValue(SI, n, 'submitted')), 1, 'back: posted');
 });
 
 test('cleanup', async () => {

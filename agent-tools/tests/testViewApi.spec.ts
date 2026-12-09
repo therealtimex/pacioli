@@ -178,6 +178,7 @@ const ROUTES = [
   '/api/view/vat-return?period=2026-Q3',
   // pit-return reads with POST (r183): pinned in its own test.
   '/api/view/cit-quarters?year=2026&annualEstimate=0',
+  '/api/view/cit-return?year=2026',
   '/api/view/bank',
   '/api/view/bank/lines',
   '/api/view/agent-actions',
@@ -976,6 +977,31 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
     month.body.details.reason,
     'PIT_RETURN_QUARTERLY_ONLY',
     'pit-return for a month'
+  );
+  // #109 part 3 (r184): cit-return = get_cit_return; the list split.
+  const ret = await api(
+    '/api/view/cit-return?year=2026&rate=17&nonDeductibleAccounts=811,%20642'
+  );
+  t.equal(ret.status, 200);
+  t.deepEqual(
+    ret.body.citReturn,
+    await run('get_cit_return', {
+      year: 2026,
+      rate: '17',
+      nonDeductibleAccounts: ['811', '642'],
+    }),
+    'cit-return = get_cit_return, the accounts split on commas'
+  );
+  const retEarly = await api('/api/view/cit-return?year=2025');
+  t.deepEqual(
+    [retEarly.status, retEarly.body.details.reason],
+    [422, 'CIT_RETURN_FORM_NOT_VERIFIED'],
+    'cit-return before 2026: refused with its reason'
+  );
+  t.equal(
+    (await api('/api/view/cit-return?year=26')).body.details.field,
+    'year',
+    'cit-return: a year that is not YYYY'
   );
   const badYear = await api('/api/view/cit-quarters?year=26&annualEstimate=0');
   t.equal(badYear.body.details.field, 'year', 'a year that is not YYYY');

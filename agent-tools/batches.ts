@@ -52,7 +52,9 @@ import {
   firstDrafter,
   pricingDependent,
   passedOverOnRequest,
+  signedEInvoiceChanges,
 } from './approvals';
+import { einvoiceMovedWords } from './einvoiceApproval';
 import type { SignatureCheck } from './approvals';
 import { documentFacts, overviewOf, paymentSettles } from './approvalOverview';
 import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
@@ -1944,6 +1946,8 @@ type NotCurrentItem = {
   pricingDrift?: string[];
   /** #86 S3-5: the same, as facts a page words in its own language. */
   pricingDriftFacts?: DriftFact[];
+  /** #114 (r184, verify r138 S3-1): what its e-invoice prints moved. */
+  einvoiceMoved?: string[];
 };
 
 /**
@@ -2120,13 +2124,28 @@ export async function decideBatch(
     const projection: Projection = { foreign: [], stock: [] };
     for (const i of items) {
       const state = await itemState(fyo, i, projection);
-      if (state !== 'current')
+      if (state !== 'current') {
+        // r184 (verify r138 S3-1): name the e-invoice block that moved, as
+        // the single approval's decision does.
+        const moved =
+          state === 'changed'
+            ? signedEInvoiceChanges(
+                i.snapshot,
+                documentContentOf(
+                  approvalContent(
+                    await loadProjected(fyo, i.schemaName, i.name),
+                    'submit'
+                  )
+                )?.einvoice
+              )
+            : [];
         notCurrent.push({
           schemaName: i.schemaName,
           name: i.name,
           status: state,
+          ...(moved.length ? { einvoiceMoved: moved } : {}),
         });
-      else {
+      } else {
         // #86 (lead r165): nor one whose pricing or loyalty redemption
         // posting would refuse (APPROVAL_STALE there too).
         const drift = await itemPricingDrift(fyo, i);
@@ -2144,6 +2163,12 @@ export async function decideBatch(
             (n) =>
               `${n.schemaName} ${n.name}: ${n.status}${
                 n.pricingDrift ? ` (${n.pricingDrift.join('; ')})` : ''
+              }${
+                n.einvoiceMoved
+                  ? ` (what its e-invoice prints moved: ${einvoiceMovedWords(
+                      n.einvoiceMoved
+                    )})`
+                  : ''
               }`
           )
           .join(', ')}${
@@ -2277,6 +2302,8 @@ export async function findBatchItemFor(
   unedited: {
     batchId: string;
     difference: ReturnType<typeof postingDifference>;
+    /** r184 (verify r138 S3-1): the e-invoice block paths that moved. */
+    einvoiceMoved: string[];
   }[];
 }> {
   const rows = (await fyo.db.getAllRaw(AGENT_APPROVAL_BATCH_ITEM, {
@@ -2296,6 +2323,7 @@ export async function findBatchItemFor(
   const unedited: {
     batchId: string;
     difference: ReturnType<typeof postingDifference>;
+    einvoiceMoved: string[];
   }[] = [];
   let now: PostingLine[] | null = null;
   if (!rows.length)
@@ -2347,6 +2375,10 @@ export async function findBatchItemFor(
             fyo,
             item.snapshot,
             args.currentContent
+          ),
+          einvoiceMoved: signedEInvoiceChanges(
+            item.snapshot,
+            documentContentOf(args.currentContent)?.einvoice
           ),
         });
       }

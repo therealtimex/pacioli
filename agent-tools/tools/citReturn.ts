@@ -1,0 +1,589 @@
+/**
+ * Pacioli (#109 part 3, agent r184, preview): `get_cit_return`, Vietnam's
+ * annual corporate income tax finalisation, 03/TNDN, by the form's
+ * indicators, from the books. Read-only; Pacioli never files it.
+ *
+ * Read in Circular 89/2026/TT-BTC's signed text (PDF sha256 497962ba…216d):
+ * - the form 03/TNDN, pp. 270–273 ("Áp dụng đối với phương pháp doanh thu -
+ *   chi phí"): A1; B1 = B2+…+B7; B8 = B9+…+B12; B13 = A1+B1−B8 = B14+B15;
+ *   C1 = B14 … C4 = C1−C2−C3, C6 = C4−C5 = C7+C8, C9 = C7×C7a + C8×C8a,
+ *   C17 = C9−C10−C14−C15−C16; D (real estate); E = E1+E2+E5; G = G1+…+G5;
+ *   H1 = E1+E5−G2; I1 = E1+E5−G1−G2;
+ * - its note 3 (p. 273): G2 is the CIT paid provisionally for the year up to
+ *   the finalisation's filing deadline ("from 01/01/2026 to 31/3/2027" for
+ *   2026);
+ * - the appendices, pp. 274–299: 03-2 (losses), 03-3A/3C/3D (incentives),
+ *   03-4 (tax paid abroad), 03-5 (real estate), 03-6 (the science fund),
+ *   03-8/8A/8B/8C (provinces), 03-9 (provisional tax on real estate
+ *   collected by progress, p. 298). None is filled from the books: each is
+ *   named in `notFilled`.
+ *
+ * Secondary (the CIT law itself not read): the rates. 20% is the general
+ * rate (C7a); a rate stated otherwise (e.g. 15% or 17% by revenue) goes to
+ * C8/C8a, "thuế suất không ưu đãi khác", by the label's reading.
+ *
+ * From the books:
+ * - A1: B02-DNN line 50, profit before tax (closing entries left out);
+ * - B4: the year's net expense on the accounts the caller names as
+ *   non-deductible (`nonDeductibleAccounts`; the chart marks none);
+ * - G1: an overpayment on 3334 at 1 January; G2: get_cit_quarters' payments
+ *   that settle the year's own amounts, dated by 31 March of the next year.
+ */
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
+import { parseUnits, roundHalfAwayFromZero, Units, ZERO } from '../decimal';
+import { AgentToolError, fieldError } from '../errors';
+import { dateToISO } from '../money';
+import { InferShape, s } from '../spec';
+import { ReadTool, ToolContext } from '../types';
+import { requireVietnam } from './payroll';
+import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
+import { getCitQuartersTool } from './citQuarters';
+import { readStatutoryForm } from './forms';
+import { getTrialBalance } from './trialBalance';
+import { taxMoney as money } from './taxLedger';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
+export const CIT_RETURN_SOURCE = {
+  read: 'Circular 89/2026/TT-BTC, the signed text: form 03/TNDN pp. 270–273 (indicators and formulas; note 3 on G2), appendices pp. 274–299',
+  secondary:
+    'The CIT rates (Law on CIT 2025, not read): 20% general; lower rates by revenue are stated by the caller.',
+};
+
+/** Secondary: the general rate, C7a. */
+export const CIT_GENERAL_RATE = { percent: 20, basis: 'secondary' };
+
+const NOT_FILLED: { id: string; label: string; why: string }[] = [
+  [
+    'B2',
+    'Các khoản điều chỉnh tăng doanh thu',
+    'revenue adjustments for tax: not marked in the books',
+  ],
+  [
+    'B3',
+    'Chi phí của phần doanh thu điều chỉnh giảm',
+    'not marked in the books',
+  ],
+  [
+    'B5',
+    'Thuế thu nhập đã nộp cho phần thu nhập nhận được ở nước ngoài',
+    'tax paid abroad (03-4): not in the books',
+  ],
+  [
+    'B6',
+    'Điều chỉnh tăng lợi nhuận do xác định giá thị trường đối với giao dịch liên kết',
+    'related-party pricing: not in the books',
+  ],
+  [
+    'B7',
+    'Các khoản điều chỉnh làm tăng lợi nhuận trước thuế khác',
+    'not marked in the books',
+  ],
+  [
+    'B9',
+    'Giảm trừ các khoản doanh thu đã tính thuế năm trước',
+    'not marked in the books',
+  ],
+  [
+    'B10',
+    'Chi phí của phần doanh thu điều chỉnh tăng',
+    'not marked in the books',
+  ],
+  [
+    'B11',
+    'Chi phí lãi vay không được trừ kỳ trước được chuyển sang kỳ này',
+    'related-party interest cap: not in the books',
+  ],
+  [
+    'B12',
+    'Các khoản điều chỉnh làm giảm lợi nhuận trước thuế khác (B12a: nghiên cứu và phát triển)',
+    'not marked in the books',
+  ],
+  [
+    'B15',
+    'Thu nhập chịu thuế từ hoạt động chuyển nhượng BĐS',
+    'real estate apart (03-5): the books don’t tell it; all taxable income is in B14',
+  ],
+  ['C2', 'Thu nhập miễn thuế', 'exempt income: not marked in the books'],
+  [
+    'C3',
+    'Chuyển lỗ và bù trừ lãi, lỗ (C3a, C3b)',
+    'losses carried forward (03-2): from earlier years’ finalisations, not the books',
+  ],
+  [
+    'C5',
+    'Trích lập quỹ khoa học công nghệ',
+    'the science and technology fund (03-6)',
+  ],
+  ['C10', 'Thuế TNDN được ưu đãi (C11, C12, C13)', 'incentives (03-3A/3C/3D)'],
+  ['C14', 'Thuế TNDN được miễn, giảm theo Hiệp định thuế', 'tax treaties'],
+  ['C15', 'Thuế TNDN được miễn, giảm theo từng thời kỳ', 'not in the books'],
+  [
+    'C16',
+    'Thuế TNDN đã nộp đối với thu nhập ở nước ngoài được trừ',
+    'tax paid abroad (03-4)',
+  ],
+  [
+    'D',
+    'Thuế TNDN phải nộp từ hoạt động chuyển nhượng BĐS (D1–D8)',
+    'real estate (03-5)',
+  ],
+  [
+    'E2',
+    'Thuế TNDN từ hoạt động chuyển nhượng BĐS (E3, E4)',
+    'real estate (03-5, 03-9)',
+  ],
+  ['E5', 'Thuế TNDN phải nộp khác (E6)', 'not in the books'],
+  [
+    'G3',
+    'Thuế TNDN nộp thừa kỳ trước của hoạt động chuyển nhượng BĐS',
+    'real estate',
+  ],
+  [
+    'G4',
+    'Thuế TNDN đã tạm nộp trong năm của hoạt động chuyển nhượng BĐS',
+    'real estate',
+  ],
+  [
+    'G5',
+    'Thuế TNDN đã tạm nộp … chuyển nhượng cơ sở hạ tầng, nhà có thu tiền theo tiến độ',
+    'real estate by progress (03-9)',
+  ],
+].map(([id, label, why]) => ({ id, label, why }));
+
+export const CIT_RETURN_APPENDICES = [
+  '03-2/TNDN losses carried forward (p. 274)',
+  '03-3A, 03-3C, 03-3D/TNDN incentives',
+  '03-4/TNDN tax paid abroad',
+  '03-5/TNDN real-estate transfers',
+  '03-6/TNDN the science and technology fund',
+  '03-8, 03-8A, 03-8B, 03-8C/TNDN allocation to provinces',
+  '03-9/TNDN provisional tax on real estate collected by progress (p. 298)',
+].map((form) => ({
+  form,
+  filled: false,
+  why: 'The books don’t tell it: an accountant prepares it where it applies.',
+}));
+
+const citReturn = s.object({
+  year: s.int({
+    min: 2000,
+    max: 2100,
+    description:
+      'The tax year (calendar). From 2026: the first year finalised on Circular 89/2026’s 03/TNDN; earlier years are refused.',
+  }),
+  rate: s.optional(
+    s.string({
+      max: 6,
+      description:
+        'The CIT rate in percent when it isn’t the general 20% (e.g. "15" or "17" by revenue; secondary). Goes to C8/C8a.',
+    })
+  ),
+  nonDeductibleAccounts: s.optional(
+    s.array(s.string({ max: 40 }), {
+      max: 50,
+      description:
+        'Expense account codes whose year’s amounts are non-deductible (B4), e.g. a sub-account of 811 for fines. A code takes its sub-accounts; an account under two codes (811 and 8111) counts once. The chart marks none by itself.',
+    })
+  ),
+  priorYearInQ1: s.optional(
+    s.string({
+      max: 40,
+      description:
+        'As get_cit_quarters: an earlier year’s tax booked in Q1, left out of G2.',
+    })
+  ),
+  citAccount: s.optional(
+    s.string({ max: 40, description: 'The CIT payable account; default 3334.' })
+  ),
+});
+type CitReturnArgs = InferShape<typeof citReturn.shape>;
+
+const u = (v: unknown): Units => parseUnits(v) ?? ZERO;
+const pos = (v: Units) => (v > ZERO ? v : ZERO);
+
+function ind(
+  id: string,
+  label: string,
+  value: Units | string | number | null,
+  extra: Record<string, unknown> = {}
+) {
+  return {
+    id,
+    label,
+    value:
+      typeof value === 'bigint' ? money(value) : value === null ? null : value,
+    ...extra,
+  };
+}
+
+async function fiscalYearStartsJanuary(ctx: ToolContext): Promise<boolean> {
+  // The stored calendar date, as budgets.ts reads it (a Date made in one
+  // time zone reads as the day before in another).
+  const [stored] = await ctx.fyo.db.getSingleValues({
+    fieldname: 'fiscalYearStart',
+    parent: 'AccountingSettings',
+  });
+  const start = dateToISO(stored?.value);
+  return !start || start.slice(5) === '01-01';
+}
+
+export const getCitReturnTool: ReadTool = {
+  name: 'get_cit_return',
+  kind: 'read',
+  description:
+    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary). `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. Vietnamese VND companies only; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
+  input: citReturn,
+  async run(ctx, args: CitReturnArgs) {
+    const { fyo } = ctx;
+    await requireVietnam(fyo);
+    const y = args.year;
+    if (y < 2026)
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        `${y} is before 2026: its finalisation was due before Circular 89/2026 took effect and uses the earlier form, which Pacioli has not checked against its text, so it gives no return for it.`,
+        {
+          field: 'year',
+          reason: 'CIT_RETURN_FORM_NOT_VERIFIED',
+          preview: TAX_RETURN_PREVIEW_NOTE,
+        }
+      );
+    if (!(await fiscalYearStartsJanuary(ctx)))
+      throw new AgentToolError(
+        'BUSINESS_RULE_VIOLATION',
+        'The company’s fiscal year doesn’t start on 1 January: get_cit_return reads calendar years only, as get_cit_quarters does.',
+        {
+          field: 'year',
+          reason: 'CIT_RETURN_CALENDAR_YEAR_ONLY',
+          preview: TAX_RETURN_PREVIEW_NOTE,
+        }
+      );
+    let ratePct: number | null = null;
+    if (args.rate !== undefined) {
+      const r = Number(args.rate);
+      if (!/^\d{1,2}(\.\d{1,2})?$/.test(args.rate) || r <= 0 || r > 50)
+        throw fieldError(
+          'rate',
+          `"${args.rate}" is not a percent above 0 and at most 50`
+        );
+      ratePct = r;
+    }
+    const from = `${y}-01-01`;
+    const to = `${y}-12-31`;
+
+    // A1: B02-DNN line 50.
+    const b02 = (await readStatutoryForm(ctx, {
+      form: 'VN-B02-DNN',
+      fromDate: from,
+      toDate: to,
+    })) as Any;
+    const line = (code: string) =>
+      u(b02.out.lines.find((l: Any) => l.code === code)?.amounts?.current);
+    const a1 = line('50');
+    const netRevenue = line('10');
+
+    // B4: the named accounts' net expense in the year (no closing entries).
+    const named = [...new Set(args.nonDeductibleAccounts ?? [])];
+    const b4Rows: Record<string, unknown>[] = [];
+    let b4 = ZERO;
+    const counted = new Set<string>();
+    if (named.length) {
+      const tb = (await getTrialBalance.run(ctx, {
+        fromDate: from,
+        toDate: to,
+        excludeClosingEntries: true,
+        closingAccounts: ['911'],
+      })) as {
+        accounts: {
+          accountNumber?: unknown;
+          debit?: unknown;
+          credit?: unknown;
+        }[];
+      };
+      for (const [i, code] of named.entries()) {
+        const acc = await getAccountByCode(fyo, code);
+        if (!acc)
+          throw fieldError(
+            `nonDeductibleAccounts[${i}]`,
+            `no account ${code} in this company's chart`,
+            'NOT_FOUND'
+          );
+        if (acc.rootType !== 'Expense')
+          throw fieldError(
+            `nonDeductibleAccounts[${i}]`,
+            `${code} is not an expense account`
+          );
+        // verify r139 S2-1: a parent and its sub-account (811 and 8111)
+        // both match 8111; each account counts once, under the first code
+        // that names it, whatever the order.
+        const rows = tb.accounts
+          .map((r) => ({ ...r, number: String(r.accountNumber ?? '') }))
+          .filter((r) => r.number && r.number.startsWith(code));
+        const fresh = rows.filter((r) => !counted.has(r.number));
+        const already = rows
+          .filter((r) => counted.has(r.number))
+          .map((r) => r.number);
+        for (const r of fresh) counted.add(r.number);
+        const amount = fresh.reduce(
+          (a, r) => a + u(r.debit) - u(r.credit),
+          ZERO
+        );
+        b4 += amount;
+        b4Rows.push({
+          code,
+          amount: money(amount),
+          accounts: fresh.map((r) => r.number),
+          ...(already.length
+            ? {
+                alreadyCounted: already,
+                note: `${already.join(
+                  ', '
+                )} already counted under an earlier code: once in B4.`,
+              }
+            : {}),
+        });
+      }
+    }
+
+    const b1 = b4;
+    const b8 = ZERO;
+    const b13 = a1 + b1 - b8;
+    const b14 = b13;
+    const c1 = b14;
+    const c4 = pos(c1);
+    const c6 = c4;
+    const general = ratePct === null || ratePct === CIT_GENERAL_RATE.percent;
+    const pct = ratePct ?? CIT_GENERAL_RATE.percent;
+    const basisPoints = BigInt(Math.round(pct * 100));
+    const c9 = roundHalfAwayFromZero((c6 * basisPoints) / 10000n, 0);
+    const c17 = c9;
+    const e1 = c17;
+    const e = e1;
+
+    // G: get_cit_quarters for the year, its 80% against E.
+    const quarters = (await getCitQuartersTool.run(ctx, {
+      year: y,
+      annualEstimate: money(e),
+      annualFinalised: money(e),
+      ...(args.priorYearInQ1 !== undefined
+        ? { priorYearInQ1: args.priorYearInQ1 }
+        : {}),
+      ...(args.citAccount !== undefined ? { citAccount: args.citAccount } : {}),
+    })) as Any;
+    const opening = u(quarters.openingOwed.amount);
+    const g1 = opening < ZERO ? -opening : ZERO;
+    const cutoff = `${y + 1}-03-31`;
+    const own = ['Q1', 'Q2', 'Q3', 'Q4', 'ahead'];
+    const g2Rows: Record<string, unknown>[] = [];
+    const lateRows: Record<string, unknown>[] = [];
+    let g2 = ZERO;
+    for (const p of quarters.ledger.payments as Any[]) {
+      const forYear = Object.entries(p.settles ?? {})
+        .filter(([k]) => own.includes(k))
+        .reduce((a, [, v]) => a + u(v), ZERO);
+      if (forYear === ZERO) continue;
+      const row = { name: p.name, date: p.date, forYear: money(forYear) };
+      if (p.date <= cutoff) {
+        g2 += forYear;
+        g2Rows.push(row);
+      } else lateRows.push(row);
+    }
+    const g = g1 + g2;
+    const h1 = e1 - g2;
+    const i1 = e1 - g1 - g2;
+
+    const issues: Record<string, unknown>[] = [];
+    if (ratePct === null && netRevenue <= (parseUnits('50000000000') ?? ZERO))
+      issues.push({
+        code: 'CIT_RATE_CHECK',
+        basis: 'secondary',
+        netRevenue: money(netRevenue),
+        message: `The year’s net revenue (B02-DNN line 10) is ${money(
+          netRevenue
+        )} đồng, at most 50 billion: a lower rate (15% or 17%) may apply under the CIT law in force (secondary, not read). The tax is at the general 20%; state \`rate\` once an accountant confirms the company’s rate.`,
+      });
+    if (lateRows.length)
+      issues.push({
+        code: 'CIT_PAID_AFTER_FILING_DEADLINE',
+        entries: lateRows.map((r) => r.name),
+        message: `Paid for ${y} after ${cutoff}, so not in G2 (the form’s note 3): ${lateRows
+          .map(
+            (r) => `${String(r.name)} (${String(r.date)}, ${String(r.forYear)})`
+          )
+          .join('; ')}.`,
+      });
+    if (b13 < ZERO)
+      issues.push({
+        code: 'CIT_LOSS_YEAR',
+        loss: money(-b13),
+        message: `The year’s taxable result is a loss of ${money(
+          -b13
+        )} đồng: no tax (C4 = 0); the loss goes to 03-2 in the following years.`,
+      });
+    for (const i of quarters.issues as Any[])
+      if (
+        i.code === 'LEDGER_DIFFERS' ||
+        i.code === 'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR'
+      )
+        issues.push({ ...i, from: 'get_cit_quarters' });
+
+    const books = { basis: 'books' };
+    return {
+      preview: TAX_RETURN_PREVIEW_NOTE,
+      form: '03/TNDN',
+      year: y,
+      period: { from, to },
+      source: CIT_RETURN_SOURCE,
+      currency: 'VND',
+      indicators: [
+        ind(
+          'A1',
+          'Tổng lợi nhuận kế toán trước thuế thu nhập doanh nghiệp',
+          a1,
+          {
+            ...books,
+            from: 'B02-DNN line 50',
+          }
+        ),
+        ind(
+          'B1',
+          'Điều chỉnh tăng tổng lợi nhuận trước thuế thu nhập doanh nghiệp (B1 = B2+B3+B4+B5+B6+B7)',
+          b1,
+          books
+        ),
+        ind(
+          'B4',
+          'Các khoản chi không được trừ khi xác định thu nhập chịu thuế',
+          b4,
+          {
+            ...books,
+            accounts: b4Rows,
+            ...(named.length
+              ? {}
+              : { note: 'No accounts named in nonDeductibleAccounts: 0.' }),
+          }
+        ),
+        ind(
+          'B8',
+          'Điều chỉnh giảm tổng lợi nhuận trước thuế thu nhập doanh nghiệp (B8 = B9+B10+B11+B12)',
+          b8,
+          books
+        ),
+        ind('B13', 'Tổng thu nhập chịu thuế (B13 = A1 + B1 − B8)', b13, books),
+        ind(
+          'B14',
+          'Thu nhập chịu thuế từ hoạt động sản xuất kinh doanh',
+          b14,
+          books
+        ),
+        ind('C1', 'Thu nhập chịu thuế (C1 = B14)', c1, books),
+        ind('C4', 'Thu nhập tính thuế (TNTT) (C4 = C1 − C2 − C3)', c4, books),
+        ind(
+          'C6',
+          'TNTT sau khi đã trích lập quỹ khoa học công nghệ (C6 = C4 − C5 = C7 + C8)',
+          c6,
+          books
+        ),
+        ind(
+          'C7',
+          'Thu nhập tính thuế áp dụng thuế suất phổ thông',
+          general ? c6 : ZERO,
+          books
+        ),
+        ind('C7a', 'Thuế suất phổ thông (%)', CIT_GENERAL_RATE.percent, {
+          basis: 'secondary',
+        }),
+        ind(
+          'C8',
+          'Thu nhập tính thuế tính theo thuế suất không ưu đãi khác',
+          general ? ZERO : c6,
+          books
+        ),
+        ind('C8a', 'Thuế suất không ưu đãi khác (%)', general ? null : pct, {
+          basis: general ? 'books' : 'stated',
+        }),
+        ind(
+          'C9',
+          'Thuế TNDN từ hoạt động SXKD tính theo thuế suất không ưu đãi (C9 = C7 × C7a + C8 × C8a)',
+          c9,
+          books
+        ),
+        ind(
+          'C17',
+          'Thuế TNDN phải nộp của hoạt động sản xuất kinh doanh (C17 = C9 − C10 − C14 − C15 − C16)',
+          c17,
+          books
+        ),
+        ind(
+          'E',
+          'Số thuế TNDN phải nộp quyết toán trong kỳ (E = E1 + E2 + E5)',
+          e,
+          books
+        ),
+        ind('E1', 'Thuế TNDN của hoạt động sản xuất kinh doanh', e1, books),
+        ind(
+          'G',
+          'Số thuế TNDN đã tạm nộp (G = G1 + G2 + G3 + G4 + G5)',
+          g,
+          books
+        ),
+        ind('G1', 'Thuế TNDN nộp thừa kỳ trước chuyển sang kỳ này', g1, {
+          ...books,
+          from: 'an overpayment on 3334 at 1 January',
+        }),
+        ind('G2', 'Thuế TNDN đã tạm nộp trong năm', g2, {
+          ...books,
+          payments: g2Rows,
+          window: {
+            from,
+            to: cutoff,
+            note: 'Circular 89/2026 form 03/TNDN note 3',
+          },
+        }),
+        ind(
+          'H',
+          'Chênh lệch giữa số thuế phải nộp và số thuế đã tạm nộp',
+          h1,
+          books
+        ),
+        ind(
+          'H1',
+          'Chênh lệch … của hoạt động sản xuất kinh doanh (H1 = E1 + E5 − G2)',
+          h1,
+          books
+        ),
+        ind(
+          'I',
+          'Số thuế TNDN còn phải nộp đến thời hạn nộp hồ sơ khai quyết toán thuế (I = E − G = I1 + I2)',
+          i1,
+          books
+        ),
+        ind(
+          'I1',
+          'Thuế TNDN còn phải nộp của hoạt động sản xuất kinh doanh (I1 = E1 + E5 − G1 − G2)',
+          i1,
+          books
+        ),
+      ],
+      result:
+        i1 > ZERO
+          ? { kind: 'payable', amount: money(i1) }
+          : i1 < ZERO
+          ? { kind: 'overpaid', amount: money(-i1) }
+          : { kind: 'settled', amount: money(ZERO) },
+      loss: b13 < ZERO ? money(-b13) : null,
+      notFilled: NOT_FILLED.map((n) => ({ ...n, value: null })),
+      appendices: CIT_RETURN_APPENDICES,
+      provisional: {
+        share: quarters.yearTotals.requiredShare,
+        meetsShare: quarters.yearTotals.meetsShare,
+        issues: (quarters.issues as Any[]).filter((i) =>
+          ['CIT_PROVISIONAL_SHORT', 'CIT_SHARE_NEEDS_DEADLINE'].includes(i.code)
+        ),
+      },
+      issues,
+      note: `From the books for ${y}: B02-DNN, 3334 and the accounts named. ${TAX_RETURN_PREVIEW_NOTE}`,
+    };
+  },
+};
