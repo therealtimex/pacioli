@@ -1,652 +1,608 @@
 /**
- * Pacioli #114 round 6a-core (lead core-task r99; contract
- * team/tools-dev/contract-114-6a.md §1–§3 and §8's 6a-core row, with
- * core-dev's C1 and C2): a Vietnamese sales credit note against an invoice
- * whose e-invoice Pacioli issued.
+ * Pacioli #114 round 6a-tools (lead tools-task r138, contract-114-6a §5, §6,
+ * §8): adjusting e-invoices for credit notes, against the fake provider. No
+ * network.
  *
- * - **A. The block.** It signs an `adjusting` block whose `original` is the
- *   original's e-invoice as issued: the series, number and tax authority's
- *   code from its record, and the template and date from the original
- *   invoice. Every other credit note has no block, for one of
- *   `adjustingEInvoiceOf`'s reasons, and hashes as before.
- * - **B. The posting content hashes `original`.** A record edited under the
- *   core between approval and posting stales the approval.
- * - **C. The posting refusal.** A credit note whose original's e-invoice
- *   isn't issued yet (no record yet, queued, sending, unknown,
- *   awaiting-code: EINVOICE_PENDING) or was refused
- *   (EINVOICE_ORIGINAL_NOT_ISSUED) isn't posted, by any path: submit_document,
- *   submit_batch, or the core's own submit.
- * - **The credit note's own cancel** is refused while its adjusting record is
- *   issued or pending (round 2's check, which reads records by `invoice`).
- * - **E-invoicing off: an approval byte for byte as before 6a.**
+ * - The sweep queues a credit note whose approval signed an adjusting block,
+ *   never an unsigned one; one record per credit note
+ *   (`EINV-<creditNote>-adjusting`, `kind: 'adjusting'`, `adjusts`), so two
+ *   credit notes make two records and two clientRefs.
+ * - The request: `kind: 'adjusting'`, `original` from the signed block (it
+ *   doesn't move when the original's record is edited under the core),
+ *   `adjustment: 'decrease'`, the lines, VAT and totals negative.
+ * - The order: originals first (a later original before an earlier credit
+ *   note); an adjusting record waits, queued, while its original isn't
+ *   issued (awaiting the authority's code), then goes.
+ * - The fake's scripts: ok, refused, timeout found on the retry (never
+ *   twice); it refuses an adjusting request with no original, not a
+ *   decrease, or naming an e-invoice it never issued.
+ * - The retry guard: an original's retry is refused while a posted credit
+ *   note points at it; after the credit note is cancelled, it goes.
+ * - The status tool: a credit note's row (`kind`, `adjusts`, its reasons:
+ *   not-signed, original-not-issued-here, original-pending,
+ *   original-refused); an original's `adjustments`.
+ * - No credential in any record, request or answer.
+ *
+ * **The seam (tools r138):** 6a-core isn't on master yet, so a posted credit
+ * note's adjusting block is written by `signAdjusting` below, in the shape
+ * contract-114-6a §2 gives it (core-dev's C2: the template from the
+ * original's signed block, the date the original invoice's, the series,
+ * number and authority code its record's). Once 6a-core signs it at the
+ * credit note's approval, `signAdjusting` goes and the pins stay.
  *
  * Synthetic names only (rule 9).
  */
-import { createHash } from 'crypto';
 import test from 'tape';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
-import * as block from 'models/einvoice/einvoiceBlock';
-import { postingContent } from 'models/posting/postingContent';
-import {
-  approvalContent,
-  contentHashOf,
-  decideApproval,
-  describeApproval,
-  getApproval,
-} from '../approvals';
-import { decideBatch } from '../batches';
+import { storedCalendarDate } from 'utils/dates';
+import { handleApprovalsRequest } from '../approverHttp';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
-import { issueOf, runWorker, sweep, WorkerDeps } from '../einvoice/issues';
+import {
+  issueOf,
+  listIssues,
+  retryIssue,
+  RetryRefused,
+  runWorker,
+  sweep,
+  WorkerDeps,
+} from '../einvoice/issues';
+import { clientRefOf, IssueRequest } from '../einvoice/provider';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;
-// The 6a exports, read loosely so this file fails as a test, not a compile
-// error, before they exist.
-const B = block as Any;
 
-const TOKEN = 'test-approver-token-einv-adjusting-0123456789';
+const APPROVER_TOKEN = 'test-approver-token-einvadj-0123456789';
 const fyo = getTestFyo({ postingGate: approvalsPostingGate });
 setupVnTestFyo(fyo, __filename, { fiscalYear: 2026 });
 
 const CREDS = {
-  username: '0109999999-ex',
-  password: 'fake-pass-einvadjust-0123',
+  username: '0109999999-adj',
+  password: 'fake-adjusting-pass-QRSTUVWXYZ-89',
 };
 const fake = new FakeEInvoiceProvider(CREDS);
+// As Viettel says it behaves: one clientRef sent twice is two invoices.
+fake.dedupe = false;
 const deps: WorkerDeps = {
   enqueue: (fn) => fn(),
   provider: (id) => (id === 'fake' ? fake : null),
   credentials: () => CREDS,
   timeoutMs: 150,
 };
+// The same provider with no authority-code check: an invoice issued
+// `ok-code-later` stays awaiting-code through a run.
+const noCodeDeps: WorkerDeps = {
+  ...deps,
+  provider: (id) =>
+    id === 'fake'
+      ? {
+          id: 'fake',
+          issue: (req, ctx) => fake.issue(req, ctx),
+          lookup: (ref, ctx) => fake.lookup(ref, ctx),
+        }
+      : null,
+};
 
+const who = { agentId: 'einvoice-agent', reason: 'synthetic sale' };
+const owner = {
+  approverId: 'human-1',
+  approverKind: 'human',
+  reason: 'try again',
+};
 let seq = 0;
+const k = (l: string) => `einvadj-${l}-${++seq}`;
 const run = async (
   tool: string,
   input: Record<string, unknown>
-): Promise<Any> =>
-  (
-    await invokeAgentTool(fyo, tool, {
-      idempotencyKey: `einvadj-${++seq}`,
-      agentId: 'einvadj-agent',
-      reason: 'synthetic',
-      ...input,
-    })
-  ).result;
-async function refusal(p: Promise<unknown>): Promise<Any> {
-  try {
-    await p;
-  } catch (e) {
-    return e;
-  }
-  return null;
-}
-const HUMAN = {
-  decision: 'approve' as const,
-  approverId: 'human-1',
-  approverKind: 'human' as const,
-  reason: 'checked',
-};
-const SI = 'SalesInvoice';
-async function approve(name: string, action?: 'cancel'): Promise<string> {
+): Promise<Any> => (await invokeAgentTool(fyo, tool, input)).result;
+
+async function post(name: string, action: 'submit' | 'cancel' = 'submit') {
   const req = await run('request_approval', {
-    schemaName: SI,
+    idempotencyKey: k('r'),
+    ...who,
+    schemaName: 'SalesInvoice',
     name,
-    ...(action ? { action } : {}),
+    ...(action === 'cancel' ? { action } : {}),
   });
-  await decideApproval(fyo, req.approval.id, HUMAN, TOKEN);
-  return req.approval.id as string;
+  const out = await handleApprovalsRequest(
+    {
+      method: 'POST',
+      id: req.approval.id,
+      action: 'decide',
+      body: {
+        decision: 'approve',
+        approverId: 'human-1',
+        approverKind: 'human',
+        reason: 'checked',
+      },
+      headers: { authorization: `Bearer ${APPROVER_TOKEN}` },
+    },
+    { getFyo: () => fyo }
+  );
+  if (out.status !== 200) throw new Error(JSON.stringify(out.payload));
+  return run(action === 'cancel' ? 'cancel_document' : 'submit_document', {
+    idempotencyKey: k('s'),
+    ...who,
+    schemaName: 'SalesInvoice',
+    name,
+  });
 }
-const submit = (name: string) =>
-  run('submit_document', { schemaName: SI, name });
-const cancel = (name: string) =>
-  run('cancel_document', { schemaName: SI, name });
-const load = (name: string) =>
-  fyo.doc.getDoc(SI, name, { skipDocumentCache: true });
-const isPosted = async (name: string) =>
-  Number(await fyo.getValue(SI, name, 'submitted')) === 1;
-const stored = async (name: string): Promise<Any> =>
-  (
-    (await fyo.db.getAllRaw(SI, {
-      fields: ['einvoiceSnapshot'],
-      filters: { name },
-    })) as Any[]
-  )[0]?.einvoiceSnapshot ?? null;
 
-const PARTY = 'Công ty Cổ phần Khách Điều Chỉnh';
+const PARTY = 'Công ty TNHH Khách Điều Chỉnh Mẫu';
 const ITEM = 'Dịch vụ điều chỉnh mẫu';
-const COMPANY = 'Công ty TNHH Mẫu Thử';
 
-async function draft(date: string): Promise<string> {
+/** A posted sales invoice: 2 × 1,000,000 at VAT 10%. */
+async function invoice(date: string): Promise<string> {
   const d = await run('create_draft_sales_invoice', {
+    idempotencyKey: k('si'),
+    ...who,
     party: PARTY,
     date,
-    items: [{ item: ITEM, quantity: 2, rate: '1500000', tax: 'VAT-10-OUT' }],
+    items: [{ item: ITEM, quantity: 2, rate: '1000000', tax: 'VAT-10-OUT' }],
   });
-  return d.name as string;
+  await post(d.name);
+  return d.name;
 }
-async function posted(date: string): Promise<string> {
-  const name = await draft(date);
-  await approve(name);
-  await submit(name);
-  return name;
-}
-async function creditNote(invoice: string, date: string): Promise<string> {
-  return (
-    await run('create_draft_credit_note', { invoiceType: SI, invoice, date })
-  ).name as string;
-}
-async function setSettings(values: Record<string, unknown>) {
+
+/**
+ * A posted credit note returning one of the two, as one posted before
+ * 6a-core: unsigned, whatever its original's e-invoice says. 6a-core (core
+ * r99) signs a credit note's block at its approval and refuses one whose
+ * original isn't issued (testEInvoiceAdjustingCore.spec.ts), so this seam
+ * posts it with e-invoicing briefly off; `signAdjusting` signs it where a
+ * test needs a block.
+ */
+async function creditNote(of: string, date: string): Promise<string> {
+  const cn = await run('create_draft_credit_note', {
+    idempotencyKey: k('cn'),
+    ...who,
+    invoiceType: 'SalesInvoice',
+    invoice: of,
+    date,
+    lines: [{ item: ITEM, quantity: 1 }],
+  });
   const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
     skipDocumentCache: true,
   });
-  await s.setAndSync(values as never);
+  await s.setAndSync({ einvoiceProvider: '' } as never);
+  try {
+    await post(cn.name);
+  } finally {
+    await s.setAndSync({ einvoiceProvider: 'fake' } as never);
+  }
+  return cn.name;
 }
-async function setIssue(invoice: string, values: Record<string, unknown>) {
-  const rec = await issueOf(fyo, invoice);
-  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
-    name: rec!.name,
-    ...values,
+
+const row = async (name: string) =>
+  (await fyo.db.get(ModelNameEnum.SalesInvoice, name)) as Any;
+
+/**
+ * The seam: the adjusting block 6a-core signs at the credit note's approval
+ * (contract-114-6a §2, C2), written into the posted credit note's
+ * `einvoiceSnapshot`. The original's record must have its series and number.
+ */
+async function signAdjusting(cn: string) {
+  const original = String((await row(cn)).returnAgainst);
+  const signed = JSON.parse(String((await row(original)).einvoiceSnapshot));
+  const rec = (await issueOf(fyo, original))!;
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: cn,
+    einvoiceSnapshot: JSON.stringify({
+      ...signed,
+      kind: 'adjusting',
+      original: {
+        invoice: original,
+        template: signed.template,
+        series: rec.series,
+        number: rec.number,
+        date: storedCalendarDate((await row(original)).date),
+        authorityCode: rec.authorityCode,
+      },
+    }),
   });
 }
-const check = async (name: string) =>
-  B.adjustingEInvoiceOf(fyo, await load(name));
 
-const SELLER = {
-  name: COMPANY,
-  taxId: '0109999999',
-  email: 'ketoan@example.vn',
+const status = (input: Record<string, unknown> = {}) =>
+  run('get_einvoice_status', input);
+const storedRequest = async (cn: string): Promise<IssueRequest> =>
+  JSON.parse(
+    String(
+      (
+        (await fyo.db.get(
+          ModelNameEnum.EInvoiceIssue,
+          `EINV-${cn}-adjusting`
+        )) as Any
+      ).request
+    )
+  ) as IssueRequest;
+const instance = () =>
+  String((fyo.singles.SystemSettings as Any)?.instanceId ?? 'unknown');
+const sendsOf = (ref: string) => fake.sends.filter((r) => r === ref).length;
+const issuedOf = (ref: string) =>
+  fake.issued.filter((i) => i.clientRef === ref).length;
+const sweepAndRun = async () => {
+  const queued = await sweep(fyo);
+  await runWorker(fyo, deps);
+  return queued;
 };
-const BUYER = { taxId: '0312345678', email: null };
 
-let offOriginal = '';
-// Two more posted while off, after the golden record (it names no other).
-let offB = '';
-let offC = '';
+const n: Record<string, string> = {};
 
-test('setup: a customer with a tax code, a service, a print email', async (t) => {
-  process.env.PACIOLI_APPROVER_TOKEN = TOKEN;
+test('setup: a customer, a service; e-invoicing on from 2026-06-01', async (t) => {
+  process.env.PACIOLI_APPROVER_TOKEN = APPROVER_TOKEN;
   delete process.env.PACIOLI_AGENT_TOOL_TOKEN;
-  await run('create_party', { name: PARTY, role: 'Customer' });
-  const p = await fyo.doc.getDoc('Party', PARTY, { skipDocumentCache: true });
-  await p.setAndSync({
+  await run('create_party', {
+    idempotencyKey: k('p'),
+    ...who,
+    name: PARTY,
+    role: 'Customer',
+  });
+  const party = await fyo.doc.getDoc('Party', PARTY);
+  await party.setAndSync({
     defaultAccount: (await getAccountByCode(fyo, '131'))!.name,
-    taxId: '0312345678',
-  } as never);
+    taxId: '0312345679',
+  });
   await run('create_item', {
+    idempotencyKey: k('i'),
+    ...who,
     name: ITEM,
     for: 'Sales',
     itemType: 'Service',
     incomeAccount: accountName('5113-05'),
     expenseAccount: accountName('64227'),
     tax: null,
-    rate: '1500000',
+    rate: '1000000',
   });
-  const ps = await fyo.doc.getDoc('PrintSettings', 'PrintSettings', {
+  const s = await fyo.doc.getDoc('AccountingSettings', 'AccountingSettings', {
     skipDocumentCache: true,
   });
-  await ps.setAndSync({ email: 'ketoan@example.vn' } as never);
+  await s.setAndSync({
+    taxId: '0109999999',
+    einvoiceProvider: 'fake',
+    einvoiceTemplate: '1',
+    einvoiceSeries: '1C26TAD',
+    einvoiceFrom: '2026-06-01',
+  } as never);
   t.pass('ready');
 });
 
-const view = async (id: string) => {
-  const a = (await getApproval(fyo, id))!;
-  const v: Any = await describeApproval(fyo, a);
-  return {
-    contentHash: a.contentHash,
-    snapshot: a.snapshot,
-    keys: Object.keys(v).sort(),
-    overview: v.overview,
-    effectiveStatus: v.effectiveStatus,
-    current: v.current,
-    posting: v.posting,
-  };
-};
-
-test("e-invoicing off: a credit note's approval byte for byte as before 6a", async (t) => {
-  offOriginal = await posted('2026-03-20');
-  const cn = await creditNote(offOriginal, '2026-03-25');
-  const out: Record<string, unknown> = { cn };
-  const ask = await run('request_approval', { schemaName: SI, name: cn });
-  out.pending = await view(ask.approval.id);
-  await decideApproval(fyo, ask.approval.id, HUMAN, TOKEN);
-  out.approved = await view(ask.approval.id);
-  await submit(cn);
-  out.posted = await view(ask.approval.id);
-  out.content = postingContent(await load(cn));
-  out.cancelContentHash = contentHashOf(
-    approvalContent(await load(cn), 'cancel')
-  );
-  const record = JSON.stringify(out, null, 1);
-  t.notOk(record.includes('einvoice'), 'no `einvoice` anywhere');
-  t.equal(await stored(cn), null, 'no snapshot stored');
-  // Written at master 86696cad, before 6a-core.
-  t.equal(
-    createHash('sha256').update(record).digest('hex'),
-    '01d145fcc94cb0122cb502776cde4222b7b0c1e3038bb748b2046b74b04889a6',
-    'the whole record as at 86696cad: hashes, snapshots, view keys, overview, posting, content'
-  );
-  offB = await posted('2026-03-21');
-  offC = await posted('2026-03-22');
-});
-
-test('switching e-invoicing on: a provider and einvoiceFrom', async (t) => {
-  await setSettings({
-    einvoiceProvider: 'fake',
-    einvoiceSeries: '1C26TAA',
-    taxId: '0109999999',
-    einvoiceTemplate: '1',
-    einvoiceFrom: '2026-04-01',
-  });
-  t.ok(await block.einvoicingOf(fyo), 'on');
-});
-
-test('A: no block, and why: each of the reasons before the original', async (t) => {
-  t.equal(typeof B.adjustingEInvoiceOf, 'function', 'adjustingEInvoiceOf');
-  if (typeof B.adjustingEInvoiceOf !== 'function') return;
-  const inv = await draft('2026-04-02');
-  t.deepEqual(
-    await check(inv),
-    { issues: false, reason: 'not-a-credit-note' },
-    'an invoice: not a credit note'
-  );
-  t.equal(
-    block.issuesEInvoice(await load(inv), await block.einvoicingOf(fyo)),
-    true,
-    'issuesEInvoice: still the originals rule, sync'
-  );
-  const before = await creditNote(offB, '2026-03-28');
-  t.deepEqual(
-    await check(before),
-    { issues: false, reason: 'before-einvoicing' },
-    'dated before einvoiceFrom'
-  );
-  const till = fyo.doc.getNewDoc(SI, {
-    party: PARTY,
-    date: '2026-04-02',
-    returnAgainst: offB,
-    tillSession: 'TILL-SYNTH-1',
-  });
-  t.deepEqual(
-    await B.adjustingEInvoiceOf(fyo, till),
-    { issues: false, reason: 'till-sale' },
-    'a till sale'
-  );
-  const own = fyo.doc.getNewDoc(SI, {
-    party: PARTY,
-    date: '2026-04-02',
-    returnAgainst: offB,
-    invoiceSeries: '1C26TXX',
-    invoiceNumber: '0000042',
-  });
-  t.deepEqual(
-    await B.adjustingEInvoiceOf(fyo, own),
-    { issues: false, reason: 'issued-elsewhere' },
-    'a series and number of its own'
-  );
-});
-
-let notHere = '';
-test('A: an original Pacioli never issued (posted while off): no block, posted as before', async (t) => {
-  notHere = await creditNote(offC, '2026-04-03');
-  t.deepEqual(
-    await check(notHere),
-    { issues: false, reason: 'original-not-issued-here' },
-    'original-not-issued-here'
-  );
-  t.equal(await stored(notHere), null, 'no snapshot');
-  await approve(notHere);
-  await submit(notHere);
-  t.ok(await isPosted(notHere), 'C allows it: posted');
-  t.notOk(
-    'einvoice' in postingContent(await load(notHere)),
-    'no `einvoice` key: it hashes as before'
-  );
-});
-
-let o1 = '';
-let cn1 = '';
-let cn1Approval = '';
-test('C1: an original posted, waiting for the sweep (no record yet): pending, refused', async (t) => {
-  o1 = await posted('2026-04-06');
-  t.equal(
-    JSON.parse(await stored(o1)).kind,
-    'original',
-    'the original signed its block'
-  );
-  t.equal(await issueOf(fyo, o1), null, 'no record yet');
-  cn1 = await creditNote(o1, '2026-04-08');
-  t.deepEqual(
-    await check(cn1),
-    { issues: false, reason: 'original-pending' },
-    'original-pending, no record'
-  );
-  t.equal(await stored(cn1), null, 'no snapshot: the formula returns null');
-  cn1Approval = await approve(cn1);
-  const e = await refusal(submit(cn1));
+test('a credit note its approval signed no adjusting block for: never queued; not-signed (before 6a)', async (t) => {
+  n.a = await invoice('2026-06-02');
+  await sweepAndRun();
+  n.a1 = await creditNote(n.a, '2026-06-03');
+  const queued = await sweep(fyo);
+  const s = await status({ invoice: n.a1 });
   t.deepEqual(
     [
-      e?.code,
-      e?.details?.field,
-      e?.details?.reason,
-      e?.details?.einvoice,
-      e?.details?.invoice,
+      (await issueOf(fyo, n.a))?.status,
+      queued,
+      await issueOf(fyo, n.a1),
+      [s.kind, s.adjusts, s.state, s.reason],
+      /before Pacioli issued adjusting e-invoices/.test(s.reasonText),
     ],
-    ['BUSINESS_RULE_VIOLATION', 'returnAgainst', 'EINVOICE_PENDING', null, o1],
-    `submit_document refused: ${e?.message}`
+    ['issued', [], null, ['adjusting', n.a, 'not-issued', 'not-signed'], true],
+    'the original issued; its unsigned credit note: no record, not-signed with its own words'
   );
-  t.ok(
-    String(e?.message).includes(`Credit note ${cn1}`) &&
-      String(e?.message).includes(o1) &&
-      String(e?.message).includes("isn't sent to the provider yet") &&
-      String(e?.message).includes('Nothing was posted.'),
-    'the words name both documents and the wait'
-  );
-  t.notOk(await isPosted(cn1), 'not posted');
 });
 
-test('C: queued, sending, unknown, awaiting-code: pending; refused: not issued', async (t) => {
-  await sweep(fyo);
-  const rec = (await issueOf(fyo, o1))!;
-  t.equal(rec.status, 'queued', 'the sweep queued the original');
-  const words: Record<string, string> = {
-    queued: 'is queued to be sent',
-    sending: 'is being sent',
-    unknown: "isn't known yet",
-    'awaiting-code': "waiting for the tax authority's code",
-  };
-  for (const status of ['queued', 'sending', 'unknown', 'awaiting-code']) {
-    // Awaiting the code, an e-invoice has its series and number already.
-    await setIssue(
-      o1,
-      status === 'awaiting-code'
-        ? { status, series: '1C26TAA', number: '0000001' }
-        : { status }
-    );
-    t.deepEqual(
-      await check(cn1),
-      {
-        issues: false,
-        reason: 'original-pending',
-        record: { name: rec.name, status },
-      },
-      `${status}: original-pending, with the record`
-    );
-    const e = await refusal(submit(cn1));
-    t.deepEqual(
-      [
-        e?.details?.reason,
-        e?.details?.einvoice?.status,
-        e?.details?.einvoice?.name,
-      ],
-      ['EINVOICE_PENDING', status, rec.name],
-      `${status}: ${e?.message}`
-    );
-    t.ok(String(e?.message).includes(words[status]), `${status}: said`);
-  }
-  await setIssue(o1, {
-    status: 'refused',
-    errorCode: 'BAD_TAX_ID',
-    series: null,
-    number: null,
+test('signed: one record per credit note; two notes, two records, two clientRefs', async (t) => {
+  await signAdjusting(n.a1);
+  n.a2 = await creditNote(n.a, '2026-06-04');
+  await signAdjusting(n.a2);
+  // Under the core, the original's record says another number: the request
+  // still names the e-invoice its credit notes' approvals signed.
+  const recA = (await issueOf(fyo, n.a))!;
+  n.aNumber = recA.number!;
+  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
+    name: recA.name,
+    number: '9999999',
   });
+  const queued = await sweep(fyo);
+  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
+    name: recA.name,
+    number: n.aNumber,
+  });
+  const recs = await listIssues(fyo, { kind: 'adjusting' });
   t.deepEqual(
-    (await check(cn1)).reason,
-    'original-refused',
-    'refused: original-refused'
-  );
-  const e = await refusal(submit(cn1));
-  t.deepEqual(
-    [e?.code, e?.details?.reason, e?.details?.einvoice?.status],
-    ['BUSINESS_RULE_VIOLATION', 'EINVOICE_ORIGINAL_NOT_ISSUED', 'refused'],
-    `refused: ${e?.message}`
-  );
-  t.ok(
-    String(e?.message).includes('refused the e-invoice of') &&
-      String(e?.message).includes('nothing to adjust'),
-    'refused: said'
-  );
-  t.notOk(await isPosted(cn1), 'still not posted');
-});
-
-test("C: every path: the core's own submit and submit_batch", async (t) => {
-  await setIssue(o1, { status: 'queued', errorCode: null });
-  const doc = await load(cn1);
-  const e = await refusal(doc.submit());
-  t.equal(
-    e?.constructor?.name,
-    'EInvoiceAdjustError',
-    `the core's error: ${e?.message}`
-  );
-  t.deepEqual(
-    [e?.code, e?.invoice, e?.einvoice?.status],
-    ['EINVOICE_PENDING', o1, 'queued'],
-    'its code, the original, the record'
-  );
-  t.notOk(await isPosted(cn1), 'not posted');
-
-  const batch = (
-    await run('request_batch_approval', {
-      documents: [{ schemaName: SI, name: cn1 }],
-    })
-  ).batch.id as string;
-  await decideBatch(fyo, batch, HUMAN, TOKEN);
-  const out = await run('submit_batch', { batchId: batch });
-  t.deepEqual(
-    [out.stoppedAt?.name, out.stoppedAt?.code, out.stoppedAt?.details?.reason],
-    [cn1, 'BUSINESS_RULE_VIOLATION', 'EINVOICE_PENDING'],
-    `submit_batch stops at it: ${out.stoppedAt?.error}`
-  );
-  t.notOk(await isPosted(cn1), 'not posted');
-});
-
-let rec1: Any;
-const ADJ = (over: Record<string, Any> = {}) => ({
-  kind: 'adjusting',
-  template: '1',
-  series: '1C26TAA',
-  seller: SELLER,
-  buyer: BUYER,
-  units: ['Unit'],
-  original: {
-    invoice: o1,
-    template: '1',
-    series: rec1.series,
-    number: rec1.number,
-    date: '2026-04-06',
-    authorityCode: rec1.authorityCode,
-  },
-  ...over,
-});
-
-test('A: the original issued: the adjusting block, and currentEInvoiceBlock for a credit note', async (t) => {
-  await runWorker(fyo, deps);
-  rec1 = (await issueOf(fyo, o1))!;
-  t.equal(rec1.status, 'issued', `issued as ${rec1.series} ${rec1.number}`);
-  t.ok(rec1.authorityCode, 'with its code');
-  const check1 = await check(cn1);
-  t.deepEqual(
-    check1,
-    { issues: true, original: ADJ().original },
-    'issues: true, the original as issued'
-  );
-  t.equal(await stored(cn1), null, 'the draft still stores no snapshot');
-  t.deepEqual(
-    await block.currentEInvoiceBlock(fyo, await load(cn1)),
-    ADJ(),
-    'currentEInvoiceBlock: the block a save would give now'
-  );
-  t.equal(await stored(cn1), null, 'nothing written');
-});
-
-test('A/B: the approval that signed no block is stale; saved and approved again, it posts with `original`', async (t) => {
-  const e = await refusal(submit(cn1));
-  t.equal(e?.code, 'APPROVAL_STALE', `refused at posting: ${e?.message}`);
-  t.ok(cn1Approval, 'the approval asked while pending');
-  const d = await load(cn1);
-  await d.sync();
-  t.deepEqual(
-    JSON.parse(await stored(cn1)),
-    {
-      kind: 'adjusting',
-      template: '1',
-      series: '1C26TAA',
-      seller: SELLER,
-      buyer: BUYER,
-      original: ADJ().original,
-    },
-    'saved: the snapshot, with `original` last'
-  );
-  const id = await approve(cn1);
-  t.deepEqual(
-    (await getApproval(fyo, id))!.snapshot.einvoice,
-    ADJ(),
-    'the approval signs the adjusting block'
-  );
-  await submit(cn1);
-  t.ok(await isPosted(cn1), 'posted');
-  t.deepEqual(
-    postingContent(await load(cn1)).einvoice,
-    ADJ(),
-    'its content: the adjusting block'
-  );
-  t.deepEqual(
-    block.einvoiceBlockOf(await load(o1))?.kind,
-    'original',
-    'the original keeps its own block'
-  );
-});
-
-test('B: the content hashes `original`: the record edited under the core between approval and posting stales it', async (t) => {
-  const o2 = await posted('2026-04-10');
-  await sweep(fyo);
-  await runWorker(fyo, deps);
-  const rec2 = (await issueOf(fyo, o2))!;
-  t.equal(rec2.status, 'issued', 'the second original issued');
-  const cn2 = await creditNote(o2, '2026-04-12');
-  t.equal(
-    JSON.parse(await stored(cn2)).original.number,
-    rec2.number,
-    'saved with the block'
-  );
-  const before = contentHashOf(approvalContent(await load(cn2), 'submit'));
-  await approve(cn2);
-  await setIssue(o2, { number: '0000999' });
-  const e = await refusal(submit(cn2));
-  t.equal(e?.code, 'APPROVAL_STALE', `stale: ${e?.message}`);
-  t.notOk(await isPosted(cn2), 'not posted');
-  await approve(cn2);
-  await submit(cn2);
-  t.equal(
-    (postingContent(await load(cn2)) as Any).einvoice.original.number,
-    '0000999',
-    'approved again: posted with the moved number'
+    [
+      queued,
+      recs.map((r) => [r.name, r.invoice, r.kind, r.adjusts, r.status]),
+      recs.map((r) => r.clientRef),
+      await sweep(fyo),
+    ],
+    [
+      [n.a1, n.a2],
+      [
+        [`EINV-${n.a1}-adjusting`, n.a1, 'adjusting', n.a, 'queued'],
+        [`EINV-${n.a2}-adjusting`, n.a2, 'adjusting', n.a, 'queued'],
+      ],
+      [
+        clientRefOf(instance(), n.a1, 'adjusting'),
+        clientRefOf(instance(), n.a2, 'adjusting'),
+      ],
+      [],
+    ],
+    'two adjusting records, each its own clientRef; swept again: nothing new'
   );
   t.notEqual(
-    contentHashOf(approvalContent(await load(cn2), 'submit')),
-    before,
-    'the hash moved with it'
-  );
-  await setIssue(o2, { number: '0000123' });
-  t.equal(
-    (postingContent(await load(cn2)) as Any).einvoice.original.number,
-    '0000999',
-    'posted: the block is fixed'
+    recs[0].clientRef,
+    recs[1].clientRef,
+    'two credit notes: two clientRefs'
   );
 });
 
-test('A: outside Vietnam, or e-invoicing off: no block', async (t) => {
-  const cn = await creditNote(o1, '2026-04-14').catch(() => null);
-  // o1 is fully returned by cn1: build the doc in memory instead.
-  const doc =
-    cn !== null
-      ? await load(cn)
-      : fyo.doc.getNewDoc(SI, {
-          party: PARTY,
-          date: '2026-04-14',
-          returnAgainst: o1,
-        });
-  t.equal(
-    (await B.adjustingEInvoiceOf(fyo, doc)).issues,
-    true,
-    'on, in Vietnam: it would issue'
-  );
-  const settings = fyo.singles.AccountingSettings as Any;
-  const country = settings.country;
-  settings.country = 'United States';
+test('the request: kind, the signed original, a decrease (negative amounts)', async (t) => {
+  const req = await storedRequest(n.a1);
+  const recA = (await issueOf(fyo, n.a))!;
   t.deepEqual(
-    await B.adjustingEInvoiceOf(fyo, doc),
-    { issues: false, reason: 'einvoicing-off' },
-    'outside Vietnam: einvoicing-off'
+    [
+      [req.kind, req.invoice, req.adjustment, req.issueDate],
+      req.original,
+      req.lines.map((l) => [l.quantity, l.amount, l.vatRate]),
+      req.vat,
+      req.totals,
+      [req.template, req.series],
+    ],
+    [
+      ['adjusting', n.a1, 'decrease', '2026-06-03'],
+      {
+        invoice: n.a,
+        template: '1',
+        series: recA.series,
+        number: n.aNumber,
+        date: '2026-06-02',
+        authorityCode: recA.authorityCode,
+      },
+      [[-1, '-1000000.00', 10]],
+      [{ rate: 10, amount: '-100000.00' }],
+      { beforeVat: '-1000000.00', vat: '-100000.00', total: '-1100000.00' },
+      ['1', '1C26TAD'],
+    ],
+    'adjusting, its original as signed (not the number written under the core), every amount negative'
   );
-  t.equal(await block.currentEInvoiceBlock(fyo, doc), null, 'and no block');
-  settings.country = country;
-  await setSettings({ einvoiceProvider: '' });
-  t.deepEqual(
-    await B.adjustingEInvoiceOf(fyo, doc),
-    { issues: false, reason: 'einvoicing-off' },
-    'e-invoicing switched off: einvoicing-off'
-  );
-  await setSettings({ einvoiceProvider: 'fake' });
 });
 
-test("the credit note's own cancel: refused while its adjusting record is pending or issued", async (t) => {
-  await approve(cn1, 'cancel');
-  const now = new Date().toISOString();
-  await fyo.db.insert(ModelNameEnum.EInvoiceIssue, {
-    name: `EINV-${cn1}-adjusting`,
-    invoice: cn1,
-    kind: 'adjusting',
-    provider: 'fake',
-    clientRef: `synthetic-${cn1}-adjusting`,
-    request: '{}',
-    requestSha256: '0'.repeat(64),
-    status: 'queued',
-    attempts: 0,
-    created: now,
-    modified: now,
-    createdBy: 'test',
-    modifiedBy: 'test',
+test('the worker: ok; the fake holds each original; once each; the original lists its adjustments', async (t) => {
+  await runWorker(fyo, deps);
+  const [r1, r2] = [(await issueOf(fyo, n.a1))!, (await issueOf(fyo, n.a2))!];
+  const a = await status({ invoice: n.a });
+  const one = await status({ invoice: n.a1 });
+  t.deepEqual(
+    [
+      [r1.status, r2.status],
+      fake
+        .adjustingOf()
+        .map((i) => [i.request.invoice, i.request.original?.number]),
+      [sendsOf(r1.clientRef), sendsOf(r2.clientRef)],
+    ],
+    [
+      ['issued', 'issued'],
+      [
+        [n.a1, n.aNumber],
+        [n.a2, n.aNumber],
+      ],
+      [1, 1],
+    ],
+    'both issued, each naming the original; one send each'
+  );
+  t.deepEqual(
+    [
+      a.adjustments,
+      [one.kind, one.adjusts, one.state, one.issue.kind, one.issue.adjusts],
+    ],
+    [
+      [
+        {
+          creditNote: n.a1,
+          date: '2026-06-03',
+          state: 'issued',
+          series: r1.series,
+          number: r1.number,
+          total: one.grandTotal,
+        },
+        {
+          creditNote: n.a2,
+          date: '2026-06-04',
+          state: 'issued',
+          series: r2.series,
+          number: r2.number,
+          total: (await status({ invoice: n.a2 })).grandTotal,
+        },
+      ],
+      ['adjusting', n.a, 'issued', 'adjusting', n.a],
+    ],
+    'the original’s adjustments; the credit note’s row: kind, adjusts'
+  );
+});
+
+test('the order: originals first; an adjusting record waits while its original awaits the code', async (t) => {
+  fake.script('ok-code-later');
+  n.c = await invoice('2026-06-05');
+  await sweep(fyo);
+  await runWorker(fyo, noCodeDeps);
+  n.c1 = await creditNote(n.c, '2026-06-06');
+  await signAdjusting(n.c1);
+  // A later original, posted after the credit note was signed.
+  n.e = await invoice('2026-06-08');
+  const queued = await sweep(fyo);
+  await runWorker(fyo, noCodeDeps);
+  const ref = clientRefOf(instance(), n.c1, 'adjusting');
+  const waiting = await status({ invoice: n.c1 });
+  const mid = [
+    (await issueOf(fyo, n.c))!.status,
+    (await issueOf(fyo, n.e))!.status,
+    [waiting.state, waiting.waitingFor],
+    sendsOf(ref),
+  ];
+  await runWorker(fyo, deps);
+  t.deepEqual(
+    [
+      queued,
+      mid,
+      [
+        (await issueOf(fyo, n.c))!.status,
+        (await issueOf(fyo, n.c1))!.status,
+        sendsOf(ref),
+        (await status({ invoice: n.c1 })).waitingFor,
+      ],
+    ],
+    [
+      [n.e, n.c1],
+      ['awaiting-code', 'issued', ['queued', n.c], 0],
+      ['issued', 'issued', 1, null],
+    ],
+    'swept: the original first though dated later; the credit note waits, unsent, until its original has the code'
+  );
+});
+
+test('the fake’s scripts for an adjusting one: refused; timeout found on the retry, never twice', async (t) => {
+  n.f = await invoice('2026-06-10');
+  await sweepAndRun();
+  n.f1 = await creditNote(n.f, '2026-06-11');
+  await signAdjusting(n.f1);
+  fake.script('refused:ADJ_TEST:the provider refused this adjustment');
+  await sweepAndRun();
+  const refused = (await issueOf(fyo, n.f1))!;
+  n.f2 = await creditNote(n.f, '2026-06-12');
+  await signAdjusting(n.f2);
+  fake.script('timeout-after');
+  await sweepAndRun();
+  const lost = (await issueOf(fyo, n.f2))!;
+  const retried = await retryIssue(fyo, n.f2, owner);
+  await runWorker(fyo, deps);
+  const found = (await issueOf(fyo, n.f2))!;
+  t.deepEqual(
+    [
+      [refused.status, refused.errorCode],
+      [lost.status, retried.status, found.status],
+      [sendsOf(found.clientRef), issuedOf(found.clientRef)],
+      found.events.map((e) => e.event),
+    ],
+    [
+      ['refused', 'ADJ_TEST'],
+      ['unknown', 'queued', 'issued'],
+      [1, 1],
+      ['queued', 'sending', 'unknown', 'retry', 'looking-up', 'issued'],
+    ],
+    'refused: the provider’s code; the lost reply: looked up on the retry, found, one send, one e-invoice'
+  );
+});
+
+test('the fake refuses an adjusting request with no original, not a decrease, or an original it never issued', async (t) => {
+  const base = await storedRequest(n.a1);
+  const ctx = { credentials: CREDS, environment: 'sandbox' as const };
+  const try1 = async (req: IssueRequest) => {
+    const o = await fake.issue({ ...req, clientRef: k('ref') }, ctx);
+    return o.status === 'refused' ? o.code : o.status;
+  };
+  const { original, ...noOriginal } = base;
+  t.deepEqual(
+    [
+      await try1(noOriginal as IssueRequest),
+      await try1({
+        ...base,
+        totals: { ...base.totals, total: '1100000.00' },
+      }),
+      await try1({ ...base, original: { ...original!, number: '0000999' } }),
+    ],
+    ['ADJUSTING_NO_ORIGINAL', 'ADJUSTING_NOT_DECREASE', 'ORIGINAL_NOT_FOUND'],
+    'each refused, nothing issued'
+  );
+});
+
+test('the retry guard: an original with a posted credit note isn’t retried; once it is cancelled, it is', async (t) => {
+  fake.script('refused:BUYER_TAXCODE');
+  n.g = await invoice('2026-06-13');
+  await sweepAndRun();
+  // Before 6a-core: a credit note posted while its original was refused.
+  n.g1 = await creditNote(n.g, '2026-06-14');
+  const cn = await status({ invoice: n.g1 });
+  const refused = await retryIssue(fyo, n.g, owner).then(
+    () => null,
+    (e: RetryRefused) => [e.code, e.message]
+  );
+  const still = (await issueOf(fyo, n.g))!.status;
+  await post(n.g1, 'cancel');
+  const retried = await retryIssue(fyo, n.g, owner);
+  await runWorker(fyo, deps);
+  t.deepEqual(
+    [
+      [cn.state, cn.reason, !!cn.reasonText],
+      refused,
+      still,
+      [retried.status, (await issueOf(fyo, n.g))!.status],
+    ],
+    [
+      ['not-issued', 'original-refused', true],
+      [
+        'CONFLICT',
+        `${n.g} has a posted credit note (${n.g1}) made while its e-invoice was refused; retrying would issue the full amount next to it. Cancel the credit note first, then retry. Nothing was queued.`,
+      ],
+      'refused',
+      ['queued', 'issued'],
+    ],
+    'CONFLICT naming the credit note, nothing queued; after it is cancelled the retry goes'
+  );
+});
+
+test('a credit note’s reasons: original-not-issued-here, original-pending', async (t) => {
+  // Its original dated before einvoiceFrom: Pacioli never issued it.
+  n.h = await invoice('2026-05-20');
+  n.h1 = await creditNote(n.h, '2026-06-15');
+  // Its original posted, not swept yet.
+  n.i = await invoice('2026-06-15');
+  n.i1 = await creditNote(n.i, '2026-06-16');
+  const rows = [
+    await status({ invoice: n.h1 }),
+    await status({ invoice: n.i1 }),
+  ];
+  const listed = (await status({ state: 'not-issued' })).invoices.map(
+    (e: Any) => [e.invoice, e.reason]
+  );
+  const queued = await sweep(fyo);
+  t.deepEqual(
+    [
+      rows.map((r: Any) => [r.kind, r.adjusts, r.state, r.reason]),
+      rows.map((r: Any) => !!r.reasonText),
+      listed.filter((e: string[]) => [n.h1, n.i1].includes(e[0])),
+      queued,
+    ],
+    [
+      [
+        ['adjusting', n.h, 'not-issued', 'original-not-issued-here'],
+        ['adjusting', n.i, 'not-issued', 'original-pending'],
+      ],
+      [true, true],
+      [
+        [n.h1, 'original-not-issued-here'],
+        [n.i1, 'original-pending'],
+      ],
+      [n.i],
+    ],
+    'each says why; listed as not-issued; the sweep queues the original only'
+  );
+  await runWorker(fyo, deps);
+});
+
+test('no credential in any record, request or answer', async (t) => {
+  const raw = await fyo.db.getAllRaw(ModelNameEnum.EInvoiceIssue, {
+    fields: ['*'],
   });
-  const e = await refusal(cancel(cn1));
+  const text = JSON.stringify([
+    raw,
+    await status(),
+    await status({ invoice: n.a }),
+    await status({ invoice: n.a1 }),
+  ]);
   t.deepEqual(
-    [e?.details?.reason, e?.details?.einvoice?.status],
-    ['EINVOICE_PENDING', 'queued'],
-    `queued: ${e?.message}`
+    [text.includes(CREDS.password), text.includes(CREDS.username)],
+    [false, false],
+    'neither the password nor the username'
   );
-  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
-    name: `EINV-${cn1}-adjusting`,
-    status: 'issued',
-    series: '1C26TAA',
-    number: '0000777',
-  });
-  const e2 = await refusal(cancel(cn1));
-  t.deepEqual(
-    [e2?.details?.reason, e2?.details?.einvoice?.number],
-    ['EINVOICE_ISSUED', '0000777'],
-    `issued: ${e2?.message}`
-  );
-  t.equal(Number(await fyo.getValue(SI, cn1, 'cancelled')), 0, 'still posted');
 });
 
-test('C: allowed for an original (not a credit note) and for an issued original', async (t) => {
-  t.equal(
-    typeof B.assertAdjustableEInvoice,
-    'function',
-    'assertAdjustableEInvoice'
-  );
-  if (typeof B.assertAdjustableEInvoice !== 'function') return;
-  await B.assertAdjustableEInvoice(await load(o1));
-  await B.assertAdjustableEInvoice(await load(notHere));
-  t.pass('no refusal for an original, or a credit note it allows');
-});
-
-test('cleanup', async () => {
-  delete process.env.PACIOLI_APPROVER_TOKEN;
-  await closeTestFyo(fyo, __filename);
-});
+closeTestFyo(fyo, __filename);

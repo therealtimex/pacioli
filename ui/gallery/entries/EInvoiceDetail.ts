@@ -149,10 +149,10 @@ export default defineEntry({
       render: () => detail(notIssued('before-einvoice-from')),
     },
     {
-      id: 'credit-note',
+      id: 'original-refused',
       kind: 'other',
-      label: 'Not issued: a credit note',
-      render: () => detail(notIssued('credit-note')),
+      label: 'Not issued: a credit note posted while its invoice was refused',
+      render: () => detail(notIssued('original-refused')),
     },
     {
       id: 'till-sale',

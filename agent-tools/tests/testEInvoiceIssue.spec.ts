@@ -237,7 +237,7 @@ test('on from einvoiceFrom: only posted originals dated from it', async (t) => {
   const posted = await invoice('2026-04-04');
   // A posted credit note. 6a-core (core r99): one against an original still
   // waiting for its e-invoice (`posted`) isn't posted
-  // (testEInvoiceAdjusting.spec.ts), so it reduces `before`, which Pacioli
+  // (testEInvoiceAdjustingCore.spec.ts), so it reduces `before`, which Pacioli
   // never issued: it posts with no block.
   const cn = await run('create_draft_credit_note', {
     idempotencyKey: k('cn'),
