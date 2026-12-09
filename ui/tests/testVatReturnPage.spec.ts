@@ -755,6 +755,35 @@ test('ui r141 7: the words, in en, vi and pl', async (t) => {
   );
 });
 
+test('ui r142 5: verifier-2’s r98 S4s: a " in a cell doubled; a period ending today not over', async (t) => {
+  const v = await import('../src/lib/vatReturn');
+  const quoted = {
+    ...VAT_RETURN_OCTOBER,
+    indicators: VAT_RETURN_OCTOBER.indicators.map((i) =>
+      i.id === '22' ? { ...i, label: 'Thuế "kỳ trước", chuyển sang' } : i
+    ),
+  };
+  const csv = v.vatReturnCsv(quoted);
+  t.ok(
+    csv.includes('"Thuế ""kỳ trước"", chuyển sang"'),
+    'a " inside a quoted cell is doubled (RFC 4180)'
+  );
+  const fmt = await import('../src/lib/format');
+  const end = fmt.today();
+  const lastDay = await sheet({
+    ...VAT_RETURN_Q3,
+    period: `${end.slice(0, 7)}`,
+    fromDate: `${end.slice(0, 8)}01`,
+    toDate: end,
+  });
+  t.equal(
+    flat(lastDay.one('vat-return-not-over')),
+    en()['vatReturn.notOver'].replace('{date}', end),
+    'a period whose last day is today is not over yet'
+  );
+  lastDay.unmount();
+});
+
 test('ui r141: teardown', (t) => {
   t.ok(forgetCompiled() > 0, 'compiled SFCs forgotten');
   t.end();
