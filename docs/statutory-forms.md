@@ -376,6 +376,20 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 - **Not built yet:** the UI page (ui-dev); 990-EZ's own line layout; schedules (A, G), e-filing and state returns.
 - **Status: preview, needs local review** (a US preparer, through the Human).
 
+## United States: Schedule C summary (#99), preview
+
+`get_schedule_c_summary {year, received1099?, format?}`, `GET /api/view/schedule-c-summary?year&format&nec&k`, `set_account_schedule_c_line {account, line}` and the page Reports → Schedule C (`regional/forms/usScheduleC.ts`, `agent-tools/tools/usScheduleC.ts`). A US sole proprietor's or single-member LLC's year on Schedule C (Form 1040), Profit or Loss From Business. Pacioli files nothing; every answer and the CSV start with "Preview: review with a US preparer. Not a filing."
+
+- **Only a `sole-proprietor` company** (#98's organization type; it has the Standard chart, and a change from `c-corp` keeps the chart). Any other company: `BUSINESS_RULE_VIOLATION`, `SCHEDULE_C_NOT_A_SOLE_PROPRIETOR`.
+- **Only a year in the dated table** (`SCHEDULE_C_YEARS`): 2026, from the [2026 form](https://www.irs.gov/pub/irs-pdf/f1040sc.pdf) and the [2026 instructions](https://www.irs.gov/instructions/i1040sc), checked 2026-12-09. The lines are as that year's form prints them (16a/16b/16c, with 16b vehicle loan interest new for 2026; 27a energy efficient buildings, 27b other expenses). Other expenses are on **27b**: issue #99's text, written before the 2026 form, says 27a. Another year is refused on `year`, naming the years the table has.
+- **Each income and expense account goes on one line:** the company's own (`Account.scheduleCLine`, set by `set_account_schedule_c_line`; a group's line for its sub-accounts), else its default: by type (cost of goods sold and stock types on 4, depreciation on 13), the Standard chart's accounts by name (Office Rent on 20b, Salary on 26, Entertainment Expenses outside), else words in a company's own account's name (meals on 24b, software and subscriptions on 18, …). An account nothing places is listed in `unmapped`, by name and amount, never guessed. `outside`: never on Schedule C (entertainment; the owner's own health insurance, which is Schedule 1 line 17).
+- **Meals** (24b) at the year's percent (50%): the total, the deductible half and the other half are in `meals`; the 80% hours-of-service exception is listed, not applied.
+- **Part III** from the stock accounts: 35 at the year's start, 41 at its end, 42 the line-4 accounts, 36 to 39 together as the difference.
+- **Line 31 ties to the year's P&L** (closing entries left out): `tie.differences` names each gap (the meals not deductible, each account outside, each unmapped account); `ties` and `difference`. `ties` only means the arithmetic holds: while any account is unmapped, `complete` is false and `tie.unplaced` gives the count and the amount line 31 leaves out, and line 31's note and the tie's say it isn't final (Product/UX, task 99 v2).
+- **Listed, never decided:** line 30 (home office; amount null, line 31 is before it), the vehicle method (with the year's standard mileage rates), depreciation (the books' figure is the book figure; Form 4562 elections are the preparer's), self-employment tax (Schedule SE), the meals exception. The owner's draws (equity) are listed as never on Schedule C.
+- **The 1099-NEC and 1099-K forms the owner received** come with the call (`received1099`; the view's `nec` and `k` totals), listed against line 1, never booked.
+- **Status: preview, needs local review** (a US preparer, through the Human).
+
 ## Vietnam: VAT return 01/GTGT (#109 part 1), preview
 
 `get_vat_return {period, carriedForwardIn?, adjustmentDown?, adjustmentUp?, takenOver?, investmentOffset?, refundRequested?}` (`agent-tools/tools/vatReturn.ts`). This is the VAT return for the deduction method (*phương pháp khấu trừ*), read-only, for a month (`"2026-10"`) or a quarter (`"2026-Q4"`).

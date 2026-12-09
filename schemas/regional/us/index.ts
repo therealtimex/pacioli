@@ -1,4 +1,5 @@
 import { SchemaStub } from '../../types';
+import Account from './Account.json';
 import AccountingSettings from './AccountingSettings.json';
 import Party from './Party.json';
 import SalesInvoice from './SalesInvoice.json';
@@ -11,10 +12,14 @@ import TaxDetail from './TaxDetail.json';
  *
  * #91 (task 91b): the organisation's EIN (AccountingSettings.taxId), which a
  * donor acknowledgment letter prints; set by update_accounting_settings ein.
+ *
+ * #99: the Schedule C line of an income or expense account
+ * (Account.scheduleCLine), set by set_account_schedule_c_line.
  */
 export default [
   TaxDetail,
   Party,
   SalesInvoice,
   AccountingSettings,
+  Account,
 ] as SchemaStub[];

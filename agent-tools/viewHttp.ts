@@ -375,6 +375,8 @@ export const VIEW_ROUTES = [
   'sales-tax',
   '1099-totals',
   'form-990-summary',
+  // #99: the Schedule C summary (preview).
+  'schedule-c-summary',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -1189,6 +1191,17 @@ const form990Query = s.object({
       patternHint: 'account numbers separated by commas, e.g. 4220',
     })
   ),
+});
+// #99: the Schedule C summary. The 1099s received come from the page as
+// one total per form (`nec`, `k`), their payer "as entered on the page".
+const scheduleCQuery = s.object({
+  year: s.string({
+    pattern: /^\d{4}$/,
+    patternHint: 'a tax year, e.g. 2026',
+  }),
+  format: s.optional(s.enum(['json', 'csv'] as const)),
+  nec: s.optional(s.money({})),
+  k: s.optional(s.money({})),
 });
 // #91: donor contributions and the acknowledgment check, per calendar year.
 const yearQuery = {
@@ -2385,6 +2398,36 @@ const ROUTES: Record<
           format: q.format,
           statedGrossReceipts: stated.length ? stated : undefined,
           duesOnLine1b: q.duesOnLine1b?.split(','),
+        })
+      ),
+    };
+  },
+
+  async 'schedule-c-summary'(fyo, query) {
+    const q = parse<InferShape<typeof scheduleCQuery.shape>>(
+      scheduleCQuery,
+      query
+    );
+    const received = (
+      [
+        ['1099-NEC', q.nec],
+        ['1099-K', q.k],
+      ] as const
+    )
+      .filter(([, amount]) => amount !== undefined)
+      .map(([form, amount]) => ({
+        form,
+        payer: 'as entered on the page',
+        amount,
+      }));
+    return {
+      scheduleC: await read(
+        fyo,
+        'get_schedule_c_summary',
+        defined({
+          year: q.year,
+          format: q.format,
+          received1099: received.length ? received : undefined,
         })
       ),
     };
