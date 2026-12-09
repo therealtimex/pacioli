@@ -1277,5 +1277,38 @@ test('the CSV and the view', async (t) => {
   delete process.env.PACIOLI_APPROVER_TOKEN;
 });
 
+// lead r138, from core r97 (#103): the payroll taxes US payroll books per
+// function (models/payroll/us/accounts.ts) are Part IX line 10, not 24e.
+test('Part IX line 10: the payroll taxes 5110, 6110 and 7110, by function', async (t) => {
+  await ownAccount('5110', 'Program payroll taxes', '5000');
+  await ownAccount('6110', 'Administrative payroll taxes', '6000');
+  await ownAccount('7110', 'Fundraising payroll taxes', '7000');
+  await post('2026-08-01', [
+    ['5110', 400, 0],
+    ['6110', 300, 0],
+    ['7110', 100, 0],
+    ['2700', 0, 800],
+  ]);
+  const r = await summary({ fiscalYear: '2026', firstTaxYear: '2026' });
+  const ten = r.partIX.lines.find((l: Any) => l.line === '10');
+  t.deepEqual(
+    ten && [ten.label, ten.total, ten.program, ten.management, ten.fundraising],
+    ['Payroll taxes', '800.00', '400.00', '300.00', '100.00'],
+    'line 10: 800, by program, management and fundraising'
+  );
+  t.deepEqual(
+    r.partIX.unmappedToLine
+      .map((x: Any) => x.accountNumber)
+      .filter((x: string) => ['5110', '6110', '7110'].includes(x)),
+    [],
+    'none of the three falls to 24e'
+  );
+  t.equal(
+    r.partIX.lines.map((l: Any) => l.line).indexOf('10'),
+    r.partIX.lines.map((l: Any) => l.line).indexOf('11g') - 1,
+    'line 10 comes before 11g, as on the form'
+  );
+});
+
 closeTestFyo(std, __filename);
 closeTestFyo(fyo, __filename);

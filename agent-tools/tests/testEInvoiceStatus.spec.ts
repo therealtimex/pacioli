@@ -11,6 +11,15 @@
  *   then stores (the same SHA-256).
  * - Cancelled (verifier-2 r96 S3 1): posted, then cancelled before the
  *   sweep: not-issued (cancelled), and not in the list as waiting.
+ * - tools r138 (task 114p's gap 1): the list holds the posted invoices from
+ *   einvoiceFrom that won't be issued (`not-issued`, with the reason: one
+ *   posted while off, one with a series already), so `counts['not-issued']`
+ *   and `state=not-issued` find them; a draft, a cancelled one and one dated
+ *   before the start day stay out.
+ * - tools r138 (task 114p's gap 2): a refused record whose invoice is then
+ *   cancelled in the books: still `refused` (the record's state), with
+ *   `invoiceCancelled: true`, so the page offers no retry (the retry is
+ *   refused); every other row says `invoiceCancelled: false`.
  * - After the worker: issued (series, number, codes), refused (the
  *   provider's code); the list by date, filtered by state and dates, with
  *   counts and a limit; the stored request once a record exists.
@@ -31,7 +40,14 @@ import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { handleViewRequest } from '../viewHttp';
 import { FakeEInvoiceProvider } from '../einvoice/fakeProvider';
-import { issueOf, runWorker, sweep, WorkerDeps } from '../einvoice/issues';
+import {
+  issueOf,
+  retryIssue,
+  RetryRefused,
+  runWorker,
+  sweep,
+  WorkerDeps,
+} from '../einvoice/issues';
 import { installProvider, uninstallProvider } from '../einvoice/registry';
 import { accountName, setupVnTestFyo } from './vnFixture';
 
@@ -239,14 +255,28 @@ test('on: each invoice not to issue says why; a posted one waits for the sweep',
     'the settings as shown (never the account)'
   );
   const list = await status();
+  const notIssued = await status({ state: 'not-issued' });
   t.deepEqual(
     [
       list.total,
-      list.invoices.map((e: Any) => e.invoice),
-      list.counts['not-queued-yet'],
+      list.invoices.map((e: Any) => [e.invoice, e.state, e.reason]),
+      [list.counts['not-queued-yet'], list.counts['not-issued']],
+      notIssued.invoices.map((e: Any) => [e.invoice, !!e.reasonText]),
     ],
-    [1, [n.posted], 1],
-    'the list: the posted one waiting; not the one posted while off (not-signed, core-dev S3-1), nor the excluded ones'
+    [
+      3,
+      [
+        [n.off, 'not-issued', 'not-signed'],
+        [n.series, 'not-issued', 'has-series'],
+        [n.posted, 'not-queued-yet', null],
+      ],
+      [1, 2],
+      [
+        [n.off, true],
+        [n.series, true],
+      ],
+    ],
+    'the list: the posted one waiting; posted ones not to issue, with why (tools r138: the one posted while off, core-dev S3-1, and one with a series); never a draft or one before the start day'
   );
 });
 
@@ -262,8 +292,12 @@ test('cancelled: posted, then cancelled before the sweep: not-issued (cancelled)
       [p.wouldIssue, p.reason],
       list.invoices.map((e: Any) => e.invoice),
     ],
-    [['not-issued', 'cancelled', true], [false, 'cancelled'], [n.posted]],
-    'not issued, reason cancelled; the preview would not issue it; the list still holds only the one waiting'
+    [
+      ['not-issued', 'cancelled', true],
+      [false, 'cancelled'],
+      [n.off, n.series, n.posted],
+    ],
+    'not issued, reason cancelled; the preview would not issue it; the list never holds it'
   );
 });
 
@@ -377,13 +411,15 @@ test('after the worker: issued and refused; the list filtered, counted and limit
     ],
     [
       [
+        [n.off, 'not-issued'],
+        [n.series, 'not-issued'],
         [n.posted, 'issued'],
         [n.refused, 'refused'],
       ],
       [1, 1, 0],
       [n.refused],
       [n.posted],
-      [2, true, 1],
+      [4, true, 1],
     ],
     'by date; counts; by state; by dates; a limit says it was cut'
   );
@@ -439,6 +475,39 @@ test('refusals: an unknown invoice; a bad state', async (t) => {
     { code: 'BUSINESS_RULE_VIOLATION', reason: 'EINVOICE_NOT_VIETNAM' },
     'a preview for a company outside Vietnam: EINVOICE_NOT_VIETNAM'
   );
+});
+
+test('tools r138 gap 2: a refused e-invoice whose invoice is cancelled says so', async (t) => {
+  const before = await status({ invoice: n.refused });
+  await post(n.refused, 'cancel');
+  const after = await status({ invoice: n.refused });
+  const listed = (await status()).invoices.find(
+    (e: Any) => e.invoice === n.refused
+  );
+  const retry = await retryIssue(fyo, n.refused, {
+    approverId: 'human-1',
+    approverKind: 'human',
+    reason: 'try again',
+  }).then(
+    () => null,
+    (e: RetryRefused) => e.code
+  );
+  t.deepEqual(
+    [
+      [before.state, before.invoiceCancelled],
+      [after.state, after.invoiceCancelled, after.issue.status],
+      [listed?.state, listed?.invoiceCancelled],
+      (await status({ invoice: n.posted })).invoiceCancelled,
+    ],
+    [
+      ['refused', false],
+      ['refused', true, 'refused'],
+      ['refused', true],
+      false,
+    ],
+    'the record stays refused; the row says its invoice is cancelled; others say false'
+  );
+  t.equal(retry, 'CONFLICT', 'the owner’s retry is refused: CONFLICT');
 });
 
 test('the view: the tool’s answer for the owner; a bad query 400', async (t) => {

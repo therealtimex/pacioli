@@ -26,10 +26,12 @@ export const EINVOICE_REASONS = [
   'cancelled',
   'no-date',
   'before-einvoice-from',
-  'credit-note',
   'till-sale',
   'has-series',
   'not-signed',
+  'original-not-issued-here',
+  'original-pending',
+  'original-refused',
 ] as const;
 export type EInvoiceReason = typeof EINVOICE_REASONS[number];
 
