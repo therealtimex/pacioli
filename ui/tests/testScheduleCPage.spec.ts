@@ -393,6 +393,57 @@ test('task 99 v2 (Product/UX S2): an account on no line: line 31 and the tie say
   );
 });
 
+test('task 99 v2 (Product/UX v2 S2): the “Not final” links keep the owner on the page: a click scrolls to the list and focuses it', async (t) => {
+  const g = globalThis as Any;
+  const saved = g.document;
+  const calls: string[] = [];
+  g.document = {
+    ...(saved ?? {}),
+    getElementById: (id: string) => ({
+      scrollIntoView: () => calls.push(`scroll ${id}`),
+      focus: () => calls.push(`focus ${id}`),
+    }),
+  };
+  try {
+    const shop = await sheet(SCHEDULE_C_SHOP);
+    t.notOk(
+      allNodes(shop.root).some(
+        (n) => n.tag === 'a' && String(n.props.href ?? '').startsWith('#')
+      ),
+      'no “#” link: the app routes by the “#”, so one leaves the page for Home'
+    );
+    for (const where of ['not-final', 'schedule-c-ties']) {
+      const box =
+        where === 'not-final'
+          ? byTest(row(shop.root, '31'), where)
+          : byTest(shop.root, where);
+      const btn = allNodes(box!).find((n) => n.tag === 'button');
+      calls.length = 0;
+      let prevented = false;
+      (btn?.props.onClick as ((e: unknown) => void) | undefined)?.({
+        preventDefault: () => (prevented = true),
+      });
+      t.deepEqual(
+        [btn?.props.type, calls, prevented || btn?.props.type === 'button'],
+        [
+          'button',
+          ['scroll schedule-c-unmapped', 'focus schedule-c-unmapped'],
+          true,
+        ],
+        `${where}: a click scrolls to the accounts on no line and focuses them, on the page`
+      );
+    }
+    t.equal(
+      String(shop.one('schedule-c-unmapped')?.props.tabindex),
+      '-1',
+      'the list takes the focus'
+    );
+    shop.unmount();
+  } finally {
+    g.document = saved;
+  }
+});
+
 test('task 99 2b: vi words', async (t) => {
   const vi = await sheet(SCHEDULE_C_CONSULTANT, 'vi');
   t.ok(
