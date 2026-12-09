@@ -281,6 +281,11 @@ export interface FormDefinition {
      * whose chart also has 911 and 4212). Such a company is refused it.
      */
     exceptOrganizationTypes?: string[];
+    /**
+     * #112: the only organization types it is for (Circular 152's books:
+     * household). Another company is told it does not apply.
+     */
+    organizationTypes?: string[];
   };
   lines: FormLine[];
   /** Ties the form must hold (see FormCheck). */

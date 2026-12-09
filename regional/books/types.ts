@@ -39,7 +39,11 @@ import type { FormDefinition, Label } from '../forms/types';
  *   kept), `inServiceMonth` (MM/YYYY), `assetCode`, `cost`,
  *   `depreciationRate` (% a year), `annualDepreciation`,
  *   `depreciationToDecrease`, `decreaseVoucherNo`, `decreaseVoucherDate`,
- *   `decreaseReason`.
+ *   `decreaseReason`;
+ * - a revenue book's (#112, Circular 152's S1a-HKD and S2a-HKD): `amount`,
+ *   the revenue (credits − debits on the revenue accounts: a return
+ *   reduces it), with `postingDate`, `voucherNo`, `voucherDate`,
+ *   `description` and `note` as above.
  */
 export type BookColumn =
   | 'postingDate'
@@ -73,7 +77,8 @@ export type BookColumn =
   | 'depreciationToDecrease'
   | 'decreaseVoucherNo'
   | 'decreaseVoucherDate'
-  | 'decreaseReason';
+  | 'decreaseReason'
+  | 'amount';
 
 /** The columns that hold money (right-aligned; formatted in the PDF). */
 export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
@@ -87,6 +92,7 @@ export const BOOK_AMOUNT_COLUMNS: readonly BookColumn[] = [
   'cost',
   'annualDepreciation',
   'depreciationToDecrease',
+  'amount',
 ];
 
 /** The columns only a ledger book fills (rows of accounts). */
@@ -131,6 +137,16 @@ export const ASSET_BOOK_COLUMNS: readonly BookColumn[] = [
   'decreaseReason',
 ];
 
+/** The columns a revenue book fills (#112). */
+export const REVENUE_BOOK_COLUMNS: readonly BookColumn[] = [
+  'postingDate',
+  'voucherNo',
+  'voucherDate',
+  'description',
+  'amount',
+  'note',
+];
+
 export interface BookColumnSpec {
   key: BookColumn;
   /** The column's letter or number on the form (A, B, 1, 2, …). */
@@ -150,7 +166,14 @@ export interface BookColumnSpec {
  *   fund, each bank account), or per account and party (`party`, S12-DNN);
  *   with an opening balance, the period's rows and the closing balance;
  * - `fixedAssets`: the fixed asset register, one section per asset account
- *   (S09-DNN).
+ *   (S09-DNN);
+ * - `revenue` (#112): the revenue accounts' movements (credits − debits),
+ *   a line per document, or (`lines: 'tillDay'`) one per day for the till's
+ *   sales (the invoices of till sessions) and one per other document; in
+ *   one section per business location (one today: the company), or
+ *   (`groupBy: 'businessLine'`) one per business line of the items sold,
+ *   an invoice's revenue shared by its lines' amounts; revenue with no item
+ *   (a journal entry) or an item with no line is "(chưa phân ngành nghề)".
  */
 export type BookReads =
   | { kind: 'journal' }
@@ -160,7 +183,13 @@ export type BookReads =
       exclude?: string[];
       sectionBy: 'level1' | 'account' | 'party';
     }
-  | { kind: 'fixedAssets' };
+  | { kind: 'fixedAssets' }
+  | {
+      kind: 'revenue';
+      accounts: string[];
+      lines: 'document' | 'tillDay';
+      groupBy?: 'businessLine';
+    };
 
 export interface AccountingBookDefinition {
   /** Stable id, e.g. "VN-S03a-DNN". */
@@ -199,7 +228,30 @@ export interface AccountingBookDefinition {
   monthly?: { total: Label; closing: Label; quarterToDate: Label };
   /** `day`: the balance column only on a day's last row (S04a-DNN). */
   balanceEach?: 'row' | 'day';
-  /** The section heading's words ("Tài khoản", "Đối tượng", "Loại quỹ"). */
-  headings: { account?: Label; party?: Label };
+  /**
+   * The section heading's words ("Tài khoản", "Đối tượng", "Loại quỹ"; a
+   * revenue book's "Địa điểm kinh doanh" and "Ngành nghề").
+   */
+  headings: {
+    account?: Label;
+    party?: Label;
+    location?: Label;
+    businessLine?: Label;
+  };
+  /**
+   * A revenue book by business line (S2a-HKD): each group's fixed rows
+   * after its entries (its total, its VAT, its PIT), then the payable rows,
+   * in a last section. While the rates are unread, `taxNotConfirmed` is
+   * written in each tax row's amount instead of a figure.
+   */
+  revenueGroups?: {
+    total: Label;
+    vat: Label;
+    pit: Label;
+    payableHeading: Label;
+    payableVat: Label;
+    payablePit: Label;
+    taxNotConfirmed: Label;
+  };
   appliesTo: FormDefinition['appliesTo'];
 }

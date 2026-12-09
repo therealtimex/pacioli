@@ -14,7 +14,8 @@
  *   section's opening, movements and closing = get_trial_balance's for the
  *   same account (and party); the asset register's cost and depreciation =
  *   the ledger's balances of the asset accounts (get_fixed_asset_register's
- *   ties).
+ *   ties); a revenue book's total = the trial balance's revenue, and = the
+ *   till's posted sales (from the documents) + the other revenue (#112).
  *
  * Every cell is a string, blank when the column has nothing for the row;
  * amounts are exact decimal strings in the company currency.
@@ -33,6 +34,7 @@ import {
   BOOK_AMOUNT_COLUMNS,
   BookColumn,
   LEDGER_BOOK_COLUMNS,
+  REVENUE_BOOK_COLUMNS,
 } from 'regional/books/types';
 import type { Label } from 'regional/forms/types';
 import { LedgerEntry } from 'reports/types';
@@ -42,6 +44,12 @@ import { addDays, moneyToString } from '../money';
 import { accountLineages, formAccountNumbers } from '../forms/validate';
 import { fiscalYearStartOf, ledgerRows } from '../tools/statements';
 import { getTrialBalance } from '../tools/trialBalance';
+import {
+  businessLineShares,
+  NO_BUSINESS_LINE,
+  revenueVouchers,
+  tillSales,
+} from './revenue';
 import type { ToolContext } from '../types';
 
 export type BookRowKind =
@@ -52,7 +60,13 @@ export type BookRowKind =
   | 'monthClosing'
   | 'quarterToDate'
   | 'total'
-  | 'closing';
+  | 'closing'
+  // #112: a revenue book by business line (S2a-HKD).
+  | 'groupTotal'
+  | 'groupVat'
+  | 'groupPit'
+  | 'payableVat'
+  | 'payablePit';
 
 export interface BookRow {
   kind: BookRowKind;
@@ -117,6 +131,11 @@ export interface EvaluatedBook {
   sections: BookSection[];
   totals: { debit: string; credit: string };
   checks: BookCheck[];
+  /**
+   * #112, a revenue book: its total as the till's posted sales (from the
+   * documents) and the other revenue (the rest of the ledger's).
+   */
+  tie?: { till: string; other: string; total: string };
 }
 
 /* ------------------------------------------------------------------ */
@@ -222,6 +241,8 @@ export async function evaluateBook(
   const body =
     def.reads.kind === 'fixedAssets'
       ? await assetBook(fyo, def, args)
+      : def.reads.kind === 'revenue'
+      ? await revenueBook(ctx, def, args)
       : await ledgerBook(ctx, def, args);
   return { ...head, ...body };
 }
@@ -926,6 +947,276 @@ async function assetBook(
 }
 
 /* ------------------------------------------------------------------ */
+/* Revenue books (#112: S1a-HKD, S2a-HKD's revenue part)               */
+/* ------------------------------------------------------------------ */
+
+const ddmmyyyy = (d: string) =>
+  `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+
+interface RevenueLine {
+  date: string;
+  /** A day of till sales (lines 'tillDay'). */
+  till: boolean;
+  sessions: Set<string>;
+  invoices: Set<string>;
+  /** The document of a document's line. */
+  voucher: { referenceType: string; referenceName: string; party: string } | null;
+  net: Money;
+}
+
+/**
+ * A revenue book: per section (the business location, or each business
+ * line), a line per document, or per day of till sales; then the fixed
+ * rows. Checks: the total = the trial balance's revenue accounts (credits
+ * − debits), and = the till's posted sales from the documents + the other
+ * revenue.
+ */
+async function revenueBook(
+  ctx: ToolContext,
+  def: AccountingBookDefinition,
+  args: BookArgs
+): Promise<Pick<EvaluatedBook, 'sections' | 'totals' | 'checks' | 'tie'>> {
+  const { fyo } = ctx;
+  const reads = def.reads as Extract<
+    AccountingBookDefinition['reads'],
+    { kind: 'revenue' }
+  >;
+  const zero = () => fyo.pesa(0);
+  const money = (v: Money) => moneyToString(v);
+  const vouchers = await revenueVouchers(
+    fyo,
+    args.fromDate,
+    args.toDate,
+    reads.accounts
+  );
+  const remarks = await remarksOf(
+    fyo,
+    vouchers.map((v) => ({
+      referenceType: v.referenceType,
+      referenceName: v.referenceName,
+    }))
+  );
+  const describe = (v: NonNullable<RevenueLine['voucher']>) =>
+    remarks.get(`${v.referenceType}:${v.referenceName}`) ??
+    [DOCUMENT_WORDS[v.referenceType] ?? v.referenceType, v.party]
+      .filter(Boolean)
+      .join(' – ');
+  const shares =
+    reads.groupBy === 'businessLine'
+      ? await businessLineShares(fyo, vouchers, reads.accounts)
+      : null;
+
+  const LOCATION = 'location';
+  const groups = new Map<string, Map<string, RevenueLine>>();
+  const add = (group: string, v: (typeof vouchers)[number], net: Money) => {
+    const till = reads.lines === 'tillDay' && !!v.tillSession;
+    // A day's till line before its documents.
+    const key = till
+      ? `${v.date}\u0000`
+      : `${v.date}\u0001${v.referenceType}\u0000${v.referenceName}`;
+    const lines = groups.get(group) ?? new Map<string, RevenueLine>();
+    const line = lines.get(key) ?? {
+      date: v.date,
+      till,
+      sessions: new Set<string>(),
+      invoices: new Set<string>(),
+      voucher: till
+        ? null
+        : {
+            referenceType: v.referenceType,
+            referenceName: v.referenceName,
+            party: v.party,
+          },
+      net: zero(),
+    };
+    if (v.tillSession) line.sessions.add(v.tillSession);
+    line.invoices.add(v.referenceName);
+    line.net = line.net.add(net);
+    lines.set(key, line);
+    groups.set(group, lines);
+  };
+  for (const v of vouchers) {
+    if (!shares) add(LOCATION, v, v.net);
+    else for (const s of shares.get(v) ?? []) add(s.line, v, s.net);
+  }
+
+  const blank = (): Record<string, string> =>
+    Object.fromEntries(def.columns.map((c) => [c.key, '']));
+  const fixed = (
+    kind: BookRowKind,
+    label: { local: string },
+    amount: string
+  ): BookRow => {
+    const c = blank();
+    c.description = label.local;
+    c.amount = amount;
+    return { kind, cells: pick(def, c) };
+  };
+  const entries = (lines: Map<string, RevenueLine>) => {
+    const rows: BookRow[] = [];
+    let total = zero();
+    for (const key of [...lines.keys()].sort()) {
+      const l = lines.get(key)!;
+      if (l.net.isZero()) continue;
+      total = total.add(l.net);
+      const c = blank();
+      c.postingDate = l.date;
+      c.voucherDate = l.date;
+      c.voucherNo = l.till
+        ? [...l.sessions].sort().join(', ')
+        : l.voucher!.referenceName;
+      c.description = l.till
+        ? `Bán hàng tại quầy ngày ${ddmmyyyy(l.date)} (${l.invoices.size} hóa đơn)`
+        : describe(l.voucher!);
+      c.amount = money(l.net);
+      rows.push({
+        kind: 'entry',
+        cells: pick(def, c),
+        ...(l.voucher
+          ? {
+              reference: {
+                referenceType: l.voucher.referenceType,
+                referenceName: l.voucher.referenceName,
+              },
+            }
+          : {}),
+      });
+    }
+    return { rows, total };
+  };
+  const section = (
+    key: string,
+    heading: string,
+    rows: BookRow[],
+    credit: Money
+  ): BookSection => ({
+    key,
+    account: null,
+    party: null,
+    heading,
+    rows,
+    opening: money(zero()),
+    debit: money(zero()),
+    credit: money(credit),
+    closing: money(zero()),
+  });
+
+  const sections: BookSection[] = [];
+  let bookTotal = zero();
+  if (!shares) {
+    const companyName =
+      ((await fyo.getValue('AccountingSettings', 'companyName')) as string) ||
+      '';
+    const { rows, total } = entries(groups.get(LOCATION) ?? new Map());
+    rows.push(fixed('total', def.rows.total, money(total)));
+    bookTotal = total;
+    sections.push(
+      section(
+        LOCATION,
+        def.headings.location
+          ? `${def.headings.location.local}: ${companyName}`
+          : '',
+        rows,
+        total
+      )
+    );
+  } else {
+    const g = def.revenueGroups!;
+    const names = [...groups.keys()].sort((a, b) =>
+      a === NO_BUSINESS_LINE
+        ? 1
+        : b === NO_BUSINESS_LINE
+        ? -1
+        : a.localeCompare(b, 'vi')
+    );
+    for (const name of names) {
+      const { rows, total } = entries(groups.get(name)!);
+      if (!rows.length) continue;
+      rows.push(
+        fixed('groupTotal', g.total, money(total)),
+        fixed('groupVat', g.vat, g.taxNotConfirmed.local),
+        fixed('groupPit', g.pit, g.taxNotConfirmed.local)
+      );
+      bookTotal = bookTotal.add(total);
+      sections.push(
+        section(
+          `line|${name}`,
+          `${sections.length + 1}. ${
+            def.headings.businessLine?.local ?? 'Ngành nghề'
+          }: ${name}`,
+          rows,
+          total
+        )
+      );
+    }
+    sections.push(
+      section(
+        'payable',
+        g.payableHeading.local,
+        [
+          fixed('payableVat', g.payableVat, g.taxNotConfirmed.local),
+          fixed('payablePit', g.payablePit, g.taxNotConfirmed.local),
+        ],
+        zero()
+      )
+    );
+  }
+
+  // The total against the trial balance's revenue accounts.
+  const chart = await chartOf(fyo);
+  const tb = await trialBalanceRows(ctx, args, false);
+  const ledger = tb
+    .filter((r) => {
+      const c = chart.code(r.account);
+      return !!c && reads.accounts.some((a) => c.startsWith(a));
+    })
+    .reduce((a, r) => a.add(r.credit).sub(r.debit), zero());
+  // The total as the till's sales (from the documents) + the rest.
+  const till = await tillSales(fyo, args.fromDate, args.toDate);
+  const other = vouchers
+    .filter((v) => !v.tillSession)
+    .reduce((a, v) => a.add(v.net), zero());
+  const tillPlusOther = till.total.add(other);
+  return {
+    sections,
+    totals: { debit: money(zero()), credit: money(bookTotal) },
+    checks: [
+      {
+        id: 'revenue-equals-ledger',
+        label: {
+          local: 'Tổng doanh thu = số phát sinh tài khoản doanh thu (Bảng cân đối tài khoản)',
+          en: "The book's revenue = the revenue accounts' movements (trial balance)",
+        },
+        ties: ledger.eq(bookTotal),
+        differences: ledger.eq(bookTotal)
+          ? []
+          : [`book ${money(bookTotal)}, trial balance ${money(ledger)}`],
+      },
+      {
+        id: 'revenue-equals-till-plus-other',
+        label: {
+          local: 'Tổng doanh thu = doanh số bán tại quầy đã ghi sổ + doanh thu khác',
+          en: "The book's revenue = the till's posted sales (from its invoices) + the other revenue",
+        },
+        ties: tillPlusOther.eq(bookTotal),
+        differences: tillPlusOther.eq(bookTotal)
+          ? []
+          : [
+              `till ${money(till.total)} + other ${money(other)} = ${money(
+                tillPlusOther
+              )}, book ${money(bookTotal)}`,
+            ],
+      },
+    ],
+    tie: {
+      till: money(till.total),
+      other: money(other),
+      total: money(bookTotal),
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
 /* A definition's own checks                                           */
 /* ------------------------------------------------------------------ */
 
@@ -945,7 +1236,11 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
   for (const k of twice(keys)) out.push(`column ${k} is there twice`);
   for (const c of twice(codes)) out.push(`letter ${c} is there twice`);
   const allowed: readonly string[] =
-    def.reads.kind === 'fixedAssets' ? ASSET_BOOK_COLUMNS : LEDGER_BOOK_COLUMNS;
+    def.reads.kind === 'fixedAssets'
+      ? ASSET_BOOK_COLUMNS
+      : def.reads.kind === 'revenue'
+      ? REVENUE_BOOK_COLUMNS
+      : LEDGER_BOOK_COLUMNS;
   for (const k of keys)
     if (!allowed.includes(k))
       out.push(`column ${k} is not filled for a ${def.reads.kind} book`);
@@ -955,5 +1250,13 @@ export function bookIssues(def: AccountingBookDefinition): string[] {
     out.push("balanceEach 'day' needs the balance column");
   if (def.monthly && def.reads.kind !== 'accounts')
     out.push('monthly rows are for a book of accounts');
+  if (def.reads.kind === 'revenue' && !keys.includes('amount'))
+    out.push('a revenue book needs the amount column');
+  if (
+    def.reads.kind === 'revenue' &&
+    def.reads.groupBy === 'businessLine' &&
+    !def.revenueGroups
+  )
+    out.push('a revenue book by business line needs its group rows');
   return out;
 }
