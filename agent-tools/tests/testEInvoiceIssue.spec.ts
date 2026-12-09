@@ -17,6 +17,7 @@
  * Synthetic names only (rule 9).
  */
 import test from 'tape';
+import { openTillSession } from 'models/inventory/Point of Sale/tillSessionCore';
 import { closeTestFyo, getTestFyo } from 'tests/helpers';
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
@@ -51,6 +52,9 @@ const CREDS = {
   password: 'fake-provider-pass-QRSTUVWXYZ-0123',
 };
 const fake = new FakeEInvoiceProvider(CREDS);
+// verifier-2 r95: as Viettel says it behaves, one clientRef sent twice is two
+// invoices; the fake doesn't save Pacioli from a blind resend.
+fake.dedupe = false;
 let creds: typeof CREDS | null = CREDS;
 let provider: FakeEInvoiceProvider | null = fake;
 const deps: WorkerDeps = {
@@ -385,7 +389,15 @@ test('refused: approved, not issued, with the reason; retried only by the owner'
   );
   t.deepEqual(
     b.events.map((e) => e.event),
-    ['queued', 'sending', 'refused', 'retry', 'looking-up', 'issued'],
+    [
+      'queued',
+      'sending',
+      'refused',
+      'retry',
+      'looking-up',
+      'sending',
+      'issued',
+    ],
     'its events'
   );
   t.equal(
@@ -412,6 +424,7 @@ test('timeout-before: unknown; the retry finds nothing and sends once', async (t
     reason: 'retry',
   });
   await runWorker(fyo, deps);
+  fake.dedupe = false;
   const b = (await issueOf(fyo, name))!;
   t.deepEqual(
     [b.status, sendsOf(b.clientRef), issuedOf(b.clientRef)],
@@ -452,12 +465,40 @@ test('timeout-after (#114 Done when): issued but the reply lost: found on the re
   );
 });
 
+test('the sweep’s edges: dated einvoiceFrom itself is sent; a series without a number, a till sale are not', async (t) => {
+  const onFrom = await invoice('2026-04-01');
+  const seriesOnly = await invoice('2026-04-02');
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: seriesOnly,
+    invoiceSeries: '1C26TXX',
+  });
+  const till = await invoice('2026-04-02');
+  await fyo.db.update(ModelNameEnum.SalesInvoice, {
+    name: till,
+    tillSession: (
+      await openTillSession(fyo, {
+        cashier: 'Thu Ngân Mẫu',
+        openingCount: [{ denomination: 500000, count: 1 }],
+      })
+    ).session,
+  });
+  t.deepEqual(
+    await sweep(fyo),
+    [onFrom],
+    `sent: ${onFrom} (dated 2026-04-01, einvoiceFrom); left: ${seriesOnly} (a series, no number), ${till} (a till sale)`
+  );
+  await runWorker(fyo, deps);
+  t.equal((await issueOf(fyo, onFrom))!.status, 'issued', 'issued');
+});
+
 test('duplicate: the provider already has the clientRef: looked up, never a second invoice', async (t) => {
   const name = await invoice('2026-04-14');
   await sweep(fyo);
   const rec = (await issueOf(fyo, name))!;
   const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
-  // Issued already under this clientRef (e.g. by a copy of this file).
+  // A provider that answers duplicate; issued already under this clientRef
+  // (e.g. by a copy of this file).
+  fake.dedupe = true;
   await fake.issue(JSON.parse(row.request), {
     credentials: CREDS,
     environment: 'sandbox',
@@ -519,21 +560,21 @@ test('concurrent: two runs at once send once', async (t) => {
   );
 });
 
-test('interrupted: a record left sending by a stopped server is unknown, then found on the retry', async (t) => {
-  fake.script('timeout-after');
+test('interrupted: a first send cut off by a stop is unknown; the retry looks up, never sends again', async (t) => {
+  // verifier-2 r95 S2: the provider issues it; the server stops before its
+  // answer is written (the queue refuses the worker's last step).
   const name = await invoice('2026-04-17');
   await sweep(fyo);
   const rec = (await issueOf(fyo, name))!;
-  // The provider issued it while the server stopped mid-call.
-  const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
-  void fake.issue(JSON.parse(row.request), {
-    credentials: CREDS,
-    environment: 'sandbox',
-  });
-  await fyo.db.update(ModelNameEnum.EInvoiceIssue, {
-    name: rec.name,
-    status: 'sending',
-  });
+  const stopping: WorkerDeps = {
+    ...deps,
+    enqueue: (fn) =>
+      sendsOf(rec.clientRef) > 0
+        ? Promise.reject(new Error('the server stopped'))
+        : fn(),
+  };
+  await runWorker(fyo, stopping).catch(() => undefined);
+  const left = (await issueOf(fyo, name))!;
   await runWorker(fyo, deps);
   const a = (await issueOf(fyo, name))!;
   await retryIssue(fyo, name, {
@@ -544,9 +585,22 @@ test('interrupted: a record left sending by a stopped server is unknown, then fo
   await runWorker(fyo, deps);
   const b = (await issueOf(fyo, name))!;
   t.deepEqual(
-    [a.status, a.events.at(-1)?.event, b.status, issuedOf(rec.clientRef)],
-    ['unknown', 'interrupted', 'issued', 1],
-    'unknown on the next start; the retry finds it: one invoice'
+    [
+      [left.status, left.attempts],
+      [a.status, a.events.at(-1)?.event],
+      [b.status, b.events.slice(-2).map((e) => e.event)],
+      [sendsOf(rec.clientRef), issuedOf(rec.clientRef)],
+      b.number ===
+        fake.issued.find((i) => i.clientRef === rec.clientRef)?.number,
+    ],
+    [
+      ['sending', 1],
+      ['unknown', 'interrupted'],
+      ['issued', ['looking-up', 'issued']],
+      [1, 1],
+      true,
+    ],
+    'the send counted when it started; unknown on the next start; the retry looked it up: one send, one invoice'
   );
 });
 

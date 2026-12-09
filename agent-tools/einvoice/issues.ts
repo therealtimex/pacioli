@@ -438,17 +438,24 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   if (!c) return;
   const { provider, ctx } = c;
   // Every send after the first looks up first; so does a duplicate.
+  // verifier-2 r95 S2: `attempts` counts sends **started**, written before
+  // the provider is called, so a send cut off by a stop (or never answered)
+  // still counts, and the next one looks up first.
   const lookupFirst = queued.attempts > 0;
-  const { rec, request } = await deps.enqueue(async () => {
+  const started = await deps.enqueue(async () => {
     const raw = (await fyo.db.get(ISSUE, queued.name)) as { request: string };
     const rec = await update(
       fyo,
       queued,
-      { status: 'sending' },
+      lookupFirst
+        ? { status: 'sending' }
+        : { status: 'sending', attempts: queued.attempts + 1 },
       lookupFirst ? 'looking-up' : 'sending'
     );
     return { rec, request: JSON.parse(raw.request) as IssueRequest };
   });
+  const { request } = started;
+  let { rec } = started;
 
   let outcome: IssueOutcome | { status: 'not-found' } = { status: 'not-found' };
   if (lookupFirst)
@@ -460,6 +467,14 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
   let sent = false;
   if (outcome.status === 'not-found') {
     sent = true;
+    if (lookupFirst) {
+      const looked = rec;
+      rec = await deps.enqueue(() =>
+        update(fyo, looked, { attempts: looked.attempts + 1 }, 'sending', {
+          afterLookup: 'not-found',
+        })
+      );
+    }
     outcome = await call(
       () => provider.issue(request, ctx),
       deps,
@@ -479,14 +494,12 @@ async function send(fyo: Fyo, queued: IssueRecord, deps: WorkerDeps) {
     }
   }
   const final = outcome;
+  const done = rec;
   await deps.enqueue(() =>
     update(
       fyo,
-      rec,
-      {
-        ...valuesOf(final),
-        attempts: rec.attempts + (sent ? 1 : 0),
-      },
+      done,
+      valuesOf(final),
       final.status === 'unknown' ? 'unknown' : final.status,
       { sent, ...(lookupFirst ? { lookedUp: true } : {}) }
     )

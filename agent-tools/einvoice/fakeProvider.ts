@@ -12,7 +12,9 @@
  * | down            | connection refused at once; nothing issued           |
  *
  * A clientRef it already has answers `duplicate` whatever the script, and
- * `lookup` finds it (scripts for lookup: ok, down). It checks the
+ * `lookup` finds it. With `dedupe = false` (verifier-2 r95: as Viettel says
+ * it behaves) it issues again instead: a second invoice under the same
+ * clientRef, so a blind resend shows as two in `issued` (scripts for lookup: ok, down). It checks the
  * credentials it was made with (refused AUTH otherwise), so a test sees
  * them arrive, and counts what it received (`sends`) and what it issued
  * (`issued`).
@@ -65,6 +67,10 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
   /** Every credential presented, to check what arrived. */
   readonly presented: ProviderCredentials[] = [];
   readonly invoices = new Map<string, FakeInvoice>();
+  /** Every invoice it issued, a second one under one clientRef included. */
+  private readonly all: FakeInvoice[] = [];
+  /** false: a clientRef it has is issued again (no duplicate answer). */
+  dedupe = true;
   private issueScripts: FakeScript[] = [];
   private lookupScripts: FakeLookupScript[] = [];
   private next = 0;
@@ -84,7 +90,7 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
   }
 
   get issued(): FakeInvoice[] {
-    return [...this.invoices.values()];
+    return [...this.all];
   }
 
   private authorized(ctx: ProviderContext): boolean {
@@ -109,6 +115,7 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
       providerRef: `fake-${n}`,
     };
     this.invoices.set(req.clientRef, inv);
+    this.all.push(inv);
     return inv;
   }
 
@@ -143,7 +150,8 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
         code: 'AUTH',
         message: 'The provider refused the account.',
       };
-    if (this.invoices.has(req.clientRef)) return { status: 'duplicate' };
+    if (this.dedupe && this.invoices.has(req.clientRef))
+      return { status: 'duplicate' };
     if (script === 'timeout-before') return hang();
     if (script.startsWith('refused:'))
       return {
@@ -186,9 +194,7 @@ export class FakeEInvoiceProvider implements EInvoiceProvider {
         code: 'AUTH',
         message: 'The provider refused the account.',
       };
-    const inv = [...this.invoices.values()].find(
-      (i) => i.providerRef === providerRef
-    );
+    const inv = this.all.find((i) => i.providerRef === providerRef);
     if (!inv) return { status: 'unknown', why: 'no such invoice' };
     if (!inv.authorityCode) inv.authorityCode = `M1-26-FAKE-${inv.number}`;
     return this.outcomeOf(inv);
