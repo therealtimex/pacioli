@@ -195,27 +195,31 @@ export type NotIssuedReason =
   | 'has-series'
   | 'not-signed';
 
-/**
- * The SalesInvoice fields whyNotIssued reads, but `einvoiceSnapshot`: a
- * Vietnamese field, read only while e-invoicing is on (`sweepFields`).
- */
-export const SWEEP_FIELDS = [
+/** The SalesInvoice fields whyNotIssued reads in every company. */
+const SWEEP_FIELDS = [
   'name',
   'date',
   'submitted',
   'cancelled',
   'returnAgainst',
-  'invoiceSeries',
-  'invoiceNumber',
   'tillSession',
 ];
 
 /**
- * The fields whyNotIssued reads with these settings: with e-invoicing on (so
- * a Vietnamese company), the signed block's `einvoiceSnapshot` too.
+ * Vietnamese fields (schemas/regional/vn): a series or number of its own,
+ * and the signed e-invoice block. No other company has these columns.
+ */
+const VN_SWEEP_FIELDS = ['invoiceSeries', 'invoiceNumber', 'einvoiceSnapshot'];
+
+/**
+ * The fields whyNotIssued reads with these settings. The Vietnamese ones
+ * only while e-invoicing is on, which needs a Vietnamese company; off,
+ * whyNotIssued answers einvoicing-off before reading them. (tools r133: r132
+ * read `invoiceSeries` in every company, so get_einvoice_status failed
+ * outside Vietnam.)
  */
 export function sweepFields(settings: EInvoiceSettings | null): string[] {
-  return settings ? [...SWEEP_FIELDS, 'einvoiceSnapshot'] : SWEEP_FIELDS;
+  return settings ? [...SWEEP_FIELDS, ...VN_SWEEP_FIELDS] : SWEEP_FIELDS;
 }
 
 /**
