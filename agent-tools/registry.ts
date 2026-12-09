@@ -98,6 +98,11 @@ import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
 import { getForm990Summary } from './tools/us990';
 import {
+  getDepositScheduleTool,
+  getForm941Tool,
+  getPayrollLiabilitiesTool,
+} from './tools/usPayrollTaxes';
+import {
   getDonorAcknowledgmentCheckTool,
   getDonorContributionsTool,
   printDonorLetterTool,
@@ -473,6 +478,10 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getSalesTaxLiabilityTool,
     get1099Totals,
     getForm990Summary,
+    // #103 round 4 (task 103p): US payroll taxes, previews.
+    getPayrollLiabilitiesTool,
+    getDepositScheduleTool,
+    getForm941Tool,
     listAgentActions,
     importBankStatement,
     listUnreconciledBankLinesTool,

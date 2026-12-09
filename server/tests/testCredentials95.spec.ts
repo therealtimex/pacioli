@@ -384,6 +384,11 @@ const VIEWER_ALLOWED = new Set([
     'donor-restrictions',
     // #114 round 3 (lead answer to tools r132): e-invoice states.
     'einvoices',
+    // #103 round 4 (task 103p, lead's acceptance of PLAN): US payroll tax
+    // previews, nothing per person in any of them.
+    'payroll-liabilities',
+    'deposit-schedule',
+    'form-941',
   ].map((v) => `GET /api/view/${v}`),
   // r183: pit-return reads with a JSON body (its GET answers USE_POST).
   'POST /api/view/pit-return',

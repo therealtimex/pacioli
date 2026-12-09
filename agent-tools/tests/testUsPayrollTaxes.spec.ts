@@ -268,7 +268,7 @@ test('setup: a US company with a quarter of runs, a late deposit and a $100,000 
     '2026-03-20',
     [
       [ex.a.fitWithheld, 'debit', '10.00'],
-      ['Salary', 'credit', '10.00', PERSON],
+      [ex.a.payable, 'credit', '10.00', PERSON],
     ],
     { userRemark: `Correction for ${PERSON}` }
   );
@@ -358,6 +358,26 @@ test('3. get_deposit_schedule: the $100,000 day, then semiweekly; a quarter keep
     'quarter 2: only its dues'
   );
   t.equal(q2.quarter, 2, 'the quarter asked is said');
+  // team/task/103p/FINDING-line16.md (core's, sent to lead): Form 941's
+  // Q2 line 16 should be the semiweekly box ("for any part of this
+  // quarter"); core gives the year's start schedule. Pinned as core gives
+  // it, so a core fix flips this one pin.
+  const q2941 = await read(ex.fyo, 'get_form_941', {
+    year: 2026,
+    quarter: 2,
+    asOf: '2026-12-31',
+  });
+  t.deepEqual(
+    [q2941.line16.box, q2941.dues.map((d: Any) => [d.kind, d.status])],
+    [
+      'monthly',
+      [
+        ['next-day', 'short'],
+        ['semiweekly', 'unpaid'],
+      ],
+    ],
+    "Q2's 941: core's line 16 box today (see the finding); the next-day due short, June's unpaid"
+  );
   const stated = await read(ex.fyo, 'get_deposit_schedule', {
     year: 2026,
     stated: 'semiweekly',

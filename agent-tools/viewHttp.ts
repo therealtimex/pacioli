@@ -375,6 +375,10 @@ export const VIEW_ROUTES = [
   'sales-tax',
   '1099-totals',
   'form-990-summary',
+  // #103 round 4 (task 103p): US payroll taxes, previews.
+  'payroll-liabilities',
+  'deposit-schedule',
+  'form-941',
   'bank',
   'bank-lines',
   'agent-actions',
@@ -1172,6 +1176,28 @@ const form1099Query = s.object({
 });
 // #94: the Form 990 summary. Stated years as `stated.2025=31000.00`
 // (their source reads "stated on the page").
+// #103 round 4 (task 103p): US payroll taxes. Numbers come as text in a
+// query; the tools' own schemas check them again.
+const payrollYear = s.string({
+  pattern: /^\d{4}$/,
+  patternHint: 'a calendar year, e.g. 2026',
+});
+const payrollSchedule = {
+  stated: s.optional(s.enum(['monthly', 'semiweekly'] as const)),
+  asOf: s.optional(s.date('Late flags measured to this day.')),
+};
+const payrollQuarter = s.enum(['1', '2', '3', '4'] as const);
+const depositScheduleQuery = s.object({
+  year: payrollYear,
+  quarter: s.optional(payrollQuarter),
+  ...payrollSchedule,
+});
+const form941Query = s.object({
+  year: payrollYear,
+  quarter: payrollQuarter,
+  ...payrollSchedule,
+});
+const payrollLiabilitiesQuery = s.object(periodQuery);
 const form990Query = s.object({
   fiscalYear: s.string({
     pattern: /^\d{4}$/,
@@ -2354,6 +2380,64 @@ const ROUTES: Record<
           toDate: q.to,
           format: q.format,
           table: q.table,
+        })
+      ),
+    };
+  },
+
+  // #103 round 4 (task 103p). Lead's condition (PLAN): nothing per person.
+  // The agencies' accounts are payroll liability accounts; deposits keep
+  // only their date and amount (no voucher, so no memo, reference or party
+  // can come through a viewer's read).
+  async 'payroll-liabilities'(fyo, query) {
+    const q = parse<InferShape<typeof payrollLiabilitiesQuery.shape>>(
+      payrollLiabilitiesQuery,
+      query
+    );
+    const out = (await read(fyo, 'get_payroll_liabilities', q)) as {
+      agencies: { deposits: { date: string; amount: string }[] }[];
+    };
+    return {
+      payrollLiabilities: {
+        ...out,
+        agencies: out.agencies.map((a) => ({
+          ...a,
+          deposits: a.deposits.map((d) => ({ date: d.date, amount: d.amount })),
+        })),
+      },
+    };
+  },
+
+  async 'deposit-schedule'(fyo, query) {
+    const q = parse<InferShape<typeof depositScheduleQuery.shape>>(
+      depositScheduleQuery,
+      query
+    );
+    return {
+      depositSchedule: await read(
+        fyo,
+        'get_deposit_schedule',
+        defined({
+          year: Number(q.year),
+          quarter: q.quarter ? Number(q.quarter) : undefined,
+          stated: q.stated,
+          asOf: q.asOf,
+        })
+      ),
+    };
+  },
+
+  async 'form-941'(fyo, query) {
+    const q = parse<InferShape<typeof form941Query.shape>>(form941Query, query);
+    return {
+      form941: await read(
+        fyo,
+        'get_form_941',
+        defined({
+          year: Number(q.year),
+          quarter: Number(q.quarter),
+          stated: q.stated,
+          asOf: q.asOf,
         })
       ),
     };
