@@ -237,6 +237,11 @@ test("the issue's example: 96,000 − 4,200 − 800 = 91,000 on line 31", async 
     "line 31 ties to the year's P&L (90,200) with the meals' other half"
   );
   t.deepEqual(
+    [r.complete, r.tie.unplaced, /Not final/.test(line(r, '31').note ?? '')],
+    [true, null, false],
+    'v2 (Product/UX S2): every account placed: complete, line 31 final'
+  );
+  t.deepEqual(
     [r.unmapped, r.outside],
     [[], []],
     'every income and expense account with a figure is on a line'
@@ -432,6 +437,16 @@ test('outside Schedule C, unmapped, stock and the received 1099s', async (t) => 
       ['23600.00', '27800.00', true, '0.00'],
     ],
     'entertainment and the owner’s health insurance are outside; Gizmo Costs is listed unmapped; each explains the tie'
+  );
+  t.deepEqual(
+    [r.complete, r.tie.unplaced, line(r, '31').note, r.tie.note],
+    [
+      false,
+      { accounts: 1, amount: '700.00' },
+      'Not final: 1 account on no line (unmapped), 700.00 in all, is left out of line 31 until it is placed. line 29 less line 30, with line 30 not taken: the preparer enters it',
+      'Not final: line 31 leaves out 1 account on no line (unmapped), 700.00 in all; place each, then read again. line 31 = the year’s P&L net profit (closing entries left out) plus each difference',
+    ],
+    'v2 (Product/UX S2): an account on no line: not complete, and line 31 and the tie say so with the amount'
   );
   t.deepEqual(
     [

@@ -304,7 +304,93 @@ test('task 99 2: the sheet: the lines, their accounts, 24b halved, line 30 for t
     'the account on no line, those outside Schedule C, the 1099s received'
   );
   shop.unmount();
+});
 
+const fill = (w: string, v: Record<string, string>) =>
+  Object.entries(v).reduce((a, [k, x]) => a.split(`{${k}}`).join(x), w);
+const byTest = (root: TestNode | null | undefined, id: string) =>
+  root ? allNodes(root).find((n) => n.props['data-test'] === id) : undefined;
+
+test('task 99 v2 (Product/UX S2): an account on no line: line 31 and the tie say it isn’t final, with the amount and a link', async (t) => {
+  const fmt = await import('../src/lib/format');
+  const usd = (v: string) => fmt.amt(v, 'USD');
+  const shop = await sheet(SCHEDULE_C_SHOP);
+  const words = fill(en()['scheduleC.unplaced'], {
+    n: '1',
+    amount: usd('700.00'),
+  });
+  t.equal(
+    flat(byTest(shop.root, 'schedule-c-ties')),
+    words,
+    'the tie’s last line names the account on no line and its amount'
+  );
+  t.notOk(
+    flat(shop.one('schedule-c-tie')).includes(en()['scheduleC.ties']),
+    'never “Every difference is explained.” while an account is on no line'
+  );
+  const note = byTest(row(shop.root, '31'), 'not-final');
+  t.deepEqual(
+    [
+      flat(note),
+      allNodes(note!).some(
+        (n) => n.tag === 'a' && n.props.href === '#schedule-c-unmapped'
+      ),
+      shop.one('schedule-c-unmapped')?.props.id,
+    ],
+    [fill(en()['scheduleC.notFinal'], { n: '1' }), true, 'schedule-c-unmapped'],
+    'line 31: “Not final”, linked to the list of accounts on no line'
+  );
+  t.notOk(
+    flat(shop.root).includes('set_account_schedule_c_line'),
+    'S3-1: the owner is told to ask the agent, not a tool’s name'
+  );
+  t.equal(
+    flat(byTest(shop.root, 'schedule-c-direction')),
+    fill(en()['scheduleC.above'], { amount: usd('4200.00') }),
+    'S4-5: which way line 31 differs from the P&L'
+  );
+  t.notOk(byTest(shop.root, 'over-line-1'), '1099s under line 1: no flag');
+  shop.unmount();
+
+  const over = await sheet({
+    ...SCHEDULE_C_SHOP,
+    received1099: {
+      ...SCHEDULE_C_SHOP.received1099,
+      total: '54000.00',
+      overLine1: true,
+    },
+  });
+  t.equal(
+    flat(byTest(over.root, 'over-line-1')),
+    fill(en()['scheduleC.overLine1'], { amount: usd('4000.00') }),
+    'S3-2: 1099s above line 1 are flagged with the amount'
+  );
+  over.unmount();
+
+  const c = await sheet(SCHEDULE_C_CONSULTANT);
+  t.equal(
+    flat(byTest(c.root, 'schedule-c-ties')),
+    en()['scheduleC.ties'],
+    'every account placed: “Every difference is explained.”'
+  );
+  t.notOk(byTest(row(c.root, '31'), 'not-final'), 'line 31: no note');
+  const meals = allNodes(c.one('schedule-c-preparer')!).find(
+    (n) => n.props['data-item'] === 'meals-80-percent'
+  );
+  t.ok(
+    flat(meals).includes(
+      fill(en()['scheduleC.mealsBefore'], { amount: usd('1600.00') })
+    ) && !flat(meals).includes('line 24b'),
+    'S3-3: the 80% item shows the meals before halving, not as line 24b'
+  );
+  c.unmount();
+  t.ok(
+    /not saved/i.test(en()['scheduleC.received1099Help']),
+    'S4-3: the 1099 totals’ help says they aren’t saved'
+  );
+});
+
+test('task 99 2b: vi words', async (t) => {
   const vi = await sheet(SCHEDULE_C_CONSULTANT, 'vi');
   t.ok(
     flat(row(vi.root, '24b')).includes('Deductible meals') &&
