@@ -66,7 +66,9 @@ function ses() {
   }
   return shared;
 }
-const YEAR = String(new Date().getFullYear());
+// ui r145 (milestone-verify v0.4.8 r2, R2): the year in the fixture
+// company's zone (UTC), not the process's: they differ around New Year.
+const YEAR = String(new Date().getUTCFullYear());
 const COMPANY = (country: string) => ({
   id: 'sample',
   name: 'Sample Co (sample)',
@@ -93,18 +95,28 @@ function asOwner(lang: Lang = 'en', country = 'Vietnam') {
 }
 /**
  * The page opened before the company arrived: on reload, neither is known
- * yet; just after sign-in, the session's company (its zone) is.
+ * yet; just after sign-in, the session's company (its zone) is. ui r145:
+ * with the session's flags as loadCompany sets them, from its start (App's
+ * immediate watch on the token) until each answer is in.
  */
-function opening(how: 'reload' | 'sign-in', country = 'Vietnam') {
-  const s = asOwner('en', country);
+function opening(
+  how: 'reload' | 'sign-in',
+  country = 'Vietnam',
+  view: () => unknown = () => COMPANY_VIEW(country)
+) {
+  const s = asOwner('en', country) as Any;
   s.companyView = null;
+  s.companyLoading = true;
+  s.zoneLoading = how === 'reload';
   if (how === 'reload') s.company = null;
   return async () => {
     if (how === 'reload') {
       s.company = COMPANY(country) as Any;
+      s.zoneLoading = false;
       await settle(6);
     }
-    s.companyView = COMPANY_VIEW(country) as Any;
+    s.companyView = view() as Any;
+    s.companyLoading = false;
     await settle(6);
   };
 }
@@ -1749,6 +1761,135 @@ test('ui r143 4f: the PIT runs: dependants from 0 to 20, 21 named at its line (v
   );
   t.end();
 });
+
+/* ------------------------------------------------------------------ */
+/* ui r145 (milestone-verify v0.4.8 r2, R2): no read before the company */
+/* ------------------------------------------------------------------ */
+
+test('ui r145 a: useLoad waits while the company loads (zone, then fiscal year), then reads once', async (t) => {
+  const s = asOwner('en') as Any;
+  s.zoneLoading = true;
+  s.companyLoading = true;
+  const { useLoad } = await import('../src/lib/useLoad');
+  let calls = 0;
+  const l = useLoad(async () => ++calls);
+  void l.load();
+  void l.load();
+  await settle(4);
+  t.equal(calls, 0, 'nothing read while the company loads');
+  t.equal(l.loading.value, true, 'loading meanwhile');
+  s.zoneLoading = false;
+  await settle(4);
+  t.equal(calls, 0, 'the zone alone: still waiting for the fiscal year');
+  s.companyLoading = false;
+  await settle(6);
+  t.equal(calls, 1, 'then one read, however often it was asked');
+  t.equal(l.data.value, 1, 'its answer kept');
+  t.equal(l.loading.value, false, 'and no longer loading');
+  void l.load();
+  await settle(4);
+  t.equal(calls, 2, 'once in, a load reads at once');
+  t.end();
+});
+
+/** A fiscal year from April: the default period differs at any hour. */
+const FROM_APRIL = (country: string) => ({
+  ...COMPANY_VIEW(country),
+  fiscalYearStart: `${Number(YEAR) - 1}-04-01`,
+  fiscalYearEnd: `${YEAR}-03-31`,
+});
+/** Every page that reads with a default from the period or today. */
+const DEFAULT_PAGES: [string, string, string?][] = [
+  ['TrialBalance', '/tb'],
+  ['ProfitAndLoss', '/pl'],
+  ['BalanceSheet', '/bs'],
+  ['GeneralLedger', '/gl'],
+  ['Ledger', '/ledger?account=1111'],
+  ['Vat', '/vat'],
+  ['GstRegister', '/gst', 'India'],
+  ['CashFlow', '/cf'],
+  ['ChangesInEquity', '/equity'],
+  ['StatutoryForms', '/forms?form=VN-F01-DNN'],
+  ['VatReturn', '/vat-return'],
+  ['CitQuarters', '/cit-quarters?annualEstimate=120000000'],
+  ['MonthEnd', '/month-end'],
+  ['PartyStatement', '/statement?party=Sample%20Customer'],
+  ['Overdue', '/overdue'],
+  ['Donors', '/donors', 'United States'],
+  ['FixedAssets', '/assets'],
+  ['Schedules', '/schedules'],
+  ['StockBalance', '/stock/balance'],
+  ['StockLedger', '/stock/ledger'],
+  ['StockTie', '/stock/tie'],
+  ['StockTrace', '/stock/trace?item=Sample%20Item'],
+  ['ReceivedNotBilled', '/stock/received-not-billed'],
+];
+for (const how of ['reload', 'sign-in'] as const) {
+  test(`ui r145 b: every page with a default period or date, opened on ${how}: nothing read before the company is in, then each view once`, async (t) => {
+    for (const [file, route, country = 'Vietnam'] of DEFAULT_PAGES) {
+      const arrive = opening(how, country, () => FROM_APRIL(country));
+      const reads: [string, string, boolean][] = [];
+      const api = new Proxy(
+        {},
+        {
+          get:
+            (_o, method: string) =>
+            async (_tk: string, ...rest: Any[]) => {
+              const [name, q] =
+                method === 'view' ? [rest[0], rest[1]] : [method, rest[0]];
+              // Read with the company's fiscal year in, or before it.
+              const inYet = !!ses().session.companyView;
+              reads.push([String(name), JSON.stringify(q ?? {}), inYet]);
+              if (method === 'periodLock')
+                return {
+                  periodLock: {
+                    lockDate: '2026-09-30',
+                    history: [],
+                    lastChange: null,
+                  },
+                };
+              if (name === 'statutory-forms') return formsList();
+              // Pages that can't show an empty answer: a refusal.
+              if (/^(donor|item-)/.test(String(name)))
+                throw new ApiError(404, 'NOT_FOUND', 'synthetic: none');
+              return {};
+            },
+        }
+      );
+      const page = await mountPage(path.join(pages, `${file}.vue`), {
+        route,
+        mocks: apiMocks(api as Any),
+      });
+      try {
+        await settle(8);
+        await arrive();
+        await settle(4);
+        // The lock date and the dimensions have no period and no today:
+        // read at once, as before.
+        const early = reads.filter(
+          (r) => !r[2] && !['periodLock', 'dimensions'].includes(r[0])
+        );
+        t.deepEqual(early, [], `${file} (${route}): nothing read before`);
+        // The same question twice (a page may ask two: stock's balance and
+        // its unfiltered list).
+        const names = reads.map((r) => r[0]);
+        const asked = reads.map((r) => `${r[0]} ${r[1]}`);
+        const twice = asked.filter((n, i) => asked.indexOf(n) !== i);
+        // Known, and not the zone (a follow-up): unfiltered, the stock
+        // balance and its list of items ask the same question.
+        const known = file === 'StockBalance' ? 1 : 0;
+        t.ok(
+          twice.length <= known,
+          `${file}: each read once (${names.join(', ')})`
+        );
+        t.ok(names.length > 0, `${file}: read once in`);
+      } finally {
+        page.unmount();
+      }
+    }
+    t.end();
+  });
+}
 
 test('ui r143: teardown', (t) => {
   if (shared && saved) Object.assign(shared.session, saved);
