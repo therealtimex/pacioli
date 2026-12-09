@@ -515,3 +515,117 @@ None of the appendices is filled from the books: an accountant prepares each one
 ### Views
 
 `GET /api/view/vat-return`, `POST /api/view/pit-return` (a JSON body, r183), `GET /api/view/cit-quarters` and `GET /api/view/cit-return` (r184) answer `{ vatReturn }`, `{ pitReturn }`, `{ citQuarters }` and `{ citReturn }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).
+
+## Vietnam: the PIT finalisation 05/QTT-TNCN and the foreign contractor tax 01/NTNN (#109 part 4), preview
+
+> Bản xem trước, cần kế toán rà soát. Every answer carries the same preview sentence as parts 1–3: Pacioli never files or submits a tax return.
+
+### Sources
+
+**Circular 89/2026/TT-BTC**, the signed text (the same PDF as parts 1–3):
+- **05/QTT-TNCN, Appendix II, pp. 312–314:**
+  - [01] a calendar year; the note on p. 314 reads "theo năm dương lịch";
+  - Part I [15]–[36], the payer's withholding;
+  - Part II [37]–[45], settling on behalf of the people who authorise it.
+- **05-1/BK-QTT-TNCN, p. 315:** the annex for residents on the progressive scale, one row per person ([06]–[25]) and the totals [26]–[39]. 05-2 (flat rate) and 05-3 (dependants) follow it.
+- **Appendix I point 7.1, p. 208:** the finalisation dossier, 05/QTT-TNCN with 05-1, 05-2 and 05-3. 08/UQ-QTT-TNCN is a person's authorisation to settle on their behalf.
+- **Art. 100.1, p. 199:** a period before 1 July 2026 keeps the old forms. The year 2026 ends after that date, so 2026 is the first year finalised here. An earlier year is refused (`PIT_FINALISATION_FORM_NOT_VERIFIED`).
+- **Art. 30.2(a), pp. 72–73:** under the direct method, the Vietnamese party withholds the tax for a foreign contractor and declares it on each payment, or by month when it pays several times in the month. **Appendix I point 15.2, p. 229:** that dossier is 01/NTNN. **The form, pp. 475–477:** [01a] a payment, or [01b] a month; Part I has columns (1)–(14), one row per contractor and business line.
+- **Art. 99.3(b), p. 197:** **Circular 103/2014 (the old foreign contractor circular, with its rate tables) is repealed** from 1 July 2026. Its rates no longer apply.
+
+**The foreign contractor rates.** Each was read in a reproduction of the text on a private host, not in the gazette (as in `team/tools-dev/sources-wave3.md`):
+
+| Rule | Text | Read in |
+|---|---|---|
+| VAT % on revenue, by group: goods 1%, services 5%, production, transport and construction with materials 3%, other 2% | Circular 69/2025/TT-BTC Art. 9.6(a) → VAT Law Art. 12.2(b) and Appendix I. In force 1 July 2025 (Art. 10.1). | The Công báo copy (No. 923+924, 18 July 2025) on vnuf.edu.vn |
+| VAT base: the whole revenue before the taxes; a net price grossed up; an unsplit contract at the highest rate (construction with materials, or machinery with a service, at 3%) | Circular 69/2025 Art. 9.4–9.6 | Same |
+| CIT % on revenue (below) | Decree 320/2025/NĐ-CP Art. 12.3(a)–(k), signed 15 December 2025, applying from the 2025 CIT period (Art. 24.1). Decree 141/2026 amends Art. 4 only. | luatnguyen.vn |
+| CIT base: the whole revenue before the taxes, the VAT included; a net price grossed up; an unsplit machinery-and-service contract at 2% | Circular 20/2026/TT-BTC Art. 7.3–7.5, in force 12 March 2026 | expertis.vn |
+
+The CIT rates by line, from Decree 320/2025 Art. 12.3:
+
+| Line | Rate |
+|---|---|
+| (a) services | 5% |
+| (a) management of restaurants, hotels and casinos | 10% |
+| (a) services with goods, not split | 2% |
+| (b) goods | 1% |
+| (c) royalties | 10% |
+| (d) leasing aircraft and ships | 2% |
+| (đ) leasing machinery, equipment and vehicles | 5% |
+| (e) interest | 5% |
+| (g) securities transfers and reinsurance | 0.1% |
+| (h) derivatives | 2% |
+| (i) capital transfers | 2% |
+| (k) construction, transport and other activities | 2% |
+
+**One base, one gross-up.** Both taxes are on the revenue before them: Circular 69 Art. 9.4(a) for VAT, Circular 20 Art. 7.3 for CIT (which no longer takes the VAT out first, as Circular 103 did). Each circular grosses up a net price for its own tax: Circular 69 Art. 9.5(a) and Circular 20 Art. 7.4(a). Only one amount satisfies both: **base = net ÷ (1 − VAT% − CIT%)**. A secondary summary (I-GLOCAL, September 2026) reads it the same way.
+
+### 05/QTT-TNCN: the indicator map
+
+**The people** come from the year's **runs**, as for 05/KK, recalculated by #40's rules.
+
+| Indicator | Pacioli |
+|---|---|
+| [15] / [16] | Codes paid in the year / of them residents. |
+| [17] = [18] + [19] | Codes with tax withheld, resident / non-resident. |
+| [21] | Residents with a family deduction. |
+| [22] = [23] + [24] | Taxable income, resident / non-resident. |
+| [30] = [31] + [32] | Taxable income of the people withheld from (**secondary**, as 05/KK's [29]). |
+| [33] = [34] + [35] | Tax withheld, resident / non-resident. |
+| [20], [25], [26]–[29], [36] | Not filled: treaty relief, foreign insurers and exempt income by kind aren't in the runs. |
+| [37]–[45] (Part II) | **Not filled; a follow-up.** It needs each person's authorisation (08/UQ-QTT-TNCN) and the year's tax recomputed on the annual scale, whose rule hasn't been read. #40's brackets are also pending review under the 2025 law. |
+
+**The annex 05-1** lists the residents by their anonymous code, never a name. [07]–[09] are left to the accountant. Each row has:
+- [12] the taxable income;
+- [15] the dependants;
+- [16] the family deduction;
+- [18] the compulsory insurance;
+- [20] the assessable income;
+- [21] the tax withheld.
+
+The totals by code are [26]–[35]. The non-residents' annex 05-2 isn't built.
+
+**The ties:**
+- **The quarters:** each quarter's tax from the runs is compared with `filedQuarters`, the [42] figures as filed (`QUARTER_DIFFERS`). From 2026-Q3 the figure is `get_pit_return`'s [42]. Q1–Q2 2026 were declared on the earlier form.
+- **3335:** the year's tax by payroll month is tied to 3335, as `get_pit_return` ties it (`LEDGER_DIFFERS`, `PIT_POSTED_LATE`). An entry posted in the year for another year's payroll is named and left out (`PIT_OTHER_YEAR`).
+
+### 01/NTNN: what is read, and what is asked
+
+**Asked of the caller.** The books can't say who is a foreign contractor (a party has no country), so the caller names each one in `contractors`, with what the books can't decide:
+- `vatGroup`;
+- `citLine`;
+- `priceIncludesTax`;
+- `treatyCitReliefPercent` (as notified on 01/HTQT).
+
+A contractor missing any of them is listed in `undecided` (`FCT_UNDECIDED`) with its payments and no tax. A supplier in a foreign currency that was paid in the month but not named is listed in `possibleContractors`. Pacioli never puts it in the return.
+
+**Read from the books.** For a month from 2026-07, each named contractor's posted documents dated in the month that debit its payable (a Payable line with the contractor as party):
+- **A payment** also credits bank or cash: (5) the money paid, (6) the date.
+- **A withholding** credits 3331 (or a sub-account) or 3334. That credit is the contractor's tax in the ledger.
+
+**The columns.**
+- **The base**, (7) and (10), is one figure:
+  - when the price includes the taxes, it's the payable settled (paid plus withheld);
+  - when it excludes them, it's the money paid, grossed up once.
+- **The VAT and the CIT:** (8) and (11) are the rates; (9) and (13) are the taxes, rounded to whole đồng.
+- **The treaty and the total:** (12) is the treaty relief; (14) = (9) + (13).
+
+**The tie.** Per contractor, the credits on 3331 and 3334 are compared with (9) and (13) (`LEDGER_DIFFERS`). A 3334 credit in a journal entry that names no contractor and isn't against 821 is listed in `unattributed` (`FCT_TAX_UNATTRIBUTED`).
+
+So that a contractor's tax ties, **put its payable on the entry**:
+- **When the contractor bears the tax:** Dr 331 (the contractor) / Cr bank, Cr 33311, Cr 3334.
+- **When the company bears it:** Dr expense / Cr 331 (the contractor), then Dr 331 (the contractor) / Cr 33311, Cr 3334.
+
+**Refused:**
+- a quarter or a year (`FCT_RETURN_MONTHLY_ONLY`);
+- a month before 2026-07 (`FCT_RETURN_FORM_NOT_VERIFIED`).
+
+**Not built:**
+- Part II (foreign suppliers and non-residents on e-commerce platforms);
+- 02/NTNN (the finalisation when the contract ends);
+- the contractor's own filings under the deduction or hybrid methods (01/GTGT, 03/NTNN).
+
+### Views
+
+`POST /api/view/pit-finalisation` and `POST /api/view/fct-return` take a JSON body, as `pit-return` does, so pay and contract terms stay out of the URL. They answer `{ pitFinalisation }` and `{ fctReturn }`, each the tool's own answer. A viewer reads them too. See [VIEW.md](../agent-tools/VIEW.md).
