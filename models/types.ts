@@ -47,6 +47,7 @@ export enum ModelNameEnum {
   SourceFileLink = 'SourceFileLink',
   ContributionBenefit = 'ContributionBenefit',
   DonorAcknowledgment = 'DonorAcknowledgment',
+  EInvoiceIssue = 'EInvoiceIssue',
   FixedAsset = 'FixedAsset',
   AllocationSchedule = 'AllocationSchedule',
   AppliedCouponCodes = 'AppliedCouponCodes',

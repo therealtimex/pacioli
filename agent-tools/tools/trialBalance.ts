@@ -63,7 +63,7 @@ export const getTrialBalance: ReadTool = {
   name: 'get_trial_balance',
   kind: 'read',
   description:
-    'Trial balance for a date range (both ends inclusive) from the ledger: per leaf account the net opening balance, period debits and credits, and net closing balance, plus column totals and whether debits equal credits. Amounts are exact decimal strings.',
+    'Trial balance for a date range (both ends inclusive) from the ledger: per leaf account the net opening balance, period debits and credits, and net closing balance, plus column totals and whether debits equal credits. Rows by root type, assets, liabilities, equity (net assets), income, expenses, and in the chart\'s order within each. Amounts are exact decimal strings.',
   input,
   async run(ctx, args: InferShape<typeof input.shape>) {
     const { fyo } = ctx;
