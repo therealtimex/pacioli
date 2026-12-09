@@ -1335,6 +1335,20 @@ test('ui r143 2i: the sheets’ row headings keep their case (a quarter, a code,
       `${f}: every row heading is a th-row (${plain.join(' ')})`
     );
   }
+  // At 390 px a quarter's dates broke inside a date ("2026-03-" / "31").
+  const cit = fs.readFileSync(
+    path.join(src, 'components', 'CitQuartersSheet.vue'),
+    'utf8'
+  );
+  t.ok(
+    /<span class="whitespace-nowrap">\{\{ day\(q\.fromDate\) \}\} –<\/span>/.test(
+      cit
+    ) &&
+      /<span class="whitespace-nowrap">\{\{\s*day\(q\.toDate\)\s*\}\}<\/span>/.test(
+        cit
+      ),
+    'a quarter’s two dates each on one line'
+  );
   t.end();
 });
 
