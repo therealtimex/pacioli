@@ -265,6 +265,14 @@
       "description": "Set once at setup from the chart (#89): \"us-nonprofit\" for the US nonprofit pack, else empty. It changes the chart and the statements' words, never the figures."
     },
     {
+      "fieldname": "organizationType",
+      "label": "Organization Type",
+      "fieldtype": "Data",
+      "readOnly": true,
+      "hidden": true,
+      "description": "#107/#98: the organization's type, set at setup and changed only by an approver (POST /api/approvals/settings). Vietnam: tt133, tt99, micro, household, cooperative; the United States: sole-proprietor, partnership, s-corp, c-corp, nonprofit; other countries: empty. It decides the chart."
+    },
+    {
       "fieldname": "setupComplete",
       "label": "Setup Complete",
       "fieldtype": "Check",

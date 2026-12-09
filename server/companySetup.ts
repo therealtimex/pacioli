@@ -32,7 +32,12 @@ import {
   NewCompanyOptions,
   SetupInputError,
   statedFiscalYear,
+  typedChart,
 } from './core';
+import {
+  defaultOrganizationType,
+  offeredOrganizationTypes,
+} from 'models/organizationType';
 
 export type CompanySetupMode = 'env' | 'page';
 
@@ -96,6 +101,13 @@ export interface OfferedCountry {
   timeZones: string[];
   charts: string[];
   defaultChart: string;
+  /**
+   * #107/#98 (core r95): the country's organization types, in order, each
+   * with its chart, or `available: false` and the issue bringing its pack.
+   */
+  organizationTypes: ReturnType<typeof offeredOrganizationTypes>;
+  /** The type of the country's default chart; null when it has none. */
+  defaultOrganizationType: string | null;
 }
 
 /** The countries the setup offers, each with its defaults and charts. */
@@ -131,6 +143,13 @@ export function offeredCountries(): OfferedCountry[] {
         // #89: an optional chart (the US nonprofit one) is offered next
         // to the default, never as it.
         defaultChart: own.find((x) => !x.optional)?.name ?? standard,
+        // #107/#98 (core r95): the country's organization types, each with
+        // its chart, or the issue that brings its pack; [] for most.
+        organizationTypes: offeredOrganizationTypes(code),
+        defaultOrganizationType: defaultOrganizationType(
+          code,
+          own.find((x) => !x.optional)?.name ?? standard
+        ),
       };
     });
 }
@@ -158,6 +177,7 @@ export interface CompanySetupInput {
   fiscalYearEnd?: unknown;
   chartOfAccounts?: unknown;
   timeZone?: unknown;
+  organizationType?: unknown;
 }
 
 const FIELDS = [
@@ -168,6 +188,7 @@ const FIELDS = [
   'fiscalYearEnd',
   'chartOfAccounts',
   'timeZone',
+  'organizationType',
 ] as const;
 
 export class CompanySetupFieldError extends SetupInputError {
@@ -242,6 +263,26 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
       } (${country.charts.join(', ')})`
     );
   }
+  // #107/#98 (core r95): the type decides the chart; a chart given with
+  // it must be the type's.
+  let organizationType: string | undefined;
+  let typeChart: string | undefined;
+  const typeGiven = input.organizationType;
+  if (typeGiven !== undefined && typeGiven !== null) {
+    try {
+      const typed = typedChart(country.name, typeGiven, chart);
+      organizationType = typed?.organizationType;
+      typeChart = typed?.chartOfAccounts;
+    } catch (e) {
+      const message = (e as Error).message;
+      throw new CompanySetupFieldError(
+        message.startsWith('chartOfAccounts:')
+          ? 'chartOfAccounts'
+          : 'organizationType',
+        message.replace(/^(organizationType|chartOfAccounts): /, '')
+      );
+    }
+  }
   const fiscalYearStart = text('fiscalYearStart', 10);
   const fiscalYearEnd = text('fiscalYearEnd', 10);
   try {
@@ -272,6 +313,8 @@ export function checkCompanySetupInput(body: unknown): NewCompanyOptions {
     ...(timeZone ? { timeZone } : {}),
     ...(currency ? { currency } : {}),
     ...(chart ? { chartOfAccounts: chart } : {}),
+    ...(typeChart ? { chartOfAccounts: typeChart } : {}),
+    ...(organizationType ? { organizationType } : {}),
     ...(fiscalYearStart ? { fiscalYearStart } : {}),
     ...(fiscalYearEnd ? { fiscalYearEnd } : {}),
   } as NewCompanyOptions;
@@ -325,6 +368,7 @@ export function effectiveCompanyOptions(
     fiscalYearStart: envStart,
     fiscalYearEnd: envEnd,
     country: envCountry,
+    organizationType: envType,
     ...personal
   } = defaults;
   const sameCountry = !!envCountry && envCountry === options.country;
@@ -336,13 +380,28 @@ export function effectiveCompanyOptions(
     (sameCountry ? envCurrency : undefined) ??
     country?.currency ??
     undefined;
+  // #107/#98 (core r95): PACIOLI_ORGANIZATION_TYPE is country-bound too,
+  // and taken only when the page chose neither a type nor a chart; it
+  // decides the chart then (a PACIOLI_CHART_OF_ACCOUNTS beside it must be
+  // its own, checked at setup).
+  const organizationType =
+    options.organizationType ??
+    (sameCountry && !options.chartOfAccounts ? envType : undefined) ??
+    undefined;
+  const typeFromEnv = !options.organizationType && !!organizationType;
   const chartOfAccounts =
     options.chartOfAccounts ??
     (sameCountry && envChartFits ? envChart : undefined) ??
+    (typeFromEnv || options.organizationType
+      ? offeredOrganizationTypes(country?.code ?? '').find(
+          (x) => x.value === organizationType
+        )?.chartOfAccounts ?? undefined
+      : undefined) ??
     country?.defaultChart;
   return {
     ...personal,
     ...options,
+    ...(organizationType ? { organizationType } : {}),
     ...(currency ? { currency } : {}),
     ...(chartOfAccounts ? { chartOfAccounts } : {}),
     ...(!yearGiven && sameCountry && (envStart || envEnd)

@@ -84,12 +84,18 @@ A statement line in a position column reads its statement for the fiscal year up
   `sign: -1` subtracts the term. Use it for credit-natured lines, such as capital (`net` with sign −1, shown positive), and for contra lines (*), which a form prints in brackets.
 - **`formula`:** `"110 + 120 - 124"`, line codes joined by `+` and `-`.
 - **`statement`:** `{ statement, path, sign? }`. The path is dotted keys, with `[key=value]` to pick an array element: `netProfit.total`, `equity.profitForPeriod`, `operating.netProfit.total`, `rows[row=profitClosed].amounts.retainedEarnings`.
+- **`cashFlow`** (#108): parts of `get_cash_flow_statement` (#28) over the column's period, so a form lays the cash flow statement out in its own lines (B03-DNN). Each term reads from one of:
+  - a section of lines: `adjustments` and `workingCapital` (operating), `investing`, `financing`, or `unclassified` (its accounts). `lines` (line keys, such as `depreciation` or `borrowings`) or `excludeLines` pick lines; `prefixes` and `exclude` pick the accounts within them by code (an account's own code, or its nearest numbered ancestor's); `side: "in"` or `"out"` keeps only the receipts (positive parts) or payments (negative parts), per account. A line with no accounts (an adjustment such as `realisedExchangeOnCash`) is one part with no code: `prefixes` leave it out, `exclude` keeps it;
+  - a figure: `netProfit`, `exchangeEffect`, `openingCash`, `openingBalances`, `closingCash`, `netCashFromActivities`.
+
+  `sign: -1` subtracts the term. Its trace is a statement trace (`statement: "cashFlow"`, the terms as `path`, the value) with each term's parts (line, account, amount) in `cashFlowTerms`. #28 gives each account's net for the period, so a loan taken and part repaid in one year is one figure, not the amount received and the amount repaid.
 - **`none`:** a line the form has but Pacioli cannot fill yet, with the reason (B02's line 23, interest within 635). It prints empty.
 
 ### Other fields
 
 - **`top`** marks a total no other line refers to (B01a's 200 and 500, B02's 60).
 - **`memo`** marks a line shown for information ("of which").
+- **`checkOnly`** (#108) marks a figure only a check reads (B03-DNN's `K110`, B01a-DNN's 110 to compare 70 with): it is in the result with `checkOnly: true`, and the CSV and the PDF leave it out.
 - **`level`** is the display indent.
 - **`note`** is the form's notes column (*thuyết minh*), when it prints one.
 - **`checks`** declares the ties the form must hold: `{ id, label, lines: [a, b] }`, two lines whose amounts must be equal in every column. B01a declares `assets-equal-sources`, `200 = 500`. A page shows any form's checks from the result, with no rule of its own.
@@ -115,17 +121,30 @@ The result also gives:
 3. a header (`csvHeaders` and the column labels);
 4. one row per line: label, code, note, amounts.
 
+`print_statutory_form` (and `GET /api/view/statutory-form.pdf`, approver only) gives the same form as a PDF in the same columns (#108): the company, the form's name, "BẢN XEM TRƯỚC, CẦN KẾ TOÁN RÀ SOÁT / PREVIEW, NEEDS LOCAL REVIEW" while it is a preview, the dates and currency, the table (its header on every page) and the checks. A4, landscape when it has more than three amount columns.
+
+### Account tables (#108)
+
+A form that is a table of accounts rather than lines (Vietnam's F01-DNN) is an `AccountTableDefinition` (`regional/forms/types.ts`), registered in `ACCOUNT_TABLE_FORMS`. It reads a country's trial balance (so far `tt133TrialBalance`, `get_trial_balance_tt133`) down to `maxLevel`, and `get_statutory_form` gives it in the same shape as a lines form:
+- `lines`: one per account with a balance or a movement, in code order (`code` the account number, `label` its name, `level` as in the chart, `source: { kind: "trialBalance", account }`), then the total, `TC`;
+- `columns`: the six, `openingDebit`, `openingCredit`, `periodDebit`, `periodCredit`, `closingDebit`, `closingCredit`;
+- `checks`: two columns of the total that must be equal, `{ id, label, lines: ["TC", "TC"], columns: [debit, credit], ties, difference, byColumn: [{ column, against, ties, difference }] }`;
+- `form.layout: "accountTable"`, and the same in `list_statutory_forms`.
+
+Its CSV is the account number, the name and the six amounts, the total last.
+
 ## Checks
 
 **`validateDefinition` (run on every evaluation)** checks that:
 - codes are unique;
 - the columns fit the kind;
 - formulas are well formed, over existing lines, and without cycles;
-- every line is reachable (a formula refers to it, or it is `top` or `memo`);
+- every line is reachable (a formula refers to it, or it is `top`, `memo` or `checkOnly`);
 - terms choose accounts;
 - a gross measure takes side `net`;
 - a position form takes balances only.
-- each check names two different lines the form has, and no check id is used twice.
+- each check names two different lines the form has, and no check id is used twice;
+- a `cashFlow` line is on a period form, and its terms filter sections only (a figure takes no lines, codes or side).
 
 **`coverageOf`** checks the company's chart: the leaf accounts of the form's `coverage.rootTypes` (minus `exclude`) that no term takes (`unmapped`), that two terms take on the same side (`overlapping`, counted twice), or that are taken on one side only (`oneSided`: a both-sided account whose credit balances go nowhere). A both-sided account is mapped twice on purpose: once with side `debit` and once with side `credit`.
 
@@ -146,7 +165,7 @@ A form is one part of a country pack; [`adding-a-country.md`](adding-a-country.m
 
 The engine's own behaviour is tested on synthetic forms that use every source kind (`agent-tools/tests/testFormEngine.spec.ts`).
 
-## Vietnam: B01a-DNN and B02-DNN (#27), preview
+## Vietnam: B01a-DNN, B02-DNN, B03-DNN and F01-DNN (#27, #108), preview
 
 `regional/forms/vnTT133.ts`, for a TT133 chart (with 911 and 4212):
 - **B01a-DNN** (*Báo cáo tình hình tài chính*, at a date: *Số cuối năm*, *Số đầu năm*):
@@ -161,7 +180,19 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 - **Coverage on the TT133 chart:**
   - B01a takes every account;
   - B02 leaves 611 and 631 (periodic inventory) unmapped: TT133 transfers them to inventory or 632 at the period end, rather than reporting them.
-- **Not built yet:** the signature block, the notes (B09-DNN), F01-DNN beyond `get_trial_balance_tt133`, the HTKK/eTax XML, and B03-DNN (it can read #28's cash flow lines through `statement` sources).
+- **B03-DNN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*, for a period: *Năm nay*, *Năm trước*; #108). #28's cash flow statement laid out in the circular's lines with `cashFlow` sources:
+  - **01** profit before tax (income and expense without 821, without closing entries) equals B02's 50;
+  - **03** depreciation, **04** provisions, **05** revaluation differences (unrealised, on cash too), **06** gains and losses on disposals; **08** the other adjustments: #78's realised exchange differences, restricted gifts for long-lived assets, and the science and technology fund (356), which is the only one §2.4.4.1.2 names for 08: **for the review**;
+  - **09 = 10 + … + 18**, and **20 = 01 + 02 + 09**, as the instructions write them, although 09's label reads "before working capital changes": **for the review**;
+  - **10** receivables (131, 133, 136, 138, 141), **11** inventories (15x), **12** payables (33x without 3334), **13** prepaid (242), **14** trading securities (121), **16** income tax paid (821's charge less 3334's increase), **17** and **18** every other operating account and the unclassified ones, receipts and payments. 131 and 331 are not split by party, so a customer's advance stays in 10 and a supplier's in 12;
+  - **21** fixed assets bought, **22** sold, **23** and **24** loans made and investments, paid and recovered; **31** and **32** capital received and returned, **33** and **34** borrowings received and repaid, **35** dividends and profit paid. These split #28's lines by account into receipts and payments, and #28 gives each account's net for the period: a loan of 200 part repaid by 50 in the same year shows 150 on 33 and nothing on 34. The gross amounts need #28 to carry them;
+  - **07** and **15** (interest) and **25** (interest and dividends received) are empty, with the reason: interest is not separated within 635 and 335, and #28 keeps what is received in operating;
+  - **50 = 20 + 30 + 40**, **60** opening cash, **61** the effect of exchange rates, **70 = 50 + 60 + 61**;
+  - **its checks:** `50 = K50` (the cash flow statement's net cash from activities, so every line of #28 lands somewhere) and `70 = K110` (B01a-DNN's 110, 111 + 112, at the period's end), both `checkOnly`.
+  - The direct method, B03-DNN's other layout, is not built: #28 is indirect.
+- **F01-DNN** (*Bảng cân đối tài khoản*, for a period; #108): an account table (see above) from `get_trial_balance_tt133`, levels 1 and 2, closing entries included. Columns *Số dư đầu năm*, *Số phát sinh trong năm*, *Số dư cuối năm*, each *Nợ* and *Có*, and the total (*Tổng cộng*). **Its checks:** debits equal credits in each of the three pairs. The instructions (Điều 83) head columns 3–4 "Số phát sinh trong tháng" while describing the year's movements; the form says *trong năm*.
+- **Sources for B03-DNN and F01-DNN:** TT133 Điều 81 §2.4 and Điều 83, read on a published copy of the circular's text (caselaw.vn), a secondary source. The printed forms in Phụ lục 1 were not readable there, so the review should check the labels against them.
+- **Not built yet:** the signature block, the notes (B09-DNN), B01b-DNN, the HTKK/eTax XML, B03-DNN's direct method, and the gross receipts and payments on 23/24, 31/32 and 33/34.
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
 
 ## India: Schedule III, Division I (#33), preview
@@ -354,11 +385,13 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
 ### The ledger tie and issues
 
 - **`ledger`** compares the period's movement on 33311 with [28], and on 1331 with [24].
-  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`).
+  - **Left out and listed** (`settlementsLeftOut`): entries that only settle VAT. That is 33311 debited against 1331 (the offset, `kind: "offset"`), or against a bank or cash account (the payment, `"payment"`). Also, from r182, 1331 credited against bank or cash debits alone that sum exactly (a refund received, `"refund"`).
   - **Named as a difference** (`differences`): any other entry on either account, for example import VAT, or a journal entry posting VAT by hand. `ties` is then `false`, and `issues` has `LEDGER_DIFFERS`.
   - **The return itself still comes from the VAT lists.**
 - **`issues`** also has `SALES_WITHOUT_VAT_CATEGORY`: sales lines with no VAT template, left out of every line and named.
-- **[22] from the ledger assumes** the earlier returns' payable was offset or paid before the period starts. If it wasn't, state `carriedForwardIn`.
+- **[22] from the ledger assumes** the earlier returns' VAT was settled before the period starts. The line says so in its `caveat` and names the two cases where it isn't the last return's [43]; state `carriedForwardIn` for them:
+  - **A refund asked for ([42]) and not yet received:** 1331 still holds it, so the ledger's figure is too high by it.
+  - **An earlier payable still unpaid while a later period ended in credit:** 33311 still holds it, so the figure is too low by it.
 
 ### HTKK XML (not this round)
 
@@ -377,3 +410,81 @@ These are a tax practitioner's to answer. Until then Pacioli does what the right
   - a setting for monthly or quarterly;
   - marking a purchase as imported or as not deductible.
 - **Status: preview, needs local review** (a Vietnamese accountant, through the Human).
+
+## Vietnam: PIT withheld 05/KK-TNCN and the CIT quarters (#109 part 2), preview
+
+> Bản xem trước, cần kế toán rà soát. Every answer carries the sentence
+> "Preview: a Vietnamese accountant must review this before it is used.
+> Pacioli never files or submits a tax return."
+
+### Sources
+
+Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, sha256 `497962ba…216d`, a scan; pages rendered and read):
+
+- **05/KK-TNCN, Appendix II, pp. 307–309:** the form, [01]–[45], and its notes. Its period is "[01] Kỳ tính thuế: Quý … năm …", **a quarter only**.
+- **Art. 22.1(a), p. 49:** payers of wages declare the tax withheld by quarter and finalise it yearly ("khai theo quý và quyết toán năm"). Appendix I point 7.1(a.1), p. 207, lists 05/KK-TNCN (with 05-1/PBT-KK-TNCN for allocation to provinces) under the quarterly dossier. So `get_pit_return` refuses a month (`PIT_RETURN_QUARTERLY_ONLY`), even though the brief said "monthly or quarterly". It also refuses a quarter before 2026-Q3 (`PIT_RETURN_FORM_NOT_VERIFIED`; Art. 100.1).
+- **Art. 21.1(a), p. 42:** CIT is paid provisionally by quarter and finalised yearly.
+- **Art. 21.3, p. 45:**
+  - (a) provisional payment follows **Art. 24 of Decree 252/2026/NĐ-CP**;
+  - (b) each quarter's amount comes from that quarter's results;
+  - (c) what was paid is set against the year's finalised tax.
+
+  The circular states no share. No quarterly CIT return is filed in the general case.
+- **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
+- **Secondary**, Decree 252/2026 not read (KPMG, EY and Crowe summaries, July 2026):
+  - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
+  - Art. 24.3(b): late-payment interest on the shortfall;
+  - the deadline, the last day of the first month of the next quarter.
+
+### 05/KK-TNCN: the indicator map
+
+The ledger posts payroll per account, never per employee, and an imported sheet is kept only as its hash. So the people come from the quarter's **runs**, passed as `calculate_vn_payroll` takes them and recalculated by #40's rules. The same code in two runs is the same person.
+
+| Indicator | Label | Pacioli |
+|---|---|---|
+| [15] / [16] | Tổng số người lao động / Trong đó: cá nhân cư trú có hợp đồng lao động | Codes paid in the quarter / of them residents (#40 calculates contracts of three months or more only). |
+| [17] = [18] + [19] | Tổng số cá nhân đã khấu trừ thuế | Codes with tax withheld, resident / non-resident. |
+| [20] = [21] + [22] | Tổng thu nhập chịu thuế trả cho cá nhân | Gross − `taxExemptPay`, resident / non-resident. |
+| [23], [45] | Insurance bought from insurers not set up in Vietnam | Not filled (0). |
+| [24]–[28] | Thu nhập được miễn | Not filled: the runs don't tell exempt income by kind; `taxExemptPay` is outside [20]. |
+| [29] = [30] + [31] | … thuộc diện phải khấu trừ thuế | Taxable income of the people withheld from. **Secondary**: the form doesn't define the phrase. |
+| [32] = [33] + [34] | Thu nhập tính thuế | Assessable income (a non-resident's is the taxable income). |
+| [35] | Số thuế TNCN phải khấu trừ trong kỳ | The runs' tax. |
+| [36]–[41] | Số thuế được miễn | Not filled (0): the runs carry no exempt tax (note: Decree 253/2026 Art. 41–42). |
+| [42] = [43] + [44] | Tổng số thuế TNCN đã khấu trừ | = [35], resident / non-resident. |
+
+**Non-residents** (#40, r182): `resident: false` is taxed at 20% of the taxable income, with no family deduction (Luật Thuế TNCN Art. 25; the rule row is pending review under the 2025 law).
+
+**The tie:** each month's tax from the runs is compared with the credits to 3335 in that month's entries that post to 3341 (the payroll entry). Payments (Dr 3335 against bank or cash alone) are left out and listed. Any other entry on 3335, and any month that differs, is named (`LEDGER_DIFFERS`).
+
+### The CIT quarters
+
+`get_cit_quarters` reads 3334 from 1 January to the fourth quarter's deadline:
+- **Set aside:** 3334 credited against an expense (821), in the entry's quarter. 3334 debited against an expense is a reduction.
+- **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then Q1, Q2 and so on. Each quarter shows what was paid by its deadline, paid late, and still unpaid.
+- **The year:** the payments made by the fourth quarter's deadline, against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. No fixed share applies per quarter.
+- **The tie:** opening + set aside − paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
+
+### 03/TNDN, the finalisation (not this round)
+
+The dossier, from Appendix I 6.2(b) (pp. 205–207):
+- 03/TNDN itself;
+- 03-2 losses carried forward;
+- 03-3A, 3C, 3D incentives;
+- 03-4 tax paid abroad;
+- 03-5 real-estate transfers;
+- 03-6 the science and technology fund;
+- 03-8, 8A, 8B, 8C allocation to provinces;
+- 03-9 the provisional payments made;
+- the year's financial statements.
+
+What it needs from the books:
+- the accounting profit before tax (B02);
+- the adjustments to taxable income (non-deductible expenses and exempt income, which the books don't mark yet);
+- each earlier year's loss and what is left of it (03-2);
+- the provisional payments with their vouchers (03-9, from `get_cit_quarters`);
+- where they apply: tax paid abroad, real-estate income apart, and the split by province.
+
+### Views
+
+`GET /api/view/vat-return`, `/pit-return` and `/cit-quarters` answer `{ vatReturn }`, `{ pitReturn }` and `{ citQuarters }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).

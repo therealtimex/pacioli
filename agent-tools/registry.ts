@@ -83,7 +83,11 @@ import {
   createDraftAllocationsTool,
   getAllocationSchedulesTool,
 } from './tools/allocations';
-import { getStatutoryFormTool, listStatutoryFormsTool } from './tools/forms';
+import {
+  getStatutoryFormTool,
+  listStatutoryFormsTool,
+  printStatutoryFormTool,
+} from './tools/forms';
 import { getGstr1Tool, getGstRegisterTool } from './tools/gst';
 import { getSalesTaxLiabilityTool } from './tools/salesTax';
 import { get1099Totals, setParty1099 } from './tools/us1099';
@@ -134,6 +138,8 @@ import {
   getVatInvoiceListTool,
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
+import { getPitReturnTool } from './tools/pitReturn';
+import { getCitQuartersTool } from './tools/citQuarters';
 import { getEInvoiceStatusTool, previewEInvoiceTool } from './tools/einvoice';
 import {
   changeAccountTypeTool,
@@ -439,8 +445,11 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getTrialBalanceTT133Tool,
     listStatutoryFormsTool,
     getStatutoryFormTool,
+    printStatutoryFormTool,
     getVatInvoiceListTool,
     getVatReturnTool,
+    getPitReturnTool,
+    getCitQuartersTool,
     // #114 round 3: e-invoices, read-only.
     getEInvoiceStatusTool,
     previewEInvoiceTool,

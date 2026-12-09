@@ -164,6 +164,54 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
           });
         }
       }
+    } else if (src.kind === 'cashFlow') {
+      const SECTIONS = [
+        'adjustments',
+        'workingCapital',
+        'investing',
+        'financing',
+        'unclassified',
+      ];
+      if (!src.terms.length) {
+        issues.push({
+          code: line.code,
+          problem: 'a cash flow line with no terms',
+        });
+      }
+      if (def.kind !== 'period') {
+        issues.push({
+          code: line.code,
+          problem: 'a cash flow line is for a period form',
+        });
+      }
+      for (const term of src.terms) {
+        const section = SECTIONS.includes(term.from);
+        if (
+          !section &&
+          (term.lines ||
+            term.excludeLines ||
+            term.prefixes ||
+            term.exclude ||
+            term.side)
+        ) {
+          issues.push({
+            code: line.code,
+            problem: `${term.from} is one figure: it takes no lines, codes or side`,
+          });
+        }
+        if (term.from === 'unclassified' && (term.lines || term.excludeLines)) {
+          issues.push({
+            code: line.code,
+            problem: 'unclassified has accounts, not lines',
+          });
+        }
+        if (term.lines && term.excludeLines) {
+          issues.push({
+            code: line.code,
+            problem: 'a cash flow term takes lines or excludeLines, not both',
+          });
+        }
+      }
     } else if (src.kind === 'statement') {
       if (!src.path.trim()) {
         issues.push({
@@ -195,7 +243,12 @@ export function validateDefinition(def: FormDefinition): FormIssue[] {
 
   const referenced = new Set([...refs.values()].flat());
   for (const line of def.lines) {
-    if (!referenced.has(line.code) && !line.top && !line.memo) {
+    if (
+      !referenced.has(line.code) &&
+      !line.top &&
+      !line.memo &&
+      !line.checkOnly
+    ) {
       issues.push({
         code: line.code,
         problem:

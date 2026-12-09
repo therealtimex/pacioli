@@ -268,6 +268,8 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
         fiscalYearEnd: '2027-03-31',
         chartOfAccounts: 'Vietnam - Hệ thống tài khoản TT133',
         dateFormat: 'dd/MM/yyyy',
+        // #107/#98 (core r95): the chart's type, none given.
+        organizationType: 'tt133',
       },
     },
     "the country's currency, chart and date format; the stated year, kept"
@@ -322,6 +324,7 @@ test('POST creates the company once, with the stated fiscal year', async (t) => 
         fiscalYearStart: '2026-04-01',
         fiscalYearEnd: '2027-03-31',
         dateFormat: 'dd/MM/yyyy',
+        organizationType: 'tt133',
       },
     },
     'get_setup_status: the company'

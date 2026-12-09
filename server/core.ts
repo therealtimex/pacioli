@@ -30,6 +30,12 @@ import fs from 'fs';
 import { Fyo } from 'fyo';
 import { DocValueMap } from 'fyo/core/types';
 import { timeZoneName, timeZoneRefusal } from 'models/companyTimeZone';
+import {
+  ensureOrganizationType,
+  OrganizationTypeRefusal,
+  setupOrganizationType,
+  typeOfChart,
+} from 'models/organizationType';
 import { registerPostingGate } from 'models/posting/gate';
 import { ModelNameEnum } from 'models/types';
 import {
@@ -296,6 +302,8 @@ async function openCompany(fyo: Fyo, dbPath: string) {
   await ensureStockAdjustmentDefaults(fyo);
   // Pacioli (#21): the till's over/short accounts where empty and present.
   await ensureTillOverShortAccounts(fyo);
+  // #107/#98 (core r95): a company from before reads as its chart says.
+  await ensureOrganizationType(fyo);
 
   // Spike 05 / WP1.2: payments with a write-off posted the upstream way.
   try {
@@ -358,6 +366,14 @@ export async function resolveSetupWizardOptions(
   if (input.chartOfAccounts) {
     values.chartOfAccounts = setupChartName(country, input.chartOfAccounts);
   }
+  // #107/#98 (core r95): a type decides the chart; a chart given with it
+  // must be the type's.
+  const typed = typedChart(
+    country,
+    input.organizationType,
+    values.chartOfAccounts as string | undefined
+  );
+  if (typed) values.chartOfAccounts = typed.chartOfAccounts;
   await doc.set(values);
 
   // Pacioli (core-task r8, ui-verify r17 note 1): a stated fiscal year is
@@ -421,7 +437,49 @@ export async function resolveSetupWizardOptions(
     logo: null,
     ...dict,
     ...(timeZone ? { timeZone } : {}),
+    // #107/#98: the type given, else the chart's (null: none).
+    organizationType:
+      typed?.organizationType ??
+      typeOfChart(
+        getCountryInfo()[country]?.code ?? '',
+        String(dict.chartOfAccounts)
+      ),
   } as unknown as SetupWizardOptions;
+}
+
+/**
+ * #107/#98 (core r95): the type given at setup, checked for the country,
+ * with the chart it decides; a chart given too must be that one. Nothing
+ * given: undefined (the chart decides the type).
+ */
+export function typedChart(
+  country: string,
+  organizationType: unknown,
+  chart: string | undefined
+): { organizationType: string; chartOfAccounts: string } | undefined {
+  if (organizationType === undefined || organizationType === null) return;
+  const code = getCountryInfo()[country]?.code ?? '';
+  let out: { organizationType: string | null; chartOfAccounts: string };
+  try {
+    out = setupOrganizationType(
+      { name: country, code },
+      organizationType,
+      chart ?? ''
+    );
+  } catch (e) {
+    if (e instanceof OrganizationTypeRefusal)
+      throw new SetupInputError(e.message);
+    throw e;
+  }
+  if (chart && chart !== out.chartOfAccounts)
+    throw new SetupInputError(
+      `chartOfAccounts: "${chart}" is not the chart of organization type "${String(
+        out.organizationType
+      )}" (${
+        out.chartOfAccounts
+      }); give the type alone, or its own chart. Nothing was set up.`
+    );
+  return out as { organizationType: string; chartOfAccounts: string };
 }
 
 function parseIsoDate(value: string, label = 'a date'): Date {

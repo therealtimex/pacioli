@@ -5,6 +5,7 @@
 import {
   handlePartyStatementPdfRequest,
   handleSourceFileRequest,
+  handleStatutoryFormPdfRequest,
   handleViewRequest,
   ViewRoute,
 } from '../../agent-tools/viewHttp';
@@ -77,6 +78,10 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'till-items': '/api/view/till-items',
   'till-return-source': '/api/view/till-return-source',
   'vat-invoices': '/api/view/vat-invoices',
+  // #109 (lead r182 addendum): the VAT, PIT and CIT pages.
+  'vat-return': '/api/view/vat-return',
+  'pit-return': '/api/view/pit-return',
+  'cit-quarters': '/api/view/cit-quarters',
   einvoices: '/api/view/einvoices',
   'gst-register': '/api/view/gst-register',
   'gstr-1': '/api/view/gstr-1',
@@ -125,6 +130,19 @@ export function register(router: Router) {
   }
   router.get('/api/view/party-statement.pdf', async (ctx: RouteContext) => {
     const out = await handlePartyStatementPdfRequest(
+      {
+        method: ctx.method,
+        query: Object.fromEntries(ctx.query),
+        headers: ctx.req.headers,
+      },
+      options
+    );
+    ctx.res.writeHead(out.status, out.headers);
+    ctx.res.end(ctx.method === 'HEAD' ? undefined : out.body);
+  });
+  // #108: a statutory form as a PDF.
+  router.get('/api/view/statutory-form.pdf', async (ctx: RouteContext) => {
+    const out = await handleStatutoryFormPdfRequest(
       {
         method: ctx.method,
         query: Object.fromEntries(ctx.query),

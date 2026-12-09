@@ -1,0 +1,302 @@
+/**
+ * #107 and #98, part 1 (core r95): the organization's type, one field for
+ * both countries (`AccountingSettings.organizationType`; agents and setup:
+ * `organizationType`).
+ *
+ * - Vietnam: the accounting regime (chế độ kế toán). tt133 (Circular
+ *   133/2016, Pacioli's pack today), tt99 (Circular 99/2025, #110), micro
+ *   (Circular 58/2026, #116), household (Circular 152/2025, #112),
+ *   cooperative (Circular 71/2024, #113).
+ * - The United States: the entity type. sole-proprietor (#99), partnership
+ *   (#100), s-corp (#101), c-corp (today's Standard chart; #102 adds the
+ *   1120), nonprofit (the US nonprofit chart, #89).
+ * - Other countries: none (null).
+ *
+ * The type decides the chart. A type whose pack hasn't landed is refused,
+ * at setup and as a change, naming the issue that brings it (lead r95: no
+ * company half set up). Companies made before r95 read as their chart says
+ * (`typeOfChart`), stored once when they are opened (`ensureOrganizationType`).
+ */
+import type { Fyo } from 'fyo';
+import { findCOA, getCOAList } from 'models/baseModels/SetupWizard/SetupWizard';
+import { ModelNameEnum } from 'models/types';
+import { US_NONPROFIT, reportingPack } from 'models/statements/packWords';
+
+export const ORGANIZATION_TYPE_FIELD = 'organizationType';
+
+export interface OrganizationTypeDef {
+  value: string;
+  label: string;
+  /** The country it belongs to (SystemSettings.countryCode). */
+  countryCode: 'vn' | 'us';
+  /**
+   * The chart it is set up with, by its pack id ('standard' for the
+   * Standard chart); null: no pack yet.
+   */
+  chart: 'standard' | 'vn' | typeof US_NONPROFIT | null;
+  /** The issue that brings its pack, when it has none yet. */
+  issue: number | null;
+}
+
+/** In the order the setup page lists them; the first with a pack is the default. */
+export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
+  {
+    value: 'tt133',
+    label: 'Small or medium enterprise (Circular 133/2016)',
+    countryCode: 'vn',
+    chart: 'vn',
+    issue: null,
+  },
+  {
+    value: 'tt99',
+    label: 'Enterprise on Circular 99/2025',
+    countryCode: 'vn',
+    chart: null,
+    issue: 110,
+  },
+  {
+    value: 'micro',
+    label: 'Micro-enterprise (Circular 58/2026)',
+    countryCode: 'vn',
+    chart: null,
+    issue: 116,
+  },
+  {
+    value: 'household',
+    label: 'Household business (Circular 152/2025)',
+    countryCode: 'vn',
+    chart: null,
+    issue: 112,
+  },
+  {
+    value: 'cooperative',
+    label: 'Cooperative (Circular 71/2024)',
+    countryCode: 'vn',
+    chart: null,
+    issue: 113,
+  },
+  {
+    value: 'sole-proprietor',
+    label: 'Sole proprietor or single-member LLC',
+    countryCode: 'us',
+    chart: null,
+    issue: 99,
+  },
+  {
+    value: 'partnership',
+    label: 'Partnership or multi-member LLC',
+    countryCode: 'us',
+    chart: null,
+    issue: 100,
+  },
+  {
+    value: 's-corp',
+    label: 'S corporation',
+    countryCode: 'us',
+    chart: null,
+    issue: 101,
+  },
+  {
+    value: 'c-corp',
+    label: 'C corporation',
+    countryCode: 'us',
+    chart: 'standard',
+    issue: null,
+  },
+  {
+    value: 'nonprofit',
+    label: 'Nonprofit',
+    countryCode: 'us',
+    chart: US_NONPROFIT,
+    issue: null,
+  },
+];
+
+/** The types a country has (by its code), in order; [] for most. */
+export function organizationTypesOf(
+  countryCode: string
+): OrganizationTypeDef[] {
+  return ORGANIZATION_TYPES.filter((x) => x.countryCode === countryCode);
+}
+
+export function organizationTypeDef(
+  value: string
+): OrganizationTypeDef | undefined {
+  return ORGANIZATION_TYPES.find((x) => x.value === value);
+}
+
+const standardChart = () => getCOAList()[0].name;
+
+/** The chart's name a type is set up with; null: no pack yet. */
+export function chartOfType(def: OrganizationTypeDef): string | null {
+  if (!def.chart) return null;
+  if (def.chart === 'standard') return standardChart();
+  if (def.chart === 'vn')
+    return (
+      getCOAList().find((c) => c.countryCode === 'vn' && !c.pack)?.name ?? null
+    );
+  return findCOA(def.chart)?.name ?? null;
+}
+
+/** The type a chart is for, in a country; null when no type has it. */
+export function typeOfChart(countryCode: string, chart: string): string | null {
+  return (
+    organizationTypesOf(countryCode).find((x) => chartOfType(x) === chart)
+      ?.value ?? null
+  );
+}
+
+/** The country's default: the type of its default chart. */
+export function defaultOrganizationType(
+  countryCode: string,
+  defaultChart: string
+): string | null {
+  return typeOfChart(countryCode, defaultChart);
+}
+
+/** The setup page's list for a country. */
+export function offeredOrganizationTypes(countryCode: string) {
+  return organizationTypesOf(countryCode).map((x) => ({
+    value: x.value,
+    label: x.label,
+    available: x.chart !== null,
+    chartOfAccounts: chartOfType(x),
+    issue: x.issue,
+  }));
+}
+
+/** A refusal of a type, in words, with the reason's code. */
+export class OrganizationTypeRefusal extends Error {
+  field: 'organizationType' | 'chartOfAccounts';
+  reason: 'UNKNOWN_TYPE' | 'PACK_NOT_YET' | 'CHART_MISMATCH';
+  issue: number | null;
+  constructor(
+    field: OrganizationTypeRefusal['field'],
+    reason: OrganizationTypeRefusal['reason'],
+    message: string,
+    issue: number | null = null
+  ) {
+    super(`${field}: ${message}`);
+    this.name = 'OrganizationTypeRefusal';
+    this.field = field;
+    this.reason = reason;
+    this.issue = issue;
+  }
+}
+
+/**
+ * The type given, checked for a country (by name and code): one of its
+ * types, with a pack. `nothing` ends the words ("Nothing was set up.",
+ * "Nothing was changed.").
+ */
+export function checkOrganizationType(
+  country: { name: string; code: string },
+  value: unknown,
+  nothing: string
+): OrganizationTypeDef {
+  const own = organizationTypesOf(country.code);
+  if (!own.length)
+    throw new OrganizationTypeRefusal(
+      'organizationType',
+      'UNKNOWN_TYPE',
+      `${country.name} has no organization types yet; leave it out. ${nothing}`
+    );
+  const def =
+    typeof value === 'string'
+      ? own.find((x) => x.value === value.trim())
+      : undefined;
+  if (!def)
+    throw new OrganizationTypeRefusal(
+      'organizationType',
+      'UNKNOWN_TYPE',
+      `"${String(value)}" is not an organization type for ${country.name} (${own
+        .map((x) => x.value)
+        .join(', ')}). ${nothing}`
+    );
+  if (!def.chart)
+    throw new OrganizationTypeRefusal(
+      'organizationType',
+      'PACK_NOT_YET',
+      `"${def.value}" (${def.label}) has no pack in Pacioli yet: it comes with #${def.issue}. ${nothing}`,
+      def.issue
+    );
+  return def;
+}
+
+/**
+ * Setup's type and chart, from what was given: a type decides the chart (a
+ * chart given with it must be the type's); without one, the chart decides
+ * the type (null when no type has that chart).
+ */
+export function setupOrganizationType(
+  country: { name: string; code: string },
+  organizationType: unknown,
+  chart: string
+): { organizationType: string | null; chartOfAccounts: string } {
+  if (organizationType === undefined || organizationType === null)
+    return {
+      organizationType: typeOfChart(country.code, chart),
+      chartOfAccounts: chart,
+    };
+  const def = checkOrganizationType(
+    country,
+    organizationType,
+    'Nothing was set up.'
+  );
+  return { organizationType: def.value, chartOfAccounts: chartOfType(def)! };
+}
+
+/** The type stored on the company, or null (none, or not set yet). */
+export async function storedOrganizationType(fyo: Fyo): Promise<string | null> {
+  const rows = await fyo.db.getSingleValues({
+    fieldname: ORGANIZATION_TYPE_FIELD,
+    parent: ModelNameEnum.AccountingSettings,
+  });
+  const value = rows[0]?.value;
+  return typeof value === 'string' && value ? value : null;
+}
+
+/** The company's country code (SystemSettings.countryCode). */
+export async function companyCountryCode(fyo: Fyo): Promise<string> {
+  const rows = await fyo.db.getSingleValues({
+    fieldname: 'countryCode',
+    parent: ModelNameEnum.SystemSettings,
+  });
+  return String(rows[0]?.value ?? '');
+}
+
+/**
+ * A company made before r95: the type its chart is for. Vietnam: a chart
+ * with 911 and 4212 (the TT133 pack, as the year-end close recognises it)
+ * is tt133; the Standard chart has no Vietnamese type. The United States:
+ * the nonprofit pack is nonprofit; the only other US chart, the Standard
+ * one, is c-corp.
+ */
+export async function typeOfCompanyChart(fyo: Fyo): Promise<string | null> {
+  const code = await companyCountryCode(fyo);
+  if (code === 'vn') {
+    const rows = (await fyo.db.getAllRaw(ModelNameEnum.Account, {
+      fields: ['accountNumber'],
+      filters: { isGroup: false, accountNumber: ['in', ['911', '4212']] },
+    })) as { accountNumber: string }[];
+    return rows.length === 2 ? 'tt133' : null;
+  }
+  if (code === 'us')
+    return (await reportingPack(fyo)) === US_NONPROFIT ? 'nonprofit' : 'c-corp';
+  return null;
+}
+
+/**
+ * On opening a company (server/core.ts openCompany): one from before r95
+ * gets the type its chart is for. It writes that one setting, and only when
+ * it is unset and the chart has a type; nothing else moves.
+ */
+export async function ensureOrganizationType(fyo: Fyo): Promise<void> {
+  if (await storedOrganizationType(fyo)) return;
+  const type = await typeOfCompanyChart(fyo);
+  if (!type) return;
+  await fyo.singles.AccountingSettings!.setAndSync(
+    ORGANIZATION_TYPE_FIELD,
+    type
+  );
+}

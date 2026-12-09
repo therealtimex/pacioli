@@ -672,6 +672,9 @@ test('the tools: listed, evaluated, refused', async (t) => {
     [
       ['VN-B01a-DNN', false, 'preview'],
       ['VN-B02-DNN', false, 'preview'],
+      // #108: B03-DNN and F01-DNN.
+      ['VN-B03-DNN', false, 'preview'],
+      ['VN-F01-DNN', false, 'preview'],
       ['IN-SCH3-BS', false, 'preview'],
       ['IN-SCH3-PL', false, 'preview'],
       ['IN-GSTR-3B', false, 'preview'],

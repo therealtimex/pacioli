@@ -1,0 +1,226 @@
+/**
+ * issue 109 part 1 (ui r141): Vietnam's VAT return 01/GTGT, as
+ * `GET /api/view/vat-return` gives it (agent-tools get_vat_return, agent
+ * r181/r182): a read-only preview, never filed or submitted. The indicators
+ * come in the form's own order, by its numbers, each with the printed
+ * Vietnamese label; this file only reads them, picks the period, says a
+ * refusal in words and writes the plain CSV.
+ */
+
+/** One indicator ("chỉ tiêu") of the form, by its printed number. */
+export interface VatReturnIndicator {
+  /** "21" … "43", "32a", "39a", "40a", "40b": as printed. */
+  id: string;
+  /** The form's printed label (Vietnamese). */
+  label: string;
+  /** An amount as a decimal string; [21] is true/false. */
+  value: string | boolean;
+  /** The printed formula, when the form computes the line. */
+  formula?: string;
+  /** [32]/[33]: "secondary" when 8% sales are in them (see reducedRate). */
+  basis?: 'form' | 'secondary';
+  /** [22]: "ledger" or "stated"; [37]–[42]: "stated" or "not stated: 0". */
+  source?: string;
+  /** [22] stated: what the ledger would have given. */
+  fromLedger?: string;
+}
+
+export interface VatReturnTieSide {
+  account: string;
+  ledger: string;
+  declared28?: string;
+  declared24?: string;
+  difference: string;
+}
+
+/** An entry on 33311 or 1331 that isn't an invoice in the VAT lists. */
+export interface VatReturnLedgerEntry {
+  schemaName: string;
+  name: string;
+  /** credit − debit on 33311. */
+  outputVat: string;
+  /** debit − credit on 1331. */
+  inputVat: string;
+  /** settlementsLeftOut only. */
+  kind?: 'offset' | 'payment';
+}
+
+export interface VatReturnLedgerTie {
+  ties: boolean;
+  outputVat: VatReturnTieSide;
+  inputVat: VatReturnTieSide;
+  differences: VatReturnLedgerEntry[];
+  settlementsLeftOut: VatReturnLedgerEntry[];
+}
+
+export interface VatReturnIssue {
+  code: string;
+  message: string;
+  invoices?: string[];
+  net?: string;
+}
+
+export interface VatReturn {
+  preview: string;
+  form: string;
+  source?: Record<string, string>;
+  period: string;
+  declares: 'monthly' | 'quarterly';
+  periodLabel: string;
+  fromDate: string;
+  toDate: string;
+  currency: string;
+  indicators: VatReturnIndicator[];
+  reducedRate?: {
+    rate: string;
+    basis: string;
+    invoices: number;
+    net: string;
+    vat: string;
+    tenPercent?: { invoices: number; net: string; vat: string };
+    note?: string;
+  };
+  purchasesWithoutVat?: { rate: string; invoices: number; net: string }[];
+  notFilled: { ids: string[]; why: string }[];
+  ledger: VatReturnLedgerTie;
+  issues: VatReturnIssue[];
+  note?: string;
+}
+
+/** issue 109: a Vietnamese company (the VAT return's link shows for it only). */
+export const isVietnam = (country: string | null | undefined) =>
+  country === 'Vietnam';
+
+/** The first year the Circular 89/2026 form applies in (from 2026-07). */
+export const VAT_RETURN_FIRST_YEAR = 2026;
+
+export type Declares = 'monthly' | 'quarterly';
+
+const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
+const QUARTER = /^(\d{4})-Q([1-4])$/;
+
+/** A period in the address, or null: "2026-10" or "2026-Q4". */
+export function vatPeriodOf(v: unknown): string | null {
+  return typeof v === 'string' && (MONTH.test(v) || QUARTER.test(v)) ? v : null;
+}
+
+/** Monthly for "YYYY-MM", quarterly for "YYYY-Qn". */
+export function declaresOf(period: string): Declares {
+  return QUARTER.test(period) ? 'quarterly' : 'monthly';
+}
+
+/**
+ * The period just ended before `today` (YYYY-MM-DD): last month, or last
+ * quarter for a quarterly declarer; what is due to be declared now.
+ */
+export function lastPeriod(today: string, declares: Declares): string {
+  const y = Number(today.slice(0, 4));
+  const m = Number(today.slice(5, 7));
+  if (declares === 'monthly') {
+    return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  }
+  const q = Math.ceil(m / 3);
+  return q === 1 ? `${y - 1}-Q4` : `${y}-Q${q - 1}`;
+}
+
+/**
+ * The same time, said the other way: a month's quarter, or a quarter's
+ * last month (switching between monthly and quarterly keeps the year).
+ */
+export function switchDeclares(period: string, to: Declares): string {
+  const m = MONTH.exec(period);
+  const q = QUARTER.exec(period);
+  if (to === 'quarterly' && m) return `${m[1]}-Q${Math.ceil(Number(m[2]) / 3)}`;
+  if (to === 'monthly' && q)
+    return `${q[1]}-${String(Number(q[2]) * 3).padStart(2, '0')}`;
+  return period;
+}
+
+/** The year and the month ("01"–"12") or quarter ("1"–"4") of a period. */
+export function periodParts(period: string): { year: string; part: string } {
+  const m = MONTH.exec(period);
+  if (m) return { year: m[1], part: m[2] };
+  const q = QUARTER.exec(period);
+  return q ? { year: q[1], part: q[2] } : { year: '', part: '' };
+}
+
+/** A period from its year and part, as `declares` writes it. */
+export function periodFrom(
+  declares: Declares,
+  year: string,
+  part: string
+): string | null {
+  const p =
+    declares === 'monthly'
+      ? `${year}-${part.padStart(2, '0')}`
+      : `${year}-Q${part}`;
+  return vatPeriodOf(p);
+}
+
+/** The refusals the view gives in its details.reason, in words (keys). */
+export const VAT_RETURN_REFUSALS: Record<string, string> = {
+  VAT_RETURN_FORM_NOT_VERIFIED: 'vatReturn.refused.beforeForm',
+  VAT_RETURN_NOT_VIETNAM_TT133: 'vatReturn.refused.notVietnam',
+};
+
+/** A refusal's words (an i18n key), or null for another error. */
+export function vatReturnRefusalKey(err: unknown): string | null {
+  const d = (err as { details?: { reason?: unknown } } | null)?.details;
+  const reason = typeof d?.reason === 'string' ? d.reason : '';
+  return VAT_RETURN_REFUSALS[reason] ?? null;
+}
+
+/** An indicator's own words (en/pl translations of the printed label). */
+export const indicatorKey = (id: string) => `vatReturn.line.${id}`;
+
+/**
+ * An account's code from its name ("33311 - Thuế GTGT đầu ra" → "33311"):
+ * the tie's columns name the account the way the form's notes do, so they
+ * fit a phone.
+ */
+export const accountCode = (name: string) =>
+  name.split(' - ')[0].trim() || name;
+
+/** A "not filled" entry's words, by its first indicator. */
+export const notFilledKey = (ids: string[]) =>
+  `vatReturn.notFilled.${ids[0] ?? ''}`;
+
+/** "[23a], [24a]". */
+export const bracketIds = (ids: string[]) =>
+  ids.map((i) => `[${i}]`).join(', ');
+
+/** True when the return marks a line as from a secondary source. */
+export const isSecondary = (i: VatReturnIndicator) => i.basis === 'secondary';
+
+function csvCell(v: string): string {
+  return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/**
+ * The return as a CSV, in the form's order: indicator, printed label,
+ * value. Plain values, exactly as the view gives them ("-" if ever
+ * negative, never the screen's "−", no grouping); [21] is "x" when nothing
+ * was bought or sold, else empty, as the form ticks it.
+ */
+export function vatReturnCsv(r: VatReturn): string {
+  const rows: string[][] = [
+    ['form', r.form],
+    ['period', r.period],
+    ['periodLabel', r.periodLabel],
+    ['currency', r.currency],
+    ['preview', r.preview],
+    [],
+    ['indicator', 'label', 'value', 'basis'],
+    ...r.indicators.map((i) => [
+      `[${i.id}]`,
+      i.label,
+      typeof i.value === 'boolean' ? (i.value ? 'x' : '') : i.value,
+      i.basis === 'secondary' ? 'secondary' : '',
+    ]),
+  ];
+  return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+/** The CSV's file name: "01GTGT-2026-10.csv". */
+export const vatReturnFileName = (r: VatReturn) =>
+  `${r.form.replace(/\W+/g, '')}-${r.period}.csv`;

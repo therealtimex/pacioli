@@ -126,6 +126,20 @@ export const PIT_BRACKETS: Effective<Bracket[]>[] = [
   },
 ];
 
+/**
+ * A non-resident's employment income: a flat rate on the taxable income,
+ * with no family deduction (r182, #109 part 2).
+ */
+export const NON_RESIDENT_PIT_RATE: Effective<number>[] = [
+  {
+    from: '2009-01-01',
+    value: 0.2,
+    source: 'Luật Thuế TNCN 2007 (sửa đổi 2012), Điều 25',
+    pendingReview:
+      'secondary for periods under the 2025 personal income tax law: confirm its non-resident rate and the date it applies from',
+  },
+];
+
 /** The row of `table` in force on `date`, or undefined before the first. */
 export function inForce<T>(
   table: Effective<T>[],
