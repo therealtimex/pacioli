@@ -587,8 +587,9 @@ test('list, applies, and the CSV', async (t) => {
     list.forms
       .filter((f: Any) => f.country === 'Vietnam')
       .map((f: Any) => f.applies),
-    [false, false, false, false],
-    'the Vietnam forms do not (B01a, B02, B03, F01)'
+    // #108 (r121): with B01b-DNN and B09-DNN's outline and seven tables.
+    Array(13).fill(false),
+    'the Vietnam forms do not (B01a, B01b, B02, B03, B09, F01)'
   );
   const csv = (await form('IN-SCH3-BS', { asOf: '2027-03-31', format: 'csv' }))
     .csv as string;

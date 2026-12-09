@@ -9137,16 +9137,25 @@ test('ui r15: the report and list views through the UI client, on a real server'
     forms.map((f) => [f.id, f.status, f.applies]),
     [
       ['VN-B01a-DNN', 'preview', false],
+      ['VN-B01b-DNN', 'preview', false],
       ['VN-B02-DNN', 'preview', false],
-      // #108: B03-DNN and F01-DNN.
+      // #108: B03-DNN and F01-DNN; (r121) B01b-DNN, B09-DNN's outline and tables.
       ['VN-B03-DNN', 'preview', false],
+      ['VN-B09-DNN', 'preview', false],
+      ['VN-B09-DNN-V03', 'preview', false],
+      ['VN-B09-DNN-V05', 'preview', false],
+      ['VN-B09-DNN-V09', 'preview', false],
+      ['VN-B09-DNN-V10', 'preview', false],
+      ['VN-B09-DNN-V11', 'preview', false],
+      ['VN-B09-DNN-V13', 'preview', false],
+      ['VN-B09-DNN-VI', 'preview', false],
       ['VN-F01-DNN', 'preview', false],
       ['IN-SCH3-BS', 'preview', false],
       ['IN-SCH3-PL', 'preview', false],
       ['IN-GSTR-3B', 'preview', false],
       ['US-990-PVIII', 'preview', false],
     ],
-    'the forms list: Vietnam’s four, India’s three and the US nonprofit Part VIII (#33, #24, #94, #108), previews, not for this US company'
+    'the forms list: Vietnam’s thirteen, India’s three and the US nonprofit Part VIII (#33, #24, #94, #108), previews, not for this US company'
   );
 
   // Tax templates: one added and changed, with its history.
