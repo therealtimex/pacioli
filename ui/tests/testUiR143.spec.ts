@@ -470,7 +470,8 @@ test('ui r143 3a: F01 in English: a period all columns share is not under each h
     const heads = allNodes(page.root)
       .filter((n) => n.props.role === 'columnheader')
       .map(flat);
-    t.equal(heads.length, 3 + 6 + 1, 'the form’s columns');
+    // ui r144: the source link moved into the line's cell (no column).
+    t.equal(heads.length, 3 + 6, 'the form’s columns');
     t.notOk(
       heads.some((h) => h.includes(`${YEAR}-01-01`) || h.includes('01/01')),
       `no heading repeats the period (${heads[3]})`

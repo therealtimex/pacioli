@@ -388,6 +388,23 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
       const before = g.window;
       g.window = { addEventListener() {}, removeEventListener() {} };
       const said: Record<string, unknown> = {};
+      // ui r144 (lead: the flake on imacpro, priced 2 for 1): the till's
+      // live total prices a sale after a 300 ms pause, so on a slow machine
+      // it priced once more inside this test. Held here: only the presses
+      // of Price count, whatever the machine's speed.
+      const realSetTimeout = globalThis.setTimeout;
+      let held = 0;
+      globalThis.setTimeout = ((
+        fn: () => void,
+        ms?: number,
+        ...rest: unknown[]
+      ) => {
+        if (ms === 300) {
+          held++;
+          return 0;
+        }
+        return realSetTimeout(fn, ms, ...rest);
+      }) as unknown as typeof setTimeout;
       for (const dflt of ['Sample walk-in', null] as const) {
         let priced = 0;
         const page = await mountPage(path.join(pages, 'Till.vue'), {
@@ -466,6 +483,8 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         await settle();
       }
       g.window = before;
+      globalThis.setTimeout = realSetTimeout;
+      t.ok(held > 0, 'the live total’s pauses were held, not run');
       const dw = defaultWords[lang].replace('{name}', 'Sample walk-in');
       t.deepEqual(
         said,
