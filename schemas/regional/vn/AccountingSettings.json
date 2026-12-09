@@ -1,0 +1,50 @@
+{
+  "name": "AccountingSettings",
+  "fields": [
+    {
+      "fieldname": "taxId",
+      "label": "Tax Code (Mã số thuế)",
+      "fieldtype": "Data",
+      "placeholder": "0101234567",
+      "section": "Default"
+    },
+    {
+      "fieldname": "einvoiceProvider",
+      "label": "E-invoice Provider",
+      "fieldtype": "Data",
+      "description": "#114: the provider posted sales invoices are issued through (an adapter's id). Unset: nothing is issued.",
+      "section": "E-invoices"
+    },
+    {
+      "fieldname": "einvoiceEnvironment",
+      "label": "E-invoice Environment",
+      "fieldtype": "Select",
+      "options": [
+        { "value": "sandbox", "label": "Sandbox" },
+        { "value": "production", "label": "Production" }
+      ],
+      "section": "E-invoices"
+    },
+    {
+      "fieldname": "einvoiceTemplate",
+      "label": "E-invoice Template (Mẫu số)",
+      "fieldtype": "Data",
+      "placeholder": "1",
+      "section": "E-invoices"
+    },
+    {
+      "fieldname": "einvoiceSeries",
+      "label": "E-invoice Series (Ký hiệu)",
+      "fieldtype": "Data",
+      "placeholder": "1C26TAA",
+      "section": "E-invoices"
+    },
+    {
+      "fieldname": "einvoiceFrom",
+      "label": "Issue E-invoices From",
+      "fieldtype": "Date",
+      "description": "#114: posted sales invoices dated on or after this day are issued through the provider. Unset: e-invoicing is off and nothing changes.",
+      "section": "E-invoices"
+    }
+  ]
+}

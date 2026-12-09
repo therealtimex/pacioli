@@ -121,6 +121,7 @@ import DonorRestriction from './app/DonorRestriction.json';
 import Project from './app/Project.json';
 import ContributionBenefit from './app/ContributionBenefit.json';
 import DonorAcknowledgment from './app/DonorAcknowledgment.json';
+import EInvoiceIssue from './app/EInvoiceIssue.json';
 
 export const coreSchemas: Schema[] = [
   PatchRun as Schema,
@@ -275,4 +276,6 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   Project as Schema,
   ContributionBenefit as Schema,
   DonorAcknowledgment as Schema,
+  // #114: an e-invoice issued, or to be issued, for a posted sales invoice.
+  EInvoiceIssue as Schema,
 ];
