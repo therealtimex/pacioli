@@ -354,13 +354,23 @@ test('ui r141 3: the sheet: the form’s order, numbers, printed labels and word
   );
   t.deepEqual(
     allNodes(s.one('vat-return-tie')!)
-      .filter((n) => n.props.title !== undefined)
-      .map((n) => [flat(n), n.props.title]),
-    [
-      ['33311', '33311 - Thuế GTGT đầu ra'],
-      ['1331', '1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ'],
-    ],
-    'live check: the tie’s columns by account code (fits 390), the name on hover'
+      .filter((n) => n.tag === 'th' && n.props.scope === 'col')
+      .map((n) => flat(n))
+      .slice(1),
+    ['33311 · [28]', '1331 · [24]'],
+    'live check: the tie’s columns by account code (fits 390)'
+  );
+  t.equal(
+    s.text('vat-return-accounts'),
+    '33311 - Thuế GTGT đầu ra · 1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ',
+    'Product/UX S4 3: their names in one line under the table, not on hover only'
+  );
+  t.deepEqual(
+    allNodes(s.one('vat-return-tie')!).filter(
+      (n) => n.props.title !== undefined
+    ),
+    [],
+    'nothing said on hover only'
   );
   t.ok(
     s.text('vat-return-tie').includes('33311 · [28]') &&
@@ -619,6 +629,96 @@ test('ui r141 6: Reports → the VAT return, for a Vietnamese company only; a vi
     [true, 'vatReturn.title'],
     'a viewer opens it; the tab says its title'
   );
+});
+
+test('ui r141 8: Product/UX on r141: the order, [41] in words, what to look at, the names, a period not over', async (t) => {
+  // S3: the samples in the form's order, as the tool lists its lines.
+  const tool = fs.readFileSync(
+    path.resolve(__dirname, '../../agent-tools/tools/vatReturn.ts'),
+    'utf8'
+  );
+  const list = tool.slice(
+    tool.indexOf('const indicators = ['),
+    tool.indexOf('];', tool.indexOf('const indicators = ['))
+  );
+  t.deepEqual(
+    VAT_RETURN_ORDER,
+    [...list.matchAll(/line\(\s*'(\w+)'/g)].map((m) => m[1]),
+    'S3: the samples (and the gallery) in the form’s order: [32a] after [33], [39a]–[40b] before [40]'
+  );
+  t.deepEqual(
+    VAT_RETURN_ORDER.slice(12, 15),
+    ['33', '32a', '34'],
+    'by hand: [32a] between [33] and [34]'
+  );
+
+  // S4 1: [41]'s formula in the session's words.
+  for (const lang of ['vi', 'pl'] as const) {
+    const s = await sheet(VAT_RETURN_Q3, lang);
+    const f = flat(
+      allNodes(row(s.root, '41')!).find(
+        (n) => n.props['data-test'] === 'formula'
+      )
+    );
+    t.ok(
+      f.startsWith('([36]-[22]+[37]-[38]-[39a]) ≤ 0') &&
+        !/given as a positive amount/.test(f) &&
+        f.includes(words(lang)['vatReturn.formula.positive']),
+      `S4 1: ${lang}: [41]'s formula in ${lang} (${f})`
+    );
+    s.unmount();
+  }
+  const odd = {
+    ...VAT_RETURN_Q3,
+    indicators: VAT_RETURN_Q3.indicators.map((i) =>
+      i.id === '41' ? { ...i, formula: '[36] new words' } : i
+    ),
+  };
+  const oddSheet = await sheet(odd, 'vi');
+  t.equal(
+    flat(
+      allNodes(row(oddSheet.root, '41')!).find(
+        (n) => n.props['data-test'] === 'formula'
+      )
+    ),
+    '[36] new words',
+    'a formula the page doesn’t know: the server’s, as given'
+  );
+  oddSheet.unmount();
+
+  // S4 2: each invoice a link; ask your accountant.
+  const oct = await sheet();
+  const issue = allNodes(oct.one('vat-return-issues')!).find(
+    (n) => n.props['data-code'] === 'SALES_WITHOUT_VAT_CATEGORY'
+  )!;
+  t.deepEqual(
+    allNodes(issue)
+      .filter((n) => n.tag === 'a')
+      .map((n) => [n.props.href, flat(n)]),
+    [['/doc/SalesInvoice/SINV-1042', 'SINV-1042']],
+    'S4 2: each invoice a link to it'
+  );
+  t.ok(
+    flat(issue).includes('ask your accountant which line it belongs on') &&
+      !flat(issue).includes('say which line'),
+    'and "or ask your accountant which line it belongs on"'
+  );
+  t.notOk(oct.one('vat-return-not-over'), 'October, over: nothing said');
+  oct.unmount();
+
+  // S4 4: a period not over yet says so.
+  const open = await sheet({
+    ...VAT_RETURN_Q3,
+    period: '2099-Q4',
+    fromDate: '2099-10-01',
+    toDate: '2099-12-31',
+  });
+  t.equal(
+    open.text('vat-return-not-over'),
+    'This period ends 2099-12-31; figures can still change.',
+    'S4 4: "This period ends …; figures can still change."'
+  );
+  open.unmount();
 });
 
 test('ui r141 7: the words, in en, vi and pl', async (t) => {
