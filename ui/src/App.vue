@@ -19,13 +19,7 @@ import { storedSidebarHidden, storeSidebarHidden } from './lib/sidebar';
 import { waiting, waitingShown } from './lib/waiting';
 import { APP_TITLE, setTitleBase } from './lib/usePageTitle';
 import type { CompanyView } from './lib/views';
-import AccountMenu from './components/AccountMenu.vue';
-import MenuDrawer from './components/MenuDrawer.vue';
-import ShellNav from './components/ShellNav.vue';
-import Button from './components/ui/Button.vue';
-import Skeleton from './components/ui/Skeleton.vue';
-import Badge from './components/ui/Badge.vue';
-import Alert from './components/ui/Alert.vue';
+import AppShell from './components/AppShell.vue';
 
 const router = useRouter();
 const route = useRoute();
@@ -130,7 +124,7 @@ const sidebarHidden = ref(storedSidebarHidden());
 const pageWidth = computed(() => PAGE_WIDTHS[String(route.name ?? '')] ?? '72');
 const pageCentred = computed(() => PAGE_CENTRED.has(String(route.name ?? '')));
 const drawerOpen = ref(false);
-const menuButton = ref<HTMLButtonElement | null>(null);
+const shell = ref<InstanceType<typeof AppShell> | null>(null);
 const wide = () =>
   typeof window !== 'undefined' &&
   Boolean(window.matchMedia?.('(min-width: 1024px)').matches);
@@ -139,7 +133,7 @@ const wide = () =>
 function hideSidebar() {
   sidebarHidden.value = true;
   storeSidebarHidden(true);
-  void nextTick(() => menuButton.value?.focus());
+  void nextTick(() => shell.value?.focusMenu());
 }
 /**
  * Menu: from 1024 px with the sidebar hidden, it brings the sidebar back
@@ -164,7 +158,7 @@ function focusSidebarCurrent() {
 }
 function closeDrawer(back: boolean) {
   drawerOpen.value = false;
-  if (back) void nextTick(() => menuButton.value?.focus());
+  if (back) void nextTick(() => shell.value?.focusMenu());
 }
 
 // verifier-2 r77 note, lead r102: the panel is for below 1024 px. Widened
@@ -187,7 +181,7 @@ function onWideChange(e: { matches: boolean }) {
   if (!e.matches || !drawerOpen.value) return;
   drawerOpen.value = false;
   void nextTick(() => {
-    if (sidebarHidden.value) menuButton.value?.focus();
+    if (sidebarHidden.value) shell.value?.focusMenu();
     else focusSidebarCurrent();
   });
 }
@@ -205,226 +199,21 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div
-    class="shell bg-bg text-text"
-    :class="{ 'shell-with-side': hasNav && !sidebarHidden }"
+  <AppShell
+    ref="shell"
+    :has-nav="hasNav"
+    :sidebar-hidden="sidebarHidden"
+    :drawer-open="drawerOpen"
+    :menu-count="menuCount"
+    :page-width="pageWidth"
+    :page-centred="pageCentred"
+    :newer="build.newer"
+    @hide="hideSidebar"
+    @menu="onMenu"
+    @close-drawer="closeDrawer"
+    @sign-out="out"
+    @reload="reload"
   >
-    <!-- #71 (ui r94): from 1024 px the sidebar (Pacioli, the company, the
-         sections, the account; Hide). -->
-    <aside
-      v-if="hasNav && !sidebarHidden"
-      class="sidebar bg-chrome border-r border-border"
-      data-test="sidebar"
-    >
-      <ShellNav mode="side" @hide="hideSidebar" @sign-out="out" />
-    </aside>
-    <div class="shell-main">
-      <!-- Below 1024 px, or with the sidebar hidden: one row, Menu ·
-           Pacioli · company. Signed out and for a cashier: the account
-           menu here instead. -->
-      <header class="bar bg-chrome border-b border-border">
-        <div class="bar-row" data-test="header-row">
-          <button
-            v-if="hasNav"
-            ref="menuButton"
-            type="button"
-            class="menu-button"
-            :aria-expanded="drawerOpen ? 'true' : 'false'"
-            :aria-controls="drawerOpen ? 'app-menu' : undefined"
-            data-test="menu-button"
-            @click="onMenu"
-          >
-            {{ t('app.menu')
-            }}<template v-if="menuCount !== null"
-              ><Badge
-                variant="info"
-                size="compact"
-                class="menu-count"
-                aria-hidden="true"
-                data-test="menu-waiting"
-                >{{ menuCount }}</Badge
-              ><span class="sr-only" data-test="menu-waiting-words"
-                >{{ ' ' }}{{ t('app.menuWaiting', { count: menuCount }) }}</span
-              ></template
-            >
-          </button>
-          <span class="font-bold text-lg shrink-0">{{ t('app.title') }}</span>
-          <span
-            v-if="session.token && session.company"
-            class="bar-company text-text-muted truncate min-w-0"
-            data-test="company"
-          >
-            · {{ session.company.name }} ({{ session.company.currency }})
-          </span>
-          <!-- S3 7: it shrinks (the name truncates) before the bar
-               overflows at 390 px; the company gives way first (the U1
-               recheck 4): at a shared till the name says who is in. -->
-          <AccountMenu v-if="!hasNav" class="bar-account" @sign-out="out" />
-        </div>
-      </header>
-      <div
-        v-if="build.newer"
-        class="
-          bg-status-info-surface
-          border-b border-status-info-border
-          text-status-info-fg
-        "
-        role="status"
-        data-test="new-build"
-      >
-        <div
-          class="px-3 sm:px-6 py-2 flex flex-wrap items-center gap-x-3 gap-y-1"
-        >
-          <span class="font-semibold">{{ t('app.newBuild') }}</span>
-          <Button size="sm" data-test="new-build-reload" @click="reload">
-            {{ t('app.reload') }}
-          </Button>
-        </div>
-      </div>
-      <!-- Side-by-side layouts follow this width, not the window's
-           (container queries on "content"). -->
-      <div
-        class="shell-content"
-        :data-width="pageWidth"
-        :data-centred="pageCentred || undefined"
-        data-test="content"
-      >
-        <!-- ui r135 (Product/UX S4 2): the page waits for the company's
-             zone, so its times never show in the browser's zone first. -->
-        <div
-          v-if="session.token && session.zoneLoading"
-          class="mx-auto max-w-5xl p-3 sm:p-6"
-          data-test="zone-loading"
-        >
-          <Skeleton :label="t('app.loading')" :lines="3" />
-        </div>
-        <template v-else>
-          <!-- #95: a viewer reads the books and changes nothing: said on
-               every page, above it. -->
-          <div
-            v-if="session.role === 'viewer'"
-            class="px-3 sm:px-6 pt-3 sm:pt-4"
-          >
-            <Alert tone="info" data-test="viewer-banner">{{
-              t('viewer.banner', { name: session.name })
-            }}</Alert>
-          </div>
-          <router-view />
-        </template>
-      </div>
-    </div>
-    <MenuDrawer
-      v-if="hasNav"
-      :open="drawerOpen"
-      @close="closeDrawer"
-      @sign-out="out"
-    />
-  </div>
+    <router-view />
+  </AppShell>
 </template>
-
-<style>
-.shell {
-  display: flex;
-  min-height: 100vh;
-}
-.shell-main {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.shell-content {
-  container-type: inline-size;
-  container-name: content;
-}
-/* r95: the frame is full width; each page's content keeps its own width,
-   left-aligned next to the sidebar (no centred column). Over a page's own
-   mx-auto max-w-* (more specific). */
-.shell-content main {
-  margin-left: 0;
-  margin-right: 0;
-}
-.shell-content[data-width='full'] main {
-  max-width: none;
-}
-.shell-content[data-width='72'] main {
-  max-width: 72rem;
-}
-.shell-content[data-width='56'] main {
-  max-width: 56rem;
-}
-.shell-content[data-width='48'] main {
-  max-width: 48rem;
-}
-/* Product/UX U1 review S2 1 (lead r103): a statement with up to four figure
-   columns (no row with a 6th cell) gets a 48 rem page; full width only with
-   more (the P&L by month or by cost centre, a cash flow by month). */
-.shell-content[data-width='full']
-  main:has(.tbl-statement):not(:has(.tbl-statement tr > :nth-child(6))) {
-  max-width: 48rem;
-}
-/* S3 6: sign-in and new-company setup, centred at their own width. */
-.shell-content[data-centred] main {
-  margin-left: auto;
-  margin-right: auto;
-}
-.sidebar {
-  display: none;
-}
-/* The company shrinks long before the account (U1 recheck 4). The
-   account takes no more than its button's 11 rem, so what's left is the
-   company's. */
-.bar-company {
-  flex-shrink: 1000;
-}
-.bar-account {
-  margin-left: auto;
-  min-width: 0;
-  max-width: 11rem;
-}
-.bar-row {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.75rem;
-}
-@media (min-width: 640px) {
-  .bar-row {
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-  }
-}
-@media (min-width: 1024px) {
-  .sidebar {
-    display: block;
-    flex: 0 0 16rem;
-    width: 16rem;
-    position: sticky;
-    top: 0;
-    height: 100vh;
-    overflow-y: auto;
-  }
-  .shell-with-side .bar {
-    display: none;
-  }
-}
-.menu-button {
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: 0.25rem 0.625rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  background: var(--color-surface);
-  color: var(--color-text);
-  flex-shrink: 0;
-}
-.menu-count {
-  margin-left: 0.375rem;
-}
-.menu-button:hover {
-  background: var(--color-chrome-hover);
-}
-.menu-button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--color-focus);
-}
-</style>
