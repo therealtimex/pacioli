@@ -49,8 +49,38 @@ const FORMULAS: Record<string, string> = {
   '41': '([36]-[22]+[37]-[38]-[39a]) ≤ 0, given as a positive amount',
   '43': '[41]-[42]',
 };
-/** The form's order, as the view gives it. */
-export const VAT_RETURN_ORDER = Object.keys(LABELS);
+/**
+ * The form's order, as the view gives it (Product/UX S3 on r141: not
+ * Object.keys(LABELS), which puts "21"…"43" before "32a"…"40b").
+ */
+export const VAT_RETURN_ORDER = [
+  '21',
+  '22',
+  '23',
+  '24',
+  '25',
+  '26',
+  '27',
+  '28',
+  '29',
+  '30',
+  '31',
+  '32',
+  '33',
+  '32a',
+  '34',
+  '35',
+  '36',
+  '37',
+  '38',
+  '39a',
+  '40a',
+  '40b',
+  '40',
+  '41',
+  '42',
+  '43',
+];
 
 function lines(
   values: Record<string, string | boolean>,

@@ -10,7 +10,7 @@
  */
 import { computed } from 'vue';
 import { session, t } from '../lib/session';
-import { amt, day } from '../lib/format';
+import { amt, day, today } from '../lib/format';
 import {
   accountCode,
   bracketIds,
@@ -55,11 +55,21 @@ function whyWords(n: { ids: string[]; why: string }) {
   const words = t(key);
   return words === key ? n.why : words;
 }
+/**
+ * A formula as printed; [41]'s "given as a positive amount" in the
+ * session's words (Product/UX S4 1). One the page doesn't know: as given.
+ */
+const POSITIVE = ', given as a positive amount';
+const formulaWords = (f: string) =>
+  f.endsWith(POSITIVE)
+    ? `${f.slice(0, -POSITIVE.length)}, ${t('vatReturn.formula.positive')}`
+    : f;
+/** Product/UX S4 4: a period not over yet (in the company's time zone). */
+const notOver = computed(() => props.ret.toDate >= today());
 /** An issue in the session's words (the server's, if new). */
 function issueWords(i: VatReturnIssue) {
   if (i.code === 'SALES_WITHOUT_VAT_CATEGORY')
     return t('vatReturn.issue.noCategory', {
-      invoices: (i.invoices ?? []).join(', '),
       net: amt(i.net, props.ret.currency),
     });
   if (i.code === 'LEDGER_DIFFERS') return t('vatReturn.issue.ledgerDiffers');
@@ -82,6 +92,9 @@ function issueWords(i: VatReturnIssue) {
             currency: ret.currency,
           })
         }}
+      </p>
+      <p v-if="notOver" class="text-sm" data-test="vat-return-not-over">
+        {{ t('vatReturn.notOver', { date: ret.toDate }) }}
       </p>
       <p class="vat-return-print-only text-sm">
         {{ t('vatReturn.preview') }}
@@ -121,7 +134,7 @@ function issueWords(i: VatReturnIssue) {
                 v-if="i.formula"
                 class="block text-xs text-text-muted"
                 data-test="formula"
-                >{{ i.formula }}</span
+                >{{ formulaWords(i.formula) }}</span
               >
               <span
                 v-if="sourceWords(i)"
@@ -205,15 +218,11 @@ function issueWords(i: VatReturnIssue) {
                 <span class="sr-only">{{ t('vatReturn.col.account') }}</span>
               </th>
               <th scope="col" class="num" data-side="output">
-                <span :title="ret.ledger.outputVat.account">{{
-                  accountCode(ret.ledger.outputVat.account)
-                }}</span>
+                {{ accountCode(ret.ledger.outputVat.account) }}
                 · [28]
               </th>
               <th scope="col" class="num" data-side="input">
-                <span :title="ret.ledger.inputVat.account">{{
-                  accountCode(ret.ledger.inputVat.account)
-                }}</span>
+                {{ accountCode(ret.ledger.inputVat.account) }}
                 · [24]
               </th>
             </tr>
@@ -249,6 +258,9 @@ function issueWords(i: VatReturnIssue) {
           </tbody>
         </table>
       </Card>
+      <p class="text-sm text-text-muted" data-test="vat-return-accounts">
+        {{ ret.ledger.outputVat.account }} · {{ ret.ledger.inputVat.account }}
+      </p>
       <div v-if="ret.ledger.differences.length" class="space-y-1">
         <h3 class="font-semibold">{{ t('vatReturn.differencesTitle') }}</h3>
         <ul
@@ -315,6 +327,22 @@ function issueWords(i: VatReturnIssue) {
       <ul class="list-disc space-y-1 pl-5 text-sm">
         <li v-for="i in ret.issues" :key="i.code" :data-code="i.code">
           {{ issueWords(i) }}
+          <span
+            v-if="i.invoices?.length"
+            class="mt-1 flex flex-wrap gap-x-3 gap-y-1"
+            data-test="vat-return-issue-invoices"
+          >
+            <router-link
+              v-for="inv in i.invoices"
+              :key="inv"
+              :to="{
+                name: 'document',
+                params: { schemaName: 'SalesInvoice', name: inv },
+              }"
+              class="link wrap-anywhere"
+              >{{ inv }}</router-link
+            >
+          </span>
         </li>
       </ul>
     </section>

@@ -71,7 +71,13 @@ export default defineEntry({
         h(TillReceipt, {
           receipt: {
             ...RECEIPT,
-            company: { ...RECEIPT.company, name: LONG_WORD },
+            // RECEIPT.company is optional in Receipt: its fields, then the name.
+            company: {
+              address: [],
+              taxId: null,
+              ...RECEIPT.company,
+              name: LONG_WORD,
+            },
             customer: LONG_WORD,
             lines: [{ ...RECEIPT.lines[0], itemName: LONG }],
           },
