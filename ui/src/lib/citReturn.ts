@@ -1,0 +1,262 @@
+/**
+ * issue 109 part 3 (ui r144): Vietnam's annual corporate income tax return,
+ * 03/TNDN, a read-only preview from `GET /api/view/cit-return`
+ * (agent-tools get_cit_return, agent r184). The page's question lives in
+ * the address (year, a stated rate, the non-deductible expense accounts,
+ * an earlier year's tax booked in Q1), so a reload reads it once.
+ *
+ * No Vue, no DOM: the query from the inputs, the view's refusals in the
+ * session's words, the not-filled lines grouped by why, and the CSV.
+ * Tested in ui/tests/testUiR144.spec.ts.
+ */
+import { csvCell } from './vatReturn';
+import { wholeDong } from './pitReturn';
+
+/** The first year Circular 89/2026's 03/TNDN finalises (the view's floor). */
+export const CIT_RETURN_FIRST_YEAR = 2026;
+
+export interface CitReturnB4Row {
+  code: string;
+  amount: string;
+  accounts: string[];
+  alreadyCounted?: string[];
+  note?: string;
+}
+export interface CitReturnPayment {
+  name: string;
+  date: string;
+  forYear: string;
+}
+export interface CitReturnIndicator {
+  id: string;
+  label: string;
+  /** An amount ("123.00"), a percent (C7a, C8a), or null (C8a at 20%). */
+  value: string | number | null;
+  basis?: 'books' | 'secondary' | 'stated' | string;
+  from?: string;
+  /** B4: the accounts named, each with its year's amount. */
+  accounts?: CitReturnB4Row[];
+  note?: string;
+  /** G2: the payments counted, and the window they're counted in. */
+  payments?: CitReturnPayment[];
+  window?: { from: string; to: string; note: string };
+}
+export interface CitReturnIssue {
+  code: string;
+  message: string;
+  basis?: string;
+  netRevenue?: string;
+  entries?: string[];
+  loss?: string;
+  from?: string;
+  [k: string]: unknown;
+}
+export interface CitReturn {
+  preview: string;
+  form: string;
+  year: number;
+  period: { from: string; to: string };
+  source: { read: string; secondary: string };
+  currency: string;
+  indicators: CitReturnIndicator[];
+  result: { kind: 'payable' | 'overpaid' | 'settled'; amount: string };
+  loss: string | null;
+  notFilled: { id: string; label: string; why: string; value: null }[];
+  appendices: { form: string; filled: boolean; why: string }[];
+  provisional: {
+    share: {
+      percent: number;
+      basis: string;
+      of: string;
+      amount: string;
+      cite?: string;
+    };
+    meetsShare: boolean;
+    issues: CitReturnIssue[];
+  };
+  issues: CitReturnIssue[];
+  note: string;
+}
+
+/** The page's inputs, as typed (strings; the accounts as codes). */
+export interface CitReturnInputs {
+  year: string;
+  rate: string;
+  nonDeductibleAccounts: string[];
+  priorYearInQ1: string;
+}
+type Problems = Partial<Record<keyof CitReturnInputs, string>>;
+
+/**
+ * A stated rate as the view takes it ("15", "17.5"; a comma as the decimal
+ * mark too), above 0 and at most 50; '' for none (the general 20%); null
+ * for anything else.
+ */
+export function rateOf(v: string): string | null {
+  const s = v.trim().replace(/\s*%$/, '').replace(',', '.');
+  if (!s) return '';
+  if (!/^\d{1,2}(\.\d{1,2})?$/.test(s)) return null;
+  const n = Number(s);
+  if (!(n > 0 && n <= 50)) return null;
+  // "15.0" → "15", "17.50" → "17.5": what the view and the address keep.
+  return String(n);
+}
+
+/** The view's query from the inputs, or what is wrong at each field. */
+export function citReturnQuery(
+  i: CitReturnInputs
+): { query: Record<string, string> } | { problems: Problems } {
+  const problems: Problems = {};
+  const query: Record<string, string> = {};
+  if (!/^\d{4}$/.test(i.year) || Number(i.year) < CIT_RETURN_FIRST_YEAR)
+    problems.year = 'citQuarters.problem.year';
+  else query.year = i.year;
+  const rate = rateOf(i.rate);
+  if (rate === null) problems.rate = 'citReturn.problem.rate';
+  else if (rate) query.rate = rate;
+  const codes = [
+    ...new Set(i.nonDeductibleAccounts.map((c) => c.trim()).filter(Boolean)),
+  ];
+  if (codes.some((c) => c.includes(',') || c.length > 40))
+    problems.nonDeductibleAccounts = 'citReturn.problem.accounts';
+  else if (codes.length) query.nonDeductibleAccounts = codes.join(',');
+  const prior = i.priorYearInQ1.trim();
+  if (prior) {
+    const d = wholeDong(prior, 18);
+    if (d === null) problems.priorYearInQ1 = 'citQuarters.problem.amount';
+    else query.priorYearInQ1 = d;
+  }
+  return Object.keys(problems).length ? { problems } : { query };
+}
+
+/** The inputs from the address (strings; '' or [] where not given). */
+export function citReturnInputsOf(q: Record<string, unknown>): CitReturnInputs {
+  const s = (k: string) => (typeof q[k] === 'string' ? (q[k] as string) : '');
+  return {
+    year: s('year'),
+    rate: s('rate'),
+    nonDeductibleAccounts: s('nonDeductibleAccounts')
+      .split(',')
+      .map((c) => c.trim())
+      .filter(Boolean),
+    priorYearInQ1: s('priorYearInQ1'),
+  };
+}
+
+/**
+ * A refusal of the whole question in the session's words (an i18n key),
+ * or null for another error: a year before 2026, a fiscal year not from
+ * 1 January, a company outside Vietnam.
+ */
+export function citReturnRefusalKey(err: unknown): string | null {
+  const e = err as {
+    code?: unknown;
+    details?: { field?: unknown; reason?: unknown };
+  } | null;
+  if (e?.code !== 'BUSINESS_RULE_VIOLATION') return null;
+  if (e.details?.reason === 'CIT_RETURN_FORM_NOT_VERIFIED')
+    return 'citReturn.refused.formNotVerified';
+  if (e.details?.reason === 'CIT_RETURN_CALENDAR_YEAR_ONLY')
+    return 'citReturn.refused.calendarYearOnly';
+  if (e.details?.field === 'region') return 'citQuarters.refused.notVietnam';
+  return null;
+}
+
+/**
+ * A refusal at a field (the rate; a non-deductible account by its place in
+ * the list sent), as a problem key and the account's code, or null.
+ */
+export function citReturnFieldProblem(
+  err: unknown,
+  sent: Record<string, string>
+): { field: keyof CitReturnInputs; key: string; code?: string } | null {
+  const e = err as {
+    code?: unknown;
+    details?: { field?: unknown };
+  } | null;
+  const field = typeof e?.details?.field === 'string' ? e.details.field : '';
+  if (field === 'rate') return { field: 'rate', key: 'citReturn.problem.rate' };
+  const m = /^nonDeductibleAccounts\[(\d+)\]$/.exec(field);
+  if (!m) return null;
+  const code = (sent.nonDeductibleAccounts ?? '').split(',')[Number(m[1])];
+  return {
+    field: 'nonDeductibleAccounts',
+    key:
+      e?.code === 'NOT_FOUND'
+        ? 'citReturn.problem.accountMissing'
+        : 'citReturn.problem.accountNotExpense',
+    code: code ?? '',
+  };
+}
+
+/**
+ * Why the books don't fill a line, grouped: each group's words are the
+ * session's (`citReturn.why.<group>`); a line the page doesn't know keeps
+ * the view's own words.
+ */
+export const NOT_FILLED_GROUPS: Record<string, string[]> = {
+  adjustments: ['B2', 'B3', 'B7', 'B9', 'B10', 'B12', 'C2', 'C15', 'E5'],
+  relatedParties: ['B6', 'B11'],
+  abroad: ['B5', 'C16'],
+  losses: ['C3'],
+  fund: ['C5'],
+  incentives: ['C10'],
+  treaties: ['C14'],
+  realEstate: ['B15', 'D', 'E2', 'G3', 'G4', 'G5'],
+};
+export function notFilledGroups(
+  lines: CitReturn['notFilled']
+): { group: string | null; ids: string[]; why: string }[] {
+  const out: { group: string | null; ids: string[]; why: string }[] = [];
+  const known = new Map<string, string>();
+  for (const [g, ids] of Object.entries(NOT_FILLED_GROUPS))
+    for (const id of ids) known.set(id, g);
+  for (const l of lines) {
+    const g = known.get(l.id) ?? null;
+    const at = g ? out.find((x) => x.group === g) : undefined;
+    if (at) at.ids.push(l.id);
+    else out.push({ group: g, ids: [l.id], why: l.why });
+  }
+  return out;
+}
+
+/** An appendix's code ("03-2", "03-3", …) from the view's form name. */
+export function appendixCode(form: string): string | null {
+  const m = /^(03-\d)/.exec(form.trim());
+  return m ? m[1] : null;
+}
+
+/**
+ * The return as a CSV: the year, the preview, then one row per indicator
+ * (id, Vietnamese label, value, basis), the result, and the lines the
+ * books don't fill. Plain values, as the view gives them.
+ */
+export function citReturnCsv(c: CitReturn): string {
+  const rows: string[][] = [
+    ['form', c.form],
+    ['year', String(c.year)],
+    ['from', c.period.from],
+    ['to', c.period.to],
+    ['currency', c.currency],
+    ['preview', c.preview],
+    [],
+    ['indicator', 'label', 'value', 'basis'],
+    ...c.indicators.map((i) => [
+      i.id,
+      i.label,
+      i.value === null ? '' : String(i.value),
+      i.basis ?? '',
+    ]),
+    [],
+    ['result', c.result.kind, c.result.amount],
+    ['loss', c.loss ?? ''],
+    [],
+    ['notFilled', 'label', 'why'],
+    ...c.notFilled.map((n) => [n.id, n.label, n.why]),
+  ];
+  return `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+/** "CIT-return-03-TNDN-2026.csv". */
+export const citReturnFileName = (c: CitReturn) =>
+  `CIT-return-03-TNDN-${c.year}.csv`;

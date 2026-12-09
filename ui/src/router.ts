@@ -31,6 +31,7 @@ import Vat from './pages/Vat.vue';
 import VatReturn from './pages/VatReturn.vue';
 import PitReturn from './pages/PitReturn.vue';
 import CitQuarters from './pages/CitQuarters.vue';
+import CitReturn from './pages/CitReturn.vue';
 import MonthEnd from './pages/MonthEnd.vue';
 import FixedAssets from './pages/FixedAssets.vue';
 import Schedules from './pages/Schedules.vue';
@@ -121,6 +122,8 @@ export const router = createRouter({
     // CIT by quarter, previews.
     { path: '/pit-return', name: 'pit-return', component: PitReturn },
     { path: '/cit-quarters', name: 'cit-quarters', component: CitQuarters },
+    // issue 109 part 3 (ui r144): the CIT return 03/TNDN, a preview.
+    { path: '/cit-return', name: 'cit-return', component: CitReturn },
     { path: '/activity', name: 'activity', component: Activity },
     // #68: connect your agent: its key, shown on purpose, and where it goes.
     { path: '/agent-key', name: 'agent-key', component: AgentKey },
