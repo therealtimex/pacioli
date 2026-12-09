@@ -29,8 +29,8 @@ function detailOf(err: unknown): string {
 }
 
 /**
- * A refusal the till routes name (lib/till.ts TILL_REFUSAL_CODES) in words,
- * with its code; where the server's message names the particulars (which
+ * A refusal the till routes name (lib/till.ts TILL_REFUSAL_CODES) in words
+ * (ui r141, Product/UX on r140: without "(CODE)", as handleError's); where the server's message names the particulars (which
  * payment, which document, how much), that too. null for anything else
  * (the page's usual handling then). `tillDefault`: the till's own default
  * customer, where the page knows it (lead r132).
@@ -44,21 +44,21 @@ export function tillRefusalText(
   // #79 (Product/UX r111 S3): its words only, without the code; a wait.
   const wait = tillWaitOf(err);
   if (wait) return wait.words;
-  // #80 (lead r161): a customer refusal, worded for who asks, with its code.
+  // #80 (lead r161): a customer refusal, worded for who asks.
   // #95: a viewer never reaches the till: the approver's words otherwise.
   const customer = customerRefusalText(
     err,
     session.role === 'cashier' ? 'cashier' : 'approver',
     tillDefault
   );
-  if (customer) return `${customer} (${err.code})`;
+  if (customer) return customer;
   const k = tillRefusalKey(err.code);
   if (!k) return null;
   const detail =
     TILL_REFUSAL_DETAIL.includes(err.code) && err.message
       ? ` ${t('till.refusal.detail', { message: err.message })}`
       : '';
-  return `${t(k)}${detail} (${err.code})`;
+  return `${t(k)}${detail}`;
 }
 
 export function useTillSend() {

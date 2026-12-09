@@ -26,6 +26,7 @@ import {
   countTotal,
   methodLabel,
   minus,
+  magnitude,
   sign,
   tillLabel,
   tillStatusKey,
@@ -474,7 +475,7 @@ async function close() {
                     ? 'till.section.entryOver'
                     : 'till.section.entryShort',
                   {
-                    amount: amt(preview.overShort.amount, cur),
+                    amount: amt(magnitude(preview.overShort.amount), cur),
                     account: preview.overShort.account,
                   }
                 )

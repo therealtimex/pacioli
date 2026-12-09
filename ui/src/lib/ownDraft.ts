@@ -58,8 +58,9 @@ export function refusalKey(code: string): string | null {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * A refusal by its code and details, in words with the code after it, or
- * null when the code is not one the pages explain. PERIOD_LOCKED names the
+ * A refusal by its code and details, in words, or null when the code is
+ * not one the pages explain (ui r141, Product/UX on r140: the words alone,
+ * as handleError's, without "(CODE)" after them). PERIOD_LOCKED names the
  * lock date and the document's date (written the language's way by t);
  * without them it says so plainly.
  */
@@ -71,8 +72,7 @@ export function refusalWords(
   // #95: a viewer's, a named approver's or the owner key's refusals (their
   // codes are core-dev's issue/95-viewers, not yet in the server's list).
   const person = credentialRefusalKey(code);
-  if (person)
-    return `${t(person, nameMismatchParams(details, session.name))} (${code})`;
+  if (person) return t(person, nameMismatchParams(details, session.name));
   const key = refusalKey(code);
   if (!key) return null;
   if (code === 'PERIOD_LOCKED') {
@@ -80,15 +80,15 @@ export function refusalWords(
     const lockDate = typeof d.lockDate === 'string' ? d.lockDate : '';
     const date = typeof d.date === 'string' ? d.date : '';
     return ISO_DATE.test(lockDate) && ISO_DATE.test(date)
-      ? `${t(key, { lockDate, date })} (${code})`
-      : `${t('own.refused.periodLockedPlain')} (${code})`;
+      ? t(key, { lockDate, date })
+      : t('own.refused.periodLockedPlain');
   }
-  return `${t(key)} (${code})`;
+  return t(key);
 }
 
 /**
- * A refusal in words, with the code after it so it can be looked up; any
- * other error as `fallback` ("… refused: CODE: message").
+ * A refusal in words; any other error (no words of ours) as `fallback`,
+ * with its code to look up ("… refused: CODE: message").
  */
 export function refusalText(
   err: ApiError,

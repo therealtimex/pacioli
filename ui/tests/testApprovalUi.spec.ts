@@ -5242,7 +5242,7 @@ test('ui #11: draft, ask, approve yourself and post, on the final core (self-app
     return null;
   };
   const words =
-    'The books are closed until 2026-03-31, that day included; this is dated 2026-03-14. It cannot be approved or posted unless an approver reopens the period. Nothing was approved or posted. (PERIOD_LOCKED)';
+    'The books are closed until 2026-03-31, that day included; this is dated 2026-03-14. It cannot be approved or posted unless an approver reopens the period. Nothing was approved or posted.'; // ui r141: the words alone, no (CODE)
   const asked = await refused(ask(late));
   t.deepEqual(
     [
@@ -8697,10 +8697,10 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       translate(lang, k, p);
   const lockDetails = { lockDate: '2026-05-31', date: '2026-05-12' };
   t.ok(
-    /^The books are closed until 2026-05-31, that day included; this is dated 2026-05-12\..*\(PERIOD_LOCKED\)$/.test(
+    /^The books are closed until 2026-05-31, that day included; this is dated 2026-05-12\.[^(]*posted\.$/.test(
       refusalWords('PERIOD_LOCKED', lockDetails, tr('en')) ?? ''
     ),
-    'PERIOD_LOCKED in English, with the lock date and the date'
+    'PERIOD_LOCKED in English, with the lock date and the date (ui r141: no "(CODE)" after them)'
   );
   t.ok(
     /31\.05\.2026.*12\.05\.2026/.test(
@@ -8730,7 +8730,7 @@ test('ui #11: the forms check what they can; the pages say self-approval as such
       },
       tr('en')
     ),
-    'Not all posted. Documents posted: 1. Stopped at Journal entry JV-0009: The draft changed after it was approved. Ask for approval again. Nothing was posted. (APPROVAL_STALE)',
+    'Not all posted. Documents posted: 1. Stopped at Journal entry JV-0009: The draft changed after it was approved. Ask for approval again. Nothing was posted.',
     'a stopped batch: how far, where and why'
   );
   t.equal(
@@ -12260,8 +12260,8 @@ test('ui r29 (#21): the till pages on the core’s shapes (master 87daa889), pin
       'en',
       'till.refusal.detail',
       { message: 'At most 1 of Tea is left' }
-    )} (RETURN_EXCEEDS_SOLD)`,
-    'one whose message names the particulars: the words, the message, the code'
+    )}`,
+    'one whose message names the particulars: the words and the message (ui r141: no code)'
   );
   t.equal(
     tillRefusalText(new ApiError(409, 'OTHER', 'x')),
@@ -18445,6 +18445,25 @@ test('#93: projects compared (the page shows the view’s figures); the budgets 
     ],
     'v2 (S2-3): the phone card names each project once, then budget · actual · %, then the change from the one before on its own line'
   );
+  // ui r141 (verifier-2 r91 note 1, M5): the net card's figures with the
+  // true minus too, never a hyphen (the table's net row is pinned above).
+  const netCard = page
+    .byTest('projects-card')
+    .find((n) => n.props['data-total'] === 'net');
+  const netFigures = netCard
+    ? allNodes(netCard)
+        .filter((n) => n.props['data-test'] === 'projects-card-figures')
+        .map((n) => textOf(n).replace(/\s+/g, ' ').trim())
+    : [];
+  t.deepEqual(
+    [
+      netFigures.length,
+      netFigures.every((f) => f.includes('\u2212')),
+      netFigures.some((f) => /-\d/.test(f)),
+    ],
+    [view.net.projects.length, true, false],
+    'ui r141: the phone’s net card says each loss with a true minus (−), never a hyphen'
+  );
   const year = pc.budgetYear({ fromDate, toDate });
   t.deepEqual(
     [
@@ -18839,9 +18858,10 @@ test('ui r91/r94 U1 (#71, S4-1): the left sidebar from 1024 px (Home, Approvals,
         [
           translate('en', 'nav.reports'),
           // Task 91b: Donors is a US company's (this one isn't); #90: Donor
-          // restrictions is a nonprofit pack company's only.
+          // restrictions is a nonprofit pack company's only; #109 (ui r141):
+          // the VAT return a Vietnamese company's.
           reports
-            .children!.filter((l) => !l.india && !l.us && !l.pack)
+            .children!.filter((l) => !l.india && !l.us && !l.pack && !l.vietnam)
             .map((l) => l.to),
           ['/pl'],
         ],
@@ -21648,7 +21668,7 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
   }
   // r29's refusals in the till's words, on the till and closing pages
   // (#58; was: their handleError read as text): a till code refused
-  // (SESSION_NOT_OPEN) says the till's words and the code, not the page's
+  // (SESSION_NOT_OPEN) says the till's words (ui r141: without the code), not the page's
   // usual "CODE: message"; another refusal keeps the usual text.
   const refusing = (code: string) => ({
     ...api,
@@ -21688,10 +21708,7 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
         String(
           text.includes(
             code === 'SESSION_NOT_OPEN'
-              ? `${translate(
-                  'en',
-                  'till.refusal.SESSION_NOT_OPEN'
-                )} (SESSION_NOT_OPEN)`
+              ? `${translate('en', 'till.refusal.SESSION_NOT_OPEN')}`
               : 'SOMETHING_ELSE: refused (test)'
           )
         ),
@@ -21707,7 +21724,7 @@ test('ui #58 (#21): the till pages, mounted on the suite’s server: owner-run s
       ['Till.vue', 'SOMETHING_ELSE', 'true', 'true'],
       ['TillClose.vue', 'SOMETHING_ELSE', 'true', 'true'],
     ],
-    'the till and closing pages: a till refusal in the till’s words with its code; another as the page usually says it'
+    'the till and closing pages: a till refusal in the till’s words (ui r141: without its code); another as the page usually says it'
   );
   // A session opened for the rest, on the suite's till.
   const tl = await import('../src/lib/till');
