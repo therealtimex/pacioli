@@ -981,7 +981,11 @@ test('#95: a rejection’s sign-in line doesn’t say approved (vi, pl; Product/
   // The line names the sign-in that decided, whichever way: "Decided
   // with …". vi and pl said "approved" (Đã duyệt / Zatwierdzono), wrong
   // on a rejection.
-  const said = async (lang: Lang, approverCredential: string) => {
+  const said = async (
+    lang: Lang,
+    approverCredential: string,
+    approverCredentialName?: string
+  ) => {
     as('owner', lang);
     const page = await mountPage(path.join(parts, 'DecisionRecord.vue'), {
       props: {
@@ -993,6 +997,7 @@ test('#95: a rejection’s sign-in line doesn’t say approved (vi, pl; Product/
           decidedAt: '2026-12-07T03:00:00.000Z',
           signatureValid: true,
           approverCredential,
+          ...(approverCredentialName ? { approverCredentialName } : {}),
           credentialRevokedAt: null,
         },
       },
@@ -1003,20 +1008,30 @@ test('#95: a rejection’s sign-in line doesn’t say approved (vi, pl; Product/
     return out;
   };
   t.deepEqual(
-    [await said('vi', 'owner'), await said('vi', 'CRED-0003')],
+    [
+      await said('vi', 'owner'),
+      await said('vi', 'CRED-0003'),
+      await said('vi', 'CRED-0003', 'Sam Rivera (sample)'),
+    ],
     [
       'Quyết định bằng khóa người duyệt của chủ sở hữu.',
-      'Quyết định bằng mã người duyệt riêng của họ, CRED-0003.',
+      'Quyết định bằng khóa người duyệt riêng của họ, CRED-0003.',
+      'Quyết định bằng khóa người duyệt riêng của Sam Rivera (sample), CRED-0003.',
     ],
-    'vi: "Quyết định bằng …", for the owner’s key and a named sign-in'
+    'vi: "Quyết định bằng khóa …", for the owner’s key, a sign-in, and a sign-in by name'
   );
   t.deepEqual(
-    [await said('pl', 'owner'), await said('pl', 'CRED-0003')],
+    [
+      await said('pl', 'owner'),
+      await said('pl', 'CRED-0003'),
+      await said('pl', 'CRED-0003', 'Sam Rivera (sample)'),
+    ],
     [
       'Decyzję podjęto kluczem zatwierdzającego właściciela.',
-      'Decyzję podjęto własnym loginem zatwierdzającego, CRED-0003.',
+      'Decyzję podjęto własnym kluczem zatwierdzającego, CRED-0003.',
+      'Decyzję podjęto własnym kluczem zatwierdzającego: Sam Rivera (sample), CRED-0003.',
     ],
-    'pl: "Decyzję podjęto …", for the owner’s key and a named sign-in'
+    'pl: "Decyzję podjęto … kluczem …", for the owner’s key, a sign-in, and a sign-in by name'
   );
   as('owner');
   t.end();
