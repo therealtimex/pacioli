@@ -213,6 +213,34 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 - **Not built yet:** the signature block, B09-DNN's other tables (V.1, V.2, V.4, V.6–8, V.12) and its related-party and bad-debt lines, the HTKK/eTax XML, B03-DNN's direct method, the gross receipts and payments on 23/24, 31/32 and 33/34, and the books (S03a/S03b, cash, bank, party detail, the fixed-asset register), next round.
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
 
+## Vietnam: accounting books (sổ kế toán) under TT133 (#108 part 3), preview
+
+The books are views over the ledger, not forms: `list_accounting_books`, `get_accounting_book` (json or csv) and `print_accounting_book` (a PDF, drawn by the forms' renderer); views `accounting-books`, `accounting-book` and `accounting-book.pdf` (an approver's read is recorded, #95; a viewer is refused them, as they are not in plan-95's list). Definitions in `regional/books/vnTT133.ts`, one engine in `agent-tools/books/engine.ts`. Read-only: nothing is stored or posted.
+
+| Book | Reads | Sections | Notes |
+|---|---|---|---|
+| **S03a-DNN** Sổ Nhật ký chung | every live ledger row | one | entry by entry, debit rows first, one row per account (H); E "x"; G the line number; *Cộng* (no pages) |
+| **S03b-DNN** Sổ Cái | every account | per level-1 account | *Số dư đầu năm* (or *đầu kỳ* when the period does not start the fiscal year) in Nợ or Có; per month its total, closing and the total from the quarter's start (quarters from the fiscal year's start); E blank (no pages), G = S03a-DNN's line |
+| **S04a-DNN** Sổ quỹ tiền mặt | 1111 | per cash fund | receipt (C) or payment (D) number by side; *Tồn* at each day's end, on the day's last row |
+| **S04b-DNN** Sổ kế toán chi tiết quỹ tiền mặt | 1111 | per cash fund | S04a with the contra account (F), the balance after each row |
+| **S05-DNN** Sổ tiền gửi ngân hàng | 1121 | per bank account | contra (E), *Thu (gửi vào)*, *Chi (rút ra)*, *Còn lại* after each row |
+| **S09-DNN** Sổ tài sản cố định | the fixed asset register | per asset account | the assets in use at some time in the period; B/C the increase entry, 2 and 3 the straight-line rate and charge a year, 4 the depreciation written off at the disposal, I/K/L the disposal's entry, date and remark; E blank |
+| **S12-DNN** Sổ chi tiết thanh toán với người mua (người bán) | 131, 331 | per account and party | contra (E); 1 (discount term) blank; the balance after each row on its side (4 Nợ, 5 Có) |
+
+- **Contra accounts:** a row that is its entry's only one on its side is split by contra account, each line with the contra row's amount (a sale's 131 row reads 5111 and 33311 apart); otherwise the contra column lists the other side's accounts.
+- **Checks:** S03a-DNN's debits = its credits = `get_trial_balance`'s movements; every section of the other ledger books = `get_trial_balance`'s opening, movements and closing for the same account (by party for S12-DNN); S09-DNN = the register's ties to the asset and depreciation accounts (depreciation posted without naming the asset shows as a difference).
+- **S09-DNN's increase entry:** the first posted entry whose line names the asset and debits its account; else the latest live entry debiting its account with exactly its cost on or before it was put in use, each entry taken once (the agent tools' purchases do not name the asset).
+- **Source: secondary.** The layouts, fixed rows and column letters are from Phụ lục 4 of a consolidated copy of TT133 with its appendices on VCCI's legal database (`vanban.vcci.com.vn`, the .docx), not the Official Gazette; the signed text's body (Điều 88.2, caselaw.vn) names Phụ lục 4. TT133 numbers these books S04a/S04b/S05/S09/S12 (S07, S08 and S21 are other books there).
+- **Not built:** the special journals (S03a1–S03a4: Pacioli keeps none, so every entry is in S03a-DNN), the books in a foreign currency (1112, 1122; S13-DNN), the inventory books (S06–S08), S10, S11, S14–S27, the signature block and page numbering.
+- **Status: preview, needs local review.**
+
+### One engine for other circulars' books (#116, #112)
+
+A book is data: what it reads (every row; the rows of accounts named by code, in sections per level-1 account, per account or per account and party; or the fixed assets) and its columns from a fixed vocabulary (`BookColumn`), in the circular's order and letters. Accounts are named by **code**, so a company on a hidden TT133 chart (the plan for micro-enterprises under TT58, #116, and for households under TT152, #112) reads the same books, and a new circular's book is a definition in `regional/books`, checked by `bookIssues`:
+- TT58's **S2d-DNSN** (money) can be a definition like S04b/S05 over 111 and 112, **S4a-DNSN** (debts) like S12-DNN, **S4b-DNSN** (fixed assets) like S09-DNN, and **S4d-DNSN** (equity) a book of 411 and 421 per account, once their columns are read from TT58's text (not read yet);
+- the revenue and VAT books (TT58's S1, S2a, S3a, S3b; TT152's S1a-HKD, S2a-HKD) need two additions to the engine: a **side** on the rows read (511's credits, 3331's movements) and **grouping by business line** (an item's group, #112); #116's "an entry no book takes is listed" is one more check over S03a's rows;
+- S2c-DNSN and S2d-HKD (inventory, with TT152's own weighted average) need the stock ledger, not the general ledger: a new `reads` kind.
+
 ## India: Schedule III, Division I (#33), preview
 
 `regional/forms/inScheduleIII.ts`, for the India chart of accounts (its root groups "Application of Funds (Assets)" and "Source of Funds (Liabilities)"). The chart has no codes, so every line chooses accounts by **group**; line codes follow the schedule's numbering (`I.1.a` is I (1)(a)).
