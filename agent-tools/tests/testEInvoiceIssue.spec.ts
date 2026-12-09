@@ -424,7 +424,6 @@ test('timeout-before: unknown; the retry finds nothing and sends once', async (t
     reason: 'retry',
   });
   await runWorker(fyo, deps);
-  fake.dedupe = false;
   const b = (await issueOf(fyo, name))!;
   t.deepEqual(
     [b.status, sendsOf(b.clientRef), issuedOf(b.clientRef)],
@@ -499,11 +498,16 @@ test('duplicate: the provider already has the clientRef: looked up, never a seco
   // A provider that answers duplicate; issued already under this clientRef
   // (e.g. by a copy of this file).
   fake.dedupe = true;
-  await fake.issue(JSON.parse(row.request), {
-    credentials: CREDS,
-    environment: 'sandbox',
-  });
-  await runWorker(fyo, deps);
+  try {
+    await fake.issue(JSON.parse(row.request), {
+      credentials: CREDS,
+      environment: 'sandbox',
+    });
+    await runWorker(fyo, deps);
+  } finally {
+    // verifier-2 r95 S4: the strict fake again for every case after this.
+    fake.dedupe = false;
+  }
   const b = (await issueOf(fyo, name))!;
   t.deepEqual(
     [b.status, sendsOf(b.clientRef), issuedOf(b.clientRef)],

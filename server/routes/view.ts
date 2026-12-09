@@ -85,6 +85,7 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'pit-return': '/api/view/pit-return',
   'cit-quarters': '/api/view/cit-quarters',
   'cit-return': '/api/view/cit-return',
+  einvoices: '/api/view/einvoices',
   'gst-register': '/api/view/gst-register',
   'gstr-1': '/api/view/gstr-1',
   // r129 (milestone v0.4.7 S2-3): listed and implemented, but 404 until now.

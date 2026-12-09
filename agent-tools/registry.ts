@@ -141,6 +141,7 @@ import { getVatReturnTool } from './tools/vatReturn';
 import { getPitReturnTool } from './tools/pitReturn';
 import { getCitQuartersTool } from './tools/citQuarters';
 import { getCitReturnTool } from './tools/citReturn';
+import { getEInvoiceStatusTool, previewEInvoiceTool } from './tools/einvoice';
 import {
   changeAccountTypeTool,
   createAccountTool,
@@ -451,6 +452,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getPitReturnTool,
     getCitQuartersTool,
     getCitReturnTool,
+    // #114 round 3: e-invoices, read-only.
+    getEInvoiceStatusTool,
+    previewEInvoiceTool,
     getGstRegisterTool,
     getGstr1Tool,
     getSalesTaxLiabilityTool,

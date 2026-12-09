@@ -51,6 +51,8 @@
  *                                                with a JSON body: GET refused)
  *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
  *                                                get_cit_quarters (#109)
+ *   GET /api/view/einvoices?invoice&state&from&to&limit
+ *                                                get_einvoice_status (#114)
  *   GET /api/view/bank                           each bank account: balances, latest
  *                                                statement, unreconciled lines
  *   GET /api/view/bank/lines?account&status&from&to&limit
@@ -189,6 +191,7 @@ import { toCalendarDate } from 'utils/dates';
 import { settlingJournalEntries } from 'models/baseModels/JournalEntry/journalReference';
 import { configAuditsFor } from './auditLog';
 import { ROOT_TYPES } from './tools/chart';
+import { EINVOICE_STATES } from './tools/einvoice';
 import { SERIES_TYPES } from './tools/numberSeries';
 import { LEAD_STATUSES } from './tools/leads';
 import { companyContact, contactHistory, partyContact } from './tools/contacts';
@@ -348,6 +351,8 @@ export const VIEW_ROUTES = [
   'cit-quarters',
   // #109 part 3 (agent r184): 03/TNDN.
   'cit-return',
+  // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
+  'einvoices',
   'gst-register',
   'gstr-1',
   'sales-tax',
@@ -1051,6 +1056,14 @@ const formQuery = s.object({
   from: s.optional(s.date()),
   to: s.optional(s.date()),
   format: s.optional(s.enum(['json', 'csv'] as const)),
+});
+// #114 round 3.
+const einvoicesQuery = s.object({
+  invoice: s.optional(s.string({ max: 140 })),
+  state: s.optional(s.enum(EINVOICE_STATES)),
+  from: s.optional(s.date('First invoice date (inclusive).')),
+  to: s.optional(s.date('Last invoice date (inclusive).')),
+  limit: s.optional(s.int({ min: 1, max: 1000 })),
 });
 const vatQuery = s.object({
   kind: s.enum(['sales', 'purchase'] as const),
@@ -2099,6 +2112,28 @@ const ROUTES: Record<
     }
     const name = params.name ?? '';
     return serialized(() => documentView(fyo, schemaName, name, q.asOf));
+  },
+
+  async einvoices(fyo, query) {
+    const q = parse<InferShape<typeof einvoicesQuery.shape>>(
+      einvoicesQuery,
+      query,
+      ['limit']
+    );
+    if (q.from && q.to) period(q.from, q.to);
+    return {
+      einvoices: await read(
+        fyo,
+        'get_einvoice_status',
+        defined({
+          invoice: q.invoice,
+          state: q.state,
+          from: q.from,
+          to: q.to,
+          limit: q.limit,
+        })
+      ),
+    };
   },
 
   async 'vat-invoices'(fyo, query) {
