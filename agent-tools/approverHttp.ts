@@ -701,6 +701,10 @@ export const VIEWER_VIEWS: ReadonlySet<string> = new Set([
   'changes-in-equity',
   'statutory-forms',
   'statutory-form',
+  // #108 part 3 (lead core2-task r123): the accounting books repeat the
+  // ledgers and F01 a viewer reads already. Their PDF stays the approver's.
+  'accounting-books',
+  'accounting-book',
   'period-close',
   // Supporting
   'accounts',

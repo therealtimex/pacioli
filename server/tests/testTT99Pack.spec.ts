@@ -783,10 +783,12 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
   ).forms as Json[];
   const vn = listed.filter((f) => f.country === 'Vietnam');
   t.ok(vn.length >= 5, `Vietnam's forms listed (${vn.length})`);
+  // #110 part 2 (core2 r123): Circular 99's own forms apply; none of
+  // Circular 133's.
   t.deepEqual(
     vn.filter((f) => f.applies).map((f) => f.id),
-    [],
-    'none applies to the tt99 company'
+    ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'],
+    "only Circular 99's own forms apply to the tt99 company"
   );
   for (const [tool, input] of [
     [
@@ -822,8 +824,8 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
   ).forms as Json[];
   t.deepEqual(
     own.filter((f) => f.country === 'Vietnam' && !f.applies).map((f) => f.id),
-    [],
-    'a tt133 company: every Vietnamese form still applies'
+    ['VN-B01-DN', 'VN-B02-DN', 'VN-B03-DN'],
+    "a tt133 company: every Circular 133 form still applies, Circular 99's don't"
   );
   const b02 = (
     await invokeAgentTool(tt133, 'get_statutory_form', {

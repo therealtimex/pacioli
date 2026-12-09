@@ -161,7 +161,7 @@ Its CSV is the account number, the name and the six amounts, the total last.
 A form is one part of a country pack; [`adding-a-country.md`](adding-a-country.md) lists the others.
 
 1. **Write the definition** in `regional/forms/<country>.ts` (types from `regional/forms/types.ts`). Take each line's code and label from the official form, and its accounts from the official instructions for that code. Keep `status: 'preview'` and a `statusNote` until someone who practises in that country has reviewed it.
-2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies.
+2. **Register it** in `regional/forms/index.ts`. Set `appliesTo` (the country, and the account codes, or for a chart without codes the account names, the chart must have), so `list_statutory_forms` says when it applies. `exceptOrganizationTypes` keeps a form from companies of those organization types, and `organizationTypes` (#110) gives the only types it is for (a company with no stored type is refused it too); `get_statutory_form` and `print_statutory_form` refuse the others with `FORM_NOT_FOR_ORGANIZATION_TYPE`, naming the company's own forms.
 3. **Test it on a synthetic company** with that chart (see `agent-tools/tests/testVnStatutoryForms.spec.ts`):
    - `validateDefinition` returns no issue;
    - the coverage lists only the accounts you expect;
@@ -213,9 +213,22 @@ The engine's own behaviour is tested on synthetic forms that use every source ki
 - **Not built yet:** the signature block, B09-DNN's other tables (V.1, V.2, V.4, V.6–8, V.12) and its related-party and bad-debt lines, the HTKK/eTax XML, B03-DNN's direct method, the gross receipts and payments on 23/24, 31/32 and 33/34, and the books (S03a/S03b, cash, bank, party detail, the fixed-asset register), next round.
 - **Status: preview, needs local review.** The accountant's review goes through the Human.
 
+## Vietnam: Circular 99, B01-DN, B02-DN and B03-DN (#110), preview
+
+`regional/forms/vnTT99.ts`, for a company on Circular 99/2025/TT-BTC (organization type `tt99`, with 911 and 4212), the annual statements of an enterprise meeting the going-concern assumption (Art. 17, Appendix IV). A TT133 company is refused them, and a tt99 company is refused TT133's.
+- **B01-DN** (*Báo cáo tình hình tài chính*, at a date: *Số cuối năm*, *Số đầu năm*): the printed form's 126 Mã số in order, from 100 to 440 with 411a/411b and 420a/420b, each line's accounts from the appendix's method text. **Its check:** 280 = 440.
+  - Pacioli keeps no term on a balance, so every amount is on its short-term line, and the long-term lines that need a term (211, 212, 214–216, 236–238, 251, 265, 266, 271, 273, 274, 331–334, 336–339, 343) are empty with the reason, as B01b-DNN.
+  - 112 (cash equivalents) is empty: deposits of up to 3 months are not told from the rest of 128, which is on 123. 2281 is on 263, the line of its name; 125 (its part that is a BCC contract due within 12 months) is empty. 2292 is on 264. 341 (preference shares as a liability) is empty; 41112 is on 411b.
+  - 420b takes 4212, 911 and the year not yet closed.
+- **B02-DN** (*Báo cáo kết quả hoạt động kinh doanh*, for a period: *Năm nay*, *Năm trước*; closing entries left out): 01 = 511's credits, 02 = 521 and 511's debits, 11 = 632, 22/23 = 515/635, 25/26 = 641/642, 31/32 = 711/811, 51 = 8211, 52 = 8212, and the form's sums (30 = 20 + 21 + 22 − (23 + 25 + 26), 60 = 50 − 51 − 52). 21 (investment property sold), 24 (interest), 70 and 71 (earnings per share) are empty with their reasons.
+- **B03-DN** (*Báo cáo lưu chuyển tiền tệ, phương pháp gián tiếp*): #28's cash flow statement in B03-DNN's lines, under B03-DN's codes. 08 = 01 + … + 07 and 20 = 08 + … + 17; investing splits loans and debt instruments (23/24) from equity investments in 221, 222 and 228 (25/26); 35 is finance lease principal (3412); 36 is dividends paid, those through 332 included. 06, 14 and 27 are empty. **Its checks:** 50 = the cash flow statement's net change; 70 = B01-DN's 110.
+- **Sources (secondary):** Appendix IV's printed forms and method text, as reproduced on a private legal host, not the Official Gazette.
+- **Not built yet:** B09-DN, the direct method, the statements for an enterprise not meeting the going-concern assumption (B01/CDHĐ-DN and the rest), the interim statements, and the term of a balance.
+- **Status: preview, needs local review.**
+
 ## Vietnam: accounting books (sổ kế toán) under TT133 (#108 part 3), preview
 
-The books are views over the ledger, not forms: `list_accounting_books`, `get_accounting_book` (json or csv) and `print_accounting_book` (a PDF, drawn by the forms' renderer); views `accounting-books`, `accounting-book` and `accounting-book.pdf` (an approver's read is recorded, #95; a viewer is refused them, as they are not in plan-95's list). Definitions in `regional/books/vnTT133.ts`, one engine in `agent-tools/books/engine.ts`. Read-only: nothing is stored or posted.
+The books are views over the ledger, not forms: `list_accounting_books`, `get_accounting_book` (json or csv) and `print_accounting_book` (a PDF, drawn by the forms' renderer); views `accounting-books`, `accounting-book` and `accounting-book.pdf` (an approver's and a viewer's read is recorded, #95; a viewer reads the two JSON views, as the ledgers and F01 they repeat, lead core2-task r123, but not the PDF). Definitions in `regional/books/vnTT133.ts`, one engine in `agent-tools/books/engine.ts`. Read-only: nothing is stored or posted.
 
 | Book | Reads | Sections | Notes |
 |---|---|---|---|
@@ -224,12 +237,12 @@ The books are views over the ledger, not forms: `list_accounting_books`, `get_ac
 | **S04a-DNN** Sổ quỹ tiền mặt | 1111 | per cash fund | receipt (C) or payment (D) number by side; *Tồn* at each day's end, on the day's last row |
 | **S04b-DNN** Sổ kế toán chi tiết quỹ tiền mặt | 1111 | per cash fund | S04a with the contra account (F), the balance after each row |
 | **S05-DNN** Sổ tiền gửi ngân hàng | 1121 | per bank account | contra (E), *Thu (gửi vào)*, *Chi (rút ra)*, *Còn lại* after each row |
-| **S09-DNN** Sổ tài sản cố định | the fixed asset register | per asset account | the assets in use at some time in the period; B/C the increase entry, 2 and 3 the straight-line rate and charge a year, 4 the depreciation written off at the disposal, I/K/L the disposal's entry, date and remark; E blank |
+| **S09-DNN** Sổ tài sản cố định | the fixed asset register | per asset account | the assets in use at some time in the period; B/C the increase entry, 2 and 3 the straight-line rate and charge a year, 4 the depreciation written off at the disposal, I/K/L the disposal's entry, date and remark (L only in the company's own words: Pacioli's own disposal remark, in English, leaves it blank); E blank; an asset with no increase entry sorts by its month in use |
 | **S12-DNN** Sổ chi tiết thanh toán với người mua (người bán) | 131, 331 | per account and party | contra (E); 1 (discount term) blank; the balance after each row on its side (4 Nợ, 5 Có) |
 
 - **Contra accounts:** a row that is its entry's only one on its side is split by contra account, each line with the contra row's amount (a sale's 131 row reads 5111 and 33311 apart); otherwise the contra column lists the other side's accounts.
 - **Checks:** S03a-DNN's debits = its credits = `get_trial_balance`'s movements; every section of the other ledger books = `get_trial_balance`'s opening, movements and closing for the same account (by party for S12-DNN); S09-DNN = the register's ties to the asset and depreciation accounts (depreciation posted without naming the asset shows as a difference).
-- **S09-DNN's increase entry:** the first posted entry whose line names the asset and debits its account; else the latest live entry debiting its account with exactly its cost on or before it was put in use, each entry taken once (the agent tools' purchases do not name the asset).
+- **S09-DNN's increase entry:** the first posted entry whose line names the asset and debits its account; else a live entry debiting its account with exactly its cost on or before it was put in use (the agent tools' purchases do not name the asset). Every asset is matched once, whatever the period or account read: from the last put in use back, each takes the latest such entry not yet taken and not named by another asset's line, so two assets of one cost take the entries in their own order, never crossed, never shared (r123).
 - **Source: secondary.** The layouts, fixed rows and column letters are from Phụ lục 4 of a consolidated copy of TT133 with its appendices on VCCI's legal database (`vanban.vcci.com.vn`, the .docx), not the Official Gazette; the signed text's body (Điều 88.2, caselaw.vn) names Phụ lục 4. TT133 numbers these books S04a/S04b/S05/S09/S12 (S07, S08 and S21 are other books there).
 - **Not built:** the special journals (S03a1–S03a4: Pacioli keeps none, so every entry is in S03a-DNN), the books in a foreign currency (1112, 1122; S13-DNN), the inventory books (S06–S08), S10, S11, S14–S27, the signature block and page numbering.
 - **Status: preview, needs local review.**
