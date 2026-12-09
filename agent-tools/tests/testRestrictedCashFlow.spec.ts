@@ -93,7 +93,8 @@ const figures = (l: Any) =>
 /**
  * The oracle, from the ledger rows alone: per journal entry, the income
  * rows (not 4800) naming a flagged restriction against the cash the entry
- * took in, same sign, the smaller.
+ * took in (its cash debits) for a gift, or paid out (its cash credits) for
+ * a refund, the smaller (verifier-2 r117: not the entry's net cash).
  */
 async function oracleFinancing(flagged: string[]) {
   const rows = (await fyo.db.getAllRaw('AccountingLedgerEntry', {
@@ -109,10 +110,20 @@ async function oracleFinancing(flagged: string[]) {
       })) as Any[]
     ).map((r) => r.name)
   );
-  const byEntry = new Map<string, { restricted: number; cash: number }>();
+  const byEntry = new Map<
+    string,
+    { restricted: number; cashIn: number; cashOut: number }
+  >();
   for (const r of rows) {
-    const e = byEntry.get(r.referenceName) ?? { restricted: 0, cash: 0 };
-    if (r.account === bank) e.cash += c(r.debit) - c(r.credit);
+    const e = byEntry.get(r.referenceName) ?? {
+      restricted: 0,
+      cashIn: 0,
+      cashOut: 0,
+    };
+    if (r.account === bank) {
+      e.cashIn += c(r.debit);
+      e.cashOut += c(r.credit);
+    }
     if (
       income.has(r.account) &&
       r.account !== acc('4800') &&
@@ -122,9 +133,11 @@ async function oracleFinancing(flagged: string[]) {
     byEntry.set(r.referenceName, e);
   }
   let total = 0;
-  for (const { restricted, cash } of byEntry.values())
-    if (restricted !== 0 && Math.sign(restricted) === Math.sign(cash))
-      total += Math.sign(cash) * Math.min(Math.abs(restricted), Math.abs(cash));
+  for (const { restricted, cashIn, cashOut } of byEntry.values())
+    total +=
+      restricted > 0
+        ? Math.min(restricted, cashIn)
+        : -Math.min(-restricted, cashOut);
   return (total / 100).toFixed(2);
 }
 
@@ -367,6 +380,62 @@ test('monthly: each in its month; flagging the spring season moves its gift too'
     name: SPRING,
     longLivedAssets: false,
   });
+  t.end();
+});
+
+test('verifier-2 r117: a gift in an entry that also pays cash out moves in full; a refund in an entry that also takes cash in moves back in full', async (t) => {
+  // A gift for the roof and a salary paid, one entry, one bank: 500 net.
+  await post('2027-03-01', [
+    { account: bank, debit: '2000.00' },
+    { account: acc('4110'), credit: '2000.00', donorRestriction: ROOF },
+    { account: acc('5100'), debit: '1500.00' },
+    { account: bank, credit: '1500.00' },
+  ]);
+  // An unrestricted gift and a roof refund, one entry: 400 net in.
+  await post('2027-05-01', [
+    { account: bank, debit: '1000.00' },
+    { account: acc('4110'), credit: '1000.00' },
+    { account: acc('4110'), debit: '600.00', donorRestriction: ROOF },
+    { account: bank, credit: '600.00' },
+  ]);
+  const cf = await cashFlow({ fromDate: '2027-01-01', toDate: '2027-12-31' });
+  t.deepEqual(
+    {
+      netProfit: cf.operating.netProfit.total,
+      adjustment: figures(
+        lineOf(cf.operating.adjustments, 'restrictedLongLivedContributions')
+      ),
+      operating: cf.operating.total.total,
+      financing: figures(
+        lineOf(cf.financing.lines, 'restrictedLongLivedReceipts')
+      ),
+      netChange: cf.netChange.total,
+    },
+    {
+      netProfit: '900.00',
+      adjustment: { total: '-1400.00', accounts: [[acc('4110'), '-1400.00']] },
+      operating: '-500.00',
+      financing: { total: '1400.00', accounts: [[acc('4110'), '1400.00']] },
+      netChange: '900.00',
+    },
+    "2027: the roof's 2,000 received in financing though the entry's net cash is 500, the 1,500 salary in operating; the 600 refunded out of financing though the entry took 400 in net"
+  );
+  const m = await cashFlow({
+    fromDate: '2027-01-01',
+    toDate: '2027-05-31',
+    periodicity: 'monthly',
+  });
+  t.deepEqual(
+    lineOf(m.financing.lines, 'restrictedLongLivedReceipts')?.amounts,
+    ['0.00', '0.00', '2000.00', '0.00', '-600.00'],
+    'by month: March 2,000, May −600'
+  );
+  // Note 1: the list's currency is the company's (SystemSettings).
+  t.equal(
+    (await read('list_donor_restrictions', { status: 'all' })).currency,
+    'USD',
+    "list_donor_restrictions answers the company's currency, USD"
+  );
   delete process.env.PACIOLI_APPROVER_TOKEN;
   t.end();
 });
