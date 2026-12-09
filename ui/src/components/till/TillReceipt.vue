@@ -27,8 +27,11 @@ const company = computed(
 </script>
 
 <template>
+  <!-- ui r140 (task 77 S3): a long unbroken name (the company, the
+       customer, an item) wraps inside the word, so 390 and 560 don't scroll
+       sideways; overflow-wrap is inherited by every line. -->
   <article
-    class="till-receipt"
+    class="till-receipt wrap-anywhere"
     data-test="till-receipt"
     :data-number="r.number"
     :aria-label="t('till.receipt.title')"

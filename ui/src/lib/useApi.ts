@@ -42,14 +42,13 @@ export function handleError(err: unknown): string {
     if (err.status === 0) return t('app.unreachable');
     // #65: a cashier's refusals (e.g. a page only the approver opens).
     const words = cashierRefusalKey(err.code);
-    if (words) return `${t(words)} (${err.code})`;
+    // ui r140 (task 77 S3): the person's words alone; the code stays on
+    // the error (err.code) for whatever reads it.
+    if (words) return t(words);
     // #95: a viewer or a named approver at a route not theirs, a read that
     // couldn't be recorded, the owner key's recorded name: in words.
     const person = credentialRefusalKey(err.code);
-    if (person)
-      return `${t(person, nameMismatchParams(err.details, session.name))} (${
-        err.code
-      })`;
+    if (person) return t(person, nameMismatchParams(err.details, session.name));
     return `${err.code}: ${err.message}`;
   }
   return err instanceof Error ? err.message : String(err);

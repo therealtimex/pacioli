@@ -8,8 +8,12 @@
  * in the default slot, under the figures.
  */
 import { amt, day } from '../lib/format';
-import { canRelease, type DonorRestriction } from '../lib/restrictions';
-import { t } from '../lib/session';
+import {
+  canRelease,
+  releaseId,
+  type DonorRestriction,
+} from '../lib/restrictions';
+import { t, tn } from '../lib/session';
 import Badge from './ui/Badge.vue';
 import Button from './ui/Button.vue';
 import Card from './ui/Card.vue';
@@ -67,6 +71,7 @@ const figureKey = (f: string) =>
           :aria-label="
             t('restrictions.releaseLabel', { restriction: restriction.name })
           "
+          :id="releaseId(restriction.name, 'open')"
           :data-release="restriction.name"
           data-test="restriction-release"
           @click="emit('release', restriction)"
@@ -102,10 +107,12 @@ const figureKey = (f: string) =>
       class="text-sm flex flex-wrap items-center gap-2"
       data-test="restriction-pending"
     >
-      <Badge variant="info">{{ t('restrictions.pendingTitle') }}</Badge>
+      <!-- ui r140 (Product/UX): an open release draft may not have been
+           asked for approval yet (the view counts every open one): a plain
+           Draft outline, not "Waiting for approval". -->
+      <Badge variant="outline">{{ t('restrictions.pendingTitle') }}</Badge>
       <span>{{
-        t('restrictions.pending', {
-          count: restriction.pendingReleases.count,
+        tn('restrictions.pending', restriction.pendingReleases.count, {
           amount: amt(restriction.pendingReleases.amount, currency),
         })
       }}</span>

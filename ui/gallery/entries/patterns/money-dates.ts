@@ -41,7 +41,7 @@ export default defineEntry({
   group: 'Patterns',
   source: 'lib/format.ts',
   about:
-    'Every amount through amt (the currency’s own decimals and its sign), every date through day, every time through when: in the company’s time zone, named.',
+    'Every amount through amt (the currency’s own decimals, the true minus “−”, never a hyphen), every date through day, every time through when: in the company’s time zone, named.',
   states: [
     {
       id: 'usd',
@@ -66,7 +66,7 @@ export default defineEntry({
     {
       id: 'minus-total',
       kind: 'other',
-      label: 'Negative amounts in a total row',
+      label: 'The true minus inside a total row',
       render: () =>
         as(SIGNED_IN.owner, () =>
           h('table', { class: 'tbl' }, [

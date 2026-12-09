@@ -1198,7 +1198,7 @@ export default language({
     'viewer.banner':
       'Đăng nhập là {name}, người xem: bạn xem được sổ sách, không thay đổi được.',
     'app.role.viewer': 'Người xem',
-    'app.role.namedApprover': 'Người duyệt (mã riêng)',
+    'app.role.namedApprover': 'Người duyệt (khóa riêng)',
     'credentials.refused.viewerNotAllowed':
       'Mã của người xem chỉ để xem sổ sách: báo cáo tài chính, sổ cái, ngân sách và danh sách phê duyệt. Duyệt, ghi sổ, lập nháp và cài đặt cần người duyệt.',
     'credentials.refused.ownerOnly':
@@ -3746,8 +3746,8 @@ export default language({
     'restrictions.released': 'Đã giải phóng',
     'restrictions.otherAmount': 'Khác (hoàn trả, số dư đầu)',
     'restrictions.left': 'Còn lại',
-    'restrictions.pendingTitle': 'Đang chờ duyệt',
-    'restrictions.pending': 'Bản nháp giải phóng: {count}, {amount}',
+    'restrictions.pendingTitle': 'Nháp',
+    'restrictions.pending.other': '{count} bản nháp giải phóng: {amount}',
     'restrictions.entries': 'Bút toán ({count})',
     'restrictions.entry.gift': 'Tài trợ',
     'restrictions.entry.release': 'Giải phóng',

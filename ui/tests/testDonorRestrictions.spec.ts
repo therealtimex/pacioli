@@ -538,7 +538,15 @@ test('#90: every key in en, vi and pl, and each refusal has its words', (t) => {
   t.ok(keys.length > 30, `${keys.length} keys`);
   for (const l of LANGUAGES)
     t.deepEqual(
-      keys.filter((k) => !l.messages[k]),
+      // ui r140: a plural form a language doesn't use (vi has .other only).
+      keys.filter(
+        (k) =>
+          !l.messages[k] &&
+          !(
+            /\.(one|few|many)$/.test(k) &&
+            l.messages[k.replace(/\.(one|few|many)$/, '.other')]
+          )
+      ),
       [],
       `${l.code}: all there`
     );
@@ -714,7 +722,7 @@ for (const lang of ['en', 'vi', 'pl'] as Lang[]) {
           (n) => n.props['data-test'] === 'restriction-pending'
         )!
       ).includes(m['restrictions.pendingTitle']),
-      'a release waiting for approval'
+      'a release draft (ui r140: a Draft outline, not "Waiting for approval")'
     );
     const pt = textOf(pledge);
     t.ok(pt.includes(m['restrictions.kind.Time']), 'time restricted');

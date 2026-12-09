@@ -1284,7 +1284,7 @@ export default language({
     'viewer.banner':
       'Zalogowano jako {name}, przeglądanie: możesz czytać księgi, nie możesz ich zmieniać.',
     'app.role.viewer': 'Przeglądający',
-    'app.role.namedApprover': 'Zatwierdzający (własny login)',
+    'app.role.namedApprover': 'Zatwierdzający (własny klucz)',
     'credentials.refused.viewerNotAllowed':
       'Login przeglądającego służy tylko do czytania ksiąg: sprawozdań, ksiąg rachunkowych, budżetów i listy zatwierdzeń. Zatwierdzanie, księgowanie, szkice i ustawienia wymagają zatwierdzającego.',
     'credentials.refused.ownerOnly':
@@ -2473,7 +2473,7 @@ export default language({
     'till.price': 'Suma',
     'till.couponNotApplied': 'Kupon {code} nie został zastosowany: {message}',
     'till.pay.title': 'Płatność',
-    'till.pay.rest': 'Reszta kwoty',
+    'till.pay.rest': 'Pozostała kwota',
     'till.pay.due': 'Pozostało do zapłaty: {amount}',
     'till.pay.change': 'Reszta: {amount}',
     'till.pay.nonCashOver':
@@ -4013,8 +4013,11 @@ export default language({
     'restrictions.released': 'Zwolniono',
     'restrictions.otherAmount': 'Inne (zwroty, otwarcie)',
     'restrictions.left': 'Zostało',
-    'restrictions.pendingTitle': 'Czeka na zatwierdzenie',
-    'restrictions.pending': 'Szkice zwolnień: {count}, {amount}',
+    'restrictions.pendingTitle': 'Szkic',
+    'restrictions.pending.one': '{count} szkic zwolnienia: {amount}',
+    'restrictions.pending.few': '{count} szkice zwolnień: {amount}',
+    'restrictions.pending.many': '{count} szkiców zwolnień: {amount}',
+    'restrictions.pending.other': '{count} szkicu zwolnień: {amount}',
     'restrictions.entries': 'Zapisy ({count})',
     'restrictions.entry.gift': 'Darowizna',
     'restrictions.entry.release': 'Zwolnienie',
