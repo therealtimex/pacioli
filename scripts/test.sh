@@ -58,10 +58,10 @@
 # 304 with #94's view-routes spec (tools r129); 305 with #97's
 # testTillSelling97 (task 97); 306 with #95's testCredentialsFollowups
 # (ui r139); 307 with testTrialBalanceRootOrder (core2 r119); 308 with
-# testUiFollowupsR140 (ui r140).
+# testUiFollowupsR140 (ui r140); 312 with testVatReturnPage (ui r141).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=311
+MIN_SPEC_FILES=312
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from

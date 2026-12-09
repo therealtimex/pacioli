@@ -574,6 +574,188 @@ test('ui r140 6: the document page: an order’s draft is a plain outline, in wo
   t.end();
 });
 
+// ui r141 (lead, team/lead/handoffs/ui-r141-vat-return-page.md item 2):
+// r140's follow-ups: verifier-2's three S3 pins (ui-verify2 r97) and
+// Product/UX's three notes.
+test('ui r141 follow-ups: an order’s lowercase draft keeps its notice and its DRAFT print', async (t) => {
+  asOwner();
+  const fixture = JSON.parse(
+    read('ui/tests/fixtures/view/document-SalesInvoice-SINV-1001.json')
+  );
+  const page = await mountPage(path.join(pages, 'DocumentPage.vue'), {
+    route: '/doc/SalesOrder/SO-1001',
+    props: { schemaName: 'SalesOrder', name: 'SO-1001' },
+    mocks: mocks({
+      view: async () => ({
+        ...fixture,
+        document: {
+          ...fixture.document,
+          schemaName: 'SalesOrder',
+          name: 'SO-1001',
+          status: 'draft',
+          submitted: false,
+        },
+      }),
+    }),
+  });
+  await until(() => page.byTest('doc-status').length > 0);
+  const en = words('en');
+  t.ok(
+    flat(page.root).includes(en['docPage.draft']),
+    'verifier-2 r97 S3 1: the draft notice ("A draft: it has posted nothing.")'
+  );
+  t.ok(
+    flat(page.root).includes(en['print.draft']),
+    'and its PDF printed marked DRAFT ("Print the draft (PDF, marked DRAFT)")'
+  );
+  page.unmount();
+  t.end();
+});
+
+test('ui r141 follow-ups: an amount typed with "−" is the same number, past money’s places too', async (t) => {
+  const catalog = await import('../src/lib/catalog');
+  const line = (rate: string) => ({
+    item: 'Sample bolt',
+    quantity: '3',
+    rate,
+    amount: '-25.00',
+  });
+  const entered = (liveRate: string) =>
+    catalog.enteredUnits({
+      approval: { contentHash: 'h', status: 'pending', current: true },
+      snapshotItems: [line('-8.333333333333333')],
+      live: {
+        contentHash: 'h',
+        items: [
+          {
+            ...line(liveRate),
+            inUnit: {
+              unit: 'box',
+              quantity: 1,
+              rate: '-25.00',
+              conversionFactor: 3,
+            },
+            stockUnit: 'piece',
+          },
+        ],
+      },
+    })[0];
+  t.ok(
+    entered('-8.333333333333333'),
+    'the same rate, written alike: the same line'
+  );
+  t.ok(
+    entered('−8.333333333333333'),
+    'verifier-2 r97 S3 2: written with the true minus, past money’s places (plainDecimal): the same'
+  );
+  t.notOk(entered('8.333333333333333'), 'a different sign: not the same line');
+  t.end();
+});
+
+test('ui r141 follow-ups: #90 the release draft badge is a plain outline', async (t) => {
+  asOwner();
+  const card = await mountPage(path.join(parts, 'RestrictionCard.vue'), {
+    props: { restriction: RESTRICTION, currency: 'USD' },
+    mocks: mocks({}),
+  });
+  const badge = allNodes(card.one('restriction-pending')!).find(
+    (n) => n.props['data-variant'] !== undefined
+  );
+  t.deepEqual(
+    [badge?.props['data-variant'], flat(badge)],
+    ['outline', words('en')['restrictions.pendingTitle']],
+    'verifier-2 r97 S3 3: "Draft", outlined (not info blue)'
+  );
+  card.unmount();
+  t.end();
+});
+
+test('ui r141 follow-ups: worded refusals without "(CODE)" (Product/UX on r140)', async (t) => {
+  asOwner();
+  const own = await import('../src/lib/ownDraft');
+  const session = ses();
+  const tt = session.t;
+  const cases: [string, unknown][] = [
+    ['SELF_APPROVAL_REFUSED', null],
+    ['PERIOD_LOCKED', { lockDate: '2026-09-30', date: '2026-09-15' }],
+    ['PERIOD_LOCKED', null],
+    ['OWNER_ONLY', null],
+  ];
+  const own_ = cases.map(([code, details]) =>
+    own.refusalWords(code, details, tt)
+  );
+  t.deepEqual(
+    own_.filter((w) => !w || /\([A-Z_]+\)/.test(w)),
+    [],
+    `ownDraft: the page’s Approve and post / Ask refusals in words alone (${own_.join(
+      ' | '
+    )})`
+  );
+  t.equal(
+    own
+      .refusalText(
+        new ApiError(500, 'SOMETHING_ELSE', 'synthetic', null),
+        'own.failed',
+        tt
+      )
+      .includes('SOMETHING_ELSE: synthetic'),
+    true,
+    'an error without words keeps "CODE: message"'
+  );
+  const till = await import('../src/lib/useTillSend');
+  const tillWords = [
+    till.tillRefusalText(
+      new ApiError(422, 'CASH_ACCOUNT_MISSING', 'synthetic', null)
+    ),
+    till.tillRefusalText(
+      new ApiError(422, 'CUSTOMER_UNKNOWN', 'synthetic', null)
+    ),
+  ];
+  t.deepEqual(
+    tillWords.filter((w) => !w || /\([A-Z_]+\)/.test(w)),
+    [],
+    `useTillSend: a sale the till refuses, in words alone (${tillWords.join(
+      ' | '
+    )})`
+  );
+  t.notOk(
+    /\(\$\{err\.code\}\)/.test(read('ui/src/pages/SetupCompany.vue')),
+    'SetupCompany: its worded refusals end without "(CODE)"'
+  );
+  t.end();
+});
+
+test('ui r141 follow-ups: the till records "the 0.05 short", not "the −0.05 short"', async (t) => {
+  asOwner();
+  const card = await mountPage(path.join(parts, 'till/TillSectionCard.vue'), {
+    props: { section: SECTION, source: 'stored' },
+    mocks: mocks({}),
+  });
+  const line = card.text('till-section-over-short');
+  t.ok(
+    line.includes('records the 0.05 short'),
+    `the short as an amount, its sign in "short" (${line})`
+  );
+  t.notOk(/[-−]0\.05/.test(line), 'no minus before it');
+  card.unmount();
+  const close = read('ui/src/pages/TillClose.vue');
+  t.ok(
+    /entryShort[^]{0,200}amount: amt\(\s*magnitude\(/.test(close),
+    'the closing page’s request says it the same way'
+  );
+  t.end();
+});
+
+test('ui r141 follow-ups: the gallery says "Net profit −1,250.25", not a double negative', (t) => {
+  const g = read('ui/gallery/entries/patterns/money-dates.ts');
+  t.notOk(/Net loss/.test(g), 'no "Net loss" with a minus');
+  t.ok(
+    /Net profit/.test(g),
+    '"Net profit", its minus the loss, as the app says it'
+  );
+  t.end();
+});
+
 test('ui r140: teardown', (t) => {
   if (shared && saved) {
     const { decider, ...rest } = saved as Any;

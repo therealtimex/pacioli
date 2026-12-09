@@ -1,0 +1,289 @@
+/**
+ * issue 109 (ui r141): synthetic VAT returns 01/GTGT in the view's shape
+ * (agent-tools get_vat_return), for the gallery and ui/tests. Figures in
+ * đồng, worked by the form's printed formulas; the names are made up
+ * (shared rule 9).
+ */
+import type { VatReturn, VatReturnIndicator } from '../../src/lib/vatReturn';
+
+export const VAT_RETURN_PREVIEW =
+  'Preview: a Vietnamese accountant must review this before it is used. Pacioli never files or submits a tax return.';
+
+const LABELS: Record<string, string> = {
+  '21': 'Không phát sinh hoạt động mua, bán trong kỳ',
+  '22': 'Thuế GTGT còn được khấu trừ kỳ trước chuyển sang',
+  '23': 'Giá trị hàng hóa, dịch vụ mua vào',
+  '24': 'Thuế GTGT của hàng hóa, dịch vụ mua vào',
+  '25': 'Thuế GTGT của hàng hóa, dịch vụ mua vào được khấu trừ kỳ này',
+  '26': 'Hàng hóa, dịch vụ bán ra không chịu thuế GTGT',
+  '27': 'Hàng hóa, dịch vụ bán ra chịu thuế GTGT',
+  '28': 'Thuế GTGT của hàng hóa, dịch vụ bán ra chịu thuế',
+  '29': 'Hàng hóa, dịch vụ bán ra chịu thuế suất 0%',
+  '30': 'Hàng hóa, dịch vụ bán ra chịu thuế suất 5%',
+  '31': 'Thuế GTGT, thuế suất 5%',
+  '32': 'Hàng hóa, dịch vụ bán ra chịu thuế suất 10%',
+  '33': 'Thuế GTGT, thuế suất 10%',
+  '32a': 'Hàng hóa, dịch vụ bán ra không kê khai tính nộp thuế',
+  '34': 'Tổng doanh thu hàng hóa, dịch vụ bán ra',
+  '35': 'Tổng thuế GTGT của hàng hóa, dịch vụ bán ra',
+  '36': 'Thuế GTGT phát sinh trong kỳ',
+  '37': 'Điều chỉnh giảm',
+  '38': 'Điều chỉnh tăng',
+  '39a': 'Thuế GTGT nhận bàn giao được khấu trừ trong kỳ',
+  '40a': 'Thuế GTGT phải nộp của hoạt động sản xuất kinh doanh trong kỳ',
+  '40b':
+    'Thuế GTGT mua vào của dự án đầu tư được bù trừ với thuế GTGT còn phải nộp',
+  '40': 'Thuế GTGT còn phải nộp trong kỳ',
+  '41': 'Thuế GTGT chưa khấu trừ hết kỳ này',
+  '42': 'Thuế GTGT đề nghị hoàn',
+  '43': 'Thuế GTGT còn được khấu trừ chuyển kỳ sau',
+};
+const FORMULAS: Record<string, string> = {
+  '27': '[29]+[30]+[32]+[32a]-[32b]',
+  '28': '[31]+[33]',
+  '34': '[26]+[27]+[34a]',
+  '35': '[28]',
+  '36': '[35]-[25]',
+  '40a': '([36]-[22]+[37]-[38]-[39a]) ≥ 0',
+  '40': '[40a]-[40b]',
+  '41': '([36]-[22]+[37]-[38]-[39a]) ≤ 0, given as a positive amount',
+  '43': '[41]-[42]',
+};
+/** The form's order, as the view gives it. */
+export const VAT_RETURN_ORDER = Object.keys(LABELS);
+
+function lines(
+  values: Record<string, string | boolean>,
+  secondary: boolean
+): VatReturnIndicator[] {
+  return VAT_RETURN_ORDER.map((id) => ({
+    id,
+    label: LABELS[id],
+    value: values[id] ?? '0.00',
+    ...(FORMULAS[id] ? { formula: FORMULAS[id] } : {}),
+    ...(id === '22' ? { source: 'ledger' } : {}),
+    ...(id === '32' || id === '33'
+      ? { basis: secondary ? 'secondary' : 'form' }
+      : {}),
+    ...(['37', '38', '39a', '40b', '42'].includes(id)
+      ? { source: 'not stated: 0' }
+      : {}),
+  })) as VatReturnIndicator[];
+}
+
+const NOT_FILLED = [
+  {
+    ids: ['23a', '24a'],
+    why: 'Imports (Trong đó: hàng hóa nhập khẩu): the books don’t mark an imported purchase; VAT paid at customs (33312) is not on a purchase invoice, so it shows as a ledger difference on 1331.',
+  },
+  {
+    ids: ['32b'],
+    why: 'Sales not counted in the VAT taxable price (note 3): the books don’t tell them apart; 0 in [27].',
+  },
+  {
+    ids: ['34a'],
+    why: 'Sales outside the scope of VAT law (note 4, Decree 181/2025 Art. 40.2): the books don’t tell them apart; 0 in [34].',
+  },
+  ...(
+    [
+      ['37', 'adjustmentDown'],
+      ['38', 'adjustmentUp'],
+      ['39a', 'takenOver'],
+      ['40b', 'investmentOffset'],
+    ] as const
+  ).map(([id, field]) => ({
+    ids: [id],
+    why: `Not in the books: 0 unless stated (${field}).`,
+  })),
+];
+
+/**
+ * October 2026, monthly: 8% sales in [32]/[33] (secondary), a journal
+ * entry on 33311 the lists don't have (a ledger difference), the month's
+ * VAT payment left out as a settlement, and one sale with no VAT category.
+ * [36] 5,100,000 − [22] 1,200,000 = [40a] 3,900,000 to pay.
+ */
+export const VAT_RETURN_OCTOBER: VatReturn = {
+  preview: VAT_RETURN_PREVIEW,
+  form: '01/GTGT',
+  period: '2026-10',
+  declares: 'monthly',
+  periodLabel: 'Tháng 10 năm 2026',
+  fromDate: '2026-10-01',
+  toDate: '2026-10-31',
+  currency: 'VND',
+  indicators: lines(
+    {
+      '21': false,
+      '22': '1200000.00',
+      '23': '50000000.00',
+      '24': '5000000.00',
+      '25': '5000000.00',
+      '26': '2000000.00',
+      '27': '110000000.00',
+      '28': '10100000.00',
+      '30': '10000000.00',
+      '31': '500000.00',
+      '32': '100000000.00',
+      '33': '9600000.00',
+      '34': '112000000.00',
+      '35': '10100000.00',
+      '36': '5100000.00',
+      '40a': '3900000.00',
+      '40': '3900000.00',
+    },
+    true
+  ),
+  reducedRate: {
+    rate: '8',
+    basis: 'secondary',
+    invoices: 3,
+    net: '20000000.00',
+    vat: '1600000.00',
+    tenPercent: { invoices: 9, net: '80000000.00', vat: '8000000.00' },
+    note: 'The form has no 8% line; these are in [32]/[33] with their reduced tax (a secondary source; the reduction decree’s appendix is not produced here).',
+  },
+  purchasesWithoutVat: [],
+  notFilled: NOT_FILLED,
+  ledger: {
+    ties: false,
+    outputVat: {
+      account: '33311 - Thuế GTGT đầu ra',
+      ledger: '10400000.00',
+      declared28: '10100000.00',
+      difference: '300000.00',
+    },
+    inputVat: {
+      account: '1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ',
+      ledger: '5000000.00',
+      declared24: '5000000.00',
+      difference: '0.00',
+    },
+    differences: [
+      {
+        schemaName: 'JournalEntry',
+        name: 'JV-2026-10-0007',
+        outputVat: '300000.00',
+        inputVat: '0.00',
+      },
+    ],
+    settlementsLeftOut: [
+      {
+        schemaName: 'Payment',
+        name: 'PAY-2026-10-0003',
+        outputVat: '-6700000.00',
+        inputVat: '0.00',
+        kind: 'payment',
+      },
+    ],
+  },
+  issues: [
+    {
+      code: 'SALES_WITHOUT_VAT_CATEGORY',
+      invoices: ['SINV-1042'],
+      net: '1500000.00',
+      message:
+        '1 sales invoice(s) with lines that have no VAT template (1500000.00): left out of every line; give them their category (VAT-…-OUT) or say which line they belong on.',
+    },
+    {
+      code: 'LEDGER_DIFFERS',
+      message:
+        'The ledger differs from the return: 33311 10400000.00 against [28] 10100000.00, 1331 5000000.00 against [24] 5000000.00; the entries in ledger.differences are on those accounts but not on an invoice in the VAT lists.',
+    },
+  ],
+};
+
+/**
+ * The third quarter of 2026, quarterly: 10% only, the ledger ties, more
+ * bought than sold: [36] −800,000 − [22] 0 → [41] = [43] 800,000 carried.
+ */
+export const VAT_RETURN_Q3: VatReturn = {
+  ...VAT_RETURN_OCTOBER,
+  period: '2026-Q3',
+  declares: 'quarterly',
+  periodLabel: 'Quý 3 năm 2026',
+  fromDate: '2026-07-01',
+  toDate: '2026-09-30',
+  indicators: lines(
+    {
+      '21': false,
+      '22': '0.00',
+      '23': '48000000.00',
+      '24': '4800000.00',
+      '25': '4800000.00',
+      '27': '40000000.00',
+      '28': '4000000.00',
+      '32': '40000000.00',
+      '33': '4000000.00',
+      '34': '40000000.00',
+      '35': '4000000.00',
+      '36': '-800000.00',
+      '41': '800000.00',
+      '43': '800000.00',
+    },
+    false
+  ),
+  reducedRate: {
+    rate: '8',
+    basis: 'secondary',
+    invoices: 0,
+    net: '0.00',
+    vat: '0.00',
+    tenPercent: { invoices: 6, net: '40000000.00', vat: '4000000.00' },
+  },
+  ledger: {
+    ties: true,
+    outputVat: {
+      account: '33311 - Thuế GTGT đầu ra',
+      ledger: '4000000.00',
+      declared28: '4000000.00',
+      difference: '0.00',
+    },
+    inputVat: {
+      account: '1331 - Thuế GTGT được khấu trừ của hàng hóa, dịch vụ',
+      ledger: '4800000.00',
+      declared24: '4800000.00',
+      difference: '0.00',
+    },
+    differences: [],
+    settlementsLeftOut: [],
+  },
+  issues: [],
+};
+
+/** November 2026 with nothing bought or sold: [21] ticked, all zero. */
+export const VAT_RETURN_NOTHING: VatReturn = {
+  ...VAT_RETURN_Q3,
+  period: '2026-11',
+  declares: 'monthly',
+  periodLabel: 'Tháng 11 năm 2026',
+  fromDate: '2026-11-01',
+  toDate: '2026-11-30',
+  indicators: lines({ '21': true }, false),
+  ledger: {
+    ...VAT_RETURN_Q3.ledger,
+    outputVat: {
+      ...VAT_RETURN_Q3.ledger.outputVat,
+      ledger: '0.00',
+      declared28: '0.00',
+    },
+    inputVat: {
+      ...VAT_RETURN_Q3.ledger.inputVat,
+      ledger: '0.00',
+      declared24: '0.00',
+    },
+  },
+};
+
+/** The view's refusal before 2026-07 (422, the usual envelope). */
+export const VAT_RETURN_REFUSAL = {
+  status: 422,
+  code: 'BUSINESS_RULE_VIOLATION',
+  message:
+    '2026-06 is before 2026-07: its return uses the forms in force before Circular 89/2026 (Art. 100.1), which Pacioli has not checked against their text, so it gives no return for it. Periods from 2026-07 use the Circular 89/2026 form.',
+  details: {
+    field: 'period',
+    reason: 'VAT_RETURN_FORM_NOT_VERIFIED',
+    preview: VAT_RETURN_PREVIEW,
+  },
+};
