@@ -611,3 +611,550 @@ test('ui r144 1h: Settings: a refusal shows alone in the confirmation, with Go b
   }
   t.end();
 });
+
+/* ------------------------------------------------------------------ */
+/* 2. The 03/TNDN page (get_cit_return, agent r184)                    */
+/* ------------------------------------------------------------------ */
+
+const CHART = {
+  chart: {
+    count: 5,
+    accounts: [
+      { name: 'Chi phí', accountNumber: '6', level: 0, isGroup: true },
+      {
+        name: 'Chi phí quản lý',
+        accountNumber: '642',
+        level: 1,
+        isGroup: true,
+      },
+      { name: 'Chi phí bằng tiền khác', accountNumber: '6428', level: 2 },
+      { name: 'Chi phí khác', accountNumber: '811', level: 1, isGroup: true },
+      { name: 'Tiền phạt', accountNumber: '811-01', level: 2 },
+      { name: 'No number', accountNumber: null, level: 1 },
+    ],
+  },
+  history: null,
+};
+/** The page's mocks: the chart, then the return (or a refusal). */
+function returnMocks(calls: Any[], answer: (q: Any) => Any = () => null) {
+  return apiMocks({
+    view: async (_tk: string, name: string, q: Any) => {
+      calls.push([name, q]);
+      if (name === 'accounts') return CHART;
+      const out = answer(q);
+      if (out instanceof Error) throw out;
+      const s = await import('../gallery/sample/citReturn');
+      return { citReturn: out ?? s.CIT_RETURN_PAYABLE };
+    },
+  });
+}
+const returnReads = (calls: Any[]) =>
+  calls.filter((c) => c[0] === 'cit-return');
+
+test('ui r144 2a: the 03/TNDN question: the year from 2026, a rate as the view takes it, the accounts comma-separated, an amount in whole đồng', async (t) => {
+  const c = await import('../src/lib/citReturn');
+  const q = (i: Partial<import('../src/lib/citReturn').CitReturnInputs>) =>
+    c.citReturnQuery({
+      year: '2026',
+      rate: '',
+      nonDeductibleAccounts: [],
+      priorYearInQ1: '',
+      ...i,
+    });
+  t.deepEqual(q({}), { query: { year: '2026' } }, 'the year alone');
+  t.deepEqual(
+    q({ year: '2025' }),
+    { problems: { year: 'citQuarters.problem.year' } },
+    '2025: not asked'
+  );
+  for (const [typed, sent] of [
+    ['15', '15'],
+    ['17.5', '17.5'],
+    ['17,5', '17.5'],
+    ['15 %', '15'],
+    ['20.00', '20'],
+    ['50', '50'],
+  ])
+    t.deepEqual(
+      q({ rate: typed }),
+      { query: { year: '2026', rate: sent } },
+      `rate "${typed}" → ${sent}`
+    );
+  for (const typed of ['0', '51', '-5', '15.123', 'abc', '100', '1e1'])
+    t.deepEqual(
+      q({ rate: typed }),
+      { problems: { rate: 'citReturn.problem.rate' } },
+      `rate "${typed}": refused at its field`
+    );
+  t.deepEqual(
+    q({ nonDeductibleAccounts: ['811-01', ' 6428 ', '811-01', ''] }),
+    { query: { year: '2026', nonDeductibleAccounts: '811-01,6428' } },
+    'the accounts once each, comma-separated'
+  );
+  for (const [typed, sent] of [
+    ['25.000.000', '25000000'],
+    ['25,000,000.00', '25000000'],
+    ['25000000', '25000000'],
+  ])
+    t.deepEqual(
+      q({ priorYearInQ1: typed }),
+      { query: { year: '2026', priorYearInQ1: sent } },
+      `"${typed}": whole đồng`
+    );
+  for (const typed of ['25.000.000,50', '2,5', '-1', 'x'])
+    t.deepEqual(
+      q({ priorYearInQ1: typed }),
+      { problems: { priorYearInQ1: 'citQuarters.problem.amount' } },
+      `"${typed}": not whole đồng`
+    );
+  t.deepEqual(
+    c.citReturnInputsOf({
+      year: '2026',
+      rate: '15',
+      nonDeductibleAccounts: '811-01,6428',
+    }),
+    {
+      year: '2026',
+      rate: '15',
+      nonDeductibleAccounts: ['811-01', '6428'],
+      priorYearInQ1: '',
+    },
+    'the address back into the form'
+  );
+  const brv = (details: Any) =>
+    new ApiError(422, 'BUSINESS_RULE_VIOLATION', '…', details);
+  t.deepEqual(
+    [
+      c.citReturnRefusalKey(
+        brv({ field: 'year', reason: 'CIT_RETURN_FORM_NOT_VERIFIED' })
+      ),
+      c.citReturnRefusalKey(
+        brv({ field: 'year', reason: 'CIT_RETURN_CALENDAR_YEAR_ONLY' })
+      ),
+      c.citReturnRefusalKey(brv({ field: 'region' })),
+      c.citReturnRefusalKey(
+        new ApiError(400, 'VALIDATION_ERROR', 'rate: …', { field: 'rate' })
+      ),
+    ],
+    [
+      'citReturn.refused.formNotVerified',
+      'citReturn.refused.calendarYearOnly',
+      'citQuarters.refused.notVietnam',
+      null,
+    ],
+    'the refusals of the question'
+  );
+  const sent = { year: '2026', nonDeductibleAccounts: '811-01,9999' };
+  t.deepEqual(
+    [
+      c.citReturnFieldProblem(
+        new ApiError(404, 'NOT_FOUND', '…', {
+          field: 'nonDeductibleAccounts[1]',
+        }),
+        sent
+      ),
+      c.citReturnFieldProblem(
+        new ApiError(400, 'VALIDATION_ERROR', '…', {
+          field: 'nonDeductibleAccounts[0]',
+        }),
+        sent
+      ),
+      c.citReturnFieldProblem(
+        new ApiError(400, 'VALIDATION_ERROR', '…', { field: 'rate' }),
+        sent
+      ),
+    ],
+    [
+      {
+        field: 'nonDeductibleAccounts',
+        key: 'citReturn.problem.accountMissing',
+        code: '9999',
+      },
+      {
+        field: 'nonDeductibleAccounts',
+        key: 'citReturn.problem.accountNotExpense',
+        code: '811-01',
+      },
+      { field: 'rate', key: 'citReturn.problem.rate' },
+    ],
+    'a refused account by its code; the rate'
+  );
+  const s = await import('../gallery/sample/citReturn');
+  const groups = c.notFilledGroups(s.CIT_RETURN_PAYABLE.notFilled);
+  t.equal(
+    groups.flatMap((g) => g.ids).length,
+    23,
+    'every line the books don’t fill, once'
+  );
+  t.ok(
+    groups.every((g) => g.group),
+    'each in a group with words'
+  );
+  t.equal(groups.length, 8, 'eight reasons, not 23 lines');
+  t.deepEqual(
+    s.CIT_RETURN_PAYABLE.appendices.map((a) => c.appendixCode(a.form)),
+    ['03-2', '03-3', '03-4', '03-5', '03-6', '03-8', '03-9'],
+    'the appendices by code'
+  );
+  const csv = c.citReturnCsv(s.CIT_RETURN_PAYABLE);
+  t.ok(
+    csv.includes('\r\nI1,') && csv.includes('result,payable,46000000.00'),
+    'CSV: each indicator, the result'
+  );
+  t.equal(
+    c.citReturnFileName(s.CIT_RETURN_PAYABLE),
+    'CIT-return-03-TNDN-2026.csv'
+  );
+  t.end();
+});
+
+for (const lang of LANGS) {
+  test(`ui r144 2b: the 03/TNDN page in ${lang}: one read of the address’s question; what is left to pay, the indicators, [B4], [G2], not filled, appendices, to look at`, async (t) => {
+    asOwner(lang);
+    const m = words(lang);
+    const calls: Any[] = [];
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2026&nonDeductibleAccounts=811-01',
+      mocks: returnMocks(calls),
+    });
+    try {
+      await settle(8);
+      t.deepEqual(
+        returnReads(calls),
+        [['cit-return', { year: '2026', nonDeductibleAccounts: '811-01' }]],
+        'one read, of the question in the address'
+      );
+      t.equal(
+        flat(page.one('cit-return-preview')),
+        m['vatReturn.preview'],
+        'the preview on top'
+      );
+      const result = flat(page.one('cit-return-result'));
+      t.ok(
+        result.startsWith(m['citReturn.result.payable'].split('{')[0]) &&
+          result.includes('46'),
+        `left to pay (${result})`
+      );
+      const rows = allNodes(page.root).filter((n) => n.props['data-indicator']);
+      t.equal(rows.length, 24, 'the 24 indicators the books fill');
+      const row = (id: string) =>
+        rows.find((r) => r.props['data-indicator'] === id)!;
+      t.ok(
+        flat(row('A1')).includes('Tổng lợi nhuận kế toán trước thuế'),
+        'the form’s Vietnamese label'
+      );
+      t.equal(
+        flat(row('A1')).includes(words('en')['citReturn.line.A1']),
+        lang === 'en',
+        'the reader’s words beside it outside Vietnamese'
+      );
+      t.ok(
+        flat(row('A1')).includes(m['citReturn.from.A1']),
+        '[A1]: from B02-DNN line 50'
+      );
+      const c7a = flat(
+        allNodes(row('C7a')).find((n) => n.props['data-test'] === 'value')!
+      );
+      t.equal(c7a, '20%', '[C7a]: a percent');
+      t.ok(
+        allNodes(row('C7a')).some((n) => n.props['data-test'] === 'secondary'),
+        '[C7a]: a secondary source'
+      );
+      const i1 = flat(
+        allNodes(row('I1')).find((n) => n.props['data-test'] === 'value')!
+      );
+      t.ok(/^46[.,\s  ]000[.,\s  ]000$/.test(i1), `[I1] in whole đồng (${i1})`);
+      t.ok(
+        flat(page.one('cit-return-b4')).includes('811-01'),
+        '[B4]: the account named'
+      );
+      const g2 = flat(page.one('cit-return-g2'));
+      t.ok(
+        g2.includes('JV-2026-0041') && g2.includes('JV-2026-0163'),
+        '[G2]: the payments counted'
+      );
+      t.ok(
+        flat(page.one('cit-return-g2-window')).length > 0,
+        '[G2]: the window to 31 March'
+      );
+      const nf = allNodes(page.one('cit-return-not-filled')!).filter(
+        (n) => n.props['data-ids']
+      );
+      t.equal(nf.length, 8, 'not filled: grouped by why');
+      t.ok(
+        flat(page.one('cit-return-not-filled')).includes(
+          m['citReturn.why.realEstate'].slice(0, 20)
+        ),
+        'in the reader’s words'
+      );
+      const ap = flat(page.one('cit-return-appendices'));
+      t.ok(
+        ap.includes(m['citReturn.appendix.03-2']) &&
+          ap.includes(m['citReturn.appendix.03-9']),
+        'the appendices, none filled'
+      );
+      t.ok(
+        flat(page.one('cit-return-issues')).includes(
+          m['citReturn.issue.rateCheck'].slice(0, 15)
+        ),
+        'the rate check, to look at'
+      );
+      t.ok(page.one('cit-return-print'), 'Print');
+      t.ok(page.one('csv'), 'CSV');
+    } finally {
+      page.unmount();
+    }
+    t.end();
+  });
+}
+
+test('ui r144 2c: the 03/TNDN page: the expense accounts ticked, a stated rate, Show: the question in the address, one more read', async (t) => {
+  asOwner('en');
+  const calls: Any[] = [];
+  const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+    route: '/cit-return?year=2026',
+    mocks: returnMocks(calls),
+  });
+  try {
+    await settle(8);
+    const boxes = page.byTest('cit-return-account');
+    t.deepEqual(
+      boxes.map((b) => b.props['data-code']),
+      ['6', '642', '6428', '811', '811-01'],
+      'the expense accounts with a number'
+    );
+    const tick = (code: string) => {
+      const box = allNodes(
+        boxes.find((b) => b.props['data-code'] === code)!
+      ).find((n) => n.tag === 'input')!;
+      for (const h of [box.props.onChange].flat())
+        if (typeof h === 'function')
+          (h as (e: unknown) => void)({ target: { checked: true } });
+    };
+    tick('811-01');
+    tick('6428');
+    fill(page.one('cit-return-rate'), '17');
+    await settle(2);
+    await page.click('cit-return-show');
+    await settle(8);
+    t.deepEqual(
+      returnReads(calls).map((c) => c[1]),
+      [
+        { year: '2026' },
+        { year: '2026', rate: '17', nonDeductibleAccounts: '811-01,6428' },
+      ],
+      'one read on open, one for the new question'
+    );
+    t.deepEqual(
+      page.router.currentRoute.value.query,
+      { year: '2026', rate: '17', nonDeductibleAccounts: '811-01,6428' },
+      'the question in the address'
+    );
+    fill(page.one('cit-return-rate'), '60');
+    await page.click('cit-return-show');
+    await settle(4);
+    t.equal(
+      page.one('cit-return-rate')?.props['aria-invalid'],
+      true,
+      '60%: said at the field'
+    );
+    t.equal(returnReads(calls).length, 2, 'and not read');
+  } finally {
+    page.unmount();
+  }
+  t.end();
+});
+
+test('ui r144 2d: the 03/TNDN page: a year before 2026, or a fiscal year not from 1 January, said in words without a read; the view’s refusals in words', async (t) => {
+  const m = words('en');
+  for (const [route, fy, key, year] of [
+    [
+      '/cit-return?year=2025',
+      '01-01',
+      'citReturn.refused.formNotVerified',
+      '2025',
+    ],
+    [
+      '/cit-return?year=2026',
+      '04-01',
+      'citReturn.refused.calendarYearOnly',
+      '',
+    ],
+  ] as const) {
+    const s = asOwner('en');
+    s.companyView = {
+      ...COMPANY_VIEW('Vietnam'),
+      fiscalYearStart: `${YEAR}-${fy}`,
+    } as Any;
+    const calls: Any[] = [];
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route,
+      mocks: returnMocks(calls),
+    });
+    try {
+      await settle(8);
+      t.equal(
+        flat(page.one('cit-return-refused')),
+        fillIn(m, key, { year }),
+        `${route}, year from ${fy}: in words`
+      );
+      t.equal(returnReads(calls).length, 0, 'nothing read');
+      t.notOk(page.one('cit-return-sheet'), 'no return');
+    } finally {
+      page.unmount();
+    }
+  }
+  asOwner('en');
+  for (const [err, test_, want] of [
+    [
+      new ApiError(
+        422,
+        'BUSINESS_RULE_VIOLATION',
+        'The company’s fiscal year …',
+        { field: 'year', reason: 'CIT_RETURN_CALENDAR_YEAR_ONLY' }
+      ),
+      'cit-return-refused',
+      m['citReturn.refused.calendarYearOnly'],
+    ],
+    [
+      new ApiError(
+        404,
+        'NOT_FOUND',
+        'nonDeductibleAccounts[0]: no account 811-01',
+        { field: 'nonDeductibleAccounts[0]' }
+      ),
+      'cit-return-accounts-problem',
+      fillIn(m, 'citReturn.problem.accountMissing', { code: '811-01' }),
+    ],
+  ] as const) {
+    const calls: Any[] = [];
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2026&nonDeductibleAccounts=811-01',
+      mocks: returnMocks(calls, () => err),
+    });
+    try {
+      await settle(8);
+      t.equal(flat(page.one(test_)), want, `the view’s ${err.code}: in words`);
+      t.notOk(page.one('cit-return-sheet'), 'no return');
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r144 2e: the 03/TNDN sheet: a loss said once, overpaid, a late payment’s entry; a stated rate and an account counted once; short of the 80%', async (t) => {
+  const m = words('en');
+  const s = await import('../gallery/sample/citReturn');
+  asOwner('en');
+  for (const [ret, check] of [
+    [
+      s.CIT_RETURN_LOSS,
+      (page: Any) => {
+        t.ok(
+          flat(page.one('cit-return-result')).startsWith(
+            m['citReturn.result.overpaid'].split('{')[0]
+          ),
+          'overpaid'
+        );
+        t.ok(
+          flat(page.one('cit-return-loss')).includes('150,000,000'),
+          'the loss, with 03-2'
+        );
+        t.notOk(
+          page.where('data-code', 'CIT_LOSS_YEAR').length,
+          'not again under To look at'
+        );
+        t.ok(
+          flat(page.one('cit-return-b4-none')) === m['citReturn.b4.none'],
+          '[B4]: no account named, said'
+        );
+        t.equal(
+          flat(page.one('cit-return-entry')),
+          'JV-2027-0019',
+          'the late payment’s entry'
+        );
+      },
+    ],
+    [
+      s.CIT_RETURN_STATED,
+      (page: Any) => {
+        const row = allNodes(page.root).find(
+          (n) => n.props['data-indicator'] === 'C8a'
+        )!;
+        t.ok(
+          flat(row).includes('15%') &&
+            allNodes(row).some((n) => n.props['data-test'] === 'stated'),
+          '[C8a]: 15%, the rate you gave'
+        );
+        t.ok(
+          flat(page.one('cit-return-b4-already')).includes('811-01'),
+          '[B4]: an account counted once'
+        );
+        t.ok(
+          flat(page.one('cit-return-provisional')).includes('11,040,000'),
+          'short of the 80%, by how much'
+        );
+        t.notOk(page.one('cit-return-issues'), 'nothing else to look at');
+      },
+    ],
+  ] as const) {
+    const page = await mountPage(path.join(pages, 'CitReturn.vue'), {
+      route: '/cit-return?year=2026',
+      mocks: returnMocks([], () => ret),
+    });
+    try {
+      await settle(8);
+      check(page);
+    } finally {
+      page.unmount();
+    }
+  }
+  t.end();
+});
+
+test('ui r144 2f: Reports → Vietnam: the CIT return, for a Vietnamese company; title, width, a viewer’s, the read log; routed; a gallery entry', async (t) => {
+  const nav = fs.readFileSync(path.join(src, 'lib/nav.ts'), 'utf8');
+  t.ok(
+    /to: '\/cit-return', key: 'nav.citReturn', vietnam: true/.test(nav),
+    'a report link, Vietnam only'
+  );
+  const n = await import('../src/lib/nav');
+  t.deepEqual(
+    [n.ROUTE_TITLES['cit-return'], n.PAGE_WIDTHS['cit-return']],
+    ['citReturn.title', 'full']
+  );
+  const c = await import('../src/lib/credentials');
+  t.ok(
+    c.VIEWER_PAGES.has('cit-return'),
+    'a viewer opens it (VIEWER_VIEWS has it)'
+  );
+  const m = words('en');
+  const tr = (k: string, p: Record<string, string | number> = {}) =>
+    (m[k] ?? k).replace(/\{(\w+)\}/g, (x, k2: string) =>
+      k2 in p ? String(p[k2]) : x
+    );
+  t.equal(
+    c.readText(tr, {
+      route: 'cit-return',
+      path: '/api/view/cit-return',
+      query: { year: '2026' },
+    } as Any),
+    `${m['nav.citReturn']}, 2026`,
+    'the read: by its year'
+  );
+  const router = fs.readFileSync(path.join(src, 'router.ts'), 'utf8');
+  t.ok(/name: 'cit-return', component: CitReturn/.test(router), 'routed');
+  t.ok(
+    fs.existsSync(path.resolve(src, '../gallery/entries/CitReturnSheet.ts')),
+    'a gallery entry'
+  );
+  for (const lang of LANGS) {
+    const w = words(lang);
+    const missing = Object.keys(words('en')).filter(
+      (k) => /^(citReturn\.|nav\.citReturn)/.test(k) && !(k in w)
+    );
+    t.deepEqual(missing, [], `${lang}: every 03/TNDN word`);
+  }
+  t.end();
+});
