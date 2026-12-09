@@ -71,10 +71,11 @@
 # part 3, core2 r122); 326 with #103 F's testUsPayrollImport (agent r185); 327
 # with testPitFinalisationFct (task 109q); 328 with the e-invoices page's
 # spec (task 114p); 329 with the TT99 pack's spec (tools r137); 330 with
-# testUsPayrollRound2 (#103 round 2, core r98).
+# testUsPayrollRound2 (#103 round 2, core r98); 331 with #114 6a-tools'
+# spec (tools r138).
 # Raise it when specs are added; lower it only with the change that
 # removes specs.
-MIN_SPEC_FILES=330
+MIN_SPEC_FILES=331
 
 # verifier-2 r84 note 1 (lead r98): the floor guards its own form. A value
 # that isn't a plain number (a pasted colour code, as master had from
