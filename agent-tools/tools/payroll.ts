@@ -10,8 +10,10 @@
  * PREVIEW until a Vietnamese accountant has reviewed the rules.
  */
 import { Fyo } from 'fyo';
+import { storedOrganizationType } from 'models/organizationType';
 import {
   VN_PAYROLL_ACCOUNTS,
+  vnPayrollAccountsFor,
   VN_PAYROLL_STATUS_NOTE,
 } from 'regional/payroll/vnRules';
 import { parseUnits, Units, ZERO } from '../decimal';
@@ -138,7 +140,12 @@ const accountOverrides = s.object({
   payable: s.optional(s.string({ max: 200, description: 'Default 3341.' })),
   bhxh: s.optional(s.string({ max: 200, description: 'Default 3383.' })),
   bhyt: s.optional(s.string({ max: 200, description: 'Default 3384.' })),
-  bhtn: s.optional(s.string({ max: 200, description: 'Default 3385.' })),
+  bhtn: s.optional(
+    s.string({
+      max: 200,
+      description: 'Default 3385 (3386 on a Circular 99 company, tt99).',
+    })
+  ),
   tradeUnion: s.optional(s.string({ max: 200, description: 'Default 3382.' })),
   pit: s.optional(s.string({ max: 200, description: 'Default 3335.' })),
 });
@@ -234,7 +241,7 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
   name: 'create_draft_vn_payroll_entry',
   kind: 'write',
   description:
-    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves; `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. Employees are anonymous codes.',
+    'PREVIEW (rules not yet reviewed by a Vietnamese accountant). Calculate a Vietnamese payroll run on the server (as calculate_vn_payroll, from the same inputs; amounts are never taken from the caller) and create its DRAFT journal entry, per account and never per employee: Dr expense / Cr 3341 the gross pay; Dr expense / Cr 3383, 3384, 3385 (and 3382 KPCĐ) the employer contributions; Dr 3341 / Cr 3383, 3384, 3385 the employee contributions; Dr 3341 / Cr 3335 the income tax withheld. 3341 is left with the net pay, which the bank transfer clears (Dr 3341 / Cr 1121-xx, through the bank line or create_draft_journal_entry). Accounts are TT133 leaves (on a Circular 99 company, tt99, unemployment insurance is 3386 instead of 3385); `accounts` replaces any of the defaults (e.g. a sub-account 3383-01). Returns the run (with status "preview") and the draft. Posts nothing: request_approval (or request_batch_approval), then submit_document. Employees are anonymous codes.',
   input: draftInput,
   async run(ctx, args: DraftArgs, call) {
     const { fyo } = ctx;
@@ -273,13 +280,15 @@ export const createDraftVnPayrollEntryTool: WriteTool = {
       }
       return found.name;
     };
+    // agent r187: the defaults on the company's chart (tt99: 3386 BHTN).
+    const defaults = vnPayrollAccountsFor(await storedOrganizationType(fyo));
     const acc = {} as Record<keyof typeof VN_PAYROLL_ACCOUNTS, string>;
     for (const key of Object.keys(VN_PAYROLL_ACCOUNTS) as Array<
       keyof typeof VN_PAYROLL_ACCOUNTS
     >) {
       const given = args.accounts?.[key]?.trim();
       acc[key] = await resolve(
-        given || VN_PAYROLL_ACCOUNTS[key],
+        given || defaults[key],
         given ? `accounts.${key}` : 'accounts'
       );
     }

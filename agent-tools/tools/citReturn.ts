@@ -39,7 +39,9 @@ import { requireVietnam } from './payroll';
 import { TAX_RETURN_PREVIEW_NOTE } from './pitReturn';
 import { getCitQuartersTool } from './citQuarters';
 import { findForm } from 'regional/forms';
+import { storedOrganizationType } from 'models/organizationType';
 import { assertFormForCompany, readStatutoryForm } from './forms';
+import { LEDGER_PNL_BASIS, LedgerPnl, vnPnlFromLedger } from './vnLedgerPnl';
 import { getTrialBalance } from './trialBalance';
 import { taxMoney as money } from './taxLedger';
 
@@ -241,15 +243,18 @@ export const getCitReturnTool: ReadTool = {
   name: 'get_cit_return',
   kind: 'read',
   description:
-    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. Vietnamese VND companies only; a company on Circular 99 (organization type tt99, #110) is refused until its own B02-DN: BUSINESS_RULE_VIOLATION, details.reason FORM_NOT_FOR_ORGANIZATION_TYPE; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
+    'Vietnam (#109 part 3, preview): the annual corporate income tax finalisation, 03/TNDN (Circular 89/2026/TT-BTC form, pp. 270–273), for a calendar `year` from 2026, read-only, by the form’s indicators with their Vietnamese labels. From the books: A1 the accounting profit before tax (B02-DNN line 50); B4 the non-deductible expenses on the accounts named in `nonDeductibleAccounts` (the chart marks none); B13 = A1 + B1 − B8, all in B14; C4 taxable income (a loss is 0, with `loss` for 03-2 in later years); C7/C7a at the general 20%, or C8/C8a at a stated `rate` (rates secondary); C9 = C17 = E1 = E the tax; G1 an overpayment on 3334 at 1 January; G2 the provisional payments for the year (get_cit_quarters’ payments settling the year’s own amounts, dated by 31 March of the next year: the form’s note 3); I1 = E1 + E5 − G1 − G2, `result` payable or overpaid. `notFilled` names every indicator the books don’t tell, `appendices` the 03-2 … 03-9 appendices (none filled). `provisional`: get_cit_quarters’ 80% check against E (CIT_PROVISIONAL_SHORT, secondary). Issues: CIT_RATE_CHECK when the year’s net revenue is at most 50 billion đồng and no rate is stated (lower rates may apply; secondary); CIT_MAY_BE_EXEMPT when the prior year’s total revenue (B02-DNN 10 + 21 + 31) is at most 1 billion đồng (Decree 141/2026 Art. 2, `exemption`, basis "reproduction"): the tax is not changed, since a subsidiary or linked company of a non-exempt one is excluded and only the owner knows. `preview` in every answer: a Vietnamese accountant must review it; Pacioli never files. Vietnamese VND companies only; a company on Circular 99 (organization type tt99, #110; agent r187): A1 and the net revenue are B02’s lines read from the ledger (511 − 521, 632, 515, 635, 641, 642, 711, 811; closing entries left out; any other income or expense account that moved, except 821, in A1’s `notCounted`), until Pacioli has its B02-DN; a year before 2026: BUSINESS_RULE_VIOLATION, details.reason CIT_RETURN_FORM_NOT_VERIFIED; a fiscal year not starting 1 January: CIT_RETURN_CALENDAR_YEAR_ONLY.',
   input: citReturn,
   async run(ctx, args: CitReturnArgs) {
     const { fyo } = ctx;
     await requireVietnam(fyo);
-    // #110: A1 is B02-DNN's line 50, a Circular 133 form: a Circular 99
-    // company is refused, as get_statutory_form refuses it the form.
+    // agent r187: a Circular 99 company (tt99) has no B02-DNN, so A1 and
+    // the net revenue are read from the ledger by B02's accounts
+    // (vnLedgerPnl.ts); any other company type B02-DNN doesn't apply to is
+    // refused, as get_statutory_form refuses it the form.
+    const tt99 = (await storedOrganizationType(fyo)) === 'tt99';
     const b02def = findForm('VN-B02-DNN');
-    if (b02def)
+    if (b02def && !tt99)
       await assertFormForCompany(
         fyo,
         b02def,
@@ -289,14 +294,25 @@ export const getCitReturnTool: ReadTool = {
     const from = `${y}-01-01`;
     const to = `${y}-12-31`;
 
-    // A1: B02-DNN line 50.
-    const b02 = (await readStatutoryForm(ctx, {
-      form: 'VN-B02-DNN',
-      fromDate: from,
-      toDate: to,
-    })) as Any;
-    const line = (code: string) =>
-      u(b02.out.lines.find((l: Any) => l.code === code)?.amounts?.current);
+    // A1: B02-DNN line 50 (tt99: the same line from the ledger).
+    let line: (code: string) => Units;
+    let ledgerPnl: LedgerPnl | null = null;
+    if (tt99) {
+      const pnl = await vnPnlFromLedger(ctx, from, to);
+      ledgerPnl = pnl;
+      line = (code) => pnl.lines[code] ?? ZERO;
+    } else {
+      const b02 = (await readStatutoryForm(ctx, {
+        form: 'VN-B02-DNN',
+        fromDate: from,
+        toDate: to,
+      })) as {
+        out: { lines: { code: string; amounts?: { current?: unknown } }[] };
+      };
+      line = (code) =>
+        u(b02.out.lines.find((l) => l.code === code)?.amounts?.current);
+    }
+    const b02Name = tt99 ? 'B02 (from the ledger)' : 'B02-DNN';
     const a1 = line('50');
     const netRevenue = line('10');
 
@@ -430,7 +446,7 @@ export const getCitReturnTool: ReadTool = {
         code: 'CIT_RATE_CHECK',
         basis: 'secondary',
         netRevenue: money(netRevenue),
-        message: `The year’s net revenue (B02-DNN line 10) is ${money(
+        message: `The year’s net revenue (${b02Name} line 10) is ${money(
           netRevenue
         )} đồng, at most 50 billion: a lower rate (15% or 17%) may apply under the CIT law in force (secondary, not read). The tax is at the general 20%; state \`rate\` once an accountant confirms the company’s rate.`,
       });
@@ -480,7 +496,12 @@ export const getCitReturnTool: ReadTool = {
           a1,
           {
             ...books,
-            from: 'B02-DNN line 50',
+            from: tt99
+              ? `line 50 of B02, ${LEDGER_PNL_BASIS}`
+              : 'B02-DNN line 50',
+            ...(ledgerPnl?.notCounted.length
+              ? { notCounted: ledgerPnl.notCounted }
+              : {}),
           }
         ),
         ind(
@@ -624,7 +645,7 @@ export const getCitReturnTool: ReadTool = {
         ),
       },
       issues,
-      note: `From the books for ${y}: B02-DNN, 3334 and the accounts named. ${TAX_RETURN_PREVIEW_NOTE}`,
+      note: `From the books for ${y}: ${b02Name}, 3334 and the accounts named. ${TAX_RETURN_PREVIEW_NOTE}`,
     };
   },
 };

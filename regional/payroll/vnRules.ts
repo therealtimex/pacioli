@@ -164,5 +164,19 @@ export const VN_PAYROLL_ACCOUNTS = {
   pit: '3335',
 } as const;
 
+/**
+ * agent r187: the payroll accounts on the company's chart. Circular 99/2025
+ * (organization type tt99) keeps unemployment insurance (bảo hiểm thất
+ * nghiệp) on 3386, as Circular 200 did; Circular 133's 3385 isn't in its
+ * chart. The other accounts have the same codes on both.
+ */
+export function vnPayrollAccountsFor(
+  organizationType: string | null | undefined
+): Record<keyof typeof VN_PAYROLL_ACCOUNTS, string> {
+  return organizationType === 'tt99'
+    ? { ...VN_PAYROLL_ACCOUNTS, bhtn: '3386' }
+    : { ...VN_PAYROLL_ACCOUNTS };
+}
+
 export const VN_PAYROLL_STATUS_NOTE =
   'Bản xem trước, cần kế toán rà soát. Preview, needs local review: the rates, caps, deductions and brackets come from the decrees and resolutions named with each rule and have not yet been reviewed by a Vietnamese accountant.';

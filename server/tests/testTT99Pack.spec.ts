@@ -802,7 +802,6 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
       'print_statutory_form',
       { form: 'VN-B02-DNN', fromDate: '2026-01-01', toDate: '2026-12-31' },
     ],
-    ['get_cit_return', { year: 2026 }],
   ] as [string, Json][]) {
     const out = await refusal(tt99, tool, input);
     t.deepEqual(
@@ -815,6 +814,17 @@ test("6. a tt99 company with 521 and 641: TT133's forms don't apply, and they an
       `${tool}: names Circular 99 and #110 (${out.message})`
     );
   }
+
+  // agent r187: 03/TNDN answers a tt99 company, A1 from the ledger by
+  // B02's accounts (server/tests/testTt99TaxPreviews.spec.ts pins it).
+  const cit = (await invokeAgentTool(tt99, 'get_cit_return', { year: 2026 }))
+    .result as Json;
+  t.ok(
+    /ledger/.test(
+      String((cit.indicators as Json[]).find((i) => i.id === 'A1')?.from ?? '')
+    ),
+    'get_cit_return 2026: answered, A1 from the ledger'
+  );
 
   const tt133 = await company({ country: 'Vietnam' });
   const own = (
