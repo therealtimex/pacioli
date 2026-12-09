@@ -1,0 +1,265 @@
+/**
+ * issue 114 (task 114p, round 4): Vietnam's e-invoices, as the view
+ * `GET /api/view/einvoices` (agent-tools get_einvoice_status) gives them.
+ * The states, the reasons an invoice isn't issued, the codes Pacioli
+ * itself writes on a refusal, and the record's events, each with its words
+ * (locales `einv.*`). Read-only: the page never sends or queues, except the
+ * owner's retry (`POST /api/einvoices/:invoice/retry`).
+ */
+import type { DocumentTone } from './statusTone';
+
+export const EINVOICE_STATES = [
+  'issued',
+  'awaiting-code',
+  'queued',
+  'sending',
+  'refused',
+  'unknown',
+  'not-queued-yet',
+  'not-issued',
+] as const;
+export type EInvoiceState = typeof EINVOICE_STATES[number];
+
+export const EINVOICE_REASONS = [
+  'einvoicing-off',
+  'draft',
+  'cancelled',
+  'no-date',
+  'before-einvoice-from',
+  'credit-note',
+  'till-sale',
+  'has-series',
+  'not-signed',
+] as const;
+export type EInvoiceReason = typeof EINVOICE_REASONS[number];
+
+/** The codes Pacioli writes itself when nothing was sent (with words). */
+export const PACIOLI_CODES = [
+  'PACIOLI_NO_PROVIDER',
+  'PACIOLI_NO_CREDENTIALS',
+  'PACIOLI_NOT_POSTED',
+] as const;
+
+/** The record's events (issues.ts `update`), each with words. */
+export const EINVOICE_EVENTS = [
+  'queued',
+  'sending',
+  'looking-up',
+  'issued',
+  'awaiting-code',
+  'authority-code',
+  'refused',
+  'unknown',
+  'not-found',
+  'not-sent',
+  'interrupted',
+  'retry',
+] as const;
+
+export interface EInvoiceEvent {
+  at: string;
+  event: string;
+  detail?: Record<string, unknown>;
+}
+
+export interface EInvoiceIssue {
+  name: string;
+  kind: string;
+  provider: string;
+  clientRef: string;
+  status: string;
+  attempts: number;
+  series: string | null;
+  number: string | null;
+  issuedAt: string | null;
+  lookupCode: string | null;
+  authorityCode: string | null;
+  providerRef: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  events: EInvoiceEvent[];
+}
+
+export type EInvoicing =
+  | { on: false }
+  | {
+      on: true;
+      provider: string;
+      providerInstalled: boolean;
+      environment: string;
+      template: string | null;
+      series: string | null;
+      from: string;
+    };
+
+export interface EInvoiceEntry {
+  invoice: string;
+  date: string | null;
+  party: string | null;
+  grandTotal: string;
+  currency: string | null;
+  state: EInvoiceState | string;
+  reason: EInvoiceReason | string | null;
+  reasonText: string | null;
+  issue: EInvoiceIssue | null;
+}
+
+/** `?invoice=`: one invoice. */
+export type EInvoiceOne = { einvoicing: EInvoicing } & EInvoiceEntry;
+
+/** The list. */
+export interface EInvoiceList {
+  einvoicing: EInvoicing;
+  counts?: Record<string, number>;
+  total?: number;
+  truncated?: boolean;
+  invoices?: EInvoiceEntry[];
+}
+
+const known = <T extends string>(list: readonly T[], v: unknown): v is T =>
+  typeof v === 'string' && (list as readonly string[]).includes(v);
+
+export const isEInvoiceState = (v: unknown): v is EInvoiceState =>
+  known(EINVOICE_STATES, v);
+
+/** A state's word key; one the page doesn't know: null (shown as given). */
+export const stateKey = (s: unknown) =>
+  isEInvoiceState(s) ? `einv.state.${s}` : null;
+/** What a state means for the owner, a sentence. */
+export const stateHelpKey = (s: unknown) =>
+  isEInvoiceState(s) ? `einv.stateHelp.${s}` : null;
+export const reasonKey = (r: unknown) =>
+  known(EINVOICE_REASONS, r) ? `einv.reason.${r}` : null;
+export const codeKey = (c: unknown) =>
+  known(PACIOLI_CODES, c) ? `einv.code.${c}` : null;
+export const eventKey = (e: unknown) =>
+  known(EINVOICE_EVENTS, e) ? `einv.event.${e}` : null;
+
+/**
+ * task 114p v2 (Product/UX S3 8): a state's word key for this entry. A
+ * draft is "Not issued yet", not "Not issued": once posted, it's issued.
+ */
+export function entryStateKey(e: Pick<EInvoiceEntry, 'state' | 'reason'>) {
+  if (e.state === 'not-issued' && e.reason === 'draft')
+    return 'einv.state.notYet';
+  return stateKey(e.state);
+}
+
+/** Pacioli's own code: nothing was sent to the provider. */
+export const isOwnCode = (c: unknown) => codeKey(c) !== null;
+
+/**
+ * task 114p v2 (Product/UX S3 6, verifier note 2): why an e-invoice's
+ * outcome isn't known, in words by cause; the server's own text is shown
+ * small under them. Read from the worker's messages (issues.ts).
+ */
+export const UNKNOWN_CAUSES = [
+  'timeout',
+  'unreachable',
+  'interrupted',
+  'lookupNone',
+  'oddAnswer',
+  'unclear',
+] as const;
+export function unknownCauseKey(message: string | null | undefined): string {
+  const m = String(message ?? '');
+  const cause: typeof UNKNOWN_CAUSES[number] = /^timeout\b/i.test(m)
+    ? 'timeout'
+    : /server stopped/i.test(m)
+    ? 'interrupted'
+    : /lookup found none/i.test(m)
+    ? 'lookupNone'
+    : /neither issued nor refused/i.test(m)
+    ? 'oddAnswer'
+    : /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ECONNRESET|EHOSTUNREACH|ETIMEDOUT|connect|socket|network/i.test(
+        m
+      )
+    ? 'unreachable'
+    : 'unclear';
+  return `einv.unknownCause.${cause}`;
+}
+
+/**
+ * task 114p v2 (Product/UX S3 3): after the owner tries again, what the
+ * page read back, in words: issued, refused again, still no answer, or
+ * queued.
+ */
+export function retriedKey(state: unknown): string {
+  switch (state) {
+    case 'issued':
+    case 'awaiting-code':
+      return 'einv.retry.done.issued';
+    case 'refused':
+      return 'einv.retry.done.refused';
+    case 'unknown':
+      return 'einv.retry.done.unknown';
+    default:
+      return 'einv.retry.done.queued';
+  }
+}
+
+/**
+ * The states the list's filter offers: not `not-issued`, which the view
+ * never lists (its list holds records and posted invoices waiting).
+ */
+export const LIST_STATES = EINVOICE_STATES.filter((s) => s !== 'not-issued');
+
+/** A state's colour: issued success, refused danger, waiting warning. */
+export function einvoiceTone(s: unknown): DocumentTone | 'warning' {
+  switch (s) {
+    case 'issued':
+      return 'success';
+    case 'refused':
+      return 'danger';
+    case 'unknown':
+    case 'awaiting-code':
+      return 'warning';
+    case 'queued':
+    case 'sending':
+    case 'not-queued-yet':
+      return 'info';
+    default:
+      return 'outline';
+  }
+}
+
+/** The owner retries a refused or unknown one (the route's rule). */
+export const retryable = (s: unknown) => s === 'refused' || s === 'unknown';
+
+/** Issued with its number (series and number, or awaiting the code). */
+export const hasNumber = (e: EInvoiceEntry) =>
+  !!e.issue && !!(e.issue.series || e.issue.number);
+
+/** The counts shown: every state with at least one, in the states' order. */
+export function countsShown(
+  counts: Record<string, number> | undefined
+): { state: EInvoiceState; count: number }[] {
+  if (!counts) return [];
+  return EINVOICE_STATES.filter((s) => (counts[s] ?? 0) > 0).map((s) => ({
+    state: s,
+    count: counts[s],
+  }));
+}
+
+/** The address's filters, as the view takes them (an odd value: unset). */
+export function filtersOf(query: Record<string, unknown>): {
+  state: EInvoiceState | null;
+  from: string | null;
+  to: string | null;
+} {
+  const one = (v: unknown) =>
+    typeof v === 'string' ? v : Array.isArray(v) ? v[0] : null;
+  const date = (v: unknown) => {
+    const s = one(v);
+    return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  };
+  const st = one(query.state);
+  return {
+    state: isEInvoiceState(st) ? st : null,
+    from: date(query.from),
+    to: date(query.to),
+  };
+}
+
+/** The view's `limit` (its default). */
+export const EINVOICE_LIMIT = 200;

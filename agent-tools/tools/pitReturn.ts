@@ -145,7 +145,7 @@ const pitReturnInput = s.object({
 });
 type PitReturnArgs = InferShape<typeof pitReturnInput.shape>;
 
-interface Person {
+export interface Person {
   code: string;
   resident: boolean;
   months: Set<string>;
@@ -153,6 +153,246 @@ interface Person {
   assessable: Units;
   exempt: Units;
   pit: Units;
+  /** #109q: for the annual annex 05-1/BK-QTT-TNCN. */
+  insurance: Units;
+  familyDeduction: Units;
+  dependants: number;
+}
+
+type RunInput = PitReturnArgs['runs'][number];
+
+/**
+ * #109q (shared with get_pit_finalisation): the runs recalculated by #40's
+ * rules, per anonymous code over the period, and the tax per payroll month.
+ * A run outside [fromDate, toDate], a run #40 refuses, or a code that is a
+ * resident in one run and not in another is an issue.
+ */
+export function collectRuns(
+  inputs: RunInput[],
+  fromDate: string,
+  toDate: string,
+  periodLabel: string
+): {
+  people: Map<string, Person>;
+  byMonth: Map<string, Units>;
+  issues: FieldIssue[];
+} {
+  const issues: FieldIssue[] = [];
+  const runs: { index: number; run: PayrollRun }[] = [];
+  for (const [i, input] of inputs.entries()) {
+    const month = `${input.period}-01`;
+    if (
+      !/^\d{4}-\d{2}$/.test(input.period) ||
+      month < fromDate ||
+      month > toDate
+    ) {
+      issues.push({
+        field: `runs[${i}].period`,
+        message: `${input.period} is not a month of ${periodLabel}`,
+      });
+      continue;
+    }
+    const out = calculateVnPayroll(input);
+    if (!out.ok)
+      for (const x of out.issues)
+        issues.push({ field: `runs[${i}].${x.field}`, message: x.message });
+    else runs.push({ index: i, run: out.run });
+  }
+  const people = new Map<string, Person>();
+  const byMonth = new Map<string, Units>();
+  for (const { index, run } of runs) {
+    byMonth.set(
+      run.period,
+      (byMonth.get(run.period) ?? ZERO) + u(run.totals.pit)
+    );
+    for (const [j, row] of run.rows.entries()) {
+      const p0 = people.get(row.code);
+      if (p0 && p0.resident !== row.resident) {
+        issues.push({
+          field: `runs[${index}].employees[${j}].resident`,
+          message: `${row.code} is ${
+            p0.resident ? 'a resident' : 'a non-resident'
+          } in another run of ${periodLabel}; a person is one or the other for the return`,
+        });
+        continue;
+      }
+      const person = p0 ?? {
+        code: row.code,
+        resident: row.resident,
+        months: new Set<string>(),
+        taxable: ZERO,
+        assessable: ZERO,
+        exempt: ZERO,
+        pit: ZERO,
+        insurance: ZERO,
+        familyDeduction: ZERO,
+        dependants: 0,
+      };
+      person.months.add(run.period);
+      person.taxable += u(row.taxableIncome);
+      person.assessable += u(row.assessableIncome);
+      person.exempt += u(row.amounts.grossPay) - u(row.taxableIncome);
+      person.pit += u(row.amounts.pit);
+      person.insurance += u(row.employeeInsurance);
+      person.familyDeduction += u(row.familyDeduction);
+      person.dependants = Math.max(person.dependants, row.dependants);
+      people.set(row.code, person);
+    }
+  }
+  return { people, byMonth, issues };
+}
+
+/**
+ * #109q (shared with get_pit_finalisation): the payroll periods' tax tied to
+ * the withholdings credited to 3335 (see the file's head), over `months`.
+ */
+export async function pitLedgerTie(
+  fyo: Fyo,
+  opts: {
+    pitAccount?: string;
+    fromDate: string;
+    toDate: string;
+    months: Set<string>;
+    byMonth: Map<string, Units>;
+    periodLabel: string;
+    otherCode: string;
+    otherWord: string;
+  }
+) {
+  const code = opts.pitAccount ?? VN_PAYROLL_ACCOUNTS.pit;
+  const account = await getAccountByCode(fyo, code);
+  if (!account)
+    throw fieldError(
+      'pitAccount',
+      `no account ${code} in this company's chart`,
+      'NOT_FOUND'
+    );
+  const payable = await getAccountByCode(fyo, VN_PAYROLL_ACCOUNTS.payable);
+  const kinds = await accountKinds(fyo);
+  // r183 (S3-1): a quarter's withholdings may be posted after it (a
+  // September payroll posted in October), so read around the quarter.
+  const docs = await taxDocs(
+    fyo,
+    account.name,
+    shift(opts.fromDate, -92),
+    shift(opts.toDate, 183)
+  );
+  const inPeriod = (d: string) => d >= opts.fromDate && d <= opts.toDate;
+  const ledgerByMonth = new Map<string, Units>();
+  const withholdings: Record<string, unknown>[] = [];
+  const latePostings: Record<string, unknown>[] = [];
+  const otherPeriod: Record<string, unknown>[] = [];
+  const payments: Record<string, unknown>[] = [];
+  const differences: Record<string, unknown>[] = [];
+  for (const doc of docs) {
+    // A withholding: 3335 credited in an entry that posts to 3341 (the
+    // payroll entry, where 3341 nets to the net pay, or a separate
+    // Dr 3341 / Cr 3335).
+    const on3341 = !!payable && (doc.other.get(payable.name) ?? ZERO) !== ZERO;
+    if (doc.owed > ZERO && on3341) {
+      const posted = doc.date.slice(0, 7);
+      const period =
+        doc.schemaName === 'JournalEntry'
+          ? await payrollPeriodOf(fyo, doc.name)
+          : null;
+      const m = period ?? posted;
+      const row = docRow(doc, {
+        month: m,
+        monthFrom: period ? 'payrollPeriod' : 'postingDate',
+        postedIn: posted,
+      });
+      if (opts.months.has(m)) {
+        ledgerByMonth.set(m, (ledgerByMonth.get(m) ?? ZERO) + doc.owed);
+        withholdings.push(row);
+        if (posted > m) latePostings.push(row);
+      } else if (inPeriod(doc.date)) otherPeriod.push(row);
+      continue;
+    }
+    // Payments and other entries: by posting date, in the quarter.
+    if (!inPeriod(doc.date)) continue;
+    if (doc.owed < ZERO && onlyAgainst(doc, kinds.money))
+      payments.push(docRow(doc, { kind: 'payment' }));
+    else
+      differences.push(
+        docRow(doc, {
+          why: 'on 3335 but neither a withholding (in an entry on 3341) nor a payment (against bank or cash alone)',
+        })
+      );
+  }
+  const months = [...new Set([...opts.byMonth.keys(), ...ledgerByMonth.keys()])]
+    .sort()
+    .map((m) => {
+      const runsTax = opts.byMonth.get(m) ?? ZERO;
+      const ledger = ledgerByMonth.get(m) ?? ZERO;
+      return {
+        month: m,
+        fromRuns: money(runsTax),
+        ledger: money(ledger),
+        difference: money(ledger - runsTax),
+        ties: ledger === runsTax,
+      };
+    });
+  const ledgerTotal = [...ledgerByMonth.values()].reduce((a, b) => a + b, ZERO);
+  const ties = differences.length === 0 && months.every((m) => m.ties);
+  const out: Record<string, unknown>[] = [];
+  const named = (rows: Record<string, unknown>[]) =>
+    rows
+      .map(
+        (d) =>
+          `${String(d.name)} (payroll ${String(d.month)}, posted ${String(
+            d.date
+          )})`
+      )
+      .join('; ');
+  if (latePostings.length)
+    out.push({
+      code: 'PIT_POSTED_LATE',
+      entries: latePostings.map((d) => d.name),
+      message: `Counted in their payroll month, though posted later: ${named(
+        latePostings
+      )}. The return takes the tax in the payroll month; an accountant confirms the month the pay was paid in.`,
+    });
+  if (otherPeriod.length)
+    out.push({
+      code: opts.otherCode,
+      entries: otherPeriod.map((d) => d.name),
+      message: `Posted in ${opts.periodLabel} but for another ${
+        opts.otherWord
+      }'s payroll, so left out: ${named(otherPeriod)}.`,
+    });
+  if (!ties)
+    out.push({
+      code: 'LEDGER_DIFFERS',
+      months: months.filter((m) => !m.ties).map((m) => m.month),
+      entries: differences.map((d) => d.name),
+      message: `The ledger differs from the runs: ${[
+        ...months
+          .filter((m) => !m.ties)
+          .map(
+            (m) =>
+              `${m.month}: ${code} withheld ${m.ledger} against the runs' ${m.fromRuns}`
+          ),
+        ...differences.map(
+          (d) =>
+            `${String(d.name)} (${String(
+              d.date
+            )}) is on ${code} but is neither a withholding nor a payment`
+        ),
+      ].join('; ')}.`,
+    });
+
+  return {
+    code,
+    ties,
+    ledgerTotal,
+    months,
+    withholdings,
+    latePostings,
+    otherPeriod,
+    differences,
+    payments,
+    issues: out,
+  };
 }
 
 export const getPitReturnTool: ReadTool = {
@@ -192,62 +432,12 @@ export const getPitReturnTool: ReadTool = {
       );
 
     // The runs, recalculated.
-    const issues: FieldIssue[] = [];
-    const runs: { index: number; run: PayrollRun }[] = [];
-    for (const [i, input] of args.runs.entries()) {
-      const month = `${input.period}-01`;
-      if (
-        !/^\d{4}-\d{2}$/.test(input.period) ||
-        month < p.fromDate ||
-        month > p.toDate
-      ) {
-        issues.push({
-          field: `runs[${i}].period`,
-          message: `${input.period} is not a month of ${args.period}`,
-        });
-        continue;
-      }
-      const out = calculateVnPayroll(input);
-      if (!out.ok)
-        for (const x of out.issues)
-          issues.push({ field: `runs[${i}].${x.field}`, message: x.message });
-      else runs.push({ index: i, run: out.run });
-    }
-    const people = new Map<string, Person>();
-    const byMonth = new Map<string, Units>();
-    for (const { index, run } of runs) {
-      byMonth.set(
-        run.period,
-        (byMonth.get(run.period) ?? ZERO) + u(run.totals.pit)
-      );
-      for (const [j, row] of run.rows.entries()) {
-        const p0 = people.get(row.code);
-        if (p0 && p0.resident !== row.resident) {
-          issues.push({
-            field: `runs[${index}].employees[${j}].resident`,
-            message: `${row.code} is ${
-              p0.resident ? 'a resident' : 'a non-resident'
-            } in another run of the quarter; a person is one or the other for the return`,
-          });
-          continue;
-        }
-        const person = p0 ?? {
-          code: row.code,
-          resident: row.resident,
-          months: new Set<string>(),
-          taxable: ZERO,
-          assessable: ZERO,
-          exempt: ZERO,
-          pit: ZERO,
-        };
-        person.months.add(run.period);
-        person.taxable += u(row.taxableIncome);
-        person.assessable += u(row.assessableIncome);
-        person.exempt += u(row.amounts.grossPay) - u(row.taxableIncome);
-        person.pit += u(row.amounts.pit);
-        people.set(row.code, person);
-      }
-    }
+    const { people, byMonth, issues } = collectRuns(
+      args.runs,
+      p.fromDate,
+      p.toDate,
+      args.period
+    );
     if (issues.length) throw validationError(issues);
 
     // The indicators.
@@ -335,139 +525,34 @@ export const getPitReturnTool: ReadTool = {
     ];
 
     // The ledger tie: 3335.
-    const code = args.pitAccount ?? VN_PAYROLL_ACCOUNTS.pit;
-    const account = await getAccountByCode(fyo, code);
-    if (!account)
-      throw fieldError(
-        'pitAccount',
-        `no account ${code} in this company's chart`,
-        'NOT_FOUND'
-      );
-    const payable = await getAccountByCode(fyo, VN_PAYROLL_ACCOUNTS.payable);
-    const kinds = await accountKinds(fyo);
-    // r183 (S3-1): a quarter's withholdings may be posted after it (a
-    // September payroll posted in October), so read around the quarter.
-    const docs = await taxDocs(
-      fyo,
-      account.name,
-      shift(p.fromDate, -92),
-      shift(p.toDate, 183)
-    );
-    const inQuarter = (d: string) => d >= p.fromDate && d <= p.toDate;
     const quarterMonths = new Set(
       [0, 1, 2].map((i) => {
         const m = Number(p.fromDate.slice(5, 7)) + i;
         return `${p.fromDate.slice(0, 4)}-${String(m).padStart(2, '0')}`;
       })
     );
-    const ledgerByMonth = new Map<string, Units>();
-    const withholdings: Record<string, unknown>[] = [];
-    const latePostings: Record<string, unknown>[] = [];
-    const otherQuarter: Record<string, unknown>[] = [];
-    const payments: Record<string, unknown>[] = [];
-    const differences: Record<string, unknown>[] = [];
-    for (const doc of docs) {
-      // A withholding: 3335 credited in an entry that posts to 3341 (the
-      // payroll entry, where 3341 nets to the net pay, or a separate
-      // Dr 3341 / Cr 3335).
-      const on3341 =
-        !!payable && (doc.other.get(payable.name) ?? ZERO) !== ZERO;
-      if (doc.owed > ZERO && on3341) {
-        const posted = doc.date.slice(0, 7);
-        const period =
-          doc.schemaName === 'JournalEntry'
-            ? await payrollPeriodOf(fyo, doc.name)
-            : null;
-        const m = period ?? posted;
-        const row = docRow(doc, {
-          month: m,
-          monthFrom: period ? 'payrollPeriod' : 'postingDate',
-          postedIn: posted,
-        });
-        if (quarterMonths.has(m)) {
-          ledgerByMonth.set(m, (ledgerByMonth.get(m) ?? ZERO) + doc.owed);
-          withholdings.push(row);
-          if (posted > m) latePostings.push(row);
-        } else if (inQuarter(doc.date)) otherQuarter.push(row);
-        continue;
-      }
-      // Payments and other entries: by posting date, in the quarter.
-      if (!inQuarter(doc.date)) continue;
-      if (doc.owed < ZERO && onlyAgainst(doc, kinds.money))
-        payments.push(docRow(doc, { kind: 'payment' }));
-      else
-        differences.push(
-          docRow(doc, {
-            why: 'on 3335 but neither a withholding (in an entry on 3341) nor a payment (against bank or cash alone)',
-          })
-        );
-    }
-    const months = [...new Set([...byMonth.keys(), ...ledgerByMonth.keys()])]
-      .sort()
-      .map((m) => {
-        const runsTax = byMonth.get(m) ?? ZERO;
-        const ledger = ledgerByMonth.get(m) ?? ZERO;
-        return {
-          month: m,
-          fromRuns: money(runsTax),
-          ledger: money(ledger),
-          difference: money(ledger - runsTax),
-          ties: ledger === runsTax,
-        };
-      });
-    const ledgerTotal = [...ledgerByMonth.values()].reduce(
-      (a, b) => a + b,
-      ZERO
-    );
-    const ties = differences.length === 0 && months.every((m) => m.ties);
-    const out: Record<string, unknown>[] = [];
-    const named = (rows: Record<string, unknown>[]) =>
-      rows
-        .map(
-          (d) =>
-            `${String(d.name)} (payroll ${String(d.month)}, posted ${String(
-              d.date
-            )})`
-        )
-        .join('; ');
-    if (latePostings.length)
-      out.push({
-        code: 'PIT_POSTED_LATE',
-        entries: latePostings.map((d) => d.name),
-        message: `Counted in their payroll month, though posted later: ${named(
-          latePostings
-        )}. The return takes the tax in the payroll month; an accountant confirms the month the pay was paid in.`,
-      });
-    if (otherQuarter.length)
-      out.push({
-        code: 'PIT_OTHER_QUARTER',
-        entries: otherQuarter.map((d) => d.name),
-        message: `Posted in ${
-          args.period
-        } but for another quarter's payroll, so left out: ${named(
-          otherQuarter
-        )}.`,
-      });
-    if (!ties)
-      out.push({
-        code: 'LEDGER_DIFFERS',
-        months: months.filter((m) => !m.ties).map((m) => m.month),
-        entries: differences.map((d) => d.name),
-        message: `The ledger differs from the runs: ${[
-          ...months
-            .filter((m) => !m.ties)
-            .map(
-              (m) =>
-                `${m.month}: ${code} withheld ${m.ledger} against the runs' ${m.fromRuns}`
-            ),
-          ...differences.map(
-            (d) =>
-              `${String(d.name)} (${String(
-                d.date
-              )}) is on ${code} but is neither a withholding nor a payment`
-          ),
-        ].join('; ')}.`,
-      });
+    const tie = await pitLedgerTie(fyo, {
+      pitAccount: args.pitAccount,
+      fromDate: p.fromDate,
+      toDate: p.toDate,
+      months: quarterMonths,
+      byMonth,
+      periodLabel: args.period,
+      otherCode: 'PIT_OTHER_QUARTER',
+      otherWord: 'quarter',
+    });
+    const {
+      code,
+      ties,
+      ledgerTotal,
+      months,
+      withholdings,
+      latePostings,
+      differences,
+      payments,
+    } = tie;
+    const otherQuarter = tie.otherPeriod;
+    const out = tie.issues;
 
     return {
       preview: TAX_RETURN_PREVIEW_NOTE,

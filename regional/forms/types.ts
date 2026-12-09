@@ -275,6 +275,12 @@ export interface FormDefinition {
     accountCodes?: string[];
     /** Accounts (by name) the chart must have, for charts without codes. */
     accountNames?: string[];
+    /**
+     * #110: organization types the form is not for, though the chart has
+     * the accounts above (Circular 133's forms on a Circular 99 company,
+     * whose chart also has 911 and 4212). Such a company is refused it.
+     */
+    exceptOrganizationTypes?: string[];
   };
   lines: FormLine[];
   /** Ties the form must hold (see FormCheck). */
