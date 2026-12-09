@@ -35,7 +35,7 @@ export function parseVatTemplateName(
   return { category: match[1] as VatCategory, side: match[2] as 'OUT' | 'IN' };
 }
 
-function categoryRate(category: VatCategory): number {
+export function categoryRate(category: VatCategory): number {
   const rate = Number(category);
   return Number.isNaN(rate) ? 0 : rate;
 }

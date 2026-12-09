@@ -98,6 +98,8 @@ export const VIEWER_PAGES: ReadonlySet<string> = new Set([
   'vat-return',
   'pit-return',
   'cit-quarters',
+  'einvoices',
+  'einvoice',
   // task 99 v2 (lead's decision): Schedule C reads like the tax pages.
   'schedule-c',
   'gst-register',

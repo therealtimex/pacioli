@@ -12,6 +12,13 @@
  *   expense account outside those (611, 631 under the periodic method) with
  *   a movement is refused: TT133 transfers those to inventory or 632 first,
  *   not to 911.
+ * - Vietnam, Circular 99/2025 (#110; the tt99 organization type, on the
+ *   same 911 and 4212): the same three entries, with 521 (revenue
+ *   deductions) in the first and 641 (selling costs) in the second. Its
+ *   production accounts (621, 622, 623, 627) go to 154 first, so a movement
+ *   on them is refused as 611 and 631 are. Appendix II moves 521 into 511
+ *   before 511 goes to 911; closing it to 911 in the same entry leaves 911
+ *   and 4212 where that would.
  * - Elsewhere: every income and expense account of the chart is closed to
  *   its retained-earnings account in one entry ("Retained Earnings" when
  *   the chart has it; otherwise the caller names it).
@@ -53,6 +60,39 @@ export const TT133_CLOSING = {
   income: ['511', '515', '711'],
   expense: ['632', '635', '642', '811', '821'],
 } as const;
+
+/**
+ * #110: Circular 99/2025 (Appendix II): what closes to 911, and where 911
+ * goes. The same as TT133's, with 521 and 641, which TT133's chart has not.
+ */
+export const TT99_CLOSING = {
+  summary: '911',
+  retained: '4212',
+  income: ['511', '515', '521', '711'],
+  expense: ['632', '635', '641', '642', '811', '821'],
+} as const;
+
+type VnClosingRules = {
+  summary: string;
+  retained: string;
+  income: readonly string[];
+  expense: readonly string[];
+};
+
+/** The Vietnamese pack's rules by its kind. */
+const VN_CLOSING: Record<'TT133' | 'TT99', VnClosingRules> = {
+  TT133: TT133_CLOSING,
+  TT99: TT99_CLOSING,
+};
+
+/** #110: the company's organization type is tt99 (Circular 99/2025). */
+async function isTT99Company(fyo: Fyo): Promise<boolean> {
+  const rows = await fyo.db.getSingleValues({
+    fieldname: 'organizationType',
+    parent: ModelNameEnum.AccountingSettings,
+  });
+  return rows[0]?.value === 'tt99';
+}
 
 export class ClosingError extends ValidationError {
   code: string;
@@ -156,7 +196,7 @@ export async function fiscalYearEndingOn(
 /* ------------------------------------------------------------------ */
 
 export interface ClosingPack {
-  kind: 'TT133' | 'generic';
+  kind: 'TT133' | 'TT99' | 'generic';
   /** The summary account (911), or null: closed straight to retained. */
   summary: string | null;
   /** Where the result goes. */
@@ -177,7 +217,11 @@ export async function closingPack(
   const summary = byCode(TT133_CLOSING.summary);
   const retained = byCode(TT133_CLOSING.retained);
   if (summary && retained && !summary.isGroup && !retained.isGroup) {
-    return { kind: 'TT133', summary: summary.name, retained: retained.name };
+    return {
+      kind: (await isTT99Company(fyo)) ? 'TT99' : 'TT133',
+      summary: summary.name,
+      retained: retained.name,
+    };
   }
 
   // #89: the US nonprofit pack closes the year into net assets without
@@ -204,18 +248,19 @@ export async function closingPack(
   };
 }
 
-/** The listed TT133 code an account falls under (itself or an ancestor). */
-function tt133Group(
+/** The listed code an account falls under (itself or an ancestor). */
+function vnGroup(
+  rules: VnClosingRules,
   account: AccountInfo,
   accounts: Map<string, AccountInfo>
 ): 'income' | 'expense' | null {
   let node: AccountInfo | undefined = account;
   while (node) {
     const code = node.accountNumber;
-    if (code && (TT133_CLOSING.income as readonly string[]).includes(code)) {
+    if (code && rules.income.includes(code)) {
       return 'income';
     }
-    if (code && (TT133_CLOSING.expense as readonly string[]).includes(code)) {
+    if (code && rules.expense.includes(code)) {
       return 'expense';
     }
     node = node.parentAccount ? accounts.get(node.parentAccount) : undefined;
@@ -337,7 +382,7 @@ function isWithClass(
 /**
  * What closing the fiscal year ending `toDate` needs. Refuses when the year
  * has nothing left to close, when a closing draft for it already exists,
- * when an account the pack does not close has a movement (TT133), or when
+ * when an account the pack does not close has a movement (TT133, TT99), or when
  * there is no retained-earnings account.
  */
 export async function planYearEndClosing(
@@ -458,12 +503,13 @@ export async function planYearEndClosing(
 
   const planned: ClosingDraftPlan[] = [];
   let withRestrictions: ClosingPlan['withDonorRestrictions'];
-  if (pack.kind === 'TT133') {
+  if (pack.kind === 'TT133' || pack.kind === 'TT99') {
+    const rules = VN_CLOSING[pack.kind];
     const income: ClosingLine[] = [];
     const expense: ClosingLine[] = [];
     const unmapped: string[] = [];
     for (const [account, net] of open) {
-      const group = tt133Group(accounts.get(account)!, accounts);
+      const group = vnGroup(rules, accounts.get(account)!, accounts);
       if (group === 'income') income.push(closeLine(account, net));
       else if (group === 'expense') expense.push(closeLine(account, net));
       else unmapped.push(account);
@@ -471,9 +517,13 @@ export async function planYearEndClosing(
     if (unmapped.length) {
       throw new ClosingError(
         'CLOSING_ACCOUNT_NOT_MAPPED',
-        `TT133 closes 511, 515 and 711, and 632, 635, 642, 811 and 821 to 911. ${unmapped.join(
-          ', '
-        )} also moved in the year; transfer it (e.g. 611 or 631 to inventory or 632) before closing.`,
+        pack.kind === 'TT99'
+          ? `Circular 99 closes 511, 515, 521 and 711, and 632, 635, 641, 642, 811 and 821 to 911. ${unmapped.join(
+              ', '
+            )} also moved in the year; transfer it (e.g. 621, 622, 623 or 627 to 154) before closing.`
+          : `TT133 closes 511, 515 and 711, and 632, 635, 642, 811 and 821 to 911. ${unmapped.join(
+              ', '
+            )} also moved in the year; transfer it (e.g. 611 or 631 to inventory or 632) before closing.`,
         { field: 'toDate', accounts: unmapped }
       );
     }
@@ -481,14 +531,14 @@ export async function planYearEndClosing(
     if (income.length) {
       planned.push({
         purpose: 'income',
-        remark: `Kết chuyển doanh thu và thu nhập ${fromDate}..${toDate} sang ${TT133_CLOSING.summary}`,
+        remark: `Kết chuyển doanh thu và thu nhập ${fromDate}..${toDate} sang ${rules.summary}`,
         lines: [...income, counterLine(summary, income)],
       });
     }
     if (expense.length) {
       planned.push({
         purpose: 'expense',
-        remark: `Kết chuyển chi phí ${fromDate}..${toDate} sang ${TT133_CLOSING.summary}`,
+        remark: `Kết chuyển chi phí ${fromDate}..${toDate} sang ${rules.summary}`,
         lines: [...expense, counterLine(summary, expense)],
       });
     }
@@ -502,9 +552,7 @@ export async function planYearEndClosing(
         purpose: 'result',
         remark: `Kết chuyển ${
           profit.isNegative() ? 'lỗ' : 'lãi'
-        } ${fromDate}..${toDate} từ ${TT133_CLOSING.summary} sang ${
-          TT133_CLOSING.retained
-        }`,
+        } ${fromDate}..${toDate} từ ${rules.summary} sang ${rules.retained}`,
         lines: [
           {
             account: summary,
@@ -582,7 +630,7 @@ export async function planYearEndClosing(
     fromDate,
     toDate,
     pack: pack.kind,
-    summaryAccount: pack.kind === 'TT133' ? pack.summary : null,
+    summaryAccount: pack.kind !== 'generic' ? pack.summary : null,
     retainedEarningsAccount: retained,
     profit,
     ...(withRestrictions ? { withDonorRestrictions: withRestrictions } : {}),

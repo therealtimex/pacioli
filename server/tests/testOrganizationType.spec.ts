@@ -7,10 +7,10 @@
  *   micro, household, cooperative. The United States: sole-proprietor,
  *   partnership, s-corp, c-corp, nonprofit. Other countries: none.
  * - **A type without a pack yet is refused**, naming the issue that brings
- *   its pack, so no company is half set up. tt133 (the TT133 chart), c-corp
- *   (the Standard chart), sole-proprietor (the Standard chart too, #99; the
- *   chart still reads as c-corp) and nonprofit (the US nonprofit chart, #89)
- *   have one.
+ *   its pack, so no company is half set up. tt133 (the TT133 chart), tt99
+ *   (the Circular 99 chart, #110), c-corp (the Standard chart),
+ *   sole-proprietor (the Standard chart too, #99; the chart still reads as
+ *   c-corp) and nonprofit (the US nonprofit chart, #89) have one.
  * - **Companies made before** read as their chart says: Vietnam on TT133 as
  *   tt133, the US Standard chart as c-corp, the US nonprofit chart as
  *   nonprofit. The migration writes that one setting and nothing else.
@@ -68,6 +68,7 @@ const US_TYPES = [
 /** The types with a pack today, and the chart each gets. */
 const WITH_PACK: Record<string, string> = {
   tt133: VN_CHART,
+  tt99: 'Vietnam - Hệ thống tài khoản TT99',
   'c-corp': STANDARD,
   // #99 (task 99): the sole proprietor's pack is the Standard chart.
   'sole-proprietor': STANDARD,
@@ -75,7 +76,6 @@ const WITH_PACK: Record<string, string> = {
 };
 /** The types without one, and the issue that brings it. */
 const PACK_ISSUE: Record<string, number> = {
-  tt99: 110,
   micro: 116,
   household: 112,
   cooperative: 113,
@@ -786,7 +786,7 @@ test('3e. refused while anything uses the accounts (a draft, an item), with what
   t.deepEqual(await chartState(fyo), before, 'the chart untouched');
 });
 
-test('3f. Vietnam: only tt133 has a pack; the others are refused with their issue', async (t) => {
+test('3f. Vietnam: tt133 and tt99 have a pack (#110); the others are refused with their issue', async (t) => {
   const fyo = await company({ country: 'Vietnam' });
   t.equal(
     (await change(fyo, 'tt133')).payload.changed,
@@ -794,7 +794,6 @@ test('3f. Vietnam: only tt133 has a pack; the others are refused with their issu
     'tt133 again: changed false'
   );
   for (const [type, issue] of [
-    ['tt99', 110],
     ['micro', 116],
     ['household', 112],
     ['cooperative', 113],

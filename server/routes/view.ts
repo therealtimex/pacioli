@@ -89,6 +89,9 @@ export const VIEW_PATHS: Readonly<Record<ViewRoute, string>> = {
   'pit-return': '/api/view/pit-return',
   'cit-quarters': '/api/view/cit-quarters',
   'cit-return': '/api/view/cit-return',
+  // #109 part 4 (task 109q).
+  'pit-finalisation': '/api/view/pit-finalisation',
+  'fct-return': '/api/view/fct-return',
   einvoices: '/api/view/einvoices',
   'gst-register': '/api/view/gst-register',
   'gstr-1': '/api/view/gstr-1',

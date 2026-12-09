@@ -54,6 +54,12 @@
  *   POST /api/view/pit-return {period, runs, pitAccount?}
  *                                                get_pit_return (#109; a read
  *                                                with a JSON body: GET refused)
+ *   POST /api/view/pit-finalisation {year, runs, filedQuarters?, pitAccount?}
+ *                                                get_pit_finalisation (#109
+ *                                                part 4; POST, as pit-return)
+ *   POST /api/view/fct-return {period, contractors, vatAccount?, citAccount?}
+ *                                                get_fct_return (#109 part 4;
+ *                                                POST, as pit-return)
  *   GET /api/view/cit-quarters?year&annualEstimate&annualFinalised&citAccount
  *                                                get_cit_quarters (#109)
  *   GET /api/view/einvoices?invoice&state&from&to&limit
@@ -359,6 +365,9 @@ export const VIEW_ROUTES = [
   'cit-quarters',
   // #109 part 3 (agent r184): 03/TNDN.
   'cit-return',
+  // #109 part 4 (task 109q): 05/QTT-TNCN and 01/NTNN, read with a body.
+  'pit-finalisation',
+  'fct-return',
   // #114 round 3: e-invoices (a viewer reads it too: VIEWER_VIEWS).
   'einvoices',
   'gst-register',
@@ -441,9 +450,23 @@ export interface ViewRequest {
  * same door as the GET views; nothing is written; the read record keeps
  * the view's kind only, never the body.
  */
-export const BODY_VIEWS: readonly ViewRoute[] = ['pit-return'];
+export const BODY_VIEWS: readonly ViewRoute[] = [
+  'pit-return',
+  // #109 part 4 (task 109q): the year's runs; the contractors' terms.
+  'pit-finalisation',
+  'fct-return',
+];
 
 type Payload = Record<string, unknown>;
+
+/** #109 part 4: a body view's JSON object, or a refusal naming its shape. */
+function bodyObject(body: unknown, shape: string): Record<string, unknown> {
+  if (!body || typeof body !== 'object' || Array.isArray(body))
+    throw validationError([
+      { field: 'body', message: `must be a JSON object ${shape}` },
+    ]);
+  return body as Record<string, unknown>;
+}
 
 function parse<T>(
   spec: { parse: (v: unknown, p: string, i: FieldIssue[]) => unknown },
@@ -2228,6 +2251,43 @@ const ROUTES: Record<
         fyo,
         'get_pit_return',
         defined({ period: b.period, runs: b.runs, pitAccount: b.pitAccount })
+      ),
+    };
+  },
+
+  // #109 part 4 (task 109q): JSON bodies, as pit-return; the tools check
+  // them.
+  async 'pit-finalisation'(fyo, _query, _params, _cred, body) {
+    const b = bodyObject(body, '{year, runs, filedQuarters?, pitAccount?}');
+    return {
+      pitFinalisation: await read(
+        fyo,
+        'get_pit_finalisation',
+        defined({
+          year: b.year,
+          runs: b.runs,
+          filedQuarters: b.filedQuarters,
+          pitAccount: b.pitAccount,
+        })
+      ),
+    };
+  },
+
+  async 'fct-return'(fyo, _query, _params, _cred, body) {
+    const b = bodyObject(
+      body,
+      '{period, contractors, vatAccount?, citAccount?}'
+    );
+    return {
+      fctReturn: await read(
+        fyo,
+        'get_fct_return',
+        defined({
+          period: b.period,
+          contractors: b.contractors,
+          vatAccount: b.vatAccount,
+          citAccount: b.citAccount,
+        })
       ),
     };
   },
