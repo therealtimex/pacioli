@@ -39,7 +39,7 @@ import { bookIssues } from '../books/engine';
 import { invokeAgentTool } from '../invoke';
 import { approvalsPostingGate } from '../postingGate';
 import { renderForm } from '../print/formPdf';
-import { setupVnTestFyo } from './vnFixture';
+import { accountName, setupVnTestFyo } from './vnFixture';
 
 const APPROVER_TOKEN = 'test-approver-token-vn-books-0123456789';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -724,11 +724,13 @@ test('S09-DNN: depreciation posted without naming the asset does not tie', async
  * verifier-2's company but unpinned.
  */
 test('S04b-DNN: two rows of one contra account are one line (K1)', async (t) => {
-  await je('2027-05-05', 'BH-TM', [
+  // The ledger keeps one row per account and party in an entry, so two
+  // rows of one contra account are two parties' (A and B paying together).
+  await je('2027-05-05', 'THU-AB', [
     ['1111', 10],
-    ['5111', -6],
-    ['5111', -3],
-    ['33311', -1],
+    ['131', -6, A],
+    ['131', -3, B],
+    ['711', -1],
   ]);
   const r = await book('VN-S04b-DNN', {
     fromDate: '2027-05-01',
@@ -739,10 +741,10 @@ test('S04b-DNN: two rows of one contra account are one line (K1)', async (t) => 
       .filter((x: Any) => x.kind === 'entry')
       .map((x: Any) => [x.cells.contraAccount, x.cells.inflow]),
     [
-      ['5111', M(9)],
-      ['33311', M(1)],
+      ['131', M(9)],
+      ['711', M(1)],
     ],
-    "5111's two rows (6 + 3) are one line of 9; 33311's 1 its own"
+    "131's two rows (A 6 + B 3) are one line of 9; 711's 1 its own"
   );
   t.equal(r.checks[0].ties, true, 'ties');
   t.end();
@@ -778,6 +780,25 @@ test('S09-DNN: two assets of one cost, two entries: each its own, the latest bef
   await asset('VH-A', 'Phần mềm mẫu A', '2027-03-22', 36);
   await asset('VH-Z', 'Phần mềm mẫu Z', '2027-03-25', 36);
   await asset('VH-K', 'Bản quyền mẫu K', '2027-04-15', 50);
+  // VH-N's own entry names it on its line (as the app's form can): it is
+  // VH-N's, never VH-Z's by amount, though it is VH-Z's latest before use.
+  await asset('VH-N', 'Phần mềm mẫu N', '2027-03-23', 36);
+  const named = await write('create_draft_journal_entry', {
+    date: '2027-03-21',
+    referenceNumber: 'MUA-VHN',
+    userRemark: 'synthetic MUA-VHN',
+    lines: [
+      { account: '2113', debit: m(36) },
+      { account: '1121-02', credit: m(36) },
+    ],
+  });
+  const vhn = await fyo.doc.getDoc('JournalEntry', named.name);
+  const line = (vhn.accounts as Any[]).find(
+    (l: Any) => l.account === accountName('2113')
+  );
+  await line.set('fixedAsset', 'VH-N');
+  await vhn.sync();
+  await postDraft(named.name);
   // Disposed of, the remark in the company's own words (set on the draft
   // as the app's form does).
   const disposal = await write('create_draft_asset_disposal', {
@@ -811,9 +832,10 @@ test('S09-DNN: two assets of one cost, two entries: each its own, the latest bef
     [
       ['1', 'VH-A', vh1, '2027-03-01', '', ''],
       ['2', 'VH-Z', vh2, '2027-03-20', '', ''],
-      ['3', 'VH-K', '', '', tl, 'Thanh lý do hết hạn sử dụng'],
+      ['3', 'VH-N', named.name, '2027-03-21', '', ''],
+      ['4', 'VH-K', '', '', tl, 'Thanh lý do hết hạn sử dụng'],
     ],
-    "in use 22 March: 1 March's entry; 25 March: 20 March's; neither 10 April's; the one with no entry by its month in use; L the company's words"
+    "in use 22 March: 1 March's entry; 25 March: 20 March's; neither 10 April's nor the entry naming VH-N; the one with no entry by its month in use; L the company's words"
   );
   t.ok(
     s.heading.startsWith('Loại tài sản: 2113 – ') &&
