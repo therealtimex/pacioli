@@ -134,6 +134,7 @@ import {
   getVatInvoiceListTool,
 } from './tools/vnReports';
 import { getVatReturnTool } from './tools/vatReturn';
+import { getEInvoiceStatusTool, previewEInvoiceTool } from './tools/einvoice';
 import {
   changeAccountTypeTool,
   createAccountTool,
@@ -440,6 +441,9 @@ export const AGENT_TOOLS: Record<string, AgentTool> = Object.fromEntries(
     getStatutoryFormTool,
     getVatInvoiceListTool,
     getVatReturnTool,
+    // #114 round 3: e-invoices, read-only.
+    getEInvoiceStatusTool,
+    previewEInvoiceTool,
     getGstRegisterTool,
     getGstr1Tool,
     getSalesTaxLiabilityTool,

@@ -106,6 +106,11 @@ async function tool(name: string, input: Record<string, unknown>) {
   if (r.status !== 200) throw new Error(`${name}: ${JSON.stringify(r.json)}`);
   return r.json.result ?? r.json;
 }
+async function readTool(name: string, input: Record<string, unknown>) {
+  const r = await call('POST', `/api/agent-tools/${name}`, AGENT, input);
+  if (r.status !== 200) throw new Error(`${name}: ${JSON.stringify(r.json)}`);
+  return r.json.result ?? r.json;
+}
 const ownerAct = (extra: Record<string, unknown> = {}) => ({
   approverId: 'Example Owner',
   approverKind: 'human',
@@ -300,6 +305,47 @@ test('2. the retry route: the owner only; it finds the invoice, never sends twic
     [again.status, codeOf(again)],
     [409, 'CONFLICT'],
     'an issued one: 409'
+  );
+});
+
+test('2b. round 3: the view per caller; the agent tools over HTTP', async (t) => {
+  const p = '/api/view/einvoices';
+  const none = await call('GET', p, null);
+  const agent = await call('GET', p, AGENT);
+  const viewer = await call('GET', p, people.viewer);
+  const named = await call('GET', p, people.approver);
+  const owner = await call(
+    'GET',
+    `${p}?invoice=${encodeURIComponent(invoice)}`,
+    OWNER_KEY
+  );
+  t.deepEqual(
+    [
+      none.status,
+      agent.status,
+      [viewer.status, codeOf(viewer)],
+      [named.status, named.json.einvoices?.total],
+      [
+        owner.status,
+        owner.json.einvoices?.state,
+        owner.json.einvoices?.issue?.number,
+      ],
+    ],
+    [
+      401,
+      403,
+      [403, 'VIEWER_NOT_ALLOWED'],
+      [200, 1],
+      [200, 'issued', fake.issued[0].number],
+    ],
+    'no key 401, agent 403, a viewer 403 (not a viewer’s view), a named approver and the owner 200'
+  );
+  const status = await readTool('get_einvoice_status', { invoice });
+  const preview = await readTool('preview_einvoice', { invoice });
+  t.deepEqual(
+    [status.state, preview.source, preview.requestSha256.length],
+    ['issued', 'stored', 64],
+    'get_einvoice_status and preview_einvoice through /api/agent-tools'
   );
 });
 

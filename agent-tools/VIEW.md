@@ -26,6 +26,7 @@
 | `GET /api/view/document/:schemaName/:name?asOf` | `{ document, approvals, batches, history }`. See below. `asOf` (YYYY-MM-DD, default today) dates an invoice's `daysOverdue` (#69). |
 | `GET /api/view/dimensions` | #42: `{ costCenters: [{ name, parentCostCenter, isGroup, disabled }], projects: [{ name, party, status, disabled }] }`, as `list_dimensions` has them: the centres flat, a group before its children, disabled ones included and marked. A line takes a centre that isn't a group or disabled, and an open, enabled project. |
 | `GET /api/view/vat-invoices?kind=sales\|purchase&from&to` | `{ vatInvoices }`, as `get_vat_invoice_list` returns it. |
+| `GET /api/view/einvoices?invoice&state&from&to&limit` | `{ einvoices }`, as `get_einvoice_status` returns it (Vietnam, #114): one invoice's e-invoice state, or the list with `counts`. Not a viewer's view. |
 | `GET /api/view/gst-register?kind=sales\|purchase&from&to&format` | `{ gstRegister }`, as `get_gst_register` returns it (India, #24). |
 | `GET /api/view/gstr-1?from&to&format&table` | `{ gstr1 }`, as `get_gstr1` returns it (India, #24); GSTR-3B is `/api/view/statutory-form?form=IN-GSTR-3B&from&to`. |
 | `GET /api/view/1099-totals?year&format&t.<box>` | `{ form1099 }`, as `get_1099_totals` returns it (US, #31); `t.NEC-1a=2000.00` etc. give a box's threshold. |
