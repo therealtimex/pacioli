@@ -3070,6 +3070,8 @@ export default language({
     // #68 P2 (S1-1, S3-8, S3-11): odrzucone wywołania agenta i jego klucz.
     'agentAccess.reason.cashier_sign_ins':
       'Twój agent został odrzucony o {at}. Ta firma ma logowania kasjerów, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
+    'agentAccess.reason.person_sign_ins':
+      'Twój agent został odrzucony o {at}. Ta firma ma logowania zatwierdzających lub przeglądających, więc twój agent potrzebuje teraz swojego klucza także na tym komputerze.',
     'agentAccess.reason.approver_key':
       'Twój agent wysłał o {at} twój klucz zatwierdzającego. Pacioli go tu odrzucił, ale każdy, kto ma ten klucz, może zatwierdzać. Usuń go z agenta, daj agentowi jego klucz agenta i wymień swój klucz zatwierdzającego.',
     'agentAccess.reason.remote_bad_key':
@@ -3084,6 +3086,8 @@ export default language({
       'Agent firmy {name} został odrzucony o {at}: folder jego firmy się nie otworzył (zobacz Firmy).',
     'agentAccess.short.cashier_sign_ins':
       'Brak klucza agenta: ta firma ma logowania kasjerów',
+    'agentAccess.short.person_sign_ins':
+      'Brak klucza agenta: ta firma ma logowania zatwierdzających lub przeglądających',
     'agentAccess.short.approver_key': 'Agent wysłał klucz zatwierdzającego',
     'agentAccess.short.remote_bad_key':
       'Z innego komputera: brak klucza albo klucz błędny',

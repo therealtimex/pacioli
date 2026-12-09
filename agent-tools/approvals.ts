@@ -1164,7 +1164,7 @@ export async function describeApproval(
           keyId: a.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
-          approverCredential: a.approverCredential,
+          approverCredential: a.approverCredential ?? 'owner',
           credentialRevokedAt: await credentialRevokedAt(
             fyo,
             a.approverCredential
@@ -1841,6 +1841,10 @@ export async function decideApproval(
   const selfApproved = await selfApprovalOf(fyo, approval, input, credential);
 
   const decidedAt = new Date().toISOString();
+  // #95: a named approver's credential is stored and signed; the owner
+  // key's decision stores none, so it signs byte for byte as before #95
+  // (v2–v5), and reads as the owner's (credentialOfDecision).
+  const storedCredential = credential === 'owner' ? null : credential;
   const signed = {
     ...approval,
     status: target as ApprovalStatus,
@@ -1849,7 +1853,7 @@ export async function decideApproval(
     decisionReason: input.reason,
     decidedAt,
     selfApproved,
-    approverCredential: credential,
+    approverCredential: storedCredential,
   };
 
   // #70 (lead r132, verifier-2 r103 note 2): a cancel's replacement is the
@@ -1865,7 +1869,7 @@ export async function decideApproval(
       decidedAt,
       signature: sign(token, signed),
       keyId: keyIdFor(token),
-      approverCredential: credential,
+      approverCredential: storedCredential,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
     if (approval.action === 'cancel')
@@ -1880,7 +1884,9 @@ export async function decideApproval(
           name: approval.name,
           decision: input.decision,
           replacement: approval.replacement,
-          approverCredential: credential,
+          ...(storedCredential
+            ? { approverCredential: storedCredential }
+            : {}),
         },
       });
   });

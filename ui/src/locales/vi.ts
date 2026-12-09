@@ -2904,6 +2904,8 @@ export default language({
     // #68 P2 (S1-1, S3-8, S3-11): các lệnh gọi bị từ chối của agent và mã agent.
     'agentAccess.reason.cashier_sign_ins':
       'Agent của bạn bị từ chối lúc {at}. Công ty này có thu ngân đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
+    'agentAccess.reason.person_sign_ins':
+      'Agent của bạn bị từ chối lúc {at}. Công ty này có người duyệt hoặc người xem đăng nhập, nên từ nay agent cần mã của nó cả trên máy này.',
     'agentAccess.reason.approver_key':
       'Agent của bạn đã gửi mã người duyệt của bạn lúc {at}. Pacioli đã từ chối ở đây, nhưng ai giữ mã đó đều có thể duyệt. Hãy gỡ mã đó khỏi agent, đưa cho agent mã agent của nó, và thay mã người duyệt của bạn.',
     'agentAccess.reason.remote_bad_key':
@@ -2918,6 +2920,8 @@ export default language({
       'Agent của {name} bị từ chối lúc {at}: thư mục của công ty đó không mở được (xem trang Công ty).',
     'agentAccess.short.cashier_sign_ins':
       'Không có mã agent: công ty này có thu ngân đăng nhập',
+    'agentAccess.short.person_sign_ins':
+      'Không có mã agent: công ty này có người duyệt hoặc người xem đăng nhập',
     'agentAccess.short.approver_key': 'Agent đã gửi mã người duyệt',
     'agentAccess.short.remote_bad_key': 'Từ máy khác: mã bị thiếu hoặc sai',
     'agentAccess.short.no_key': 'Không gửi mã công ty',

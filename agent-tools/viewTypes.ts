@@ -91,11 +91,10 @@ export interface DecisionView {
    */
   signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
   /**
-   * #95: the credential that decided: `owner` (the company's approver key)
-   * or a named approver's `APC-…`; null on decisions made before #95 (all
-   * with the owner key).
+   * #95: the credential that decided: `owner` (the company's approver key,
+   * every decision before #95 included) or a named approver's `APC-…`.
    */
-  approverCredential: string | null;
+  approverCredential: string;
   /** #95: when that named approver's sign-in was revoked, if it was. */
   credentialRevokedAt: string | null;
 }

@@ -1494,7 +1494,7 @@ export async function describeBatch(
           keyId: batch.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
-          approverCredential: batch.approverCredential,
+          approverCredential: batch.approverCredential ?? 'owner',
           credentialRevokedAt: await credentialRevokedAt(
             fyo,
             batch.approverCredential
@@ -2133,7 +2133,9 @@ export async function decideBatch(
     decisionReason: input.reason,
     decidedAt,
     selfApproved,
-    approverCredential: credential,
+    // #95: stored for a named approver only; the owner key's decision
+    // signs byte for byte as before (batch-1/2/3).
+    approverCredential: credential === 'owner' ? null : credential,
   };
   await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
     status: target,
@@ -2143,7 +2145,7 @@ export async function decideBatch(
     decidedAt,
     signature: sign(token, signed),
     keyId: keyIdFor(token),
-    approverCredential: credential,
+    approverCredential: signed.approverCredential,
     ...(selfApproved ? { selfApproved: true } : {}),
   });
   const decided = (await getBatch(fyo, id))!;

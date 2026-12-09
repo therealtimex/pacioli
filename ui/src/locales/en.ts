@@ -2962,6 +2962,8 @@ export default language({
     // #68 P2 (S1-1, S3-8, S3-11): the agent's refused calls and its key.
     'agentAccess.reason.cashier_sign_ins':
       'Your agent was refused at {at}. This company has cashier sign-ins, so your agent now needs its key on this computer too.',
+    'agentAccess.reason.person_sign_ins':
+      'Your agent was refused at {at}. This company has sign-ins for approvers or viewers, so your agent now needs its key on this computer too.',
     'agentAccess.reason.approver_key':
       'Your agent sent your approver key at {at}. Pacioli refused it here, but anyone holding that key can approve. Take it out of your agent, give the agent its agent key, and replace your approver key.',
     'agentAccess.reason.remote_bad_key':
@@ -2976,6 +2978,8 @@ export default language({
       'The agent of {name} was refused at {at}: its company’s folder didn’t open (see Companies).',
     'agentAccess.short.cashier_sign_ins':
       'No agent key: this company has cashier sign-ins',
+    'agentAccess.short.person_sign_ins':
+      'No agent key: this company has approver or viewer sign-ins',
     'agentAccess.short.approver_key': 'The approver key sent by the agent',
     'agentAccess.short.remote_bad_key':
       'From another computer: the key missing or wrong',
