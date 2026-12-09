@@ -327,6 +327,11 @@ for (const server of ['r94', 'before r94'] as const)
           `${lang}: asked with background=hide`
         );
         t.equal(
+          page.text('credentials-reads-total'),
+          translateCount(lang, 'credentials.reads.total', 10, {}),
+          `${lang}: every read recorded counted, the hidden ones too`
+        );
+        t.equal(
           flat(page.where('data-test', 'credentials-reads-hidden')[0]),
           `${translateCount(lang, 'credentials.reads.hidden', 3, {})} ${
             m['credentials.reads.showAll']
