@@ -211,7 +211,7 @@ test('a restriction for long-lived assets: longLivedAssets on create, update and
   t.end();
 });
 
-test('2026: gifts, a pledge, a refund, the roof bought and released', async (t) => {
+test('2026: gifts, a pledge, a refund, the roof bought and released; furniture bought and released in one entry', async (t) => {
   await post('2026-03-01', [
     { account: bank, debit: '10000.00' },
     { account: acc('4110'), credit: '10000.00', donorRestriction: ROOF },
@@ -265,6 +265,14 @@ test('2026: gifts, a pledge, a refund, the roof bought and released', async (t) 
     1,
     'all posted'
   );
+  // Bought and released in one entry: its 4800 line names the roof, and
+  // the entry pays cash out. No contribution here: nothing moves.
+  await post('2026-07-01', [
+    { account: acc('1510'), debit: '1000.00' },
+    { account: bank, credit: '1000.00' },
+    { account: acc('4800'), debit: '1000.00', donorRestriction: ROOF },
+    { account: acc('4800'), credit: '1000.00' },
+  ]);
   t.end();
 });
 
@@ -295,7 +303,7 @@ test("the cash flow: the roof gifts' cash in financing, out of operating; the to
         ],
       },
       operating: '4000.00',
-      investing: '-8000.00',
+      investing: '-9000.00',
       financing: {
         total: '12000.00',
         accounts: [
@@ -304,9 +312,9 @@ test("the cash flow: the roof gifts' cash in financing, out of operating; the to
         ],
       },
       financingTotal: '12000.00',
-      netChange: '8000.00',
+      netChange: '7000.00',
     },
-    '10,000 + 3,000 − 1,000 received for the roof: financing 12,000, operating 4,000; the pledge (no cash) and the spring season stay in operating'
+    '10,000 + 3,000 − 1,000 received for the roof: financing 12,000, operating 4,000; the pledge (no cash), the spring season and the release paid in one entry stay where they were'
   );
   t.equal(
     fin?.total,
@@ -323,8 +331,8 @@ test("the cash flow: the roof gifts' cash in financing, out of operating; the to
   );
   t.equal(
     cf.closingCash.total,
-    '8000.00',
-    'closing cash 8,000: the change in cash, as the bank account says'
+    '7000.00',
+    'closing cash 7,000: the change in cash, as the bank account says'
   );
   t.end();
 });
@@ -352,7 +360,7 @@ test('monthly: each in its month; flagging the spring season moves its gift too'
       await oracleFinancing([ROOF, SPRING]),
       after.netChange.total,
     ],
-    ['14000.00', '14000.00', '8000.00'],
+    ['14000.00', '14000.00', '7000.00'],
     'its 2,000 moves too; the change in cash the same'
   );
   await write('update_donor_restriction', {
