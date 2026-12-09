@@ -26,6 +26,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **The financial statements list their lines in the chart's order** ([#89](https://github.com/therealtimex/pacioli/issues/89)). The profit and loss, balance sheet and trial balance listed each group's accounts newest first, so most charts read backwards or mixed (Indirect Income before Direct Income, Retained Earnings before Capital Stock). They now come in account-number order, and accounts without a number in the chart's own order. The figures are unchanged.
 - **Clearing the company's address, phone or email** (`set_company_contact` with null; task 91b): it answered as if done and kept the old value, which printed again. It now clears what is stored.
 - **Projects compared writes a negative figure with a true minus** ("−1,440.00", not "-1,440.00"), the net row's included, as its change and % columns do ([#93](https://github.com/therealtimex/pacioli/issues/93), ui r137). The CSV is unchanged.
+- **Prints label a customer's or supplier's tax id by their own country** (from their address), not the company's ([#91](https://github.com/therealtimex/pacioli/issues/91), agent r178): a US company's Canadian customer reads "Tax ID", a Polish one "Tax ID (NIP)"; with no country, the print language's word, so a customer with no address reads "Tax ID", not the company's "EIN".
 
 ## v0.4.6 (preview), 2026-12-08
 
