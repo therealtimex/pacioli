@@ -12,6 +12,7 @@
  * can before sending, says the view's refusals in words, and writes the
  * plain CSV.
  */
+import { LANGUAGES } from '../locales';
 import { csvCell } from './vatReturn';
 
 export interface PitIndicator {
@@ -166,6 +167,44 @@ export const RUN_COLUMNS = [
 type Column = typeof RUN_COLUMNS[number];
 const REQUIRED: readonly Column[] = ['month', 'code', 'grossPay', 'dependants'];
 
+/** A heading as compared: no case, accents, spaces or marks ("Mã NV" → manv). */
+const headingKey = (v: string) =>
+  v
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[đĐ]/g, 'd')
+    .replace(/ł/g, 'l')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+/** A few more headings a payroll sheet uses for the same column. */
+const MORE_HEADINGS: Record<Column, string[]> = {
+  month: ['period', 'payroll month', 'tháng lương', 'kỳ lương'],
+  code: ['employee code', 'employee', 'mã', 'mã nhân viên', 'kod pracownika'],
+  grossPay: ['gross', 'gross salary', 'tổng lương', 'lương', 'brutto'],
+  dependants: ['dependents', 'số người phụ thuộc', 'npt'],
+  insuranceSalary: ['insurance base', 'lương bảo hiểm', 'lương đóng bhxh'],
+  taxExemptPay: ['tax exempt', 'thu nhập miễn thuế', 'lương miễn thuế'],
+  resident: ['cư trú?', 'rezydencja'],
+};
+
+/**
+ * The column each heading names (Product/UX S3-1 on r143): the template's
+ * name, each language's heading (`pitReturn.runCol.*`) and a few more.
+ */
+export function runHeadings(): Map<string, Column> {
+  const out = new Map<string, Column>();
+  for (const c of RUN_COLUMNS) {
+    const names = [
+      c,
+      ...LANGUAGES.map((l) => l.messages[`pitReturn.runCol.${c}`] ?? ''),
+      ...MORE_HEADINGS[c],
+    ];
+    for (const n of names) if (headingKey(n)) out.set(headingKey(n), c);
+  }
+  return out;
+}
+
 /** Same rule as the server's (agent-tools payroll/vnPayroll.ts). */
 export const EMPLOYEE_CODE = /^(?!.*\d{9})[A-Za-z0-9_-]{1,40}$/;
 
@@ -199,11 +238,27 @@ function cells(line: string, sep: string): string[] {
   return out;
 }
 
-/** Whole đồng: digits, with any grouping ("15,000,000", "15.000.000"). */
-function dong(v: string): string | null {
-  const s = v.replace(/[\s., ]/g, '');
-  return /^\d{1,15}$/.test(s) ? String(Number(s)) : null;
+/**
+ * Whole đồng as digits, or null (Product/UX S2 on r143: every dot and comma
+ * was dropped, so "25,000,000.00" read as 2,500,000,000). A dot, comma or
+ * space is read only between groups of three digits, the same one each
+ * time; a final ".00" or ",00" (or ".0") of zeros is dropped, with the
+ * other mark; anything else ("1.5", "25.000.000,50", "12,34,567") is not an
+ * amount. At most `digits` digits.
+ */
+export function wholeDong(v: string, digits = 15): string | null {
+  const s = v.trim();
+  const tail = /^(.*?)([.,])0{1,2}$/.exec(s);
+  const whole = tail && /\d$/.test(tail[1]) ? tail[1] : s;
+  const grouped = /^\d{1,3}([.,\u0020\u00a0\u202f])\d{3}(?:\1\d{3})*$/.exec(
+    whole
+  );
+  if (!grouped && !/^\d+$/.test(whole)) return null;
+  if (grouped && tail && whole !== s && grouped[1] === tail[2]) return null;
+  const d = whole.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  return d.length <= digits ? d : null;
 }
+const dong = (v: string) => wholeDong(v, 15);
 
 const YES = new Set(['', 'yes', 'y', 'true', '1', 'có', 'co', 'tak']);
 const NO = new Set(['no', 'n', 'false', '0', 'không', 'khong', 'nie']);
@@ -232,12 +287,12 @@ export function parseRuns(
   }
   const head = lines[0].l;
   const sep = head.includes('\t') ? '\t' : head.includes(';') ? ';' : ',';
-  const names = cells(head, sep).map((c) => c.toLowerCase());
+  const known = runHeadings();
   const at = new Map<Column, number>();
-  for (const c of RUN_COLUMNS) {
-    const i = names.indexOf(c.toLowerCase());
-    if (i >= 0) at.set(c, i);
-  }
+  cells(head, sep).forEach((h, i) => {
+    const c = known.get(headingKey(h));
+    if (c && !at.has(c)) at.set(c, i);
+  });
   const missing = REQUIRED.filter((c) => !at.has(c));
   if (missing.length) {
     problems.push({
@@ -261,7 +316,12 @@ export function parseRuns(
       ? `${quarter.slice(0, 4)}-${m.padStart(2, '0')}`
       : '';
     if (!months.includes(month)) {
-      say('pitReturn.problem.month', { month: m, quarter });
+      say('pitReturn.problem.month', {
+        month: m,
+        quarter,
+        example: months[0],
+        number: String(Number(months[0].slice(5))),
+      });
       continue;
     }
     const code = get('code');
@@ -325,8 +385,9 @@ export function parseRuns(
 export function runsTemplate(quarter: string): string {
   const rows = [
     [...RUN_COLUMNS],
+    // The month as its number: Excel turns 2026-10 into a date (S3-2).
     ...quarterMonths(quarter).map((m) => [
-      m,
+      String(Number(m.slice(5))),
       'NV001',
       '15000000',
       '1',

@@ -9,6 +9,7 @@
  * view's answer and refusals in words and writes the plain CSV.
  */
 import { csvCell } from './vatReturn';
+import { wholeDong } from './pitReturn';
 import type { TaxLedgerRow } from './pitReturn';
 
 export interface CitQuarter {
@@ -94,10 +95,12 @@ export interface CitInputs {
   priorYearInQ1: string;
 }
 
-/** Whole đồng, any grouping ("1,200,000,000"): digits, or null. */
+/**
+ * Whole đồng as digits, or null: the PIT runs' rule (Product/UX S2 on
+ * r143): groups of three, a final .00 or ,00 dropped, nothing else.
+ */
 export function dongOf(v: string): string | null {
-  const s = v.replace(/[\s., ]/g, '');
-  return /^\d{1,18}$/.test(s) ? String(BigInt(s)) : null;
+  return wholeDong(v, 18);
 }
 
 /**

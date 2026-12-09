@@ -103,13 +103,23 @@ async function show() {
   }
   await view.load();
 }
-const problemText = (p: RunProblem) =>
-  p.line
+/** A column in a problem by its heading in the reader's words (S3-1). */
+const heading = (c: string) => {
+  const key = `pitReturn.runCol.${c}`;
+  return t(key) === key ? c : t(key);
+};
+const problemText = (p: RunProblem) => {
+  const params = { ...p.params };
+  if (params.columns)
+    params.columns = params.columns.split(', ').map(heading).join(', ');
+  if (params.column) params.column = heading(params.column);
+  return p.line
     ? t('pitReturn.problem.line', {
         line: p.line,
-        problem: t(p.key, p.params),
+        problem: t(p.key, params),
       })
-    : t(p.key, p.params);
+    : t(p.key, params);
+};
 
 /** Another quarter or region: the last answer was for the old one. */
 watch([quarter, region], () => {
@@ -196,8 +206,26 @@ onBeforeUnmount(donePrinting);
         @input="problems = []"
       />
       <HelpText id="pit-return-runs-help">{{
-        t('pitReturn.runsHelp', { columns: RUN_COLUMNS.join(', ') })
+        t('pitReturn.runsHelp')
       }}</HelpText>
+      <div class="text-xs text-text-muted" data-test="pit-return-columns">
+        <p class="font-semibold">{{ t('pitReturn.runColumnsTitle') }}</p>
+        <ul class="mt-1 space-y-1">
+          <li
+            v-for="(c, i) in RUN_COLUMNS"
+            :key="c"
+            data-test="pit-return-column"
+          >
+            <span class="font-semibold text-text">{{
+              t(`pitReturn.runCol.${c}`)
+            }}</span>
+            ({{ c
+            }}<template v-if="i < 4"
+              >, {{ t('pitReturn.runColNeeded') }}</template
+            >): {{ t(`pitReturn.runColWhat.${c}`) }}
+          </li>
+        </ul>
+      </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <Button
