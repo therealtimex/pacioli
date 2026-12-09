@@ -124,7 +124,8 @@ const sidebarHidden = ref(storedSidebarHidden());
 const pageWidth = computed(() => PAGE_WIDTHS[String(route.name ?? '')] ?? '72');
 const pageCentred = computed(() => PAGE_CENTRED.has(String(route.name ?? '')));
 const drawerOpen = ref(false);
-const shell = ref<InstanceType<typeof AppShell> | null>(null);
+/** The shell (AppShell's exposed focusMenu). */
+const shell = ref<{ focusMenu: () => void } | null>(null);
 const wide = () =>
   typeof window !== 'undefined' &&
   Boolean(window.matchMedia?.('(min-width: 1024px)').matches);
@@ -133,7 +134,9 @@ const wide = () =>
 function hideSidebar() {
   sidebarHidden.value = true;
   storeSidebarHidden(true);
-  void nextTick(() => shell.value?.focusMenu());
+  void nextTick(() => {
+    shell.value?.focusMenu();
+  });
 }
 /**
  * Menu: from 1024 px with the sidebar hidden, it brings the sidebar back
@@ -158,7 +161,10 @@ function focusSidebarCurrent() {
 }
 function closeDrawer(back: boolean) {
   drawerOpen.value = false;
-  if (back) void nextTick(() => shell.value?.focusMenu());
+  if (back)
+    void nextTick(() => {
+      shell.value?.focusMenu();
+    });
 }
 
 // verifier-2 r77 note, lead r102: the panel is for below 1024 px. Widened

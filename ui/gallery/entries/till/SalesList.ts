@@ -3,7 +3,7 @@ import SalesList from '../../../src/components/till/SalesList.vue';
 import { as, SIGNED_IN } from '../../as';
 import { SALES } from '../../sample/till';
 import { defineEntry } from '../../types';
-import { LONG_WORD } from '../../demo';
+import { LONG_SENTENCE } from '../../demo';
 
 const list = (open: boolean, sales = SALES) =>
   h(SalesList, { sales, currency: 'USD', open });
@@ -44,10 +44,10 @@ export default defineEntry({
     {
       id: 'long',
       kind: 'long',
-      label: 'A long customer name',
+      label: 'A long customer name (it wraps)',
       render: () =>
         as(SIGNED_IN.cashier, () =>
-          list(true, [{ ...SALES[1], customer: LONG_WORD }])
+          list(true, [{ ...SALES[1], customer: LONG_SENTENCE }])
         ),
     },
   ],

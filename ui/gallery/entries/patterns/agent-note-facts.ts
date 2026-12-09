@@ -44,7 +44,7 @@ const facts = () =>
 
 export default defineEntry({
   id: 'pattern-agent-note-facts',
-  title: 'The agent’s note and the facts',
+  title: 'Agent’s note and facts',
   group: 'Patterns',
   source: 'components/DocumentLine.vue',
   about:

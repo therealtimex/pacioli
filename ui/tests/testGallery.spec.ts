@@ -908,8 +908,9 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
           if (state?.kind === 'error' && frameWidth === 1280) {
             const code = await page.evaluate(
               () =>
-                /\b[A-Z]{2,}(?:_[A-Z]+)+\b/.exec(document.body.innerText)?.[0] ??
-                null
+                /\b[A-Z]{2,}(?:_[A-Z]+)+\b/.exec(
+                  document.body.innerText
+                )?.[0] ?? null
             );
             if (code) codes.push(`${entry.id}/${scenario}: ${code}`);
           }
@@ -977,6 +978,19 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
                     if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))
                       return false;
                     if (el.getBoundingClientRect().width <= 1) return false;
+                    // #77 G2: two cuts the app makes on purpose. A name
+                    // that gives way with an ellipsis ("truncate": the
+                    // bar's company, the account's name), and a statement's
+                    // own scroll frame, which says it scrolls and is
+                    // reached by keyboard (a labelled region, tabindex).
+                    if (getComputedStyle(el).textOverflow === 'ellipsis')
+                      return false;
+                    if (
+                      el.matches(
+                        '.overflow-x-auto[role=region][tabindex][aria-label]'
+                      )
+                    )
+                      return false;
                     const ox = getComputedStyle(el).overflowX;
                     return (
                       ox !== 'visible' && el.scrollWidth - el.clientWidth > 1
@@ -1022,7 +1036,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
             }
           }
         }
-    t.ok(views >= 15 * 2 * 2 * 5, `${views} views drawn`);
+    t.ok(views >= 50 * 2 * 2 * 5, `${views} views drawn`);
     t.deepEqual(
       scroll,
       [],
