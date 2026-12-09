@@ -52,14 +52,26 @@ export async function assertFormForCompany(
   what = def.id
 ): Promise<void> {
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
-  if (!except.length) return;
+  const only = def.appliesTo.organizationTypes ?? [];
+  if (!except.length && !only.length) return;
   const type = await storedOrganizationType(fyo);
-  if (!type || !except.includes(type)) return;
+  const refused =
+    (type && except.includes(type)) ||
+    (only.length > 0 && !(type && only.includes(type)));
+  if (!refused) return;
   throw new AgentToolError(
     'BUSINESS_RULE_VIOLATION',
     type === 'tt99'
-      ? `${what}: ${def.id} is a Circular 133 form, and this company keeps its books on Circular 99/2025 (organization type tt99). Read on its chart, it would leave out 521, 641 and the other accounts only Circular 99 has. Circular 99's own forms (B01-DN, B02-DN, B03-DN) come in a later round of #110. Nothing was read.`
-      : `${what}: ${def.id} is not for organization type ${type}. Nothing was read.`,
+      ? `${what}: ${def.id} is a Circular 133 form, and this company keeps its books on Circular 99/2025 (organization type tt99). Read on its chart, it would leave out 521, 641 and the other accounts only Circular 99 has. Read Circular 99's own forms instead: VN-B01-DN, VN-B02-DN and VN-B03-DN (#110). Nothing was read.`
+      : only.includes('tt99')
+      ? `${what}: ${
+          def.id
+        } is a Circular 99/2025 form, for a company on Circular 99 (organization type tt99); this company is ${
+          type ?? 'not set'
+        }. Read its own forms instead (Circular 133: VN-B01a-DNN, VN-B02-DNN, VN-B03-DNN; #110). Nothing was read.`
+      : `${what}: ${def.id} is not for organization type ${
+          type ?? 'not set'
+        }. Nothing was read.`,
     {
       field: 'form',
       reason: 'FORM_NOT_FOR_ORGANIZATION_TYPE',
@@ -78,9 +90,11 @@ async function applies(
     | undefined;
   if (def.appliesTo.country && def.appliesTo.country !== country) return false;
   const except = def.appliesTo.exceptOrganizationTypes ?? [];
-  if (except.length) {
+  const only = def.appliesTo.organizationTypes ?? [];
+  if (except.length || only.length) {
     const type = await storedOrganizationType(fyo);
     if (type && except.includes(type)) return false;
+    if (only.length && !(type && only.includes(type))) return false;
   }
   for (const name of def.appliesTo.accountNames ?? []) {
     if (!(await fyo.db.exists('Account', name))) return false;
