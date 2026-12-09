@@ -17,6 +17,7 @@
  */
 import path from 'path';
 import * as focusHeading from '../src/lib/focusHeading';
+import { ApiError } from '../src/lib/api';
 import { allNodes, mountPage, settle, testBody } from './sfc';
 import type { TestNode } from './sfc';
 
@@ -330,6 +331,12 @@ interface TillCase {
   paid: Record<string, string> | null;
   /** Press "the rest" on this method's row. */
   rest?: string;
+  /** #97: press another method's button (it opens with the rest) first. */
+  other?: string;
+  /** #97: press the first quick cash amount. */
+  quick?: boolean;
+  /** #97: then press Sale: recorded (the done line) or refused. */
+  sell?: 'ok' | 'refused';
 }
 const TILL: TillCase[] = [
   { name: 'a line in the cart, not priced', paid: null },
@@ -339,7 +346,44 @@ const TILL: TillCase[] = [
   { name: 'card over the total', paid: { Card: '20' } },
   { name: 'not an amount', paid: { Cash: 'abc' } },
   { name: 'card, then the rest in cash', paid: { Card: '5' }, rest: 'Cash' },
+  // #97 (task 77 v2): the till's selling half.
+  { name: 'a quick cash amount', paid: {}, quick: true },
+  { name: 'another method: card', paid: {}, other: 'Card' },
+  {
+    name: 'card over, from another method',
+    paid: { Card: '20' },
+    other: 'Card',
+  },
+  { name: 'sold: the done line', paid: { Cash: '20' }, sell: 'ok' },
+  { name: 'refused', paid: { Cash: '20' }, sell: 'refused' },
 ];
+
+/** What the server answers a sale (sample). */
+const saleResult = {
+  invoice: 'SINV-0077',
+  payments: [{ name: 'PAY-0077', method: 'Cash', amount: '15.66' }],
+  shipment: null,
+  change: '4.34',
+  receipt: {
+    pdf: '',
+    number: 'SINV-0077',
+    session: 'TILL-0077',
+    till: 'Sample till',
+    at: '2026-06-10T10:05:00Z',
+    customer: 'Sample walk-in',
+    currency: 'USD',
+    lines: [],
+    netTotal: '14.50',
+    discountTotal: '0.00',
+    taxTotal: '1.16',
+    grandTotal: '15.66',
+    payments: [{ method: 'Cash', amount: '20.00' }],
+    change: '4.34',
+    loyaltyRedeemed: null,
+    isReturn: false,
+    vatInvoiceFollows: false,
+  },
+};
 
 async function tillPage(c: TillCase, width: number): Promise<string> {
   g.window = windowOf(width, memoryStorage());
@@ -362,7 +406,14 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
               : route === 'till-items'
               ? { items: [item] }
               : { session: openSession },
-          till: { price: async () => ({ priced }) },
+          till: {
+            price: async () => ({ priced }),
+            sale: async () => {
+              if (c.sell === 'refused')
+                throw new ApiError(409, 'SAMPLE_REFUSED', 'Refused (sample)');
+              return { sale: saleResult };
+            },
+          },
         },
         token: () => 'synthetic-token',
         handleError: String,
@@ -371,7 +422,11 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
   });
   const d = (g.document ?? doc) as Document;
   const originalGet = d.getElementById;
-  d.getElementById = (() => ({ focus() {} })) as never;
+  d.getElementById = (() => ({
+    focus() {},
+    setAttribute() {},
+    removeAttribute() {},
+  })) as never;
   try {
     const scan = page.where('id', 'till-scan')[0];
     fire(scan, 'onInput', { target: { value: '400123' } });
@@ -380,18 +435,38 @@ async function tillPage(c: TillCase, width: number): Promise<string> {
     await settle();
     if (c.paid) {
       await page.click('till-price');
+      if (c.other) {
+        const button = page
+          .where('data-method', c.other)
+          .find((n) => n.props['data-test'] === 'till-pay-other');
+        fire(button, 'onClick', { preventDefault() {} });
+        await settle();
+      }
+      if (c.quick) {
+        await page.click('till-quick');
+        await settle();
+      }
       for (const [m, v] of Object.entries(c.paid)) {
-        const input = page.where('data-method', m)[0];
+        // The amount field (#97: the method's button has data-method too).
+        const input = page
+          .where('data-method', m)
+          .find((n) => n.props['data-test'] === 'till-pay');
         fire(input, 'onInput', { target: { value: v } });
         await settle();
       }
       if (c.rest) {
-        const input = page.where('data-method', c.rest)[0];
+        const input = page
+          .where('data-method', c.rest)
+          .find((n) => n.props['data-test'] === 'till-pay');
         // The row's second child is its "the rest" button.
         const row = input?.parent?.parent;
         const button = row?.children.find((x) => x.tag === 'button');
         fire(button, 'onClick', { preventDefault() {} });
         await settle();
+      }
+      if (c.sell) {
+        await page.click('till-sell');
+        for (let i = 0; i < 5; i++) await settle();
       }
     }
     return (
