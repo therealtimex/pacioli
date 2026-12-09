@@ -1,0 +1,305 @@
+/**
+ * Pacioli (#112 part 1, task 112): Vietnam's household businesses (hộ kinh
+ * doanh, organization type `household`).
+ *
+ * - **The tax status, dated** (HouseholdTaxStatus): not subject; VAT and
+ *   PIT as a % of revenue; PIT on taxable income (Circular 152 Art. 4–6
+ *   decide the books by it). The owner sets it, an approver action (POST
+ *   /api/approvals/settings `householdTaxStatus`), recorded as
+ *   `set_household_tax_status`. Each change adds a row; none is
+ *   overwritten, so the rows are the history. On a day, the status is the
+ *   latest row in force (effectiveFrom on or before it): a change mid-year
+ *   takes effect from its own date. No agent tool sets it.
+ * - **The threshold** (regional/vnHousehold.ts): revenue for the calendar
+ *   year to date (the revenue accounts' credits − debits, agent-tools/books/
+ *   revenue.ts) against the dated threshold; `near` from 80 % of it
+ *   (Pacioli's rule), `crossed` from the first day the cumulative revenue
+ *   is over it, `overAllYear` when last year's was; the e-invoice duty in
+ *   words only. Read-only: nothing is stored or posted.
+ */
+import type { Fyo } from 'fyo';
+import { Money } from 'pesa';
+import { storedOrganizationType } from 'models/organizationType';
+import {
+  HOUSEHOLD_EINVOICE_DUTY,
+  HOUSEHOLD_NEAR_RULE,
+  HOUSEHOLD_NEAR_SHARE,
+  HOUSEHOLD_THRESHOLDS,
+  HOUSEHOLD_THRESHOLD_CHECKED,
+} from 'regional/vnHousehold';
+import { revenueVouchers } from './books/revenue';
+import { AgentToolError, fieldError } from './errors';
+import { moneyToString } from './money';
+import { recordApproverAction } from './selfApproval';
+
+export const HOUSEHOLD_TAX_STATUS = 'HouseholdTaxStatus';
+
+export const HOUSEHOLD_TAX_STATUSES = [
+  'notSubject',
+  'revenuePercent',
+  'taxableIncome',
+] as const;
+export type HouseholdTaxStatusValue = (typeof HOUSEHOLD_TAX_STATUSES)[number];
+
+/** Each status's words, and the books Circular 152 gives it. */
+export const HOUSEHOLD_TAX_STATUS_WORDS: Record<
+  HouseholdTaxStatusValue,
+  { en: string; vi: string; pl: string; books: string[] }
+> = {
+  notSubject: {
+    en: 'Not subject to VAT or PIT',
+    vi: 'Không phải nộp thuế GTGT, thuế TNCN',
+    pl: 'Niepodlegające VAT ani PIT',
+    books: ['VN-S1a-HKD'],
+  },
+  revenuePercent: {
+    en: 'VAT and PIT as a % of revenue',
+    vi: 'Nộp thuế GTGT, thuế TNCN theo tỷ lệ % trên doanh thu',
+    pl: 'VAT i PIT jako % przychodu',
+    books: ['VN-S2a-HKD'],
+  },
+  taxableIncome: {
+    en: 'VAT as a % of revenue, PIT on taxable income',
+    vi: 'Thuế GTGT theo tỷ lệ % trên doanh thu, thuế TNCN trên thu nhập tính thuế',
+    pl: 'VAT jako % przychodu, PIT od dochodu do opodatkowania',
+    // S2b–S2e are not built yet (#112's later part).
+    books: [],
+  },
+};
+
+/** Refused unless the company is a household business. */
+export async function requireHousehold(fyo: Fyo, nothing = ''): Promise<void> {
+  const type = await storedOrganizationType(fyo);
+  if (type === 'household') return;
+  throw new AgentToolError(
+    'BUSINESS_RULE_VIOLATION',
+    `This company is not a household business (organizationType: ${
+      type ?? 'none'
+    }); this is for a Vietnamese household business (household, Circular 152/2025) only.${
+      nothing ? ` ${nothing}` : ''
+    }`,
+    { reason: 'NOT_HOUSEHOLD', organizationType: type }
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* The tax status                                                      */
+/* ------------------------------------------------------------------ */
+
+export interface HouseholdTaxStatusRow {
+  status: HouseholdTaxStatusValue;
+  effectiveFrom: string;
+  approverId: string;
+  reason: string;
+  actionId: string | null;
+  /** The order it was recorded in (1, 2, …). */
+  seq: number;
+}
+
+const dateString = (v: unknown) =>
+  v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10);
+
+/** Every row, by effectiveFrom, then the order recorded. */
+export async function householdTaxStatusHistory(
+  fyo: Fyo
+): Promise<HouseholdTaxStatusRow[]> {
+  const rows = (await fyo.db.getAllRaw(HOUSEHOLD_TAX_STATUS, {
+    fields: ['name', 'status', 'effectiveFrom', 'approverId', 'reason', 'actionId'],
+  })) as Record<string, unknown>[];
+  return rows
+    .map((r) => ({
+      status: r.status as HouseholdTaxStatusValue,
+      effectiveFrom: dateString(r.effectiveFrom),
+      approverId: String(r.approverId ?? ''),
+      reason: String(r.reason ?? ''),
+      actionId: (r.actionId as string) || null,
+      seq: Number(r.name),
+    }))
+    .sort(
+      (a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom) || a.seq - b.seq
+    );
+}
+
+/** The status in force on a day (the latest row from on or before it). */
+export async function householdTaxStatusOn(fyo: Fyo, asOf: string) {
+  const history = await householdTaxStatusHistory(fyo);
+  const inForce = history.filter((h) => h.effectiveFrom <= asOf).pop() ?? null;
+  return { asOf, inForce, history };
+}
+
+export async function setHouseholdTaxStatus(
+  fyo: Fyo,
+  input: {
+    status: string;
+    effectiveFrom: string;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{
+  status: HouseholdTaxStatusValue;
+  effectiveFrom: string;
+  changed: boolean;
+  actionId: string | null;
+}> {
+  await requireHousehold(fyo, 'Nothing was changed.');
+  if (!(HOUSEHOLD_TAX_STATUSES as readonly string[]).includes(input.status))
+    throw fieldError(
+      'householdTaxStatus.status',
+      `"${input.status}" is not a tax status (${HOUSEHOLD_TAX_STATUSES.join(
+        ', '
+      )}). Nothing was changed.`
+    );
+  const status = input.status as HouseholdTaxStatusValue;
+  const { inForce } = await householdTaxStatusOn(fyo, input.effectiveFrom);
+  // The same status already in force from that very day: nothing to add.
+  if (inForce?.status === status && inForce.effectiveFrom === input.effectiveFrom)
+    return {
+      status,
+      effectiveFrom: input.effectiveFrom,
+      changed: false,
+      actionId: null,
+    };
+  const actionId = await recordApproverAction(fyo, {
+    action: 'set_household_tax_status',
+    approverId: input.approverId,
+    approverKind: input.approverKind,
+    reason: input.reason,
+    detail: {
+      status,
+      effectiveFrom: input.effectiveFrom,
+      before: inForce
+        ? { status: inForce.status, effectiveFrom: inForce.effectiveFrom }
+        : null,
+    },
+  });
+  await fyo.doc
+    .getNewDoc(HOUSEHOLD_TAX_STATUS, {
+      status,
+      effectiveFrom: input.effectiveFrom,
+      approverId: input.approverId,
+      reason: input.reason,
+      actionId,
+    })
+    .sync();
+  return { status, effectiveFrom: input.effectiveFrom, changed: true, actionId };
+}
+
+/** The settings' answer for a household (null for any other company). */
+export async function householdTaxStatusSettings(fyo: Fyo, asOf: string) {
+  if ((await storedOrganizationType(fyo)) !== 'household')
+    return { householdTaxStatus: null };
+  const { inForce, history } = await householdTaxStatusOn(fyo, asOf);
+  return {
+    householdTaxStatus: {
+      asOf,
+      status: inForce?.status ?? null,
+      effectiveFrom: inForce?.effectiveFrom ?? null,
+      statuses: HOUSEHOLD_TAX_STATUSES.map((value) => ({
+        value,
+        ...HOUSEHOLD_TAX_STATUS_WORDS[value],
+      })),
+      history,
+    },
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* The threshold                                                       */
+/* ------------------------------------------------------------------ */
+
+export type ThresholdStatus = 'under' | 'near' | 'crossed' | 'overAllYear';
+
+export async function householdThreshold(fyo: Fyo, asOf: string) {
+  await requireHousehold(fyo);
+  const checked = HOUSEHOLD_THRESHOLD_CHECKED;
+  if (asOf < checked.from || asOf > checked.through)
+    throw fieldError(
+      'asOf',
+      `${asOf.slice(0, 4)} is not in the household threshold table, which is checked from ${checked.from} through ${checked.through}; Pacioli refuses a year the table lacks.`,
+      'VALIDATION_ERROR',
+      { reason: 'YEAR_NOT_IN_TABLE', checked }
+    );
+  const row = HOUSEHOLD_THRESHOLDS.filter(
+    (r) => r.inForce && r.from <= asOf
+  ).pop()!;
+  const money = (v: Money) => moneyToString(v);
+  const year = Number(asOf.slice(0, 4));
+  const yearStart = `${year}-01-01`;
+  const threshold = fyo.pesa(row.amount);
+  const nearAt = fyo.pesa(row.amount * HOUSEHOLD_NEAR_SHARE);
+
+  const vouchers = await revenueVouchers(fyo, `${year - 1}-01-01`, asOf);
+  let prior = fyo.pesa(0);
+  let ytd = fyo.pesa(0);
+  let crossedOn: string | null = null;
+  const byMonth = new Map<string, Money>();
+  for (const v of vouchers) {
+    if (v.date < yearStart) {
+      prior = prior.add(v.net);
+      continue;
+    }
+    ytd = ytd.add(v.net);
+    // The first day the cumulative revenue is over it (a later return
+    // bringing it back under does not undo the crossing).
+    if (!crossedOn && ytd.gt(threshold)) crossedOn = v.date;
+    const m = v.date.slice(0, 7);
+    byMonth.set(m, (byMonth.get(m) ?? fyo.pesa(0)).add(v.net));
+  }
+  const priorOver = prior.gt(threshold);
+  const status: ThresholdStatus = priorOver
+    ? 'overAllYear'
+    : crossedOn
+    ? 'crossed'
+    : ytd.gte(nearAt)
+    ? 'near'
+    : 'under';
+  let cumulative = fyo.pesa(0);
+  const months = [...byMonth.keys()].sort().map((month) => {
+    cumulative = cumulative.add(byMonth.get(month)!);
+    return {
+      month,
+      revenue: money(byMonth.get(month)!),
+      cumulative: money(cumulative),
+    };
+  });
+  const remaining = threshold.sub(ytd);
+  return {
+    asOf,
+    year,
+    currency: 'VND',
+    revenueToDate: money(ytd),
+    threshold: {
+      amount: money(threshold),
+      from: row.from,
+      basis: row.basis,
+      url: row.url,
+      note: row.note,
+    },
+    table: HOUSEHOLD_THRESHOLDS.map((r) => ({
+      amount: money(fyo.pesa(r.amount)),
+      from: r.from,
+      inForce: r.inForce,
+      basis: r.basis,
+      url: r.url,
+      note: r.note,
+    })),
+    checked,
+    remaining: money(remaining.isNegative() ? fyo.pesa(0) : remaining),
+    percentOfThreshold: Number(
+      ((ytd.float / row.amount) * 100).toFixed(1)
+    ),
+    nearAt: money(nearAt),
+    status,
+    crossedOn,
+    priorYear: { year: year - 1, revenue: money(prior), over: priorOver },
+    months,
+    rule: HOUSEHOLD_NEAR_RULE,
+    duty: {
+      applies: status === 'crossed' || status === 'overAllYear',
+      words: HOUSEHOLD_EINVOICE_DUTY,
+    },
+    preview: true,
+    note: 'Revenue is the revenue accounts\' (511) credits − debits for the calendar year, a return reducing it. Read-only preview: Pacioli files nothing, and no tax is worked out (Decree 68/2026 not read).',
+  };
+}

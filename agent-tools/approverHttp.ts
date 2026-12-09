@@ -75,6 +75,7 @@ import { currentCompany } from './companyContext';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   companyTimeZone,
+  companyToday,
   timeZoneName,
   timeZoneRefusal,
 } from 'models/companyTimeZone';
@@ -102,6 +103,10 @@ import {
   organizationTypeSettings,
   setOrganizationType,
 } from './organizationType';
+import {
+  householdTaxStatusSettings,
+  setHouseholdTaxStatus,
+} from './household';
 import {
   AGENT_APPROVAL_BATCH,
   BATCH_ID,
@@ -385,6 +390,19 @@ const settingsSpec = s.object({
       max: 40,
       description:
         "The organization's type: one of the company's country's (GET organizationTypes) that has a pack. A change of chart is refused once anything is posted or uses an account; with nothing recorded, the chart is replaced by the type's.",
+    })
+  ),
+  // #112: a household business's tax status, dated (agent-tools/household.ts).
+  householdTaxStatus: s.optional(
+    s.object({
+      status: s.string({
+        max: 40,
+        description:
+          'notSubject, revenuePercent or taxableIncome (Circular 152/2025 Art. 4–6).',
+      }),
+      effectiveFrom: s.date(
+        'The day it takes effect; earlier days keep the status before it.'
+      ),
     })
   ),
   approverId: s.string({ max: 200 }),
@@ -1296,6 +1314,7 @@ async function handleDrafting(
           ownerApproverName: await ownerApproverName(fyo),
           agentDraftsFor: await agentDraftsFor(fyo),
           ...(await organizationTypeSettings(fyo)),
+          ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
         })),
       },
     };
@@ -1316,11 +1335,12 @@ async function handleDrafting(
     input.timeZone === undefined &&
     input.ownerApproverName === undefined &&
     input.agentDraftsFor === undefined &&
-    input.organizationType === undefined
+    input.organizationType === undefined &&
+    input.householdTaxStatus === undefined
   ) {
     throw new AgentToolError(
       'VALIDATION_ERROR',
-      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor or organizationType',
+      'Give requireSecondApprover, purchaseOrderApprovalAbove, timeZone, ownerApproverName, agentDraftsFor, organizationType or householdTaxStatus',
       { field: 'requireSecondApprover' }
     );
   }
@@ -1384,6 +1404,15 @@ async function handleDrafting(
             value: input.organizationType,
             ...who,
           });
+    // After the type: a company made a household in the same request may
+    // set its status with it.
+    const taxStatus =
+      input.householdTaxStatus === undefined
+        ? null
+        : await setHouseholdTaxStatus(fyo, {
+            ...input.householdTaxStatus,
+            ...who,
+          });
     return {
       settings: {
         requireSecondApprover: await requiresSecondApprover(fyo),
@@ -1392,6 +1421,7 @@ async function handleDrafting(
         ownerApproverName: await ownerApproverName(fyo),
         agentDraftsFor: await agentDraftsFor(fyo),
         ...(await organizationTypeSettings(fyo)),
+        ...(await householdTaxStatusSettings(fyo, await companyToday(fyo))),
       },
       changed: Boolean(
         second?.changed ||
@@ -1399,7 +1429,8 @@ async function handleDrafting(
           zone?.changed ||
           ownerName?.changed ||
           draftsFor?.changed ||
-          orgType?.changed
+          orgType?.changed ||
+          taxStatus?.changed
       ),
       // The first action recorded (as before when only one is given).
       actionId:
@@ -1409,6 +1440,7 @@ async function handleDrafting(
         ownerName?.actionId ??
         draftsFor?.actionId ??
         orgType?.actionId ??
+        taxStatus?.actionId ??
         null,
       actionIds: [
         second?.actionId,
@@ -1417,6 +1449,7 @@ async function handleDrafting(
         ownerName?.actionId,
         draftsFor?.actionId,
         orgType?.actionId,
+        taxStatus?.actionId,
       ].filter((id): id is string => Boolean(id)),
     };
   }));
