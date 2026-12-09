@@ -135,6 +135,11 @@ export function tillError(err: unknown): {
     ? 401
     : e.code === 'CASHIER_NOT_ALLOWED' // #65: a cashier refused here
     ? 403
+    : // #95: a viewer refused here, or a person's sign-in revoked/unknown
+    e.code === 'VIEWER_NOT_ALLOWED' || e.code === 'OWNER_ONLY'
+    ? 403
+    : e.code === 'VIEWER_TOKEN_INVALID' || e.code === 'APPROVER_TOKEN_INVALID'
+    ? 401
     : e.code === 'NOT_FOUND'
     ? 404
     : e.code === 'FORBIDDEN'

@@ -41,6 +41,7 @@ import { moneyString } from 'models/posting/postingContent';
 import { withDbTransaction } from 'models/dbTransaction';
 import { ModelNameEnum } from 'models/types';
 import { AgentToolError } from './errors';
+import { livePersonNames, loadPersonCredentials } from './personCredential';
 
 export type PostingOrigin = 'agent' | 'approver';
 
@@ -95,17 +96,29 @@ export async function requiresSecondApprover(fyo: Fyo): Promise<boolean> {
  */
 export async function selfApprovalOf(
   fyo: Fyo,
-  record: { id: string; draftedBy: string | null },
+  record: { id: string; draftedBy: string | null; draftedFor?: string | null },
   input: {
     decision: 'approve' | 'reject';
     approverId: string;
     approverKind: 'human' | 'delegate';
-  }
+  },
+  // #95: the credential deciding (`owner` or APC-…); see draftedForSelf.
+  credential: string | null = null
 ): Promise<boolean> {
-  if (
-    input.decision !== 'approve' ||
-    !samePrincipal(record.draftedBy, input.approverId)
-  ) {
+  if (input.decision !== 'approve') return false;
+  if (draftedForSelf(record, input, credential)) {
+    if (await requiresSecondApprover(fyo)) {
+      throw new AgentToolError(
+        'SECOND_APPROVER_REQUIRED',
+        `${record.id} was drafted by the agent for ${draftedForWords(
+          record.draftedFor ?? null
+        )} (as the owner set it), and this company requires a second approver (Require a Second Approver is on): someone other than the person the agent drafts for must approve it. Nothing was decided.`,
+        { field: 'approverId', draftedFor: record.draftedFor ?? null }
+      );
+    }
+    return true;
+  }
+  if (!samePrincipal(record.draftedBy, input.approverId)) {
     return false;
   }
 
@@ -271,6 +284,103 @@ export async function setRequireSecondApprover(
 }
 
 /* ------------------------------------------------------------------ */
+/* #95: the owner key's name ("approver 1")                            */
+/* ------------------------------------------------------------------ */
+
+export const OWNER_NAME_FIELD = 'ownerApproverName';
+
+/** #95: the name the owner key decides as a Human, or null (not set). */
+export async function ownerApproverName(fyo: Fyo): Promise<string | null> {
+  const values = await fyo.db.getSingleValues({
+    fieldname: OWNER_NAME_FIELD,
+    parent: ModelNameEnum.AccountingSettings,
+  });
+  const value = values[0]?.value;
+  return typeof value === 'string' && value.trim() ? value : null;
+}
+
+/** A person's name as typed: 1 to 140 characters, composed, no controls. */
+export function personName(value: unknown, field: string): string {
+  const name = typeof value === 'string' ? value.normalize('NFC').trim() : '';
+  // eslint-disable-next-line no-control-regex
+  if (!name || name.length > 140 || /[\u0000-\u001f\u007f]/.test(name))
+    throw new AgentToolError(
+      'VALIDATION_ERROR',
+      `${field}: a person's name, 1 to 140 characters`,
+      { field, issues: [{ field, message: "a person's name, 1 to 140 characters" }] }
+    );
+  return name;
+}
+
+/**
+ * #95 (lead r93 answer 5): once the owner's name is set, a Human decision
+ * with the owner key records that name; any other is refused
+ * (APPROVER_NAME_MISMATCH), a live named approver's included. A Delegate
+ * decides as before, under its own id. A named approver's decision already
+ * carries its sign-in's name (approverHttp.ts, withOwnName).
+ */
+export async function assertDeciderName(
+  fyo: Fyo,
+  credential: string,
+  input: { approverId: string; approverKind: 'human' | 'delegate' }
+): Promise<void> {
+  if (credential !== 'owner' || input.approverKind !== 'human') return;
+  const name = await ownerApproverName(fyo);
+  if (!name || samePrincipal(name, input.approverId)) return;
+  throw new AgentToolError(
+    'APPROVER_NAME_MISMATCH',
+    `The owner's approver key decides as ${name} (as the owner set it), not as ${input.approverId}. Decide as ${name}, or as a Delegate; another person decides with their own approver sign-in. Nothing was decided.`,
+    { field: 'approverId', ownerApproverName: name }
+  );
+}
+
+/**
+ * #95: set the owner key's name, or with null clear it (the stored value
+ * deleted). An approver action, recorded. Refused when it is a live named
+ * approver's name: one name, one person.
+ */
+export async function setOwnerApproverName(
+  fyo: Fyo,
+  input: {
+    value: string | null;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{ value: string | null; changed: boolean; actionId: string | null }> {
+  const value =
+    input.value === null ? null : personName(input.value, OWNER_NAME_FIELD);
+  if (value !== null) {
+    await loadPersonCredentials(fyo);
+    if (livePersonNames(fyo, 'approver').some((n) => samePrincipal(n, value)))
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `${OWNER_NAME_FIELD}: ${value} is a named approver's name; each person decides under one name.`,
+        { field: OWNER_NAME_FIELD }
+      );
+  }
+  const before = await ownerApproverName(fyo);
+  if (before === value) return { value, changed: false, actionId: null };
+  const actionId = await withDbTransaction(fyo, async () => {
+    const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+    if (value === null) {
+      await fyo.db.delete(ModelNameEnum.AccountingSettings, OWNER_NAME_FIELD);
+      await settings.load();
+    } else {
+      await settings.setAndSync(OWNER_NAME_FIELD, value);
+    }
+    return recordApproverAction(fyo, {
+      action: 'set_owner_approver_name',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: { from: before, to: value },
+    });
+  });
+  return { value, changed: true, actionId };
+}
+
+/* ------------------------------------------------------------------ */
 /* #84: the company's time zone                                        */
 /* ------------------------------------------------------------------ */
 
@@ -383,4 +493,96 @@ export async function setPurchaseOrderApprovalAbove(
     });
   });
   return { value: to, changed: true, actionId };
+}
+
+/* ------------------------------------------------------------------ */
+/* #95 P2: whom the company's agent drafts for                         */
+/* ------------------------------------------------------------------ */
+
+export const AGENT_DRAFTS_FOR_FIELD = 'agentDraftsFor';
+
+/**
+ * #95 P2 (plan-95 §5, lead r93 answer 4): `owner`, a named approver's
+ * APC id, or null (unknown). The owner's recorded statement, not proof.
+ */
+export async function agentDraftsFor(fyo: Fyo): Promise<string | null> {
+  const values = await fyo.db.getSingleValues({
+    fieldname: AGENT_DRAFTS_FOR_FIELD,
+    parent: ModelNameEnum.AccountingSettings,
+  });
+  const value = values[0]?.value;
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+/**
+ * #95 P2: an agent's request drafted for the credential now deciding, by a
+ * Human. A Delegate's decision is unchanged (it decides for the owner's key
+ * as before; plan-95 §5 is about two people).
+ */
+export function draftedForSelf(
+  record: { draftedBy: string | null; draftedFor?: string | null },
+  input: { approverKind: 'human' | 'delegate' },
+  credential: string | null
+): boolean {
+  return (
+    !record.draftedBy &&
+    !!record.draftedFor &&
+    !!credential &&
+    input.approverKind === 'human' &&
+    record.draftedFor === credential
+  );
+}
+
+/** "the owner", or the named approver's id (the name is shown by the pages). */
+export function draftedForWords(draftedFor: string | null): string {
+  return draftedFor === 'owner' ? 'the owner' : draftedFor ?? 'nobody known';
+}
+
+export async function setAgentDraftsFor(
+  fyo: Fyo,
+  input: {
+    value: string | null;
+    approverId: string;
+    approverKind: 'human' | 'delegate';
+    reason: string;
+  }
+): Promise<{ value: string | null; changed: boolean; actionId: string | null }> {
+  const value = input.value === null ? null : input.value.trim();
+  if (value !== null && value !== 'owner') {
+    const [row] = (await fyo.db.getAllRaw(ModelNameEnum.ApproverCredential, {
+      fields: ['name', 'credentialKind', 'revokedAt'],
+      filters: { name: value },
+    })) as Record<string, unknown>[];
+    if (!row || row.credentialKind !== 'approver' || row.revokedAt)
+      throw new AgentToolError(
+        'VALIDATION_ERROR',
+        `${AGENT_DRAFTS_FOR_FIELD}: "owner" or a live named approver's sign-in (APC-…); ${value} is ${
+          !row
+            ? 'not one'
+            : row.revokedAt
+            ? 'revoked'
+            : "a viewer's"
+        }.`,
+        { field: AGENT_DRAFTS_FOR_FIELD }
+      );
+  }
+  const before = await agentDraftsFor(fyo);
+  if (before === value) return { value, changed: false, actionId: null };
+  const actionId = await withDbTransaction(fyo, async () => {
+    const settings = await fyo.doc.getDoc(ModelNameEnum.AccountingSettings);
+    if (value === null) {
+      await fyo.db.delete(ModelNameEnum.AccountingSettings, AGENT_DRAFTS_FOR_FIELD);
+      await settings.load();
+    } else {
+      await settings.setAndSync(AGENT_DRAFTS_FOR_FIELD, value);
+    }
+    return recordApproverAction(fyo, {
+      action: 'set_agent_drafts_for',
+      approverId: input.approverId,
+      approverKind: input.approverKind,
+      reason: input.reason,
+      detail: { from: before, to: value },
+    });
+  });
+  return { value, changed: true, actionId };
 }

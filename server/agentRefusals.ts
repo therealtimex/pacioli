@@ -41,6 +41,8 @@ export const INSTALLATION = '*installation';
 export type RefusalReason =
   /** 401 UNAUTHORIZED on loopback: the company has cashier sign-ins. */
   | 'cashier_sign_ins'
+  /** #95: 401 UNAUTHORIZED on loopback: named approvers or viewers sign in. */
+  | 'person_sign_ins'
   /** 403 FORBIDDEN: the approver key was sent to the agent tools. */
   | 'approver_key'
   /** 401 UNAUTHORIZED off loopback: the key is missing or wrong. */
@@ -62,6 +64,7 @@ export type RefusalReason =
 
 const REASONS: Record<RefusalReason, string> = {
   cashier_sign_ins: 'UNAUTHORIZED',
+  person_sign_ins: 'UNAUTHORIZED',
   approver_key: 'FORBIDDEN',
   remote_bad_key: 'UNAUTHORIZED',
   no_key: 'company_token_required',

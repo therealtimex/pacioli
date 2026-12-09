@@ -93,6 +93,9 @@ export enum ModelNameEnum {
   POSProfile = 'POSProfile',
   POSOpeningShift = 'POSOpeningShift',
   TillCashier = 'TillCashier',
+  // #95: named approvers and viewers, and their recorded reads.
+  ApproverCredential = 'ApproverCredential',
+  CredentialRead = 'CredentialRead',
   TillSession = 'TillSession',
   // #52 (India only: regional schemas).
   ShippingBill = 'ShippingBill',

@@ -43,14 +43,20 @@ import { OrderError } from 'models/baseModels/Order/orderDocuments';
 import { signOffRequirement } from 'models/baseModels/Order/orderSignoff';
 import { ZERO, formatUnits, parseUnits } from './decimal';
 import {
+  assertDeciderName,
   assertSelfApprovalAllowed,
   currentOrigin,
   originOf,
   recordApproverAction,
   samePrincipal,
   selfApprovalOf,
+  agentDraftsFor,
 } from './selfApproval';
 import { eventsView, lapseOf } from './approvalEvents';
+import {
+  assertCredentialLive,
+  credentialRevokedAt,
+} from './personCredential';
 import { withDbTransaction } from 'models/dbTransaction';
 import {
   currentCompany,
@@ -448,12 +454,24 @@ export interface ApprovalRecord {
   /** #11: the person who drafted it in the approval UI; null for an agent's request. */
   draftedBy: string | null;
   /**
+   * #95 P2: an agent's request, whom the owner said the agent drafts for
+   * (`owner` or APC-…), as set when it was asked; signed with the decision.
+   * Null on UI requests, rows before #95, and with the setting empty.
+   */
+  draftedFor: string | null;
+  /**
    * #87 (Product/UX r168): who pressed in the approval UI (unsigned, like
    * requestReason); null for an agent's request or a row written before.
    */
   askedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
+  /**
+   * #95: the credential that decided: `owner` (the company's approver
+   * key) or a named approver's `APC-…`; signed. Null on rows decided
+   * before #95, all with the owner key.
+   */
+  approverCredential: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
@@ -505,15 +523,20 @@ function rowToApproval(row: Record<string, unknown>): ApprovalRecord {
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
     draftedBy: (row.draftedBy as string) || null,
+    draftedFor: (row.draftedFor as string) || null,
     askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
+    approverCredential: (row.approverCredential as string) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
     keyId: (row.keyId as string) || null,
     // Only a UI request can be self-approved: a v2 row's flag is not signed.
-    selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
+    // #95 P2: or an agent's request drafted for someone (signed with it).
+    selfApproved:
+      checked(row.selfApproved) &&
+      Boolean(row.draftedBy || row.draftedFor),
     consumedAt: toISO(row.consumedAt),
     consumedBy: (row.consumedBy as string) || null,
     consumedByKey: (row.consumedByKey as string) || null,
@@ -590,9 +613,23 @@ function signaturePayload(a: {
   draftedBy?: string | null;
   selfApproved?: boolean;
   posting?: PostingLine[] | null;
+  approverCredential?: string | null;
+  draftedFor?: string | null;
 }) {
   const postingHash = postingHashOf(a.posting ?? null);
-  const signedPosting = postingHash ? { postingHash } : {};
+  // #95: the credential that decided, when one was recorded; a row decided
+  // before #95 has none and signs byte for byte as before.
+  const signedPosting = {
+    ...(postingHash ? { postingHash } : {}),
+    ...(a.approverCredential
+      ? { approverCredential: a.approverCredential }
+      : {}),
+    // #95 P2: an agent's request drafted for someone signs whom, and its
+    // self-approval (a v2/v4 row's flag isn't signed otherwise).
+    ...(a.draftedFor && !a.draftedBy
+      ? { draftedFor: a.draftedFor, selfApproved: a.selfApproved === true }
+      : {}),
+  };
   if (a.draftedBy) {
     return canonical({
       v: postingHash ? 5 : 3,
@@ -1115,6 +1152,7 @@ export async function describeApproval(
     requestKey: a.requestKey,
     requestedAt: a.requestedAt,
     draftedBy: a.draftedBy,
+    draftedFor: a.draftedFor,
     askedBy: a.askedBy,
     ...(await requestChain(fyo, a, token, options.siblings)),
     selfApproved: a.selfApproved,
@@ -1129,6 +1167,11 @@ export async function describeApproval(
           keyId: a.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
+          approverCredential: a.approverCredential ?? 'owner',
+          credentialRevokedAt: await credentialRevokedAt(
+            fyo,
+            a.approverCredential
+          ),
         }
       : null,
     posted: a.consumedAt
@@ -1423,6 +1466,8 @@ export async function requestApproval(
   const draftedBy = claimed
     ? (await firstDrafter(fyo, args.schemaName, args.name)) ?? claimed
     : null;
+  // #95 P2: an agent's request records whom the owner says it drafts for.
+  const draftedFor = draftedBy ? null : await agentDraftsFor(fyo);
   const doc = await loadProjected(fyo, args.schemaName, args.name);
   // #21 (lead r11 C1): a till session's document is approved and posted
   // with its session's batch only (Human only, the till header signed).
@@ -1511,11 +1556,20 @@ export async function requestApproval(
   } catch {
     token = null;
   }
+  // #95 (lead r93 answer 1): an approval that lapsed (its named approver
+  // revoked before it posted) posts nothing, so it doesn't stand for this
+  // request: asking again makes a new one for another approver.
+  const lapsedIds = new Set<string>();
+  for (const a of sameContent)
+    if (a.status === 'approved' && (await lapseOf(fyo, a.id)))
+      lapsedIds.add(a.id);
   const open = sameContent.find(
     (a) =>
-      a.status === 'pending' ||
-      (a.status === 'approved' &&
-        !(token && passedOverOnRequest(approvalSignatureCheck(token, a))))
+      !lapsedIds.has(a.id) &&
+      // #95 P2: a pending request stands only if drafted for the same one.
+      ((a.status === 'pending' && (a.draftedFor ?? null) === draftedFor) ||
+        (a.status === 'approved' &&
+          !(token && passedOverOnRequest(approvalSignatureCheck(token, a)))))
   );
   if (open) {
     // #70: a pending cancel takes the replacement named now (the agent's
@@ -1565,6 +1619,7 @@ export async function requestApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(draftedFor ? { draftedFor } : {}),
         ...(draftedBy && args.askedBy?.trim()
           ? { askedBy: args.askedBy.trim() }
           : {}),
@@ -1690,9 +1745,14 @@ export async function decideApproval(
   fyo: Fyo,
   id: string,
   input: DecideInput,
-  token: string
+  token: string,
+  // #95: who decides: `owner` (the company's approver key, the CLI and
+  // every caller before #95) or a named approver's APC id.
+  credential = 'owner'
 ): Promise<{ record: ApprovalRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
+  // #95 S3-1: the sign-in still live now, at the head of the queue.
+  await assertCredentialLive(fyo, credential);
   const approval = await getApproval(fyo, id);
   if (!approval) {
     throw new AgentToolError('NOT_FOUND', `Approval "${id}" does not exist`, { field: 'id' });
@@ -1715,6 +1775,10 @@ export async function decideApproval(
       { field: 'id', status: approval.status }
     );
   }
+
+  // #95 (lead r93 answer 5): the owner key decides as Human under the
+  // owner's recorded name, once set.
+  await assertDeciderName(fyo, credential, input);
 
   if (!snapshotValid(approval)) {
     throw new AgentToolError(
@@ -1779,9 +1843,13 @@ export async function decideApproval(
 
   // #11: the drafter approving their own UI draft (refused for a Delegate,
   // or while a second approver is required).
-  const selfApproved = await selfApprovalOf(fyo, approval, input);
+  const selfApproved = await selfApprovalOf(fyo, approval, input, credential);
 
   const decidedAt = new Date().toISOString();
+  // #95: a named approver's credential is stored and signed; the owner
+  // key's decision stores none, so it signs byte for byte as before #95
+  // (v2–v5), and reads as the owner's (credentialOfDecision).
+  const storedCredential = credential === 'owner' ? null : credential;
   const signed = {
     ...approval,
     status: target as ApprovalStatus,
@@ -1790,6 +1858,7 @@ export async function decideApproval(
     decisionReason: input.reason,
     decidedAt,
     selfApproved,
+    approverCredential: storedCredential,
   };
 
   // #70 (lead r132, verifier-2 r103 note 2): a cancel's replacement is the
@@ -1805,6 +1874,7 @@ export async function decideApproval(
       decidedAt,
       signature: sign(token, signed),
       keyId: keyIdFor(token),
+      approverCredential: storedCredential,
       ...(selfApproved ? { selfApproved: true } : {}),
     });
     if (approval.action === 'cancel')
@@ -1819,6 +1889,9 @@ export async function decideApproval(
           name: approval.name,
           decision: input.decision,
           replacement: approval.replacement,
+          ...(storedCredential
+            ? { approverCredential: storedCredential }
+            : {}),
         },
       });
   });
@@ -1938,9 +2011,21 @@ export async function findCurrentApproval(
   // #53: an order made after the approval was requested is another order
   // of the same name (the first was deleted): its approvals lapsed.
   const orderCreated = action === 'confirm' ? await createdAt(fyo, schemaName, name) : null;
+  // #95: which lapses were a named approver's revocation (the words differ).
+  const revokedLapses = new Set<string>();
   for (const a of matching) {
     if (a.status !== 'approved') continue;
-    if (await lapseOf(fyo, a.id)) lapsed.add(a.id);
+    const lapse = await lapseOf(fyo, a.id);
+    if (lapse) {
+      lapsed.add(a.id);
+      if (lapse.code === 'APPROVER_REVOKED') revokedLapses.add(a.id);
+    } else if (await credentialRevokedAt(fyo, a.approverCredential)) {
+      // #95 S3-1 (lead): decided with a sign-in revoked since, with no
+      // lapse recorded (a decide queued behind the revoke, or any other
+      // path): it posts nothing, as a revoke lapse.
+      lapsed.add(a.id);
+      revokedLapses.add(a.id);
+    }
     else if (orderCreated && a.requestedAt && Date.parse(a.requestedAt) < orderCreated) lapsed.add(a.id);
   }
   const approvedAll = matching.filter(
@@ -1952,10 +2037,27 @@ export async function findCurrentApproval(
       'APPROVAL_REQUIRED',
       action === 'confirm'
         ? `${schemaName} ${name}: approval ${[...lapsed].join(', ')} lapsed (its order was cancelled or deleted, or it was for an earlier order of this name); it confirms nothing. Request a new approval. Nothing was confirmed.`
+        : revokedLapses.size === lapsed.size
+        ? `${schemaName} ${name}: approval ${[...lapsed].join(
+            ', '
+          )} lapsed: the named approver who approved it was revoked before it posted (APPROVER_REVOKED); it posts nothing. Request a new approval: another approver decides it. Nothing was posted.`
         : `${schemaName} ${name}: approval ${[...lapsed].join(
             ', '
-          )} lapsed when its draft was discarded after a refused submit; it posts nothing. Request a new approval. Nothing was posted.`,
-      { ...base, approvalIds: [...lapsed], lapsed: true }
+          )} lapsed when its draft was discarded after a refused submit${
+            revokedLapses.size
+              ? `, or its named approver was revoked before it posted (${[
+                  ...revokedLapses,
+                ].join(', ')})`
+              : ''
+          }; it posts nothing. Request a new approval. Nothing was posted.`,
+      {
+        ...base,
+        approvalIds: [...lapsed],
+        lapsed: true,
+        ...(revokedLapses.size
+          ? { approverRevoked: [...revokedLapses] }
+          : {}),
+      }
     );
   }
   // Lead r13 item 1: the first approval (newest first) that verifies and

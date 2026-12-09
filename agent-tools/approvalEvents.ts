@@ -171,6 +171,7 @@ export async function eventsView(fyo: Fyo, approval: string) {
           code: lapse.code,
           discarded: { schemaName: lapse.schemaName, name: lapse.name },
           by: lapse.agentId,
+          message: lapse.message,
         }
       : null,
     submitRefusals: events

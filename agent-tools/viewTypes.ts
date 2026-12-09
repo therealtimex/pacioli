@@ -92,6 +92,13 @@ export interface DecisionView {
    * when no approver token is configured. Only `valid` posts.
    */
   signatureCheck: 'valid' | 'invalid' | 'earlierKey' | 'noKey' | null;
+  /**
+   * #95: the credential that decided: `owner` (the company's approver key,
+   * every decision before #95 included) or a named approver's `APC-…`.
+   */
+  approverCredential: string;
+  /** #95: when that named approver's sign-in was revoked, if it was. */
+  credentialRevokedAt: string | null;
 }
 
 /** Posting under a request: when, by whom, with which key. */
@@ -104,9 +111,16 @@ export interface PostedView {
 /** The approval events (lead's discard rule). */
 export interface LapsedView {
   at: string | null;
+  /**
+   * Why: a refused submit's code when its draft was discarded; #95
+   * `APPROVER_REVOKED` when the named approver who approved it was revoked
+   * before it posted (`discarded` then names the document, not a discard).
+   */
   code: string | null;
   discarded: { schemaName: string; name: string };
   by: string | null;
+  /** #95: the lapse in words (which sign-in was revoked, by whom, why). */
+  message: string | null;
 }
 
 export interface SubmitRefusalView {
@@ -256,6 +270,11 @@ export interface ApprovalView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /**
+   * #95 P2: an agent's request, whom the owner said the agent drafts for
+   * (`owner` or a named approver's APC-…); null when unknown or a UI draft.
+   */
+  draftedFor: string | null;
   /** #87 (Product/UX r168): who pressed in the approval UI (unsigned). */
   askedBy: string | null;
   /** #87: asked for again in the UI after an earlier request. */
@@ -464,6 +483,8 @@ export interface BatchView {
   requestKey: string | null;
   requestedAt: string | null;
   draftedBy: string | null;
+  /** #95 P2: an agent's batch, whom the owner said the agent drafts for. */
+  draftedFor: string | null;
   /**
    * #87 S3 (lead r173): a till session's newer batch: who asked, for whose
    * draft, and the batch it replaced (status, signature check); null else.

@@ -19,6 +19,11 @@ import {
   CASHIER_TOKEN_PREFIX,
   isCashierShaped,
 } from '../agent-tools/cashierCredential';
+import {
+  APPROVER_TOKEN_PREFIX,
+  VIEWER_TOKEN_PREFIX,
+  personShapeOf,
+} from '../agent-tools/personCredential';
 
 export interface RunningServer {
   server: http.Server;
@@ -45,10 +50,17 @@ export async function startServer(
   // agent-dev r117 note 2: an approver or agent token is never of a
   // cashier's shape (it would be refused everywhere as a cashier's).
   for (const name of ['PACIOLI_APPROVER_TOKEN', 'PACIOLI_AGENT_TOOL_TOKEN'])
+  {
     if (isCashierShaped(process.env[name]?.trim()))
       throw new Error(
         `${name} starts with ${CASHIER_TOKEN_PREFIX}, the prefix of a cashier's till sign-in: make a new token`
       );
+    // #95: nor of a named approver's or a viewer's.
+    if (personShapeOf(process.env[name]?.trim()))
+      throw new Error(
+        `${name} starts with the prefix of a named approver's or a viewer's sign-in (${APPROVER_TOKEN_PREFIX}, ${VIEWER_TOKEN_PREFIX}): make a new token`
+      );
+  }
   const router = new Router();
   registerRoutes(router);
 

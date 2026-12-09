@@ -11,6 +11,8 @@
 /** The reasons the server records (server/agentRefusals.ts RefusalReason). */
 export const REFUSAL_REASONS = [
   'cashier_sign_ins',
+  // #95: named approvers' or viewers' sign-ins, as cashiers'.
+  'person_sign_ins',
   'approver_key',
   'remote_bad_key',
   'no_key',
@@ -120,6 +122,7 @@ export function reasonKey(reason: unknown): string | null {
  */
 export function reasonAction(reason: RefusalReason): AccessAction {
   return reason === 'cashier_sign_ins' ||
+    reason === 'person_sign_ins' ||
     reason === 'approver_key' ||
     reason === 'remote_bad_key'
     ? 'agent-key'

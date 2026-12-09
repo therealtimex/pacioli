@@ -11,7 +11,7 @@
  *                                         agentTokenNote (lead r78/r80)
  *   POST /api/till/cashiers/:id/revoke    { approverId, approverKind?, reason }
  */
-import { authorizeApprover } from '../../agent-tools/approverHttp';
+import { authorizeOwner } from '../../agent-tools/approverHttp';
 import { AgentToolError, httpStatusFor } from '../../agent-tools/errors';
 import {
   ApproverAct,
@@ -59,7 +59,8 @@ const bodyOf = (ctx: RouteContext) =>
 
 function approverOnly(ctx: RouteContext): void {
   try {
-    authorizeApprover(ctx.req.headers);
+    // #95: the owner's (a named approver: OWNER_ONLY; a viewer: 403).
+    authorizeOwner(ctx.req.headers, 'till/cashiers');
   } catch (e) {
     throw asHttp(e);
   }

@@ -26,6 +26,11 @@ import {
   isCashierShaped,
   loadCashiers,
 } from './cashierCredential';
+import {
+  companyHasLivePersons,
+  loadPersonCredentials,
+  personShapeOf,
+} from './personCredential';
 import { invokeAgentTool } from './invoke';
 import { SETUP_PENDING_STATUS, SETUP_STATUS_TOOL } from './tools/setupStatus';
 import { listAgentToolsManifest } from './registry';
@@ -73,7 +78,7 @@ export function bearerOf(headers: IncomingMessage['headers']): string | null {
 function authorize(
   headers: IncomingMessage['headers'],
   token?: string,
-  liveCashiers = false
+  liveCashiers: false | 'cashiers' | 'persons' = false
 ): AgentToolError | null {
   // The approver credential grants nothing here. Refusing it outright also
   // surfaces a misconfiguration where an agent was handed the approver token.
@@ -84,6 +89,18 @@ function authorize(
     return new AgentToolError(
       'CASHIER_NOT_ALLOWED',
       "A cashier sign-in never reaches the agent tools: it is for a person at the till. Agents use their own credential."
+    );
+  }
+  // #95 (plan-95 §2): nor a named approver's or a viewer's, on loopback or
+  // not, live or not.
+  const person = personShapeOf(bearer);
+  if (person) {
+    return new AgentToolError(
+      person === 'viewer' ? 'VIEWER_NOT_ALLOWED' : 'FORBIDDEN',
+      person === 'viewer'
+        ? 'A viewer sign-in only reads the books; it never reaches the agent tools. Agents use their own credential.'
+        : "A named approver's sign-in is not accepted on the agent-tools surface. Agents use their own credentials; approvals are decided only at /api/approvals/:id/decide.",
+      { reason: person === 'viewer' ? 'viewer_key' : 'approver_key' }
     );
   }
   // #46: the request's company's approver token; approverToken() reads it
@@ -106,6 +123,13 @@ function authorize(
     // r90): the words send the owner to Connect your agent.
     if (!liveCashiers) return null;
     if (bearer && token && tokensEqual(bearer, token)) return null;
+    if (liveCashiers === 'persons')
+      return new AgentToolError(
+        'UNAUTHORIZED',
+        "This company has sign-ins for named approvers or viewers, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
+        // #95: why, for the owner's record (server/agentRefusals.ts).
+        { reason: 'person_sign_ins' }
+      );
     return new AgentToolError(
       'UNAUTHORIZED',
       "This company has cashier sign-ins, so the agent tools need the agent's own token on this machine too (Authorization: Bearer <agent token>). Ask the owner to open Connect your agent in Pacioli; Home shows why.",
@@ -175,14 +199,18 @@ export interface AgentToolsResponse {
  */
 async function liveCashiersAt(
   options: AgentToolsHandlerOptions
-): Promise<boolean> {
+): Promise<false | 'cashiers' | 'persons'> {
   try {
     const fyo = await options.getFyo();
     if (!fyo) return false;
     await loadCashiers(fyo);
-    return companyHasLiveCashiers(fyo);
+    if (companyHasLiveCashiers(fyo)) return 'cashiers';
+    // #95: a live named approver or viewer is a person on this machine
+    // too (the server binds loopback), as a cashier is (#65, lead r77).
+    await loadPersonCredentials(fyo);
+    return companyHasLivePersons(fyo) ? 'persons' : false;
   } catch {
-    return true;
+    return 'cashiers';
   }
 }
 

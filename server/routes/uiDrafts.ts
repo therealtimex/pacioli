@@ -14,7 +14,8 @@
  * so the action log says a person drafted it in the UI; a body's own
  * `agentId` or `reason` is not accepted.
  *
- * Auth: authorizeApprover, the approver surface's own check. No token: 401;
+ * Auth: authorizeApproverWho, the approver surface's own check (#95: a
+ * viewer is refused; a named approver drafts under their sign-in's name). No token: 401;
  * the agent token: 403 (FORBIDDEN); any other token: 401. No route here
  * approves or posts anything: a draft only.
  *
@@ -25,7 +26,8 @@
  * proof: self-approval is judged on the draftedBy the core stores, never on
  * an action log's agentId (an agent can write any agentId on its own calls).
  */
-import { authorizeApprover } from '../../agent-tools/approverHttp';
+import { authorizeApproverWho } from '../../agent-tools/approverHttp';
+import { samePrincipal } from '../../agent-tools/selfApproval';
 import {
   AgentToolError,
   httpStatusFor,
@@ -94,10 +96,34 @@ export function uiDraftInput(body: unknown): {
   };
 }
 
+/**
+ * #95 (plan-95 §5): a named approver drafts as the person on their sign-in:
+ * `draftedBy` is that name, or left out; any other name is refused.
+ */
+function ownDraftedBy(body: unknown, fullName: string): unknown {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
+  const b = { ...(body as Record<string, unknown>) };
+  const given = b.draftedBy;
+  if (
+    given !== undefined &&
+    given !== null &&
+    given !== '' &&
+    (typeof given !== 'string' || !samePrincipal(given, fullName))
+  )
+    throw validationError([
+      {
+        field: 'draftedBy',
+        message: `must be ${fullName} (your sign-in's name), or left out`,
+      },
+    ]);
+  b.draftedBy = fullName;
+  return b;
+}
+
 function draftRoute(kind: UiDraftKind) {
   return async (ctx: RouteContext) => {
     try {
-      authorizeApprover(ctx.req.headers);
+      const { who } = authorizeApproverWho(ctx.req.headers, `ui/drafts/${kind}`);
       if (companySetupPending()) throw setupRequiredError();
       const fyo = companyFyo();
       if (!fyo)
@@ -105,7 +131,9 @@ function draftRoute(kind: UiDraftKind) {
           'SERVICE_UNAVAILABLE',
           'No company database is open yet'
         );
-      const { input, draftedBy } = uiDraftInput(ctx.body);
+      const { input, draftedBy } = uiDraftInput(
+        who.kind === 'approver' ? ownDraftedBy(ctx.body, who.fullName) : ctx.body
+      );
       const out = await invokeAgentTool(fyo, UI_DRAFT_TOOLS[kind], input);
       sendJson(ctx.res, 200, {
         success: true,

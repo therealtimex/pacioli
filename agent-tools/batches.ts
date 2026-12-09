@@ -59,11 +59,13 @@ import { DriftFact, DriftLine, pricingDriftFacts } from './tools/pricingApply';
 import { ModelNameEnum } from 'models/types';
 import type { BatchView } from './viewTypes';
 import {
+  assertDeciderName,
   assertSelfApprovalAllowed,
   currentOrigin,
   originOf,
   samePrincipal,
   selfApprovalOf,
+  agentDraftsFor,
 } from './selfApproval';
 import {
   PendingForeignRow,
@@ -104,6 +106,10 @@ import {
 } from 'models/regionalModels/in/exports';
 import { canonical } from './store';
 import {
+  assertCredentialLive,
+  credentialRevokedAt,
+} from './personCredential';
+import {
   PostingLine,
   parsePosting,
   postingDifference,
@@ -137,6 +143,8 @@ export interface BatchRecord {
   requestedAt: string | null;
   /** #11: the person who requested it from the approval UI; null for an agent. */
   draftedBy: string | null;
+  /** #95 P2: an agent's batch, whom the owner said the agent drafts for; signed. */
+  draftedFor: string | null;
   /**
    * #87 S3 (lead r173): who asked from the approval UI (a till session's
    * closer; unsigned); null for an agent's batch and older rows.
@@ -144,6 +152,8 @@ export interface BatchRecord {
   askedBy: string | null;
   approverId: string | null;
   approverKind: ApproverKind | null;
+  /** #95: the credential that decided (`owner` or `APC-…`); signed. */
+  approverCredential: string | null;
   decisionReason: string | null;
   decidedAt: string | null;
   signature: string | null;
@@ -281,8 +291,31 @@ function signaturePayload(b: BatchRecord) {
   });
 }
 
+/**
+ * #95: the credential that decided, when one was recorded, signed with the
+ * rest; a batch decided before #95 has none and signs byte for byte as
+ * before (batch-1, batch-2, batch-3).
+ */
+function signedPayload(b: BatchRecord): string {
+  const base = signaturePayload(b);
+  // #95 P2: an agent's batch drafted for someone signs whom, and its
+  // self-approval (batch-1's flag isn't signed otherwise).
+  const forWhom =
+    b.draftedFor && !b.draftedBy
+      ? { draftedFor: b.draftedFor, selfApproved: b.selfApproved === true }
+      : {};
+  if (!b.approverCredential && !Object.keys(forWhom).length) return base;
+  return canonical({
+    ...(JSON.parse(base) as Record<string, unknown>),
+    ...(b.approverCredential
+      ? { approverCredential: b.approverCredential }
+      : {}),
+    ...forWhom,
+  });
+}
+
 function sign(token: string, b: BatchRecord) {
-  return createHmac('sha256', token).update(signaturePayload(b)).digest('hex');
+  return createHmac('sha256', token).update(signedPayload(b)).digest('hex');
 }
 
 export function batchSignatureValid(token: string, b: BatchRecord): boolean {
@@ -325,15 +358,20 @@ function rowToBatch(row: Record<string, unknown>): BatchRecord {
     requestKey: (row.requestKey as string) || null,
     requestedAt: toISO(row.created),
     draftedBy: (row.draftedBy as string) || null,
+    draftedFor: (row.draftedFor as string) || null,
     askedBy: (row.askedBy as string) || null,
     approverId: (row.approverId as string) || null,
     approverKind: (row.approverKind as ApproverKind) || null,
+    approverCredential: (row.approverCredential as string) || null,
     decisionReason: (row.decisionReason as string) || null,
     decidedAt: toISO(row.decidedAt),
     signature: (row.signature as string) || null,
     keyId: (row.keyId as string) || null,
     // Only a UI batch can be self-approved: a batch-1 row's flag is not signed.
-    selfApproved: checked(row.selfApproved) && Boolean(row.draftedBy),
+    // #95 P2: or an agent's batch drafted for someone (signed with it).
+    selfApproved:
+      checked(row.selfApproved) &&
+      Boolean(row.draftedBy || row.draftedFor),
     till: parseTill(row.till),
     supersededBy: (row.supersededBy as string) || null,
   };
@@ -873,8 +911,12 @@ export async function requestBatchApproval(
   const draftedBy = claimed
     ? await batchDrafter(fyo, documents, claimed)
     : null;
+  // #95 P2: an agent's batch records whom the owner says it drafts for; a
+  // pending one stands for this request only if drafted for the same one.
+  const draftedFor = draftedBy ? null : await agentDraftsFor(fyo);
   const sameOrigin = (b: BatchRecord) =>
-    draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy;
+    (draftedBy ? samePrincipal(b.draftedBy, draftedBy) : !b.draftedBy) &&
+    (b.status !== 'pending' || (b.draftedFor ?? null) === draftedFor);
 
   // What each draft would post now (formulas re-applied, as for one approval).
   const planned: PlannedItem[] = [];
@@ -1122,14 +1164,23 @@ export async function requestBatchApproval(
   const stands = (b: BatchRecord) =>
     b.status === 'pending' ||
     !(token && passedOverOnRequest(batchSignatureCheck(token, b)));
+  // #95 (lead r93 answer 1): a lapsed batch (its named approver revoked
+  // before it posted) posts nothing, so it doesn't stand either.
+  const lapsedBatch = async (b: BatchRecord) =>
+    b.status === 'approved' && Boolean(await lapseOf(fyo, b.id));
   for (const status of ['pending', 'approved'] as const) {
-    const same = (await listBatches(fyo, { status })).find(
-      (b) =>
+    let same: BatchRecord | undefined;
+    for (const b of await listBatches(fyo, { status }))
+      if (
         b.batchHash === batchHash &&
         sameOrigin(b) &&
         !b.supersededBy &&
-        stands(b)
-    );
+        stands(b) &&
+        !(await lapsedBatch(b))
+      ) {
+        same = b;
+        break;
+      }
     if (same) {
       const items = await getBatchItems(fyo, same.id);
       if (items.length === same.itemCount)
@@ -1151,6 +1202,7 @@ export async function requestBatchApproval(
         requestReason: args.reason,
         requestKey: args.key,
         ...(draftedBy ? { draftedBy } : {}),
+        ...(draftedFor ? { draftedFor } : {}),
         ...(draftedBy && args.askedBy?.trim()
           ? { askedBy: args.askedBy.trim() }
           : {}),
@@ -1430,6 +1482,7 @@ export async function describeBatch(
     requestKey: batch.requestKey,
     requestedAt: batch.requestedAt,
     draftedBy: batch.draftedBy,
+    draftedFor: batch.draftedFor,
     askedAgain: await batchAskedAgain(fyo, batch, token),
     selfApproved: batch.selfApproved,
     ...(batch.supersededBy ? { supersededBy: batch.supersededBy } : {}),
@@ -1444,6 +1497,11 @@ export async function describeBatch(
           keyId: batch.keyId,
           signatureValid: signatureValidOf(signatureCheck),
           signatureCheck,
+          approverCredential: batch.approverCredential ?? 'owner',
+          credentialRevokedAt: await credentialRevokedAt(
+            fyo,
+            batch.approverCredential
+          ),
         }
       : null,
     lapsed: events.lapsed,
@@ -1948,9 +2006,13 @@ export async function decideBatch(
     approverKind: ApproverKind;
     reason: string;
   },
-  token: string
+  token: string,
+  // #95: `owner` (the company's approver key) or a named approver's APC id.
+  credential = 'owner'
 ): Promise<{ batch: BatchRecord; replayed: boolean }> {
   assertApproverCompany(fyo);
+  // #95 S3-1: the sign-in still live now, at the head of the queue.
+  await assertCredentialLive(fyo, credential);
   const batch = await getBatch(fyo, id);
   if (!batch)
     throw new AgentToolError(
@@ -1998,6 +2060,8 @@ export async function decideBatch(
       { field: 'id', status: batch.status }
     );
   }
+  // #95 (lead r93 answer 5): the owner key's Human name, once set.
+  await assertDeciderName(fyo, credential, input);
 
   const items = await getBatchItems(fyo, id);
   const problem = batchIntegrityProblem(batch, items);
@@ -2063,7 +2127,7 @@ export async function decideBatch(
   }
 
   // #11: the drafter approving their own UI batch.
-  const selfApproved = await selfApprovalOf(fyo, batch, input);
+  const selfApproved = await selfApprovalOf(fyo, batch, input, credential);
 
   const decidedAt = new Date().toISOString();
   const signed: BatchRecord = {
@@ -2074,6 +2138,9 @@ export async function decideBatch(
     decisionReason: input.reason,
     decidedAt,
     selfApproved,
+    // #95: stored for a named approver only; the owner key's decision
+    // signs byte for byte as before (batch-1/2/3).
+    approverCredential: credential === 'owner' ? null : credential,
   };
   await updateRow(fyo, AGENT_APPROVAL_BATCH, id, {
     status: target,
@@ -2083,6 +2150,7 @@ export async function decideBatch(
     decidedAt,
     signature: sign(token, signed),
     keyId: keyIdFor(token),
+    approverCredential: signed.approverCredential,
     ...(selfApproved ? { selfApproved: true } : {}),
   });
   const decided = (await getBatch(fyo, id))!;
@@ -2163,6 +2231,8 @@ export async function findBatchItemFor(
   uncheckable: { batchId: string; check: SignatureCheck }[];
   stale: string[];
   lapsed: string[];
+  /** #95: those of `lapsed` whose named approver was revoked before posting. */
+  approverRevoked: string[];
   postsDifferently: {
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
@@ -2186,6 +2256,7 @@ export async function findBatchItemFor(
   const uncheckableBatches: { batchId: string; check: SignatureCheck }[] = [];
   const stale: string[] = [];
   const lapsed: string[] = [];
+  const approverRevoked: string[] = [];
   const postsDifferently: {
     batchId: string;
     difference: NonNullable<ReturnType<typeof postingDifference>>;
@@ -2203,6 +2274,7 @@ export async function findBatchItemFor(
       uncheckable: uncheckableBatches,
       stale,
       lapsed,
+      approverRevoked,
       postsDifferently,
       unedited,
     };
@@ -2219,8 +2291,17 @@ export async function findBatchItemFor(
     if (!batch || batch.status === 'rejected') continue;
     if (originOf(batch) !== origin) continue;
     // Lead's discard rule: a lapsed batch posts nothing.
-    if (await lapseOf(fyo, batch.id)) {
+    const lapse = await lapseOf(fyo, batch.id);
+    if (lapse) {
       lapsed.push(batch.id);
+      if (lapse.code === 'APPROVER_REVOKED') approverRevoked.push(batch.id);
+      continue;
+    }
+    // #95 S3-1 (lead): decided with a sign-in revoked since: as a revoke
+    // lapse, whether or not one was recorded.
+    if (await credentialRevokedAt(fyo, batch.approverCredential)) {
+      lapsed.push(batch.id);
+      approverRevoked.push(batch.id);
       continue;
     }
     if (!contentMatches(item, args.currentContent)) {
@@ -2281,6 +2362,7 @@ export async function findBatchItemFor(
       uncheckable: uncheckableBatches,
       stale,
       lapsed,
+      approverRevoked,
       postsDifferently,
       unedited,
     };
@@ -2292,6 +2374,7 @@ export async function findBatchItemFor(
     uncheckable: uncheckableBatches,
     stale,
     lapsed,
+    approverRevoked,
     postsDifferently,
     unedited,
   };

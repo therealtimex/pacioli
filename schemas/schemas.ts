@@ -99,6 +99,8 @@ import AgentApprovalBatchItem from './app/AgentApprovalBatchItem.json';
 import AgentImportRecord from './app/AgentImportRecord.json';
 import ApproverAction from './app/ApproverAction.json';
 import ApproverKey from './app/ApproverKey.json';
+import ApproverCredential from './app/ApproverCredential.json';
+import CredentialRead from './app/CredentialRead.json';
 import AgentApprovalEvent from './app/AgentApprovalEvent.json';
 import AuditRecord from './app/AuditRecord.json';
 import BankStatement from './app/BankStatement.json';
@@ -248,6 +250,8 @@ export const appSchemas: Schema[] | SchemaStub[] = [
   AgentImportRecord as Schema,
   ApproverAction as Schema,
   ApproverKey as Schema,
+  ApproverCredential as Schema,
+  CredentialRead as Schema,
   AgentApprovalEvent as Schema,
 
   AuditRecord as Schema,

@@ -77,7 +77,10 @@ function noteForOwner(
   const why = p.details?.reason;
   let reason: RefusalReason | null = null;
   if (p.code === 'UNAUTHORIZED')
-    reason = why === 'cashier_sign_ins' ? 'cashier_sign_ins' : 'remote_bad_key';
+    reason =
+      why === 'cashier_sign_ins' || why === 'person_sign_ins'
+        ? why
+        : 'remote_bad_key';
   else if (p.code === 'FORBIDDEN' && why === 'approver_key')
     reason = 'approver_key';
   if (!reason) return;

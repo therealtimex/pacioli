@@ -26,6 +26,11 @@ import {
   liveCashierOf,
   loadCashiers,
 } from '../agent-tools/cashierCredential';
+import {
+  livePersonOf,
+  loadPersonCredentials,
+  personShapeOf,
+} from '../agent-tools/personCredential';
 import { getFyo, isCoreReady } from './core';
 import {
   bindingOf,
@@ -249,13 +254,18 @@ function refusedTokenOwner(token: string): string | null {
 export async function readCashiersFor(
   req: http.IncomingMessage
 ): Promise<void> {
-  if (!isCashierShaped(bearer(req))) return;
+  const given = bearer(req);
+  // #95: a named approver's or a viewer's sign-in the same way.
+  const person = personShapeOf(given);
+  if (!isCashierShaped(given) && !person) return;
   await Promise.all(
     companies().map(async (c) => {
       const fyo = c.fyo();
       // Not read (the file still opening, or failing): its cashiers don't
       // match, so their sign-ins are refused: closed, not open.
-      if (fyo) await loadCashiers(fyo).catch(() => undefined);
+      if (!fyo) return;
+      if (person) await loadPersonCredentials(fyo).catch(() => undefined);
+      else await loadCashiers(fyo).catch(() => undefined);
     })
   );
 }
@@ -337,8 +347,26 @@ export function resolveCompany(
   const cashierHits = isCashierShaped(given)
     ? all.map((c) => liveCashierOf(c.fyo(), given) !== null)
     : null;
+  // #95 (plan-95 §2): a named approver's or a viewer's bearer, the same:
+  // a live credential of one open company, or refused.
+  const personShape = personShapeOf(given);
+  const personHits = personShape
+    ? all.map((c) => livePersonOf(c.fyo(), given) !== null)
+    : null;
   let company: CompanyContext | undefined;
-  if (cashierHits) {
+  if (personHits) {
+    company = all[personHits.indexOf(true)];
+    if (!company)
+      throw new CompanyError(
+        401,
+        personShape === 'viewer'
+          ? 'viewer_token_invalid'
+          : 'approver_token_invalid',
+        personShape === 'viewer'
+          ? "This viewer sign-in was revoked or isn't known: ask the owner for a new one"
+          : "This approver sign-in was revoked or isn't known: ask the owner for a new one"
+      );
+  } else if (cashierHits) {
     company = all[cashierHits.indexOf(true)];
     if (!company)
       throw new CompanyError(
@@ -363,7 +391,7 @@ export function resolveCompany(
   // #83: only the company's agent key is held to its workspace. The
   // approver's pages, a cashier's till and a call without the key (loopback
   // with one company and no cashiers, as before) are unchanged.
-  if (agentSurface && !cashierHits && agentKeyOf === company.id)
+  if (agentSurface && !cashierHits && !personHits && agentKeyOf === company.id)
     checkWorkspace(company.id, req.headers['x-pacioli-workspace']);
   return company;
 }

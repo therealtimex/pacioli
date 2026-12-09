@@ -901,10 +901,14 @@ test('ui: the UI adds only static GET and HEAD routes; none of them decides', as
     decide.map((r) => r.pattern).sort(),
     // #11's routes, #35's period lock (Spike 08 r3) and #91's donor value
     // and letter: all approver token only, like decide.
+    // #95: the owner's sign-ins (made and revoked on the owner key only,
+    // testCredentials95).
     [
       '/api/approvals/:id/decide',
       '/api/approvals/:id/post',
       '/api/approvals/contribution-value',
+      '/api/approvals/credentials',
+      '/api/approvals/credentials/:id/revoke',
       '/api/approvals/donor-letter',
       '/api/approvals/period-lock',
       '/api/approvals/request',
@@ -30620,6 +30624,7 @@ test('ui #68 P2: the agent’s refused calls on Home and Agent activity in words
         null,
         [
           ['cashier_sign_ins', 'agent-key'],
+          ['person_sign_ins', 'agent-key'],
           ['approver_key', 'agent-key'],
           ['remote_bad_key', 'agent-key'],
           ['no_key', 'companies'],
