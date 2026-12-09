@@ -27,6 +27,8 @@ export interface SampleSession {
   signedOut?: boolean;
   /** The company's name, if not the sample's (a long one). */
   companyName?: string;
+  /** The company's time zone, if not the sample's. */
+  timeZone?: string;
 }
 
 const OWNER: SampleSession = {
@@ -87,7 +89,7 @@ export function as(who: SampleSession, render: () => VNodeChild): VNodeChild {
                 id: 'sample',
                 name: who.companyName ?? COMPANY.companyName,
                 currency: COMPANY.currency,
-                timeZone: COMPANY.timeZone,
+                timeZone: who.timeZone ?? COMPANY.timeZone,
                 timeZoneSource: 'set',
               },
           companyView: COMPANY,

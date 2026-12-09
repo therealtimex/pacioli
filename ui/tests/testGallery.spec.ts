@@ -871,6 +871,7 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
     for (const e of manifest)
       focusStates += e.states.filter((x) => x.focus).length;
     const focus: string[] = [];
+    const codes: string[] = [];
     let views = 0;
     const darkBg = new Set<string>();
     const lightBg = new Set<string>();
@@ -902,6 +903,16 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
               if (link !== want)
                 aloneLinks.push(`${entry.id}/${st.id}: ${link}`);
             }
+          // #77 G2 (Product/UX): an error state says what went wrong in
+          // the person's words, never a code (VIEWER_NOT_ALLOWED).
+          if (state?.kind === 'error' && frameWidth === 1280) {
+            const code = await page.evaluate(
+              () =>
+                /\b[A-Z]{2,}(?:_[A-Z]+)+\b/.exec(document.body.innerText)?.[0] ??
+                null
+            );
+            if (code) codes.push(`${entry.id}/${scenario}: ${code}`);
+          }
           if (state?.focus && frameWidth === 1280) {
             const ok = await page.evaluate((sel) => {
               const a = document.activeElement;
@@ -1018,6 +1029,11 @@ test('gallery #77: the headless pass, every page and scenario at 1920, 1280, 102
       'no sideways scroll at any width, either theme: neither the page nor a box inside it'
     );
     t.deepEqual(focus, [], 'focus where each scenario says');
+    t.deepEqual(
+      codes,
+      [],
+      'every error state is in words, with no code (#77 G2, Product/UX)'
+    );
     t.deepEqual(
       aloneLinks,
       [],
