@@ -372,10 +372,10 @@ Core r95, part 1: the field and its rules; each type's pack is its own issue.
   - **Vietnam** (the accounting regime): `tt133`, `tt99`, `micro`, `household`, `cooperative`.
   - **The United States** (the entity type): `sole-proprietor`, `partnership`, `s-corp`, `c-corp`, `nonprofit`.
   - **Other countries:** none (`null`).
-- **Which have a pack today:** `tt133` (the TT133 chart, as before), `c-corp` (the Standard chart) and `nonprofit` (the US nonprofit chart, #89). The others are refused, at setup and as a change, naming the issue that brings their pack: `tt99` #110, `micro` #116, `household` #112, `cooperative` #113, `sole-proprietor` #99, `partnership` #100, `s-corp` #101. So no company is set up halfway.
+- **Which have a pack today:** `tt133` (the TT133 chart, as before), `tt99` (the Circular 99/2025 chart, #110; see `docs/vietnam-pack.md`), `c-corp` (the Standard chart) and `nonprofit` (the US nonprofit chart, #89). The others are refused, at setup and as a change, naming the issue that brings their pack: `micro` #116, `household` #112, `cooperative` #113, `sole-proprietor` #99, `partnership` #100, `s-corp` #101. So no company is set up halfway.
 - **Read it:** `get_company_context` and `get_setup_status` (`organizationType`), and `GET /api/approvals/settings` (`organizationType`, plus `organizationTypes`, the country's list with `available`, `chartOfAccounts` and `issue`).
 - **Companies made before r95** read as their chart says, stored once when they are opened:
-  - Vietnam on the TT133 chart (911 and 4212): `tt133`;
+  - Vietnam on the TT133 chart (911 and 4212): `tt133`; with 332 as well (the Circular 99 chart, #110): `tt99`;
   - the US nonprofit chart: `nonprofit`;
   - any other US company (the Standard chart): `c-corp`;
   - Vietnam on the Standard chart, and every other country: `null`.
@@ -386,7 +386,7 @@ Core r95, part 1: the field and its rules; each type's pack is its own issue.
   - **Refused (`VALIDATION_ERROR`, `details.reason`):** `UNKNOWN_TYPE` for a type of another country, or for a country with none; `PACK_NOT_YET` for a type without a pack (`details.issue`).
   - **When the type's chart isn't the company's (`BUSINESS_RULE_VIOLATION`):**
     - **`POSTED_ENTRIES`**, once anything is posted: "…the chart would change (Standard Chart of Accounts → United States - Nonprofit (net assets)), and this company has posted entries, which stay on the accounts they were posted to. Nothing was changed."
-    - **`ACCOUNTS_IN_USE`**, while anything names an account, a draft, an item, a party or a payment method among them. The words and `details.inUse` say what: "…its accounts are in use (1 Item, 1 Journal Entry). Pacioli replaces a chart only while nothing uses it. Nothing was changed."
+    - **`ACCOUNTS_IN_USE`**, while anything names an account, a draft, an item, a party or a payment method among them. The words and `details.inUse` say what: "…its accounts are in use (1 Item, 1 Journal Entry). Pacioli replaces a chart only while nothing uses it. Nothing was changed." Vietnam's VAT templates as setup made them don't count (#110): each `VAT-<category>-OUT`/`-IN` with its one line on the chart's 33311 or 1331, at its rate, named by no record or setting. They are replaced with the chart. A template edited since, or one an item or invoice names, counts as a Tax.
   - **With nothing recorded yet,** the chart is replaced by the type's, as setup makes it, in the same transaction as the setting and its record (`setup/replaceChart.ts`): every account, the default accounts in the settings, the reporting pack, and the country's regional records (Vietnam's VAT templates and its round-off, write-off and exchange accounts).
 - **Setup** takes `organizationType` too (the setup page, a further company, `PACIOLI_ORGANIZATION_TYPE`). See `server/README.md`.
 
