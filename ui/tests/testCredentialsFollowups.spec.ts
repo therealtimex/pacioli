@@ -578,15 +578,24 @@ test('#95 r139 S4 2: a blocked route says one line', async (t) => {
   t.end();
 });
 
-const agentRequest = (
+/**
+ * An agent's request; `draftedForName` left out (undefined) is a server
+ * before r94, which doesn't send the key at all (the gallery's sample,
+ * r94's shape, has it: taken out here).
+ */
+function agentRequest(
   draftedFor: string | null,
   draftedForName?: string | null
-) => ({
-  ...WAITING_JOURNAL,
-  draftedBy: null,
-  draftedFor,
-  ...(draftedForName !== undefined ? { draftedForName } : {}),
-});
+) {
+  const { draftedForName: _sent, ...base } = WAITING_JOURNAL as Any;
+  void _sent;
+  return {
+    ...base,
+    draftedBy: null,
+    draftedFor,
+    ...(draftedForName !== undefined ? { draftedForName } : {}),
+  };
+}
 async function draftedForOn(
   who: 'owner' | 'viewer' | 'approver',
   draftedFor: string | null,
