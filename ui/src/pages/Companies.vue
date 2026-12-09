@@ -1415,7 +1415,7 @@ function switchCompany() {
           <!-- issue 107/98 (core r95): as on the setup page. -->
           <div
             v-if="types.length"
-            class="space-y-1"
+            class="space-y-1 sm:col-span-2"
             data-field="organizationType"
           >
             <Label for="companies-org-type">{{ t('setup.orgType') }}</Label>

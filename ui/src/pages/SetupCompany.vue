@@ -428,7 +428,7 @@ const zoneShown = computed(() => {
                the chart; one without a pack names its issue, disabled. -->
           <div
             v-if="types.length"
-            class="space-y-1"
+            class="space-y-1 sm:col-span-2"
             data-field="organizationType"
           >
             <Label for="setup-org-type">{{ t('setup.orgType') }}</Label>
