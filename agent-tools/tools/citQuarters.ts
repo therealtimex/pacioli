@@ -44,7 +44,7 @@
  * line carries a caveat and Q1's set-aside entries are named.
  */
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
-import { parseUnits, Units, ZERO } from '../decimal';
+import { parseUnits, Units, WHOLE, ZERO } from '../decimal';
 import { AgentToolError, fieldError } from '../errors';
 import { InferShape, s } from '../spec';
 import { ReadTool } from '../types';
@@ -131,6 +131,10 @@ function amountArg(field: string, value: string | undefined): Units | null {
     throw fieldError(field, `"${value}" is not an amount of 0 or more`);
   return v;
 }
+
+/** Up to the next whole đồng (amounts here are 0 or more). */
+const ceilWhole = (v: Units): Units =>
+  v % WHOLE === ZERO ? v : (v / WHOLE + (v > ZERO ? 1n : 0n)) * WHOLE;
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const lastDay = (y: number, m: number) =>
@@ -325,10 +329,12 @@ export const getCitQuartersTool: ReadTool = {
     // agent r186: with neither annualEstimate nor annualFinalised, the 80%
     // isn't measured (required null: no shortfall, no share issue).
     const base = finalised ?? estimate;
+    // agent r186 (Product/UX on ui r144): the 80% is rounded up to whole
+    // đồng (76,965.6 → 76,966), so a payment of it meets the share.
     const required =
       base === null
         ? null
-        : (base * BigInt(CIT_PROVISIONAL_SHARE.percent)) / 100n;
+        : ceilWhole((base * BigInt(CIT_PROVISIONAL_SHARE.percent)) / 100n);
     const short = required === null ? ZERO : required - paidForYear;
     const shortInYear = required === null ? ZERO : required - paidInYearForYear;
     const percentOf = (v: Units) =>
