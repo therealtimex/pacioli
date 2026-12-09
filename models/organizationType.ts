@@ -45,7 +45,11 @@ export interface OrganizationTypeDef {
   sharesChart?: true;
 }
 
-/** In the order the setup page lists them; the first with a pack is the default. */
+/**
+ * In the order the setup page lists them. A chart's own type (and so
+ * setup's default) is typeOfChart's: the first with that chart that does
+ * not share it (sharesChart).
+ */
 export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
   {
     value: 'tt133',

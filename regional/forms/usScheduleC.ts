@@ -405,6 +405,10 @@ const STANDARD: Record<string, string> = {
   'Utility Expenses': '25',
   'Write Off': '27b',
   'Exchange Gain/Loss': '27b',
+  // v2 (verifier note 2): the Standard chart's last three.
+  Discounts: '2',
+  'Cash Over/Short': '27b',
+  'Gain/Loss on Asset Disposal': OUTSIDE,
 };
 
 /** A company's own accounts, by words in the name, in this order. */
@@ -460,11 +464,17 @@ const BY_NAME: readonly [RegExp, string, 'Income' | 'Expense'][] = [
   ],
 ];
 
+/** v2: a business asset's sale or disposal is reported on Form 4797. */
+const ASSET_DISPOSAL =
+  'the sale or disposal of a business asset: Form 4797 (Sales of Business Property), not Schedule C';
+
 const whyOutside = (line: string, name: string) =>
   line !== OUTSIDE
     ? undefined
     : /entertain/i.test(name)
     ? ENTERTAINMENT
+    : /asset disposal/i.test(name)
+    ? ASSET_DISPOSAL
     : OWNER_HEALTH;
 
 /**

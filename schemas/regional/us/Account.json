@@ -5,6 +5,7 @@
       "fieldname": "scheduleCLine",
       "label": "Schedule C Line",
       "fieldtype": "Select",
+      "hidden": true,
       "options": [
         {
           "value": "",
