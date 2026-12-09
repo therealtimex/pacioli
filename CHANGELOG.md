@@ -25,6 +25,7 @@ Pacioli's version is `pacioliVersion` in `package.json`. The internal `version`,
 - **Paying a volunteer's claim from a bank line, and claims already paid** ([#96](https://github.com/therealtimex/pacioli/issues/96), agent r177). When money goes out to a party the company owes exactly that amount on one liability (a posted claim, less draft payments), `suggest_matches` suggests a journal entry against that payable instead of a Payment. `get_expense_claims` with `status: open` says how many paid claims it left out (`paidClaimsHidden`, "(n paid claims hidden: status all)").
 - **The financial statements list their lines in the chart's order** ([#89](https://github.com/therealtimex/pacioli/issues/89)). The profit and loss, balance sheet and trial balance listed each group's accounts newest first, so most charts read backwards or mixed (Indirect Income before Direct Income, Retained Earnings before Capital Stock). They now come in account-number order, and accounts without a number in the chart's own order. The figures are unchanged.
 - **Clearing the company's address, phone or email** (`set_company_contact` with null; task 91b): it answered as if done and kept the old value, which printed again. It now clears what is stored.
+- **Projects compared writes a negative figure with a true minus** ("−1,440.00", not "-1,440.00"), the net row's included, as its change and % columns do ([#93](https://github.com/therealtimex/pacioli/issues/93), ui r137). The CSV is unchanged.
 
 ## v0.4.6 (preview), 2026-12-08
 

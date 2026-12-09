@@ -137,6 +137,19 @@ export function changePercentText(
 }
 
 /**
+ * A budget or actual figure, a negative with a true minus as the change
+ * and % columns have it (ui r137, the bookkeeper's v0.4.5 check: the net
+ * row read "-1,440.00"): "−1,440.00", "1,440.00". No sign for a positive.
+ * `format` writes an amount (the page's amt).
+ */
+export function amountText(
+  value: string,
+  format: (v: string) => string
+): string {
+  return trueMinus(format(value));
+}
+
+/**
  * A change's amount with its sign, as the % column has it (S3 2):
  * "+2,000.00", "−500.00", "0.00". `format` writes an amount (the page's amt).
  */
