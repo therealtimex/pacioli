@@ -182,6 +182,11 @@ export interface Overview {
   total: { amount: string; currency: string } | null;
   parties: { first: string | null; more: number };
   dateRange: { from: string | null; to: string | null };
+  /**
+   * #114 round 2 (D): how many of the documents sign an e-invoice block;
+   * only when one does, so every other overview reads as before.
+   */
+  einvoice?: { documents: number };
 }
 
 /* ------------------------------------------------------------------ */
@@ -333,6 +338,22 @@ export interface ApprovalView {
   } | null;
   postingChecked: boolean;
   imbalance: { debit: string; credit: string; cause: string | null } | null;
+  /**
+   * #114 round 2 (D): a sales invoice issued as an e-invoice only. `signed`:
+   * the block as signed (content shape 6); `moved`: its paths that differ
+   * from a save now (the approval is then stale); `status`: the e-invoice's
+   * latest record, unsigned and never hashed.
+   */
+  einvoice?: {
+    signed: Record<string, unknown> | null;
+    moved: string[];
+    status: {
+      record: string;
+      status: string;
+      series: string | null;
+      number: string | null;
+    } | null;
+  };
   /** #53: a confirm approval's order, as signed, with its status now. */
   order?: {
     schemaName: string;

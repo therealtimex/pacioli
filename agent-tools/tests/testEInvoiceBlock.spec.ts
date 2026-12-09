@@ -414,12 +414,14 @@ test("currentEInvoiceBlock: the block a save would give now, nothing written (ag
 let issued = '';
 test('an issued e-invoice: a plain cancel is refused, in words (EINVOICE_ISSUED)', async (t) => {
   issued = await posted('2026-04-12');
+  // agent r183 (D): request_approval refuses a cancel once the e-invoice is
+  // issued, so the cancel is approved first: the core's refusal is tested.
+  await approve(issued, 'cancel');
   // Only this one queued: every invoice before it is issued too, through the fake.
   await sweep(fyo);
   await runWorker(fyo, deps);
   const rec = (await issueOf(fyo, issued))!;
   t.equal(rec.status, 'issued', `issued as ${rec.series} ${rec.number}`);
-  await approve(issued, 'cancel');
   const e = await refusal(cancel(issued));
   t.equal(e?.code, 'BUSINESS_RULE_VIOLATION', e?.message);
   t.deepEqual(
@@ -478,9 +480,10 @@ test('e-invoicing switched off since: an issued e-invoice still exists, refused'
 
 test('queued, sending or unknown: may be issued, refused (EINVOICE_PENDING)', async (t) => {
   const name = await posted('2026-04-13');
+  // agent r183 (D): approved before it is queued (see above).
+  await approve(name, 'cancel');
   await sweep(fyo);
   t.equal((await issueOf(fyo, name))!.status, 'queued', 'queued, not sent');
-  await approve(name, 'cancel');
   const words: Record<string, string> = {
     queued: 'is queued to be sent',
     sending: 'is being sent',
