@@ -12,7 +12,14 @@ import test from 'tape';
 // Loaded with the file, before any test mounts a page: the real helper.
 import * as focusHeading from '../src/lib/focusHeading';
 import type { Lang } from '../src/lib/i18n';
-import { countBody, countLines, countTyped, quickCash } from '../src/lib/till';
+import {
+  countBody,
+  countLines,
+  countReady,
+  countTyped,
+  plainCountTotal,
+  quickCash,
+} from '../src/lib/till';
 import { toUnits } from '../src/lib/money';
 import { amt } from '../src/lib/format';
 import { allNodes, mountPage, mountSfc, settle, textOf } from './sfc';
@@ -189,19 +196,30 @@ const payOf = (page: Page, method: string) =>
 // ------------------------------------------------------------ helpers
 test('#97 quick cash: the exact amount, then the next one or two amounts of the till’s notes above it (VND)', (t) => {
   t.ok(
-    same(quickCash('345000', VND), ['345000', '400000', '500000']),
+    same(quickCash('345000', VND), [
+      '345000',
+      '350000',
+      '360000',
+      '400000',
+      '500000',
+    ]),
     '345,000: 400,000 and one 500,000 note'
   );
   t.ok(
-    same(quickCash('45000', VND), ['45000', '50000', '100000']),
+    same(quickCash('45000', VND), ['45000', '46000', '50000', '100000']),
     '45,000: the next two notes'
   );
   t.ok(
-    same(quickCash('1234000', VND), ['1234000', '1500000']),
+    same(quickCash('1234000', VND), [
+      '1234000',
+      '1250000',
+      '1300000',
+      '1500000',
+    ]),
     'above the largest note: rounded up to it'
   );
   t.ok(
-    same(quickCash('50000', VND), ['50000', '100000', '200000']),
+    same(quickCash('50000', VND), ['50000', '60000', '100000', '200000']),
     'a total that is a note: the next two above it'
   );
   t.deepEqual(quickCash('0', VND), [], 'nothing to pay: no quick amounts');
@@ -214,12 +232,12 @@ test('#97 quick cash: the exact amount, then the next one or two amounts of the 
 
 test('#97 quick cash in USD (cents exact)', (t) => {
   t.ok(
-    same(quickCash('13.45', USD), ['13.45', '20', '50']),
+    same(quickCash('13.45', USD), ['13.45', '14', '15', '20', '50']),
     '13.45: 20 and 50'
   );
   t.ok(
-    same(quickCash('3.20', USD), ['3.20', '4', '5']),
-    '3.20: 4 and a 5 note'
+    same(quickCash('3.20', USD), ['3.20', '3.25', '4', '5', '10']),
+    '3.20: 3.25, 4 and the 5 and 10 notes'
   );
   t.end();
 });
@@ -429,7 +447,7 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
         .byTest('till-quick')
         .map((n) => String(n.props['data-amount']));
       t.ok(
-        same(quick, ['345000', '400000', '500000']),
+        same(quick, ['345000', '350000', '360000', '400000', '500000']),
         `quick amounts ${quick.join(', ')}`
       );
       await page.clickWhere('data-amount', '500000');
@@ -834,3 +852,518 @@ for (const lang of ['en', 'vi', 'pl'] as const) {
     await settle();
   });
 }
+
+// ------------------------------------------------------------ v2
+const tillWith = (over: Record<string, unknown>) => ({ ...till, ...over });
+const saleApi = (
+  price: (body: Record<string, unknown>) => Promise<unknown>,
+  sales: Record<string, unknown>[] = [],
+  t0 = till
+) => ({
+  view: async (_tk: string, route: string) =>
+    route === 'tills'
+      ? { tills: [t0] }
+      : route === 'till-items'
+      ? { items: [tea] }
+      : { session: openSession },
+  till: {
+    price: async (_tk: string, _s: string, body: Record<string, unknown>) =>
+      price(body),
+    sale: async (_tk: string, _s: string, body: Record<string, unknown>) => {
+      sales.push(body);
+      const receipt = {
+        number: 'SINV-0097',
+        session: 'TILL-0097',
+        till: 'Sample till',
+        at: '2026-06-10T10:00:00Z',
+        customer: 'Sample walk-in',
+        currency: 'VND',
+        lines: [],
+        netTotal: '115000',
+        discountTotal: '0',
+        taxTotal: '0',
+        grandTotal: '115000',
+        payments: [{ method: 'Cash', amount: '115000' }],
+        change: '85000',
+        loyaltyRedeemed: null,
+        isReturn: false,
+        vatInvoiceFollows: false,
+        pdf: '/api/view/till-receipt/SINV-0097',
+      };
+      return {
+        replayed: false,
+        sale: {
+          invoice: 'SINV-0097',
+          payments: [{ name: 'PAY-0097', method: 'Cash', amount: '115000' }],
+          shipment: null,
+          change: '85000',
+          isReturn: false,
+          receipt,
+        },
+      };
+    },
+  },
+});
+async function removeAll(page: Page) {
+  while (page.byTest('till-remove').length) {
+    await page.click('till-remove');
+  }
+  await settle();
+}
+
+for (const path3 of ['quick', 'typed', 'rest'] as const) {
+  test(`#97 v2 S2 (${path3}): an emptied cart leaves no payment for the next customer`, async (t) => {
+    const restore = withWindow();
+    let total = '45000';
+    const page = await mountPage(path.join(pages, 'Till.vue'), {
+      route: '/till',
+      mocks: mocks(
+        'en',
+        saleApi(async () => pricedAt(total))
+      ),
+    });
+    try {
+      await scanTea(page);
+      await sleep(450);
+      await settle();
+      if (path3 === 'quick') await page.clickWhere('data-amount', '50000');
+      else if (path3 === 'typed')
+        fire(payOf(page, 'Cash'), 'onInput', { target: { value: '50000' } });
+      else {
+        fire(payOf(page, 'Cash'), 'onInput', { target: { value: '20000' } });
+        await settle();
+        const card = page
+          .byTest('till-pay-other')
+          .find((n) => n.props['data-method'] === 'Card');
+        await (card!.props.onClick as (e: unknown) => unknown)({});
+      }
+      await settle();
+      t.ok(
+        (payOf(page, 'Cash')?.props.value ?? '') !== '' ||
+          (payOf(page, 'Card')?.props.value ?? '') !== '',
+        'an amount on the first sale'
+      );
+      await removeAll(page);
+      total = '110000';
+      await scanTea(page);
+      await sleep(450);
+      await settle();
+      t.equal(
+        payOf(page, 'Cash')?.props.value ?? '',
+        '',
+        'Cash received is empty for the next customer'
+      );
+      t.notOk(payOf(page, 'Card'), 'no Card field left open');
+      t.ok(
+        page.text('till-change').includes(A('110000')),
+        'all of the new total still to pay'
+      );
+      t.ok(
+        page.one('till-sell')?.props.disabled,
+        'Sale off until the new customer pays'
+      );
+    } finally {
+      page.unmount();
+      restore();
+    }
+    await settle();
+  });
+}
+
+test('#97 v2: Clear sale empties the sale and its payment for a customer who walks away', async (t) => {
+  const restore = withWindow();
+  const page = await mountPage(path.join(pages, 'Till.vue'), {
+    route: '/till',
+    mocks: mocks(
+      'en',
+      saleApi(async () => pricedAt('115000'))
+    ),
+  });
+  try {
+    await scanTea(page);
+    await sleep(450);
+    await settle();
+    fire(payOf(page, 'Cash'), 'onInput', { target: { value: '200000' } });
+    await settle();
+    await page.click('till-clear');
+    t.equal(page.byTest('till-cart-line').length, 0, 'no lines');
+    t.notOk(page.one('till-paybar'), 'no bar');
+    await scanTea(page);
+    await sleep(450);
+    await settle();
+    t.equal(
+      payOf(page, 'Cash')?.props.value ?? '',
+      '',
+      'the next sale starts with no amount'
+    );
+  } finally {
+    page.unmount();
+    restore();
+  }
+  await settle();
+});
+
+test('#97 v2 S3 1 and S3 4: after Sale from the bar, its done line stays in the bar until the next scan, and the scan field has the focus', async (t) => {
+  const restore = withWindow();
+  const sales: Record<string, unknown>[] = [];
+  const g = globalThis as unknown as { document: Document };
+  const page = await mountPage(path.join(pages, 'Till.vue'), {
+    route: '/till',
+    mocks: mocks(
+      'en',
+      saleApi(async () => pricedAt('115000'), sales)
+    ),
+  });
+  const doc = g.document;
+  const originalGet = doc.getElementById;
+  const focused: string[] = [];
+  doc.getElementById = ((id: string) => ({
+    focus: () => void focused.push(id),
+  })) as unknown as Document['getElementById'];
+  try {
+    await scanTea(page);
+    await sleep(450);
+    await settle();
+    await page.clickWhere('data-amount', '200000');
+    focused.length = 0;
+    await page.click('till-paybar-sell');
+    await settle();
+    t.equal(sales.length, 1, 'sold');
+    t.equal(
+      page.text('till-paybar-done'),
+      `Sale SINV-0097 recorded. Change: ${A('85000')}.`,
+      'the done line where the bar was'
+    );
+    t.equal(
+      focused[focused.length - 1],
+      'till-scan',
+      'the scan field has the focus after the sale'
+    );
+    await scanTea(page);
+    t.notOk(page.one('till-paybar-done'), 'gone with the next scan');
+  } finally {
+    doc.getElementById = originalGet;
+    page.unmount();
+    restore();
+  }
+  await settle();
+});
+
+test('#97 v2 S3 2: a total that can’t be priced says why, in the bar too', async (t) => {
+  const restore = withWindow();
+  let asked = 0;
+  const page = await mountPage(path.join(pages, 'Till.vue'), {
+    route: '/till',
+    mocks: mocks(
+      'en',
+      saleApi(
+        async () => {
+          asked++;
+          return pricedAt('115000');
+        },
+        [],
+        tillWith({ customer: null })
+      )
+    ),
+  });
+  try {
+    await scanTea(page);
+    await sleep(450);
+    await settle();
+    t.equal(asked, 0, 'nothing sent without a customer');
+    t.notOk(page.one('till-updating'), 'not "Updating the total…"');
+    t.equal(
+      page.text('till-total-why'),
+      'Choose a customer to see the total.',
+      'the reason, by the total'
+    );
+    t.equal(
+      page.text('till-paybar-why'),
+      'Choose a customer to see the total.',
+      'and in the bar'
+    );
+  } finally {
+    page.unmount();
+    restore();
+  }
+  await settle();
+});
+
+test('#97 v2 S3 3: a counted total in the page’s own grouping', (t) => {
+  for (const v of [
+    '1180000',
+    '1.180.000',
+    '1,180,000',
+    '1 180 000',
+    '1 180 000',
+  ])
+    t.equal(
+      plainCountTotal(v, 'VND', 'vi'),
+      '1180000',
+      `VND ${JSON.stringify(v)}`
+    );
+  t.equal(plainCountTotal('1.180,5', 'VND', 'vi'), null, 'VND has no decimals');
+  t.equal(
+    plainCountTotal('11.80.000', 'VND', 'vi'),
+    null,
+    'not grouped by threes'
+  );
+  t.equal(plainCountTotal('1,180.50', 'USD', 'en'), '1180.50', 'en USD');
+  t.equal(plainCountTotal('1.180,50', 'USD', 'vi'), '1180.50', 'vi USD');
+  t.equal(plainCountTotal('1 180,50', 'USD', 'pl'), '1180.50', 'pl USD');
+  t.equal(
+    plainCountTotal('245.50', 'USD', 'vi'),
+    null,
+    'vi: "." groups, so 245.50 is refused, not guessed'
+  );
+  t.equal(
+    plainCountTotal('245.505', 'USD', 'en'),
+    null,
+    'more decimals than USD has'
+  );
+  t.deepEqual(
+    countBody(VND, { by: 'total', total: '1.180.000' }, 'VND'),
+    [{ denomination: '1180000', count: 1 }],
+    'sent plain'
+  );
+  t.end();
+});
+
+for (const lang of ['en', 'vi', 'pl'] as const) {
+  test(`#97 v2 S3 3 ${lang}: a total that isn't an amount says how to type it`, async (t) => {
+    mocks(lang, {});
+    const words = {
+      en: 'Type digits only, like 1180000.',
+      vi: 'Chỉ nhập chữ số, ví dụ 1180000.',
+      pl: 'Wpisz same cyfry, np. 1180000.',
+    }[lang];
+    const c = mountSfc(path.join(components, 'CountTable.vue'), {
+      denominations: VND,
+      currency: 'VND',
+      modelValue: { by: 'total', total: '1180000,5' },
+      idPrefix: 'till-open',
+    });
+    t.ok(textOf(c.root).includes(words), words);
+    c.unmount();
+    t.end();
+  });
+}
+
+test('#97 v2 (verifier’s must): Open stays off until a count by total is valid', async (t) => {
+  const restore = withWindow();
+  const opened: unknown[] = [];
+  const page = await mountPage(path.join(pages, 'Till.vue'), {
+    route: '/till',
+    mocks: mocks('en', {
+      view: async () => ({ tills: [tillWith({ openSession: null })] }),
+      till: {
+        open: async (_tk: string, body: unknown) => {
+          opened.push(body);
+          return {
+            replayed: false,
+            session: {
+              name: 'TILL-0097',
+              openingDifference: null,
+              expectedAtOpen: null,
+              expectedFrom: null,
+            },
+          };
+        },
+      },
+    }),
+  });
+  try {
+    t.notOk(
+      page.one('till-open-send')?.props.disabled,
+      'by note: Open on (an empty count is 0, as before)'
+    );
+    await page.click('till-open-by-total');
+    t.ok(
+      page.one('till-open-send')?.props.disabled,
+      'by total, nothing typed: Open off'
+    );
+    const total = page.where('id', 'till-open-total-input')[0];
+    fire(total, 'onInput', { target: { value: '1180000,5' } });
+    await settle();
+    t.ok(page.one('till-open-send')?.props.disabled, 'not an amount: Open off');
+    fire(page.one('till-open') ?? undefined, 'onSubmit', {
+      preventDefault() {},
+    });
+    await settle();
+    t.equal(opened.length, 0, 'Enter sends nothing');
+    fire(total, 'onInput', { target: { value: '1.180.000' } });
+    await settle();
+    t.notOk(
+      page.one('till-open-send')?.props.disabled,
+      'a valid total: Open on'
+    );
+    t.deepEqual(
+      countReady(VND, { by: 'total', total: '' }, 'VND'),
+      false,
+      'countReady: empty total'
+    );
+    t.deepEqual(
+      countReady(VND, { by: 'note' }, 'VND'),
+      true,
+      'countReady: by note'
+    );
+  } finally {
+    page.unmount();
+    restore();
+  }
+  await settle();
+});
+
+test('#97 v2 (verifier’s must): Check the count and Close stay off until a count by total is valid', async (t) => {
+  const restore = withWindow();
+  const previews: unknown[] = [];
+  const page = await mountPage(path.join(pages, 'TillClose.vue'), {
+    route: '/till/close?session=TILL-0097',
+    mocks: mocks('en', {
+      view: async (_tk: string, route: string) =>
+        route === 'tills' ? { tills: [till] } : { session: openSession },
+      till: {
+        closePreview: async (_tk: string, _s: string, body: unknown) => {
+          previews.push(body);
+          return {
+            preview: {
+              expected: '0',
+              closingTotal: '0',
+              difference: '0',
+              overShort: null,
+              warnings: [],
+              section: null,
+            },
+          };
+        },
+      },
+    }),
+  });
+  try {
+    await page.click('till-close-by-total');
+    t.ok(
+      page.one('till-close-check')?.props.disabled,
+      'nothing typed: Check off'
+    );
+    fire(page.where('id', 'till-close-total-input')[0], 'onInput', {
+      target: { value: 'abc' },
+    });
+    await settle();
+    t.ok(
+      page.one('till-close-check')?.props.disabled,
+      'not an amount: Check off'
+    );
+    fire(page.one('till-close-form') ?? undefined, 'onSubmit', {
+      preventDefault() {},
+    });
+    await settle();
+    t.equal(previews.length, 0, 'Enter checks nothing');
+    t.notOk(page.one('till-close-send'), 'so no Close');
+  } finally {
+    page.unmount();
+    restore();
+  }
+  await settle();
+});
+
+test('#97 v2 S4 1: Got it sends the focus to the scan field', async (t) => {
+  const restore = withWindow();
+  store.clear();
+  const g = globalThis as unknown as { document: Document };
+  const doc = g.document;
+  const page = await mountPage(path.join(components, 'OwnerRunLine.vue'), {
+    route: '/till',
+    mocks: mocks('en', {}, 'approver'),
+  });
+  const original = doc.querySelector;
+  let focused = '';
+  doc.querySelector = ((sel: string) =>
+    sel === '#till-scan'
+      ? {
+          tagName: 'INPUT',
+          hasAttribute: () => true,
+          setAttribute() {},
+          focus: () => (focused = sel),
+        }
+      : null) as unknown as Document['querySelector'];
+  try {
+    await page.click('till-owner-dismiss');
+    await sleep(20);
+    t.equal(focused, '#till-scan', 'the scan field');
+  } finally {
+    doc.querySelector = original;
+    page.unmount();
+    restore();
+  }
+  await settle();
+});
+
+test('#97 v2 S4 2: quick amounts offer the next round steps (1,250,000; USD 25 and 30)', (t) => {
+  t.ok(quickCash('1245000', VND).includes('1250000'), '1,245,000: 1,250,000');
+  t.ok(
+    quickCash('1245000', VND).includes('1500000'),
+    'and still one note above, rounded'
+  );
+  const usd = quickCash('24', USD);
+  t.ok(usd.includes('25') && usd.includes('30'), `USD 24: ${usd.join(', ')}`);
+  t.ok(usd.includes('50'), 'and the 50 note');
+  t.ok(
+    quickCash('1245000', VND).length <= 5,
+    'the exact amount and at most four more'
+  );
+  t.end();
+});
+
+test('#97 v2 S4 3: the card’s disclosure says "The count" for totals, and the amount isn’t repeated', async (t) => {
+  const restore = withWindow();
+  mocks('en', {});
+  const both = {
+    ...section,
+    closingCount: [{ denomination: '3456000', count: 1 }],
+  };
+  const card = mountSfc(path.join(components, 'TillSectionCard.vue'), {
+    section: both,
+    source: 'stored',
+    denominations: VND,
+  });
+  await settle();
+  const text = textOf(card.root).replace(/\s+/g, ' ');
+  t.ok(text.includes('The count'), 'headed "The count"');
+  t.notOk(
+    text.includes('The counts by note and coin'),
+    'not "by note and coin"'
+  );
+  t.equal(
+    text.split(A('3111000')).length - 1,
+    2,
+    'the opening total: in the cash summary and its count row, not repeated under it'
+  );
+  card.unmount();
+  const mixed = mountSfc(path.join(components, 'TillSectionCard.vue'), {
+    section,
+    source: 'stored',
+    denominations: VND,
+  });
+  await settle();
+  t.ok(
+    textOf(mixed.root).includes('The counts by note and coin'),
+    'a count by note keeps its heading'
+  );
+  mixed.unmount();
+  restore();
+});
+
+test('#97 v2 S4 4: the bar shows wherever the till is one column', (t) => {
+  const css = fs.readFileSync(path.join(pages, 'Till.vue'), 'utf8');
+  t.ok(
+    /@container content \(min-width: 60rem\)\s*\{\s*\.till-paybar\s*\{\s*display:\s*none/.test(
+      css
+    ),
+    'hidden only from the two-column breakpoint (60rem of content)'
+  );
+  t.notOk(
+    /@media \(min-width: 48rem\)\s*\{\s*\.till-paybar/.test(css),
+    'not from 48rem of screen'
+  );
+  t.end();
+});
