@@ -7,7 +7,8 @@
  *   133/2016, Pacioli's pack today), tt99 (Circular 99/2025, #110), micro
  *   (Circular 58/2026, #116), household (Circular 152/2025, #112),
  *   cooperative (Circular 71/2024, #113).
- * - The United States: the entity type. sole-proprietor (#99), partnership
+ * - The United States: the entity type. sole-proprietor (#99: the
+ *   Standard chart, as c-corp, which the chart still reads as), partnership
  *   (#100), s-corp (#101), c-corp (today's Standard chart; #102 adds the
  *   1120), nonprofit (the US nonprofit chart, #89).
  * - Other countries: none (null).
@@ -39,9 +40,19 @@ export interface OrganizationTypeDef {
   chart: 'standard' | 'vn' | typeof VN_TT99 | typeof US_NONPROFIT | null;
   /** The issue that brings its pack, when it has none yet. */
   issue: number | null;
+  /**
+   * #99: a type that shares another type's chart and is never the one that
+   * chart reads as (`typeOfChart`): the sole proprietor is on the Standard
+   * chart, which stays the C corporation's.
+   */
+  sharesChart?: true;
 }
 
-/** In the order the setup page lists them; the first with a pack is the default. */
+/**
+ * In the order the setup page lists them. A chart's own type (and so
+ * setup's default) is typeOfChart's: the first with that chart that does
+ * not share it (sharesChart).
+ */
 export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
   {
     value: 'tt133',
@@ -82,8 +93,10 @@ export const ORGANIZATION_TYPES: readonly OrganizationTypeDef[] = [
     value: 'sole-proprietor',
     label: 'Sole proprietor or single-member LLC',
     countryCode: 'us',
-    chart: null,
-    issue: 99,
+    // #99: the Standard chart, with the Schedule C summary on it.
+    chart: 'standard',
+    issue: null,
+    sharesChart: true,
   },
   {
     value: 'partnership',
@@ -144,8 +157,9 @@ export function chartOfType(def: OrganizationTypeDef): string | null {
 /** The type a chart is for, in a country; null when no type has it. */
 export function typeOfChart(countryCode: string, chart: string): string | null {
   return (
-    organizationTypesOf(countryCode).find((x) => chartOfType(x) === chart)
-      ?.value ?? null
+    organizationTypesOf(countryCode).find(
+      (x) => !x.sharesChart && chartOfType(x) === chart
+    )?.value ?? null
   );
 }
 

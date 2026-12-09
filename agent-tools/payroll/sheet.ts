@@ -61,8 +61,9 @@ export function personalColumn(name: string): boolean {
  * #103 F (core r97 contract; agent-dev's r97 answer 1): a code shaped like
  * a US Social Security or individual taxpayer number (123-45-6789,
  * 123 45 6789, 123456789) or an employer identification number
- * (12-3456789). EMPLOYEE_CODE_PATTERN refuses only a run of 9 digits, so
- * the dashed forms passed it.
+ * (12-3456789). EMPLOYEE_CODE_PATTERN refused only a run of 9 digits, so
+ * the dashed forms passed it (since agent r186 it refuses them too); this
+ * check stays first, for the words naming the US numbers.
  */
 const US_TAX_NUMBER = /^(\d{3}[- ]?\d{2}[- ]?\d{4}|\d{2}-?\d{7})$/;
 export function usTaxNumberShape(code: string): boolean {
