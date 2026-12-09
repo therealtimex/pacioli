@@ -8,10 +8,12 @@
  * no document of any status, no item, party, payment method, tax template
  * or any other record. The settings that name an account (AccountingSettings'
  * defaults, InventorySettings, POSSettings, Defaults) are cleared and set
- * again by setup's own steps, so the result is a fresh setup's chart.
+ * again by setup's own steps (the chart, the country's regional records,
+ * the inventory and till accounts), so the result is a fresh setup's chart.
  */
 import type { Fyo } from 'fyo';
 import { ModelNameEnum } from 'models/types';
+import { createRegionalRecords } from 'regional';
 import { createAccountRecords, updateInventorySettings } from './setupInstance';
 
 /** Each Link to Account in the schemas: [schema, field, single]. */
@@ -144,6 +146,10 @@ export async function replaceChart(
   await settings.setAndSync('setupComplete', false);
   try {
     await createAccountRecords(bankName, country, chartOfAccounts, fyo);
+    // core-verify r58 S2-1: setup's regional step, in setup's order
+    // (setupInstance): Vietnam's VAT templates and its round-off, write-off
+    // and exchange accounts. Templates that exist are left as they are.
+    await createRegionalRecords(country, fyo);
     await updateInventorySettings(fyo);
   } finally {
     await settings.setAndSync('setupComplete', true);

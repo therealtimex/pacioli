@@ -373,7 +373,7 @@ Core r95, part 1: the field and its rules; each type's pack is its own issue.
   - **When the type's chart isn't the company's (`BUSINESS_RULE_VIOLATION`):**
     - **`POSTED_ENTRIES`**, once anything is posted: "…the chart would change (Standard Chart of Accounts → United States - Nonprofit (net assets)), and this company has posted entries, which stay on the accounts they were posted to. Nothing was changed."
     - **`ACCOUNTS_IN_USE`**, while anything names an account, a draft, an item, a party or a payment method among them. The words and `details.inUse` say what: "…its accounts are in use (1 Item, 1 Journal Entry). Pacioli replaces a chart only while nothing uses it. Nothing was changed."
-  - **With nothing recorded yet,** the chart is replaced by the type's, as setup makes it, in the same transaction as the setting and its record (`setup/replaceChart.ts`): every account, the default accounts in the settings, and the reporting pack.
+  - **With nothing recorded yet,** the chart is replaced by the type's, as setup makes it, in the same transaction as the setting and its record (`setup/replaceChart.ts`): every account, the default accounts in the settings, the reporting pack, and the country's regional records (Vietnam's VAT templates and its round-off, write-off and exchange accounts).
 - **Setup** takes `organizationType` too (the setup page, a further company, `PACIOLI_ORGANIZATION_TYPE`). See `server/README.md`.
 
 ## Purchase order sign-off (#53)
