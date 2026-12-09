@@ -1212,9 +1212,9 @@ export default language({
     'credentials.refused.approverTokenInvalid':
       'Mã đăng nhập người duyệt này đã bị thu hồi hoặc không rõ: hãy xin chủ sở hữu mã mới.',
     'decision.credential.owner':
-      'Đã duyệt bằng khóa người duyệt của chủ sở hữu.',
+      'Quyết định bằng khóa người duyệt của chủ sở hữu.',
     'decision.credential.person':
-      'Đã duyệt bằng mã người duyệt riêng của họ, {id}.',
+      'Quyết định bằng mã người duyệt riêng của họ, {id}.',
     'decision.credential.revoked': '(mã đăng nhập đã thu hồi ngày {date})',
     'lapsed.revokedTitle':
       'Phê duyệt này không thể ghi sổ: mã đăng nhập đã duyệt nó đã bị thu hồi.',
