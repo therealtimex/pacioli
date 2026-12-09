@@ -21,6 +21,9 @@
  *   - S3-3: a cancelled invoice is never retried, and one queued then
  *     cancelled (under the core) is never sent;
  *   - a refusal's words are stored masked, as an error's are.
+ * - tools r135 (verifier-2 r97 S4): a refusal's code holding the account is
+ *   masked; the seller's name is the signed one after a rename; a code
+ *   check's refusal stores no provider words.
  *
  * Synthetic names only (rule 9).
  */
@@ -818,6 +821,84 @@ test('r133 (verifier-2 r96b): a refusal’s words are stored masked, as an error
       300,
     ],
     'the first line, the account masked, at most 300 characters'
+  );
+});
+
+test('r135 (verifier-2 r97 S4 1): a refusal whose code holds the account is stored masked too', async (t) => {
+  fake.script(`refused:USER_${CREDS.username}:locked`);
+  const name = await invoice('2026-04-25');
+  await sweepAndRun();
+  const r = (await issueOf(fyo, name))!;
+  const row = JSON.stringify(
+    await fyo.db.get(ModelNameEnum.EInvoiceIssue, r.name)
+  );
+  t.deepEqual(
+    [r.status, r.errorCode, row.includes(CREDS.username)],
+    ['refused', 'USER_***', false],
+    'the stored code shows *** in place of the account, and the record holds it nowhere'
+  );
+});
+
+test('r135 (verifier-2 r97 S4 2): the seller’s name is the one signed; renaming the company after posting changes nothing', async (t) => {
+  const print = await fyo.doc.getDoc(
+    ModelNameEnum.PrintSettings,
+    ModelNameEnum.PrintSettings,
+    { skipDocumentCache: true }
+  );
+  const was = (print.companyName as string | null) ?? null;
+  const name = await invoice('2026-04-26');
+  await print.setAndSync({ companyName: 'Công ty Đổi Tên Sau' } as never);
+  await setSettings({ companyName: 'Công ty Đổi Tên Sau' });
+  await sweepAndRun();
+  const rec = (await issueOf(fyo, name))!;
+  const row = (await fyo.db.get(ModelNameEnum.EInvoiceIssue, rec.name)) as Any;
+  const req = JSON.parse(row.request) as IssueRequest;
+  const sent = fake.issued.find((i) => i.clientRef === rec.clientRef)!;
+  await print.setAndSync({ companyName: was } as never);
+  await setSettings({ companyName: 'Công ty TNHH Mẫu Thử' });
+  t.deepEqual(
+    [req.seller.name, sent.request.seller.name],
+    ['Công ty TNHH Mẫu Thử', 'Công ty TNHH Mẫu Thử'],
+    'stored and sent: the name as approved, not as renamed'
+  );
+});
+
+test('r135 (verifier-2 r97 S4 3): a code check answering with the account’s words stores none of them', async (t) => {
+  fake.script('ok-code-later');
+  const name = await invoice('2026-04-27');
+  const real = fake.authorityCode.bind(fake);
+  let asked = 0;
+  fake.authorityCode = async () => {
+    asked += 1;
+    await Promise.resolve();
+    return {
+      status: 'refused',
+      code: `USER_${CREDS.username}`,
+      message: `account ${CREDS.username} (${CREDS.password}) is locked`,
+    };
+  };
+  try {
+    await sweepAndRun();
+    await runWorker(fyo, deps);
+  } finally {
+    fake.authorityCode = real;
+  }
+  const a = (await issueOf(fyo, name))!;
+  const row = JSON.stringify(
+    await fyo.db.get(ModelNameEnum.EInvoiceIssue, a.name)
+  );
+  await runWorker(fyo, deps);
+  const b = (await issueOf(fyo, name))!;
+  t.deepEqual(
+    [
+      asked > 0,
+      a.status,
+      [a.errorCode, a.errorMessage],
+      [row.includes(CREDS.username), row.includes(CREDS.password)],
+      [b.status, !!b.authorityCode],
+    ],
+    [true, 'awaiting-code', [null, null], [false, false], ['issued', true]],
+    'it waits for the next check with no provider words stored; a later check gives the code'
   );
 });
 
