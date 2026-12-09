@@ -19,6 +19,7 @@
 import { Money } from 'pesa';
 import type {
   AccountTerm,
+  CashFlowTerm,
   FormColumn,
   FormDefinition,
   FormLine,
@@ -187,6 +188,83 @@ export function pick(value: Any, path: string): Any {
   return cur;
 }
 
+/**
+ * #108: a `cashFlow` term's figure from a get_cash_flow_statement result
+ * (its totals over the column's period), with the parts it took: per line
+ * and account (the account's code from `codeOf`), or the figure.
+ */
+export function cashFlowTermValue(
+  cf: Any,
+  term: CashFlowTerm,
+  codeOf: (account: string) => string | null,
+  pesa: (v: string) => Money
+): {
+  value: Money;
+  parts: { line: string; account: string | null; amount: string }[];
+} {
+  const FIGURES: Record<string, Any> = {
+    netProfit: cf.operating?.netProfit,
+    exchangeEffect: cf.exchangeEffect,
+    openingCash: cf.openingCash,
+    openingBalances: cf.openingBalances,
+    closingCash: cf.closingCash,
+    netCashFromActivities: cf.netCashFromActivities,
+  };
+  if (term.from in FIGURES) {
+    const value = pesa(String(FIGURES[term.from]?.total ?? 0));
+    return {
+      value,
+      parts: [{ line: term.from, account: null, amount: moneyToString(value) }],
+    };
+  }
+  const lines: { line: string; total: string; accounts: Any[] }[] =
+    term.from === 'adjustments'
+      ? cf.operating?.adjustments ?? []
+      : term.from === 'workingCapital'
+      ? cf.operating?.workingCapital ?? []
+      : term.from === 'investing'
+      ? cf.investing?.lines ?? []
+      : term.from === 'financing'
+      ? cf.financing?.lines ?? []
+      : [
+          {
+            line: 'unclassified',
+            // The section's total is its figures ({amounts, total}).
+            total: cf.unclassified?.total?.total ?? '0',
+            accounts: cf.unclassified?.accounts ?? [],
+          },
+        ];
+  let value = pesa('0');
+  const parts: { line: string; account: string | null; amount: string }[] = [];
+  for (const l of lines) {
+    if (term.lines && !term.lines.includes(l.line)) continue;
+    if (term.excludeLines?.includes(l.line)) continue;
+    const own: { account: string | null; total: string }[] = l.accounts?.length
+      ? l.accounts.map((a: Any) => ({ account: a.account, total: a.total }))
+      : [{ account: null, total: l.total }];
+    for (const p of own) {
+      const code = p.account ? codeOf(p.account) : null;
+      if (
+        term.prefixes &&
+        !(code && term.prefixes.some((x) => code.startsWith(x)))
+      )
+        continue;
+      if (code && term.exclude?.some((x) => code.startsWith(x))) continue;
+      const v = pesa(String(p.total ?? 0));
+      if (term.side === 'in' && !v.isPositive()) continue;
+      if (term.side === 'out' && !v.isNegative()) continue;
+      if (v.isZero()) continue;
+      value = value.add(v);
+      parts.push({
+        line: l.line,
+        account: p.account,
+        amount: moneyToString(v),
+      });
+    }
+  }
+  return { value, parts };
+}
+
 export interface EvaluatedLine {
   code: string;
   label: { local: string; en: string };
@@ -196,6 +274,8 @@ export interface EvaluatedLine {
   amounts: Record<string, string>;
   /** What the figure was built from, per column. */
   trace: Any[];
+  /** #108: read by a check only; not printed (CSV, PDF). */
+  checkOnly?: true;
 }
 
 export async function evaluateForm(
@@ -299,6 +379,9 @@ export async function evaluateForm(
   );
   const formNumber = (name: string, own: string | null) =>
     own || formNumbers.get(name) || null;
+  const ownNumber = new Map(
+    chart.map((a) => [String(a.name), (a.accountNumber as string) || null])
+  );
   const lineages = accountLineages(
     chart.map((a) => ({
       name: String(a.name),
@@ -357,6 +440,39 @@ export async function evaluateForm(
           total = t.sign === 1 ? total.add(v) : total.sub(v);
         }
         trace.push({ column: span.key, formula: src.expression });
+      } else if (src.kind === 'cashFlow') {
+        const cf = await statement(span, 'cashFlow');
+        const terms = [];
+        for (const term of src.terms) {
+          const { value, parts } = cashFlowTermValue(
+            cf,
+            term,
+            (name) => formNumber(name, ownNumber.get(name) ?? null),
+            (v) => ctx.fyo.pesa(v)
+          );
+          total = (term.sign ?? 1) === 1 ? total.add(value) : total.sub(value);
+          terms.push({ term, value: moneyToString(value), parts });
+        }
+        // As a statement line's trace (a page shows statement, path and
+        // value), with the terms and the parts each took.
+        trace.push({
+          column: span.key,
+          statement: 'cashFlow',
+          path: src.terms
+            .map(
+              (t) =>
+                `${(t.sign ?? 1) === -1 ? '−' : ''}${t.from}${
+                  t.lines ? `[${t.lines.join(',')}]` : ''
+                }${t.excludeLines ? `[not ${t.excludeLines.join(',')}]` : ''}${
+                  t.prefixes ? ` ${t.prefixes.join(',')}` : ''
+                }${t.exclude ? ` not ${t.exclude.join(',')}` : ''}${
+                  t.side ? ` (${t.side})` : ''
+                }`
+            )
+            .join(' + '),
+          value: moneyToString(total),
+          cashFlowTerms: terms,
+        });
       } else if (src.kind === 'statement') {
         const raw = pick(await statement(span, src.statement), src.path);
         if (raw === undefined || raw === null || raw === '') {
@@ -469,6 +585,7 @@ export async function evaluateForm(
       spans.map((s) => [s.key, moneyToString(values.get(l.code)!.get(s.key))])
     ),
     trace: traces.get(l.code) ?? [],
+    ...(l.checkOnly ? { checkOnly: true as const } : {}),
   }));
 
   return {

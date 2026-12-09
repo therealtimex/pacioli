@@ -15,6 +15,10 @@
  *   get_balance_sheet, get_cash_flow_statement, get_changes_in_equity), or
  *   of India's GST register (`gstr3b`, #24), by path, so a form can carry a
  *   statement's figures without recomputing them;
+ * - `cashFlow`: parts of get_cash_flow_statement (#28): a section's lines,
+ *   or only the parts of accounts with given codes, or only the receipts
+ *   (or payments) among them, so a form such as Vietnam's B03-DNN lays the
+ *   statement out in its own lines (#108);
  * - `none`: a line the form has but Pacioli cannot fill yet (with why).
  *
  * The engine (agent-tools/forms/engine.ts) evaluates a form for its columns
@@ -94,8 +98,54 @@ export type StatementName =
   /** India's GSTR-3B figures, from the GST register (#24). */
   | 'gstr3b';
 
+/**
+ * #108: where in get_cash_flow_statement a `cashFlow` term reads.
+ * - a section of lines: `adjustments` and `workingCapital` (operating),
+ *   `investing`, `financing`; `unclassified` (its accounts);
+ * - a figure: `netProfit`, `exchangeEffect`, `openingCash`,
+ *   `openingBalances` (#85), `closingCash`, `netCashFromActivities`.
+ * Each is the statement's total over the column's period.
+ */
+export type CashFlowFrom =
+  | 'adjustments'
+  | 'workingCapital'
+  | 'investing'
+  | 'financing'
+  | 'unclassified'
+  | 'netProfit'
+  | 'exchangeEffect'
+  | 'openingCash'
+  | 'openingBalances'
+  | 'closingCash'
+  | 'netCashFromActivities';
+
+export interface CashFlowTerm {
+  from: CashFlowFrom;
+  /** A section: only these lines (their keys), or all but `excludeLines`. */
+  lines?: string[];
+  excludeLines?: string[];
+  /**
+   * A section: only the parts of accounts whose code (accountNumber, or
+   * its nearest numbered ancestor's) starts with one of these, and not with
+   * one of `exclude`. A line with no accounts (an adjustment such as
+   * realisedExchangeOnCash) is one part with no code: `prefixes` leave it
+   * out, `exclude` keeps it.
+   */
+  prefixes?: string[];
+  exclude?: string[];
+  /**
+   * A section: only the parts that are receipts (`in`, positive) or
+   * payments (`out`, negative), per account, so one line can split into
+   * the form's "cash received" and "cash paid".
+   */
+  side?: 'in' | 'out';
+  /** −1 to subtract it. Default 1. */
+  sign?: 1 | -1;
+}
+
 export type LineSource =
   | { kind: 'accounts'; terms: AccountTerm[] }
+  | { kind: 'cashFlow'; terms: CashFlowTerm[] }
   | { kind: 'formula'; expression: string }
   | {
       kind: 'statement';
@@ -121,6 +171,11 @@ export interface FormLine {
   top?: boolean;
   /** Shown for information; no total refers to it (e.g. "of which"). */
   memo?: boolean;
+  /**
+   * #108: a figure only a check reads (e.g. B03-DNN's 70 against B01a-DNN's
+   * 110): in the result, flagged, but not printed (CSV, PDF).
+   */
+  checkOnly?: boolean;
   source: LineSource;
 }
 
@@ -178,4 +233,50 @@ export interface FormDefinition {
   lines: FormLine[];
   /** Ties the form must hold (see FormCheck). */
   checks?: FormCheck[];
+}
+
+/* ------------------------------------------------------------------ */
+/* Account tables (#108: F01-DNN)                                      */
+/* ------------------------------------------------------------------ */
+
+/** An account table's six columns: each balance and the movements, Dr | Cr. */
+export type AccountTableColumn =
+  | 'openingDebit'
+  | 'openingCredit'
+  | 'periodDebit'
+  | 'periodCredit'
+  | 'closingDebit'
+  | 'closingCredit';
+
+/**
+ * #108: a form that is a table of accounts, not lines (Vietnam's F01-DNN,
+ * Bảng cân đối tài khoản): one row per account of the chart down to
+ * `maxLevel`, in code order, from the country's trial balance, and a total
+ * row. Its checks compare two columns of the total (debits = credits).
+ * get_statutory_form gives it in the shape of a lines form: lines are the
+ * accounts (code = the account number), the columns are the six.
+ */
+export interface AccountTableDefinition {
+  id: string;
+  country: string;
+  name: Label;
+  basis: string;
+  status: 'preview' | 'reviewed';
+  statusNote?: string;
+  kind: 'period';
+  /** The trial balance it reads (one so far: Vietnam's, by TT133 code). */
+  table: 'tt133TrialBalance';
+  /** The deepest account level shown (1: 111, 112; 2: 1111, 1121). */
+  maxLevel: number;
+  columns: AccountTableColumn[];
+  columnLabels: Record<AccountTableColumn, Label>;
+  totalLabel: Label;
+  csvHeaders: { code: string; name: string };
+  appliesTo: FormDefinition['appliesTo'];
+  checks: {
+    id: string;
+    label: Label;
+    /** Two columns of the total row that must be equal. */
+    columns: [AccountTableColumn, AccountTableColumn];
+  }[];
 }
