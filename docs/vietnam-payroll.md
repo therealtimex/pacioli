@@ -135,6 +135,13 @@ It drafts the same entry as `create_draft_vn_payroll_entry` (the same amount on 
   no family deduction, Luật Thuế TNCN Art. 25; the rule row is pending
   review under the 2025 law.)
 - The state sector, where BHTN is capped at 20 × the base salary.
+- BHTN for foreign employees (r183, verifier r137 S4): unemployment
+  insurance may apply to Vietnamese citizens only (secondary: not checked
+  against the signed text of the employment law in force). The calculator
+  takes BHTN on every employee's insurance salary and has no switch for
+  BHTN alone, so for a foreign employee the caller leaves their insurance
+  salary out of BHTN: draft their BHXH and BHYT apart, or have an
+  accountant remove their BHTN lines from the draft before approval.
 - The reduced 0.3% occupational-accident rate a company may be granted.
 - Tax on bonuses paid in another month, the year-end tax finalisation
   (quyết toán), and the forms: the monthly PIT declaration and the

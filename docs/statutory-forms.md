@@ -402,8 +402,8 @@ Read in the signed text of **Circular 89/2026/TT-BTC** (the same PDF as part 1, 
 - **Appendix I point 6.2(b), pp. 205–207:** the 03/TNDN dossier and its appendices (below).
 - **Secondary**, Decree 252/2026 not read (KPMG, EY and Crowe summaries, July 2026):
   - Art. 24.3(a): the four quarters' provisional payments must reach 80% of the finalised tax;
-  - Art. 24.3(b): late-payment interest on the shortfall;
-  - the deadline, the last day of the first month of the next quarter.
+  - Art. 24.3(b): late-payment interest on the shortfall.
+- **Unconfirmed** (r183): the quarterly payment deadline. No primary text has been read for it, and the secondary sources differ on the day of the next quarter's first month. The tool gives no date and says nothing about payments being on time.
 
 ### 05/KK-TNCN: the indicator map
 
@@ -424,14 +424,16 @@ The ledger posts payroll per account, never per employee, and an imported sheet 
 
 **Non-residents** (#40, r182): `resident: false` is taxed at 20% of the taxable income, with no family deduction (Luật Thuế TNCN Art. 25; the rule row is pending review under the 2025 law).
 
-**The tie:** each month's tax from the runs is compared with the credits to 3335 in that month's entries that post to 3341 (the payroll entry). Payments (Dr 3335 against bank or cash alone) are left out and listed. Any other entry on 3335, and any month that differs, is named (`LEDGER_DIFFERS`).
+**The tie:** each month's tax from the runs is compared with the credits to 3335 from that payroll month's entries that post to 3341 (the payroll entry). An entry's month is the payroll period its payroll call was given (r183), or its posting month when no payroll call made it. One posted after its month is named (`PIT_POSTED_LATE`); one posted in the quarter for another quarter's payroll is named and left out (`PIT_OTHER_QUARTER`). Payments (Dr 3335 against bank or cash alone) are left out and listed. Any other entry on 3335, and any month that differs, is named (`LEDGER_DIFFERS`).
 
 ### The CIT quarters
 
-`get_cit_quarters` reads 3334 from 1 January to the fourth quarter's deadline:
+`get_cit_quarters` reads 3334 for the year, and payments up to the end of the next year for the year's open amounts:
 - **Set aside:** 3334 credited against an expense (821), in the entry's quarter. 3334 debited against an expense is a reduction.
-- **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then Q1, Q2 and so on. Each quarter shows what was paid by its deadline, paid late, and still unpaid.
-- **The year:** the payments made by the fourth quarter's deadline, against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. No fixed share applies per quarter.
+- **Paid:** 3334 debited against bank or cash alone. Payments settle the oldest amount first: the opening balance, then `priorYearInQ1` when it is given, then Q1, Q2 and so on. Each quarter shows what was paid, what of it after 31 December, and what is still unpaid. A payment after 31 December settles only this year's open amounts; the rest is marked `notThisYear`.
+- **The deadline** (r183): unconfirmed, so there is no date and no "paid on time" (`deadline.confirmed` false).
+- **The year:** the provisional payments against `annualEstimate`, or `annualFinalised` when it is given. Below 80% of it, `CIT_PROVISIONAL_SHORT` cites Decree 252/2026 Art. 24.3 (secondary) and gives the shortfall. When only payments after 31 December reach 80%, `CIT_SHARE_NEEDS_DEADLINE` says they count only if made by the unconfirmed deadline. No fixed share applies per quarter.
+- **An earlier year's tax in Q1** (r183): a finalisation shortfall is usually booked Dr 821 / Cr 3334 in Q1. It isn't this year's provisional tax, but its payment would count toward the 80%. State it as `priorYearInQ1` to leave it out. Otherwise the 80% line carries a `caveat`, and `CIT_Q1_MAY_INCLUDE_PRIOR_YEAR` names Q1's set-asides.
 - **The tie:** opening + set aside − paid = closing. Any other entry on 3334 is named (`LEDGER_DIFFERS`) and left out of the quarters.
 
 ### 03/TNDN, the finalisation (not this round)
@@ -456,4 +458,4 @@ What it needs from the books:
 
 ### Views
 
-`GET /api/view/vat-return`, `/pit-return` and `/cit-quarters` answer `{ vatReturn }`, `{ pitReturn }` and `{ citQuarters }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).
+`GET /api/view/vat-return`, `POST /api/view/pit-return` (a JSON body, r183) and `GET /api/view/cit-quarters` answer `{ vatReturn }`, `{ pitReturn }` and `{ citQuarters }`, each the tool's own answer. See [VIEW.md](../agent-tools/VIEW.md).

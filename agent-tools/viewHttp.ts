@@ -1068,6 +1068,7 @@ const citQuartersQuery = s.object({
   year: s.string({ max: 4, description: 'YYYY.' }),
   annualEstimate: s.string({ max: 40 }),
   annualFinalised: amountParam('03/TNDN, once known.'),
+  priorYearInQ1: amountParam('An earlier year’s tax booked in Q1 (r183).'),
   citAccount: s.optional(s.string({ max: 40 })),
 });
 // #24: India's GST register and GSTR-1.

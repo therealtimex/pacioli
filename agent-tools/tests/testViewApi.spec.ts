@@ -936,6 +936,24 @@ test('#109 (r182 addendum): vat-return, pit-return and cit-quarters are the tool
     }),
     'cit-quarters = get_cit_quarters'
   );
+  // r183: priorYearInQ1 passes through; no deadline date.
+  const citPrior = await api(
+    '/api/view/cit-quarters?year=2026&annualEstimate=50000000&priorYearInQ1=0'
+  );
+  t.deepEqual(
+    citPrior.body.citQuarters,
+    await run('get_cit_quarters', {
+      year: 2026,
+      annualEstimate: '50000000',
+      priorYearInQ1: '0',
+    }),
+    'cit-quarters with priorYearInQ1 = the tool'
+  );
+  t.equal(
+    citPrior.body.citQuarters.deadline.confirmed,
+    false,
+    'deadline unconfirmed'
+  );
 
   // Refusals: the tool's envelope, with details.reason.
   const early = await api('/api/view/vat-return?period=2026-06');

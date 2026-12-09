@@ -19,17 +19,29 @@
  * Secondary (Decree 252/2026 itself was not read; KPMG, EY and Crowe
  * summaries): Art. 24.3(a), the four quarters' provisional payments must
  * reach 80% of the year's finalised tax; Art. 24.3(b), late-payment
- * interest on the shortfall from the fourth quarter's deadline. Deadline:
- * the last day of the first month of the next quarter. Both are
+ * interest on the shortfall from the fourth quarter's deadline. Both are
  * `basis: "secondary"` in the answer.
  *
- * From the ledger, 3334 from 1 January to the fourth quarter's deadline:
+ * The quarterly deadline (r183, verifier r137 S3-3): no primary text read,
+ * and the secondary ones differ on the day, so the answer gives no date
+ * and nothing "paid by deadline": `deadline.confirmed` is false.
+ *
+ * From the ledger, 3334 in the year, and payments to the end of the next:
  * - set aside: 3334 credited against an expense account (821), by the
  *   entry's quarter; debited against an expense, a reduction;
  * - paid: 3334 debited against bank or cash alone. Payments settle the
- *   oldest amount first (the opening balance, then Q1, Q2 …), so each
- *   quarter shows what was paid by its deadline, late, and not yet;
- * - anything else on 3334 is a difference, named (`ties` false).
+ *   oldest amount first (the opening balance, an earlier year's tax booked
+ *   in Q1 when stated, then Q1, Q2 …), so each quarter shows what was paid
+ *   and what not yet; a payment after 31 December settles only this year's
+ *   open amounts, named `paidAfterYearEnd`;
+ * - anything else on 3334 in the year is a difference, named (`ties`
+ *   false).
+ *
+ * An earlier year's finalisation shortfall is usually booked Dr 821 /
+ * Cr 3334 in Q1 (r183, verifier r137 S3-2): it isn't this year's
+ * provisional tax, and paying it would meet the 80% for the year. Stated
+ * as `priorYearInQ1`, it is taken out of Q1 and the 80%; unstated, the 80%
+ * line carries a caveat and Q1's set-aside entries are named.
  */
 import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { parseUnits, Units, ZERO } from '../decimal';
@@ -54,8 +66,21 @@ export const CIT_PROVISIONAL_SHARE = { percent: 80, basis: 'secondary' };
 export const CIT_QUARTERS_SOURCE = {
   read: 'Circular 89/2026/TT-BTC, the signed text: Art. 21.1(a) p. 42 (provisional by quarter, finalised yearly); Art. 21.3 p. 45 (provisional payment per Art. 24 of Decree 252/2026/NĐ-CP; the quarter’s amount from its results; paid amounts set against the finalisation)',
   secondary:
-    'Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (KPMG, EY and Crowe summaries, July 2026); the deadline, the last day of the first month of the next quarter (the same summaries)',
+    'Decree 252/2026/NĐ-CP Art. 24.3(a)/(b), not read: the four quarters must reach 80% of the finalised tax, late-payment interest on the shortfall (KPMG, EY and Crowe summaries, July 2026)',
+  unconfirmed:
+    'The quarterly payment deadline: no primary text read (secondary sources put it in the first month of the next quarter but differ on the day), so no date is given.',
 };
+
+/** r183 (S3-3): the deadline, unconfirmed and without a date. */
+export const CIT_DEADLINE = {
+  confirmed: false,
+  date: null,
+  note: 'The quarterly payment deadline is unconfirmed: no primary text has been read for it, and secondary sources differ on the day of the next quarter’s first month. This answer gives no date and doesn’t say whether a payment was on time; an accountant confirms the deadline.',
+};
+
+/** r183 (S3-2): the caveat on the 80% line. */
+export const CIT_PRIOR_YEAR_CAVEAT =
+  'An amount set aside on 3334 against 821 early in the year may be an earlier year’s tax: the finalisation shortfall is usually booked in Q1, before that year’s finalisation is due. It isn’t this year’s provisional tax, and its payment would count toward this year’s 80%. State it as priorYearInQ1 to leave it out.';
 
 const cit = s.object({
   year: s.int({
@@ -76,6 +101,13 @@ const cit = s.object({
         'The year’s CIT as finalised (03/TNDN), once known: the 80% check uses it instead of the estimate.',
     })
   ),
+  priorYearInQ1: s.optional(
+    s.string({
+      max: 40,
+      description:
+        'r183: the part of Q1’s set-aside that is an earlier year’s tax (a finalisation shortfall booked in Q1), in đồng: left out of Q1 and the 80%, and settled before Q1.',
+    })
+  ),
   citAccount: s.optional(
     s.string({ max: 40, description: 'The CIT payable account; default 3334.' })
   ),
@@ -94,15 +126,13 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const lastDay = (y: number, m: number) =>
   `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
 
-/** Quarter q of year y: its dates and its deadline (secondary). */
+/** Quarter q of year y: its dates (r183: no deadline date). */
 function quarter(y: number, q: number) {
   const first = (q - 1) * 3 + 1;
-  const dm = q === 4 ? 1 : first + 3;
   return {
     quarter: q,
     fromDate: `${y}-${pad(first)}-01`,
     toDate: lastDay(y, first + 2),
-    deadline: lastDay(q === 4 ? y + 1 : y, dm),
   };
 }
 
@@ -110,7 +140,7 @@ export const getCitQuartersTool: ReadTool = {
   name: 'get_cit_quarters',
   kind: 'read',
   description:
-    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against an expense, 821, in the quarter), `paidByDeadline`, `paidLate`, `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, then Q1 …) and the deadline (basis "secondary"). `year`: the provisional payments made by the fourth quarter’s deadline against `annualEstimate` (and `annualFinalised` when given), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall). `ledger` ties 3334: opening + set aside − paid = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS). `annualFinalisation`: what 03/TNDN would need from the books (not produced). `preview` in every answer. Vietnamese VND companies only.',
+    'Vietnam (#109, preview): provisional corporate income tax by quarter for a `year` (from 2026), read-only, from 3334. Circular 89/2026 Art. 21: CIT is paid provisionally by quarter (no quarterly return) and finalised yearly. Per quarter: `setAside` (3334 credited against an expense, 821, in the quarter), `paid`, `paidAfterYearEnd` and `unpaid` (payments, Dr 3334 against bank or cash, settle the oldest amount first: the opening balance, `priorYearInQ1` when given, then Q1 …; one after 31 December settles only this year’s open amounts). The quarterly deadline is unconfirmed (no primary text read): `deadline.confirmed` false, no date, and nothing is said to be paid on time. `yearTotals`: the provisional payments against `annualEstimate` (and `annualFinalised` when given), with issue CIT_PROVISIONAL_SHORT when they are below 80% of it (Decree 252/2026 Art. 24.3, basis "secondary": interest on the shortfall), and CIT_SHARE_NEEDS_DEADLINE when only payments after 31 December reach it. An earlier year’s finalisation shortfall booked in Q1 isn’t this year’s: state it as `priorYearInQ1` to leave it out of the 80%; otherwise the 80% line carries a `caveat` and issue CIT_Q1_MAY_INCLUDE_PRIOR_YEAR names Q1’s set-asides. `ledger` ties 3334 for the year: opening + set aside − paid in the year = closing, naming any other entry (`ties` false, issue LEDGER_DIFFERS). `annualFinalisation`: what 03/TNDN would need from the books (not produced). `preview` in every answer. Vietnamese VND companies only.',
   input: cit,
   async run(ctx, args: CitArgs) {
     const { fyo } = ctx;
@@ -125,21 +155,24 @@ export const getCitQuartersTool: ReadTool = {
         `no account ${code} in this company's chart`,
         { field: 'citAccount', preview: TAX_RETURN_PREVIEW_NOTE }
       );
+    const prior = amountArg('priorYearInQ1', args.priorYearInQ1);
     const y = args.year;
     const qs = [1, 2, 3, 4].map((q) => quarter(y, q));
     const yearFrom = `${y}-01-01`;
     const yearTo = `${y}-12-31`;
-    const windowTo = qs[3].deadline;
+    // Payments after the year may settle its open amounts.
+    const readTo = `${y + 1}-12-31`;
 
     const kinds = await accountKinds(fyo);
     const opening = await owedBefore(fyo, account.name, yearFrom);
-    const docs = await taxDocs(fyo, account.name, yearFrom, windowTo);
+    const docs = await taxDocs(fyo, account.name, yearFrom, readTo);
 
     const setAside = qs.map(() => ZERO);
     const entries: Record<string, unknown>[] = [];
     const payments: {
       date: string;
       amount: Units;
+      after: boolean;
       row: Record<string, unknown>;
     }[] = [];
     const differences: Record<string, unknown>[] = [];
@@ -158,65 +191,88 @@ export const getCitQuartersTool: ReadTool = {
         );
       } else if (doc.owed < ZERO && onlyAgainst(doc, kinds.money)) {
         const row = docRow(doc, { kind: 'payment' });
-        payments.push({ date: doc.date, amount: -doc.owed, row });
+        payments.push({
+          date: doc.date,
+          amount: -doc.owed,
+          after: !inYear,
+          row,
+        });
       } else if (inYear)
         differences.push(
           docRow(doc, {
             why: `on ${code} but neither a CIT amount set aside or reduced (against an expense) nor a payment (against bank or cash alone)`,
           })
         );
-      // After 31 December only payments count (for the fourth quarter);
-      // anything else there belongs to the next year.
+      // After 31 December only payments count (for this year's open
+      // amounts); anything else there belongs to the next year.
     }
+    const pos = (v: Units) => (v > ZERO ? v : ZERO);
+    if (prior !== null && prior > pos(setAside[0]))
+      throw fieldError(
+        'priorYearInQ1',
+        `${money(prior)} is more than Q1's set-aside, ${money(setAside[0])}`
+      );
+    const priorYear = prior ?? ZERO;
 
     // Payments settle the oldest amount first.
+    const labels = ['opening', 'priorYearInQ1', 'Q1', 'Q2', 'Q3', 'Q4'];
     const owed = [
-      opening > ZERO ? opening : ZERO,
-      ...setAside.map((v) => (v > ZERO ? v : ZERO)),
+      pos(opening),
+      priorYear,
+      ...setAside.map((v, i) => pos(i === 0 ? v - priorYear : v)),
     ];
-    const deadlines = ['', ...qs.map((q) => q.deadline)];
-    const byDeadline = owed.map(() => ZERO);
-    const late = owed.map(() => ZERO);
+    const paid = owed.map(() => ZERO);
+    const paidAfter = owed.map(() => ZERO);
     let ahead = ZERO;
+    const paymentRows: Record<string, unknown>[] = [];
     for (const pay of payments) {
       let left = pay.amount;
       const applied: Record<string, string> = {};
       for (let i = 0; i < owed.length && left > ZERO; i++) {
-        const open = owed[i] - byDeadline[i] - late[i];
+        const open = owed[i] - paid[i];
         if (open <= ZERO) continue;
         const take = open < left ? open : left;
-        if (i === 0 || pay.date <= deadlines[i]) byDeadline[i] += take;
-        else late[i] += take;
-        applied[i === 0 ? 'opening' : `Q${i}`] = money(take);
+        paid[i] += take;
+        if (pay.after) paidAfter[i] += take;
+        applied[labels[i]] = money(take);
         left -= take;
       }
+      const settlesThisYear = Object.keys(applied).length > 0;
       if (left > ZERO) {
-        ahead += left;
-        applied.ahead = money(left);
+        if (pay.after) applied.notThisYear = money(left);
+        else {
+          ahead += left;
+          applied.ahead = money(left);
+        }
       }
       pay.row.settles = applied;
+      pay.row.afterYearEnd = pay.after;
+      // After the year, only a payment that settles some of it is listed.
+      if (!pay.after || settlesThisYear) paymentRows.push(pay.row);
     }
 
     const quarters = qs.map((q, i) => ({
       quarter: `${y}-Q${q.quarter}`,
       fromDate: q.fromDate,
       toDate: q.toDate,
-      deadline: q.deadline,
-      deadlineBasis: 'secondary',
       setAside: money(setAside[i]),
-      paidByDeadline: money(byDeadline[i + 1]),
-      paidLate: money(late[i + 1]),
-      unpaid: money((owed[i + 1] - byDeadline[i + 1] - late[i + 1]) as Units),
+      ...(i === 0 && prior !== null
+        ? { ofWhichPriorYear: money(priorYear) }
+        : {}),
+      paid: money(paid[i + 2]),
+      paidAfterYearEnd: money(paidAfter[i + 2]),
+      unpaid: money((owed[i + 2] - paid[i + 2]) as Units),
     }));
 
     // The year against the estimate and the 80% share.
-    const paidForYear =
-      byDeadline.slice(1).reduce((a, b) => a + b, ZERO) +
-      late.slice(1).reduce((a, b) => a + b, ZERO) +
-      ahead;
+    const sum = (xs: Units[]) => xs.reduce((a, b) => a + b, ZERO);
+    const paidForYear = sum(paid.slice(2)) + ahead;
+    const paidAfterForYear = sum(paidAfter.slice(2));
+    const paidInYearForYear = paidForYear - paidAfterForYear;
     const base = finalised ?? estimate;
     const required = (base * BigInt(CIT_PROVISIONAL_SHARE.percent)) / 100n;
     const short = required - paidForYear;
+    const shortInYear = required - paidInYearForYear;
     const percentOf = (v: Units) =>
       base === ZERO ? null : Number((v * 10000n) / base) / 100;
     const issues: Record<string, unknown>[] = [];
@@ -230,7 +286,11 @@ export const getCitQuartersTool: ReadTool = {
         shortfall: money(short),
         message: `The four quarters' provisional payments, ${money(
           paidForYear
-        )} by ${windowTo}, are below 80% of the year's ${
+        )}${
+          paidAfterForYear > ZERO
+            ? ` (${money(paidAfterForYear)} of it after 31 December)`
+            : ''
+        }, are below 80% of the year's ${
           finalised === null ? 'estimated' : 'finalised'
         } CIT (${money(required)} of ${money(base)}): short by ${money(
           short
@@ -239,6 +299,30 @@ export const getCitQuartersTool: ReadTool = {
             ? 'Measured against the estimate: the rule is on the finalised tax.'
             : ''
         }`.trim(),
+      });
+    if (short <= ZERO && shortInYear > ZERO)
+      issues.push({
+        code: 'CIT_SHARE_NEEDS_DEADLINE',
+        basis: 'secondary',
+        paidInYear: money(paidInYearForYear),
+        paidAfterYearEnd: money(paidAfterForYear),
+        required: money(required),
+        message: `The 80% (${money(required)}) is reached only with ${money(
+          paidAfterForYear
+        )} paid after 31 December. Those count only if paid by the fourth quarter's deadline, which is unconfirmed: an accountant confirms the deadline and the payment dates.`,
+      });
+    const q1Entries = entries.filter(
+      (e) => e.quarter === 1 && e.kind === 'setAside'
+    );
+    if (prior === null && q1Entries.length)
+      issues.push({
+        code: 'CIT_Q1_MAY_INCLUDE_PRIOR_YEAR',
+        entries: q1Entries.map((e) => e.name),
+        message: `Q1 sets aside ${money(setAside[0])} (${q1Entries
+          .map((e) => `${String(e.name)}, ${String(e.date)}`)
+          .join(
+            '; '
+          )}). If any of it is an earlier year's finalisation shortfall, it isn't this year's provisional tax and its payment counts toward this year's 80% here: state it as priorYearInQ1.`,
       });
     const ties = differences.length === 0;
     if (!ties)
@@ -253,29 +337,41 @@ export const getCitQuartersTool: ReadTool = {
           differences.length === 1 ? 'it' : 'them'
         } out.`,
       });
-    const totalSetAside = setAside.reduce((a, b) => a + b, ZERO);
-    const paidInYear = payments
-      .filter((x) => x.date <= yearTo)
-      .reduce((a, x) => a + x.amount, ZERO);
+    const totalSetAside = sum(setAside);
+    const thisYearSetAside = totalSetAside - priorYear;
+    const paidInYear = sum(
+      payments.filter((x) => !x.after).map((x) => x.amount)
+    );
 
     return {
       preview: TAX_RETURN_PREVIEW_NOTE,
       year: y,
       source: CIT_QUARTERS_SOURCE,
       currency: 'VND',
+      deadline: CIT_DEADLINE,
       quarters,
       openingOwed: {
         amount: money(opening),
-        paid: money(byDeadline[0]),
+        paid: money(paid[0]),
         note: 'Owed on 1 January (an earlier year): payments settle it first.',
       },
+      priorYearInQ1:
+        prior === null
+          ? null
+          : {
+              amount: money(priorYear),
+              paid: money(paid[1]),
+              unpaid: money((priorYear - paid[1]) as Units),
+              note: 'Stated as an earlier year’s tax booked in Q1: settled after the opening balance and before Q1, and left out of the 80%.',
+            },
       yearTotals: {
         annualEstimate: money(estimate),
         annualFinalised: finalised === null ? null : money(finalised),
-        setAside: money(totalSetAside),
-        setAsidePercentOfEstimate: percentOf(totalSetAside),
+        setAside: money(thisYearSetAside),
+        setAsidePercentOfEstimate: percentOf(thisYearSetAside),
         provisionalPaid: money(paidForYear),
-        paidBy: windowTo,
+        paidInYear: money(paidInYearForYear),
+        paidAfterYearEnd: money(paidAfterForYear),
         paidAhead: money(ahead),
         provisionalPaidPercent: percentOf(paidForYear),
         requiredShare: {
@@ -283,6 +379,8 @@ export const getCitQuartersTool: ReadTool = {
           of: finalised === null ? 'annualEstimate' : 'annualFinalised',
           amount: money(required),
           cite: 'Decree 252/2026/NĐ-CP Art. 24.3(a), referred to by Circular 89/2026 Art. 21.3(a)',
+          priorYearLeftOut: money(priorYear),
+          caveat: CIT_PRIOR_YEAR_CAVEAT,
         },
         meetsShare: short <= ZERO,
         perQuarter:
@@ -297,7 +395,7 @@ export const getCitQuartersTool: ReadTool = {
         closing: money(closing),
         check: 'opening + setAside − paidInYear = closing, when ties',
         entries,
-        payments: payments.map((x) => x.row),
+        payments: paymentRows,
         differences,
       },
       annualFinalisation: {
@@ -314,7 +412,9 @@ export const getCitQuartersTool: ReadTool = {
         ],
       },
       issues,
-      note: `From 3334 in the ledger, 1 January to ${windowTo}. ${TAX_RETURN_PREVIEW_NOTE}`,
+      note: `From 3334 in the ledger for ${y}, and payments to 31 December ${
+        y + 1
+      } for its open amounts. ${TAX_RETURN_PREVIEW_NOTE}`,
     };
   },
 };
