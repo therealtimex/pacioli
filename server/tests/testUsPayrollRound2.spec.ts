@@ -322,6 +322,16 @@ test("#103's example quarter: monthly; due dates past a weekend and a holiday; o
     ),
     'no penalty computed, and said so'
   );
+  t.notOk(
+    s.notes.some((n) => n.includes('legal holidays')),
+    "no holidays note: every due is in 2026, though 2024's taxes were read (core-verify r62 S4-3)"
+  );
+  t.ok(
+    s.notes.some((n) =>
+      n.startsWith('2026-Q1: the prior quarter (2025-Q4) had no taxes')
+    ),
+    "the $2,500 rule's prior quarter at 0 is named when it decides (core-verify r62 S4-4)"
+  );
 });
 
 test("the 941 preview of #103's example: 5a 3,720, 5c 870, total 7,590, deposits 7,590, every tie clean", async (t) => {
@@ -360,7 +370,7 @@ test("the 941 preview of #103's example: 5a 3,720, 5c 870, total 7,590, deposits
       '12': '7590.00',
       '13': '7590.00',
       '14': '0.00',
-      '15': '0.00',
+      '15a': '0.00',
     },
     'the lines'
   );
@@ -374,7 +384,6 @@ test("the 941 preview of #103's example: 5a 3,720, 5c 870, total 7,590, deposits
     [
       ['line_3', true],
       ['line_7', true],
-      ['line_16', true],
       ['outside_runs', true],
       ['bases', true],
     ],
@@ -505,6 +514,72 @@ test('line 7: fractions of cents within rounding; more than rounding is listed',
     'Social Security 5 cents off each share: line 7 is 0.09, more than 2 cents per employee per run (0.04): listed'
   );
   t.ok(p2.ties[1].note.includes('0.04'), p2.ties[1].note);
+});
+
+test("an over-deposit is its quarter's overpayment: line 13 in full, line 15a (core-verify r62 S2-1)", async (t) => {
+  const b = await books('2024-06-30');
+  await payRun(b, { payDate: '2026-01-30', ...MONTH });
+  await deposit(b, '2026-02-10', {
+    fit: '1500.00',
+    ss: '620.00',
+    med: '145.00',
+  }); // 3,030
+  const q1 = await usForm941Preview(b.fyo, {
+    year: 2026,
+    quarter: 1,
+    asOf: '2026-05-01',
+  });
+  t.deepEqual(
+    [q1.lines['12'], q1.lines['13'], q1.lines['14'], q1.lines['15a']],
+    ['2530.00', '3030.00', '0.00', '500.00'],
+    'Q1: 13 is the 3,030 deposited; 15a the 500 over (941 instructions, line 15a)'
+  );
+  await payRun(b, { payDate: '2026-04-30', ...MONTH });
+  const q1b = await usForm941Preview(b.fyo, {
+    year: 2026,
+    quarter: 1,
+    asOf: '2026-06-01',
+  });
+  const q2 = await usForm941Preview(b.fyo, {
+    year: 2026,
+    quarter: 2,
+    asOf: '2026-06-01',
+  });
+  t.deepEqual(
+    [q1b.lines['13'], q1b.lines['15a'], q2.lines['13'], q2.lines['14']],
+    ['3030.00', '500.00', '0.00', '2530.00'],
+    "a later Q2 run doesn't take Q1's 500: a deposit clears its own quarter's taxes or earlier ones"
+  );
+  const s = await usDepositSchedule(b.fyo, { year: 2026, asOf: '2026-06-01' });
+  t.deepEqual(
+    s.dues.map((d) => [d.from, d.paid, d.status]),
+    [
+      ['2026-01-30', '2530.00', 'paid'],
+      ['2026-04-30', '0.00', 'unpaid'],
+    ],
+    "April's taxes are unpaid on June 1 (due May 15)"
+  );
+});
+
+test("a deposit early in the quarter clears that quarter's taxes", async (t) => {
+  const b = await books('2024-06-30');
+  await deposit(b, '2026-01-05', MONTH_DEPOSIT);
+  await payRun(b, { payDate: '2026-01-30', ...MONTH });
+  const q1 = await usForm941Preview(b.fyo, {
+    year: 2026,
+    quarter: 1,
+    asOf: '2026-05-01',
+  });
+  t.deepEqual(
+    [q1.lines['12'], q1.lines['13'], q1.lines['14'], q1.lines['15a']],
+    ['2530.00', '2530.00', '0.00', '0.00'],
+    "January 5's deposit pays January 30's taxes"
+  );
+  t.deepEqual(
+    q1.dues.map((d) => [d.status, d.paidOn]),
+    [['paid', '2026-01-05']],
+    'paid, before its due date'
+  );
 });
 
 test('a quarter under $2,500 may be paid with the return', async (t) => {
@@ -687,6 +762,49 @@ test('$100,000 next day: due the next business day; a monthly depositor becomes 
     s26.dues.map((d) => [d.kind, d.amount, d.due]),
     [['next-day', '121200.00', '2026-01-08']],
     "a day's 121,200: next day"
+  );
+});
+
+test("a year already semiweekly by its lookback doesn't carry the $100,000 rule into the next (core-verify r62 S4-5)", async (t) => {
+  const b = await books('2023-06-30');
+  await je(b.fyo, '2024-03-29', [
+    ['Salary', 'debit', '60000'],
+    [b.a.fitWithheld, 'credit', '60000'],
+  ]);
+  await je(b.fyo, '2024-04-15', [
+    [b.a.fitWithheld, 'debit', '60000'],
+    [b.bank, 'credit', '60000'],
+  ]);
+  await payRun(b, {
+    payDate: '2025-08-14',
+    wages: '400000.00',
+    fit: '60000.00',
+    ss: '24800.00',
+    med: '5800.00',
+  });
+  const s25 = await usDepositSchedule(b.fyo, {
+    year: 2025,
+    asOf: '2025-12-31',
+  });
+  t.deepEqual(
+    [s25.schedule.value, s25.schedule.basis, s25.nextDay, s25.becameSemiweekly],
+    ['semiweekly', 'lookback', ['2025-08-14'], null],
+    '2025: semiweekly by its lookback; a next-day deposit, no switch'
+  );
+  const s26 = await usDepositSchedule(b.fyo, {
+    year: 2026,
+    asOf: '2026-12-31',
+  });
+  t.deepEqual(
+    [s26.schedule.value, s26.schedule.basis],
+    ['monthly', 'lookback'],
+    "2026: its own lookback (no taxes July 2024 to June 2025): Pub 15's following-year rule is for a monthly depositor that switched"
+  );
+  t.notOk(
+    s26.notes.some((n) => n.includes('legal holidays')),
+    `no holidays note for 2024, read only to order the deposits (core-verify r62 S4-3): ${JSON.stringify(
+      s26.notes
+    )}`
   );
 });
 
