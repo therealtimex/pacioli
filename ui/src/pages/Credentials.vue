@@ -1121,9 +1121,11 @@ const queryText = (q: Record<string, unknown> | null) =>
                   }}</span>
                   <span
                     v-if="times > 1"
-                    class="ml-2 text-text-muted"
+                    class="text-text-muted"
                     data-test="credentials-read-times"
-                    >{{ t('credentials.read.times', { count: times }) }}</span
+                    >{{ ' ' }}{{
+                      t('credentials.read.times', { count: times })
+                    }}</span
                   >
                   <span
                     class="block text-xs text-text-muted id"
