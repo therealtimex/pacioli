@@ -1239,6 +1239,8 @@ export default language({
     'decision.credential.owner': 'Decided with the owner’s approver key.',
     'decision.credential.person':
       'Decided with their own approver sign-in, {id}.',
+    'decision.credential.named':
+      'Decided with {name}’s own approver sign-in, {id}.',
     'decision.credential.revoked': '(sign-in revoked {date})',
     'lapsed.revokedTitle':
       'This approval cannot post: the sign-in that approved it was revoked.',

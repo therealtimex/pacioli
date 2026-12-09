@@ -130,6 +130,12 @@ const againText = computed<string | null>(() => {
       {{
         credential.kind === 'owner'
           ? t('decision.credential.owner')
+          : decision.approverCredentialName
+          ? // r139 (core-dev's contract A): the name on the sign-in.
+            t('decision.credential.named', {
+              name: decision.approverCredentialName,
+              id: credential.id,
+            })
           : t('decision.credential.person', { id: credential.id })
       }}<template
         v-if="credential.kind === 'person' && decision.credentialRevokedAt"

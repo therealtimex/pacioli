@@ -1301,6 +1301,8 @@ export default language({
       'Zatwierdzono kluczem zatwierdzającego właściciela.',
     'decision.credential.person':
       'Zatwierdzono własnym loginem zatwierdzającego, {id}.',
+    'decision.credential.named':
+      'Zatwierdzono własnym loginem zatwierdzającego: {name}, {id}.',
     'decision.credential.revoked': '(login cofnięty {date})',
     'lapsed.revokedTitle':
       'To zatwierdzenie nie może już zaksięgować: login, którym je zatwierdzono, został cofnięty.',
