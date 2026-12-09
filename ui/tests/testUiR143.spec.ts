@@ -1829,8 +1829,40 @@ test('ui r145 c: loadCompany: the company is loading until its view (fiscal year
     ),
     'the shell holds the page meanwhile'
   );
+  (s.session as Any).companyLoading = true;
   s.signOut();
-  t.equal((s.session as Any).companyLoading, false, 'signed out: not loading');
+  t.equal(
+    (s.session as Any).companyLoading,
+    false,
+    'signed out mid-load: not loading'
+  );
+  (s.session as Any).companyLoading = true;
+  s.signIn(TOKEN, 'Sample Owner', 'approver', null, 'owner');
+  t.equal(
+    (s.session as Any).companyLoading,
+    false,
+    'another sign-in starts clear (its own load sets it)'
+  );
+  t.end();
+});
+
+test('ui r145 d: a page left while the company loads reads nothing afterwards', async (t) => {
+  const arrive = opening('reload');
+  const reads: Any[] = [];
+  const page = await mountPage(path.join(pages, 'TrialBalance.vue'), {
+    route: '/tb',
+    mocks: apiMocks({
+      view: async (_tk: string, name: string) => {
+        reads.push(name);
+        return {};
+      },
+    }),
+  });
+  await settle(6);
+  page.unmount();
+  await arrive();
+  await settle(6);
+  t.deepEqual(reads, [], 'nothing read for a page that’s gone');
   t.end();
 });
 
