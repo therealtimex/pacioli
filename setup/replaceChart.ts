@@ -10,10 +10,21 @@
  * defaults, InventorySettings, POSSettings, Defaults) are cleared and set
  * again by setup's own steps (the chart, the country's regional records,
  * the inventory and till accounts), so the result is a fresh setup's chart.
+ *
+ * #110 (core-verify r58 S3-1): Vietnam's VAT templates as setup made them,
+ * which no record names, are setup's own too: they don't count as a use of
+ * the accounts, and they are replaced with the chart.
  */
 import type { Fyo } from 'fyo';
+import { getAccountByCode } from 'models/baseModels/Account/accountCode';
 import { ModelNameEnum } from 'models/types';
 import { createRegionalRecords } from 'regional';
+import {
+  categoryRate,
+  INPUT_VAT_ACCOUNT,
+  OUTPUT_VAT_ACCOUNT,
+  parseVatTemplateName,
+} from 'regional/vn';
 import { createAccountRecords, updateInventorySettings } from './setupInstance';
 
 /** Each Link to Account in the schemas: [schema, field, single]. */
@@ -38,9 +49,86 @@ function accountLinks(
   return out;
 }
 
+/** The names of `candidates` some record (or setting) names by a Link to Tax. */
+async function taxTemplatesNamed(
+  fyo: Fyo,
+  candidates: string[]
+): Promise<Set<string>> {
+  const named = new Set<string>();
+  for (const schema of Object.values(fyo.schemaMap)) {
+    if (!schema) continue;
+    for (const f of schema.fields) {
+      if (
+        f.fieldtype !== 'Link' ||
+        (f as { target?: string }).target !== ModelNameEnum.Tax
+      )
+        continue;
+      if (schema.isSingle) {
+        const value = (
+          await fyo.db.getSingleValues({
+            fieldname: f.fieldname,
+            parent: schema.name,
+          })
+        )[0]?.value;
+        if (typeof value === 'string') named.add(value);
+        continue;
+      }
+      const rows = (await fyo.db.getAllRaw(schema.name, {
+        fields: [f.fieldname],
+        filters: { [f.fieldname]: ['in', candidates] },
+      })) as Record<string, unknown>[];
+      for (const r of rows) named.add(String(r[f.fieldname]));
+    }
+  }
+  return named;
+}
+
+/**
+ * #110 (core-verify r58 S3-1): Vietnam's VAT templates as setup makes them
+ * (regional/vn.ts): VAT-<category>-OUT or -IN with one line, on the chart's
+ * 33311 or 1331, at the category's rate, and named by no record or setting.
+ * They are setup's own records: not a use of the chart's accounts. A
+ * template edited since, or one an item or invoice names, is not.
+ */
+export async function setupOwnVatTemplates(fyo: Fyo): Promise<string[]> {
+  if (!fyo.schemaMap[ModelNameEnum.Tax]) return [];
+  const templates = (
+    (await fyo.db.getAllRaw(ModelNameEnum.Tax, {
+      fields: ['name'],
+    })) as { name: string }[]
+  )
+    .map((r) => ({ name: r.name, vat: parseVatTemplateName(r.name) }))
+    .filter((x) => x.vat);
+  if (!templates.length) return [];
+  const account = {
+    OUT: (await getAccountByCode(fyo, OUTPUT_VAT_ACCOUNT))?.name ?? null,
+    IN: (await getAccountByCode(fyo, INPUT_VAT_ACCOUNT))?.name ?? null,
+  };
+  const lines = (await fyo.db.getAllRaw(ModelNameEnum.TaxDetail, {
+    fields: ['parent', 'account', 'payment_account', 'rate'],
+    filters: { parent: ['in', templates.map((x) => x.name)] },
+  })) as Record<string, unknown>[];
+  const asSetup = templates.filter(({ name, vat }) => {
+    const own = lines.filter((l) => l.parent === name);
+    return (
+      own.length === 1 &&
+      !!account[vat!.side] &&
+      own[0].account === account[vat!.side] &&
+      !own[0].payment_account &&
+      Number(own[0].rate) === categoryRate(vat!.category)
+    );
+  });
+  const named = await taxTemplatesNamed(
+    fyo,
+    asSetup.map((x) => x.name)
+  );
+  return asSetup.map((x) => x.name).filter((name) => !named.has(name));
+}
+
 /**
  * What names an account, outside the settings setup itself fills: each
  * record type (its label) with how many, in schema order. Empty: nothing.
+ * Setup's own VAT templates (setupOwnVatTemplates) are left out.
  */
 export async function accountUsers(
   fyo: Fyo
@@ -69,6 +157,11 @@ export async function accountUsers(
       records.set(owner, (records.get(owner) ?? new Set()).add(id));
     }
   }
+  const taxes = records.get(ModelNameEnum.Tax);
+  if (taxes) {
+    for (const name of await setupOwnVatTemplates(fyo)) taxes.delete(name);
+    if (!taxes.size) records.delete(ModelNameEnum.Tax);
+  }
   return [...records].map(([schema, ids]) => ({
     schema,
     label: fyo.schemaMap[schema]?.label ?? schema,
@@ -93,6 +186,13 @@ export async function replaceChart(
         .map((u) => `${u.count} ${u.label}`)
         .join(', ')})`
     );
+
+  // #110 (S3-1): setup's own VAT templates go with the chart whose accounts
+  // they name; setup's regional step below makes them again on the new one.
+  for (const name of await setupOwnVatTemplates(fyo)) {
+    await fyo.db.delete(ModelNameEnum.Tax, name);
+    fyo.doc.removeFromCache(ModelNameEnum.Tax, name);
+  }
 
   // The settings that name an account, cleared: setup's steps fill only
   // empty ones. Removed as stored values (a required one, the till's cash
