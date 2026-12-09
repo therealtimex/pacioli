@@ -97,7 +97,13 @@ function rowWords(k: string, d: TaxLedgerRow) {
       <p class="tax-print-only text-sm">{{ t('vatReturn.preview') }}</p>
     </header>
 
-    <Card as="div" class="overflow-x-auto">
+    <Card
+      as="div"
+      class="overflow-x-auto"
+      tabindex="0"
+      role="region"
+      :aria-label="t('statement.frame', { title: t('pitReturn.title') })"
+    >
       <table class="tbl tbl-statement" data-test="pit-return-lines">
         <thead>
           <tr>
@@ -173,7 +179,15 @@ function rowWords(k: string, d: TaxLedgerRow) {
     <section class="space-y-2" data-test="pit-return-people">
       <h2 class="text-lg font-semibold">{{ t('pitReturn.peopleTitle') }}</h2>
       <p class="text-sm text-text-muted">{{ t('pitReturn.peopleWhat') }}</p>
-      <Card as="div" class="overflow-x-auto">
+      <Card
+        as="div"
+        class="overflow-x-auto"
+        tabindex="0"
+        role="region"
+        :aria-label="
+          t('statement.frame', { title: t('pitReturn.peopleTitle') })
+        "
+      >
         <table class="tbl tbl-statement">
           <thead>
             <tr>
@@ -232,7 +246,19 @@ function rowWords(k: string, d: TaxLedgerRow) {
           })
         }}</span>
       </p>
-      <Card as="div" class="overflow-x-auto">
+      <Card
+        as="div"
+        class="overflow-x-auto"
+        tabindex="0"
+        role="region"
+        :aria-label="
+          t('statement.frame', {
+            title: t('pitReturn.ledgerTitle', {
+              account: accountCode(ret.ledger.account),
+            }),
+          })
+        "
+      >
         <table class="tbl tbl-statement" data-test="pit-return-months">
           <thead>
             <tr>

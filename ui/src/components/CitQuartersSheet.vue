@@ -121,7 +121,13 @@ const lists = computed(() =>
       {{ t('citQuarters.deadline') }}
     </p>
 
-    <Card as="div" class="overflow-x-auto">
+    <Card
+      as="div"
+      class="overflow-x-auto"
+      tabindex="0"
+      role="region"
+      :aria-label="t('statement.frame', { title: t('citQuarters.title') })"
+    >
       <table class="tbl tbl-statement" data-test="cit-quarters-table">
         <thead>
           <tr>
@@ -200,7 +206,15 @@ const lists = computed(() =>
 
     <section class="space-y-2" data-test="cit-quarters-year-totals">
       <h2 class="text-lg font-semibold">{{ t('citQuarters.yearTitle') }}</h2>
-      <Card as="div" class="overflow-x-auto">
+      <Card
+        as="div"
+        class="overflow-x-auto"
+        tabindex="0"
+        role="region"
+        :aria-label="
+          t('statement.frame', { title: t('citQuarters.yearTitle') })
+        "
+      >
         <table class="tbl tbl-statement">
           <tbody>
             <tr>
